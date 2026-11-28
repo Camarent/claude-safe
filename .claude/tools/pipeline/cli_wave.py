@@ -375,10 +375,12 @@ def _run_locked(a, c):
     return run_loop(a, c)
 
 
-def _cleanup_done(log) -> bool:
-    """-> True when the last report of the cleanup step in orch.jsonl is DONE (the same reader graph uses for step-done events)."""
+def _cleanup_done(log, tasks_file) -> bool:
+    """-> True when the last report of the cleanup step in orch.jsonl is DONE and written at or after the mtime of tasks_file (a cleanup older than a re-plan belongs to an earlier run). A report with no time field counts as old."""
     reps = [e for e in history(read_jsonl(log), CLEANUP_STEP) if e["ev"] == EV_REPORT]
-    return bool(reps) and reps[-1]["verdict"] == DONE
+    if not reps or reps[-1]["verdict"] != DONE:
+        return False
+    return reps[-1].get("t", 0) >= os.path.getmtime(tasks_file)
 
 
 def _closed_by_merged_pr(a) -> bool:
@@ -389,7 +391,7 @@ def _closed_by_merged_pr(a) -> bool:
         return False
     w, log = paths(a)
     tasks_file = os.path.join(w, TASKS_FILE)
-    if os.path.exists(tasks_file) and parse_tasks(tasks_file) and not _cleanup_done(log):
+    if os.path.exists(tasks_file) and parse_tasks(tasks_file) and not _cleanup_done(log, tasks_file):
         print(f"PR of {br} is merged, but the stage has tasks and no cleanup: the run goes on")
         return False
     print(entry.done_line(f"PR of {br} is merged: stage closed out"))

@@ -88,12 +88,48 @@ class WaveResumeMergedPrTest(unittest.TestCase):
         Path(self.w, "TASKS.md").write_text("- task-1 a - dev: wave W1\n", encoding="utf-8")
         Path(self.w, "orch.jsonl").write_text(
             '{"ev": "dispatch", "task": "cleanup", "id": "a1", "agent": "script", "role": "script"}\n'
-            '{"ev": "report", "task": "cleanup", "id": "a1", "role": "script", "verdict": "DONE"}\n',
+            '{"ev": "report", "task": "cleanup", "id": "a1", "role": "script", "verdict": "DONE", "t": 9999999999}\n',
             encoding="utf-8",
         )
         rc, out = self.run_w(self.fake_gh(gh_reply('[{"state": "MERGED"}]')))
         self.assertEqual(rc, 0)
         self.assertIn("stage closed out", out)
+
+    def test_merged_pr_with_cleanup_done_older_than_tasks_goes_on(self):
+        # a cleanup DONE written before the re-plan (TASKS.md is newer) belongs to an earlier run
+        Path(self.w, "TASKS.md").write_text("- task-1 a - dev: wave W1\n", encoding="utf-8")
+        Path(self.w, "orch.jsonl").write_text(
+            '{"ev": "dispatch", "task": "cleanup", "id": "a1", "agent": "script", "role": "script"}\n'
+            '{"ev": "report", "task": "cleanup", "id": "a1", "role": "script", "verdict": "DONE", "t": 1}\n',
+            encoding="utf-8",
+        )
+        out = io.StringIO()
+        with (
+            mock.patch.object(pr_base, "_run", self.fake_gh(gh_reply('[{"state": "MERGED"}]'))),
+            mock.patch.object(cli_wave, "_run_locked", return_value=0) as locked,
+            redirect_stdout(out),
+        ):
+            rc = cli_wave.main(["run", "--stage", "s", "--dir", self.d])
+        self.assertEqual(rc, 0)
+        locked.assert_called_once()
+        self.assertNotIn("stage closed out", out.getvalue())
+
+    def test_cleanup_report_without_time_counts_as_old(self):
+        Path(self.w, "TASKS.md").write_text("- task-1 a - dev: wave W1\n", encoding="utf-8")
+        Path(self.w, "orch.jsonl").write_text(
+            '{"ev": "report", "task": "cleanup", "id": "a1", "role": "script", "verdict": "DONE"}\n',
+            encoding="utf-8",
+        )
+        out = io.StringIO()
+        with (
+            mock.patch.object(pr_base, "_run", self.fake_gh(gh_reply('[{"state": "MERGED"}]'))),
+            mock.patch.object(cli_wave, "_run_locked", return_value=0) as locked,
+            redirect_stdout(out),
+        ):
+            rc = cli_wave.main(["run", "--stage", "s", "--dir", self.d])
+        self.assertEqual(rc, 0)
+        locked.assert_called_once()
+        self.assertNotIn("stage closed out", out.getvalue())
 
     def test_gh_failure_keeps_the_old_behaviour(self):
         rc, out = self.run_w(self.fake_gh(gh_reply("", returncode=1)))
