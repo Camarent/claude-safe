@@ -1,5 +1,6 @@
 """Plan and task rules: task size caps, per-file task phrases, dry-run fields and extension lists."""
 
+from .layout import WORK_DIR
 from .limits import EV_DISPATCH, EV_SKIP
 from .paths import QRUN_WRAPPER
 
@@ -92,6 +93,8 @@ TEST_ENV_WORDS = (
 )  # a Test:/Done command with one of these needs a live browser
 TEST_ENV_MAX_FILES = 5  # test files scanned per task for gitignored paths
 TEST_ENV_MAX_BYTES = 200_000  # bytes read per scanned test file
+# dirs the plan check never walks for test files: VCS, build and cache output, job worktrees (.wt), virtualenvs (.venv, .uv)
+PLAN_TEST_SCAN_SKIP_DIRS = frozenset({".git", "node_modules", "target", WORK_DIR, "dist", "__pycache__", ".wt", ".venv", ".uv"})
 
 NEG_GREP_RE = (
     r"(?:!\s*(?:\w+\s+)?grep\b|\bgrep\s+-\w*[Lv]\w*\b)"  # a negative grep in a Done/Test line: `! grep`, `grep -L`, `grep -vq` (plan_rules.check_negative_tag)

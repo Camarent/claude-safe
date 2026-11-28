@@ -13,6 +13,7 @@ from . import gitx, task_text
 from .cite_check import _bare_hits, _cite_msg, _resolve_bare, cites
 from .configuration import (
     CITE_BACKTICK_FILE_RE,
+    PLAN_TEST_SCAN_SKIP_DIRS,
     SCOPE_TEST_RE,
     TASKS_FILE,
     WORK_DIR,
@@ -78,7 +79,7 @@ def _repo_root(d):
 
 TEST_FILE_RE = re.compile(SCOPE_TEST_RE)
 SYMBOL_RE = re.compile(r"`([A-Za-z_][\w]{3,})`")
-SKIP_DIRS = {".git", "node_modules", "target", WORK_DIR, "dist", "__pycache__"}
+SKIP_DIRS = PLAN_TEST_SCAN_SKIP_DIRS  # kept as a name: plan_check re-exports it
 
 
 def _task_symbols(text):
