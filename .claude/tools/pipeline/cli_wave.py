@@ -56,12 +56,14 @@ from .configuration import (
     project,
     repo_path,
     tool_cmd,
+    work_branch,
 )
 from .ctx import Ctx
 from .plan_gaps_open import open_gaps
 from .run import Run
+from .steps_history import history
 from .tasks import parse_tasks
-from .util import add_subcommand, append_event, read_jsonl, read_text, swallowed, unreported, work_path, write_text
+from .util import add_subcommand, append_event, paths, read_jsonl, read_text, swallowed, unreported, work_path, write_text
 from .worktree import _unmerged, read_manifest
 from .worktrees import review_recover
 
@@ -79,6 +81,7 @@ def order_by_model(ds) -> list:
 
 
 STUB_VERDICT = {"reviewer": PASS, "tester": PASS, "web-tester": PASS, "sec-auditor": CLEAN, "arch-auditor": CLEAN, "ux-reviewer": CLEAN}
+CLEANUP_STEP = "cleanup"  # the stage's last script step: it deletes the task files, so a stage with tasks and no DONE cleanup is not settled
 
 
 def _dry_copy(a):
@@ -306,6 +309,8 @@ def cmd_run(a) -> int:
             print(f"blocked: another stage runs in {repo_path(a.dir)}")
             return EXIT_BLOCKED
         try:  # the locks are held before the guards: a second driver is refused before it runs gates, the sweep or a branch switch
+            if _closed_by_merged_pr(a):  # a merged PR closes the stage out before the plan is read or a step runs
+                return 0
             return _run_locked(a, c)
         finally:
             _release_lock(checkout)
@@ -368,6 +373,29 @@ def _run_locked(a, c):
     for s in ops_preflight.later_ops(c):  # the run goes on: the lead does these after the task they wait for
         print(f"lead step {s['id']} (after {', '.join(s['after'])}): {s['text']}")
     return run_loop(a, c)
+
+
+def _cleanup_done(log, tasks_file) -> bool:
+    """-> True when the last report of the cleanup step in orch.jsonl is DONE and written at or after the mtime of tasks_file (a cleanup older than a re-plan belongs to an earlier run). A report with no time field counts as old."""
+    reps = [e for e in history(read_jsonl(log), CLEANUP_STEP) if e["ev"] == EV_REPORT]
+    if not reps or reps[-1]["verdict"] != DONE:
+        return False
+    return reps[-1].get("t", 0) >= os.path.getmtime(tasks_file)
+
+
+def _closed_by_merged_pr(a) -> bool:
+    """-> True when the PR of the stage's work branch is merged: the run closes out here, without reading the plan or the steps. Prints the close-out line.
+    A stage folder with tasks whose cleanup never ran is a reused stage name: its merged PR is an old one, so the run goes on."""
+    br = work_branch(project(a.dir), a.stage)
+    if not pr_ops.stage_pr_merged(repo_path(a.dir), br):
+        return False
+    w, log = paths(a)
+    tasks_file = os.path.join(w, TASKS_FILE)
+    if os.path.exists(tasks_file) and parse_tasks(tasks_file) and not _cleanup_done(log, tasks_file):
+        print(f"PR of {br} is merged, but the stage has tasks and no cleanup: the run goes on")
+        return False
+    print(entry.done_line(f"PR of {br} is merged: stage closed out"))
+    return True
 
 
 def _warn_open_gaps(c):

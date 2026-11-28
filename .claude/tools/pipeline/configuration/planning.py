@@ -1,5 +1,6 @@
 """Plan and task rules: task size caps, per-file task phrases, dry-run fields and extension lists."""
 
+from .layout import WORK_DIR
 from .limits import EV_DISPATCH, EV_SKIP
 from .paths import QRUN_WRAPPER
 
@@ -92,6 +93,8 @@ TEST_ENV_WORDS = (
 )  # a Test:/Done command with one of these needs a live browser
 TEST_ENV_MAX_FILES = 5  # test files scanned per task for gitignored paths
 TEST_ENV_MAX_BYTES = 200_000  # bytes read per scanned test file
+# dirs the plan check never walks for test files: VCS, build and cache output, job worktrees (.wt), virtualenvs (.venv, .uv)
+PLAN_TEST_SCAN_SKIP_DIRS = frozenset({".git", "node_modules", "target", WORK_DIR, "dist", "__pycache__", ".wt", ".venv", ".uv"})
 
 NEG_GREP_RE = (
     r"(?:!\s*(?:\w+\s+)?grep\b|\bgrep\s+-\w*[Lv]\w*\b)"  # a negative grep in a Done/Test line: `! grep`, `grep -L`, `grep -vq` (plan_rules.check_negative_tag)
@@ -156,12 +159,24 @@ TEST_BAN_KEY = "test_ban"  # pipeline.json: list of {"pattern": regex, "use": te
 TEST_BAN_PREFIX = "testban:"  # error prefix of plan_testcmd.check_test_ban
 TEST_WRAP_KEY = "test_wrap"  # pipeline.json: list of {"match": regex, "require": text, "use": wrapper}; a task `Test:` line matching `match` must contain `require` (plan_testwrap.check_test_wrap)
 TEST_WRAP_PREFIX = "testwrap:"  # error prefix of plan_testwrap.check_test_wrap
+OPENAPI_PIN_KEY = "openapi_pin"  # pipeline.json: {"test": pin test file, "marker": text of the regenerating task}; absent or empty = off (project.openapi_pin)
+OPENAPI_PIN_PREFIX = "openapi-pin:"  # error prefix of plan_openapi_pin.check_openapi_pin
+OPENAPI_PIN_ROUTE_RE = r"(?i)\broutes?\b"  # a task file matching this adds an API route (plan_openapi_pin)
+OPENAPI_PIN_DESELECT_RE = r"--deselect[=\s]+\S+"  # a Test: part with this deselect no longer runs the pin (plan_openapi_pin)
 GATE_MODE_PREFIX = (
     "gatemode:"  # error prefix of plan_gatemode.check_gate_modes: a final gate runs a script in its full mode though the script header lists modes
 )
 QRUN_OP_PREFIX = "qrun-op:"  # error prefix of plan_testcmd.check_qrun_operator
 QRUN_OPS = ("!", "&&", "||", "|", ";")  # a word right after `cs-qrun --` that is a shell operator: cs-qrun runs a program, not a shell (exit 127)
 QRUN_OP_RE = r"\bcs-qrun\s+--\s+(\S+)"  # the first word after `cs-qrun --` in a Test: line (plan_testcmd.check_qrun_operator)
+REGEX_ANCHOR_PREFIX = "regex-anchor:"  # error prefix of plan_regex_clause.check_regex_clause: a Test/Done grep regex over many paths has no anchor and no -F
+REGEX_CLAUSE_RE = r"(?m)^(?:Test|Done):\s*(.*)$"  # the Test: and Done: lines whose grep commands plan_regex_clause scans
+REGEX_ANCHOR_RE = r"\^|\\[b<>]|[\w./-]+\.\w+:\d+"  # a grep pattern is anchored by ^, a word boundary (\b, \<, \>) or a full path:line
+REGEX_GREP_RECURSIVE_LONG = ("--recursive", "--dereference-recursive")  # grep options that search a whole tree
+REGEX_GREP_RECURSIVE_LETTERS = "rR"  # short grep options (one dash, grouped allowed) that search a whole tree
+REGEX_GREP_FIXED_LONG = "--fixed-strings"  # grep option: the pattern is text, not a regex
+REGEX_GREP_FIXED_LETTER = "F"  # short grep option (one dash, grouped allowed): the pattern is text, not a regex
+REGEX_GREP_VALUE_OPTS = ("-A", "-B", "-C", "-m")  # grep options whose value is the next word, not a path or pattern
 TEST_ROOTS_KEY = "test_roots"  # pipeline.json: list of {"runner", "root"}: a test runner runs inside its root, so a Test: path must not repeat the root (plan_testroot.check_vitest_root)
 TEST_ROOT_PREFIX = "testroot:"  # error prefix of plan_testroot.check_vitest_root
 OUTPUT_PATH_PREFIX = "outputs:"  # error prefix of plan_outputs.check_output_paths: a code task's Predicted path is scratch output under the work folder or git-ignored (never committed)
@@ -172,6 +187,8 @@ IGNORED_DONE_URL = "://"  # a token with this mark is a URL, never a path
 IGNORED_DONE_TRIM = "`'\"()[]<>,;:."  # punctuation stripped from both ends of a token before the path test
 RESEARCH_PREFIX = "research:"  # error prefix of plan_research.check_research: a research task has one tracked Outputs: path and a later task that depends on it names that path
 RESEARCH_HINT_PREFIX = "research-hint:"  # warning prefix of plan_research_hint.check_research_hint: a Goal/Done with a trigger word and no research dependency
+RESEARCH_WEB_PREFIX = "research-web:"  # error prefix of plan_research.check_research: a research task's Goal names a web source (scout has no web access: an ops step runs the researcher agent)
+RESEARCH_WEB_RE = r"://|\bon the web\b|\bonline\b|\bupstream (docs|source|project)\b"  # a research Goal with one of these marks needs web access (plan_research.check_research)
 NEEDS_PREFIX = "plan-gap:"  # error prefix of plan_needs.check_needs: a `Needs: <path> :: <literal>` line whose repo file is missing or lacks the literal, and no dependency creates it
 NEEDS_SEP = "::"  # separates the repo path from the literal on a `Needs:` line
 WIRING_DIRS_KEY = "wiring_dirs"  # pipeline.json key: list of source dirs; a new module under one needs a mount (plan_wiring.check_wiring); absent = no check
@@ -204,6 +221,10 @@ DOCS_INDEX_PATH = "docs/INDEX.md"  # generated docs index: its counts are not ha
 HAND_DOC_DIRS = ("docs/", ".claude/practices/")  # a hand-written doc is a .md path under one of these folders (plan_docs_counts)
 HAND_DOC_NAMES = ("ORCHESTRATOR.md",)  # a hand-written doc by file name (plan_docs_counts)
 TESTCMD_WARN_PREFIX = "testcmd:"  # prefix of plan_testcmd.check_bare_test_runner, an error since the M25 retro (the name stays: plan_check re-exports it)
+TESTRUNNER_PREFIX = "testrunner:"  # prefix of plan_testcmd.check_bare_test_runner when no test command is named and pytest does not import with python3
+TESTRUNNER_PROBE = ("python3", "-c", "import pytest")  # argv of the probe: exit 0 means pytest imports here
+TESTRUNNER_PROBE_TIMEOUT_S = 30  # seconds the probe may run before it counts as a failure
+TESTRUNNER_WORKING_FORM = "uv run --with pytest python -m pytest"  # the runner the `testrunner:` error names
 TESTCMD_HINT_KEY = "test_command_hint"  # pipeline.json: the project's real test command (what a `Test:` line should run instead of bare pytest); when unset a `gates` command that runs pytest through a wrapper is used
 BARE_RUNNER_RE = r"^(?:pytest|py\.test|(?:python[\d.]*)(?:\s+-\w+)*\s+-m\s+pytest)(?:\s|$)"  # a command that starts pytest with no wrapper
 AFFECTED_MIN_STEM = 4  # a file name stem shorter than this (`io`, `app`) matches too much to say which tests use it

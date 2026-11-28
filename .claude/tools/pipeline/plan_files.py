@@ -17,7 +17,7 @@ from .configuration import (
     tool_cmd,
 )
 from .stagedir import resolve_stage
-from .util import read_jsonl, read_text, write_text
+from .util import read_jsonl, read_text, work_path, write_text
 
 QRUN = f"{tool_cmd('qrun.py')} -- "
 QRUN_HEAD = re.compile(rf"\s*{QRUN_PATTERN}(?:\s|$)")  # a command that already starts with qrun, in the path form or as the cs- wrapper
@@ -311,22 +311,28 @@ def tasks_path(d) -> str:
     return os.path.join(d, TASKS_FILE)
 
 
-BULLET = re.compile(r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: wave W(\d+)(?:, (\w+))?(?: - depends: (\S+))?\s*$")
+ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
+BULLET = re.compile(
+    r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: wave W(\d+)(?:, (\w+))?(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$"
+)
 
 
 def read_entries(d) -> list[dict]:
-    """-> ordered list of {id, title, owner, wave, review, depends[]} from the TASKS.md bullets plan.py wrote."""
+    """-> ordered list of {id, title, owner, wave, review, type, depends[]} from the TASKS.md bullets plan.py wrote."""
     out = []
     for line in read_text(tasks_path(d)).splitlines():
         m = BULLET.match(line)
         if m:
-            out.append({"id": m[1], "title": m[2], "owner": m[3] or "", "wave": int(m[4]), "review": m[5] or "", "depends": csv(m[6])})
+            out.append(
+                {"id": m[1], "title": m[2], "owner": m[3] or "", "wave": int(m[4]), "review": m[5] or "", "type": (m[6] or "").lower(), "depends": csv(m[7])}
+            )
     return out
 
 
 def bullet(e) -> str:
+    kind = f" - type: {e['type']}" if e.get("type") else ""  # the row keeps the Type after cleanup deletes the task file
     dep = f" - depends: {','.join(e['depends'])}" if e["depends"] else ""
-    return f"- {e['id']} {e['title']} - review: wave W{e['wave']}{dep}"
+    return f"- {e['id']} {e['title']} - review: wave W{e['wave']}{kind}{dep}"
 
 
 def graph_line(entries) -> str:
@@ -414,6 +420,16 @@ def task_type(text) -> str:
     """The `Type:` (or `Kind:`) header of a task file's text, lowercased; `code` when absent. `report` = the deliverable is a file outside any repo (no diff); `webtest` = a browser check the web-tester agent runs (no dev, no worktree: the task's `Test:` validates its report on the stage branch checkout); `research` = a read-only investigation task."""
     m = re.search(r"(?im)^(?:Type|Kind):[ \t]*(\S*)", text)
     return m[1].lower() if m else "code"
+
+
+def task_type_of(d, stage, tid) -> str:
+    """The Type of task TID of stage STAGE in repo D: its task file's header while the file exists; else the `type` of its TASKS.md row (cleanup deletes the task file and keeps TASKS.md); `code` when neither says."""
+    sd = os.path.join(d, WORK_DIR, stage)
+    text = read_text(work_path(sd, tid + ".md"))
+    if text:
+        return task_type(text)
+    row = next((r for r in read_entries(sd) if r["id"] == tid), None)
+    return row["type"] if row and row["type"] else "code"
 
 
 def task_inputs(text) -> list[str]:

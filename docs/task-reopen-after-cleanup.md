@@ -28,5 +28,11 @@ Evidence: `.work/retro-m25-followup2/orch.jsonl` (read-only). Code cites are sym
 Unverified: merge removes the job worktree (removal code not read); `is_finish_phase` (`graph.py`, near line 725) not traced; the exact branch from a278 to the quality run not traced.
 
 ## Fix
-- Proposed, not applied (this task is docs only): `steps.py` `is_research` (line 760), and the same read in `is_webtest` and `is_report`: when the task file is missing, read the `Type:` from that task's row in `TASKS.md` (kept by cleanup, `phases.py:354` keeps `TASKS.md`). Needs the planner to write `Type:` into the TASKS.md row (format change, unverified: the planner's TASKS.md writer was not read).
+- Applied (task-25). The Type now lives in the TASKS.md row, so cleanup (which keeps `TASKS.md`) does not lose it:
+  - Writer: `plan_files.py` `bullet` writes ` - type: <Type>` into the row when the entry has a Type; `cli_plan.py` `_add_task` and `plan_insert.py` `_plan` put the `--type` value on the new entry. Rows without a Type are written as before.
+  - Reader: `plan_files.py` `BULLET` (optional `type` group) and `tasks.py` `_task_row` (bullet branch) read it; `parse_tasks` returns it as `type`.
+  - Predicates: one helper, `plan_files.py` `task_type_of(d, stage, tid)`, reads the task file's `Type:` while the file exists, else the row's `type`, else `code`. `steps.py` `_task_type` and `testrun.py` `_webtest` call it; `is_research`, `is_webtest` and `is_report` use it.
+  - Tests: `test_graph_reopen_after_cleanup.py` (expectedFailure removed; webtest/report/research/no-Type cases added, with and without the task file), `test_task_line_format.py` (writer and reader round trip).
+  - Cite by symbol, not line: the row regex is `plan_files.py` `ROW_TYPE`, read by `BULLET` and by `tasks.py` `_task_row`; `read_entries` gives the rows that `task_type_of` falls back to.
+- Rows written before this change carry no Type: a cleaned stage with such rows still falls back to `code` (unchanged behaviour, not fixed for old stages).
 - Rejected: "expected behaviour". A reviewer must not run for a merged research task; this is a defect.

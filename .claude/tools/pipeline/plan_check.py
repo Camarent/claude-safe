@@ -203,6 +203,7 @@ from .plan_commands import command_findings
 from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
 from .plan_docs_impact import check_docs_impact
+from .plan_docs_share import shared_docs_problems
 from .plan_files import (
     PATH_DIRS as PATH_DIRS,  # re-exported: pre-split name of pipeline.plan_check
 )
@@ -236,11 +237,13 @@ from .plan_lint import (
     ux_vars_errors,
 )
 from .plan_needs import check_needs
+from .plan_openapi_pin import check_openapi_pin
 from .plan_parallel import PARALLEL_WARN_PREFIX as PARALLEL_WARN_PREFIX
 from .plan_parallel import parallel_candidates
 from .plan_problem import ERROR, Problem
 from .plan_ptest import ptest_selector_problems
 from .plan_quotes import check_quotes
+from .plan_regex_clause import check_regex_clause
 from .plan_report import check_report_validator, check_type_inputs
 from .plan_research_hint import check_research_hint
 from .plan_rules import (
@@ -317,8 +320,10 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_denied_commands(d, e["id"], _preflight_denied(d))
         + check_bare_test_runner(d, e["id"], _workspace(d))
         + check_test_ban(d, e["id"], _workspace(d))
+        + check_openapi_pin(d, e, ents, _workspace(d))
         + check_test_wrap(d, e["id"], _workspace(d))
         + check_qrun_operator(d, e["id"])
+        + check_regex_clause(d, e["id"], repo)
         + check_vitest_root(d, e["id"], _workspace(d))
         + check_kinds(d, e, ents, repo)
         + check_task_size(d, e["id"])
@@ -414,6 +419,7 @@ def _stage_produced(d, ents):
 
 
 PUBLISH_PROBLEM_PREFIX = "publish: "
+PUBLISH_RECIPE_PREFIX = "publish-recipe: "
 
 
 def _publish_scope(entry):
@@ -458,6 +464,18 @@ def publish_problems(d, ents) -> list[str]:
     return [
         f"{PUBLISH_PROBLEM_PREFIX}the plan changes paths of the `publish` entry {', '.join(hit)} but no TASKS.md has a `PUBLISH: <url>` line: add it so the artifact is republished, or set `flags: no-publish` when the artifact must stay as it is"
     ]
+
+
+def publish_recipe_problems(d) -> list[str]:
+    """-> [`publish-recipe:` problem] for each URL of a `PUBLISH:` line in the stage TASKS.md that has no `publish` recipe in pipeline.json (the republish step cannot build it). A bad publish config yields none."""
+    try:
+        entries = publish_entries(project(_workspace(d)))
+    except ConfigError:
+        return []
+    missing = sorted(publish_urls(read_text(tasks_path(d))) - set(entries))
+    if not missing:
+        return []
+    return [f"{PUBLISH_RECIPE_PREFIX}PUBLISH: {', '.join(missing)} has no `publish` recipe in pipeline.json: add the entry, or drop the line"]
 
 
 UX_FLOWS_WARN_PREFIX = "ux-flows: "  # a warning line: never fails a check (errors_of)
@@ -528,11 +546,12 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     for e in ents:
         probs += _task_file_problems(d, e, ents, repo, gates, git, produced, rows)
         probs += check_needs(d, e["id"], repo)
+    probs += publish_recipe_problems(d)
     return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
-    ) + parallel_candidates(d, ents) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(
-        d, ents
-    ) + check_research_hint(d, ents) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents)
+    ) + parallel_candidates(d, ents) + shared_docs_problems(d, ents) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(
+        d, ents, repo
+    ) + registry_problems(d, ents) + check_research_hint(d, ents) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents)
 
 
 def _carried_problems(d, ents):

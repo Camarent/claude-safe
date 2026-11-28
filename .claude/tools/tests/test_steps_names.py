@@ -171,7 +171,7 @@ HEAD_NAMES = [
     "step",
     "straight_to_sonnet",
     "task_gates_on",
-    "task_type",
+    "task_type_of",
     "testrun_on",
     "tool_cmd",
     "uncommitted_diff",

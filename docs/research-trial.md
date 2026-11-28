@@ -33,5 +33,12 @@ the flags did not exist.
 
 ## Checker
 
-`check_research` in `.claude/tools/pipeline/plan_research.py` needed no change: the trial
-found no gap there. A research task with one tracked output and a consumer that names it passes.
+The trial found no gap in the one-output and consumer rules of `check_research` in
+`.claude/tools/pipeline/plan_research.py`: a research task with one tracked output and a consumer
+that names it passes. A later change added one rule: `check_research` reports a research task
+whose Goal needs web access (`RESEARCH_WEB_RE`), because scout has none; such a step belongs in
+an ops-N task where the lead runs the researcher agent.
+
+Research briefs cite upstream files by full repo-relative path and the word `line`, as in
+`upstream/pkg/file.go line 87`. Never write the path, a colon and the line number: the docs cite
+check fails on that form when the upstream file is not in the repo.

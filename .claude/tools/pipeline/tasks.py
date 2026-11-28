@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .plan_files import is_mid_phase
+from .plan_files import ROW_TYPE, is_mid_phase
 from .util import read_text
 
 
@@ -26,11 +26,15 @@ def _task_row(line):
     b = re.match(r"\s*[-*]\s*(?:\[[ xX]\]\s*)?(task-\d+)\b(.*)", line)  # bullet form (architect.md), '-' or em-dash separators; the box is optional (old files)
     if not b:
         return None
-    return {
+    row = {
         "id": b.group(1),
         "owner_sonnet": False,
         "review_sonnet": False,
     }
+    kind = ROW_TYPE.search(line)  # the Type the planner wrote into the row; kept when cleanup deletes the task file
+    if kind:
+        row["type"] = kind.group(1).lower()
+    return row
 
 
 def _graph_order(rows, tasks_md):

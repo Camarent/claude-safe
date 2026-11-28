@@ -191,7 +191,7 @@ def _add_task(a):
         ov = e["wave"] == wave and pf.wave_conflict(new_modes, pf.task_path_modes(d, e["id"]))  # the rule of plan check: a shared `(rows)` file is fine
         if ov:
             raise pf.PlanError(f"{tid} and {e['id']} share paths in wave {wave}: {ov[0]} / {ov[1]}")
-    e = {"id": tid, "title": a.title, "owner": a.model, "wave": wave, "review": a.model, "depends": deps}
+    e = {"id": tid, "title": a.title, "owner": a.model, "wave": wave, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
     a.affected = _affected_value(a, paths)
     write_text(os.path.join(d, tid + ".md"), pf.render_task(e, a, paths))
     pf.write_tasks(d, [*ents, e])

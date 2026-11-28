@@ -10,6 +10,7 @@ from .env import ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
 from .errors import ConfigError
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
 from .layout import PUBLISH_KEY
+from .planning import OPENAPI_PIN_KEY
 from .publish import publish_entries
 
 
@@ -75,15 +76,35 @@ def driver_gates_on(cfg) -> bool:
 
 
 def each_of(cfg) -> list[dict]:
-    """-> cfg `each` entries; an optional GATE_PARALLEL_KEY must be a string (kept stripped, dropped when blank). Other keys are left as they are."""
+    """-> cfg `each` entries; each entry is an object with a non-empty string `glob` and `cmd` (ConfigError otherwise); an optional GATE_PARALLEL_KEY must be a string (kept stripped, dropped when blank). Other keys are left as they are."""
     out = []
     for i, e in enumerate(cfg.get("each") or []):
-        group = e.get(GATE_PARALLEL_KEY) if isinstance(e, dict) else None
+        if not isinstance(e, dict):
+            raise ConfigError(f"pipeline.json: each[{i}] must be an object with `glob` and `cmd`")
+        for field in ("glob", "cmd"):
+            value = e.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ConfigError(f"pipeline.json: each[{i}] needs a non-empty string `{field}`")
+        group = e.get(GATE_PARALLEL_KEY)
         if group is not None and not isinstance(group, str):
             raise ConfigError(f"pipeline.json: each[{i}]: `{GATE_PARALLEL_KEY}` must be a string")
         rest = {k: v for k, v in e.items() if k != GATE_PARALLEL_KEY}
         out.append({**rest, **({GATE_PARALLEL_KEY: group.strip()} if group and group.strip() else {})})
     return out
+
+
+def openapi_pin(cfg) -> dict | None:
+    """-> cfg `openapi_pin` as {"test": pin test, "marker": regenerating task text}; None when absent or empty (the check is off). ConfigError when a field is not a non-empty string."""
+    raw = cfg.get(OPENAPI_PIN_KEY)
+    if not raw:
+        return None
+    if not isinstance(raw, dict):
+        raise ConfigError(f"pipeline.json: `{OPENAPI_PIN_KEY}` must be an object with `test` and `marker`")
+    for field in ("test", "marker"):
+        value = raw.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ConfigError(f"pipeline.json: `{OPENAPI_PIN_KEY}` needs a non-empty string `{field}`")
+    return {"test": raw["test"].strip(), "marker": raw["marker"].strip()}
 
 
 def lead_logs(workspace) -> list[str]:

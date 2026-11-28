@@ -30,8 +30,10 @@ KIND_LEVELS = {
     "generated": WARN,
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
+    "docs-impact": WARN,  # a doc cites a path the task changes but does not edit; final-docs fixes it (plan_docs_impact)
     # errors
     "publish": ERROR,
+    "publish-recipe": ERROR,
     "ci-drift": ERROR,
     "shared-file": ERROR,
     "test-env": ERROR,
@@ -42,13 +44,17 @@ KIND_LEVELS = {
     "plan-review": ERROR,
     "docs-wave": ERROR,
     "docs-count": ERROR,
+    "docs-shared": ERROR,
     "testban": ERROR,
+    "openapi-pin": ERROR,  # a route task runs the openapi pin before the task that regenerates the spec (plan_openapi_pin)
     "qrun-op": ERROR,
+    "regex-anchor": ERROR,  # a Test/Done grep regex over many paths with no anchor and no -F (plan_regex_clause)
     "testroot": ERROR,  # a Test: path repeats the root of its test runner (plan_testroot)
     "outputs": ERROR,
     "research": ERROR,
     "pins": ERROR,
     "testcmd": ERROR,  # a bare pytest Test line where the project names its test command (was a warning)
+    "testrunner": ERROR,  # a bare pytest Test line where pytest does not import with python3 and no test command is named
     "ignored-done": ERROR,  # planned: task-5
     "cite-short": ERROR,  # planned: task-7
     "carried-notes": ERROR,
