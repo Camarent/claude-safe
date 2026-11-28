@@ -25,3 +25,11 @@ Read this when you watch a running pipeline driver, when it blocks, or when you 
 
 ## After a pipeline-repo run
 When CI cannot run, skip `pr-ready` and `master-merged` with a note after local gates are green, merge the PR with admin rights, then run the sync script and tell the owner to restart Claude Code. Anything outward (history squash, tag, visibility) needs the owner's word and a backup bundle outside the repo first.
+
+## Backlog-2 driver fixes
+
+- A1 (`worktree.py` `refresh`): before a retry, a job whose commits are already on the stage branch (squash-merged) is skipped, not rebased; replaying them would only conflict. An empty job still rebases. A retry after BLOCKED starts clean (`discard`).
+- A2 (`graph.py` `_merge_wave`): a merge step that is skipped, or whose job branches are already in the work branch, is closed with no dispatch; the wave counts as merged.
+- A3 (`cli_wave.py` `cmd_run`): a resumed run checks the merged PR before it dispatches again, so a finished stage is not re-run.
+- A4 (`plan_run.py` `_gaps_block`): the GAPS file and the GAPS: block equal the final review pass; the stale plan-review gaps file is removed.
+- D2 (`cli_orch.py` `cmd_report`): `orch.py report --replace --text "<reply>"` relays a researcher reply and replaces the existing report; `--replace` without `--text` is refused.
