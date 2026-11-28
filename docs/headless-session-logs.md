@@ -14,4 +14,6 @@ Headless session logs and the ledger.
 
 **Test fixtures:** `.claude/tools/tests/fixtures/headless_logs/` holds a `metrics.jsonl`, one listed headless log (`headless-sid-0001.jsonl`) and one log whose id is not listed (`unlisted-sid-0002.jsonl`). `test_ledger.py` checks that only the listed one is counted.
 
+**Nav failures:** each `lp` call is logged to `LP_USAGE_LOG` (default `~/.claude/lp-usage.jsonl`). `lsp_health_line` in `.claude/tools/retro/feature_retro.py` reads the failed `nav` calls there and reports a language server that is down. A call logs once, with the exit code of the whole call, including any in-process fallback.
+
 Caveat: where the external `claude` CLI writes the file is not in the tree; the layout above is what the code assumes.
