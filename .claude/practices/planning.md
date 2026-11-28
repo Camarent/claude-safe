@@ -78,6 +78,17 @@ Phase gate: a UI phase that has no owner step or real-data run is not done. Its 
 - Pinning tests (`pins:`): a task that edits a data or setting file a test pins (a `configuration` folder, a data file, or a .py word list) must list that test in `Test:` or `Predicted paths:`. Else `cs-plan check` fails. Reason: the dev runs only the listed tests.
 - Docs counts (`docs-count:`): a docs task must describe the behaviour, not write machine counts or line numbers into a hand-written doc. Those belong to the generated `docs/INDEX.md`, which no task writes by hand. Reason: a hand-written count goes stale at the next change.
 
+## Backlog-2 plan checks
+Each check prefix and the fix. The prefix is the first word of the `cs-plan check` error.
+- `regex-anchor:` a Test or Done grep regex runs over many paths with no anchor, so a substring hit passes. Fix: anchor it (`^`, `\b`, `path:line`) or use `grep -F`.
+- `publish-recipe:` a `PUBLISH:` line names a URL with no `publish` recipe in pipeline.json. Fix: add the recipe entry, or drop the line.
+- `testrunner:` a bare `pytest` Test line does not import with python3. Fix: use the project's working form (`uv run --with pytest python -m pytest ...`) or name the test command.
+- `openapi-pin:` a task adds an API route, and the OpenAPI pin test runs before the regeneration in an earlier wave. Fix: add a script step after each route task, or deselect the pin in the Test line.
+- `research-web:` a research task Goal needs web access, which scout lacks. Fix: split it into an ops-N step where the lead runs the researcher agent, and make the code tasks depend on that step.
+- `docs-shared:` (`plan_docs_share.py`) two tasks of one wave cite the same docs file. Fix: move the shared doc to one later docs task.
+
+Research cites: cite an upstream file by its full repo-relative path and the word `line`, as in `upstream/pkg/file.go line 87`. Never write the path, a colon and the line number: the docs cite check fails on that form when the upstream file is not in the repo.
+
 ## Acceptance checklist
 Plan.md `## Acceptance checklist`: one `- cmd: <one shell command> (expected result)` or `- eyes: <item>` line per end-state item. `cs-plan check` rejects a line with another tag, and a cmd with `cd`, `&&`, an env prefix or an absolute main-checkout path. After the final test the `acceptance` step runs each cmd through qrun from a fresh worktree of the stage branch (removed after, stage branch and main checkout untouched), writes `.work/<stage>/acceptance.md` and lists `eyes:` lines as MANUAL for the lead. A failed cmd stops before `master-merged`. Auditors read the file and never run it.
 
