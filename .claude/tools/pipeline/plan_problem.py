@@ -43,6 +43,7 @@ KIND_LEVELS = {
     "plan-review": ERROR,
     "docs-wave": ERROR,
     "docs-count": ERROR,
+    "docs-shared": ERROR,
     "testban": ERROR,
     "qrun-op": ERROR,
     "testroot": ERROR,  # a Test: path repeats the root of its test runner (plan_testroot)
