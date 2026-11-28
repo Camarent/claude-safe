@@ -70,6 +70,31 @@ class WaveResumeMergedPrTest(unittest.TestCase):
         self.assertEqual(self.calls[0][:4], ["gh", "pr", "list", "--head"])
         self.assertIn("--state", self.calls[0])
 
+    def test_merged_pr_with_unfinished_tasks_and_no_cleanup_goes_on(self):
+        # a reused stage name: the old PR is merged, the fresh TASKS.md has work the stage never cleaned up
+        Path(self.w, "TASKS.md").write_text("- task-1 a - dev: wave W1\n", encoding="utf-8")
+        out = io.StringIO()
+        with (
+            mock.patch.object(pr_base, "_run", self.fake_gh(gh_reply('[{"state": "MERGED"}]'))),
+            mock.patch.object(cli_wave, "_run_locked", return_value=0) as locked,
+            redirect_stdout(out),
+        ):
+            rc = cli_wave.main(["run", "--stage", "s", "--dir", self.d])
+        self.assertEqual(rc, 0)
+        locked.assert_called_once()
+        self.assertNotIn("stage closed out", out.getvalue())
+
+    def test_merged_pr_with_cleanup_done_closes_out(self):
+        Path(self.w, "TASKS.md").write_text("- task-1 a - dev: wave W1\n", encoding="utf-8")
+        Path(self.w, "orch.jsonl").write_text(
+            '{"ev": "dispatch", "task": "cleanup", "id": "a1", "agent": "script", "role": "script"}\n'
+            '{"ev": "report", "task": "cleanup", "id": "a1", "role": "script", "verdict": "DONE"}\n',
+            encoding="utf-8",
+        )
+        rc, out = self.run_w(self.fake_gh(gh_reply('[{"state": "MERGED"}]')))
+        self.assertEqual(rc, 0)
+        self.assertIn("stage closed out", out)
+
     def test_gh_failure_keeps_the_old_behaviour(self):
         rc, out = self.run_w(self.fake_gh(gh_reply("", returncode=1)))
         self.assertEqual(rc, 4)
