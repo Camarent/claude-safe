@@ -24,6 +24,7 @@ GROUP = [
     "wave_conflict",
     "task_affected_tests",
     "task_type",
+    "task_type_of",
     "task_inputs",
     "task_outputs",
     "task_paths",
