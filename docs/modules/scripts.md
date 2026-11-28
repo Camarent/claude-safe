@@ -37,6 +37,7 @@ They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
 - `dev.sh` uses `UV_PYTHON_PREFERENCE=only-system` (`scripts/dev.sh:14`): never downloads an interpreter.
 - A worktree's `.uv` is a symlink to the main checkout's venv; `dev.sh sync` refuses there (`scripts/dev.sh:28`).
 - `release.sh` scans a copy of tracked and untracked-but-not-ignored files, not the working dir, so ignored data is not walked.
+- Task Type survives cleanup: `steps.py` `_task_type` reads the task file's `Type:` while it exists, else the ` - type:` field of the task's TASKS.md row (`plan_files.py` `bullet` writes it, `tasks.py` `_task_row` reads it). A row with no type behaves as `code`.
 - `host_agents.py` imports `.claude/tools/pipeline/cmdindex.py` (`scripts/host_agents.py:16`); the wrappers must exist (`gen-bin`) or it stops with an error.
 
 ## Plan check kinds (stricter checks, M25 retro)

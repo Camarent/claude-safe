@@ -119,10 +119,16 @@ from .verdicts import is_unclear
 from .worktrees import deliverable_texts, files_sha, job_diff, job_dirty, job_heads, uncommitted_diff
 
 
+def _task_type(a, task) -> str:
+    """-> the Type of TASK: its task file's `Type:` header while the file exists; else the `type` of its TASKS.md row (cleanup deletes the task file and keeps TASKS.md); `code` when neither says."""
+    repo = getattr(a, "dir", ".")
+    text = read_text(work_path(os.path.join(repo, WORK_DIR, a.stage), task["id"] + ".md"))
+    return task_type(text) if text else task.get("type") or "code"
+
+
 def is_report(a, task) -> bool:
     """True when the task file says `Type: report`: its deliverable is a file, not a repo diff (no quality run; the local pre-review judges the file, Sonnet reviewer)."""
-    repo = getattr(a, "dir", ".")
-    return task_type(read_text(work_path(os.path.join(repo, WORK_DIR, a.stage), task["id"] + ".md"))) == "report"
+    return _task_type(a, task) == "report"
 
 
 def _disp(a, task, rid, role, rework=None, free=False, mine=()):
@@ -709,8 +715,7 @@ def _last_report_is_dev_escalate(evs) -> bool:
 
 def is_webtest(a, task) -> bool:
     """True when the task file says `Type: webtest`: a browser check. The web-tester agent runs it (a dev cannot drive a browser); there is no job worktree, no review and no merge."""
-    repo = getattr(a, "dir", ".")
-    return task_type(read_text(work_path(os.path.join(repo, WORK_DIR, a.stage), task["id"] + ".md"))) == "webtest"
+    return _task_type(a, task) == "webtest"
 
 
 def _branch_head(a) -> str:
@@ -759,8 +764,7 @@ def _next_webtest(a, task, mine, rid):
 
 def is_research(a, task) -> bool:
     """True when the task file says `Type: research`: a scout (Haiku, read-only) answers its question; research_apply.py commits the answer to the task's Outputs path; the task's Test lines check it."""
-    repo = getattr(a, "dir", ".")
-    return task_type(read_text(work_path(os.path.join(repo, WORK_DIR, a.stage), task["id"] + ".md"))) == "research"
+    return _task_type(a, task) == "research"
 
 
 def _research_ask(a, task, what, rep) -> dict:

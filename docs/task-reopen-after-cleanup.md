@@ -28,5 +28,12 @@ Evidence: `.work/retro-m25-followup2/orch.jsonl` (read-only). Code cites are sym
 Unverified: merge removes the job worktree (removal code not read); `is_finish_phase` (`graph.py`, near line 725) not traced; the exact branch from a278 to the quality run not traced.
 
 ## Fix
-- Proposed, not applied (this task is docs only): `steps.py` `is_research` (line 760), and the same read in `is_webtest` and `is_report`: when the task file is missing, read the `Type:` from that task's row in `TASKS.md` (kept by cleanup, `phases.py:354` keeps `TASKS.md`). Needs the planner to write `Type:` into the TASKS.md row (format change, unverified: the planner's TASKS.md writer was not read).
+- Applied (task-25). The Type now lives in the TASKS.md row, so cleanup (which keeps `TASKS.md`) does not lose it:
+  - Writer: `plan_files.py` `bullet` writes ` - type: <Type>` into the row when the entry has a Type; `cli_plan.py` `_add_task` and `plan_insert.py` `_plan` put the `--type` value on the new entry. Rows without a Type are written as before.
+  - Reader: `plan_files.py` `BULLET` (optional `type` group) and `tasks.py` `_task_row` (bullet branch) read it; `parse_tasks` returns it as `type`.
+  - Predicates: `steps.py` `_task_type` reads the task file's `Type:` while the file exists, else the row's `type`, else `code`. `is_research`, `is_webtest` and `is_report` use it.
+  - Tests: `test_graph_reopen_after_cleanup.py` (expectedFailure removed; webtest/report/no-Type cases added), `test_task_line_format.py` (writer and reader round trip).
+  - `testrun.py` `_webtest` (line 99) reads the task file while it exists, else the row's `type` through `plan_files.read_entries`.
+  - Line cites in this tree: `steps.py:122` `_task_type`, `plan_files.py:314` `BULLET`, `plan_files.py:317` `read_entries`, `plan_files.py:329` `bullet`, `tasks.py:12` `_task_row`, `testrun.py:99` `_webtest`.
+- Rows written before this change carry no Type: a cleaned stage with such rows still falls back to `code` (unchanged behaviour, not fixed for old stages).
 - Rejected: "expected behaviour". A reviewer must not run for a merged research task; this is a defect.

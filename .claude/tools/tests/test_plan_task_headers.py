@@ -76,6 +76,17 @@ class TaskCommand(unittest.TestCase):
         self.assertIn(f"Outputs: {OUT}\n", text)
         self.assertIn("Inputs: a/y.md\n", text)
 
+    def test_type_flag_writes_type_into_tasks_row(self):
+        d = self.repo()
+        self.init(d)
+        rc, _, err = self.p(d, *self.task_argv(1, "--type", "webtest"))
+        self.assertEqual(rc, 0, err)
+        stage = str(Path(d, ".work", "s"))
+        rows = [ln for ln in Path(plan_files.tasks_path(stage)).read_text(encoding="utf-8").splitlines() if "task-1 " in ln]
+        self.assertEqual(len(rows), 1, rows)
+        self.assertIn(" - type: webtest", rows[0])
+        self.assertEqual(plan_files.read_entries(stage)[0]["type"], "webtest")
+
     def test_absent_flags_write_no_type_line(self):
         d = self.repo()
         self.init(d)

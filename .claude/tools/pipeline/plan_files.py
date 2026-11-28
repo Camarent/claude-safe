@@ -311,22 +311,25 @@ def tasks_path(d) -> str:
     return os.path.join(d, TASKS_FILE)
 
 
-BULLET = re.compile(r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: wave W(\d+)(?:, (\w+))?(?: - depends: (\S+))?\s*$")
+BULLET = re.compile(r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: wave W(\d+)(?:, (\w+))?(?: - type: (\w+))?(?: - depends: (\S+))?\s*$")
 
 
 def read_entries(d) -> list[dict]:
-    """-> ordered list of {id, title, owner, wave, review, depends[]} from the TASKS.md bullets plan.py wrote."""
+    """-> ordered list of {id, title, owner, wave, review, type, depends[]} from the TASKS.md bullets plan.py wrote."""
     out = []
     for line in read_text(tasks_path(d)).splitlines():
         m = BULLET.match(line)
         if m:
-            out.append({"id": m[1], "title": m[2], "owner": m[3] or "", "wave": int(m[4]), "review": m[5] or "", "depends": csv(m[6])})
+            out.append(
+                {"id": m[1], "title": m[2], "owner": m[3] or "", "wave": int(m[4]), "review": m[5] or "", "type": (m[6] or "").lower(), "depends": csv(m[7])}
+            )
     return out
 
 
 def bullet(e) -> str:
+    kind = f" - type: {e['type']}" if e.get("type") else ""  # the row keeps the Type after cleanup deletes the task file
     dep = f" - depends: {','.join(e['depends'])}" if e["depends"] else ""
-    return f"- {e['id']} {e['title']} - review: wave W{e['wave']}{dep}"
+    return f"- {e['id']} {e['title']} - review: wave W{e['wave']}{kind}{dep}"
 
 
 def graph_line(entries) -> str:

@@ -26,11 +26,15 @@ def _task_row(line):
     b = re.match(r"\s*[-*]\s*(?:\[[ xX]\]\s*)?(task-\d+)\b(.*)", line)  # bullet form (architect.md), '-' or em-dash separators; the box is optional (old files)
     if not b:
         return None
-    return {
+    row = {
         "id": b.group(1),
         "owner_sonnet": False,
         "review_sonnet": False,
     }
+    kind = re.search(r" - type: (\w+)", line)  # the Type the planner wrote into the row; kept when cleanup deletes the task file
+    if kind:
+        row["type"] = kind.group(1).lower()
+    return row
 
 
 def _graph_order(rows, tasks_md):

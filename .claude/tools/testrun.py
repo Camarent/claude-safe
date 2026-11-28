@@ -60,7 +60,7 @@ from pipeline.configuration import (  # noqa: E402  (sys.path set above)
     work_branch,
 )
 from pipeline.plan_check import LEAD_MARK, is_lead_verified  # noqa: E402  (sys.path set above)
-from pipeline.plan_files import task_type  # noqa: E402  (sys.path set above)
+from pipeline.plan_files import read_entries, task_type  # noqa: E402  (sys.path set above)
 from pipeline.util import read_text, work_path  # noqa: E402  (sys.path set above)
 
 TIMEOUT_S = GATE_TIMEOUT_S
@@ -98,7 +98,11 @@ def workdir(d, stage, task):
 
 def _webtest(d, stage, task):
     """True for a `Type: webtest` task: the web-tester made no change, so its Test lines (a check of the report file) run on the stage branch checkout."""
-    return task_type(read_text(work_path(os.path.join(d, WORK_DIR, stage), task + ".md"))) == "webtest"
+    text = read_text(work_path(os.path.join(d, WORK_DIR, stage), task + ".md"))
+    if text:
+        return task_type(text) == "webtest"
+    rows = read_entries(os.path.join(d, WORK_DIR, stage))  # cleanup deleted the task file: the TASKS.md row keeps the Type
+    return any(r["id"] == task and r.get("type") == "webtest" for r in rows)
 
 
 def _imported_by_changes(cwd, top):

@@ -6,8 +6,9 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph
+from pipeline import graph, steps
 from pipeline.configuration.verdicts import SCOUT
+from pipeline.tasks import parse_tasks
 from tests.test_graph_merge_units import Base, done, ev, passed
 
 TESTS_ON = "no-audit no-retro no-push no-clean no-index"  # the test run and the merge steps stay on: a task never merged must get a merge step
@@ -33,11 +34,18 @@ class ReopenAfterCleanup(Base):
         super().setUp()
         self.addCleanup(shutil.rmtree, self.d, True)
 
+    def _type_row(self, kind):
+        """Give T1 a TASKS.md row that carries its Type (the planner writes it; cleanup keeps the file)."""
+        self.tasks(TESTS_ON)
+        if kind:
+            with open(self.w / "TASKS.md", "a", encoding="utf-8") as f:
+                f.write(f"- {T1} a - review: wave W1 - type: {kind}\n")
+
     def _cleaned_stage(self, merge_task2, keep_task_file=False):
         """All tasks merged, cleanup DONE, task files deleted: the state after the cleanup step.
 
         keep_task_file=True leaves task-1.md in place (the control: the settled task keeps its task file)."""
-        self.tasks(TESTS_ON)
+        self._type_row("research")
         research = os.path.join(self.w, f"{T1}.md")
         with open(research, "w", encoding="utf-8") as f:
             f.write("Type: research\n")
@@ -47,7 +55,6 @@ class ReopenAfterCleanup(Base):
             os.remove(research)  # cleanup deletes task-*.md: the Type line is gone
         return graph.decide(self.a)
 
-    @unittest.expectedFailure  # fixed by task-25
     def test_settled_task_is_not_reopened_after_cleanup(self):
         r = self._cleaned_stage(merge_task2=True)
         dispatched = [(d["task"], d["agent"]) for d in r.get("dispatches", [])]
@@ -60,6 +67,15 @@ class ReopenAfterCleanup(Base):
         r = self._cleaned_stage(merge_task2=False, keep_task_file=True)
         dispatched = [(d["task"], d["agent"]) for d in r.get("dispatches", [])]
         self.assertIn((MERGE_W2, "script"), dispatched, r)  # task-2 never merged: its wave merge step must be dispatched
+
+    def test_row_type_keeps_webtest_and_report_after_cleanup(self):
+        """No task file (cleanup deleted it): the TASKS.md row's Type still selects webtest or report; a row without Type selects neither."""
+        for kind, pred in (("webtest", steps.is_webtest), ("report", steps.is_report), ("", steps.is_webtest)):
+            with self.subTest(kind=kind, pred=pred.__name__):
+                self._type_row(kind)
+                task = next(t for t in parse_tasks(str(self.w / "TASKS.md")) if t["id"] == T1)
+                self.assertEqual(pred(self.a, task), bool(kind))
+                self.assertFalse(steps.is_research(self.a, task))
 
 
 if __name__ == "__main__":

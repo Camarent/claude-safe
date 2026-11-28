@@ -139,7 +139,15 @@ def _plan(a, d, ents, before):
         e["id"] = ren.get(e["id"], e["id"])
     if target not in started:
         by[target]["depends"] = [*by[target]["depends"], new_id]
-    new = {"id": new_id, "title": a.title, "owner": a.model, "wave": wave, "review": a.model, "depends": [ren.get(x, x) for x in deps]}
+    new = {
+        "id": new_id,
+        "title": a.title,
+        "owner": a.model,
+        "wave": wave,
+        "review": a.model,
+        "type": getattr(a, "type", "") or "",
+        "depends": [ren.get(x, x) for x in deps],
+    }
     _shift_waves([*ents, new], started)
     _check_overlap(ents, new, pf.csv(a.paths), old_paths)
     return new, ren, old_wave
