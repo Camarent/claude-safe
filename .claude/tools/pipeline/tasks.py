@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .plan_files import is_mid_phase
+from .plan_files import ROW_TYPE, is_mid_phase
 from .util import read_text
 
 
@@ -31,7 +31,7 @@ def _task_row(line):
         "owner_sonnet": False,
         "review_sonnet": False,
     }
-    kind = re.search(r" - type: (\w+)", line)  # the Type the planner wrote into the row; kept when cleanup deletes the task file
+    kind = ROW_TYPE.search(line)  # the Type the planner wrote into the row; kept when cleanup deletes the task file
     if kind:
         row["type"] = kind.group(1).lower()
     return row

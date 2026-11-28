@@ -52,7 +52,7 @@ from .configuration import (
     PLAN_ERROR as PLAN_ERROR,
 )
 from .e1 import model_for
-from .plan_files import paths_in, task_type
+from .plan_files import paths_in, task_type_of
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
 from .routing_log import UNLOGGED_WHY, unlogged_routes
 from .stagedir import resolve_stage
@@ -120,10 +120,8 @@ from .worktrees import deliverable_texts, files_sha, job_diff, job_dirty, job_he
 
 
 def _task_type(a, task) -> str:
-    """-> the Type of TASK: its task file's `Type:` header while the file exists; else the `type` of its TASKS.md row (cleanup deletes the task file and keeps TASKS.md); `code` when neither says."""
-    repo = getattr(a, "dir", ".")
-    text = read_text(work_path(os.path.join(repo, WORK_DIR, a.stage), task["id"] + ".md"))
-    return task_type(text) if text else task.get("type") or "code"
+    """-> the Type of TASK (task file, else its TASKS.md row; see plan_files.task_type_of)."""
+    return task_type_of(getattr(a, "dir", "."), a.stage, task["id"])
 
 
 def is_report(a, task) -> bool:

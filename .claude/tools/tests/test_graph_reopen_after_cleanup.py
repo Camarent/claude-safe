@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import graph, steps
 from pipeline.configuration.verdicts import SCOUT
+from pipeline.plan_files import task_type_of
 from pipeline.tasks import parse_tasks
 from tests.test_graph_merge_units import Base, done, ev, passed
 
@@ -76,6 +77,17 @@ class ReopenAfterCleanup(Base):
                 task = next(t for t in parse_tasks(str(self.w / "TASKS.md")) if t["id"] == T1)
                 self.assertEqual(pred(self.a, task), bool(kind))
                 self.assertFalse(steps.is_research(self.a, task))
+
+    def test_task_type_of_file_then_row(self):
+        """task_type_of reads the task file's Type while the file exists and the TASKS.md row once cleanup deleted it, for report, webtest and research."""
+        for kind in ("report", "webtest", "research"):
+            with self.subTest(kind=kind):
+                self._type_row(kind)
+                path = self.w / f"{T1}.md"
+                path.write_text(f"Type: {kind}\n", encoding="utf-8")
+                self.assertEqual(task_type_of(self.d, "s", T1), kind)
+                path.unlink()
+                self.assertEqual(task_type_of(self.d, "s", T1), kind)
 
 
 if __name__ == "__main__":
