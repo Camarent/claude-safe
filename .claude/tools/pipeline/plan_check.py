@@ -237,6 +237,7 @@ from .plan_lint import (
     ux_vars_errors,
 )
 from .plan_needs import check_needs
+from .plan_openapi_pin import check_openapi_pin
 from .plan_parallel import PARALLEL_WARN_PREFIX as PARALLEL_WARN_PREFIX
 from .plan_parallel import parallel_candidates
 from .plan_problem import ERROR, Problem
@@ -319,6 +320,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_denied_commands(d, e["id"], _preflight_denied(d))
         + check_bare_test_runner(d, e["id"], _workspace(d))
         + check_test_ban(d, e["id"], _workspace(d))
+        + check_openapi_pin(d, e, ents, _workspace(d))
         + check_test_wrap(d, e["id"], _workspace(d))
         + check_qrun_operator(d, e["id"])
         + check_regex_clause(d, e["id"], repo)

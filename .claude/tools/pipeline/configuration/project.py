@@ -10,6 +10,7 @@ from .env import ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
 from .errors import ConfigError
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
 from .layout import PUBLISH_KEY
+from .planning import OPENAPI_PIN_KEY
 from .publish import publish_entries
 
 
@@ -90,6 +91,20 @@ def each_of(cfg) -> list[dict]:
         rest = {k: v for k, v in e.items() if k != GATE_PARALLEL_KEY}
         out.append({**rest, **({GATE_PARALLEL_KEY: group.strip()} if group and group.strip() else {})})
     return out
+
+
+def openapi_pin(cfg) -> dict | None:
+    """-> cfg `openapi_pin` as {"test": pin test, "marker": regenerating task text}; None when absent or empty (the check is off). ConfigError when a field is not a non-empty string."""
+    raw = cfg.get(OPENAPI_PIN_KEY)
+    if not raw:
+        return None
+    if not isinstance(raw, dict):
+        raise ConfigError(f"pipeline.json: `{OPENAPI_PIN_KEY}` must be an object with `test` and `marker`")
+    for field in ("test", "marker"):
+        value = raw.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ConfigError(f"pipeline.json: `{OPENAPI_PIN_KEY}` needs a non-empty string `{field}`")
+    return {"test": raw["test"].strip(), "marker": raw["marker"].strip()}
 
 
 def lead_logs(workspace) -> list[str]:

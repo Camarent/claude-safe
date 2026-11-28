@@ -45,6 +45,7 @@ KIND_LEVELS = {
     "docs-count": ERROR,
     "docs-shared": ERROR,
     "testban": ERROR,
+    "openapi-pin": ERROR,  # a route task runs the openapi pin before the task that regenerates the spec (plan_openapi_pin)
     "qrun-op": ERROR,
     "regex-anchor": ERROR,  # a Test/Done grep regex over many paths with no anchor and no -F (plan_regex_clause)
     "testroot": ERROR,  # a Test: path repeats the root of its test runner (plan_testroot)
