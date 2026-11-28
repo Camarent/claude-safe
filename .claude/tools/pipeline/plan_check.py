@@ -242,6 +242,7 @@ from .plan_parallel import parallel_candidates
 from .plan_problem import ERROR, Problem
 from .plan_ptest import ptest_selector_problems
 from .plan_quotes import check_quotes
+from .plan_regex_clause import check_regex_clause
 from .plan_report import check_report_validator, check_type_inputs
 from .plan_research_hint import check_research_hint
 from .plan_rules import (
@@ -320,6 +321,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_test_ban(d, e["id"], _workspace(d))
         + check_test_wrap(d, e["id"], _workspace(d))
         + check_qrun_operator(d, e["id"])
+        + check_regex_clause(d, e["id"], repo)
         + check_vitest_root(d, e["id"], _workspace(d))
         + check_kinds(d, e, ents, repo)
         + check_task_size(d, e["id"])

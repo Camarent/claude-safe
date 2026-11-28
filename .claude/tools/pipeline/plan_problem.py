@@ -46,6 +46,7 @@ KIND_LEVELS = {
     "docs-shared": ERROR,
     "testban": ERROR,
     "qrun-op": ERROR,
+    "regex-anchor": ERROR,  # a Test/Done grep regex over many paths with no anchor and no -F (plan_regex_clause)
     "testroot": ERROR,  # a Test: path repeats the root of its test runner (plan_testroot)
     "outputs": ERROR,
     "research": ERROR,
