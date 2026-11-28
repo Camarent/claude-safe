@@ -19,6 +19,7 @@ Steps
 3. Never overwrite an existing doc with Write: read it and Edit so still-true text stays byte-for-byte; change only what the code contradicts. Write only for new files. Per module in scope write/update `docs/modules/<slug>.md` (slug as in INDEX.md headings).
 4. `docs/ARCHITECTURE.md`, at most 100 lines: what the project is, one line per module with a link, main data/control flow, entry points, build/test commands (from the repo, not guessed).
 5. `cs-docs-index --root <root> --check` and fix what it reports (it validates every `path:line`: re-run `grep -n` for the real line or drop the number) until it prints `docs OK`. A folder that is not an index module gets no `docs/modules/<slug>.md`: fold its content into its parent module doc (`describes no existing module` marks such a file).
+6. Run the `cs-plan check --stage <stage>` command the brief names and fix every `docs-impact:` line it prints: edit the named doc so it matches the changed code; skip none.
 
 Module doc template
 ```

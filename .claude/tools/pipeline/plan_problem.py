@@ -30,6 +30,7 @@ KIND_LEVELS = {
     "generated": WARN,
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
+    "docs-impact": WARN,  # a doc cites a path the task changes but does not edit; final-docs fixes it (plan_docs_impact)
     # errors
     "publish": ERROR,
     "publish-recipe": ERROR,
