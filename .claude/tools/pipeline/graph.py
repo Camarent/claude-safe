@@ -433,9 +433,18 @@ class WaveResult:
 
 
 def _hold(a, members, open_ids):
-    """-> (members that may start, ids held): those waiting on an open task (or on unmerged work) are held."""
-    held = [t for t in members if set(t.get("depends", [])) & open_ids or _unmerged_deps(a, t)]
-    return [t for t in members if t not in held], {t["id"] for t in held}
+    """-> (members that may start, ids held): those waiting on an open task (or on unmerged work), directly or through a task held here, are held."""
+    held: list = []
+    held_ids: set = set()
+    grew = True
+    while grew:  # a held task opens its own dependents: repeat until no member joins
+        grew = False
+        for t in members:
+            if t not in held and (set(t.get("depends", [])) & (open_ids | held_ids) or _unmerged_deps(a, t)):
+                held.append(t)
+                held_ids.add(t["id"])
+                grew = True
+    return [t for t in members if t not in held], held_ids
 
 
 def _manual_gate(a, evs, members, manual, n, open_ids):
@@ -507,7 +516,9 @@ def _wave_action(a, evs, members, flags, wave, n, open_ids, res):
         _collect_asks(a, evs, members, steps, flags, wave, n, res)
     elif steps:
         res.action = ask_all(steps)
-    elif open_ids is None or members:  # in dependency mode a wave whose tasks are all held has nothing to merge
+    elif not open_ids and (
+        open_ids is None or members
+    ):  # in dependency mode a wave whose tasks are all held has nothing to merge; an open (blocked) earlier task holds the merge
         res.action = _merge_tail(a, evs, members, flags, wave, n)
 
 
@@ -647,7 +658,7 @@ def _sweep_phase(a, evs, n):
 def _run_waves(a, evs, tasks, flags, n):
     """Every wave in order. -> action dict or None; the lead hears all asks of the waves at once."""
     dep_mode = any(t.get("depends") for t in tasks)  # without `Depends:` lines the old rule: a stuck task stops the stage
-    open_ids: set = set()
+    open_ids: set = set()  # dependency mode: a blocked task is open, independent tasks still run, its dependents wait
     held: set = set()
     asks: list = []
     for wave in sorted({t["wave"] for t in tasks}):
