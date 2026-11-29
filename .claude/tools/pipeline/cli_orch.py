@@ -339,6 +339,16 @@ def _materialize_audit(w, d, v, body):
         write_text(dest, body)
 
 
+def _older_only(d, v, body):
+    """-> the older-file lines of an auditor's FIXES re-audit whose every severe line sits under the older-files heading (audit_phases.older_split); [] otherwise. Those findings are in files the fix commits did not touch and never block."""
+    from .audit_phases import older_split  # lazy: audit_phases imports this package's graph
+
+    if d["role"] not in AUDITORS or v != FIXES:
+        return []
+    severe, older = older_split(body)
+    return [] if severe else older
+
+
 def _remit_verdict(a, d, v, body):
     """-> (verdict, ignored lines). An auditor's FIXES caused only by FAIL lines on Plan.md checklist items outside its remit becomes CLEAN: those findings are logged as ignored, not fixed.
     An auditor's FIXES whose every severe line is a should-fix that repeats an open roadmap item (pipeline.json `roadmap_file`) becomes CLEAN the same way."""
@@ -352,6 +362,9 @@ def _remit_verdict(a, d, v, body):
         listed, severe = roadmap_split(body, read_text(road))
         if listed and len(listed) == len(severe):
             return CLEAN, listed
+    older = _older_only(d, v, body)
+    if older:
+        return CLEAN, older
 
     remit = cfg.get("auditor_remit", AUDITOR_REMIT)
     if d["role"] not in remit or v != FIXES:

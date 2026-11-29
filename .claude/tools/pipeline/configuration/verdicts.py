@@ -68,6 +68,9 @@ RERUN_FROM = {  # role -> the history() rule of its automatic re-run (cli_wave.r
     REVIEWER: {"from": "review"},
     SCRIPT: {"from": "script"},
 }
+REAUDIT_OLDER_HEADING = (
+    "## Older tracked files (not blocking)"  # re-audit report section: findings in files the fix commits did not touch; never blocks (audit_phases.older_split)
+)
 SEVERE_PATTERN = r"\b(FAIL|blocker|should-fix|should fix|critical|high|medium|must|wrong|risky)\b"  # severity words of the auditor ranks (agents/sec-auditor.md) plus the FAIL marks; audit_phases compiles it (re.I)
 
 # verdicts that count as a finished step in `wave.py status`

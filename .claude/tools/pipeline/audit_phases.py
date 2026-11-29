@@ -6,6 +6,7 @@ import re
 import shlex
 import subprocess
 from collections.abc import Iterator
+from datetime import datetime
 
 from . import gitx, plan_files
 from .briefs import NAV, leads_for, read_head, tail, ux_flows_note
@@ -31,6 +32,7 @@ from .configuration import (
     PLAN_CONTEXT_FILE,
     PLAN_FILE,
     PRACTICES_DIR,
+    REAUDIT_OLDER_HEADING,
     REMIT_MATCH_CHARS,
     REQUEST_FILE,
     SEC_AUDIT_CONTENT,
@@ -279,6 +281,20 @@ def roadmap_split(report, roadmap_text) -> tuple[list[str], list[str]]:
     return listed, severe
 
 
+def older_split(report) -> tuple[list[str], list[str]]:
+    """-> (severe, older). `older`: the severe lines under the `REAUDIT_OLDER_HEADING` section (up to the next `## ` heading), findings in files the fix commits did not touch; `severe`: every other FAIL / blocker / should-fix line. Without that heading `older` is []."""
+    severe: list[str] = []
+    older: list[str] = []
+    in_older = False
+    for ln in report.splitlines():
+        if ln.strip().startswith("## "):
+            in_older = ln.strip() == REAUDIT_OLDER_HEADING
+            continue
+        if _SEVERE_RE.search(ln):
+            (older if in_older else severe).append(ln.strip())
+    return severe, older
+
+
 def checklist_clause(a, cfg, ag) -> str:
     """Audit-brief sentence on the plan's `## Acceptance checklist` ("" when the stage has no Plan.md with one). The auditor `ag` gets only the items in its remit (`auditor_remit`); a role with no remit gets the whole checklist. Stage `F/phases/NN-x` uses `.work/F/Plan.md`."""
     rel = plan_rel(a.stage)
@@ -306,12 +322,33 @@ def _arch_clause(a, flags, ag, suffix):
     )
 
 
+def _prior_report(k, suffix) -> str:
+    """-> the report file name (below audits/) of the audit that re-audit `k + suffix` reviews: `k.md` for `-2`, else the numbered one before."""
+    return f"{k}{'' if suffix == '-2' else '-' + str(int(suffix[1:]) - 1)}.md"
+
+
+def fix_touched_files(a, cfg, k, suffix) -> list[str]:
+    """-> the files the fix commits made since the audit that re-audit `k + suffix` reviews touched: `git diff --name-only` from the work branch's last commit before that audit's report to its tip. [] when the report or git gives none."""
+    rep = os.path.join(a.dir, WORK_DIR, a.stage, "audits", _prior_report(k, suffix))
+    if not os.path.isfile(rep):
+        return []
+    wb = _wb(a, cfg)
+    base = gitx.try_text(a.dir, "rev-list", "-1", f"--before={datetime.fromtimestamp(os.path.getmtime(rep)).isoformat()}", wb).strip()
+    if not base:
+        return []
+    return [n for n in gitx.try_text(a.dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", base, wb).splitlines() if n]
+
+
 def _reaudit_clause(a, cfg, k, suffix):
     S = a.stage
-    return "" + (
-        f" This is a re-audit: review only the findings in .work/{S}/audits/{k}{'' if suffix == '-2' else '-' + str(int(suffix[1:]) - 1)}.md and the diff of the fix commits made since that audit (`git log`/`git diff` on `{_wb(a, cfg)}`). Do not rerun the full tool scans. Finish within about 15 turns."
-        if suffix
-        else ""
+    if not suffix:
+        return ""
+    touched = fix_touched_files(a, cfg, k, suffix)
+    files = f" The fix commits touched: {', '.join(touched)}." if touched else " The fix commits touched no file git lists."
+    return (
+        f" This is a re-audit: review only the findings in .work/{S}/audits/{_prior_report(k, suffix)} and the diff of the fix commits made since that audit (`git log`/`git diff` on `{_wb(a, cfg)}`)."
+        + files
+        + f" Findings in those touched files go in the main section; findings in older tracked files go under the heading `{REAUDIT_OLDER_HEADING}`, which never blocks. Do not rerun the full tool scans. Finish within about 15 turns."
     )
 
 
