@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, cli_orch, cli_plan
+from pipeline import audit_phases, cli_orch, cli_plan, remit_split
 from pipeline.configuration import CLEAN, FIXES, REAUDIT_OLDER_HEADING, project
 from pipeline.phase_audit import audit_due
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -110,7 +110,7 @@ class ReauditOlderSection(unittest.TestCase):
 
     def test_older_split_keeps_older_findings_out_of_the_blocking_set(self):
         report = f"- should-fix: src/a.py wrong\n{REAUDIT_OLDER_HEADING}\n- should-fix: old module wrong\n## Next\n- FAIL: after\n"
-        severe, older = audit_phases.older_split(report)
+        severe, older = remit_split.older_split(report)
         self.assertEqual(severe, ["- should-fix: src/a.py wrong", "- FAIL: after"])
         self.assertEqual(older, ["- should-fix: old module wrong"])
 

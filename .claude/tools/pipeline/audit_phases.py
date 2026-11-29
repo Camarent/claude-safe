@@ -30,16 +30,13 @@ from .configuration import (
     MODEL_OPUS,
     MODEL_SONNET,
     PLAN_CONTEXT_FILE,
-    PLAN_FILE,
     PRACTICES_DIR,
     REAUDIT_OLDER_HEADING,
-    REMIT_MATCH_CHARS,
     REQUEST_FILE,
     SEC_AUDIT_CONTENT,
     SEC_AUDIT_PATHS,
     SEC_AUDIT_WORDS,
     SEC_CODE_EXTS,
-    SEVERE_PATTERN,
     STALE_REPORT_NOTE,
     STALE_RETRY_STEP,
     TASKS_FILE,
@@ -51,6 +48,7 @@ from .configuration import (
 )
 from .entry import name_of_stage
 from .phase_context import brief_digest
+from .remit_split import checklist_items, plan_rel, remit_items
 from .steps import history, last_verdict, step
 from .util import read_text, work_path, write_text
 
@@ -226,75 +224,8 @@ def _audit_effort_model(flags, ag, suffix, small):
     return effort, model
 
 
-def checklist_items(text) -> list[str]:
-    """-> the `- ` item lines of the `## Acceptance checklist` section of a Plan.md text ([] when there is no section)."""
-    head = "## Acceptance checklist"
-    if head not in text:
-        return []
-    body = text.split(head, 1)[1].split("\n## ", 1)[0]
-    return [ln.strip() for ln in body.splitlines() if ln.lstrip().startswith("- ")]
-
-
-def remit_items(items, topics) -> list[str]:
-    """-> the checklist items that touch one of the remit `topics` (case-insensitive substring)."""
-    return [it for it in items if any(t.lower() in it.lower() for t in topics)]
-
-
-def plan_rel(stage) -> str:
-    """-> the Plan.md path (below the run dir) of a stage; stage `F/phases/NN-x` uses `.work/F/Plan.md`."""
-    parts = stage.split("/")
-    return os.path.join(WORK_DIR, parts[0], PLAN_FILE) if len(parts) >= 3 and parts[1] == "phases" else os.path.join(WORK_DIR, stage, PLAN_FILE)
-
-
-_SEVERE_RE = re.compile(SEVERE_PATTERN, re.I)
-
-
-def out_of_remit_split(report, items, topics) -> tuple[list[str], list[str]]:
-    """-> (ignored, severe). `ignored`: report lines that name a checklist item outside the remit `topics`; `severe`: the other lines that still say FAIL / blocker / should-fix."""
-    outside = [it.lstrip("- ").lower()[:REMIT_MATCH_CHARS] for it in items if it not in remit_items(items, topics)]
-    ignored, severe = [], []
-    for ln in report.splitlines():
-        if any(o and o in ln.lower() for o in outside):
-            if _SEVERE_RE.search(ln):
-                ignored.append(ln.strip())
-        elif _SEVERE_RE.search(ln):
-            severe.append(ln.strip())
-    return ignored, severe
-
-
-_SHOULD_FIX_RE = re.compile(r"should[- ]fix", re.I)
 # report line 1 `# <name>, <branch> (<sha>)`: the audited sha the re-audit diff starts from (first line only)
 _HEADER_SHA_RE = re.compile(r"^# .*\(([0-9a-f]{7,40})\)")
-_HARD_RE = re.compile(r"\b(FAIL|blocker)\b", re.I)
-
-
-def roadmap_split(report, roadmap_text) -> tuple[list[str], list[str]]:
-    """-> (listed, severe). `severe`: every report line that says FAIL / blocker / should-fix (or another severity word). `listed`: the should-fix lines whose text (first REMIT_MATCH_CHARS chars, lower case) occurs in the roadmap; a FAIL or blocker line is never listed."""
-    road = roadmap_text.lower()
-    listed, severe = [], []
-    for ln in report.splitlines():
-        if not _SEVERE_RE.search(ln):
-            continue
-        severe.append(ln.strip())
-        text = ln.strip().lstrip("- ")
-        key = (text.split(":", 1)[1] if ":" in text else text).strip().lower()[:REMIT_MATCH_CHARS]
-        if key and _SHOULD_FIX_RE.search(ln) and not _HARD_RE.search(ln) and key in road:
-            listed.append(ln.strip())
-    return listed, severe
-
-
-def older_split(report) -> tuple[list[str], list[str]]:
-    """-> (severe, older). `older`: the severe lines under the `REAUDIT_OLDER_HEADING` section (up to the next `## ` heading), findings in files the fix commits did not touch; `severe`: every other FAIL / blocker / should-fix line. Without that heading `older` is []."""
-    severe: list[str] = []
-    older: list[str] = []
-    in_older = False
-    for ln in report.splitlines():
-        if ln.strip().startswith("## "):
-            in_older = ln.strip() == REAUDIT_OLDER_HEADING
-            continue
-        if _SEVERE_RE.search(ln):
-            (older if in_older else severe).append(ln.strip())
-    return severe, older
 
 
 def checklist_clause(a, cfg, ag) -> str:
