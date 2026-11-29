@@ -46,7 +46,7 @@ PIPELINE_EXCLUDES = (
 EXCLUDE_FILE = "info/exclude"  # prepare_repo.py: path under the git dir, resolved with `git rev-parse --git-path`
 GITIGNORE_FILE = ".gitignore"  # prepare_repo.py: the repo's tracked ignore file, gets the same entries as the exclude file
 LANG_IGNORES = (
-    (("pyproject.toml", "setup.py", "requirements.txt"), ("__pycache__/", "*.pyc", ".venv/")),
+    (("pyproject.toml", "setup.py", "requirements.txt"), ("__pycache__/", "*.pyc", ".venv/", ".coverage", ".pytest_cache/")),
     (("package.json",), ("node_modules/", "dist/")),
     (("Cargo.toml",), ("target/",)),
 )  # prepare_repo.py: marker files in the repo root -> .gitignore lines for that language (only detected languages get lines; untracked build output stops the dirty-tree preflight)

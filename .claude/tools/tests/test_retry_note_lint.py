@@ -30,13 +30,19 @@ class RetryNoteLintTest(unittest.TestCase):
         self.assertIn("path[:line]", msgs[0])
 
     def test_number_like_tokens_are_not_paths(self):
-        for note in ("make it 2.0x faster", "use e.g. a loop", "bump to v1.2"):
+        for note in ("make it 2.0x faster", "use e.g. a loop", "bump to v1.2", "fix the .Net setup", "edit ..x add it", "use .map calls to transform"):
             self.assertTrue(retry_note.refused(note), note)
 
     def test_extensionless_path_with_line_is_a_path(self):
         for note in ("edit Makefile:12 add the target", "edit scripts/dev:3 replace X"):
             self.assertFalse(retry_note.refused(note), note)
         msgs = retry_note.lint("edit scripts/dev:3 replace X", TASK)
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("outside the task's Predicted paths", msgs[0])
+
+    def test_dotfile_without_extension_is_a_path(self):
+        self.assertFalse(retry_note.refused("edit .gitignore:3 add the line"))
+        msgs = retry_note.lint("edit .gitignore add the line", TASK)
         self.assertEqual(len(msgs), 1)
         self.assertIn("outside the task's Predicted paths", msgs[0])
 
