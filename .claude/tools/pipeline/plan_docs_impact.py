@@ -33,11 +33,11 @@ def check_docs_impact(d, tid, workspace) -> list[str]:
     code = sorted(p for p in own if not _is_docs_path(p))
     if not code:
         return []
-    msgs = _citing_docs_msgs(workspace, docs, tid, own, _doc_only_listed(d, tid), cfg.get(DOCS_IMPACT_EXEMPT_KEY, []), code)
+    msgs = _citing_docs_msgs(workspace, docs, tid, own, doc_only_listed(d, tid), cfg.get(DOCS_IMPACT_EXEMPT_KEY, []), code)
     return sorted(msgs)
 
 
-def _doc_only_listed(d, tid) -> set[str]:
+def doc_only_listed(d, tid) -> set[str]:
     """-> docs that a doc-only task of the stage `d` other than `tid` lists in its Predicted paths."""
     listed: set[str] = set()
     for e in read_entries(d):
