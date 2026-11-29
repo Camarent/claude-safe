@@ -13,7 +13,10 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Same name as DEFAULT_BRANCH_CANDIDATES in .claude/tools/pipeline/configuration/gitbranch.py:11 (the Python source).
+MAIN_BRANCH=master
 ref="HEAD"
+ref_named=0
 apply=0
 compare=0
 
@@ -23,6 +26,7 @@ usage() {
   say "  default: dry run, lists the ~/.claude files that would be overwritten; nothing is written"
   say "  --apply: write ~/.claude from REF; replaced files are saved in ~/.claude/.provision-backup/<UTC time>/"
   say "  --compare: nothing written; exit 0 when ~/.claude matches REF, 10 when it differs"
+  say "  --ref REF: sync REF (same as the positional REF); --apply needs it unless this checkout is on $MAIN_BRANCH"
 }
 
 while [ $# -gt 0 ]; do
@@ -30,11 +34,24 @@ while [ $# -gt 0 ]; do
     --apply) apply=1 ;;
     --compare) compare=1 ;;
     -h|--help) usage; exit 0 ;;
+    --ref)
+      [ $# -ge 2 ] || { usage >&2; exit 2; }
+      ref="$2"; ref_named=1; shift ;;
     -*) usage >&2; exit 2 ;;
-    *) ref="$1" ;;
+    *) ref="$1"; ref_named=1 ;;
   esac
   shift
 done
+
+# --apply without a named REF writes ~/.claude from the checkout you run in: refuse unless it is MAIN_BRANCH.
+# A named REF (positional or --ref) is synced from its own commit, so it is allowed from any branch.
+if [ "$apply" = 1 ] && [ "$ref_named" = 0 ]; then
+  current="$(git -C "$root" symbolic-ref --quiet --short HEAD || true)"
+  if [ "$current" != "$MAIN_BRANCH" ]; then
+    say "refused: --apply needs $MAIN_BRANCH checked out (now ${current:-detached HEAD}); name the commit with --ref REF"
+    exit 1
+  fi
+fi
 
 # driver_running: succeeds when a wave driver holds a stage lock (flock -n fails on a held lock).
 driver_running() {
