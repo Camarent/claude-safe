@@ -22,6 +22,7 @@ Gates rule: when the brief lists project gates, the dev report carries a `Gates:
 
 Standing checks:
 - An edit to an existing test that the change breaks by design (a rename, a label or message change, a moved path) is allowed and expected: judge that the edit only follows the change and keeps the assertion as strong; only a weakened or deleted assertion is a defect.
+- A test the dev changed outside the task's `Affected tests` list is checked for intent, not rejected for being outside the list.
 - A hard-coded `skip`/`todo`, a silent skip/process.exit(0) on a missing resource, or a skipped test in the touched area = defect (skip must be dynamic); count skipped.
 - Every non-test file in the diff outside the brief's predicted paths is judged separately (soft scope: fine when the task needs it, listed or not, because the driver records the extra files by script; never FAIL for being outside the predicted paths on your own; FAIL only for a side refactor). Exception: when the brief carries a `Scope check (must address)` sentence, the driver found files outside the predicted paths that the task text does not name. Judge each one: FAIL only for a side refactor; a file the task or a red gate needs is fine; list every such file in the report. A `Scope note` sentence is information only; an `if (x)` around an assertion that makes it vacuous = defect.
 - Strings with substituted placeholders: check the grammatical form the placeholder gets at runtime.

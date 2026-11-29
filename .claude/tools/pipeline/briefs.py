@@ -501,8 +501,14 @@ def dev_format_note(a) -> str:
     return DEV_FORMAT_NOTE.format(cmd=cmd) if cmd else ""
 
 
-AFFECTED_DEV = " Affected tests (hint, may be incomplete): {named}. Check them first; update them if the new behavior is intended."
-AFFECTED_REVIEW = " Check that test changes match the task's Done and do not weaken a check."
+AFFECTED_DEV = (
+    " Affected tests (hint, may be incomplete): {named}. Check them first; update them if the new behavior is intended."
+    " After the Test line passes, run the tests that import each changed module (`{affected} <changed paths>`) and fix the ones your change breaks."
+)
+AFFECTED_REVIEW = (
+    " Check that test changes match the task's Done and do not weaken a check."
+    " A test the dev changed outside Affected tests is checked for intent, not rejected for being outside the list."
+)
 
 
 def lead_note(task_file) -> str:
@@ -514,7 +520,7 @@ def lead_note(task_file) -> str:
 def affected_note(task_file, text) -> str:
     """Brief sentence for a task file with an `Affected tests:` line, else ''. TEXT is the sentence template."""
     named = task_affected_tests(Path(task_file).read_text(encoding="utf-8", errors="replace")) if os.path.isfile(task_file) else ""
-    return text.format(named=named) if named else ""
+    return text.format(named=named, affected=tool_cmd("pipeline/affected.py")) if named else ""
 
 
 def last_report_file(evs, tid) -> str:
