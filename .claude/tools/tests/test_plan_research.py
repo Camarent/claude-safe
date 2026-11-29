@@ -35,8 +35,8 @@ class ResearchTest(unittest.TestCase):
             {"id": CONSUMER, "depends": list(consumer_depends)},
         ]
 
-    def research(self, outputs=f"Outputs: {OUT}\n"):
-        self.task(RESEARCH, f"Type: research\nPredicted paths: {OUT}\n{outputs}")
+    def research(self, outputs=OUT, predicted=None):
+        self.task(RESEARCH, f"Type: research\nPredicted paths: {predicted or outputs}\nOutputs: {outputs}\n")
 
     def check(self, ents):
         return plan_research.check_research(self.d, ents[0], ents, self.root)
@@ -46,27 +46,47 @@ class ResearchTest(unittest.TestCase):
         self.task(CONSUMER, f"Type: code\nDepends: {RESEARCH}\nRead {OUT} first.\n")
         self.assertEqual(self.check(self.ents()), [])
 
+    def test_predicted_path_only_output_passes(self):
+        self.research(predicted=OUT)
+        self.task(CONSUMER, f"Type: code\nDepends: {RESEARCH}\nRead {OUT} first.\n")
+        self.assertEqual(self.check(self.ents()), [])
+
+    def test_extra_predicted_doc_fails(self):
+        self.research(predicted=f"{OUT}, docs/other.md")
+        self.task(CONSUMER, f"Type: code\nDepends: {RESEARCH}\nRead {OUT}.\n")
+        probs = self.check(self.ents())
+        self.assertEqual(len(probs), 1)
+        self.assertIn(f"research: {RESEARCH}: Predicted paths name docs/other.md besides the Outputs: path", probs[0])
+        self.assertIn("a research task that writes files is a dev task", probs[0])
+
+    def test_extra_predicted_test_file_fails(self):
+        self.research(predicted=f"{OUT}, tests/test_x.py")
+        self.task(CONSUMER, f"Type: code\nDepends: {RESEARCH}\nRead {OUT}.\n")
+        probs = self.check(self.ents())
+        self.assertEqual(len(probs), 1)
+        self.assertIn("tests/test_x.py", probs[0])
+
     def test_no_outputs_fails(self):
         self.task(RESEARCH, "Type: research\n")
         self.assertEqual(len(self.check(self.ents())), 1)
         self.assertIn(f"research: {RESEARCH}: a research task names one tracked output", self.check(self.ents())[0])
 
     def test_two_outputs_fail(self):
-        self.research(outputs=f"Outputs: {OUT}, docs/other.md\n")
+        self.research(outputs=f"{OUT}, docs/other.md")
         self.task(CONSUMER, f"Type: code\nDepends: {RESEARCH}\nRead {OUT}.\n")
         probs = self.check(self.ents())
         self.assertEqual(len(probs), 1)
         self.assertIn("found 2", probs[0])
 
     def test_git_ignored_output_fails(self):
-        self.research(outputs="Outputs: build/out.bin\n")
+        self.research(outputs="build/out.bin")
         self.task(CONSUMER, f"Type: code\nDepends: {RESEARCH}\nRead build/out.bin.\n")
         probs = self.check(self.ents())
         self.assertEqual(len(probs), 1)
         self.assertIn(f"outputs: {RESEARCH}: output `build/out.bin` is under the work folder or git-ignored", probs[0])
 
     def test_work_folder_output_fails(self):
-        self.research(outputs="Outputs: .work/s/out.md\n")
+        self.research(outputs=".work/s/out.md")
         self.task(CONSUMER, f"Type: code\nDepends: {RESEARCH}\nRead .work/s/out.md.\n")
         probs = self.check(self.ents())
         self.assertTrue(any("is under the work folder" in p for p in probs))
