@@ -2,11 +2,13 @@
 
 import argparse
 import contextlib
+import fcntl
 import io
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -77,6 +79,116 @@ class RetryAddendum(unittest.TestCase):
         self.assertNotIn("ADDENDUM", self.task())
         ev = [e for e in self.log() if e["ev"] == "retry"][-1]
         self.assertEqual(ev["note"], "only the note in .claude/tools/pipeline/cli_orch.py:523")
+
+
+CFG = {"branch_work": "stage/{feature}", "branch_release": "master", "repo": ""}
+
+
+class SyncStage(unittest.TestCase):
+    """orch sync-stage: merges the release branch into the stage branch in a temp repo."""
+
+    def setUp(self):
+        self.t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.t, True)
+        os.makedirs(f"{self.t}/.work/s")
+        with open(f"{self.t}/.work/s/orch.jsonl", "w", encoding="utf-8") as f:
+            f.write("")
+        self.git("init", "-q", "-b", "master")
+        self.git("config", "user.email", "t@example.invalid")
+        self.git("config", "user.name", "t")
+        self.git("config", "commit.gpgsign", "false")
+        self.commit("f.txt", "base\n", "base")
+        self.git("checkout", "-q", "-b", "stage/s")
+        self.commit("g.txt", "stage work\n", "stage work")
+        self.git("checkout", "-q", "master")
+
+    def git(self, *args):
+        r = subprocess.run(["git", "-C", self.t, *args], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def commit(self, name, text, msg):
+        with open(f"{self.t}/{name}", "w", encoding="utf-8") as f:
+            f.write(text)
+        self.git("add", name)
+        self.git("commit", "-q", "-m", msg)
+
+    def sync(self):
+        a = argparse.Namespace(cmd="sync-stage", stage="s", name="", dir=self.t)
+        with mock.patch.object(cli_orch, "project", return_value=CFG), contextlib.redirect_stdout(io.StringIO()):
+            cli_orch.cmd_sync_stage(a)
+
+    def test_clean_merge_brings_master_fix_to_stage(self):
+        self.commit("f.txt", "fixed\n", "master fix")
+        self.sync()
+        self.assertEqual(self.git("show", "stage/s:f.txt"), "fixed")
+        self.assertEqual(self.git("show", "stage/s:g.txt"), "stage work")
+        self.assertEqual(self.git("symbolic-ref", "--short", "HEAD"), "master")
+
+    def test_conflict_aborts_and_keeps_tip(self):
+        self.git("checkout", "-q", "stage/s")
+        self.commit("f.txt", "stage edit\n", "stage edit")
+        self.git("checkout", "-q", "master")
+        self.commit("f.txt", "master edit\n", "master edit")
+        tip = self.git("rev-parse", "stage/s")
+        with self.assertRaises(SystemExit) as cm:
+            self.sync()
+        self.assertIn("f.txt", str(cm.exception))
+        self.assertEqual(self.git("rev-parse", "stage/s"), tip)
+        merging = subprocess.run(["git", "-C", self.t, "rev-parse", "-q", "--verify", "MERGE_HEAD"], capture_output=True, check=False)
+        self.assertNotEqual(merging.returncode, 0)  # the merge was aborted, not left half done
+        self.assertEqual(self.git("symbolic-ref", "--short", "HEAD"), "master")
+
+    def test_dirty_tree_refusal_names_git_error_not_conflicts(self):
+        base = self.git("rev-parse", "master")
+        self.commit("f.txt", "fixed\n", "master fix")
+        self.git("checkout", "-q", "-b", "side", base)  # side has f.txt at base: the stage checkout keeps the local edit
+        with open(f"{self.t}/f.txt", "w", encoding="utf-8") as f:
+            f.write("local edit\n")
+        with self.assertRaises(SystemExit) as cm:
+            self.sync()
+        msg = str(cm.exception)
+        self.assertIn("overwritten", msg)
+        self.assertNotIn("conflicts", msg)
+        self.assertEqual(self.git("symbolic-ref", "--short", "HEAD"), "side")
+
+    def test_merge_in_progress_is_not_aborted(self):
+        self.git("checkout", "-q", "stage/s")
+        self.commit("f.txt", "stage edit\n", "stage edit")
+        self.git("checkout", "-q", "master")
+        self.commit("f.txt", "master edit\n", "master edit")
+        self.git("checkout", "-q", "stage/s")
+        subprocess.run(["git", "-C", self.t, "merge", "--no-edit", "master"], capture_output=True, check=False)  # leaves a conflicting merge open
+        self.git("rev-parse", "-q", "--verify", "MERGE_HEAD")
+        with self.assertRaises(SystemExit) as cm:
+            self.sync()
+        msg = str(cm.exception)
+        self.assertIn("already in progress", msg)
+        self.assertNotIn("conflicts", msg)
+        self.git("rev-parse", "-q", "--verify", "MERGE_HEAD")  # the merge state is still there
+
+    def test_held_lock_refuses_and_changes_nothing(self):
+        self.commit("f.txt", "fixed\n", "master fix")
+        tip = self.git("rev-parse", "stage/s")
+        fd = os.open(f"{self.t}/.work/s/wave.lock", os.O_RDWR | os.O_CREAT, 0o644)
+        self.addCleanup(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        self.addCleanup(fcntl.flock, fd, fcntl.LOCK_UN)
+        with self.assertRaises(SystemExit) as cm:
+            self.sync()
+        self.assertIn("refused", str(cm.exception))
+        self.assertEqual(self.git("rev-parse", "stage/s"), tip)
+        self.assertEqual(self.git("symbolic-ref", "--short", "HEAD"), "master")
+
+    def test_detached_head_is_restored_not_left_on_stage(self):
+        self.commit("f.txt", "fixed\n", "master fix")
+        self.git("checkout", "-q", "--detach")
+        detached = self.git("rev-parse", "HEAD")
+        self.sync()
+        self.assertEqual(self.git("show", "stage/s:f.txt"), "fixed")
+        self.assertEqual(self.git("rev-parse", "HEAD"), detached)
+        check = subprocess.run(["git", "-C", self.t, "symbolic-ref", "-q", "HEAD"], capture_output=True, check=False)
+        self.assertNotEqual(check.returncode, 0)  # still detached, not on stage/s
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ import re
 import subprocess
 import sys
 
-from . import gitx, lead_context, retry_note, verify_retry, worktree
+from . import cli_wave, gitx, lead_context, retry_note, verify_retry, worktree
 from .briefs import last_report_file, lead_note_line, leads_for
 from .configuration import (
     ADDENDUM_HEADING,
@@ -55,8 +55,10 @@ from .configuration import (
     METRICS_LOG,
     WORK_DIR,
     project,
+    repo_dir,
     test_env,
     tool_cmd,
+    work_branch,
 )
 from .entry import resolve_open_phase
 from .graph import decide
@@ -727,6 +729,38 @@ def cmd_reset(a) -> None:
     )
 
 
+def cmd_sync_stage(a) -> None:
+    """sync-stage: merge the release branch into the stage's work branch in the stage checkout. Refused while a driver runs; a conflict is aborted and its files listed: the branch tip stays as it was."""
+    a.stage, a.dir = _target_stage(a)
+    if rival := cli_wave.other_driver(a.dir, None):  # any live driver: it may switch branches in this checkout
+        sys.exit(f"orch: sync-stage refused: driver of {rival} running")
+    cfg = project(a.dir)
+    repo = repo_dir(a.dir, cfg)
+    stage_br = work_branch(cfg, a.stage)
+    main_br = cfg["branch_release"]
+    prev = (gitx.try_out(repo, "symbolic-ref", "--short", "-q", "HEAD") or "").strip()
+    home = prev or gitx.out(repo, "rev-parse", "HEAD")  # restored after the merge: branch name, or the commit when detached
+    if gitx.try_out(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD") is not None:  # a merge this command did not start: never abort it
+        sys.exit(f"orch: sync-stage refused: merge already in progress in {stage_br}, nothing changed")
+    try:
+        gitx.out(repo, "checkout", stage_br)
+    except RuntimeError as e:
+        sys.exit(f"orch: sync-stage refused: {e}")
+    try:
+        before = gitx.out(repo, "rev-parse", "HEAD")
+        r = gitx.run(repo, "merge", "--no-edit", main_br)
+        if r.returncode:
+            if gitx.try_out(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD") is None:  # no merge started: git refused it
+                sys.exit(f"orch: sync-stage: merge of {main_br} into {stage_br} refused by git, nothing changed: {(r.stderr or r.stdout).strip()}")
+            files = (gitx.try_out(repo, "diff", "--name-only", "--diff-filter=U") or "").split()
+            gitx.run(repo, "merge", "--abort")
+            sys.exit(f"orch: sync-stage: merge of {main_br} into {stage_br} conflicts, aborted, nothing changed; files: {', '.join(files) or 'none listed'}")
+        after = gitx.out(repo, "rev-parse", "HEAD")
+    finally:
+        gitx.run(repo, "checkout", home)
+    jprint({"synced": stage_br, "from": main_br, "before": before, "after": after})
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -735,13 +769,16 @@ def main(argv=None) -> None:
         ("report", cmd_report),
         ("retry", cmd_reset),
         ("skip", cmd_reset),
+        ("sync-stage", cmd_sync_stage),
         ("triggers", cmd_triggers),
         ("retro", cmd_retro),
         ("chain", cmd_chain),
         ("leads", cmd_leads),
     ):
-        p = add_subcommand(sub, name, fn, stage_required=(name not in ("triggers", "retry", "skip")))  # retry/skip: NAME or --stage, checked in cmd_reset
-        if name in ("retry", "skip"):
+        p = add_subcommand(
+            sub, name, fn, stage_required=(name not in ("triggers", "retry", "skip", "sync-stage"))
+        )  # retry/skip/sync-stage: NAME or --stage, checked in the command
+        if name in ("retry", "skip", "sync-stage"):
             p.add_argument("name", nargs="?", default="", metavar="NAME", help="the feature (its open phase gets the step) or a phase path F/phases/NN")
         if name == "leads":
             p.add_argument("--key", default="plan")
