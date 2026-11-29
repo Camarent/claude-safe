@@ -15,6 +15,7 @@ from .configuration import (
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
+    EXACT_FIX_LINE,
     FAIL,
     HAIKU_DEV_TRIES,
     HAIKU_REWORK_TRIES,
@@ -31,6 +32,12 @@ E1_WHY = {
     "d": "E1(d): fix-gate fix failed (BLOCKED or red re-merge); Sonnet fix",
 }
 PLAN_ERROR_RE = re.compile(rf"^\s*{PLAN_ERROR}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the task file is wrong, not the dev
+EXACT_FIX_RE = re.compile(EXACT_FIX_LINE, re.MULTILINE)
+
+
+def is_exact_fix(report):
+    """True when reviewer FAIL report REPORT carries a one-line exact fix (`EXACT-FIX: <file>:<line> <text>`), the gate for the extra Sonnet round."""
+    return bool(EXACT_FIX_RE.search(read_text(report.get("file") or "")))
 
 
 def _script_ids(mine, word):

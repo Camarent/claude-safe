@@ -19,6 +19,14 @@ def rep(verdict, role="dev", i="a1", file="d.md"):
     return ev("report", id=i, role=role, verdict=verdict, file=file)
 
 
+def exact_fix_fail(test, i):
+    """A reviewer FAIL report whose file holds a one-line EXACT-FIX: the gate for the extra Sonnet round past the limit."""
+    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
+        f.write("EXACT-FIX: a.py:3 x = 1\n")
+    test.addCleanup(os.remove, f.name)
+    return rep("FAIL", "reviewer", i, file=f.name)
+
+
 def assert_routes_logged(test, r):
     """The dispatch R names its route: no unlogged Sonnet/Opus route, and a Sonnet route never carries the unlogged why. No guard: always checked."""
     test.assertEqual(unlogged_routes([{"ev": EV_DISPATCH, **r}]), [], r)
@@ -60,7 +68,7 @@ class FirstFailHaikuTest(_SeqBase):
         self.assertNotIn("why", r)
 
     def test_second_reviewer_fail_gives_sonnet_e1a(self):
-        evs = [dev("a1"), rep("DONE"), rep("FAIL", "reviewer", "a2"), dev("a3"), rep("DONE", i="a3"), rep("FAIL", "reviewer", "a4")]
+        evs = [dev("a1"), rep("DONE"), rep("FAIL", "reviewer", "a2"), dev("a3"), rep("DONE", i="a3"), exact_fix_fail(self, "a4")]
         r = step_of(self, evs)
         self.assertEqual((r["role"], r["model"]), ("dev", MODEL_SONNET))
         self.assertTrue(r["why"].startswith("E1(a)"), r["why"])
@@ -80,7 +88,7 @@ class EveryDispatchPathTest(_SeqBase):
     """Walk the dispatch paths: none yields a Sonnet dispatch without an E1 letter."""
 
     def test_extra_round_after_two_fails(self):
-        evs = [dev("a1"), rep("DONE"), rep("FAIL", "reviewer", "a2"), dev("a3"), rep("DONE", i="a3"), rep("FAIL", "reviewer", "a4")]
+        evs = [dev("a1"), rep("DONE"), rep("FAIL", "reviewer", "a2"), dev("a3"), rep("DONE", i="a3"), exact_fix_fail(self, "a4")]
         r = step_of(self, evs)
         self.assertEqual((r["role"], r["model"]), ("dev", MODEL_SONNET))
         self.assertTrue(r["why"].startswith("E1(a)"), r["why"])

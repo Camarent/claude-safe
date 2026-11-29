@@ -9,6 +9,7 @@ import shlex
 
 from .briefs import plan_fix_prompt
 from .configuration import ARCHITECT, ESCALATE, EV_DISPATCH, EV_REPORT, EXTRA_ROUND_WHY, FAIL, MAX_ROUNDS, NIT_PASS_WHY, PASS, WORK_DIR, tool_cmd
+from .e1 import is_exact_fix
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, hint, script_ids
 from .util import paths, read_text, work_path, write_text
@@ -45,7 +46,7 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
         if s.rounds > MAX_ROUNDS - 1:
             if last["verdict"] == FAIL and is_nit_only_fail(read_text(last["file"])):  # nits only: no defect left, PASS with the nits as notes
                 return _nit_pass(a, task, mine, rid, last, log)
-            if _extra_rounds_ran(mine) < extra_rounds:
+            if _extra_rounds_ran(mine) < extra_rounds and (last["verdict"] == ESCALATE or is_exact_fix(last)):  # a plain FAIL goes to the lead
                 return _extra_round(a, task, mine, rid, disp)
             return {"action": "ask_main", "message": f"{task['id']}: review failed {s.rounds} rounds; findings {last['file']}" + hint(a, task["id"])}
         # first FAIL: Haiku rework; Sonnet once the failed rounds passed HAIKU_REWORK_TRIES (e1.model_for, event a)
