@@ -83,7 +83,7 @@ class PtestSelectorTest(unittest.TestCase):
         self.assertEqual(len(self.problems("cs-qrun -- scripts/dev.sh test test_missing_x.py")), 1)
 
     def test_qrun_path_wrapped_missing_selector_rejected(self):
-        got = self.problems("python3 -I /home/cam/.claude/tools/qrun.py -- scripts/dev.sh test test_missing_x.py")
+        got = self.problems("python3 -I qrun.py -- scripts/dev.sh test test_missing_x.py")
         self.assertEqual(len(got), 1)
         self.assertIn("ptest selector test_missing_x.py matches no test file", got[0])
 
