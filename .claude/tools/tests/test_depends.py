@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import graph
+from pipeline import graph, graph_merge_fix
 from pipeline.tasks import depends_problem, parse_tasks
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -160,8 +160,8 @@ class FlagResolved(unittest.TestCase):
             rep, log = Path(d, "r.md"), Path(d, "log.jsonl")
             rep.write_text("VERDICT: DONE\nRESOLVED: a.py: dev: other side contained\nnoise\n")
             log.write_text(json.dumps({"ev": "report", "task": "merge-fix-w1", "file": str(rep)}) + "\n")
-            with mock.patch.object(graph, "paths", return_value=(d, str(log))):
-                graph._flag_resolved(SimpleNamespace(), 1)
+            with mock.patch.object(graph_merge_fix, "paths", return_value=(d, str(log))):
+                graph_merge_fix._flag_resolved(SimpleNamespace(), 1)
             evs = [json.loads(x) for x in log.read_text().splitlines()]
             self.assertEqual([e["ev"] for e in evs], ["report", "resolved"])
             self.assertIn("a.py: dev", evs[1]["line"])
