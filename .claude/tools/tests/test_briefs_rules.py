@@ -55,6 +55,20 @@ class BriefRulesTest(unittest.TestCase):
         for phrase in BASH_PHRASES:
             self.assertIn(phrase, prompt)
 
+    def _sibling(self, name, text):
+        with open(os.path.join(self.root, ".work", "s", name), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_docs_edit_line_kept_without_docs_task(self):
+        prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
+        self.assertIn(briefs.DOCS_EDIT_NOTE, prompt)
+
+    def test_docs_edit_line_dropped_with_docs_task(self):
+        os.makedirs(os.path.join(self.root, ".work", "s"), exist_ok=True)
+        self._sibling("task-2.md", "Predicted paths: docs/guide.md, README.md\nGoal: docs\n")
+        prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
+        self.assertNotIn(briefs.DOCS_EDIT_NOTE, prompt)
+
     def test_dev_brief_says_tooling_block_names_cause(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
         self.assertIn(TOOLING_PHRASE, prompt)
