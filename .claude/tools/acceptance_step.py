@@ -3,7 +3,7 @@
 
     python3 -I /root/.claude/tools/acceptance_step.py --dir WORKSPACE --stage S --name FEATURE_OR_STAGE
 
-Writes .work/<stage>/acceptance.md (PASS/FAIL/MANUAL per checklist line), removes the worktree, prints `VERDICT: DONE`, `VERDICT: FAIL` or `VERDICT: BLOCKED` (a command timed out: `timed out, not verified`) and the lines."""
+Writes .work/<stage>/acceptance.md (PASS/FAIL/MANUAL per checklist line), removes the worktree, prints `VERDICT: DONE`, `VERDICT: PASS-WITH-MANUAL` (automatic checks passed, eyes: items left for the lead), `VERDICT: FAIL` or `VERDICT: BLOCKED` (a command timed out: `timed out, not verified`) and the lines."""
 
 import argparse
 import os

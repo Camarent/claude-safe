@@ -38,6 +38,7 @@ from .configuration import (
     MERGE_GATES_KEY,
     MODEL_HAIKU,
     PASS,
+    PASS_WITH_MANUAL,
     PLAN_FILE,
     PRACTICES_DIR,
     PREFLIGHT_MARKER,
@@ -183,7 +184,7 @@ def _acceptance(c):
                 "script",
                 None,
                 f"{tool_cmd('acceptance_step.py')} --dir {shlex.quote(os.path.abspath(c.a.dir))} --stage {c.S} --name {c.name}",
-                {DONE},
+                {DONE, PASS_WITH_MANUAL},
                 None,
                 "before the merge: run the Plan.md acceptance commands from the stage branch in a fresh worktree (removed after); eyes: items are listed as MANUAL",
             )

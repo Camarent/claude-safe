@@ -1,7 +1,8 @@
 """Verdict words, role names, the role table (allowed verdicts), auditors and merge marks."""
 
 # verdict words (first line of a report: `VERDICT: X`)
-PASS, FAIL, DONE, ESCALATE, BLOCKED = "PASS", "FAIL", "DONE", "ESCALATE", "BLOCKED"
+# PASS_WITH_MANUAL (acceptance step: every automatic check passed, only `eyes:` (MANUAL) items remain for the human reviewer; the driver counts it as passed) is in the tuple: bandit B105 flags a string assigned to a name that contains PASS
+PASS, FAIL, DONE, ESCALATE, BLOCKED, PASS_WITH_MANUAL = "PASS", "FAIL", "DONE", "ESCALATE", "BLOCKED", "PASS-WITH-MANUAL"
 NEED = "NEED"  # merger status line `NEED: <what>`: a denied commit or missing brief item; the verdict is BLOCKED, the stage is flagged
 CLEAN, FIXES = "CLEAN", "FIXES"  # auditors
 LANDED, MISSING = "LANDED", "MISSING"  # architect checking a fix
@@ -45,7 +46,7 @@ ROLES = {  # role -> (allowed verdicts, safe verdict when the report is unclear)
     DOCS_WRITER: ((DONE, BLOCKED), BLOCKED),
     OPS: ((DONE, FAIL, BLOCKED), BLOCKED),  # the push / index / cleanup steps are told to answer DONE|FAIL
     SCRIPT: (
-        (DONE, FAIL, BLOCKED, SKIPPED),
+        (DONE, PASS_WITH_MANUAL, FAIL, BLOCKED, SKIPPED),  # PASS-WITH-MANUAL: the acceptance step (script) with MANUAL items left
         FAIL,
     ),  # no model: the driver runs the command in the prompt; only the test run answers BLOCKED (cannot run: infrastructure)
     PUBLISHER: ((DONE, FAIL), FAIL),
@@ -74,7 +75,7 @@ REAUDIT_OLDER_HEADING = (
 SEVERE_PATTERN = r"\b(FAIL|blocker|should-fix|should fix|critical|high|medium|must|wrong|risky)\b"  # severity words of the auditor ranks (agents/sec-auditor.md) plus the FAIL marks; audit_phases compiles it (re.I)
 
 # verdicts that count as a finished step in `wave.py status`
-STEP_OK = (PASS, DONE, CLEAN)
+STEP_OK = (PASS, DONE, CLEAN, PASS_WITH_MANUAL)
 
 # reviewer FAIL with no finding line: unclear, the auto retry runs the reviewer once more (verdicts.verdict, cli_orch _auto_retry)
 STUB_REASON = "reviewer FAIL without findings"

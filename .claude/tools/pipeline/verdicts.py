@@ -13,6 +13,7 @@ from .configuration import (  # noqa: F401  # AUDITORS and ROLES are re-exported
     FIXES,
     MERGER,
     NEED,
+    PASS_WITH_MANUAL,
     REVIEWER,
     ROLES,
     UX_REVIEWER,
@@ -135,7 +136,7 @@ def verdict(role, text, report_id="") -> tuple[str, str]:
         need = NEED_LINE_RE.search(text)
         if need:  # a NEED line flags the stage even when the report also says FAIL or DONE: never a silent pass or a merge-fix
             return BLOCKED, f"merger {NEED}: {need.group(1).strip()[:200]}"
-    m = re.search(r"^\s*VERDICT\s*:\s*([A-Z]+)", text, re.M)
+    m = re.search(rf"^\s*VERDICT\s*:\s*({re.escape(PASS_WITH_MANUAL)}|[A-Z]+)", text, re.M)  # the hyphenated word first: `[A-Z]+` alone would read it as PASS
     if _unverified_clean(role, m, text):
         return FIXES, "UX audit CLEAN with UNVERIFIED screens: the missing flow or check is a fix item"
     if _partial_ui_pass(role, m, text):

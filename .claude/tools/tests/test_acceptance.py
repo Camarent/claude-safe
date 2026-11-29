@@ -8,9 +8,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import acceptance
-from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, work_branch
+from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, PASS_WITH_MANUAL, SCRIPT, work_branch
 from pipeline.plan_files import acceptance_items
 from pipeline.plan_rules import acceptance_problems
+from pipeline.verdicts import verdict
 from tests.support.gitrepo import git
 from tests.support.project import dry_run, make_project
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -120,6 +121,25 @@ class RunTest(unittest.TestCase):
         self.assertEqual(acceptance.run(d, "f", "f", lambda c, w, t: (0, ""))[0], DONE)
         self.assertEqual(acceptance.run(d, "f", "nope", lambda c, w, t: (0, ""))[0], FAIL)
         self.assertEqual(len(worktrees(d)), 1)
+
+    def test_passed_with_manual_items_left_for_the_lead(self):
+        d = make_repo("## Acceptance checklist\n- cmd: true\n- eyes: looks right\n")
+        v, text = acceptance.run(d, "f", "f", lambda c, w, t: (0, ""))
+        self.assertEqual(v, PASS_WITH_MANUAL)
+        self.assertIn("1 MANUAL item(s) for the lead", text)
+
+    def test_failed_automatic_check_with_manual_items_is_fail(self):
+        d = make_repo(PLAN)
+        self.assertEqual(acceptance.run(d, "f", "f", lambda c, w, t: (1, "boom"))[0], FAIL)
+
+    def test_reviewed_manual_items_are_done_not_pass_with_manual(self):
+        d = make_repo("## Acceptance checklist\n- cmd: true\n- eyes: looks right\n")
+        v, _ = acceptance.run(d, "f", "f", lambda c, w, t: (0, ""), reviewer=lambda brief: "MANUAL 1: PASS - ok")
+        self.assertEqual(v, DONE)
+
+    def test_script_role_accepts_pass_with_manual(self):
+        self.assertEqual(verdict(SCRIPT, f"VERDICT: {PASS_WITH_MANUAL}\nall automatic checks passed"), (PASS_WITH_MANUAL, "report line"))
+        self.assertEqual(verdict(SCRIPT, "VERDICT: PASS\nx")[0], FAIL)
 
     def test_seed_build_artifacts_are_copied_into_the_checkout(self):
         d = make_repo("## Acceptance checklist\n- cmd: seeded\n")
