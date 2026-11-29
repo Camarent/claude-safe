@@ -263,6 +263,8 @@ def out_of_remit_split(report, items, topics) -> tuple[list[str], list[str]]:
 
 
 _SHOULD_FIX_RE = re.compile(r"should[- ]fix", re.I)
+# report line 1 `# <name>, <branch> (<sha>)`: the audited sha the re-audit diff starts from (first line only)
+_HEADER_SHA_RE = re.compile(r"^# .*\(([0-9a-f]{7,40})\)")
 _HARD_RE = re.compile(r"\b(FAIL|blocker)\b", re.I)
 
 
@@ -327,13 +329,26 @@ def _prior_report(k, suffix) -> str:
     return f"{k}{'' if suffix == '-2' else '-' + str(int(suffix[1:]) - 1)}.md"
 
 
+def _header_sha(rep) -> str:
+    """-> the audited sha named on the report's first line (`# <name>, <branch> (<sha>)`), "" when line 1 has none. Later lines are never read."""
+    with open(rep, encoding="utf-8", errors="replace") as f:
+        m = _HEADER_SHA_RE.match(f.readline())
+    return m.group(1) if m else ""
+
+
 def fix_touched_files(a, cfg, k, suffix) -> list[str]:
-    """-> the files the fix commits made since the audit that re-audit `k + suffix` reviews touched: `git diff --name-only` from the work branch's last commit before that audit's report to its tip. [] when the report or git gives none."""
+    """-> the files the fix commits made since the audit that re-audit `k + suffix` reviews touched: `git diff --name-only` from the audited sha in the report's header (else the work branch's last commit before the report's mtime) to the branch tip. [] when the report or git gives none."""
     rep = os.path.join(a.dir, WORK_DIR, a.stage, "audits", _prior_report(k, suffix))
     if not os.path.isfile(rep):
         return []
     wb = _wb(a, cfg)
-    base = gitx.try_text(a.dir, "rev-list", "-1", f"--before={datetime.fromtimestamp(os.path.getmtime(rep)).isoformat()}", wb).strip()
+    base = _header_sha(rep)
+    if base:
+        r = gitx.try_run(a.dir, "cat-file", "-e", f"{base}^{{commit}}")
+        if r is None or r.returncode != 0:
+            base = ""
+    if not base:
+        base = gitx.try_text(a.dir, "rev-list", "-1", f"--before={datetime.fromtimestamp(os.path.getmtime(rep)).isoformat()}", wb).strip()
     if not base:
         return []
     return [n for n in gitx.try_text(a.dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", base, wb).splitlines() if n]
@@ -371,7 +386,7 @@ def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False)
     S = a.stage
     return (
         f"Stage {S} audit ({ag}) of all stage changes on branch `{_wb(a, cfg)}`, per {PRACTICES_DIR}/audits.md. Full report to .work/{S}/audits/{k}{suffix}.md "
-        f"(findings ranked blocker / should-fix / nit)."
+        f"(findings ranked blocker / should-fix / nit). Its first line is exactly `# {ag}, {_wb(a, cfg)} (<short sha of the audited HEAD>)`; the re-audit reads the sha from there."
         + (
             f" The tool run is done for you: read .audits/raw/*findings.json only through `{tool_cmd('audit/audit_report.py')} <findings.json> [--top N] [--tool X] [--group file|rule] [--list]` (`--list` shows each finding; unused-code claims carry a `[check: ...]` from `lp nav refs`, a hint not proof), do not rerun or grep the tools."
             if ag != "ux-reviewer" and has_audit_md
