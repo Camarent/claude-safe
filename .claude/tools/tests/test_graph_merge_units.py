@@ -14,7 +14,7 @@ from unittest import mock
 
 os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, pr_mode
+from pipeline import graph, graph_merge_fix, pr_mode
 from pipeline.configuration import MERGE_CONFLICT_MARK, MERGE_RED_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -96,6 +96,8 @@ class ScriptMerge(Base):
         super().setUp()
         self.patch(graph, "_has_job_branches", return_value=True)
         self.patch(graph, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})  # the superset check reads it here
         self.patch(graph, "_unmerged_done", return_value=[])  # the merge ladder is under test here, not the done-but-unmerged check (LateMerge covers it)
         self.patch(graph, "run_index", return_value=0)
 
@@ -354,6 +356,8 @@ PRE-APPROVED: master merge
 """
         (self.w / "TASKS.md").write_text(text, encoding="utf-8")
         self.patch(graph, "job_info", return_value={"branch": "b", "repos": {}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})  # the superset check reads it here
         self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"))
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "dispatch")
@@ -381,6 +385,8 @@ flags: no-test no-audit no-retro no-push no-clean no-index
 """
         (self.w / "TASKS.md").write_text(text, encoding="utf-8")
         self.patch(graph, "job_info", return_value={"branch": "b", "repos": {}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})  # the superset check reads it here
         self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"), *done("merge-w1-p1", "a5", "script", "FAIL"))
         d = graph.decide(self.a)["dispatches"][0]
         self.assertEqual(
@@ -482,6 +488,12 @@ class LateMerge(Base):
         super().setUp()
         self.gone: set = set()
         self.patch(graph, "job_info", side_effect=lambda a, tid, create=False: None if tid in self.gone else {"branch": "job/t", "repos": {"main": "/p"}})
+        self.patch(
+            graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: None if tid in self.gone else {"branch": "job/t", "repos": {"main": "/p"}}
+        )
+        self.patch(
+            graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: None if tid in self.gone else {"branch": "job/t", "repos": {"main": "/p"}}
+        )  # the superset check reads it here
         self.patch(graph.worktree, "empty_job", return_value=False)
         self.patch(graph, "run_index", return_value=0)
         (self.w / "TASKS.md").write_text(LATE_TASKS, encoding="utf-8")
@@ -563,6 +575,12 @@ class LateTaskBeforeNextWave(Base):
         super().setUp()
         self.unmerged: set = {"task-3"}
         self.patch(graph, "job_info", side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None)
+        self.patch(
+            graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None
+        )
+        self.patch(
+            graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None
+        )  # the superset check reads it here
         self.patch(graph.worktree, "empty_job", return_value=False)
         self.patch(graph, "run_index", return_value=0)
         (self.w / "TASKS.md").write_text(LATE_TWO_WAVES, encoding="utf-8")

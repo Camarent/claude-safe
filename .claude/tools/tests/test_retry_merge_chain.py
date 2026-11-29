@@ -15,7 +15,7 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, graph  # noqa: E402 sys.path set above
+from pipeline import cli_orch, graph, graph_merge_fix  # noqa: E402 sys.path set above
 from pipeline.configuration import DONE  # noqa: E402 sys.path set above
 from pipeline.steps import history  # noqa: E402 sys.path set above
 from tests import test_graph_merge_units as gmu  # noqa: E402 sys.path set above
@@ -42,7 +42,7 @@ class RetryMergeChain(unittest.TestCase):
 
 class SupersetFix(unittest.TestCase):
     def _fix(self, report):
-        """Stage dir with a merge-fix-w2 report holding `report` lines; returns the args of graph._superset."""
+        """Stage dir with a merge-fix-w2 report holding `report` lines; returns the args of graph_merge_fix._superset."""
         t = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, t, True)
         os.makedirs(f"{t}/.work/s")
@@ -56,26 +56,27 @@ class SupersetFix(unittest.TestCase):
 
     def test_superset_report_ends_fix(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/x.md: target: superset\n")
-        with mock.patch.object(graph, "_stage_holds_jobs", return_value=True):
-            self.assertTrue(graph._superset(a, 2))
+        with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=True):
+            self.assertTrue(graph_merge_fix._superset(a, 2))
 
     def test_superset_line_git_refutes_re_merges(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/x.md: target: superset\n")
-        with mock.patch.object(graph, "_stage_holds_jobs", return_value=False):
-            self.assertFalse(graph._superset(a, 2))
+        with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=False):
+            self.assertFalse(graph_merge_fix._superset(a, 2))
 
     def test_mixed_report_still_re_merges(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: a.md: target: superset\nRESOLVED: b.md: both: merged\n")
-        self.assertFalse(graph._superset(a, 2))
+        with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=True):
+            self.assertFalse(graph_merge_fix._superset(a, 2))
 
     def test_real_conflict_still_re_merges(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/x.md: both: merged both sides\n")
-        self.assertFalse(graph._superset(a, 2))
+        self.assertFalse(graph_merge_fix._superset(a, 2))
 
     def test_word_superset_in_path_is_not_a_superset_line(self):
         a = self._fix("VERDICT: DONE\nRESOLVED: docs/superset-notes.md: both: merged\n")
-        with mock.patch.object(graph, "_stage_holds_jobs", return_value=True):
-            self.assertFalse(graph._superset(a, 2))
+        with mock.patch.object(graph_merge_fix, "_stage_holds_jobs", return_value=True):
+            self.assertFalse(graph_merge_fix._superset(a, 2))
 
 
 class GitScenario(gmu.Base):
@@ -115,6 +116,8 @@ class SupersetMerge(GitScenario):
         self.tasks(gmu.NOFLAGS + " no-index")
         self.patch(graph, "_has_job_branches", return_value=True)
         self.patch(graph, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})  # the superset check reads it here
         self.patch(graph, "_unmerged_done", return_value=[])
         self.patch(graph, "run_index", return_value=0)
 
@@ -168,6 +171,8 @@ class SupersetScript(GitScenario):
         self.tasks(gmu.NOFLAGS + " no-index")
         self.patch(graph, "_has_job_branches", return_value=True)
         self.patch(graph, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})  # the superset check reads it here
         self.patch(graph, "_unmerged_done", return_value=[])
         self.patch(graph, "_already_merged", return_value=False)
         self.patch(graph, "run_index", return_value=0)
