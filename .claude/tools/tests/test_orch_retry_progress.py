@@ -9,7 +9,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch  # noqa: E402  (path set up above)
+from pipeline import cli_orch, cli_retry  # noqa: E402  (path set up above)
 
 
 class RetryProgressTest(unittest.TestCase):
@@ -29,11 +29,12 @@ class RetryProgressTest(unittest.TestCase):
         err, out = Err(), io.StringIO()
         with (
             unittest.mock.patch.object(cli_orch.worktree, "refresh", side_effect=fake_refresh),
+            unittest.mock.patch.object(cli_retry, "append_event"),
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(out),
         ):
             cli_orch._refresh_job(a, "unused.jsonl")
-        expected = cli_orch.REFRESH_PROGRESS.format(step="step-a")
+        expected = cli_retry.REFRESH_PROGRESS.format(step="step-a")
         self.assertIn(("stderr", expected), events)
         self.assertLess(events.index(("stderr", expected)), events.index(("refresh", ("/d", "s", "step-a"))))
         self.assertEqual(out.getvalue(), "")
@@ -44,13 +45,13 @@ class RetryProgressTest(unittest.TestCase):
         err, out = io.StringIO(), io.StringIO()
         with (
             unittest.mock.patch.object(cli_orch.worktree, "refresh", return_value=res),
-            unittest.mock.patch.object(cli_orch, "append_event"),
+            unittest.mock.patch.object(cli_retry, "append_event"),
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(out),
         ):
             cli_orch._refresh_job(a, "unused.jsonl")
         self.assertEqual(json.loads(out.getvalue()), {"refreshed": "step-a", **res})
-        self.assertIn(cli_orch.REFRESH_PROGRESS.format(step="step-a"), err.getvalue())
+        self.assertIn(cli_retry.REFRESH_PROGRESS.format(step="step-a"), err.getvalue())
 
 
 if __name__ == "__main__":

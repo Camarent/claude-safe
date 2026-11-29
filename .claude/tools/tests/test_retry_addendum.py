@@ -16,7 +16,7 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch  # noqa: E402
+from pipeline import cli_orch, cli_retry  # noqa: E402
 
 HEADING_RE = re.compile(r"^## ADDENDUM \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$", re.M)
 
@@ -115,8 +115,8 @@ class SyncStage(unittest.TestCase):
 
     def sync(self):
         a = argparse.Namespace(cmd="sync-stage", stage="s", name="", dir=self.t)
-        with mock.patch.object(cli_orch, "project", return_value=CFG), contextlib.redirect_stdout(io.StringIO()):
-            cli_orch.cmd_sync_stage(a)
+        with mock.patch.object(cli_retry, "project", return_value=CFG), contextlib.redirect_stdout(io.StringIO()):
+            cli_retry.cmd_sync_stage(a)
 
     def test_clean_merge_brings_master_fix_to_stage(self):
         self.commit("f.txt", "fixed\n", "master fix")

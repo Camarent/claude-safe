@@ -37,8 +37,9 @@ import re
 import subprocess
 import sys
 
-from . import driver_probe, gitx, lead_context, retry_note, verify_retry, worktree
+from . import gitx, lead_context, retry_note, verify_retry, worktree
 from .briefs import last_report_file, lead_note_line, leads_for
+from .cli_retry import WHY_MAX, _next_retry_id, _refresh_job, _target_stage, cmd_sync_stage
 from .configuration import (
     ADDENDUM_HEADING,
     ADDENDUM_TIME_FORMAT,
@@ -55,12 +56,9 @@ from .configuration import (
     METRICS_LOG,
     WORK_DIR,
     project,
-    repo_dir,
     test_env,
     tool_cmd,
-    work_branch,
 )
-from .entry import resolve_open_phase
 from .graph import decide
 from .plan_files import is_last_phase
 from .requests import take_request
@@ -68,7 +66,7 @@ from .slow_suite import REASON
 from .steps import PLAN_GAP_RE
 from .steps_verify import blocked_for_checks
 from .triggers import is_trigger, log_trigger, retro_signals, trigger_log
-from .util import TOOLS, add_subcommand, append_event, append_jsonl, jprint, now, paths, read_jsonl, read_text, stage_root, unreported, work_path, write_text
+from .util import TOOLS, add_subcommand, append_event, append_jsonl, jprint, now, paths, read_jsonl, read_text, unreported, work_path, write_text
 from .verdicts import ROLES, is_unclear, missing_note, verdict
 
 
@@ -282,8 +280,6 @@ def _report_verdict(d, text, report_id=""):
     return verdict(d["role"], text, report_id)
 
 
-WHY_MAX = 300
-REFRESH_PROGRESS = "orch: retry {step}: rebasing the job branch onto the stage branch (a slow rebase can take a while)"
 _WHY_LINE = re.compile(r"^(?:VERDICT:\s*)?(?:BLOCKED|ESCALATE|FAIL|PASS|DONE|OK)\b:?\s*(.*)$")
 _HANDOFF_LINE = re.compile(r"^\W*REPORT\s+\S+\W*$")  # the agent's last reply line `REPORT <id>`: a handoff, never a reason
 
@@ -450,12 +446,6 @@ def _job_has_commits(a):
     return bool(r) and str(r).strip().isdigit() and int(str(r).strip()) > 0
 
 
-def _next_retry_id(evs) -> str:
-    """-> the next `retry-N` report id after the retry reports in EVS."""
-    nums = [int(m.group(1)) for e in evs if (m := re.fullmatch(r"retry-(\d+)", str(e.get("id", ""))))]
-    return f"retry-{max(nums, default=0) + 1}"
-
-
 def _blocked_dev_is_green(a, log):
     """retry of a task whose last dev report is BLOCKED: run its Test lines and the gates in its worktree. -> True when both are green and `done` is recorded (no model call)."""
     evs = read_jsonl(log)
@@ -489,74 +479,6 @@ def _reset_fix_chain(log, a):
         ladder += [f"merge-fix-w{n}{tag}", f"merge-w{n}{tag}-2"]
     for sid in ladder:
         append_event(log, {"ev": "retry", "task": sid, "note": f"retry of {a.step}"})
-
-
-def _record_conflict(a, log, e):
-    """retry hit a rebase conflict: record the step BLOCKED (a dev report, so the next retry and the lead see it) with the conflicting files and the resolve command. -> the reason text."""
-    evs = read_jsonl(log)
-    rid = _next_retry_id(evs)
-    files = ", ".join(e.files) or "none listed (timeout)"
-    if e.rebasing:  # the abort failed: the job worktree is mid-rebase, so no commit list and no rebuild line
-        lines = [f"rebase still in progress in {e.path} (abort failed); git -C {e.path} rebase --abort, then retry {a.step}"]
-    else:
-        lines = [
-            (
-                f"rebase onto {e.base} conflicts in {files}; resolve: git -C {e.path} rebase {e.base}, "
-                f"fix the files, git add them, git rebase --continue; then retry {a.step}"
-            )
-        ]
-        if e.commits:  # the job's own commits: the lead picks the ones to keep; nothing is dropped here
-            lines.append(f"own commits not on {e.base} (oldest first):")
-            lines += [f"  {c['sha']} {c['subject']}" + (" [doc-only]" if c["doc_only"] else "") for c in e.commits]
-            shas = " ".join(c["sha"] for c in e.commits)  # the lead deletes a sha from the printed line to leave that commit out; the code drops none itself
-            lines.append(f"rebuild: git -C {e.path} reset --hard {e.base}")  # first move the job branch onto base
-            lines.append(f"rebuild: git -C {e.path} cherry-pick {shas}")  # then re-apply the job's own commits on it
-            lines.append(f"then retry: orch.py retry {a.stage} --step {a.step}")
-        elif e.commits_unknown:
-            lines.append(f"own commits not on {e.base}: unknown (git timed out); run git -C {e.path} log {e.base}..HEAD")
-        else:
-            lines.append(f"own commits not on {e.base}: none")
-    reason = "\n".join(lines)
-    f = work_path(paths(a)[0], f"report-{rid}.md", create=True)
-    write_text(f, f"VERDICT: BLOCKED\n{reason}\n")
-    append_event(log, {"ev": "report", "id": rid, "task": a.step, "role": "dev", "verdict": BLOCKED, "reason": reason, "why": reason[:WHY_MAX], "file": f})
-    return reason
-
-
-def _moved_or_pick(a, picks):
-    """retry: the --pick rebuild, or the refresh. A rebase that conflicts on a moved stage is rebuilt here in the same call: the job's own commits are cherry-picked onto the stage tip (the steps the BLOCKED note prints). A failed re-apply leaves the branch on its old tip and raises the rebase conflict, so the note is unchanged."""
-    if picks:
-        return worktree.pick_commits(a.dir, a.stage, a.step, picks)
-    try:
-        return worktree.refresh(a.dir, a.stage, a.step, discard=True)
-    except worktree.RefreshConflict as e:
-        if not e.commits:  # no own commit listed (none, or the list timed out): nothing to rebuild from
-            raise
-        try:
-            return worktree.pick_commits(a.dir, a.stage, a.step, [c["sha"] for c in e.commits])
-        except RuntimeError as pe:
-            print(f"orch: retry {a.step}: rebuild on {e.base} failed, branch kept on its old tip: {pe}", file=sys.stderr, flush=True)
-            raise e from pe
-
-
-def _refresh_job(a, log):
-    """retry: rebase the job branch onto the stage branch; drop uncommitted leftovers of the dead dev (logged, commits kept). A conflict is rebuilt from the stage tip with the job's own commits; if that conflicts too, the step is recorded BLOCKED and the retry stops with the resolve command."""
-    print(REFRESH_PROGRESS.format(step=a.step), file=sys.stderr, flush=True)
-    picks = getattr(a, "pick", [])
-    try:
-        res = _moved_or_pick(a, picks)
-    except worktree.RefreshConflict as e:
-        reason = _record_conflict(a, log, e)
-        sys.exit(f"orch: retry {a.step} BLOCKED: {reason}")
-    except RuntimeError as e:
-        sys.exit(f"orch: retry {a.step} BLOCKED: {e}")
-    if "picked" in res:  # a --pick rebuild, or the rebuild a moved stage needed (its rebase conflicted)
-        append_event(log, {"ev": "retry_refresh", "task": a.step, **res})
-        jprint({"picked": a.step, **res})
-        return
-    if res["rebased"] or res["discarded"]:
-        append_event(log, {"ev": "retry_refresh", "task": a.step, **res})
-        jprint({"refreshed": a.step, **res})
 
 
 def _write_addendum(a):
@@ -665,20 +587,6 @@ def _verify_or_green(a, log):
     return not getattr(a, "from_step", "") and _blocked_dev_is_green(a, log)
 
 
-def _target_stage(a) -> tuple[str, str]:
-    """-> (stage, stage root) of a retry/skip: NAME or the --stage option; a feature with phases maps to its first open phase."""
-    name = a.stage or getattr(a, "name", "")  # NAME (the feature, or a phase path) or the old --stage form
-    if not name:
-        sys.exit(f"orch: {a.cmd} needs NAME (the feature, e.g. `orch.py {a.cmd} F --step task-1`) or --stage <stage>")
-    root = stage_root(a.dir, name)
-    if root is None:  # a typo or a wrong cwd must not create a fresh .work/<stage>/orch.jsonl somewhere
-        sys.exit(f"orch: {a.cmd} refused: no .work/{name} in {os.path.abspath(a.dir)} or any parent folder (cwd {os.getcwd()}); pass --dir <stage root>")
-    try:
-        return resolve_open_phase(root, name), root  # a feature with phases: its first open phase
-    except ValueError as e:
-        sys.exit(f"orch: {a.cmd} refused: {e}")
-
-
 def _retry_prepare(a, log) -> tuple[bool, list]:
     """retry checks before any write -> (done: step was verified or green, no event needed; unmerged prereq warnings)."""
     if getattr(a, "note", ""):  # a refused note changes nothing: lint before any write
@@ -727,38 +635,6 @@ def cmd_reset(a) -> None:
             **({"warn": _prereq_warning(a, warn)} if warn else {}),
         }
     )
-
-
-def cmd_sync_stage(a) -> None:
-    """sync-stage: merge the release branch into the stage's work branch in the stage checkout. Refused while a driver runs; a conflict is aborted and its files listed: the branch tip stays as it was."""
-    a.stage, a.dir = _target_stage(a)
-    if rival := driver_probe.other_driver(a.dir, None):  # any live driver: it may switch branches in this checkout
-        sys.exit(f"orch: sync-stage refused: driver of {rival} running")
-    cfg = project(a.dir)
-    repo = repo_dir(a.dir, cfg)
-    stage_br = work_branch(cfg, a.stage)
-    main_br = cfg["branch_release"]
-    prev = (gitx.try_out(repo, "symbolic-ref", "--short", "-q", "HEAD") or "").strip()
-    home = prev or gitx.out(repo, "rev-parse", "HEAD")  # restored after the merge: branch name, or the commit when detached
-    if gitx.try_out(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD") is not None:  # a merge this command did not start: never abort it
-        sys.exit(f"orch: sync-stage refused: merge already in progress in {stage_br}, nothing changed")
-    try:
-        gitx.out(repo, "checkout", stage_br)
-    except RuntimeError as e:
-        sys.exit(f"orch: sync-stage refused: {e}")
-    try:
-        before = gitx.out(repo, "rev-parse", "HEAD")
-        r = gitx.run(repo, "merge", "--no-edit", main_br)
-        if r.returncode:
-            if gitx.try_out(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD") is None:  # no merge started: git refused it
-                sys.exit(f"orch: sync-stage: merge of {main_br} into {stage_br} refused by git, nothing changed: {(r.stderr or r.stdout).strip()}")
-            files = (gitx.try_out(repo, "diff", "--name-only", "--diff-filter=U") or "").split()
-            gitx.run(repo, "merge", "--abort")
-            sys.exit(f"orch: sync-stage: merge of {main_br} into {stage_br} conflicts, aborted, nothing changed; files: {', '.join(files) or 'none listed'}")
-        after = gitx.out(repo, "rev-parse", "HEAD")
-    finally:
-        gitx.run(repo, "checkout", home)
-    jprint({"synced": stage_br, "from": main_br, "before": before, "after": after})
 
 
 def main(argv=None) -> None:

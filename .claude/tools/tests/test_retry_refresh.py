@@ -10,7 +10,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, steps, steps_history, worktree  # noqa: E402
+from pipeline import cli_orch, cli_retry, steps, steps_history, worktree  # noqa: E402
 from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402
 
 
@@ -93,7 +93,9 @@ class RefreshTest(unittest.TestCase):
         with (
             unittest.mock.patch.object(worktree, "refresh", side_effect=refresh),
             unittest.mock.patch.object(cli_orch, "append_event", side_effect=append),
+            unittest.mock.patch.object(cli_retry, "append_event", side_effect=append),
             unittest.mock.patch.object(cli_orch, "jprint"),
+            unittest.mock.patch.object(cli_retry, "jprint"),
         ):
             cli_orch.cmd_reset(a)  # the retry path: refresh, then the retry event the driver dispatches on
         self.assertIn(("refresh", True), order)
