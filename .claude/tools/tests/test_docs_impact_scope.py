@@ -84,7 +84,7 @@ class TestDocsScope(unittest.TestCase):
 
 
 class TestDocsStageGate(unittest.TestCase):
-    def run_task(self, diff, tasks_text=None, switch=None, docs=None, stage="s"):
+    def run_task(self, diff, tasks_text=None, switch=None, docs=None, stage="s", extra=None):
         d = tracked_mkdtemp()
         os.makedirs(f"{d}/.work/{stage}")
         with open(f"{d}/.work/{stage}/task-1.md", "w") as f:
@@ -92,6 +92,9 @@ class TestDocsStageGate(unittest.TestCase):
         if tasks_text is not None:
             with open(f"{d}/.work/{stage}/TASKS.md", "w") as f:
                 f.write(tasks_text)
+        for rel, text in (extra or {}).items():
+            with open(f"{d}/.work/{stage}/{rel}", "w") as f:
+                f.write(text)
         os.makedirs(f"{d}/docs")
         for rel, text in (docs or {"docs/m.md": "see a.py for the parser\n"}).items():
             with open(f"{d}/{rel}", "w") as f:
@@ -114,6 +117,20 @@ class TestDocsStageGate(unittest.TestCase):
         verdict, note = self.run_task(added_file("a.py"), tasks_text="docs gate: OFF\n", switch=True)
         self.assertEqual(verdict, testrun.DONE)
         self.assertNotIn("docs impact", note)
+
+    DOCS_TASKS = "## Tasks\n- task-1 code - review: wave W1\n- task-2 docs - review: wave W2\n"
+
+    def test_doc_owned_by_a_docs_task_of_the_stage_is_deferred(self):
+        extra = {"task-2.md": "# t\nPredicted paths: docs/m.md\nTest: true\n"}
+        verdict, note = self.run_task(added_file("a.py"), tasks_text=self.DOCS_TASKS, extra=extra)
+        self.assertEqual(verdict, testrun.DONE)
+        self.assertNotIn("docs impact", note)
+
+    def test_doc_not_owned_by_the_docs_task_still_fails(self):
+        extra = {"task-2.md": "# t\nPredicted paths: docs/other.md\nTest: true\n"}
+        verdict, note = self.run_task(added_file("a.py"), tasks_text=self.DOCS_TASKS, extra=extra)
+        self.assertEqual(verdict, testrun.FAIL)
+        self.assertIn("FAIL docs impact:", note)
 
     def test_no_tasks_line_keeps_pipeline_default_on(self):
         verdict, note = self.run_task(added_file("a.py"), tasks_text="# plan\nflags: docs\n", switch=True)

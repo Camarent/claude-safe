@@ -60,6 +60,7 @@ from pipeline.configuration import (  # noqa: E402  (sys.path set above)
     work_branch,
 )
 from pipeline.plan_check import LEAD_MARK, is_lead_verified  # noqa: E402  (sys.path set above)
+from pipeline.plan_docs_impact import doc_only_listed  # noqa: E402  (sys.path set above)
 from pipeline.plan_files import task_type_of  # noqa: E402  (sys.path set above)
 from pipeline.util import read_text  # noqa: E402  (sys.path set above)
 
@@ -233,7 +234,8 @@ def _docs_impact_findings(cwd, d, stage, diff):
         return "", NO_DIFF_NOTE
     if not diff:
         return "", ""
-    msgs = docs_impact.check(cwd, diff, docs_impact.doc_files(cwd, docs), cfg)
+    deferred = doc_only_listed(os.path.join(d, WORK_DIR, stage), "")  # a doc-only task of the stage owns these docs: final docs fixes them
+    msgs = [m for m in docs_impact.check(cwd, diff, docs_impact.doc_files(cwd, docs), cfg) if m.split(" cites ", 1)[0] not in deferred]
     if not msgs:
         return "", ""
     return "\n".join(["FAIL docs impact: a changed file or top-level def is cited by a doc the diff leaves unchanged:", *msgs]), ""
