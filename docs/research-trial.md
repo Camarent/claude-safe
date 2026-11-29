@@ -37,7 +37,9 @@ The trial found no gap in the one-output and consumer rules of `check_research` 
 `.claude/tools/pipeline/plan_research.py`: a research task with one tracked output and a consumer
 that names it passes. A later change added one rule: `check_research` reports a research task
 whose Goal needs web access (`RESEARCH_WEB_RE`), because scout has none; such a step belongs in
-an ops-N task where the lead runs the researcher agent.
+an ops-N task where the lead runs the researcher agent. `check_research` also reports a research
+task whose Predicted paths name any file besides its `Outputs:` path: a research task that writes
+files is a dev task.
 
 Research briefs cite upstream files by full repo-relative path and the word `line`, as in
 `upstream/pkg/file.go line 87`. Never write the path, a colon and the line number: the docs cite

@@ -88,6 +88,19 @@ class BriefRulesTest(unittest.TestCase):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
         self.assertIn(briefs.DEV_CITE_NOTE.strip(), prompt)
 
+    def test_dev_brief_names_affected_py_for_changed_modules(self):
+        prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nAffected tests: test_a.py\nTest: true\n")
+        self.assertIn("pipeline/affected.py", prompt)
+        self.assertIn("run the tests that import each changed module", prompt)
+
+    def test_reviewer_brief_checks_out_of_list_test_for_intent(self):
+        prompt = self._prompt("Predicted paths: x.py\nGoal: rename foo\nAffected tests: test_a.py\nTest: true\n", role="reviewer")
+        self.assertIn("checked for intent, not rejected for being outside the list", prompt)
+
+    def test_affected_rules_need_an_affected_line(self):
+        prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
+        self.assertNotIn("pipeline/affected.py", prompt)
+
     def test_lizard_task_brief_has_lizard_note(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: lower lizard CCN of parse\nTest: true\n")
         self.assertIn(briefs.LIZARD_NOTE.strip(), prompt)

@@ -4,7 +4,7 @@ import os
 import re
 
 from .configuration import RESEARCH_PREFIX, RESEARCH_WEB_PREFIX, RESEARCH_WEB_RE
-from .plan_files import task_outputs, task_type
+from .plan_files import paths_in, task_outputs, task_type
 from .plan_outputs import check_output_paths
 from .task_text import lines
 from .util import read_text
@@ -20,7 +20,7 @@ def _consumed(d, tid, out, ents) -> bool:
 
 
 def check_research(d, e, ents, repo) -> list[str]:
-    """`research:` errors of research task E (ENTS: the stage's entries): one `Outputs:` path, which is tracked (plan_outputs rule), and a later task that depends on E and names it. A non-research task -> []."""
+    """`research:` errors of research task E (ENTS: the stage's entries): one `Outputs:` path, which is tracked (plan_outputs rule), no other Predicted path (a research task that writes files is a dev task), and a later task that depends on E and names it. A non-research task -> []."""
     tid = e["id"]
     text = read_text(os.path.join(d, tid + ".md"))
     if task_type(text) != "research":
@@ -35,6 +35,11 @@ def check_research(d, e, ents, repo) -> list[str]:
     if len(outs) != 1:
         return [*problems, f"{RESEARCH_PREFIX} {tid}: a research task names one tracked output in its Outputs: line, found {len(outs)}"]
     out = outs[0]
+    extra = [p for p in paths_in(text) if p != out]
+    if extra:
+        problems.append(
+            f"{RESEARCH_PREFIX} {tid}: Predicted paths name {', '.join(extra)} besides the Outputs: path; a research task that writes files is a dev task: move those files to a code task"
+        )
     problems += check_output_paths(d, tid, repo)
     if not _consumed(d, tid, out, ents):
         problems.append(f"{RESEARCH_PREFIX} {tid}: no later task depends on {tid} and names its output `{out}` in its text")

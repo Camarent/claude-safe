@@ -13,6 +13,7 @@ from pipeline.configuration import GATE_TIMEOUT_S
 
 TASK_ID = "t1"
 FULL_CMDS = ["make full-check", "scripts/dev.sh cov"]
+FORMAT_CMD = "scripts/dev.sh fmt"
 NEVER_PHRASE = "Never run a full gate command in your own Bash call"
 TIMEOUT_PHRASE = "is never a reason to report BLOCKED: report DONE with the Test line result"
 
@@ -64,6 +65,14 @@ class DevGateBriefTest(unittest.TestCase):
         prompt = self._dev_prompt({"dev_gate_full_cmds": []})
         self.assertNotIn(NEVER_PHRASE, prompt)
         self.assertIn(TIMEOUT_PHRASE, prompt)
+
+    def test_dev_brief_names_the_format_command_for_the_changed_files(self):
+        prompt = self._dev_prompt({"dev_gate_full_cmds": FULL_CMDS, "dev_format_cmd": FORMAT_CMD})
+        self.assertIn(f"Format the files you changed with `{FORMAT_CMD}` before you report.", prompt)
+
+    def test_dev_brief_has_no_format_line_when_no_format_command_is_set(self):
+        prompt = self._dev_prompt({"dev_gate_full_cmds": FULL_CMDS})
+        self.assertNotIn("Format the files you changed", prompt)
 
     def test_reviewer_prompt_has_no_full_gate_rule(self):
         self._write("pipeline.json", json.dumps({"dev_gate_full_cmds": FULL_CMDS}))
