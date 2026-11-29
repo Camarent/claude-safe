@@ -39,6 +39,13 @@ class AgentFilesTest(unittest.TestCase):
     def test_dev_file_states_tooling_block_and_ccn_rules(self):
         self.assertEqual(missing_phrases(_read("dev.md"), DEV_PHRASES), [])
 
+    def test_dev_and_architect_state_baseline_rules(self):
+        dev_sentence = "A baseline-file line (knip-style) for a new module that the plan leaves unmounted is allowed, never a BLOCKED."
+        architect_sentence = "Each new-module task gets its own baseline line plus a mounting task that removes it"
+        self.assertIn(dev_sentence, _read("dev.md"))
+        self.assertIn(architect_sentence, _read("architect.md"))
+        self.assertIn("count line in a baseline is pinned without an exact number", _read("architect.md"))
+
     def test_checker_reports_file_without_git_c_rule(self):
         text = _read("scout.md")
         broken = text.replace("`git -C <dir>` never `cd <dir>`", "")
