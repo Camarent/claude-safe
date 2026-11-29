@@ -37,7 +37,7 @@ import re
 import subprocess
 import sys
 
-from . import cli_wave, gitx, lead_context, retry_note, verify_retry, worktree
+from . import driver_probe, gitx, lead_context, retry_note, verify_retry, worktree
 from .briefs import last_report_file, lead_note_line, leads_for
 from .configuration import (
     ADDENDUM_HEADING,
@@ -732,7 +732,7 @@ def cmd_reset(a) -> None:
 def cmd_sync_stage(a) -> None:
     """sync-stage: merge the release branch into the stage's work branch in the stage checkout. Refused while a driver runs; a conflict is aborted and its files listed: the branch tip stays as it was."""
     a.stage, a.dir = _target_stage(a)
-    if rival := cli_wave.other_driver(a.dir, None):  # any live driver: it may switch branches in this checkout
+    if rival := driver_probe.other_driver(a.dir, None):  # any live driver: it may switch branches in this checkout
         sys.exit(f"orch: sync-stage refused: driver of {rival} running")
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)

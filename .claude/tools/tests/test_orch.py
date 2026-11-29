@@ -501,7 +501,7 @@ class ParallelTest(unittest.TestCase):
         self.assertEqual(
             (r["dispatches"][0]["agent"], r["dispatches"][0]["model"]), ("reviewer", "haiku")
         )  # the reviewer moves up only by itself, not because the dev did
-        self.finish("a6", "VERDICT: FAIL\nwrong: y")
+        self.finish("a6", "VERDICT: FAIL\nwrong: y\nEXACT-FIX: x.py:1 y = 2")  # an exact fix is the gate for the extra round (e1.is_exact_fix)
         r = self.go("next")  # second FAIL: one extra dev round with the verbatim findings
         self.assertEqual([x["agent"] for x in r["dispatches"]], ["dev"])
         self.assertIn(f"reviews-all-{TASK2}", r["dispatches"][0]["prompt"])
