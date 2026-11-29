@@ -22,6 +22,7 @@ from .configuration import (
     DONE,
     ESCALATE,
     EV_REPORT,
+    EV_SKIP,
     FIXES,
     FRESHNESS_AUDITOR,
     MODEL_HAIKU,
@@ -561,7 +562,10 @@ def _escalated_steps(a, cfg, flags, has_audit_md, small, evs, kinds):
 
 
 def audit_verdict(evs, k) -> str | None:
-    """-> the verdict that counts for audit K: the Opus rerun's when the first pass escalated, else the first pass's."""
+    """-> the verdict that counts for audit K: the Opus rerun's when the first pass escalated, else the first pass's. None when the owner skipped audit K (its newest event is a skip): no fix round for it."""
+    h = history(evs, k)
+    if h and h[-1]["ev"] == EV_SKIP:
+        return None
     return last_verdict(evs, k + AUDIT_ESCALATE_SUFFIX) or last_verdict(evs, k)
 
 

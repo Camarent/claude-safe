@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases, driver
@@ -38,6 +39,31 @@ class EscalateTest(unittest.TestCase):
         evs = [rep("audit-sec", "ESCALATE"), rep("audit-sec" + AUDIT_ESCALATE_SUFFIX, "FIXES")]
         self.assertEqual(audit_phases.audit_verdict(evs, "audit-sec"), "FIXES")
         self.assertEqual(audit_phases.audit_verdict(evs[:1], "audit-sec"), "ESCALATE")
+
+    def test_skipped_audit_with_fixes_yields_no_fix_round(self):
+        skip = {"ev": "skip", "task": "audit-arch"}
+        evs = [rep("audit-arch", "FIXES"), skip]
+        self.assertIsNone(audit_phases.audit_verdict(evs, "audit-arch"))
+        self.assertEqual(audit_phases.audit_verdict([rep("audit-arch", "FIXES")], "audit-arch"), "FIXES")
+
+    def _fix_call_bad(self, evs):
+        """Run audit_rounds with the audit steps stubbed; return the `bad` list given to _fix_phases (None if not called)."""
+        tasks = [{"wave": 1, "owner_sonnet": False, "review_sonnet": False}]
+        cfg = {"branch_release": "master", "branch_work": "dev", "docs_dir": "docs", "audit_file": "AUDIT.md"}
+        with (
+            mock.patch.object(audit_phases, "audit_dir_of", return_value=self.d),
+            mock.patch.object(audit_phases, "sec_audit_needed", return_value=False),
+            mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter(())),
+            mock.patch.object(audit_phases, "_audit_passes", return_value=iter(())),
+            mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())) as fix,
+        ):
+            list(audit_phases.audit_rounds(self.a, cfg, FLAGS, tasks, evs))
+        return fix.call_args.args[7] if fix.called else None
+
+    def test_skipped_audit_with_fixes_starts_no_fix_round(self):
+        fixes = rep("audit-arch", "FIXES")
+        self.assertEqual(self._fix_call_bad([fixes]), [("audit-arch", "arch-auditor")])
+        self.assertIsNone(self._fix_call_bad([fixes, {"ev": "skip", "task": "audit-arch"}]))
 
     def test_rerun_step_is_opus_once(self):
         kinds = [("audit-sec", "sec-auditor")]
