@@ -79,6 +79,43 @@ class PtestSelectorTest(unittest.TestCase):
         self.assertEqual(self.problems("scripts/dev.sh test --dir other test_x.py"), [])
         self.assertEqual(len(self.problems("scripts/dev.sh test --dir other test_x")), 1)
 
+    def test_qrun_wrapped_missing_selector_rejected(self):
+        self.assertEqual(len(self.problems("cs-qrun -- scripts/dev.sh test test_missing_x.py")), 1)
+
+    def test_qrun_path_wrapped_missing_selector_rejected(self):
+        got = self.problems("python3 -I /home/cam/.claude/tools/qrun.py -- scripts/dev.sh test test_missing_x.py")
+        self.assertEqual(len(got), 1)
+        self.assertIn("ptest selector test_missing_x.py matches no test file", got[0])
+
+    def test_snip_wrapped_missing_selector_rejected(self):
+        self.assertEqual(len(self.problems("snip run -- scripts/dev.sh test test_missing_x.py")), 1)
+
+    def test_qrun_wrapped_planned_and_existing_selectors_accepted(self):
+        # test_new.py is created by the task this one depends on, test_real.py exists: the wrapper hides neither
+        self.assertEqual(self.problems("cs-qrun -- scripts/dev.sh test test_real.py test_new.py"), [])
+
+    def test_qrun_wrapped_existing_selector_accepted(self):
+        # the existing file passes and only the missing one is reported behind the wrapper prefix
+        got = self.problems("cs-qrun -- scripts/dev.sh test test_real.py test_missing_z.py")
+        self.assertEqual(len(got), 1)
+        self.assertIn("ptest selector test_missing_z.py matches no test file", got[0])
+
+    def test_missing_selector_after_timeout_prefix_rejected(self):
+        got = self.problems("timeout 60 scripts/dev.sh test test_missing_x.py")
+        self.assertEqual(len(got), 1)
+        self.assertIn("ptest selector test_missing_x.py matches no test file", got[0])
+
+    def test_missing_selector_after_env_prefix_rejected(self):
+        self.assertEqual(len(self.problems("env A=1 scripts/dev.sh test test_missing_x.py")), 1)
+
+    def test_ptest_call_behind_uv_run_checked(self):
+        self.assertEqual(len(self.problems("uv run python .claude/tools/ptest.py test_missing_x.py")), 1)
+
+    def test_every_test_word_in_dev_test_line_checked(self):
+        got = self.problems("scripts/dev.sh test test_real.py test_missing_y.py")
+        self.assertEqual(len(got), 1)
+        self.assertIn("ptest selector test_missing_y.py matches no test file", got[0])
+
     def test_no_test_line_is_silent(self):
         self.write("solo.md", "# T\nPredicted paths: src/x.py\n")
         self.assertEqual(plan_ptest.ptest_selector_problems(self.d, "solo", self.repo), [])
