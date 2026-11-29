@@ -1,4 +1,4 @@
-"""Same-wave tasks never cite one docs file (synthetic task files only): plan_docs_share.shared_docs_problems flags a docs file named in a Done or Test step, which the Predicted-paths rule misses."""
+"""Same-wave tasks never write one docs file (synthetic task files only): plan_docs_share.shared_docs_problems flags a docs file on the Predicted paths or Outputs field of two same-wave tasks; a Goal, Done or Test mention is a citation and gives no finding."""
 
 import os
 import shutil
@@ -24,29 +24,36 @@ class SharedDocsTest(unittest.TestCase):
             f.write(f"# T{n}\n{body}\n")
         return {"id": f"task-{n}", "wave": wave, "depends": []}
 
-    def test_docs_file_cited_in_done_by_two_same_wave_tasks_is_a_problem(self):
+    def test_docs_file_predicted_by_two_same_wave_tasks_is_a_problem(self):
         ents = [
-            self.task(1, "Predicted paths: src/a.py\nDone: docs/modules/crates.md gains a row", 1),
-            self.task(2, "Predicted paths: src/b.py\nDone: check docs/modules/crates.md", 1),
+            self.task(1, "Predicted paths: docs/modules/crates.md\nDone: crates doc gains a row", 1),
+            self.task(2, "Predicted paths: docs/modules/crates.md\nDone: crates doc gains a column", 1),
         ]
         probs = shared_docs_problems(self.d, ents)
         self.assertEqual(len(probs), 1, probs)
-        self.assertTrue(probs[0].startswith("docs-shared: task-1 and task-2 both cite docs/modules/crates.md"), probs)
+        self.assertTrue(probs[0].startswith("docs-shared: task-1 and task-2 both write docs/modules/crates.md"), probs)
         self.assertEqual(errors_of(probs), probs)
 
-    def test_docs_file_cited_in_test_step_is_a_problem(self):
+    def test_docs_file_in_outputs_of_one_and_predicted_of_other_is_a_problem(self):
         ents = [
-            self.task(1, "Predicted paths: src/a.py\nTest: grep -q x docs/ARCH.md", 1),
-            self.task(2, "Predicted paths: src/b.py\nTest: grep -q y docs/ARCH.md.", 1),
+            self.task(1, "Predicted paths: src/a.py\nOutputs: docs/ARCH.md", 1),
+            self.task(2, "Predicted paths: docs/ARCH.md, src/b.py", 1),
         ]
         probs = shared_docs_problems(self.d, ents)
         self.assertEqual(len(probs), 1, probs)
         self.assertIn("docs/ARCH.md", probs[0])
 
+    def test_docs_file_only_cited_in_done_or_test_is_not_a_problem(self):
+        ents = [
+            self.task(1, "Predicted paths: src/a.py\nDone: docs/modules/crates.md gains a row", 1),
+            self.task(2, "Predicted paths: src/b.py\nDone: check docs/modules/crates.md\nTest: grep -q y docs/modules/crates.md", 1),
+        ]
+        self.assertEqual(shared_docs_problems(self.d, ents), [])
+
     def test_same_docs_file_in_different_waves_is_not_a_problem(self):
         ents = [
-            self.task(1, "Predicted paths: src/a.py\nDone: docs/modules/crates.md", 1),
-            self.task(2, "Predicted paths: src/b.py\nDone: docs/modules/crates.md", 2),
+            self.task(1, "Predicted paths: docs/modules/crates.md\nDone: crates doc gains a row", 1),
+            self.task(2, "Predicted paths: docs/modules/crates.md\nDone: crates doc gains a column", 2),
         ]
         self.assertEqual(shared_docs_problems(self.d, ents), [])
 
@@ -57,17 +64,10 @@ class SharedDocsTest(unittest.TestCase):
         ]
         self.assertEqual(shared_docs_problems(self.d, ents), [])
 
-    def test_docs_file_named_only_on_do_not_touch_line_is_not_a_problem(self):
+    def test_bare_root_md_name_predicted_by_two_tasks_is_a_problem(self):
         ents = [
-            self.task(1, "Predicted paths: src/a.py\nDo not touch: docs/modules/crates.md", 1),
-            self.task(2, "Predicted paths: src/b.py\nDone: docs/modules/crates.md is read-only here", 1),
-        ]
-        self.assertEqual(shared_docs_problems(self.d, ents), [])
-
-    def test_bare_root_md_name_cited_by_two_tasks_is_a_problem(self):
-        ents = [
-            self.task(1, "Predicted paths: src/a.py\nDone: README.md gains a row", 1),
-            self.task(2, "Predicted paths: src/b.py\nDone: README.md gains a row", 1),
+            self.task(1, "Predicted paths: README.md", 1),
+            self.task(2, "Predicted paths: README.md, src/b.py", 1),
         ]
         probs = shared_docs_problems(self.d, ents)
         self.assertEqual(len(probs), 1, probs)
@@ -75,7 +75,7 @@ class SharedDocsTest(unittest.TestCase):
 
     def test_read_only_context_files_are_exempt(self):
         ents = [
-            self.task(1, "Predicted paths: src/a.py\nGoal: read CLAUDE.md and .notes/run.md", 1),
-            self.task(2, "Predicted paths: src/b.py\nGoal: read CLAUDE.md and .notes/run.md", 1),
+            self.task(1, "Predicted paths: src/a.py, CLAUDE.md, .notes/run.md", 1),
+            self.task(2, "Predicted paths: src/b.py, CLAUDE.md, .notes/run.md", 1),
         ]
         self.assertEqual(shared_docs_problems(self.d, ents), [])
