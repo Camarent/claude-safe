@@ -13,6 +13,7 @@ from . import gitx, linkguard, maincheck
 from .configuration import (
     CLAUDE_FILE,
     DB_START_PREFIX,
+    DEV_FORMAT_CMD_KEY,
     DEV_GATE_FULL_CMDS_KEY,
     ENV_NO_LEADS,
     EV_DISPATCH,
@@ -491,6 +492,15 @@ def dev_gate_note(a) -> str:
     return head + DEV_TIMEOUT_NOTE.format(timeout=GATE_TIMEOUT_S)
 
 
+DEV_FORMAT_NOTE = " Format the files you changed with `{cmd}` before you report."
+
+
+def dev_format_note(a) -> str:
+    """Dev brief text: the project formatter (pipeline.json `dev_format_cmd`) for the files the dev changed, or '' when none is set."""
+    cmd = project(getattr(a, "dir", "."))[DEV_FORMAT_CMD_KEY]
+    return DEV_FORMAT_NOTE.format(cmd=cmd) if cmd else ""
+
+
 AFFECTED_DEV = " Affected tests (hint, may be incomplete): {named}. Check them first; update them if the new behavior is intended."
 AFFECTED_REVIEW = " Check that test changes match the task's Done and do not weaken a check."
 
@@ -612,6 +622,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             + pattern_header_note(os.path.abspath(getattr(a, "dir", ".")), t)
             + gates_note(a)
             + dev_gate_note(a)
+            + dev_format_note(a)
             + db_start_note(a)
             + TOOLING_BLOCKED_NOTE
             + complexity_note(t)
