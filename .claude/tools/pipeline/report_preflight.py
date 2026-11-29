@@ -24,6 +24,7 @@ DONE_LINE = re.compile(r"^Done:.*$", re.M)
 MUTATION_NAMED = re.compile(r"mutation\s*[:\-]\s*\S", re.I)  # the report names the mutation it ran: `mutation: <what was changed>`
 CANDIDATE_WORD = re.compile(r"\bcandidates?\b", re.I)
 DIFF_PATH = re.compile(r"^diff --git a/\S+ b/(\S+)", re.M)  # one per changed file of a `git diff` text
+DELETED_FILE = re.compile(r"^deleted file mode ", re.M)  # a block of a `git diff` text that removes the file
 TEST_FILE = re.compile(r"(^|/)test_[^/]*\.py$")  # a changed test: a test_*.py file of the diff
 
 
@@ -32,8 +33,9 @@ def _names(word: str, text: str) -> bool:
 
 
 def diff_paths(diff: str) -> list[str]:
-    """-> the file paths a `git diff` text changes, in order."""
-    return DIFF_PATH.findall(diff)
+    """-> the file paths a `git diff` text changes, in order; a deleted file has nothing to mutate and is left out."""
+    blocks = re.split(r"(?m)^(?=diff --git )", diff)
+    return [m.group(1) for b in blocks if not DELETED_FILE.search(b) and (m := DIFF_PATH.match(b))]
 
 
 def _tool_msgs(done_text: str, report_text: str) -> list[str]:

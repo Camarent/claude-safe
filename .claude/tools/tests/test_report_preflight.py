@@ -54,6 +54,10 @@ class PreflightRulesTest(unittest.TestCase):
         diff = "diff --git a/x/test_a.py b/x/test_a.py\n+one\ndiff --git a/y/steps.py b/y/steps.py\n"
         self.assertEqual(report_preflight.diff_paths(diff), ["x/test_a.py", "y/steps.py"])
 
+    def test_diff_paths_skips_deleted_files(self):
+        diff = "diff --git a/x/test_old.py b/x/test_old.py\ndeleted file mode 100644\n-gone\ndiff --git a/x/test_new.py b/x/test_new.py\n+one\n"
+        self.assertEqual(report_preflight.diff_paths(diff), ["x/test_new.py"])
+
     def test_candidate_list_asked_by_done_needs_the_list_in_the_report(self):
         msgs = report_preflight.check("Done: a candidate list of three", "three items")
         self.assertEqual(len(msgs), 1)
