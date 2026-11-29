@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -120,6 +122,52 @@ class RefreshTest(unittest.TestCase):
             types.SimpleNamespace(stage="s", dir=self.t, orch_events=mine), {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}, mine, "a9"
         )
         self.assertIsNotNone(decision)
+
+    def test_moved_stage_clean_pick_rebuilds_in_same_call(self):
+        # the rebase is made to fail (a hang, say) while the job's own commit re-applies cleanly on the moved stage
+        root = self.info["root"]
+        self.put(root, "own", "1")
+        self.put(self.m, "later", "2")  # stage moved after dispatch
+        own = sh(root, "rev-parse", "HEAD")
+        a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="", verify=False)
+
+        def rebase_fails(path, rel, base, branch):
+            raise worktree.RefreshConflict("rebase hangs", [], path, base, worktree._own_commits(path, base))
+
+        with (
+            unittest.mock.patch.object(worktree, "_rebase_job", side_effect=rebase_fails),
+            unittest.mock.patch.object(cli_orch, "jprint"),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            cli_orch.cmd_reset(a)  # no SystemExit: the retry continues in this call, no second retry needed
+        evs = cli_orch.read_jsonl(cli_orch.paths(a)[1])
+        self.assertEqual([e["ev"] for e in evs if e["ev"] in ("report", "retry")], ["retry"])
+        self.assertEqual([e["picked"] for e in evs if e["ev"] == "retry_refresh"], [[own]])  # the job's own commit, re-applied on the moved stage
+        self.assertNotEqual(sh(root, "rev-parse", "HEAD"), own)
+        self.assertTrue(os.path.isfile(f"{root}/later") and os.path.isfile(f"{root}/own"))
+        self.assertEqual(sh(root, "status", "--porcelain"), "")
+
+    def test_moved_stage_conflicting_pick_stops_blocked_tip_unchanged(self):
+        root = self.info["root"]
+        self.put(root, "f", "mine")
+        self.put(self.m, "f", "theirs")  # the rebase conflicts, and so does the re-apply of "mine"
+        tip = sh(root, "rev-parse", "HEAD")
+        a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="", verify=False)
+        with (
+            unittest.mock.patch.object(cli_orch, "jprint"),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as cm,
+        ):
+            cli_orch.cmd_reset(a)
+        self.assertIn("BLOCKED", str(cm.exception))
+        self.assertEqual(sh(root, "rev-parse", "HEAD"), tip)  # the branch tip is restored: no own commit lost
+        self.assertEqual(sh(root, "status", "--porcelain"), "")
+        self.assertFalse(os.path.exists(sh(root, "rev-parse", "--path-format=absolute", "--git-path", "CHERRY_PICK_HEAD")))
+        evs = cli_orch.read_jsonl(cli_orch.paths(a)[1])
+        reason = [e for e in evs if e["ev"] == "report"][-1]["reason"]
+        self.assertIn("conflicts in f", reason)
+        self.assertIn(f"rebuild: git -C {root} cherry-pick {tip}", reason)
+        self.assertFalse([e for e in evs if e["ev"] == "retry"])
 
 
 if __name__ == "__main__":

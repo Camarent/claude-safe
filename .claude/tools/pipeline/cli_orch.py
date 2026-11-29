@@ -521,18 +521,34 @@ def _record_conflict(a, log, e):
     return reason
 
 
+def _moved_or_pick(a, picks):
+    """retry: the --pick rebuild, or the refresh. A rebase that conflicts on a moved stage is rebuilt here in the same call: the job's own commits are cherry-picked onto the stage tip (the steps the BLOCKED note prints). A failed re-apply leaves the branch on its old tip and raises the rebase conflict, so the note is unchanged."""
+    if picks:
+        return worktree.pick_commits(a.dir, a.stage, a.step, picks)
+    try:
+        return worktree.refresh(a.dir, a.stage, a.step, discard=True)
+    except worktree.RefreshConflict as e:
+        if not e.commits:  # no own commit listed (none, or the list timed out): nothing to rebuild from
+            raise
+        try:
+            return worktree.pick_commits(a.dir, a.stage, a.step, [c["sha"] for c in e.commits])
+        except RuntimeError as pe:
+            print(f"orch: retry {a.step}: rebuild on {e.base} failed, branch kept on its old tip: {pe}", file=sys.stderr, flush=True)
+            raise e from pe
+
+
 def _refresh_job(a, log):
-    """retry: rebase the job branch onto the stage branch; drop uncommitted leftovers of the dead dev (logged, commits kept). A conflict records the step BLOCKED and stops the retry with the resolve command."""
+    """retry: rebase the job branch onto the stage branch; drop uncommitted leftovers of the dead dev (logged, commits kept). A conflict is rebuilt from the stage tip with the job's own commits; if that conflicts too, the step is recorded BLOCKED and the retry stops with the resolve command."""
     print(REFRESH_PROGRESS.format(step=a.step), file=sys.stderr, flush=True)
     picks = getattr(a, "pick", [])
     try:
-        res = worktree.pick_commits(a.dir, a.stage, a.step, picks) if picks else worktree.refresh(a.dir, a.stage, a.step, discard=True)
+        res = _moved_or_pick(a, picks)
     except worktree.RefreshConflict as e:
         reason = _record_conflict(a, log, e)
         sys.exit(f"orch: retry {a.step} BLOCKED: {reason}")
     except RuntimeError as e:
         sys.exit(f"orch: retry {a.step} BLOCKED: {e}")
-    if picks:
+    if "picked" in res:  # a --pick rebuild, or the rebuild a moved stage needed (its rebase conflicted)
         append_event(log, {"ev": "retry_refresh", "task": a.step, **res})
         jprint({"picked": a.step, **res})
         return

@@ -281,7 +281,7 @@ def refresh(a_dir, stage, task, discard=False) -> dict[str, list]:
 
 
 def pick_commits(a_dir, stage, task, shas) -> dict[str, list]:
-    """retry --pick: rebuild the main repo's job branch from its stage tip: the old tip is kept as a backup ref, the branch is reset to the tip and `shas` are cherry-picked in the given order. Every sha must be an own commit of the job (base..HEAD); one that is not is refused before any write. A failed cherry-pick is aborted (no pick state left): the picks made so far stay, and the RuntimeError names the old tip and its backup ref. -> {"discarded": [...], "picked": [...]}"""
+    """retry --pick: rebuild the main repo's job branch from its stage tip: the old tip is kept as a backup ref, the branch is reset to the tip and `shas` are cherry-picked in the given order. Every sha must be an own commit of the job (base..HEAD); one that is not is refused before any write. A failed cherry-pick is aborted (no pick state left) and the branch is reset back to the old tip, so no own commit is lost; the RuntimeError names the old tip and its backup ref. -> {"discarded": [...], "picked": [...]}"""
     info = live_job(a_dir, stage, task)
     if not info:
         raise RuntimeError(f"no live job for {task}: nothing to pick from")
@@ -313,9 +313,9 @@ def pick_commits(a_dir, stage, task, shas) -> dict[str, list]:
             why = (r.stdout + r.stderr).strip()[-300:]
             with contextlib.suppress(subprocess.SubprocessError):
                 gitx.run(path, "cherry-pick", "--abort", timeout=GIT_LONG_TIMEOUT_S)
+            git(path, "reset", "--hard", "-q", old)  # the picks made so far go back too: the branch is on its old tip again
             raise RuntimeError(
-                f"cherry-pick of {sha} onto {base} in {rel} failed (aborted, not resolved): {why}. The old tip {old} is kept as {ref}; "
-                f"git -C {path} reset --hard {old} restores it"
+                f"cherry-pick of {sha} onto {base} in {rel} failed (aborted, not resolved): {why}. The branch is back on its old tip {old}, also kept as {ref}"
             )
         res["picked"].append(sha)
     return res
