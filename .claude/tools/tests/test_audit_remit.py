@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, cli_orch
+from pipeline import audit_phases, cli_orch, remit_split
 from pipeline.configuration import AUDITOR_REMIT
 from pipeline.configuration.verdicts import CLEAN, FIXES
 
@@ -77,7 +77,7 @@ class RemitTest(unittest.TestCase):
         self.assertEqual(set(AUDITOR_REMIT), {"sec-auditor", "arch-auditor"})
 
     def test_checklist_items_parse_only_section_bullets(self):
-        items = audit_phases.checklist_items(PLAN)
+        items = remit_split.checklist_items(PLAN)
         self.assertEqual(len(items), 4)
         self.assertTrue(all(i.startswith("- cmd:") for i in items))
 
@@ -90,13 +90,13 @@ class RemitSeverityTest(unittest.TestCase):
 
     def test_severity_word_without_fail_is_severe(self):
         report = "- FAIL: Docs are rendered and readable on mobile layout\nHIGH: command injection in run.sh, must fix\n"
-        ignored, severe = audit_phases.out_of_remit_split(report, self.ITEMS, self.TOPICS)
+        ignored, severe = remit_split.out_of_remit_split(report, self.ITEMS, self.TOPICS)
         self.assertEqual(ignored, ["- FAIL: Docs are rendered and readable on mobile layout"])
         self.assertEqual(severe, ["HIGH: command injection in run.sh, must fix"])
 
     def test_only_out_of_remit_fail_stays_ignored(self):
         report = "- FAIL: Docs are rendered and readable on mobile layout\nall good otherwise\n"
-        ignored, severe = audit_phases.out_of_remit_split(report, self.ITEMS, self.TOPICS)
+        ignored, severe = remit_split.out_of_remit_split(report, self.ITEMS, self.TOPICS)
         self.assertEqual(len(ignored), 1)
         self.assertEqual(severe, [])
 
@@ -109,37 +109,37 @@ class RoadmapSplitTest(unittest.TestCase):
 
     def test_should_fix_in_roadmap_is_listed(self):
         report = "- should-fix: Docs are rendered and readable on mobile layout\n"
-        listed, severe = audit_phases.roadmap_split(report, ROADMAP)
+        listed, severe = remit_split.roadmap_split(report, ROADMAP)
         self.assertEqual(listed, ["- should-fix: Docs are rendered and readable on mobile layout"])
         self.assertEqual(severe, listed)
 
     def test_unlisted_should_fix_stays_severe(self):
         report = "- should-fix: Docs are rendered and readable on mobile layout\n- should-fix: new unrelated finding\n"
-        listed, severe = audit_phases.roadmap_split(report, ROADMAP)
+        listed, severe = remit_split.roadmap_split(report, ROADMAP)
         self.assertEqual(len(listed), 1)
         self.assertEqual(len(severe), 2)
 
     def test_blocker_line_is_never_listed(self):
         report = "- blocker: Blocker text: command injection in run.sh\n"
-        listed, severe = audit_phases.roadmap_split(report, ROADMAP)
+        listed, severe = remit_split.roadmap_split(report, ROADMAP)
         self.assertEqual(listed, [])
         self.assertEqual(len(severe), 1)
 
     def test_fail_line_is_never_listed(self):
         report = "- FAIL: Docs are rendered and readable on mobile layout\n"
-        listed, severe = audit_phases.roadmap_split(report, ROADMAP)
+        listed, severe = remit_split.roadmap_split(report, ROADMAP)
         self.assertEqual(listed, [])
         self.assertEqual(len(severe), 1)
 
     def test_should_fix_tagged_fail_is_never_listed(self):
         report = "- should-fix (FAIL): Docs are rendered and readable on mobile layout\n"
-        listed, severe = audit_phases.roadmap_split(report, ROADMAP)
+        listed, severe = remit_split.roadmap_split(report, ROADMAP)
         self.assertEqual(listed, [])
         self.assertEqual(len(severe), 1)
 
     def test_should_fix_tagged_blocker_is_never_listed(self):
         report = "- should-fix (blocker): Docs are rendered and readable on mobile layout\n"
-        listed, severe = audit_phases.roadmap_split(report, ROADMAP)
+        listed, severe = remit_split.roadmap_split(report, ROADMAP)
         self.assertEqual(listed, [])
         self.assertEqual(len(severe), 1)
 

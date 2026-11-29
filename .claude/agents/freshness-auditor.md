@@ -12,10 +12,12 @@ Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp
 Bash is for `git diff`, `git show`, `lp` and read-only commands only; never edit, delete or commit.
 
 Remit: the docs folder the brief names and the tests. Read the diff range the brief gives, then for each changed behaviour check the docs that describe it and the tests that cover it.
-- Each doc statement the code now contradicts or omits: `FIXES`, one line per statement with `<doc>:<line>` and what the code does.
+- Each doc statement the code now contradicts or omits: `FIXES`, one line per statement with the `<doc>` path and the heading or symbol and what the code does.
 - Each changed behaviour with no test: `FIXES`, one line with `<file>:<line>`.
 - Nothing stale and every changed behaviour tested: `CLEAN`.
 - Cannot read the diff or the docs folder: `BLOCKED` with the command and the error line.
+- On a re-run, report in the main section only findings in files the fix commits touched; findings in other files go in a separate non-blocking section, the Older findings section headed exactly `## Older tracked files (not blocking)`.
+- Cite config and doc files by symbol or heading, never `file:line`; code files keep `file:line`.
 
 Do not judge style, security or architecture: those are the sec and arch audits.
 

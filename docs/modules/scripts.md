@@ -32,7 +32,8 @@ They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
 - `.claude/tools/pipeline/gitx.py` - `gitx.ignored(repo, paths)`: the paths git ignores (one `check-ignore` call per path; tracked and outside-repo paths are not reported). Shared by the plan checks and the callers that used to copy it.
 - `.claude/tools/pipeline/task_text.py` - the shared task-file field parser: `field(text, name)` and `lines(text, *names)` read `NAME:` lines, skipping fenced code blocks. Used by brieflint and the plan checks.
 - `.claude/tools/pipeline/plan_problem.py` - `Problem(kind, level, text)`: a str equal to its text that also carries its `kind:` token and level. `KIND_LEVELS` maps each kind to `ERROR` or `WARN`; an unknown kind is an error.
-- `.claude/tools/pipeline/empty_tests.py` - stage gate: lists test functions in a Python test file that assert nothing; `find` at `.claude/tools/pipeline/empty_tests.py:46`.
+- `.claude/tools/pipeline/empty_tests.py` - stage gate: lists test functions in a Python test file that assert nothing; `find` at `.claude/tools/pipeline/empty_tests.py:46`. A test that calls a same-file helper which asserts counts as checking (one level only).
+- `.claude/tools/pipeline/prepare_repo.py` - prepare-repo (`prepare`): appends the pipeline's local files to `.git/info/exclude` and the tracked `.gitignore` (and each nested repo's, `nested_repo_excludes`), adds the `.gitignore` lines of the detected languages, and writes a git-excluded CLAUDE.md. It only appends: an existing line is never changed or moved; `--dry-run` writes nothing.
 
 ## Invariants and gotchas
 - `dev.sh` uses `UV_PYTHON_PREFERENCE=only-system` (`scripts/dev.sh:14`): never downloads an interpreter.
@@ -40,6 +41,7 @@ They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
 - `release.sh` scans a copy of tracked and untracked-but-not-ignored files, not the working dir, so ignored data is not walked.
 - Task Type survives cleanup: `plan_files.py` `task_type_of` reads the task file's `Type:` while it exists, else the ` - type:` field of the task's TASKS.md row (`plan_files.py` `bullet` writes it, `tasks.py` `_task_row` reads it). `steps.py` `_task_type` and `testrun.py` `_webtest` both call `task_type_of`. A row with no type behaves as `code`.
 - `host_agents.py` imports `.claude/tools/pipeline/cmdindex.py` (`scripts/host_agents.py:16`); the wrappers must exist (`gen-bin`) or it stops with an error.
+- Sync guard (`scripts/sync-claude-config.sh`): `--apply` writes only when this checkout is on the main branch (`MAIN_BRANCH`, refused at `:51` otherwise). A named REF (positional or `--ref REF`) is synced from its own commit, so `--apply --ref REF` is allowed from any branch (`:47`).
 
 ## Plan check kinds (stricter checks, M25 retro)
 Each problem line starts with its kind token. The level comes from `KIND_LEVELS` in `plan_problem.py`: `error` fails `cs-plan check`, `warn` never does. Examples:

@@ -6,8 +6,9 @@ import re
 from . import task_text
 
 # a path token: optional folders, then either a name with an extension and an optional `:line`,
-# or an extensionless name (`Makefile:12`, `scripts/dev:3`) that must carry a `:line` (so `10:30` is no path)
-PATH_RE = re.compile(r"(?<![\w/.-])(?:[\w.-]+(?:/[\w.-]+)*\.\w+(?::\d+)?|[A-Za-z_][\w.-]*(?:/[\w.-]+)*:\d+)(?![\w/-])")
+# or an extensionless name (`Makefile:12`, `scripts/dev:3`) that must carry a `:line` (so `10:30` is no path),
+# or a dotfile (`.gitignore`, a folder-led `.claude/x`, `.github/x:3`): a bare leading-dot word needs a known dotfile name
+PATH_RE = re.compile(r"(?<![\w/.-])(?:[\w.-]+(?:/[\w.-]+)*\.\w+(?::\d+)?|[A-Za-z_][\w.-]*(?:/[\w.-]+)*:\d+|\.[a-z][\w.-]*(?:/[\w.-]+)*(?::\d+)?)(?![\w/-])")
 KNOWN_EXT = frozenset(
     [
         "py",
@@ -38,13 +39,14 @@ KNOWN_EXT = frozenset(
         "lock",
     ]
 )
+KNOWN_DOTFILES = frozenset([".gitignore", ".gitattributes", ".editorconfig", ".coveragerc", ".dockerignore", ".npmrc", ".nvmrc"])
 NEGATION_RE = re.compile(r"\b(?:not|never|forbid\w*|must not|do not|don't)\b", re.I)
 ALLOWED_FORM = 'retry --note "edit <path>:<line> <what to change>"'
 
 
 def _is_path(token) -> bool:
-    """True when TOKEN looks like a file: it has a folder part, a `:line` suffix or a known extension (so `2.0x`, `e.g`, `v1.2` are not paths)."""
-    return "/" in token or ":" in token or token.rsplit(".", 1)[-1].lower() in KNOWN_EXT
+    """True when TOKEN looks like a file: it has a folder part, a `:line` suffix, is a known dotfile name (`.gitignore`) or has a known extension (so `2.0x`, `e.g`, `v1.2`, prose `.map` are not paths)."""
+    return "/" in token or ":" in token or token in KNOWN_DOTFILES or token.rsplit(".", 1)[-1].lower() in KNOWN_EXT
 
 
 def _paths(text) -> list[str]:

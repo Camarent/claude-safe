@@ -183,6 +183,18 @@ class PrepareExtrasTest(unittest.TestCase):
         self.assertTrue({"target/", "__pycache__/", "*.pyc", ".venv/"} <= set(ignore_lines(self.repo)))
         self.assertNotIn("node_modules/", ignore_lines(self.repo))
 
+    def test_python_repo_gets_cache_and_coverage_lines_once(self):
+        write(self.repo, "pyproject.toml", "")
+        write(self.repo, ".gitignore", "mine\n")
+        self.run_main()
+        got = ignore_lines(self.repo)
+        self.assertEqual(got[0], "mine")
+        for line in (".coverage", ".pytest_cache/", "__pycache__/", "*.pyc", ".venv/"):
+            self.assertEqual(got.count(line), 1, line)
+        before = snapshot(self.repo)
+        self.assertEqual(self.run_main().splitlines()[0], "already prepared")
+        self.assertEqual(snapshot(self.repo), before)
+
     def test_docs_section_written_excluded_and_idempotent(self):
         os.makedirs(os.path.join(self.repo, "docs"))
         self.run_main()

@@ -276,7 +276,9 @@ class NextStepTest(unittest.TestCase):
         r = self.nxt(d1)
         self.assertEqual(self.who(r), ("dispatch", "dev", "haiku"))  # first FAIL: Haiku rework
         self.assertIn("Rework: fix the findings in r1.md first.", r["prompt"])
-        d2 = [*d1, dispatch("a3", "dev", "haiku"), dev_rep("a3", "DONE"), rev_rep("a4", "FAIL", "r2.md")]
+        r2 = Path(self.d, "r2.md")  # the second FAIL holds a one-line EXACT-FIX: only then one extra dev round
+        r2.write_text("EXACT-FIX: a.py:3 x = 1\n", encoding="utf-8")
+        d2 = [*d1, dispatch("a3", "dev", "haiku"), dev_rep("a3", "DONE"), rev_rep("a4", "FAIL", str(r2))]
         r = self.nxt(d2)  # second FAIL: one extra dev round with the verbatim findings
         self.assertEqual(self.who(r), ("dispatch", "dev", "sonnet"))
         self.assertIn(f"reviews-all-{TASK1}", r["prompt"])

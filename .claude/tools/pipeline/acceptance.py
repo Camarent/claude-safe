@@ -31,6 +31,7 @@ from .configuration import (
     ENV_SCRIPT_TIMEOUT,
     FAIL,
     GIT_LONG_TIMEOUT_S,
+    PASS_WITH_MANUAL,
     PLAN_FILE,
     REPORTS_DIR,
     TESTCMD_HINT_KEY,
@@ -232,8 +233,14 @@ def _head(bad, not_pass, slow, n_cmds, n_manual) -> str:
     return "all commands passed"
 
 
+def _passed_verdict(items, reviewer) -> str:
+    """-> PASS_WITH_MANUAL when every automatic check passed and MANUAL items stay for the human (no reviewer ran); else DONE."""
+    manual_left = any(tag == ACCEPTANCE_EYES_TAG for tag, _ in items) and reviewer is None
+    return PASS_WITH_MANUAL if manual_left else DONE
+
+
 def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str, str]:
-    """-> (verdict, text). Writes .work/<stage>/acceptance.md; DONE when every cmd passed (no cmd = DONE), else FAIL; BLOCKED when a cmd timed out and none failed (slow_suite: REASON, one slow-suite row each).
+    """-> (verdict, text). Writes .work/<stage>/acceptance.md; DONE when every cmd passed (no cmd = DONE), PASS-WITH-MANUAL when they passed and eyes: (MANUAL) items stay for the lead, else FAIL; BLOCKED when a cmd timed out and none failed (slow_suite: REASON, one slow-suite row each).
     REVIEWER(brief) -> reply text dispatches the reviewer for the MANUAL items: any item not PASS (UNKNOWN when its line is missing) makes the step FAIL. No reviewer: MANUAL items stay for the lead."""
     cfg = project(workspace)
     repo, branch = repo_dir(workspace, cfg), work_branch(cfg, name)
@@ -264,7 +271,7 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
     finally:
         _drop_worktree(repo, wt, nested)
     lines, not_pass = _apply_review(lines, items, branch, cfg, reviewer)
-    verdict = FAIL if bad or not_pass else BLOCKED if slow else DONE
+    verdict = FAIL if bad or not_pass else BLOCKED if slow else _passed_verdict(items, reviewer)
     body = "\n".join(lines)
     write_text(os.path.join(workspace, WORK_DIR, stage, ACCEPTANCE_FILE), f"# Acceptance of `{branch}`: {verdict}\n\n{body}\n")
     _record_slow(workspace, stage, slow)

@@ -17,7 +17,7 @@ def _call_name(func):
     return None
 
 
-def _checks(node):
+def _direct(node):
     """True when the subtree of NODE (nested defs included) holds an assert statement, an assert-style or raises/fail call, or a mock assertion."""
     for sub in ast.walk(node):
         if isinstance(sub, ast.Assert):
@@ -27,6 +27,31 @@ def _checks(node):
             if name and (name.startswith(ASSERT_PREFIXES) or name in CHECK_NAMES):
                 return True
     return False
+
+
+def _checks(node, helpers):
+    """True when NODE checks directly, or calls a same-file helper (HELPERS: name -> def) whose own body checks directly. One level only."""
+    if _direct(node):
+        return True
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Call):
+            helper = helpers.get(_call_name(sub.func))
+            if helper is not None and _direct(helper):
+                return True
+    return False
+
+
+def _helpers(tree):
+    """name -> def of the functions defined in the module: module-level and directly inside a module-level class."""
+    helpers: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {}
+    for n in tree.body:
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            helpers.setdefault(n.name, n)
+    for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
+        for n in cls.body:
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                helpers.setdefault(n.name, n)
+    return helpers
 
 
 def _tests(tree):
@@ -50,4 +75,5 @@ def find(source, path, marker=EMPTY_TEST_MARKER_DEFAULT):
     except SyntaxError:
         return []
     lines = source.splitlines()
-    return [(f.name, f.lineno) for f in _tests(tree) if not _checks(f) and not _marked(f, lines, marker)]
+    helpers = _helpers(tree)
+    return [(f.name, f.lineno) for f in _tests(tree) if not _checks(f, helpers) and not _marked(f, lines, marker)]

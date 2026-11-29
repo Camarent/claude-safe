@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, plan_check, plan_files, plan_insert, plan_rules, worktree
+from pipeline import graph, graph_merge_fix, plan_check, plan_files, plan_insert, plan_rules, worktree
 from pipeline.configuration import WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -64,7 +64,10 @@ class NestedRepoAgrees(unittest.TestCase):
             subprocess.run(["git", "-C", r, "init", "-q", "-b", "dev"], check=True)
             subprocess.run(["git", "-C", r, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "i"], check=True)
         a = SimpleNamespace(dir=root, stage="s")
-        with mock.patch.object(graph, "work_branch", return_value="dev"), mock.patch.object(graph, "project", return_value={"branch_release": "dev"}):
+        with (
+            mock.patch.object(graph_merge_fix, "work_branch", return_value="dev"),
+            mock.patch.object(graph_merge_fix, "project", return_value={"branch_release": "dev"}),
+        ):
             self.assertFalse(graph._has_job_branches(a))
             subprocess.run(["git", "-C", sub, "branch", "job/s-task-1"], check=True)
             self.assertTrue(graph._has_job_branches(a))

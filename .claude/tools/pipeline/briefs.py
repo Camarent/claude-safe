@@ -43,6 +43,7 @@ from .configuration import (
     work_branch,
 )
 from .plan_check import lead_verified_lines
+from .plan_docs_share import docs_written
 from .plan_files import paths_in, task_affected_tests
 from .scopeguard import scope_note
 from .util import TOOLS, read_text, run_py, swallowed, work_path, write_text
@@ -601,10 +602,26 @@ def _mentions(paths, words) -> bool:
     return any(any(w in read_text(p) for w in words) for p in paths if p and os.path.isfile(p))
 
 
+DOCS_EDIT_NOTE = " Update the docs your change makes stale (README, docs/) in this task."
+
+
+def stage_has_docs_task(task_file) -> bool:
+    """True when a task file next to task_file has only docs paths (`*.md` or under docs/) on its Predicted paths: that task owns the docs."""
+    d = os.path.dirname(task_file)
+    for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if re.fullmatch(r"task-\d+\.md", name) or name == os.path.basename(task_file):
+            text = read_text(os.path.join(d, name))
+            paths = paths_in(text)
+            if paths and all(p in docs_written(text) for p in paths):
+                return True
+    return False
+
+
 def dev_notes(task_file, rework_file) -> str:
-    """Dev brief notes that depend on the task text: lizard (task or rework), ci_drift_ignore and public-words (task only)."""
+    """Dev brief notes that depend on the task text: lizard (task or rework), ci_drift_ignore and public-words (task only); the docs-edit line only when the stage has no docs task."""
     return (
-        (LIZARD_NOTE if _mentions([task_file, rework_file], ("lizard", "AUDIT.md")) else "")
+        ("" if stage_has_docs_task(task_file) else DOCS_EDIT_NOTE)
+        + (LIZARD_NOTE if _mentions([task_file, rework_file], ("lizard", "AUDIT.md")) else "")
         + (CI_DRIFT_NOTE if _mentions([task_file], ("ci_drift_ignore",)) else "")
         + (PUBLIC_WORDS_NOTE if _mentions([task_file], ("public-words", "public words")) else "")
     )

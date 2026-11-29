@@ -46,7 +46,7 @@ class ExtraReviewRoundTest(_SeqBase):
             dev("d2", model=model2),
             done("d2"),
             rev_dispatch("r2"),
-            self.review_fail("r2", "SECOND FINDING text\n"),
+            self.review_fail("r2", "SECOND FINDING text\nEXACT-FIX: a.py:3 x = 1\n"),
         ]
 
     def test_first_fail_is_a_normal_dev_round(self):
@@ -83,7 +83,7 @@ class ExtraReviewRoundTest(_SeqBase):
             dev("d2", model=MODEL_SONNET),
             done("d2"),
             rev_dispatch("r2"),
-            self.review_fail("r2", "two\n"),
+            self.review_fail("r2", "two\nEXACT-FIX: a.py:3 x = 1\n"),
         ]
 
     def test_extra_round_is_sonnet_never_opus_after_several_sonnet_devs(self):

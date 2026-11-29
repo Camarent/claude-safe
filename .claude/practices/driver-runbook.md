@@ -33,3 +33,10 @@ When CI cannot run, skip `pr-ready` and `master-merged` with a note after local 
 - A3 (`cli_wave.py` `cmd_run`): a resumed run checks the merged PR before it dispatches again, so a finished stage is not re-run.
 - A4 (`plan_run.py` `_gaps_block`): the GAPS file and the GAPS: block equal the final review pass; the stale plan-review gaps file is removed.
 - D2 (`cli_orch.py` `cmd_report`): `orch.py report --replace --text "<reply>"` relays a researcher reply and replaces the existing report; `--replace` without `--text` is refused.
+
+## Backlog-3 driver fixes
+
+- `orch.py skip` (`cli_orch.py`, skip guard) is refused while the task's job branch holds commits the stage branch lacks. Shrink the task by a retry with an edited `Done:` instead of a skip.
+- Gate tools run from the job worktree. A master fix reaches a running stage only through `orch.py sync-stage` (`cli_orch.py`, `cmd_sync_stage`; refused while a driver runs, merges the release branch into the stage work branch, aborts a conflict) or by cherry-pick.
+- The driver keeps running other ready tasks. It exits 4 (`EXIT_BLOCKED`, `configuration/layout.py`) only when nothing can run.
+- A retry rebuilds the job branch itself when its rebase conflicts on a moved stage (`cli_orch.py`, `_moved_or_pick`); no manual rebuild is needed.

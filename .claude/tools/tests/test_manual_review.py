@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import acceptance
-from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL
+from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, PASS_WITH_MANUAL
 from tests.test_acceptance import make_repo
 
 PLAN = "# Plan: f\n\n## Acceptance checklist\n- cmd: `true` (exit 0)\n- eyes: button is blue\n- eyes: menu opens\n\n## Phases\n"
@@ -68,6 +68,6 @@ class ReviewerRunTest(unittest.TestCase):
     def test_no_reviewer_keeps_the_items_for_the_lead(self):
         d = make_repo(PLAN)
         v, _ = acceptance.run(d, "f", "f", ok_runner)
-        self.assertEqual(v, DONE)
+        self.assertEqual(v, PASS_WITH_MANUAL)
         md = open(os.path.join(d, ".work", "f", ACCEPTANCE_FILE), encoding="utf-8").read()
         self.assertIn("- MANUAL: button is blue", md)

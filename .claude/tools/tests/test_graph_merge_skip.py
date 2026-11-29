@@ -10,7 +10,7 @@ from unittest import mock
 
 os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, pr_mode
+from pipeline import graph, graph_merge_fix, pr_mode
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = """| task | what | owner | price | review |
@@ -55,6 +55,8 @@ class Base(unittest.TestCase):
         self.evs = []
         self.patch(graph, "_has_job_branches", return_value=True)
         self.patch(graph, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
+        self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})  # the superset check reads it here
         self.patch(graph, "_empty_job_removed", return_value=False)  # the job branch of task-1 is still there: never merged
         self.patch(graph, "_already_merged", return_value=False)
         self.patch(graph, "run_index", return_value=0)

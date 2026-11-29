@@ -163,7 +163,7 @@ class NitOnlyAfterFailedRounds(_SeqBase):
 
     def test_wrong_fail_still_gets_the_extra_round(self):
         with mock.patch.object(steps, "append_event") as log:
-            r = self.after(self.second_fail(WRONG_TEXT))
+            r = self.after(self.second_fail(WRONG_TEXT + "EXACT-FIX: a.py:3 x = 1\n"))  # the extra round needs the one-line exact fix
         log.assert_not_called()
         self.assertEqual((r["action"], r["role"]), ("dispatch", "dev"))
         self.assertIn(EXTRA_ROUND_WHY, r["why"])
@@ -172,7 +172,7 @@ class NitOnlyAfterFailedRounds(_SeqBase):
         """Same findings, only the counts line changed: nit-only passes, a wrong finding takes the extra round."""
         with mock.patch.object(steps, "append_event"):
             self.assertIsNone(self.after(self.second_fail(NIT_TEXT)))
-        mutated = NIT_TEXT.replace("wrong 0, risky 0, nit 2", "wrong 1, risky 0, nit 2")
+        mutated = NIT_TEXT.replace("wrong 0, risky 0, nit 2", "wrong 1, risky 0, nit 2") + "EXACT-FIX: a.py:3 x = 1\n"
         r = self.after(self.second_fail(mutated))
         self.assertEqual(r["action"], "dispatch")
         self.assertIn(EXTRA_ROUND_WHY, r["why"])

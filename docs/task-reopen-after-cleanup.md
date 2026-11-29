@@ -15,7 +15,7 @@ Evidence: `.work/retro-m25-followup2/orch.jsonl` (read-only). Code cites are sym
 - Root cause: a research task has no job worktree by design (scout writes the report; `research_apply.py` commits to the stage branch). The code path sends a merged research task to a reviewer that needs a worktree.
 
 ## (c) Does the driver re-decide from deleted task files?
-- Yes. `decide` (`graph.py:707`) re-runs after cleanup. The task list comes from `TASKS.md` (kept). Per-task type comes from the task file through `is_research`, `is_webtest` and `is_report` (`steps.py`, `is_webtest`/`is_report` near line 123). With the file gone these fall back to `code`.
+- Yes. `decide` (in `graph.py`) re-runs after cleanup. The task list comes from `TASKS.md` (kept). Per-task type comes from the task file through `is_research`, `is_webtest` and `is_report` (`steps.py`, `is_webtest`/`is_report` near line 123). With the file gone these fall back to `code`.
 
 ## Steps needing stage branch
 - merge-w4-late (a312): BLOCKED. "pathspec 'stage/retro-m25-followup2' did not match any file(s) known to git". Cause: branch-cleanup (a304) deleted `stage/retro-m25-followup2` after master-merged (a303) squash-merged the PR. Verified from the log line only.

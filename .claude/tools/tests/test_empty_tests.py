@@ -61,6 +61,26 @@ class TestFind(unittest.TestCase):
         src = "# noassert: smoke\ndef test_a():\n    run()\n\ndef test_b():\n    run()\n"
         self.assertEqual(names(src), ["test_b"])
 
+    def test_assert_in_same_file_helper_counts(self):
+        src = "def check(x):\n    assert x\n\ndef test_a():\n    check(1)\n"
+        self.assertEqual(names(src), [])
+
+    def test_assert_in_same_file_method_helper_counts(self):
+        src = "class TestX:\n    def _check(self, x):\n        self.assertEqual(x, 1)\n\n    def test_b(self):\n        self._check(1)\n"
+        self.assertEqual(names(src), [])
+
+    def test_module_helper_with_assert_wins_over_same_named_method(self):
+        src = "def check(x):\n    assert x\n\nclass TestA:\n    def check(self):\n        pass\n\n    def test_a(self):\n        check(1)\n"
+        self.assertEqual(names(src), [])
+
+    def test_helper_without_assert_is_still_reported(self):
+        src = "def run(x):\n    print(x)\n\ndef test_a():\n    run(1)\n"
+        self.assertEqual(names(src), ["test_a"])
+
+    def test_helper_calling_second_helper_with_assert_is_still_reported(self):
+        src = "def inner(x):\n    assert x\n\ndef outer(x):\n    inner(x)\n\ndef test_a():\n    outer(1)\n"
+        self.assertEqual(names(src), ["test_a"])
+
     def test_syntax_error_returns_empty(self):
         self.assertEqual(empty_tests.find("def test_a(:\n", PATH), [])
 

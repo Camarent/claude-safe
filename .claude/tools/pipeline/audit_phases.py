@@ -6,6 +6,7 @@ import re
 import shlex
 import subprocess
 from collections.abc import Iterator
+from datetime import datetime
 
 from . import gitx, plan_files
 from .briefs import NAV, leads_for, read_head, tail, ux_flows_note
@@ -29,15 +30,13 @@ from .configuration import (
     MODEL_OPUS,
     MODEL_SONNET,
     PLAN_CONTEXT_FILE,
-    PLAN_FILE,
     PRACTICES_DIR,
-    REMIT_MATCH_CHARS,
+    REAUDIT_OLDER_HEADING,
     REQUEST_FILE,
     SEC_AUDIT_CONTENT,
     SEC_AUDIT_PATHS,
     SEC_AUDIT_WORDS,
     SEC_CODE_EXTS,
-    SEVERE_PATTERN,
     STALE_REPORT_NOTE,
     STALE_RETRY_STEP,
     TASKS_FILE,
@@ -49,6 +48,7 @@ from .configuration import (
 )
 from .entry import name_of_stage
 from .phase_context import brief_digest
+from .remit_split import checklist_items, plan_rel, remit_items
 from .steps import history, last_verdict, step
 from .util import read_text, work_path, write_text
 
@@ -224,59 +224,8 @@ def _audit_effort_model(flags, ag, suffix, small):
     return effort, model
 
 
-def checklist_items(text) -> list[str]:
-    """-> the `- ` item lines of the `## Acceptance checklist` section of a Plan.md text ([] when there is no section)."""
-    head = "## Acceptance checklist"
-    if head not in text:
-        return []
-    body = text.split(head, 1)[1].split("\n## ", 1)[0]
-    return [ln.strip() for ln in body.splitlines() if ln.lstrip().startswith("- ")]
-
-
-def remit_items(items, topics) -> list[str]:
-    """-> the checklist items that touch one of the remit `topics` (case-insensitive substring)."""
-    return [it for it in items if any(t.lower() in it.lower() for t in topics)]
-
-
-def plan_rel(stage) -> str:
-    """-> the Plan.md path (below the run dir) of a stage; stage `F/phases/NN-x` uses `.work/F/Plan.md`."""
-    parts = stage.split("/")
-    return os.path.join(WORK_DIR, parts[0], PLAN_FILE) if len(parts) >= 3 and parts[1] == "phases" else os.path.join(WORK_DIR, stage, PLAN_FILE)
-
-
-_SEVERE_RE = re.compile(SEVERE_PATTERN, re.I)
-
-
-def out_of_remit_split(report, items, topics) -> tuple[list[str], list[str]]:
-    """-> (ignored, severe). `ignored`: report lines that name a checklist item outside the remit `topics`; `severe`: the other lines that still say FAIL / blocker / should-fix."""
-    outside = [it.lstrip("- ").lower()[:REMIT_MATCH_CHARS] for it in items if it not in remit_items(items, topics)]
-    ignored, severe = [], []
-    for ln in report.splitlines():
-        if any(o and o in ln.lower() for o in outside):
-            if _SEVERE_RE.search(ln):
-                ignored.append(ln.strip())
-        elif _SEVERE_RE.search(ln):
-            severe.append(ln.strip())
-    return ignored, severe
-
-
-_SHOULD_FIX_RE = re.compile(r"should[- ]fix", re.I)
-_HARD_RE = re.compile(r"\b(FAIL|blocker)\b", re.I)
-
-
-def roadmap_split(report, roadmap_text) -> tuple[list[str], list[str]]:
-    """-> (listed, severe). `severe`: every report line that says FAIL / blocker / should-fix (or another severity word). `listed`: the should-fix lines whose text (first REMIT_MATCH_CHARS chars, lower case) occurs in the roadmap; a FAIL or blocker line is never listed."""
-    road = roadmap_text.lower()
-    listed, severe = [], []
-    for ln in report.splitlines():
-        if not _SEVERE_RE.search(ln):
-            continue
-        severe.append(ln.strip())
-        text = ln.strip().lstrip("- ")
-        key = (text.split(":", 1)[1] if ":" in text else text).strip().lower()[:REMIT_MATCH_CHARS]
-        if key and _SHOULD_FIX_RE.search(ln) and not _HARD_RE.search(ln) and key in road:
-            listed.append(ln.strip())
-    return listed, severe
+# report line 1 `# <name>, <branch> (<sha>)`: the audited sha the re-audit diff starts from (first line only)
+_HEADER_SHA_RE = re.compile(r"^# .*\(([0-9a-f]{7,40})\)")
 
 
 def checklist_clause(a, cfg, ag) -> str:
@@ -306,12 +255,46 @@ def _arch_clause(a, flags, ag, suffix):
     )
 
 
+def _prior_report(k, suffix) -> str:
+    """-> the report file name (below audits/) of the audit that re-audit `k + suffix` reviews: `k.md` for `-2`, else the numbered one before."""
+    return f"{k}{'' if suffix == '-2' else '-' + str(int(suffix[1:]) - 1)}.md"
+
+
+def _header_sha(rep) -> str:
+    """-> the audited sha named on the report's first line (`# <name>, <branch> (<sha>)`), "" when line 1 has none. Later lines are never read."""
+    with open(rep, encoding="utf-8", errors="replace") as f:
+        m = _HEADER_SHA_RE.match(f.readline())
+    return m.group(1) if m else ""
+
+
+def fix_touched_files(a, cfg, k, suffix) -> list[str]:
+    """-> the files the fix commits made since the audit that re-audit `k + suffix` reviews touched: `git diff --name-only` from the audited sha in the report's header (else the work branch's last commit before the report's mtime) to the branch tip. [] when the report or git gives none."""
+    rep = os.path.join(a.dir, WORK_DIR, a.stage, "audits", _prior_report(k, suffix))
+    if not os.path.isfile(rep):
+        return []
+    wb = _wb(a, cfg)
+    base = _header_sha(rep)
+    if base:
+        r = gitx.try_run(a.dir, "cat-file", "-e", f"{base}^{{commit}}")
+        if r is None or r.returncode != 0:
+            base = ""
+    if not base:
+        base = gitx.try_text(a.dir, "rev-list", "-1", f"--before={datetime.fromtimestamp(os.path.getmtime(rep)).isoformat()}", wb).strip()
+    if not base:
+        return []
+    return [n for n in gitx.try_text(a.dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", base, wb).splitlines() if n]
+
+
 def _reaudit_clause(a, cfg, k, suffix):
     S = a.stage
-    return "" + (
-        f" This is a re-audit: review only the findings in .work/{S}/audits/{k}{'' if suffix == '-2' else '-' + str(int(suffix[1:]) - 1)}.md and the diff of the fix commits made since that audit (`git log`/`git diff` on `{_wb(a, cfg)}`). Do not rerun the full tool scans. Finish within about 15 turns."
-        if suffix
-        else ""
+    if not suffix:
+        return ""
+    touched = fix_touched_files(a, cfg, k, suffix)
+    files = f" The fix commits touched: {', '.join(touched)}." if touched else " The fix commits touched no file git lists."
+    return (
+        f" This is a re-audit: review only the findings in .work/{S}/audits/{_prior_report(k, suffix)} and the diff of the fix commits made since that audit (`git log`/`git diff` on `{_wb(a, cfg)}`)."
+        + files
+        + f" Findings in those touched files go in the main section; findings in older tracked files go under the heading `{REAUDIT_OLDER_HEADING}`, which never blocks. Do not rerun the full tool scans. Finish within about 15 turns."
     )
 
 
@@ -334,7 +317,7 @@ def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False)
     S = a.stage
     return (
         f"Stage {S} audit ({ag}) of all stage changes on branch `{_wb(a, cfg)}`, per {PRACTICES_DIR}/audits.md. Full report to .work/{S}/audits/{k}{suffix}.md "
-        f"(findings ranked blocker / should-fix / nit)."
+        f"(findings ranked blocker / should-fix / nit). Its first line is exactly `# {ag}, {_wb(a, cfg)} (<short sha of the audited HEAD>)`; the re-audit reads the sha from there."
         + (
             f" The tool run is done for you: read .audits/raw/*findings.json only through `{tool_cmd('audit/audit_report.py')} <findings.json> [--top N] [--tool X] [--group file|rule] [--list]` (`--list` shows each finding; unused-code claims carry a `[check: ...]` from `lp nav refs`, a hint not proof), do not rerun or grep the tools."
             if ag != "ux-reviewer" and has_audit_md

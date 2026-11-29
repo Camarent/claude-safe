@@ -39,7 +39,7 @@ class SyncScriptTests(unittest.TestCase):
         shutil.copy(SCRIPT, self.repo / "scripts" / "sync-claude-config.sh")
         (self.repo / "scripts" / "install-claude-config.sh").write_text(FAKE_INSTALL)
         (self.repo / "scripts" / "host_agents.py").write_text(FAKE_HOST_AGENTS)
-        self._git("init", "-q")
+        self._git("init", "-q", "-b", "master")
         self._git("add", "-A")
         self._git("commit", "-q", "-m", "fakes")
         self.env = {**os.environ, **GIT_ENV, "SYNC_TEST_LOG": str(self.log)}
@@ -72,6 +72,23 @@ class SyncScriptTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(self._calls(), ["install ", "host_agents "])  # install writes: no --dry-run, no --apply
         self.assertIn("restart Claude Code", res.stdout)
+        self.assertIn("synced ~/.claude from commit", res.stdout)
+        worktrees = self._git("worktree", "list", "--porcelain").stdout
+        self.assertEqual(worktrees.count("worktree "), 1, worktrees)  # the temp worktree is removed
+
+    def test_apply_refused_off_master(self):
+        self._git("checkout", "-q", "-b", "feature")  # HEAD is feature: --apply without --ref must refuse
+        res = self._run("--apply")
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("refused", res.stdout)
+        self.assertEqual(self._calls(), [])  # no install, no host_agents
+        self.assertNotIn("restart Claude Code", res.stdout)
+
+    def test_apply_with_ref_allowed_off_master(self):
+        self._git("checkout", "-q", "-b", "feature")
+        res = self._run("--apply", "--ref", "master")  # a named REF is synced from its own commit
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(self._calls(), ["install ", "host_agents "])
         self.assertIn("synced ~/.claude from commit", res.stdout)
         worktrees = self._git("worktree", "list", "--porcelain").stdout
         self.assertEqual(worktrees.count("worktree "), 1, worktrees)  # the temp worktree is removed

@@ -1,11 +1,16 @@
 """Synthetic tests: which phases get audited."""
 
 import os
+import subprocess
 import sys
+import time
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan
+from pipeline import audit_phases, cli_orch, cli_plan, remit_split
+from pipeline.configuration import CLEAN, FIXES, REAUDIT_OLDER_HEADING, project
 from pipeline.phase_audit import audit_due
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -77,6 +82,120 @@ class AuditDue(unittest.TestCase):
         plain = os.path.join(self.d, ".work", "plain")
         os.makedirs(plain)
         self.assertTrue(audit_due(plain, 1, 25, self.d))
+
+
+class ReauditOlderSection(unittest.TestCase):
+    """Re-audit: findings in files the fix commits touched block; findings under the older-files heading never block."""
+
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        os.makedirs(os.path.join(self.d, ".work", "F", "audits"))
+        with open(os.path.join(self.d, ".work", "F", "audits", "sec-auditor.md"), "w") as f:
+            f.write("VERDICT: FIXES\n")
+        self.a = SimpleNamespace(dir=self.d, stage="F", feature=None)
+        self.enterContext(patch.object(audit_phases, "_wb", return_value="job/F"))
+        self.enterContext(patch.object(cli_orch, "project", return_value={}))
+
+    def git(self, fake):
+        self.enterContext(patch.object(audit_phases.gitx, "try_text", side_effect=fake))
+
+    def test_clause_lists_touched_files_and_the_older_heading(self):
+        def fake(repo, *args):
+            return "abc123\n" if args[0] == "rev-list" else "src/a.py\nsrc/b.py\n"
+
+        self.git(fake)
+        clause = audit_phases._reaudit_clause(self.a, {}, "sec-auditor", "-2")
+        self.assertIn("The fix commits touched: src/a.py, src/b.py.", clause)
+        self.assertIn(REAUDIT_OLDER_HEADING, clause)
+
+    def test_older_split_keeps_older_findings_out_of_the_blocking_set(self):
+        report = f"- should-fix: src/a.py wrong\n{REAUDIT_OLDER_HEADING}\n- should-fix: old module wrong\n## Next\n- FAIL: after\n"
+        severe, older = remit_split.older_split(report)
+        self.assertEqual(severe, ["- should-fix: src/a.py wrong", "- FAIL: after"])
+        self.assertEqual(older, ["- should-fix: old module wrong"])
+
+    def test_older_only_findings_yield_no_fixes(self):
+        self.git(lambda *a: "abc123\n" if a[0] == "rev-list" else "src/a.py\n")
+        d = {"role": "sec-auditor", "task": "audit-sec"}
+        older = f"VERDICT: FIXES\n{REAUDIT_OLDER_HEADING}\n- should-fix: old module wrong\n"
+        self.assertEqual(cli_orch._remit_verdict(self.a, d, FIXES, older), (CLEAN, ["- should-fix: old module wrong"]))
+
+    def test_touched_file_finding_still_yields_fixes(self):
+        self.git(lambda *a: "abc123\n" if a[0] == "rev-list" else "src/a.py\n")
+        d = {"role": "sec-auditor", "task": "audit-sec"}
+        touched = f"VERDICT: FIXES\n- should-fix: src/a.py wrong\n{REAUDIT_OLDER_HEADING}\n- should-fix: old module wrong\n"
+        self.assertEqual(cli_orch._remit_verdict(self.a, d, FIXES, touched)[0], FIXES)
+
+
+AUDITED_EPOCH = 1577836800  # 2020-01-01 00:00 UTC: the audited commit
+FIX_EPOCH = AUDITED_EPOCH + 86400  # the fix commit, one day later
+REPORT_EPOCH = AUDITED_EPOCH + 3600  # the report mtime, between the two commits
+
+
+def _git(d, *args, date=None):
+    env = dict(os.environ, GIT_AUTHOR_DATE=f"@{date} +0000", GIT_COMMITTER_DATE=f"@{date} +0000") if date else None
+    return subprocess.run(
+        ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True, capture_output=True, text=True, env=env
+    ).stdout.strip()
+
+
+class ReauditBaseFromHeader(unittest.TestCase):
+    """Re-audit base: the audited sha on report line 1 is the diff base; the report mtime is only the fallback."""
+
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        _git(self.d, "init", "-q")
+        with open(os.path.join(self.d, "a.txt"), "w") as f:
+            f.write("a\n")
+        _git(self.d, "add", "a.txt")
+        _git(self.d, "commit", "-qm", "audited", date=AUDITED_EPOCH)
+        self.audited = _git(self.d, "rev-parse", "--short", "HEAD")
+        os.makedirs(os.path.join(self.d, ".work", "F", "audits"))
+        self.rep = os.path.join(self.d, ".work", "F", "audits", "sec-auditor.md")
+        self.write_report(f"# sec-auditor, HEAD ({self.audited})\nVERDICT: FIXES\n")
+        with open(os.path.join(self.d, "fix.py"), "w") as f:
+            f.write("x = 1\n")
+        _git(self.d, "add", "fix.py")
+        _git(self.d, "commit", "-qm", "fix", date=FIX_EPOCH)
+        # the report is touched after the fix commit: mtime alone would pick the fix commit as the base
+        later = time.time() + 3600
+        os.utime(self.rep, (later, later))
+        self.a = SimpleNamespace(dir=self.d, stage="F", feature=None)
+        self.enterContext(patch.object(audit_phases, "_wb", return_value="HEAD"))
+
+    def write_report(self, text):
+        with open(self.rep, "w") as f:
+            f.write(text)
+
+    def test_fix_commit_file_is_listed_from_the_header_sha(self):
+        self.assertEqual(audit_phases.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
+
+    def test_sha_on_a_later_line_is_ignored(self):
+        self.write_report(f"VERDICT: FIXES\n# sec-auditor, HEAD ({self.audited})\n")
+        self.assertEqual(audit_phases.fix_touched_files(self.a, {}, "sec-auditor", "-2"), [])
+
+    def test_unknown_header_sha_falls_back_to_mtime(self):
+        self.write_report("# sec-auditor, HEAD (0123456)\nVERDICT: FIXES\n")
+        # mtime between the audited and fix commits: the fallback must pick the audited commit as base
+        os.utime(self.rep, (REPORT_EPOCH, REPORT_EPOCH))
+        self.assertEqual(audit_phases.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
+
+    def test_hung_cat_file_falls_back_to_mtime_without_raising(self):
+        real_run = audit_phases.gitx.run
+
+        def fake(repo, *args, **kw):
+            if args[:1] == ("cat-file",):
+                raise subprocess.TimeoutExpired(list(args), 1)
+            return real_run(repo, *args, **kw)
+
+        self.enterContext(patch.object(audit_phases.gitx, "run", side_effect=fake))
+        os.utime(self.rep, (REPORT_EPOCH, REPORT_EPOCH))
+        # a git call that times out must not escape: the mtime fallback still lists the fix commit's file
+        self.assertEqual(audit_phases.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
+
+    def test_audit_prompt_asks_for_the_header_line(self):
+        prompt = audit_phases._audit_prompt(self.a, project(self.d), {"effort": None, "why": "", "ui": False}, False, "sec-auditor", "sec-auditor", "", "low")
+        self.assertIn("Its first line is exactly `# sec-auditor, HEAD (<short sha of the audited HEAD>)`", prompt)
 
 
 if __name__ == "__main__":
