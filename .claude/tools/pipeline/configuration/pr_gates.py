@@ -4,6 +4,12 @@ import re
 
 PR_GATE_TIMEOUT_S = 1800  # seconds one pr-ready gate command may run before the step is BLOCKED
 PR_GATES_STEP = "pr-ready gates"  # step name in the pr-ready report and the BLOCKED text
+# pr-ready check runs: conclusions that count as red (a check run that did not pass or was not run to the end)
+CHECK_RED_CONCLUSIONS = ("FAILURE", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")
+CHECK_RUNS_PER_PAGE = 100  # check runs requested per API page of a head
+# pr-ready code-scanning alerts: HTTP statuses that mean the alerts API is off for the repo (not readable, not a failure)
+ALERTS_OFF_STATUS = (403, 404)
+ALERTS_PER_PAGE = 100  # code-scanning alerts requested per API page
 
 # ci_drift: a CI run line that is never run locally (GitHub-only variables, secrets, expressions) is not drift.
 CI_ONLY_RE = re.compile(r"\bRUNNER_\w*|GITHUB_\w*|secrets\.|\$\{\{")

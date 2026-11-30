@@ -136,6 +136,8 @@ PROJECT_DEFAULTS: dict = {
     "dev_format_cmd": None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step
     "gate_slots": GATE_SLOTS_DEFAULT,  # gate commands that may run at once across every driver on this host (gate_slots.py); 0 = no cap. Caps the load so a step's gate runs fit the 540 s budget
     "launcher": "",  # the repo's launcher command (e.g. "python3 -I scripts/pipeline_auto.py"); "" = no guard. A bare `cs-wave run` is refused unless the auto permission flags are set (launcher_guard.py)
+    "checks_optional": [],  # CI check run names a red result of which does not block pr-ready (e.g. ["codecov/patch"]); [] = every check run blocks
+    "findings_fix_rounds": 2,  # most fix rounds one pr-ready FAIL on code-scanning findings may start before the task is BLOCKED
 }
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
 GATE_BASE_CHECK_KEY = "gate_base_check"  # the PROJECT_DEFAULTS key above
