@@ -35,6 +35,7 @@ They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
 - [audit_format.py](../../.claude/tools/pipeline/audit_format.py) - audit brief builders: the audit prompt, its checklist and the re-audit clause.
 
 ## Invariants and gotchas
+- Launch note: start the driver (`scripts/pipeline_auto.py`, `cs-wave`) through the Bash tool with `run_in_background`, never a plain `&`: with no terminal the launcher prints its launch note and a plain `&` ends the stage with its session.
 - `dev.sh` uses `UV_PYTHON_PREFERENCE=only-system`: it never downloads an interpreter.
 - A worktree's `.uv` is a symlink to the main checkout's venv; `dev.sh sync` refuses there.
 - `release.sh` scans a copy of the tracked files and the untracked files that are not ignored, so ignored data is not walked.
