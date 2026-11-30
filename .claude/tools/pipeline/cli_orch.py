@@ -31,7 +31,6 @@ State: .work/<stage>/orch.jsonl (append-only events).
 """
 
 import argparse
-import datetime
 import os
 import re
 import subprocess
@@ -39,20 +38,26 @@ import sys
 
 from . import gitx, lead_context, retry_note, verify_retry, worktree
 from .briefs import last_report_file, lead_note_line, leads_for
+from .cli_orch_logs import _incident_lines, chain_text, cmd_triggers, why_from
+from .cli_orch_retry import (
+    _apply_addendum,
+    _plan_gap_report,
+    _prereq_warning,
+    _skip_guard,
+    _skip_timeout_guard,
+    _unmerged_prereqs,
+)
+from .cli_orch_verdicts import _auto_retry, _report_verdict, _report_why
 from .cli_retry import WHY_MAX, _next_retry_id, _refresh_job, _target_stage, cmd_sync_stage
 from .configuration import (
-    ADDENDUM_HEADING,
-    ADDENDUM_TIME_FORMAT,
     AUDITORS,
     BLOCKED,
     CLEAN,
-    DONE,
     ENV_NO_INDEX,
     EV_DISPATCH,
     EV_REPORT,
     EV_RETRY,
     FIXES,
-    METRICS_LOG,
     WORK_DIR,
     project,
     test_env,
@@ -62,38 +67,9 @@ from .graph import decide
 from .plan_files import is_last_phase
 from .remit_split import _remit_verdict
 from .requests import take_request
-from .slow_suite import REASON
-from .steps import PLAN_GAP_RE
 from .steps_verify import blocked_for_checks
-from .triggers import is_trigger, log_trigger, retro_signals, trigger_log
-from .util import TOOLS, add_subcommand, append_event, append_jsonl, jprint, now, paths, read_jsonl, read_text, unreported, work_path, write_text
-from .verdicts import ROLES, is_unclear, missing_note, verdict
-
-
-def cmd_triggers(a) -> None:
-    """One line per trigger: when, stage, step, agent model/effort, outcome, important?, why."""
-    recs = read_jsonl(trigger_log(a))
-    out = {(r["stage"], r["id"]): r["verdict"] for r in recs if r["ev"] == "outcome"}
-    for r in recs:
-        if r["ev"] != "trigger" or (a.stage and r["stage"] != a.stage):
-            continue
-        v = out.get((r["stage"], r["id"]), "pending")
-        imp = "yes" if v in ("FIXES", "MISSING", "BLOCKED", "FAIL") else "no" if v != "pending" else "?"
-        print(
-            f"{r['ts']} {r['stage']} {r['id']} {r['step'] or 'request'} {r['agent']} {r.get('model') or 'default'}/{r.get('effort') or 'default'} -> {v} important={imp} | {r['why']}"
-        )
-
-
-def _incident_lines(a):
-    """Retro: suspected reviewer misses (red final-test, merge-fix, blocked pr-ready) matched to the task patches `wt.py merge` saved. Never fails the retro."""
-    try:
-        if TOOLS not in sys.path:
-            sys.path.insert(0, TOOLS)
-        from retro import incidents
-
-        return "\n".join(incidents.render(incidents.scan(os.path.abspath(getattr(a, "dir", ".")), a.stage), a.stage))
-    except Exception as e:
-        return f"INCIDENTS: scan failed ({e})"
+from .triggers import is_trigger, log_trigger, retro_signals
+from .util import TOOLS, add_subcommand, append_event, jprint, now, paths, read_jsonl, read_text, unreported, work_path, write_text
 
 
 def cmd_retro(a) -> None:
@@ -238,28 +214,6 @@ def cmd_next(a) -> None:
     jprint(act)
 
 
-def why_from(evs, d) -> str:
-    """One-line reason a step runs now: the last event of the same task that led here."""
-    prev = [e for e in evs if e.get("task") == d["task"] and e["ev"] in ("report", "retry", "skip")]
-    if not prev:
-        return "first run of this step"
-    e = prev[-1]
-    if e["ev"] == EV_REPORT:
-        return f"after {e.get('role')} {e.get('verdict')}" + (f" ({e['reason']})" if e.get("reason") else "")
-    return f"{e['ev']} by lead" + (f": {e['note'][:80]}" if e.get("note") else "")
-
-
-def chain_text(evs) -> str:
-    """Log of every agent call in order: number, id, agent/model, task, reason, verdict."""
-    out: list = []
-    verdicts = {e["id"]: e.get("verdict") for e in evs if e["ev"] == EV_REPORT}
-    for e in (x for x in evs if x["ev"] == EV_DISPATCH):
-        out.append(
-            f"{len(out) + 1}. {e['id']} {e['agent']}/{e.get('model') or 'default'} {e.get('task')}: {e.get('why') or '-'} -> {verdicts.get(e['id'], 'no report')}"
-        )
-    return "\n".join(out) + "\n"
-
-
 def cmd_leads(a) -> None:
     """For the lead's briefs (planning architect, any agent): mandatory first search, paste the output into the brief."""
     print(leads_for(a, a.key, a.text).strip())
@@ -270,62 +224,6 @@ def cmd_chain(a) -> None:
     text = chain_text(read_jsonl(log))
     write_text(os.path.join(w, "chain.md"), text)
     print(text, end="")
-
-
-def _report_verdict(d, text, report_id=""):
-    if d["role"] not in ROLES:
-        return ("REPORTED", "") if text.strip() else ("MISSING", "no report file written")
-    if not text.strip():
-        return ROLES[d["role"]][1], "no report file written"
-    return verdict(d["role"], text, report_id)
-
-
-_WHY_LINE = re.compile(r"^(?:VERDICT:\s*)?(?:BLOCKED|ESCALATE|FAIL|PASS|DONE|OK)\b:?\s*(.*)$")
-_HANDOFF_LINE = re.compile(r"^\W*REPORT\s+\S+\W*$")  # the agent's last reply line `REPORT <id>`: a handoff, never a reason
-
-
-def _report_why(text):
-    """First line that says why: verdict-line text, else the first non-verdict line; a bare verdict word when the report says no more. Skips the `REPORT <id>` handoff line. Cut to WHY_MAX chars (a block reason names the file, command or branch; 80 cut it)."""
-    verdict_word = ""
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or _HANDOFF_LINE.match(line):
-            continue
-        m = _WHY_LINE.match(line)
-        if m:
-            if m.group(1).strip():
-                return m.group(1).strip()[:WHY_MAX]
-            verdict_word = verdict_word or re.sub(r"^VERDICT:\s*", "", line).split()[0].strip("*:.")
-            continue
-        return line[:WHY_MAX]
-    return verdict_word[:WHY_MAX]
-
-
-def _auto_retry(log, evs, d, reason):
-    """First unclear verdict of a role: run the agent once more. -> True when a retry was logged."""
-    if (
-        d["role"] not in ROLES
-        or not is_unclear(reason)
-        or any(e["ev"] == EV_RETRY and e.get("auto") and e.get("task") == d["task"] and e.get("role") == d["role"] for e in evs)
-    ):
-        return False
-    append_event(
-        log,
-        {
-            "ev": "retry",
-            "task": d["task"],
-            "auto": True,
-            "role": d["role"],
-            "note": missing_note(d["role"], reason),
-            **({"from": "review"} if d["role"] == "reviewer" else {}),
-        },
-    )
-    # a clean retry, no dev try consumed (the retry resets the task's history); the reason is kept for the retro
-    append_jsonl(
-        os.path.join(os.path.dirname(log), METRICS_LOG),
-        {"ev": "auto_retry", "ts": now(), "id": d["id"], "task": d["task"], "role": d["role"], "reason": reason},
-    )
-    return True
 
 
 def _materialize_audit(w, d, v, body):
@@ -446,49 +344,6 @@ def _reset_fix_chain(log, a):
         append_event(log, {"ev": "retry", "task": sid, "note": f"retry of {a.step}"})
 
 
-def _write_addendum(a):
-    """retry --addendum: append one dated block to the step's task file (same path briefs.prompt_for names). A step without one (script steps) is refused."""
-    path = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, f"{a.step}.md")
-    if not os.path.isfile(path):
-        sys.exit(f"orch: retry --addendum refused: {a.step} has no task file {path} (script steps take --note only)")
-    when = datetime.datetime.now(datetime.UTC).strftime(ADDENDUM_TIME_FORMAT)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(f"\n{ADDENDUM_HEADING.format(when=when)}\n\n{a.addendum.strip()}\n")
-
-
-def _skip_guard(a):
-    """skip: a skipped task never reaches the work branch: refuse while its job holds work the work branch lacks."""
-    import wt  # lazy: wt imports this package
-
-    why = wt.skip_blocker(a.dir, a.stage, a.step)
-    if why:
-        sys.exit(
-            f"orch: skip {a.step} refused: its job branch has work the stage branch lacks ({why}). "
-            f"Run `{tool_cmd('wt.py')} merge --stage {a.stage} --task {a.step} --dir {a.dir}` first to keep it, or `{tool_cmd('wt.py')} remove --force --stage {a.stage} --task {a.step} --dir {a.dir}` to discard it, then skip again."
-        )
-
-
-def _timed_out_unverified(log, step) -> bool:
-    """skip: True when the step's newest report file says REASON (its acceptance run hit the time limit)."""
-    f = last_report_file(read_jsonl(log), step)
-    return bool(f) and REASON in read_text(f)
-
-
-def _skip_timeout_guard(a, log) -> bool:
-    """skip: a timed-out step is skipped only with a note saying who verified it and how. -> True when the step timed out."""
-    timed_out = _timed_out_unverified(log, a.step)
-    if timed_out and not a.note:
-        sys.exit(f'orch: skip {a.step} refused: it timed out, not verified; pass --note "who verified it, how"')
-    return timed_out
-
-
-def _plan_gap_report(a, log) -> str:
-    """-> the file of the step's newest dev report when that report holds a PLAN GAP line, else ''."""
-    evs = read_jsonl(log) if os.path.isfile(log) else []
-    report = last_report_file([e for e in evs if e.get("role") == "dev"], a.step)
-    return report if report and PLAN_GAP_RE.search(read_text(report)) else ""
-
-
 def _lint_retry_note(a, log) -> None:
     """retry --note: refuse a note that names no path[:line]; print a warning for a path outside the task's scope, or a retry that repeats a PLAN GAP the task file did not close. Runs before any write."""
     path = os.path.join(a.dir, WORK_DIR, a.stage, f"{a.step}.md")
@@ -498,45 +353,6 @@ def _lint_retry_note(a, log) -> None:
         sys.exit(msgs[0])
     for m in msgs:
         print(m, file=sys.stderr)
-
-
-def _apply_addendum(a):
-    """retry --addendum: write the block to the task file, then fold the addendum into the note the dev reads first."""
-    _write_addendum(a)
-    a.note = "\n".join(x for x in (a.note, a.addendum) if x)
-
-
-def _unmerged_prereqs(a, evs):
-    """retry: the other tasks the step's task file or note names (`task-N`) that are DONE (a dev DONE report) with a job branch the stage branch does not hold yet. A retry starts from the stage branch, so it would lack them. Advisory: any error gives []. -> [task ids]."""
-    text = _step_text(a)
-    if text is None:
-        return []
-    named = sorted({f"task-{n}" for n in re.findall(r"\btask-(\d+)\b", text)} - {a.step}, key=lambda t: int(t[5:]))
-    done = {e.get("task") for e in evs if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE}
-    try:
-        return [t for t in named if t in done and worktree.live_job(a.dir, a.stage, t) and not worktree.is_merged(a.dir, a.stage, t)]
-    except (RuntimeError, OSError):
-        return []
-
-
-def _step_text(a):
-    """-> the task file of the step plus its note, or None when the task file is missing or unreadable."""
-    path = os.path.join(a.dir, WORK_DIR, a.stage, f"{a.step}.md")
-    if not os.path.isfile(path):
-        return None
-    try:
-        return read_text(path) + "\n" + (getattr(a, "note", "") or "")
-    except (OSError, ValueError):
-        return None
-
-
-def _prereq_warning(a, ids):
-    """The text of the retry warning for done-but-unmerged prerequisite tasks IDS."""
-    return (
-        f"{a.step} names {', '.join(ids)}, whose finished work is not merged into the stage branch yet: the retry would start from a base without it. "
-        f"The driver merges a done task of an earlier wave before the next wave starts; merge now with `{tool_cmd('wt.py')} merge --stage {a.stage} --task <task> --dir {a.dir}` "
-        f"or add the prerequisite to the task's `Depends:` line so it is held until merged."
-    )
 
 
 def _checks_for_verify(a):

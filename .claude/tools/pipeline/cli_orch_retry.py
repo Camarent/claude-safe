@@ -1,0 +1,95 @@
+"""Helpers of `orch.py retry` and `orch.py skip`: addendum, skip guards, unmerged prerequisite warning. Imported by cli_orch."""
+
+import datetime
+import os
+import re
+import sys
+
+from . import worktree
+from .briefs import last_report_file
+from .configuration import ADDENDUM_HEADING, ADDENDUM_TIME_FORMAT, DONE, EV_REPORT, WORK_DIR, tool_cmd
+from .slow_suite import REASON
+from .steps import PLAN_GAP_RE
+from .util import read_jsonl, read_text
+
+
+def _write_addendum(a):
+    """retry --addendum: append one dated block to the step's task file (same path briefs.prompt_for names). A step without one (script steps) is refused."""
+    path = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, f"{a.step}.md")
+    if not os.path.isfile(path):
+        sys.exit(f"orch: retry --addendum refused: {a.step} has no task file {path} (script steps take --note only)")
+    when = datetime.datetime.now(datetime.UTC).strftime(ADDENDUM_TIME_FORMAT)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f"\n{ADDENDUM_HEADING.format(when=when)}\n\n{a.addendum.strip()}\n")
+
+
+def _skip_guard(a):
+    """skip: a skipped task never reaches the work branch: refuse while its job holds work the work branch lacks."""
+    import wt  # lazy: wt imports this package
+
+    why = wt.skip_blocker(a.dir, a.stage, a.step)
+    if why:
+        sys.exit(
+            f"orch: skip {a.step} refused: its job branch has work the stage branch lacks ({why}). "
+            f"Run `{tool_cmd('wt.py')} merge --stage {a.stage} --task {a.step} --dir {a.dir}` first to keep it, or `{tool_cmd('wt.py')} remove --force --stage {a.stage} --task {a.step} --dir {a.dir}` to discard it, then skip again."
+        )
+
+
+def _timed_out_unverified(log, step) -> bool:
+    """skip: True when the step's newest report file says REASON (its acceptance run hit the time limit)."""
+    f = last_report_file(read_jsonl(log), step)
+    return bool(f) and REASON in read_text(f)
+
+
+def _skip_timeout_guard(a, log) -> bool:
+    """skip: a timed-out step is skipped only with a note saying who verified it and how. -> True when the step timed out."""
+    timed_out = _timed_out_unverified(log, a.step)
+    if timed_out and not a.note:
+        sys.exit(f'orch: skip {a.step} refused: it timed out, not verified; pass --note "who verified it, how"')
+    return timed_out
+
+
+def _plan_gap_report(a, log) -> str:
+    """-> the file of the step's newest dev report when that report holds a PLAN GAP line, else ''."""
+    evs = read_jsonl(log) if os.path.isfile(log) else []
+    report = last_report_file([e for e in evs if e.get("role") == "dev"], a.step)
+    return report if report and PLAN_GAP_RE.search(read_text(report)) else ""
+
+
+def _apply_addendum(a):
+    """retry --addendum: write the block to the task file, then fold the addendum into the note the dev reads first."""
+    _write_addendum(a)
+    a.note = "\n".join(x for x in (a.note, a.addendum) if x)
+
+
+def _unmerged_prereqs(a, evs):
+    """retry: the other tasks the step's task file or note names (`task-N`) that are DONE (a dev DONE report) with a job branch the stage branch does not hold yet. A retry starts from the stage branch, so it would lack them. Advisory: any error gives []. -> [task ids]."""
+    text = _step_text(a)
+    if text is None:
+        return []
+    named = sorted({f"task-{n}" for n in re.findall(r"\btask-(\d+)\b", text)} - {a.step}, key=lambda t: int(t[5:]))
+    done = {e.get("task") for e in evs if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE}
+    try:
+        return [t for t in named if t in done and worktree.live_job(a.dir, a.stage, t) and not worktree.is_merged(a.dir, a.stage, t)]
+    except (RuntimeError, OSError):
+        return []
+
+
+def _step_text(a):
+    """-> the task file of the step plus its note, or None when the task file is missing or unreadable."""
+    path = os.path.join(a.dir, WORK_DIR, a.stage, f"{a.step}.md")
+    if not os.path.isfile(path):
+        return None
+    try:
+        return read_text(path) + "\n" + (getattr(a, "note", "") or "")
+    except (OSError, ValueError):
+        return None
+
+
+def _prereq_warning(a, ids):
+    """The text of the retry warning for done-but-unmerged prerequisite tasks IDS."""
+    return (
+        f"{a.step} names {', '.join(ids)}, whose finished work is not merged into the stage branch yet: the retry would start from a base without it. "
+        f"The driver merges a done task of an earlier wave before the next wave starts; merge now with `{tool_cmd('wt.py')} merge --stage {a.stage} --task <task> --dir {a.dir}` "
+        f"or add the prerequisite to the task's `Depends:` line so it is held until merged."
+    )
