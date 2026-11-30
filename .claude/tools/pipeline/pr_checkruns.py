@@ -11,17 +11,8 @@ class CiReadError(pr_base.Blocked):
 
 
 def _pages(text: str) -> list:
-    """-> the JSON documents of a `gh api --paginate` output (one document per page, concatenated); CiReadError when one is not JSON or there is none."""
-    dec = json.JSONDecoder()
-    docs, i, text = [], 0, text.strip()
-    while i < len(text):
-        try:
-            doc, i = dec.raw_decode(text, i)
-        except ValueError:
-            raise CiReadError("gh api gave no JSON for the check runs") from None
-        docs.append(doc)
-        while i < len(text) and text[i].isspace():
-            i += 1
+    """-> the JSON documents of a `gh api --paginate` output; CiReadError when one is not JSON or there is none."""
+    docs = pr_base.json_pages(text, lambda: CiReadError("gh api gave no JSON for the check runs"))
     if not docs:
         raise CiReadError("gh api gave no JSON for the check runs")
     return docs

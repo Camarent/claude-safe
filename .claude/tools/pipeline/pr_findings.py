@@ -1,6 +1,5 @@
 """pr-ready alerts of a PR, split into new (the PR adds them) and old (the base has them too). Code scanning is compared with the base branch by (rule, path, message); Dependabot and secret-scanning are repo-level with no per-branch view, so they count as new when created after the PR. The alerts API is read through `gh api`; the status codes in ALERTS_OFF_STATUS mean the API is off for the repo and are skipped, any other failure blocks."""
 
-import json
 import re
 from dataclasses import dataclass
 
@@ -33,24 +32,15 @@ def _http_status(r) -> int | None:
 
 def _pages(text, endpoint) -> list:
     """-> the alert dicts of the JSON arrays gh prints one after another (`--paginate` joins the pages); FindingsReadError on bad JSON."""
-    dec: json.JSONDecoder = json.JSONDecoder()
     out: list[dict] = []
-    i, text = 0, (text or "")
-    while True:
-        while i < len(text) and text[i].isspace():
-            i += 1
-        if i >= len(text):
-            return out
-        try:
-            obj, i = dec.raw_decode(text, i)
-        except ValueError:
-            raise FindingsReadError(f"gh api {endpoint} gave no JSON") from None
+    for obj in pr_base.json_pages(text, lambda: FindingsReadError(f"gh api {endpoint} gave no JSON")):
         if not isinstance(obj, list):
             raise FindingsReadError(f"gh api {endpoint} gave no alert list")
         for x in obj:
             if not isinstance(x, dict):
                 raise FindingsReadError(f"gh api {endpoint} gave a non-alert item")
             out.append(x)
+    return out
 
 
 def _read(run, repo, endpoint, feature, say):
