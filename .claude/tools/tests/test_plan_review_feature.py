@@ -69,13 +69,14 @@ class PlanReviewFeature(unittest.TestCase):
         self.assertEqual(self.calls, [("plan-reviewer", PLAN_REVIEW_MODEL_LIGHT)])
         self.assertFalse(os.path.exists(os.path.join(self.folder, PLAN_REVIEW_GAPS_FILE)))
 
-    def test_normal_phase_fail_runs_one_architect_fix_round(self):
-        probs, out = self.run_plan_phase(["01-a", "02-b", "03-c"], ["GAP: task-1 has no Test line\nVERDICT: FAIL\n", "VERDICT: DONE\n"])
+    def test_normal_phase_fail_runs_one_fix_round_then_rereviews(self):
+        reports = ["GAP: task-1 has no Test line\nVERDICT: FAIL\n", "GAP: second review still has a gap\nVERDICT: FAIL\n"]
+        probs, out = self.run_plan_phase(["01-a", "02-b", "03-c"], reports)
         self.assertEqual(probs, [])
-        self.assertEqual(self.calls, [("plan-reviewer", PLAN_REVIEW_MODEL_LIGHT), ("architect", "")])  # one fix round, no second review
+        self.assertEqual(self.calls, [("plan-reviewer", PLAN_REVIEW_MODEL_LIGHT), ("architect", ""), ("plan-reviewer", PLAN_REVIEW_MODEL_LIGHT)])
         self.assertIn("plan-review task: 1 gap(s) left", out)
         with open(os.path.join(self.folder, PLAN_REVIEW_GAPS_FILE), encoding="utf-8") as f:
-            self.assertEqual(f.read(), "GAP: task-1 has no Test line\n")
+            self.assertEqual(f.read(), "GAP: second review still has a gap\n")  # gaps of the last review
 
     def test_last_phase_done_runs_one_heavy_cover_review(self):
         probs, _ = self.run_plan_phase(["01-a", "02-b", "03-finish"], ["GAP-TASKS: 0\nVERDICT: DONE\n"])
@@ -91,7 +92,7 @@ class PlanReviewFeature(unittest.TestCase):
         gap = MAX_TASKS + PLAN_EXTRA_TASKS_ALLOWED - TASKS_NOW
         probs, _ = self.run_plan_phase(["01-a", "02-b", "03-finish"], [f"GAP-TASKS: {gap}\nVERDICT: FAIL\n"])
         self.assertEqual(probs, [])
-        self.assertEqual(self.calls, [("plan-reviewer", PLAN_REVIEW_MODEL_HEAVY), ("architect", "")])
+        self.assertEqual(self.calls, [("plan-reviewer", PLAN_REVIEW_MODEL_HEAVY), ("architect", ""), ("plan-reviewer", PLAN_REVIEW_MODEL_HEAVY)])
 
     def test_last_phase_one_task_over_limit_plus_extra_is_blocked(self):
         gap = MAX_TASKS + PLAN_EXTRA_TASKS_ALLOWED - TASKS_NOW + 1

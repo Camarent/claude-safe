@@ -78,7 +78,7 @@ class PlanReviewRunTest(unittest.TestCase):
         with mock.patch.object(claude, "session", side_effect=self.fake_reviewer(report)):
             rc = self.run_plan()
         self.assertEqual(rc, EXIT_LIMIT)
-        self.assertEqual(len(self.reviews), 1)
+        self.assertEqual(len(self.reviews), 2)  # the review, then the re-review after the one fix round
         self.assertEqual(self.tags, ["plan", "plan-fix"])
         self.assertIn(self.report, self.fix_prompts[-1])
         self.assertIn("plan-review: gap task 3 has no test line", "\n".join(self.printed).splitlines())

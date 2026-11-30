@@ -1,4 +1,4 @@
-"""Plan review: a headless plan-reviewer reads the plan, writes a report with a VERDICT line and GAP lines; one architect fix round on FAIL.
+"""Plan review: a headless plan-reviewer reads the plan, writes a report with a VERDICT line and GAP lines; architect fix rounds on FAIL, each followed by a re-review.
 
 The core is pure: `run_review` takes `dispatch(model, kind) -> report text` and `fix(report text)` as callables, so the session wiring lives with the caller."""
 
@@ -110,32 +110,39 @@ def run_review(
     n_tasks: int = 0,
     limit: int = 0,
 ) -> ReviewResult:
-    """One review. dispatch(model, kind) -> report text; FAIL -> fix(report) up to PLAN_REVIEW_ROUNDS times, no re-review.
+    """One review, then up to PLAN_REVIEW_ROUNDS fix rounds: FAIL -> fix(report), then dispatch again to re-review.
 
-    Never raises on a bad report: an empty or garbled verdict returns '' with no fix; a dispatch or fix exception returns ERROR."""
+    The verdict and gaps come from the last review. Never raises on a bad report: an empty or garbled verdict returns '' at once;
+    a dispatch or fix exception returns ERROR."""
     model = review_model(kind, n_tasks)
     try:
         report = dispatch(model, kind)
     except Exception:
         logger.exception("plan review %s: dispatch failed", kind)
         return ReviewResult(VERDICT_ERROR, model=model)
-    verdict = parse_verdict(report)
-    gaps = parse_gaps(report)
-    if kind == KIND_COVER and (verdict == VERDICT_BLOCKED or cover_blocked(n_tasks, parse_gap_tasks(report), limit)):
-        logger.warning("plan review cover: blocked (verdict %s, %d gap tasks)", verdict or "none", parse_gap_tasks(report))
-        return ReviewResult(VERDICT_BLOCKED, gaps, model)
-    if verdict in (VERDICT_EMPTY, VERDICT_DONE, VERDICT_BLOCKED):
-        if verdict == VERDICT_EMPTY:
-            logger.warning("plan review %s: no VERDICT line in report", kind)
-        return ReviewResult(verdict, gaps, model)
     rounds = 0
-    for _ in range(PLAN_REVIEW_ROUNDS):
+    while True:
+        verdict = parse_verdict(report)
+        gaps = parse_gaps(report)
+        if kind == KIND_COVER and (verdict == VERDICT_BLOCKED or cover_blocked(n_tasks, parse_gap_tasks(report), limit)):
+            logger.warning("plan review cover: blocked (verdict %s, %d gap tasks)", verdict or "none", parse_gap_tasks(report))
+            return ReviewResult(VERDICT_BLOCKED, gaps, model, rounds)
+        if verdict != VERDICT_FAIL:
+            if verdict == VERDICT_EMPTY:
+                logger.warning("plan review %s: no VERDICT line in report", kind)
+            return ReviewResult(verdict, gaps, model, rounds)
+        if rounds >= PLAN_REVIEW_ROUNDS:
+            break
         try:
             fix(report)
         except Exception:
             logger.exception("plan review %s: fix round %d failed", kind, rounds + 1)
             return ReviewResult(VERDICT_ERROR, gaps, model, rounds)
         rounds += 1
-    if gaps:
-        logger.warning("plan review %s: FAIL, %d gap(s) left after %d fix round(s)", kind, len(gaps), rounds)
+        try:
+            report = dispatch(model, kind)
+        except Exception:
+            logger.exception("plan review %s: re-review %d failed", kind, rounds)
+            return ReviewResult(VERDICT_ERROR, gaps, model, rounds)
+    logger.warning("plan review %s: FAIL, %d gap(s) left after %d fix round(s)", kind, len(gaps), rounds)
     return ReviewResult(VERDICT_FAIL, gaps, model, rounds)
