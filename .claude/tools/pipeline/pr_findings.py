@@ -1,0 +1,179 @@
+"""pr-ready alerts of a PR, split into new (the PR adds them) and old (the base has them too). Code scanning is compared with the base branch by (rule, path, message); Dependabot and secret-scanning are repo-level with no per-branch view, so they count as new when created after the PR. The alerts API is read through `gh api`; the status codes in ALERTS_OFF_STATUS mean the API is off for the repo and are skipped, any other failure blocks."""
+
+import json
+import re
+from dataclasses import dataclass
+
+from . import pr_base
+from .configuration.pr_gates import ALERTS_OFF_STATUS, ALERTS_PER_PAGE
+
+
+class FindingsReadError(pr_base.Blocked):
+    """The alerts of a PR could not be read: never read as "no alerts" (a merge must not pass on it)."""
+
+
+@dataclass
+class Alert:
+    kind: str
+    number: int | None
+    rule: str
+    severity: str
+    path: str
+    line: int | None
+    message: str
+    help: str
+    url: str
+
+
+def _http_status(r) -> int | None:
+    """-> the HTTP status gh prints on a failed API call (`HTTP 404`), None when it prints none."""
+    m = re.search(r"HTTP (\d{3})", f"{r.stderr or ''}{r.stdout or ''}")
+    return int(m.group(1)) if m else None
+
+
+def _pages(text, endpoint) -> list:
+    """-> the alert dicts of the JSON arrays gh prints one after another (`--paginate` joins the pages); FindingsReadError on bad JSON."""
+    dec: json.JSONDecoder = json.JSONDecoder()
+    out: list[dict] = []
+    i, text = 0, (text or "")
+    while True:
+        while i < len(text) and text[i].isspace():
+            i += 1
+        if i >= len(text):
+            return out
+        try:
+            obj, i = dec.raw_decode(text, i)
+        except ValueError:
+            raise FindingsReadError(f"gh api {endpoint} gave no JSON") from None
+        if not isinstance(obj, list):
+            raise FindingsReadError(f"gh api {endpoint} gave no alert list")
+        for x in obj:
+            if not isinstance(x, dict):
+                raise FindingsReadError(f"gh api {endpoint} gave a non-alert item")
+            out.append(x)
+
+
+def _read(run, repo, endpoint, feature, say):
+    """-> the alert dicts of ENDPOINT, None when the API is off for the repo (one line said). Any other failure raises FindingsReadError."""
+    r = run(["gh", "api", endpoint, "--paginate"], repo)
+    if r.returncode:
+        status = _http_status(r)
+        if status in ALERTS_OFF_STATUS:
+            say(f"{feature} alerts skipped: the API is off for this repo (HTTP {status})")
+            return None
+        raise FindingsReadError(f"gh api {endpoint} failed: {(r.stderr or r.stdout or '').strip()}")
+    return _pages(r.stdout, endpoint)
+
+
+def _code_alert(x) -> Alert:
+    rule = x.get("rule") or {}
+    inst = x.get("most_recent_instance") or {}
+    loc = inst.get("location") or {}
+    return Alert(
+        kind="code-scanning",
+        number=x.get("number"),
+        rule=rule.get("id") or "",
+        severity=rule.get("security_severity_level") or rule.get("severity") or "",
+        path=loc.get("path") or "",
+        line=loc.get("start_line"),
+        message=(inst.get("message") or {}).get("text") or "",
+        help=rule.get("help") or rule.get("description") or "",
+        url=x.get("html_url") or "",
+    )
+
+
+def _code_key(a: Alert):
+    """Identity of a code-scanning alert across branches: the line is left out, so a moved line stays the same alert."""
+    return (a.rule, a.path, a.message)
+
+
+def _dependabot_alert(x) -> Alert:
+    adv = x.get("security_advisory") or {}
+    dep = x.get("dependency") or {}
+    return Alert(
+        kind="dependabot",
+        number=x.get("number"),
+        rule=adv.get("ghsa_id") or "",
+        severity=adv.get("severity") or "",
+        path=dep.get("manifest_path") or "",
+        line=None,
+        message=adv.get("summary") or "",
+        help=adv.get("description") or "",
+        url=x.get("html_url") or "",
+    )
+
+
+def _secret_alert(x) -> Alert:
+    return Alert(
+        kind="secret-scanning",
+        number=x.get("number"),
+        rule=x.get("secret_type") or "",
+        severity="",
+        path="",
+        line=None,
+        message=x.get("secret_type_display_name") or "",
+        help="",
+        url=x.get("html_url") or "",
+    )
+
+
+def _code_scanning(run, repo, pr_number, base_ref, say):
+    """-> (new, old) code-scanning alerts of the PR, or None when the API is off. A base the API cannot show counts as having no alerts (fail closed)."""
+    per_page = f"per_page={ALERTS_PER_PAGE}"
+    pr_items = _read(run, repo, f"repos/{{owner}}/{{repo}}/code-scanning/alerts?pr={pr_number}&state=open&{per_page}", "code-scanning", say)
+    if pr_items is None:
+        return None
+    base_items = (
+        _read(run, repo, f"repos/{{owner}}/{{repo}}/code-scanning/alerts?ref=refs/heads/{base_ref}&state=open&{per_page}", "code-scanning base", say) or []
+    )
+    base_keys = {_code_key(_code_alert(x)) for x in base_items}
+    new: list[Alert] = []
+    old: list[Alert] = []
+    for x in pr_items:
+        a = _code_alert(x)
+        (old if _code_key(a) in base_keys else new).append(a)
+    return new, old
+
+
+def _time_split(items, pr_created, make):
+    """-> (new, old) of repo-level alerts: new when created after the PR was created, or when either time is unknown (fail closed)."""
+    new: list[Alert] = []
+    old: list[Alert] = []
+    for x in items:
+        created = str(x.get("created_at") or "")
+        (new if not created or not pr_created or created > pr_created else old).append(make(x))
+    return new, old
+
+
+def pr_alerts(repo, pr_number, base_ref, pr_created, run=pr_base._run, say=print) -> dict:
+    """-> {new: [Alert], old: [Alert]} of the alerts of PR_NUMBER; PR_CREATED is the ISO creation time of the PR. Raises FindingsReadError when a read fails."""
+    new, old = [], []
+    code = _code_scanning(run, repo, pr_number, base_ref, say)
+    if code is not None:
+        new.extend(code[0])
+        old.extend(code[1])
+    for feature, endpoint, make in (
+        ("dependabot", "repos/{owner}/{repo}/dependabot/alerts?state=open", _dependabot_alert),
+        ("secret-scanning", "repos/{owner}/{repo}/secret-scanning/alerts?state=open", _secret_alert),
+    ):
+        items = _read(run, repo, endpoint, feature, say)
+        if items is None:
+            continue
+        n, o = _time_split(items, pr_created, make)
+        new.extend(n)
+        old.extend(o)
+    return {"new": new, "old": old}
+
+
+def alert_urls(alerts, repo) -> list:
+    """-> the html_url of each alert, in order. REPO is the checkout the alerts were read for; the URLs are absolute."""
+    return [a.url for a in alerts]
+
+
+def blocked_text(alerts, repo) -> str:
+    """-> one line per alert for the lead: rule, severity, path:line and url, under a header that names REPO."""
+    lines = [f"{repo}: {len(alerts)} alert(s)"]
+    for a in alerts:
+        loc = f"{a.path}:{a.line}" if a.line else a.path
+        lines.append(f"{a.rule} {a.severity} {loc} {a.url}")
+    return "\n".join(lines)
