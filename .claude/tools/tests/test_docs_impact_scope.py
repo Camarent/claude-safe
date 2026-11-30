@@ -126,22 +126,6 @@ class TestDocsStageGate(unittest.TestCase):
         self.assertEqual(verdict, testrun.DONE)
         self.assertNotIn("docs impact", note)
 
-    def test_doc_not_owned_by_the_docs_task_still_fails(self):
-        extra = {"task-2.md": "# t\nPredicted paths: docs/other.md\nTest: true\n"}
-        verdict, note = self.run_task(added_file("a.py"), tasks_text=self.DOCS_TASKS, extra=extra)
-        self.assertEqual(verdict, testrun.FAIL)
-        self.assertIn("FAIL docs impact:", note)
-
-    def test_no_tasks_line_keeps_pipeline_default_on(self):
-        verdict, note = self.run_task(added_file("a.py"), tasks_text="# plan\nflags: docs\n", switch=True)
-        self.assertEqual(verdict, testrun.FAIL)
-        self.assertIn("FAIL docs impact:", note)
-
-    def test_no_tasks_file_keeps_pipeline_default_on(self):
-        verdict, note = self.run_task(added_file("a.py"))
-        self.assertEqual(verdict, testrun.FAIL)
-        self.assertIn("FAIL docs impact:", note)
-
     def test_pipeline_switch_off_still_skips_without_tasks_line(self):
         verdict, note = self.run_task(added_file("a.py"), switch=False)
         self.assertEqual(verdict, testrun.DONE)

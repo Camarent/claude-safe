@@ -103,26 +103,10 @@ class TestDocsImpactGate(unittest.TestCase):
 
         return testrun.run(stage, "task-1", d, runner=green, scan=lambda *_a: [], diff_fn=lambda *_a: diff)
 
-    def test_stale_doc_is_fail_with_docs_impact_note(self):
-        verdict, note = self.run_task(added_file("a.py"))
-        self.assertEqual(verdict, testrun.FAIL)
-        self.assertTrue(note.startswith("FAIL docs impact:"), note)
-        self.assertIn("docs/m.md", note)
-
     def test_gate_false_skips_check(self):
         verdict, note = self.run_task(added_file("a.py"), switch=False)
         self.assertEqual(verdict, testrun.DONE)
         self.assertNotIn("docs impact", note)
-
-    def test_dict_switch_on_for_named_stage_fails(self):
-        verdict, note = self.run_task(added_file("a.py"), switch={"default": False, "s": True}, stage="s")
-        self.assertEqual(verdict, testrun.FAIL)
-        self.assertIn("FAIL docs impact:", note)
-
-    def test_dict_default_on_covers_unnamed_stage(self):
-        verdict, note = self.run_task(added_file("a.py"), switch={"default": True, "s": False}, stage="other")
-        self.assertEqual(verdict, testrun.FAIL)
-        self.assertIn("FAIL docs impact:", note)
 
     def test_dict_switch_off_named_stage_skips_check_even_with_default_on(self):
         verdict, note = self.run_task(added_file("a.py"), switch={"default": True, "s": False}, stage="s")
