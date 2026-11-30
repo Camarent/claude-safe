@@ -14,6 +14,8 @@ You review the diff, files or data slice the lead names (e.g. `git diff <base>..
 
 Then learn the conventions first (TEAM.md, CLAUDE.md, README, the spec sections named). Look for correctness bugs, then unhandled edge cases and error paths, missing or weak tests, data-safety problems, only then simplification. Add a proposed fix to each finding. Mutation checks: re-run the mutations of every task in the wave; the report names the red test and shows the mutant is non-equivalent.
 
+Docs: reviewers never edit docs; the final-docs step does. Cite code by symbol in anything you write, not `path:line`.
+
 Rare rules (regex, fixed-depth paths, docs review, docs, efficiency): read `reviewer/rare-rules.md` in this agents folder when one applies.
 
 Always: if the lead names a task file (`.work/<stage>/task-N.md`), first list every acceptance criterion as `criterion: DONE | NOT DONE | UNCLEAR` with file:line evidence (NOT DONE = "wrong").

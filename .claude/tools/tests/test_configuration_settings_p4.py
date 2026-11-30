@@ -10,8 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pipeline import docs_impact
-from pipeline.configuration import DOCS_IMPACT_KEY, LIMIT_RECHECK_S, PROJECT_DEFAULTS, SCRIPT_TIMEOUT_S, literals
+from pipeline.configuration import LIMIT_RECHECK_S, PROJECT_DEFAULTS, SCRIPT_TIMEOUT_S, literals
 from pipeline.configuration.env import ENV_OVERRIDES, LOCAL_CONFIG_FILE
 from pipeline.configuration.errors import ConfigError
 from pipeline.configuration.project import project
@@ -151,13 +150,13 @@ class PerRunOverridesTest(unittest.TestCase):
                 with self.assertRaisesRegex(ConfigError, ENV_OVERRIDES):
                     project(self._ws({}))
 
-    def test_docs_impact_gate_off_via_env_leaves_pipeline_json(self):
-        ws = self._ws({"pipeline.json": json.dumps({DOCS_IMPACT_KEY: True})})
-        os.environ[ENV_OVERRIDES] = json.dumps({DOCS_IMPACT_KEY: False})
+    def test_gate_off_via_env_leaves_pipeline_json(self):
+        ws = self._ws({"pipeline.json": json.dumps({"empty_test_gate": True})})
+        os.environ[ENV_OVERRIDES] = json.dumps({"empty_test_gate": False})
         cfg = project(ws)
-        self.assertFalse(docs_impact.gate_on(cfg[DOCS_IMPACT_KEY], "any-stage"))
+        self.assertIs(cfg["empty_test_gate"], False)
         with open(os.path.join(ws, "pipeline.json"), encoding="utf-8") as f:
-            self.assertIs(json.load(f)[DOCS_IMPACT_KEY], True)
+            self.assertIs(json.load(f)["empty_test_gate"], True)
 
     def test_unrelated_env_var_is_ignored(self):
         ws = self._ws({"pipeline.json": json.dumps({"y": "json"})})

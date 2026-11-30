@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import brieflint
-from pipeline import briefs, plan_check
+from pipeline import briefs
 from pipeline.configuration import AGENTS_DIR, TOOLS_DIR
 from search import ctxpack
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -200,15 +200,6 @@ class TestLeadVerifiedBrief(unittest.TestCase):
         with open(f, "w") as h:
             h.write("Goal: check `lead-verified` lines\nDone: suite green\nTest: x\n")
         self.assertEqual(briefs.lead_note(f), "")
-
-    def test_docs_index_line_needs_marker(self):
-        d = tracked_mkdtemp()
-        with open(os.path.join(d, "brief-a.md"), "w") as h:
-            h.write("Test: python3 .claude/tools/docs_index.py\n")
-        with open(os.path.join(d, "brief-b.md"), "w") as h:
-            h.write("Test: cs-docs-index --check  # lead-verified\n")
-        self.assertEqual(len(plan_check.check_lead_verified(d, "brief-a")), 1)
-        self.assertEqual(plan_check.check_lead_verified(d, "brief-b"), [])
 
 
 if __name__ == "__main__":

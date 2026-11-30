@@ -27,7 +27,8 @@ AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "a
 # dev.md: 16600 (was 16450) because the report template's mutation placeholder line (16531 bytes) must be read in the main file, next to the mutation rule.
 # dev.md: 16800 (was 16600) because the Report format block with its mutation line (16774 bytes) is the template the dev fills in; it must sit in the main file.
 # reviewer.md: 14100 (was 13900) because task-7 added the mutation-FAIL rule (exact command and mutated line, clean-tree rerun) to reviewer.md; the reviewer must read it in the main file.
-CAPS = {"architect.md": 29000, "dev.md": 16800, "reviewer.md": 14100}
+# reviewer.md: 14200 (was 14100) because the docs-redesign task-11 Docs line (devs and reviewers never edit docs, cite by symbol) is always-read guidance; it sits in the main file.
+CAPS = {"architect.md": 29000, "dev.md": 16800, "reviewer.md": 14200}
 
 # Gate-rule keywords that existed in the agent files before the split.
 KEYWORDS = ("ccn", "mutation check", "PLAN GAP", "Predicted paths", "VERDICT")

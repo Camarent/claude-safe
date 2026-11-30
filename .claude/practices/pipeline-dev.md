@@ -63,7 +63,6 @@ Gate timing: each gate run is timed against `gate_time_warn_s` in pipeline.json 
 
 Merge-only tests: test files in `merge_only_tests` (pipeline.json) run only by the merge gate. A bare `dev.sh test` and the unit gates skip them; a PATTERN that names one selects it.
 
-Docs impact: `docs_impact_gate` in pipeline.json (default true) makes the stage gate fail when a changed file or top-level def that a doc cites is not changed in the same job diff. It takes a dict `{"default": bool, <stage>: bool}` to switch per stage.
 In the container the full suite also runs as `cs-ptest`. After a stage-sequence change read `cs-wave run S --dir D --dry-run` and add a case to `tests/test_stage_sequence.py`.
 
 ## Commands and paths
@@ -110,8 +109,6 @@ Out of scope: <what not to touch>
 
 ## Rework path note
 - A rework or retry note names the file, the line and the replacement text (task-12 rule; `cli_orch.py`, `ORCHESTRATOR.md`).
-- Cite check skips split files: a report cite into a file the job diff deletes, renames or shrinks by 40+ lines (`CITE_SPLIT_MIN_REMOVED`) is checked for existence only, not line or symbol (`cite_check.split_files`).
-- Added doc and code lines are always checked in full; only report cites into split files are relaxed.
 - The FAIL note of a cite check ends with "cite the full repo-relative path, not a bare file name" when a failing cite has no directory.
 
 ## Mechanical changes

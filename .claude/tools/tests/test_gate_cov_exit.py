@@ -34,7 +34,7 @@ class GateCovExitTest(unittest.TestCase):
         self.assertNotIn("cov", names)
         for name in ("check", "dead", "sec", "ccn"):
             self.assertIn(name, names)
-        self.assertEqual(final_names, ["cov"])
+        self.assertEqual(final_names, ["cov", "links"])
 
     def test_cov_exits_non_zero_on_failing_test(self):
         with tempfile.TemporaryDirectory() as d:

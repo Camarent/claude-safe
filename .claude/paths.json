@@ -37,9 +37,6 @@
     "devtools": {
       "script": "tools/audit/dev_tools.py"
     },
-    "docs-index": {
-      "script": "tools/docs_index.py"
-    },
     "ptest": {
       "script": "tools/ptest.py"
     },

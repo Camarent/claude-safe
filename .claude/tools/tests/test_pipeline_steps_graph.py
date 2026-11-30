@@ -447,20 +447,41 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(r["message"].count("was dispatched but never reported"), 2)
         self.assertEqual(len(r["message"].split("\n")), 2)
 
-    def cite_check_passes(self):
-        """The stage-end cite check of every doc is the next dispatch (every stage, flags or not); log it DONE."""
-        (c,) = graph.decide(self.a)["dispatches"]
-        self.assertEqual((c["task"], c["agent"]), ("docs-cite-final", "script"))
-        self.log(
-            {"ev": "dispatch", "task": "docs-cite-final", "id": "cite1", "agent": "script", "role": "script", "model": None},
-            {"ev": "report", "task": "docs-cite-final", "role": "script", "verdict": "DONE", "file": "cite.md"},
-        )
-
     def test_all_passed_no_flags_is_done(self):
         self.tasks()
         self.passed()
-        self.cite_check_passes()
         self.assertEqual(graph.decide(self.a), {"action": "done", "message": "all 1 task(s) reviewed PASS"})
+
+    def test_docs_cite_final_is_never_dispatched(self):
+        # the docs-cite-final step is gone: after all tasks PASS, every batch decide yields (each reported DONE) is checked
+        for flags in (
+            "no-merge no-test no-audit no-retro no-index no-push no-clean",
+            "no-merge no-audit no-retro no-index no-push no-clean",
+            "no-merge no-test no-audit no-retro no-index no-push no-clean no-docs",
+        ):
+            with self.subTest(flags=flags):
+                self.tasks(flags=flags)
+                self.passed()
+                dispatched = []
+                for _ in range(10):
+                    r = graph.decide(self.a)
+                    if r["action"] != "dispatch":
+                        break
+                    for d in r["dispatches"]:
+                        dispatched.append(d["task"])
+                        verdict = "PASS" if d["agent"] in ("tester", "reviewer") or d["agent"].endswith("auditor") else "DONE"  # tests and reviews need PASS
+                        self.log(
+                            {"ev": "dispatch", "task": d["task"], "id": d["id"], "agent": d["agent"], "role": d["agent"], "model": d["model"]},
+                            {"ev": "report", "task": d["task"], "id": d["id"], "role": d["agent"], "verdict": verdict, "file": "f.md"},
+                        )
+                self.assertEqual(r["action"], "done", r.get("message"))  # the loop ran to the end, not to the bound
+                self.assertNotIn("docs-cite-final", dispatched)
+
+    def test_steps_finaltest_has_no_doc_cites_step(self):
+        src = (Path(__file__).resolve().parent.parent / "pipeline" / "steps_finaltest.py").read_text(encoding="utf-8")
+        for gone in ("def doc_cites", "--doc-cites", "docs_impact"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, src)
 
     def test_merge_ladder_and_index(self):
         self.tasks(flags="no-test no-audit no-retro no-push no-clean")
@@ -489,10 +510,6 @@ class DecideTest(unittest.TestCase):
             {"ev": "report", "task": "merge-w1-2", "role": "merger", "verdict": "DONE", "file": "m2.md"},
         )
         # merged -> index refresh recorded once, then done
-        self.log(  # the stage-end cite check passed (logged without a decide call, so the index refresh still runs once)
-            {"ev": "dispatch", "task": "docs-cite-final", "id": "cite1", "agent": "script", "role": "script", "model": None},
-            {"ev": "report", "task": "docs-cite-final", "role": "script", "verdict": "DONE", "file": "cite.md"},
-        )
         r = graph.decide(self.a)
         self.assertEqual(r["dispatches"][0]["task"], "index-refresh")  # the post-publish phase follows the per-wave refresh
         self.run_index.assert_called_once()
@@ -652,7 +669,6 @@ class DecideTest(unittest.TestCase):
     def test_retro_phases_then_done(self):
         self.tasks(flags="no-merge no-test no-audit no-index no-push no-clean")
         self.passed()
-        self.cite_check_passes()
         (n,) = graph.decide(self.a)["dispatches"]
         self.assertEqual((n["task"], n["agent"], n["model"]), ("retro-numbers", "script", None))
         self.assertIn("retro_numbers.py --verdict --orch .work/s/orch.jsonl --out .work/s/retro/retro-numbers.md", n["prompt"])

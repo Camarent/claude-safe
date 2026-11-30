@@ -144,9 +144,6 @@ from .worktree_merge import (
     _need_merge_tree as _need_merge_tree,
 )
 from .worktree_merge import (
-    _parallel_wave as _parallel_wave,
-)
-from .worktree_merge import (
     _parts as _parts,
 )
 from .worktree_merge import (
@@ -157,9 +154,6 @@ from .worktree_merge import (
 )
 from .worktree_merge import (
     _refuse_unmerged_removal as _refuse_unmerged_removal,
-)
-from .worktree_merge import (
-    _regen_docs_index as _regen_docs_index,
 )
 from .worktree_merge import (
     _remove_state_files as _remove_state_files,

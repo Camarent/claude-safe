@@ -36,9 +36,6 @@ class CommitAppliesBriefModeTest(unittest.TestCase):
         patch = mock.patch.object(worktree_merge, "_parts", return_value=(None, "job/x", [("", self.d, self.d)]))
         patch.start()
         self.addCleanup(patch.stop)
-        regen = mock.patch.object(worktree_merge, "_regen_docs_index")
-        regen.start()
-        self.addCleanup(regen.stop)
 
     def tearDown(self):
         self.tmp.cleanup()

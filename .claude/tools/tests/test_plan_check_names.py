@@ -126,10 +126,8 @@ NAMES = [
     "check_test_commands",
     "LEAD_MARK",
     "_CODE_SPAN",
-    "DOCS_INDEX_CMD",
     "is_lead_verified",
     "lead_verified_lines",
-    "check_lead_verified",
     "check_test_quoting",
     "check_git_paths",
     "check_denied_commands",
@@ -210,7 +208,7 @@ class PlanCheckNamesTest(unittest.TestCase):
 
     def test_name_list_is_complete(self):
         self.assertEqual(len(NAMES), len(set(NAMES)))
-        self.assertEqual(len(NAMES), 191)
+        self.assertEqual(len(NAMES), 189)
 
 
 if __name__ == "__main__":

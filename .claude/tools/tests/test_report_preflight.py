@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cite_rewrite, report_preflight, steps
+from pipeline import report_preflight, steps
 from pipeline.configuration import DONE, FAIL, WORK_DIR
 from pipeline.steps_history import _failed_rounds
 from pipeline.util import work_path
@@ -83,10 +83,8 @@ class PreflightRulesTest(unittest.TestCase):
     def test_no_candidate_asked_means_no_candidate_message(self):
         self.assertEqual(report_preflight.check("Done: a plain fix", "three items"), [])
 
-    def test_bare_file_name_cite_in_report_is_named(self):
-        msgs = report_preflight.check("Done: fix it", "see steps.py:274 for the cite")
-        self.assertEqual(len(msgs), 1)
-        self.assertIn("steps.py", msgs[0])
+    def test_bare_file_name_cite_in_report_is_not_checked(self):
+        self.assertEqual(report_preflight.check("Done: fix it", "see steps.py:274 for the cite"), [])
 
     def test_full_path_cite_in_report_is_fine(self):
         self.assertEqual(report_preflight.check("Done: fix it", "see .claude/tools/pipeline/steps.py:274"), [])
@@ -171,7 +169,7 @@ class PreflightStepTest(_SeqBase):
         self.assertEqual(self.nxt(mine)["why"], PREREVIEW_WHY)
 
 
-class BareCiteRewriteTest(unittest.TestCase):
+class BareCiteNotCheckedTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -180,39 +178,15 @@ class BareCiteRewriteTest(unittest.TestCase):
         self.report = os.path.join(self.wt, "report.md")
         Path(self.brief).write_text("Title\n" + DONE_LINE + "\n", encoding="utf-8")
 
-    def _file(self, rel):
-        full = os.path.join(self.wt, rel)
-        os.makedirs(os.path.dirname(full), exist_ok=True)
-        Path(full).write_text("x\n", encoding="utf-8")
-
     def _preflight(self, text):
         Path(self.report).write_text(text, encoding="utf-8")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            report_preflight.main(["--brief", self.brief, "--report", self.report, "--worktree", self.wt])
+            report_preflight.main(["--brief", self.brief, "--report", self.report])
         return out.getvalue()
 
-    def test_bare_cite_with_one_file_in_tree_is_rewritten_and_passes(self):
-        self._file(".claude/tools/pipeline/steps.py")
+    def test_bare_cite_passes_the_preflight(self):
         self.assertIn(DONE, self._preflight("see steps.py:274 for the cite\nvulture: 0 findings\nlizard: 0 findings\nmutation: skipped the rule, test red\n"))
 
-    def test_rewrite_keeps_the_line_and_the_range(self):
-        self._file("a/b/steps.py")
-        self.assertEqual(cite_rewrite.rewrite_bare_cites(self.wt, "x steps.py:3-5 y\n"), "x a/b/steps.py:3-5 y\n")
-
-    def test_url_is_not_rewritten(self):
-        self._file("a/steps.py")
-        text = "see https://host/steps.py:80 here\n"
-        self.assertEqual(cite_rewrite.rewrite_bare_cites(self.wt, text), text)
-
-    def test_ambiguous_bare_cite_is_left_and_still_fails(self):
-        self._file("a/steps.py")
-        self._file("b/steps.py")
-        out = self._preflight("see steps.py:274 for the cite\nmutation: skipped the rule, test red\n")
-        self.assertIn(FAIL, out)
-        self.assertIn("steps.py:274", out)
-
-    def test_missing_bare_cite_is_left_and_still_fails(self):
-        out = self._preflight("see nowhere.py:12 for the cite\n")
-        self.assertIn(FAIL, out)
-        self.assertIn("nowhere.py", out)
+    def test_bare_cite_of_a_missing_file_passes_the_preflight(self):
+        self.assertIn(DONE, self._preflight("see nowhere.py:12 for the cite\nvulture: 0 findings\nlizard: 0 findings\nmutation: skipped the rule, test red\n"))

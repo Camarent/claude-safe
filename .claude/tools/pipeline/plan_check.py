@@ -84,9 +84,6 @@ from .plan_check_task import (
     CREATE_RE as CREATE_RE,
 )
 from .plan_check_task import (
-    DOCS_INDEX_CMD as DOCS_INDEX_CMD,
-)
-from .plan_check_task import (
     LEAD_MARK as LEAD_MARK,
 )
 from .plan_check_task import (
@@ -168,9 +165,6 @@ from .plan_check_task import (
     check_git_paths as check_git_paths,
 )
 from .plan_check_task import (
-    check_lead_verified as check_lead_verified,
-)
-from .plan_check_task import (
     check_refs as check_refs,
 )
 from .plan_check_task import (
@@ -206,8 +200,6 @@ from .plan_check_task import (
 from .plan_commands import command_findings
 from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
-from .plan_docs_impact import check_docs_impact
-from .plan_docs_share import shared_docs_problems
 from .plan_files import (
     PATH_DIRS as PATH_DIRS,  # re-exported: pre-split name of pipeline.plan_check
 )
@@ -317,7 +309,6 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_cite_exists(d, e["id"], repo, ents)
         + ptest_selector_problems(d, e["id"], repo)
         + check_test_quoting(d, e["id"])
-        + check_lead_verified(d, e["id"])
         + check_test_commands(d, e["id"], repo, produced)
         + check_git_paths(d, e["id"], repo)
         + check_repo_prefix(d, e["id"], repo)
@@ -343,7 +334,6 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_affected_tests(d, e["id"], repo)
         + check_unlisted_prereq(d, e, ents)
         + check_docs_wave(d, e, ents)
-        + check_docs_impact(d, e["id"], _workspace(d))
         + check_docs_counts(d, e["id"])
         + check_open_edit(d, e["id"], project(_workspace(d)).get("nested_repo_dir_prefix") or "")
         + check_gate_mentions(d, e["id"], gates)
@@ -559,9 +549,9 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += publish_recipe_problems(d)
     return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
-    ) + parallel_candidates(d, ents) + shared_docs_problems(d, ents) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(
-        d, ents, repo
-    ) + registry_problems(d, ents) + check_research_hint(d, ents) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents)
+    ) + parallel_candidates(d, ents) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(
+        d, ents
+    ) + check_research_hint(d, ents) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents)
 
 
 def _carried_problems(d, ents):

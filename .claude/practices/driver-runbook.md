@@ -16,9 +16,12 @@ Read this when you watch a running pipeline driver, when it blocks, or when you 
 - Start and resume a planned feature with `cs-wave run NAME`, where NAME is the feature (a plan with `Plan.md`) or the single planned stage (with `TASKS.md`). Never start the wrong one. The older forms `cs-wave feature` and `cs-wave run --stage` still work as aliases for one release.
 - A driver that stops with "blocked: uncommitted changes": inspect the files. Planner-written inputs (checker scripts, lists) that tasks name are committed to the stage branch; anything else is dropped. Use `--allow-dirty` only when sure.
 
+## Timeouts and bare runs
+- The script-step timeout (`script_timeout()` in `.claude/tools/pipeline/util.py`) is the `script_timeout_s` tool setting (`tool_settings` in pipeline.json), and the env `ORCH_SCRIPT_TIMEOUT` overrides it. A timed-out acceptance step is BLOCKED `timed out, not verified`, never FAIL; any other timed-out driver step is FAIL.
+- A bare `cs-wave run` in a repo whose `pipeline.json` sets `launcher` is a refusal, not a failure of the stage: it prints a message naming the launcher to stderr and exits 2, unless `WAVE_CLAUDE_FLAGS` carries the auto permission flags (`launcher_guard.py`).
+
 ## Known causes
 - Decision or input files written into the git-ignored stage folder from a job worktree are lost when the worktree is deleted. The lead copies or rebuilds them.
-- The generated `docs/INDEX.md` diff written by `wt.py commit` is accepted; the retry note says so.
 - The cite check fails a report whose line number was valid before a split: edit the report to drop the number.
 - A dev BLOCKED for a file only the lead can write means the lead writes it, then retries.
 - The installed pipeline is the old copy until the sync script runs; fixes from a pipeline stage help only after the sync.

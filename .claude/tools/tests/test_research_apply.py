@@ -59,7 +59,7 @@ class ResearchApply(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(f"# {TASK}\n{text}")
 
-    def _fake_commit(self, _a_dir, _stage, _task, subject, regen=None):
+    def _fake_commit(self, _a_dir, _stage, _task, subject):
         """Stands in for worktree_merge.commit: commits every change of the one repo root, like it does."""
         if not research_apply.changed_paths(self.root):
             return {".": None}
@@ -67,13 +67,13 @@ class ResearchApply(unittest.TestCase):
         _git(self.root, "commit", "-q", "-m", subject)
         return {".": research_apply.gitx.run(self.root, "rev-parse", "--short", "HEAD").stdout.strip()}
 
-    def _commit_with_docs_index(self, a_dir, stage, task, subject, regen=None):
-        """Stands in for a commit whose docs index regeneration rewrites a second file into the same commit."""
+    def _commit_with_docs_index(self, a_dir, stage, task, subject):
+        """Stands in for a commit that writes a second file (a docs index) into the same commit."""
         index = os.path.join(self.root, "docs", "INDEX.md")
         os.makedirs(os.path.dirname(index), exist_ok=True)
         with open(index, "w", encoding="utf-8") as fh:
             fh.write("# index\n")
-        return self._fake_commit(a_dir, stage, task, subject, regen)
+        return self._fake_commit(a_dir, stage, task, subject)
 
     def _apply(self):
         return research_apply.apply(self.proj, STAGE, TASK, self.report)
@@ -134,10 +134,6 @@ class ResearchApply(unittest.TestCase):
         self.assertEqual(code, 0, line)
         self.assertIn("already committed", line)
         self.assertEqual(self.commit.call_count, 1)
-
-    def test_commit_skips_docs_index_regen(self):
-        self.assertEqual(self._apply()[0], 0)
-        self.assertIs(self.commit.call_args.kwargs["regen"], False)
 
     def test_docs_index_written_into_commit_fails(self):
         self.commit.side_effect = self._commit_with_docs_index

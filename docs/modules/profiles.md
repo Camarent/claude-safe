@@ -6,22 +6,24 @@ summary: optional toolchain layers for the container image, one Dockerfile per p
 
 ## Purpose
 Heavy toolchains kept out of the base image. Each `profiles/<name>.Dockerfile` adds one layer on top of a base image.
-`run.sh` builds them as a chain and caches each result as `claude-safe:<profiles>`.
+[run.sh](../../run.sh) builds them as a chain and caches each result under the profile names.
 
 ## Public surface
 Two profiles, by file name (`profiles/<name>.Dockerfile`):
-- `cpp` - `profiles/cpp.Dockerfile:3` (g++, clang, clangd, clang-tidy, cppcheck, cmake, ninja, bear)
-- `rust` - `profiles/rust.Dockerfile:4` (rustup stable, clippy, rust-analyzer, wasm-pack, cargo tools, ruff, gcc)
+- `cpp` - [cpp.Dockerfile](../../profiles/cpp.Dockerfile): g++, clang, clangd, clang-tidy, cppcheck, cmake, ninja, bear.
+- `rust` - [rust.Dockerfile](../../profiles/rust.Dockerfile): rustup stable, clippy, rust-analyzer, wasm-pack, cargo tools, ruff, gcc.
 
-Each file starts with `ARG BASE=claude-safe:latest` and `FROM ${BASE}` (cpp `:1`/`:2`, rust `:2`/`:3`), then a `# desc: ...` line (cpp `:3`, rust `:4`).
-`run.sh:67` reads the `# desc:` line and prints it in the profile list (`run.sh:68`). Chain comment: `run.sh:163`.
+Contract for a new profile: the file starts with `ARG BASE=claude-safe:latest` and `FROM ${BASE}`, then has a `# desc: ...` line. `run.sh` reads that line and prints it in the profile list.
 
 ## Key files
-- `Dockerfile` - base image (`FROM node:lts-trixie-slim`, `Dockerfile:6`); comment at `Dockerfile:4` points here.
+- [Dockerfile](../../Dockerfile) - the base image. Its comment points here.
 
 ## Invariants and gotchas
-- Stacking order matters: `run.sh` passes `--build-arg BASE=<previous image>` (`run.sh:211`). A profile can only assume what earlier layers provide.
+- Stacking order matters: `run.sh` passes `--build-arg BASE=<previous image>` to each layer. A profile can only assume what the earlier layers provide.
+
+## Why
+- Each toolchain sits in its own layer, so a base image rebuild does not need the heavy toolchains and a profile can be added without touching the others.
 
 ## Depends on / used by
-- Depends on: `Dockerfile` (base image), `claude-safe:latest` (`BASE` default), docker.
-- Used by: `run.sh` (builds the chain, `--rebuild` rebuilds all), `README.md` (profile contract, line 108).
+- Depends on: [Dockerfile](../../Dockerfile) (base image), `claude-safe:latest` (the `BASE` default), docker.
+- Used by: [run.sh](../../run.sh) (builds the chain; `--rebuild` rebuilds all), [README.md](../../README.md) (profile contract).

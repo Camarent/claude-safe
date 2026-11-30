@@ -121,7 +121,6 @@
   },
   "permissions": {
     "allow": [
-      "Bash(cs-docs-index:*)",
       "Bash(ls:*)",
       "Bash(grep:*)",
       "Bash(rg:*)",

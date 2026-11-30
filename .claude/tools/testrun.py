@@ -18,10 +18,7 @@ sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]  # -I drops the scri
 import wt  # noqa: E402  (sys.path set above)
 from localmodel.prereview import job_diff  # noqa: E402  (sys.path set above)
 from pipeline import (  # noqa: E402  (sys.path set above)
-    cite_check,
     dev_gate_audit,
-    doc_cites_job,
-    docs_impact,
     empty_tests,
     gate_paths,
     gate_record,
@@ -35,11 +32,7 @@ from pipeline import (  # noqa: E402  (sys.path set above)
 from pipeline.configuration import (  # noqa: E402  (sys.path set above)
     ADD_REPO_CMD,
     BLOCKED,
-    CITE_CHECK_DEFAULT,
-    CITE_CHECK_KEY,
     CITE_DIFF_MAX_CHARS,
-    DOCS_IMPACT_DEFAULT,
-    DOCS_IMPACT_KEY,
     DONE,
     EMPTY_TEST_DEFAULT,
     EMPTY_TEST_FILE_KEY,
@@ -52,16 +45,13 @@ from pipeline.configuration import (  # noqa: E402  (sys.path set above)
     GATE_SLOTS_KEY,
     GATE_TIMEOUT_S,
     GIT_TIMEOUT_S,
-    TASKS_FILE,
     WORK_DIR,
-    docs_dir_of,
     project,
     repo_dir,
     tool_cmd,
     work_branch,
 )
 from pipeline.plan_check import LEAD_MARK, is_lead_verified  # noqa: E402  (sys.path set above)
-from pipeline.plan_docs_impact import doc_only_listed  # noqa: E402  (sys.path set above)
 from pipeline.plan_files import task_type_of  # noqa: E402  (sys.path set above)
 from pipeline.util import read_text  # noqa: E402  (sys.path set above)
 
@@ -207,41 +197,6 @@ def _run_line(cwd, c, runner, slots):
     return _red_verdict(cwd, c, p) if p.returncode != 0 else None
 
 
-def _cite_findings(cwd, d, report, diff):
-    """-> (FAIL note, skip note). The FAIL note names each `path:line` cite the task adds (committed diff) or the dev report makes that does not hold, else "". The skip note says the check did not run because the job diff was unavailable, else "". Off when the `cite_check` key of pipeline.json is false; no job diff -> nothing to check. `diff` is the job diff text, or None when unavailable."""
-    if not project(d).get(CITE_CHECK_KEY, CITE_CHECK_DEFAULT):
-        return "", ""
-    if diff is None:  # job_diff: no manifest entry or the diff failed; never silently off
-        return "", NO_DIFF_NOTE
-    if not diff:
-        return "", ""
-    added = cite_check.added_lines(diff)
-    msgs = cite_check.check(cwd, added, read_text(report) if report and os.path.isfile(report) else "", split=cite_check.split_files(diff))
-    if not msgs:
-        return "", ""
-    bare = ["cite the full repo-relative path, not a bare file name"] if cite_check.bare_names(msgs) else []
-    return "\n".join(["FAIL cite check: a path:line cite does not hold:", *msgs, *bare]), ""
-
-
-def _docs_impact_findings(cwd, d, stage, diff):
-    """-> (FAIL note naming each doc the job diff leaves stale (docs_impact.check), skip note). Off when the `docs_impact_gate` key of pipeline.json is false for `stage` (a dict gives each stage its own switch, docs_impact.gate_on), when the stage's TASKS.md holds a `Docs gate: off` line (docs_impact.plan_off), or when `docs_dir` is empty (no docs folder, no root walk). No job diff -> no finding, the skip note NO_DIFF_NOTE."""
-    cfg = project(d)
-    docs = docs_dir_of(cfg)
-    if not docs_impact.gate_on(cfg.get(DOCS_IMPACT_KEY, DOCS_IMPACT_DEFAULT), stage) or not docs:
-        return "", ""
-    if docs_impact.plan_off(read_text(os.path.join(d, WORK_DIR, stage, TASKS_FILE))):
-        return "", ""
-    if diff is None:
-        return "", NO_DIFF_NOTE
-    if not diff:
-        return "", ""
-    deferred = doc_only_listed(os.path.join(d, WORK_DIR, stage), "")  # a doc-only task of the stage owns these docs: final docs fixes them
-    msgs = [m for m in docs_impact.check(cwd, diff, docs_impact.doc_files(cwd, docs), cfg) if m.split(" cites ", 1)[0] not in deferred]
-    if not msgs:
-        return "", ""
-    return "\n".join(["FAIL docs impact: a changed file or top-level def is cited by a doc the diff leaves unchanged:", *msgs]), ""
-
-
 def _empty_test_findings(cwd, d, diff):
     """-> (FAIL note naming each test function the job diff's test files hold with no assertion, skip note). The test files are the changed files matching `empty_test_file_re` that exist in cwd. Off when the `empty_test_gate` key of pipeline.json is false; no job diff -> no finding, the skip note NO_DIFF_NOTE."""
     cfg = project(d)
@@ -263,7 +218,7 @@ def _empty_test_findings(cwd, d, diff):
 
 
 def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_diff, report=""):
-    """-> (verdict word, note). `runner`, `scan` and `diff_fn` are injectable for tests; `report` is the dev report file. A Test line already green on the identical tree is skipped, noted with its run id. A finding of the secret or path gate is FAIL before any Test line runs. Green Test lines then run the cite check (`_cite_findings`): a wrong cite is FAIL."""
+    """-> (verdict word, note). `runner`, `scan` and `diff_fn` are injectable for tests; `report` is the dev report file. A Test line already green on the identical tree is skipped, noted with its run id. A finding of the secret or path gate is FAIL before any Test line runs. Green Test lines then run the empty-test check (`_diff_findings`)."""
     try:
         text = Path(d, WORK_DIR, stage, f"{task}.md").read_text(encoding="utf-8", errors="replace")
     except OSError as e:
@@ -292,29 +247,20 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
         if red:
             return red
     lead_notes = _run_lead(cwd, leads, runner)  # a red lead-verified line is a note, never a BLOCKED or FAIL of the dev
-    fail, skips = _diff_findings(cwd, d, stage, task, report, diff_fn)
+    fail, skips = _diff_findings(cwd, d, stage, task, diff_fn)
     if fail:
         return FAIL, fail
     dev_warns = dev_gate_audit.warn_task(d, stage, task)  # warnings only: the DONE verdict stands
     return DONE, "\n".join([f"{len(cmds)} Test line(s) green in {cwd}", *gate_notes, *skipped, *lead_notes, *skips, *dev_warns])
 
 
-def _diff_findings(cwd, d, stage, task, report, diff_fn):
-    """-> (FAIL note, skip notes). The job diff is fetched once here and read by the cite check, the docs impact check and the empty-test check in that order; the first one that finds a problem is the FAIL note (the rest do not run). The skip notes are deduplicated: one note when the job diff is unavailable to several checks."""
+def _diff_findings(cwd, d, stage, task, diff_fn):
+    """-> (FAIL note, skip notes). The job diff is fetched once here and read by the empty-test check. The skip notes are deduplicated."""
     diff = diff_fn(stage, task, d, CITE_DIFF_MAX_CHARS)
-    cite, cite_note = _cite_findings(cwd, d, report, diff)
-    if cite:
-        return cite, []
-    job_docs = doc_cites_job.findings(cwd, diff, project(d))  # "" when off or no job diff: the skip note is cite_note's
-    if job_docs:
-        return job_docs, []
-    docs, docs_note = _docs_impact_findings(cwd, d, stage, diff)
-    if docs:
-        return docs, []
     empty, empty_note = _empty_test_findings(cwd, d, diff)
     if empty:
         return empty, []
-    return "", list(dict.fromkeys(x for x in (cite_note, docs_note, empty_note) if x))
+    return "", [empty_note] if empty_note else []
 
 
 def main(argv=None):

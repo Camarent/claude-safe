@@ -30,7 +30,6 @@ KIND_LEVELS = {
     "generated": WARN,
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
-    "docs-impact": WARN,  # a doc cites a path the task changes but does not edit; final-docs fixes it (plan_docs_impact)
     # errors
     "publish": ERROR,
     "publish-recipe": ERROR,
@@ -44,7 +43,6 @@ KIND_LEVELS = {
     "plan-review": ERROR,
     "docs-wave": ERROR,
     "docs-count": ERROR,
-    "docs-shared": ERROR,
     "testban": ERROR,
     "openapi-pin": ERROR,  # a route task runs the openapi pin before the task that regenerates the spec (plan_openapi_pin)
     "qrun-op": ERROR,
