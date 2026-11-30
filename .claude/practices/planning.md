@@ -77,7 +77,7 @@ Phase gate: a UI phase that has no owner step or real-data run is not done. Its 
 
 ## Pinning tests and docs counts (`cs-plan check`)
 - Pinning tests (`pins:`): a task that edits a data or setting file a test pins (a `configuration` folder, a data file, or a .py word list) must list that test in `Test:` or `Predicted paths:`. Else `cs-plan check` fails. Reason: the dev runs only the listed tests.
-- Docs counts (`docs-count:`): a docs task must describe the behaviour, not write machine counts or line numbers into a hand-written doc. Those belong to the generated docs index, which no task writes by hand. Reason: a hand-written count goes stale at the next change.
+- Docs counts (`docs-count:`): a docs task must describe the behaviour, not write machine counts or line numbers into a hand-written doc. Reason: a hand-written count goes stale at the next change.
 
 ## Backlog-2 plan checks
 Each check prefix and the fix. The prefix is the first word of the `cs-plan check` error.

@@ -17,7 +17,7 @@ Steps
 1. Read `docs/ARCHITECTURE.md` if present, then the sources of each module in scope: files up to ~300 lines whole; larger ones via `grep -n` for definitions/exports/entry points, then Read slices (offset/limit) around hits. Do not skip the biggest files (they hold the real logic) but never load one whole. Find entry points explicitly (`main`, CLI dispatch, `package.json` scripts, `Cargo.toml` bins, Makefile targets, server/start files). Build/test commands come only from Makefile, package.json, Cargo.toml, CI files or CONTRACT/README/TEAM text; otherwise `TODO(verify)`.
 2. Never overwrite an existing doc with Write: read it and Edit so still-true text stays byte-for-byte; change only what the code contradicts. Write only for new files. Per module in scope write/update `docs/modules/<slug>.md` (slug from the module name).
 3. `docs/ARCHITECTURE.md`, at most 100 lines: what the project is, one line per module with a link, main data/control flow, entry points, build/test commands (from the repo, not guessed).
-4. Run the `cs-plan check --stage <stage>` command the brief names and fix every `docs-impact:` line it prints: edit the named doc so it matches the changed code; skip none.
+4. Run the `cs-plan check --stage <stage>` command the brief names and fix every line it prints that names a doc: edit that doc so it matches the changed code; skip none.
 
 Module doc template
 ```

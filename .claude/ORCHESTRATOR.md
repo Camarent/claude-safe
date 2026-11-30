@@ -130,7 +130,7 @@ Per run: `cs-agent-cost <log> --top N`. Per task, per model, with retries and co
 
 - `qrun-op:` fails a `Test:` line with a shell operator (`&&`, `||`, `|`, `;`, `!`) right after `cs-qrun --`: the architect wraps it as `cs-qrun -- bash -c '...'`.
 - `pins:` fails a task that edits a data or setting file a test pins without listing that test: the architect adds the pinning test to the task.
-- `docs-count:` warns on a docs task that asks a hand-written doc for a machine count or line number: counts come from the generated index, not from hand-written text.
+- `docs-count:` warns on a docs task that asks a hand-written doc for a machine count or line number: hand-written docs state the rule, not the number; cite code by symbol.
 - `outputs:` fails a code task whose `Predicted`/`Outputs` path is git-ignored or under the work folder: such a file is never committed, so the merge loses it. A `Type: report` task keeps the work-folder rule.
 - `research:` fails a `Type: research` task that does not name exactly one tracked `Outputs:` path, or that has no later task which depends on it and names that path.
 - `Inputs:` fails a path that does not exist unless an `ops-N` manual row of the stage names it and the task depends on that row. The lead does that row before the task runs; the ops preflight blocks on it only when no task depends on it.
