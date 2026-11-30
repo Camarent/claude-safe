@@ -29,6 +29,7 @@ from .configuration import (
     FINAL_GATES_KEY,
     FINAL_TEST_RERUN_STEP,
     FINALTEST_TRIAGE_STEP,
+    FINDINGS_FIX_ROUNDS_KEY,
     FIX_WEB_STEP,
     MERGE_GATES_KEY,
     MODEL_HAIKU,
@@ -134,8 +135,9 @@ def _release_message(a, cfg, name):
 class _Final:
     """What the post-audit step builders share: the stage, its TASKS.md facts and the pr_mode switches."""
 
-    def __init__(self, a, flags, cfg):
+    def __init__(self, a, flags, cfg, tasks=(), evs=()):  # tasks and evs: the pr-ready fix rounds need them (fix_step, last_verdict)
         self.a, self.flags, self.cfg = a, flags, cfg
+        self.tasks, self.evs = tasks, evs
         self.S = a.stage
         tm = os.path.join(paths(a)[0], TASKS_FILE)
         txt = Path(tm).read_text(encoding="utf-8") if os.path.exists(tm) else ""
@@ -149,9 +151,32 @@ class _Final:
             self.last_phase and flags["release"] and bool(cfg.get("release_script")) and pr_mode.cleanup_active(a)
         )  # a git repo with a derived stage branch and a project release hook
 
-    def script(self, sid, verb, why) -> dict:
-        """A script step that runs `pr_mode.cmd(..., verb)`."""
-        return step(sid, "script", None, pr_mode.cmd(self.a, self.name, verb), {DONE}, None, why)
+    def script(self, sid, verb, why, extra="", ok=None) -> dict:
+        """A script step that runs `pr_mode.cmd(..., verb, extra)`; OK is its verdict set (DONE when None)."""
+        return step(sid, "script", None, pr_mode.cmd(self.a, self.name, verb, extra), ok or {DONE}, None, why)
+
+
+def _ready_rounds(c):
+    """pr-ready with a bounded fix round per new PR alert: a FAIL with a brief gets one fix-plan-pr-<n> step, then pr-ready-<n+1>. The round after the last allowed one carries `--final` (BLOCKED, no brief)."""
+    last = c.cfg[FINDINGS_FIX_ROUNDS_KEY]
+    why = "after the last audit: mark the PR ready and wait for green CI (red = BLOCKED); new PR alerts = FAIL with a brief, one fix round"
+    for k in range(1, last + 2):
+        sid = "pr-ready" if k == 1 else f"pr-ready-{k}"
+        extra = f"--round {k}" + (" --final" if k == last + 1 else "")
+        yield [c.script(sid, "ready", why, extra, ok={DONE, FAIL})]
+        if last_verdict(c.evs, sid) != FAIL or k > last:  # waits for the verdict, or DONE / BLOCKED ends the graph
+            return
+        yield [
+            fix_step(
+                c.a,
+                c.tasks,
+                f"fix-plan-pr-{k}",
+                [last_report(c.evs, sid)],
+                "the PR has new GitHub findings.",
+                f"fix-plan-pr-{k}",
+                "pr-ready FAILED on new PR alerts",
+            )
+        ]
 
 
 def _bump_and_ready(c):
@@ -164,7 +189,7 @@ def _bump_and_ready(c):
             )
         ]
     if c.last_phase and pr_mode.pr_active(c.a):
-        yield [c.script("pr-ready", "ready", "after the last audit: mark the PR ready and wait for green CI (red = BLOCKED)")]
+        yield from _ready_rounds(c)
 
 
 def _acceptance(c):
@@ -378,7 +403,7 @@ _FINAL_BUILDERS = (_bump_and_ready, _acceptance_after_ready, _local_merge, _merg
 def final_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
     """Audit phases, then the post-publish steps (flag `index`; `UI: yes` + `PUBLISH:` line). The finish phase runs the acceptance step before its audits, so acceptance.md exists when the freshness audit runs."""
     cfg = project(a.dir)
-    c = _Final(a, flags, cfg)
+    c = _Final(a, flags, cfg, tasks, evs)
     if c.finish:
         yield from _acceptance(c)
     yield from audit_phases(a, flags, tasks, evs)
