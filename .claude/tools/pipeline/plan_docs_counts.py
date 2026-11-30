@@ -4,15 +4,15 @@ import os
 import re
 
 from . import task_text
-from .configuration import DOCS_COUNT_MSG, DOCS_COUNT_PREFIX, DOCS_COUNT_RE, DOCS_INDEX_PATH, HAND_DOC_DIRS, HAND_DOC_NAMES
+from .configuration import DOCS_COUNT_MSG, DOCS_COUNT_PREFIX, DOCS_COUNT_RE, HAND_DOC_DIRS, HAND_DOC_NAMES
 from .plan_files import paths_in
 from .plan_rules import _is_docs_path
 from .util import read_text
 
 
 def _is_hand_written(p):
-    """True for a Predicted path that is a hand-written doc: a .md path under a HAND_DOC_DIRS folder or named in HAND_DOC_NAMES, but not the generated DOCS_INDEX_PATH."""
-    if not _is_docs_path(p) or p == DOCS_INDEX_PATH:
+    """True for a Predicted path that is a hand-written doc: a .md path under a HAND_DOC_DIRS folder or named in HAND_DOC_NAMES."""
+    if not _is_docs_path(p):
         return False
     return p.startswith(HAND_DOC_DIRS) or os.path.basename(p) in HAND_DOC_NAMES
 

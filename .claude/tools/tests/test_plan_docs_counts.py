@@ -16,7 +16,7 @@ def tid(n):
     return "task-" + str(n)
 
 
-HAND_COUNT, CODE_COUNT, INDEX_COUNT, HAND_PLAIN, HAND_LINES = (tid(n) for n in (1, 2, 3, 4, 5))
+HAND_COUNT, CODE_COUNT, HAND_PLAIN, HAND_LINES = (tid(n) for n in (1, 2, 4, 5))
 
 
 class DocsCounts(unittest.TestCase):
@@ -24,7 +24,6 @@ class DocsCounts(unittest.TestCase):
         self.d = tracked_mkdtemp()
         self.write(HAND_COUNT, "docs/guide.md", "Goal: G", "Done: C1: the guide gives the count of rows")
         self.write(CODE_COUNT, "src/app.py", "Goal: G", "Done: C1: the code reports a count of rows")
-        self.write(INDEX_COUNT, "docs/INDEX.md", "Goal: G", "Done: C1: the index gives the number of files")
         self.write(HAND_PLAIN, "docs/guide.md", "Goal: G", "Done: C1: the guide names the behaviour of the rule")
         self.write(HAND_LINES, "ORCHESTRATOR.md", "Goal: G", "Done: C1: the page cites path:line for the rule")
 
@@ -38,7 +37,6 @@ class DocsCounts(unittest.TestCase):
         got = self.check(HAND_COUNT)
         self.assertEqual(len(got), 1)
         self.assertTrue(got[0].startswith(f"{DOCS_COUNT_PREFIX} {HAND_COUNT}"))
-        self.assertIn("docs/INDEX.md", got[0])
         self.assertEqual(plan_check.errors_of(got), got)  # an error: not filtered out as a warning
 
     def test_a_line_number_in_a_practices_or_orchestrator_doc_is_an_error(self):
@@ -47,8 +45,9 @@ class DocsCounts(unittest.TestCase):
     def test_a_code_task_with_a_count_is_fine(self):
         self.assertEqual(self.check(CODE_COUNT), [])
 
-    def test_a_task_for_the_generated_index_is_fine(self):
-        self.assertEqual(self.check(INDEX_COUNT), [])
+    def test_a_count_in_the_docs_index_path_is_an_error_like_any_hand_doc(self):
+        self.write(HAND_COUNT, "docs/INDEX.md", "Goal: G", "Done: C1: the index gives the number of files")
+        self.assertEqual(len(self.check(HAND_COUNT)), 1)
 
     def test_a_hand_written_doc_task_without_count_words_is_fine(self):
         self.assertEqual(self.check(HAND_PLAIN), [])
