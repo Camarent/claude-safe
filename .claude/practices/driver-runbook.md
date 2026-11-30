@@ -22,7 +22,6 @@ Read this when you watch a running pipeline driver, when it blocks, or when you 
 
 ## Known causes
 - Decision or input files written into the git-ignored stage folder from a job worktree are lost when the worktree is deleted. The lead copies or rebuilds them.
-- The generated `docs/INDEX.md` diff written by `wt.py commit` is accepted; the retry note says so.
 - The cite check fails a report whose line number was valid before a split: edit the report to drop the number.
 - A dev BLOCKED for a file only the lead can write means the lead writes it, then retries.
 - The installed pipeline is the old copy until the sync script runs; fixes from a pipeline stage help only after the sync.

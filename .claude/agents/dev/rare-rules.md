@@ -8,7 +8,7 @@ Regex: any regex on a file is unsafe; assume it matches several places. Anchor i
 
 A test that depends on wall-clock time (sleep, a timing threshold, the real `now`) or that is not isolated (it writes a fixed shared file or folder, a fixed port, a shared env or global) is bad design: it shows code that is not separated, and it flakes when tasks run in parallel. It is almost never the right way. Write the code so the clock is passed in (a `now` argument, a fake clock you advance by hand to simulate time passing) and give every test its own temp dir and port. If such a test is truly unavoidable, say so under `Skipped/unchecked:` with the reason: the lead moves it to the project's `gates_merge` (merge gate only). Never loosen a timing threshold or add a retry to make it pass.
 
-Docs: if `docs/ARCHITECTURE.md` exists, read it first, then `docs/modules/<module>.md` and `docs/INDEX.md` to locate code; confirm a cited `path:line` first. A doc contradicting the code: add `DOCS-STALE: <doc> - <what is wrong>` to your reply (outside its length limit); do not edit docs, `docs-writer` owns them.
+Docs: if `docs/ARCHITECTURE.md` exists, read it first, then `docs/modules/<module>.md` to see the module; find code by symbol (`lp nav def|refs|outline`, `lp find`). A doc contradicting the code: add `DOCS-STALE: <doc> - <what is wrong>` to your reply (outside its length limit); do not edit docs, `docs-writer` owns them.
 
 Public repo: if the brief or the root CLAUDE.md says the repo is public, or its git remote is public, write docs and user-facing text for a contributor: never name pipeline tools, settings, stage names or infra (agents, drivers, worktrees, `cs-*` commands, `.work/`, `pipeline.json`); describe only what a contributor runs and reads.
 
