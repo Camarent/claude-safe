@@ -73,8 +73,11 @@ class TestRepoGates(unittest.TestCase):
     def test_gates_keeps_its_four_unit_gates(self):
         self.assertEqual([g["name"] for g in self.repo["gates"]], ["check", "dead", "sec", "ccn"])
 
-    def test_gates_final_is_unchanged_cov(self):
-        self.assertEqual(self.repo["gates_final"], [{"name": "cov", "cmd": "scripts/dev.sh cov"}])
+    def test_gates_final_is_cov_and_links(self):
+        self.assertEqual(
+            self.repo["gates_final"],
+            [{"name": "cov", "cmd": "scripts/dev.sh cov"}, {"name": "links", "cmd": "scripts/dev.sh links"}],
+        )
 
     def test_gates_merge_is_empty(self):
         self.assertEqual(self.repo["gates_merge"], [])
