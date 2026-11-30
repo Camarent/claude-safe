@@ -22,6 +22,7 @@ from .briefs import UNVERIFIED_RULE, head_note, serve_dir, tail, ux_flows_note, 
 from .configuration import (
     ACCEPTANCE_STEP,
     BLOCKED,
+    DOCS_LINKS_CMD_KEY,
     DONE,
     EV_DISPATCH,
     FAIL,
@@ -590,13 +591,21 @@ def _test_phases(a, cfg, flags, tasks, evs):
         yield from _web_test_phases(a, cfg, tasks, evs)
 
 
+def _docs_links_note(a) -> str:
+    """Final-docs brief text: run the links command (pipeline.json `docs_links_cmd`) and fix the links a refactor broke; '' when none is set."""
+    links = project(a.dir)[DOCS_LINKS_CMD_KEY]
+    if not links:
+        return ""
+    return f" Run `{links}` and fix the links a refactor broke; refactor tasks and devs never edit docs."
+
+
 def _docs_step(a, cfg):
     S = a.stage
     return step(
         "final-docs",
         "docs-writer",
         MODEL_HAIKU,
-        f"Stage {S}: update mode. Docs root, first match wins: a `docs:` line in .work/{S}/TASKS.md, then in PROGRESS.md, then the `## Docs` section of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); `docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, write nothing. Changed files: git diff of the stage on `{_wb(a, cfg)}`; collect the DOCS-STALE lines of .work/{S}/report-*.md. When the docs are done, commit them on `{_wb(a, cfg)}`: `git add` only the files you changed (docs/ and the CLAUDE.md Docs section), subject `docs(<scope>): <what>`, TZ=UTC, `-F msgfile`; leave nothing uncommitted."
+        f"Stage {S}: update mode. Docs root, first match wins: a `docs:` line in .work/{S}/TASKS.md, then in PROGRESS.md, then the `## Docs` section of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); `docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, write nothing.{_docs_links_note(a)} Changed files: git diff of the stage on `{_wb(a, cfg)}`; collect the DOCS-STALE lines of .work/{S}/report-*.md. When the docs are done, commit them on `{_wb(a, cfg)}`: `git add` only the files you changed (docs/ and the CLAUDE.md Docs section), subject `docs(<scope>): <what>`, TZ=UTC, `-F msgfile`; leave nothing uncommitted."
         " Locate code with `lp nav outline FILE` and `lp nav symbols NAME` (exact), not a modules list."
         f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it prints (a clean run prints nothing to fix)."
         + tail(a, "{rid}", allowed(DONE, BLOCKED)),
