@@ -7,6 +7,7 @@ The repo builds the base image and optional toolchain layers, provides host-side
 ## Modules
 - [scripts](modules/scripts.md) - host-side dev checks, pre-PR gate, config install and sync, agent rendering.
 - [profiles](modules/profiles.md) - optional toolchain layers (`profiles/*.Dockerfile`) stacked on the base image.
+- [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 
 ## Flow
 1. [Dockerfile](../Dockerfile) builds the base image.

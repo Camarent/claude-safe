@@ -277,3 +277,14 @@ Reason: the changed behaviours of the followup stages had no doc names; `docs/mo
 ## Cite check: ambiguous bare names (driver-gates, task-9)
 
 - A cite whose file is a bare name (no directory) that matches two or more worktree files fails with `is ambiguous:` and lists every candidate path, sorted. A bare name with no match still fails with `is missing`. Reason: the author sees which file the cite meant without a grep.
+
+## PR gates: check runs, findings and fix round (pr-findings, task-12)
+
+Reason: the pr-ready and merge steps decided from the local run alone; a red CI check or a new code-scanning alert could pass the merge. The modules are described in `docs/modules/pr-gates.md`.
+
+- D8 settings (`.claude/tools/pipeline/configuration/defaults.py`):
+  - `checks_optional`, default `[]`: names of CI check runs whose red result does not block pr-ready (for example `["codecov/patch"]`). Empty means every check run blocks. Reason: a non-gating service check must not block a merge, but a required check always does.
+  - `findings_fix_rounds`, default `2`: most fix rounds one pr-ready FAIL on new PR alerts may start (`_ready_rounds` in `pipeline/phases.py`). The round after the last one runs `--final` and is BLOCKED. Reason: a bounded round fixes the findings without an open loop.
+- D9 Dependabot and secret-scanning alerts have no per-branch view, so `pipeline/pr_findings.py` counts an alert as new when GitHub created it after the PR. Code-scanning alerts are compared with the base branch by rule, path and message. Reason: a repo-level alert created before the PR is not caused by it.
+- Fail closed: a check-run or alert read that fails blocks (`CiReadError`, `FindingsReadError`); it is never read as "no checks" or "no alerts".
+- Merge re-check: the merge names the checked head sha with `--match-head-commit`, and there is no force path. Reason: a head that moves after the check must be checked again, not merged.
