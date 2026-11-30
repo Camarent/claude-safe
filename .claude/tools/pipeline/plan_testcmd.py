@@ -9,14 +9,11 @@ from .configuration import (
     BARE_RUNNER_RE,
     CHAIN_OPS,
     CHAIN_PREFIX,
-    CHAIN_QRUN_RE,
     CHAIN_SPLIT_RE,
     QRUN_CHAIN_READ_ONLY,
     QRUN_OP_PREFIX,
     QRUN_OP_RE,
     QRUN_OPS,
-    REDIRECT,
-    SUBSTITUTION,
     TEST_BAN_KEY,
     TEST_BAN_PREFIX,
     TESTCMD_HINT_KEY,
@@ -29,6 +26,7 @@ from .configuration import (
     project,
 )
 from .plan_commands import _strip_wrappers
+from .qrun_chain import SUBSTITUTION, is_qrun, read_only_tail
 from .shellwords import split_commands
 from .util import read_text
 
@@ -148,22 +146,22 @@ def _bad_link(parts) -> str | None:
     for op, part in parts:
         if seen_qrun and op != "&&":
             return part
-        if re.match(CHAIN_QRUN_RE, part.strip()):
+        text = part.strip()
+        if is_qrun(text):
             if seen_qrun and SUBSTITUTION.search(part):
                 return part
             seen_qrun = True
             continue
-        words = part.split()
-        if not words:
+        if not text:
             continue
-        if words[0] in QRUN_CHAIN_READ_ONLY and not REDIRECT.search(part) and not SUBSTITUTION.search(part):
+        if read_only_tail(text, part):
             continue
         return part
     return None
 
 
 def check_test_chain(d, tid) -> list[str]:
-    """`test-chain:` errors for one task: a `Test:` line chains commands with `&&`, `||` or `;` and the chain breaks the qrun hook rule (configuration QRUN_CHAIN_READ_ONLY, SUBSTITUTION, REDIRECT): after cs-qrun only `&&`, and each later part is cs-qrun or a plain read-only command. The error names the first bad part of each line."""
+    """`test-chain:` errors for one task: a `Test:` line chains commands with `&&`, `||` or `;` and the chain breaks the qrun hook rule (configuration QRUN_CHAIN_READ_ONLY, pipeline/qrun_chain.py): after cs-qrun only `&&`, and each later part is cs-qrun or a plain read-only command. The error names the first bad part of each line."""
     probs = []
     for m in TEST_LINE_RE.finditer(read_text(os.path.join(d, tid + ".md"))):
         parts = _chain_parts(m[1].replace("`", " "))

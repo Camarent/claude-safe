@@ -85,3 +85,16 @@ class T(unittest.TestCase):
         got = plan_testcmd.check_test_chain(self.d, TID)
         self.assertEqual(len(got), 1)
         self.assertIn("`python3 -I x.py`", got[0])
+
+    def test_qrun_path_form_and_read_only_path_pass(self):
+        # the hook's head forms: `python3 -I qrun.py` and a path to a read-only command (basename), as cmd_guard accepts them
+        for line in ("Test: python3 -I qrun.py -- a && ls", "Test: cs-qrun -- a && /bin/ls"):
+            self.task(line)
+            self.assertEqual(plan_testcmd.check_test_chain(self.d, TID), [], line)
+
+    def test_escaped_quote_pins_current_split(self):
+        # the split does not honour `\"`: the quote pair closes at the escaped quote, so the `&&` inside the quotes counts as a chain
+        self.task('Test: cs-qrun -- bash -c "echo \\"a && b\\""')
+        got = plan_testcmd.check_test_chain(self.d, TID)
+        self.assertEqual(len(got), 1)
+        self.assertIn('`b\\""`', got[0])

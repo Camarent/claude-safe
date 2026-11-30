@@ -173,7 +173,6 @@ QRUN_OP_RE = r"\bcs-qrun\s+--\s+(\S+)"  # the first word after `cs-qrun --` in a
 CHAIN_PREFIX = "test-chain:"  # error prefix of plan_testcmd.check_test_chain: a Test: line chains commands and one part is neither cs-qrun nor read-only
 CHAIN_OPS = ("&&", "||", ";")  # the separators that chain the commands of a Test: line (plan_testcmd.check_test_chain)
 CHAIN_SPLIT_RE = r"""'[^']*'|"[^"]*"|&&|\|\||;"""  # quoted text matches first, so a separator inside quotes is not a chain (plan_testcmd._chain_parts)
-CHAIN_QRUN_RE = r"cs-qrun\s+--(?:\s|$)"  # a chain part that runs its command through cs-qrun (the form the qrun hook allows)
 REGEX_ANCHOR_PREFIX = "regex-anchor:"  # error prefix of plan_regex_clause.check_regex_clause: a Test/Done grep regex over many paths has no anchor and no -F
 REGEX_CLAUSE_RE = r"(?m)^(?:Test|Done):\s*(.*)$"  # the Test: and Done: lines whose grep commands plan_regex_clause scans
 REGEX_ANCHOR_RE = r"\^|\\[b<>]|[\w./-]+\.\w+:\d+"  # a grep pattern is anchored by ^, a word boundary (\b, \<, \>) or a full path:line
