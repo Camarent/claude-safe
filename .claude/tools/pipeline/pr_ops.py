@@ -301,6 +301,10 @@ def ci_off(cfg) -> bool:
     return not cfg.get("ci_available", True)
 
 
+class CiRed(Blocked):
+    """A check of the PR is red: _pr_step still reads the PR alerts first, so a new finding is FAIL with a brief, not BLOCKED."""
+
+
 def _ready(repo, cfg, br):
     r = pr_base._run(["gh", "pr", "ready", br], repo)
     note = "marked ready"
@@ -321,7 +325,7 @@ def _ready(repo, cfg, br):
         if "no checks reported" in (c.stdout + c.stderr):
             return f"{note}; no checks configured"
         names = _failing(repo, cfg, br)
-        raise Blocked(f"CI red on {br}: {', '.join(names) or (c.stdout + c.stderr).strip()[-300:]}")
+        raise CiRed(f"CI red on {br}: {', '.join(names) or (c.stdout + c.stderr).strip()[-300:]}")
     return f"{note}; checks green"
 
 
@@ -863,7 +867,12 @@ def _pr_step(what, a_dir, repo, cfg, stage, br, final=False, rnd=1):
         return _merge_step(a_dir, repo, cfg, stage, br)
     if what == "ready":
         opened = _open_and_note(a_dir, repo, cfg, stage, br)
-        text = gates + "; " + opened + "; " + _ready(repo, cfg, br)
+        try:
+            ready = _ready(repo, cfg, br)
+        except CiRed as red:  # red CI: the alerts still decide FAIL (new ones, brief) before the CI block
+            _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)
+            raise red
+        text = gates + "; " + opened + "; " + ready
         return f"{text}; {findings}" if (findings := _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)) else text
     return _open_pr(a_dir, repo, cfg, stage, br)
 
