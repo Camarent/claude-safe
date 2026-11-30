@@ -302,7 +302,7 @@ def _cached_vectors(cc, items):
     if cc is not None:
         for k in range(0, len(items), 500):
             chunk = [h for _, _, h in items[k : k + 500]]
-            hit.update(cc.execute("select h, v from vec where h in ({})".format(",".join("?" * len(chunk))), chunk).fetchall())  # nosec  # only ? placeholders are formatted in
+            hit.update(cc.execute("select h, v from vec where h in ({})".format(",".join("?" * len(chunk))), chunk).fetchall())  # noqa: S608  # only ? placeholders are formatted in  # nosec  # only ? placeholders are formatted in
     return hit
 
 
@@ -404,7 +404,7 @@ def _drop_files(con, paths):
         con.execute("delete from chunks where rowid in (select id from spans where path=?)", (p,))
         con.execute("delete from vecs where id in (select id from spans where path=?)", (p,))
         for t in ("files", "symbols", "spans"):
-            con.execute(f"delete from {t} where path=?", (p,))  # nosec  # table name comes from the fixed tuple above
+            con.execute(f"delete from {t} where path=?", (p,))  # noqa: S608  # table name comes from the fixed tuple above  # nosec  # table name comes from the fixed tuple above
 
 
 def _store_symbols(con, root, changed):
@@ -482,7 +482,7 @@ def vocabulary(root, n=100, nfiles=60):
     con = connect(root)
     names = Counter(
         w
-        for (nm,) in con.execute("select name from symbols where kind in ({})".format(",".join("?" * len(FUNC_KINDS))), tuple(FUNC_KINDS))  # nosec  # only ? placeholders are formatted in
+        for (nm,) in con.execute("select name from symbols where kind in ({})".format(",".join("?" * len(FUNC_KINDS))), tuple(FUNC_KINDS))  # noqa: S608  # only ? placeholders are formatted in  # nosec  # only ? placeholders are formatted in
         for w in words(nm)
         if len(w) > 2 and w not in GENERIC
     )

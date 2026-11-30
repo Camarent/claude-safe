@@ -166,7 +166,7 @@ def ensure_browser_user() -> None:
     run(["chown", "-R", "browser:browser", home])
     if not os.path.exists(WRAPPER):
         write_text(WRAPPER, wrapper_text(home))
-        os.chmod(WRAPPER, 0o755)  # nosec B103  # wrapper script must be executable
+        os.chmod(WRAPPER, 0o755)  # noqa: S103  # the wrapper script must be executable by its user  # nosec B103  # wrapper script must be executable
 
 
 def browser_ok() -> bool:

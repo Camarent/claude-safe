@@ -23,7 +23,7 @@ TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
 from pipeline.configuration import CODESRV_REQUEST_LIMIT_S  # noqa: E402
 
-SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # nosec  # per-uid path in a single-user container
+SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
 IDLE = int(os.environ.get("CODESRV_IDLE", "1800"))
 FILES = (
     "ask_code.py",

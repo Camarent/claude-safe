@@ -64,7 +64,7 @@ SCRATCH_ADD_AGENTS = (
     "reviewer",
     "pl-reviewer",
 )  # container and host names of the roles that get ADD_DIR_FLAG for SCRATCH_ADD_DIR only (owner decision 2026-11-17: `ls /tmp` style reads were denied 309 times in 5 days); they never get the project root
-SCRATCH_ADD_DIR = "/tmp"  # nosec B108  # the one extra dir SCRATCH_ADD_AGENTS may read (a read permission for the container scratch space, not a file the pipeline creates)
+SCRATCH_ADD_DIR = "/tmp"  # noqa: S108  # a read permission for the container scratch space, not a file the pipeline creates  # nosec B108  # the one extra dir SCRATCH_ADD_AGENTS may read (a read permission for the container scratch space, not a file the pipeline creates)
 ADD_DIR_FLAG = "--add-dir"  # lets the session cd and read below the project root, outside its cwd; inserted before the prompt's `--`
 ENV_PROJECT_ROOT = "PIPELINE_PROJECT_ROOT"  # project dir the driver was started with; default DEFAULT_WORKSPACE
 ADD_DIRS_KEY = "add_dirs"  # pipeline.json key: list of dirs replacing the project root for ADD_DIR_AGENTS

@@ -155,7 +155,7 @@ EMPTY_TEST_KEY = "empty_test_gate"  # the PROJECT_DEFAULTS key (empty_tests.py g
 EMPTY_TEST_DEFAULT = True  # the key when pipeline.json does not set it
 EMPTY_TEST_MARKER_KEY = "empty_test_marker"  # the PROJECT_DEFAULTS key
 EMPTY_TEST_FILE_KEY = "empty_test_file_re"  # the PROJECT_DEFAULTS key
-SECRET_SCAN_CONFIG_KEY = "secret_scan_config"  # nosec B105 - a JSON key name, not a secret; pipeline.json key, not a PROJECT_DEFAULTS key: a gitleaks config path (relative to the repo); unset = gitleaks' own rules
+SECRET_SCAN_CONFIG_KEY = "secret_scan_config"  # noqa: S105  # a JSON key name, not a secret  # nosec B105 - a JSON key name, not a secret; pipeline.json key, not a PROJECT_DEFAULTS key: a gitleaks config path (relative to the repo); unset = gitleaks' own rules
 GITLEAKS_TOOL = "gitleaks"  # the secret scanner binary (gate_secrets.scan_diff)
 GITLEAKS_CLEAN_RC = 0  # gitleaks exit code: no leak found
 GITLEAKS_LEAKS_RC = 1  # gitleaks exit code: at least one leak found

@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 from pipeline.configuration import SLOT_TIMEOUT_S
 from pipeline.util import local_log
 
-DIR = os.environ.get("LOCALQ_DIR", "/tmp/localq")  # nosec  # per-uid path in a single-user container
+DIR = os.environ.get("LOCALQ_DIR", "/tmp/localq")  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
 
 
 def limits():
@@ -73,7 +73,7 @@ def slot(kind="call", timeout=SLOT_TIMEOUT_S):
             if not waited:
                 waited = True
                 local_log(f"localq waiting for a free {kind} slot (all {n} busy, timeout {timeout}s)")
-            time.sleep(0.2 + random.random() * 0.4)  # nosec B311  # jitter, not security
+            time.sleep(0.2 + random.random() * 0.4)  # noqa: S311  # jitter, not security  # nosec B311  # jitter, not security
     try:
         yield
     finally:

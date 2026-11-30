@@ -30,7 +30,7 @@ def strata_key():
 
 def messages(body, timeout):
     """POST BODY to the server's /v1/messages (Anthropic format) -> the parsed JSON answer. The one client for askmodel, strata_call and agent_files."""
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310  # http URL set by the operator, not user input
         strata_url() + "/v1/messages",
         json.dumps(body).encode(),
         {"content-type": "application/json", "anthropic-version": "2023-06-01", "Authorization": "Bearer " + strata_key()},
@@ -38,7 +38,7 @@ def messages(body, timeout):
     local_log(f"strata request -> {req.full_url} (model={body.get('model')}, max_tokens={body.get('max_tokens')}, timeout={timeout}s)")
     start = time.time()
     try:
-        out = json.load(urllib.request.urlopen(req, timeout=timeout))  # nosec B310  # http URL set by the operator, not user input
+        out = json.load(urllib.request.urlopen(req, timeout=timeout))  # noqa: S310  # http URL set by the operator, not user input  # nosec B310  # http URL set by the operator, not user input
     except Exception as e:  # logged, then re-raised: not a swallow
         local_log(f"strata request failed after {time.time() - start:.1f}s: {type(e).__name__}: {e}")
         raise
@@ -68,7 +68,7 @@ def wait_strata(tries=120):
     """Block until the local server answers (it may still be loading the model); False after ~10 min (see `tries` and the sleep step)."""
     for i in range(tries):
         try:
-            urllib.request.urlopen(urllib.request.Request(strata_url() + "/v1/models", headers={"Authorization": "Bearer " + strata_key()}), timeout=5).read()  # nosec B310  # http URL set by the operator, not user input
+            urllib.request.urlopen(urllib.request.Request(strata_url() + "/v1/models", headers={"Authorization": "Bearer " + strata_key()}), timeout=5).read()  # noqa: S310  # http URL set by the operator, not user input  # nosec B310  # http URL set by the operator, not user input
             return True
         except urllib.error.HTTPError:
             return True  # it answered (401 without the right key still means the server is up)
@@ -83,7 +83,7 @@ def strata_up():
     if os.environ.get("STRATA") == "0":
         return False
     try:
-        urllib.request.urlopen(strata_url() + "/health", timeout=2)  # nosec B310  # http URL set by the operator, not user input
+        urllib.request.urlopen(strata_url() + "/health", timeout=2)  # noqa: S310  # http URL set by the operator, not user input  # nosec B310  # http URL set by the operator, not user input
         return True
     except urllib.error.HTTPError:
         return True  # server answered, just not on /health
