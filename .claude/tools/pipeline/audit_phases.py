@@ -150,6 +150,11 @@ def last_report(evs, sid) -> str:
     return next((e["file"] for e in reversed(history(evs, sid)) if e["ev"] == EV_REPORT), "")
 
 
+FIX_CITE_NOTE = (
+    " Tasks and docs that move code cite it by symbol, never by file:line: a line cite goes stale when the code moves (a stale line cite failed pr-ready)."
+)
+
+
 def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
     """Architect step that turns a failed check into fix tasks: appended to TASKS.md with a later `wave K:` line, then run by the normal waves (dev -> reviewer -> merger)."""
     S = a.stage
@@ -167,6 +172,7 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
         f"If the report shows the tool or environment failed (browser did not start, server unreachable, toolchain missing) and not a defect in the change, plan nothing and reply BLOCKED."
         + digest
         + STALE_REPORT_NOTE.format(retry=f"{tool_cmd('orch.py')} retry {name_of_stage(S)} --step {STALE_RETRY_STEP}")
+        + FIX_CITE_NOTE
         + NAV
         + leads_for(a, key, " ".join(read_head(a, os.path.basename(r), 500) for r in reports))
         + tail(a, "{rid}", allowed(DONE, BLOCKED), "a 3-line summary naming the new tasks"),
