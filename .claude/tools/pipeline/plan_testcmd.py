@@ -7,6 +7,11 @@ import subprocess
 
 from .configuration import (
     BARE_RUNNER_RE,
+    CHAIN_OPS,
+    CHAIN_PREFIX,
+    CHAIN_QRUN_RE,
+    CHAIN_READ_ONLY,
+    CHAIN_TOKEN_RE,
     QRUN_OP_PREFIX,
     QRUN_OP_RE,
     QRUN_OPS,
@@ -121,3 +126,32 @@ def check_qrun_operator(d, tid) -> list[str]:
                 f"{QRUN_OP_PREFIX} {tid}: Test runs `cs-qrun -- {hit[1]} ...`, a shell operator cs-qrun cannot run (it runs a program, exit 127): wrap the shell part as cs-qrun -- bash -c '...'"
             ]
     return []
+
+
+def _chain_parts(text) -> list[str]:
+    """-> the parts of TEXT split at `&&`, `||` and `;` outside quotes: a quoted `bash -c 'a && b'` stays one part."""
+    parts, last = [], 0
+    for hit in re.finditer(CHAIN_TOKEN_RE, text):
+        if hit[0] in CHAIN_OPS:
+            parts.append(text[last : hit.start()])
+            last = hit.end()
+    parts.append(text[last:])
+    return parts
+
+
+def check_test_chain(d, tid) -> list[str]:
+    """`test-chain:` errors for one task: each of its `Test:` lines chains commands with `&&`, `||` or `;` and a part is neither `cs-qrun --` nor a read-only command (the qrun hook allows only those); the error names the part. The first bad part of each line is named."""
+    probs = []
+    for m in TEST_LINE_RE.finditer(read_text(os.path.join(d, tid + ".md"))):
+        parts = _chain_parts(m[1].replace("`", " "))
+        if len(parts) < 2:
+            continue
+        for part in parts:
+            words = part.split()
+            if not words or re.match(CHAIN_QRUN_RE, part.strip()) or words[0] in CHAIN_READ_ONLY:
+                continue
+            probs.append(
+                f"{CHAIN_PREFIX} {tid}: Test chains `{part.strip()}` with a shell operator, and it is neither `cs-qrun --` nor read-only: run each command as its own Test line, or wrap the chain as cs-qrun -- bash -c '...'"
+            )
+            break
+    return probs
