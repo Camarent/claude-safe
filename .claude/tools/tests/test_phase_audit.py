@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, cli_orch, cli_plan, remit_split
+from pipeline import audit_format, audit_phases, cli_orch, cli_plan, remit_split
 from pipeline.configuration import CLEAN, FIXES, REAUDIT_OLDER_HEADING, project
 from pipeline.phase_audit import audit_due
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -93,7 +93,7 @@ class ReauditOlderSection(unittest.TestCase):
         with open(os.path.join(self.d, ".work", "F", "audits", "sec-auditor.md"), "w") as f:
             f.write("VERDICT: FIXES\n")
         self.a = SimpleNamespace(dir=self.d, stage="F", feature=None)
-        self.enterContext(patch.object(audit_phases, "_wb", return_value="job/F"))
+        self.enterContext(patch.object(audit_format, "_wb", return_value="job/F"))
         self.enterContext(patch.object(cli_orch, "project", return_value={}))
 
     def git(self, fake):
@@ -104,7 +104,7 @@ class ReauditOlderSection(unittest.TestCase):
             return "abc123\n" if args[0] == "rev-list" else "src/a.py\nsrc/b.py\n"
 
         self.git(fake)
-        clause = audit_phases._reaudit_clause(self.a, {}, "sec-auditor", "-2")
+        clause = audit_format._reaudit_clause(self.a, {}, "sec-auditor", "-2")
         self.assertIn("The fix commits touched: src/a.py, src/b.py.", clause)
         self.assertIn(REAUDIT_OLDER_HEADING, clause)
 
@@ -161,24 +161,24 @@ class ReauditBaseFromHeader(unittest.TestCase):
         later = time.time() + 3600
         os.utime(self.rep, (later, later))
         self.a = SimpleNamespace(dir=self.d, stage="F", feature=None)
-        self.enterContext(patch.object(audit_phases, "_wb", return_value="HEAD"))
+        self.enterContext(patch.object(audit_format, "_wb", return_value="HEAD"))
 
     def write_report(self, text):
         with open(self.rep, "w") as f:
             f.write(text)
 
     def test_fix_commit_file_is_listed_from_the_header_sha(self):
-        self.assertEqual(audit_phases.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
+        self.assertEqual(audit_format.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
 
     def test_sha_on_a_later_line_is_ignored(self):
         self.write_report(f"VERDICT: FIXES\n# sec-auditor, HEAD ({self.audited})\n")
-        self.assertEqual(audit_phases.fix_touched_files(self.a, {}, "sec-auditor", "-2"), [])
+        self.assertEqual(audit_format.fix_touched_files(self.a, {}, "sec-auditor", "-2"), [])
 
     def test_unknown_header_sha_falls_back_to_mtime(self):
         self.write_report("# sec-auditor, HEAD (0123456)\nVERDICT: FIXES\n")
         # mtime between the audited and fix commits: the fallback must pick the audited commit as base
         os.utime(self.rep, (REPORT_EPOCH, REPORT_EPOCH))
-        self.assertEqual(audit_phases.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
+        self.assertEqual(audit_format.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
 
     def test_hung_cat_file_falls_back_to_mtime_without_raising(self):
         real_run = audit_phases.gitx.run
@@ -191,10 +191,10 @@ class ReauditBaseFromHeader(unittest.TestCase):
         self.enterContext(patch.object(audit_phases.gitx, "run", side_effect=fake))
         os.utime(self.rep, (REPORT_EPOCH, REPORT_EPOCH))
         # a git call that times out must not escape: the mtime fallback still lists the fix commit's file
-        self.assertEqual(audit_phases.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
+        self.assertEqual(audit_format.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
 
     def test_audit_prompt_asks_for_the_header_line(self):
-        prompt = audit_phases._audit_prompt(self.a, project(self.d), {"effort": None, "why": "", "ui": False}, False, "sec-auditor", "sec-auditor", "", "low")
+        prompt = audit_format._audit_prompt(self.a, project(self.d), {"effort": None, "why": "", "ui": False}, False, "sec-auditor", "sec-auditor", "", "low")
         self.assertIn("Its first line is exactly `# sec-auditor, HEAD (<short sha of the audited HEAD>)`", prompt)
 
 

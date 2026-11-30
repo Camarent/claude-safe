@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, cli_orch, remit_split
+from pipeline import audit_format, cli_orch, remit_split
 from pipeline.configuration import AUDITOR_REMIT
 from pipeline.configuration.verdicts import CLEAN, FIXES
 
@@ -36,42 +36,42 @@ class RemitTest(unittest.TestCase):
         self.a = argparse.Namespace(stage="f", dir=self.d)
 
     def test_sec_gets_only_sec_items(self):
-        out = audit_phases.checklist_clause(self.a, {}, "sec-auditor")
+        out = audit_format.checklist_clause(self.a, {}, "sec-auditor")
         self.assertIn("scripts/check-secrets.sh", out)
         self.assertIn("npm audit", out)
         self.assertNotIn("rare readings", out)
         self.assertNotIn("duplicat", out)
 
     def test_arch_gets_only_arch_items(self):
-        out = audit_phases.checklist_clause(self.a, {}, "arch-auditor")
+        out = audit_format.checklist_clause(self.a, {}, "arch-auditor")
         self.assertIn("duplicat", out)
         self.assertNotIn("npm audit", out)
         self.assertNotIn("rare readings", out)
 
     def test_out_of_remit_item_is_never_listed(self):
         for ag in ("sec-auditor", "arch-auditor"):
-            self.assertNotIn("rare readings", audit_phases.checklist_clause(self.a, {}, ag))
+            self.assertNotIn("rare readings", audit_format.checklist_clause(self.a, {}, ag))
 
     def test_role_without_remit_gets_whole_checklist(self):
-        out = audit_phases.checklist_clause(self.a, {}, "ux-reviewer")
+        out = audit_format.checklist_clause(self.a, {}, "ux-reviewer")
         self.assertIn("report every item", out)
         self.assertIn(os.path.join(".work", "f", "Plan.md"), out)
 
     def test_pipeline_json_remit_overrides_default(self):
         cfg = {"auditor_remit": {"sec-auditor": ["content"]}}
-        out = audit_phases.checklist_clause(self.a, cfg, "sec-auditor")
+        out = audit_format.checklist_clause(self.a, cfg, "sec-auditor")
         self.assertIn("rare readings", out)
         self.assertNotIn("npm audit", out)
 
     def test_no_item_in_remit_says_so(self):
         cfg = {"auditor_remit": {"sec-auditor": ["nothing-matches-this"]}}
-        out = audit_phases.checklist_clause(self.a, cfg, "sec-auditor")
+        out = audit_format.checklist_clause(self.a, cfg, "sec-auditor")
         self.assertIn("has no item in your remit", out)
         self.assertNotIn("cmd:", out)
 
     def test_no_plan_or_no_section_gives_empty_clause(self):
         other = argparse.Namespace(stage="g", dir=self.d)
-        self.assertEqual(audit_phases.checklist_clause(other, {}, "sec-auditor"), "")
+        self.assertEqual(audit_format.checklist_clause(other, {}, "sec-auditor"), "")
 
     def test_default_remit_covers_roles_in_agents(self):
         self.assertEqual(set(AUDITOR_REMIT), {"sec-auditor", "arch-auditor"})
