@@ -13,11 +13,11 @@ from unittest import mock
 
 os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, cli_orch, graph, phases, steps, tasks, triggers, verdicts
+from pipeline import briefs, cli_orch, graph_merge_steps, phases, steps, tasks, triggers, verdicts
 from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
-_INDEX_PATCH = mock.patch.object(graph, "run_index", return_value=0)  # tests never run the real indexer
+_INDEX_PATCH = mock.patch.object(graph_merge_steps, "run_index", return_value=0)  # tests never run the real indexer
 TASK1 = "task-1"  # task ids held as data, so asserts name them through the constant
 TASK2 = "task-2"
 

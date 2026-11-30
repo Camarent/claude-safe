@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, graph_merge_fix, plan_check, plan_files, plan_insert, plan_rules, worktree
+from pipeline import graph_merge_fix, graph_merge_steps, plan_check, plan_files, plan_insert, plan_rules, worktree
 from pipeline.configuration import WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -68,9 +68,9 @@ class NestedRepoAgrees(unittest.TestCase):
             mock.patch.object(graph_merge_fix, "work_branch", return_value="dev"),
             mock.patch.object(graph_merge_fix, "project", return_value={"branch_release": "dev"}),
         ):
-            self.assertFalse(graph._has_job_branches(a))
+            self.assertFalse(graph_merge_steps._has_job_branches(a))
             subprocess.run(["git", "-C", sub, "branch", "job/s-task-1"], check=True)
-            self.assertTrue(graph._has_job_branches(a))
+            self.assertTrue(graph_merge_steps._has_job_branches(a))
 
 
 class WaveConflictShared(unittest.TestCase):

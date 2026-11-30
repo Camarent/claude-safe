@@ -10,7 +10,7 @@ from unittest import mock
 
 os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, graph_merge_fix, pr_mode
+from pipeline import graph, graph_merge_fix, graph_merge_steps, pr_mode
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = """| task | what | owner | price | review |
@@ -53,13 +53,13 @@ class Base(unittest.TestCase):
         )
         (self.w / "TASKS.md").write_text(TASKS, encoding="utf-8")
         self.evs = []
-        self.patch(graph, "_has_job_branches", return_value=True)
-        self.patch(graph, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
+        self.patch(graph_merge_steps, "_has_job_branches", return_value=True)
+        self.patch(graph_merge_steps, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})  # the superset check reads it here
         self.patch(graph, "_empty_job_removed", return_value=False)  # the job branch of task-1 is still there: never merged
-        self.patch(graph, "_already_merged", return_value=False)
-        self.patch(graph, "run_index", return_value=0)
+        self.patch(graph_merge_steps, "_already_merged", return_value=False)
+        self.patch(graph_merge_steps, "run_index", return_value=0)
 
     def patch(self, *a, **kw):
         p = mock.patch.object(*a, **kw)
@@ -96,7 +96,7 @@ class SkippedMerge(Base):
 
 class AlreadyMerged(Base):
     def test_branch_content_already_in_work_branch_is_not_dispatched(self):
-        self.patch(graph, "_already_merged", return_value=True)
+        self.patch(graph_merge_steps, "_already_merged", return_value=True)
         self.patch(graph, "_unmerged_done", return_value=[])
         self.log(*passed("task-1", "a1"))
         d = self.first()

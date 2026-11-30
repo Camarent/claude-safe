@@ -7,7 +7,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from orch_harness import PhaseHarness, start_index_patch, stop_index_patch
-from pipeline import graph, tasks
+from pipeline import graph_merge_steps, tasks
 
 
 def setUpModule():
@@ -94,7 +94,7 @@ class PhaseTest(PhaseHarness, unittest.TestCase):
 
     def test_index_script_runs_once_after_wave_merge_and_failure_only_warns(self):
         calls = []
-        with mock.patch.object(graph, "run_index", side_effect=lambda a: calls.append(1) or 1):
+        with mock.patch.object(graph_merge_steps, "run_index", side_effect=lambda a: calls.append(1) or 1):
             self.base()
             self.run_batch(["merger"], "DONE")
             self.go("next")

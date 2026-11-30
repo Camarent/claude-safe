@@ -17,10 +17,10 @@ os.environ["PIPELINE_NO_LEADS"] = "1"
 os.environ.setdefault("ORCH_NO_INDEX", "1")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pr_steps
-from pipeline import cli_orch, graph, phases, pr_base, pr_mode, pr_ops
+from pipeline import cli_orch, graph_merge_steps, phases, pr_base, pr_mode, pr_ops
 from tests.support.gitrepo import git
 
-_INDEX_PATCH = mock.patch.object(graph, "run_index", return_value=0)
+_INDEX_PATCH = mock.patch.object(graph_merge_steps, "run_index", return_value=0)
 
 
 def setUpModule():

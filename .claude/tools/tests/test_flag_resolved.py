@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph
+from pipeline import graph_merge_fix
 from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -30,8 +30,8 @@ class FlagResolvedTest(unittest.TestCase):
         return [e["line"] for e in read_jsonl(self.log) if e["ev"] == "resolved"]
 
     def test_each_resolved_line_is_logged_once_however_often_it_runs(self):
-        graph._flag_resolved(self.a, 1)
-        graph._flag_resolved(self.a, 1)  # the next `orch next` walks the same wave again
+        graph_merge_fix._flag_resolved(self.a, 1)
+        graph_merge_fix._flag_resolved(self.a, 1)  # the next `orch next` walks the same wave again
         self.assertEqual(self.resolved(), ["RESOLVED: a.py: both: kept the new import", "RESOLVED: b.py: dev: took dev"])
 
 

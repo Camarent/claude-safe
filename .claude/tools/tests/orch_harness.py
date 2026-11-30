@@ -15,12 +15,12 @@ os.environ["PIPELINE_NO_LEADS"] = "1"
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, graph, pr_mode, steps
+from pipeline import cli_orch, graph_merge_steps, pr_mode, steps
 from tests.support.tmpdirs import tracked_mkdtemp
 
 WEB_HEAD = "f00dbeef" + "0" * 32  # the branch HEAD the harness fakes for the web-tester reports
 
-_INDEX_PATCH = mock.patch.object(graph, "run_index", return_value=0)  # tests never run the real indexer
+_INDEX_PATCH = mock.patch.object(graph_merge_steps, "run_index", return_value=0)  # tests never run the real indexer
 
 
 def start_index_patch():

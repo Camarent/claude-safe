@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import graph, graph_merge_fix
+from pipeline import graph, graph_merge_fix, graph_merge_steps
 from pipeline.tasks import depends_problem, parse_tasks
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -85,7 +85,7 @@ class Schedule(unittest.TestCase):
     def test_blocked_task_holds_only_its_dependents(self):
         self.blocked("task-1", 1)
         self.done("task-2", 2)
-        with mock.patch.object(graph, "run_index", return_value=0):
+        with mock.patch.object(graph_merge_steps, "run_index", return_value=0):
             r = graph.decide(self.a)
             self.assertEqual(sorted(d["task"] for d in r["dispatches"]), [T4, T5])  # task-3 waits on the blocked task-1
             self.done("task-4", 3)

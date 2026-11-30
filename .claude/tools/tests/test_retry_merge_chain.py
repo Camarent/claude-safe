@@ -15,7 +15,7 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, graph, graph_merge_fix  # noqa: E402 sys.path set above
+from pipeline import cli_orch, graph, graph_merge_fix, graph_merge_steps  # noqa: E402 sys.path set above
 from pipeline.configuration import DONE  # noqa: E402 sys.path set above
 from pipeline.steps import history  # noqa: E402 sys.path set above
 from tests import test_graph_merge_units as gmu  # noqa: E402 sys.path set above
@@ -114,12 +114,12 @@ class SupersetMerge(GitScenario):
         super().setUp()
         self.cfg(worktrees=False)
         self.tasks(gmu.NOFLAGS + " no-index")
-        self.patch(graph, "_has_job_branches", return_value=True)
-        self.patch(graph, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
+        self.patch(graph_merge_steps, "_has_job_branches", return_value=True)
+        self.patch(graph_merge_steps, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})  # the superset check reads it here
         self.patch(graph, "_unmerged_done", return_value=[])
-        self.patch(graph, "run_index", return_value=0)
+        self.patch(graph_merge_steps, "run_index", return_value=0)
 
     def merge_fix_report(self, line):
         """Haiku merge FAILs, Sonnet merge-fix DONE with `line`: -> the next decide() dispatches."""
@@ -169,13 +169,13 @@ class SupersetScript(GitScenario):
     def setUp(self):
         super().setUp()
         self.tasks(gmu.NOFLAGS + " no-index")
-        self.patch(graph, "_has_job_branches", return_value=True)
-        self.patch(graph, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
+        self.patch(graph_merge_steps, "_has_job_branches", return_value=True)
+        self.patch(graph_merge_steps, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})  # the superset check reads it here
         self.patch(graph, "_unmerged_done", return_value=[])
-        self.patch(graph, "_already_merged", return_value=False)
-        self.patch(graph, "run_index", return_value=0)
+        self.patch(graph_merge_steps, "_already_merged", return_value=False)
+        self.patch(graph_merge_steps, "run_index", return_value=0)
 
     def test_superset_on_stage_runs_script_step_to_remove_worktrees(self):
         self.assertEqual(self.scenario(stage_has_job=True), 0)

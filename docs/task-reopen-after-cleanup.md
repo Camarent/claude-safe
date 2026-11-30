@@ -19,7 +19,7 @@ Evidence: `.work/retro-m25-followup2/orch.jsonl` (read-only). Code cites are sym
 
 ## Steps needing stage branch
 - merge-w4-late (a312): BLOCKED. "pathspec 'stage/retro-m25-followup2' did not match any file(s) known to git". Cause: branch-cleanup (a304) deleted `stage/retro-m25-followup2` after master-merged (a303) squash-merged the PR. Verified from the log line only.
-- Late-merge step names (from `graph.py` `_late_merge`, line ~676, and `cli_wave.py:598`): `merge-w<N>-late`, `merge-w<N>-late<k>`, `merge-w<N>-p<k>`, `merge-fix-w<N>`. Any of these dispatched after branch-cleanup needs the stage branch and fails the same way. Which of them run after the final steps is not verified beyond a312.
+- Late-merge step names (from `graph.py` `_late_merge`, which builds its merge steps with `graph_merge_steps.py`, and `cli_wave.py:598`): `merge-w<N>-late`, `merge-w<N>-late<k>`, `merge-w<N>-p<k>`, `merge-fix-w<N>`. Any of these dispatched after branch-cleanup needs the stage branch and fails the same way. Which of them run after the final steps is not verified beyond a312.
 - Other final steps (a293-a305, a302 pr-ready, a303 master-merged, a304 branch-cleanup, a305 index-refresh, a306 cleanup): no record in the log shows them needing the stage branch. Not verified beyond the log.
 
 ## Settled-task wait (driver-gates task-7)
