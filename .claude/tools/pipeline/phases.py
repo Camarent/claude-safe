@@ -600,7 +600,6 @@ def _docs_step(a, cfg):
         " Locate code with `lp nav outline FILE` and `lp nav symbols NAME` (exact), not a modules list."
         " Before VERDICT: DONE run `cs-docs-index --root <repo root> --check` and fix what it reports, including `describes no existing module`."
         f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it prints (a clean run prints nothing to fix)."
-        f" Before VERDICT: DONE run `{tool_cmd('plan.py')} check --stage {S}` and fix every `docs-impact:` line it prints: edit the named doc so it matches the changed code, skip none."
         + tail(a, "{rid}", allowed(DONE, BLOCKED)),
         {DONE},
     )

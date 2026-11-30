@@ -10,7 +10,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pipeline import docs_impact
 from pipeline.configuration import DOCS_IMPACT_KEY, LIMIT_RECHECK_S, PROJECT_DEFAULTS, SCRIPT_TIMEOUT_S, literals
 from pipeline.configuration.env import ENV_OVERRIDES, LOCAL_CONFIG_FILE
 from pipeline.configuration.errors import ConfigError
@@ -155,7 +154,7 @@ class PerRunOverridesTest(unittest.TestCase):
         ws = self._ws({"pipeline.json": json.dumps({DOCS_IMPACT_KEY: True})})
         os.environ[ENV_OVERRIDES] = json.dumps({DOCS_IMPACT_KEY: False})
         cfg = project(ws)
-        self.assertFalse(docs_impact.gate_on(cfg[DOCS_IMPACT_KEY], "any-stage"))
+        self.assertIs(cfg[DOCS_IMPACT_KEY], False)
         with open(os.path.join(ws, "pipeline.json"), encoding="utf-8") as f:
             self.assertIs(json.load(f)[DOCS_IMPACT_KEY], True)
 

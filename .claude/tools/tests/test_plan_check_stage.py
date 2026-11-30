@@ -10,9 +10,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check
-from pipeline.configuration import DOCS_IMPACT_PLAN_PREFIX, NEEDS_PREFIX, TEST_ROOT_PREFIX, TEST_WRAP_PREFIX
+from pipeline.configuration import NEEDS_PREFIX, TEST_ROOT_PREFIX, TEST_WRAP_PREFIX
 
-WIRED_PREFIXES = (TEST_ROOT_PREFIX, TEST_WRAP_PREFIX, NEEDS_PREFIX, DOCS_IMPACT_PLAN_PREFIX)
+WIRED_PREFIXES = (TEST_ROOT_PREFIX, TEST_WRAP_PREFIX, NEEDS_PREFIX)
 
 
 def task_id(n):
@@ -116,10 +116,9 @@ class CheckStageTest(unittest.TestCase):
                 "task-1": "Predicted paths: src/a.py\nTest: npx vitest run web/src/x.test.js\n",
                 "task-2": "Predicted paths: src/b.py\nTest: scripts/dev.sh test tests/db/test_store.py\n",
                 "task-3": "Predicted paths: src/c.py\nNeeds: docs/missing.md :: some literal\n",
-                "task-4": "Predicted paths: a.py\n",
             }
         )
-        for prefix, tid in zip(WIRED_PREFIXES, ("task-1", "task-2", "task-3", "task-4"), strict=True):
+        for prefix, tid in zip(WIRED_PREFIXES, ("task-1", "task-2", "task-3"), strict=True):
             self.assertTrue(any(p.startswith(prefix) and f" {tid}:" in p for p in probs), (prefix, probs))
 
     def test_a_clean_stage_gives_no_wired_problem(self):

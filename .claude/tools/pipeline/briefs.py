@@ -43,10 +43,10 @@ from .configuration import (
     work_branch,
 )
 from .plan_check import lead_verified_lines
-from .plan_docs_share import docs_written
 from .plan_files import paths_in, task_affected_tests
 from .report_preflight import TEST_FILE, done_line
 from .scopeguard import scope_note
+from .task_text import field
 from .util import TOOLS, read_text, run_py, swallowed, work_path, write_text
 from .ux_flows import flows_rel, variables
 from .verdicts import ROLES
@@ -605,6 +605,25 @@ def _mentions(paths, words) -> bool:
 
 
 DOCS_EDIT_NOTE = " Update the docs your change makes stale (README, docs/) in this task."
+
+
+DOCS_READ_ONLY_NAMES = {"CLAUDE.md"}  # files every task reads as context
+DOCS_READ_ONLY_DIRS = (".notes/", ".work/")  # run notes and task files: context, never a docs edit
+DOCS_TOKEN_RE = re.compile(r"[\w.\-/]+")
+
+
+def _is_docs_path(tok) -> bool:
+    # Read-only context (CLAUDE.md, run notes, the work folder) is cited freely; any other .md, bare or in a folder, is a doc a task may edit.
+    if tok.rsplit("/", 1)[-1] in DOCS_READ_ONLY_NAMES or tok.startswith(DOCS_READ_ONLY_DIRS):
+        return False
+    return tok.startswith("docs/") or "/docs/" in tok or tok.endswith(".md")
+
+
+def docs_written(text) -> set[str]:
+    """-> the docs paths (a token under docs/ or ending .md; CLAUDE.md, .notes/ and .work/ paths are read-only context and exempt) on the Predicted paths and Outputs fields of a task file's TEXT."""
+    lines = field(text, "Predicted paths") + field(text, "Outputs")
+    toks = (t.rstrip(".") for line in lines for t in DOCS_TOKEN_RE.findall(line))
+    return {t for t in toks if _is_docs_path(t)}
 
 
 def stage_has_docs_task(task_file) -> bool:
