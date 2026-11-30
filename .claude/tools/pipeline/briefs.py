@@ -583,7 +583,10 @@ def complexity_note(task_file) -> str:
     return COMPLEXITY_NOTE if any(COMPLEXITY_RE.search(line) for line in lines if line.startswith(("Goal:", "Done:"))) else ""
 
 
-REVIEW_INDEX_NOTE = " The generated docs INDEX.md diff from wt.py commit is expected: never a finding, never out of scope."
+DOCS_OWNER_NOTE = (
+    " Docs belong to the docs step: never edit a doc (a .md file or under docs/) in this task, unless the task's Predicted paths name that doc;"
+    " the final-docs step of the feature does."
+)
 DEV_CITE_NOTE = " Never cite line numbers of a file this task splits or moves code out of: cite the symbol."
 LIZARD_NOTE = (
     " The limits come from AUDIT.md and the gates run lizard: on a retry after a red lizard gate split the function, do not raise a limit;"
@@ -604,7 +607,7 @@ def _mentions(paths, words) -> bool:
     return any(any(w in read_text(p) for w in words) for p in paths if p and os.path.isfile(p))
 
 
-DOCS_EDIT_NOTE = " Update the docs your change makes stale (README, docs/) in this task."
+DOCS_EDIT_NOTE = " No docs task in this stage: name the docs your change makes stale (README, docs/) in your report; do not edit them."
 
 
 DOCS_READ_ONLY_NAMES = {"CLAUDE.md"}  # files every task reads as context
@@ -626,16 +629,24 @@ def docs_written(text) -> set[str]:
     return {t for t in toks if _is_docs_path(t)}
 
 
+def owns_docs(text) -> bool:
+    """True when every Predicted path of a task file's TEXT is a doc (`*.md` or under docs/): that task owns the docs."""
+    paths = paths_in(text)
+    return bool(paths) and all(p in docs_written(text) for p in paths)
+
+
 def stage_has_docs_task(task_file) -> bool:
-    """True when a task file next to task_file has only docs paths (`*.md` or under docs/) on its Predicted paths: that task owns the docs."""
+    """True when a task file next to task_file owns the docs (see owns_docs)."""
     d = os.path.dirname(task_file)
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
-        if re.fullmatch(r"task-\d+\.md", name) or name == os.path.basename(task_file):
-            text = read_text(os.path.join(d, name))
-            paths = paths_in(text)
-            if paths and all(p in docs_written(text) for p in paths):
-                return True
+        if (re.fullmatch(r"task-\d+\.md", name) or name == os.path.basename(task_file)) and owns_docs(read_text(os.path.join(d, name))):
+            return True
     return False
+
+
+def docs_owner_note(task_file) -> str:
+    """The docs-step line for a task that does not own the docs itself; '' for a docs task, which must write its docs."""
+    return "" if owns_docs(read_text(task_file)) else DOCS_OWNER_NOTE
 
 
 def mutation_note(task_file) -> str:
@@ -647,9 +658,10 @@ def mutation_note(task_file) -> str:
 
 
 def dev_notes(task_file, rework_file) -> str:
-    """Dev brief notes that depend on the task text: lizard (task or rework), ci_drift_ignore and public-words (task only), the mutation line (task only); the docs-edit line only when the stage has no docs task."""
+    """Dev brief notes that depend on the task text: lizard (task or rework), ci_drift_ignore and public-words (task only), the mutation line (task only); the docs-edit line only when the stage has no docs task and the task names no doc itself."""
+    names_doc = bool(docs_written(read_text(task_file)))
     return (
-        ("" if stage_has_docs_task(task_file) else DOCS_EDIT_NOTE)
+        ("" if stage_has_docs_task(task_file) or names_doc else DOCS_EDIT_NOTE)
         + (LIZARD_NOTE if _mentions([task_file, rework_file], ("lizard", "AUDIT.md")) else "")
         + (CI_DRIFT_NOTE if _mentions([task_file], ("ci_drift_ignore",)) else "")
         + (PUBLIC_WORDS_NOTE if _mentions([task_file], ("public-words", "public words")) else "")
@@ -680,12 +692,13 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             + TOOLING_BLOCKED_NOTE
             + complexity_note(t)
             + DEV_CITE_NOTE
+            + docs_owner_note(t)
             + dev_notes(t, rework_file)
             + affected_note(t, AFFECTED_DEV)
             + lead_note(t)
         )
         return f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/TASKS.md).{extra} Mark nothing yourself. {_where(a, task)}{out}"
-    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{REVIEW_INDEX_NOTE}{affected_note(t, AFFECTED_REVIEW)}{SCOPE_HINT_NOTE}{scope_note(a, task['id'])}{review_note(a, task['id'])}{out}"
+    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{SCOPE_HINT_NOTE}{scope_note(a, task['id'])}{review_note(a, task['id'])}{out}"
 
 
 def plan_fix_prompt(a, task, rid, why, report) -> str:

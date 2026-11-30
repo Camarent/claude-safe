@@ -94,9 +94,9 @@ class BriefRulesTest(unittest.TestCase):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nDone: C1: foo is bar\nTest: true\n")
         self.assertNotIn("cs-audit", prompt)
 
-    def test_reviewer_brief_ignores_index_diff(self):
+    def test_reviewer_brief_never_mentions_index_file(self):
         prompt = self._prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n", role="reviewer")
-        self.assertIn(briefs.REVIEW_INDEX_NOTE.strip(), prompt)
+        self.assertNotIn("INDEX.md", prompt)
 
     def test_dev_brief_forbids_citing_line_numbers(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
