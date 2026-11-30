@@ -452,8 +452,21 @@ def _checks_gate(repo, cfg, br, clock=SystemClock):
         raise Blocked(f"the repo allows no squash merge (rebase-only or merge-commit-only): merge the PR of {br} by hand, then skip master-merged")
 
 
+def _head_recheck(a_dir, repo, cfg, stage, br, clock) -> str:
+    """-> the head sha of `br` that the merge is pinned to. Its checks (_checks_gate) and its PR alerts (_findings_gate, final: any new alert is BLOCKED) are read after this sha; a head that moves later is refused by GitHub (--match-head-commit). Keeps no state: every merge call re-checks."""
+    sha = pr_base._view(repo, br, "headRefOid")
+    _checks_gate(repo, cfg, br, clock)
+    _findings_gate(a_dir, repo, cfg, stage, br, True, None)
+    return sha
+
+
+def _merge_args(br, title, body, sha) -> list:
+    """The gh pr merge command; --match-head-commit makes GitHub refuse the merge when the head is no longer the sha that was re-checked."""
+    return ["gh", "pr", "merge", br, "--squash", "--delete-branch", "--subject", title, "--body", body, "--match-head-commit", sha]
+
+
 def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
-    """-> note. Polls an UNKNOWN mergeability and pending checks (pr_checks_timeout), then squash-merges the stage PR once it is open, ready, mergeable and its checks are green; anything else is BLOCKED (the lead merges by hand)."""
+    """-> note. Polls an UNKNOWN mergeability and pending checks (pr_checks_timeout), then squash-merges the stage PR once it is open, ready, mergeable and its checks and alerts are green on the head it merges; anything else is BLOCKED (the lead merges by hand)."""
     state = pr_base._view(repo, br, "state")
     if state == "MERGED":
         return "PR already merged"
@@ -462,12 +475,15 @@ def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
     if state != "OPEN":
         raise Blocked(f"no open PR for {br} (state: {state}): merge by hand, then skip master-merged")
     _mergeable_gate(repo, cfg, br, clock)
-    _checks_gate(repo, cfg, br, clock)
+    sha = _head_recheck(a_dir, repo, cfg, stage, br, clock)
     title = pr_base._merge_title(a_dir, stage, br)
-    args = ["gh", "pr", "merge", br, "--squash", "--delete-branch", "--subject", title, "--body", _merge_body(cfg, stage)]
+    body = _merge_body(cfg, stage)
+    args = _merge_args(br, title, body, sha)
     r = pr_base._run(args, repo, 300)
     if r.returncode and HEAD_BEHIND_TEXT in (r.stderr + r.stdout).lower():
-        r = _update_and_retry(repo, cfg, br, clock, args, r)
+        r = _update_and_retry(
+            repo, cfg, br, clock, lambda: _head_recheck(a_dir, repo, cfg, stage, br, clock), lambda new_sha: _merge_args(br, title, body, new_sha), r
+        )
     if r.returncode:
         if pr_base._view(repo, br, "state") == "MERGED":  # merged remotely; only the local branch cleanup failed
             return f"PR squash-merged: {title} (local cleanup failed: {(r.stderr or r.stdout).strip()[-200:]})"
@@ -481,15 +497,16 @@ def _head_read(repo, br, before):
     return sha if sha != before else None
 
 
-def _update_and_retry(repo, cfg, br, clock, args, first):
-    """-> the second merge result. A refusal because the head is behind its base gets one `gh pr update-branch`, a wait until the head sha moves, the checks gate, then one retry; a second failure raises Blocked with both outputs."""
+def _update_and_retry(repo, cfg, br, clock, recheck, make_args, first):
+    """-> the second merge result. A refusal because the head is behind its base gets one `gh pr update-branch`, a wait until the head sha moves, the re-check (`recheck`) on the new head, then one retry pinned to that head (`make_args`); a second failure raises Blocked with both outputs."""
     behind = (first.stderr or first.stdout).strip()[-300:]
     before = pr_base._view(repo, br, "headRefOid")
     pr_base._run(["gh", "pr", "update-branch", br], repo, 300)
-    if _poll(lambda: _head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}") is None:
+    new_sha = _poll(lambda: _head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}")
+    if new_sha is None:
         raise Blocked(f"the head of {br} did not move after update-branch: merge by hand, then skip master-merged")
-    _checks_gate(repo, cfg, br, clock)
-    again = pr_base._run(args, repo, 300)
+    new_sha = recheck()
+    again = pr_base._run(make_args(new_sha), repo, 300)
     if again.returncode:
         raise Blocked(f"gh pr merge failed (head behind), then again after update-branch: {behind} / {(again.stderr or again.stdout).strip()[-300:]}")
     return again
