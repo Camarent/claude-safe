@@ -40,6 +40,22 @@ class PreflightRulesTest(unittest.TestCase):
     def test_mutation_named_in_report_is_fine(self):
         self.assertEqual(report_preflight.check("Done: C4: mutation: skip the rule", "mutation: skipped the rule, test red"), [])
 
+    def test_unfilled_mutation_placeholder_does_not_count_as_named(self):
+        msgs = report_preflight.check("Done: C4: mutation: skip the rule", "mutation: <what was changed, or none>")
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("`mutation: <what was changed>`", msgs[0])
+
+    def test_unfilled_mutation_placeholder_fails_on_a_changed_test(self):
+        msgs = report_preflight.check("Done: C1 fix it", "mutation: <what was changed, or none>", ["x/test_a.py"])
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("x/test_a.py", msgs[0])
+
+    def test_filled_mutation_line_with_none_passes(self):
+        self.assertEqual(report_preflight.check("Done: C1 fix it", "mutation: none", ["x/test_a.py"]), [])
+
+    def test_no_mutation_asked_and_no_test_changed_means_no_check(self):
+        self.assertEqual(report_preflight.check("Done: C1 fix it", "mutation: <what was changed, or none>", ["x/steps.py"]), [])
+
     def test_changed_test_without_a_named_mutation_is_named(self):
         msgs = report_preflight.check("Done: C1 fix it", "tests pass", ["x/test_a.py"])
         self.assertEqual(len(msgs), 1)

@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs
 
 TASK_ID = "t1"
-MUTATION_PHRASE = "Name the mutation in the report as `mutation: <what was changed>` before reporting"
+MUTATION_PHRASE = "Name the mutation in the report as `mutation: <what was changed, or none>` before reporting"
 
 
 class _Run:

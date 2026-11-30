@@ -24,8 +24,10 @@ AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "a
 # architect.md: 29000 (was 28800) because pipeline-backlog-3 item 10 made the docs-shared rule name only docs a task writes (28972 bytes); always-read planning guidance, so it sits in the main file.
 # dev.md: 16300 (was 16000) because pipeline-backlog-3 added the format-before-report and affected-tests rules to dev.md (16238 bytes); the dev must read them in the main file.
 # dev.md: 16450 (was 16300) because task-6 added the mutation-name rule to dev.md (the Done-line and test-file trigger); the dev must read it in the main file.
+# dev.md: 16600 (was 16450) because the report template's mutation placeholder line (16531 bytes) must be read in the main file, next to the mutation rule.
+# dev.md: 16800 (was 16600) because the Report format block with its mutation line (16774 bytes) is the template the dev fills in; it must sit in the main file.
 # reviewer.md: 14100 (was 13900) because task-7 added the mutation-FAIL rule (exact command and mutated line, clean-tree rerun) to reviewer.md; the reviewer must read it in the main file.
-CAPS = {"architect.md": 29000, "dev.md": 16450, "reviewer.md": 14100}
+CAPS = {"architect.md": 29000, "dev.md": 16800, "reviewer.md": 14100}
 
 # Gate-rule keywords that existed in the agent files before the split.
 KEYWORDS = ("ccn", "mutation check", "PLAN GAP", "Predicted paths", "VERDICT")
@@ -84,6 +86,8 @@ class AgentRules(unittest.TestCase):
     def test_dev_names_the_mutation_in_the_report(self):
         text = read(os.path.join(AGENTS, "dev.md"))
         self.assertIn("name the mutation in the report as `mutation: <what was changed>`", text)
+        block = text[text.index("Report format (") :]
+        self.assertIn("mutation: <what was changed, or none>", block)
 
     def test_dev_never_runs_the_full_check_all(self):
         text = read(os.path.join(AGENTS, "dev", "rare-rules.md"))
