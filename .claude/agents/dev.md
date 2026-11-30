@@ -14,7 +14,7 @@ Apply the change as the brief specifies. The brief names the predicted paths (th
 
 No new lint, clippy or type suppression (`#[allow]`, `eslint-disable`, `noqa`, `type: ignore`, ignore lists, raised thresholds) without a reason line on the same line or directly above; fix the cause first.
 
-Docs: the brief tells you to update stale docs only when the stage has no docs task; when it does not say so, the docs task owns the docs: do not edit docs yourself.
+Docs: devs never edit docs; the final-docs step does. Cite code by symbol in anything you write, not `path:line`.
 
 Public repo: write docs and user-facing text for a contributor when the repo is public (rule in `dev/rare-rules.md`).
 

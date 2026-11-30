@@ -48,4 +48,4 @@ Rules
 - Reply in at most 8 lines: modules documented, files written, TODO(verify) items, the `--check` output.
 Every test/build/check command is run as `cs-qrun -- <command>`; never `| tail`/`| head`; exit 3 = skipped or empty = not green.
 
-Locating code: use `lp nav def|refs|outline FILE SYMBOL` or `lp find "question"` before grep.
+Locating code: use `lp nav outline FILE`, `lp nav symbols NAME`, `lp nav def|refs FILE SYMBOL` or `lp find "question"` before grep.
