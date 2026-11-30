@@ -62,6 +62,8 @@ DOC_CITES_DEFAULT = True  # the key when pipeline.json does not set it
 DOC_CITES_STEP = "docs-cite-final"  # id of the script step that runs the whole-docs cite check (phases.audit_phases)
 DOC_CITES_FLAG = "--doc-cites"  # steps_finaltest.py mode: check every doc under docs_dir, no --report needed
 DOCS_DIR_KEY = "docs_dir"  # pipeline.json key: folder below the repo that holds the docs
+DOC_CITES_JOB_KEY = "doc_cites_job"  # pipeline.json key: the job-time doc cite check (doc_cites_job.py) runs in testrun after the Test lines are green
+DOC_CITES_JOB_DEFAULT = True  # the key when pipeline.json does not set it
 
 
 def docs_dir_of(cfg: dict) -> str:

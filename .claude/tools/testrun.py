@@ -20,6 +20,7 @@ from localmodel.prereview import job_diff  # noqa: E402  (sys.path set above)
 from pipeline import (  # noqa: E402  (sys.path set above)
     cite_check,
     dev_gate_audit,
+    doc_cites_job,
     docs_impact,
     empty_tests,
     gate_paths,
@@ -304,6 +305,9 @@ def _diff_findings(cwd, d, stage, task, report, diff_fn):
     cite, cite_note = _cite_findings(cwd, d, report, diff)
     if cite:
         return cite, []
+    job_docs = doc_cites_job.findings(cwd, diff, project(d))  # "" when off or no job diff: the skip note is cite_note's
+    if job_docs:
+        return job_docs, []
     docs, docs_note = _docs_impact_findings(cwd, d, stage, diff)
     if docs:
         return docs, []
