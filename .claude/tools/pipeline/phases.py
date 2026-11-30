@@ -213,6 +213,14 @@ def _master_merged(c):
                 "squash-merge the green PR into the release branch (draft, red, pending or conflicting = BLOCKED: the lead merges by hand and skips this step)",
             )
         ]
+    elif c.last_phase and pr_mode.local_merge_active(a) and pr_mode.direct_flow(a):
+        yield [
+            c.script(
+                "master-merged",
+                "landed",
+                "no PR flow: local-merge already squashed the stage branch; confirm it is in the release branch (not landed = BLOCKED: merge by hand and skip this step)",
+            )
+        ]
     elif not c.pre or pr_mode.gh_down(a):  # a lead must merge by hand when gh is down, pre-approved or not
         yield [
             {

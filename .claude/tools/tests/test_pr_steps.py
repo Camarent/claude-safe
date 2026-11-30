@@ -331,7 +331,8 @@ class FlowTest(Base):
     def test_no_origin_has_no_pr_steps_and_local_squash_message(self):
         seen, r = self.sequence()
         self.assertFalse([x for x in seen if x.startswith("pr-")])
-        self.assertIn("`local-merge` step already squashed `stage/s`", r["message"])
+        self.assertIn("master-merged", seen)  # the landed script step, not a lead ask
+        self.assertNotIn("already squashed", r["message"])
         self.assertFalse([x for x in self.calls() if x.startswith("pr ")])
 
     def test_pr_false_disables_pr_steps(self):
@@ -339,7 +340,8 @@ class FlowTest(Base):
         Path(self.d, "pipeline.json").write_text('{"pr": false, "qualityrun": false, "testrun": false}', encoding="utf-8")
         seen, r = self.sequence()
         self.assertFalse([x for x in seen if x.startswith("pr-")])
-        self.assertIn("`local-merge` step already squashed", r["message"])
+        self.assertIn("master-merged", seen)  # the landed script step, not a lead ask
+        self.assertNotIn("already squashed", r["message"])
         self.assertIsNotNone(phases)
 
 
