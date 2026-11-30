@@ -35,7 +35,7 @@ QRUN_CHAIN_READ_ONLY: tuple[str, ...] = (
     "head",
     "tail",
     "test",
-)  # commands that may follow `qrun ... &&` (cmd_guard): read-only, no redirect check
+)  # commands that may follow `qrun ... &&` (pipeline/qrun_chain.py: cmd_guard and plan_testcmd): read-only, and no redirect or substitution in the part
 DENIED_CMD_MAX = 600  # chars of each denied command kept in metrics.jsonl `denied`
 PY_INLINE = "python3 -I -c"  # inline python; owner accepts that `python -c` can write anywhere
 PY_STDIN = "python3 -I -"  # python read from stdin (a heredoc body)

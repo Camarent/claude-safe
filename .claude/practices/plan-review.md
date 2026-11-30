@@ -20,7 +20,7 @@ The architect misses items from the prompt. A second reviewer model reads the re
 ## Why one fix round and no re-review
 
 - One fix round bounds cost: at most one reviewer call and one architect fix call per review point.
-- A fix round is not re-reviewed. Gaps that remain after the fix are printed and logged (`plan-review-gaps.md` in the phase folder for task-plan review). The run continues; the lead sees the gaps.
+- Each fix round is followed by a re-review (a new dispatch of the same kind and model); the verdict and gaps come from the last review. Gaps that remain after the last round are printed and logged (`plan-review-gaps.md` in the phase folder for task-plan review). The run continues; the lead sees the gaps.
 - The plan check still runs after the fix, so structural errors are still caught.
 
 ## Blocking rule (last-phase cover only)

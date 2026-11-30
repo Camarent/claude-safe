@@ -596,7 +596,7 @@ PUBLIC_WORDS_NOTE = (
     " The task mentions public-words: hits that match the baseline file are old; skip them and write one line"
     " 'old public-words hits skipped: <count from the scan>' in the report; fix only new hits."
 )
-MUTATION_NOTE = " Name the mutation in the report as `mutation: <what was changed>` before reporting."
+MUTATION_NOTE = " Name the mutation in the report as `mutation: <what was changed, or none>` before reporting; replace the placeholder with your text, the preflight rejects it unfilled."
 
 
 def _mentions(paths, words) -> bool:

@@ -280,7 +280,7 @@ from .plan_rules import (
 from .plan_rules import (
     nested_repo as nested_repo,  # re-exported: pre-split name of pipeline.plan_check
 )
-from .plan_testcmd import check_bare_test_runner, check_qrun_operator, check_test_ban
+from .plan_testcmd import check_bare_test_runner, check_qrun_operator, check_test_ban, check_test_chain
 from .plan_testroot import check_vitest_root
 from .plan_testwrap import check_test_wrap
 from .plan_toolblock import check_toolblock
@@ -328,6 +328,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_openapi_pin(d, e, ents, _workspace(d))
         + check_test_wrap(d, e["id"], _workspace(d))
         + check_qrun_operator(d, e["id"])
+        + check_test_chain(d, e["id"])
         + check_regex_clause(d, e["id"], repo)
         + check_vitest_root(d, e["id"], _workspace(d))
         + check_kinds(d, e, ents, repo)

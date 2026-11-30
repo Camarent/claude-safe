@@ -14,6 +14,7 @@ from pipeline.configuration import (  # noqa: E402  (.claude/tools is put on sys
     BASE_FLAGS,
     DEFAULT_FLAGS,
     ENV_CLAUDE_FLAGS,
+    NO_TERMINAL_NOTE,
     PERMISSION_MODE_AUTO,
     PERMISSION_MODE_DEFAULT,
     PERMISSION_MODE_FLAG,
@@ -90,6 +91,67 @@ class MainTests(unittest.TestCase):
             code = pipeline_auto.main(["nope"], {})
         self.assertEqual(code, 2)
         execve.assert_not_called()
+
+    def test_no_tty_prints_launch_note_before_exec(self):
+        stdin, stdout, stderr = mock.Mock(), mock.Mock(), mock.Mock()
+        stdin.isatty.return_value = False
+        stdout.isatty.return_value = False
+        calls = []
+        stderr.write.side_effect = lambda text: calls.append("write")
+        with (
+            mock.patch("sys.stdin", stdin),
+            mock.patch("sys.stdout", stdout),
+            mock.patch("sys.stderr", stderr),
+            mock.patch("os.execve", side_effect=lambda *a: calls.append("execve")) as execve,
+        ):
+            pipeline_auto.main(["run", "--stage", "S"], {})
+        stderr.write.assert_called_once_with(NO_TERMINAL_NOTE)
+        self.assertIn("run_in_background", NO_TERMINAL_NOTE)
+        execve.assert_called_once()
+        self.assertEqual(calls, ["write", "execve"])
+
+    def test_closed_or_missing_stdin_still_execs(self):
+        stdout, stderr = mock.Mock(), mock.Mock()
+        stdout.isatty.return_value = False
+        closed = mock.Mock()
+        closed.isatty.side_effect = ValueError("I/O operation on closed file")
+        for stdin in (None, closed):
+            with (
+                mock.patch("sys.stdin", stdin),
+                mock.patch("sys.stdout", stdout),
+                mock.patch("sys.stderr", stderr),
+                mock.patch("os.execve") as execve,
+            ):
+                pipeline_auto.main(["run", "--stage", "S"], {})
+            execve.assert_called_once()
+
+    def test_tty_prints_nothing(self):
+        stdin, stdout, stderr = mock.Mock(), mock.Mock(), mock.Mock()
+        stdin.isatty.return_value = True
+        stdout.isatty.return_value = True
+        with (
+            mock.patch("sys.stdin", stdin),
+            mock.patch("sys.stdout", stdout),
+            mock.patch("sys.stderr", stderr),
+            mock.patch("os.execve"),
+        ):
+            pipeline_auto.main(["run", "--stage", "S"], {})
+        stderr.write.assert_not_called()
+
+    def test_exec_args_unchanged_with_no_tty(self):
+        stdin, stdout = mock.Mock(), mock.Mock()
+        stdin.isatty.return_value = False
+        stdout.isatty.return_value = False
+        with (
+            mock.patch("sys.stdin", stdin),
+            mock.patch("sys.stdout", stdout),
+            mock.patch("sys.stderr"),
+            mock.patch("os.execve") as execve,
+        ):
+            pipeline_auto.main(["feature", "--feature", "F"], {})
+        path, argv, _env = execve.call_args.args
+        self.assertEqual(path, pipeline_auto.CS_WAVE)
+        self.assertEqual(argv, [pipeline_auto.CS_WAVE, "feature", "--feature", "F"])
 
 
 class NoLiteralsTests(unittest.TestCase):

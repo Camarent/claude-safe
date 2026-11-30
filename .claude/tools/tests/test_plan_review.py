@@ -110,13 +110,13 @@ class RunReviewTest(unittest.TestCase):
         self.assertEqual(rec.fixed, [])
         self.assertEqual(rec.dispatched, [(PLAN_REVIEW_MODEL_LIGHT, "phase")])
 
-    def test_fail_calls_fix_once_with_report_and_no_rereview(self):
+    def test_fail_calls_fix_once_with_report_then_rereviews(self):
         rec = Recorder(FAIL_REPORT)
         res = pr.run_review(pr.KIND_TASK, rec.dispatch, rec.fix)
         self.assertEqual(res.verdict, "FAIL")
         self.assertEqual(res.rounds, pr.PLAN_REVIEW_ROUNDS)
         self.assertEqual(rec.fixed, [FAIL_REPORT])
-        self.assertEqual(len(rec.dispatched), 1)
+        self.assertEqual(len(rec.dispatched), 1 + pr.PLAN_REVIEW_ROUNDS)
         self.assertEqual(res.gaps, ["GAP: phase 2 has no done-when", "GAP: task 3 has no test"])
 
     def test_fail_with_zero_rounds_has_no_fix_call(self):

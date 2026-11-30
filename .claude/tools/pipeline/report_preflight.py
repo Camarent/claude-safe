@@ -21,7 +21,9 @@ from pipeline.configuration import DONE, FAIL, VERDICT_PREFIX  # noqa: E402 - sy
 PREFLIGHT_WHY = "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev"
 PREFLIGHT_TOOLS = ("vulture", "lizard", "madge", "knip")  # the audit tools of AUDIT.md: a Done line naming one needs its output in the report
 DONE_LINE = re.compile(r"^Done:.*$", re.M)
-MUTATION_NAMED = re.compile(r"mutation\s*[:\-]\s*\S", re.I)  # the report names the mutation it ran: `mutation: <what was changed>`
+MUTATION_NAMED = re.compile(
+    r"mutation\s*[:\-]\s*(?!<)\S", re.I
+)  # the report names the mutation it ran: `mutation: <what was changed>`; an unfilled `<...>` template placeholder does not count
 CANDIDATE_WORD = re.compile(r"\bcandidates?\b", re.I)
 DIFF_PATH = re.compile(r"^diff --git a/\S+ b/(\S+)", re.M)  # one per changed file of a `git diff` text
 DELETED_FILE = re.compile(r"^deleted file mode ", re.M)  # a block of a `git diff` text that removes the file

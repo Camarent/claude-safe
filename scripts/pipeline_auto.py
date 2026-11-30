@@ -18,6 +18,7 @@ from pipeline.configuration import (  # noqa: E402  (the sys.path line above mus
     CS_WAVE,
     DEFAULT_FLAGS,
     ENV_CLAUDE_FLAGS,
+    NO_TERMINAL_NOTE,
     PERMISSION_MODE_AUTO,
     PERMISSION_MODE_DEFAULT,
     PERMISSION_MODE_FLAG,
@@ -42,6 +43,14 @@ def plan(args, environ):
     return [CS_WAVE, *args], env
 
 
+def _is_tty(stream):
+    """True when the stream is a terminal; a missing or closed stream (None, closed fd) is not one."""
+    try:
+        return stream.isatty()
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
 def main(argv=None, environ=None):
     args = sys.argv[1:] if argv is None else argv
     try:
@@ -49,6 +58,9 @@ def main(argv=None, environ=None):
     except ValueError as exc:
         print(f"pipeline_auto: {exc}", file=sys.stderr)
         return 2
+    if not _is_tty(sys.stdin) and not _is_tty(sys.stdout):
+        sys.stderr.write(NO_TERMINAL_NOTE)
+        sys.stderr.flush()
     os.execve(cmd[0], cmd, env)  # replaces this process; returns only on error (raises OSError)
 
 

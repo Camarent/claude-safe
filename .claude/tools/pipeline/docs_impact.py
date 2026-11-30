@@ -39,7 +39,7 @@ def _is_doc(path) -> bool:
     return path.endswith(cite_check.CITE_MD_EXTENSIONS)
 
 
-def _changes(diff_text) -> tuple[set[str], set[str]]:
+def changed_paths(diff_text) -> tuple[set[str], set[str]]:
     """-> (the paths the diff adds, modifies, deletes or renames; the top-level def or class names of its changed hunks of non-doc files, names of at least DOCS_IMPACT_SYMBOL_MIN characters)."""
     paths: set = set()
     syms: set = set()
@@ -103,7 +103,7 @@ def _cited_paths(text) -> set[str]:
 
 def check(worktree, diff_text, docs_files, cfg) -> list[str]:
     """-> [message] for each changed non-doc path or top-level def a doc under docs_files cites while the diff leaves that doc unchanged. A path is cited when the doc names it word-bounded or as a path:line cite; a def when the doc has it in backticks. A changed doc is never a target (a doc cites a doc freely), so a docs-only diff gives nothing. Docs named by cfg's docs_impact_exempt globs are not read."""
-    changed, syms = _changes(diff_text)
+    changed, syms = changed_paths(diff_text)
     paths = {p for p in changed if not _is_doc(p)}
     if not paths and not syms:
         return []

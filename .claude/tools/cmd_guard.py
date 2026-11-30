@@ -47,6 +47,7 @@ try:
         SERVE_WRAPPER,
         TOOLS_DIR,
     )
+    from pipeline.qrun_chain import SUBSTITUTION, is_qrun, read_only_tail
     from pipeline.serve_rule import start_refusal
     from pipeline.shellwords import split_commands, strip_heredocs
 except ImportError as err:  # fail closed: the guard cannot split commands, so it denies them all with a clear reason
@@ -54,8 +55,17 @@ except ImportError as err:  # fail closed: the guard cannot split commands, so i
     QRUN_PATTERN = r"(?:python3?\s+(?:-\w+\s+)*)?[\"']?\S*qrun\.py[\"']?|(?:\S*/)?cs-qrun"  # placeholder, never used for a verdict
     SERVE_HOST = "127.0.0.1"
     QRUN_CHAIN_READ_ONLY = ()  # placeholder: verdict() denies everything first
+    SUBSTITUTION = re.compile(r"(?!)")  # placeholder: never matches, verdict() denies everything first
     TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
     FALLBACK_SPLIT = re.compile(r"&&|\|\||;|\||\n")
+
+    def is_qrun(head: str) -> bool:
+        """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
+        return False
+
+    def read_only_tail(head: str, text: str) -> bool:
+        """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
+        return False
 
     def split_commands(cmd, pipe=True, amp=True, newline=True) -> list[str]:
         """Minimal splitter used only when pipeline.shellwords cannot be imported (verdict() denies first)."""
@@ -97,7 +107,6 @@ def compile_runners(runners):
 TEST_HEAD, BAD_RUNNERS = compile_runners(load_runners())
 if BAD_RUNNERS:
     print(f"cmd_guard: ignoring invalid test runner patterns: {BAD_RUNNERS}", file=sys.stderr)
-QRUN_HEAD = re.compile(rf"(?:{QRUN_PATTERN})(?=\s|$)")
 WRAPPERS = {"env", "nohup", "time", "exec", "command", "nice", "builtin"}
 ASSIGN_WORDS = {"export", "declare", "typeset", "local", "readonly"}
 VAR_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -177,21 +186,6 @@ QRUN_MSG = (
 )
 
 
-def _read_only(seg):
-    """-> True when the command head of `seg` is in configuration QRUN_CHAIN_READ_ONLY."""
-    words = parse(seg)[1].split()
-    return bool(words) and os.path.basename(words[0]) in QRUN_CHAIN_READ_ONLY
-
-
-SUBSTITUTION = re.compile(r"\$\(|`|<\(")  # command substitution or process substitution runs a second command
-REDIRECT = re.compile(r"[<>]")  # any redirect: a read-only tail may not write or read a file
-
-
-def _simple_tail(seg):
-    """-> True when a `&&` tail is one read-only command with no redirect and no substitution."""
-    return _read_only(seg) and not REDIRECT.search(seg) and not SUBSTITUTION.search(seg)
-
-
 def _chain_ok(segs, ops, i):
     """-> True when every segment after qrun segment i is joined by `&&` and is another qrun call or one simple read-only command.
     A blank segment is ignored only after a newline: after `&` (background) or `&&` it is a deny."""
@@ -200,10 +194,10 @@ def _chain_ok(segs, ops, i):
             continue
         if op != "&&":
             return False
-        if QRUN_HEAD.match(parse(seg)[1]):
+        if is_qrun(parse(seg)[1]):
             if SUBSTITUTION.search(seg):
                 return False
-        elif not _simple_tail(seg):
+        elif not read_only_tail(parse(seg)[1], seg):
             return False
     return True
 
@@ -213,7 +207,7 @@ def qrun_why(text):
     parts = OPERATORS.split(text)
     segs, ops = parts[0::2], parts[1::2]
     for i, seg in enumerate(segs):
-        if QRUN_HEAD.match(parse(seg)[1]) and not _chain_ok(segs, ops, i):
+        if is_qrun(parse(seg)[1]) and not _chain_ok(segs, ops, i):
             cd = next((s.split()[1] for s in segs[:i] if s.split()[:1] == ["cd"] and len(s.split()) > 1), "")
             if cd:
                 return (
@@ -475,7 +469,7 @@ def segments_why(segs):
         if why:
             return why
         seen_assign = seen_assign or assigns
-        if TEST_HEAD.match(head) and env and QRUN_HEAD.match(head):
+        if TEST_HEAD.match(head) and env and is_qrun(head):
             return (
                 f"Allowed form: run `{head}` alone, without the env prefix: qrun applies the test env itself. "
                 "To set a variable for the test, set it inside the test script, or put `env` in a script file and run that file."

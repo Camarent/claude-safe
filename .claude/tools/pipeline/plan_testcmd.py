@@ -7,6 +7,10 @@ import subprocess
 
 from .configuration import (
     BARE_RUNNER_RE,
+    CHAIN_OPS,
+    CHAIN_PREFIX,
+    CHAIN_SPLIT_RE,
+    QRUN_CHAIN_READ_ONLY,
     QRUN_OP_PREFIX,
     QRUN_OP_RE,
     QRUN_OPS,
@@ -22,6 +26,7 @@ from .configuration import (
     project,
 )
 from .plan_commands import _strip_wrappers
+from .qrun_chain import SUBSTITUTION, is_qrun, read_only_tail
 from .shellwords import split_commands
 from .util import read_text
 
@@ -121,3 +126,50 @@ def check_qrun_operator(d, tid) -> list[str]:
                 f"{QRUN_OP_PREFIX} {tid}: Test runs `cs-qrun -- {hit[1]} ...`, a shell operator cs-qrun cannot run (it runs a program, exit 127): wrap the shell part as cs-qrun -- bash -c '...'"
             ]
     return []
+
+
+def _chain_parts(text) -> list[tuple[str, str]]:
+    """-> (separator before, part) pairs of TEXT split at `&&`, `||` and `;` outside quotes: a quoted `bash -c 'a && b'` stays one part. The first pair has separator ""."""
+    parts, op, last = [], "", 0
+    for hit in re.finditer(CHAIN_SPLIT_RE, text):
+        if hit[0] in CHAIN_OPS:
+            parts.append((op, text[last : hit.start()]))
+            op, last = hit[0], hit.end()
+    parts.append((op, text[last:]))
+    return parts
+
+
+def _bad_link(parts) -> str | None:
+    """-> the first part of PARTS (from `_chain_parts`) that the qrun hook denies, else None.
+    After a cs-qrun part only `&&` may follow, and each later part is another cs-qrun call (no substitution) or a read-only command (no redirect, no substitution)."""
+    seen_qrun = False
+    for op, part in parts:
+        if seen_qrun and op != "&&":
+            return part
+        text = part.strip()
+        if is_qrun(text):
+            if seen_qrun and SUBSTITUTION.search(part):
+                return part
+            seen_qrun = True
+            continue
+        if not text:
+            continue
+        if read_only_tail(text, part):
+            continue
+        return part
+    return None
+
+
+def check_test_chain(d, tid) -> list[str]:
+    """`test-chain:` errors for one task: a `Test:` line chains commands with `&&`, `||` or `;` and the chain breaks the qrun hook rule (configuration QRUN_CHAIN_READ_ONLY, pipeline/qrun_chain.py): after cs-qrun only `&&`, and each later part is cs-qrun or a plain read-only command. The error names the first bad part of each line."""
+    probs = []
+    for m in TEST_LINE_RE.finditer(read_text(os.path.join(d, tid + ".md"))):
+        parts = _chain_parts(m[1].replace("`", " "))
+        if len(parts) < 2:
+            continue
+        bad = _bad_link(parts)
+        if bad is not None:
+            probs.append(
+                f"{CHAIN_PREFIX} {tid}: Test chains `{bad.strip()}` in a way the qrun hook denies: after `cs-qrun --` only `&&`, then only another `cs-qrun --` or a read-only command ({', '.join(QRUN_CHAIN_READ_ONLY)}) with no redirect or substitution: run each command as its own Test line, or wrap the chain as cs-qrun -- bash -c '...'"
+            )
+    return probs
