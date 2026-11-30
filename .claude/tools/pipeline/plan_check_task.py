@@ -26,6 +26,7 @@ from .plan_files import (
     PATH_DIRS,
     PATH_NAME,
     paths_in,
+    task_affected_tests,
 )
 from .plan_rules import (
     _transitive_deps,
@@ -142,6 +143,39 @@ def check_test_globs(d, tid, repo) -> list[str]:
             continue  # an option, an absolute tool path, a bare word or a directory
         if not glob.glob(os.path.join(repo, tok)) and not any(fnmatch.fnmatch(x, tok) for x in made):
             probs.append(f"{tid}: Test path {tok} matches no file and no Predicted path creates one (check the extension and directory)")
+    return probs
+
+
+AFFECTED_PATH_RE = re.compile(r"[\w.-]+(?:/[\w.-]+)*\.\w+")
+
+
+def _basename_in_repo(repo, name) -> bool:
+    """True when a file called `name` exists anywhere under the repo (affected.py prints bare names relative to its tests dir)."""
+    for _, dirs, files in os.walk(repo):
+        dirs[:] = [x for x in dirs if x != ".git"]
+        if name in files:
+            return True
+    return False
+
+
+def check_affected_missing(d, tid, repo) -> list[str]:
+    """Problems for one task file: an `Affected tests:` path that is not a file in the repo and not under the task's Predicted paths (a Predicted path is created by the task, so it is no miss). A bare name (no `/`, as affected.py prints it) counts as found when a file of that name exists under the repo. A word without a file extension (`none`, prose) is not a path and gives nothing."""
+    text = read_text(os.path.join(d, tid + ".md"))
+    predicted = [p.rstrip("/") for p in paths_in(text)]
+    probs = []
+    for item in task_affected_tests(text).split(","):
+        words = item.replace("`", " ").split()
+        if not words or not AFFECTED_PATH_RE.fullmatch(words[0]):
+            continue
+        tok = words[0]
+        if any(tok == p or tok.startswith(p + "/") for p in predicted):
+            continue
+        if "/" not in tok and _basename_in_repo(repo, tok):
+            continue
+        if not os.path.exists(os.path.join(repo, tok)):
+            probs.append(
+                f"{tid}: Affected tests path {tok} is not in the repo and not in Predicted paths (fix the path, or list the test file in Predicted paths)"
+            )
     return probs
 
 
