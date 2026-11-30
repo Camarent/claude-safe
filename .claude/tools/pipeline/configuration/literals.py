@@ -23,6 +23,15 @@ LSP_LOCK_TIMEOUT_S = 2  # lock wait of the language-server pool shutdown (search
 LP_NAV_TIMEOUT_S = 30  # seconds one `lp nav def` probe of a Predicted path may take (pipeline/plan_check_task.py)
 UX_PROBE_TIMEOUT_S = 2  # seconds one probe of the served ux url waits for an answer (ux_run.py)
 UX_WAIT_UP_S = 30  # seconds ux_run waits, polled once a second, for the served url to answer (ux_run.py)
+VIBE_BAKEOFF_TIMEOUT_S = 900  # seconds one vibe run of the bake-off may take (localmodel/vibe_bakeoff.py)
+VIBE_BAKEOFF_SLOW_S = 300  # seconds after which a bake-off run counts as slow (localmodel/vibe_bakeoff.py)
+VIBE_BAKEOFF_CMD = "vibe"  # the vibe command the bake-off runs, split on spaces (localmodel/vibe_bakeoff.py)
+# USD per 1M tokens of the bake-off models: (model id, input, cached, output); a model without a row costs 0.0 (localmodel/vibe_bakeoff.py)
+VIBE_BAKEOFF_PRICES = (
+    ("mistral-large-4-0", 0.70, 0.07, 2.10),
+    ("zai-glm-5-3", 1.40, 0.14, 4.40),
+    ("deepseek-v4-1-flash-1017", 0.30, 0.007, 1.20),
+)
 GIT_REMOTE = "origin"  # the remote a push or fetch names by default
 # the price rows (USD per million tokens by model family): the default; pipeline.json `tool_settings.prices` replaces it.
 # SET 2026-10-30 from the claude-api skill's cached model table (cached 2026-10-06). PRICES MUST BE RE-CHECKED against the
@@ -39,6 +48,25 @@ PRICES_TABLE = (
     ("haiku-5-5", 0.10, 0.50, 0.01, 0.125),
     ("haiku", 1.00, 5.00, 0.10, 1.25),  # haiku 4.5
 )
+
+
+def _command(raw: object) -> str:
+    """-> raw as a command line with at least one word; ValueError otherwise."""
+    if not isinstance(raw, str) or not raw.split():
+        raise ValueError(f"not a command line: {raw!r}")
+    return raw
+
+
+def _vibe_prices(raw: object) -> tuple[tuple[str, float, float, float], ...]:
+    """-> the bake-off price rows as tuples (model id, input, cached, output); ValueError unless a non-empty list of such rows."""
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"not a non-empty list of price rows: {raw!r}")
+    rows = []
+    for row in raw:
+        if not isinstance(row, list) or len(row) != 4 or not isinstance(row[0], str) or not row[0]:
+            raise ValueError(f"not a price row [model, input, cached, output]: {row!r}")
+        rows.append((row[0], *(_non_negative(x) for x in row[1:])))
+    return tuple(rows)
 
 
 def _positive(raw):
@@ -90,6 +118,10 @@ _SETTINGS = {
     "LP_NAV_TIMEOUT_S": (LP_NAV_TIMEOUT_S, "lp_nav_timeout_s", _positive, True),
     "UX_PROBE_TIMEOUT_S": (UX_PROBE_TIMEOUT_S, "ux_probe_timeout_s", _positive, True),
     "UX_WAIT_UP_S": (UX_WAIT_UP_S, "ux_wait_up_s", _positive, True),
+    "VIBE_BAKEOFF_TIMEOUT_S": (VIBE_BAKEOFF_TIMEOUT_S, "vibe_bakeoff_timeout_s", _positive, True),
+    "VIBE_BAKEOFF_SLOW_S": (VIBE_BAKEOFF_SLOW_S, "vibe_bakeoff_slow_s", _positive, True),
+    "VIBE_BAKEOFF_CMD": (VIBE_BAKEOFF_CMD, "vibe_bakeoff_cmd", _command, True),
+    "VIBE_BAKEOFF_PRICES": (VIBE_BAKEOFF_PRICES, "vibe_bakeoff_prices", _vibe_prices, False),
     "GIT_REMOTE": (GIT_REMOTE, "git_remote", _remote, True),
     "PRICES_TABLE": (PRICES_TABLE, "prices", _prices, False),
     "LIMIT_RECHECK_S": (LIMIT_RECHECK_S, "limit_recheck_s", _positive, True),
