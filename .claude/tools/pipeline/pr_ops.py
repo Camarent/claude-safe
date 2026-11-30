@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import ci_clean, cleanup, gitx, pr_base, pr_checkruns, pr_mode, webskip, worktree  # noqa: F401 -- tests patch pr_ops.gitx.run
+from . import ci_clean, cleanup, gitx, pr_base, pr_checkruns, pr_findings, pr_mode, webskip, worktree  # noqa: F401 -- tests patch pr_ops.gitx.run
 from .ci_drift import ci_commands, ignore_hint
 from .configuration import (
     BLOCKED,
@@ -18,6 +18,7 @@ from .configuration import (
     CI_POLL_S,
     CI_RUNS_LIMIT,
     DONE,
+    FAIL,
     GH_CHECKS_PENDING_RC,
     GIT_LONG_TIMEOUT_S,
     GIT_NETWORK_TIMEOUT_S,
@@ -42,6 +43,7 @@ from .pr_base import (  # noqa: F401 -- re-exported: pr_ops keeps the shared git
     _view,
 )
 from .pr_checkruns import CiReadError  # re-exported: the gate and the tests name it from pr_ops
+from .pr_findings_brief import write_brief
 from .pr_release import (  # noqa: F401 -- re-exported: pr_ops keeps every release name
     _PIN,
     _SEMVER,
@@ -321,6 +323,27 @@ def _ready(repo, cfg, br):
         names = _failing(repo, cfg, br)
         raise Blocked(f"CI red on {br}: {', '.join(names) or (c.stdout + c.stderr).strip()[-300:]}")
     return f"{note}; checks green"
+
+
+class FindingsFound(Blocked):
+    """New PR alerts before the final round: run maps it to FAIL (the message names the brief), not BLOCKED."""
+
+
+def _findings_gate(a_dir, repo, cfg, stage, br, final, rnd) -> str:
+    """Alerts of the PR -> note. None new: the note lists the old ones. New ones: FindingsFound with the brief of round RND, or Blocked when FINAL. Off without CI or origin."""
+    if ci_off(cfg) or not _has_origin(repo):
+        return ""
+    number, base_ref, created = (pr_base._view(repo, br, f) for f in ("number", "baseRefName", "createdAt"))
+    if number is None:
+        raise Blocked(f"cannot read the PR number of {br}: its alerts were not checked")
+    found = pr_findings.pr_alerts(repo, number, base_ref, created)
+    new, old = found["new"], found["old"]
+    if not new:
+        return f"no new findings; old: {', '.join(pr_findings.alert_urls(old, repo)) or 'none'}"
+    if final:
+        raise Blocked(pr_findings.blocked_text(new, repo))
+    path = write_brief(a_dir, stage, new, rnd)
+    raise FindingsFound(f"{len(new)} new finding(s) on {br}; brief: {path}\n{pr_findings.blocked_text(new, repo)}")
 
 
 def _idle(repo, cfg, br):
@@ -809,8 +832,8 @@ def _open_and_note(a_dir, repo, cfg, stage, br) -> str:
     return opened
 
 
-def _pr_step(what, a_dir, repo, cfg, stage, br):
-    """open/push/ready/merge -> the report text (raises Blocked)."""
+def _pr_step(what, a_dir, repo, cfg, stage, br, final=False, rnd=1):
+    """open/push/ready/merge -> the report text (raises Blocked; FindingsFound for new alerts of ready)."""
     if note := _no_push_note(what, repo, cfg, br):
         return note
     if what == "merge" and pr_base._view(repo, br, "state") == "MERGED":  # a re-run: --delete-branch removed the branch, nothing to push
@@ -823,11 +846,12 @@ def _pr_step(what, a_dir, repo, cfg, stage, br):
         return _merge_step(a_dir, repo, cfg, stage, br)
     if what == "ready":
         opened = _open_and_note(a_dir, repo, cfg, stage, br)
-        return gates + "; " + opened + "; " + _ready(repo, cfg, br)
+        text = gates + "; " + opened + "; " + _ready(repo, cfg, br)
+        return f"{text}; {findings}" if (findings := _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)) else text
     return _open_pr(a_dir, repo, cfg, stage, br)
 
 
-def run(what, a_dir, stage, name) -> tuple[str, str]:
+def run(what, a_dir, stage, name, final=False, rnd=1) -> tuple[str, str]:
     """-> (verdict, text)."""
     a = Run(dir=a_dir, stage=stage)
     cfg = project(a_dir)
@@ -853,7 +877,9 @@ def run(what, a_dir, stage, name) -> tuple[str, str]:
                     "release needs the PR flow: this repo has an `origin` but the PR flow is off (run `gh auth login`, check `gh auth status`, and make sure pipeline.json does not set pr to false), then retry release"
                 )
             return DONE, _release(a_dir, repo, cfg, stage, br, pr)
-        return DONE, _pr_step(what, a_dir, repo, cfg, stage, br)
+        return DONE, _pr_step(what, a_dir, repo, cfg, stage, br, final, rnd)
+    except FindingsFound as e:
+        return FAIL, str(e)
     except Blocked as e:
         return BLOCKED, str(e)
 
