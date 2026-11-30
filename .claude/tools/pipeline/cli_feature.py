@@ -195,7 +195,7 @@ def run_done_when(a, phase) -> tuple[bool, str]:
     repo = repo_dir(a.dir, cfg)
     env = {**os.environ, **test_env(cfg, a.dir)}
     try:
-        r = subprocess.run(phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False)  # nosec B602  # runs a command from the plan, authored by the architect; the pipeline trusts the plan
+        r = subprocess.run(phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False)  # noqa: S602  # runs a command from the plan  # nosec B602  # runs a command from the plan, authored by the architect; the pipeline trusts the plan
         return r.returncode == 0, (r.stdout + r.stderr)[-600:]
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
@@ -269,7 +269,7 @@ def install_check(a, run=subprocess.run) -> str | None:
         print(f"install check skipped: driver of {rival} running")
         return None
     cmd = cmd.replace(WORK_BRANCH_PLACEHOLDER, work_branch(cfg, own))
-    r = run(cmd, shell=True, cwd=repo_dir(a.dir, cfg), capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False)  # nosec B602,B604  # the command is set by the project's pipeline.json, not by user input
+    r = run(cmd, shell=True, cwd=repo_dir(a.dir, cfg), capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False)  # noqa: S604  # the command is set by the project's pipeline.json  # nosec B602,B604  # the command is set by the project's pipeline.json, not by user input
     if r.returncode == 0:
         return None
     tail = (r.stdout + r.stderr).splitlines()[-5:]

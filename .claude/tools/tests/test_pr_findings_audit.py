@@ -1,0 +1,117 @@
+"""pipeline.pr_findings_audit: the open alerts of the stage's changed files, the no-PR / no-remote / read-error cases that write a file and exit 0."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, TOOLS_DIR)
+from pipeline import pr_base, pr_findings, pr_findings_audit, pr_mode  # noqa: E402 - sys.path set just above
+from pipeline.pr_findings import Alert  # noqa: E402 - sys.path set just above
+
+HEADER = "# informational input, not a gate"
+
+
+def _alert(path, rule="py/sql", line=3, kind="code-scanning"):
+    return Alert(
+        kind=kind,
+        number=1,
+        rule=rule,
+        severity="high",
+        path=path,
+        line=line,
+        message="m",
+        help="",
+        url=f"https://github.com/o/r/security/code-scanning/{rule}",
+    )
+
+
+def _done(args, rc=0, out="", err=""):
+    return subprocess.CompletedProcess(args, rc, out, err)
+
+
+class PrFindingsAuditTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.out = os.path.join(self.tmp, "alerts.md")
+        self.pr_json = json.dumps({"number": 7, "baseRefName": "master", "createdAt": "2026-11-10T12:00:00Z"})
+        self.diff = "app/db.py\nsrc/new.py\n"
+        self.alerts: dict[str, list[Alert]] = {"new": [], "old": []}
+        self.pr_rc = 0
+        self.pr_out = self.pr_json
+
+        def gh_view(args, cwd, timeout=None):
+            return _done(args, self.pr_rc, self.pr_out, "gh: no pull request" if self.pr_rc else "")
+
+        patches = [
+            mock.patch.object(pr_base, "_run", side_effect=gh_view),
+            mock.patch.object(pr_base, "_git", side_effect=lambda repo, *a, **k: _done(["git", *a], 0, self.diff)),
+            mock.patch.object(pr_mode, "origin_parts", side_effect=lambda repo: ("github.com", "o/r")),
+            mock.patch.object(pr_findings_audit, "repo_path", return_value=self.tmp),
+            mock.patch.object(pr_findings_audit, "project", return_value={}),
+            mock.patch.object(pr_findings, "pr_alerts", side_effect=lambda *a, **k: self.alerts),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _main(self):
+        rc = pr_findings_audit.main(["--dir", self.tmp, "--stage", "s1", "--name", "s1", "--out", self.out])
+        with open(self.out, encoding="utf-8") as f:
+            return rc, f.read()
+
+    def test_alerts_on_changed_files_are_listed_and_others_are_not(self):
+        self.alerts = {
+            "new": [_alert("app/db.py", rule="py/new")],
+            "old": [_alert("src/new.py", rule="py/old"), _alert("other/x.py", rule="py/other")],
+        }
+        rc, text = self._main()
+        self.assertEqual(rc, 0)
+        self.assertTrue(text.startswith(HEADER))
+        self.assertIn("py/new", text)
+        self.assertIn("py/old", text)
+        self.assertNotIn("py/other", text)
+        self.assertNotIn("none: no open alert", text)
+
+    def test_no_alert_on_changed_files_says_none(self):
+        self.alerts = {"new": [], "old": [_alert("other/x.py", rule="py/other")]}
+        rc, text = self._main()
+        self.assertEqual(rc, 0)
+        self.assertIn("none: no open alert on the changed files", text)
+        self.assertNotIn("py/other", text)
+
+    def test_no_pr_writes_a_note_and_exits_zero(self):
+        self.pr_rc = 1
+        rc, text = self._main()
+        self.assertEqual(rc, 0)
+        self.assertIn("no PR for", text)
+        self.assertIn("no alert list", text)
+
+    def test_no_github_remote_writes_a_note_and_exits_zero(self):
+        with mock.patch.object(pr_mode, "origin_parts", return_value=("", "")):
+            rc, text = self._main()
+        self.assertEqual(rc, 0)
+        self.assertIn("no GitHub remote", text)
+
+    def test_read_error_writes_a_note_and_exits_zero(self):
+        with mock.patch.object(pr_findings, "pr_alerts", side_effect=pr_findings.FindingsReadError("gh api failed")):
+            rc, text = self._main()
+        self.assertEqual(rc, 0)
+        self.assertIn("read error, no alert list", text)
+        self.assertIn("gh api failed", text)
+
+    def test_bad_pr_reply_writes_a_note_and_exits_zero(self):
+        self.pr_out = "not json"
+        rc, text = self._main()
+        self.assertEqual(rc, 0)
+        self.assertIn("read error, no alert list", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

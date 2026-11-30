@@ -204,6 +204,9 @@ Decisions of the pipeline-hardening stage, one section per problem: `docs/decisi
 - Report preflight: a dev report is checked against the task's `Done:` line before review; a FAIL goes back to the dev with no review round.
 - Docs gate: a `Docs gate: off` line in TASKS.md turns the docs impact check off for that stage.
 - Public-words gate: on a public repo, a hit whose key is not in the baseline fails the gate. The output prints `file:line: word` and `add to <baseline>: <key line>` for each new hit; add that key line to the baseline file. A baseline entry with no hit is reported as `stale: <key>` and does not fail the gate.
+- PR check runs and findings: pr-ready reads every check run of the PR head and fails closed on a read error. A red run blocks. The pipeline.json key `checks_optional` (default `[]`) lists check-run names whose red result does not block. Edit it in pipeline.json or `pipeline.local.json`.
+- PR findings fix round: a new code-scanning, Dependabot or secret-scanning alert of the PR is a FAIL with a brief, and the pipeline runs one fix-plan round for it. The key `findings_fix_rounds` (default `2`) sets how many rounds run; the round after the last one is BLOCKED. Dependabot and secret alerts count as new when GitHub created them after the PR.
+- Merge re-check: the merge pins the checked head sha (`--match-head-commit`). A head that moves after the check is refused by GitHub; no step forces the merge.
 
 ### Setting up a new machine
 

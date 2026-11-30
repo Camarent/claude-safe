@@ -152,9 +152,10 @@ def local_merge_active(a) -> bool:
     return not getattr(a, "dry_run", False) and derived(a) and is_git(a)
 
 
-def cmd(a, name, what) -> str:
-    """Script command line for subcommand `what` (open|push|ready|cleanup|sweep|local-merge) of pr_steps.py."""
-    return f"{tool_cmd('pr_steps.py')} {what} --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --name {name}"
+def cmd(a, name, what, extra="") -> str:
+    """Script command line for subcommand `what` (open|push|ready|cleanup|sweep|local-merge) of pr_steps.py; EXTRA is appended (`--round N`, `--final`)."""
+    line = f"{tool_cmd('pr_steps.py')} {what} --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --name {name}"
+    return f"{line} {extra}" if extra else line
 
 
 def branch(a, name) -> str:

@@ -107,7 +107,7 @@ class SweepTest(GhScratch):
         self.assertFalse(pr_mode.sweep_active(self.a))
 
 
-# A token without checks:read: every call that reads check runs fails with the GraphQL error; workflow runs stay readable.
+# A token without checks:read: every call that reads check runs fails with the GraphQL error; workflow runs stay readable, the check-runs API answers none.
 FAKE_GH_NO_CHECKS = """#!/bin/sh
 echo "$@" >> "$GH_LOG"
 deny() { echo "GraphQL: Resource not accessible by personal access token (statusCheckRollup)" >&2; exit 1; }
@@ -116,6 +116,8 @@ case "$1 $2" in
   "pr list") case "$*" in *statusCheckRollup*) deny ;; *) cat "$GH_LOG.prs" ;; esac ;;
   "pr checks") deny ;;
   "pr view") echo '{"headRefOid": "sha-ok"}' ;;
+  "repo view") echo '{"nameWithOwner": "o/r"}' ;;
+  "api "*) echo '{"check_runs": []}' ;;
   "run list")
     case "$*" in
       *sha-ok*) echo '[{"name": "ci", "status": "completed", "conclusion": "success"}]' ;;
@@ -152,26 +154,26 @@ class NoChecksTokenTest(GhScratch):
         self.assertEqual([c for c in self.calls() if c.startswith("pr merge")], ["pr merge 1 --squash --delete-branch"])
 
     def test_pr_checks_green_via_runs(self):
-        c = pr_ops._pr_checks(self.d, "stage/x", 5)
+        c = pr_ops._pr_checks(self.d, {}, "stage/x", 5)
         self.assertEqual(c.returncode, 0)
 
     def test_pr_checks_plain_green_via_runs(self):
-        self.assertEqual(pr_ops._pr_checks(self.d, "stage/x").returncode, 0)
+        self.assertEqual(pr_ops._pr_checks(self.d, {}, "stage/x").returncode, 0)
 
     def test_failing_names_via_runs(self):
         Path(self.root, "bin", "gh").write_text(FAKE_GH_NO_CHECKS.replace('sha-ok"}', 'sha-red"}'), encoding="utf-8")
-        self.assertEqual(pr_ops._failing(self.d, "stage/x"), ["ci"])
-        self.assertEqual(pr_ops._pr_checks(self.d, "stage/x").returncode, 1)
+        self.assertEqual(pr_ops._failing(self.d, {}, "stage/x"), ["ci"])
+        self.assertEqual(pr_ops._pr_checks(self.d, {}, "stage/x").returncode, 1)
 
     def test_no_workflows_means_no_checks_reported(self):
         Path(self.root, "bin", "gh").write_text(FAKE_GH_NO_CHECKS.replace('sha-ok"}', 'sha-none"}'), encoding="utf-8")
-        c = pr_ops._pr_checks(self.d, "stage/x", 5)
+        c = pr_ops._pr_checks(self.d, {}, "stage/x", 5)
         self.assertEqual((c.returncode, c.stdout), (1, "no checks reported"))
 
     def test_unrelated_gh_error_is_not_swallowed(self):
         Path(self.root, "bin", "gh").write_text('#!/bin/sh\necho "boom" >&2\nexit 1\n', encoding="utf-8")
         with self.assertRaises(pr_ops.CiReadError):  # no head sha: the CI read fails, never "no checks"
-            pr_ops._pr_checks(self.d, "stage/x")
+            pr_ops._pr_checks(self.d, {}, "stage/x")
 
 
 # Checks are read from the workflow runs only: `gh pr checks` must never be called (it needs checks:read).
@@ -181,6 +183,8 @@ case "$1 $2" in
   "auth status") exit 0 ;;
   "pr checks") echo "pr checks must not be called" >&2; exit 1 ;;
   "pr view") echo '{"headRefOid": "sha-head"}' ;;
+  "repo view") echo '{"nameWithOwner": "o/r"}' ;;
+  "api "*) echo '{"check_runs": []}' ;;
   "run list") cat "$GH_LOG.runs" ;;
 esac
 """
@@ -206,7 +210,7 @@ class CiReadsRunsTest(GhScratch):
         for name, (runs, want) in cases.items():
             with self.subTest(name):
                 self.runs(runs)
-                c = pr_ops._pr_checks(self.d, "stage/x")
+                c = pr_ops._pr_checks(self.d, {}, "stage/x")
                 self.assertEqual((c.returncode, c.stdout), want)
         self.assertFalse([x for x in self.calls() if x.startswith("pr checks")])
 

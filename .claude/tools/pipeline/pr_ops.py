@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import ci_clean, cleanup, gitx, pr_base, pr_mode, webskip, worktree  # noqa: F401 -- tests patch pr_ops.gitx.run
+from . import ci_clean, cleanup, gitx, pr_base, pr_checkruns, pr_findings, pr_mode, webskip, worktree  # noqa: F401 -- tests patch pr_ops.gitx.run
 from .ci_drift import ci_commands, ignore_hint
 from .configuration import (
     BLOCKED,
@@ -18,6 +18,7 @@ from .configuration import (
     CI_POLL_S,
     CI_RUNS_LIMIT,
     DONE,
+    FAIL,
     GH_CHECKS_PENDING_RC,
     GIT_LONG_TIMEOUT_S,
     GIT_NETWORK_TIMEOUT_S,
@@ -41,6 +42,8 @@ from .pr_base import (  # noqa: F401 -- re-exported: pr_ops keeps the shared git
     _run,
     _view,
 )
+from .pr_checkruns import CiReadError  # re-exported: the gate and the tests name it from pr_ops
+from .pr_findings_brief import write_brief
 from .pr_release import (  # noqa: F401 -- re-exported: pr_ops keeps every release name
     _PIN,
     _SEMVER,
@@ -165,13 +168,9 @@ def _tip_matches(repo, br, oid) -> bool:
     return True
 
 
-class CiReadError(Blocked):
-    """The CI runs of a PR head could not be read: never read as "no checks" (a merge must not pass on it)."""
-
-
 def _ci_runs(repo, sha):
     """-> [{name, status, conclusion}] (upper case, like a status rollup) of the workflow runs of one commit; [] when the commit has no runs.
-    Raises CiReadError when the read fails (no sha, gh error, bad JSON). Reads Actions runs only (no checks:read needed: fine-grained tokens lack it)."""
+    Raises CiReadError when the read fails (no sha, gh error, bad JSON). Reads Actions runs through `gh run list`; the check runs are read by pr_checkruns."""
     if not sha:
         raise CiReadError("the head commit of the PR is unknown: CI cannot be read")
     r = pr_base._run(["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion"], repo)
@@ -190,13 +189,19 @@ def _ci_runs(repo, sha):
     ]
 
 
-def _ci_wait(repo, br, limit):
-    """-> the finished workflow runs of the PR head, polling every CI_POLL_S; Blocked after `limit` s. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet)."""
+def _head_runs(repo, cfg, sha):
+    """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out. CiReadError when either read fails."""
+    optional = cfg.get("checks_optional", [])
+    return _ci_runs(repo, sha) + [x for x in pr_checkruns.check_runs(repo, sha, pr_base._run) if x["name"] not in optional]
+
+
+def _ci_wait(repo, cfg, br, limit):
+    """-> the finished runs (workflow and check runs) of the PR head, polling every CI_POLL_S; Blocked after `limit` s. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet)."""
     sha = pr_base._view(repo, br, "headRefOid")
     has_workflows = (Path(repo) / ".github" / "workflows").is_dir()
     deadline, empty = time.monotonic() + limit, 0
     while True:
-        runs = _ci_runs(repo, sha)
+        runs = _head_runs(repo, cfg, sha)
         empty = empty + 1 if not runs else 0
         if runs and all(x["status"] == "COMPLETED" for x in runs):
             return runs
@@ -208,24 +213,25 @@ def _ci_wait(repo, br, limit):
 
 
 def _ci_failed(runs):
-    return [x["name"] for x in runs if x["conclusion"] in ("FAILURE", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")]
+    """-> the names of the red runs: a red conclusion, or COMPLETED with no conclusion (pr_checkruns.red, fail closed)."""
+    return pr_checkruns.red(runs)
 
 
-def _pr_checks(repo, br, limit=None):
+def _pr_checks(repo, cfg, br, limit=None):
     """Checks of BR -> CompletedProcess: rc 0 green, 1 red or "no checks reported", GH_CHECKS_PENDING_RC pending. Reads the workflow
-    runs of the PR head (`gh run list --commit <head sha>`, inside _ci_runs), never `gh pr checks`: a token without checks:read cannot read that.
+    runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the PR head, never `gh pr checks`.
     A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s."""
-    runs = _ci_wait(repo, br, limit) if limit else _ci_runs(repo, pr_base._view(repo, br, "headRefOid"))
-    pending = any(x["status"] != "COMPLETED" for x in runs)
+    runs = _ci_wait(repo, cfg, br, limit) if limit else _head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid"))
+    pending = bool(pr_checkruns.pending(runs))
     bad = _ci_failed(runs)
     rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
-    # args label the answer only: the command that ran is `gh run list --commit <head sha>` (see _ci_runs)
+    # args label the answer only: the reads are `gh run list --commit <head sha>` and the check runs of the head (see _head_runs)
     return subprocess.CompletedProcess(["gh", "run", "list", "--commit", "<head sha>"], rc, out, "")
 
 
-def _failing(repo, br):
-    """-> the names of the failed workflow runs of the PR head (`gh run list`, as _pr_checks reads them)."""
-    return _ci_failed(_ci_runs(repo, pr_base._view(repo, br, "headRefOid")))
+def _failing(repo, cfg, br):
+    """-> the names of the red runs of the PR head (workflow and check runs, as _pr_checks reads them)."""
+    return _ci_failed(_head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid")))
 
 
 def web_note(a_dir, stage) -> str:
@@ -295,6 +301,10 @@ def ci_off(cfg) -> bool:
     return not cfg.get("ci_available", True)
 
 
+class CiRed(Blocked):
+    """A check of the PR is red: _pr_step still reads the PR alerts first, so a new finding is FAIL with a brief, not BLOCKED."""
+
+
 def _ready(repo, cfg, br):
     r = pr_base._run(["gh", "pr", "ready", br], repo)
     note = "marked ready"
@@ -306,17 +316,38 @@ def _ready(repo, cfg, br):
         return f"{note}; {CI_OFF_NOTE}"
     limit = int(checks_timeout(cfg))
     try:
-        c = _pr_checks(repo, br, limit)
+        c = _pr_checks(repo, cfg, br, limit)
     except CiReadError:
         raise
     except Blocked:
-        raise Blocked(f"checks of {br} not finished after {limit}s; still running: {_failing(repo, br) or 'see the PR'}") from None
+        raise Blocked(f"checks of {br} not finished after {limit}s; still running: {_failing(repo, cfg, br) or 'see the PR'}") from None
     if c.returncode:
         if "no checks reported" in (c.stdout + c.stderr):
             return f"{note}; no checks configured"
-        names = _failing(repo, br)
-        raise Blocked(f"CI red on {br}: {', '.join(names) or (c.stdout + c.stderr).strip()[-300:]}")
+        names = _failing(repo, cfg, br)
+        raise CiRed(f"CI red on {br}: {', '.join(names) or (c.stdout + c.stderr).strip()[-300:]}")
     return f"{note}; checks green"
+
+
+class FindingsFound(Blocked):
+    """New PR alerts before the final round: run maps it to FAIL (the message names the brief), not BLOCKED."""
+
+
+def _findings_gate(a_dir, repo, cfg, stage, br, final, rnd) -> str:
+    """Alerts of the PR -> note. None new: the note lists the old ones. New ones: FindingsFound with the brief of round RND, or Blocked when FINAL. Off without CI or origin."""
+    if ci_off(cfg) or not _has_origin(repo):
+        return ""
+    number, base_ref, created = (pr_base._view(repo, br, f) for f in ("number", "baseRefName", "createdAt"))
+    if number is None:
+        raise Blocked(f"cannot read the PR number of {br}: its alerts were not checked")
+    found = pr_findings.pr_alerts(repo, number, base_ref, created)
+    new, old = found["new"], found["old"]
+    if not new:
+        return f"no new findings; old: {', '.join(pr_findings.alert_urls(old, repo)) or 'none'}"
+    if final:
+        raise Blocked(pr_findings.blocked_text(new, repo))
+    path = write_brief(a_dir, stage, new, rnd)
+    raise FindingsFound(f"{len(new)} new finding(s) on {br}; brief: {path}\n{pr_findings.blocked_text(new, repo)}")
 
 
 def _idle(repo, cfg, br):
@@ -395,9 +426,9 @@ def _poll(read, limit, clock=SystemClock, what="poll"):
         clock.sleep(CI_POLL_S)
 
 
-def _checks_read(repo, br):
+def _checks_read(repo, cfg, br):
     """-> the checks answer (_pr_checks) once no check is pending, else None (a pending check is polled again)."""
-    c = _pr_checks(repo, br)
+    c = _pr_checks(repo, cfg, br)
     return None if c.returncode == GH_CHECKS_PENDING_RC else c
 
 
@@ -409,11 +440,11 @@ def _mergeable_read(repo, br):
 
 def _checks_wait(repo, cfg, br, clock=SystemClock):
     """Polls the checks of `br` until none is pending (pr_checks_timeout), then raises Blocked unless they are green."""
-    c = _poll(lambda: _checks_read(repo, br), checks_timeout(cfg), clock, what=f"checks of {br}")
+    c = _poll(lambda: _checks_read(repo, cfg, br), checks_timeout(cfg), clock, what=f"checks of {br}")
     if c is None:
         raise Blocked(f"checks of {br} still pending after the wait: merge by hand when green, then skip master-merged")
     if c.returncode and "no checks reported" not in (c.stdout + c.stderr):
-        names = _failing(repo, br)
+        names = _failing(repo, cfg, br)
         raise Blocked(f"checks of {br} are not green ({', '.join(names) or 'pending'}): merge by hand when they are, then skip master-merged")
 
 
@@ -425,8 +456,21 @@ def _checks_gate(repo, cfg, br, clock=SystemClock):
         raise Blocked(f"the repo allows no squash merge (rebase-only or merge-commit-only): merge the PR of {br} by hand, then skip master-merged")
 
 
+def _head_recheck(a_dir, repo, cfg, stage, br, clock) -> str:
+    """-> the head sha of `br` that the merge is pinned to. Its checks (_checks_gate) and its PR alerts (_findings_gate, final: any new alert is BLOCKED) are read after this sha; a head that moves later is refused by GitHub (--match-head-commit). Keeps no state: every merge call re-checks."""
+    sha = pr_base._view(repo, br, "headRefOid")
+    _checks_gate(repo, cfg, br, clock)
+    _findings_gate(a_dir, repo, cfg, stage, br, True, None)
+    return sha
+
+
+def _merge_args(br, title, body, sha) -> list:
+    """The gh pr merge command; --match-head-commit makes GitHub refuse the merge when the head is no longer the sha that was re-checked."""
+    return ["gh", "pr", "merge", br, "--squash", "--delete-branch", "--subject", title, "--body", body, "--match-head-commit", sha]
+
+
 def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
-    """-> note. Polls an UNKNOWN mergeability and pending checks (pr_checks_timeout), then squash-merges the stage PR once it is open, ready, mergeable and its checks are green; anything else is BLOCKED (the lead merges by hand)."""
+    """-> note. Polls an UNKNOWN mergeability and pending checks (pr_checks_timeout), then squash-merges the stage PR once it is open, ready, mergeable and its checks and alerts are green on the head it merges; anything else is BLOCKED (the lead merges by hand)."""
     state = pr_base._view(repo, br, "state")
     if state == "MERGED":
         return "PR already merged"
@@ -435,12 +479,15 @@ def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
     if state != "OPEN":
         raise Blocked(f"no open PR for {br} (state: {state}): merge by hand, then skip master-merged")
     _mergeable_gate(repo, cfg, br, clock)
-    _checks_gate(repo, cfg, br, clock)
+    sha = _head_recheck(a_dir, repo, cfg, stage, br, clock)
     title = pr_base._merge_title(a_dir, stage, br)
-    args = ["gh", "pr", "merge", br, "--squash", "--delete-branch", "--subject", title, "--body", _merge_body(cfg, stage)]
+    body = _merge_body(cfg, stage)
+    args = _merge_args(br, title, body, sha)
     r = pr_base._run(args, repo, 300)
     if r.returncode and HEAD_BEHIND_TEXT in (r.stderr + r.stdout).lower():
-        r = _update_and_retry(repo, cfg, br, clock, args, r)
+        r = _update_and_retry(
+            repo, cfg, br, clock, lambda: _head_recheck(a_dir, repo, cfg, stage, br, clock), lambda new_sha: _merge_args(br, title, body, new_sha), r
+        )
     if r.returncode:
         if pr_base._view(repo, br, "state") == "MERGED":  # merged remotely; only the local branch cleanup failed
             return f"PR squash-merged: {title} (local cleanup failed: {(r.stderr or r.stdout).strip()[-200:]})"
@@ -454,15 +501,16 @@ def _head_read(repo, br, before):
     return sha if sha != before else None
 
 
-def _update_and_retry(repo, cfg, br, clock, args, first):
-    """-> the second merge result. A refusal because the head is behind its base gets one `gh pr update-branch`, a wait until the head sha moves, the checks gate, then one retry; a second failure raises Blocked with both outputs."""
+def _update_and_retry(repo, cfg, br, clock, recheck, make_args, first):
+    """-> the second merge result. A refusal because the head is behind its base gets one `gh pr update-branch`, a wait until the head sha moves, the re-check (`recheck`) on the new head, then one retry pinned to that head (`make_args`); a second failure raises Blocked with both outputs."""
     behind = (first.stderr or first.stdout).strip()[-300:]
     before = pr_base._view(repo, br, "headRefOid")
     pr_base._run(["gh", "pr", "update-branch", br], repo, 300)
-    if _poll(lambda: _head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}") is None:
+    new_sha = _poll(lambda: _head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}")
+    if new_sha is None:
         raise Blocked(f"the head of {br} did not move after update-branch: merge by hand, then skip master-merged")
-    _checks_gate(repo, cfg, br, clock)
-    again = pr_base._run(args, repo, 300)
+    new_sha = recheck()
+    again = pr_base._run(make_args(new_sha), repo, 300)
     if again.returncode:
         raise Blocked(f"gh pr merge failed (head behind), then again after update-branch: {behind} / {(again.stderr or again.stdout).strip()[-300:]}")
     return again
@@ -805,8 +853,8 @@ def _open_and_note(a_dir, repo, cfg, stage, br) -> str:
     return opened
 
 
-def _pr_step(what, a_dir, repo, cfg, stage, br):
-    """open/push/ready/merge -> the report text (raises Blocked)."""
+def _pr_step(what, a_dir, repo, cfg, stage, br, final=False, rnd=1):
+    """open/push/ready/merge -> the report text (raises Blocked; FindingsFound for new alerts of ready)."""
     if note := _no_push_note(what, repo, cfg, br):
         return note
     if what == "merge" and pr_base._view(repo, br, "state") == "MERGED":  # a re-run: --delete-branch removed the branch, nothing to push
@@ -819,11 +867,17 @@ def _pr_step(what, a_dir, repo, cfg, stage, br):
         return _merge_step(a_dir, repo, cfg, stage, br)
     if what == "ready":
         opened = _open_and_note(a_dir, repo, cfg, stage, br)
-        return gates + "; " + opened + "; " + _ready(repo, cfg, br)
+        try:
+            ready = _ready(repo, cfg, br)
+        except CiRed as red:  # red CI: the alerts still decide FAIL (new ones, brief) before the CI block
+            _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)
+            raise red
+        text = gates + "; " + opened + "; " + ready
+        return f"{text}; {findings}" if (findings := _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)) else text
     return _open_pr(a_dir, repo, cfg, stage, br)
 
 
-def run(what, a_dir, stage, name) -> tuple[str, str]:
+def run(what, a_dir, stage, name, final=False, rnd=1) -> tuple[str, str]:
     """-> (verdict, text)."""
     a = Run(dir=a_dir, stage=stage)
     cfg = project(a_dir)
@@ -849,7 +903,9 @@ def run(what, a_dir, stage, name) -> tuple[str, str]:
                     "release needs the PR flow: this repo has an `origin` but the PR flow is off (run `gh auth login`, check `gh auth status`, and make sure pipeline.json does not set pr to false), then retry release"
                 )
             return DONE, _release(a_dir, repo, cfg, stage, br, pr)
-        return DONE, _pr_step(what, a_dir, repo, cfg, stage, br)
+        return DONE, _pr_step(what, a_dir, repo, cfg, stage, br, final, rnd)
+    except FindingsFound as e:
+        return FAIL, str(e)
     except Blocked as e:
         return BLOCKED, str(e)
 

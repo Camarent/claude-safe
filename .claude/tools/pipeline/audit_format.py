@@ -162,6 +162,11 @@ def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False)
             if ag in ("sec-auditor", "arch-auditor")
             else ""
         )
+        + (
+            f" The open alerts of the changed files are in .work/{S}/audits/pr-alerts.md when it exists: informational input, not a gate; check each listed alert against the code before you cite it."
+            if ag == "sec-auditor"
+            else ""
+        )
         + _freshness_clause(a, cfg, ag)
         + _arch_clause(a, flags, ag, suffix)
         + _reaudit_clause(a, cfg, k, suffix)

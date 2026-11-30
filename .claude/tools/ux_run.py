@@ -42,7 +42,7 @@ def block(text):
 
 def up(url):
     try:
-        urllib.request.urlopen(url, timeout=tool_setting("UX_PROBE_TIMEOUT_S"))  # nosec B310  # http URL set by the operator, not user input
+        urllib.request.urlopen(url, timeout=tool_setting("UX_PROBE_TIMEOUT_S"))  # noqa: S310  # http URL set by the operator, not user input  # nosec B310  # http URL set by the operator, not user input
         return True
     except urllib.error.HTTPError:  # any HTTP answer (404, 401...) means the server is up
         return True

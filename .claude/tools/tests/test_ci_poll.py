@@ -62,6 +62,8 @@ OPEN_PR = {
     "gh pr view b --json state": view("state", "OPEN"),
     "gh pr view b --json isDraft": view("isDraft", False),
     "gh pr view b --json headRefOid": view("headRefOid", "sha-b"),
+    "gh repo view": R(0, json.dumps({"nameWithOwner": "o/r"})),
+    "gh api": R(0, json.dumps({"check_runs": []})),
 }
 
 

@@ -14,6 +14,21 @@ class Blocked(Exception):
     pass
 
 
+def json_pages(text, fail):
+    """-> the JSON documents of a `gh api --paginate` output (one document per page, concatenated; [] when empty); `fail()` gives the error to raise when a page is not JSON."""
+    dec = json.JSONDecoder()
+    docs, i, text = [], 0, (text or "").strip()
+    while i < len(text):
+        try:
+            doc, i = dec.raw_decode(text, i)
+        except ValueError:
+            raise fail() from None
+        docs.append(doc)
+        while i < len(text) and text[i].isspace():
+            i += 1
+    return docs
+
+
 def _run(args, cwd, timeout=GIT_LONG_TIMEOUT_S):
     if args[:2] == ["gh", "pr"] and (slug := pr_mode.origin_parts(cwd)[1]):  # a fork's origin: name the repo, never let gh pick the upstream
         args = [*args[:3], "--repo", slug, *args[3:]]

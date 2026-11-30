@@ -13,7 +13,7 @@ MAX_ROUNDS = 2  # failed review rounds before the lead is asked
 MAX_TRIES = 4  # runs of one role (dev, reviewer) per task, any model; a fifth goes to the lead
 REVIEW_EXTRA_ROUNDS = 1  # extra dev rounds after the last failed review round (MAX_ROUNDS), each with the verbatim findings; 0 = the lead is asked at once
 EXTRA_ROUND_WHY = "extra review round: the dev reworks the verbatim text of every failed review"  # dispatch reason of an extra dev round (counted from the log)
-NIT_PASS_WHY = "nit-only review FAIL after the failed rounds: PASS with the nits as notes"  # nosec B105  # a log reason text, not a password; reason of the PASS report that closes such a task (its file names the nits)
+NIT_PASS_WHY = "nit-only review FAIL after the failed rounds: PASS with the nits as notes"  # noqa: S105  # a log reason text, not a password  # nosec B105  # a log reason text, not a password; reason of the PASS report that closes such a task (its file names the nits)
 REVIEW_SKIP_RC = 3  # `lp review` exit code for "skipped: diff too big"; callers treat it as no review, never as FAIL
 LOCAL_CONTEXT_TOKENS = 131072  # the Strata launch `--max-context`: one request must fit it
 LOCAL_ANSWER_TOKENS = 5000  # thinking + answer budget of a pre-review call
@@ -356,7 +356,7 @@ QRUN_ENV = {
 }  # env every qrun command gets before the project's `test_env` (which may override it): a Python test run leaves no untracked `__pycache__` that the dirty-tree preflight would stop on
 QRUN_TMP_PREFIX = "qrun-tmp-"  # each qrun command gets its own TMPDIR with this prefix, removed when the command ends (parallel tasks share /tmp; a project temp-leak guard would blame one task for the other's dirs)
 # dir the qrun TMPDIR is created in when it exists and is writable; a long parent TMPDIR would break AF_UNIX socket paths (sockets need short paths)
-QRUN_TMP_BASE = os.environ.get("QRUN_TMP_BASE", "/tmp")  # nosec B108 - only the parent of a private mkdtemp dir
+QRUN_TMP_BASE = os.environ.get("QRUN_TMP_BASE", "/tmp")  # noqa: S108  # only the parent of a private mkdtemp dir  # nosec B108 - only the parent of a private mkdtemp dir
 QRUN_TMP_MAX_PATH = int(os.environ.get("QRUN_TMP_MAX_PATH", 60))  # bytes: a qrun TMPDIR path longer than this is not used; the tempfile default is used instead
 GITHUB_HOSTS = ("github.com",)  # PR-flow hosts (pr_mode.py); `github_hosts` in pipeline.json overrides, [] = check off
 GIT_MIN_VERSION = (2, 38)  # `git merge-tree --write-tree` (pipeline/pr_ops.py `_landed`) needs it

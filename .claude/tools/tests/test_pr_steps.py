@@ -43,11 +43,16 @@ case "$1 $2" in
       *headRefOid*) echo '{"headRefOid": "sha-ok"}' ;;
       *isDraft*) cat "$GH_LOG.draft" 2>/dev/null || echo '{"isDraft": false}' ;;
       *mergeable*) cat "$GH_LOG.mergeable" 2>/dev/null || echo '{"mergeable": "MERGEABLE"}' ;;
+      *number*) echo '{"number": 7}' ;;
+      *baseRefName*) echo '{"baseRefName": "master"}' ;;
+      *createdAt*) echo '{"createdAt": "2026-01-01T00:00:00Z"}' ;;
       *) cat "$GH_LOG.state" 2>/dev/null || exit 1 ;;
     esac ;;
   "pr merge") [ -f "$GH_LOG.mergefail" ] && { echo "denied" >&2; exit 1; }; exit 0 ;;
   "pr checks") echo "pr checks must not be called" >&2; exit 1 ;;
   "run list") cat "$GH_LOG.runs" 2>/dev/null || echo '[{"name": "ci", "status": "completed", "conclusion": "success"}]' ;;
+  "repo view") echo '{"nameWithOwner": "o/r"}' ;;
+  "api "*) case "$*" in *alerts*) echo '[]' ;; *) echo '{"check_runs": []}' ;; esac ;;
 esac
 """
 

@@ -56,7 +56,7 @@ from .configuration import (
 )  # module-level names so tests can patch them
 from .util import write_text
 
-ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # nosec B105 (the env var NAME, not a secret); long-lived `claude setup-token` token of a second account, for headless sessions only
+ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # the env var NAME, not a secret  # nosec B105 (the env var NAME, not a secret); long-lived `claude setup-token` token of a second account, for headless sessions only
 NO_TOKEN_AGENTS = ("publisher", "pl-publisher")  # container name, host name; need the main login (artifacts): a setup-token token only makes model requests
 
 SUMS = ("turns", "input", "output", "cache_read", "cache_write", "cost_usd", "seconds")

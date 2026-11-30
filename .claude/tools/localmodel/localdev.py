@@ -181,7 +181,7 @@ def run_agent(prompt, cwd, tools, allowed, max_turns=LOCAL_MAX_TURNS, timeout=LO
 def _run_agent(prompt, cwd, tools, allowed, max_turns, timeout, system, add_dirs):
     t0 = time.time()
     if os.environ.get("LOCALDEV_CMD"):
-        p = sh(os.environ["LOCALDEV_CMD"], cwd, shell=True, env=dict(os.environ, LOCALDEV_PROMPT=prompt), timeout=timeout)  # nosec  # LOCALDEV_CMD is an operator-set test hook
+        p = sh(os.environ["LOCALDEV_CMD"], cwd, shell=True, env=dict(os.environ, LOCALDEV_PROMPT=prompt), timeout=timeout)  # noqa: S604  # LOCALDEV_CMD is an operator-set test hook  # nosec  # LOCALDEV_CMD is an operator-set test hook
         return {"rc": p.returncode, "turns": 0, "secs": round(time.time() - t0, 1), "reply": p.stdout[-300:]}
     m = strata_model()
     config_dir = tempfile.mkdtemp()
