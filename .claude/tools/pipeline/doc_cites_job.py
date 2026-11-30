@@ -18,7 +18,7 @@ def check(worktree, diff_text, cfg) -> list[str]:
     docs = docs_dir_of(cfg)
     if not docs:
         return []
-    changed = docs_impact._changes(diff_text)[0]
+    changed = docs_impact.changed_paths(diff_text)[0]
     rx = str(cfg.get(GENERATED_MARKER_KEY) or GENERATED_MARKER_RE)
     rows: list[tuple[str, int, str]] = []
     for doc in docs_impact.doc_files(worktree, docs):
