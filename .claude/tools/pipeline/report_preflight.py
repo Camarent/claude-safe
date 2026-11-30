@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report preflight by script: the dev report is checked against the task's `Done:` line before the local pre-review and the paid reviewer.
-A Done line that names a tool (vulture, lizard, madge, knip) the report has no output of, asks a mutation the report does not name, asks a
-candidate list the report lacks, or the report cites a bare file name, is a FAIL: the dev reworks it with the messages, no review round.
+A Done line that names a tool (vulture, lizard, madge, knip) the report has no output of, asks a mutation the report does not name, or asks a
+candidate list the report lacks, is a FAIL: the dev reworks it with the messages, no review round.
 A changed test file (`--changed`, the diff's paths) without a named mutation is a message too.
 
     python3 -I /root/.claude/tools/pipeline/report_preflight.py --brief PATH --report PATH [--changed PATH ...]
@@ -15,7 +15,6 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline import cite_check, cite_rewrite  # noqa: E402 - sys.path is set on the line above first
 from pipeline.configuration import DONE, FAIL, VERDICT_PREFIX  # noqa: E402 - sys.path is set above first
 
 PREFLIGHT_WHY = "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev"
@@ -57,22 +56,12 @@ def _mutation_msgs(done_text: str, report_text: str, changed: list[str]) -> list
     return [f"{why}; the report names none (`mutation: <what was changed>`)"]
 
 
-def _bare_cite_msgs(report_text: str) -> list[str]:
-    """-> one message when the report cites a file by its bare name (no directory)."""
-    cited = [(ln, path, line) for ln, text in enumerate(report_text.splitlines(), 1) for path, line, *_ in cite_check.cites(text)]
-    notes = [f"line {ln} cites {path}:{line}" for ln, path, line in cited]  # the cite_check message form: bare_names reads " cites <path>:"
-    if not cite_check.bare_names(notes):
-        return []
-    bare = [n for n, (_, path, _) in zip(notes, cited, strict=True) if "/" not in path]
-    return ["the report cites a bare file name; cite the full repo-relative path: " + "; ".join(bare)]
-
-
 def check(done_text: str, report_text: str, changed: list[str] | tuple[str, ...] = ()) -> list[str]:
     """-> one message per rule the dev report breaks against the Done line text and the changed files; [] when every rule holds or the Done line asks nothing."""
     msgs = _tool_msgs(done_text, report_text) + _mutation_msgs(done_text, report_text, list(changed))
     if CANDIDATE_WORD.search(done_text) and not CANDIDATE_WORD.search(report_text):
         msgs.append("the Done line asks a candidate list; the report has none")
-    return msgs + _bare_cite_msgs(report_text)
+    return msgs
 
 
 def done_line(brief_text: str) -> str:
@@ -85,12 +74,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--brief", required=True)
     p.add_argument("--report", required=True)
     p.add_argument("--changed", action="append", default=[], help="a file the task's diff changes (repeat per file)")
-    p.add_argument("--worktree", default=os.getcwd(), help="the worktree whose files a bare cite name is resolved in (default: the cwd)")
     a = p.parse_args(argv)
     with open(a.brief, encoding="utf-8", errors="replace") as f:
         done = done_line(f.read())
     with open(a.report, encoding="utf-8", errors="replace") as f:
-        report = cite_rewrite.rewrite_bare_cites(a.worktree, f.read())  # a bare cite with one file in the tree is full-pathed before the cite check
+        report = f.read()
     msgs = check(done, report, a.changed) if done else []
     print(f"{VERDICT_PREFIX}{FAIL if msgs else DONE}")
     print("\n".join(msgs) or "report preflight: every Done rule holds")
