@@ -8,8 +8,6 @@ import shlex
 from collections.abc import Iterator
 from pathlib import Path
 
-from docs_index import module_headings, slug
-
 from . import gitx, pr_mode
 from .audit_phases import (
     _wb,
@@ -24,10 +22,6 @@ from .briefs import UNVERIFIED_RULE, head_note, serve_dir, tail, ux_flows_note, 
 from .configuration import (
     ACCEPTANCE_STEP,
     BLOCKED,
-    DOC_CITES_DEFAULT,
-    DOC_CITES_FLAG,
-    DOC_CITES_KEY,
-    DOC_CITES_STEP,
     DONE,
     EV_DISPATCH,
     FAIL,
@@ -65,7 +59,6 @@ from .configuration import (
     gates_of,
     merge_gates_of,
     project,
-    repo_dir,
     repo_path,
     tool_cmd,
     ui_paths,
@@ -563,20 +556,6 @@ def _triage_step(a, report, base_head):
     )
 
 
-def _doc_cites_step(a):
-    """Script at every stage end: the cites of every doc under the docs folder must hold (steps_finaltest.py --doc-cites); FAIL stops the driver, no fix flow."""
-    cmd = f"{tool_cmd('pipeline/steps_finaltest.py')} --dir {shlex.quote(a.dir)} {DOC_CITES_FLAG}"
-    return step(
-        DOC_CITES_STEP,
-        "script",
-        None,
-        cmd,
-        {DONE},
-        None,
-        "docs: every path:line cite in the whole docs folder must hold (by script, changed docs or not)",
-    )
-
-
 def _test_phases(a, cfg, flags, tasks, evs):
     """Final verification, each with one bounded fix round when it comes back FAIL. A failed run is triaged first: flaky -> no fix; PRE_EXISTING_RED -> the lead."""
     ids = ", ".join(t["id"] for t in tasks)
@@ -618,24 +597,12 @@ def _docs_step(a, cfg):
         "docs-writer",
         MODEL_HAIKU,
         f"Stage {S}: update mode. Docs root, first match wins: a `docs:` line in .work/{S}/TASKS.md, then in PROGRESS.md, then the `## Docs` section of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); `docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, write nothing. Changed files: git diff of the stage on `{_wb(a, cfg)}`; collect the DOCS-STALE lines of .work/{S}/report-*.md. When the docs are done, commit them on `{_wb(a, cfg)}`: `git add` only the files you changed (docs/ and the CLAUDE.md Docs section), subject `docs(<scope>): <what>`, TZ=UTC, `-F msgfile`; leave nothing uncommitted."
-        + _index_modules_note(a, cfg)
-        + " Before VERDICT: DONE run `cs-docs-index --root <repo root> --check` and fix what it reports, including `describes no existing module`."
-        + f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it prints (a clean run prints nothing to fix)."
-        + f" Before VERDICT: DONE run `{tool_cmd('plan.py')} check --stage {S}` and fix every `docs-impact:` line it prints: edit the named doc so it matches the changed code, skip none."
+        " Locate code with `lp nav outline FILE` and `lp nav symbols NAME` (exact), not a modules list."
+        " Before VERDICT: DONE run `cs-docs-index --root <repo root> --check` and fix what it reports, including `describes no existing module`."
+        f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it prints (a clean run prints nothing to fix)."
+        f" Before VERDICT: DONE run `{tool_cmd('plan.py')} check --stage {S}` and fix every `docs-impact:` line it prints: edit the named doc so it matches the changed code, skip none."
         + tail(a, "{rid}", allowed(DONE, BLOCKED)),
         {DONE},
-    )
-
-
-def _index_modules_note(a, cfg):
-    """Brief text naming the index modules; '' when the root is no git repo or has no docs/ folder."""
-    root = repo_dir(a.dir, cfg)
-    if not os.path.exists(os.path.join(root, ".git")) or not os.path.isdir(os.path.join(root, "docs")):
-        return ""
-    listed = ", ".join(f"{m} (`{slug(m)}`)" for m in module_headings(root)) or "none"
-    return (
-        f" Index modules: {listed}. Write docs/modules/<slug>.md only for a listed module; "
-        "fold the content of a folder that is not an index module into its parent module doc."
     )
 
 
@@ -656,9 +623,6 @@ def audit_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
     audits_follow = flags["audit"] and audit_due(paths(a)[0], len(tasks), int(cfg.get("audit_every_tasks") or DEFAULT_EVERY), a.dir)
     now, beside = _docs_split(a, cfg, flags, audits_follow)
     yield from now
-    cite_on = cfg.get(DOC_CITES_KEY, DOC_CITES_DEFAULT)  # every stage end, docs flag or not: the whole docs folder, not only the stage's changes
-    if cite_on and not beside:
-        yield [_doc_cites_step(a)]
     if flags["test"]:  # recall is logged for every tested stage and phase, not only audited ones
         yield [
             step(
@@ -673,17 +637,4 @@ def audit_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
         ]
     if not audits_follow:
         return
-    rounds = audit_rounds(a, cfg, flags, tasks, evs, beside)
-    if beside and cite_on:  # the beside docs writer runs in the first audit batch: the cite step follows that batch
-        rounds = _after_first_batch(rounds, [_doc_cites_step(a)])
-    yield from rounds
-
-
-def _after_first_batch(batches, extra):
-    """Yield the first batch, then `extra` as its own batch, then the rest."""
-    it = iter(batches)
-    first = next(it, None)
-    if first is not None:
-        yield first
-    yield extra
-    yield from it
+    yield from audit_rounds(a, cfg, flags, tasks, evs, beside)

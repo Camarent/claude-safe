@@ -48,9 +48,7 @@ class Base(unittest.TestCase):
             pa = mock.patch.object(pr_mode, name, return_value=val)
             pa.start()
             self.addCleanup(pa.stop)
-        Path(self.d, "pipeline.json").write_text(
-            json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True, "docs_cite_final": False}), encoding="utf-8"
-        )
+        Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8")
         (self.w / "TASKS.md").write_text(TASKS, encoding="utf-8")
         self.evs = []
         self.patch(graph_merge_steps, "_has_job_branches", return_value=True)
