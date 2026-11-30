@@ -11,6 +11,9 @@ HOME = os.environ.get("PIPELINE_HOME") or os.path.dirname(os.path.dirname(os.pat
 TOOLS_DIR = os.path.join(HOME, "tools")
 CS_WAVE = os.path.join(HOME, "bin", "cs-wave")  # the stage/feature driver entry point (scripts/pipeline_auto.py execs it)
 WAVE_MODES = ("feature", "run")  # cs-wave subcommands the auto-mode launcher starts
+NO_TERMINAL_NOTE = (  # printed by the auto-mode launcher when it has no terminal: the stage would die with its session
+    "pipeline_auto: no terminal attached. Launch this through the Bash tool with run_in_background, never a plain &\n"
+)
 ASK_VENV_PY = "/opt/ask-venv/bin/python"  # the embedding library's own venv (env ASK_CODE_PY overrides)
 VERDICT_PREFIX = "VERDICT: "  # first line of a step's output: the driver reads the verdict word after it
 AGENTS_DIR = os.path.join(HOME, "agents")
