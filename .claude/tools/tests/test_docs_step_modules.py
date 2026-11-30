@@ -46,13 +46,6 @@ class DocsStepModules(unittest.TestCase):
         self.assertNotIn("alpha (`alpha`)", text)
         self.assertNotIn("gamma (`gamma`)", text)
 
-    def test_brief_tells_writer_to_run_docs_check(self):
-        with tempfile.TemporaryDirectory() as root:
-            _make_repo(root, ["alpha"])
-            text = self._step_text(root)
-        self.assertIn("Before VERDICT: DONE run `cs-docs-index --root <repo root> --check`", text)
-        self.assertIn("`describes no existing module`", text)
-
     def test_no_docs_root_is_done_not_blocked(self):
         with tempfile.TemporaryDirectory() as root:
             _make_repo(root, ["alpha"])
@@ -66,4 +59,3 @@ class DocsStepModules(unittest.TestCase):
             _make_repo(os.path.join(ws, "sub"), ["alpha", "beta"])
             text = self._step_text(ws, {"repo": "sub"})
         self.assertIn(NAV_NOTE, text)
-        self.assertIn("Before VERDICT: DONE run `cs-docs-index", text)

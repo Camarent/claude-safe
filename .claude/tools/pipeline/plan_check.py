@@ -84,9 +84,6 @@ from .plan_check_task import (
     CREATE_RE as CREATE_RE,
 )
 from .plan_check_task import (
-    DOCS_INDEX_CMD as DOCS_INDEX_CMD,
-)
-from .plan_check_task import (
     LEAD_MARK as LEAD_MARK,
 )
 from .plan_check_task import (
@@ -166,9 +163,6 @@ from .plan_check_task import (
 )
 from .plan_check_task import (
     check_git_paths as check_git_paths,
-)
-from .plan_check_task import (
-    check_lead_verified as check_lead_verified,
 )
 from .plan_check_task import (
     check_refs as check_refs,
@@ -315,7 +309,6 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_cite_exists(d, e["id"], repo, ents)
         + ptest_selector_problems(d, e["id"], repo)
         + check_test_quoting(d, e["id"])
-        + check_lead_verified(d, e["id"])
         + check_test_commands(d, e["id"], repo, produced)
         + check_git_paths(d, e["id"], repo)
         + check_repo_prefix(d, e["id"], repo)

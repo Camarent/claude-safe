@@ -9,7 +9,6 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import docs_index
 import index_step
 import ops_steps
 import servectl
@@ -33,13 +32,6 @@ class SwallowedLogsTest(unittest.TestCase):
     def test_swallowed_writes_one_stderr_line(self):
         _, err = self.capture(swallowed, "where.x", OSError("boom"))
         self.assertEqual(err, "swallowed in where.x: OSError: boom\n")
-
-    def test_docs_index_scan_logs_unreadable_file(self):
-        root = self.tmpdir()
-        os.mkdir(os.path.join(root, "d.md"))  # a directory: open() raises IsADirectoryError
-        (lines, symbols), err = self.capture(docs_index.scan, root, "d.md")
-        self.assertEqual((lines, symbols), (0, []))
-        self.assertIn("swallowed in docs_index.scan: ", err)
 
     def test_index_step_vacuum_logs_missing_db(self):
         missing = os.path.join(self.tmpdir(), "absent.db")

@@ -286,7 +286,6 @@ def check_test_commands(d, tid, repo, produced) -> list[str]:
 
 LEAD_MARK = "lead-verified"  # a Done: or Test: line with this word (outside a code span) is run by the driver after the dev, never by the dev
 _CODE_SPAN = re.compile(r"`[^`]*`")
-DOCS_INDEX_CMD = re.compile(r"docs_index|cs-docs-index")  # the docs index checker: a Done or Test line that runs it must be lead-verified
 
 
 def _marked(value) -> bool:
@@ -302,16 +301,6 @@ def is_lead_verified(line) -> bool:
 def lead_verified_lines(text) -> list[str]:
     """The `Done:` and `Test:` lines of a task file marked lead-verified."""
     return [ln for ln in text.splitlines() if is_lead_verified(ln)]
-
-
-def check_lead_verified(d, tid) -> list[str]:
-    """Problems for one task file: a `Done:` or `Test:` line that runs the docs index checker without the lead-verified marker (the lead runs that check, never the dev)."""
-    probs = []
-    for name, value in task_text.lines(read_text(os.path.join(d, tid + ".md")), "Done", "Test"):
-        if DOCS_INDEX_CMD.search(value) and not _marked(value):
-            shown = f"{name}: {value}"[:120]
-            probs.append(f"{tid}: a Done or Test line runs the docs index checker without the lead-verified marker: {shown}")
-    return probs
 
 
 def check_test_quoting(d, tid) -> list[str]:

@@ -22,7 +22,6 @@ from .configuration import (
     ORCH_LOG,
     STAGE_LOCK,
     WORK_DIR,
-    project,
     work_branch,
 )
 from .plan_files import paths_in
@@ -252,19 +251,6 @@ def dirty_report(a_dir, stage=None) -> str:
     return f"blocked: uncommitted changes in {a_dir}: {shown}. Commit or drop them (a hung agent may have left them), or rerun with --allow-dirty"
 
 
-def _regen_docs_index(r, w):
-    """Regenerate the docs index of job worktree W (repo R's `docs_dir`) before the commit, so a stale INDEX.md ships with the task. Only when the repo keeps an INDEX.md; a failure is logged and the commit goes on."""
-    docs = str(project(r).get("docs_dir") or "").strip("/")
-    if not docs or not os.path.isfile(os.path.join(w, docs, "INDEX.md")):
-        return
-    try:
-        res = util.run_py("docs_index.py", "--root", w, "--docs-dir", docs, timeout=util.script_timeout())
-        if res.returncode != 0:
-            raise RuntimeError(f"docs_index.py exit {res.returncode}: {res.stderr.strip()[:200]}")
-    except (OSError, subprocess.SubprocessError, RuntimeError) as ex:
-        util.swallowed("worktree._regen_docs_index", ex)
-
-
 def _apply_modes(a_dir, stage, task, rel, w):
     """Set the index mode of each `Mode: <path> <mode>` line of the task brief that is staged in job worktree W (git update-index --chmod +x for a mode with an exec bit, -x otherwise), so the commit carries the brief's mode, not the disk's. A path not staged here is skipped. No brief: nothing."""
     brief = pathlib.Path(a_dir, WORK_DIR, stage, f"{task}.md")
@@ -281,36 +267,14 @@ def _apply_modes(a_dir, stage, task, rel, w):
         git(w, "update-index", f"--chmod={flag}", "--", local)
 
 
-def _parallel_wave(a_dir, stage, task):
-    """True when the brief of TASK names a `Wave: <w>` that another task brief of STAGE shares (the task runs beside others). No wave line, or a wave of its own: False."""
-    plan = os.path.join(os.path.abspath(a_dir), WORK_DIR, stage)
-
-    def wave_of(name: str) -> str | None:
-        m = re.search(r"(?m)^Wave: (\S+)$", util.read_text(os.path.join(plan, name)))
-        return m[1] if m else None
-
-    mine = wave_of(f"{task}.md")
-    if mine is None:
-        return False
-    try:
-        names = os.listdir(plan)
-    except OSError:
-        return False
-    return any(n.endswith(".md") and n != f"{task}.md" and wave_of(n) == mine for n in names)
-
-
-def commit(a_dir, stage, task, subject, regen=None) -> dict:
+def commit(a_dir, stage, task, subject) -> dict:
     """Commit every change of the task's worktrees (one commit per repo, nested first) with `<type>(<area>): <what>`. -> {rel: short sha | None (nothing to commit)}.
-    `regen` False skips the docs index regeneration (the commit then holds only what the caller staged); None: regenerate unless the task shares its parallel wave."""
+    Only the changes the job made are committed: no file is regenerated or added on its own."""
     if not subject_ok(subject):
         raise RuntimeError(f"commit subject must look like `<type>(<area>): <what>` (lower-case type, at least 4 chars of text): {subject!r}")
     _cfg, _branch, parts = _parts(a_dir, stage, task)
-    if regen is None:
-        regen = not _parallel_wave(a_dir, stage, task)  # tasks of one parallel wave would each rewrite the shared index: the lead regenerates it
     out: dict = {}
     for rel, r, w in parts:
-        if regen:
-            _regen_docs_index(r, w)
         inner = nested_repos(r)
         if not _dirty(w, r, inner):
             out[rel or "."] = None

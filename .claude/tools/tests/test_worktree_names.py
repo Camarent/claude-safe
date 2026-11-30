@@ -66,9 +66,7 @@ NAMES = [
     "PIPELINE_DIRS",
     "touched_nested",
     "dirty_report",
-    "_regen_docs_index",
     "_apply_modes",
-    "_parallel_wave",
     "commit",
     "PATCH_CAP",
     "_save_patch",
@@ -107,8 +105,8 @@ class WorktreeNamesTest(unittest.TestCase):
 
     def test_name_list_is_complete(self):
         self.assertEqual(len(NAMES), len(set(NAMES)))
-        # 89 = top-level defs, classes and assigns of pipeline/worktree.py at 37c3488 (pre-split), checked by AST
-        self.assertEqual(len(NAMES), 89)
+        # 87 = top-level defs, classes and assigns of pipeline/worktree.py at 37c3488 (pre-split), checked by AST
+        self.assertEqual(len(NAMES), 87)
 
 
 if __name__ == "__main__":

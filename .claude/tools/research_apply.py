@@ -78,8 +78,7 @@ def apply(d: str, stage: str, task: str, report: str) -> tuple[int, str]:
         return 0, f"DONE: {rel} already committed, nothing to do"
     if changed != {rel}:
         return 1, f"FAIL: applying the report would change {sorted(changed - {rel})}, not only {rel}"
-    # regen=False: no docs index rewrite, so the commit holds exactly the staged output path; the check after it is a guard
-    shas = worktree_merge.commit(d, stage, task, SUBJECT, regen=False)
+    shas = worktree_merge.commit(d, stage, task, SUBJECT)  # the commit holds exactly the staged output path; the check after it is a guard
     if committed_paths(root) != {rel}:
         return 1, f"FAIL: commit changed {sorted(committed_paths(root))}, not only {rel}"
     return 0, f"DONE: {rel} committed {shas.get('.')}"
