@@ -1,4 +1,4 @@
-"""Repro: after cleanup deletes the task files, graph.decide must not reopen a settled task (docs/task-reopen-after-cleanup.md)."""
+"""Repro: after cleanup deletes the task files, graph.decide must not reopen a settled task."""
 
 import os
 import shutil
