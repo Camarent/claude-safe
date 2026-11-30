@@ -1,10 +1,12 @@
 """pr-ready reads the PR alerts: a new alert is FAIL with a brief (BLOCKED with --final), old alerts pass, an unreadable read blocks."""
 
+import json
 import os
 import sys
 import tempfile
 import unittest
 import unittest.mock as mock
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_base, pr_checkruns, pr_findings, pr_ops
@@ -12,6 +14,30 @@ from pipeline.configuration import FAIL
 
 CFG = {"ci_available": True}
 VIEW = {"number": 7, "baseRefName": "master", "createdAt": "2026-01-01T00:00:00Z"}
+HEAD_VIEW = {**VIEW, "headRefOid": "sha", "isDraft": False}
+
+
+def R(rc=0, out="", err=""):
+    return SimpleNamespace(returncode=rc, stdout=out, stderr=err)
+
+
+def fake(table):
+    """Runner: the first table key that is a prefix of the space-joined command wins; default R(0)."""
+
+    def run(args, cwd=None, timeout=120):
+        line = " ".join(args)
+        for k, v in table.items():
+            if line.startswith(k):
+                return v
+        return R(0)
+
+    return run
+
+
+RUNS_GREEN = json.dumps([{"name": "ci", "status": "completed", "conclusion": "success"}])
+CODEQL_RED = json.dumps([{"name": "CodeQL", "app": {"slug": "github-advanced-security"}, "status": "completed", "conclusion": "failure"}])
+HEAD = {"gh repo view": R(0, '{"nameWithOwner": "o/r"}')}
+RED_TABLE = {**HEAD, "gh pr ready": R(0), "gh run list": R(0, RUNS_GREEN), "gh api": R(0, json.dumps({"check_runs": json.loads(CODEQL_RED)}))}
 
 
 def alert(url="https://github.com/o/r/security/code-scanning/1", kind="code"):
@@ -132,6 +158,64 @@ class ReadyStepTest(unittest.TestCase):
             self.assertRaises(pr_checkruns.CiReadError),
         ):
             pr_ops._pr_step("ready", self.tmp.name, self.tmp.name, CFG, "s", "b")
+
+
+class ReadyRedCheckRunTest(unittest.TestCase):
+    """The real _ready reads a failed CodeQL check run next to green workflow runs (pr_base._run mocked by a table)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.enter(mock.patch.object(pr_base, "_run", fake(RED_TABLE)))
+        self.enter(mock.patch.object(pr_base, "_view", side_effect=lambda _repo, _br, field: HEAD_VIEW[field]))
+
+    def enter(self, patcher):
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_red_codeql_check_run_is_ci_red(self):
+        with self.assertRaises(pr_ops.CiRed) as cm:
+            pr_ops._ready(self.tmp.name, CFG, "b")
+        self.assertIn("CodeQL", str(cm.exception))
+
+
+class ReadyStepRedCheckRunTest(unittest.TestCase):
+    """The ready step with the real _ready: a red CodeQL check run with a new alert is FindingsFound, without one CiRed."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        for name, value in (
+            ("_no_push_note", ""),
+            ("_gates_gate", "gates"),
+            ("_pushed", None),
+            ("_open_pr", "opened"),
+            ("web_note", ""),
+            ("skipped_notes", ""),
+            ("append_body", None),
+        ):
+            self.enter(mock.patch.object(pr_ops, name, return_value=value))
+        self.enter(mock.patch.object(pr_ops, "_has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_base, "_run", fake(RED_TABLE)))
+        self.enter(mock.patch.object(pr_base, "_view", side_effect=lambda _repo, _br, field: HEAD_VIEW[field]))
+
+    def enter(self, patcher):
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def step(self, found, final=False):
+        with mock.patch.object(pr_findings, "pr_alerts", return_value=found):
+            return pr_ops._pr_step("ready", self.tmp.name, self.tmp.name, CFG, "s", "b", final, 1)
+
+    def test_red_codeql_with_new_alert_is_found_with_the_brief(self):
+        with self.assertRaises(pr_ops.FindingsFound) as cm:
+            self.step({"new": [alert()], "old": []})
+        self.assertIn("brief: ", str(cm.exception))
+
+    def test_red_codeql_without_new_alert_stays_ci_red(self):
+        with self.assertRaises(pr_ops.CiRed) as cm:
+            self.step({"new": [], "old": []})
+        self.assertIn("CodeQL", str(cm.exception))
 
 
 class RunVerdictTest(unittest.TestCase):
