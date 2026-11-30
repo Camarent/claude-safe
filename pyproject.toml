@@ -23,7 +23,6 @@ cs-cmd-guard = "cmd_guard:main"
 cs-commit = "commit:main"
 cs-context-eval = "localmodel.context_eval:main"
 cs-devtools = "audit.dev_tools:main"
-cs-docs-index = "docs_index:main"
 cs-final-check = "audit.final_check:main"
 cs-index-step = "index_step:main"
 cs-lead-cost = "retro.lead_cost:main"
@@ -85,7 +84,7 @@ explicit_package_bases = true
 
 # check_untyped_defs is on for every package and top-level tool module (backlog 53); the tests package is checked too (tests.*)
 [[tool.mypy.overrides]]
-module = ["audit.*", "localmodel.*", "pipeline.*", "search.*", "retro.*", "brieflint", "cmd_guard", "codenames", "commit", "docs_index", "index_step", "local", "merge_wave", "model_guard", "ops_steps", "orch", "plan", "pr_steps", "ptest", "qrun", "review_guard", "sync_caveman", "testrun", "ux_run", "wave", "wt", "xtools", "tests.*"]
+module = ["audit.*", "localmodel.*", "pipeline.*", "search.*", "retro.*", "brieflint", "cmd_guard", "codenames", "commit", "index_step", "local", "merge_wave", "model_guard", "ops_steps", "orch", "plan", "pr_steps", "ptest", "qrun", "review_guard", "sync_caveman", "testrun", "ux_run", "wave", "wt", "xtools", "tests.*"]
 check_untyped_defs = true
 
 # fully typed pipeline modules: every public def has parameter and return annotations (docs/decisions.md)

@@ -40,6 +40,10 @@
     {
       "name": "cov",
       "cmd": "scripts/dev.sh cov"
+    },
+    {
+      "name": "links",
+      "cmd": "scripts/dev.sh links"
     }
   ],
   "worktrees": true,

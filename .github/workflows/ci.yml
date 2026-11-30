@@ -30,8 +30,7 @@ jobs:
           curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C "$HOME/.local/bin" gitleaks
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: scripts/dev.sh check
-      # Stale docs index check (`docs_index.py --fresh`) is not a step here: this repo has no docs/INDEX.md.
-      # Add `- run: python3 -I .claude/tools/docs_index.py --root . --fresh` once docs/INDEX.md is committed.
+      - run: scripts/dev.sh links
       - run: scripts/dev.sh cov
       - run: test -z "$(scripts/dev.sh dead)"
       - run: scripts/dev.sh sec

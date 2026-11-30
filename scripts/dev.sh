@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | check | fmt [FILE...] | fix | test | pytest | covserial | itest (needs PIPELINE_PROJECT_DIR) | cov | dead | sec | ccn | gate [--ext|--pytest] | clean
+#   scripts/dev.sh sync | check | fmt [FILE...] | fix | test | pytest | covserial | itest (needs PIPELINE_PROJECT_DIR) | cov | dead | sec | ccn | links | gate [--ext|--pytest] | clean
 #   gate: --ext runs check, dead, sec, ccn; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
 set -euo pipefail
 
@@ -38,6 +38,7 @@ case "${1:-}" in
   covserial) ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q --cov --cov-report=term-missing:skip-covered "${@:2}" ;;
   dead)  run vulture .claude/tools scripts --min-confidence 80 ;;
   sec)   run bandit -q -r .claude/tools scripts -x .claude/tools/tests -s B404,B603,B606,B607 ;;   # B404/B603/B606/B607: the tools drive git, node, lp by design; B604/B608 are reviewed with an inline nosec + reason
+  links) run python3 -I .claude/tools/docs_links.py docs README.md ;;   # relative links and #anchors in the docs (stdlib; lychee trial fell back here, see docs_links.py)
   ccn)   ccn_check "${@:2}" ;;   # complexity limit: fails (exit 1) and lists every function over CCN 15; every function is under it since 2026-11-09, so there is no baseline
   gate)  case "${2:-}" in   # the recursion uses the absolute path: the script cd's to its root
            --ext)    "$root/scripts/dev.sh" check && "$root/scripts/dev.sh" dead && "$root/scripts/dev.sh" sec && "$root/scripts/dev.sh" ccn ;;
