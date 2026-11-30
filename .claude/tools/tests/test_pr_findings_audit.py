@@ -51,11 +51,10 @@ class PrFindingsAuditTest(unittest.TestCase):
 
         patches = [
             mock.patch.object(pr_base, "_run", side_effect=gh_view),
-            mock.patch.object(pr_base, "_git", side_effect=lambda repo, *a, **k: _done(["git", *a], 0, self.diff)),
             mock.patch.object(pr_mode, "origin_parts", side_effect=lambda repo: ("github.com", "o/r")),
             mock.patch.object(pr_findings_audit, "repo_path", return_value=self.tmp),
             mock.patch.object(pr_findings_audit, "project", return_value={}),
-            mock.patch.object(pr_findings, "pr_alerts", side_effect=lambda *a, **k: self.alerts),
+            mock.patch.object(pr_findings, "pr_alerts", side_effect=lambda *a, **k: {**self.alerts, "diff": set(self.diff.split())}),
         ]
         for p in patches:
             p.start()

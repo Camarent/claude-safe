@@ -18,20 +18,12 @@ NO_ALERTS = "- none: no open alert on the changed files"
 
 
 def _pr_info(repo, br):
-    """-> (number, base ref, createdAt) of the PR of branch BR, None when it has none. Raises pr_base.Blocked or ValueError on a bad reply."""
-    r = pr_base._run(["gh", "pr", "view", br, "--json", "number,baseRefName,createdAt"], repo)
+    """-> (number, base ref) of the PR of branch BR, None when it has none. Raises pr_base.Blocked or ValueError on a bad reply."""
+    r = pr_base._run(["gh", "pr", "view", br, "--json", "number,baseRefName"], repo)
     if r.returncode:
         return None
     info = json.loads(r.stdout or "{}")
-    return info["number"], info["baseRefName"], info.get("createdAt") or ""
-
-
-def _changed(repo, base, br) -> set:
-    """-> the paths `git diff --name-only <base>...<head>` names; pr_base.Blocked when git fails."""
-    r = pr_base._git(repo, "diff", "--name-only", f"{base}...{br}")
-    if r.returncode:
-        raise pr_base.Blocked(f"git diff {base}...{br} failed: {(r.stderr or '').strip()[-300:]}")
-    return {x for x in r.stdout.splitlines() if x}
+    return info["number"], info["baseRefName"]
 
 
 def _alert_lines(dir_, name) -> list:
@@ -42,10 +34,12 @@ def _alert_lines(dir_, name) -> list:
     info = _pr_info(repo, br)
     if info is None:
         return [f"- no PR for `{br}`: no alert list"]
-    number, base, created = info
-    changed = _changed(repo, base, br)
+    number, base = info
     notes: list[str] = []
-    found = pr_findings.pr_alerts(repo, number, base, created, say=notes.append)
+    found = pr_findings.pr_alerts(repo, number, base, br, say=notes.append)
+    changed = found["diff"]
+    if changed is None:
+        raise pr_base.Blocked(f"git diff {base}...{br} failed")
     lines = [f"- note: {n}" for n in notes]
     hits = [a for a in found["new"] + found["old"] if a.path in changed]
     for a in hits:
