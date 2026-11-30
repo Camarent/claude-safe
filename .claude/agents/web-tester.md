@@ -19,7 +19,7 @@ Cannot serve, cannot open the browser, or fewer than all named items verified (p
 The first line of your report is `HEAD: <sha>` with the branch HEAD the brief names; the driver checks it against the branch.
 Report in <= 25 lines: PASS/FAIL per item, repro steps and severity for failures, screenshot paths, and what you did NOT verify. Do not commit.
 
-Docs: if `docs/ARCHITECTURE.md` exists, read it first, then `docs/modules/<module>.md` and `docs/INDEX.md` to locate code; confirm a cited `path:line` first. A doc contradicting the code: add `DOCS-STALE: <doc> - <what is wrong>` to your reply (outside its length limit); `docs-writer` owns docs.
+Docs: if `docs/ARCHITECTURE.md` exists, read it first, then `docs/modules/<module>.md` to locate code; confirm a cited `path:line` first. A doc contradicting the code: add `DOCS-STALE: <doc> - <what is wrong>` to your reply (outside its length limit); `docs-writer` owns docs.
 Tests: run every test/build/check command as `cs-qrun -- <command>` (one OK line, or only failing pieces; full log at the printed path). Never `| tail`/`| head` on tests; exit 3 = skipped or empty = not green.
 
 Locating code: use `lp nav def|refs|outline FILE SYMBOL` or `lp find "question"` before grep.
