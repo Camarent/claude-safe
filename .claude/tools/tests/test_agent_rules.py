@@ -2,6 +2,7 @@
 
 import glob
 import os
+import tempfile
 import unittest
 
 AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
@@ -42,11 +43,31 @@ def agent_text(name):
     return "\n".join(parts)
 
 
+def over_cap_message(caps, agents_dir):
+    """One line per agent file over its cap in caps (name, size, cap); empty when all fit."""
+    lines = []
+    for name, cap in caps.items():
+        size = os.path.getsize(os.path.join(agents_dir, name))
+        if size > cap:
+            lines.append(f"{name}: {size} bytes > cap {cap}")
+    return "\n".join(lines)
+
+
 class AgentRules(unittest.TestCase):
     def test_agent_files_under_recorded_size_caps(self):
-        for name, cap in CAPS.items():
-            size = os.path.getsize(os.path.join(AGENTS, name))
-            self.assertLessEqual(size, cap, name)
+        msg = over_cap_message(CAPS, AGENTS)
+        self.assertFalse(msg, msg)
+
+    def test_over_cap_message_names_every_overrun(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            caps = {"a.md": 10, "b.md": 10, "c.md": 100}
+            for name in caps:
+                with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
+                    f.write("x" * 20)
+            msg = over_cap_message(caps, tmp)
+        self.assertIn("a.md", msg)
+        self.assertIn("b.md", msg)
+        self.assertNotIn("c.md", msg)
 
     def test_gate_keywords_survive_the_split(self):
         text = "\n".join(agent_text(name) for name in CAPS)
