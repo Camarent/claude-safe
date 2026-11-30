@@ -4,6 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch, verdicts
+from pipeline.configuration import METRICS_LOG
 from pipeline.util import read_jsonl, unreported
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -48,7 +49,7 @@ class KilledRunRetryTest(unittest.TestCase):
         self.assertTrue(cli_orch._auto_retry(self.log, [], self.disp, reason))
         retries = [e for e in read_jsonl(self.log) if e["ev"] == "retry"]
         self.assertEqual([(e["auto"], e["task"]) for e in retries], [(True, "alpha")])
-        metrics = read_jsonl(os.path.join(self.d, cli_orch.METRICS_LOG))
+        metrics = read_jsonl(os.path.join(self.d, METRICS_LOG))
         self.assertEqual([(m["ev"], m["reason"]) for m in metrics], [("auto_retry", reason)])
         # counted: a second killed run of the same task and role is not retried again
         self.assertFalse(cli_orch._auto_retry(self.log, read_jsonl(self.log), self.disp, reason))

@@ -8,7 +8,7 @@ NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage 
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
 TASK_FILES_FAIL = 25  # above this plan_check fails: split the task by seam
 JQ_FILE_MAX_BYTES = 1_000_000  # brieflint reads a json file for its jq key check only up to this size
-GIT_ENTRY = ".git"  # a dir holding this entry (dir or file) is a git repo root: graph._has_job_branches
+GIT_ENTRY = ".git"  # a dir holding this entry (dir or file) is a git repo root: graph_merge_steps._has_job_branches
 PER_FILE_PHRASES = (  # heuristic: a task whose Goal/Done text matches one of these regexes decides something file by file (plan_rules.per_file_problems)
     r"(?i)\bfor (?:each|every) (?:[\w./*-]+ ){0,2}(?:file|module|page|entry|record)s?\b",
     r"(?i)\b(?:decide|decision)s? (?:\w+ )?per[- ](?:file|module|page|entry)\b",
@@ -80,7 +80,8 @@ CMD_REF_TOOLS = ("git", "gh")  # version-control and forge CLIs: their arguments
 CMD_REF_MARKERS = ("..", "~", "^", "@{")  # an argument holding one of these is a revision (`HEAD~1`, `master..dev`, `HEAD^{tree}`), never a path
 CMD_REF_PREFIX = "refs/"  # an argument starting with this is a full ref name (`refs/tags/v0.1.0`), never a path
 
-SHARED_MIN = 3  # a file listed by this many tasks of one stage: `shared:` warning, `shared-file:` error for a data or registry file (plan_check)
+SHARED_MIN = 3  # a file listed by this many tasks of one stage: `shared-file:` error for a data or registry file (plan_lint)
+SHARED_WAVE_MIN = 2  # a file listed by this many tasks of one wave: `shared:` warning (plan_check); other waves do not count
 REGISTRY_WORDS = frozenset(("ids", "lock", "registry", "edited", "list"))  # whole name tokens that mark an append-only registry file
 TEST_NAME_RE = r"(?i)(?:^|[._-])(?:tests?|spec)(?:[._-]|$)"  # a test file name is never a registry
 TEST_ENV_WORDS = (

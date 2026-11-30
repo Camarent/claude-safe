@@ -663,6 +663,20 @@ def _local_merge_repo(repo, cfg, br, name, a_dir):
     return f"squashed {br} into {rel}: {subject}.{note}"
 
 
+def _landed_step(a, repo, cfg, br):
+    """landed: DONE when every local-only repo (main repo without PR flow, nested repos) holds BR's work in its release branch; else BLOCKED with the lead's ask."""
+    bad = []
+    if pr_mode.direct_flow(a) and _skip_note(repo, release_branch(repo, cfg), br) == "":
+        bad.append("main repo")
+    for n in worktree.nested_repos(repo):
+        sub = os.path.join(repo, n)
+        if _skip_note(sub, release_branch(sub, cfg), br) == "":
+            bad.append(n)
+    if bad:
+        raise Blocked(f"{br} has work that is not in its release branch in {', '.join(bad)}: run `local-merge` or merge by hand, then skip master-merged")
+    return f"{br} is in the release branch of every local-only repo"
+
+
 def _local_merge(a, cfg, br, name):
     repo = repo_path(a.dir)
     out = []
@@ -820,6 +834,8 @@ def run(what, a_dir, stage, name) -> tuple[str, str]:
             return DONE, _sweep(repo, cfg)
         if what == "local-merge":
             return DONE, _local_merge(a, cfg, br, name)
+        if what == "landed":
+            return DONE, _landed_step(a, repo, cfg, br)
         if what in ("cleanup", "merge") and (old := pr_mode.git_too_old(repo)):
             raise Blocked(f"{old}: `git merge-tree --write-tree` is missing, so the landed-check cannot run; upgrade git, then retry")
         if what == "cleanup":

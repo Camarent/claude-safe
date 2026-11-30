@@ -32,10 +32,10 @@ def is_fragmented(path) -> bool:
     return path.endswith("/") or any(c in path for c in GLOB_CHARS)
 
 
-def classify_shared(path, modes) -> str:
-    """-> `error`, `warn` or `` for a file listed by SHARED_MIN or more tasks with the given modes (`rows`, `mass`, ``).
+def classify_shared(path, modes, minimum=SHARED_MIN) -> str:
+    """-> `error`, `warn` or `` for a file listed by `minimum` or more tasks (SHARED_MIN by default) with the given modes (`rows`, `mass`, ``).
     Fragments (directory or glob) are fine. A data file where all listings are `(rows)` is fine; where all but ONE are `(rows)` that one is the owner: warning only. Other data or registry files: error."""
-    if len(modes) < SHARED_MIN or is_fragmented(path):
+    if len(modes) < minimum or is_fragmented(path):
         return ""
     line = is_line_based(path)
     if not line and not is_registry(path):

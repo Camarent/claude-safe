@@ -14,7 +14,7 @@ from unittest import mock
 
 os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, graph_merge_fix, pr_mode
+from pipeline import graph, graph_merge_fix, graph_merge_steps, pr_mode
 from pipeline.configuration import DONE, MERGE_CONFLICT_MARK, MERGE_RED_MARK
 from pipeline.util import paths, read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -95,12 +95,13 @@ class Base(unittest.TestCase):
 class ScriptMerge(Base):
     def setUp(self):
         super().setUp()
-        self.patch(graph, "_has_job_branches", return_value=True)
+        self.patch(graph_merge_steps, "_has_job_branches", return_value=True)
         self.patch(graph, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
+        self.patch(graph_merge_steps, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})  # the superset check reads it here
         self.patch(graph, "_unmerged_done", return_value=[])  # the merge ladder is under test here, not the done-but-unmerged check (LateMerge covers it)
-        self.patch(graph, "run_index", return_value=0)
+        self.patch(graph_merge_steps, "run_index", return_value=0)
 
     def one(self):
         (d,) = graph.decide(self.a)["dispatches"]
@@ -336,17 +337,17 @@ class SupersetStep(Base):
 class IndexAndPr(Base):
     def test_run_index_failure_returns_1_and_warns(self):
         err = io.StringIO()
-        with mock.patch.object(graph, "run_py", side_effect=OSError("nope")), redirect_stderr(err):
-            self.assertEqual(graph.run_index(self.a), 1)
+        with mock.patch.object(graph_merge_steps, "run_py", side_effect=OSError("nope")), redirect_stderr(err):
+            self.assertEqual(graph_merge_steps.run_index(self.a), 1)
         self.assertIn("index refresh failed: nope", err.getvalue())
         self.assertIn("swallowed in graph.run_index: OSError: nope", err.getvalue())
-        with mock.patch.object(graph, "run_py", return_value=SimpleNamespace(returncode=0)):
-            self.assertEqual(graph.run_index(self.a), 0)
+        with mock.patch.object(graph_merge_steps, "run_py", return_value=SimpleNamespace(returncode=0)):
+            self.assertEqual(graph_merge_steps.run_index(self.a), 0)
 
     def test_refresh_index_warns_on_nonzero(self):
         err = io.StringIO()
-        with mock.patch.object(graph, "run_index", return_value=3), redirect_stderr(err):
-            graph._refresh_index(self.a, 2)
+        with mock.patch.object(graph_merge_steps, "run_index", return_value=3), redirect_stderr(err):
+            graph_merge_steps._refresh_index(self.a, 2)
         self.assertIn("index refresh after wave 2 exited 3", err.getvalue())
         logged = [json.loads(x) for x in (self.w / "orch.jsonl").read_text().splitlines()]
         self.assertEqual((logged[-1]["task"], logged[-1]["rc"]), ("index-w2", 3))
@@ -359,7 +360,7 @@ class IndexAndPr(Base):
         self.tasks(NOFLAGS + " no-index")
         p1 = mock.patch.object(graph.pr_mode, "pr_active", return_value=True)
         p2 = mock.patch.object(graph.pr_mode, "sweep_active", return_value=True)
-        p3 = mock.patch.object(graph, "_has_job_branches", return_value=False)
+        p3 = mock.patch.object(graph_merge_steps, "_has_job_branches", return_value=False)
         for p in (p1, p2, p3):
             p.start()
             self.addCleanup(p.stop)
@@ -392,6 +393,7 @@ PRE-APPROVED: master merge
 """
         (self.w / "TASKS.md").write_text(text, encoding="utf-8")
         self.patch(graph, "job_info", return_value={"branch": "b", "repos": {}})
+        self.patch(graph_merge_steps, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})  # the superset check reads it here
         self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"))
@@ -421,6 +423,7 @@ flags: no-test no-audit no-retro no-push no-clean no-index
 """
         (self.w / "TASKS.md").write_text(text, encoding="utf-8")
         self.patch(graph, "job_info", return_value={"branch": "b", "repos": {}})
+        self.patch(graph_merge_steps, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})  # the superset check reads it here
         self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"), *done("merge-w1-p1", "a5", "script", "FAIL"))
@@ -447,16 +450,16 @@ class JobBranches(Base):
         Path(self.d, "f").write_text("x")
         self.git("add", "f")
         self.git("commit", "-qm", "i")
-        self.assertFalse(graph._has_job_branches(self.a))
+        self.assertFalse(graph_merge_steps._has_job_branches(self.a))
         self.git("branch", "job/s-task-1")
-        self.assertTrue(graph._has_job_branches(self.a))
+        self.assertTrue(graph_merge_steps._has_job_branches(self.a))
 
     def test_no_git_repo_or_unrunnable_git_lets_the_merger_look(self):
         self.cfg(branch_work="dev", branch_release="dev")
-        self.assertTrue(graph._has_job_branches(self.a))
+        self.assertTrue(graph_merge_steps._has_job_branches(self.a))
         self.git("init", "-q", "-b", "dev")
-        with mock.patch.object(graph.subprocess, "run", side_effect=OSError):
-            self.assertTrue(graph._has_job_branches(self.a))
+        with mock.patch.object(graph_merge_steps.subprocess, "run", side_effect=OSError):
+            self.assertTrue(graph_merge_steps._has_job_branches(self.a))
 
     def test_nested_repo_with_extra_branch_counts(self):
         self.cfg(branch_work="dev", branch_release="dev")
@@ -466,9 +469,9 @@ class JobBranches(Base):
         (sub / "f").write_text("x")
         self.git("add", "f", cwd=str(sub))
         self.git("commit", "-qm", "i", cwd=str(sub))
-        self.assertFalse(graph._has_job_branches(self.a))
+        self.assertFalse(graph_merge_steps._has_job_branches(self.a))
         self.git("branch", "job/x", cwd=str(sub))
-        self.assertTrue(graph._has_job_branches(self.a))
+        self.assertTrue(graph_merge_steps._has_job_branches(self.a))
 
 
 class FinishPhase(Base):
@@ -525,13 +528,16 @@ class LateMerge(Base):
         self.gone: set = set()
         self.patch(graph, "job_info", side_effect=lambda a, tid, create=False: None if tid in self.gone else {"branch": "job/t", "repos": {"main": "/p"}})
         self.patch(
+            graph_merge_steps, "job_info", side_effect=lambda a, tid, create=False: None if tid in self.gone else {"branch": "job/t", "repos": {"main": "/p"}}
+        )
+        self.patch(
             graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: None if tid in self.gone else {"branch": "job/t", "repos": {"main": "/p"}}
         )
         self.patch(
             graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: None if tid in self.gone else {"branch": "job/t", "repos": {"main": "/p"}}
         )  # the superset check reads it here
         self.patch(graph.worktree, "empty_job", return_value=False)
-        self.patch(graph, "run_index", return_value=0)
+        self.patch(graph_merge_steps, "run_index", return_value=0)
         (self.w / "TASKS.md").write_text(LATE_TASKS, encoding="utf-8")
         # wave merged, then both tasks retried and DONE again: their worktrees are still there
         self.log(*passed("task-1", "a1"), *passed("task-2", "a2"), *done("merge-w1", "a3", "script"), *done("task-1", "a4"), *done("task-2", "a5"))
@@ -612,13 +618,18 @@ class LateTaskBeforeNextWave(Base):
         self.unmerged: set = {"task-3"}
         self.patch(graph, "job_info", side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None)
         self.patch(
+            graph_merge_steps,
+            "job_info",
+            side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None,
+        )
+        self.patch(
             graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None
         )
         self.patch(
             graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None
         )  # the superset check reads it here
         self.patch(graph.worktree, "empty_job", return_value=False)
-        self.patch(graph, "run_index", return_value=0)
+        self.patch(graph_merge_steps, "run_index", return_value=0)
         (self.w / "TASKS.md").write_text(LATE_TWO_WAVES, encoding="utf-8")
         # wave 1 was merged (task-1 taken), then task-3 was added to wave 1 and finished: its branch is not in the stage branch
         self.log(*passed("task-1", "a1"), *done("merge-w1", "a2", "script"), *passed("task-3", "a3"))

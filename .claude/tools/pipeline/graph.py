@@ -3,13 +3,10 @@
 import os
 import re
 import shlex
-import subprocess
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import gitx, pr_mode, worktree
-from .audit_phases import last_report
+from . import pr_mode, worktree
 from .briefs import tail
 from .configuration import (
     BLOCKED,
@@ -18,10 +15,7 @@ from .configuration import (
     EV_REPORT,
     EV_SKIP,
     FAIL,
-    INDEX_TIMEOUT_S,
-    MERGE_RED_MARK,
     MODEL_HAIKU,
-    MODEL_SONNET,
     STARTED_EVENTS,
     TASKS_FILE,
     allowed,
@@ -31,37 +25,30 @@ from .configuration import (
     work_branch,
 )
 from .graph_merge_fix import (
-    _already_merged,
-    _fix_gate,
-    _flag_resolved,
-    _merge_fix_prompt,
-    _merger_path,
     _name,
-    _repo_roots,
-    _superset_step,
 )
-from .phases import final_phases, merge_prompt
+from .graph_merge_steps import (
+    _late_batch,
+    _late_failed,
+    _merge_cmd,
+    _merge_wave,
+    _partial_merge,
+    _refresh_index,
+    _step_satisfied,
+    _tag_dispatches,
+)
+from .phases import final_phases
 from .plan_files import earlier_phase_tasks_mds, is_finish_phase
 from .run import Run
 from .steps import history, last_verdict, next_step, ops_as_script, run_phase, step
 from .tasks import depends_problem, parse_flags, parse_tasks
-from .util import append_event, paths, read_jsonl, read_text, run_py, swallowed
+from .util import paths, read_jsonl
 from .worktrees import job_info, tasks_merged
 
 
 def ask_all(asks) -> dict:
     """One ask_main for every blocked item of the wave, so the ladder runs once per wave, not once per task."""
     return {"action": "ask_main", "message": "\n".join(x["message"] for x in asks)}
-
-
-def run_index(a) -> int:
-    """Script step, no agent: refresh the code index; a failure only warns (stderr)."""
-    try:
-        return run_py("search/local.py", "index", "--root", a.dir, cwd=a.dir, timeout=INDEX_TIMEOUT_S).returncode
-    except Exception as ex:
-        print(f"warning: index refresh failed: {ex}", file=sys.stderr)
-        swallowed("graph.run_index", ex)
-        return 1
 
 
 def _task_list_problem(a, tm, tasks, evs):
@@ -97,119 +84,9 @@ def _wave_steps(a, evs, members, n):
     return steps
 
 
-def _has_job_branches(a):
-    """True when the repo (or a git repo nested in it, e.g. a private project) holds a branch besides the work and release branches: only then a wave has anything to merge."""
-    plain, roots = _repo_roots(a)
-    for root in roots:
-        try:
-            out = gitx.run(root, "branch", "--format=%(refname:short)").stdout
-        except (OSError, subprocess.SubprocessError):
-            return True  # cannot tell: let the merger look
-        if set(out.split()) - plain:
-            return True
-    return not roots  # no git repo found: cannot tell, the merger looks
-
-
-def _wave_parts(a, evs, members):
-    """-> one line per task of MEMBERS for a merger prompt: its dev report and its job branch with the repos it lives in."""
-    parts = []
-    for t in members:
-        dr = [e for e in history(evs, t["id"]) if e["ev"] == EV_REPORT and e["role"] == "dev"]
-        info = job_info(a, t["id"], create=False)
-        where = (
-            f", branch `{info['branch']}` in "
-            + ", ".join(f"{r} ({p})" for r, p in info["repos"].items())
-            + ("" if project(a.dir).get("worktrees") else f"; afterwards `{tool_cmd('wt.py')} remove --stage {a.stage} --task {t['id']} --dir {a.dir}`")
-            if info
-            else ""
-        )
-        parts.append(f"{t['id']} (dev report {dr[-1]['file'] if dr else 'missing'}{where})")
-    return parts
-
-
 def _wave_merge_skipped(evs, wave) -> bool:
     """True when `orch.py skip --step merge-w<N>` closed the wave's merge: no merge of that wave runs again, its late batches included."""
     return any(e["ev"] == EV_SKIP for e in history(evs, f"merge-w{wave}"))
-
-
-def _merge_wave(a, evs, members, wave, n):
-    """Merger after a wave: -> a run_phase action, or None once the wave is merged (also when the tasks worked in place and no job branch exists)."""
-    if not _has_job_branches(a):
-        return None
-    sid = f"merge-w{wave}"
-    # skipped (for good), or every job branch already in the work branch: nothing to dispatch
-    if _step_satisfied(evs, sid) or (not history(evs, sid) and _already_merged(a, members)):
-        return None
-    parts = _wave_parts(a, evs, members)
-    if project(a.dir).get("worktrees"):
-        return _script_merge(a, evs, members, wave, n, parts)
-    r = run_phase(
-        a, evs, [step(f"merge-w{wave}", "merger", MODEL_HAIKU, merge_prompt(a, f"wave {wave}", parts), {DONE, FAIL})], n
-    )  # BLOCKED is not satisfied: run_phase asks the lead, the next wave never starts on an unmerged dev
-    if r:
-        return r
-    if last_verdict(evs, f"merge-w{wave}") != FAIL:
-        return None
-    # one Sonnet fix (conflict or red tests) and one more merge before the lead is asked
-    rep = last_report(evs, f"merge-w{wave}")
-    r = run_phase(a, evs, [step(f"merge-fix-w{wave}", "merger", MODEL_SONNET, _merge_fix_prompt(a, wave, rep, parts), {DONE}, None, "merger said FAIL")], n)
-    if r:
-        return r
-    _flag_resolved(a, wave)
-    done, r = _superset_step(a, evs, members, wave, n)  # the stage holds the job already (git confirmed): the Haiku re-merge would find nothing to commit
-    if done:
-        return r
-    return run_phase(a, evs, [step(f"merge-w{wave}-2", "merger", MODEL_HAIKU, merge_prompt(a, f"wave {wave}", parts), {DONE})], n)
-
-
-def _merge_cmd(a, ids):
-    """The merge script command for a comma-joined list of task ids."""
-    return f"{tool_cmd('merge_wave.py')} --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --tasks {ids}"
-
-
-def _script_merge(a, evs, members, wave, n, parts):
-    """Worktree mode: merge, test and remove by script (merge_wave.py); one Sonnet fix on FAIL, then the script again."""
-    ids = ",".join(t["id"] for t in members)
-    cmd = _merge_cmd(a, ids)
-    r = run_phase(a, evs, [step(f"merge-w{wave}", "script", None, cmd, {DONE, FAIL}, None, "merge by script")], n)  # BLOCKED -> ask the lead (see above)
-    if r:
-        return r
-    if last_verdict(evs, f"merge-w{wave}") != FAIL:
-        return None
-    rep = last_report(evs, f"merge-w{wave}")
-    if MERGE_RED_MARK in read_text(rep):  # red gate, not a conflict: the merger cannot fix content or lint, a fix-gate dev can
-        return _fix_gate(a, evs, members, wave, n, parts, cmd, rep)
-    return _merger_path(a, evs, members, wave, n, parts, cmd, rep)
-
-
-def _refresh_index(a, wave):
-    """Wave landed on dev: refresh the index (script, failure only warns)."""
-    rc = run_index(a)
-    append_event(paths(a)[1], {"ev": "script", "task": f"index-w{wave}", "rc": rc})
-    if rc:
-        print(f"warning: index refresh after wave {wave} exited {rc}", file=sys.stderr)
-
-
-def _partial_merge(a, evs, settled, wave, n):
-    """Dependency mode: merge the finished tasks of a wave that still has a stuck one, so their dependents can start. One script run per set size."""
-    todo = [t for t in settled if job_info(a, t["id"], create=False)]
-    if not todo or not project(a.dir).get("worktrees"):
-        return None
-    ids = ",".join(t["id"] for t in todo)
-    cmd = f"{tool_cmd('merge_wave.py')} --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --tasks {ids}"
-    tag = f"-p{len(todo)}"
-    r = run_phase(a, evs, [step(f"merge-w{wave}{tag}", "script", None, cmd, {DONE, FAIL}, None, "merge the finished tasks of a wave with a stuck task")], n)
-    if r or last_verdict(evs, f"merge-w{wave}{tag}") != FAIL:
-        return r
-    rep = last_report(
-        evs, f"merge-w{wave}{tag}"
-    )  # same route as a full wave: a conflict gets one Sonnet merger fix and a second script merge before the lead is asked
-    if MERGE_RED_MARK in read_text(rep):
-        return {
-            "action": "ask_main",
-            "message": f"merge-w{wave}{tag}: a gate is red after the partial merge: read {rep}, fix it on the stage branch, then `orch.py retry --step merge-w{wave}{tag}`.",
-        }
-    return _merger_path(a, evs, todo, wave, n, _wave_parts(a, evs, todo), cmd, rep, tag)
 
 
 def _unmerged_deps(a, task):
@@ -507,58 +384,6 @@ def _unsettled_action(a, evs, tasks, n):
     return None
 
 
-def _step_satisfied(evs, sid):
-    """True when step SID was skipped or its last report is DONE (the rule run_phase uses)."""
-    mine = history(evs, sid)
-    reps = [e for e in mine if e["ev"] == EV_REPORT]
-    return any(e["ev"] == EV_SKIP for e in mine) or bool(reps and reps[-1]["verdict"] == DONE)
-
-
-def _last_index(evs, pred):
-    """-> the index of the last event for which PRED holds, -1 when none."""
-    return next((i for i in range(len(evs) - 1, -1, -1) if pred(evs[i])), -1)
-
-
-def _dev_done_index(evs, task):
-    """-> the index of the task's last dev DONE report, -1 when none."""
-    return _last_index(evs, lambda e: e["ev"] == EV_REPORT and e.get("task") == task and e.get("role") == "dev" and e.get("verdict") == DONE)
-
-
-def _late_batches(evs, wave):
-    """-> [(event index, step suffix, task ids or None)] of the late-merge batches of a wave, oldest first: the dispatches of `merge-w<N>-late` and `merge-w<N>-late<k>`. The dispatch records the tasks it covers (`tasks`); the ladder steps behind a batch carry longer ids."""
-    pat = re.compile(rf"merge-w{wave}(-late\d*)")
-    out = []
-    for i, e in enumerate(evs):
-        m = pat.fullmatch(str(e.get("task", ""))) if e["ev"] == EV_DISPATCH else None
-        if m:
-            out.append((i, m[1], e.get("tasks")))
-    return out
-
-
-def _late_ladder_done(evs, wave, tag):
-    """True when the ladder of a late batch ended: its script step, the re-merge after a merger fix (-2) or after a fix-gate dev (-g<i>) is DONE (or skipped)."""
-    pat = re.compile(rf"merge-w{wave}{tag}(?:-2|-g\d+)?")
-    return any(_step_satisfied(evs, sid) for sid in {e["task"] for e in evs if e.get("task") and pat.fullmatch(str(e["task"]))})
-
-
-def _tried(evs, batches, task):
-    """True when one of the late BATCHES was dispatched for TASK after the task's last dev DONE report (a dispatch without a `tasks` list counts for every task done before it)."""
-    done = _dev_done_index(evs, task)
-    return any(done < i and (tasks is None or task in tasks) for i, _tag, tasks in batches)
-
-
-def _late_batch(evs, wave, lost):
-    """-> (step suffix, task ids) of the late merge to run for the done-but-unmerged tasks LOST of a wave, or (None, []) when every one of them was tried already (the lead's ask is next). A batch whose ladder is still running continues under its own ids; otherwise the tasks no batch has tried since their last DONE form a new batch: `-late` the first time, `-late<k>` later, so a task finished or retried after an earlier batch gets a merge step of its own."""
-    batches = _late_batches(evs, wave)
-    if batches and not _late_ladder_done(evs, wave, batches[-1][1]):
-        mine = [t for t in lost if _tried(evs, batches[-1:], t)]
-        if mine:
-            return batches[-1][1], mine
-    pending = [t for t in lost if not _tried(evs, batches, t)]
-    k = len(batches) + 1
-    return (("-late" if k == 1 else f"-late{k}"), pending) if pending else (None, [])
-
-
 def _late_merge(a, evs, tasks, n):
     """Worktree mode: done tasks retried or added after the wave's merge pass still have a worktree branch. The script merges them (step merge-w{N}-late, a later set merge-w{N}-late-<ids>), with the same fix ladder as a wave merge. -> action dict or None (nothing left, merged, or the same set was merged already and is still there)."""
     lost = _unmerged_done(a, evs, tasks)
@@ -576,22 +401,6 @@ def _late_merge(a, evs, tasks, n):
     if r or last_verdict(evs, sid) != FAIL:
         return r
     return _late_failed(a, evs, members, wave, n, cmd, sid, tag)
-
-
-def _tag_dispatches(r, sid, lost) -> None:
-    """Log on the dispatch of step `sid` which tasks the late merge batch covers."""
-    for d in (r or {}).get("dispatches", []):
-        if d["task"] == sid:
-            d["tasks"] = list(lost)  # logged with the dispatch: which tasks this batch covers
-
-
-def _late_failed(a, evs, members, wave, n, cmd, sid, tag):
-    """The late merge step `sid` failed: a red gate goes to a fix-gate dev, a conflict to the merger path."""
-    rep = last_report(evs, sid)
-    parts = _wave_parts(a, evs, members)
-    if MERGE_RED_MARK in read_text(rep):  # red gate, not a conflict: a fix-gate dev
-        return _fix_gate(a, evs, members, wave, n, parts, cmd, rep, tag=tag)
-    return _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag)
 
 
 def _closing_phases(a, flags, tasks, evs, n):

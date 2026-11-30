@@ -176,7 +176,8 @@ class GraphTest(tps.FlowTest):
     def test_step_in_graph_for_local_repo(self):
         seen, r = self.sequence()
         self.assertIn("local-merge", seen)
-        self.assertIn("the `local-merge` step already squashed", r["message"])
+        self.assertIn("master-merged", seen)  # the landed script step, not a lead ask
+        self.assertNotIn("already squashed", r["message"])
 
     def test_no_step_for_fixed_branch_work(self):
         Path(self.d, "pipeline.json").write_text('{"branch_work": "dev", "qualityrun": false, "testrun": false}')

@@ -35,6 +35,7 @@ from .configuration import (
     PUBLISH_RE,
     REQUEST_FILE,
     SHARED_MIN,
+    SHARED_WAVE_MIN,
     TASKS_FILE,
     ConfigError,
     project,
@@ -150,6 +151,9 @@ from .plan_check_task import (
 )
 from .plan_check_task import (
     _workspace as _workspace,
+)
+from .plan_check_task import (
+    check_affected_missing as check_affected_missing,
 )
 from .plan_check_task import (
     check_cite_exists as check_cite_exists,
@@ -308,6 +312,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + depends_line_problems(d, [e])
         + check_test_refs(d, e["id"], repo)
         + check_test_globs(d, e["id"], repo)
+        + check_affected_missing(d, e["id"], repo)
         + check_exists(d, e["id"], repo)
         + check_cite_exists(d, e["id"], repo, ents)
         + ptest_selector_problems(d, e["id"], repo)
@@ -382,16 +387,20 @@ def _listings(d, ents):
 
 
 def shared_warnings(d, ents) -> list[str]:
-    """`shared:` warning (never fails a check), once per file listed by SHARED_MIN or more tasks that is not a `shared-file:` error: they chain into waves; one owner task or per-feature files let them run together. Silent for a line-based file all its tasks list as `(rows)`, and for a directory or glob entry. A registry-named or data file listed by SHARED_MIN or more tasks without an owner or fragments is a `shared-file:` error (plan_lint.classify_shared)."""
+    """`shared:` warning (never fails a check), once per file and wave where SHARED_WAVE_MIN or more tasks of that one wave list it: those tasks must run in one wave, so they chain or collide. Tasks of different waves never share a wave, so they give no warning. A file listed by SHARED_MIN or more tasks that is a `shared-file:` error is left to that error. Silent for a line-based file all its tasks of the wave list as `(rows)`, and for a directory or glob entry (plan_lint.classify_shared)."""
     waves = {e["id"]: e["wave"] for e in ents}
     out = []
     for f, es in _listings(d, ents).items():
-        if len(es) < SHARED_MIN or classify_shared(f, [m for _, m in es]) != "warn":
+        if len(es) >= SHARED_MIN and classify_shared(f, [m for _, m in es]) == "error":
             continue
-        ids = ", ".join(t for t, _ in es)
-        out.append(
-            f"shared: {f} is listed by {ids} ({len(es)} tasks, {len({waves[t] for t, _ in es})} waves): give it one owner task or per-feature files so they can share a wave; for a data file, splitting it into per-topic files as its own mass task first lets the rest run in parallel (planning.md: shared registry files)"
-        )
+        for wave in sorted({waves[t] for t, _ in es}):
+            same = [(t, m) for t, m in es if waves[t] == wave]
+            if not classify_shared(f, [m for _, m in same], SHARED_WAVE_MIN):
+                continue
+            ids = ", ".join(t for t, _ in same)
+            out.append(
+                f"shared: {f} is listed by {ids} ({len(same)} tasks in wave {wave}): give it one owner task or per-feature files so they can share a wave; for a data file, splitting it into per-topic files as its own mass task first lets the rest run in parallel (planning.md: shared registry files)"
+            )
     return out
 
 

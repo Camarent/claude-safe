@@ -39,4 +39,9 @@ When CI cannot run, skip `pr-ready` and `master-merged` with a note after local 
 - `orch.py skip` (`cli_orch.py`, skip guard) is refused while the task's job branch holds commits the stage branch lacks. Shrink the task by a retry with an edited `Done:` instead of a skip.
 - Gate tools run from the job worktree. A master fix reaches a running stage only through `orch.py sync-stage` (`cli_orch.py`, `cmd_sync_stage`; refused while a driver runs, merges the release branch into the stage work branch, aborts a conflict) or by cherry-pick.
 - The driver keeps running other ready tasks. It exits 4 (`EXIT_BLOCKED`, `configuration/layout.py`) only when nothing can run.
-- A retry rebuilds the job branch itself when its rebase conflicts on a moved stage (`cli_orch.py`, `_moved_or_pick`); no manual rebuild is needed.
+- A retry rebuilds the job branch itself when its rebase conflicts on a moved stage (`cli_retry.py`, `_moved_or_pick`); no manual rebuild is needed.
+
+## Backlog-4 driver fixes
+
+- Retry conflict (`cli_retry.py`, `_moved_or_pick`): when the rebuild on the stage tip conflicts too, the step is recorded BLOCKED with the conflicting files and the rebuild commands, and no dev is dispatched. Resolve the named files by hand, then retry.
+- master-merged with no PR flow (no `origin` remote, direct flow): the step runs the `landed` check, not a lead pause. It is DONE when the stage is already in each local-only release branch; otherwise BLOCKED, naming the repos: run `local-merge` or merge by hand, then skip the step.

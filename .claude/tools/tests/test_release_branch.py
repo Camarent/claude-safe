@@ -212,9 +212,9 @@ class PhaseSteps(NoGhWithOrigin):
 
     def test_pre_approved_keeps_merge_release_cleanup_steps(self):
         st = self.steps("PRE-APPROVED: master merge\n")
-        for sid in ("local-merge", "release", "branch-cleanup"):
+        for sid in ("local-merge", "master-merged", "release", "branch-cleanup"):
             self.assertIn(sid, st)
-        self.assertNotIn("master-merged", st)
+        self.assertIn(" landed ", st["master-merged"]["prompt"])  # no lead pause; the landed check stays before the release
         self.assertIn("master-merged", self.steps())
 
     def test_no_origin_release_tags_without_gh(self):

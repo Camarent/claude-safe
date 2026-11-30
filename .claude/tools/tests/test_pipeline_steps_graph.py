@@ -15,7 +15,7 @@ from unittest import mock
 
 os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, steps, worktree
+from pipeline import graph, graph_merge_steps, steps, worktree
 from pipeline.configuration import EXTRA_ROUND_WHY
 
 TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
@@ -385,7 +385,7 @@ class DecideTest(unittest.TestCase):
         self.w.mkdir(parents=True)
         self.a = SimpleNamespace(stage="s", dir=self.d)
         self.evs = []
-        p = mock.patch.object(graph, "run_index", return_value=0)
+        p = mock.patch.object(graph_merge_steps, "run_index", return_value=0)
         self.run_index = p.start()
         self.addCleanup(p.stop)
 

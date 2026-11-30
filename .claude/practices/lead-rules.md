@@ -15,3 +15,4 @@ Read this when you change the pipeline from a project session, plan a fix for a 
 11. Each `each` entry in the gate config needs a non-empty `glob` and `cmd`: see `each_of` in `.claude/tools/pipeline/configuration/project.py`.
 12. The feature retro shows failed `nav` calls as one language server line: see `lsp_health_line` in `.claude/tools/retro/feature_retro.py`.
 13. The fix-plan test brief names the newest final-test report (the last one in the event log): see `.claude/tools/pipeline/phases.py`.
+14. A planner run stays a background job after `cs-plan run` returns. Read `cs-plan check` only after `GAPS.md` settles (the plan-review pass has finished); a check run earlier reads a gaps file that is still changing.

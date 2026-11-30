@@ -35,6 +35,7 @@ class PreflightRulesTest(unittest.TestCase):
         msgs = report_preflight.check("Done: C4: mutation: skip the rule", "tests pass")
         self.assertEqual(len(msgs), 1)
         self.assertIn("mutation", msgs[0])
+        self.assertIn("`mutation: <what was changed>`", msgs[0])
 
     def test_mutation_named_in_report_is_fine(self):
         self.assertEqual(report_preflight.check("Done: C4: mutation: skip the rule", "mutation: skipped the rule, test red"), [])

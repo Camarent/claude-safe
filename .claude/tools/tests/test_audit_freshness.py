@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, plan_files
+from pipeline import audit_format, audit_phases, plan_files
 from pipeline.configuration import ADD_DIR_AGENTS, AUDITOR_ESCALATE, AUDITORS, EV_REPORT, FIXES, FRESHNESS_AUDITOR, MODEL_HAIKU
 
 FINISH = "pipeline-addendum/phases/03-finish"
@@ -87,10 +87,10 @@ class RegistrationTest(unittest.TestCase):
     def test_prompt_names_diff_docs_and_report(self):
         with tempfile.TemporaryDirectory() as t:
             a = argparse.Namespace(dir=t, stage=FINISH)
-            clause = audit_phases._freshness_clause(a, CFG, FRESHNESS_AUDITOR)
+            clause = audit_format._freshness_clause(a, CFG, FRESHNESS_AUDITOR)
         self.assertIn("git diff master...dev", clause)
         self.assertIn("`docs`", clause)
-        self.assertEqual(audit_phases._freshness_clause(a, CFG, "sec-auditor"), "")
+        self.assertEqual(audit_format._freshness_clause(a, CFG, "sec-auditor"), "")
 
 
 if __name__ == "__main__":

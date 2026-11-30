@@ -2,6 +2,7 @@
 
 import glob
 import os
+import tempfile
 import unittest
 
 AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
@@ -22,7 +23,9 @@ AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "a
 # dev.md: 16000 (was 15700) because task-5 added the affected-tests-are-a-hint rule to dev.md (15960 bytes); the dev must read it in the main file, not rare-rules.md.
 # architect.md: 29000 (was 28800) because pipeline-backlog-3 item 10 made the docs-shared rule name only docs a task writes (28972 bytes); always-read planning guidance, so it sits in the main file.
 # dev.md: 16300 (was 16000) because pipeline-backlog-3 added the format-before-report and affected-tests rules to dev.md (16238 bytes); the dev must read them in the main file.
-CAPS = {"architect.md": 29000, "dev.md": 16300, "reviewer.md": 13900}
+# dev.md: 16450 (was 16300) because task-6 added the mutation-name rule to dev.md (the Done-line and test-file trigger); the dev must read it in the main file.
+# reviewer.md: 14100 (was 13900) because task-7 added the mutation-FAIL rule (exact command and mutated line, clean-tree rerun) to reviewer.md; the reviewer must read it in the main file.
+CAPS = {"architect.md": 29000, "dev.md": 16450, "reviewer.md": 14100}
 
 # Gate-rule keywords that existed in the agent files before the split.
 KEYWORDS = ("ccn", "mutation check", "PLAN GAP", "Predicted paths", "VERDICT")
@@ -42,11 +45,31 @@ def agent_text(name):
     return "\n".join(parts)
 
 
+def over_cap_message(caps, agents_dir):
+    """One line per agent file over its cap in caps (name, size, cap); empty when all fit."""
+    lines = []
+    for name, cap in caps.items():
+        size = os.path.getsize(os.path.join(agents_dir, name))
+        if size > cap:
+            lines.append(f"{name}: {size} bytes > cap {cap}")
+    return "\n".join(lines)
+
+
 class AgentRules(unittest.TestCase):
     def test_agent_files_under_recorded_size_caps(self):
-        for name, cap in CAPS.items():
-            size = os.path.getsize(os.path.join(AGENTS, name))
-            self.assertLessEqual(size, cap, name)
+        msg = over_cap_message(CAPS, AGENTS)
+        self.assertFalse(msg, msg)
+
+    def test_over_cap_message_names_every_overrun(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            caps = {"a.md": 10, "b.md": 10, "c.md": 100}
+            for name in caps:
+                with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
+                    f.write("x" * 20)
+            msg = over_cap_message(caps, tmp)
+        self.assertIn("a.md", msg)
+        self.assertIn("b.md", msg)
+        self.assertNotIn("c.md", msg)
 
     def test_gate_keywords_survive_the_split(self):
         text = "\n".join(agent_text(name) for name in CAPS)
@@ -57,6 +80,10 @@ class AgentRules(unittest.TestCase):
         text = read(os.path.join(AGENTS, "dev.md"))
         self.assertIn("in one Bash call", text)
         self.assertIn("once per edit batch", text)
+
+    def test_dev_names_the_mutation_in_the_report(self):
+        text = read(os.path.join(AGENTS, "dev.md"))
+        self.assertIn("name the mutation in the report as `mutation: <what was changed>`", text)
 
     def test_dev_never_runs_the_full_check_all(self):
         text = read(os.path.join(AGENTS, "dev", "rare-rules.md"))
