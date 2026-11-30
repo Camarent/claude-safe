@@ -45,6 +45,7 @@ from .configuration import (
 from .plan_check import lead_verified_lines
 from .plan_docs_share import docs_written
 from .plan_files import paths_in, task_affected_tests
+from .report_preflight import TEST_FILE, done_line
 from .scopeguard import scope_note
 from .util import TOOLS, read_text, run_py, swallowed, work_path, write_text
 from .ux_flows import flows_rel, variables
@@ -595,6 +596,7 @@ PUBLIC_WORDS_NOTE = (
     " The task mentions public-words: hits that match the baseline file are old; skip them and write one line"
     " 'old public-words hits skipped: <count from the scan>' in the report; fix only new hits."
 )
+MUTATION_NOTE = " Name the mutation in the report as `mutation: <what was changed>` before reporting."
 
 
 def _mentions(paths, words) -> bool:
@@ -617,13 +619,22 @@ def stage_has_docs_task(task_file) -> bool:
     return False
 
 
+def mutation_note(task_file) -> str:
+    """The mutation-name line only when the task's Done line asks a mutation or a predicted path is a test file; '' otherwise."""
+    text = read_text(task_file)
+    asked = re.search(r"\bmutation\b", done_line(text), re.I)
+    tests = any(TEST_FILE.search(p) for p in paths_in(text))
+    return MUTATION_NOTE if asked or tests else ""
+
+
 def dev_notes(task_file, rework_file) -> str:
-    """Dev brief notes that depend on the task text: lizard (task or rework), ci_drift_ignore and public-words (task only); the docs-edit line only when the stage has no docs task."""
+    """Dev brief notes that depend on the task text: lizard (task or rework), ci_drift_ignore and public-words (task only), the mutation line (task only); the docs-edit line only when the stage has no docs task."""
     return (
         ("" if stage_has_docs_task(task_file) else DOCS_EDIT_NOTE)
         + (LIZARD_NOTE if _mentions([task_file, rework_file], ("lizard", "AUDIT.md")) else "")
         + (CI_DRIFT_NOTE if _mentions([task_file], ("ci_drift_ignore",)) else "")
         + (PUBLIC_WORDS_NOTE if _mentions([task_file], ("public-words", "public words")) else "")
+        + mutation_note(task_file)
     )
 
 
