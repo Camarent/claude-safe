@@ -16,3 +16,4 @@ Read this when you change the pipeline from a project session, plan a fix for a 
 12. The feature retro shows failed `nav` calls as one language server line: see `lsp_health_line` in `.claude/tools/retro/feature_retro.py`.
 13. The fix-plan test brief names the newest final-test report (the last one in the event log): see `.claude/tools/pipeline/phases.py`.
 14. A planner run stays a background job after `cs-plan run` returns. Read `cs-plan check` only after `GAPS.md` settles (the plan-review pass has finished); a check run earlier reads a gaps file that is still changing.
+15. Launch the driver (`scripts/pipeline_auto.py`, `cs-wave`) through the Bash tool with `run_in_background`, never a plain `&`: with no terminal the launcher prints its launch note (`NO_TERMINAL_NOTE`) and a plain `&` ends the stage with its session.

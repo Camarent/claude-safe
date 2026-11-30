@@ -90,6 +90,12 @@ Retry refresh (`.claude/tools/pipeline/worktree.py`, `refresh`): before a job br
 ## Retry rebuild
 - `.claude/tools/pipeline/worktree.py` (`pick_commits`) rebuilds the job branch from the stage tip and cherry-picks the job's own commits; `cli_retry.py` (`_moved_or_pick`) calls it in the same `orch.py retry` call when a rebase conflicts on a moved stage. The old branch tip is kept as a backup ref. If the rebuild conflicts too, the step is recorded BLOCKED with the conflicting files and the rebuild commands, and no dev is dispatched.
 
+## Job-time doc cites, plan review, Test lines, report mutation
+- Job-time doc cite check: `.claude/tools/pipeline/doc_cites_job.py` (the FAIL note naming each bad cite of the checked docs) runs only when the `doc_cites_job` key (`.claude/tools/pipeline/configuration/cite_check.py`, `DOC_CITES_JOB_KEY`) is on; the whole-docs check at stage end is `steps_finaltest.py --doc-cites`.
+- Plan review re-review: `.claude/tools/pipeline/plan_review.py` (`run_review`) on a FAIL runs a fix round, then dispatches the review again, up to the `PLAN_REVIEW_ROUNDS` limit (`.claude/tools/pipeline/configuration/limits.py`).
+- Test-line chain check: `.claude/tools/pipeline/plan_testcmd.py` (`check_test_chain`, `_chain_parts`) reads every `Test:` line of a task, so a chained command is checked part by part, not only the first line.
+- Report mutation placeholder: `.claude/tools/pipeline/report_preflight.py` (`check`, `_mutation_msgs`) rejects a report whose `mutation:` line is still the unfilled `<...>` placeholder, and a changed test file with no named mutation.
+
 ## Shared state
 - Tool caches and venv: `./.uv` in the checkout, or `DEV_UV_DIR` (`scripts/dev.sh:10`).
 - Pipeline stage state is runtime data, kept in an ignored work folder, not in the repo.
