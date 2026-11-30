@@ -1,6 +1,7 @@
 """Headless `claude -p` session flags: the Bash allowlist, serve allowlist, UI paths and test runner patterns."""
 
 import os
+import re
 
 from .paths import QRUN_PATTERN, TOOLS_DIR, cs_names
 from .serve import SERVE_HOST, SERVE_SUBCOMMANDS, SERVE_WRAPPER
@@ -35,7 +36,9 @@ QRUN_CHAIN_READ_ONLY: tuple[str, ...] = (
     "head",
     "tail",
     "test",
-)  # commands that may follow `qrun ... &&` (cmd_guard): read-only, no redirect check
+)  # commands that may follow `qrun ... &&` (cmd_guard, plan_testcmd.check_test_chain): read-only, and no REDIRECT or SUBSTITUTION in the part
+SUBSTITUTION = re.compile(r"\$\(|`|<\(")  # command substitution or process substitution runs a second command
+REDIRECT = re.compile(r"[<>]")  # any redirect: a read-only tail may not write or read a file
 DENIED_CMD_MAX = 600  # chars of each denied command kept in metrics.jsonl `denied`
 PY_INLINE = "python3 -I -c"  # inline python; owner accepts that `python -c` can write anywhere
 PY_STDIN = "python3 -I -"  # python read from stdin (a heredoc body)

@@ -10,11 +10,13 @@ from .configuration import (
     CHAIN_OPS,
     CHAIN_PREFIX,
     CHAIN_QRUN_RE,
-    CHAIN_READ_ONLY,
-    CHAIN_TOKEN_RE,
+    CHAIN_SPLIT_RE,
+    QRUN_CHAIN_READ_ONLY,
     QRUN_OP_PREFIX,
     QRUN_OP_RE,
     QRUN_OPS,
+    REDIRECT,
+    SUBSTITUTION,
     TEST_BAN_KEY,
     TEST_BAN_PREFIX,
     TESTCMD_HINT_KEY,
@@ -128,30 +130,48 @@ def check_qrun_operator(d, tid) -> list[str]:
     return []
 
 
-def _chain_parts(text) -> list[str]:
-    """-> the parts of TEXT split at `&&`, `||` and `;` outside quotes: a quoted `bash -c 'a && b'` stays one part."""
-    parts, last = [], 0
-    for hit in re.finditer(CHAIN_TOKEN_RE, text):
+def _chain_parts(text) -> list[tuple[str, str]]:
+    """-> (separator before, part) pairs of TEXT split at `&&`, `||` and `;` outside quotes: a quoted `bash -c 'a && b'` stays one part. The first pair has separator ""."""
+    parts, op, last = [], "", 0
+    for hit in re.finditer(CHAIN_SPLIT_RE, text):
         if hit[0] in CHAIN_OPS:
-            parts.append(text[last : hit.start()])
-            last = hit.end()
-    parts.append(text[last:])
+            parts.append((op, text[last : hit.start()]))
+            op, last = hit[0], hit.end()
+    parts.append((op, text[last:]))
     return parts
 
 
+def _bad_link(parts) -> str | None:
+    """-> the first part of PARTS (from `_chain_parts`) that the qrun hook denies, else None.
+    After a cs-qrun part only `&&` may follow, and each later part is another cs-qrun call (no substitution) or a read-only command (no redirect, no substitution)."""
+    seen_qrun = False
+    for op, part in parts:
+        if seen_qrun and op != "&&":
+            return part
+        if re.match(CHAIN_QRUN_RE, part.strip()):
+            if seen_qrun and SUBSTITUTION.search(part):
+                return part
+            seen_qrun = True
+            continue
+        words = part.split()
+        if not words:
+            continue
+        if words[0] in QRUN_CHAIN_READ_ONLY and not REDIRECT.search(part) and not SUBSTITUTION.search(part):
+            continue
+        return part
+    return None
+
+
 def check_test_chain(d, tid) -> list[str]:
-    """`test-chain:` errors for one task: each of its `Test:` lines chains commands with `&&`, `||` or `;` and a part is neither `cs-qrun --` nor a read-only command (the qrun hook allows only those); the error names the part. The first bad part of each line is named."""
+    """`test-chain:` errors for one task: a `Test:` line chains commands with `&&`, `||` or `;` and the chain breaks the qrun hook rule (configuration QRUN_CHAIN_READ_ONLY, SUBSTITUTION, REDIRECT): after cs-qrun only `&&`, and each later part is cs-qrun or a plain read-only command. The error names the first bad part of each line."""
     probs = []
     for m in TEST_LINE_RE.finditer(read_text(os.path.join(d, tid + ".md"))):
         parts = _chain_parts(m[1].replace("`", " "))
         if len(parts) < 2:
             continue
-        for part in parts:
-            words = part.split()
-            if not words or re.match(CHAIN_QRUN_RE, part.strip()) or words[0] in CHAIN_READ_ONLY:
-                continue
+        bad = _bad_link(parts)
+        if bad is not None:
             probs.append(
-                f"{CHAIN_PREFIX} {tid}: Test chains `{part.strip()}` with a shell operator, and it is neither `cs-qrun --` nor read-only: run each command as its own Test line, or wrap the chain as cs-qrun -- bash -c '...'"
+                f"{CHAIN_PREFIX} {tid}: Test chains `{bad.strip()}` in a way the qrun hook denies: after `cs-qrun --` only `&&`, then only another `cs-qrun --` or a read-only command ({', '.join(QRUN_CHAIN_READ_ONLY)}) with no redirect or substitution: run each command as its own Test line, or wrap the chain as cs-qrun -- bash -c '...'"
             )
-            break
     return probs

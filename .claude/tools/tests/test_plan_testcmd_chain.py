@@ -60,6 +60,25 @@ class T(unittest.TestCase):
         self.task("Test: cs-qrun -- a && python3 -I y.py")
         self.assertEqual(len(plan_testcmd.check_test_chain(self.d, TID)), 1)
 
+    def test_read_only_tail_with_redirect_is_an_error(self):
+        self.task("Test: cs-qrun -- a && cat x > y")
+        got = plan_testcmd.check_test_chain(self.d, TID)
+        self.assertEqual(len(got), 1)
+        self.assertIn("`cat x > y`", got[0])
+
+    def test_read_only_tail_with_substitution_is_an_error(self):
+        self.task("Test: cs-qrun -- a && ls $(b)")
+        got = plan_testcmd.check_test_chain(self.d, TID)
+        self.assertEqual(len(got), 1)
+        self.assertIn("`ls $(b)`", got[0])
+
+    def test_or_or_semicolon_after_qrun_is_an_error(self):
+        for line in ("Test: cs-qrun -- a || ls", "Test: cs-qrun -- a ; ls", "Test: cs-qrun -- a || cs-qrun -- b"):
+            self.task(line)
+            got = plan_testcmd.check_test_chain(self.d, TID)
+            self.assertEqual(len(got), 1, line)
+            self.assertTrue(got[0].startswith("test-chain:"), got[0])
+
     def test_second_test_line_with_bad_chain_is_an_error(self):
         with open(os.path.join(self.d, TID + ".md"), "w", encoding="utf-8") as f:
             f.write("Predicted paths: a.py\nTest: cs-qrun -- a\nTest: python3 -I x.py && python3 -I y.py\n")

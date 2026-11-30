@@ -40,11 +40,13 @@ try:
         CLEANUP_WT_DIR,
         QRUN_CHAIN_READ_ONLY,
         QRUN_PATTERN,
+        REDIRECT,
         SED_PRINT_CMD,
         SERVE_HOST,
         SERVE_SCRIPT,
         SERVE_SUBCOMMANDS,
         SERVE_WRAPPER,
+        SUBSTITUTION,
         TOOLS_DIR,
     )
     from pipeline.serve_rule import start_refusal
@@ -54,6 +56,7 @@ except ImportError as err:  # fail closed: the guard cannot split commands, so i
     QRUN_PATTERN = r"(?:python3?\s+(?:-\w+\s+)*)?[\"']?\S*qrun\.py[\"']?|(?:\S*/)?cs-qrun"  # placeholder, never used for a verdict
     SERVE_HOST = "127.0.0.1"
     QRUN_CHAIN_READ_ONLY = ()  # placeholder: verdict() denies everything first
+    SUBSTITUTION = REDIRECT = re.compile(r"(?!)")  # placeholder: never matches, verdict() denies everything first
     TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
     FALLBACK_SPLIT = re.compile(r"&&|\|\||;|\||\n")
 
@@ -181,10 +184,6 @@ def _read_only(seg):
     """-> True when the command head of `seg` is in configuration QRUN_CHAIN_READ_ONLY."""
     words = parse(seg)[1].split()
     return bool(words) and os.path.basename(words[0]) in QRUN_CHAIN_READ_ONLY
-
-
-SUBSTITUTION = re.compile(r"\$\(|`|<\(")  # command substitution or process substitution runs a second command
-REDIRECT = re.compile(r"[<>]")  # any redirect: a read-only tail may not write or read a file
 
 
 def _simple_tail(seg):
