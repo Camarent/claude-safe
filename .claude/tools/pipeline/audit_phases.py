@@ -7,7 +7,7 @@ import shlex
 import subprocess
 from collections.abc import Iterator
 
-from . import gitx, plan_files
+from . import gitx, plan_files, pr_mode
 from .audit_format import _audit_prompt, _wb, audit_base
 from .briefs import NAV, leads_for, read_head, tail
 from .configuration import (
@@ -414,6 +414,22 @@ def _scans_phase(a, cfg):
         ]
 
 
+def _pr_alerts_phase(a):
+    """Best-effort script step before the audits: the open alerts of the stage's changed files, by script; only when the stage has a PR (informational, never blocks)."""
+    if pr_mode.pr_active(a):
+        yield [
+            step(
+                "pr-alerts",
+                "script",
+                None,
+                f"{tool_cmd('pipeline/pr_findings_audit.py')} --dir {shlex.quote(a.dir)} --stage {a.stage} --name {shlex.quote(getattr(a, 'feature', None) or a.stage)} --out .work/{a.stage}/audits/pr-alerts.md",
+                {DONE},
+                None,
+                "before audit-sec: open alerts of the changed files, by script (best effort, never blocks)",
+            )
+        ]
+
+
 def _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside=()):
     """The first audits and the arch audit in one parallel batch (BESIDE: extra steps that start with them), then the Opus rerun of each that said ESCALATE."""
     arch = ("audit-arch", "arch-auditor")
@@ -462,6 +478,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
 
     yield from _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md)
     yield from _scans_phase(a, cfg)
+    yield from _pr_alerts_phase(a)
     if has_ux:
         yield [_ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
     yield from _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside)
