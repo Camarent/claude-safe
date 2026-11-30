@@ -48,6 +48,8 @@ case "$1 $2" in
   "pr merge") [ -f "$GH_LOG.mergefail" ] && { echo "denied" >&2; exit 1; }; exit 0 ;;
   "pr checks") echo "pr checks must not be called" >&2; exit 1 ;;
   "run list") cat "$GH_LOG.runs" 2>/dev/null || echo '[{"name": "ci", "status": "completed", "conclusion": "success"}]' ;;
+  "repo view") echo '{"nameWithOwner": "o/r"}' ;;
+  "api "*) echo '{"check_runs": []}' ;;
 esac
 """
 

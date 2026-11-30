@@ -61,7 +61,8 @@ OPEN_PR = {
     "gh pr view b --json isDraft": view("isDraft", False),
     "gh pr view b --json headRefOid": view("headRefOid", "sha-b"),
     "gh pr view b --json mergeable": view("mergeable", "MERGEABLE"),
-    "gh repo view": R(0, json.dumps({"squashMergeAllowed": True})),
+    "gh repo view": R(0, json.dumps({"squashMergeAllowed": True, "nameWithOwner": "o/r"})),
+    "gh api": R(0, json.dumps({"check_runs": []})),
     "gh pr ready": R(0),
     "gh pr merge b": R(0),
 }

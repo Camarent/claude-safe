@@ -399,6 +399,8 @@ class MergeLocalCleanup(ReleaseReal):
                 "gh pr view stage/s --json isDraft": R(0, json.dumps({"isDraft": False})),
                 "gh pr view stage/s --json mergeable": R(0, json.dumps({"mergeable": "MERGEABLE"})),
                 "gh pr view stage/s --json headRefOid": R(0, json.dumps({"headRefOid": "sha-s"})),
+                "gh repo view": R(0, json.dumps({"nameWithOwner": "o/r"})),
+                "gh api": R(0, json.dumps({"check_runs": []})),
                 "gh pr merge": merge,
             }
         )

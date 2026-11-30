@@ -129,17 +129,18 @@ class PrStepsHelpers(unittest.TestCase):
                 {"name": "c", "status": "completed", "conclusion": "cancelled"},
             ]
         )
-        with mock.patch.object(pr_base, "_run", fake({"gh pr view": R(0, '{"headRefOid": "sha"}'), "gh run list": R(0, runs)})):
-            self.assertEqual(pr_ops._failing(".", "b"), ["a", "c"])
+        head = {"gh pr view": R(0, '{"headRefOid": "sha"}'), "gh repo view": R(0, '{"nameWithOwner": "o/r"}'), "gh api": R(0, '{"check_runs": []}')}
+        with mock.patch.object(pr_base, "_run", fake({**head, "gh run list": R(0, runs)})):
+            self.assertEqual(pr_ops._failing(".", {}, "b"), ["a", "c"])
         for out in ('[{"x": 1}]', "[5]"):
-            with mock.patch.object(pr_base, "_run", fake({"gh pr view": R(0, '{"headRefOid": "sha"}'), "gh run list": R(0, out)})):
-                self.assertEqual(pr_ops._failing(".", "b"), [])
+            with mock.patch.object(pr_base, "_run", fake({**head, "gh run list": R(0, out)})):
+                self.assertEqual(pr_ops._failing(".", {}, "b"), [])
         for out in (R(0, "nope"), R(0, "{}"), R(1, "")):  # a failed or unreadable run list is an error, never "no failures"
             with (
-                mock.patch.object(pr_base, "_run", fake({"gh pr view": R(0, '{"headRefOid": "sha"}'), "gh run list": out})),
+                mock.patch.object(pr_base, "_run", fake({**head, "gh run list": out})),
                 self.assertRaises(pr_ops.CiReadError),
             ):
-                pr_ops._failing(".", "b")
+                pr_ops._failing(".", {}, "b")
 
     def test_landed(self):
         with mock.patch.object(pr_base, "_view", return_value="MERGED"):
@@ -167,7 +168,11 @@ class PrStepsHelpers(unittest.TestCase):
 
     def test_ready_outcomes(self):
         cfg = {"pr_checks_timeout": 5}
-        head = {"gh pr view b --json headRefOid": R(0, '{"headRefOid": "sha"}')}
+        head = {
+            "gh pr view b --json headRefOid": R(0, '{"headRefOid": "sha"}'),
+            "gh repo view": R(0, '{"nameWithOwner": "o/r"}'),
+            "gh api": R(0, '{"check_runs": []}'),
+        }
         green = json.dumps([{"name": "ci", "status": "completed", "conclusion": "success"}])
         ok = {"gh pr ready": R(0), "gh run list": R(0, green), **head}
         with mock.patch.object(pr_base, "_run", fake(ok)):
@@ -183,8 +188,10 @@ class PrStepsHelpers(unittest.TestCase):
             self.assertRaisesRegex(pr_ops.Blocked, "still a draft: cannot"),
         ):
             pr_ops._ready(".", cfg, "b")
+        bare = tempfile.mkdtemp()  # no .github/workflows here: an empty run list means no checks configured, not a wait
+        self.addCleanup(shutil.rmtree, bare, ignore_errors=True)
         with mock.patch.object(pr_base, "_run", fake({**ok, "gh run list": R(0, "[]")})):
-            self.assertEqual(pr_ops._ready(".", cfg, "b"), "marked ready; no checks configured")
+            self.assertEqual(pr_ops._ready(bare, cfg, "b"), "marked ready; no checks configured")
         red = json.dumps([{"name": "lint", "status": "completed", "conclusion": "failure"}])
         with (
             mock.patch.object(pr_base, "_run", fake({**ok, "gh run list": R(0, red)})),

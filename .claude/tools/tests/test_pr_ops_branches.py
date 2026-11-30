@@ -99,6 +99,8 @@ OPEN = {
     "gh pr view b --json mergeable": SimpleNamespace(returncode=0, stdout='{"mergeable": "MERGEABLE"}', stderr=""),
     "gh pr view b --json headRefOid": SimpleNamespace(returncode=0, stdout='{"headRefOid": "sha-b"}', stderr=""),
     "gh run list": SimpleNamespace(returncode=0, stdout='[{"name": "ci", "status": "completed", "conclusion": "success"}]', stderr=""),
+    "gh repo view": SimpleNamespace(returncode=0, stdout='{"nameWithOwner": "o/r"}', stderr=""),
+    "gh api": SimpleNamespace(returncode=0, stdout='{"check_runs": []}', stderr=""),
 }
 
 
