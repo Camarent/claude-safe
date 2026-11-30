@@ -39,20 +39,23 @@ class CheckStageTest(unittest.TestCase):
             return plan_check.publish_problems(self.d, [])
 
     def shared_stage(self, n):
+        """n tasks, all in wave 1, all listing web/i18n/en.json."""
         ents = []
         for i in range(1, n + 1):
             self.write(f"task-{i}.md", f"# T{i}\nPredicted paths: web/i18n/en.json, src/f{i}.py\n")
-            ents.append({"id": f"task-{i}", "wave": i})
+            ents.append({"id": f"task-{i}", "wave": 1})
         return ents
 
     def test_shared_warns_three_tasks(self):
         got = plan_check.shared_warnings(self.d, self.shared_stage(3))
         self.assertEqual(len(got), 1)
-        self.assertIn(f"shared: web/i18n/en.json is listed by {task_id(1)}, {task_id(2)}, {task_id(3)} (3 tasks, 3 waves)", got[0])
+        self.assertIn(f"shared: web/i18n/en.json is listed by {task_id(1)}, {task_id(2)}, {task_id(3)} (3 tasks in wave 1)", got[0])
         self.assertEqual(plan_check.errors_of(got), [])
 
-    def test_shared_silent_for_two_tasks(self):
-        self.assertEqual(plan_check.shared_warnings(self.d, self.shared_stage(2)), [])
+    def test_shared_warns_two_tasks_of_one_wave(self):
+        got = plan_check.shared_warnings(self.d, self.shared_stage(2))
+        self.assertEqual(len(got), 1)
+        self.assertIn(f"listed by {task_id(1)}, {task_id(2)} (2 tasks in wave 1)", got[0])
 
     def test_publish_problem_without_publish_line(self):
         got = self.publish_config("# Stage\n", ["course/lesson.md"])

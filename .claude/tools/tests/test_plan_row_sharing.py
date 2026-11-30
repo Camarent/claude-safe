@@ -12,6 +12,11 @@ from pipeline import briefs, plan_check, plan_files, plan_rules
 from pipeline.configuration import WORK_DIR
 
 
+def tid(n):
+    """Id of task number n: task-N."""
+    return f"task-{n}"
+
+
 class _Run:
     def __init__(self, stage, d):
         self.stage = stage
@@ -50,13 +55,13 @@ class RowSharingTest(unittest.TestCase):
 
     def test_helpers_return_plain_paths(self):
         self.task(1, '`a.jsonl (rows)`, "b, c.tsv (mass)", d.py', 1)
-        self.assertEqual(plan_files.task_paths(self.d, "task-1"), ["a.jsonl", "b, c.tsv", "d.py"])
-        self.assertEqual(plan_files.task_path_modes(self.d, "task-1"), [("a.jsonl", "rows"), ("b, c.tsv", "mass"), ("d.py", "")])
+        self.assertEqual(plan_files.task_paths(self.d, tid(1)), ["a.jsonl", "b, c.tsv", "d.py"])
+        self.assertEqual(plan_files.task_path_modes(self.d, tid(1)), [("a.jsonl", "rows"), ("b, c.tsv", "mass"), ("d.py", "")])
 
     def test_shared_silent_for_rows_only(self):
         ents = [self.task(i, "data/k.jsonl (rows)", 1) for i in (1, 2, 3)]
         self.assertEqual(plan_check.shared_warnings(self.d, ents), [])
-        ents[2] = self.task(3, "data/k.jsonl", 2)
+        ents[2] = self.task(3, "data/k.jsonl", 1)
         self.assertTrue(plan_check.shared_warnings(self.d, ents)[0].startswith("shared:"))
 
     def test_registry_is_error_not_warning(self):
@@ -74,13 +79,13 @@ class RowSharingTest(unittest.TestCase):
         self.assertTrue(got[0].startswith("size:") and "split by id range" in got[0])
         self.assertEqual(plan_check.errors_of(got), [])
         self.task(2, "a.jsonl", 1, "Goal: fix 60 rows\n")
-        self.assertEqual(plan_rules.check_task_size(self.d, "task-2"), [])
+        self.assertEqual(plan_rules.check_task_size(self.d, tid(2)), [])
         self.task(3, "a.jsonl", 1, "Type: report\nGoal: list 500 rows\n")
-        self.assertEqual(plan_rules.check_task_size(self.d, "task-3"), [])
+        self.assertEqual(plan_rules.check_task_size(self.d, tid(3)), [])
 
     def test_affected_tests_in_briefs(self):
         self.task(1, "a.py", 1, "Affected tests: tests/test_a.py\n")
-        self.assertEqual(plan_files.task_affected_tests(open(os.path.join(self.d, "task-1.md")).read()), "tests/test_a.py")
+        self.assertEqual(plan_files.task_affected_tests(open(os.path.join(self.d, f"{tid(1)}.md")).read()), "tests/test_a.py")
         a = _Run("s", self.root)
         with mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"}), mock.patch("pipeline.briefs.job_info", return_value=None):
             dev = briefs.prompt_for(a, {"id": "task-1"}, "dev", None, "x1")

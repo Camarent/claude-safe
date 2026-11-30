@@ -12,6 +12,11 @@ from pipeline import plan_check, plan_files, plan_lint
 from pipeline.configuration import WORK_DIR
 
 
+def tid(n):
+    """Id of task number n: task-N."""
+    return f"task-{n}"
+
+
 class LintBase(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="synthetic-lint-")
@@ -31,7 +36,7 @@ class LintBase(unittest.TestCase):
         return {"id": f"task-{n}", "wave": wave}
 
     def shared(self, *paths):
-        ents = [self.task(i + 1, p, i + 1) for i, p in enumerate(paths)]
+        ents = [self.task(i + 1, p) for i, p in enumerate(paths)]  # one wave: the shared: warning counts a wave's tasks
         return plan_check.shared_file_errors(plan_check._listings(self.d, ents)), plan_check.shared_warnings(self.d, ents)
 
 
@@ -68,7 +73,8 @@ class AffectedTest(LintBase):
         self.task(1, "src/a.py")
         self.assertFalse(hasattr(plan_lint, "affected_warnings"))
         self.assertFalse(hasattr(plan_check, "affected_warnings"))
-        self.assertEqual(plan_check.errors_of(["affected: task-1: x"]), ["affected: task-1: x"])  # no longer a warning prefix
+        line = f"affected: {tid(1)}: x"
+        self.assertEqual(plan_check.errors_of([line]), [line])  # no longer a warning prefix
 
     def test_none_and_list_parse(self):
         self.assertEqual(plan_files.task_affected_tests("Affected tests: none\n"), "")
@@ -106,7 +112,7 @@ class TestEnvTest(LintBase):
 
     def test_missing_test_file_and_missing_path_skip(self):
         self.task(1, "t/new.js", extra="Test: node t/new.js --headless\n")
-        self.assertEqual(plan_lint.test_env_errors(self.d, "task-1", self.root), [])
+        self.assertEqual(plan_lint.test_env_errors(self.d, tid(1), self.root), [])
         self.assertEqual(self.run_task("read('../private/none.json')\n"), [])
 
     def test_not_a_git_repo_skips(self):

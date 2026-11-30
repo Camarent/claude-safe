@@ -53,7 +53,7 @@ class PlanCheckLimit(unittest.TestCase):
             f.write('{"ev": "dispatch", "task": "task-1", "id": "a1"}\n')
         self.assertEqual([p for p in plan_check.check_stage(s)[1] if "limit" in p], [])
 
-    def test_shared_file_warns_for_three_tasks_not_two_and_keeps_errors_empty(self):
+    def test_shared_file_across_waves_gives_no_warning(self):
         def run(n):
             d = tracked_mkdtemp()
             cli_plan.main(["stage-init", "--stage", "S", "--goal", "g", "--dir", d])
@@ -81,10 +81,8 @@ class PlanCheckLimit(unittest.TestCase):
                 )
             return plan_check.check_stage(os.path.join(d, ".work", "S"))[1]
 
-        got = [p for p in run(3) if p.startswith("shared:")]
-        self.assertEqual(len(got), 1)
-        self.assertIn("web/i18n/en.json is listed by task-1, task-2, task-3 (3 tasks, 3 waves)", got[0])
-        self.assertEqual([p for p in run(3) if p.startswith("shared:")] and plan_check.errors_of(got), [])
+        # the chain puts each task in its own wave: tasks of different waves never share a wave, so no shared: warning
+        self.assertEqual([p for p in run(3) if p.startswith("shared:")], [])
         self.assertEqual([p for p in run(2) if p.startswith("shared:")], [])
 
 
