@@ -2,10 +2,11 @@
 Claude-only tool lines, the guideline digest for the changed paths and a stop rule. The repo's own context files (AGENTS.md and the like)
 are never read or passed; the session args carry the prompt and nothing else."""
 
+import os
 import re
 
-from . import guidelines
-from .configuration import GUIDELINES_DIR, VIBE_CLAUDE_ONLY_TOOLS
+from . import guidelines, vibe_guard
+from .configuration import ADD_DIR_FLAG, DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, GUIDELINES_DIR, VIBE_CLAUDE_ONLY_TOOLS, WORK_DIR
 
 # the agent-file lines that teach lp navigation (kept, moved to the top of the prompt)
 LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")
@@ -44,3 +45,25 @@ def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELIN
     ]
     prompt = "\n\n".join(section for section in sections if section.strip())
     return prompt, ["-p", prompt]
+
+
+def _flag_values(args, flag):
+    """-> the value after each FLAG in the claude session ARGS."""
+    return [args[i + 1] for i, a in enumerate(args[:-1]) if a == flag]
+
+
+def session_inputs(args, repo, changed_paths=()):
+    """-> (prompt, agent tools, read dirs) of the vibe run for the claude session ARGS (claude.claude_args: `--agent NAME`, `--add-dir D`, the task prompt last).
+    The prompt is render() of the agent file and the task prompt; the tools are the agent file's frontmatter tools; the read dirs are the `.work` dirs the
+    session may read (its task file and the stage reports), the only add-dir the vibe run takes besides the practices folder: the project root stays out.
+    An agent without a file (or no agent) runs on the task prompt alone with no tool list."""
+    task_prompt = args[-1]
+    agents = _flag_values(args, "--agent")
+    agent_file = os.path.join(os.environ.get(ENV_AGENTS_DIR, DEFAULT_AGENTS_DIR), agents[0] + ".md") if agents else ""
+    read_dirs = [d for d in _flag_values(args, ADD_DIR_FLAG) if os.path.basename(os.path.normpath(d)) == WORK_DIR]
+    if not agent_file or not os.path.isfile(agent_file):
+        return task_prompt, (), read_dirs
+    with open(agent_file, encoding="utf-8") as f:
+        agent_text = f.read()
+    prompt, _ = render(agent_text, task_prompt, repo, changed_paths)
+    return prompt, vibe_guard.frontmatter_tools(agent_file), read_dirs
