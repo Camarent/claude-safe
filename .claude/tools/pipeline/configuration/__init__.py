@@ -27,10 +27,12 @@ _SUBMODULES = (
     "paths",
     "planning",
     "project",
+    "provider_literals",
     "public",
     "publish",
     "qrun",
     "serve",
+    "setting_parsers",
     "tuning",
     "verdicts",
 )
