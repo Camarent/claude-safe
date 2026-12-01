@@ -12,6 +12,7 @@ Per-role and tier rows from `docs/trials/mistral-routing.md`. Units: max-price i
 | final-docs | n/a | mistral-large-4-0 | low | 25 | 0.30 | 600 |
 | plan-reviewer | n/a | mistral-large-4-0 | medium | 15 | 0.20 | 400 |
 | fix-plan | n/a | mistral-large-4-0 | medium | 30 | 0.40 | 900 |
+| plan-fix | n/a | mistral-large-4-0 | medium | 30 | 0.40 | 900 |
 | usage-limit fallback | n/a | mistral-large-4-0 | same as the role it replaces | same as the role it replaces | same as the role it replaces | same as the role it replaces |
 
 Basis: dev tier 2 limits come from the measured Large 4 runs (33 steps and 296 s on the second run; 45 steps at the cap on the first; about $0.10 to $0.16 per run). The routing source ties the first run to pr-findings task-1; the bake-off source ties neither run to a named task, and run 2 has no task name recorded. The other limits are first defaults, to be confirmed or changed by the first live runs. The usage-limit fallback row names no replaced role in its source, so it copies the values of the role it replaces; that role is not identified.

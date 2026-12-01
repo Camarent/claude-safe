@@ -8,6 +8,7 @@ Units: max-price in USD, time-limit in seconds, max-turns in assistant turns.
 | final-docs | n/a | mistral-large-4-0 | low | 25 | 0.30 | 600 |
 | plan-reviewer | n/a | mistral-large-4-0 | medium | 15 | 0.20 | 400 |
 | fix-plan | n/a | mistral-large-4-0 | medium | 30 | 0.40 | 900 |
+| plan-fix | n/a | mistral-large-4-0 | medium | 30 | 0.40 | 900 |
 | usage-limit fallback | n/a | mistral-large-4-0 | same as the role it replaces | same as the role it replaces | same as the role it replaces | same as the role it replaces |
 
 Basis:
