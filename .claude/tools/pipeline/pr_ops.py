@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import ci_clean, cleanup, gitx, pr_base, pr_checkruns, pr_findings, pr_mode, webskip, worktree
+from . import ci_clean, cleanup, gitx, pr_base, pr_body, pr_checkruns, pr_findings, pr_mode, webskip, worktree
 from .ci_drift import ci_commands, ignore_hint
 from .configuration import (
     BLOCKED,
@@ -154,7 +154,7 @@ def _open_pr(a_dir, repo, cfg, stage, br):
     if ahead.returncode == 0 and ahead.stdout.strip() == "0":
         return "no commit beyond the release branch yet: the PR opens at the next push"
     title = _pr_title(a_dir, stage, br)
-    body = f"Stage {stage}. Task list: `.work/{stage}/TASKS.md`. Opened by the pipeline as a draft; it is marked ready after the last audit."
+    body = pr_body.build(a_dir, stage)
     r = pr_base._run(["gh", "pr", "create", "--draft", "--base", rel, "--head", br, "--title", title, "--body", body], repo)
     if r.returncode:
         raise Blocked(f"gh pr create failed: {(r.stderr or r.stdout).strip()[-300:]}")
@@ -333,7 +333,18 @@ class CiRed(Blocked):
     """A check of the PR is red: _pr_step still reads the PR alerts first, so a new finding is FAIL with a brief, not BLOCKED."""
 
 
-def _ready(repo, cfg, br):
+def _refresh_body(a_dir, repo, cfg, stage, br) -> None:
+    """Edit the PR body of BR to the generated one (pr_body.build, CI-off note kept). Best effort: a failed edit or read changes nothing."""
+    body = pr_body.build(a_dir, stage) + (f"\n\n{CI_OFF_NOTE}" if ci_off(cfg) else "")
+    try:
+        pr_base._run(["gh", "pr", "edit", br, "--body", body], repo)
+    except pr_base.Blocked:
+        return
+
+
+def _ready(repo, cfg, br, a_dir=None, stage=None):
+    if a_dir is not None:  # the fresh body goes on before the PR is marked ready
+        _refresh_body(a_dir, repo, cfg, stage, br)
     r = pr_base._run(["gh", "pr", "ready", br], repo)
     note = "marked ready"
     if r.returncode:
@@ -896,7 +907,7 @@ def _pr_step(what, a_dir, repo, cfg, stage, br, final=False, rnd=1):
     if what == "ready":
         opened = _open_and_note(a_dir, repo, cfg, stage, br)
         try:
-            ready = _ready(repo, cfg, br)
+            ready = _ready(repo, cfg, br, a_dir, stage)
         except CiRed as red:  # red CI: the alerts still decide FAIL (new ones, brief) before the CI block
             _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)
             raise red
