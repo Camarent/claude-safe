@@ -140,7 +140,7 @@ def extra_leads(d, text) -> str:
 
         parts = symbol_lines(d, text, 6) + outline_lines(d, paths_in(text)[:4], 12)
         return "\n" + "\n".join(parts)[:1500] if parts else ""
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort lead text; swallowed() logs it and the brief goes on without leads
         swallowed("steps.extra_leads", ex)
         return ""
 
@@ -220,7 +220,7 @@ def lead_slices(d, leads_text, max_slices=4, cap=40, max_chars=LEAD_SLICE_CHARS)
             if cut:
                 break
         return "\n".join(out)
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort lead slices; swallowed() logs it and the brief goes on without them
         swallowed("steps.lead_slices", ex)
         return ""
 
@@ -250,7 +250,7 @@ def related_files(d, leads_text, text) -> str:
         if not extra:
             return ""
         return f" Related docs and tests of these files (names only; open only if needed): {', '.join(extra)}.\n"
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort related-docs line; swallowed() logs it and the brief goes on without it
         swallowed("steps.related_files", ex)
         return ""
 
@@ -270,7 +270,7 @@ def _search_leads(d, text):
         q = " ".join(text.split())[:300]
         r = run_py("search/local.py", "find", q, cwd=d, timeout=LOCAL_FIND_TIMEOUT_S)
         out = r.stdout.strip()[:1500] if r.returncode == 0 else ""
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort local.py find; swallowed() logs it and the leads go on without it
         swallowed("steps.leads_for", ex)
         out = ""
     return (out + extra_leads(d, text)).strip()
@@ -356,7 +356,7 @@ def _lint_left(a, task):
         from audit import qualityrun
 
         v, text = qualityrun.run(a.stage, task["id"], os.path.abspath(getattr(a, "dir", ".")))
-    except Exception as ex:  # advisory line only; never block a review
+    except Exception as ex:  # noqa: BLE001  # KEEP: advisory lint line only; swallowed() logs it and a review is never blocked by it
         swallowed("steps.lint_line", ex)
         return ""
     n = sum(int(m) for m in re.findall(r"(\d+) finding\(s\)", text)) if v == "FAIL" else 0

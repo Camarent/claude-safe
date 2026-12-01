@@ -439,7 +439,7 @@ def _env_preflight(a, c):
     """-> the (message, fix) env problems of the stage's task files; preflight.run writes them to BLOCKED.md. A probe that raises is logged and the run goes on."""
     try:
         return env_preflight.run(repo_path(a.dir), c.w)
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: a probe that raises is logged and the wave goes on; swallowed() logs it
         swallowed("cli_wave.env_preflight", ex)
         return []
 

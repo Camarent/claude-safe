@@ -111,7 +111,7 @@ def phase_ctx(a, phase) -> None:
             secs_total=int(time.time() - t0),
             **explore_stats(),
         )
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort context write; swallowed() logs it and the phase goes on without it
         swallowed("cli_feature.phase_ctx", ex)
         return
 
