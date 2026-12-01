@@ -90,6 +90,20 @@ def gate_lines(feature_dir, cwd):
     return out
 
 
+def fallback_lines(feature_dir, cwd):
+    """-> [retro line] when a session of the feature ran on a fallback provider (its metrics row has a fallback field), else []: `provider fallback ran: N sessions, roles a,b`. Roles are the agent names of those rows."""
+    root = os.path.join(cwd, WORK_DIR)
+    rows = []
+    for ph in phase_dirs(feature_dir):
+        stage = os.path.relpath(os.path.join(os.path.abspath(feature_dir), "phases", ph), root)
+        rows += read_jsonl(os.path.join(root, stage, METRICS_LOG), quiet=True, errors="replace")
+    ran = [r for r in rows if r.get("ev") == EV_SESSION and r.get("fallback")]
+    if not ran:
+        return []
+    roles = ",".join(sorted({str(r.get("agent") or "?") for r in ran}))
+    return [f"provider fallback ran: {len(ran)} sessions, roles {roles}"]
+
+
 def lsp_health_line(usage_path=None):
     """-> [retro line] when the lp usage log holds failed `nav` calls (rc not 0), else []. Source: local.py usage_log, one record per lp call in LP_USAGE_LOG (default ~/.claude/lp-usage.jsonl). A nav call that falls back to the in-process run is not recorded there, so only failed calls count."""
     path = usage_path or os.environ.get("LP_USAGE_LOG") or os.path.join(HOME, ".claude", "lp-usage.jsonl")
@@ -115,7 +129,7 @@ def _phase_block(ph, v):
     return lines
 
 
-def render(feature, data, gate=()):
+def render(feature, data, gate=(), fallback=()):
     names = _signal_phases(data)
     lines = [f"# Feature problems: {feature}", "", f"{len(data)} phases. Facts only; causes are for the lead to find (hypothesis, not verified)."]
     rep = {n: p for n, p in names.items() if len(set(p)) > 1}
@@ -124,6 +138,8 @@ def render(feature, data, gate=()):
     counts = block_causes.count(e for v in data.values() for e in v.get("events", []))
     lines += ["", "## Block causes (script, no model)", block_causes.line(counts)]
     lines += ["", "## Gate time and dev gate warnings"] + ([f"- {x[:300]}" for x in gate] or ["(none)"])
+    if fallback:
+        lines += ["", *list(fallback)]
     for ph, v in data.items():
         lines += _phase_block(ph, v)
     return "\n".join(lines) + "\n"
@@ -157,7 +173,12 @@ def main(argv=None):
     )
     ap.add_argument("--dir", default=os.getcwd(), help="workspace holding pipeline.json and the .work folder (gate time limits, gate-run log)")
     a = ap.parse_args(argv)
-    text = render(os.path.basename(os.path.normpath(a.feature_dir)), gather(a.feature_dir), gate_lines(a.feature_dir, a.dir) + lsp_health_line())
+    text = render(
+        os.path.basename(os.path.normpath(a.feature_dir)),
+        gather(a.feature_dir),
+        gate_lines(a.feature_dir, a.dir) + lsp_health_line(),
+        fallback_lines(a.feature_dir, a.dir),
+    )
     lead = lead_cost.feature_lines(a.feature_dir, a.lead_log or [os.path.join(HOME, "projects")])
     if lead:
         text += "\n## Lead cost of the whole feature (script, USD from prices.py)\n" + "\n".join(lead) + "\n"
