@@ -97,6 +97,18 @@ class PrAlertsTest(unittest.TestCase):
         with mock.patch.object(pr_findings.pr_base.gitx, "run", side_effect=FileNotFoundError("git")):
             self.assertIsNone(pr_findings._pr_diff(REPO, "master", HEAD))
 
+    def test_pr_diff_os_error_from_git_fails_closed(self):
+        # _git raising OSError directly (not via gitx) must still answer None, not crash
+        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=OSError("git")):
+            self.assertIsNone(pr_findings._pr_diff(REPO, "master", HEAD))
+
+    def test_pr_alerts_does_not_raise_when_git_missing(self):
+        answers = {"dependabot/alerts": _ok([_dep(5, "requirements.txt")])}
+        self.fake = FakeRun(answers)
+        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=OSError("git")):
+            result = pr_findings.pr_alerts(REPO, 7, "master", HEAD, run=self.fake, say=[].append)
+        self.assertEqual(len(result["new"]), 1)
+
     def test_alert_on_base_and_pr_is_old_even_when_the_line_moved(self):
         answers = {
             "code-scanning/alerts?pr=": _ok([_rule_alert(1, line=12)]),

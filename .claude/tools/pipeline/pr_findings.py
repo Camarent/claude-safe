@@ -129,7 +129,7 @@ def _pr_diff(repo, base_ref, head) -> set | None:
     """-> the paths the PR branch HEAD changes against BASE_REF, None when git cannot tell (fail closed)."""
     try:
         r = pr_base._git(repo, "diff", "--name-only", "-z", f"{base_ref}...{head}")
-    except pr_base.Blocked:
+    except (pr_base.Blocked, OSError):
         return None
     if r.returncode:
         return None
