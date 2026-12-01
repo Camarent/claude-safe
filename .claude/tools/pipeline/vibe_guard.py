@@ -13,6 +13,7 @@ import os
 import re
 import shlex
 import sys
+import threading
 
 from . import gitx
 from .configuration import ENV_SCRATCH_DIR, PRACTICES_DIR
@@ -33,6 +34,7 @@ __all__ = [  # check and hook_main are re-exported: callers reach the hook rules
 VIBE_TOOL_MAP = {"Read": "read", "Edit": "edit", "Write": "write", "Grep": "grep", "Bash": "bash"}  # agent frontmatter tool -> Vibe tool name
 VIBE_CONFIG_DIR = "vibe-home"  # dir under the job scratch dir that holds the job config
 VIBE_CONFIG_NAME = "config.toml"
+VIBE_KEY_FILE = ".env"  # where Vibe keeps the API key in its home; the job home gets a link to the user's file (this code never reads the key)
 VIBE_HOME_DIR = ".vibe"  # the user's Vibe home: the job config never goes there
 REPORT_RE = re.compile(r"^report-.*\.md$")
 VERDICT_START = "VERDICT:"
@@ -63,9 +65,10 @@ def frontmatter_tools(role_file) -> list[str]:
     return []
 
 
-def add_dirs(home) -> list[str]:
-    """-> the dirs given to vibe --add-dir: the practices folder under `home`, read-only for the session."""
-    return [os.path.join(home, os.path.basename(PRACTICES_DIR))]
+def add_dirs(home=None) -> list[str]:
+    """-> the dirs given to vibe --add-dir: the pipeline's practices folder (PRACTICES_DIR, next to the tools that run; HOME is the user's home and is not used:
+    `~/practices` does not exist, the folder is `~/.claude/practices`), read-only for the session."""
+    return [PRACTICES_DIR]
 
 
 def _toml_str(s) -> str:
@@ -107,9 +110,10 @@ def _hook_command(mode, worktree, scratch) -> str:
     return " ".join(shlex.quote(a) for a in (sys.executable, "-I", "-c", code, mode, worktree, scratch))
 
 
-def confine(worktree, home) -> str:
-    """Writes the job config under the job scratch dir (ENV_SCRATCH_DIR) and -> its path. Refuses a scratch dir under the user's Vibe home."""
-    scratch = os.environ.get(ENV_SCRATCH_DIR, "")
+def confine(worktree, home, scratch=None) -> str:
+    """Writes the job config under the job scratch dir and -> its path. SCRATCH is the job scratch dir the driver passes per job (env_extra); without it the process
+    environment (ENV_SCRATCH_DIR) is read. Refuses a scratch dir under the user's Vibe home."""
+    scratch = scratch or os.environ.get(ENV_SCRATCH_DIR, "")
     if not scratch:
         raise ValueError(f"{ENV_SCRATCH_DIR} is not set: the job config needs the job scratch dir")
     scratch = os.path.abspath(scratch)
@@ -120,7 +124,24 @@ def confine(worktree, home) -> str:
     path = os.path.join(d, VIBE_CONFIG_NAME)
     with open(path, "w", encoding="utf-8") as f:
         f.write(_config_text(os.path.abspath(worktree), scratch))
+    _link_key(d, home)
     return path
+
+
+def _link_key(job_home, home) -> None:
+    """Link the user's Vibe key file into the job's Vibe home: VIBE_HOME points at the job dir, so Vibe looks for its key there. The link is replaced on every run; no
+    link when the user has no key file (Vibe then reports the missing key itself). This code never opens the file."""
+    src = os.path.join(os.path.abspath(home), VIBE_HOME_DIR, VIBE_KEY_FILE)
+    dst = os.path.join(job_home, VIBE_KEY_FILE)
+    if not os.path.isfile(src):
+        return
+    tmp = f"{dst}.{os.getpid()}.{threading.get_ident()}"  # a unique name, then an atomic replace: sessions of one job dir may call this at once
+    try:
+        os.symlink(src, tmp)
+        os.replace(tmp, dst)
+    finally:
+        if os.path.lexists(tmp):
+            os.remove(tmp)
 
 
 def _is_report(p) -> bool:

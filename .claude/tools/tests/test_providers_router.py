@@ -78,16 +78,22 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(row["role"], "no-such-role")
 
     def test_provider_not_enabled_is_claude(self):
-        row = providers.route("dev", 2, TODAY)  # default PROVIDERS: claude only
+        self._settings(PROVIDERS=("claude",))  # Mistral switched off (CS_PROVIDERS=claude)
+        row = providers.route("dev", 2, TODAY)
         self.assertEqual(row["provider"], "claude")
         self.assertEqual(row["model"], "")
+
+    def test_default_enables_mistral_for_the_routed_roles(self):
+        row = providers.route("dev", 2, TODAY)  # default PROVIDERS: claude and vibe (owner decision 2026-12-01)
+        self.assertEqual(row["provider"], "vibe")
+        self.assertEqual(row["model"], "mistral-large-4-0")
 
     def test_enabled_provider_returns_the_route_row(self):
         self._settings(PROVIDERS=("claude", "vibe"))
         row = providers.route("dev", 2, TODAY)
         self.assertEqual(row["provider"], "vibe")
         self.assertEqual(row["model"], "mistral-large-4-0")
-        self.assertEqual(row["max_turns"], 40)
+        self.assertEqual(row["max_turns"], 60)
 
     def test_unknown_provider_in_routes_raises(self):
         rows = (("dev", 2, "no-such-provider", "m", "medium", 40, 0.5, 900),)
@@ -105,18 +111,19 @@ class RouterTest(unittest.TestCase):
         with self.assertRaises(providers.ProviderConfigError):
             providers.route("dev", 2, TODAY)
 
-    def test_default_routes_are_claude(self):
+    def test_routed_roles_default_to_vibe_and_the_others_to_claude(self):
         for row in literals.PROVIDER_ROUTES:
             route = dict(zip(providers.ROUTE_FIELDS, row, strict=True))
-            self.assertEqual(providers.route(route["role"], route["tier"], TODAY)["provider"], "claude", route["role"])
+            self.assertEqual(providers.route(route["role"], route["tier"], TODAY)["provider"], "vibe", route["role"])
         for role in ("reviewer", "auditor", "architect"):
             self.assertEqual(providers.route(role, None, TODAY)["provider"], "claude", role)
 
     def test_fallback_provider(self):
         self.assertEqual(providers.fallback_provider("vibe"), "claude")
-        self.assertEqual(providers.fallback_provider("claude"), "claude")
+        self.assertEqual(providers.fallback_provider("claude"), "vibe")  # a Claude usage limit reruns the routed role on Mistral
         self._settings(PROVIDER_FALLBACK=(("vibe", "claude"),))
         self.assertEqual(providers.fallback_provider("vibe"), "claude")
+        self.assertEqual(providers.fallback_provider("claude"), "claude")  # no row: back to claude
 
     def test_env_overrides_parse(self):
         os.environ[literals.TOOL_ENV_PREFIX + "PROVIDERS"] = "claude, vibe"
