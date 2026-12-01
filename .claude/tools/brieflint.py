@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline.configuration import AGENTS_DIR, JQ_FILE_MAX_BYTES, QRUN_CHAIN_READ_ONLY, QRUN_PATTERN
+from pipeline import task_text
+from pipeline.configuration import AGENTS_DIR, CITE_PATTERN_SYMBOL_RE, JQ_FILE_MAX_BYTES, QRUN_CHAIN_READ_ONLY, QRUN_PATTERN
 from pipeline.plan_files import paths_in
 from pipeline.plan_rules import main_checkout_problems, untracked_problems
 
@@ -115,7 +116,9 @@ def _runner_problems(text):
 
 
 def _anchor_problem(text):
-    """The no-anchor message; names the `Pattern:` path that lacks its line, with the grep that finds it."""
+    """-> None when a `Pattern: path symbol` line names the symbol (no line needed); else the no-anchor message, which names the `Pattern:` path that lacks its line, with the grep that finds it."""
+    if any(CITE_PATTERN_SYMBOL_RE.match(v) for _, v in task_text.lines(text, "Pattern")):
+        return None
     m = re.search(r"(?im)^\W*pattern:\s*`?([\w./-]+\.\w+)`?\s*$", text)
     if not m:
         return "no file:line anchor (agent will explore; paste path:line)"
@@ -130,7 +133,9 @@ def _brief_problems(text):
     if not re.search(r"(?i)\bdone( when)?\b\s*:", text):
         p.append('no "Done:" criteria line')
     if not re.search(r"[\w./-]+\.\w+:\d+", text):
-        p.append(_anchor_problem(text))
+        msg = _anchor_problem(text)
+        if msg:
+            p.append(msg)
     if re.search(r"(?<![\w.])cd /(?!root/\.claude)\S+", text):
         p.append("absolute cd in command (use paths relative to repo root)")
     if any(OWNER_CITE_RE.search(ln) and not re.search(r"[\w./-]+\.\w+", ln) for ln in text.splitlines()):

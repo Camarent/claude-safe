@@ -11,6 +11,9 @@ CITE_RE = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w-]+\.(?:" + "|".join(CITE_EX
 CITE_BACKTICK_FILE_RE = re.compile(r"`((?:[\w.-]+/)*[\w-]+\.(?:" + "|".join(CITE_EXTENSIONS) + r"))`")  # a backticked file name with a cite extension, no line
 CITE_URL_RE = re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.-]*://\S+")  # URLs are not cites: `https://host:80/x`
 CITE_SYMBOL_BEFORE_RE = re.compile(r"`([A-Za-z_]\w*)`[\s(]*$")  # a backticked symbol right before a cite
+CITE_PATTERN_SYMBOL_RE = re.compile(
+    r"`?([\w./-]+\.\w+)`?[ \t]+`?([A-Za-z_]\w*)`?"
+)  # the value of a `Pattern:` line naming a file and the symbol it holds, no line: group 1 the file, group 2 the symbol
 CITE_DEF_RE = r"\b(?:def|class|function|func|fn|const|let|var)\s+{sym}\b"  # template: a definition of the symbol
 CITE_WORD_RE = r"\b{sym}\b"  # template: any occurrence of the symbol
 CITE_CHECK_KEY = "cite_check"  # pipeline.json key: the cite check runs after the Test lines are green (testrun.py)

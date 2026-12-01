@@ -10,9 +10,11 @@ import sys
 from pathlib import Path
 
 from . import gitx, task_text
-from .cite_check import _bare_hits, _cite_msg, _resolve_bare, cites
+from .cite_check import _bare_hits, _cite_msg, _resolve_bare, cites, named_msg
 from .configuration import (
     CITE_BACKTICK_FILE_RE,
+    CITE_PATTERN_SYMBOL_RE,
+    CITE_SYMBOL_BEFORE_RE,
     PLAN_TEST_SCAN_SKIP_DIRS,
     SCOPE_TEST_RE,
     TASKS_FILE,
@@ -247,24 +249,40 @@ def _short_msg(repo, path):
     return f"cite-short: {path} has no directory and the tree has {', '.join(hits)}; cite the full path"
 
 
+def _field_cites(name, value) -> list[tuple]:
+    """The (path, line, end, before) cites of one task field: its `path:line` cites and backticked files; a `Pattern: path symbol` adds its file with the symbol as `before` and no line."""
+    found = list(cites(value))
+    sym = CITE_PATTERN_SYMBOL_RE.match(value) if name == "Pattern" else None  # `Pattern: path symbol`: a file and a symbol, no line
+    if sym:
+        found.append((sym[1], None, None, f"`{sym[2]}` "))
+    found += [(m[1], None, None, "") for m in CITE_BACKTICK_FILE_RE.finditer(value) if not sym or m[1] != sym[1]]
+    return found
+
+
+def _in_tree_msg(repo, tid, name, path, line, end, before) -> str | None:
+    """-> the problem of a cite whose file is in the tree, or None. A cite that names a symbol is checked by the symbol; a Done cite is checked by it even with a line (its line is no finding); a bare cite with no line and no symbol is not checked."""
+    named = CITE_SYMBOL_BEFORE_RE.search(before)
+    if named and (line is None or name == "Done"):
+        return named_msg(repo, f"{tid} cites {path}", path, named[1])
+    if line is None:
+        return None
+    return _cite_msg(repo, f"{tid} cites {path}:{line}", path, line, end, before)
+
+
 def check_cite_exists(d, tid, repo, ents) -> list[str]:
-    """Problems for one task file: a `path:line` cite or backticked file in its Goal/Done/Pattern lines whose file is not in the tree and is not a Predicted path of this task or of a task it depends on (an earlier wave); a bare file name that is not at the tree root (`cite-short`); a cite of an existing file must hold the backticked symbol before it (cite_check._cite_msg)."""
+    """Problems for one task file: a `path:line` cite or backticked file in its Goal/Done/Pattern lines whose file is not in the tree and is not a Predicted path of this task or of a task it depends on (an earlier wave); a bare file name that is not at the tree root (`cite-short`); a cite of an existing file must hold the backticked symbol before it (cite_check._cite_msg); a `Pattern: path symbol` must name a symbol that file holds, and a Done cite that names a symbol is checked by the symbol, not its line (cite_check.named_msg)."""
     text = read_text(os.path.join(d, tid + ".md"))
     allowed = set(paths_in(text))
     for dep in _transitive_deps(ents, tid):
         allowed |= set(paths_in(read_text(os.path.join(d, dep + ".md"))))
     probs = []
     for name, value in task_text.lines(text, *CITE_LINE_FIELDS):
-        found = list(cites(value))
-        found += [(m[1], None, None, "") for m in CITE_BACKTICK_FILE_RE.finditer(value)]
-        for path, line, end, before in found:
+        for path, line, end, before in _field_cites(name, value):
             short = _short_msg(repo, path)
             if short:
                 probs.append(f"{tid}: {short}")
             elif _in_tree(repo, path):
-                if line is None:
-                    continue
-                msg = _cite_msg(repo, f"{tid} cites {path}:{line}", path, line, end, before)
+                msg = _in_tree_msg(repo, tid, name, path, line, end, before)
                 if msg:
                     probs.append(f"{tid}: {msg}")
             elif path not in allowed:
