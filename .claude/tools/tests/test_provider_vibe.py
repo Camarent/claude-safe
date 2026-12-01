@@ -26,7 +26,7 @@ outdir = args[args.index("--output-dir") + 1]
 with open(args[args.index("--prompt-file") + 1], encoding="utf-8") as f:
     mode = f.read().split("=", 1)[1]
 with open({log!r}, "a", encoding="utf-8") as f:
-    f.write(json.dumps({{"argv": args, "vibe_home": os.environ.get("VIBE_HOME"), "mode": mode, "env": dict(os.environ)}}) + "\\n")
+    f.write(json.dumps({{"argv": args, "vibe_home": os.environ.get("VIBE_HOME"), "files": sorted(os.listdir(os.environ.get("VIBE_HOME") or ".")), "mode": mode, "env": dict(os.environ)}}) + "\\n")
 if mode == "rate":
     sys.stderr.write("HTTP 429 rate limit exceeded\\n")
     sys.exit(1)
@@ -53,7 +53,7 @@ if mode == "denied":
 export = {{
     "usage": {{"input_tokens": 1000, "cached_tokens": 200, "output_tokens": 100}},
     "steps": 4,
-    "result": "" if mode == "noresult" else "done",
+    "result": "" if mode == "noresult" else ("vibe blocked: 3 tool calls needed an approval" if mode == "blocked" else "done"),
     "tool_calls": calls,
 }}
 with open(os.path.join(outdir, "export.json"), "w", encoding="utf-8") as f:
@@ -92,9 +92,9 @@ class VibeTests(unittest.TestCase):
         seen = []
         real = vibe_guard.confine
 
-        def spy(worktree, home, scratch=None):
+        def spy(worktree, home, scratch=None, *rest):
             seen.append(scratch)
-            return real(worktree, home, scratch)
+            return real(worktree, home, scratch, *rest)
 
         with mock.patch.object(vibe_guard, "confine", side_effect=spy):
             res = self.run_mode("ok")
@@ -113,6 +113,36 @@ class VibeTests(unittest.TestCase):
         res = self.run_mode("noresult")
         self.assertTrue(res["clean_failure"])
         self.assertIn("without a final answer", res["error"])
+
+    def test_a_stop_hook_notice_is_the_answer_of_the_run(self):
+        """Seen live: the pre_llm hook's reason arrives as a journal `notice` entry ("Stopped the turn: ..."), not as an assistant message."""
+        journal = json.dumps(
+            [
+                {"type": "message", "role": "assistant", "content": [{"type": "text", "text": "Step 4 refused. Trying step 5."}]},
+                {
+                    "type": "notice",
+                    "level": "error",
+                    "message": "Stopped the turn: vibe blocked: 5 tool calls were refused and not run (git push origin HEAD). Stopped.",
+                    "detail": {"kind": "hook_run_completed", "scope": "pre_llm"},
+                },
+            ]
+        )
+        final, _ = pv._journal(journal)
+        self.assertTrue(final.startswith("vibe blocked: 5 tool calls"), final)
+        res = pv._with_journal({"usage": {}}, journal)
+        self.assertTrue(res["result"].startswith("vibe blocked"))
+
+    def test_a_run_stopped_on_blocked_approvals_is_a_clean_failure_with_the_reason(self):
+        # the stop hook ends the run with an answer that starts with the mark: the role reruns on claude and the reason shows in the log
+        res = self.run_mode("blocked")
+        self.assertTrue(res["clean_failure"])
+        self.assertTrue(res["error"].startswith("vibe blocked"), res["error"])
+
+    def test_two_runs_get_two_private_homes(self):
+        self.run_mode("ok")
+        self.run_mode("ok")
+        homes = [c["vibe_home"] for c in self.calls()]
+        self.assertEqual(len(set(homes)), 2)
 
     def test_result_keys_are_claude_usage_plus_vibe_fields(self):
         res = self.run_mode("ok")
@@ -144,9 +174,14 @@ class VibeTests(unittest.TestCase):
         self.assertEqual(val("--workdir"), self.cwd)
         self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--enabled-tools"], vibe_guard.enabled_tools(AGENT_TOOLS))
         self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"], [PRACTICES_DIR])
-        config_dir = os.path.join(self.scratch, vibe_guard.VIBE_CONFIG_DIR)
-        self.assertEqual(self.calls()[0]["vibe_home"], config_dir)
-        self.assertTrue(os.path.isfile(os.path.join(config_dir, vibe_guard.VIBE_CONFIG_NAME)))
+        call = self.calls()[0]
+        self.assertTrue(
+            call["vibe_home"].startswith(os.path.join(self.scratch, vibe_guard.VIBE_CONFIG_DIR)),
+            "a private Vibe home of this session under the job scratch dir",
+        )
+        self.assertIn(vibe_guard.VIBE_CONFIG_NAME, call["files"])
+        self.assertIn(vibe_guard.VIBE_HOOKS_NAME, call["files"], "Vibe reads its hooks from hooks.toml")
+        self.assertFalse(os.path.exists(call["vibe_home"]), "the private home is removed when the run ends")
 
     def test_transient_failures_retry_then_clean_failure(self):
         retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")

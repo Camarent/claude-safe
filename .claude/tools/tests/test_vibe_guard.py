@@ -1,5 +1,6 @@
 import os
 import sys
+import tomllib
 import unittest
 from unittest import mock
 
@@ -75,8 +76,49 @@ class ConfineTest(unittest.TestCase):
         self.assertIn('outside_workdir = "deny"', text)
         self.assertIn("include_project_context = false", text)
         self.assertIn('[tools.bash]\npermission = "always"', text)
-        self.assertIn('event = "process_start"', text)
-        self.assertIn('event = "pre_tool"', text)
+        self.assertNotIn("[[hooks]]", text, "Vibe does not read hooks from config.toml: they are in hooks.toml")
+
+    def _hooks(self, **kw):
+        wt, scratch = _job()
+        path = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch, **kw)
+        with open(os.path.join(os.path.dirname(path), vg.VIBE_HOOKS_NAME), "rb") as f:
+            return tomllib.load(f)["hooks"], os.path.dirname(path)
+
+    def test_hooks_file_has_the_fields_vibe_requires(self):
+        """A live run showed the guard was never loaded: hooks were written to config.toml with `event`; Vibe reads <VIBE_HOME>/hooks.toml with name, type, command."""
+        hooks, _ = self._hooks(max_denials=3)
+        types = {
+            "pre_agent",
+            "pre_llm",
+            "post_llm",
+            "post_agent",
+            "pre_tool",
+            "post_tool",
+            "notification",
+            "session_start",
+            "session_end",
+        }  # Vibe's reference, hooks
+        self.assertEqual(len({h["name"] for h in hooks}), len(hooks), "hook names are unique")
+        for h in hooks:
+            self.assertTrue(h["name"] and h["command"], h)
+            self.assertIn(h["type"], types, h)
+            self.assertNotIn("event", h)
+        by_type = {h["type"]: h for h in hooks}
+        self.assertTrue(by_type["pre_tool"].get("strict"), "a failing guard blocks the call")
+        self.assertEqual(by_type["notification"]["match"], "approval_requested")
+        self.assertIn("pre_llm", by_type)
+
+    def test_each_session_gets_its_own_home(self):
+        """The job scratch dir is shared by parallel sessions: one config path per stage let them overwrite each other's worktree path."""
+        wt, scratch = _job()
+        home = tracked_mkdtemp(prefix="home-")
+        a, b = vg.confine(wt, home, scratch), vg.confine(wt, home, scratch)
+        self.assertNotEqual(os.path.dirname(a), os.path.dirname(b))
+
+    def test_stop_hook_carries_the_limit_and_the_mark(self):
+        hooks, _ = self._hooks(max_denials=4, mark="vibe blocked")
+        stop = next(h for h in hooks if h["type"] == "pre_llm")["command"]
+        self.assertTrue(stop.endswith(" 4 'vibe blocked'"), stop)
 
     def test_refuses_scratch_under_vibe_home(self):
         wt, _ = _job()
@@ -96,14 +138,18 @@ class ConfineTest(unittest.TestCase):
 class ToolsTest(unittest.TestCase):
     def test_dev_tools(self):
         tools = vg.frontmatter_tools(os.path.join(AGENTS, "dev.md"))
-        self.assertEqual(vg.enabled_tools(tools), ["read", "edit", "write", "bash", "grep"])
+        self.assertEqual(vg.enabled_tools(tools), ["read_file", "edit", "write_file", "bash", "grep"])
 
     def test_docs_writer_and_reviewer_tools(self):
-        self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "docs-writer.md"))), ["read", "write", "edit", "bash", "grep"])
-        self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "reviewer.md"))), ["read", "grep", "bash", "edit", "write"])
+        self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "docs-writer.md"))), ["read_file", "write_file", "edit", "bash", "grep"])
+        self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "reviewer.md"))), ["read_file", "grep", "bash", "edit", "write_file"])
+
+    def test_the_tool_names_are_the_ones_vibe_has(self):
+        """`--enabled-tools read` matched no tool: Vibe named the real read_file tool "not enabled" and denied every read ("approval policy", approvalSource never). The names come from Vibe's reference."""
+        self.assertEqual(set(vg.enabled_tools(["Read", "Edit", "Write", "Grep", "Bash"])), {"read_file", "edit", "write_file", "grep", "bash"})
 
     def test_unmapped_tools_dropped(self):
-        self.assertEqual(vg.enabled_tools(["Task", "Read", "Glob"]), ["read"])
+        self.assertEqual(vg.enabled_tools(["Task", "Read", "Glob"]), ["read_file"])
 
     def test_add_dirs_is_practices(self):
         home = tracked_mkdtemp(prefix="home-")
@@ -122,107 +168,107 @@ class CheckTest(unittest.TestCase):
         self.assertNotEqual(vg.check(data, self.wt, self.scratch), "", data)
 
     def test_write_inside_worktree_allowed_outside_denied(self):
-        self._ok({"tool_name": "file_system.write_file", "args": {"path": os.path.join(self.wt, "a.py")}})
-        self._denied({"tool_name": "file_system.write_file", "args": {"path": "/etc/passwd-like"}})
+        self._ok({"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(self.wt, "a.py")}})
+        self._denied({"tool_name": "file_system.write_file", "tool_input": {"path": "/etc/passwd-like"}})
 
     def test_edit_outside_denied(self):
-        self._ok({"tool_name": "file_system.edit", "args": {"path": "a.py"}})
-        self._denied({"tool_name": "file_system.edit", "args": {"path": os.path.join(os.path.dirname(self.wt), "x.py")}})
+        self._ok({"tool_name": "file_system.edit", "tool_input": {"path": "a.py"}})
+        self._denied({"tool_name": "file_system.edit", "tool_input": {"path": os.path.join(os.path.dirname(self.wt), "x.py")}})
 
     def test_shell_redirect_outside_denied(self):
-        self._ok({"tool_name": "bash", "args": {"command": "echo hi > out.txt 2>&1"}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo hi > " + os.path.join(os.path.dirname(self.wt), "x.txt")}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo x > ~/.bashrc"}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo x > $HOME/x"}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo x > $VIBE_GUARD_NO_SUCH_VAR/x"}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo x > ~no_such_user_vg/x"}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo x >| " + os.path.join(os.path.dirname(self.wt), "x")}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo x >& " + os.path.join(os.path.dirname(self.wt), "x")}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo x &> " + os.path.join(os.path.dirname(self.wt), "x")}})
-        self._ok({"tool_name": "bash", "args": {"command": "echo x >| out.txt"}})
-        self._ok({"tool_name": "bash", "args": {"command": "echo x >& out.txt"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "echo hi > out.txt 2>&1"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo hi > " + os.path.join(os.path.dirname(self.wt), "x.txt")}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo x > ~/.bashrc"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo x > $HOME/x"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo x > $VIBE_GUARD_NO_SUCH_VAR/x"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo x > ~no_such_user_vg/x"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo x >| " + os.path.join(os.path.dirname(self.wt), "x")}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo x >& " + os.path.join(os.path.dirname(self.wt), "x")}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo x &> " + os.path.join(os.path.dirname(self.wt), "x")}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "echo x >| out.txt"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "echo x >& out.txt"}})
         outside = os.path.join(os.path.dirname(self.wt), "x.txt")
-        self._denied({"tool_name": "bash", "args": {"command": 'echo x > "' + outside + '"'}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo x > '" + outside + "'"}})
-        self._denied({"tool_name": "bash", "args": {"command": 'echo x >"' + outside + '"'}})
-        self._ok({"tool_name": "bash", "args": {"command": 'echo x > "out.txt"'}})
-        self._ok({"tool_name": "bash", "args": {"command": "echo x > 'out dir/x.txt'"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": 'echo x > "' + outside + '"'}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo x > '" + outside + "'"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": 'echo x >"' + outside + '"'}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": 'echo x > "out.txt"'}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "echo x > 'out dir/x.txt'"}})
 
     def test_git_push_denied(self):
-        self._ok({"tool_name": "bash", "args": {"command": "git status"}})
-        self._denied({"tool_name": "bash", "args": {"command": "git push origin HEAD"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git push origin HEAD"}})
 
     def test_git_commit_only_through_wt(self):
-        self._ok({"tool_name": "bash", "args": {"command": "python3 -I .claude/tools/wt.py commit --stage s --task t --subject 'x'"}})
-        self._denied({"tool_name": "bash", "args": {"command": "git commit -m x"}})
-        self._denied({"tool_name": "bash", "args": {"command": 'git commit -m "wt.py commit"'}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "python3 -I .claude/tools/wt.py commit --stage s --task t --subject 'x'"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git commit -m x"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": 'git commit -m "wt.py commit"'}})
 
     def test_git_global_options_do_not_hide_push_or_commit(self):
-        self._ok({"tool_name": "bash", "args": {"command": "git -C . status"}})
-        self._denied({"tool_name": "bash", "args": {"command": "git -C . push origin HEAD"}})
-        self._denied({"tool_name": "bash", "args": {"command": "git -c k=v commit -m y"}})
-        self._denied({"tool_name": "bash", "args": {"command": "GIT_DIR=.git git --git-dir=.git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "/usr/bin/git push origin HEAD"}})
-        self._denied({"tool_name": "bash", "args": {"command": "./git commit -m x"}})
-        self._denied({"tool_name": "bash", "args": {"command": "FOO=/tmp/x git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "git status & git push origin HEAD"}})
-        self._denied({"tool_name": "bash", "args": {"command": "git status\ngit push origin HEAD"}})
-        self._denied({"tool_name": "bash", "args": {"command": "env git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "env -i A=1 git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "command git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "exec git commit -m x"}})
-        self._denied({"tool_name": "bash", "args": {"command": "nohup git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": 'bash -c "git push"'}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo $(git push)"}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo `git push`"}})
-        self._denied({"tool_name": "bash", "args": {"command": "(git push)"}})
-        self._denied({"tool_name": "bash", "args": {"command": "true && bash -lc 'env git commit -m x'"}})
-        self._denied({"tool_name": "bash", "args": {"command": "timeout 60 git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "timeout -k 5 60 git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "nice git commit -m x"}})
-        self._denied({"tool_name": "bash", "args": {"command": "nice -n 5 git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "ionice -c 3 git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "stdbuf -oL git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "xargs git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "sudo git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "sudo -u root git commit -m x"}})
-        self._denied({"tool_name": "bash", "args": {"command": "env -S 'git push'"}})
-        self._denied({"tool_name": "bash", "args": {"command": "env --split-string='git push'"}})
-        self._denied({"tool_name": "bash", "args": {"command": "env -i A=1 timeout 5 git push"}})
-        self._denied({"tool_name": "bash", "args": {"command": "/usr/bin/pytest tests"}})
-        self._ok({"tool_name": "bash", "args": {"command": "timeout 60 git status"}})
-        self._ok({"tool_name": "bash", "args": {"command": "env -S 'git status'"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git -C . status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git -C . push origin HEAD"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git -c k=v commit -m y"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "GIT_DIR=.git git --git-dir=.git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "/usr/bin/git push origin HEAD"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "./git commit -m x"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "FOO=/tmp/x git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git status & git push origin HEAD"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git status\ngit push origin HEAD"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "env git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "env -i A=1 git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "command git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "exec git commit -m x"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "nohup git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": 'bash -c "git push"'}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo $(git push)"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo `git push`"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "(git push)"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "true && bash -lc 'env git commit -m x'"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "timeout 60 git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "timeout -k 5 60 git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "nice git commit -m x"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "nice -n 5 git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "ionice -c 3 git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "stdbuf -oL git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "xargs git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "sudo git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "sudo -u root git commit -m x"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "env -S 'git push'"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "env --split-string='git push'"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "env -i A=1 timeout 5 git push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "/usr/bin/pytest tests"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "timeout 60 git status"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "env -S 'git status'"}})
 
     def test_write_tool_without_path_denied(self):
-        self._denied({"tool_name": "file_system.write_file", "args": {"content": "x"}})
-        self._denied({"tool_name": "file_system.edit", "args": {"path": ""}})
+        self._denied({"tool_name": "file_system.write_file", "tool_input": {"content": "x"}})
+        self._denied({"tool_name": "file_system.edit", "tool_input": {"path": ""}})
 
     def test_bash_without_string_command_denied(self):
-        self._denied({"tool_name": "bash", "args": {}})
-        self._denied({"tool_name": "bash", "args": {"command": ["git", "push"]}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": ["git", "push"]}})
 
     def test_test_runner_must_be_qrun(self):
-        self._ok({"tool_name": "bash", "args": {"command": "cs-qrun -- python3 -I .claude/tools/ptest.py test_vibe_guard.py"}})
-        self._denied({"tool_name": "bash", "args": {"command": "python3 -m pytest tests"}})
-        self._denied({"tool_name": "bash", "args": {"command": "/usr/bin/pytest tests"}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo ok & pytest tests"}})
-        self._denied({"tool_name": "bash", "args": {"command": "env pytest tests"}})
-        self._denied({"tool_name": "bash", "args": {"command": 'bash -c "pytest tests"'}})
-        self._denied({"tool_name": "bash", "args": {"command": "echo $(pytest tests)"}})
-        self._ok({"tool_name": "bash", "args": {"command": 'bash -c "cs-qrun -- pytest tests"'}})
-        self._denied({"tool_name": "bash", "args": {"command": "timeout 60 pytest tests"}})
-        self._denied({"tool_name": "bash", "args": {"command": "nice -n 5 pytest tests"}})
-        self._denied({"tool_name": "bash", "args": {"command": "xargs pytest tests"}})
-        self._denied({"tool_name": "bash", "args": {"command": "sudo -u root pytest tests"}})
-        self._ok({"tool_name": "bash", "args": {"command": "timeout 60 cs-qrun -- pytest tests"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "cs-qrun -- python3 -I .claude/tools/ptest.py test_vibe_guard.py"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "python3 -m pytest tests"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "/usr/bin/pytest tests"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo ok & pytest tests"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "env pytest tests"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": 'bash -c "pytest tests"'}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo $(pytest tests)"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": 'bash -c "cs-qrun -- pytest tests"'}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "timeout 60 pytest tests"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "nice -n 5 pytest tests"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "xargs pytest tests"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "sudo -u root pytest tests"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "timeout 60 cs-qrun -- pytest tests"}})
 
     def test_lp_nav_allowed(self):
-        self._ok({"tool_name": "bash", "args": {"command": "lp nav def .claude/tools/pipeline/vibe_guard.py check"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "lp nav def .claude/tools/pipeline/vibe_guard.py check"}})
 
     def test_hook_main_denies_with_json(self):
         import io
 
-        data = '{"tool_name": "bash", "args": {"command": "git push"}}'
+        data = '{"tool_name": "file_system.bash", "tool_input": {"command": "git push"}}'
         out = io.StringIO()
         with mock.patch("sys.stdin", io.StringIO(data)), mock.patch("sys.stdout", out):
             self.assertEqual(vg.hook_main(["pre-tool", self.wt, self.scratch]), 0)
@@ -243,6 +289,111 @@ class CheckTest(unittest.TestCase):
         with mock.patch("sys.stdout", out):
             self.assertEqual(vg.hook_main(["pre-tool"]), 0)
         self.assertIn('"decision": "deny"', out.getvalue())
+
+
+class RecursiveSearchTest(unittest.TestCase):
+    """Vibe refuses a recursive reader (grep -r, ls -R) with no hint: a live session spent 60 calls on variants of it. The guard answers first, with the way out."""
+
+    def setUp(self):
+        self.wt, self.scratch = _job()
+
+    def _reason(self, command):
+        return vg.check({"tool_name": "file_system.bash", "tool_input": {"command": command}}, self.wt, self.scratch)
+
+    def test_recursive_grep_is_denied_with_the_way_out(self):
+        for cmd in ("grep -rn needle .", "grep -R needle docs", "grep --recursive needle docs", "grep -nr needle docs | head -3", "cd docs && egrep -r x ."):
+            why = self._reason(cmd)
+            self.assertIn("recursive option", why, cmd)
+            self.assertIn("Name the files", why, cmd)
+
+    def test_recursive_ls_is_denied(self):
+        self.assertIn("recursive option", self._reason("ls -R docs"))
+
+    def test_plain_search_and_listing_stay_allowed(self):
+        for cmd in (
+            "grep needle docs/a.md",
+            "grep -n needle docs/*.md",
+            "grep -c x file | head -2",
+            "ls docs",
+            "ls -la docs | head",
+            "cat a.md | grep -i x",
+            "git grep -n needle",
+        ):
+            self.assertEqual(self._reason(cmd), "", cmd)
+
+    def test_a_pattern_that_looks_like_an_option_after_double_dash_is_not_recursive(self):
+        self.assertEqual(self._reason("grep -- -r docs/a.md"), "")
+
+
+class HookModesTest(unittest.TestCase):
+    """The hook entry as Vibe runs it: JSON on stdin (the payloads of Vibe's reference), decision JSON on stdout."""
+
+    def setUp(self):
+        self.wt, self.scratch = _job()
+        self.state = tracked_mkdtemp(prefix="state-")
+
+    def _run(self, mode, payload=None, *extra):
+        import contextlib
+        import io
+        import json
+
+        out = io.StringIO()
+        stdin = io.StringIO(json.dumps(payload) if payload is not None else "")
+        with mock.patch("sys.stdin", stdin), contextlib.redirect_stdout(out):
+            rc = vg.hook_main([mode, self.wt, self.scratch, self.state, *extra])
+        self.assertEqual(rc, 0)
+        return out.getvalue().strip()
+
+    def _pre_tool(self, command):
+        return self._run("pre-tool", {"hook_event_name": "pre_tool", "tool_name": "file_system.bash", "tool_call_id": "c1", "tool_input": {"command": command}})
+
+    def test_pre_tool_allows_an_ordinary_command_and_denies_a_push(self):
+        self.assertEqual(self._pre_tool("ls"), "")
+        self.assertIn('"decision": "deny"', self._pre_tool("git push origin HEAD"))
+
+    def test_every_refused_call_counts_toward_the_stop(self):
+        mark = "vibe blocked"
+        for n in range(2):
+            self.assertIn('"decision": "deny"', self._pre_tool(f"git push origin b{n}"))
+            self.assertEqual(self._run("pre-llm", None, "3", mark), "", "below the limit")
+        self.assertIn('"decision": "deny"', self._pre_tool("grep -rn x ."))
+        stop = self._run("pre-llm", None, "3", mark)
+        self.assertIn(mark, stop)
+        self.assertIn("git push origin b0", stop)
+
+    def test_pre_tool_fails_closed_on_bad_input(self):
+        out = self._run("pre-tool", None)
+        self.assertIn('"decision": "deny"', out)
+
+    def test_approval_requests_are_logged_with_the_last_command_and_stop_the_run_at_the_limit(self):
+        mark = "vibe blocked"
+        notice = {"hook_event_name": "notification", "notification_type": "approval_requested", "tool_name": "file_system.bash"}
+        for n in range(3):
+            self._pre_tool(
+                f"find dir{n} -name x"
+            )  # a command the guard allows: Vibe itself then asks for an approval; the pre_tool hook runs first and logs the call
+            self._run("notify", notice)
+            stop = self._run("pre-llm", None, "3", mark)
+            if n < 2:
+                self.assertEqual(stop, "", f"{n + 1} blocked call(s): below the limit the model is called again")
+        self.assertIn('"decision": "deny"', stop)
+        self.assertIn(mark, stop)
+        self.assertIn("find dir0 -name x", stop, "the answer names the refused commands")
+
+    def test_no_limit_never_stops_the_run(self):
+        notice = {"hook_event_name": "notification", "notification_type": "approval_requested", "tool_name": "file_system.bash"}
+        for _ in range(5):
+            self._run("notify", notice)
+        self.assertEqual(self._run("pre-llm", None, "0", "vibe blocked"), "")
+
+    def test_other_notifications_are_not_blocked_calls(self):
+        for kind in ("turn_completed", "question_asked", "turn_failed"):
+            self._run("notify", {"hook_event_name": "notification", "notification_type": kind})
+        self.assertEqual(self._run("pre-llm", None, "1", "vibe blocked"), "")
+
+    def test_notify_and_stop_fail_open(self):
+        self.assertEqual(self._run("notify", None), "")
+        self.assertEqual(self._run("pre-llm", None, "not-a-number", "m"), "")
 
 
 class DiffCheckTest(unittest.TestCase):
