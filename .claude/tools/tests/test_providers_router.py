@@ -68,25 +68,10 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(row["provider"], "claude")
         self.assertEqual(row["model"], "")
 
-    def test_library_default_is_claude_only_so_no_test_can_start_a_real_model_call(self):
-        self.assertEqual(providers.route("dev", 2)["provider"], "claude")
-
-    def test_the_entry_points_enable_mistral_for_the_routed_roles(self):
-        literals.enable_production_providers()  # what wave.py and plan.py call (owner decision 2026-12-01: Mistral Large 4 runs the routed roles)
-        row = providers.route("dev", 2)
+    def test_default_enables_mistral_for_the_routed_roles(self):
+        row = providers.route("dev", 2)  # default PROVIDERS: claude and vibe (owner decision 2026-12-01); only the routed session calls the router
         self.assertEqual(row["provider"], "vibe")
         self.assertEqual(row["model"], "mistral-large-4-0")
-
-    def test_a_callers_own_providers_setting_wins_over_the_entry_point(self):
-        os.environ[literals.TOOL_ENV_PREFIX + "PROVIDERS"] = "claude"  # CS_PROVIDERS=claude turns Mistral off
-        literals.enable_production_providers()
-        self.assertEqual(providers.route("dev", 2)["provider"], "claude")
-
-    def test_the_entry_points_call_enable_production_providers(self):
-        tools = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        for name in ("wave.py", "plan.py"):
-            with open(os.path.join(tools, name), encoding="utf-8") as f:
-                self.assertIn("enable_production_providers()", f.read(), name)
 
     def test_enabled_provider_returns_the_route_row(self):
         self._settings(PROVIDERS=("claude", "vibe"))
@@ -111,8 +96,7 @@ class RouterTest(unittest.TestCase):
         with self.assertRaises(providers.ProviderConfigError):
             providers.route("dev", 2)
 
-    def test_routed_roles_run_on_vibe_in_production_and_the_others_on_claude(self):
-        literals.enable_production_providers()
+    def test_routed_roles_default_to_vibe_and_the_others_to_claude(self):
         for row in literals.PROVIDER_ROUTES:
             route = dict(zip(providers.ROUTE_FIELDS, row, strict=True))
             self.assertEqual(providers.route(route["role"], route["tier"])["provider"], "vibe", route["role"])

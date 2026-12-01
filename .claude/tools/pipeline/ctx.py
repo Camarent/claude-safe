@@ -12,6 +12,7 @@ class Ctx:
     def __init__(self, a):
         self.a = a = Run.of(a)  # the one frozen run state, built once from the CLI args
         self.stage, self.dir = a.stage, a.dir
+        self.session = a.session  # the function that runs one model session (claude.session_of); None: claude only
         self.w, self.log = paths(a)
         self.metrics = os.path.join(self.w, METRICS_LOG)
         self.wave = self.mwave = self.limit = 0  # wave: label for metrics; mwave, limit: the limits (Sonnet/Opus sessions only)
