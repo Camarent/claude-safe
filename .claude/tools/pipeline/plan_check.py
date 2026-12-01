@@ -25,6 +25,7 @@ from .configuration import (
     GATES_KEY,
     LATER_NOTES_PATH,
     MERGE_GATES_KEY,
+    PHASES_DIR,
     PLAN_FILE,
     PUBLISH_BUILD,
     PUBLISH_CWD,
@@ -512,14 +513,21 @@ def _uncovered_ui_warning(cfg, rel, produced, flows) -> list[str]:
 
 
 def _limit_problems(d, ents):
-    """-> [max_tasks problem] when more tasks than the limit have not started (started tasks do not count: a running phase can take a fix task). Counts what the runner counts (`parse_tasks`: also table rows and `ops-N` steps), not only the plan.py bullets ENTS."""
-    limit = int(project(_workspace(d)).get("max_tasks") or 0)
-    if not limit:
+    """-> [max_tasks problem, phase-size problem] when more tasks than a limit have not started (started tasks do not count: a running phase can take a fix task). A stage outside a phases/ folder is also held to `phase_size`. Counts what the runner counts (`parse_tasks`: also table rows and `ops-N` steps), not only the plan.py bullets ENTS."""
+    cfg = project(_workspace(d))
+    limit, size = int(cfg.get("max_tasks") or 0), int(cfg.get("phase_size") or 0)
+    if not limit and not size:
         return []
     began = started_tasks(d)
     waiting = [t for t in parse_tasks(tasks_path(d)) if t["id"] not in began] or [e for e in ents if e["id"] not in began]
-    msg = f"{len(waiting)} tasks not yet started in one stage, the limit is {limit} (max_tasks): split the work into phases (Plan.md) or two stages"
-    return [msg] if limit and len(waiting) > limit else []
+    probs = []
+    if limit and len(waiting) > limit:
+        probs.append(f"{len(waiting)} tasks not yet started in one stage, the limit is {limit} (max_tasks): split the work into phases (Plan.md) or two stages")
+    if size and len(waiting) > size and os.path.basename(os.path.dirname(os.path.normpath(d))) != PHASES_DIR:
+        probs.append(
+            f"phase-size: {len(waiting)} tasks not yet started in a stage outside phases/, the phase_size is {size}: split the work into phases (Plan.md) or keep the stage at {size} tasks"
+        )
+    return probs
 
 
 def check_stage(d, repo=None) -> tuple[int, list[str]]:
