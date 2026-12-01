@@ -4,8 +4,9 @@ import os
 import re
 import shlex
 import sys
+from contextlib import contextmanager
 
-from . import claude, metrics, plan_review
+from . import claude, metrics, plan_fix_guard, plan_review
 from .configuration import (
     ENV_NO_CONTEXT,
     ESCALATE_DRAFT_CHARS,
@@ -33,6 +34,7 @@ from .util import TOOLS, read_text, swallowed, write_text
 
 PLAN = tool_cmd("plan.py")
 PLAN_FIX = "plan-fix"  # plan-step name and session tag of one plan-fix architect round; the summary counts them
+PLAN_FIX_RULE = "Do not rewrite a spec premise you did not verify, and keep lead edits."  # the sentence every plan-fix prompt gives the architect
 EFFORT = {MODEL_SONNET: "medium", MODEL_OPUS: "high"}
 # Checklist of the rules `plan.py check` enforces, in the architect brief: the architect fixes these before the check runs.
 BRIEF_CHECKLIST = (
@@ -198,18 +200,22 @@ def fix_goal(a, goal) -> str:
 
 def testrun_fix(a, c, model, goal, tr) -> tuple[int, list[str]]:
     """Plan-fix session for the Test lines `testrun` rejects (`tr`), then -> (tasks, problems): check_now plus the testrun problems that remain."""
-    session(
-        a,
-        c,
-        model,
-        build_prompt(
+    with plan_fix_round(a):
+        session(
             a,
+            c,
             model,
-            fix_goal(a, goal),
-            "The plan you wrote passed `check`, but `testrun` rejects these Test lines; fix them through plan.py commands:\n" + "\n".join(tr),
-        ),
-        PLAN_FIX,
-    )
+            build_prompt(
+                a,
+                model,
+                fix_goal(a, goal),
+                "The plan you wrote passed `check`, but `testrun` rejects these Test lines; fix them through plan.py commands. "
+                + PLAN_FIX_RULE
+                + "\n"
+                + "\n".join(tr),
+            ),
+            PLAN_FIX,
+        )
     n, probs = check_now(a, goal)
     return n, ([*probs, *testrun_problems(a)] if not errors_of(probs) else probs)
 
@@ -223,8 +229,9 @@ def testrun_check(a, c, model, goal, n, probs) -> tuple[int, list[str]]:
 
 def review_fix(a, c, model, goal, report_path) -> None:
     """Plan-fix session for the GAP lines the plan review wrote to report_path."""
-    extra = f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands.\n"
-    session(a, c, model, build_prompt(a, model, fix_goal(a, goal), extra), PLAN_FIX)
+    extra = f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands. {PLAN_FIX_RULE}\n"
+    with plan_fix_round(a):
+        session(a, c, model, build_prompt(a, model, fix_goal(a, goal), extra), PLAN_FIX)
 
 
 def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]:
@@ -276,15 +283,30 @@ def _architect_session(a, c, model, goal, extra):
     return model, v
 
 
+@contextmanager
+def plan_fix_round(a):
+    """A plan-fix round: the Done: lines of the feature folder before it; after it a lead-edited one is restored and the changes are printed (plan_fix_guard)."""
+    d = feature_dir(a)
+    snap = plan_fix_guard.snapshot(d)
+    try:
+        yield
+    finally:
+        for line in plan_fix_guard.settle(snap, d):
+            print(line)
+
+
 def _plan_fix(a, c, model, goal, probs):
     """One plan-fix session: the architect repairs the plan through plan.py after `check` failed."""
-    session(
-        a,
-        c,
-        model,
-        build_prompt(a, model, fix_goal(a, goal), "The plan you wrote failed `check`; fix it through plan.py commands:\n" + "\n".join(probs)),
-        PLAN_FIX,
-    )
+    with plan_fix_round(a):
+        session(
+            a,
+            c,
+            model,
+            build_prompt(
+                a, model, fix_goal(a, goal), "The plan you wrote failed `check`; fix it through plan.py commands. " + PLAN_FIX_RULE + "\n" + "\n".join(probs)
+            ),
+            PLAN_FIX,
+        )
 
 
 def run(a) -> int:
@@ -305,6 +327,7 @@ def run(a) -> int:
     if v == "BLOCKED":
         print(blocked_report(a))
         return 2
+    plan_fix_guard.save_state(feature_dir(a))  # the plan as written: a lead edit from here is restored by a plan-fix round
     step(c, "check", "start")
     n, probs = check_now(a, goal)
     step(c, "check", "done", tasks=n, errors=len(errors_of(probs)))
