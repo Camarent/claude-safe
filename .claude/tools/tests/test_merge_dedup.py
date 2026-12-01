@@ -8,9 +8,9 @@ import unittest
 
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
-import merge_wave as MW  # noqa: E402 - needs TOOLS on sys.path first
-from pipeline import gate_record as G  # noqa: E402 - needs TOOLS on sys.path first
-from pipeline import worktree as W  # noqa: E402 - needs TOOLS on sys.path first
+import merge_wave as MW
+from pipeline import gate_record as G
+from pipeline import worktree as W
 
 IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
 

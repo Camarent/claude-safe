@@ -9,10 +9,10 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import testrun  # noqa: E402
-import wt  # noqa: E402
-from pipeline import maincheck  # noqa: E402
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402
+import testrun
+import wt
+from pipeline import maincheck
+from tests.support.tmpdirs import tracked_mkdtemp
 
 
 def sh(*cmd):

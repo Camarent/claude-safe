@@ -541,7 +541,7 @@ def main():
     """Fail closed: an unexpected exception denies the command (exit 2, reason on stderr), it never allows it."""
     try:
         return check()
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001  # KEEP: fail closed, any error must deny (exit 2), narrowing would let it exit 1 = allow
         print(f"cmd_guard: unexpected error ({err}); the Bash command is denied. Fix the hook and retry.", file=sys.stderr)
         return 2
 

@@ -7,9 +7,9 @@ import unittest
 
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
-from pipeline import pr_findings_brief  # noqa: E402 - sys.path set just above
-from pipeline.configuration import WORK_DIR  # noqa: E402 - sys.path set just above
-from pipeline.pr_findings import Alert  # noqa: E402 - sys.path set just above
+from pipeline import pr_findings_brief
+from pipeline.configuration import WORK_DIR
+from pipeline.pr_findings import Alert
 
 SOURCE = "import os\n\n\ndef first():\n    return 1\n\n\nclass Box:\n    def put(self):\n        return 2\n"
 

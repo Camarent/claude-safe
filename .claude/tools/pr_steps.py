@@ -18,7 +18,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline.pr_ops import Blocked, run  # noqa: F401
+from pipeline.pr_ops import run
 from pipeline.util import add_common_args
 
 

@@ -342,7 +342,10 @@ class WaveTest(unittest.TestCase):
         try:
             self.assertEqual(claude.usage({"session_id": "sid1"})["tools"], {"Read": 2, "Grep": 1})
         finally:
-            os.environ["HOME"] = old  # type: ignore[assignment]  # HOME was set by the test host
+            if old is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = old
 
     def test_claude_args_without_model(self):
         self.assertNotIn("--model", claude.claude_args("security", None, None, "p"))

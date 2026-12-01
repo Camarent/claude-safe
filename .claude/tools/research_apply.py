@@ -14,10 +14,10 @@ import sys
 from types import SimpleNamespace
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from pipeline import gitx, worktree_merge, worktrees  # noqa: E402  (sys.path set above)
-from pipeline.configuration import DONE, FAIL, WORK_DIR  # noqa: E402  (sys.path set above)
-from pipeline.plan_files import task_outputs  # noqa: E402  (sys.path set above)
-from pipeline.util import read_text, work_path  # noqa: E402  (sys.path set above)
+from pipeline import gitx, worktree_merge, worktrees
+from pipeline.configuration import DONE, FAIL, WORK_DIR
+from pipeline.plan_files import task_outputs
+from pipeline.util import read_text, work_path
 
 SUBJECT = "docs(research): scout report"  # commit subject of the applied report
 VERDICT_PREFIX = "VERDICT:"

@@ -8,7 +8,7 @@ import unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, ".claude", "tools"))
 
-from audit import swallow_scan  # noqa: E402  (.claude/tools is put on sys.path above)
+from audit import swallow_scan
 
 FIXTURE_FILES = {
     "search/handlers.py": """\

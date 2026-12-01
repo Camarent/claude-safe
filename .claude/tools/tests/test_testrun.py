@@ -182,7 +182,10 @@ class TestRun(unittest.TestCase):
         subprocess.run(["git", "-C", d, "init", "-q"], check=True)
         with open(f"{d}/mine.py", "w", encoding="utf-8") as f:
             f.write("import nosuchlib\n")
-        err = lambda *a, **k: subprocess.CompletedProcess(a[0], 1, "", "ModuleNotFoundError: No module named 'nosuchlib'")  # noqa: E731
+
+        def err(*a, **k):
+            return subprocess.CompletedProcess(a[0], 1, "", "ModuleNotFoundError: No module named 'nosuchlib'")
+
         self.assertEqual(testrun.run("s", "t1", d, runner=err)[0], "FAIL")  # the dev's own bad import
         with open(f"{d}/mine.py", "w", encoding="utf-8") as f:
             f.write("import os\n")

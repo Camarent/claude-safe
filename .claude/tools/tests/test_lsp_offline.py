@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import Any, cast
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -432,7 +433,15 @@ class RobustnessTests(Base):
     def test_silent_server_hits_request_deadline(self):
         Path(self.d, "silent.py").write_text("import sys\nsys.stdin.buffer.read()\n", encoding="utf-8")  # reads, never answers
         p = subprocess.Popen([sys.executable, os.path.join(self.d, "silent.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        self.addCleanup(lambda: (p.kill(), p.wait(), p.stdin.close(), p.stdout.close()))  # type: ignore[union-attr]  # PIPEs
+
+        def _reap(proc=p):
+            proc.kill()
+            proc.wait()
+            for pipe in (proc.stdin, proc.stdout):  # PIPEs are typed Optional: None only when not piped
+                if pipe is not None:
+                    pipe.close()
+
+        self.addCleanup(_reap)
         c = lsp.Client.__new__(lsp.Client)  # bypass initialize: only req() is under test
         c.p, c.n, c.diags, c.busy, c.buf = p, 0, {}, set(), b""
         t0 = time.time()
@@ -509,11 +518,11 @@ class ClientPieces(unittest.TestCase):
     """Client.track and Client.open need no server process."""
 
     def client(self):
-        c = lsp.Client.__new__(lsp.Client)
+        c = cast(Any, lsp.Client.__new__(lsp.Client))  # Any: test-only recorder attrs are set on a bare Client
         c.busy, c.docs, c.diags = set(), {}, {}
         c.lang_id = "javascript"
-        c.sent = []  # type: ignore[attr-defined]  # test-only recorder on a bare Client
-        c.note = lambda method, params: c.sent.append((method, params))  # type: ignore[attr-defined]
+        c.sent = []
+        c.note = lambda method, params: c.sent.append((method, params))
         return c
 
     def test_progress_begin_and_end_track_busy_tokens(self):

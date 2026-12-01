@@ -13,8 +13,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # bootstrap only: the tools folder cannot come from pipeline.configuration, which is the module this line makes importable (as scripts/host_agents.py does)
+# the pipeline imports below must run after this sys.path insert
 sys.path.insert(0, os.path.join(ROOT, ".claude", "tools"))
-from pipeline.configuration import (  # noqa: E402  (the sys.path line above must run first)
+from pipeline.configuration import (
     CS_WAVE,
     DEFAULT_FLAGS,
     ENV_CLAUDE_FLAGS,

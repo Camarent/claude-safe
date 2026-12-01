@@ -14,6 +14,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -65,10 +66,17 @@ class _Mat:
 
 
 def _fake_numpy():
-    np = types.ModuleType("numpy")
-    np.asarray = lambda v, dtype=None: _Vec(v.xs if isinstance(v, _Vec) else v)  # type: ignore[attr-defined]  # noqa: V107 - mimics numpy.asarray(dtype=)
-    np.frombuffer = lambda b, dtype=None: _Vec(struct.unpack(f"{len(b) // 4}f", b))  # type: ignore[attr-defined]  # noqa: V107 - mimics numpy.frombuffer(dtype=)
-    np.argsort = lambda v: sorted(range(len(v.xs)), key=lambda i: v.xs[i])  # type: ignore[attr-defined]
+    np: Any = types.ModuleType("numpy")  # Any: the stub gets its functions set as attributes at runtime
+
+    def asarray(v, **_kw):  # numpy.asarray(dtype=): the keyword is accepted and ignored
+        return _Vec(v.xs if isinstance(v, _Vec) else v)
+
+    def frombuffer(b, **_kw):  # numpy.frombuffer(dtype=): the keyword is accepted and ignored
+        return _Vec(struct.unpack(f"{len(b) // 4}f", b))
+
+    np.asarray = asarray
+    np.frombuffer = frombuffer
+    np.argsort = lambda v: sorted(range(len(v.xs)), key=lambda i: v.xs[i])
     return np
 
 
@@ -78,7 +86,7 @@ class _Emb:
     def __init__(self):
         self.calls = 0
 
-    def embed(self, texts, batch_size=64):  # noqa: V107 - mimics fastembed embed(batch_size=)
+    def embed(self, texts, **_kw):  # fastembed embed(batch_size=): the keyword is accepted and ignored
         for t in texts:
             self.calls += 1
             yield [float(len(t) % 7), float(t.count("daily")), 1.0]
@@ -315,8 +323,8 @@ class EmbedTests(Base):
 
     def test_embedder_with_library(self):
         ask_code._emb.clear()
-        fake = types.ModuleType("fastembed")
-        fake.TextEmbedding = lambda name, cache_dir=None: ("model", name, cache_dir)  # type: ignore[attr-defined]
+        fake: Any = types.ModuleType("fastembed")  # Any: the stub gets TextEmbedding set at runtime
+        fake.TextEmbedding = lambda name, cache_dir=None: ("model", name, cache_dir)
         with mock.patch.dict(sys.modules, {"fastembed": fake}):
             self.assertEqual(ask_code.embedder()[:2], ("model", ask_code.EMBED_MODEL))
 
@@ -569,8 +577,8 @@ class SmallHelperTests(Base):
         self.assertEqual(ask_code.find_root(sub), self.root)
 
     def test_embedder_reports_a_load_failure_but_not_a_missing_library(self):  # audit: broad except reports through swallowed
-        fake = types.ModuleType("fastembed")
-        fake.TextEmbedding = mock.Mock(side_effect=RuntimeError("model files unreadable"))  # type: ignore[attr-defined]
+        fake: Any = types.ModuleType("fastembed")  # Any: the stub gets TextEmbedding set at runtime
+        fake.TextEmbedding = mock.Mock(side_effect=RuntimeError("model files unreadable"))
         with mock.patch.dict(sys.modules, {"fastembed": fake}), mock.patch.dict(ask_code._emb, clear=True), contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertIsNone(ask_code.embedder())
         self.assertIn("swallowed in ask_code.embedder: RuntimeError", err.getvalue())

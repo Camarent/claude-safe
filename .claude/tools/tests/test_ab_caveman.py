@@ -11,7 +11,7 @@ from unittest import mock
 
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS / "retro"))
-import ab_caveman as ab  # noqa: E402  (path set up above)
+import ab_caveman as ab
 
 BLOCK = "<!-- caveman:begin -->\nStyle: terse.\n\n## Rules\nDrop filler.\n<!-- caveman:end -->"
 AGENT = "---\nname: {name}\ndescription: test {name}\ntools: Read\nmodel: haiku\n---\n\nYou review things.\n\n{block}\n\nTail line.\n"

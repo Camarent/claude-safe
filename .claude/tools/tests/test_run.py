@@ -6,6 +6,7 @@ import os
 import sys
 import unittest
 from types import SimpleNamespace
+from typing import Any, cast
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.run import Run
@@ -22,7 +23,7 @@ class RunTest(unittest.TestCase):
         r = Run.of(SimpleNamespace(dir="d", stage="s"))
         self.assertIs(Run.of(r), r)
         with self.assertRaises(dataclasses.FrozenInstanceError):
-            r.stage = "x"  # type: ignore[misc]
+            cast(Any, r).stage = "x"
 
     def test_at_copies_with_changes(self):
         r = Run(dir="d", stage="s", dry_run=True)

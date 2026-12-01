@@ -93,8 +93,6 @@ class T(unittest.TestCase):
 
 class PackSearchTest(T):
     def test_pack_is_built_by_search_and_cites_are_valid(self):
-        from search import strata
-
         os.makedirs("web")
         Path("web/cart.js").write_text("function applyDiscount(cents, pct) {\n  return cents * (100 - pct) / 100;\n}\n", encoding="utf-8")
         Path("web/user.js").write_text("function loginUser(name) {\n  return session.create(name);\n}\n", encoding="utf-8")
@@ -108,7 +106,9 @@ class PackSearchTest(T):
                 return '{"summary": "Plan discount and login work.", "why": {"0": "discount maths", "1": "login"}}'
             return '{"best": [0, 1]}'
 
-        strata.strata_call = fake  # type: ignore[assignment]  # stub of the Strata call
+        patcher = mock.patch("search.strata.strata_call", fake)  # stub of the Strata call
+        patcher.start()
+        self.addCleanup(patcher.stop)
         Path(".work/s/goal.md").write_text("Add a discount and keep login working.", encoding="utf-8")
         rc, out = self.run_main("pack", "--out", ".work/s/pack.md", "--goal", "@.work/s/goal.md")
         self.assertEqual(rc, 0, out)
@@ -121,27 +121,27 @@ class PackSearchTest(T):
         self.assertEqual(localdev.cite_check(pack, self.d)[1], 0)  # no invalid cites
 
     def test_pack_survives_a_model_that_returns_garbage(self):
-        from search import strata
-
         os.makedirs("web")
         Path("web/cart.js").write_text("function applyDiscount(cents, pct) {\n  return cents;\n}\n", encoding="utf-8")
         git(self.d, "add", "-A")
         git(self.d, "commit", "-qm", "web")
-        strata.strata_call = lambda p, max_tokens=1500: "no json"  # type: ignore[assignment,misc]
+        patcher = mock.patch("search.strata.strata_call", lambda p, max_tokens=1500: "no json")
+        patcher.start()
+        self.addCleanup(patcher.stop)
         Path(".work/s/goal.md").write_text("The discount applied to the price of an item must be shown in the cart summary.", encoding="utf-8")
         rc, out = self.run_main("pack", "--out", ".work/s/pack.md", "--goal", "@.work/s/goal.md")
         self.assertEqual(rc, 0, out)
         self.assertTrue(os.path.getsize(".work/s/pack.md") > 0)
 
     def test_pack_keeps_exact_identifier_hit_even_if_search_finds_nothing(self):
-        from search import strata
-
         os.makedirs("src")
         Path("src/fetch.js").write_text("function fetchData(url) {\n  return http.get(url);\n}\n", encoding="utf-8")
         Path("src/use.js").write_text("const d = fetchData('x');\n", encoding="utf-8")
         git(self.d, "add", "-A")
         git(self.d, "commit", "-qm", "src")
-        strata.strata_call = lambda p, max_tokens=1500: "no json"  # type: ignore[assignment,misc]
+        patcher = mock.patch("search.strata.strata_call", lambda p, max_tokens=1500: "no json")
+        patcher.start()
+        self.addCleanup(patcher.stop)
         rc, out = self.run_main("pack", "--out", ".work/s/pack.md", "--goal", "where is fetchData defined and who calls it")
         self.assertEqual(rc, 0, out)
         pack = Path(".work/s/pack.md").read_text(encoding="utf-8")
@@ -150,13 +150,15 @@ class PackSearchTest(T):
         self.assertIn("function fetchData(url)", pack)
 
     def test_pack_not_found_exits_1(self):
-        from search import ask_code, strata
+        from search import ask_code
 
         os.makedirs("src")
         Path("src/a.js").write_text("const x = 1;\n", encoding="utf-8")
         git(self.d, "add", "-A")
         git(self.d, "commit", "-qm", "src")
-        strata.strata_call = lambda p, max_tokens=1500: "no json"  # type: ignore[assignment,misc]
+        patcher = mock.patch("search.strata.strata_call", lambda p, max_tokens=1500: "no json")
+        patcher.start()
+        self.addCleanup(patcher.stop)
         real = ask_code.query
         ask_code.query = lambda *a, **k: []
         try:

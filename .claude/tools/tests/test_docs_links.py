@@ -8,7 +8,7 @@ from pathlib import Path
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import docs_links  # noqa: E402 - tools dir must be on sys.path before import
+import docs_links
 
 
 class DocsLinksTest(unittest.TestCase):

@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import ci_clean, cleanup, gitx, pr_base, pr_checkruns, pr_findings, pr_mode, webskip, worktree  # noqa: F401 -- tests patch pr_ops.gitx.run
+from . import ci_clean, cleanup, gitx, pr_base, pr_checkruns, pr_findings, pr_mode, webskip, worktree
 from .ci_drift import ci_commands, ignore_hint
 from .configuration import (
     BLOCKED,
@@ -22,7 +22,7 @@ from .configuration import (
     GH_CHECKS_PENDING_RC,
     GIT_LONG_TIMEOUT_S,
     GIT_NETWORK_TIMEOUT_S,
-    GIT_SAFE_ENV,  # noqa: F401 -- re-exported: test_pr_ops_names checks the name is importable from pr_ops
+    GIT_SAFE_ENV,
     PUSH_ERR_HEAD,
     PUSH_ERR_TAIL,
     TASKS_FILE,
@@ -33,7 +33,7 @@ from .configuration import (
     repo_path,
 )
 from .configuration.pr_gates import ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
-from .pr_base import (  # noqa: F401 -- re-exported: pr_ops keeps the shared git/gh helpers under their old names
+from .pr_base import (
     TITLE_RE,
     Blocked,
     _git,
@@ -44,7 +44,7 @@ from .pr_base import (  # noqa: F401 -- re-exported: pr_ops keeps the shared git
 )
 from .pr_checkruns import CiReadError  # re-exported: the gate and the tests name it from pr_ops
 from .pr_findings_brief import write_brief
-from .pr_release import (  # noqa: F401 -- re-exported: pr_ops keeps every release name
+from .pr_release import (
     _PIN,
     _SEMVER,
     LEVELS,
@@ -69,6 +69,34 @@ from .slow_suite import REASON
 from .stagedir import stage_root
 from .steps_finaltest import record_flake, rerun_cmd, test_files
 from .util import TOOLS, paths, read_jsonl
+
+# Re-exports: pr_ops keeps the shared git/gh helpers, the release names and the module handles under their old names;
+# tests patch and import them through pr_ops (gitx.run, GIT_SAFE_ENV, the pr_base and pr_release names).
+__all__ = [
+    "GIT_SAFE_ENV",
+    "LEVELS",
+    "TITLE_RE",
+    "_PIN",
+    "_SEMVER",
+    "_already_released",
+    "_bump",
+    "_ensure_tag",
+    "_git",
+    "_github_release",
+    "_goal_version",
+    "_hook",
+    "_landed",
+    "_merge_title",
+    "_merged_sha",
+    "_plan_bump",
+    "_release_level",
+    "_release_ref",
+    "_rewrite_pins",
+    "_uses_workspace_version",
+    "_ver",
+    "_view",
+    "gitx",
+]
 
 
 def checks_timeout(cfg) -> float:

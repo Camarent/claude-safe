@@ -23,13 +23,13 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from codenames import hit_file  # noqa: E402
-from pipeline import gitx  # noqa: E402
-from pipeline import phase_context as _phase  # noqa: E402
-from pipeline.configuration import WORK_DIR  # noqa: E402
-from pipeline.phase_context import _plan_rows, _read  # noqa: E402,F401
-from pipeline.plan_files import PATH_FILE  # noqa: E402
-from pipeline.stage_recall import (  # noqa: E402,F401
+from codenames import hit_file
+from pipeline import gitx
+from pipeline import phase_context as _phase
+from pipeline.configuration import WORK_DIR
+from pipeline.phase_context import _plan_rows, _read
+from pipeline.plan_files import PATH_FILE
+from pipeline.stage_recall import (
     all_recall,
     context_paths,
     covered,
@@ -42,10 +42,10 @@ from pipeline.stage_recall import (  # noqa: E402,F401
     stage_context,
     task_info,
 )
-from pipeline.util import swallowed  # noqa: E402
-from search.ctx_config import CTX_DEFAULTS, ctx_config, ensure_index, indexed_repos, pick_root, pick_roots  # noqa: E402,F401
-from search.leadparts import outline_lines, symbol_lines  # noqa: E402
-from search.leads_docs import (  # noqa: E402,F401
+from pipeline.util import swallowed
+from search.ctx_config import CTX_DEFAULTS, ctx_config, ensure_index, indexed_repos, pick_root, pick_roots
+from search.leadparts import outline_lines, symbol_lines
+from search.leads_docs import (
     DESCRIBED,
     code_files,
     digest,
@@ -55,8 +55,30 @@ from search.leads_docs import (  # noqa: E402,F401
     with_docs,
     with_tests,
 )
-from search.lpcall import git_text, lp  # noqa: E402
-from search.strata import strata_model  # noqa: E402
+from search.lpcall import git_text, lp
+from search.strata import strata_model
+
+# Re-exports: callers and tests reach these names through plan_context; the module itself does not use them.
+__all__ = [
+    "DESCRIBED",
+    "_read",
+    "all_recall",
+    "code_files",
+    "context_paths",
+    "covered",
+    "doc_mentions",
+    "find_context_file",
+    "group_of",
+    "indexed_repos",
+    "live_recall",
+    "modified_files",
+    "named_count",
+    "pack_paths",
+    "pack_sections",
+    "pick_root",
+    "task_info",
+    "top_line",
+]
 
 
 def sections(text):
@@ -314,7 +336,7 @@ def _write_explore_log(log, got, path):
         ]
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         Path(path).write_text("\n".join(body) + "\n", encoding="utf-8")
-    except Exception as err:  # a log never fails the planner
+    except Exception as err:  # noqa: BLE001  # KEEP: a log of any error never fails the planner
         swallowed("plan_context.log", err)
 
 
@@ -430,7 +452,7 @@ def _model_digest(repo, roots, text, cfg):
     for root in roots:
         try:
             named = model_files(root, text, cfg)
-        except Exception as e:  # Strata or index trouble never fails the planner
+        except Exception as e:  # noqa: BLE001  # KEEP: Strata or index trouble of any type never fails the planner
             lines.append(f"(local model down: {str(e)[:80]})")
             continue
         got = digest(root, with_tests(root, with_docs(root, named)))

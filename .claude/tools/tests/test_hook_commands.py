@@ -11,7 +11,7 @@ import unittest
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CLAUDE = os.path.abspath(os.path.join(TOOLS, ".."))
 sys.path.insert(0, TOOLS)
-from pipeline import cmdindex as C  # noqa: E402
+from pipeline import cmdindex as C
 
 GUARDS = ("cmd-guard", "review-guard", "write-guard", "model-guard")
 # Guards that fail open when their binary is missing (settings.json `exit 0`), on purpose: a missing write guard blocked every Edit and Write.

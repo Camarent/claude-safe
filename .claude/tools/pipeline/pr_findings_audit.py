@@ -12,10 +12,10 @@ import sys
 sys.path[:0] = [
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ]  # -I drops the script dir; the imports below need the tools dir (the driver runs this file by path)
-from pipeline import pr_base, pr_findings, pr_mode  # noqa: E402
-from pipeline.configuration import project, repo_path  # noqa: E402
-from pipeline.configuration.gitbranch import work_branch  # noqa: E402
-from pipeline.util import add_common_args  # noqa: E402
+from pipeline import pr_base, pr_findings, pr_mode
+from pipeline.configuration import project, repo_path
+from pipeline.configuration.gitbranch import work_branch
+from pipeline.util import add_common_args
 
 HEADER = "informational input, not a gate"
 NO_ALERTS = "- none: no open alert on the changed files"

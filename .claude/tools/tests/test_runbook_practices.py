@@ -11,7 +11,7 @@ INSTALLER = os.path.join(REPO, "scripts", "install-claude-config.sh")
 RUNBOOK_FILES = ("driver-runbook.md", "lead-rules.md")
 
 sys.path.insert(0, os.path.join(REPO, ".claude", "tools"))
-from pipeline.configuration import GUIDELINES_RUNBOOK_LINES  # noqa: E402  sys.path set above: pipeline package lives in .claude/tools
+from pipeline.configuration import GUIDELINES_RUNBOOK_LINES
 
 
 def installer_skip_list():

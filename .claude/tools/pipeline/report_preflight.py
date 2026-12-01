@@ -15,7 +15,7 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline.configuration import DONE, FAIL, VERDICT_PREFIX  # noqa: E402 - sys.path is set above first
+from pipeline.configuration import DONE, FAIL, VERDICT_PREFIX
 
 PREFLIGHT_WHY = "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev"
 PREFLIGHT_TOOLS = ("vulture", "lizard", "madge", "knip")  # the audit tools of AUDIT.md: a Done line naming one needs its output in the report

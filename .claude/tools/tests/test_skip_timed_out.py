@@ -8,11 +8,11 @@ import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, pr_ops  # noqa: E402 -- sys.path is set above
-from pipeline.slow_suite import REASON  # noqa: E402 -- sys.path is set above
-from pipeline.util import append_event, read_jsonl  # noqa: E402 -- sys.path is set above
-from tests.support.orch_harness import OrchHarness  # noqa: E402 -- sys.path is set above
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402 -- sys.path is set above
+from pipeline import cli_orch, pr_ops
+from pipeline.slow_suite import REASON
+from pipeline.util import append_event, read_jsonl
+from tests.support.orch_harness import OrchHarness
+from tests.support.tmpdirs import tracked_mkdtemp
 
 SLOW = "slow-step"
 QUICK = "quick-step"

@@ -14,8 +14,8 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
-from codenames import hit_file  # noqa: E402
-from search.lpcall import lp  # noqa: E402
+from codenames import hit_file
+from search.lpcall import lp
 
 
 def ask(repo, q, model, t=120):

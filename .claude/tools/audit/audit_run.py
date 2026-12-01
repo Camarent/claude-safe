@@ -120,7 +120,7 @@ def _parsed(p, name, parser, mirror, orig_cwd):
         return "findings", [], f"UNKNOWN-PARSER {parser} (rc {p.returncode}); last lines:\n" + "\n".join(tail)
     try:
         fl, summ = fn(p.stdout, p.stderr)
-    except Exception as e:  # KEEP: returned as status "crash" with the text; the caller reports it
+    except Exception as e:  # noqa: BLE001  # KEEP: returned as status "crash" with the text; the caller reports it
         return "crash", [], f"{type(e).__name__}: {e}"
     for f in fl:
         f["tool"] = name

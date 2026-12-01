@@ -109,7 +109,7 @@ def _refresh_index(workspace):
         from search.ctx_config import ensure_index
 
         ensure_index(workspace)
-    except Exception as ex:  # best effort: a missing module, bad pipeline.json or failing lp only costs the refresh
+    except Exception as ex:  # noqa: BLE001  # KEEP: best effort: a missing module, bad pipeline.json or failing lp only costs the refresh
         swallowed("audit_context.ensure_index", ex)
 
 
@@ -120,7 +120,7 @@ def _log_event(out, **fields):
 
         d = os.path.dirname(os.path.abspath(out))
         append_jsonl(os.path.join(d, METRICS_LOG), {"ev": "context-audit", "ts": time.time(), "stage": os.path.basename(d), **fields})
-    except Exception as ex:  # fail open on purpose
+    except Exception as ex:  # noqa: BLE001  # KEEP: fail open on purpose
         swallowed("audit_context.metrics", ex)
 
 
@@ -132,7 +132,7 @@ def _related(repo, changed, syms, workspace):
 
         cfg = ctx_config(workspace) if workspace else None
         found = related_files.related_unchanged(repo, changed, syms, cfg)
-    except Exception as ex:  # best effort: no Strata, no module, a bad answer
+    except Exception as ex:  # noqa: BLE001  # KEEP: best effort: no Strata, no module, a bad answer
         swallowed("audit_context.related", ex)
         found = None
     if found is None:

@@ -37,8 +37,8 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]
-from pipeline import gitx  # noqa: E402
-from pipeline.configuration import (  # noqa: E402
+from pipeline import gitx
+from pipeline.configuration import (
     FAIL,
     GIT_SAFE_ENV,
     LOCAL_AGENT_TIMEOUT_S,
@@ -51,10 +51,10 @@ from pipeline.configuration import (  # noqa: E402
     WORK_DIR,
     tool_cmd,
 )
-from pipeline.util import first_json_obj, run_capture, swallowed, text_arg  # noqa: E402
-from search.strata import strata_key, strata_model, strata_url  # noqa: E402
+from pipeline.util import first_json_obj, run_capture, swallowed, text_arg
+from search.strata import strata_key, strata_model, strata_url
 
-from localmodel.prompts import JSON_ONLY  # noqa: E402
+from localmodel.prompts import JSON_ONLY
 
 try:
     from search.localq import slot

@@ -9,8 +9,8 @@ import unittest
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [TOOLS]
 
-import wt  # noqa: E402
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402
+import wt
+from tests.support.tmpdirs import tracked_mkdtemp
 
 SETTINGS = os.path.join(os.path.dirname(TOOLS), "settings.json")
 GUARD = os.path.join(TOOLS, "cmd_guard.py")

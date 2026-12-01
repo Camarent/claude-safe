@@ -9,8 +9,8 @@ from unittest import mock
 
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
-from pipeline import cmdindex as C  # noqa: E402
-from pipeline.configuration import HOME  # noqa: E402
+from pipeline import cmdindex as C
+from pipeline.configuration import HOME
 
 HOST_HOME = "/srv/user/workspace/claude-safe/.claude"
 ROOTS_INDEX = {

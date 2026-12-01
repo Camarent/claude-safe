@@ -9,7 +9,7 @@ from unittest import mock
 
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
-from pipeline import pr_findings  # noqa: E402 - sys.path set just above
+from pipeline import pr_findings
 
 REPO = "/work/repo"
 
