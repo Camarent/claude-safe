@@ -6,9 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 if __name__ == "__main__":
-    from pipeline.configuration.literals import enable_production_providers
-
-    enable_production_providers()  # the real run: Mistral on for the routed roles (library code and tests stay claude-only)
+    from pipeline import routed_session  # the composition root: only a real run builds the routed session (Mistral for the routed roles)
     from pipeline.cli_plan import main
 
-    sys.exit(main())
+    sys.exit(main(session=routed_session.session))

@@ -499,8 +499,9 @@ def build() -> argparse.ArgumentParser:
     return ap
 
 
-def main(argv=None) -> int:
+def main(argv=None, session=None) -> int:
     a = build().parse_args(argv)
+    a.session = session  # the session function of this run (see cli_wave.main)
     try:
         return a.fn(a)
     except pf.PlanError as e:

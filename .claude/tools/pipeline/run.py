@@ -22,6 +22,9 @@ class Run:
     max_sessions: int | None = None
     max_budget_usd: float | None = None
     stub: tuple[str, ...] = ()
+    session: Any = field(
+        default=None, compare=False
+    )  # the function that runs one model session (claude.session signature); None: the claude-only claude.session. The entry points inject routed_session.session
     stub_plan: dict[tuple[str, str], list[str]] = field(default_factory=dict, compare=False)  # --stub parsed once: {(task, role): [verdicts]}
     orch_events: list[dict[str, Any]] = field(default_factory=list, compare=False)  # decide(): the whole log, for counts that history() resets
     wt_memo: dict[Any, Any] = field(default_factory=dict, compare=False)  # decide(): a per-call cache of git answers (the log is the cache key)

@@ -79,7 +79,7 @@ def verdict_of(text) -> str:
 
 def session(a, c, model, prompt, tag) -> str:
     step(c, tag, "start", model=model)
-    u = claude.session(claude.claude_args("architect", model, EFFORT[model], prompt), a.dir, role=PLAN_FIX if tag == PLAN_FIX else None)
+    u = claude.session_of(a)(claude.claude_args("architect", model, EFFORT[model], prompt), a.dir, role=PLAN_FIX if tag == PLAN_FIX else None)
     v = "ERROR" if u["error"] else verdict_of(u["result"])
     metrics.session_line(c, tag, "architect", model, u, verdict=v)
     write_text(os.path.join(feature_dir(a), "plan-last.md"), (u["result"] or "")[-2000:])
@@ -152,7 +152,7 @@ def code_context(a, goal) -> str:
         out = os.path.join(feature_dir(a), "plan-context.md")
         os.makedirs(os.path.dirname(out), exist_ok=True)
         cfg = ctx_config(a.dir)
-        c = Ctx(Run(stage=a.feature, dir=a.dir))
+        c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
         step(c, "context", "start")
         ensure_index(a.dir, cfg)
         write_text(out, plan_context.goal_context(repo, goal, cfg, out + ".explore.log"))
@@ -170,7 +170,7 @@ def code_context(a, goal) -> str:
         text = read_text(out)
         tm = re.search(r"built in (\d+) s: index (\d+) s, local model (\d+) s", text)
         metrics.event(
-            Ctx(Run(stage=a.feature, dir=a.dir)),
+            Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None))),
             "context",
             chars=len(text),
             code_files=len(code_files(text)),
@@ -235,7 +235,7 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     report_path = os.path.join(d, PLAN_REVIEW_REPORT_FILE)
 
     def dispatch(review_model, k) -> str:
-        claude.session(
+        claude.session_of(a)(
             claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None, role="plan-reviewer"
         )
         return read_text(report_path)
@@ -297,7 +297,7 @@ def run(a) -> int:
         print(f"model: {model}\n" + prompt + "\n\n" + " ".join(shlex.quote(x) for x in cmd[:-1]) + " <prompt>")
         return 0
     write_text(os.path.join(feature_dir(a), REQUEST_FILE), goal)
-    c = Ctx(Run(stage=a.feature, dir=a.dir))
+    c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
     step(c, "startup", "start")
     extra = code_context(a, goal)
     step(c, "startup", "done")

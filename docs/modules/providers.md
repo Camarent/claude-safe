@@ -9,7 +9,7 @@ A session of a pipeline role runs on one provider. The default provider is claud
 
 ## Public surface
 - Settings: every name below is a tool setting of `configuration/literals.py` (`_SETTINGS`). The env override is `CS_<NAME>` where the setting allows it. The pipeline.json key is the lowercase name, read under `tool_settings`.
-  - `PROVIDERS`: enabled providers, default `claude` (the entry points of a real run enable `claude,vibe`). Env `CS_PROVIDERS` is a comma list, e.g. `claude,vibe`. A route that names a disabled provider runs on the claude row.
+  - `PROVIDERS`: enabled providers, default `claude,vibe`; read only by the routed session. Env `CS_PROVIDERS` is a comma list, e.g. `claude`. A route that names a disabled provider runs on the claude row.
   - `PROVIDER_ROUTES`: the route table (see below). No env override.
   - `PROVIDER_FALLBACK`: pairs (provider, provider to rerun on). Default `((vibe, claude),)`. No env override.
   - `PROVIDER_PRICES`: USD per 1M tokens per route model (input, cached, output). Default prices the route model `mistral-large-4-0`. A model without a row is not priced.
@@ -28,7 +28,7 @@ A session of a pipeline role runs on one provider. The default provider is claud
 
 ## Runbook
 Lines for `.notes/run-with-wrapper.md`, which the lead copies (`.notes/` is git-ignored):
-- Vibe is on in a real run: the entry points `wave.py` and `plan.py` call `enable_production_providers`, which sets `CS_PROVIDERS=claude,vibe` unless the caller already set it (`CS_PROVIDERS=claude` turns it off). The library default stays `claude` only, so a test, which never goes through an entry point, cannot start a real model call.
+- Where Mistral runs: only in the routed session (`routed_session.session`, which holds the router and the vibe adapter). The entry scripts `wave.py` and `plan.py`, the composition root, pass it to `main` as `session`; it travels on the run (`Run.session`) to the driver, the plan run and the feature flow, which call `claude.session_of(run)`. A command built without it, a test for example, gets `claude.session`, which starts the claude command only and has no vibe code, so no test can start a real model call on Mistral. `CS_PROVIDERS=claude` turns Mistral off in a real run.
 - A driver wait on a usage limit becomes a rerun on `PROVIDER_FALLBACK` when vibe is enabled. It does not wait for the reset in that case.
 - Retro line: `provider fallback ran: <n> sessions, roles <roles>`. It comes from `feature_retro.fallback_lines`, which counts the sessions that reran.
 - Reading `lp_calls`: each session line in the metrics carries `lp_calls` only when the run made `lp` calls. The aggregate reads `lp_calls` per provider from the digest, so compare vibe and claude sessions there.
