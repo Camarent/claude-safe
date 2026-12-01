@@ -14,8 +14,8 @@ CLAUDE_ONLY = re.compile(r"\b(" + "|".join(VIBE_CLAUDE_ONLY_TOOLS) + r")\b")
 SENTENCE_END = re.compile(r"(?<=\.) ")
 TOOL_NOTES = (
     "Tools in this run (Mistral Vibe, headless: a call that needs an approval is refused, nothing asks you):\n"
-    "- Read a file with the read_file tool or `cat FILE`. Search with `grep PATTERN FILE...` (there is no grep tool: search through bash). List with `ls DIR` or `find DIR -name PATTERN` (no -exec). Pipes such as `| head -20` and `2>/dev/null` work.\n"
-    "- Refused: recursive search or listing (`grep -r`, `ls -R`), `cd DIR && ...`, `sh -c`, `xargs`, brace expansion `{a,b}`, and `git push`. Do not retry these in another form: find the files first, "
+    "- Read a file with the read_file tool or `cat FILE`. Search a folder or the whole tree with the grep tool (it is recursive); in bash use `grep PATTERN FILE...`. List with `ls DIR` or `find DIR -name PATTERN` (no -exec). Pipes such as `| head -20` and `2>/dev/null` work.\n"
+    "- Refused in bash: recursive search or listing (`grep -r`, `ls -R`; use the grep tool for those), `cd DIR && ...`, `sh -c`, `xargs`, brace expansion `{a,b}`, and `git push`. Do not retry these in another form: find the files first, "
     "for example `find docs -name '*.md'`, then `grep needle docs/a.md docs/b.md` (a glob like `docs/*.md` works).\n"
     "- The `.work/` folder is readable file by file with paths as the assignment gives them. You cannot write there: do not write the report file. Your final answer is your report: "
     "start it with the VERDICT line the brief asks for, the driver saves it.\n"
