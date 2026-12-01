@@ -13,10 +13,11 @@ import os
 import re
 import shlex
 import sys
+import tempfile
 import threading
 
 from . import gitx
-from .configuration import ENV_SCRATCH_DIR, PRACTICES_DIR
+from .configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, tool_setting
 from .vibe_confine import _under, check, hook_main
 
 __all__ = [  # check and hook_main are re-exported: callers reach the hook rules through vibe_guard
@@ -31,9 +32,9 @@ __all__ = [  # check and hook_main are re-exported: callers reach the hook rules
 ]
 
 
-VIBE_TOOL_MAP = {"Read": "read", "Edit": "edit", "Write": "write", "Grep": "grep", "Bash": "bash"}  # agent frontmatter tool -> Vibe tool name
-VIBE_CONFIG_DIR = "vibe-home"  # dir under the job scratch dir that holds the job config
+VIBE_CONFIG_DIR = "vibe-home-"  # prefix of the private Vibe home of one session, a dir under the job scratch dir (the scratch dir is shared by parallel sessions: a config in it would be overwritten)
 VIBE_CONFIG_NAME = "config.toml"
+VIBE_HOOKS_NAME = "hooks.toml"  # the file Vibe reads hooks from: <VIBE_HOME>/hooks.toml, never config.toml (its reference: hooks)
 VIBE_KEY_FILE = ".env"  # where Vibe keeps the API key in its home; the job home gets a link to the user's file (this code never reads the key)
 VIBE_HOME_DIR = ".vibe"  # the user's Vibe home: the job config never goes there
 REPORT_RE = re.compile(r"^report-.*\.md$")
@@ -44,8 +45,9 @@ CLAUDE_DIR = ".claude"
 def enabled_tools(agent_tools) -> list[str]:
     """-> the Vibe tool names for the agent frontmatter tools list, in order, without duplicates; unmapped tools (Task, Glob, ...) are dropped."""
     out = []
+    tool_map = dict(tool_setting("VIBE_TOOL_MAP"))  # the one map: the VIBE_TOOL_MAP setting
     for t in agent_tools:
-        v = VIBE_TOOL_MAP.get(t)
+        v = tool_map.get(t)
         if v and v not in out:
             out.append(v)
     return out
@@ -76,54 +78,73 @@ def _toml_str(s) -> str:
     return json.dumps(s)
 
 
-def _config_text(worktree, scratch) -> str:
-    """-> the job config TOML: outside-workdir deny, no project context, bash auto-allowed, the two hooks."""
-    hook = _hook_command("pre-tool", worktree, scratch)
-    start = _hook_command("start", worktree, scratch)
+def _config_text() -> str:
+    """-> the job config TOML: outside-workdir deny, no project context, bash auto-allowed. The hooks are in hooks.toml (_hooks_text): Vibe does not read them from here."""
     return "\n".join(
         [
-            "# job config written by vibe_guard.confine: one per job, under the job scratch dir",
+            "# job config written by vibe_guard.confine: one per session, in its private Vibe home",
             'outside_workdir = "deny"',
             "include_project_context = false",
-            "# bash is auto-allowed: the pre_tool hook checks shell redirects only; outside_workdir = deny bounds every other shell write (cp, tee, rm, sed -i, ...);",
+            "# bash is auto-allowed here; the pre_tool hook (hooks.toml) checks shell redirects, git and test runs, and outside_workdir = deny bounds every other shell write (cp, tee, rm, sed -i, ...);",
             "# LIMIT: a file an interpreter writes (python3 -c open(...)) is not checked by the hook.",
             "",
             "[tools.bash]",
             'permission = "always"',
             "",
-            "[[hooks]]",
-            'event = "process_start"',
-            f"command = {_toml_str(start)}",
-            "",
-            "[[hooks]]",
-            'event = "pre_tool"',
-            f"command = {_toml_str(hook)}",
-            "",
         ]
     )
 
 
-def _hook_command(mode, worktree, scratch) -> str:
-    """-> the shell command of a hook: `python3 -I -c` that puts the tools dir on sys.path and runs hook_main(mode, worktree, scratch)."""
+def _hooks_text(worktree, scratch, state, max_denials, mark) -> str:
+    """-> hooks.toml: the pre_tool guard (strict: a failing hook blocks the call), the session start, the approval notice and the stop once MAX_DENIALS calls were blocked.
+    Fields as Vibe's reference gives them: name, type, command, match, strict."""
+    args = (worktree, scratch, state)
+
+    def hook(name, kind, mode, extra=(), match=None, strict=False):
+        lines = ["[[hooks]]", f"name = {_toml_str(name)}", f"type = {_toml_str(kind)}"]
+        if match:
+            lines.append(f"match = {_toml_str(match)}")
+        if strict:
+            lines.append("strict = true")
+        lines += [f"command = {_toml_str(_hook_command(mode, *args, *extra))}", ""]
+        return lines
+
+    return "\n".join(
+        [
+            "# hooks of one session, written by vibe_guard.confine",
+            "",
+            *hook("pipeline-start", "session_start", "start", match="startup"),
+            *hook("pipeline-guard", "pre_tool", "pre-tool", match="re:bash|process_start|write_file|edit", strict=True),
+            *hook("pipeline-blocked", "notification", "notify", match="approval_requested"),
+            *hook("pipeline-stop", "pre_llm", "pre-llm", extra=(str(max_denials), mark)),
+        ]
+    )
+
+
+def _hook_command(mode, *args) -> str:
+    """-> the shell command of a hook: `python3 -I -c` that puts the tools dir on sys.path and runs hook_main([mode, *args])."""
     tools = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     code = f"import sys; sys.path.insert(0, {tools!r}); from pipeline.vibe_confine import hook_main; sys.exit(hook_main(sys.argv[1:]))"
-    return " ".join(shlex.quote(a) for a in (sys.executable, "-I", "-c", code, mode, worktree, scratch))
+    return " ".join(shlex.quote(a) for a in (sys.executable, "-I", "-c", code, mode, *args))
 
 
-def confine(worktree, home, scratch=None) -> str:
-    """Writes the job config under the job scratch dir and -> its path. SCRATCH is the job scratch dir the driver passes per job (env_extra); without it the process
-    environment (ENV_SCRATCH_DIR) is read. Refuses a scratch dir under the user's Vibe home."""
+def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked") -> str:
+    """Writes the private Vibe home of one session (a new dir under the job scratch dir) with its config and hooks and -> the config path; the caller removes dirname(path)
+    when the run ends. SCRATCH is the job scratch dir the driver passes per job (env_extra); without it the process environment (ENV_SCRATCH_DIR) is read. Refuses a scratch dir
+    under the user's Vibe home. MAX_DENIALS: the blocked calls after which the run stops (0: never), its answer starts with MARK."""
     scratch = scratch or os.environ.get(ENV_SCRATCH_DIR, "")
     if not scratch:
         raise ValueError(f"{ENV_SCRATCH_DIR} is not set: the job config needs the job scratch dir")
     scratch = os.path.abspath(scratch)
     if _under(scratch, os.path.join(os.path.abspath(home), VIBE_HOME_DIR)):
         raise ValueError(f"job scratch dir {scratch} is under the user Vibe home: refused")
-    d = os.path.join(scratch, VIBE_CONFIG_DIR)
-    os.makedirs(d, exist_ok=True)
+    os.makedirs(scratch, exist_ok=True)
+    d = tempfile.mkdtemp(prefix=VIBE_CONFIG_DIR, dir=scratch)
     path = os.path.join(d, VIBE_CONFIG_NAME)
     with open(path, "w", encoding="utf-8") as f:
-        f.write(_config_text(os.path.abspath(worktree), scratch))
+        f.write(_config_text())
+    with open(os.path.join(d, VIBE_HOOKS_NAME), "w", encoding="utf-8") as f:
+        f.write(_hooks_text(os.path.abspath(worktree), scratch, d, max_denials, mark))
     _link_key(d, home)
     return path
 
