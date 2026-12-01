@@ -137,6 +137,12 @@ mistral-large-4-0 | Large 4 | 2027-06-01
 mistral-small-latest | Small | no retirement date
 """
 PAGE_LARGE_RETIRES_TODAY = "mistral-large-4-0 | Large 4 | 2026-12-01\n"
+PAGE_BLOB = (
+    "<html><head><meta name='date' content='2025-07-30'></head><body>"
+    + "<p>filler</p>" * 100
+    + "<table><tr><td>Mistral Large 3</td><td>mistral-large-2512</td><td>2027-04-30</td><td>replaced by mistral-large-4-0</td></tr>"
+    + "<tr><td>mistral-large-4-0</td><td>Large 4</td><td>available</td></tr></table></body></html>"
+)
 PAGE_NO_DATES = "Models: mistral-large-4-0 is available. No retirement planned.\n"
 
 
@@ -181,6 +187,12 @@ class LifecycleTest(unittest.TestCase):
         self.assertEqual(len(lines), 1)
         self.assertIn("unreachable", lines[0])
         self.assertEqual(providers.route("dev", 2, TODAY)["provider"], "claude")
+
+    def test_page_markup_blob_does_not_date_a_model(self):
+        # the model name and an unrelated date share one huge line of page markup, and the model is only named as a replacement in another model's row
+        lines = providers.refresh_lifecycle(lambda _url: PAGE_BLOB, TODAY)
+        self.assertFalse([line for line in lines if " retired " in line], lines)
+        self.assertEqual(providers.route("dev", 2, TODAY)["provider"], "vibe")
 
     def test_page_without_dates_keeps_static_table(self):
         lines = providers.refresh_lifecycle(lambda _url: PAGE_NO_DATES, TODAY)

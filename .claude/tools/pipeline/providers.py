@@ -12,6 +12,10 @@ from .configuration.verdicts import ARCHITECT, DEV, DOCS_WRITER, FINAL_DOCS, FIX
 
 ROUTE_FIELDS = ("role", "tier", "provider", "model", "reasoning", "max_turns", "max_price", "time_limit")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+MODEL_ID_RE = re.compile(r"(?<![\w-])mistral-[a-z0-9][\w.-]*[a-z0-9](?![\w-])")
+TAG_RE = re.compile(r"<[^>]+>")
+ROW_SPLIT_RE = re.compile(r"</tr>|\n")
+ROW_MAX_CHARS = 400  # a lifecycle row is short: a longer chunk is page markup, not a table row, and holds no model date
 
 # model -> retirement date read from the lifecycle page by the last refresh_lifecycle; _retired reads it beside PROVIDER_RETIRED
 _page_retired: dict[str, datetime.date] = {}
@@ -77,7 +81,7 @@ def _row_date(line):
 
 
 def _page_dates(fetch, url):
-    """-> {model: date} for each route or price model that a row of the lifecycle page holds with a date; None when the page
+    """-> {model: date} for each route or price model that a short row (table row or line, tags stripped) of the lifecycle page holds with a date; None when the page
     cannot be read or holds no date. Never raises: a fetch error is an unreachable page."""
     try:
         text = (fetch or _default_fetch)(url)
@@ -85,13 +89,14 @@ def _page_dates(fetch, url):
         return None
     models = set(_roles_by_model()) | {row[0] for row in tool_setting("PROVIDER_PRICES")}
     dates = {}
-    for line in text.splitlines():
-        day = _row_date(line)
+    for chunk in ROW_SPLIT_RE.split(text):
+        line = " ".join(TAG_RE.sub(" ", chunk).split())
+        day = _row_date(line) if len(line) <= ROW_MAX_CHARS else None
         if day is None:
             continue
-        for model in models:
-            if model not in dates and re.search(rf"(?<![\w-]){re.escape(model)}(?![\w-])", line):
-                dates[model] = day
+        owner = MODEL_ID_RE.search(line)  # the row belongs to its first model id: a later one is only named (a replacement)
+        if owner and owner.group() in models and owner.group() not in dates:
+            dates[owner.group()] = day
     return dates or None
 
 
