@@ -7,11 +7,15 @@ The changed files are `git diff --name-only <base>...<head>` of the stage PR; an
 import argparse
 import json
 import os
+import sys
 
-from . import pr_base, pr_findings, pr_mode
-from .configuration import project, repo_path
-from .configuration.gitbranch import work_branch
-from .util import add_common_args
+sys.path[:0] = [
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+]  # -I drops the script dir; the imports below need the tools dir (the driver runs this file by path)
+from pipeline import pr_base, pr_findings, pr_mode  # noqa: E402
+from pipeline.configuration import project, repo_path  # noqa: E402
+from pipeline.configuration.gitbranch import work_branch  # noqa: E402
+from pipeline.util import add_common_args  # noqa: E402
 
 HEADER = "informational input, not a gate"
 NO_ALERTS = "- none: no open alert on the changed files"
@@ -62,3 +66,7 @@ def main(argv=None) -> int:
     with open(a.out, "w", encoding="utf-8") as f:
         f.write("\n".join([f"# {HEADER}", "", f"## Open alerts of the changed files, stage {a.stage}", "", *lines]) + "\n")
     return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

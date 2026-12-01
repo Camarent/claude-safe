@@ -112,5 +112,15 @@ class PrFindingsAuditTest(unittest.TestCase):
         self.assertIn("read error, no alert list", text)
 
 
+class RunAsScriptTest(unittest.TestCase):
+    """The driver runs the file by path (`python3 -I .../pipeline/pr_findings_audit.py`); a relative import there fails with no parent package."""
+
+    def test_script_by_path_starts_and_prints_usage(self):
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline", "pr_findings_audit.py")
+        r = subprocess.run([sys.executable, "-I", script, "--help"], capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr[-300:])
+        self.assertIn("--out", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
