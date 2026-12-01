@@ -14,13 +14,14 @@ import functools
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
 import time
 
 from . import vibe_guard
-from .configuration import ENV_SCRATCH_DIR, VIBE_PROVIDER, tool_setting
+from .configuration import ENV_SCRATCH_DIR, VIBE_BLOCKED_MARK, VIBE_PROVIDER, VIBE_STOP_NOTICE, tool_setting
 from .vibe_guard import diff_check
 
 VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
@@ -137,6 +138,8 @@ def _journal(text):
             final = _message_text(e) or final
         elif e.get("type") == "effect":
             calls.append(_call_row(e))
+        elif e.get("type") == "notice" and str(e.get("message", "")).startswith(VIBE_STOP_NOTICE):
+            final = str(e["message"])[len(VIBE_STOP_NOTICE) :]  # a stop hook ended the run: its reason is the answer, whatever the model said before
     return final, calls
 
 
@@ -146,7 +149,7 @@ def _with_journal(export, journal):
         return None
     final, calls = _journal(journal)
     out = dict(export)
-    if not out.get("result") and final:
+    if final and (not out.get("result") or final.startswith(VIBE_BLOCKED_MARK)):  # a stop hook's answer wins over any earlier text
         out["result"] = final
     if not out.get("tool_calls") and calls:
         out["tool_calls"] = calls
@@ -217,7 +220,10 @@ def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape)
     if rc == 0 and export is None:
         return _result(route, {}, seconds, "vibe wrote no export", True, "", shape)
     export = export or {}
-    if rc == 0 and not str(export.get("result") or "").strip():  # the turn cap or an empty reply: no answer to report, so the role reruns on claude
+    answer = str(export.get("result") or "").strip()
+    if answer.startswith(VIBE_BLOCKED_MARK):  # the stop hook ended the run: calls waited for an approval a headless run cannot give; the role reruns on claude
+        return _result(route, export, seconds, answer, True, "", shape)
+    if rc == 0 and not answer:  # the turn cap or an empty reply: no answer to report, so the role reruns on claude
         return _result(route, export, seconds, "vibe ended without a final answer (the turn cap or an empty reply)", True, "", shape)
     if base is not None:
         bad = diff_check(cwd, base, allowed_paths, allow_claude)
@@ -260,11 +266,15 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     cmd = tuple(vibe_cmd) if vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
     home = os.path.expanduser("~")
     try:
-        config = vibe_guard.confine(cwd, home, (env_extra or {}).get(ENV_SCRATCH_DIR))
+        config = vibe_guard.confine(cwd, home, (env_extra or {}).get(ENV_SCRATCH_DIR), tool_setting("VIBE_MAX_DENIALS"), VIBE_BLOCKED_MARK)
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
-    env = {**_vibe_env(), VIBE_HOME_ENV: os.path.dirname(config), **(env_extra or {})}
+    session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
+    env = {**_vibe_env(), VIBE_HOME_ENV: session_home, **(env_extra or {})}
     retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
     attempt = functools.partial(_run_once, cmd, route, prompt, cwd, timeout, env, agent_tools, home, read_dirs)
-    res = _with_retries(attempt, retries, backoff, sleep)
-    return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape)
+    try:
+        res = _with_retries(attempt, retries, backoff, sleep)
+        return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape)
+    finally:
+        shutil.rmtree(session_home, ignore_errors=True)

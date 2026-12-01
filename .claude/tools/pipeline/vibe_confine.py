@@ -13,8 +13,17 @@ import sys
 from .configuration import test_runners
 
 WRITE_TOOLS = ("file_system.write_file", "file_system.edit")  # Vibe tools that write a file (the tool_input path key is PATH_KEYS)
-BASH_TOOL = "bash"
+BASH_TOOLS = (
+    "file_system.bash",
+    "process_start",
+)  # the pre_tool `tool_name` of a shell command: Vibe sends the qualified name (its reference: hooks, wire protocol)
 PATH_KEYS = ("path", "file_path")
+CALLS_LOG = "vibe-calls.jsonl"  # the pre_tool calls of one session, one JSON line each (the state dir of the session)
+BLOCKED_LOG = "vibe-blocked.jsonl"  # the calls that waited for an approval, one JSON line each
+RECURSIVE_GREPS = ("grep", "egrep", "fgrep", "zgrep", "rgrep")
+RECURSIVE_OPT_RE = re.compile(r"^(--(dereference-)?recursive|-[A-Za-z]*[rR][A-Za-z]*)$")  # -r, -R, -rn, -nR, --recursive
+LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
+COMMAND_LOG_MAX = 200  # characters of a command kept in the logs
 GIT_VALUE_OPTS = (
     "-C",
     "-c",
@@ -166,6 +175,26 @@ def _git_reason(argv) -> str:
     return ""
 
 
+def _recursive_reason(argv) -> str:
+    """The deny text for a recursive search (`grep -r`, `ls -R`): Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"),
+    and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
+    if not argv:
+        return ""
+    name = os.path.basename(argv[0])
+    opts = []
+    for a in argv[1:]:
+        if a == "--":
+            break
+        opts.append(a)
+    recursive = (name in RECURSIVE_GREPS and any(RECURSIVE_OPT_RE.match(a) for a in opts)) or (name == "ls" and any(LS_RECURSIVE_RE.match(a) for a in opts))
+    if not recursive:
+        return ""
+    return (
+        f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Do not retry it in another form. "
+        "Name the files instead: `ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md` (a glob such as `DIR/*.md` works)."
+    )
+
+
 def _bash_reason(cmd, worktree, scratch) -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
     for seg in _segments(cmd):
@@ -175,7 +204,7 @@ def _bash_reason(cmd, worktree, scratch) -> str:
             why = _bash_reason(body, worktree, scratch)
             if why:
                 return why
-        why = _git_reason(argv)
+        why = _git_reason(argv) or _recursive_reason(argv)
         if why:
             return why
         head = shlex.join(argv)
@@ -191,15 +220,15 @@ def _bash_reason(cmd, worktree, scratch) -> str:
 
 
 def check(data, worktree, scratch) -> str:
-    """-> '' to allow the Vibe tool call DATA ({tool_name, args}), or the deny reason."""
+    """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason."""
     tool = data.get("tool_name")
-    args = data.get("args") if isinstance(data.get("args"), dict) else {}
+    args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool in WRITE_TOOLS:
         p = next((args[k] for k in PATH_KEYS if isinstance(args.get(k), str) and args.get(k)), "")
         if not p:
             return f"{tool} call has no usable path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass the target path."
         return _write_reason(p, worktree, scratch)
-    if tool == BASH_TOOL:
+    if tool in BASH_TOOLS:
         cmd = args.get("command")
         if not isinstance(cmd, str):
             return "bash call has no usable command string; the call is denied. Pass the command as a string."
@@ -207,22 +236,102 @@ def check(data, worktree, scratch) -> str:
     return ""
 
 
+def _append(path, record) -> None:
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record) + "\n")
+
+
+def _rows(path) -> list[dict]:
+    """-> the JSON lines of the log at PATH (none when it does not exist or a line is not JSON)."""
+    rows = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+    except OSError:
+        return []
+    return rows
+
+
+def _record_call(data, state) -> None:
+    """Log the pre_tool call: the approval notice that follows names only the tool, so the command is read from here."""
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    cmd = tool_input.get("command") or tool_input.get("path") or tool_input.get("file_path") or ""
+    _append(os.path.join(state, CALLS_LOG), {"tool": data.get("tool_name"), "command": str(cmd)[:COMMAND_LOG_MAX]})
+
+
+def _record_blocked(data, state) -> None:
+    """An `approval_requested` notice: a headless run cannot answer it, so the call is refused. Log it with the command of the last pre_tool call."""
+    if data.get("notification_type") != "approval_requested":
+        return
+    calls = _rows(os.path.join(state, CALLS_LOG))
+    last = calls[-1] if calls else {}
+    _append(os.path.join(state, BLOCKED_LOG), {"tool": data.get("tool_name") or last.get("tool"), "command": last.get("command", "")})
+
+
+def _log_blocked(state, tool, why) -> None:
+    """Count a call the guard refused: the model sees the reason, and too many refusals stop the run (stop_reason)."""
+    try:
+        calls = _rows(os.path.join(state, CALLS_LOG))
+        last = calls[-1] if calls else {}
+        _append(os.path.join(state, BLOCKED_LOG), {"tool": last.get("tool") or tool, "command": last.get("command", ""), "why": str(why)[:COMMAND_LOG_MAX]})
+    except OSError:
+        pass
+
+
+def stop_reason(state, limit, mark) -> str:
+    """-> the answer that ends the run when LIMIT or more calls waited for an approval (LIMIT 0: never), else ''. It starts with MARK."""
+    blocked = _rows(os.path.join(state, BLOCKED_LOG))
+    if not limit or len(blocked) < limit:
+        return ""
+    seen = "; ".join(f"{b.get('command') or b.get('tool')}" for b in blocked[:limit])
+    return (
+        f"{mark}: {len(blocked)} tool calls were refused and not run (the guard denied them, or they needed an approval that a headless run cannot give): {seen}. "
+        "Stopped instead of trying more forms of the same call."
+    )
+
+
+def _json_in():
+    data = json.load(sys.stdin)
+    if not isinstance(data, dict):
+        raise ValueError("hook input is not a JSON object")
+    return data
+
+
 def hook_main(argv) -> int:
-    """Hook entry: `start` prepares the scratch dir; `pre-tool` reads the hook JSON on stdin and prints {decision, reason} on deny. Fails closed on bad input and on too few arguments."""
+    """Hook entry: `hook_main([mode, worktree, scratch, state, limit, mark])`. Modes: `start` prepares the scratch dir; `pre-tool` prints {decision, reason} on deny and logs the call
+    in the state dir; `notify` logs an approval request as blocked; `pre-llm` ends the run (deny) once LIMIT calls were blocked. `pre-tool` fails closed on bad input; `notify` and `pre-llm` fail open."""
     if len(argv) < 3:
-        print(json.dumps({"decision": "deny", "reason": "vibe_guard: hook called without mode, worktree and scratch; the call is denied."}))
+        print(json.dumps({"decision": "deny", "reason": "hook called without mode, worktree and scratch; the call is denied."}))
         return 0
     mode, worktree, scratch = argv[0], argv[1], argv[2]
+    state = argv[3] if len(argv) > 3 else scratch
     if mode == "start":
         os.makedirs(scratch, exist_ok=True)
         return 0
+    if mode in ("notify", "pre-llm"):
+        try:
+            if mode == "notify":
+                _record_blocked(_json_in(), state)
+            else:
+                why = stop_reason(state, int(argv[4]) if len(argv) > 4 else 0, argv[5] if len(argv) > 5 else "blocked")
+                if why:
+                    print(json.dumps({"decision": "deny", "reason": why}))
+        except (ValueError, OSError):
+            pass
+        return 0
     try:
-        data = json.load(sys.stdin)
-        if not isinstance(data, dict):
-            raise ValueError("hook input is not a JSON object")
+        data = _json_in()
         why = check(data, os.path.abspath(worktree), os.path.abspath(scratch))
+        _record_call(data, state)
     except (ValueError, OSError) as err:
-        why = f"vibe_guard: hook input cannot be checked ({err}); the call is denied."
+        why = f"hook input cannot be checked ({err}); the call is denied."
     if why:
+        _log_blocked(state, "refused by the guard", why)
         print(json.dumps({"decision": "deny", "reason": why}))
     return 0

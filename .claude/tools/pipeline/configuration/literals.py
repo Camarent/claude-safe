@@ -75,10 +75,13 @@ VIBE_CMD = "vibe"  # the vibe command the adapter runs, split on spaces (provide
 VIBE_BACKOFF_S = 5  # seconds the vibe adapter waits before a retry (provider_vibe.py)
 VIBE_RETRIES = 2  # retries of a vibe run after a transient failure (provider_vibe.py)
 VIBE_MAX_PARALLEL = 2  # vibe runs at once (provider_vibe.py)
+VIBE_MAX_DENIALS = 5  # tool calls the run was refused (the guard hook denied them, or they needed an approval a headless run cannot give): after this many the run stops with a BLOCKED answer and reruns on claude (vibe_confine.py, provider_vibe.py); 0 = never stop
+VIBE_STOP_NOTICE = "Stopped the turn: "  # the journal notice Vibe writes when a pre_llm hook denies a model call; the rest is the hook's reason, the answer of the run (provider_vibe.py)
+VIBE_BLOCKED_MARK = "vibe blocked"  # the first words of the answer a stopped run prints: provider_vibe.py reads it as a clean failure
 # env names a vibe run inherits from the parent; every other variable is withheld (the key sits in ~/.vibe/.env) (provider_vibe.py)
 VIBE_ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR")
 # Claude tool name -> vibe tool name (provider_vibe.py)
-VIBE_TOOL_MAP = (("Read", "read"), ("Edit", "edit"), ("Write", "write"), ("Grep", "grep"), ("Bash", "bash"))
+VIBE_TOOL_MAP = (("Read", "read_file"), ("Edit", "edit"), ("Write", "write_file"), ("Grep", "grep"), ("Bash", "bash"))
 
 
 def _command(raw: object) -> str:
@@ -166,6 +169,7 @@ _SETTINGS = {
     "VIBE_BACKOFF_S": (VIBE_BACKOFF_S, "vibe_backoff_s", _positive, True),
     "VIBE_RETRIES": (VIBE_RETRIES, "vibe_retries", _retries, True),
     "VIBE_MAX_PARALLEL": (VIBE_MAX_PARALLEL, "vibe_max_parallel", _max_parallel, True),
+    "VIBE_MAX_DENIALS": (VIBE_MAX_DENIALS, "vibe_max_denials", _retries, True),
     "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", _names, False),
     "VIBE_TOOL_MAP": (VIBE_TOOL_MAP, "vibe_tool_map", _string_pairs, False),
 }

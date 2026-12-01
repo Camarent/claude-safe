@@ -43,6 +43,7 @@ What a good test looks like:
 - **Cases that find bugs:** empty, one, many; boundary values (0, -1, max, off-by-one); invalid and hostile input; the error path; the second call (idempotence); concurrent use where the code claims safety.
 - **Mocks only at real boundaries** (network, clock, filesystem, process, third-party service). Never mock the unit under test or your own pure code. Prefer a small fake over a mock chain.
 - **No real external call.** A test never reaches a paid or outside service (a model, the network, mail, a payment), and it never needs a guard, an env flag or a runner setting to stay safe. See "Real dependencies, injection and tests" below.
+- **A fake of an outside tool's protocol is copied from its own documentation or a recorded real run**, never written from memory: a payload, a CLI output, a config schema. A hook test built on an invented payload shape and an invented tool name passed for weeks while the real tool never loaded the hook.
 - **Deterministic:** no real clock, no sleeps, no random without a seed, no network, no dependence on test order, locale or time zone. A flaky test is a bug: fix or delete it, never retry it.
 - **Synthetic data**, built in the test or a fixture; never the content of a real repo, home directory or live service.
 - **Cleans up** every file, process, socket, database and env change it creates, even when it fails.
