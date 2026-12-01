@@ -8,7 +8,6 @@ E1 events (`mine` = the task's events, the same list the task state reads):
 No event means Haiku. This module imports nothing from steps: steps imports it.
 """
 
-import datetime
 import re
 
 from .configuration import (
@@ -116,14 +115,11 @@ def e1_event(role, mine) -> str | None:
     return None
 
 
-def provider_for(role, tier, mine, today=None):
-    """-> the route row (providers.route) that ROLE at TIER runs on; the claude row while an E1 event holds (a Sonnet E1 dispatch stays on claude).
-
-    TODAY (a datetime.date, default the current day) is the day the route's model retirement is checked on.
-    """
+def provider_for(role, tier, mine):
+    """-> the route row (providers.route) that ROLE at TIER runs on; the claude row while an E1 event holds (a Sonnet E1 dispatch stays on claude)."""
     if e1_event(role, mine) is not None:
         return claude_row(role, tier)
-    return route(role, tier, today or datetime.date.today())
+    return route(role, tier)
 
 
 def model_for(role, task, mine) -> tuple[str, str | None]:

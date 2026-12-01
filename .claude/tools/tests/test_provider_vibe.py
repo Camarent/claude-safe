@@ -53,7 +53,7 @@ if mode == "denied":
 export = {{
     "usage": {{"input_tokens": 1000, "cached_tokens": 200, "output_tokens": 100}},
     "steps": 4,
-    "result": "done",
+    "result": "" if mode == "noresult" else "done",
     "tool_calls": calls,
 }}
 with open(os.path.join(outdir, "export.json"), "w", encoding="utf-8") as f:
@@ -85,6 +85,34 @@ class VibeTests(unittest.TestCase):
     def calls(self):
         with open(self.log, encoding="utf-8") as f:
             return [json.loads(line) for line in f if line.strip()]
+
+    def test_session_without_a_scratch_dir_gets_a_private_one_that_is_removed(self):
+        # the plan, plan-review and fix-plan sessions are routed but carry no stage scratch dir: a live run failed with "PIPELINE_SCRATCH_DIR is not set"
+        os.environ.pop(ENV_SCRATCH_DIR)
+        seen = []
+        real = vibe_guard.confine
+
+        def spy(worktree, home, scratch=None):
+            seen.append(scratch)
+            return real(worktree, home, scratch)
+
+        with mock.patch.object(vibe_guard, "confine", side_effect=spy):
+            res = self.run_mode("ok")
+        self.assertFalse(res["clean_failure"], res)
+        self.assertTrue(seen[0])
+        self.assertFalse(os.path.exists(seen[0]), "the private scratch dir must be removed when the run ends")
+
+    def test_read_dirs_are_added_read_only_beside_the_practices_folder(self):
+        work = os.path.join(self.tmp, ".work")
+        self.run_mode("ok", read_dirs=[work])
+        argv = self.calls()[0]["argv"]
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"], [PRACTICES_DIR, work])
+
+    def test_a_run_that_ends_without_a_final_answer_is_a_clean_failure(self):
+        # the first live dev session used all its turns and never answered: the driver stopped with "dispatch was never reported"
+        res = self.run_mode("noresult")
+        self.assertTrue(res["clean_failure"])
+        self.assertIn("without a final answer", res["error"])
 
     def test_result_keys_are_claude_usage_plus_vibe_fields(self):
         res = self.run_mode("ok")
@@ -211,8 +239,8 @@ class VibeTests(unittest.TestCase):
         self.assertNotIn("mode=ok", " ".join(argv))
         self.assertEqual(self.calls()[0]["mode"], "ok")
 
-    def test_missing_scratch_dir_is_clean_config_failure(self):
-        with mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: ""}):
+    def test_scratch_dir_in_the_vibe_home_is_clean_config_failure(self):
+        with mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: os.path.join(os.path.expanduser("~"), ".vibe", "scratch")}):
             res = self.run_mode("ok")
         self.assertTrue(res["clean_failure"])
         self.assertIn("vibe config", res["error"])

@@ -8,9 +8,6 @@ How to change which role runs on Mistral Vibe. The mechanics are in [docs/module
 3. Run the provider tests (`test_providers_router.py` checks the table against the trial doc).
 4. A new model is enabled only when `PROVIDERS` names its provider. Keep `claude` as the default.
 
-## Retiring model: lifecycle
-A model the Mistral lifecycle page dates as retired is dropped by the lifecycle check: `route` sends its roles to the claude row. Do not wait for a manual edit. Add the model to `PROVIDER_RETIRED` only when the page cannot be read and the date is known. The wave start line shows each retirement.
-
 ## Roles below the Sonnet gate
 A role whose vibe gate pass rate is below the Sonnet gate pass rate stays on claude. Record the pass rate and the reason in the trial report (`docs/trials/mistral-trial.md`), and leave its route row out of `PROVIDER_ROUTES`. Re-add it only after a new trial run beats the Sonnet rate.
 

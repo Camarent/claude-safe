@@ -57,13 +57,6 @@ class ProviderParserTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             provider_literals._provider_routes([["dev", None, "vibe", "m", "low", True, 0.5, 60]])
 
-    def test_retired_accepts_iso_date(self):
-        self.assertEqual(provider_literals._retired([["m-1", "2026-01-31"]]), (("m-1", "2026-01-31"),))
-
-    def test_retired_rejects_bad_date(self):
-        with self.assertRaises(ValueError):
-            provider_literals._retired([["m-1", "31/01/2026"]])
-
 
 if __name__ == "__main__":
     unittest.main()

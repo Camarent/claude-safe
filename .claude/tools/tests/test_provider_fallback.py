@@ -1,6 +1,5 @@
 """e1.provider_for: the route a role at a tier runs on, the claude row while an E1 Sonnet event holds, and the router's vibe rows otherwise."""
 
-import datetime
 import os
 import sys
 import tempfile
@@ -29,8 +28,6 @@ from pipeline.configuration import (
     REVIEWER,
     literals,
 )
-
-TODAY = datetime.date(2026, 12, 1)
 
 
 def dispatch(sid, role, model=MODEL_HAIKU, why=None):
@@ -63,8 +60,8 @@ class ProviderForTest(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def test_haiku_dev_takes_the_router_row(self):
-        row = e1.provider_for("dev", 2, [], TODAY)
-        self.assertEqual(row, providers.route("dev", 2, TODAY))
+        row = e1.provider_for("dev", 2, [])
+        self.assertEqual(row, providers.route("dev", 2))
         self.assertEqual(row["provider"], "vibe")
 
     def test_sonnet_e1_dev_keeps_the_claude_row(self):
@@ -72,21 +69,21 @@ class ProviderForTest(unittest.TestCase):
         for sid in range(2, 2 + HAIKU_DEV_TRIES):
             mine += red_test_run(sid)
         self.assertEqual(e1.model_for("dev", None, mine)[0], MODEL_SONNET)
-        row = e1.provider_for("dev", 2, mine, TODAY)
+        row = e1.provider_for("dev", 2, mine)
         self.assertEqual(row["provider"], "claude")
         self.assertEqual(row["model"], "")
 
     def test_sonnet_e1_escalate_keeps_the_claude_row(self):
         mine = [dispatch(1, "dev"), report(1, "dev", ESCALATE)]
-        self.assertEqual(e1.provider_for("dev", 2, mine, TODAY)["provider"], "claude")
+        self.assertEqual(e1.provider_for("dev", 2, mine)["provider"], "claude")
 
     def test_role_outside_provider_routes_stays_claude(self):
-        self.assertEqual(e1.provider_for("reviewer", None, [], TODAY)["provider"], "claude")
+        self.assertEqual(e1.provider_for("reviewer", None, [])["provider"], "claude")
 
     def test_router_decides_when_no_e1_event(self):
         self._settings(PROVIDERS=("claude",))
-        self.assertEqual(e1.provider_for("dev", 2, [], TODAY)["provider"], "claude")
-        self.assertEqual(e1.provider_for("dev", 2, [], TODAY), providers.route("dev", 2, TODAY))
+        self.assertEqual(e1.provider_for("dev", 2, [])["provider"], "claude")
+        self.assertEqual(e1.provider_for("dev", 2, []), providers.route("dev", 2))
 
 
 CLAUDE_ROW = ("dev", 2, "claude", "", "", None, None, None)
@@ -325,27 +322,6 @@ class RunOneVibeTest(unittest.TestCase):
         driver.run_one(self.c, step(DEV, MODEL_HAIKU))
         self.vibe.assert_not_called()
         self.claude_run.assert_called_once()
-
-
-class WaveStartLineTest(unittest.TestCase):
-    def test_only_claude_enabled_reads_nothing(self):
-        patch_settings(self, PROVIDERS=("claude",))
-        with mock.patch.object(providers, "_default_fetch", side_effect=AssertionError("no read")):
-            self.assertEqual(providers.wave_start_line(TODAY), "")
-
-    def test_unreachable_page_prints_no_line(self):
-        patch_settings(self, PROVIDERS=("claude", "vibe"))
-        with mock.patch.object(providers, "_default_fetch", side_effect=OSError("offline")):
-            self.assertEqual(providers.wave_start_line(TODAY), "")
-
-    def test_retired_model_line_names_the_model_and_date(self):
-        patch_settings(self, PROVIDERS=("claude", "vibe"), PROVIDER_ROUTES=(VIBE_ROW,))
-        self.addCleanup(providers._page_retired.clear)
-        page = f"{literals.MISTRAL_LARGE} retired 2026-11-15"
-        with mock.patch.object(providers, "_default_fetch", return_value=page):
-            line = providers.wave_start_line(TODAY)
-        self.assertIn(literals.MISTRAL_LARGE, line)
-        self.assertIn("2026-11-15", line)
 
 
 if __name__ == "__main__":

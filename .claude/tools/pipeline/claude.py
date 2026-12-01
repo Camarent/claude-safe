@@ -522,12 +522,13 @@ def _claude_usage(res, args, run) -> dict[str, Any]:
 
 
 def _vibe_session(row, args, cwd, run) -> dict[str, Any]:
-    """One vibe run of the session ARGS on ROW -> the usage dict of provider_vibe.run; the prompt is the last of ARGS (claude_args)."""
-    from . import provider_vibe  # lazy: provider_vibe imports this module
+    """One vibe run of the session ARGS on ROW -> the usage dict of provider_vibe.run; vibe_prompt.session_inputs turns ARGS (claude_args) into the prompt, tools and read dirs."""
+    from . import provider_vibe, vibe_prompt  # lazy: provider_vibe imports this module
 
     opts = dict(run.vibe)
-    agent_tools = opts.pop("agent_tools", ())
-    return provider_vibe.run(row, args[-1], cwd, run.timeout, run.env_extra, agent_tools, shape=usage, **opts)
+    prompt, tools, read_dirs = vibe_prompt.session_inputs(args, cwd, opts.pop("changed_paths", ()))
+    agent_tools = opts.pop("agent_tools", None) or tools
+    return provider_vibe.run(row, prompt, cwd, run.timeout, run.env_extra, agent_tools, shape=usage, read_dirs=read_dirs, **opts)
 
 
 def _claude_session(args, cwd, run) -> dict[str, Any]:
@@ -542,7 +543,7 @@ def _claude_session(args, cwd, run) -> dict[str, Any]:
         lw = limit_wait(res, run.now())
         if lw is None:
             return _claude_usage(res, args, run)
-        frow = providers.fallback_route(run.role, run.tier, CLAUDE_PROVIDER, datetime.now().date()) if run.allow_vibe else None
+        frow = providers.fallback_route(run.role, run.tier, CLAUDE_PROVIDER) if run.allow_vibe else None
         if frow is not None:
             print(f"wave: usage limit hit ({res.get('result')!r}); running the session on {frow['provider']} now", file=sys.stderr, flush=True)
             return {**_vibe_session(frow, args, cwd, run), "fallback": "usage-limit"}
@@ -578,5 +579,5 @@ def _route_row(role, tier):
     """-> the route row that ROLE at TIER runs on when it is not the claude provider; None for the claude path (also when ROLE is None)."""
     if role is None:
         return None
-    row = providers.route(role, tier, datetime.now().date())
+    row = providers.route(role, tier)
     return None if row["provider"] == CLAUDE_PROVIDER else row

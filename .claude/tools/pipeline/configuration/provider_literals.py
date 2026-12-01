@@ -1,7 +1,5 @@
-"""Parsers of the provider tool settings (PROVIDERS, PROVIDER_FALLBACK, PROVIDER_ROUTES, PROVIDER_RETIRED, VIBE_ENV_ALLOW names): each takes the raw
+"""Parsers of the provider tool settings (PROVIDERS, PROVIDER_FALLBACK, PROVIDER_ROUTES, VIBE_ENV_ALLOW names): each takes the raw
 JSON or env value and returns the parsed tuple, or raises ValueError. literals.py holds the defaults and the _SETTINGS table that uses them."""
-
-import datetime
 
 from .setting_parsers import _count, _positive, _text
 
@@ -54,20 +52,4 @@ def _provider_routes(raw):
                 _positive(time_limit),
             )
         )
-    return tuple(rows)
-
-
-def _retired(raw):
-    """-> the retirement rows as tuples (model id, date ISO); ValueError unless a list of [model id, ISO date] rows."""
-    if not isinstance(raw, list):
-        raise ValueError(f"not a list of retirement rows: {raw!r}")
-    rows = []
-    for row in raw:
-        if not isinstance(row, list) or len(row) != 2:
-            raise ValueError(f"not a retirement row [model id, date]: {row!r}")
-        try:
-            datetime.date.fromisoformat(row[1])
-        except (TypeError, ValueError) as e:
-            raise ValueError(f"not an ISO date: {row[1]!r}") from e
-        rows.append((_text(row[0]), row[1]))
     return tuple(rows)
