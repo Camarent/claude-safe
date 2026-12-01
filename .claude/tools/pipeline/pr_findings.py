@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 
 from . import pr_base
-from .configuration.pr_gates import ALERTS_OFF_STATUS, ALERTS_PER_PAGE
+from .configuration.pr_gates import ALERTS_OFF_STATUS, ALERTS_PER_PAGE, REVIEW_BOT_LOGIN, REVIEW_BOT_SUFFIX
 
 
 class FindingsReadError(pr_base.Blocked):
@@ -75,6 +75,48 @@ def _code_alert(x) -> Alert:
 def _code_key(a: Alert):
     """Identity of a code-scanning alert across branches: the line is left out, so a moved line stays the same alert."""
     return (a.rule, a.path, a.message)
+
+
+def _review_key(a: Alert):
+    """Identity of a review comment across rounds: unlike _code_key, the line is kept, so the same text on another line is a new finding."""
+    return (a.rule, a.path, str(a.line), a.message)
+
+
+def _review_alert(x) -> Alert:
+    """-> the Alert of one PR review comment of the code-scanning bot: its body is the finding text, its file and line the location."""
+    return Alert(
+        kind="review-comment",
+        number=x.get("id"),
+        rule="",
+        severity="",
+        path=x.get("path") or "",
+        line=x.get("line"),
+        message=x.get("body") or "",
+        help="",
+        url=x.get("html_url") or "",
+    )
+
+
+def _is_review_bot(login) -> bool:
+    """-> True when LOGIN is the code-scanning bot, with or without the GitHub App suffix the REST API may add."""
+    return isinstance(login, str) and login.removesuffix(REVIEW_BOT_SUFFIX) == REVIEW_BOT_LOGIN
+
+
+def _review_comments(run, repo, pr_number, seen, listed, say) -> list[Alert]:
+    """-> the review-comment alerts of the code-scanning bot on PR_NUMBER, one per finding: comments of other users are ignored, outdated comments (no line: the code changed since) are ignored, a finding whose key is in SEEN (reported in an earlier round) or already listed is not reported again; LISTED are the code-scanning alerts already new, a comment with their path and message is the same finding and is left out."""
+    comments = _read(run, repo, f"repos/{{owner}}/{{repo}}/pulls/{pr_number}/comments?per_page={ALERTS_PER_PAGE}", "review-comments", say)
+    out: list[Alert] = []
+    keys = set(seen)
+    scanned = {(a.path, a.message) for a in listed}
+    for x in comments or []:
+        if not _is_review_bot((x.get("user") or {}).get("login")) or x.get("line") is None:
+            continue
+        a = _review_alert(x)
+        if _review_key(a) in keys or (a.path, a.message) in scanned:
+            continue
+        keys.add(_review_key(a))
+        out.append(a)
+    return out
 
 
 def _dependabot_alert(x) -> Alert:
@@ -164,13 +206,14 @@ def _time_split(pairs, diff):
     return new, old
 
 
-def pr_alerts(repo, pr_number, base_ref, head, run=pr_base._run, say=print) -> dict:
-    """-> {new: [Alert], old: [Alert], diff: set | None} of the alerts of PR_NUMBER whose branch is HEAD. Dependabot and secret alerts are new when their file is in the PR diff; DIFF is the paths of that diff (None when git cannot tell), one `git diff` per call. Raises FindingsReadError when a read fails."""
+def pr_alerts(repo, pr_number, base_ref, head, run=pr_base._run, say=print, seen=()) -> dict:
+    """-> {new: [Alert], old: [Alert], diff: set | None} of the alerts of PR_NUMBER whose branch is HEAD. Dependabot and secret alerts are new when their file is in the PR diff; DIFF is the paths of that diff (None when git cannot tell), one `git diff` per call. The code-scanning bot's review comments on the PR are new; those whose key is in SEEN (reported in an earlier round) are left out. Raises FindingsReadError when a read fails."""
     new, old = [], []
     code = _code_scanning(run, repo, pr_number, base_ref, say)
     if code is not None:
         new.extend(code[0])
         old.extend(code[1])
+    new.extend(_review_comments(run, repo, pr_number, seen, code[0] if code is not None else [], say))
     diff = _pr_diff(repo, base_ref, head)
     dependabot = _read(run, repo, "repos/{owner}/{repo}/dependabot/alerts?state=open", "dependabot", say)
     if dependabot is not None:

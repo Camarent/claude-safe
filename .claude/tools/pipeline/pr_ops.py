@@ -43,7 +43,7 @@ from .pr_base import (
     _view,
 )
 from .pr_checkruns import CiReadError  # re-exported: the gate and the tests name it from pr_ops
-from .pr_findings_brief import write_brief
+from .pr_findings_brief import remember_seen, seen_keys, write_brief
 from .pr_release import (
     _PIN,
     _SEMVER,
@@ -379,13 +379,15 @@ def _findings_gate(a_dir, repo, cfg, stage, br, final, rnd) -> str:
     number, base_ref = (pr_base._view(repo, br, f) for f in ("number", "baseRefName"))
     if number is None:
         raise Blocked(f"cannot read the PR number of {br}: its alerts were not checked")
-    found = pr_findings.pr_alerts(repo, number, base_ref, br)
+    # the final gate ignores the keys of earlier rounds: a review comment reported before and still open blocks the merge
+    found = pr_findings.pr_alerts(repo, number, base_ref, br, seen=() if final else seen_keys(a_dir, stage))
     new, old = found["new"], found["old"]
     if not new:
         return f"no new findings; old: {', '.join(pr_findings.alert_urls(old, repo)) or 'none'}"
     if final:
         raise Blocked(pr_findings.blocked_text(new, repo))
     path = write_brief(a_dir, stage, new, rnd)
+    remember_seen(a_dir, stage, new)  # a later round leaves these review comments out: they were reported in this round
     raise FindingsFound(f"{len(new)} new finding(s) on {br}; brief: {path}\n{pr_findings.blocked_text(new, repo)}")
 
 
