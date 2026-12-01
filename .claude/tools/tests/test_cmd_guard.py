@@ -460,6 +460,16 @@ class CdGitRewriteTest(unittest.TestCase):
         self.assertEqual(got["permissionDecision"], "deny")
         self.assertIn("git -C /w status", got["permissionDecisionReason"])
 
+    def test_unexpected_error_fails_closed(self):  # C3: main() turns any error in check() into exit 2 (deny), never 0 (allow)
+        import io
+        from contextlib import redirect_stderr
+        from unittest import mock
+
+        err = io.StringIO()
+        with mock.patch.object(cmd_guard, "check", side_effect=RuntimeError("boom")), redirect_stderr(err):
+            self.assertEqual(cmd_guard.main(), 2)
+        self.assertIn("the Bash command is denied", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -314,7 +314,7 @@ def _write_explore_log(log, got, path):
         ]
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         Path(path).write_text("\n".join(body) + "\n", encoding="utf-8")
-    except Exception as err:  # a log never fails the planner
+    except Exception as err:  # noqa: BLE001  # KEEP: a log of any error never fails the planner
         swallowed("plan_context.log", err)
 
 
@@ -430,7 +430,7 @@ def _model_digest(repo, roots, text, cfg):
     for root in roots:
         try:
             named = model_files(root, text, cfg)
-        except Exception as e:  # Strata or index trouble never fails the planner
+        except Exception as e:  # noqa: BLE001  # KEEP: Strata or index trouble of any type never fails the planner
             lines.append(f"(local model down: {str(e)[:80]})")
             continue
         got = digest(root, with_tests(root, with_docs(root, named)))

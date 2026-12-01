@@ -71,8 +71,10 @@ extend-exclude = [".work", ".uv"]
 select = ["E4", "E7", "E9", "F", "B", "UP", "SIM", "I", "C4", "RUF100", "RUF005", "ISC", "PLE", "RUF059", "RUF001", "PLW2901", "PLW1510", "S"]
 # S404, S603, S606, S607: the tools drive git, node and lp by design (same skips as bandit in scripts/dev.sh sec: B404, B603, B606, B607)
 ignore = ["S404", "S603", "S606", "S607"]
-external = ["BLE001"]   # BLE001 is run per file (ruff check --select BLE001); its KEEP noqa lines must not trip RUF100
-allowed-confusables =["ℹ", "×"]   # deliberate symbols in output text (qrun, progress)
+# BLE001 (blind except) is not selected repo-wide (37 hits); its noqa markers on the KEEP catches are documented
+# intent, so RUF100 must not flag them as unused. BLE001 is run per file (ruff check --select BLE001).
+external = ["BLE001"]
+allowed-confusables = ["ℹ", "×"]   # deliberate symbols in output text (qrun, progress)
 
 [tool.ruff.lint.per-file-ignores]
 "**/test_*.py" = ["B011", "SIM115"]

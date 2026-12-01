@@ -104,7 +104,7 @@ def judge(prompt, llm=None):
         else:
             parse = json.loads
         return parse(llm(prompt)) or {}
-    except Exception as ex:  # fail open: the ladder goes on as it did before the gate
+    except Exception as ex:  # noqa: BLE001  # KEEP: fail open on any model or parse error, the ladder goes on as before the gate
         swallowed("escalation_gate.judge", ex)
         return {}
 

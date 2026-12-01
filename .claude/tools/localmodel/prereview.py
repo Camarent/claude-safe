@@ -118,7 +118,7 @@ def job_diff(stage, task, d, limit=PREREVIEW_DIFF_CHARS):
         if task not in wt.read_manifest(d, stage):
             return None
         out = wt.diff(d, stage, task, limit)
-    except Exception as e:  # best effort: fall back to the plain diff
+    except Exception as e:  # noqa: BLE001  # KEEP: best effort, any wt error falls back to the plain diff
         swallowed("prereview.job_diff", e)
         return None
     return "" if out.startswith(NO_COMMITS) else out
@@ -201,7 +201,7 @@ def run(stage, task, d, git=git_text, review=lp_rc, context=usage_context):
         f.write(diff)
         try:
             b.write(brief_text + context(d, paths))
-        except Exception as e:  # context is a bonus: the review still runs on the plain brief
+        except Exception as e:  # noqa: BLE001  # KEEP: context is a bonus, any error still runs the review on the plain brief
             swallowed("prereview.run context", e)
             b.write(brief_text)
     try:

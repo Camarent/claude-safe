@@ -502,7 +502,7 @@ def agent_files(repos, request, leads="", post=_post, run=run_tool, log=None, ar
             results, bad = _run_calls(calls, run, repos, ledger, log, turn)
             msgs.append({"role": "user", "content": results})
             err_run = err_run + bad if bad else 0  # a good result resets the run only when every result of the turn is good
-    except Exception as ex:  # Strata or network trouble never fails the planner
+    except Exception as ex:  # noqa: BLE001  # KEEP: Strata or network trouble of any type never fails the planner
         swallowed("agent_files.explore", ex)
         STATS["ended"] = "error:" + type(ex).__name__
         if log is not None:
