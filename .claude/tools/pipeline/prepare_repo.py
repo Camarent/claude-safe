@@ -1,4 +1,4 @@
-"""prepare-repo: add the pipeline's local files to `.git/info/exclude` and the tracked `.gitignore` of the repo (`nested_repo_excludes` to every nested repo), the `.gitignore` lines of the detected languages, and a git-excluded CLAUDE.md with a `## Docs` section (repo has a docs folder). Only appends: an existing line is never changed or moved. Idempotent.
+"""prepare-repo: add the pipeline's local files to `.git/info/exclude` and the tracked `.gitignore` of the repo (`nested_repo_excludes` to every nested repo), the `.gitignore` lines of the detected languages, and a git-excluded CLAUDE.md with `## Docs` and `## Conventions` sections (repo has a docs folder). Only appends: an existing line is never changed or moved. Idempotent.
 It also REPORTS (writes nothing): malformed AUDIT.md audit-tools lines, a missing `worktrees` setting (`--add-worktrees` adds `"worktrees": true` to pipeline.json), gate tools missing from PATH.
 `--dry-run` prints what would be added and changes nothing. `--check` prints the same adds as `missing:` lines plus the report lines, writes nothing, and exits 1 when anything is listed (0 and `ok` when the repo is prepared).
 
@@ -14,6 +14,8 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # 
 from pipeline import gitx
 from pipeline.configuration import (
     CLAUDE_FILE,
+    CONVENTIONS_HEADING,
+    CONVENTIONS_SECTION_TEMPLATE,
     DOCS_HEADING,
     DOCS_SECTION_TEMPLATE,
     EXCLUDE_FILE,
@@ -102,12 +104,21 @@ def _docs_text(repo):
     return DOCS_SECTION_TEMPLATE.format(heading=DOCS_HEADING, dir=docs.strip("/"))
 
 
+def _conventions_text(repo):
+    """-> the `## Conventions` section text (written after `## Docs`), "" when the repo has no docs folder."""
+    docs = str(project(repo).get("docs_dir") or "")
+    if not docs or not os.path.isdir(os.path.join(repo, docs)):
+        return ""
+    return "\n" + CONVENTIONS_SECTION_TEMPLATE.format(heading=CONVENTIONS_HEADING, dir=docs.strip("/"))
+
+
 def _claude_sections(repo, dry):
-    """-> 'file: line' strings for a new CLAUDE.md (`## Docs`) and its exclude line; [] unless there is a section to write, no CLAUDE.md, and it is not tracked."""
+    """-> 'file: line' strings for a new CLAUDE.md (`## Docs`, `## Conventions`) and its exclude line; [] unless there is a section to write, no CLAUDE.md, and it is not tracked."""
     path = os.path.join(repo, CLAUDE_FILE)
     text = _docs_text(repo)
     if not text or os.path.lexists(path) or _is_tracked(repo, CLAUDE_FILE):
         return []  # an existing (or tracked) CLAUDE.md is the owner's: `report` names the missing section
+    text += _conventions_text(repo)
     added = [f"{CLAUDE_FILE}: {ln}" for ln in text.splitlines() if ln]
     if not dry:
         with open(path, "x", encoding="utf-8") as fh:  # never clobbers a file that appeared meanwhile
@@ -171,7 +182,18 @@ def report(repo: str) -> list[str]:
         out.append(
             f'{PIPELINE_JSON}: no `{WORKTREES_KEY}` setting: parallel tasks in one checkout see each other\'s half-done files; rerun with --add-worktrees to add `"{WORKTREES_KEY}": true`'
         )
-    return out + _docs_section_missing(repo) + toolchain_problems(repo) + gates_missing(repo) + docs_links_missing(repo)
+    return out + _docs_section_missing(repo) + _conventions_section_missing(repo) + toolchain_problems(repo) + gates_missing(repo) + docs_links_missing(repo)
+
+
+def _conventions_section_missing(repo):
+    """-> a report line when the repo has a docs folder and an existing CLAUDE.md without a `## Conventions` section (never edited here, like `_docs_section_missing`)."""
+    docs = str(project(repo).get("docs_dir") or "")
+    text = read_text(os.path.join(repo, CLAUDE_FILE))
+    if not docs or not os.path.isdir(os.path.join(repo, docs)) or not text or re.search(r"^" + re.escape(CONVENTIONS_HEADING) + r"\b", text, re.M):
+        return []
+    return [
+        f"{CLAUDE_FILE}: no `{CONVENTIONS_HEADING}` section: add one with the rules of this repo's docs ({docs.strip('/')}/) (this file is not edited here)"
+    ]
 
 
 def _docs_section_missing(repo):

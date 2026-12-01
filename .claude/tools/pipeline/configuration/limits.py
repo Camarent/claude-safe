@@ -59,6 +59,14 @@ PIPELINE_JSON = "pipeline.json"  # prepare_repo.py: project settings file name
 CLAUDE_FILE = "CLAUDE.md"  # prepare_repo.py: workspace notes file that may get the `## Docs` section
 DOCS_HEADING = "## Docs"  # heading final-docs looks for in CLAUDE_FILE
 DOCS_SECTION_TEMPLATE = "{heading}\n\nDocs folder: `{dir}/`\n"  # prepare_repo.py: the section written when the repo has a docs folder
+CONVENTIONS_HEADING = "## Conventions"  # prepare_repo.py: heading of the section written after `## Docs` in a new CLAUDE.md
+CONVENTIONS_SECTION_TEMPLATE = (
+    "{heading}\n\n"
+    "- One fact lives in one doc; other docs link to it.\n"
+    "- Module contracts live under `{dir}/modules/`.\n"
+    "- No machine counts or line numbers in hand-written docs.\n"
+    "- A docs change ships in the same stage as the code change.\n"
+)  # prepare_repo.py: the section written with the docs section (same condition)
 LANG_MARKERS = (
     ("cpp", ("CMakeLists.txt", "meson.build", "*.cpp", "*.cc", "*.hpp"), ("", "src")),
     ("rust", ("Cargo.toml",), ("",)),

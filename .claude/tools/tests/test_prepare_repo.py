@@ -493,6 +493,27 @@ class PrepareExtrasTest(unittest.TestCase):
         self.assertNotIn("## Guidelines", text)
         self.assertEqual(lines(self.repo).count("CLAUDE.md"), 1)
 
+    def test_conventions_section_in_new_claude_md(self):
+        os.makedirs(os.path.join(self.repo, "docs"))
+        self.run_main()
+        text = self.claude()
+        self.assertIn("## Conventions", text)
+        self.assertLess(text.index("## Docs"), text.index("## Conventions"))  # written after the Docs section
+        self.assertIn("`docs/modules/`", text)
+        self.assertEqual(self.run_main().splitlines()[0], "already prepared")  # second run: nothing left to add
+
+    def test_report_missing_conventions(self):
+        os.makedirs(os.path.join(self.repo, "docs"))
+        write(self.repo, "CLAUDE.md", "# x\n\n## Docs\nsee docs/\n")
+        before = self.claude()
+        out = self.run_main()
+        self.assertIn("report: CLAUDE.md: no `## Conventions` section", out)
+        self.assertEqual(self.claude(), before)  # the owner's file is never edited
+
+    def test_no_conventions_report_without_docs_folder(self):
+        write(self.repo, "CLAUDE.md", "# x\n")
+        self.assertNotIn("## Conventions", self.run_main())
+
 
 if __name__ == "__main__":
     unittest.main()
