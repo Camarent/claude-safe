@@ -208,5 +208,8 @@ def tool_setting(name) -> Any:  # the type follows the setting: a float timeout,
 
 
 def enable_production_providers() -> None:
-    """The composition root of a real run (the entry points wave.py and plan.py call it): enable PRODUCTION_PROVIDERS unless the caller set CS_PROVIDERS."""
-    os.environ.setdefault(TOOL_ENV_PREFIX + "PROVIDERS", ",".join(PRODUCTION_PROVIDERS))
+    """The composition root of a real run (the entry points wave.py and plan.py call it): in THIS process only, make PRODUCTION_PROVIDERS the PROVIDERS default.
+    The environment is not touched: a child process (a dev session, qrun, the tests a dev runs) keeps the library default and cannot start a real model call.
+    A CS_PROVIDERS the caller set still wins (tool_setting reads the env first)."""
+    _, key, parse, env_ok = _SETTINGS["PROVIDERS"]
+    _SETTINGS["PROVIDERS"] = (PRODUCTION_PROVIDERS, key, parse, env_ok)

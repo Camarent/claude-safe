@@ -28,7 +28,7 @@ A session of a pipeline role runs on one provider. The default provider is claud
 
 ## Runbook
 Lines for `.notes/run-with-wrapper.md`, which the lead copies (`.notes/` is git-ignored):
-- Vibe is on in a real run: the entry points `wave.py` and `plan.py` call `enable_production_providers`, which sets `CS_PROVIDERS=claude,vibe` unless the caller already set it (`CS_PROVIDERS=claude` turns it off). The library default stays `claude` only, so a test, which never goes through an entry point, cannot start a real model call.
+- Vibe is on in a real run: the entry points `wave.py` and `plan.py` call `enable_production_providers`, which makes `claude,vibe` the `PROVIDERS` default in that process only; a `CS_PROVIDERS` the caller set still wins (`CS_PROVIDERS=claude` turns it off). The environment is not touched, so a child process (a dev session, `qrun`, the tests a dev runs) keeps the library default `claude`, and a test, which never goes through an entry point, cannot start a real model call.
 - A driver wait on a usage limit becomes a rerun on `PROVIDER_FALLBACK` when vibe is enabled. It does not wait for the reset in that case.
 - Retro line: `provider fallback ran: <n> sessions, roles <roles>`. It comes from `feature_retro.fallback_lines`, which counts the sessions that reran.
 - Reading `lp_calls`: each session line in the metrics carries `lp_calls` only when the run made `lp` calls. The aggregate reads `lp_calls` per provider from the digest, so compare vibe and claude sessions there.

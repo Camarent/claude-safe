@@ -1,6 +1,7 @@
 """providers.route: the provider settings, the config errors and the routes seeded from docs/trials/mistral-routing.md."""
 
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -38,6 +39,9 @@ class RouterTest(unittest.TestCase):
         self.addCleanup(env.stop)
         for name in PROVIDER_KEYS:
             os.environ.pop(literals.TOOL_ENV_PREFIX + name, None)
+        settings = mock.patch.dict(literals._SETTINGS)  # enable_production_providers changes the PROVIDERS default in this process: undo it after each test
+        settings.start()
+        self.addCleanup(settings.stop)
         cwd = mock.patch("os.getcwd", return_value=tmp.name)
         cwd.start()
         self.addCleanup(cwd.stop)
@@ -76,6 +80,17 @@ class RouterTest(unittest.TestCase):
         row = providers.route("dev", 2)
         self.assertEqual(row["provider"], "vibe")
         self.assertEqual(row["model"], "mistral-large-4-0")
+
+    def test_the_entry_point_does_not_touch_the_environment_so_children_stay_claude_only(self):
+        # the first version set CS_PROVIDERS in os.environ: every child (dev session, qrun, the tests a dev runs) inherited it and started real vibe calls
+        literals.enable_production_providers()
+        self.assertNotIn(literals.TOOL_ENV_PREFIX + "PROVIDERS", os.environ)
+
+    def test_a_child_process_of_a_real_run_sees_claude_only(self):
+        literals.enable_production_providers()
+        probe = f"import sys; sys.path.insert(0, {TOOLS!r}); from pipeline.configuration import tool_setting; print(','.join(tool_setting('PROVIDERS')))"
+        out = subprocess.run([sys.executable, "-I", "-c", probe], capture_output=True, text=True, check=True, env=dict(os.environ), cwd=tempfile.gettempdir())
+        self.assertEqual(out.stdout.strip(), "claude")
 
     def test_a_callers_own_providers_setting_wins_over_the_entry_point(self):
         os.environ[literals.TOOL_ENV_PREFIX + "PROVIDERS"] = "claude"  # CS_PROVIDERS=claude turns Mistral off
