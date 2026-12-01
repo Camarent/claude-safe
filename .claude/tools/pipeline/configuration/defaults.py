@@ -149,6 +149,7 @@ DEV_GATE_FULL_CMDS_KEY = "dev_gate_full_cmds"  # the PROJECT_DEFAULTS key above:
 DEV_GATE_REPEAT_MAX_KEY = "dev_gate_repeat_max"  # the PROJECT_DEFAULTS key above: most repeats of a red dev gate run
 DEV_FORMAT_CMD_KEY = "dev_format_cmd"  # the PROJECT_DEFAULTS key above: the formatter the dev brief names for changed files
 DOCS_LINKS_CMD_KEY = "docs_links_cmd"  # the PROJECT_DEFAULTS key above: the links command the final-docs brief names
+DOCS_LINKS_FALLBACK = ".claude/tools/docs_links.py"  # stdlib link checker (python3 -I, FILE args): named by prepare-repo when docs_links_cmd is not runnable
 GATE_SLOTS_KEY = "gate_slots"  # the PROJECT_DEFAULTS key above: gate commands running at once on this host
 LAUNCHER_KEY = "launcher"  # the PROJECT_DEFAULTS key above: the repo's launcher command (launcher_guard.py)
 PREFLIGHT_KEY = "preflight_gates"  # the PROJECT_DEFAULTS key above

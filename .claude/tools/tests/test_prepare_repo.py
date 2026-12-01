@@ -254,7 +254,7 @@ class PrepareExtrasTest(unittest.TestCase):
         self.assertEqual(snapshot(self.repo), before)  # .gitignore, exclude and pipeline.json untouched
 
     def test_check_prepared_repo_ok(self):
-        write(self.repo, "pipeline.json", '{"worktrees": true}')
+        write(self.repo, "pipeline.json", '{"worktrees": true, "gates": [{"name": "u", "cmd": "echo hi"}]}')
         self.run_main()
         rc, text = self.run_check()
         self.assertEqual(rc, 0)
@@ -340,6 +340,35 @@ class PrepareExtrasTest(unittest.TestCase):
             os.chmod(fake, 0o755)
             write(self.repo, "pipeline.json", json.dumps({"gates": [{"name": "t", "cmd": f"{fake} -m pytest"}]}))
             self.assertIn("cannot import `pytest`", self.run_main())
+
+    def report_of(self, cfg):
+        write(self.repo, "pipeline.json", json.dumps(cfg))
+        clear_cache()
+        return prepare_repo.report(self.repo)
+
+    def test_report_no_gates(self):
+        text = "\n".join(self.report_of({"worktrees": True}))
+        self.assertIn("pipeline.json: no `gates` list", text)
+        self.assertIn("(or it is empty)", "\n".join(self.report_of({"worktrees": True, "gates": []})))
+
+    def test_report_gates_present_silent(self):
+        text = "\n".join(self.report_of({"worktrees": True, "gates": [{"name": "u", "cmd": "echo hi"}]}))
+        self.assertNotIn("no `gates` list", text)
+
+    def test_report_no_pipeline_json_silent(self):
+        clear_cache()
+        self.assertNotIn("no `gates` list", "\n".join(prepare_repo.report(self.repo)))
+
+    def test_report_docs_link_tool_missing(self):
+        cfg = {"gates": [{"name": "u", "cmd": "echo hi"}], "docs_links_cmd": "no-such-links-tool-xyz --check"}
+        text = "\n".join(self.report_of(cfg))
+        self.assertIn("`no-such-links-tool-xyz`, which is not on PATH and not a repo file", text)
+        self.assertIn(".claude/tools/docs_links.py", text)
+
+    def test_report_docs_link_tool_present_as_repo_file_silent(self):
+        write(self.repo, "linkcheck", "#!/bin/sh\n")
+        cfg = {"gates": [{"name": "u", "cmd": "echo hi"}], "docs_links_cmd": "linkcheck --check"}
+        self.assertNotIn("docs_links_cmd", "\n".join(self.report_of(cfg)))
 
     def test_crlf_files_keep_their_line_ending(self):
         with open(os.path.join(self.repo, ".gitignore"), "wb") as fh:
