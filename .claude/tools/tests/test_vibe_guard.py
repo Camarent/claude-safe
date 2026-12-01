@@ -138,18 +138,18 @@ class ConfineTest(unittest.TestCase):
 class ToolsTest(unittest.TestCase):
     def test_dev_tools(self):
         tools = vg.frontmatter_tools(os.path.join(AGENTS, "dev.md"))
-        self.assertEqual(vg.enabled_tools(tools), ["read_file", "edit", "write_file", "bash"])
+        self.assertEqual(vg.enabled_tools(tools), ["read_file", "edit", "write_file", "bash", "grep"])
 
     def test_docs_writer_and_reviewer_tools(self):
-        self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "docs-writer.md"))), ["read_file", "write_file", "edit", "bash"])
-        self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "reviewer.md"))), ["read_file", "bash", "edit", "write_file"])
+        self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "docs-writer.md"))), ["read_file", "write_file", "edit", "bash", "grep"])
+        self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "reviewer.md"))), ["read_file", "grep", "bash", "edit", "write_file"])
 
     def test_the_tool_names_are_the_ones_vibe_has(self):
         """`--enabled-tools read` matched no tool: Vibe named the real read_file tool "not enabled" and denied every read ("approval policy", approvalSource never). The names come from Vibe's reference."""
         self.assertEqual(
             set(vg.enabled_tools(["Read", "Edit", "Write", "Grep", "Bash"])),
-            {"read_file", "edit", "write_file", "bash"},
-            "Vibe has no grep tool: search goes through bash",
+            {"read_file", "edit", "write_file", "bash", "grep"},
+            "Vibe 3.1 has a built-in grep tool (recursive, always allowed); Glob has none, search by name goes through find",
         )
 
     def test_unmapped_tools_dropped(self):
