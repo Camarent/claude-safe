@@ -49,7 +49,7 @@ def check(text: str) -> list[str]:
         if len(row) != len(header):
             problems.append(f"row {n}: {len(row)} cells, header has {len(header)}")
             continue
-        cells = dict(zip(header, row))
+        cells = dict(zip(header, row, strict=True))
         for col in REQUIRED_COLUMNS:
             if not cells[col]:
                 problems.append(f"row {n}: empty cell in column {col}")
