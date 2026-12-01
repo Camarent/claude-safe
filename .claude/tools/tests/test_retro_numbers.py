@@ -353,8 +353,12 @@ class GateLines(unittest.TestCase):
                 ev(ev="report", id=f"g{tid}", task=tid, role="script", verdict=verdict, file=f),
             ]
 
-        sonnet = lambda t: [ev(ev="dispatch", id=f"s{t}", task=t, role="dev", model="sonnet"), ev(ev="report", id=f"s{t}", task=t, role="dev", verdict="DONE")]  # noqa: E731
-        passed = lambda t: [ev(ev="report", id=f"p{t}", task=t, role="reviewer", verdict="PASS")]  # noqa: E731
+        def sonnet(t):
+            return [ev(ev="dispatch", id=f"s{t}", task=t, role="dev", model="sonnet"), ev(ev="report", id=f"s{t}", task=t, role="dev", verdict="DONE")]
+
+        def passed(t):
+            return [ev(ev="report", id=f"p{t}", task=t, role="reviewer", verdict="PASS")]
+
         rows = [
             *gate("t1", "FAIL", "judge FAIL: stale file | BLOCKED.md"),
             ev(ev="retry", task="t1"),  # veto, lead retried

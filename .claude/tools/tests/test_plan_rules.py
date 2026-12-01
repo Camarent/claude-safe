@@ -300,7 +300,10 @@ class PhaseDependsTest(unittest.TestCase):
         from pipeline.plan_check import _phase_link_problems
 
         earlier = [{"dir": "01-audit", "paths": []}]
-        mk = lambda dep: {"dir": "02-x", "paths": [], "depends": [dep]}  # noqa: E731
+
+        def mk(dep):
+            return {"dir": "02-x", "paths": [], "depends": [dep]}
+
         self.assertEqual(_phase_link_problems(mk("01-audit"), earlier), [])
         self.assertEqual(_phase_link_problems(mk("audit"), earlier), [])
         for bad in ("01", "03-later", "Audit"):

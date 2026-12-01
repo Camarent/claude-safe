@@ -72,7 +72,10 @@ class LocalMergeTest(unittest.TestCase):
         git(self.d, "switch", "-q", "stage/f")
         bad = SimpleNamespace(returncode=1, stdout="", stderr="hook said no")
         real = pr_base._run
-        fake = lambda args, cwd, timeout=120: bad if any("commit.py" in x for x in args) else real(args, cwd, timeout)  # noqa: E731
+
+        def fake(args, cwd, timeout=120):
+            return bad if any("commit.py" in x for x in args) else real(args, cwd, timeout)
+
         with unittest.mock.patch.object(pr_base, "_run", fake), self.assertRaises(pr_ops.Blocked):
             pr_ops._local_merge_repo(self.d, {}, "stage/f", "f", self.d)
         self.assertEqual(git(self.d, "branch", "--show-current"), "stage/f")

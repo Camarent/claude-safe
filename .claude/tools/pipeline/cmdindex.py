@@ -18,9 +18,12 @@ import subprocess
 import sys
 
 from pipeline import cmdnames
-from pipeline.cmdnames import DEFAULT_SIDE, INDEX_NAME, command_name, commands, names_for, side_of  # noqa: F401  # re-exports: the public index API
+from pipeline.cmdnames import DEFAULT_SIDE, INDEX_NAME, command_name, commands, names_for, side_of
 from pipeline.configuration import HOME
 from pipeline.util import write_text
+
+# Re-exports: the public index API. Tests read DEFAULT_SIDE, INDEX_NAME and names_for through cmdindex.
+__all__ = ["DEFAULT_SIDE", "INDEX_NAME", "names_for"]
 
 BIN_DIRS = {"container": "bin", "host": "bin-host"}  # wrapper folders under the home; only `bin` is mounted on PATH in the container
 SIDES = ("host", "container", "both")

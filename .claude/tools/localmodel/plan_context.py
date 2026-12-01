@@ -27,9 +27,9 @@ from codenames import hit_file
 from pipeline import gitx
 from pipeline import phase_context as _phase
 from pipeline.configuration import WORK_DIR
-from pipeline.phase_context import _plan_rows, _read  # noqa: F401
+from pipeline.phase_context import _plan_rows, _read
 from pipeline.plan_files import PATH_FILE
-from pipeline.stage_recall import (  # noqa: F401
+from pipeline.stage_recall import (
     all_recall,
     context_paths,
     covered,
@@ -43,9 +43,9 @@ from pipeline.stage_recall import (  # noqa: F401
     task_info,
 )
 from pipeline.util import swallowed
-from search.ctx_config import CTX_DEFAULTS, ctx_config, ensure_index, indexed_repos, pick_root, pick_roots  # noqa: F401
+from search.ctx_config import CTX_DEFAULTS, ctx_config, ensure_index, indexed_repos, pick_root, pick_roots
 from search.leadparts import outline_lines, symbol_lines
-from search.leads_docs import (  # noqa: F401
+from search.leads_docs import (
     DESCRIBED,
     code_files,
     digest,
@@ -57,6 +57,28 @@ from search.leads_docs import (  # noqa: F401
 )
 from search.lpcall import git_text, lp
 from search.strata import strata_model
+
+# Re-exports: callers and tests reach these names through plan_context; the module itself does not use them.
+__all__ = [
+    "DESCRIBED",
+    "_read",
+    "all_recall",
+    "code_files",
+    "context_paths",
+    "covered",
+    "doc_mentions",
+    "find_context_file",
+    "group_of",
+    "indexed_repos",
+    "live_recall",
+    "modified_files",
+    "named_count",
+    "pack_paths",
+    "pack_sections",
+    "pick_root",
+    "task_info",
+    "top_line",
+]
 
 
 def sections(text):

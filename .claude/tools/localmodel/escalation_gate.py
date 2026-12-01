@@ -99,7 +99,11 @@ def judge(prompt, llm=None):
 
             if not strata_up():
                 return {}
-            llm = lambda p: askmodel.llm(p, GATE_ANSWER_TOKENS, think=True)  # noqa: E731
+
+            def ask(p):
+                return askmodel.llm(p, GATE_ANSWER_TOKENS, think=True)
+
+            llm = ask
             parse = askmodel.jsonobj
         else:
             parse = json.loads

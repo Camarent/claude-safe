@@ -66,8 +66,15 @@ class _Mat:
 
 def _fake_numpy():
     np = types.ModuleType("numpy")
-    np.asarray = lambda v, dtype=None: _Vec(v.xs if isinstance(v, _Vec) else v)  # type: ignore[attr-defined]  # noqa: V107 - mimics numpy.asarray(dtype=)
-    np.frombuffer = lambda b, dtype=None: _Vec(struct.unpack(f"{len(b) // 4}f", b))  # type: ignore[attr-defined]  # noqa: V107 - mimics numpy.frombuffer(dtype=)
+
+    def asarray(v, **_kw):  # numpy.asarray(dtype=): the keyword is accepted and ignored
+        return _Vec(v.xs if isinstance(v, _Vec) else v)
+
+    def frombuffer(b, **_kw):  # numpy.frombuffer(dtype=): the keyword is accepted and ignored
+        return _Vec(struct.unpack(f"{len(b) // 4}f", b))
+
+    np.asarray = asarray  # type: ignore[attr-defined]  # ModuleType has no numpy attributes
+    np.frombuffer = frombuffer  # type: ignore[attr-defined]  # ModuleType has no numpy attributes
     np.argsort = lambda v: sorted(range(len(v.xs)), key=lambda i: v.xs[i])  # type: ignore[attr-defined]
     return np
 
@@ -78,7 +85,7 @@ class _Emb:
     def __init__(self):
         self.calls = 0
 
-    def embed(self, texts, batch_size=64):  # noqa: V107 - mimics fastembed embed(batch_size=)
+    def embed(self, texts, **_kw):  # fastembed embed(batch_size=): the keyword is accepted and ignored
         for t in texts:
             self.calls += 1
             yield [float(len(t) % 7), float(t.count("daily")), 1.0]
