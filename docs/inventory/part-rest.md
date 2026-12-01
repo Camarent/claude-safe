@@ -17,11 +17,11 @@ Scope: 12 `.md` under `.claude/skills` and `.claude/commands`, plus 3 CLAUDE/ORC
 | .claude/commands/run-feature.md | 2314 | command | explicit `/run-feature` |
 | .claude/CLAUDE.md | 3155 | project CLAUDE.md, loaded at session start | always |
 | .claude/ORCHESTRATOR.md | 38869 | not loaded by CLAUDE.md; read on demand (pipeline mode, per CLAUDE rule) | explicit read |
-| /home/cam/.claude/CLAUDE.md | 3155 | user CLAUDE.md, loaded at session start | always; `@` include at line 17 |
-| /home/cam/.claude/skills/caveman/SKILL.md | 4409 | `@` include target of /home/cam/.claude/CLAUDE.md line 17 | always (expanded) |
+| ~/.claude/CLAUDE.md | 3155 | user CLAUDE.md, loaded at session start | always; `@` include at line 17 |
+| ~/.claude/skills/caveman/SKILL.md | 4409 | `@` include target of ~/.claude/CLAUDE.md line 17 | always (expanded) |
 
-- Repo-root `/home/cam/claude-safe/CLAUDE.md`: exists; grep finds no `@` include in it. Not a row.
-- Not in scope: `/home/cam/.claude/ORCHESTRATOR.md` (38869 bytes, same size as repo copy; not compared).
+- Repo-root `~/claude-safe/CLAUDE.md`: exists; grep finds no `@` include in it. Not a row.
+- Not in scope: `~/.claude/ORCHESTRATOR.md` (38869 bytes, same size as repo copy; not compared).
 - Loader/trigger wording is from the frontmatter and file names only. I did not read the other parts' conventions, so "as in the other parts" is not verified.
 
 ## Global sync
@@ -30,7 +30,7 @@ Scope: 12 `.md` under `.claude/skills` and `.claude/commands`, plus 3 CLAUDE/ORC
 - Drift check: `claude_config_drift` (line 30) uses rsync dry run `-n -i -c`; `dry_run_claude_config` (line 88) lists would-be changes.
 - `settings.json` is special: `jq` merge (lines 78-81), not a plain copy.
 - Direction: one-way, checkout → `~/.claude`. I did not check who calls `step_claude_config`, so I cannot say how often it runs.
-- Difference: `cmp` shows `.claude/CLAUDE.md` and `/home/cam/.claude/CLAUDE.md` identical (0 diff lines, both 3155 bytes). The two `caveman/SKILL.md` copies have equal size (4409); content not compared.
+- Difference: `cmp` shows `.claude/CLAUDE.md` and `~/.claude/CLAUDE.md` identical (0 diff lines, both 3155 bytes). The two `caveman/SKILL.md` copies have equal size (4409); content not compared.
 
 Counts: 16 table rows; 14 repo files read or sized, 0 contents dumped; 0 files changed.
 

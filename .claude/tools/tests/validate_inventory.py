@@ -100,7 +100,7 @@ def check_files(lines, root, errors):
     for cells in table_rows(lines):
         path = cells[0]
         if not path.startswith(CLAUDE_PREFIX):
-            continue  # rows outside the repo (/home/cam/.claude/...) are not walked
+            continue  # rows outside the repo (~/.claude/...) are not walked
         listed.add(path)
         full = os.path.join(root, path)
         if not os.path.isfile(full):

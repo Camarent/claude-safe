@@ -1,6 +1,6 @@
 ## Files
 
-Scope: agents (19 repo files), practices (32 files: `.claude/practices/*.md` and `guidelines/`), skills and commands (11 skill `.md` plus 1 command), root files (`.claude/CLAUDE.md`, `.claude/ORCHESTRATOR.md`), and 2 rows outside the repo (`/home/cam/.claude/`). Bytes from `wc -c`. Paths are repo-relative under `.claude/`; the practice rows carry the `.claude/practices/` prefix here.
+Scope: agents (19 repo files), practices (32 files: `.claude/practices/*.md` and `guidelines/`), skills and commands (11 skill `.md` plus 1 command), root files (`.claude/CLAUDE.md`, `.claude/ORCHESTRATOR.md`), and 2 rows outside the repo (`~/.claude/`). Bytes from `wc -c`. Paths are repo-relative under `.claude/`; the practice rows carry the `.claude/practices/` prefix here.
 
 | path | bytes | loader | trigger |
 |---|---|---|---|
@@ -69,8 +69,8 @@ Scope: agents (19 repo files), practices (32 files: `.claude/practices/*.md` and
 | .claude/commands/run-feature.md | 2314 | command | explicit `/run-feature` |
 | .claude/CLAUDE.md | 3155 | project CLAUDE.md, loaded at session start | always |
 | .claude/ORCHESTRATOR.md | 38869 | not loaded by CLAUDE.md; read on demand (pipeline mode, per CLAUDE rule) | explicit read |
-| /home/cam/.claude/CLAUDE.md | 3155 | user CLAUDE.md, loaded at session start | always; `@` include at line 17 |
-| /home/cam/.claude/skills/caveman/SKILL.md | 4409 | `@` include target of /home/cam/.claude/CLAUDE.md line 17 | always (expanded) |
+| ~/.claude/CLAUDE.md | 3155 | user CLAUDE.md, loaded at session start | always; `@` include at line 17 |
+| ~/.claude/skills/caveman/SKILL.md | 4409 | `@` include target of ~/.claude/CLAUDE.md line 17 | always (expanded) |
 
 - Agents: total of 19 repo files: 154574 bytes (wc -c).
 - Agents: ~/.claude/agents holds 12 generated `pl-*.md` files plus copies; they are outside the repo, not listed above.
@@ -78,8 +78,8 @@ Scope: agents (19 repo files), practices (32 files: `.claude/practices/*.md` and
 - Practices: agents cite `/root/.claude/practices/...` (installed copy). The repo copy is the source.
 - Practices: the practice files cited in `CLAUDE.md` are under `guidelines/`, not the top-level names.
 - Skills: loader/trigger wording is from the frontmatter and file names only. I did not read the other parts' conventions, so "as in the other parts" is not verified.
-- Skills: repo-root `/home/cam/claude-safe/CLAUDE.md` exists; grep finds no `@` include in it. Not a row.
-- Skills: not in scope: `/home/cam/.claude/ORCHESTRATOR.md` (38869 bytes, same size as repo copy; not compared).
+- Skills: repo-root `~/claude-safe/CLAUDE.md` exists; grep finds no `@` include in it. Not a row.
+- Skills: not in scope: `~/.claude/ORCHESTRATOR.md` (38869 bytes, same size as repo copy; not compared).
 
 Counts (rest): 16 table rows, complete, nothing partial. Practices: 32 files listed, 0 bodies read.
 
@@ -208,7 +208,7 @@ Could not verify: whether `main()` always prints `report()` lines (not read past
 - Drift check: `claude_config_drift` (line 30) uses rsync dry run `-n -i -c`; `dry_run_claude_config` (line 88) lists would-be changes.
 - `settings.json` is special: `jq` merge (lines 78-81), not a plain copy.
 - Direction: one-way, checkout → `~/.claude`. I did not check who calls `step_claude_config`, so I cannot say how often it runs.
-- Difference: `cmp` shows `.claude/CLAUDE.md` and `/home/cam/.claude/CLAUDE.md` identical (0 diff lines, both 3155 bytes). The two `caveman/SKILL.md` copies have equal size (4409); content not compared.
+- Difference: `cmp` shows `.claude/CLAUDE.md` and `~/.claude/CLAUDE.md` identical (0 diff lines, both 3155 bytes). The two `caveman/SKILL.md` copies have equal size (4409); content not compared.
 
 Counts: 16 table rows; 14 repo files read or sized, 0 contents dumped; 0 files changed.
 
@@ -220,7 +220,7 @@ Bytes per top folder (`wc -c` per file, summed with `python3 -I -c` over `os.pat
 - practices: 32 files, 247717 bytes (`.claude/practices/*.md` plus `guidelines/`).
 - skills: 11 files, 44897 bytes (`.claude/skills/*/*.md`).
 - commands: 1 file, 2314 bytes (`.claude/commands/run-feature.md`).
-- root files: 2 files, 42024 bytes (`.claude/CLAUDE.md`, `.claude/ORCHESTRATOR.md`). The two `/home/cam/.claude/` rows are outside the repo and not summed.
+- root files: 2 files, 42024 bytes (`.claude/CLAUDE.md`, `.claude/ORCHESTRATOR.md`). The two `~/.claude/` rows are outside the repo and not summed.
 
 Partial markers (copied as is, not researched):
 - `## Load map (partial)` in the agents part: missing agent bodies not read in full; triggers verified only for architect.md:55, dev.md:19/24, reviewer.md:19.
