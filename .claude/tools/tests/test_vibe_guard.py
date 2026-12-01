@@ -400,6 +400,87 @@ class HookModesTest(unittest.TestCase):
         self.assertEqual(self._run("pre-llm", None, "not-a-number", "m"), "")
 
 
+class RewriteRecursiveGrepTest(unittest.TestCase):
+    """`grep -rn PATTERN FILE` reads the same as `grep -n PATTERN FILE`, but Vibe asks an approval for the recursive flag and a headless run refuses it: the hook drops the flag instead
+    of refusing. A directory (or no operand) is a real recursion: it stays refused."""
+
+    def setUp(self):
+        from pipeline import vibe_confine
+
+        self.vc = vibe_confine
+        self.wt, _ = _job()
+        os.makedirs(os.path.join(self.wt, "docs"))
+        for name in ("a.md", "b.md"):
+            with open(os.path.join(self.wt, "docs", name), "w", encoding="utf-8") as f:
+                f.write("needle\n")
+
+    def _rw(self, cmd):
+        return self.vc.rewrite_command(cmd, self.wt)
+
+    def test_a_recursive_flag_on_plain_files_is_dropped(self):
+        self.assertEqual(self._rw("grep -rn needle docs/a.md"), "grep -n needle docs/a.md")
+        self.assertEqual(self._rw("grep --recursive needle docs/a.md"), "grep needle docs/a.md")
+        self.assertEqual(self._rw("grep -R needle docs/a.md docs/b.md"), "grep needle docs/a.md docs/b.md")
+        self.assertEqual(self._rw("grep -nr -e needle docs/a.md"), "grep -n -e needle docs/a.md")
+
+    def test_a_flag_with_a_value_keeps_its_value(self):
+        self.assertEqual(self._rw("grep -rA3 needle docs/a.md"), "grep -A3 needle docs/a.md")
+        self.assertEqual(self._rw("grep -r -m 1 needle docs/a.md"), "grep -m 1 needle docs/a.md")
+
+    def test_a_glob_that_expands_to_files_counts_and_pipes_and_redirects_stay(self):
+        self.assertEqual(self._rw("grep -rn needle docs/*.md | head -3"), "grep -n needle docs/*.md | head -3")
+        self.assertEqual(self._rw("grep -rn needle docs/a.md 2>/dev/null; ls docs"), "grep -n needle docs/a.md 2>/dev/null; ls docs")
+
+    def test_a_real_recursion_is_not_rewritten(self):
+        for cmd in (
+            "grep -rn needle docs",
+            "grep -rn needle",
+            "grep -rn needle .",
+            "grep -rn needle docs/missing.md",
+            "grep -rn needle docs/a.md docs",
+            "grep -rn needle docs/*/x.md",
+            "grep -rn needle -",
+        ):
+            self.assertIsNone(self._rw(cmd), cmd)
+
+    def test_other_commands_are_left_alone(self):
+        for cmd in ("grep -n needle docs/a.md", "cat docs/a.md", "ls -R docs", "echo grep -rn needle docs/a.md"):
+            self.assertIsNone(self._rw(cmd), cmd)
+
+    def test_only_the_grep_segment_changes(self):
+        self.assertEqual(self._rw("ls docs && grep -rn needle docs/a.md && cat docs/b.md"), "ls docs && grep -n needle docs/a.md && cat docs/b.md")
+
+    def _hook(self, command):
+        import contextlib
+        import io
+        import json
+
+        state = tracked_mkdtemp(prefix="state-")
+        scratch = tracked_mkdtemp(prefix="scratch-")
+        payload = {"hook_event_name": "pre_tool", "tool_name": "file_system.bash", "cwd": self.wt, "tool_input": {"command": command, "timeout": 30}}
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(payload))), contextlib.redirect_stdout(out):
+            self.assertEqual(vg.hook_main(["pre-tool", self.wt, scratch, state]), 0)
+        return (json.loads(out.getvalue()) if out.getvalue().strip() else {}), state
+
+    def test_the_hook_allows_with_the_rewritten_command_and_keeps_the_other_input_fields(self):
+        answer, state = self._hook("grep -rn needle docs/a.md")
+        self.assertEqual(answer["decision"], "allow")
+        self.assertEqual(answer["hook_specific_output"]["tool_input"], {"command": "grep -n needle docs/a.md", "timeout": 30})
+        self.assertFalse(os.path.exists(os.path.join(state, "vibe-blocked.jsonl")), "a rewritten call is not a refused call")
+
+    def test_the_hook_still_refuses_a_directory_recursion_and_counts_it(self):
+        answer, state = self._hook("grep -rn needle docs")
+        self.assertEqual(answer["decision"], "deny")
+        self.assertIn("recursive option", answer["reason"])
+        self.assertTrue(os.path.exists(os.path.join(state, "vibe-blocked.jsonl")))
+
+    def test_the_rewritten_command_still_goes_through_the_other_rules(self):
+        answer, _ = self._hook("grep -rn needle docs/a.md > /etc/out.txt")
+        self.assertEqual(answer["decision"], "deny")
+        self.assertIn("outside the job worktree", answer["reason"])
+
+
 class DiffCheckTest(unittest.TestCase):
     def test_clean_diff(self):
         d = _repo()
