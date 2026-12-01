@@ -20,6 +20,10 @@ ref_named=0
 apply=0
 compare=0
 
+# --compare blocks (exit 10) only when a file of these groups differs from REF; other groups (code: tools, bin,
+# skills, ...) are compared to MAIN_BRANCH and reported without blocking.
+CLAUDE_BLOCKING_GROUPS=(agents practices)
+
 say() { printf '%s\n' "$*"; }
 usage() {
   say "usage: scripts/sync-claude-config.sh [--apply|--compare] [REF]"
@@ -73,6 +77,7 @@ fi
 wt="$(mktemp -d)"
 cleanup() {
   git -C "$root" worktree remove --force "$wt/tree" 2>/dev/null || true
+  git -C "$root" worktree remove --force "$wt/main" 2>/dev/null || true
   rm -rf "$wt"
 }
 trap cleanup EXIT
@@ -88,8 +93,25 @@ if [ "$compare" = 1 ]; then
     say "compare: ~/.claude matches commit $commit"
     exit 0
   fi
-  say "compare: ~/.claude differs from commit $commit: run scripts/sync-claude-config.sh --apply"
-  exit 10
+  # Listing lines are "  <path>" (rsync -i); keep the ones of a blocking group.
+  pattern="$(IFS='|'; echo "${CLAUDE_BLOCKING_GROUPS[*]}")"
+  if grep -qE "^  ($pattern)/" <<<"$out"; then
+    say "compare: ~/.claude differs from commit $commit in ${CLAUDE_BLOCKING_GROUPS[*]}: run scripts/sync-claude-config.sh --apply"
+    exit 10
+  fi
+  # Only code differs: compare it to MAIN_BRANCH (the stage branch may hold code not on master yet). Report, never block.
+  base="$MAIN_BRANCH"
+  git -C "$root" rev-parse --verify -q "$base" >/dev/null || base="$ref"
+  mtree="$wt/main"
+  git -C "$root" worktree add --detach "$mtree" "$base" >/dev/null
+  mcommit="$(git -C "$mtree" rev-parse --short HEAD)"
+  mout="$(bash "$mtree/scripts/install-claude-config.sh" --dry-run)"
+  if grep -qE 'none: no file would be overwritten|skip claude-config: already done' <<<"$mout"; then
+    say "compare: ${CLAUDE_BLOCKING_GROUPS[*]} match commit $commit; code matches $base ($mcommit)"
+  else
+    say "compare: code in ~/.claude differs from $base ($mcommit); not blocking"
+  fi
+  exit 0
 fi
 
 say "syncing ~/.claude from $ref ($commit)"

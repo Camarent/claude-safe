@@ -144,7 +144,7 @@ class SyncScriptTests(unittest.TestCase):
         self.assertEqual(self._home_snapshot(home), before)
 
     def test_compare_differs_exits_10_and_writes_nothing(self):
-        home = self._compare_setup("dry run: files that would change in HOME:\n  settings.md\n")
+        home = self._compare_setup("dry run: files that would change in HOME:\n  agents/dev.md\n")
         before = self._home_snapshot(home)
         res = self._run("--compare")
         self.assertEqual(res.returncode, 10, res.stderr)

@@ -32,7 +32,7 @@ class SyncCompareTests(unittest.TestCase):
         for name in ("sync-claude-config.sh", "install-claude-config.sh", "host_agents.py"):
             shutil.copy(REPO / "scripts" / name, self.repo / "scripts" / name)
         shutil.copytree(REPO / ".claude", self.repo / ".claude", ignore=COPY_IGNORE)
-        self._git("init", "-q")
+        self._git("init", "-q", "-b", "master")
         self._git("add", "-A")
         self._git("commit", "-q", "-m", "copy of the pipeline")
         self.env = {**os.environ, **GIT_ENV, "HOME": str(self.home)}
@@ -58,13 +58,44 @@ class SyncCompareTests(unittest.TestCase):
         self.assertIn("matches commit", res.stdout)
         self.assertNotIn("agents/", res.stdout)
 
-    def test_changed_tool_file_in_home_exits_10(self):
+    def test_changed_tool_file_in_home_does_not_block(self):
         self._apply()
         tool = self.home / ".claude" / "tools" / "pipeline" / "cmdindex.py"
         tool.write_text(tool.read_text() + "\n# edited on the host\n")
         res = self._run("--compare")
-        self.assertEqual(res.returncode, 10, res.stdout + res.stderr)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("tools/pipeline/cmdindex.py", res.stdout)
+        self.assertIn("not blocking", res.stdout)
+
+    def test_code_on_stage_branch_is_compared_to_master_not_blocking(self):
+        self._apply()
+        self._git("checkout", "-q", "-b", "stage/feature")
+        tool = self.repo / ".claude" / "tools" / "pipeline" / "cmdindex.py"
+        tool.write_text(tool.read_text() + "\n# stage change, not on master\n")
+        self._git("commit", "-q", "-am", "stage change")
+        res = self._run("--compare", "stage/feature")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("code matches master", res.stdout)
+
+    def test_agent_on_stage_branch_still_blocks(self):
+        self._apply()
+        self._git("checkout", "-q", "-b", "stage/feature")
+        agent = self.repo / ".claude" / "agents" / "dev.md"
+        agent.write_text(agent.read_text() + "\nstage agent change\n")
+        self._git("commit", "-q", "-am", "stage agent change")
+        res = self._run("--compare", "stage/feature")
+        self.assertEqual(res.returncode, 10, res.stdout + res.stderr)
+        self.assertIn("agents practices", res.stdout)
+
+    def test_practice_on_stage_branch_still_blocks(self):
+        self._apply()
+        self._git("checkout", "-q", "-b", "stage/feature")
+        practice = self.repo / ".claude" / "practices" / "bash.md"
+        practice.write_text(practice.read_text() + "\nstage practice change\n")
+        self._git("commit", "-q", "-am", "stage practice change")
+        res = self._run("--compare", "stage/feature")
+        self.assertEqual(res.returncode, 10, res.stdout + res.stderr)
+        self.assertIn("practices/bash.md", res.stdout)
 
     def test_changed_agent_body_in_home_exits_10(self):
         self._apply()
