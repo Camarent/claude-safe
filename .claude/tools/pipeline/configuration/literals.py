@@ -53,15 +53,21 @@ CLAUDE_PROVIDER = "claude"  # the provider every role runs on unless the router 
 VIBE_PROVIDER = "vibe"  # the Mistral Vibe provider (provider_vibe.py)
 KNOWN_PROVIDERS = (CLAUDE_PROVIDER, VIBE_PROVIDER)  # every provider the code knows; the PROVIDERS setting enables a subset
 MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on (docs/trials/mistral-routing.md)
-PROVIDERS = (CLAUDE_PROVIDER,)  # enabled providers; a route naming another one runs on the claude row; env CS_PROVIDERS is a comma list
-PROVIDER_FALLBACK = ((VIBE_PROVIDER, CLAUDE_PROVIDER),)  # (provider, provider to rerun on at a usage limit or a clean failure)
+PROVIDERS = (
+    CLAUDE_PROVIDER,
+    VIBE_PROVIDER,
+)  # enabled providers (owner decision 2026-12-01: Mistral Large 4 runs the routed roles); a route naming a disabled one runs on the claude row; env CS_PROVIDERS is a comma list, CS_PROVIDERS=claude turns Mistral off
+PROVIDER_FALLBACK = (
+    (VIBE_PROVIDER, CLAUDE_PROVIDER),
+    (CLAUDE_PROVIDER, VIBE_PROVIDER),
+)  # (provider, provider to rerun on at a usage limit or a clean failure): a Claude usage limit reruns the routed role on Mistral instead of waiting
 PROVIDER_ROUTES = (
     # (role, tier, provider, model, reasoning, max_turns, max_price USD, time_limit s); tier None = n/a; seeded from docs/trials/mistral-routing.md
-    ("dev", 2, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 40, 0.50, 900),
-    ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 25, 0.30, 600),
-    ("plan-reviewer", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 15, 0.20, 400),
-    ("fix-plan", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 30, 0.40, 900),
-    ("plan-fix", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 30, 0.40, 900),  # architect fix rounds: the fix-plan row
+    ("dev", 2, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 60, 1.00, 1500),
+    ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 40, 0.60, 900),
+    ("plan-reviewer", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 25, 0.40, 600),
+    ("fix-plan", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 45, 0.80, 1500),
+    ("plan-fix", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 45, 0.80, 1500),  # architect fix rounds: the fix-plan row
 )
 # USD per 1M tokens: (model id, input, cached, output); a model without a row is not priced (providers.py)
 PROVIDER_PRICES = ((MISTRAL_LARGE, 0.70, 0.07, 2.10),)

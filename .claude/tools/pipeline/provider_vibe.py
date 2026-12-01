@@ -20,7 +20,7 @@ import threading
 import time
 
 from . import vibe_guard
-from .configuration import VIBE_PROVIDER, tool_setting
+from .configuration import ENV_SCRATCH_DIR, VIBE_PROVIDER, tool_setting
 from .vibe_guard import diff_check
 
 VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
@@ -37,7 +37,7 @@ def _cost_usd(model, usage):
     price = next((row[1:] for row in tool_setting("PROVIDER_PRICES") if row[0] == model), None)
     if not price:
         return 0.0
-    cached = usage.get("cached_tokens", 0)
+    cached = usage.get("cached_input_tokens", usage.get("cached_tokens", 0))  # the real export names it cached_input_tokens
     fresh = max(usage.get("input_tokens", 0) - cached, 0)
     p_in, p_cached, p_out = price
     return round((fresh * p_in + cached * p_cached + usage.get("output_tokens", 0) * p_out) / 1_000_000, 6)
@@ -84,19 +84,63 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, agent_tools, home):
             "--workdir",
             cwd,
             *(x for t in vibe_guard.enabled_tools(agent_tools) for x in ("--enabled-tools", t)),
-            *(x for d in vibe_guard.add_dirs(home) for x in ("--add-dir", d)),
+            *(x for d in vibe_guard.add_dirs() for x in ("--add-dir", d)),
         ]
         start = time.monotonic()
-        rc, err = None, ""
+        rc, err, journal = None, "", ""
         try:
             with SLOTS:
                 proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
             rc, err = proc.returncode, proc.stderr or ""
+            journal = proc.stdout or ""
         except subprocess.TimeoutExpired:
             err = "vibe timed out"
         except OSError as e:
             err = f"vibe did not start: {e}"
-        return {"rc": rc, "err": err, "export": _read_export(outdir), "seconds": round(time.monotonic() - start, 3)}
+        return {"rc": rc, "err": err, "export": _with_journal(_read_export(outdir), journal), "seconds": round(time.monotonic() - start, 3)}
+
+
+def _journal(text):
+    """-> (final assistant text, tool call rows) of the stdout of `vibe --output json`: a JSON list of journal entries. Each effect entry is one tool call
+    {tool, command, status} (status denied when the call was skipped or refused); ("", []) when the text is not that list."""
+    try:
+        entries = json.loads(text)
+    except ValueError:
+        return "", []
+    if not isinstance(entries, list):
+        return "", []
+    final, calls = "", []
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        if e.get("role") == "assistant" and e.get("type") == "message":
+            final = "".join(c.get("text", "") for c in e.get("content") or [] if isinstance(c, dict)) or final
+        elif e.get("type") == "effect":
+            detail, state = e.get("detail") or {}, e.get("state") or {}
+            inp = detail.get("input") if isinstance(detail.get("input"), dict) else {}
+            code = (state.get("error") or {}).get("code") if isinstance(state.get("error"), dict) else None
+            denied = state.get("status") == "skipped" or code == "tool_denied"
+            calls.append(
+                {
+                    "tool": str(detail.get("toolName", "?")),
+                    "command": str(inp.get("command", "")),
+                    "status": "denied" if denied else str(state.get("status", "")),
+                }
+            )
+    return final, calls
+
+
+def _with_journal(export, journal):
+    """-> EXPORT with the result text and the tool calls of the stdout journal filled in where the export lacks them (the real export has neither)."""
+    if export is None:
+        return None
+    final, calls = _journal(journal)
+    out = dict(export)
+    if not out.get("result") and final:
+        out["result"] = final
+    if not out.get("tool_calls") and calls:
+        out["tool_calls"] = calls
+    return out
 
 
 def _is_transient(res):
@@ -108,7 +152,7 @@ def _result(route, export, seconds, error, clean, stopped, shape):
     """-> the usage dict of a vibe run (SHAPE: the claude.usage of the caller, see run), plus provider, model, lp_calls and clean_failure; error and stopped are text."""
     usage = export.get("usage") if isinstance(export.get("usage"), dict) else {}
     calls = [c for c in export.get("tool_calls", []) if isinstance(c, dict)]
-    cached = usage.get("cached_tokens", 0)
+    cached = usage.get("cached_input_tokens", usage.get("cached_tokens", 0))  # the real export names it cached_input_tokens
     claude_res = {
         "num_turns": export.get("steps", len(calls)),
         "usage": {
@@ -174,11 +218,11 @@ def run(route, prompt, cwd, timeout, env_extra, agent_tools, *, shape, base=None
     """One vibe run for ROUTE -> the usage dict plus provider, model, lp_calls, clean_failure.
     shape: the claude.usage of the caller (claude.session passes it); this module does not import claude, which imports it.
     base: the git base the job diff is checked against (vibe_guard.diff_check); None skips the check. vibe_cmd: the command, split (default VIBE_CMD).
-    sleep: the wait between retries (injected by tests). The job scratch dir comes from the process environment (ENV_SCRATCH_DIR)."""
+    sleep: the wait between retries (injected by tests). The job scratch dir comes from env_extra (ENV_SCRATCH_DIR, set per job by the driver), else from the process environment."""
     cmd = tuple(vibe_cmd) if vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
     home = os.path.expanduser("~")
     try:
-        config = vibe_guard.confine(cwd, home)
+        config = vibe_guard.confine(cwd, home, (env_extra or {}).get(ENV_SCRATCH_DIR))
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
     env = {**_vibe_env(), VIBE_HOME_ENV: os.path.dirname(config), **(env_extra or {})}

@@ -7,7 +7,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 
 from pipeline import vibe_guard as vg  # noqa: E402 (the sys.path line above must run first)
-from pipeline.configuration import ENV_SCRATCH_DIR  # noqa: E402 (the sys.path line above must run first)
+from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR  # noqa: E402 (the sys.path line above must run first)
 from tests.support.gitrepo import git  # noqa: E402 (the sys.path line above must run first)
 from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402 (the sys.path line above must run first)
 
@@ -33,6 +33,36 @@ def _repo():
 
 
 class ConfineTest(unittest.TestCase):
+    def test_scratch_argument_needs_no_process_environment(self):
+        """The driver passes the job scratch dir per job in env_extra, never in the process environment: a live run failed with 'ENV_SCRATCH_DIR is not set' and fell back to claude."""
+        wt, scratch = _job()
+        home = tracked_mkdtemp(prefix="home-")
+        env = {k: v for k, v in os.environ.items() if k != ENV_SCRATCH_DIR}
+        with mock.patch.dict(os.environ, env, clear=True):
+            path = vg.confine(wt, home, scratch)
+        self.assertTrue(os.path.realpath(path).startswith(os.path.realpath(scratch) + os.sep))
+
+    def test_key_file_is_linked_not_read(self):
+        """A live run failed with 'Missing MISTRAL_API_KEY': VIBE_HOME is the job dir, so the user's ~/.vibe/.env must be linked into it."""
+        wt, scratch = _job()
+        home = tracked_mkdtemp(prefix="home-")
+        os.makedirs(os.path.join(home, ".vibe"))
+        key = os.path.join(home, ".vibe", ".env")
+        with open(key, "w", encoding="utf-8") as f:
+            f.write("MISTRAL_API_KEY=not-a-real-key\n")
+        path = vg.confine(wt, home, scratch)
+        link = os.path.join(os.path.dirname(path), ".env")
+        self.assertTrue(os.path.islink(link))
+        self.assertEqual(os.path.realpath(link), os.path.realpath(key))
+        vg.confine(wt, home, scratch)  # a second run replaces the link without an error
+        self.assertTrue(os.path.islink(link))
+
+    def test_no_key_file_means_no_link(self):
+        wt, scratch = _job()
+        home = tracked_mkdtemp(prefix="home-")
+        path = vg.confine(wt, home, scratch)
+        self.assertFalse(os.path.lexists(os.path.join(os.path.dirname(path), ".env")))
+
     def test_config_written_under_scratch(self):
         wt, scratch = _job()
         home = tracked_mkdtemp(prefix="home-")
@@ -77,7 +107,8 @@ class ToolsTest(unittest.TestCase):
 
     def test_add_dirs_is_practices(self):
         home = tracked_mkdtemp(prefix="home-")
-        self.assertEqual(vg.add_dirs(home), [os.path.join(home, "practices")])
+        self.assertEqual(vg.add_dirs(home), [PRACTICES_DIR])
+        self.assertTrue(os.path.isdir(vg.add_dirs()[0]), "the --add-dir folder must exist: a live run failed with /home/cam/practices")
 
 
 class CheckTest(unittest.TestCase):

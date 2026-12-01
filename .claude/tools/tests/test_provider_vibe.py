@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, vibe_guard
 from pipeline import provider_vibe as pv
-from pipeline.configuration import ENV_SCRATCH_DIR, MISTRAL_LARGE, tool_setting
+from pipeline.configuration import ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, tool_setting
 from tests.support.tmpdirs import tracked_mkdtemp
 
 KEY = "sk-test-FAKEKEY-123"
@@ -115,7 +115,7 @@ class VibeTests(unittest.TestCase):
         self.assertEqual(val("--time-limit"), "900")
         self.assertEqual(val("--workdir"), self.cwd)
         self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--enabled-tools"], vibe_guard.enabled_tools(AGENT_TOOLS))
-        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"], vibe_guard.add_dirs(os.path.expanduser("~")))
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"], [PRACTICES_DIR])
         config_dir = os.path.join(self.scratch, vibe_guard.VIBE_CONFIG_DIR)
         self.assertEqual(self.calls()[0]["vibe_home"], config_dir)
         self.assertTrue(os.path.isfile(os.path.join(config_dir, vibe_guard.VIBE_CONFIG_NAME)))
@@ -217,6 +217,44 @@ class VibeTests(unittest.TestCase):
         self.assertTrue(res["clean_failure"])
         self.assertIn("vibe config", res["error"])
         self.assertFalse(os.path.exists(self.log))
+
+
+class RealShapeTests(unittest.TestCase):
+    """The shapes of a real `vibe --output json` run (journal on stdout, export.json beside it), recorded 2026-12-01: the export has cached_input_tokens and no result or tool calls."""
+
+    JOURNAL = json.dumps(
+        [
+            {"type": "message", "role": "user", "content": [{"type": "text", "text": "do it"}]},
+            {"type": "effect", "detail": {"toolName": "file_system.bash", "input": {"command": "lp nav outline a.py"}}, "state": {"status": "completed"}},
+            {
+                "type": "effect",
+                "detail": {"toolName": "file_system.bash", "input": {"command": "cat /etc/passwd"}},
+                "state": {"status": "failed", "error": {"code": "tool_denied", "message": "denied"}},
+            },
+            {"type": "effect", "detail": {"toolName": "file_system.write_file", "input": {"filePath": "a.py"}}, "state": {"status": "completed"}},
+            {"type": "message", "role": "assistant", "content": [{"type": "text", "text": "FINISHED"}]},
+        ]
+    )
+
+    def test_journal_gives_the_final_text_and_the_tool_calls(self):
+        final, calls = pv._journal(self.JOURNAL)
+        self.assertEqual(final, "FINISHED")
+        self.assertEqual([c["status"] for c in calls], ["completed", "denied", "completed"])
+        self.assertEqual(calls[0]["command"], "lp nav outline a.py")
+
+    def test_not_json_gives_nothing(self):
+        self.assertEqual(pv._journal("not json"), ("", []))
+        self.assertEqual(pv._journal('{"a": 1}'), ("", []))
+
+    def test_export_without_result_takes_the_journal_and_counts_lp_and_denials(self):
+        export = {"usage": {"input_tokens": 1000, "cached_input_tokens": 600, "output_tokens": 50}, "steps": 3, "cost_usd": 0.0}
+        route = {"model": MISTRAL_LARGE, "provider": "vibe"}
+        res = pv._result(route, pv._with_journal(export, self.JOURNAL), 1.0, "", False, "", claude.usage)
+        self.assertEqual(res["result"], "FINISHED")
+        self.assertEqual(res["lp_calls"], 1)
+        self.assertEqual(len(res["denials"]), 1)
+        self.assertEqual(res["cache_read"], 600)
+        self.assertEqual(res["input"], 400)
 
 
 if __name__ == "__main__":
