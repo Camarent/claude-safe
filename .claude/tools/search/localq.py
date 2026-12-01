@@ -15,7 +15,7 @@ LOCALQ_COOLDOWN (seconds, default 0) sleeps AFTER each slot is released, spacing
 import contextlib
 import fcntl
 import os
-import random
+import secrets
 import subprocess
 import sys
 import time
@@ -25,6 +25,7 @@ from pipeline.configuration import SLOT_TIMEOUT_S
 from pipeline.util import local_log
 
 DIR = os.environ.get("LOCALQ_DIR", "/tmp/localq")  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
+_RNG = secrets.SystemRandom()  # slot order and jitter, not security: the CSPRNG clears bandit B311 with the same API
 
 
 def limits():
@@ -34,7 +35,7 @@ def limits():
 def _try_slots(kind, n):
     """One pass over the `kind` slots in random order -> (locked handle or None, number of lock files that could not be opened)."""
     unopenable = 0
-    for i in random.sample(range(n), n):  # random start spreads waiters over the slots  # nosec B311  # jitter, not security
+    for i in _RNG.sample(range(n), n):  # random start spreads waiters over the slots
         try:
             f = open(os.path.join(DIR, f"{kind}{i}.lock"), "a+")  # noqa: SIM115  # handle outlives this function
         except OSError:  # lock file owned by another uid (container leftover): skip this slot
@@ -73,7 +74,7 @@ def slot(kind="call", timeout=SLOT_TIMEOUT_S):
             if not waited:
                 waited = True
                 local_log(f"localq waiting for a free {kind} slot (all {n} busy, timeout {timeout}s)")
-            time.sleep(0.2 + random.random() * 0.4)  # noqa: S311  # jitter, not security  # nosec B311  # jitter, not security
+            time.sleep(0.2 + _RNG.random() * 0.4)  # jitter, not security
     try:
         yield
     finally:
