@@ -7,6 +7,7 @@ import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from typing import Any, cast
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import brieflint
@@ -41,7 +42,7 @@ class PlanTest(unittest.TestCase):
             subprocess.run(["git", "-C", self.d, *a], check=True, capture_output=True)
         self.calls, self.handler = [], lambda args: res("VERDICT: DONE")
         self._c = claude.run_claude
-        claude.run_claude = self.fake  # type: ignore[assignment]  # test double
+        claude.run_claude = cast(Any, self.fake)  # test double: a fake with the same call shape
         self.prompt = os.path.join(self.d, "p.txt")
 
     def tearDown(self):

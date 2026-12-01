@@ -3,6 +3,7 @@ import os
 import sys
 import unittest
 import unittest.mock
+from typing import Any, cast
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import qrun
@@ -44,7 +45,7 @@ class TestBytecodeEnv(unittest.TestCase):
 class TestSubreaper(unittest.TestCase):
     def test_missing_ctypes_is_ignored(self):  # review4 L1
         saved = sys.modules.get("ctypes")
-        sys.modules["ctypes"] = None  # type: ignore[assignment]  # import ctypes -> ImportError
+        sys.modules["ctypes"] = cast(Any, None)  # a None entry makes `import ctypes` raise ImportError
         try:
             self.assertIsNone(qrun._become_subreaper())  # ImportError is suppressed: no raise, no return value
         finally:

@@ -114,9 +114,7 @@ class ServerTests(unittest.TestCase):
         self.thread = None
         self.addCleanup(self.stop)
 
-        real = socket.socket
-
-        class Quick(real):  # type: ignore[valid-type,misc]  # real = the original socket class
+        class Quick(socket.socket):
             def settimeout(self, _t):
                 super().settimeout(0.1)
 

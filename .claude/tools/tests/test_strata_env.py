@@ -10,9 +10,10 @@ from search import strata
 
 class StrataEnvTests(unittest.TestCase):
     def test_wait_strata_answers_http_error_and_retries_connection_errors(self):
+        import email.message
         import urllib.error
 
-        http = urllib.error.HTTPError("u", 401, "no", {}, None)  # type: ignore[arg-type]  # headers are irrelevant here
+        http = urllib.error.HTTPError("u", 401, "no", email.message.Message(), None)
         with mock.patch("urllib.request.urlopen", side_effect=http):
             self.assertTrue(strata.wait_strata(tries=3))  # any HTTP answer means up
         with mock.patch("urllib.request.urlopen", side_effect=[OSError, mock.MagicMock()]) as uo, mock.patch("time.sleep") as sl:

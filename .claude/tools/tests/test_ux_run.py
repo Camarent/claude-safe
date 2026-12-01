@@ -1,3 +1,4 @@
+import email.message
 import io
 import os
 import sys
@@ -25,7 +26,7 @@ class UxRunTest(unittest.TestCase):
         self.assertEqual(ux_run.main(["--stage", "s", "--dir", d]), 1)
 
     def test_any_http_answer_means_reachable(self):
-        err = urllib.error.HTTPError("http://h:1/", 404, "nf", None, None)  # type: ignore[arg-type]  # no headers needed
+        err = urllib.error.HTTPError("http://h:1/", 404, "nf", email.message.Message(), None)
         with mock.patch.object(ux_run.urllib.request, "urlopen", side_effect=err):
             self.assertTrue(ux_run.up("http://h:1/"))
         with mock.patch.object(ux_run.urllib.request, "urlopen", side_effect=OSError("refused")):
