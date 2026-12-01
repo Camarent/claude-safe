@@ -209,6 +209,47 @@ class PrepareExtrasTest(unittest.TestCase):
         self.run_main()
         self.assertFalse(os.path.exists(os.path.join(self.repo, "CLAUDE.md")))
 
+    def run_check(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = prepare_repo.main(["--dir", self.repo, "--check", *args])
+        clear_cache()
+        return rc, out.getvalue()
+
+    def test_check_lists_missing_and_writes_nothing(self):
+        write(self.repo, "pyproject.toml", "")
+        write(self.repo, "pipeline.json", '{\n  "max_tasks": 3\n}\n')
+        os.makedirs(os.path.join(self.repo, "docs"))
+        before = snapshot(self.repo)
+        rc, text = self.run_check()
+        self.assertEqual(rc, 1)
+        self.assertIn("missing: .gitignore: __pycache__/", text)
+        self.assertIn("missing: CLAUDE.md: ## Docs", text)
+        self.assertIn("report: pipeline.json: no `worktrees`", text)
+        self.assertNotIn("ok", text.splitlines())
+        self.assertEqual(snapshot(self.repo), before)  # .gitignore, exclude and pipeline.json untouched
+
+    def test_check_prepared_repo_ok(self):
+        write(self.repo, "pipeline.json", '{"worktrees": true}')
+        self.run_main()
+        rc, text = self.run_check()
+        self.assertEqual(rc, 0)
+        self.assertEqual(text, "ok\n")
+
+    def test_check_reports_worktrees_problem_and_exits_1(self):
+        write(self.repo, "pipeline.json", '{"max_tasks": 3}')
+        self.run_main()  # prepared, so only the worktrees problem is left
+        rc, text = self.run_check()
+        self.assertEqual(rc, 1)
+        self.assertIn("report: pipeline.json: no `worktrees`", text)
+        self.assertNotIn("missing: ", text)
+
+    def test_check_with_dry_run_or_add_worktrees_is_argparse_error(self):
+        for extra in (["--dry-run"], ["--add-worktrees"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+                prepare_repo.main(["--dir", self.repo, "--check", *extra])
+            self.assertEqual(cm.exception.code, 2, extra)
+
     def test_existing_docs_section_and_tracked_claude_untouched(self):
         os.makedirs(os.path.join(self.repo, "docs"))
         write(self.repo, "CLAUDE.md", "# x\n\n## Docs\nsee elsewhere\n")

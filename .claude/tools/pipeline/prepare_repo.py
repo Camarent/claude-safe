@@ -1,8 +1,8 @@
 """prepare-repo: add the pipeline's local files to `.git/info/exclude` and the tracked `.gitignore` of the repo (`nested_repo_excludes` to every nested repo), the `.gitignore` lines of the detected languages, and a git-excluded CLAUDE.md with a `## Docs` section (repo has a docs folder). Only appends: an existing line is never changed or moved. Idempotent.
 It also REPORTS (writes nothing): malformed AUDIT.md audit-tools lines, a missing `worktrees` setting (`--add-worktrees` adds `"worktrees": true` to pipeline.json), gate tools missing from PATH.
-`--dry-run` prints what would be added and changes nothing.
+`--dry-run` prints what would be added and changes nothing. `--check` prints the same adds as `missing:` lines plus the report lines, writes nothing, and exits 1 when anything is listed (0 and `ok` when the repo is prepared).
 
-python3 -I /root/.claude/tools/pipeline/prepare_repo.py [--dir D] [--dry-run] [--add-worktrees]
+python3 -I /root/.claude/tools/pipeline/prepare_repo.py [--dir D] [--dry-run | --check] [--add-worktrees]   (--check takes no --add-worktrees)
 """
 
 import argparse
@@ -171,20 +171,44 @@ def _docs_section_missing(repo):
     return [f"{CLAUDE_FILE}: no `{DOCS_HEADING}` section: add one naming `{docs.strip('/')}/` so final-docs has a target (this file is not edited here)"]
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--dir", default=".")
-    ap.add_argument("--dry-run", action="store_true", help="print what would be added; change nothing")
-    ap.add_argument("--add-worktrees", action="store_true", help=f'add `"{WORKTREES_KEY}": true` to {PIPELINE_JSON} when it has no such key')
-    a = ap.parse_args(argv)
-    planned = prepare(a.dir, True, a.add_worktrees)  # the list is printed before anything is written
+def _check(repo: str) -> int:
+    """Print the planned adds as `missing:` lines and the report lines; write nothing. -> 1 when anything is listed, else 0 after printing `ok`."""
+    missing = prepare(repo, True, False)
+    problems = report(repo)
+    for x in missing:
+        print("missing: " + x)
+    for line in problems:
+        print("report: " + line)
+    if not missing and not problems:
+        print("ok")
+    return 1 if missing or problems else 0
+
+
+def _write(repo: str, dry_run: bool, add_worktrees: bool) -> None:
+    """Print the planned adds, then write them unless `dry_run`; prints `already prepared` when nothing is planned."""
+    planned = prepare(repo, True, add_worktrees)  # the list is printed before anything is written
     if planned:
-        print(("would add:\n" if a.dry_run else "will add:\n") + "\n".join("  " + x for x in planned))
-    if not a.dry_run:
-        prepare(a.dir, False, a.add_worktrees)
+        print(("would add:\n" if dry_run else "will add:\n") + "\n".join("  " + x for x in planned))
+    if not dry_run:
+        prepare(repo, False, add_worktrees)
         print("added: " + ", ".join(planned) if planned else "already prepared")
     elif not planned:
         print("already prepared")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", default=".")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="print what would be added; change nothing")
+    mode.add_argument("--check", action="store_true", help="report what is missing and exit 1; change nothing")
+    ap.add_argument("--add-worktrees", action="store_true", help=f'add `"{WORKTREES_KEY}": true` to {PIPELINE_JSON} when it has no such key')
+    a = ap.parse_args(argv)
+    if a.check and a.add_worktrees:
+        ap.error("--check writes nothing: it cannot be combined with --add-worktrees")
+    if a.check:
+        return _check(a.dir)
+    _write(a.dir, a.dry_run, a.add_worktrees)
     for line in report(a.dir):
         print("report: " + line)
     return 0
