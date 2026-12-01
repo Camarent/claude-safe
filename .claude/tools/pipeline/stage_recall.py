@@ -171,7 +171,7 @@ def _log_recall(stage_dir, hits, total, missed, named=0, mode=""):
                 "local_model": os.environ.get("STRATA") != "0",
             },
         )
-    except Exception as ex:  # fail open on purpose
+    except Exception as ex:  # noqa: BLE001  # KEEP: fail open on purpose; the recall is evidence, a failure is logged
         swallowed("plan_context.recall", ex)
 
 

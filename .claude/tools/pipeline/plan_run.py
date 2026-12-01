@@ -181,7 +181,7 @@ def code_context(a, goal) -> str:
             **explore_stats(),
         )
         return f"Code context for this request, made by script with lp (read it first; `text hits` are an unverified word search): .work/{a.feature}/plan-context.md\n"
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: the code context is optional; logged, the plan runs without it
         swallowed("plan_run.code_context", ex)
         return ""
 

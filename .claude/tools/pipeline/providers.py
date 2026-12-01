@@ -81,7 +81,7 @@ def _page_dates(fetch, url):
     cannot be read or holds no date. Never raises: a fetch error is an unreachable page."""
     try:
         text = (fetch or _default_fetch)(url)
-    except Exception:  # fail soft on any fetch error: the page is unreachable
+    except Exception:  # noqa: BLE001  # KEEP: fail soft on any fetch error: the page is unreachable
         return None
     models = set(_roles_by_model()) | {row[0] for row in tool_setting("PROVIDER_PRICES")}
     dates = {}
