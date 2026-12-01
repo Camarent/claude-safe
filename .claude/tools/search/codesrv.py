@@ -100,7 +100,7 @@ def _nav(req):
     def work():
         try:
             box["r"] = lsp_pool.nav(req["argv"], req.get("cwd") or os.getcwd())
-        except BaseException as e:  # Fallback or a bug: either way the caller runs the one-shot path
+        except BaseException as e:  # noqa: BLE001 KEEP: Fallback or a bug: either way the caller runs the one-shot path
             box["e"] = e
 
     t = threading.Thread(target=work, daemon=True)
@@ -139,11 +139,11 @@ def handle(conn):
             code = ask_code.main(req["argv"])
         except SystemExit as e:
             code = e.code if isinstance(e.code, int) else (print(e.code, file=sys.stderr) or 2)
-        except Exception:  # KEEP: logs the traceback to stderr and reports exit 3 to the caller
+        except Exception:  # noqa: BLE001 KEEP: logs the traceback to stderr and reports exit 3 to the caller
             traceback.print_exc(file=sys.stderr)
             code = 3
         conn.sendall((json.dumps({"out": tl.out.getvalue(), "err": tl.err.getvalue(), "code": code or 0}) + "\n").encode())
-    except Exception:  # KEEP: last resort for one connection; logs the traceback so the server keeps serving
+    except Exception:  # noqa: BLE001 KEEP: last resort for one connection; logs the traceback so the server keeps serving
         traceback.print_exc(file=sys.__stderr__)
     finally:
         if dog:
