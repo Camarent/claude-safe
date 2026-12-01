@@ -474,9 +474,10 @@ def limit_wait_s(res, now=None) -> float | None:
     return None if w is None else w.seconds
 
 
-def _limit_sleep(lw, sleep, now, recheck) -> float:
+def _limit_sleep(lw, sleep, now, recheck, probe=None) -> float:
     """Sleep out the limit wait LW in slices of at most RECHECK seconds; -> seconds slept.
-    Known reset: slices until NOW() reaches the reset time. Unknown: one fallback slice, then the session runs again."""
+    Known reset: slices until NOW() reaches the reset time. Unknown: one fallback slice, then the session runs again.
+    PROBE (optional, no args -> bool): called after each slice; a True ends the wait early, a False keeps waiting."""
     if not lw.known:
         s = min(lw.seconds, recheck)
         print(f"wave: usage limit reset unknown; re-checking in {s / 60:.0f} min", file=sys.stderr, flush=True)
@@ -489,11 +490,25 @@ def _limit_sleep(lw, sleep, now, recheck) -> float:
         print(f"wave: usage limit wait, slice {s / 60:.0f} min of {left / 60:.0f} min left", file=sys.stderr, flush=True)
         sleep(s)
         slept += s
+        if probe is not None and probe():
+            print("wave: usage limit probe answered; running the session again", file=sys.stderr, flush=True)
+            break
     return slept
 
 
+def limit_probe(cwd) -> Callable[[], bool]:
+    """-> the probe of a usage-limit wait (see _limit_sleep): one short claude run in CWD with no tools; True when it answers without a usage-limit notice."""
+
+    def probe() -> bool:
+        args = claude_args(None, None, None, tool_setting("LIMIT_PROBE_PROMPT"), max_turns=1)
+        res = run_claude(args, cwd, tool_setting("LIMIT_PROBE_TIMEOUT_S"))
+        return not res.get("is_error") and limit_wait(res) is None
+
+    return probe
+
+
 class _Run(NamedTuple):
-    """What one session run needs besides its args (see session); on_limit: the hook called at a usage limit (see session)."""
+    """What one session run needs besides its args (see session); on_limit: the hook called at a usage limit (see session); probe: see _limit_sleep."""
 
     timeout: float
     done_file: str | None
@@ -503,6 +518,7 @@ class _Run(NamedTuple):
     now: Callable
     token: str
     on_limit: Callable | None
+    probe: Callable | None
 
 
 def _claude_model(args) -> str:
@@ -534,7 +550,7 @@ def _claude_session(args, cwd, run) -> dict[str, Any]:
         if waited + lw.seconds > LIMIT_WAIT_MAX_S:
             return _claude_usage(res, args, run)
         print(f"wave: usage limit hit ({res.get('result')!r}); waiting {lw.seconds / 60:.0f} min, then running the session again", file=sys.stderr, flush=True)
-        waited += _limit_sleep(lw, run.sleep, run.now, tool_setting("LIMIT_RECHECK_S"))
+        waited += _limit_sleep(lw, run.sleep, run.now, tool_setting("LIMIT_RECHECK_S"), run.probe)
 
 
 def denial_env(env_extra) -> tuple[dict, str]:
@@ -544,16 +560,29 @@ def denial_env(env_extra) -> tuple[dict, str]:
 
 
 def session(
-    args, cwd, timeout=None, done_file=None, env_extra=None, pgid_file=None, sleep=time.sleep, now=time.time, role=None, tier=None, vibe=None, on_limit=None
+    args,
+    cwd,
+    timeout=None,
+    done_file=None,
+    env_extra=None,
+    pgid_file=None,
+    sleep=time.sleep,
+    now=time.time,
+    role=None,
+    tier=None,
+    vibe=None,
+    on_limit=None,
+    probe=None,
 ) -> dict[str, Any]:
     """Run one session on the claude command (timeout default WAVE_TIMEOUT; done_file, pgid_file: see run_claude). -> usage dict.
     This is the claude-only session: it starts no other provider. ROLE, TIER and VIBE are the route of the session, which only the routed session
     (routed_session.session, the one the entry points inject) reads; here they are accepted so both sessions have one signature, and ignored.
     A usage-limit notice as the result is not a failure of the task: ON_LIMIT(res) may return another answer (the routed session runs the role on the fallback
     provider); with no answer, wait for the printed reset time in LIMIT_RECHECK_S slices and run the session again (at most LIMIT_WAIT_MAX_S in all).
+    PROBE (optional, no args -> bool) runs after each wait slice; True ends the wait early and the session runs again (see _limit_sleep).
     SLEEP and NOW are the clock of the wait (tests inject fakes)."""
     env_extra, token = denial_env(env_extra)
-    run = _Run(default_timeout() if timeout is None else timeout, done_file, env_extra, pgid_file, sleep, now, token, on_limit)
+    run = _Run(default_timeout() if timeout is None else timeout, done_file, env_extra, pgid_file, sleep, now, token, on_limit, probe)
     return _claude_session(args, cwd, run)
 
 

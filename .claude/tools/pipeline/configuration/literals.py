@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from .errors import ConfigError
-from .limits import LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
+from .limits import LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
 from .project import project
 from .provider_literals import _names, _provider_fallback, _provider_routes, _providers
 from .setting_parsers import _count, _non_negative, _positive, _text
@@ -160,6 +160,8 @@ _SETTINGS = {
     "GIT_REMOTE": (GIT_REMOTE, "git_remote", _remote, True),
     "PRICES_TABLE": (PRICES_TABLE, "prices", _prices, False),
     "LIMIT_RECHECK_S": (LIMIT_RECHECK_S, "limit_recheck_s", _positive, True),
+    "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", _positive, True),
+    "LIMIT_PROBE_PROMPT": (LIMIT_PROBE_PROMPT, "limit_probe_prompt", _text, True),
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", _positive, True),
     "PROVIDERS": (PROVIDERS, "providers", _providers, True),
     "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", _provider_fallback, False),

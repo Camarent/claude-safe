@@ -47,7 +47,15 @@ def session(
         print(f"wave: usage limit hit ({res.get('result')!r}); running the session on {frow['provider']} now", file=sys.stderr, flush=True)
         return {**_vibe_run(frow, args, cwd, wait, env, vibe), "fallback": "usage-limit"}
 
-    claude_run = {"timeout": timeout, "done_file": done_file, "env_extra": env_extra, "pgid_file": pgid_file, "sleep": sleep, "now": now}
+    claude_run = {
+        "timeout": timeout,
+        "done_file": done_file,
+        "env_extra": env_extra,
+        "pgid_file": pgid_file,
+        "sleep": sleep,
+        "now": now,
+        "probe": claude.limit_probe(cwd),
+    }
     row = _route_row(role, tier)
     if row is None:
         return claude.session(args, cwd, on_limit=on_limit, **claude_run)

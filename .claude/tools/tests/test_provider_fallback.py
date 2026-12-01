@@ -173,11 +173,12 @@ class SessionRouteTest(unittest.TestCase):
 
     def test_usage_limit_without_fallback_route_keeps_the_wait(self):
         self._claude_route_with_vibe_row(with_vibe_row=False)
-        claude_run = self.claude_runs(LIMIT, DONE)
+        # the wait runs the probe after its first slice; the probe (a DONE answer) ends the wait, then the session runs again
+        claude_run = self.claude_runs(LIMIT, DONE, DONE)
         vibe = self.vibe_runs(vibe_usage())
         res = self.session(role="dev", tier=2)
-        self.sleep.assert_called()
-        self.assertEqual(claude_run.call_count, 2)
+        self.sleep.assert_called_once()
+        self.assertEqual(claude_run.call_count, 3)
         vibe.assert_not_called()
         self.assertNotIn("fallback", res)
         self.assertEqual(res["provider"], "claude")
