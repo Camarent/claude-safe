@@ -17,7 +17,8 @@ TOOL_NOTES = (
     "- Read a file with the read_file tool or `cat FILE`. Search with `grep PATTERN FILE...` (there is no grep tool: search through bash). List with `ls DIR` or `find DIR -name PATTERN` (no -exec). Pipes such as `| head -20` and `2>/dev/null` work.\n"
     "- Refused: recursive search or listing (`grep -r`, `ls -R`), `cd DIR && ...`, `sh -c`, `xargs`, brace expansion `{a,b}`, and `git push`. Do not retry these in another form: find the files first, "
     "for example `find docs -name '*.md'`, then `grep needle docs/a.md docs/b.md` (a glob like `docs/*.md` works).\n"
-    "- The `.work/` folder is readable file by file with paths as the assignment gives them.\n"
+    "- The `.work/` folder is readable file by file with paths as the assignment gives them. You cannot write there: do not write the report file. Your final answer is your report: "
+    "start it with the VERDICT line the brief asks for, the driver saves it.\n"
     "- Two refused calls in a row mean you are blocked: stop and reply `BLOCKED: <what you need>`."
 )
 STOP_RULE = "Stop rule: when the Test line passes, stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
