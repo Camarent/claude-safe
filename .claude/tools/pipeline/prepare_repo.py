@@ -1,4 +1,4 @@
-"""prepare-repo: add the pipeline's local files to `.git/info/exclude` and the tracked `.gitignore` of the repo (`nested_repo_excludes` to every nested repo), the `.gitignore` lines of the detected languages, and a git-excluded CLAUDE.md with a `## Docs` section (repo has a docs folder) and a `## Guidelines` section (detected languages). Only appends: an existing line is never changed or moved. Idempotent.
+"""prepare-repo: add the pipeline's local files to `.git/info/exclude` and the tracked `.gitignore` of the repo (`nested_repo_excludes` to every nested repo), the `.gitignore` lines of the detected languages, and a git-excluded CLAUDE.md with a `## Docs` section (repo has a docs folder). Only appends: an existing line is never changed or moved. Idempotent.
 It also REPORTS (writes nothing): malformed AUDIT.md audit-tools lines, a missing `worktrees` setting (`--add-worktrees` adds `"worktrees": true` to pipeline.json), gate tools missing from PATH.
 `--dry-run` prints what would be added and changes nothing.
 
@@ -18,20 +18,12 @@ from pipeline.configuration import (
     DOCS_SECTION_TEMPLATE,
     EXCLUDE_FILE,
     GITIGNORE_FILE,
-    GUIDELINES_BASE_LINE,
-    GUIDELINES_DIR,
-    GUIDELINES_HEADING,
-    GUIDELINES_LANG_LINE,
-    GUIDELINES_RUNBOOK_LINES,
-    GUIDELINES_SECTION_TEMPLATE,
     LANG_IGNORES,
     PIPELINE_EXCLUDES,
     PIPELINE_JSON,
-    PRACTICES_DIR,
     WORKTREES_KEY,
     project,
 )
-from pipeline.guidelines import detect
 from pipeline.prepare_checks import malformed_audit_lines, toolchain_problems, worktrees_missing
 from pipeline.util import read_text
 from pipeline.worktree import nested_repos
@@ -108,23 +100,12 @@ def _docs_text(repo):
     return DOCS_SECTION_TEMPLATE.format(heading=DOCS_HEADING, dir=docs.strip("/"))
 
 
-def _guidelines_text(repo):
-    """-> the `## Guidelines` section text for the detected languages, "" when none is detected."""
-    langs = detect(repo)
-    if not langs:
-        return ""
-    lines = [GUIDELINES_LANG_LINE.format(lang=lang, dir=GUIDELINES_DIR) for lang in langs] + [GUIDELINES_BASE_LINE.format(dir=GUIDELINES_DIR)]
-    lines += [ln.format(dir=PRACTICES_DIR) for ln in GUIDELINES_RUNBOOK_LINES]
-    return GUIDELINES_SECTION_TEMPLATE.format(heading=GUIDELINES_HEADING, lines="\n".join(lines))
-
-
 def _claude_sections(repo, dry):
-    """-> 'file: line' strings for a new CLAUDE.md (`## Docs`, `## Guidelines`) and its exclude line; [] unless there is a section to write, no CLAUDE.md, and it is not tracked."""
+    """-> 'file: line' strings for a new CLAUDE.md (`## Docs`) and its exclude line; [] unless there is a section to write, no CLAUDE.md, and it is not tracked."""
     path = os.path.join(repo, CLAUDE_FILE)
-    sections = [s for s in (_docs_text(repo), _guidelines_text(repo)) if s]
-    if not sections or os.path.lexists(path) or _is_tracked(repo, CLAUDE_FILE):
-        return []  # an existing (or tracked) CLAUDE.md is the owner's: `report` names the missing sections
-    text = "\n".join(sections)
+    text = _docs_text(repo)
+    if not text or os.path.lexists(path) or _is_tracked(repo, CLAUDE_FILE):
+        return []  # an existing (or tracked) CLAUDE.md is the owner's: `report` names the missing section
     added = [f"{CLAUDE_FILE}: {ln}" for ln in text.splitlines() if ln]
     if not dry:
         with open(path, "x", encoding="utf-8") as fh:  # never clobbers a file that appeared meanwhile
@@ -178,7 +159,7 @@ def report(repo: str) -> list[str]:
         out.append(
             f'{PIPELINE_JSON}: no `{WORKTREES_KEY}` setting: parallel tasks in one checkout see each other\'s half-done files; rerun with --add-worktrees to add `"{WORKTREES_KEY}": true`'
         )
-    return out + _docs_section_missing(repo) + _guidelines_section_missing(repo) + toolchain_problems(repo)
+    return out + _docs_section_missing(repo) + toolchain_problems(repo)
 
 
 def _docs_section_missing(repo):
@@ -188,15 +169,6 @@ def _docs_section_missing(repo):
     if not docs or not os.path.isdir(os.path.join(repo, docs)) or not text or re.search(r"^" + re.escape(DOCS_HEADING) + r"\b", text, re.M):
         return []
     return [f"{CLAUDE_FILE}: no `{DOCS_HEADING}` section: add one naming `{docs.strip('/')}/` so final-docs has a target (this file is not edited here)"]
-
-
-def _guidelines_section_missing(repo):
-    """-> a report line when languages are detected and an existing CLAUDE.md has no `## Guidelines` section (it is never edited here)."""
-    langs = detect(repo)
-    text = read_text(os.path.join(repo, CLAUDE_FILE))
-    if not langs or not text or re.search(r"^" + re.escape(GUIDELINES_HEADING) + r"\b", text, re.M):
-        return []
-    return [f"{CLAUDE_FILE}: no `{GUIDELINES_HEADING}` section: add one pointing at the guidelines for {', '.join(langs)} (this file is not edited here)"]
 
 
 def main(argv: list[str] | None = None) -> int:

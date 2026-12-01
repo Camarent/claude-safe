@@ -113,7 +113,7 @@ Plain prose, then resume:
 
 For `lp judge|review|code|pack|nav hover|diag` usage and limits see /root/.claude/practices/code-nav.md.
 
-If the project CLAUDE.md has a `## Guidelines` section, read the listed file for each language you touch.
+The brief names the guideline files for the files you predict; read them before editing.
 
 Unknown location: `lp find "question"` first. Known file/symbol or exhaustive callers/impact: grep or `nav`. Exclude minified vendor JS from grep (`--glob '!*.min.js'` / `grep --exclude='*.min.js'`).
 
