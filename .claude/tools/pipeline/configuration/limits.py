@@ -46,10 +46,12 @@ PIPELINE_EXCLUDES = (
 EXCLUDE_FILE = "info/exclude"  # prepare_repo.py: path under the git dir, resolved with `git rev-parse --git-path`
 GITIGNORE_FILE = ".gitignore"  # prepare_repo.py: the repo's tracked ignore file, gets the same entries as the exclude file
 LANG_IGNORES = (
-    (("pyproject.toml", "setup.py", "requirements.txt"), ("__pycache__/", "*.pyc", ".venv/", ".coverage", ".pytest_cache/")),
+    (("pyproject.toml", "setup.py", "requirements.txt"), ("__pycache__/", "*.pyc", ".venv/", ".coverage", ".coverage.*", ".pytest_cache/")),
     (("package.json",), ("node_modules/", "dist/")),
     (("Cargo.toml",), ("target/",)),
 )  # prepare_repo.py: marker files in the repo root -> .gitignore lines for that language (only detected languages get lines; untracked build output stops the dirty-tree preflight)
+GITATTRIBUTES_FILE = ".gitattributes"  # prepare_repo.py: the repo's tracked attributes file, gets GITATTRIBUTES_LINES when a notes or changelog file exists
+GITATTRIBUTES_LINES = (".notes/later.md merge=union", "CHANGELOG.md merge=union")  # prepare_repo.py: union merge keeps both sides of parallel appends
 AUDIT_TOOLS_TAG = "audit-tools"  # prepare_repo.py: info string of the AUDIT.md fenced block checked for malformed lines
 AUDIT_TOOLS_MIN_FIELDS = 4  # `name | cwd | command | parser` (audit/audit_run.py rejects fewer)
 WORKTREES_KEY = "worktrees"  # prepare_repo.py: pipeline.json key reported (and added with --add-worktrees) when missing

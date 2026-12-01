@@ -17,6 +17,8 @@ from pipeline.configuration import (
     DOCS_HEADING,
     DOCS_SECTION_TEMPLATE,
     EXCLUDE_FILE,
+    GITATTRIBUTES_FILE,
+    GITATTRIBUTES_LINES,
     GITIGNORE_FILE,
     LANG_IGNORES,
     PIPELINE_EXCLUDES,
@@ -115,6 +117,15 @@ def _claude_sections(repo, dry):
     return added + [os.path.join(".git", EXCLUDE_FILE) + ": " + e for e in _append(exclude, [CLAUDE_FILE], dry=dry)]
 
 
+def _gitattributes(repo, dry):
+    """-> the GITATTRIBUTES_LINES to append to the repo's .gitattributes: none unless the repo has one of their files (`.notes/later.md`, `CHANGELOG.md`). A path that already has a line (with any attribute) is left as the owner wrote it."""
+    if not any(os.path.exists(os.path.join(repo, ln.split()[0])) for ln in GITATTRIBUTES_LINES):
+        return []
+    path = os.path.join(repo, GITATTRIBUTES_FILE)
+    have = {ln.split()[0] for ln in _raw(path).splitlines() if ln.split()}
+    return _append(path, [ln for ln in GITATTRIBUTES_LINES if ln.split()[0] not in have], blank_line=True, dry=dry)
+
+
 def _add_worktrees(repo, dry):
     """-> ['pipeline.json: "worktrees": true'] after adding the key textually (existing text untouched); [] when it is set, the file is not a JSON object, or nothing to do."""
     if not worktrees_missing(repo):
@@ -143,6 +154,7 @@ def prepare(repo: str, dry_run: bool = False, add_worktrees: bool = False) -> li
     langs = _lang_ignores(repo)
     added += [GITIGNORE_FILE + ": " + e for e in _append(os.path.join(repo, GITIGNORE_FILE), langs, blank_line=True, dry=dry_run)]
     added += _claude_sections(repo, dry_run)
+    added += [GITATTRIBUTES_FILE + ": " + e for e in _gitattributes(repo, dry_run)]
     if add_worktrees:
         added += _add_worktrees(repo, dry_run)
     excludes = tuple(project(repo).get("nested_repo_excludes") or ())  # pipeline.json: [] = no entries in nested repos

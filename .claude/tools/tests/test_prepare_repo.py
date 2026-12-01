@@ -12,7 +12,7 @@ import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import prepare_repo
-from pipeline.configuration import PIPELINE_EXCLUDES, clear_cache
+from pipeline.configuration import GITATTRIBUTES_FILE, GITATTRIBUTES_LINES, PIPELINE_EXCLUDES, clear_cache
 
 NESTED_EXCLUDES = ["materials/", "sources/*/pages/", "sources/*/photos/"]  # the owner's old values, set in pipeline.json by the tests that need them
 
@@ -189,11 +189,35 @@ class PrepareExtrasTest(unittest.TestCase):
         self.run_main()
         got = ignore_lines(self.repo)
         self.assertEqual(got[0], "mine")
-        for line in (".coverage", ".pytest_cache/", "__pycache__/", "*.pyc", ".venv/"):
+        for line in (".coverage", ".coverage.*", ".pytest_cache/", "__pycache__/", "*.pyc", ".venv/"):
             self.assertEqual(got.count(line), 1, line)
         before = snapshot(self.repo)
         self.assertEqual(self.run_main().splitlines()[0], "already prepared")
         self.assertEqual(snapshot(self.repo), before)
+
+    def test_gitattributes_appended_once_idempotent(self):
+        os.makedirs(os.path.join(self.repo, ".notes"))
+        write(self.repo, os.path.join(".notes", "later.md"), "")
+        write(self.repo, "CHANGELOG.md", "# log\n")
+        self.run_main()
+        with open(os.path.join(self.repo, GITATTRIBUTES_FILE)) as fh:
+            got = fh.read().splitlines()
+        self.assertEqual(got, list(GITATTRIBUTES_LINES))
+        before = snapshot(self.repo)
+        self.assertEqual(self.run_main().splitlines()[0], "already prepared")
+        self.assertEqual(snapshot(self.repo), before)
+
+    def test_gitattributes_not_created_without_files(self):
+        self.run_main()
+        self.assertFalse(os.path.exists(os.path.join(self.repo, GITATTRIBUTES_FILE)))
+
+    def test_gitattributes_existing_file_kept(self):
+        write(self.repo, "CHANGELOG.md", "# log\n")
+        write(self.repo, GITATTRIBUTES_FILE, "CHANGELOG.md merge=ours\n")
+        self.run_main()
+        with open(os.path.join(self.repo, GITATTRIBUTES_FILE)) as fh:
+            got = fh.read().splitlines()
+        self.assertEqual(got, ["CHANGELOG.md merge=ours", "", ".notes/later.md merge=union"])  # the owner's line kept, no second CHANGELOG.md line
 
     def test_docs_section_written_excluded_and_idempotent(self):
         os.makedirs(os.path.join(self.repo, "docs"))
