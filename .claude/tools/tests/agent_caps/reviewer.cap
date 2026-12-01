@@ -1,4 +1,5 @@
-14200
+14500
+# reviewer.md: 14500 (was 14200) because task-11 added the two-round edge-case cap and the negative-proof rule; always-read review guidance, so they sit in the main file.
 # dev.md: 13700 (was 13500) and reviewer.md: 12300 (was 12200) because task-3 added the Bash rules line to both (and the CCN and tooling-BLOCKED lines to dev.md); they must sit in the main files, not rare-rules.md.
 # dev.md: 14600 (was 13700) and reviewer.md: 13300 (was 12300) because task-8 put the E1-E4 escalation rules in both main files: test_escalation_docs.py requires them word for word in each doc, so they cannot move to rare-rules.md.
 # dev.md: 15100 (was 14600) and reviewer.md: 13700 (was 13300) because the five denial brief rules (cd_git, qrun, segments, sed, guard) sit in both main files: test_escalation_docs.py requires them word for word in each doc, so they cannot move to rare-rules.md.

@@ -99,6 +99,18 @@ class AgentRules(unittest.TestCase):
         self.assertIn("PASS: report only the verdict, the counts line", text)
         self.assertIn("FAIL: keep every wrong item with its quote", text)
 
+    def test_reviewer_stops_edge_case_loop_after_two_rounds(self):
+        text = read(os.path.join(AGENTS, "reviewer.md"))
+        self.assertIn("stops after two rounds of edge cases", text)
+        self.assertIn("do not start round three", text)
+
+    def test_architect_audit_fix_guard_and_lint_rules(self):
+        text = read(os.path.join(AGENTS, "architect.md"))
+        self.assertIn("lazy re-export", text)
+        self.assertIn("boundary layer", text)
+        self.assertIn("`ruff check <paths>`, never a narrowed `--select`", text)
+        self.assertIn("is dropped from Done, not iterated", text)
+
     def test_architect_uses_batch(self):
         text = read(os.path.join(AGENTS, "architect.md"))
         self.assertIn("`cs-plan batch`", text)

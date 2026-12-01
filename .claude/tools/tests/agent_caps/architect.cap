@@ -1,4 +1,5 @@
-29000
+29600
+# architect.md: 29600 (was 29000) because task-11 added the audit-fix, guard-boundary, lint-config and negative-proof rules; always-read planning guidance, so they sit in the main file, not rare-rules.md.
 # architect.md: 27000 (was 26000) because task-8 moved four always-read brief rules into it; they must sit in the main file, not rare-rules.md.
 # architect.md: 27400 (was 27000) because the UI job rule bullet (glossary, sign-off, prototype) is always-read planning guidance; it sits in the main file, not rare-rules.md.
 # architect.md: 27700 (was 27400) because the three plan-check rules (qrun-op, pins, docs-count) are always-read planning guidance; they sit in the main file, not rare-rules.md.
