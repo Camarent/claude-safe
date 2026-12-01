@@ -125,10 +125,10 @@ def _code_scanning(run, repo, pr_number, base_ref, say):
     return new, old
 
 
-def _pr_diff(run, repo, base_ref, head) -> set | None:
+def _pr_diff(repo, base_ref, head) -> set | None:
     """-> the paths the PR branch HEAD changes against BASE_REF, None when git cannot tell (fail closed)."""
     try:
-        r = run(["git", "diff", "--name-only", "-z", f"{base_ref}...{head}"], repo)
+        r = pr_base._git(repo, "diff", "--name-only", "-z", f"{base_ref}...{head}")
     except pr_base.Blocked:
         return None
     if r.returncode:
@@ -171,7 +171,7 @@ def pr_alerts(repo, pr_number, base_ref, head, run=pr_base._run, say=print) -> d
     if code is not None:
         new.extend(code[0])
         old.extend(code[1])
-    diff = _pr_diff(run, repo, base_ref, head)
+    diff = _pr_diff(repo, base_ref, head)
     dependabot = _read(run, repo, "repos/{owner}/{repo}/dependabot/alerts?state=open", "dependabot", say)
     if dependabot is not None:
         n, o = _time_split([(a, [a.path]) for a in (_dependabot_alert(x) for x in dependabot)], diff)

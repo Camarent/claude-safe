@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
@@ -77,7 +78,9 @@ class PrAlertsTest(unittest.TestCase):
     def _run(self, answers):
         said: list[str] = []
         self.fake = FakeRun(answers)
-        result = pr_findings.pr_alerts(REPO, 7, "master", HEAD, run=self.fake, say=said.append)
+        # the git diff goes through pr_base._git (gitx), not the injected run: route it to the same fake
+        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=lambda repo, *a: self.fake(["git", *a], repo)):
+            result = pr_findings.pr_alerts(REPO, 7, "master", HEAD, run=self.fake, say=said.append)
         return result, said
 
     def test_pr_diff_is_base_against_pr_head_branch(self):
@@ -88,6 +91,11 @@ class PrAlertsTest(unittest.TestCase):
         args, cwd = diff_calls[0]
         self.assertEqual(args[-1], f"master...{HEAD}")
         self.assertEqual(cwd, REPO)
+
+    def test_pr_diff_missing_git_binary_fails_closed(self):
+        # git not on PATH: gitx.run raises OSError; _git maps it to Blocked and _pr_diff answers None (new, not a crash)
+        with mock.patch.object(pr_findings.pr_base.gitx, "run", side_effect=FileNotFoundError("git")):
+            self.assertIsNone(pr_findings._pr_diff(REPO, "master", HEAD))
 
     def test_alert_on_base_and_pr_is_old_even_when_the_line_moved(self):
         answers = {
