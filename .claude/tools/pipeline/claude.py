@@ -527,7 +527,7 @@ def _vibe_session(row, args, cwd, run) -> dict[str, Any]:
 
     opts = dict(run.vibe)
     agent_tools = opts.pop("agent_tools", ())
-    return provider_vibe.run(row, args[-1], cwd, run.timeout, run.env_extra, agent_tools, **opts)
+    return provider_vibe.run(row, args[-1], cwd, run.timeout, run.env_extra, agent_tools, shape=usage, **opts)
 
 
 def _claude_session(args, cwd, run) -> dict[str, Any]:

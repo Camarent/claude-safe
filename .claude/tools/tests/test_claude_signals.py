@@ -80,7 +80,7 @@ class StoppedDispatchTest(unittest.TestCase):
         d = {"id": "a1", "agent": "dev", "model": "m", "prompt": "p", "effort": None}
         seen = {}
 
-        def stopped_session(args, cwd, done_file=None, env_extra=None, pgid_file=None):
+        def stopped_session(args, cwd, done_file=None, env_extra=None, pgid_file=None, role=None, tier=None):
             seen["pgid_file"] = pgid_file
             return claude.usage({"stopped": True, "is_error": True, "result": "wave: driver stopping"})
 

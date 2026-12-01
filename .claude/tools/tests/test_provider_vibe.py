@@ -79,7 +79,7 @@ class VibeTests(unittest.TestCase):
         self.addCleanup(env.stop)
 
     def run_mode(self, mode, env_extra=None, **kw):
-        return pv.run(ROUTE, f"mode={mode}", self.cwd, 30, env_extra or {}, AGENT_TOOLS, vibe_cmd=self.vibe, sleep=self.sleeps.append, **kw)
+        return pv.run(ROUTE, f"mode={mode}", self.cwd, 30, env_extra or {}, AGENT_TOOLS, shape=claude.usage, vibe_cmd=self.vibe, sleep=self.sleeps.append, **kw)
 
     def calls(self):
         with open(self.log, encoding="utf-8") as f:
@@ -165,7 +165,19 @@ class VibeTests(unittest.TestCase):
 
     def test_diff_violation_is_blocked_not_clean(self):
         with mock.patch.object(pv, "diff_check", return_value=["outside: x.py is not in the allowed set"]) as check:
-            res = pv.run(ROUTE, "mode=ok", self.cwd, 30, {}, AGENT_TOOLS, base="HEAD", allowed_paths=("a",), vibe_cmd=self.vibe, sleep=self.sleeps.append)
+            res = pv.run(
+                ROUTE,
+                "mode=ok",
+                self.cwd,
+                30,
+                {},
+                AGENT_TOOLS,
+                shape=claude.usage,
+                base="HEAD",
+                allowed_paths=("a",),
+                vibe_cmd=self.vibe,
+                sleep=self.sleeps.append,
+            )
         check.assert_called_once()
         self.assertTrue(res["error"].startswith("BLOCKED: "))
         self.assertIn("x.py", res["error"])

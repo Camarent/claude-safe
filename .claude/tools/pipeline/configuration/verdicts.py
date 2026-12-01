@@ -25,6 +25,9 @@ DEV, REVIEWER, MERGER, TESTER, WEB_TESTER, DOCS_WRITER, OPS, SCRIPT, PUBLISHER, 
     "architect",
 )
 SCOUT = "scout"  # read-only research: writes its report to the task's Outputs: path (research_apply.py)
+PLAN_REVIEWER = "plan-reviewer"  # plan review agent (plan_review) and the role its route row names
+FINAL_DOCS = "final-docs"  # role of the final-docs docs-writer step (PROVIDER_ROUTES row)
+FIX_PLAN = "fix-plan"  # step id prefix of a fix-plan architect round, and the role its route row names
 MODEL_HAIKU, MODEL_SONNET, MODEL_OPUS = "haiku", "sonnet", "opus"  # model names of `claude --model` and the agent files
 UX_REVIEWER = "ux-reviewer"
 FRESHNESS_AUDITOR = "freshness-auditor"  # docs freshness audit: one Haiku pass per feature at its finish phase (no escalation)

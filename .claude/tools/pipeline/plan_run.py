@@ -79,7 +79,7 @@ def verdict_of(text) -> str:
 
 def session(a, c, model, prompt, tag) -> str:
     step(c, tag, "start", model=model)
-    u = claude.session(claude.claude_args("architect", model, EFFORT[model], prompt), a.dir)
+    u = claude.session(claude.claude_args("architect", model, EFFORT[model], prompt), a.dir, role=PLAN_FIX if tag == PLAN_FIX else None)
     v = "ERROR" if u["error"] else verdict_of(u["result"])
     metrics.session_line(c, tag, "architect", model, u, verdict=v)
     write_text(os.path.join(feature_dir(a), "plan-last.md"), (u["result"] or "")[-2000:])
@@ -235,7 +235,9 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     report_path = os.path.join(d, PLAN_REVIEW_REPORT_FILE)
 
     def dispatch(review_model, k) -> str:
-        claude.session(claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None)
+        claude.session(
+            claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None, role="plan-reviewer"
+        )
         return read_text(report_path)
 
     def fix(_report) -> None:

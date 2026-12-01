@@ -104,7 +104,7 @@ class ReviewResetTest(unittest.TestCase):
         c = SimpleNamespace(dir=self.t, stage="s", w=f"{self.t}/.work/s")
         seen = {}
 
-        def fake(args, cwd, done_file=None, env_extra=None, pgid_file=None):
+        def fake(args, cwd, done_file=None, env_extra=None, pgid_file=None, role=None, tier=None):
             seen["env"] = env_extra
             if mutate:
                 mutate()
@@ -139,7 +139,7 @@ class ReviewResetTest(unittest.TestCase):
         d = {"id": "r1", "agent": "reviewer", "model": "haiku", "prompt": "p", "task": TASK}
         report = driver.work_path(c.w, "report-r1.md", create=True)
 
-        def fake(args, cwd, done_file=None, env_extra=None, pgid_file=None):
+        def fake(args, cwd, done_file=None, env_extra=None, pgid_file=None, role=None, tier=None):
             open(report, "w").write("VERDICT: PASS\nlooks fine")
             return {"result": "x"}
 

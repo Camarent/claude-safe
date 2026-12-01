@@ -37,8 +37,10 @@ from .configuration import (
     test_env,
     work_branch,
 )
+from .configuration.verdicts import PLAN_REVIEWER
 from .ctx import Ctx
 from .plan_rules import manual_tag
+from .plan_run import PLAN_FIX
 from .run import Run
 from .util import TOOLS, default_dir, read_text, swallowed, write_text
 
@@ -167,12 +169,12 @@ def _review_plan(a, phase, folder, n):
     report_path = os.path.join(folder, PLAN_REVIEW_REPORT_FILE)
 
     def dispatch(model, k) -> str:
-        claude.session(claude.claude_args("plan-reviewer", model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None)
+        claude.session(claude.claude_args(PLAN_REVIEWER, model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None, role=PLAN_REVIEWER)
         return read_text(report_path)
 
     def fix(report) -> None:
         note = f"\n\nThe plan review found these gaps; fix them in the task files and run `plan.py check --stage {pf.stage_of(a.feature, phase)}` until it prints OK:\n{report}"
-        claude.session(claude.claude_args("architect", None, None, plan_prompt(a, phase) + note), a.dir, None)
+        claude.session(claude.claude_args("architect", None, None, plan_prompt(a, phase) + note), a.dir, None, role=PLAN_FIX)
 
     limit = int(project(a.dir).get("max_tasks") or 0)
     res = plan_review.run_review(kind, dispatch, fix, n_tasks=n, limit=limit)

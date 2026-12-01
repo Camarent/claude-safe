@@ -46,7 +46,7 @@ class MutationTimeoutTest(unittest.TestCase):
     def run_one(self, agent):
         seen = {}
 
-        def fake(args, cwd, done_file=None, env_extra=None, pgid_file=None):
+        def fake(args, cwd, done_file=None, env_extra=None, pgid_file=None, role=None, tier=None):
             seen["env"] = env_extra
             seen["cwd"] = cwd
             raise OSError("crash")

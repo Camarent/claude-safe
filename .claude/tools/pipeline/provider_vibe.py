@@ -19,7 +19,7 @@ import tempfile
 import threading
 import time
 
-from . import claude, vibe_guard
+from . import vibe_guard
 from .configuration import VIBE_PROVIDER, tool_setting
 from .vibe_guard import diff_check
 
@@ -94,8 +94,8 @@ def _is_transient(res):
     return res["rc"] not in (None, 0, TIME_LIMIT_EXIT) and bool(TRANSIENT_RE.search(res["err"]))
 
 
-def _result(route, export, seconds, error, clean, stopped):
-    """-> the claude.usage dict of a vibe run, plus provider, model, lp_calls and clean_failure; error and stopped are text."""
+def _result(route, export, seconds, error, clean, stopped, shape):
+    """-> the usage dict of a vibe run (SHAPE: the claude.usage of the caller, see run), plus provider, model, lp_calls and clean_failure; error and stopped are text."""
     usage = export.get("usage") if isinstance(export.get("usage"), dict) else {}
     calls = [c for c in export.get("tool_calls", []) if isinstance(c, dict)]
     cached = usage.get("cached_tokens", 0)
@@ -115,7 +115,7 @@ def _result(route, export, seconds, error, clean, stopped):
             {"tool_name": str(c.get("tool", "?")), "tool_input": {"command": str(c.get("command", ""))}} for c in calls if c.get("status") == "denied"
         ],
     }
-    out = claude.usage(claude_res)
+    out = shape(claude_res)
     out.update(
         error=error,
         stopped=stopped,
@@ -142,26 +142,27 @@ def _with_retries(attempt, retries, backoff, sleep):
     return {**res, "seconds": seconds}
 
 
-def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude):
+def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape):
     """Classify the last attempt RES -> the _result dict: transient, crash, no export, diff violation, time limit or success."""
     seconds, rc, export = res["seconds"], res["rc"], res["export"]
     err = res["err"][:ERROR_MAX]
     if _is_transient(res):
-        return _result(route, {}, seconds, f"vibe transient failure after {retries} retries: {err}", True, "")
+        return _result(route, {}, seconds, f"vibe transient failure after {retries} retries: {err}", True, "", shape)
     if rc is None or rc not in (0, TIME_LIMIT_EXIT):
-        return _result(route, {}, seconds, err or f"vibe rc={rc}", True, "")
+        return _result(route, {}, seconds, err or f"vibe rc={rc}", True, "", shape)
     if rc == 0 and export is None:
-        return _result(route, {}, seconds, "vibe wrote no export", True, "")
+        return _result(route, {}, seconds, "vibe wrote no export", True, "", shape)
     export = export or {}
     if base is not None:
         bad = diff_check(cwd, base, allowed_paths, allow_claude)
         if bad:
-            return _result(route, export, seconds, "BLOCKED: " + "; ".join(bad), False, "")
-    return _result(route, export, seconds, "", False, "time_limit" if rc == TIME_LIMIT_EXIT else "")
+            return _result(route, export, seconds, "BLOCKED: " + "; ".join(bad), False, "", shape)
+    return _result(route, export, seconds, "", False, "time_limit" if rc == TIME_LIMIT_EXIT else "", shape)
 
 
-def run(route, prompt, cwd, timeout, env_extra, agent_tools, *, base=None, allowed_paths=(), allow_claude=False, vibe_cmd=None, sleep=time.sleep):
-    """One vibe run for ROUTE -> the claude.usage dict plus provider, model, lp_calls, clean_failure.
+def run(route, prompt, cwd, timeout, env_extra, agent_tools, *, shape, base=None, allowed_paths=(), allow_claude=False, vibe_cmd=None, sleep=time.sleep):
+    """One vibe run for ROUTE -> the usage dict plus provider, model, lp_calls, clean_failure.
+    shape: the claude.usage of the caller (claude.session passes it); this module does not import claude, which imports it.
     base: the git base the job diff is checked against (vibe_guard.diff_check); None skips the check. vibe_cmd: the command, split (default VIBE_CMD).
     sleep: the wait between retries (injected by tests). The job scratch dir comes from the process environment (ENV_SCRATCH_DIR)."""
     cmd = tuple(vibe_cmd) if vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
@@ -169,9 +170,9 @@ def run(route, prompt, cwd, timeout, env_extra, agent_tools, *, base=None, allow
     try:
         config = vibe_guard.confine(cwd, home)
     except (OSError, ValueError) as e:
-        return _result(route, {}, 0.0, f"vibe config: {e}", True, "")
+        return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
     env = {**os.environ, VIBE_HOME_ENV: os.path.dirname(config), **(env_extra or {})}
     retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
     attempt = functools.partial(_run_once, cmd, route, prompt, cwd, timeout, env, agent_tools, home)
     res = _with_retries(attempt, retries, backoff, sleep)
-    return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude)
+    return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape)

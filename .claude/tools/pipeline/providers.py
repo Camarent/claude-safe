@@ -8,6 +8,7 @@ import datetime
 import re
 
 from .configuration.literals import CLAUDE_PROVIDER, KNOWN_PROVIDERS, tool_setting
+from .configuration.verdicts import ARCHITECT, DEV, DOCS_WRITER, FINAL_DOCS, FIX_PLAN, MODEL_SONNET, PLAN_REVIEWER
 
 ROUTE_FIELDS = ("role", "tier", "provider", "model", "reasoning", "max_turns", "max_price", "time_limit")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -128,6 +129,31 @@ def route(role, tier, today):
                 return dict(zip(ROUTE_FIELDS, row, strict=True))
             break
     return claude_row(role, tier)
+
+
+def route_of(d):
+    """-> (role, tier) the session of dispatch d runs under. A Haiku dev is tier 1, which has no route row, so it stays on claude;
+    a Sonnet dev (an E1 step) is tier 2, the dev route row that takes over. Docs, plan review and fix-plan architect steps have
+    no tier. (None, None) for every other dispatch: reviewers, auditors and the other architects keep the claude path."""
+    agent = d["agent"]
+    if agent == DEV:
+        return DEV, (2 if d.get("model") == MODEL_SONNET else 1)
+    if agent == DOCS_WRITER:
+        return FINAL_DOCS, None
+    if agent == PLAN_REVIEWER:
+        return PLAN_REVIEWER, None
+    if agent == ARCHITECT and str(d.get("id", "")).startswith(FIX_PLAN):
+        return FIX_PLAN, None
+    return None, None
+
+
+def wave_start_line(today):
+    """-> the one lifecycle line printed at wave start: the retirement lines of the lifecycle page (refresh_lifecycle), joined; "" when
+    the page gives no date or only claude is enabled (then nothing is read)."""
+    if all(name == CLAUDE_PROVIDER for name in tool_setting("PROVIDERS")):
+        return ""
+    lines = refresh_lifecycle(_default_fetch, today)
+    return "; ".join(lines) if _page_retired else ""
 
 
 def fallback_provider(provider):

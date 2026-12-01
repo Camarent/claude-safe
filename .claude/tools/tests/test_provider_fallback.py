@@ -3,20 +3,30 @@
 import datetime
 import os
 import sys
+import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, e1, provider_vibe, providers
+from pipeline import claude, driver, e1, provider_vibe, providers
 from pipeline.configuration import (
+    ARCHITECT,
+    DEV,
+    DOCS_WRITER,
+    ENV_SCRATCH_DIR,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
     FAIL,
+    FINAL_DOCS,
+    FIX_PLAN,
     HAIKU_DEV_TRIES,
     MODEL_HAIKU,
     MODEL_SONNET,
+    PLAN_REVIEWER,
+    REVIEWER,
     literals,
 )
 
@@ -204,6 +214,138 @@ class SessionRouteTest(unittest.TestCase):
         """The dev row at tier 2 runs on claude; the vibe row stays for the usage-limit fallback when with_vibe_row."""
         routes = (CLAUDE_ROW, VIBE_ROW) if with_vibe_row else (CLAUDE_ROW,)
         patch_settings(self, PROVIDERS=("claude", "vibe"), PROVIDER_ROUTES=routes, PROVIDER_FALLBACK=(("claude", "vibe"),))
+
+
+class RouteOfTest(unittest.TestCase):
+    def test_haiku_dev_is_tier_one_and_sonnet_dev_tier_two(self):
+        self.assertEqual(providers.route_of({"agent": "dev", "model": MODEL_HAIKU, "id": "t1-dev"}), ("dev", 1))
+        self.assertEqual(providers.route_of({"agent": "dev", "model": MODEL_SONNET, "id": "t1-dev"}), ("dev", 2))
+
+    def test_docs_and_plan_review_roles_have_no_tier(self):
+        self.assertEqual(providers.route_of({"agent": "docs-writer", "model": MODEL_HAIKU, "id": "final-docs"}), ("final-docs", None))
+        self.assertEqual(providers.route_of({"agent": "plan-reviewer", "model": MODEL_SONNET, "id": "plan-review"}), ("plan-reviewer", None))
+
+    def test_fix_plan_architect_is_fix_plan_role(self):
+        self.assertEqual(providers.route_of({"agent": "architect", "model": None, "id": "fix-plan-2"}), ("fix-plan", None))
+
+    def test_other_dispatches_keep_the_claude_path(self):
+        for agent, sid in (("reviewer", "t1-review"), ("sec-auditor", "sec"), ("architect", "plan"), ("script", "test-run")):
+            self.assertEqual(providers.route_of({"agent": agent, "model": None, "id": sid}), (None, None), agent)
+
+
+def step(agent, model, sid="t1-dev"):
+    """A dispatch dict as run_one gets it: the agent, its model and step id."""
+    return {"id": sid, "agent": agent, "model": model, "prompt": "PROMPT", "task": "task-1"}
+
+
+class RunOneRouteTest(unittest.TestCase):
+    """driver.run_one: the role and tier each dispatch hands claude.session (route_of). Only the workspace helpers are faked."""
+
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.c = SimpleNamespace(dir=td.name, stage="s", w=td.name)
+        fakes = {
+            "orch": lambda *a, **k: {},
+            "session_cwd": lambda c, d: c.dir,
+            "scratch_env": lambda c: {ENV_SCRATCH_DIR: c.w},
+            "guard_env": lambda c, d: {},
+            "dispatch_task": lambda c, d: "task-1",
+            "review_begin": lambda c, task: "",
+            "review_reset": lambda c, task: "",
+            "review_root": lambda c, task: c.w,
+            "_auditor_turns": lambda c, d: None,
+            "save_audit_reply": lambda *a: None,
+        }
+        for name, fake in fakes.items():
+            patch = mock.patch.object(driver, name, fake)
+            patch.start()
+            self.addCleanup(patch.stop)
+        patch = mock.patch.object(claude, "claude_args", lambda *a, **k: list(a))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def role_of_session(self, d):
+        """-> (role, tier) that claude.session got for dispatch d; the session is faked and answers DONE."""
+        seen: dict[str, object] = {}
+
+        def fake(args, cwd, done_file=None, env_extra=None, pgid_file=None, role=None, tier=None):
+            seen.update(role=role, tier=tier)
+            return DONE
+
+        with mock.patch.object(claude, "session", fake):
+            driver.run_one(self.c, d)
+        return seen["role"], seen["tier"]
+
+    def test_sonnet_dev_is_dev_tier_two(self):
+        self.assertEqual(self.role_of_session(step(DEV, MODEL_SONNET)), (DEV, 2))
+
+    def test_haiku_dev_is_dev_tier_one(self):
+        self.assertEqual(self.role_of_session(step(DEV, MODEL_HAIKU)), (DEV, 1))
+
+    def test_docs_writer_is_final_docs(self):
+        self.assertEqual(self.role_of_session(step(DOCS_WRITER, MODEL_HAIKU, "final-docs")), (FINAL_DOCS, None))
+
+    def test_plan_reviewer_is_plan_reviewer_role(self):
+        self.assertEqual(self.role_of_session(step(PLAN_REVIEWER, MODEL_SONNET, "plan-review")), (PLAN_REVIEWER, None))
+
+    def test_fix_plan_architect_is_fix_plan_role(self):
+        self.assertEqual(self.role_of_session(step(ARCHITECT, None, "fix-plan-2")), (FIX_PLAN, None))
+
+    def test_reviewer_and_auditors_pass_no_role(self):
+        for agent in (REVIEWER, "sec-auditor", "arch-auditor"):
+            self.assertEqual(self.role_of_session(step(agent, MODEL_SONNET, "t1-review")), (None, None), agent)
+
+
+class RunOneVibeTest(unittest.TestCase):
+    """driver.run_one through the real claude.session: a vibe route runs the dispatch on vibe, no route runs it on claude."""
+
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.c = SimpleNamespace(dir=td.name, stage="s", w=td.name)
+        patch_settings(self, PROVIDERS=("claude", "vibe"), PROVIDER_ROUTES=(VIBE_ROW,), PROVIDER_FALLBACK=(("claude", "vibe"),))
+        for name, fake in (("session_cwd", lambda c, d: c.dir), ("guard_env", lambda c, d: {}), ("orch", lambda *a, **k: {})):
+            self._start(mock.patch.object(driver, name, fake))
+        self._start(mock.patch.object(claude, "claude_args", lambda *a, **k: list(a)))
+        self.claude_run = self._start(mock.patch.object(claude, "run_claude", return_value=DONE))
+        self.vibe = self._start(mock.patch.object(provider_vibe, "run", return_value=dict(vibe_usage(), result="done")))
+
+    def _start(self, patch):
+        mocked = patch.start()
+        self.addCleanup(patch.stop)
+        return mocked
+
+    def test_sonnet_dev_on_a_vibe_route_runs_on_vibe(self):
+        driver.run_one(self.c, step(DEV, MODEL_SONNET))
+        self.vibe.assert_called_once()
+        self.claude_run.assert_not_called()
+
+    def test_haiku_dev_has_no_route_and_runs_on_claude(self):
+        driver.run_one(self.c, step(DEV, MODEL_HAIKU))
+        self.vibe.assert_not_called()
+        self.claude_run.assert_called_once()
+
+
+class WaveStartLineTest(unittest.TestCase):
+    def test_only_claude_enabled_reads_nothing(self):
+        patch_settings(self, PROVIDERS=("claude",))
+        with mock.patch.object(providers, "_default_fetch", side_effect=AssertionError("no read")):
+            self.assertEqual(providers.wave_start_line(TODAY), "")
+
+    def test_unreachable_page_prints_no_line(self):
+        patch_settings(self, PROVIDERS=("claude", "vibe"))
+        with mock.patch.object(providers, "_default_fetch", side_effect=OSError("offline")):
+            self.assertEqual(providers.wave_start_line(TODAY), "")
+
+    def test_retired_model_line_names_the_model_and_date(self):
+        patch_settings(self, PROVIDERS=("claude", "vibe"), PROVIDER_ROUTES=(VIBE_ROW,))
+        self.addCleanup(providers._page_retired.clear)
+        page = f"{literals.MISTRAL_LARGE} retired 2026-11-15"
+        with mock.patch.object(providers, "_default_fetch", return_value=page):
+            line = providers.wave_start_line(TODAY)
+        self.assertIn(literals.MISTRAL_LARGE, line)
+        self.assertIn("2026-11-15", line)
 
 
 if __name__ == "__main__":
