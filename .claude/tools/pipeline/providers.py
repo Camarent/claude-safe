@@ -137,3 +137,18 @@ def fallback_provider(provider):
         if src == provider:
             return dst
     return CLAUDE_PROVIDER
+
+
+def fallback_route(role, tier, provider, today):
+    """-> the route row that ROLE at TIER reruns on when a session on PROVIDER hits a usage limit: the row of the fallback provider
+    (fallback_provider) when that provider is enabled, not the claude provider, and has a row for the role at the tier; else None."""
+    if role is None:
+        return None
+    routes, _, enabled = _config()
+    target = fallback_provider(provider)
+    if target == CLAUDE_PROVIDER or target not in enabled:
+        return None
+    for row in routes:
+        if row[0] == role and row[1] == tier and row[2] == target and not _retired(row[3], today):
+            return dict(zip(ROUTE_FIELDS, row, strict=True))
+    return None
