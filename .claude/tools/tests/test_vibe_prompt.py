@@ -77,6 +77,11 @@ class RenderTest(unittest.TestCase):
         for refused in ("grep -r", "ls -R", "cd DIR && ...", "sh -c", "xargs", "git push"):
             self.assertIn(refused, vibe_prompt.TOOL_NOTES)
         self.assertLess(prompt.index(vibe_prompt.TOOL_NOTES), prompt.index("Assignment:"))
+        self.assertIn(
+            "Your final answer is your report",
+            vibe_prompt.TOOL_NOTES,
+            "a live dev wrote its report with `cat >` to .work/, which a job session may not write: the answer is the report",
+        )
 
     def test_role_rules_and_stop_rule_present(self):
         prompt, _ = self.render()
