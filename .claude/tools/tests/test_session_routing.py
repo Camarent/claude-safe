@@ -9,6 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, providers
+from pipeline import session as routing
 
 TODAY = datetime.date(2026, 12, 1)
 CLAUDE_ROW = {"role": "dev", "tier": 2, "provider": "claude", "model": "", "effort": "", "max_turns": None, "budget": None, "timeout": None}
@@ -20,8 +21,8 @@ CLAIMED_VIBE = {"provider": "vibe", "model": "mistral-large", "clean_failure": F
 
 class SessionRouting(unittest.TestCase):
     def setUp(self):
-        self.claude_path = mock.patch.object(claude, "_claude_session", return_value=CLAIMED_CLAUDE)
-        self.vibe_path = mock.patch.object(claude, "_vibe_session", return_value=CLAIMED_VIBE)
+        self.claude_path = mock.patch.object(routing, "_claude_session", return_value=CLAIMED_CLAUDE)
+        self.vibe_path = mock.patch.object(routing, "_vibe_session", return_value=CLAIMED_VIBE)
         self.mock_claude = self.claude_path.start()
         self.mock_vibe = self.vibe_path.start()
         self.addCleanup(self.claude_path.stop)

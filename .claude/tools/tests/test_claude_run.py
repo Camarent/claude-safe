@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from datetime import UTC, datetime
 
 from pipeline import claude
+from pipeline import session as routing
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -204,7 +205,7 @@ class LimitWaitTest(unittest.TestCase):
         with (
             mock.patch.object(claude, "run_claude", side_effect=results) as run,
             mock.patch.object(claude, "limit_wait", side_effect=[claude.LimitWait(50.0, True), None]),
-            mock.patch.object(claude, "tool_setting", return_value=20) as tool,
+            mock.patch.object(routing, "tool_setting", return_value=20) as tool,
             mock.patch.object(claude.subprocess, "run", side_effect=AssertionError("real git")),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):
@@ -218,8 +219,8 @@ class LimitWaitTest(unittest.TestCase):
         clock = FakeClock()
         with (
             mock.patch.object(claude, "run_claude", return_value={"result": self.NOTICE, "is_error": True}),
-            mock.patch.object(claude, "limit_wait", return_value=claude.LimitWait(float(claude.LIMIT_WAIT_MAX_S) + 1, True)),
-            mock.patch.object(claude, "tool_setting", return_value=900) as tool,
+            mock.patch.object(claude, "limit_wait", return_value=claude.LimitWait(float(routing.LIMIT_WAIT_MAX_S) + 1, True)),
+            mock.patch.object(routing, "tool_setting", return_value=900) as tool,
             mock.patch.object(claude.subprocess, "run", side_effect=AssertionError("real git")),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):
@@ -235,7 +236,7 @@ class LimitWaitTest(unittest.TestCase):
         with (
             mock.patch.object(claude, "run_claude", side_effect=results),
             mock.patch.object(claude, "limit_wait", side_effect=[claude.LimitWait(2000.0, True), None]),
-            mock.patch.object(claude, "tool_setting", return_value=recheck),
+            mock.patch.object(routing, "tool_setting", return_value=recheck),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):
             u = claude.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now)
@@ -249,7 +250,7 @@ class LimitWaitTest(unittest.TestCase):
         with (
             mock.patch.object(claude, "run_claude", side_effect=results) as run,
             mock.patch.object(claude, "limit_wait", side_effect=[claude.LimitWait(claude.LIMIT_FALLBACK_S, False), None]),
-            mock.patch.object(claude, "tool_setting", return_value=300),
+            mock.patch.object(routing, "tool_setting", return_value=300),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):
             u = claude.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now)
