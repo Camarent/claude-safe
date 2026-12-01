@@ -226,6 +226,17 @@ def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape)
 
 def run(route, prompt, cwd, timeout, env_extra, agent_tools, *, shape, base=None, allowed_paths=(), allow_claude=False, vibe_cmd=None, sleep=time.sleep):
     """One vibe run for ROUTE -> the usage dict plus provider, model, lp_calls, clean_failure.
+    A caller that gives no job scratch dir (the plan, plan-review and fix-plan sessions have no stage scratch) runs in a private temporary one that is removed afterwards.
+    The arguments are those of _run_in."""
+    if (env_extra or {}).get(ENV_SCRATCH_DIR) or os.environ.get(ENV_SCRATCH_DIR):
+        return _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep)
+    with tempfile.TemporaryDirectory(prefix="vibe-scratch-") as own:
+        env = {**(env_extra or {}), ENV_SCRATCH_DIR: own}
+        return _run_in(route, prompt, cwd, timeout, env, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep)
+
+
+def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep):
+    """One vibe run for ROUTE with the scratch dir in env_extra or the process environment.
     shape: the claude.usage of the caller (claude.session passes it); this module does not import claude, which imports it.
     base: the git base the job diff is checked against (vibe_guard.diff_check); None skips the check. vibe_cmd: the command, split (default VIBE_CMD).
     sleep: the wait between retries (injected by tests). The job scratch dir comes from env_extra (ENV_SCRATCH_DIR, set per job by the driver), else from the process environment."""
