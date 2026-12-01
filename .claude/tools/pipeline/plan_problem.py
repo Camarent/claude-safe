@@ -30,6 +30,7 @@ KIND_LEVELS = {
     "generated": WARN,
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
+    "toolcmd": WARN,  # a task changes a tool_cmd pipeline module with no test of its own that runs it (plan_toolcmd)
     # errors
     "publish": ERROR,
     "publish-recipe": ERROR,

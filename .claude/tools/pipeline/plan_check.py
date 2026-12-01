@@ -285,6 +285,7 @@ from .plan_testcmd import (
 from .plan_testroot import check_vitest_root
 from .plan_testwrap import check_test_wrap
 from .plan_toolblock import check_toolblock
+from .plan_toolcmd import check_toolcmd
 from .plan_wiring import check_wiring
 from .shellwords import split_commands as split_commands  # re-exported: pre-split name of pipeline.plan_check
 from .stagedir import workspace_of as workspace_of  # re-exported: pre-split name of pipeline.plan_check
@@ -313,6 +314,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + depends_line_problems(d, [e])
         + check_test_refs(d, e["id"], repo)
         + check_test_globs(d, e["id"], repo)
+        + check_toolcmd(d, e["id"], repo)
         + check_affected_missing(d, e["id"], repo)
         + check_exists(d, e["id"], repo)
         + check_cite_exists(d, e["id"], repo, ents)

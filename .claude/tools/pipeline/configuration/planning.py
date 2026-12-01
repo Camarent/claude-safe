@@ -178,6 +178,11 @@ UNITTEST_PATH_PREFIX = (
 )
 UNITTEST_PATH_RE = r"\bunittest\s+(?:-\S+\s+)*(\S+\.py)(?=\s|$)"  # the test file a `-m unittest` Test: part names (plan_testcmd.check_unittest_path)
 UNITTEST_PATH_USE = "the project runner: scripts/dev.sh test FILE"  # the runner the unittest-path error names
+TOOLCMD_PREFIX = "toolcmd:"  # warning prefix of plan_toolcmd.check_toolcmd: a task changes a pipeline module that tool_cmd runs as a script, and no test of the task runs it so
+TOOLCMD_SUBDIR = "pipeline/"  # the tools subfolder whose modules tool sources run through tool_cmd("pipeline/<name>.py") (plan_toolcmd)
+TOOLCMD_RE = r"""\btool_cmd\(\s*["']pipeline/([\w.-]+\.py)["']\s*\)"""  # the module names a tool source passes to tool_cmd (plan_toolcmd.tool_cmd_modules)
+TOOLCMD_SKIP_DIR = "tests"  # tool folder the tool_cmd scan skips: a test that runs a module is a test, not a caller of it
+TOOLCMD_TEST_RE = r"(?:^|/)test_[\w.-]*\.py$"  # a Predicted path or Test: word that names a test file (plan_toolcmd.check_toolcmd)
 TIMING_GUARD_PREFIX = "timing-guard:"  # error prefix of plan_testcmd.check_timing_guard: a Test: line names a test file with opt-in timing guards (TIMING_TESTS skips them by default)
 TIMING_GUARD_RE = r"\btiming_sensitive\b|\bTIMING_TESTS\b"  # the opt-in skip marks of a test file (plan_testcmd.check_timing_guard)
 GREP_CASE_PREFIX = (
