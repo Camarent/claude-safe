@@ -363,7 +363,14 @@ def _record_blocked(data, state) -> None:
         return
     calls = _rows(os.path.join(state, CALLS_LOG))
     last = calls[-1] if calls else {}
-    _append(os.path.join(state, BLOCKED_LOG), {"tool": data.get("tool_name") or last.get("tool"), "command": last.get("command", "")})
+    _append(
+        os.path.join(state, BLOCKED_LOG),
+        {
+            "tool": data.get("tool_name") or last.get("tool"),
+            "command": last.get("command", ""),
+            "why": str(data.get("message") or data.get("reason") or "needs an approval")[:COMMAND_LOG_MAX],
+        },
+    )
 
 
 def _log_blocked(state, tool, why) -> None:
@@ -381,7 +388,7 @@ def stop_reason(state, limit, mark) -> str:
     blocked = _rows(os.path.join(state, BLOCKED_LOG))
     if not limit or len(blocked) < limit:
         return ""
-    seen = "; ".join(f"{b.get('command') or b.get('tool')}" for b in blocked[:limit])
+    seen = "; ".join(f"{b.get('command') or b.get('tool')} [{b.get('why') or 'refused'}]" for b in blocked[:limit])
     return (
         f"{mark}: {len(blocked)} tool calls were refused and not run (the guard denied them, or they needed an approval that a headless run cannot give): {seen}. "
         "Stopped instead of trying more forms of the same call."
