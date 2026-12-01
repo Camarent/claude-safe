@@ -65,6 +65,7 @@ def main(argv=None) -> int:
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f:
         f.write("\n".join([f"# {HEADER}", "", f"## Open alerts of the changed files, stage {a.stage}", "", *lines]) + "\n")
+    print(f"VERDICT: DONE\nalert list written to {a.out} (informational input, never a gate)")  # a script step reports through this first line
     return 0
 
 

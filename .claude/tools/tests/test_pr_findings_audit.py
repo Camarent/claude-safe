@@ -111,6 +111,15 @@ class PrFindingsAuditTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("read error, no alert list", text)
 
+    def test_prints_the_verdict_line_a_script_step_needs(self):
+        import contextlib
+        import io
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self._main()
+        self.assertTrue(buf.getvalue().startswith("VERDICT: DONE"), buf.getvalue())
+
 
 class RunAsScriptTest(unittest.TestCase):
     """The driver runs the file by path (`python3 -I .../pipeline/pr_findings_audit.py`); a relative import there fails with no parent package."""
