@@ -522,12 +522,13 @@ def _claude_usage(res, args, run) -> dict[str, Any]:
 
 
 def _vibe_session(row, args, cwd, run) -> dict[str, Any]:
-    """One vibe run of the session ARGS on ROW -> the usage dict of provider_vibe.run; the prompt is the last of ARGS (claude_args)."""
-    from . import provider_vibe  # lazy: provider_vibe imports this module
+    """One vibe run of the session ARGS on ROW -> the usage dict of provider_vibe.run; vibe_prompt.session_inputs turns ARGS (claude_args) into the prompt, tools and read dirs."""
+    from . import provider_vibe, vibe_prompt  # lazy: provider_vibe imports this module
 
     opts = dict(run.vibe)
-    agent_tools = opts.pop("agent_tools", ())
-    return provider_vibe.run(row, args[-1], cwd, run.timeout, run.env_extra, agent_tools, shape=usage, **opts)
+    prompt, tools, read_dirs = vibe_prompt.session_inputs(args, cwd, opts.pop("changed_paths", ()))
+    agent_tools = opts.pop("agent_tools", None) or tools
+    return provider_vibe.run(row, prompt, cwd, run.timeout, run.env_extra, agent_tools, shape=usage, read_dirs=read_dirs, **opts)
 
 
 def _claude_session(args, cwd, run) -> dict[str, Any]:

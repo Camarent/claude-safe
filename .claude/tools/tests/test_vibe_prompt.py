@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import vibe_prompt
@@ -136,6 +137,40 @@ class RenderTest(unittest.TestCase):
         env = {**os.environ, "PATH": fakebin + os.pathsep + os.environ.get("PATH", "")}
         done = subprocess.run([sys.executable, "-I", vibe, *args], env=env, capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 0, done.stderr)
+
+
+class SessionInputsTest(unittest.TestCase):
+    """session_inputs: what the vibe run of a claude session gets (the first live dev session had the raw task text only, no tool list and no .work read access)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        with open(os.path.join(self.tmp.name, "fixture.md"), "w", encoding="utf-8") as f:
+            f.write(FIXTURE_AGENT)
+        env = mock.patch.dict(os.environ, {"ORCH_AGENTS_DIR": self.tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_the_agent_file_rules_the_stop_rule_and_the_task_reach_the_prompt(self):
+        args = ["-p", "--agent", "fixture", "--", "TASK TEXT"]
+        prompt, _, _ = vibe_prompt.session_inputs(args, self.tmp.name)
+        self.assertIn("Role rule: never edit docs.", prompt)
+        self.assertIn(vibe_prompt.STOP_RULE, prompt)
+        self.assertTrue(prompt.rstrip().endswith("TASK TEXT"))
+
+    def test_the_tools_are_the_agent_frontmatter_tools(self):
+        _, tools, _ = vibe_prompt.session_inputs(["-p", "--agent", "fixture", "--", "t"], self.tmp.name)
+        self.assertEqual(tools, ["Read", "Edit", "Bash", "Task", "TodoWrite"])
+
+    def test_only_the_work_dir_is_a_read_dir(self):
+        work = os.path.join(self.tmp.name, ".work")
+        args = ["-p", "--agent", "fixture", "--add-dir", self.tmp.name, "--add-dir", work, "--", "t"]
+        _, _, read_dirs = vibe_prompt.session_inputs(args, self.tmp.name)
+        self.assertEqual(read_dirs, [work])
+
+    def test_an_agent_without_a_file_runs_on_the_task_alone(self):
+        prompt, tools, read_dirs = vibe_prompt.session_inputs(["-p", "--agent", "no-such-agent", "--", "TASK ONLY"], self.tmp.name)
+        self.assertEqual((prompt, tools, read_dirs), ("TASK ONLY", (), []))
 
 
 if __name__ == "__main__":

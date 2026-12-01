@@ -53,7 +53,7 @@ if mode == "denied":
 export = {{
     "usage": {{"input_tokens": 1000, "cached_tokens": 200, "output_tokens": 100}},
     "steps": 4,
-    "result": "done",
+    "result": "" if mode == "noresult" else "done",
     "tool_calls": calls,
 }}
 with open(os.path.join(outdir, "export.json"), "w", encoding="utf-8") as f:
@@ -101,6 +101,18 @@ class VibeTests(unittest.TestCase):
         self.assertFalse(res["clean_failure"], res)
         self.assertTrue(seen[0])
         self.assertFalse(os.path.exists(seen[0]), "the private scratch dir must be removed when the run ends")
+
+    def test_read_dirs_are_added_read_only_beside_the_practices_folder(self):
+        work = os.path.join(self.tmp, ".work")
+        self.run_mode("ok", read_dirs=[work])
+        argv = self.calls()[0]["argv"]
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"], [PRACTICES_DIR, work])
+
+    def test_a_run_that_ends_without_a_final_answer_is_a_clean_failure(self):
+        # the first live dev session used all its turns and never answered: the driver stopped with "dispatch was never reported"
+        res = self.run_mode("noresult")
+        self.assertTrue(res["clean_failure"])
+        self.assertIn("without a final answer", res["error"])
 
     def test_result_keys_are_claude_usage_plus_vibe_fields(self):
         res = self.run_mode("ok")
