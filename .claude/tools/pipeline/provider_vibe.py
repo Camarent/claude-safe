@@ -100,9 +100,31 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, agent_tools, home):
         return {"rc": rc, "err": err, "export": _with_journal(_read_export(outdir), journal), "seconds": round(time.monotonic() - start, 3)}
 
 
+def _dict(value):
+    """-> VALUE when it is a dict, else {}."""
+    return value if isinstance(value, dict) else {}
+
+
+def _message_text(entry):
+    """-> the text of one assistant message entry (all its text parts joined)."""
+    return "".join(c.get("text", "") for c in entry.get("content") or [] if isinstance(c, dict))
+
+
+def _call_row(entry):
+    """-> the {tool, command, status} row of one effect entry; status is denied when the call was skipped or refused."""
+    detail, state = _dict(entry.get("detail")), _dict(entry.get("state"))
+    code = _dict(state.get("error")).get("code")
+    denied = state.get("status") == "skipped" or code == "tool_denied"
+    return {
+        "tool": str(detail.get("toolName", "?")),
+        "command": str(_dict(detail.get("input")).get("command", "")),
+        "status": "denied" if denied else str(state.get("status", "")),
+    }
+
+
 def _journal(text):
-    """-> (final assistant text, tool call rows) of the stdout of `vibe --output json`: a JSON list of journal entries. Each effect entry is one tool call
-    {tool, command, status} (status denied when the call was skipped or refused); ("", []) when the text is not that list."""
+    """-> (final assistant text, tool call rows) of the stdout of `vibe --output json`: a JSON list of journal entries. Each effect entry is one tool call;
+    ("", []) when the text is not that list."""
     try:
         entries = json.loads(text)
     except ValueError:
@@ -110,25 +132,11 @@ def _journal(text):
     if not isinstance(entries, list):
         return "", []
     final, calls = "", []
-    for e in entries:
-        if not isinstance(e, dict):
-            continue
+    for e in (x for x in entries if isinstance(x, dict)):
         if e.get("role") == "assistant" and e.get("type") == "message":
-            final = "".join(c.get("text", "") for c in e.get("content") or [] if isinstance(c, dict)) or final
+            final = _message_text(e) or final
         elif e.get("type") == "effect":
-            detail, state = e.get("detail") or {}, e.get("state") or {}
-            inp = detail.get("input") or {}
-            if not isinstance(inp, dict):
-                inp = {}
-            code = (state.get("error") or {}).get("code") if isinstance(state.get("error"), dict) else None
-            denied = state.get("status") == "skipped" or code == "tool_denied"
-            calls.append(
-                {
-                    "tool": str(detail.get("toolName", "?")),
-                    "command": str(inp.get("command", "")),
-                    "status": "denied" if denied else str(state.get("status", "")),
-                }
-            )
+            calls.append(_call_row(e))
     return final, calls
 
 
