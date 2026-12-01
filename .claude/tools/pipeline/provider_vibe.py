@@ -117,7 +117,9 @@ def _journal(text):
             final = "".join(c.get("text", "") for c in e.get("content") or [] if isinstance(c, dict)) or final
         elif e.get("type") == "effect":
             detail, state = e.get("detail") or {}, e.get("state") or {}
-            inp = detail.get("input") if isinstance(detail.get("input"), dict) else {}
+            inp = detail.get("input") or {}
+            if not isinstance(inp, dict):
+                inp = {}
             code = (state.get("error") or {}).get("code") if isinstance(state.get("error"), dict) else None
             denied = state.get("status") == "skipped" or code == "tool_denied"
             calls.append(

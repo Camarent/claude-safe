@@ -10,10 +10,10 @@
 
 import json
 import os
-import threading
 import re
 import shlex
 import sys
+import threading
 
 from . import gitx
 from .configuration import ENV_SCRATCH_DIR, PRACTICES_DIR
