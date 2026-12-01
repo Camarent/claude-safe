@@ -21,6 +21,8 @@ from .configuration import (
     GATE_OUTPUT_CHARS,
     GATE_SKIP_PATHS,
     GATE_TIMEOUT_S,
+    GUIDELINES_KEY,
+    GUIDELINES_NOTE,
     LEAD_NOTE_CHARS,
     LEAD_SLICE_CHARS,
     LEAD_SLICE_CHARS_WITH_PATTERN,
@@ -42,6 +44,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .guidelines import served
 from .plan_check import lead_verified_lines
 from .plan_files import paths_in, task_affected_tests
 from .report_preflight import TEST_FILE, done_line
@@ -525,6 +528,12 @@ def affected_note(task_file, text) -> str:
     return text.format(named=named, affected=tool_cmd("pipeline/affected.py")) if named else ""
 
 
+def guidelines_note(task_file, ws) -> str:
+    """Brief sentence naming the guideline files for the task's predicted paths (base.md plus the language files, pipeline.json `guidelines` overriding the names)."""
+    overrides = project(ws).get(GUIDELINES_KEY) or {}
+    return GUIDELINES_NOTE.format(files=" ".join(served(paths_in(read_text(task_file)), overrides=overrides)))
+
+
 def last_report_file(evs, tid) -> str:
     """Path of the task's newest report file that still exists, "" when none."""
     for e in reversed([e for e in evs if e.get("task") == tid and e["ev"] == EV_REPORT]):
@@ -670,7 +679,8 @@ def dev_notes(task_file, rework_file) -> str:
 
 
 def prompt_for(a, task, role, rework_file, rid) -> str:
-    t = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, f"{task['id']}.md")
+    ws = os.path.abspath(getattr(a, "dir", "."))
+    t = os.path.join(ws, WORK_DIR, a.stage, f"{task['id']}.md")
     out = (
         NAV
         + leads(a, task)
@@ -696,9 +706,10 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             + dev_notes(t, rework_file)
             + affected_note(t, AFFECTED_DEV)
             + lead_note(t)
+            + guidelines_note(t, ws)
         )
         return f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/TASKS.md).{extra} Mark nothing yourself. {_where(a, task)}{out}"
-    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{SCOPE_HINT_NOTE}{scope_note(a, task['id'])}{review_note(a, task['id'])}{out}"
+    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{scope_note(a, task['id'])}{review_note(a, task['id'])}{out}"
 
 
 def plan_fix_prompt(a, task, rid, why, report) -> str:

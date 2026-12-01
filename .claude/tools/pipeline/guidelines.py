@@ -34,6 +34,16 @@ def _langs_for(path):
     return [lang for lang, exts in LANG_EXTENSIONS if ext in exts]
 
 
+def served(paths, guidelines_dir=GUIDELINES_DIR, overrides=None) -> list[str]:
+    """-> the full paths of the guideline files for a task whose predicted PATHS are given: base.md, then the <lang>.md of each
+    language those paths touch (docs-only paths name no language file). OVERRIDES (pipeline.json `guidelines`: lang -> file name)
+    replaces the "<lang>.md" file name of that language."""
+    overrides = overrides or {}
+    langs = sorted({lang for path in paths for lang in _langs_for(path)})
+    names = [BASE_GUIDELINE] + [overrides.get(lang, lang + GUIDELINES_EXT) for lang in langs]
+    return [os.path.join(guidelines_dir, name) for name in names]
+
+
 def digest(repo, changed_paths, guidelines_dir=GUIDELINES_DIR) -> list[str]:
     """-> at most GUIDELINES_DIGEST_MAX_LINES lines for the changed file types: the base guideline and the <lang>.md of each
     changed type, each preceded by its full path. No matching type -> the full path list only. `repo` is the repo the paths
