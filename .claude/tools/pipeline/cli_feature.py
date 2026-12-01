@@ -103,7 +103,7 @@ def phase_ctx(a, phase) -> None:
         os.makedirs(os.path.dirname(out), exist_ok=True)
         write_text(out, text)
         metrics.event(
-            Ctx(Run(stage=a.feature, dir=a.dir)),
+            Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None))),
             "context",
             phase=phase["dir"],
             chars=len(text),
@@ -135,7 +135,7 @@ def plan_phase(a, phase) -> list[str]:
     t = time.time()
     phase_ctx(a, phase)
     print(progress.phase_line(folder, f"phase context done in {time.time() - t:.0f}s, architect planning"), flush=True)
-    res = claude.session(claude.claude_args("architect", None, None, plan_prompt(a, phase)), a.dir, None)
+    res = claude.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase)), a.dir, None)
     if not os.path.exists(pf.tasks_path(folder)):
         why = ""
         if res.get("denials"):
@@ -148,7 +148,9 @@ def plan_phase(a, phase) -> list[str]:
     for w in found:
         if w not in probs:
             print(w, flush=True)  # warnings (shared:, size:, publish) never block, same as `cs-plan check`
-    metrics.event(Ctx(Run(stage=a.feature, dir=a.dir)), "phase-size", phase=phase["dir"], estimate=phase.get("tasks", 0), actual=n)
+    metrics.event(
+        Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None))), "phase-size", phase=phase["dir"], estimate=phase.get("tasks", 0), actual=n
+    )
     print(progress.phase_line(folder, f"planned: {n} tasks" + (f", {len(probs)} problems" if probs else "")), flush=True)
     if probs:
         return probs
@@ -169,12 +171,14 @@ def _review_plan(a, phase, folder, n):
     report_path = os.path.join(folder, PLAN_REVIEW_REPORT_FILE)
 
     def dispatch(model, k) -> str:
-        claude.session(claude.claude_args(PLAN_REVIEWER, model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None, role=PLAN_REVIEWER)
+        claude.session_of(a)(
+            claude.claude_args(PLAN_REVIEWER, model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None, role=PLAN_REVIEWER
+        )
         return read_text(report_path)
 
     def fix(report) -> None:
         note = f"\n\nThe plan review found these gaps; fix them in the task files and run `plan.py check --stage {pf.stage_of(a.feature, phase)}` until it prints OK:\n{report}"
-        claude.session(claude.claude_args("architect", None, None, plan_prompt(a, phase) + note), a.dir, None, role=PLAN_FIX)
+        claude.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase) + note), a.dir, None, role=PLAN_FIX)
 
     limit = int(project(a.dir).get("max_tasks") or 0)
     res = plan_review.run_review(kind, dispatch, fix, n_tasks=n, limit=limit)

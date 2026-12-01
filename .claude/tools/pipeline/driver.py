@@ -202,7 +202,7 @@ def safe_run_one(c, d) -> tuple[dict, dict, dict]:
 def _dev_session(c, d, f, args) -> dict:
     """One dev session in its job worktree, with the write guard env; the route of its dispatch (route_of) picks the provider."""
     role, tier = route_of(d)
-    return claude.session(
+    return claude.session_of(c)(
         args,
         session_cwd(c, d),
         done_file=f,
@@ -220,7 +220,7 @@ def _review_session(c, d, f, args) -> tuple[dict, bool]:
     if why:
         return dict(claude.usage({}), error=True, result=f"{VERDICT_PREFIX}BLOCKED\nreview not started: {why}"), False
     try:
-        u = claude.session(
+        u = claude.session_of(c)(
             args,
             c.dir,
             done_file=f,

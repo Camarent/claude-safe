@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, driver, e1, provider_vibe, providers
+from pipeline import claude, driver, e1, provider_vibe, providers, routed_session
 from pipeline.configuration import (
     ARCHITECT,
     DEV,
@@ -141,7 +141,7 @@ class SessionRouteTest(unittest.TestCase):
         return mocked
 
     def session(self, **kw):
-        return claude.session(SESSION_ARGS, "/work", 60, sleep=self.sleep, now=self.clock.now, **kw)
+        return routed_session.session(SESSION_ARGS, "/work", 60, sleep=self.sleep, now=self.clock.now, **kw)
 
     def test_no_role_runs_the_claude_path_with_its_provider_and_model(self):
         self.claude_runs(DONE)
@@ -295,12 +295,14 @@ class RunOneRouteTest(unittest.TestCase):
 
 
 class RunOneVibeTest(unittest.TestCase):
-    """driver.run_one through the real claude.session: a vibe route runs the dispatch on vibe, no route runs it on claude."""
+    """driver.run_one with the routed session injected on the run: a vibe route runs the dispatch on vibe, no route runs it on claude."""
 
     def setUp(self):
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
-        self.c = SimpleNamespace(dir=td.name, stage="s", w=td.name)
+        self.c = SimpleNamespace(
+            dir=td.name, stage="s", w=td.name, session=routed_session.session
+        )  # the composition root injects the routed session; the test does it by hand
         patch_settings(self, PROVIDERS=("claude", "vibe"), PROVIDER_ROUTES=(VIBE_ROW,), PROVIDER_FALLBACK=(("claude", "vibe"),))
         for name, fake in (("session_cwd", lambda c, d: c.dir), ("guard_env", lambda c, d: {}), ("orch", lambda *a, **k: {})):
             self._start(mock.patch.object(driver, name, fake))

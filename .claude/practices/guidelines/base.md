@@ -42,12 +42,24 @@ What a good test looks like:
 - **Behaviour through the public interface.** Do not test private helpers or pin the order of internal calls: a refactor must not break a test.
 - **Cases that find bugs:** empty, one, many; boundary values (0, -1, max, off-by-one); invalid and hostile input; the error path; the second call (idempotence); concurrent use where the code claims safety.
 - **Mocks only at real boundaries** (network, clock, filesystem, process, third-party service). Never mock the unit under test or your own pure code. Prefer a small fake over a mock chain.
-- **No real external call, by design and not by guard.** A test never reaches a paid or outside service (a model, the network, mail, a payment). The code gets that dependency as an argument or a setting whose library default is the harmless one, and only the entry point of a real run, the composition root, switches the real one on. A test of any caller that could reach it fakes it at that same seam. If a test needs a guard, an env flag or a runner setting to stay safe, the design is wrong: fix the seam. When it cannot be rewritten in the change at hand, the review report marks the test as fragile (the reviewer does not fail it for that), and the audits read the marked tests more closely. A new real path (a provider, an API, a binary) is off by default in library code, and a call that could slip past a missing fake in one test is a defect in the code, not in that test.
+- **No real external call.** A test never reaches a paid or outside service (a model, the network, mail, a payment), and it never needs a guard, an env flag or a runner setting to stay safe. See "Real dependencies, injection and tests" below.
 - **Deterministic:** no real clock, no sleeps, no random without a seed, no network, no dependence on test order, locale or time zone. A flaky test is a bug: fix or delete it, never retry it.
 - **Synthetic data**, built in the test or a fixture; never the content of a real repo, home directory or live service.
 - **Cleans up** every file, process, socket, database and env change it creates, even when it fails.
 - **Layers:** many fast unit tests, fewer integration tests at real seams (database, HTTP), few end-to-end tests for the main flows. A bug found at a higher layer gets a test at the lowest layer that can reproduce it.
 - **Can fail:** a passing test that cannot fail is not a test. Break the code (flip a condition, drop a line) and see the test go red. Coverage shows what ran, not what is checked.
+
+## Real dependencies, injection and tests
+A real dependency is anything that starts a process, opens a connection or costs money: a model, an API client, a database, a mail or payment service, a browser. Build it in one place and hand it down.
+- **One composition root.** Only the entry point of a real run (the `__main__` block of the script, `main()` of the service) creates real dependencies and passes them in. Everything below receives what it needs as an argument, a constructor parameter or a field of the run or context object.
+- **Library code never reaches for the real thing.** A function that starts a process, picks a provider from a global, an env var or a config default, or imports a client to call it, is wrong. Take the dependency as a parameter instead.
+- **The default for a missing dependency is the harmless one**: none, a no-op, the cheap local one. The real one is never the default of a parameter, a setting or a module-level name.
+- **`main()` takes the dependency as a parameter** with the harmless default. The script that runs it passes the real one. A test that calls `main()` then gets the harmless one.
+- **Tests build the unit with a fake they pass in.** The fake records the calls and returns canned results. A test does not patch a module attribute, set an env var, change a global setting, add an allow flag or pin its runner to switch the real thing off.
+- **These are smells, each with the same cause:** an env var that enables a real path, a global setter, a flipped default, an allow flag, a runner pin, a patch that turns the real thing off. They mean the real thing is reachable by default. Move its creation to the root instead of adding the switch.
+- **A new real path names its root.** A change that adds a provider, an API call or a binary says which entry point builds it, and adds a test that builds the unit without it and shows the real one is not reachable.
+- **Check it with a trap.** Run the whole suite with the real binary or URL replaced by a script that only logs. A clean run logs nothing. Any hit names the test and the code path that reached it.
+- **If a test still needs a guard** and cannot be rewritten in the change at hand, the review report marks it as fragile (the reviewer does not fail it for that) and the audits read the marked tests more closely.
 
 ## Safety (never cut)
 - Validate input at trust boundaries (user input, network, files, environment). Inside the boundary, trust the types.

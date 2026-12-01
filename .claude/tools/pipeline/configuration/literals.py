@@ -55,11 +55,8 @@ KNOWN_PROVIDERS = (CLAUDE_PROVIDER, VIBE_PROVIDER)  # every provider the code kn
 MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on (docs/trials/mistral-routing.md)
 PROVIDERS = (
     CLAUDE_PROVIDER,
-)  # enabled providers in library code and tests: claude only, so no test can start a real model call; a route naming a disabled one runs on the claude row. The entry points that start real runs enable Mistral (enable_production_providers)
-PRODUCTION_PROVIDERS = (
-    CLAUDE_PROVIDER,
     VIBE_PROVIDER,
-)  # enabled by wave.py and plan.py (owner decision 2026-12-01: Mistral Large 4 runs the routed roles); env CS_PROVIDERS is a comma list and wins, CS_PROVIDERS=claude turns Mistral off
+)  # enabled providers (owner decision 2026-12-01: Mistral Large 4 runs the routed roles); only the routed session (routed_session.py) reads it; a route naming a disabled one runs on the claude row; env CS_PROVIDERS is a comma list, CS_PROVIDERS=claude turns Mistral off
 PROVIDER_FALLBACK = (
     (VIBE_PROVIDER, CLAUDE_PROVIDER),
     (CLAUDE_PROVIDER, VIBE_PROVIDER),
@@ -205,8 +202,3 @@ def tool_setting(name) -> Any:  # the type follows the setting: a float timeout,
         except ValueError as e:
             _swallow(f"tool_setting {name} (pipeline.json)", e)
     return default
-
-
-def enable_production_providers() -> None:
-    """The composition root of a real run (the entry points wave.py and plan.py call it): enable PRODUCTION_PROVIDERS unless the caller set CS_PROVIDERS."""
-    os.environ.setdefault(TOOL_ENV_PREFIX + "PROVIDERS", ",".join(PRODUCTION_PROVIDERS))
