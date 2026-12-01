@@ -53,7 +53,7 @@ case "$1 $2" in
   "pr checks") echo "pr checks must not be called" >&2; exit 1 ;;
   "run list") cat "$GH_LOG.runs" 2>/dev/null || echo '[{"name": "ci", "status": "completed", "conclusion": "success"}]' ;;
   "repo view") echo '{"nameWithOwner": "o/r"}' ;;
-  "api "*) case "$*" in *alerts*) echo '[]' ;; *) echo '{"check_runs": []}' ;; esac ;;
+  "api "*) case "$*" in *alerts*) echo '[]' ;; *pulls/*/comments*) echo '[]' ;; *) echo '{"check_runs": []}' ;; esac ;;
 esac
 """
 
