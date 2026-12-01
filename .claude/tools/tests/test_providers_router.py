@@ -1,5 +1,6 @@
 """providers.route: the provider settings, the lifecycle drop, the config errors and the routes seeded from docs/trials/mistral-routing.md."""
 
+import ast
 import datetime
 import os
 import sys
@@ -122,6 +123,80 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(literals.tool_setting("PROVIDERS"), ("claude", "vibe"))
         os.environ[literals.TOOL_ENV_PREFIX + "VIBE_RETRIES"] = "3"
         self.assertEqual(literals.tool_setting("VIBE_RETRIES"), 3)
+
+
+PAGE_LARGE_DATED = """Model | Status | Retirement
+mistral-large-4-0 | Large 4 | 2027-06-01
+mistral-small-latest | Small | no retirement date
+"""
+PAGE_LARGE_RETIRES_TODAY = "mistral-large-4-0 | Large 4 | 2026-12-01\n"
+PAGE_NO_DATES = "Models: mistral-large-4-0 is available. No retirement planned.\n"
+
+
+class LifecycleTest(unittest.TestCase):
+    def setUp(self):
+        page = mock.patch.dict(providers._page_retired)
+        page.start()
+        self.addCleanup(page.stop)
+        settings = mock.patch.object(providers, "tool_setting", side_effect=self._setting)
+        settings.start()
+        self.addCleanup(settings.stop)
+        self.overrides: dict[str, object] = {"PROVIDERS": ("claude", "vibe")}
+
+    def _setting(self, name):
+        """-> the override for `name` if the test set one, else the default setting."""
+        return self.overrides[name] if name in self.overrides else literals._SETTINGS[name][0]
+
+    def test_lifecycle_report_dates_route_models(self):
+        report = providers.lifecycle_report(lambda _url: PAGE_LARGE_DATED, TODAY)
+        self.assertEqual(report, [("mistral-large-4-0", "2027-06-01", True)])
+
+    def test_refresh_drops_model_on_page_date_and_names_roles(self):
+        lines = providers.refresh_lifecycle(lambda _url: PAGE_LARGE_RETIRES_TODAY, TODAY)
+        self.assertEqual(providers.route("dev", 2, TODAY)["provider"], "claude")
+        self.assertEqual(len(lines), 1)
+        self.assertIn("mistral-large-4-0", lines[0])
+        self.assertIn("2026-12-01", lines[0])
+        self.assertIn("dev", lines[0])
+        self.assertIn("claude", lines[0])
+
+    def test_refresh_keeps_model_dated_after_today(self):
+        lines = providers.refresh_lifecycle(lambda _url: PAGE_LARGE_DATED, TODAY)
+        self.assertEqual(lines, [])
+        self.assertEqual(providers.route("dev", 2, TODAY)["provider"], "vibe")
+
+    def test_fetch_error_keeps_static_table(self):
+        def unreachable(_url):
+            raise OSError("no route to host")
+
+        self.overrides["PROVIDER_RETIRED"] = (("mistral-large-4-0", "2026-06-01"),)
+        lines = providers.refresh_lifecycle(unreachable, TODAY)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("unreachable", lines[0])
+        self.assertEqual(providers.route("dev", 2, TODAY)["provider"], "claude")
+
+    def test_page_without_dates_keeps_static_table(self):
+        lines = providers.refresh_lifecycle(lambda _url: PAGE_NO_DATES, TODAY)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("unreachable", lines[0])
+        self.assertEqual(providers.route("dev", 2, TODAY)["provider"], "vibe")
+
+    def test_page_cannot_undo_a_static_retirement(self):
+        self.overrides["PROVIDER_RETIRED"] = (("mistral-large-4-0", "2026-06-01"),)
+        providers.refresh_lifecycle(lambda _url: PAGE_LARGE_DATED, TODAY)
+        self.assertEqual(providers.route("dev", 2, TODAY)["provider"], "claude")
+
+    def test_module_imports_urllib_only_in_default_fetch(self):
+        with open(providers.__file__, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        for node in tree.body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+                self.assertFalse(any(name.startswith("urllib") for name in names), names)
+
+    def test_default_fetch_refuses_a_non_https_url_without_a_network_call(self):
+        with self.assertRaises(ValueError):
+            providers._default_fetch("file:///etc/passwd")
 
 
 def _trial_rows():

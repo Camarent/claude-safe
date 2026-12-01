@@ -5,10 +5,15 @@ provider is not enabled in PROVIDERS, or when the row's model is retired on or b
 the code does not know raises ProviderConfigError: a config error, never a silent run on claude."""
 
 import datetime
+import re
 
 from .configuration.literals import CLAUDE_PROVIDER, KNOWN_PROVIDERS, tool_setting
 
 ROUTE_FIELDS = ("role", "tier", "provider", "model", "reasoning", "max_turns", "max_price", "time_limit")
+DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+# model -> retirement date read from the lifecycle page by the last refresh_lifecycle; _retired reads it beside PROVIDER_RETIRED
+_page_retired: dict[str, datetime.date] = {}
 
 
 class ProviderConfigError(ValueError):
@@ -33,8 +38,85 @@ def _config():
 
 
 def _retired(model, today):
-    """-> True when `model` is retired on or before `today` (a datetime.date) in PROVIDER_RETIRED."""
-    return any(name == model and datetime.date.fromisoformat(day) <= today for name, day in tool_setting("PROVIDER_RETIRED"))
+    """-> True when `model` is retired on or before `today` (a datetime.date): by PROVIDER_RETIRED or by the lifecycle page dates."""
+    days = [datetime.date.fromisoformat(day) for name, day in tool_setting("PROVIDER_RETIRED") if name == model]
+    if model in _page_retired:
+        days.append(_page_retired[model])
+    return any(day <= today for day in days)
+
+
+def _roles_by_model():
+    """-> {model: [role, ...]} for the PROVIDER_ROUTES rows."""
+    roles: dict[str, list[str]] = {}
+    for row in tool_setting("PROVIDER_ROUTES"):
+        roles.setdefault(row[3], []).append(row[0])
+    return roles
+
+
+def _default_fetch(url):
+    """-> the text of `url`: the one network call of this module, made only when no fetch is injected. Only https is read;
+    any other scheme raises ValueError, which _page_dates turns into an unreachable page."""
+    import urllib.parse
+    import urllib.request
+
+    if urllib.parse.urlsplit(url).scheme != "https":
+        raise ValueError(f"lifecycle page must be an https url: {url!r}")
+    with urllib.request.urlopen(url) as page:  # noqa: S310  # the scheme is checked above: https only  # nosec B310 - the scheme is checked above: https only
+        return page.read().decode("utf-8")
+
+
+def _row_date(line):
+    """-> the first valid YYYY-MM-DD date in `line` as a datetime.date, else None."""
+    for found in DATE_RE.findall(line):
+        try:
+            return datetime.date.fromisoformat(found)
+        except ValueError:
+            continue
+    return None
+
+
+def _page_dates(fetch, url):
+    """-> {model: date} for each route or price model that a row of the lifecycle page holds with a date; None when the page
+    cannot be read or holds no date. Never raises: a fetch error is an unreachable page."""
+    try:
+        text = (fetch or _default_fetch)(url)
+    except Exception:  # fail soft on any fetch error: the page is unreachable
+        return None
+    models = set(_roles_by_model()) | {row[0] for row in tool_setting("PROVIDER_PRICES")}
+    dates = {}
+    for line in text.splitlines():
+        day = _row_date(line)
+        if day is None:
+            continue
+        for model in models:
+            if model not in dates and re.search(rf"(?<![\w-]){re.escape(model)}(?![\w-])", line):
+                dates[model] = day
+    return dates or None
+
+
+def lifecycle_report(fetch, today):
+    """-> [(model, date ISO, routed)] for each route or price model the lifecycle page dates; routed is True for a route model
+    not yet retired on `today`. Empty when the page cannot be read or holds no date."""
+    dates = _page_dates(fetch, tool_setting("PROVIDER_LIFECYCLE_URL")) or {}
+    roles = _roles_by_model()
+    return [(model, day.isoformat(), model in roles and day > today) for model, day in sorted(dates.items())]
+
+
+def refresh_lifecycle(fetch, today):
+    """-> report lines. Merges the lifecycle page dates into the table route() reads; a page that cannot be read or has no
+    date clears them, so the static PROVIDER_RETIRED table holds, and the line says the page is unreachable. Never raises."""
+    url = tool_setting("PROVIDER_LIFECYCLE_URL")
+    dates = _page_dates(fetch, url)
+    _page_retired.clear()
+    if not dates:
+        return [f"lifecycle page unreachable or without dates ({url}): static PROVIDER_RETIRED kept"]
+    _page_retired.update(dates)
+    roles = _roles_by_model()
+    return [
+        f"{model} retired {day.isoformat()}: roles {', '.join(roles[model])} fall back to {CLAUDE_PROVIDER}"
+        for model, day in sorted(dates.items())
+        if model in roles and _retired(model, today)
+    ]
 
 
 def route(role, tier, today):
