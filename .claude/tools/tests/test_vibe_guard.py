@@ -108,7 +108,7 @@ class ToolsTest(unittest.TestCase):
     def test_add_dirs_is_practices(self):
         home = tracked_mkdtemp(prefix="home-")
         self.assertEqual(vg.add_dirs(home), [PRACTICES_DIR])
-        self.assertTrue(os.path.isdir(vg.add_dirs()[0]), "the --add-dir folder must exist: a live run failed with /home/cam/practices")
+        self.assertTrue(os.path.isdir(vg.add_dirs()[0]), "the --add-dir folder must exist: a live run failed on a folder that was not there")
 
 
 class CheckTest(unittest.TestCase):
