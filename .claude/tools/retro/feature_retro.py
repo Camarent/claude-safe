@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 from pipeline import dev_gate_audit, gate_timing
 from pipeline.configuration import (
     EV_GATE_CMD,
+    EV_PROVIDER_FALLBACK,
     EV_SESSION,
     GATE_TIME_WARN_KEY,
     HOME,
@@ -91,17 +92,22 @@ def gate_lines(feature_dir, cwd):
 
 
 def fallback_lines(feature_dir, cwd):
-    """-> [retro line] when a session of the feature ran on a fallback provider (its metrics row has a fallback field), else []: `provider fallback ran: N sessions, roles a,b`. Roles are the agent names of those rows."""
+    """-> [retro lines] for the provider fallbacks of the feature: `provider fallback ran: N sessions, roles a,b` when a session ran on a fallback provider (its metrics row has a fallback field), and `provider fallback failed: vibe 2, mistral 1` counting the clean failures per provider (provider_fallback events of orch.jsonl). [] when neither."""
     root = os.path.join(cwd, WORK_DIR)
-    rows = []
+    rows, events = [], []
     for ph in phase_dirs(feature_dir):
         stage = os.path.relpath(os.path.join(os.path.abspath(feature_dir), "phases", ph), root)
         rows += read_jsonl(os.path.join(root, stage, METRICS_LOG), quiet=True, errors="replace")
+        events += read_jsonl(os.path.join(root, stage, ORCH_LOG), quiet=True, errors="replace")
+    out = []
     ran = [r for r in rows if r.get("ev") == EV_SESSION and r.get("fallback")]
-    if not ran:
-        return []
-    roles = ",".join(sorted({str(r.get("agent") or "?") for r in ran}))
-    return [f"provider fallback ran: {len(ran)} sessions, roles {roles}"]
+    if ran:
+        roles = ",".join(sorted({str(r.get("agent") or "?") for r in ran}))
+        out.append(f"provider fallback ran: {len(ran)} sessions, roles {roles}")
+    failed = collections.Counter(str(r.get("provider") or "?") for r in events if r.get("ev") == EV_PROVIDER_FALLBACK)
+    if failed:
+        out.append("provider fallback failed: " + ", ".join(f"{p} {n}" for p, n in sorted(failed.items())))
+    return out
 
 
 def lsp_health_line(usage_path=None):

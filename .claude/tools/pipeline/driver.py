@@ -26,6 +26,7 @@ from .configuration import (
     ENV_REVIEW_DIR,
     ENV_SCRATCH_DIR,
     EV_DISPATCH,
+    EV_PROVIDER_FALLBACK,
     GATE_KIND_MUTATION,
     GUARD_LOG_FILE,
     PGID_FILE_NAME,
@@ -199,10 +200,16 @@ def safe_run_one(c, d) -> tuple[dict, dict, dict]:
         return d, u, orch("report", c.stage, c.dir, "--id", d["id"])
 
 
+def _count_fallback(c, d, role, u) -> None:
+    """A clean failure of a non-claude provider that reran on claude (usage `failed_provider`): one provider_fallback event (provider, role, dispatch) in the stage's orch.jsonl."""
+    if u.get("failed_provider"):
+        util.append_event(util.paths(c)[1], {"ev": EV_PROVIDER_FALLBACK, "provider": u["failed_provider"], "role": role, "dispatch": d["id"]})
+
+
 def _dev_session(c, d, f, args) -> dict:
     """One dev session in its job worktree, with the write guard env; the route of its dispatch (route_of) picks the provider."""
     role, tier = route_of(d)
-    return claude.session_of(c)(
+    u = claude.session_of(c)(
         args,
         session_cwd(c, d),
         done_file=f,
@@ -211,6 +218,8 @@ def _dev_session(c, d, f, args) -> dict:
         role=role,
         tier=tier,
     )
+    _count_fallback(c, d, role, u)
+    return u
 
 
 def _review_session(c, d, f, args) -> tuple[dict, bool]:
