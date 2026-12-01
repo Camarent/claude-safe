@@ -72,6 +72,8 @@ VIBE_CMD = "vibe"  # the vibe command the adapter runs, split on spaces (provide
 VIBE_BACKOFF_S = 5  # seconds the vibe adapter waits before a retry (provider_vibe.py)
 VIBE_RETRIES = 2  # retries of a vibe run after a transient failure (provider_vibe.py)
 VIBE_MAX_PARALLEL = 2  # vibe runs at once (provider_vibe.py)
+# env names a vibe run inherits from the parent; every other variable is withheld (the key sits in ~/.vibe/.env) (provider_vibe.py)
+VIBE_ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR")
 # Claude tool name -> vibe tool name (provider_vibe.py)
 VIBE_TOOL_MAP = (("Read", "read"), ("Edit", "edit"), ("Write", "write"), ("Grep", "grep"), ("Bash", "bash"))
 
@@ -167,6 +169,13 @@ def _providers(raw):
     if not isinstance(names, list) or not names:
         raise ValueError(f"not a non-empty list of provider names: {raw!r}")
     return tuple(_text(p) for p in names)
+
+
+def _names(raw):
+    """-> the names as a tuple of non-empty strings; ValueError unless a non-empty JSON list of them."""
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"not a non-empty list of names: {raw!r}")
+    return tuple(_text(n) for n in raw)
 
 
 def _provider_fallback(raw):
@@ -269,6 +278,7 @@ _SETTINGS = {
     "VIBE_BACKOFF_S": (VIBE_BACKOFF_S, "vibe_backoff_s", _positive, True),
     "VIBE_RETRIES": (VIBE_RETRIES, "vibe_retries", _retries, True),
     "VIBE_MAX_PARALLEL": (VIBE_MAX_PARALLEL, "vibe_max_parallel", _max_parallel, True),
+    "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", _names, False),
     "VIBE_TOOL_MAP": (VIBE_TOOL_MAP, "vibe_tool_map", _string_pairs, False),
 }
 

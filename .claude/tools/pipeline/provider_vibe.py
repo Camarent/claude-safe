@@ -24,6 +24,7 @@ from .configuration import VIBE_PROVIDER, tool_setting
 from .vibe_guard import diff_check
 
 VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
+PROMPT_FILE_NAME = "prompt.txt"  # the prompt file of one run, inside its temp output dir
 TIME_LIMIT_EXIT = 3  # vibe exit code of a session that hit its time limit
 TRANSIENT_RE = re.compile(r"\b(429|5\d\d)\b|rate.?limit|network|connection (?:reset|refused|error|aborted|dropped)", re.IGNORECASE)
 LP_CALL_RE = re.compile(r"^\s*lp\s+(?:nav|find)\b")
@@ -52,13 +53,22 @@ def _read_export(outdir):
     return data if isinstance(data, dict) else None
 
 
+def _vibe_env():
+    """-> the parent variables a vibe run inherits: the VIBE_ENV_ALLOW names that are set; the rest of os.environ is withheld."""
+    return {k: os.environ[k] for k in tool_setting("VIBE_ENV_ALLOW") if k in os.environ}
+
+
 def _run_once(cmd, route, prompt, cwd, timeout, env, agent_tools, home):
-    """One vibe process -> {rc, err, export, seconds}; rc None when it timed out or did not start. The output dir goes with the call."""
+    """One vibe process -> {rc, err, export, seconds}; rc None when it timed out or did not start. The output dir goes with the call.
+    The prompt goes in a file in the output dir (--prompt-file), not on the command line."""
     with tempfile.TemporaryDirectory(prefix="vibe-run-") as outdir:
+        prompt_path = os.path.join(outdir, PROMPT_FILE_NAME)
+        with open(prompt_path, "w", encoding="utf-8") as f:
+            f.write(prompt)
         argv = [
             *cmd,
-            "-p",
-            prompt,
+            "--prompt-file",
+            prompt_path,
             "--output",
             "json",
             "--output-dir",
@@ -171,7 +181,7 @@ def run(route, prompt, cwd, timeout, env_extra, agent_tools, *, shape, base=None
         config = vibe_guard.confine(cwd, home)
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
-    env = {**os.environ, VIBE_HOME_ENV: os.path.dirname(config), **(env_extra or {})}
+    env = {**_vibe_env(), VIBE_HOME_ENV: os.path.dirname(config), **(env_extra or {})}
     retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
     attempt = functools.partial(_run_once, cmd, route, prompt, cwd, timeout, env, agent_tools, home)
     res = _with_retries(attempt, retries, backoff, sleep)

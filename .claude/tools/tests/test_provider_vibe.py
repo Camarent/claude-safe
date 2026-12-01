@@ -23,9 +23,10 @@ FAKE_VIBE = """
 import json, os, sys, time
 args = sys.argv[1:]
 outdir = args[args.index("--output-dir") + 1]
-mode = args[args.index("-p") + 1].split("=", 1)[1]
+with open(args[args.index("--prompt-file") + 1], encoding="utf-8") as f:
+    mode = f.read().split("=", 1)[1]
 with open({log!r}, "a", encoding="utf-8") as f:
-    f.write(json.dumps({{"argv": args, "vibe_home": os.environ.get("VIBE_HOME"), "mode": mode}}) + "\\n")
+    f.write(json.dumps({{"argv": args, "vibe_home": os.environ.get("VIBE_HOME"), "mode": mode, "env": dict(os.environ)}}) + "\\n")
 if mode == "rate":
     sys.stderr.write("HTTP 429 rate limit exceeded\\n")
     sys.exit(1)
@@ -191,6 +192,24 @@ class VibeTests(unittest.TestCase):
         self.assertNotIn(KEY, json.dumps(env_extra))
         self.assertNotIn(KEY, json.dumps(self.calls()))
         self.assertNotIn(KEY, json.dumps(self.calls()[0]["argv"]))
+
+    def test_child_env_is_allowlist_not_parent_environ(self):
+        with mock.patch.dict(os.environ, {"GH_TOKEN": "ghp-FAKE-TOKEN", "CS_AMBIENT_TEST": "x"}):
+            self.run_mode("ok", {"ROLE": "dev"})
+        child = self.calls()[0]["env"]
+        self.assertNotIn("GH_TOKEN", child)
+        self.assertNotIn("CS_AMBIENT_TEST", child)
+        self.assertIn("PATH", child)
+        self.assertIn("HOME", child)
+        self.assertEqual(child["ROLE"], "dev")
+
+    def test_prompt_goes_in_a_file_not_on_the_command_line(self):
+        res = self.run_mode("ok")
+        self.assertFalse(res["error"])
+        argv = self.calls()[0]["argv"]
+        self.assertNotIn("-p", argv)
+        self.assertNotIn("mode=ok", " ".join(argv))
+        self.assertEqual(self.calls()[0]["mode"], "ok")
 
     def test_missing_scratch_dir_is_clean_config_failure(self):
         with mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: ""}):

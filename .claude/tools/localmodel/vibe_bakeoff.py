@@ -28,6 +28,7 @@ from pipeline.configuration import tool_setting  # noqa: E402
 DEFAULT_DOC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "docs", "trials", "mistral-research.md")
 # the doc line that names the candidate model ids; backticked ids on any other line are not candidates
 CANDIDATE_LINE = "Account limits:"
+VIBE_NAME = "vibe"  # the command the bake-off runs by default: its first word's basename must be this
 # fixed case set: name -> prompt
 CASES = (
     ("dev-tier-2", "Fix the failing check in the dev tier 2 task and report the gate result."),
@@ -173,16 +174,35 @@ def table(results):
     return "\n".join(lines)
 
 
+def bakeoff_command(explicit=None):
+    """-> the vibe command words. An explicit --vibe value is used as given; the VIBE_BAKEOFF_CMD setting must run vibe (first word's
+    basename is VIBE_NAME). ValueError otherwise, or when the command is empty."""
+    if explicit is not None:
+        words = tuple(explicit.split())
+    else:
+        words = tuple(tool_setting("VIBE_BAKEOFF_CMD").split())
+        if not words or os.path.basename(words[0]) != VIBE_NAME:
+            raise ValueError(f"VIBE_BAKEOFF_CMD must run {VIBE_NAME} (got {' '.join(words)!r}); pass --vibe to use another command")
+    if not words:
+        raise ValueError("--vibe is empty")
+    return words
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--doc", default=DEFAULT_DOC)
     ap.add_argument("--repo", default=os.getcwd())
-    ap.add_argument("--vibe", default=tool_setting("VIBE_BAKEOFF_CMD"), help="vibe command, split on spaces")
+    ap.add_argument("--vibe", default=None, help="vibe command, split on spaces (default: the VIBE_BAKEOFF_CMD setting, which must run vibe)")
     ap.add_argument("--slow", type=float, default=tool_setting("VIBE_BAKEOFF_SLOW_S"))
     a = ap.parse_args(argv)
+    try:
+        vibe_cmd = bakeoff_command(a.vibe)
+    except ValueError as e:
+        print(f"vibe_bakeoff: {e}", file=sys.stderr)
+        return 2
     with open(a.doc, encoding="utf-8") as f:
         doc_text = f.read()
-    results = bakeoff(doc_text, a.repo, tuple(a.vibe.split()), a.slow)
+    results = bakeoff(doc_text, a.repo, vibe_cmd, a.slow)
     print(table(results))
     return 0
 
