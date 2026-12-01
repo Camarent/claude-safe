@@ -34,6 +34,7 @@ KIND_LEVELS = {
     "publish": ERROR,
     "publish-recipe": ERROR,
     "ci-drift": ERROR,
+    "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size
     "shared-file": ERROR,
     "test-env": ERROR,
     "ux-vars": ERROR,

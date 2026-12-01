@@ -521,13 +521,22 @@ def _limit_problems(d, ents):
     began = started_tasks(d)
     waiting = [t for t in parse_tasks(tasks_path(d)) if t["id"] not in began] or [e for e in ents if e["id"] not in began]
     probs = []
-    if limit and len(waiting) > limit:
-        probs.append(f"{len(waiting)} tasks not yet started in one stage, the limit is {limit} (max_tasks): split the work into phases (Plan.md) or two stages")
+    msg = limit_problem(d, len(waiting))
+    if msg:
+        probs.append(msg)
     if size and len(waiting) > size and os.path.basename(os.path.dirname(os.path.normpath(d))) != PHASES_DIR:
         probs.append(
             f"phase-size: {len(waiting)} tasks not yet started in a stage outside phases/, the phase_size is {size}: split the work into phases (Plan.md) or keep the stage at {size} tasks"
         )
     return probs
+
+
+def limit_problem(d, waiting_count) -> str:
+    """-> the max_tasks message when WAITING_COUNT tasks not yet started would exceed the limit, "" when within it (or no limit set)."""
+    limit = int(project(_workspace(d)).get("max_tasks") or 0)
+    if not limit or waiting_count <= limit:
+        return ""
+    return f"{waiting_count} tasks not yet started in one stage, the limit is {limit} (max_tasks): merge tasks, or split the work into phases (Plan.md) or two stages"
 
 
 def check_stage(d, repo=None) -> tuple[int, list[str]]:
