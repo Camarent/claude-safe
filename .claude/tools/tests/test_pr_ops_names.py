@@ -7,7 +7,7 @@ import unittest
 
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
-from pipeline import pr_ops  # noqa: E402
+from pipeline import pr_ops
 
 # module-level bindings of pipeline/pr_ops.py at HEAD (before the split): defs, classes, constants and imports.
 # tomllib, PLAN_FILE, PROJECT_DEFAULTS and section_body were imports only used by the release block: they moved to pr_release.py.

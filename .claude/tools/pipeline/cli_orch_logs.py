@@ -30,7 +30,7 @@ def _incident_lines(a):
         from retro import incidents
 
         return "\n".join(incidents.render(incidents.scan(os.path.abspath(getattr(a, "dir", ".")), a.stage), a.stage))
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001  # KEEP: the retro never fails on a scan error; the failure is reported in the returned line
         return f"INCIDENTS: scan failed ({e})"
 
 

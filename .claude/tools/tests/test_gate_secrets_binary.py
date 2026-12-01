@@ -13,8 +13,8 @@ import unittest.mock
 
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
-from pipeline import gate_secrets as G  # noqa: E402 - sys.path.insert above sets TOOLS
-from tests.support.binaries import requires_binary  # noqa: E402 - sys.path.insert above sets TOOLS
+from pipeline import gate_secrets as G
+from tests.support.binaries import requires_binary
 
 FAKE_BIN = "fake-binary-for-tests"
 

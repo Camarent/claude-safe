@@ -2,7 +2,7 @@
 
 import re
 
-from .configuration import (  # noqa: F401  # AUDITORS and ROLES are re-exported for the other modules
+from .configuration import (
     AUDITORS,
     BLOCKED,
     CLEAN,
@@ -20,6 +20,8 @@ from .configuration import (  # noqa: F401  # AUDITORS and ROLES are re-exported
     WEB_TESTER,
 )
 from .configuration.verdicts import FINDING_SKIP_PATTERN, STUB_REASON
+
+__all__ = ["AUDITORS"]  # re-exported for the other modules; the other imports above are used here
 
 ZERO_COUNTS_RE = re.compile(
     r"^\W*wrong\W*0\W+risky\W*0\W+nit\W*0\b", re.I | re.M

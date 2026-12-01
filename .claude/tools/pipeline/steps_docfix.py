@@ -17,8 +17,8 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline import gitx  # noqa: E402
-from pipeline.configuration import DONE, FAIL, VERDICT_PREFIX  # noqa: E402
+from pipeline import gitx
+from pipeline.configuration import DONE, FAIL, VERDICT_PREFIX
 
 DOCFIX_WHY = "docfix: repeated docs-only one-line finding applied by script, then the reviewer runs again"
 DOCFIX_LINE = re.compile(r"^\s*[-*]?\s*`([^`\n]+)`:\s*`([^`\n]+)`\s*->\s*`([^`\n]+)`\s*$", re.M)

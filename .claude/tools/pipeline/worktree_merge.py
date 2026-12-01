@@ -308,7 +308,7 @@ def _save_patch(a_dir, stage, task, rel, repo, branch, want):
         name = task + ("__" + rel.replace("/", "_") if rel else "") + ".patch"
         pathlib.Path(d, name).write_text(text[:PATCH_CAP] + "\n", encoding="utf-8")
         _record_scope(a_dir, stage, task, rel, git(repo, "diff", "--name-only", mb, branch, check=False).split("\n"))
-    except Exception as ex:  # evidence only, never block a merge
+    except Exception as ex:  # noqa: BLE001  # KEEP: evidence only, never block a merge
         util.swallowed("worktree._save_patch", ex)
 
 

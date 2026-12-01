@@ -266,7 +266,9 @@ def unreported(evs) -> list[str]:
 
 
 # re-exported: callers and tests import them from here
-from pipeline.stagedir import STAGE_NAME_RE, stage_root  # noqa: E402, F401
+from pipeline.stagedir import STAGE_NAME_RE, stage_root
+
+__all__ = ["STAGE_NAME_RE", "stage_root"]  # the re-exports above, so ruff F401 sees them as used
 
 
 def add_common_args(ap, dir_default=".", stage=False, dir_required=False) -> None:

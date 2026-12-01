@@ -28,7 +28,7 @@ def run_index(a) -> int:
     """Script step, no agent: refresh the code index; a failure only warns (stderr)."""
     try:
         return run_py("search/local.py", "index", "--root", a.dir, cwd=a.dir, timeout=INDEX_TIMEOUT_S).returncode
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: an index refresh failure only warns; the step returns 1 and is logged, never a pass
         print(f"warning: index refresh failed: {ex}", file=sys.stderr)
         swallowed("graph.run_index", ex)
         return 1

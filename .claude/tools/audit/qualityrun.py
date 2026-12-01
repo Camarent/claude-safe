@@ -20,10 +20,10 @@ import subprocess
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
-import wt  # noqa: E402
-from pipeline import gitx  # noqa: E402
-from pipeline.configuration import project, quality_tools, work_branch  # noqa: E402
-from search import lpcall  # noqa: E402
+import wt
+from pipeline import gitx
+from pipeline.configuration import project, quality_tools, work_branch
+from search import lpcall
 
 TIMEOUT_S = 1500  # audit_run of one repo
 MAX_LISTED = 60

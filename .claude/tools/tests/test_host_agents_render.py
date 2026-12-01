@@ -9,7 +9,7 @@ import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-import host_agents as H  # noqa: E402
+import host_agents as H
 
 
 class TestRender(unittest.TestCase):

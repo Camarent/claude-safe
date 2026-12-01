@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from typing import Any, cast
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cmd_guard
@@ -239,8 +240,11 @@ class ImportFallbackTest(unittest.TestCase):
         import importlib.util
 
         for name in ("pipeline.shellwords", "pipeline.configuration"):
-            self.addCleanup(sys.modules.__setitem__, name, sys.modules.get(name))  # type: ignore[arg-type]  # restores a possibly absent entry
-        sys.modules["pipeline.shellwords"] = None  # type: ignore[assignment]  # makes `import` raise ImportError
+            if name in sys.modules:
+                self.addCleanup(sys.modules.__setitem__, name, sys.modules[name])
+            else:
+                self.addCleanup(sys.modules.pop, name, None)
+        sys.modules["pipeline.shellwords"] = cast(Any, None)  # a None entry makes `import` raise ImportError
         spec = importlib.util.spec_from_file_location("cmd_guard_noshellwords", cmd_guard.__file__)
         assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
@@ -459,6 +463,16 @@ class CdGitRewriteTest(unittest.TestCase):
         got = self._run("cd /w && git status && cat f")["hookSpecificOutput"]
         self.assertEqual(got["permissionDecision"], "deny")
         self.assertIn("git -C /w status", got["permissionDecisionReason"])
+
+    def test_unexpected_error_fails_closed(self):  # C3: main() turns any error in check() into exit 2 (deny), never 0 (allow)
+        import io
+        from contextlib import redirect_stderr
+        from unittest import mock
+
+        err = io.StringIO()
+        with mock.patch.object(cmd_guard, "check", side_effect=RuntimeError("boom")), redirect_stderr(err):
+            self.assertEqual(cmd_guard.main(), 2)
+        self.assertIn("the Bash command is denied", err.getvalue())
 
 
 if __name__ == "__main__":

@@ -193,7 +193,7 @@ def _part(label, build):
     """Lines of one digest part; a failure is logged to stderr and leaves a note line in the context (never silent, never raised)."""
     try:
         return build()
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: a digest part degrades to a note line in the context; logged, never raised
         swallowed(f"phase_context.{label}", ex)
         return [f"(digest part failed: {label}: {type(ex).__name__}: {str(ex)[:200]})"]
 
@@ -231,7 +231,7 @@ def phase_context(repo, feature_dir, phase, cfg=None, digest=None) -> str:
     t = time.time()
     try:
         ensure_index(workspace, cfg)
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: an index refresh failure is logged and the context is built without it
         swallowed("phase_context.ensure_index", ex)
     print(f"phase_context: index refresh {time.time() - t:.0f}s", file=sys.stderr, flush=True)
     lines = [

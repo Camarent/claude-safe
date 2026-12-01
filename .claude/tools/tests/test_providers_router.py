@@ -12,8 +12,8 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.abspath(os.path.join(TOOLS, "..", ".."))
 sys.path.insert(0, TOOLS)
 
-from pipeline import providers  # noqa: E402  (import after the sys.path insert)
-from pipeline.configuration import literals  # noqa: E402  (import after the sys.path insert)
+from pipeline import providers
+from pipeline.configuration import literals
 
 TRIAL_DOC = os.path.join(ROOT, "docs", "trials", "mistral-routing.md")
 PROVIDER_KEYS = (

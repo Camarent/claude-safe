@@ -18,8 +18,8 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]
-import plan_context as pc  # noqa: E402
-from search.strata import strata_model  # noqa: E402
+import plan_context as pc
+from search.strata import strata_model
 
 
 def recall(gold, named):

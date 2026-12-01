@@ -7,7 +7,7 @@ import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import configuration as cfg  # noqa: E402  (path set above)
+from pipeline import configuration as cfg
 
 AGENTS = os.path.join(TOOLS, "..", "agents")
 

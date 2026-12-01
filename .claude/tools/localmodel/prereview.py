@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from pipeline.configuration import (  # noqa: E402
+from pipeline.configuration import (
     DIFF_SHA_LEN,
     DONE,
     FAIL,
@@ -28,11 +28,11 @@ from pipeline.configuration import (  # noqa: E402
     SKIPPED,
     WORK_DIR,
 )
-from pipeline.plan_files import paths_in, task_type  # noqa: E402
-from pipeline.util import est_tokens, swallowed  # noqa: E402
-from pipeline.worktrees import deliverable_texts, files_sha, uncommitted_diff  # noqa: E402
-from search.leadparts import definitions, uses_of  # noqa: E402
-from search.lpcall import added_ranges, git_text, lp, lp_rc  # noqa: E402
+from pipeline.plan_files import paths_in, task_type
+from pipeline.util import est_tokens, swallowed
+from pipeline.worktrees import deliverable_texts, files_sha, uncommitted_diff
+from search.leadparts import definitions, uses_of
+from search.lpcall import added_ranges, git_text, lp, lp_rc
 
 QUOTE_RE = re.compile(r"([\w./-]+\.\w+):\d+")  # a cited `file:line`
 CUT_MARK = "[... cut at"  # worktree.diff marks a diff it had to cut
@@ -118,7 +118,7 @@ def job_diff(stage, task, d, limit=PREREVIEW_DIFF_CHARS):
         if task not in wt.read_manifest(d, stage):
             return None
         out = wt.diff(d, stage, task, limit)
-    except Exception as e:  # best effort: fall back to the plain diff
+    except Exception as e:  # noqa: BLE001  # KEEP: best effort, any wt error falls back to the plain diff
         swallowed("prereview.job_diff", e)
         return None
     return "" if out.startswith(NO_COMMITS) else out
@@ -201,7 +201,7 @@ def run(stage, task, d, git=git_text, review=lp_rc, context=usage_context):
         f.write(diff)
         try:
             b.write(brief_text + context(d, paths))
-        except Exception as e:  # context is a bonus: the review still runs on the plain brief
+        except Exception as e:  # noqa: BLE001  # KEEP: context is a bonus, any error still runs the review on the plain brief
             swallowed("prereview.run context", e)
             b.write(brief_text)
     try:

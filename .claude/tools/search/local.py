@@ -28,8 +28,8 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
-from localmodel.prompts import REVIEW_FINDINGS_ANSWER, VERDICT_ANSWER, findings_lines  # noqa: E402
-from pipeline.configuration import (  # noqa: E402
+from localmodel.prompts import REVIEW_FINDINGS_ANSWER, VERDICT_ANSWER, findings_lines
+from pipeline.configuration import (
     ASK_VENV_PY,
     CODESRV_REPLY_TIMEOUT_S,
     LOCAL_ANSWER_TOKENS,
@@ -37,9 +37,9 @@ from pipeline.configuration import (  # noqa: E402
     PREREVIEW_INPUT_TOKENS,
     REVIEW_SKIP_RC,
 )
-from pipeline.util import est_tokens, text_arg  # noqa: E402
+from pipeline.util import est_tokens, text_arg
 
-from search.codesrv import FILES, NAV_WAIT_S  # noqa: E402  # the server and this client watch the same files
+from search.codesrv import FILES, NAV_WAIT_S  # the server and this client watch the same files
 
 
 def tool_path(name):

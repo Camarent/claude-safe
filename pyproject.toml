@@ -68,15 +68,19 @@ extend-exclude = [".work", ".uv"]
 
 [tool.ruff.lint]
 # Start narrow so the baseline is readable; widen one rule family per cleanup commit.
-select = ["E4", "E7", "E9", "F", "B", "UP", "SIM", "I", "C4", "RUF100", "RUF005", "ISC", "PLE", "RUF059", "RUF001", "PLW2901", "PLW1510", "S"]
+select = ["E4", "E7", "E9", "F", "B", "UP", "SIM", "I", "C4", "RUF100", "RUF005", "ISC", "PLE", "RUF059", "RUF001", "PLW2901", "PLW1510", "S", "BLE001", "PGH003", "PGH004"]
 # S404, S603, S606, S607: the tools drive git, node and lp by design (same skips as bandit in scripts/dev.sh sec: B404, B603, B606, B607)
 ignore = ["S404", "S603", "S606", "S607"]
 allowed-confusables = ["ℹ", "×"]   # deliberate symbols in output text (qrun, progress)
 
 [tool.ruff.lint.per-file-ignores]
+# B011 (assert False) and SIM115 (open without with) in tests: about 100 SIM115 hits from the open().write idiom in test fixtures
 "**/test_*.py" = ["B011", "SIM115"]
 # test fixtures: chmod of fake binaries, tmp paths, dummy tokens, asserts, SQL-looking test strings
 ".claude/tools/tests/**" = ["S101", "S103", "S104", "S105", "S108", "S608"]
+# E402 (import not at top): tools and scripts run under python3 -I, which ignores PYTHONPATH, so each module inserts its sys.path entry before importing its siblings.
+".claude/tools/**" = ["E402"]
+"scripts/**" = ["E402"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -85,6 +89,7 @@ mypy_path = [".claude/tools"]
 ignore_missing_imports = true
 check_untyped_defs = false
 explicit_package_bases = true
+warn_unused_ignores = true
 
 # check_untyped_defs is on for every package and top-level tool module (backlog 53); the tests package is checked too (tests.*)
 [[tool.mypy.overrides]]

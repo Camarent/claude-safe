@@ -7,8 +7,8 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from pipeline import briefs  # noqa: E402  (path set above)
-from pipeline.configuration import PLAIN_SHELL_TOOLS  # noqa: E402  (path set above)
+from pipeline import briefs
+from pipeline.configuration import PLAIN_SHELL_TOOLS
 
 BASH_MD = os.path.join(os.path.dirname(ROOT), "practices", "bash.md")
 

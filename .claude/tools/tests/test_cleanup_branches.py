@@ -9,9 +9,9 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt  # noqa: E402  (import after the sys.path insert)
-from pipeline import cleanup  # noqa: E402  (import after the sys.path insert)
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402  (import after the sys.path insert)
+import wt
+from pipeline import cleanup
+from tests.support.tmpdirs import tracked_mkdtemp
 
 STAGE = "s"
 T1, T2, T3 = "task-1", "task-2", "task-3"

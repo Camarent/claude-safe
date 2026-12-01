@@ -10,9 +10,12 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt  # noqa: E402
-from pipeline import cli_orch  # noqa: E402
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402
+import wt
+from pipeline import cli_orch
+from tests.support.tmpdirs import tracked_mkdtemp
+
+TASK_ONE = "task-1"
+TASK_TWO = "task-2"
 
 
 def sh(*cmd):
@@ -60,8 +63,8 @@ class SkipJobBranchTest(unittest.TestCase):
             self.skip("task-1")
         msg = str(cm.exception)
         self.assertIn("refused", msg)
-        self.assertIn("wt.py merge --stage s --task task-1", msg)
-        self.assertIn("wt.py remove --force --stage s --task task-1", msg)  # review audit M5: discard path named too
+        self.assertIn(f"wt.py merge --stage s --task {TASK_ONE}", msg)
+        self.assertIn(f"wt.py remove --force --stage s --task {TASK_ONE}", msg)  # review audit M5: discard path named too
         self.assertFalse([e for e in self.log() if e["ev"] == "skip"])  # nothing recorded
 
     def test_skip_refuses_on_uncommitted_job_work(self):
@@ -73,13 +76,13 @@ class SkipJobBranchTest(unittest.TestCase):
     def test_skip_clean_when_no_commits_ahead(self):
         wt.create(self.t, "s", "task-2")
         self.skip("task-2")
-        self.assertEqual([e["task"] for e in self.log() if e["ev"] == "skip"], ["task-2"])
+        self.assertEqual([e["task"] for e in self.log() if e["ev"] == "skip"], [TASK_TWO])
 
     def test_skip_clean_after_the_work_is_merged(self):
         self.commit_in_job("task-1", "g")
         wt.merge(self.t, "s", "task-1")
         self.skip("task-1")
-        self.assertEqual([e["task"] for e in self.log() if e["ev"] == "skip"], ["task-1"])
+        self.assertEqual([e["task"] for e in self.log() if e["ev"] == "skip"], [TASK_ONE])
 
     def test_skip_without_a_job_worktree_is_unchanged(self):
         self.skip("master-merged")

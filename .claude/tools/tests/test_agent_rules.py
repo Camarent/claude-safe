@@ -7,28 +7,10 @@ import unittest
 
 AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
 
-# Recorded caps in bytes: the split files hold the rarely used rules, the main files stay small.
-# architect.md: 27000 (was 26000) because task-8 moved four always-read brief rules into it; they must sit in the main file, not rare-rules.md.
-# dev.md: 13700 (was 13500) and reviewer.md: 12300 (was 12200) because task-3 added the Bash rules line to both (and the CCN and tooling-BLOCKED lines to dev.md); they must sit in the main files, not rare-rules.md.
-# dev.md: 14600 (was 13700) and reviewer.md: 13300 (was 12300) because task-8 put the E1-E4 escalation rules in both main files: test_escalation_docs.py requires them word for word in each doc, so they cannot move to rare-rules.md.
-# dev.md: 15100 (was 14600) and reviewer.md: 13700 (was 13300) because the five denial brief rules (cd_git, qrun, segments, sed, guard) sit in both main files: test_escalation_docs.py requires them word for word in each doc, so they cannot move to rare-rules.md.
-# reviewer.md: 13900 (was 13700) because task-14 item docs added the follow-up rules to reviewer.md too (13842 bytes); test_escalation_docs.py requires them word for word in each doc.
-# architect.md: 27400 (was 27000) because the UI job rule bullet (glossary, sign-off, prototype) is always-read planning guidance; it sits in the main file, not rare-rules.md.
-# architect.md: 27700 (was 27400) because the three plan-check rules (qrun-op, pins, docs-count) are always-read planning guidance; they sit in the main file, not rare-rules.md.
-# architect.md: 28000 (was 27700) because task-8 replaced the .work output bullet with the output-path rule and added the research and ops-input bullets; they are always-read planning guidance, so they sit in the main file, not rare-rules.md.
-# architect.md: 28600 (was 28000) because task-10 added the research trigger table; always-read planning guidance, so it sits in the main file, not rare-rules.md.
-# architect.md: 28800 (was 28600) because the wiring bullet (every new module mounted from the real entry, reach proof) is always-read planning guidance; it sits in the main file, not rare-rules.md.
-# dev.md: 15300 (was 15100) because task-14 item docs added the follow-up rules to dev.md that test_escalation_docs.py requires word for word.
-# dev.md: 15700 (was 15300) because task-23 put the never-run-a-full-gate rule and the timed-out-call-is-DONE rule in the dev Bash rules line; the dev must read them in the main file.
-# dev.md: 16000 (was 15700) because task-5 added the affected-tests-are-a-hint rule to dev.md (15960 bytes); the dev must read it in the main file, not rare-rules.md.
-# architect.md: 29000 (was 28800) because pipeline-backlog-3 item 10 made the docs-shared rule name only docs a task writes (28972 bytes); always-read planning guidance, so it sits in the main file.
-# dev.md: 16300 (was 16000) because pipeline-backlog-3 added the format-before-report and affected-tests rules to dev.md (16238 bytes); the dev must read them in the main file.
-# dev.md: 16450 (was 16300) because task-6 added the mutation-name rule to dev.md (the Done-line and test-file trigger); the dev must read it in the main file.
-# dev.md: 16600 (was 16450) because the report template's mutation placeholder line (16531 bytes) must be read in the main file, next to the mutation rule.
-# dev.md: 16800 (was 16600) because the Report format block with its mutation line (16774 bytes) is the template the dev fills in; it must sit in the main file.
-# reviewer.md: 14100 (was 13900) because task-7 added the mutation-FAIL rule (exact command and mutated line, clean-tree rerun) to reviewer.md; the reviewer must read it in the main file.
-# reviewer.md: 14200 (was 14100) because the docs-redesign task-11 Docs line (devs and reviewers never edit docs, cite by symbol) is always-read guidance; it sits in the main file.
-CAPS = {"architect.md": 29000, "dev.md": 16800, "reviewer.md": 14200}
+# One <agent>.cap per agent file in agent_caps/: the first non-comment line is its byte cap;
+# the # lines keep the history of each raised cap.
+CAP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_caps")
+
 
 # Gate-rule keywords that existed in the agent files before the split.
 KEYWORDS = ("ccn", "mutation check", "PLAN GAP", "Predicted paths", "VERDICT")
@@ -37,6 +19,16 @@ KEYWORDS = ("ccn", "mutation check", "PLAN GAP", "Predicted paths", "VERDICT")
 def read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
+
+
+def agent_caps():
+    """Map each agent file (<stem>.md) to the byte cap in <CAP_DIR>/<stem>.cap."""
+    caps = {}
+    for path in sorted(glob.glob(os.path.join(CAP_DIR, "*.cap"))):
+        name = os.path.splitext(os.path.basename(path))[0] + ".md"
+        values = [line.strip() for line in read(path).splitlines() if line.strip() and not line.startswith("#")]
+        caps[name] = int(values[0])
+    return caps
 
 
 def agent_text(name):
@@ -60,7 +52,7 @@ def over_cap_message(caps, agents_dir):
 
 class AgentRules(unittest.TestCase):
     def test_agent_files_under_recorded_size_caps(self):
-        msg = over_cap_message(CAPS, AGENTS)
+        msg = over_cap_message(agent_caps(), AGENTS)
         self.assertFalse(msg, msg)
 
     def test_over_cap_message_names_every_overrun(self):
@@ -75,7 +67,7 @@ class AgentRules(unittest.TestCase):
         self.assertNotIn("c.md", msg)
 
     def test_gate_keywords_survive_the_split(self):
-        text = "\n".join(agent_text(name) for name in CAPS)
+        text = "\n".join(agent_text(name) for name in agent_caps())
         for word in KEYWORDS:
             self.assertTrue(word in text, f"keyword missing: {word}")
 

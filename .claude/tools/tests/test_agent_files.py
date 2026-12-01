@@ -12,15 +12,20 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import agent_files as af
 
 
+class Scripted:
+    """Fake model post: answers each call with the next scripted reply and logs (message count, tools)."""
+
+    def __init__(self, replies):
+        self.replies = replies
+        self.seen = []
+
+    def __call__(self, msgs, tools=True):
+        self.seen.append((len(msgs), tools))
+        return self.replies[min(len(self.seen) - 1, len(self.replies) - 1)]
+
+
 def scripted(replies):
-    seen = []
-
-    def post(msgs, tools=True):
-        seen.append((len(msgs), tools))
-        return replies[min(len(seen) - 1, len(replies) - 1)]
-
-    post.seen = seen  # type: ignore[attr-defined]  # test helper hangs the call log on the fake
-    return post
+    return Scripted(replies)
 
 
 def tool(i, name, **a):

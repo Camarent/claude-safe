@@ -13,8 +13,8 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline.configuration import BLOCKED, DONE, tool_cmd  # noqa: E402
-from pipeline.util import read_text  # noqa: E402
+from pipeline.configuration import BLOCKED, DONE, tool_cmd
+from pipeline.util import read_text
 
 VERIFY_WHY = "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red goes back to the dev"
 _OWNER_WORDS = re.compile(r"owner|decision|decide|scope|unsafe|security|permission|not allowed|forbidden|ambiguous|unclear|which of", re.I)

@@ -6,10 +6,10 @@ from unittest import mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 
-from pipeline import vibe_guard as vg  # noqa: E402 (the sys.path line above must run first)
-from pipeline.configuration import ENV_SCRATCH_DIR  # noqa: E402 (the sys.path line above must run first)
-from tests.support.gitrepo import git  # noqa: E402 (the sys.path line above must run first)
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402 (the sys.path line above must run first)
+from pipeline import vibe_guard as vg
+from pipeline.configuration import ENV_SCRATCH_DIR
+from tests.support.gitrepo import git
+from tests.support.tmpdirs import tracked_mkdtemp
 
 AGENTS = os.path.normpath(os.path.join(TOOLS, "..", "agents"))
 

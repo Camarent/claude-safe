@@ -15,9 +15,9 @@ import sys
 from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-import wt  # noqa: E402  (sys.path set above)
-from localmodel.prereview import job_diff  # noqa: E402  (sys.path set above)
-from pipeline import (  # noqa: E402  (sys.path set above)
+import wt
+from localmodel.prereview import job_diff
+from pipeline import (
     dev_gate_audit,
     empty_tests,
     gate_paths,
@@ -29,7 +29,7 @@ from pipeline import (  # noqa: E402  (sys.path set above)
     maincheck,
     worktree,
 )
-from pipeline.configuration import (  # noqa: E402  (sys.path set above)
+from pipeline.configuration import (
     ADD_REPO_CMD,
     BLOCKED,
     CITE_DIFF_MAX_CHARS,
@@ -51,9 +51,9 @@ from pipeline.configuration import (  # noqa: E402  (sys.path set above)
     tool_cmd,
     work_branch,
 )
-from pipeline.plan_check import LEAD_MARK, is_lead_verified  # noqa: E402  (sys.path set above)
-from pipeline.plan_files import task_type_of  # noqa: E402  (sys.path set above)
-from pipeline.util import read_text  # noqa: E402  (sys.path set above)
+from pipeline.plan_check import LEAD_MARK, is_lead_verified
+from pipeline.plan_files import task_type_of
+from pipeline.util import read_text
 
 TIMEOUT_S = GATE_TIMEOUT_S
 TAIL_LINES = 40

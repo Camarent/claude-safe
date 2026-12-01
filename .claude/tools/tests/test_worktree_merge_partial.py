@@ -9,8 +9,8 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt  # noqa: E402
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402
+import wt
+from tests.support.tmpdirs import tracked_mkdtemp
 
 T1 = "task-1"
 NESTED = "workspace/c"

@@ -16,7 +16,7 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, cli_retry  # noqa: E402
+from pipeline import cli_orch, cli_retry
 
 HEADING_RE = re.compile(r"^## ADDENDUM \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$", re.M)
 

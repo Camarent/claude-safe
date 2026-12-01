@@ -284,7 +284,7 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
                 raise
         out, err, closed, timed_out = _wait(p, timeout, done_file)
         return _session_result(p, out, err, closed, timed_out)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001  # KEEP: any failure of the claude call becomes an is_error result for the caller, never a crash of the driver
         return {"is_error": True, "result": f"wave: claude call failed: {e}"}
     finally:
         if p is not None:

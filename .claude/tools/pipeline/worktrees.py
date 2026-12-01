@@ -90,7 +90,7 @@ def tasks_merged(a: Any, task_ids: Sequence[str]) -> bool:
         return memo[key]
     try:
         res = bool(task_ids) and all(wt.is_merged(a.dir, a.stage, t) for t in task_ids)
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001  # KEEP: any doubt about a merged state answers False, so the task is not skipped; logged
         swallowed("worktrees.tasks_merged", ex)
         return False
     if memo is not None:

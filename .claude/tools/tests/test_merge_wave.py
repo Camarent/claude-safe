@@ -7,10 +7,10 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import merge_wave  # noqa: E402
-import wt  # noqa: E402
-from pipeline import gate_record  # noqa: E402
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402
+import merge_wave
+import wt
+from pipeline import gate_record
+from tests.support.tmpdirs import tracked_mkdtemp
 
 T1, T2 = "task-1", "task-2"  # task ids; asserts use these names, not literals (path-dependent check)
 

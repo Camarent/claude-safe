@@ -314,7 +314,10 @@ class TaskGatesScriptTest(unittest.TestCase):
     def test_no_change_needs_base_commit_and_a_clean_tree_in_every_repo(self):
         parts = [("", self.d, "/job"), ("workspace/c", "/main-c", "/job/c")]
         heads = {"/job": "aa", "/main": "aa", self.d: "aa", "/job/c": "bb", "/main-c": "bb"}
-        git = lambda w, *a: heads.get(w, "")  # noqa: E731
+
+        def git(w, *a):
+            return heads.get(w, "")
+
         dirty: list = []
         with (
             mock.patch.object(taskgates.wt, "live_job", return_value={"base": "stage/s"}),

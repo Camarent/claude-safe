@@ -8,11 +8,11 @@ import unittest
 
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
-from audit import final_check  # noqa: E402
-from pipeline import gate_record as G  # noqa: E402
-from pipeline import gate_timing as T  # noqa: E402
-from pipeline.configuration import GATE_KIND_FULL, GATE_KIND_MERGE, GATE_KIND_TASK  # noqa: E402
-from test_gate_record import make_repo  # noqa: E402
+from audit import final_check
+from pipeline import gate_record as G
+from pipeline import gate_timing as T
+from pipeline.configuration import GATE_KIND_FULL, GATE_KIND_MERGE, GATE_KIND_TASK
+from test_gate_record import make_repo
 
 LIMITS = {"unit": 120, "merge": 300, "full": 540}
 

@@ -11,8 +11,8 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
-from pipeline import gitx  # noqa: E402
-from pipeline.configuration import (  # noqa: E402
+from pipeline import gitx
+from pipeline.configuration import (
     CLAUDE_FILE,
     DOCS_HEADING,
     DOCS_SECTION_TEMPLATE,
@@ -31,10 +31,10 @@ from pipeline.configuration import (  # noqa: E402
     WORKTREES_KEY,
     project,
 )
-from pipeline.guidelines import detect  # noqa: E402
-from pipeline.prepare_checks import malformed_audit_lines, toolchain_problems, worktrees_missing  # noqa: E402
-from pipeline.util import read_text  # noqa: E402
-from pipeline.worktree import nested_repos  # noqa: E402
+from pipeline.guidelines import detect
+from pipeline.prepare_checks import malformed_audit_lines, toolchain_problems, worktrees_missing
+from pipeline.util import read_text
+from pipeline.worktree import nested_repos
 
 
 def _raw(path):

@@ -10,9 +10,9 @@ import unittest.mock
 
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
-from pipeline import gate_paths as P  # noqa: E402 - sys.path.insert above sets TOOLS
-from pipeline import gate_secrets as G  # noqa: E402 - sys.path.insert above sets TOOLS
-from tests.support.binaries import requires_binary  # noqa: E402 - sys.path.insert above sets TOOLS
+from pipeline import gate_paths as P
+from pipeline import gate_secrets as G
+from tests.support.binaries import requires_binary
 
 IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
 # fake AWS access key id, assembled from parts so the file holds no literal key

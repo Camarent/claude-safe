@@ -235,7 +235,7 @@ def embedder():
             _emb["m"] = TextEmbedding(EMBED_MODEL, cache_dir=os.environ.get("FASTEMBED_CACHE_PATH", "/opt/fastembed-cache"))
         except ImportError:  # the library is optional
             _emb["m"] = None
-        except Exception as ex:  # model files missing or unreadable: keyword search only, but say so
+        except Exception as ex:  # noqa: BLE001  # KEEP: model files missing or unreadable: keyword search only, but say so
             swallowed("ask_code.embedder", ex)
             _emb["m"] = None
     return _emb["m"]

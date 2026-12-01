@@ -15,10 +15,10 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
-import testrun  # noqa: E402
-import wt  # noqa: E402
-from pipeline import gitx  # noqa: E402
-from pipeline.configuration import (  # noqa: E402
+import testrun
+import wt
+from pipeline import gitx
+from pipeline.configuration import (
     BASE_FLAKE_PREFIX,
     BASE_WHY_BRANCH,
     BASE_WHY_DIRTY,
@@ -41,9 +41,9 @@ from pipeline.configuration import (  # noqa: E402
     test_env,
     work_branch,
 )
-from pipeline.util import read_text, swallowed, write_text  # noqa: E402
+from pipeline.util import read_text, swallowed, write_text
 
-from audit import final_check, gatewatch  # noqa: E402
+from audit import final_check, gatewatch
 
 
 def content_sha(d, stage, task, git=gitx.try_out):

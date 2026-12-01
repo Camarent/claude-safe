@@ -164,7 +164,10 @@ def _tests_for_src(src, tests, extra, text_of, per_src):
     """Up to PER_SRC tests of TESTS not in EXTRA for source SRC: same stem first, then tests that name SRC; same subtree, then shortest."""
     stem = os.path.splitext(os.path.basename(src))[0]
     top = os.path.dirname(src)
-    order = lambda t, top=top: (0 if not top or t.startswith(top + "/") else 1, len(t), t)  # noqa: E731
+
+    def order(t, top=top):
+        return (0 if not top or t.startswith(top + "/") else 1, len(t), t)
+
     hits = sorted((t for t in tests if _test_stem(t) == stem and t not in extra), key=order)
     refs = sorted((t for t in tests if t not in extra and t not in hits and _refs_in(text_of(t), src)), key=order)
     return (hits + refs)[:per_src]

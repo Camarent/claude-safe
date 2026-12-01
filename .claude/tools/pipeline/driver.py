@@ -72,7 +72,7 @@ def orch_inproc(cmd, stage, dir, *extra) -> dict:
             code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
             if isinstance(e.code, str):
                 print(e.code, file=err)
-        except Exception as e:  # the subprocess `orch` answered ask_main on any failure; keep that contract
+        except Exception as e:  # noqa: BLE001  # KEEP: the subprocess `orch` answered ask_main on any failure; keep that contract
             code = 1
             print(repr(e), file=err)
     lines = [line for line in out.getvalue().splitlines() if line.strip()]
@@ -191,7 +191,7 @@ def safe_run_one(c, d) -> tuple[dict, dict, dict]:
     """run_one for the wave pool: an exception becomes a BLOCKED result and the report is still recorded, so one crashing dispatch does not abort the wave."""
     try:
         return run_one(c, d)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001  # KEEP: one crashing dispatch becomes BLOCKED, never a pass; the wave goes on
         f = work_path(c.w, f"report-{d['id']}.md", create=True)
         u = dict(claude.usage({}), error=True, result=f"{VERDICT_PREFIX}BLOCKED\nwave: dispatch {d.get('id', '?')} crashed: {e!r}")
         if not read_text(f).strip():

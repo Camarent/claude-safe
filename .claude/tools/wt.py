@@ -26,10 +26,10 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import subprocess  # noqa: F401  (tests patch wt.subprocess)
+import subprocess
 
 from pipeline.util import stage_root
-from pipeline.worktree import (  # noqa: F401  (the library lives in pipeline/worktree.py; these names stay reachable as wt.<name>)
+from pipeline.worktree import (  # the library lives in pipeline/worktree.py; these names stay reachable as wt.<name>
     Blocked,
     Conflict,
     _base_branch,
@@ -61,6 +61,27 @@ from pipeline.worktree import (  # noqa: F401  (the library lives in pipeline/wo
     settled_job,
     skip_blocker,
 )
+
+# Re-exports: the names above that wt.py does not call itself stay importable as wt.<name> (tests patch wt.subprocess and wt.git).
+__all__ = [
+    "_base_branch",
+    "_dirty",
+    "_parts",
+    "_record_scope",
+    "_seed_build",
+    "_unmerged",
+    "dirty_report",
+    "git",
+    "is_merged",
+    "live_job",
+    "nested_repos",
+    "refresh_stale",
+    "review_marker",
+    "review_pending",
+    "settled_job",
+    "skip_blocker",
+    "subprocess",
+]
 
 
 def main(argv=None):

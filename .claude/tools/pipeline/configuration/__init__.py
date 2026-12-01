@@ -5,11 +5,13 @@ A package: each submodule holds one topic. This file resolves every name lazily 
 `from pipeline.configuration import X` keeps working without importing all twenty submodules up front."""
 
 import importlib
-import subprocess  # noqa: F401  (tests patch configuration.subprocess)
+import subprocess
 from typing import Any
 
 # `project` is also a submodule name: import the function now, so the package attribute is the function, not the module.
-from .project import project  # noqa: F401  (re-export: shadows the submodule attribute of the same name)
+from .project import project
+
+__all__ = ["project", "subprocess"]  # project: the re-export that shadows the submodule; subprocess: tests patch configuration.subprocess
 
 # Submodules searched for a name, in order. A name is served by the first submodule that defines it.
 _SUBMODULES = (

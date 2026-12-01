@@ -22,9 +22,9 @@ import time
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 # lsp.py also runs as a script (python -I search/lsp.py): the tools root is not on sys.path before the insert above
-from pipeline.configuration import tool_setting  # noqa: E402  # the tools root is on sys.path (inserted above)
+from pipeline.configuration import tool_setting  # the tools root is on sys.path (inserted above)
 
-from search.lsp_client import (  # noqa: E402
+from search.lsp_client import (
     EXT,
     MARKERS,
     SERVERS,
