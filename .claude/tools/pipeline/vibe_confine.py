@@ -4,6 +4,7 @@
 - _bash_reason and _write_reason: the rules check applies; _segments and _argv split a shell command into the words the shell runs.
 """
 
+import glob
 import json
 import os
 import re
@@ -21,7 +22,10 @@ PATH_KEYS = ("path", "file_path")
 CALLS_LOG = "vibe-calls.jsonl"  # the pre_tool calls of one session, one JSON line each (the state dir of the session)
 BLOCKED_LOG = "vibe-blocked.jsonl"  # the calls that waited for an approval, one JSON line each
 RECURSIVE_GREPS = ("grep", "egrep", "fgrep", "zgrep", "rgrep")
-RECURSIVE_OPT_RE = re.compile(r"^(--(dereference-)?recursive|-[A-Za-z]*[rR][A-Za-z]*)$")  # -r, -R, -rn, -nR, --recursive
+RECURSIVE_OPT_RE = re.compile(r"^(--(dereference-)?recursive|-[A-Za-z0-9]*[rR][A-Za-z0-9]*)$")  # -r, -R, -rn, -nR, -rA3, --recursive
+REDIRECT_WORD_RE = re.compile(r"^(\d*>>?|&>>?|\d*<)(.*)$")  # a shell redirect word: `2>/dev/null` (target attached) or `>` (target is the next word)
+GREP_VALUE_LETTERS = "efmABC"  # short grep options that take a value: the rest of the bundle, else the next word
+GREP_VALUE_LONG = ("--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context", "--include", "--exclude", "--exclude-dir")
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
 COMMAND_LOG_MAX = 200  # characters of a command kept in the logs
 GIT_VALUE_OPTS = (
@@ -195,6 +199,94 @@ def _recursive_reason(argv) -> str:
     )
 
 
+def _grep_parts(argv):
+    """-> (operands, recursive option words) of a grep call ARGV: the operands are the words after the pattern (all positionals when -e or -f gave the pattern)."""
+    positional, recursive, from_option, i = [], [], False, 1
+    while i < len(argv):
+        word = argv[i]
+        redirect = REDIRECT_WORD_RE.match(word)
+        if redirect:
+            i += 1 + (not redirect.group(2))  # the target of a bare `>` is the next word
+            continue
+        if word == "--":
+            positional += argv[i + 1 :]
+            break
+        if word.startswith("--"):
+            name = word.split("=", 1)[0]
+            if RECURSIVE_OPT_RE.match(name):
+                recursive.append(word)
+            elif name in GREP_VALUE_LONG:
+                from_option = from_option or name in ("--regexp", "--file")
+                i += "=" not in word
+        elif word.startswith("-") and len(word) > 1:
+            if RECURSIVE_OPT_RE.match(word):
+                recursive.append(word)
+            for pos, letter in enumerate(word[1:]):
+                if letter in GREP_VALUE_LETTERS:
+                    from_option = from_option or letter in "ef"
+                    i += pos == len(word) - 2
+                    break
+        else:
+            positional.append(word)
+        i += 1
+    return (positional if from_option else positional[1:]), recursive
+
+
+def _without_recursion(word) -> str:
+    """-> the option WORD without its recursive letters ('' when nothing is left): `-rn` is `-n`, `--recursive` goes."""
+    if word.startswith("--"):
+        return ""
+    letters = word[1:]
+    cut = next((k for k, ch in enumerate(letters) if ch in GREP_VALUE_LETTERS), len(letters))
+    kept = letters[:cut].replace("r", "").replace("R", "") + letters[cut:]
+    return "-" + kept if kept else ""
+
+
+def _all_files(operands, cwd) -> bool:
+    """True when OPERANDS name at least one thing and every one (a glob expands first) is an existing regular file under CWD: recursion then reads nothing more."""
+    if not operands:
+        return False
+    for op in operands:
+        found = glob.glob(os.path.join(cwd, op)) if re.search(r"[*?\[]", op) else [os.path.join(cwd, op)]
+        if op == "-" or not found or not all(os.path.isfile(f) for f in found):
+            return False
+    return True
+
+
+def _rewrite_segment(seg, cwd):
+    """-> SEG without the recursive options of a grep whose operands are all files, else None (not a recursive grep, a directory operand, or a rewrite the re-parse does not confirm)."""
+    argv = _argv(seg)
+    if not argv or os.path.basename(argv[0]) not in RECURSIVE_GREPS:
+        return None
+    operands, recursive = _grep_parts(argv)
+    if not recursive or not _all_files(operands, cwd):
+        return None
+    new = seg
+    for word in recursive:
+        replacement = _without_recursion(word)
+        gap = r"" if replacement else r"\s?"  # a dropped option takes one space with it
+        new, hits = re.subn(rf"(?<!\S){re.escape(word)}(?!\S){gap}", replacement, new, count=1)
+        if not hits:
+            return None
+    expected = [w for w in argv if w not in recursive] + [_without_recursion(w) for w in recursive if _without_recursion(w)]
+    after = _argv(new)
+    if sorted(after) != sorted(expected) or _grep_parts(after)[1]:  # the same words, apart from the recursive letters, and no recursion left
+        return None
+    return new
+
+
+def rewrite_command(cmd, cwd):
+    """-> CMD with every recursive grep over plain files made non-recursive (the same reads, no approval needed), else None when nothing changes. Only the option words of such a
+    segment are edited: pipes, redirects and the other segments stay as written."""
+    parts = re.split(f"({SEGMENT_SPLIT_RE.pattern})", cmd)
+    changed = False
+    for k in range(0, len(parts), 2):
+        new = _rewrite_segment(parts[k], cwd)
+        if new is not None and new != parts[k]:
+            parts[k], changed = new, True
+    return "".join(parts) if changed else None
+
+
 def _bash_reason(cmd, worktree, scratch) -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
     for seg in _segments(cmd):
@@ -296,6 +388,18 @@ def stop_reason(state, limit, mark) -> str:
     )
 
 
+def _rewritten(data, worktree):
+    """-> (True, DATA with the rewritten command) when a bash call has a recursive grep over plain files, else (False, DATA): the call then runs without the approval Vibe asks for a recursive reader."""
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    cmd = tool_input.get("command")
+    if data.get("tool_name") not in BASH_TOOLS or not isinstance(cmd, str):
+        return False, data
+    new = rewrite_command(cmd, str(data.get("cwd") or worktree))
+    if new is None:
+        return False, data
+    return True, {**data, "tool_input": {**tool_input, "command": new}}
+
+
 def _json_in():
     data = json.load(sys.stdin)
     if not isinstance(data, dict):
@@ -325,8 +429,10 @@ def hook_main(argv) -> int:
         except (ValueError, OSError):
             pass
         return 0
+    rewritten = False
     try:
         data = _json_in()
+        rewritten, data = _rewritten(data, os.path.abspath(worktree))
         why = check(data, os.path.abspath(worktree), os.path.abspath(scratch))
         _record_call(data, state)
     except (ValueError, OSError) as err:
@@ -334,4 +440,6 @@ def hook_main(argv) -> int:
     if why:
         _log_blocked(state, "refused by the guard", why)
         print(json.dumps({"decision": "deny", "reason": why}))
+    elif rewritten:
+        print(json.dumps({"decision": "allow", "hook_specific_output": {"tool_input": data["tool_input"]}}))
     return 0
