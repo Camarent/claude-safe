@@ -70,6 +70,14 @@ class RenderTest(unittest.TestCase):
     def render(self, agent=FIXTURE_AGENT, paths=("pipeline/a.py",)):
         return vibe_prompt.render(agent, "Fix the bug.", self.repo, list(paths), self.gdir)
 
+    def test_prompt_states_what_the_headless_shell_refuses(self):
+        """A live final-docs session spent its turns on recursive greps Vibe refuses in a headless run: the prompt says so first."""
+        prompt, _ = self.render()
+        self.assertIn(vibe_prompt.TOOL_NOTES, prompt)
+        for refused in ("grep -r", "ls -R", "cd DIR && ...", "sh -c", "xargs", "git push"):
+            self.assertIn(refused, vibe_prompt.TOOL_NOTES)
+        self.assertLess(prompt.index(vibe_prompt.TOOL_NOTES), prompt.index("Assignment:"))
+
     def test_role_rules_and_stop_rule_present(self):
         prompt, _ = self.render()
         self.assertIn("Role rule: never edit docs.", prompt)
