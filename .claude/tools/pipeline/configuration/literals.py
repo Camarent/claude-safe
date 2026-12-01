@@ -2,6 +2,7 @@
 `CS_<NAME>` (numbers, and the remote name) and a pipeline.json override under `tool_settings` win over it. A bad value falls back to the default
 and leaves a swallowed() line on stderr."""
 
+import datetime
 import math
 import os
 import re
@@ -48,6 +49,31 @@ PRICES_TABLE = (
     ("haiku-5-5", 0.10, 0.50, 0.01, 0.125),
     ("haiku", 1.00, 5.00, 0.10, 1.25),  # haiku 4.5
 )
+CLAUDE_PROVIDER = "claude"  # the provider every role runs on unless the router names another (providers.py)
+VIBE_PROVIDER = "vibe"  # the Mistral Vibe provider (provider_vibe.py)
+KNOWN_PROVIDERS = (CLAUDE_PROVIDER, VIBE_PROVIDER)  # every provider the code knows; the PROVIDERS setting enables a subset
+MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on (docs/trials/mistral-routing.md)
+PROVIDERS = (CLAUDE_PROVIDER,)  # enabled providers; a route naming another one runs on the claude row; env CS_PROVIDERS is a comma list
+PROVIDER_FALLBACK = ((VIBE_PROVIDER, CLAUDE_PROVIDER),)  # (provider, provider to rerun on at a usage limit or a clean failure)
+PROVIDER_ROUTES = (
+    # (role, tier, provider, model, reasoning, max_turns, max_price USD, time_limit s); tier None = n/a; seeded from docs/trials/mistral-routing.md
+    ("dev", 2, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 40, 0.50, 900),
+    ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 25, 0.30, 600),
+    ("plan-reviewer", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 15, 0.20, 400),
+    ("fix-plan", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 30, 0.40, 900),
+    ("plan-fix", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 30, 0.40, 900),  # architect fix rounds: the fix-plan row
+)
+# USD per 1M tokens: (model id, input, cached, output); a model without a row is not priced (providers.py)
+PROVIDER_PRICES = ((MISTRAL_LARGE, 0.70, 0.07, 2.10),)
+# (model id, retirement date ISO): a route to the model on or after this date runs on the claude row; the lifecycle page is PROVIDER_LIFECYCLE_URL
+PROVIDER_RETIRED = ()
+PROVIDER_LIFECYCLE_URL = "https://docs.mistral.ai/getting-started/models"  # the Mistral model lifecycle page (providers.lifecycle_report)
+VIBE_CMD = "vibe"  # the vibe command the adapter runs, split on spaces (provider_vibe.py)
+VIBE_BACKOFF_S = 5  # seconds the vibe adapter waits before a retry (provider_vibe.py)
+VIBE_RETRIES = 2  # retries of a vibe run after a transient failure (provider_vibe.py)
+VIBE_MAX_PARALLEL = 2  # vibe runs at once (provider_vibe.py)
+# Claude tool name -> vibe tool name (provider_vibe.py)
+VIBE_TOOL_MAP = (("Read", "read"), ("Edit", "edit"), ("Write", "write"), ("Grep", "grep"), ("Bash", "bash"))
 
 
 def _command(raw: object) -> str:
@@ -107,6 +133,113 @@ def _prices(raw):
     return tuple(rows)
 
 
+def _text(raw):
+    """-> raw as a non-empty string; ValueError otherwise."""
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError(f"not a non-empty string: {raw!r}")
+    return raw
+
+
+def _count(raw, least):
+    """-> raw as an int of at least `least` (a JSON int or an env string); ValueError otherwise (a bool is not a count)."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, str)):
+        raise ValueError(f"not a count: {raw!r}")
+    try:
+        value = int(raw)
+    except ValueError as e:
+        raise ValueError(f"not a count: {raw!r}") from e
+    if value < least:
+        raise ValueError(f"not a count of at least {least}: {raw!r}")
+    return value
+
+
+def _retries(raw):
+    return _count(raw, 0)
+
+
+def _max_parallel(raw):
+    return _count(raw, 1)
+
+
+def _providers(raw):
+    """-> the enabled provider names as a tuple: a comma list (env) or a JSON list of non-empty names; ValueError otherwise."""
+    names = [p.strip() for p in raw.split(",") if p.strip()] if isinstance(raw, str) else raw
+    if not isinstance(names, list) or not names:
+        raise ValueError(f"not a non-empty list of provider names: {raw!r}")
+    return tuple(_text(p) for p in names)
+
+
+def _provider_fallback(raw):
+    """-> the fallback rows as tuples (provider, fallback provider); ValueError unless a non-empty list of such pairs."""
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"not a non-empty list of fallback rows: {raw!r}")
+    rows = []
+    for row in raw:
+        if not isinstance(row, list) or len(row) != 2:
+            raise ValueError(f"not a fallback row [provider, fallback provider]: {row!r}")
+        rows.append((_text(row[0]), _text(row[1])))
+    return tuple(rows)
+
+
+def _provider_routes(raw):
+    """-> the route rows as tuples (role, tier, provider, model, reasoning, max_turns, max_price, time_limit); ValueError unless a non-empty list of such rows."""
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"not a non-empty list of route rows: {raw!r}")
+    rows = []
+    for row in raw:
+        if not isinstance(row, list) or len(row) != 8:
+            raise ValueError(f"not a route row [role, tier, provider, model, reasoning, max_turns, max_price, time_limit]: {row!r}")
+        role, tier, provider, model, reasoning, max_turns, max_price, time_limit = row
+        rows.append(
+            (
+                _text(role),
+                None if tier is None else _count(tier, 1),
+                _text(provider),
+                _text(model),
+                _text(reasoning),
+                _count(max_turns, 1),
+                _positive(max_price),
+                _positive(time_limit),
+            )
+        )
+    return tuple(rows)
+
+
+def _retired(raw):
+    """-> the retirement rows as tuples (model id, date ISO); ValueError unless a list of [model id, ISO date] rows."""
+    if not isinstance(raw, list):
+        raise ValueError(f"not a list of retirement rows: {raw!r}")
+    rows = []
+    for row in raw:
+        if not isinstance(row, list) or len(row) != 2:
+            raise ValueError(f"not a retirement row [model id, date]: {row!r}")
+        try:
+            datetime.date.fromisoformat(row[1])
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"not an ISO date: {row[1]!r}") from e
+        rows.append((_text(row[0]), row[1]))
+    return tuple(rows)
+
+
+def _url(raw):
+    """-> raw as an http(s) url without whitespace; ValueError otherwise."""
+    if not isinstance(raw, str) or not re.fullmatch(r"https?://\S+", raw):
+        raise ValueError(f"not an http(s) url: {raw!r}")
+    return raw
+
+
+def _string_pairs(raw):
+    """-> the pairs as tuples of two non-empty strings; ValueError unless a non-empty list of such pairs."""
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"not a non-empty list of name pairs: {raw!r}")
+    rows = []
+    for row in raw:
+        if not isinstance(row, list) or len(row) != 2:
+            raise ValueError(f"not a name pair [from, to]: {row!r}")
+        rows.append((_text(row[0]), _text(row[1])))
+    return tuple(rows)
+
+
 # name -> (default, pipeline.json key, parser, env override allowed)
 _SETTINGS = {
     "LSP_RUN_TIMEOUT_S": (LSP_RUN_TIMEOUT_S, "lsp_run_timeout_s", _positive, True),
@@ -126,6 +259,17 @@ _SETTINGS = {
     "PRICES_TABLE": (PRICES_TABLE, "prices", _prices, False),
     "LIMIT_RECHECK_S": (LIMIT_RECHECK_S, "limit_recheck_s", _positive, True),
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", _positive, True),
+    "PROVIDERS": (PROVIDERS, "providers", _providers, True),
+    "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", _provider_fallback, False),
+    "PROVIDER_ROUTES": (PROVIDER_ROUTES, "provider_routes", _provider_routes, False),
+    "PROVIDER_PRICES": (PROVIDER_PRICES, "provider_prices", _vibe_prices, False),
+    "PROVIDER_RETIRED": (PROVIDER_RETIRED, "provider_retired", _retired, False),
+    "PROVIDER_LIFECYCLE_URL": (PROVIDER_LIFECYCLE_URL, "provider_lifecycle_url", _url, True),
+    "VIBE_CMD": (VIBE_CMD, "vibe_cmd", _command, True),
+    "VIBE_BACKOFF_S": (VIBE_BACKOFF_S, "vibe_backoff_s", _positive, True),
+    "VIBE_RETRIES": (VIBE_RETRIES, "vibe_retries", _retries, True),
+    "VIBE_MAX_PARALLEL": (VIBE_MAX_PARALLEL, "vibe_max_parallel", _max_parallel, True),
+    "VIBE_TOOL_MAP": (VIBE_TOOL_MAP, "vibe_tool_map", _string_pairs, False),
 }
 
 
