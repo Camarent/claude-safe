@@ -44,7 +44,7 @@ PHRASES = {
 
 AGENT_DOCS = [
     os.path.join(".claude", "agents", "dev.md"),
-    os.path.join(".claude", "agents", "reviewer.md"),
+    os.path.join(".claude", "practices", "bash.md"),  # the reviewer's denial rules point here
 ]
 DENIAL_PHRASES = (
     "cwd is the job worktree; run plain `git <args>`, never `cd` before git.",
@@ -72,6 +72,9 @@ class DenialFormsDocsTest(unittest.TestCase):
             for phrase in DENIAL_PHRASES:
                 with self.subTest(doc=rel, phrase=phrase):
                     self.assertIn(phrase, text)
+
+    def test_reviewer_doc_points_to_bash_rules(self):
+        self.assertIn(os.path.join("practices", "bash.md"), _read(os.path.join(".claude", "agents", "reviewer.md")))
 
     def test_reviewer_doc_has_no_review_ccn_route(self):
         self.assertNotIn("review_ccn", _read(os.path.join(".claude", "agents", "reviewer.md")))

@@ -19,6 +19,16 @@ Resolve the repo root from the script path (`cd "$(dirname "${BASH_SOURCE[0]}")/
 - Test one function: source the script behind a `[[ "${BASH_SOURCE[0]}" == "$0" ]]` main guard.
 - One qrun call per Bash call. After qrun only `&& <another cs-qrun call>` or `&& <read-only command>` (ls, echo, wc, cat, head, tail, test), e.g. `cs-qrun -- pytest && ls out`; `;`, `|`, `||` or a newline after it are denied. Do not put `env` or `VAR=value` before a test command.
 
+## Denied command forms
+The hook denies these; use the allowed form:
+- cwd is the job worktree; run plain `git <args>`, never `cd` before git.
+- `cs-qrun -- <cmd>` alone in one Bash call: no pipe, no `;`, no `cd`.
+- Tests take env only through the documented flag, never a `VAR=x` prefix.
+- Read a range with the Read tool (offset/limit); `sed -n 'A,Bp' file` is one range per call.
+- No shell variable assignment before a command; write absolute paths.
+- One Bash command per call.
+- Model set on every Agent call.
+
 ## Headless denials
 `cd D && git ...` (or `;`, pipes after git) is rewritten by cmd_guard to `git -C D ...`; still denied: a cd whose later non-git segment needs the cwd (relative path, no args), `~`, `$VAR` or quoted targets (use `git -C D` yourself). Avoid (headless denies them):
 - Shell variables for paths (`W=/p; ls $W/x`): use the literal path or `git -C`.
