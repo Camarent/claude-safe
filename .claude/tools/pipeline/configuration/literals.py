@@ -81,7 +81,7 @@ VIBE_BLOCKED_MARK = "vibe blocked"  # the first words of the answer a stopped ru
 # env names a vibe run inherits from the parent; every other variable is withheld (the key sits in ~/.vibe/.env) (provider_vibe.py)
 VIBE_ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR")
 # Claude tool name -> vibe tool name (provider_vibe.py)
-VIBE_TOOL_MAP = (("Read", "read_file"), ("Edit", "edit"), ("Write", "write_file"), ("Grep", "grep"), ("Bash", "bash"))
+VIBE_TOOL_MAP = (("Read", "read_file"), ("Edit", "edit"), ("Write", "write_file"), ("Bash", "bash"))
 
 
 def _command(raw: object) -> str:
