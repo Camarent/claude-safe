@@ -337,10 +337,10 @@ def _findings_gate(a_dir, repo, cfg, stage, br, final, rnd) -> str:
     """Alerts of the PR -> note. None new: the note lists the old ones. New ones: FindingsFound with the brief of round RND, or Blocked when FINAL. Off without CI or origin."""
     if ci_off(cfg) or not _has_origin(repo):
         return ""
-    number, base_ref, created = (pr_base._view(repo, br, f) for f in ("number", "baseRefName", "createdAt"))
+    number, base_ref = (pr_base._view(repo, br, f) for f in ("number", "baseRefName"))
     if number is None:
         raise Blocked(f"cannot read the PR number of {br}: its alerts were not checked")
-    found = pr_findings.pr_alerts(repo, number, base_ref, created)
+    found = pr_findings.pr_alerts(repo, number, base_ref, br)
     new, old = found["new"], found["old"]
     if not new:
         return f"no new findings; old: {', '.join(pr_findings.alert_urls(old, repo)) or 'none'}"

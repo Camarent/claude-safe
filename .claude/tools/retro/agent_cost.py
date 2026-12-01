@@ -20,6 +20,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import prices
+from pipeline.configuration import CLAUDE_PROVIDER
 from pipeline.util import parse_jsonl
 
 from retro import ledger
@@ -281,12 +282,12 @@ def is_metrics(records):
 
 
 def _metric_groups(records):
-    """-> {(model, agent): aggregate} over the session lines of a metrics file."""
+    """-> {(provider, model, agent): aggregate} over the session lines of a metrics file; a line without provider reads as claude."""
     groups: defaultdict[tuple, dict[str, Any]] = defaultdict(lambda: {"n": 0, "turns": 0, "tok": [0, 0, 0, 0], "rec": 0.0})
     for r in records:
         if r.get("ev") != "session":
             continue
-        g = groups[(r.get("model") or "?", r.get("agent") or "?")]
+        g = groups[(r.get("provider") or CLAUDE_PROVIDER, r.get("model") or "?", r.get("agent") or "?")]
         g["n"] += 1
         g["turns"] += int(r.get("turns") or 0)
         g["rec"] += float(r.get("cost_usd") or 0)
@@ -295,28 +296,49 @@ def _metric_groups(records):
     return groups
 
 
-def _metric_row(model, agent, g):
+def _metric_row(provider, model, agent, g):
     """-> (table line, model when its price is an estimate or None)."""
     usd, e = _usd(model, *g["tok"])
     line = (
-        f"   {model[:22]:<22} {agent[:12]:<12} {g['n']:>4} {g['turns']:>5} {fmt_int(g['tok'][1]):>9} {fmt_int(g['tok'][2]):>11} "
+        f"   {provider[:8]:<8} {model[:22]:<22} {agent[:12]:<12} {g['n']:>4} {g['turns']:>5} {fmt_int(g['tok'][1]):>9} {fmt_int(g['tok'][2]):>11} "
         f"${g['rec']:>8.2f} ${usd:>8.2f}{'*' if e else ''}"
     )
     return line, (model if e else None)
 
 
+def _provider_split(records):
+    """-> {provider: {"n": sessions, "rec": recorded USD, "lp": lp calls}} over the session lines; a line without provider reads as claude."""
+    split: defaultdict[str, dict[str, Any]] = defaultdict(lambda: {"n": 0, "rec": 0.0, "lp": 0})
+    for r in records:
+        if r.get("ev") != "session":
+            continue
+        s = split[r.get("provider") or CLAUDE_PROVIDER]
+        s["n"] += 1
+        s["rec"] += float(r.get("cost_usd") or 0)
+        s["lp"] += int(r.get("lp_calls") or 0)
+    return split
+
+
+def _provider_line(records):
+    """-> the per-provider split line: sessions, recorded USD and lp calls of each provider (the USD parts add up to the total recorded)."""
+    parts = [f"{p} {s['n']} sessions ${s['rec']:.2f}, lp calls {s['lp']}" for p, s in sorted(_provider_split(records).items())]
+    return f"   per provider (recorded): {'; '.join(parts)}"
+
+
 def metrics_report(records, path):
-    """Per (model, agent) aggregates over session lines: recorded cost_usd next to the price-table cost."""
+    """Per (provider, model, agent) aggregates over session lines: recorded cost_usd next to the price-table cost, then the split per provider."""
     groups = _metric_groups(records)
     out = [f"agent_cost: {path} (metrics file: {sum(g['n'] for g in groups.values())} sessions)"]
-    out.append(f"   {'model':<22} {'agent':<12} {'runs':>4} {'turns':>5} {'output':>9} {'cache_rd':>11} {'recorded':>9} {'table':>9}")
+    out.append(f"   {'provider':<8} {'model':<22} {'agent':<12} {'runs':>4} {'turns':>5} {'output':>9} {'cache_rd':>11} {'recorded':>9} {'table':>9}")
     est = set()
-    for (model, agent), g in sorted(groups.items(), key=lambda kv: -kv[1]["rec"]):
-        line, estimated = _metric_row(model, agent, g)
+    for (provider, model, agent), g in sorted(groups.items(), key=lambda kv: -kv[1]["rec"]):
+        line, estimated = _metric_row(provider, model, agent, g)
         out.append(line)
         if estimated:
             est.add(estimated)
     out.append(f"   total recorded ${sum(g['rec'] for g in groups.values()):.2f}; table = price table of {prices.PRICES_DATE} (re-check it)")
+    if any(r.get("ev") == "session" for r in records):
+        out.append(_provider_line(records))
     if est:
         out.append(f"   * ESTIMATE: no price row for {', '.join(sorted(est))}; derived rate from one Opus run, not a price")
     return "\n".join(out)

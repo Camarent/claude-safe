@@ -5,12 +5,12 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
 from pipeline import pr_findings  # noqa: E402 - sys.path set just above
 
-PR_CREATED = "2026-11-10T12:00:00Z"
 REPO = "/work/repo"
 
 
@@ -47,11 +47,67 @@ def _fail(status):
     return (1, "", f"gh: Something went wrong (HTTP {status})")
 
 
+def _diff(paths):
+    """The `git diff --name-only -z` answer: NUL-terminated paths."""
+    return (0, "".join(f"{p}\0" for p in paths), "")
+
+
+def _dep(number, manifest):
+    return {
+        "number": number,
+        "created_at": "2026-11-20T00:00:00Z",
+        "html_url": f"u{number}",
+        "security_advisory": {"ghsa_id": "GHSA-1", "severity": "high", "summary": "bad"},
+        "dependency": {"manifest_path": manifest},
+    }
+
+
+def _secret(number):
+    return {
+        "number": number,
+        "secret_type": "github_token",
+        "secret_type_display_name": "GitHub token",
+        "html_url": f"https://github.com/o/r/security/secret-scanning/{number}",
+    }
+
+
+HEAD = "feature-x"
+
+
 class PrAlertsTest(unittest.TestCase):
     def _run(self, answers):
         said: list[str] = []
-        result = pr_findings.pr_alerts(REPO, 7, "master", PR_CREATED, run=FakeRun(answers), say=said.append)
+        self.fake = FakeRun(answers)
+        # the git diff goes through pr_base._git (gitx), not the injected run: route it to the same fake
+        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=lambda repo, *a: self.fake(["git", *a], repo)):
+            result = pr_findings.pr_alerts(REPO, 7, "master", HEAD, run=self.fake, say=said.append)
         return result, said
+
+    def test_pr_diff_is_base_against_pr_head_branch(self):
+        answers = {"--name-only": _diff(["requirements.txt"]), "dependabot/alerts": _ok([_dep(5, "requirements.txt")])}
+        self._run(answers)
+        diff_calls = [(args, cwd) for args, cwd in self.fake.calls if args[:2] == ["git", "diff"]]
+        self.assertEqual(len(diff_calls), 1)
+        args, cwd = diff_calls[0]
+        self.assertEqual(args[-1], f"master...{HEAD}")
+        self.assertEqual(cwd, REPO)
+
+    def test_pr_diff_missing_git_binary_fails_closed(self):
+        # git not on PATH: gitx.run raises OSError; _git maps it to Blocked and _pr_diff answers None (new, not a crash)
+        with mock.patch.object(pr_findings.pr_base.gitx, "run", side_effect=FileNotFoundError("git")):
+            self.assertIsNone(pr_findings._pr_diff(REPO, "master", HEAD))
+
+    def test_pr_diff_os_error_from_git_fails_closed(self):
+        # _git raising OSError directly (not via gitx) must still answer None, not crash
+        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=OSError("git")):
+            self.assertIsNone(pr_findings._pr_diff(REPO, "master", HEAD))
+
+    def test_pr_alerts_does_not_raise_when_git_missing(self):
+        answers = {"dependabot/alerts": _ok([_dep(5, "requirements.txt")])}
+        self.fake = FakeRun(answers)
+        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=OSError("git")):
+            result = pr_findings.pr_alerts(REPO, 7, "master", HEAD, run=self.fake, say=[].append)
+        self.assertEqual(len(result["new"]), 1)
 
     def test_alert_on_base_and_pr_is_old_even_when_the_line_moved(self):
         answers = {
@@ -75,7 +131,7 @@ class PrAlertsTest(unittest.TestCase):
     def test_code_scanning_off_is_skipped_with_one_line(self):
         answers = {"code-scanning/alerts?": _fail(404)}
         result, said = self._run(answers)
-        self.assertEqual(result, {"new": [], "old": []})
+        self.assertEqual((result["new"], result["old"]), ([], []))
         self.assertEqual(len(said), 1)
         self.assertIn("404", said[0])
 
@@ -104,36 +160,74 @@ class PrAlertsTest(unittest.TestCase):
         result, _ = self._run(answers)
         self.assertEqual(len(result["new"]) + len(result["old"]), 2)
 
-    def test_dependabot_created_after_pr_is_new(self):
-        dep = {
-            "number": 5,
-            "created_at": "2026-11-20T00:00:00Z",
-            "html_url": "u5",
-            "security_advisory": {"ghsa_id": "GHSA-1", "severity": "high", "summary": "bad"},
-            "dependency": {"manifest_path": "requirements.txt"},
-        }
-        answers = {"dependabot/alerts": _ok([dep])}
+    def test_dependabot_manifest_in_pr_diff_is_new(self):
+        answers = {"--name-only": _diff(["requirements.txt"]), "dependabot/alerts": _ok([_dep(5, "requirements.txt")])}
         result, _ = self._run(answers)
         self.assertEqual([a.rule for a in result["new"]], ["GHSA-1"])
         self.assertEqual(result["old"], [])
 
-    def test_dependabot_created_before_pr_is_old(self):
-        dep = {
-            "number": 5,
-            "created_at": "2026-10-01T00:00:00Z",
-            "html_url": "u5",
-            "security_advisory": {"ghsa_id": "GHSA-1", "severity": "high", "summary": "bad"},
-            "dependency": {"manifest_path": "requirements.txt"},
-        }
-        answers = {"dependabot/alerts": _ok([dep])}
+    def test_dependabot_manifest_not_in_pr_diff_is_old(self):
+        answers = {"--name-only": _diff(["app/x.py"]), "dependabot/alerts": _ok([_dep(5, "requirements.txt")])}
         result, _ = self._run(answers)
         self.assertEqual(result["new"], [])
         self.assertEqual([a.rule for a in result["old"]], ["GHSA-1"])
 
+    def test_dependabot_same_manifest_name_in_other_dir_is_old(self):
+        answers = {"--name-only": _diff(["services/api/requirements.txt"]), "dependabot/alerts": _ok([_dep(5, "requirements.txt")])}
+        result, _ = self._run(answers)
+        self.assertEqual(result["new"], [])
+        self.assertEqual([a.rule for a in result["old"]], ["GHSA-1"])
+
+    def test_dependabot_unknown_diff_is_new(self):
+        answers = {"--name-only": (1, "", "fatal: bad revision"), "dependabot/alerts": _ok([_dep(5, "requirements.txt")])}
+        result, _ = self._run(answers)
+        self.assertEqual([a.rule for a in result["new"]], ["GHSA-1"])
+        self.assertEqual(result["old"], [])
+
+    def test_secret_location_in_pr_diff_is_new(self):
+        answers = {
+            "--name-only": _diff(["app/cfg.py"]),
+            "secret-scanning/alerts?state=open": _ok([_secret(9)]),
+            "alerts/9/locations": _ok([{"type": "commit", "details": {"path": "app/cfg.py"}}]),
+        }
+        result, _ = self._run(answers)
+        self.assertEqual([a.rule for a in result["new"]], ["github_token"])
+        self.assertEqual(result["old"], [])
+
+    def test_secret_location_not_in_pr_diff_is_old(self):
+        answers = {
+            "--name-only": _diff(["app/other.py"]),
+            "secret-scanning/alerts?state=open": _ok([_secret(9)]),
+            "alerts/9/locations": _ok([{"type": "commit", "details": {"path": "app/cfg.py"}}]),
+        }
+        result, _ = self._run(answers)
+        self.assertEqual(result["new"], [])
+        self.assertEqual([a.rule for a in result["old"]], ["github_token"])
+
+    def test_secret_locations_read_failure_is_new(self):
+        answers = {
+            "--name-only": _diff(["app/other.py"]),
+            "secret-scanning/alerts?state=open": _ok([_secret(9)]),
+            "alerts/9/locations": _fail(500),
+        }
+        result, _ = self._run(answers)
+        self.assertEqual([a.rule for a in result["new"]], ["github_token"])
+        self.assertEqual(result["old"], [])
+
+    def test_secret_locations_bad_json_is_new(self):
+        answers = {
+            "--name-only": _diff(["app/other.py"]),
+            "secret-scanning/alerts?state=open": _ok([_secret(9)]),
+            "alerts/9/locations": (0, "not json", ""),
+        }
+        result, _ = self._run(answers)
+        self.assertEqual([a.rule for a in result["new"]], ["github_token"])
+        self.assertEqual(result["old"], [])
+
     def test_secret_scanning_off_is_skipped(self):
-        answers = {"secret-scanning/alerts": _fail(403)}
+        answers = {"secret-scanning/alerts?state=open": _fail(403)}
         result, said = self._run(answers)
-        self.assertEqual(result, {"new": [], "old": []})
+        self.assertEqual((result["new"], result["old"]), ([], []))
         self.assertEqual(len(said), 1)
 
     def test_alert_urls_and_blocked_text(self):

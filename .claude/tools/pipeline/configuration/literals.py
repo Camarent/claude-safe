@@ -2,7 +2,6 @@
 `CS_<NAME>` (numbers, and the remote name) and a pipeline.json override under `tool_settings` win over it. A bad value falls back to the default
 and leaves a swallowed() line on stderr."""
 
-import math
 import os
 import re
 from typing import Any
@@ -10,6 +9,8 @@ from typing import Any
 from .errors import ConfigError
 from .limits import LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
 from .project import project
+from .provider_literals import _names, _provider_fallback, _provider_routes, _providers, _retired
+from .setting_parsers import _count, _non_negative, _positive, _text
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
 TOOL_ENV_PREFIX = "CS_"  # env override = this prefix + the setting name, e.g. CS_LSP_RUN_TIMEOUT_S
@@ -23,6 +24,15 @@ LSP_LOCK_TIMEOUT_S = 2  # lock wait of the language-server pool shutdown (search
 LP_NAV_TIMEOUT_S = 30  # seconds one `lp nav def` probe of a Predicted path may take (pipeline/plan_check_task.py)
 UX_PROBE_TIMEOUT_S = 2  # seconds one probe of the served ux url waits for an answer (ux_run.py)
 UX_WAIT_UP_S = 30  # seconds ux_run waits, polled once a second, for the served url to answer (ux_run.py)
+VIBE_BAKEOFF_TIMEOUT_S = 900  # seconds one vibe run of the bake-off may take (localmodel/vibe_bakeoff.py)
+VIBE_BAKEOFF_SLOW_S = 300  # seconds after which a bake-off run counts as slow (localmodel/vibe_bakeoff.py)
+VIBE_BAKEOFF_CMD = "vibe"  # the vibe command the bake-off runs, split on spaces (localmodel/vibe_bakeoff.py)
+# USD per 1M tokens of the bake-off models: (model id, input, cached, output); a model without a row costs 0.0 (localmodel/vibe_bakeoff.py)
+VIBE_BAKEOFF_PRICES = (
+    ("mistral-large-4-0", 0.70, 0.07, 2.10),
+    ("zai-glm-5-3", 1.40, 0.14, 4.40),
+    ("deepseek-v4-1-flash-1017", 0.30, 0.007, 1.20),
+)
 GIT_REMOTE = "origin"  # the remote a push or fetch names by default
 # the price rows (USD per million tokens by model family): the default; pipeline.json `tool_settings.prices` replaces it.
 # SET 2026-10-30 from the claude-api skill's cached model table (cached 2026-10-06). PRICES MUST BE RE-CHECKED against the
@@ -39,31 +49,58 @@ PRICES_TABLE = (
     ("haiku-5-5", 0.10, 0.50, 0.01, 0.125),
     ("haiku", 1.00, 5.00, 0.10, 1.25),  # haiku 4.5
 )
+CLAUDE_PROVIDER = "claude"  # the provider every role runs on unless the router names another (providers.py)
+VIBE_PROVIDER = "vibe"  # the Mistral Vibe provider (provider_vibe.py)
+KNOWN_PROVIDERS = (CLAUDE_PROVIDER, VIBE_PROVIDER)  # every provider the code knows; the PROVIDERS setting enables a subset
+MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on (docs/trials/mistral-routing.md)
+PROVIDERS = (CLAUDE_PROVIDER,)  # enabled providers; a route naming another one runs on the claude row; env CS_PROVIDERS is a comma list
+PROVIDER_FALLBACK = ((VIBE_PROVIDER, CLAUDE_PROVIDER),)  # (provider, provider to rerun on at a usage limit or a clean failure)
+PROVIDER_ROUTES = (
+    # (role, tier, provider, model, reasoning, max_turns, max_price USD, time_limit s); tier None = n/a; seeded from docs/trials/mistral-routing.md
+    ("dev", 2, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 40, 0.50, 900),
+    ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 25, 0.30, 600),
+    ("plan-reviewer", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 15, 0.20, 400),
+    ("fix-plan", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 30, 0.40, 900),
+    ("plan-fix", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 30, 0.40, 900),  # architect fix rounds: the fix-plan row
+)
+# USD per 1M tokens: (model id, input, cached, output); a model without a row is not priced (providers.py)
+PROVIDER_PRICES = ((MISTRAL_LARGE, 0.70, 0.07, 2.10),)
+# (model id, retirement date ISO): a route to the model on or after this date runs on the claude row; the lifecycle page is PROVIDER_LIFECYCLE_URL
+PROVIDER_RETIRED = ()
+PROVIDER_LIFECYCLE_URL = "https://docs.mistral.ai/getting-started/models"  # the Mistral model lifecycle page (providers.lifecycle_report)
+VIBE_CMD = "vibe"  # the vibe command the adapter runs, split on spaces (provider_vibe.py)
+VIBE_BACKOFF_S = 5  # seconds the vibe adapter waits before a retry (provider_vibe.py)
+VIBE_RETRIES = 2  # retries of a vibe run after a transient failure (provider_vibe.py)
+VIBE_MAX_PARALLEL = 2  # vibe runs at once (provider_vibe.py)
+# env names a vibe run inherits from the parent; every other variable is withheld (the key sits in ~/.vibe/.env) (provider_vibe.py)
+VIBE_ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR")
+# Claude tool name -> vibe tool name (provider_vibe.py)
+VIBE_TOOL_MAP = (("Read", "read"), ("Edit", "edit"), ("Write", "write"), ("Grep", "grep"), ("Bash", "bash"))
 
 
-def _positive(raw):
-    """-> raw as a finite number above zero; ValueError otherwise (a bool is not a number here)."""
-    if isinstance(raw, bool):
-        raise ValueError(f"not a number: {raw!r}")
-    try:
-        value = float(raw)
-    except (TypeError, ValueError) as e:
-        raise ValueError(f"not a number: {raw!r}") from e
-    if not math.isfinite(value) or value <= 0:
-        raise ValueError(f"not a positive number: {raw!r}")
-    return value
+def _command(raw: object) -> str:
+    """-> raw as a command line with at least one word; ValueError otherwise."""
+    if not isinstance(raw, str) or not raw.split():
+        raise ValueError(f"not a command line: {raw!r}")
+    return raw
+
+
+def _vibe_prices(raw: object) -> tuple[tuple[str, float, float, float], ...]:
+    """-> the bake-off price rows as tuples (model id, input, cached, output); ValueError unless a non-empty list of such rows."""
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"not a non-empty list of price rows: {raw!r}")
+    rows = []
+    for row in raw:
+        if not isinstance(row, list) or len(row) != 4 or not isinstance(row[0], str) or not row[0]:
+            raise ValueError(f"not a price row [model, input, cached, output]: {row!r}")
+        rows.append((row[0], *(_non_negative(x) for x in row[1:])))
+    return tuple(rows)
 
 
 def _remote(raw):
     """-> raw as a remote name: a non-empty string without whitespace; ValueError otherwise."""
     if not isinstance(raw, str) or not re.fullmatch(r"\S+", raw):
         raise ValueError(f"not a remote name: {raw!r}")
-    return raw
-
-
-def _non_negative(raw):
-    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw) or raw < 0:
-        raise ValueError(f"not a non-negative number: {raw!r}")
     return raw
 
 
@@ -79,6 +116,33 @@ def _prices(raw):
     return tuple(rows)
 
 
+def _retries(raw):
+    return _count(raw, 0)
+
+
+def _max_parallel(raw):
+    return _count(raw, 1)
+
+
+def _url(raw):
+    """-> raw as an http(s) url without whitespace; ValueError otherwise."""
+    if not isinstance(raw, str) or not re.fullmatch(r"https?://\S+", raw):
+        raise ValueError(f"not an http(s) url: {raw!r}")
+    return raw
+
+
+def _string_pairs(raw):
+    """-> the pairs as tuples of two non-empty strings; ValueError unless a non-empty list of such pairs."""
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"not a non-empty list of name pairs: {raw!r}")
+    rows = []
+    for row in raw:
+        if not isinstance(row, list) or len(row) != 2:
+            raise ValueError(f"not a name pair [from, to]: {row!r}")
+        rows.append((_text(row[0]), _text(row[1])))
+    return tuple(rows)
+
+
 # name -> (default, pipeline.json key, parser, env override allowed)
 _SETTINGS = {
     "LSP_RUN_TIMEOUT_S": (LSP_RUN_TIMEOUT_S, "lsp_run_timeout_s", _positive, True),
@@ -90,10 +154,26 @@ _SETTINGS = {
     "LP_NAV_TIMEOUT_S": (LP_NAV_TIMEOUT_S, "lp_nav_timeout_s", _positive, True),
     "UX_PROBE_TIMEOUT_S": (UX_PROBE_TIMEOUT_S, "ux_probe_timeout_s", _positive, True),
     "UX_WAIT_UP_S": (UX_WAIT_UP_S, "ux_wait_up_s", _positive, True),
+    "VIBE_BAKEOFF_TIMEOUT_S": (VIBE_BAKEOFF_TIMEOUT_S, "vibe_bakeoff_timeout_s", _positive, True),
+    "VIBE_BAKEOFF_SLOW_S": (VIBE_BAKEOFF_SLOW_S, "vibe_bakeoff_slow_s", _positive, True),
+    "VIBE_BAKEOFF_CMD": (VIBE_BAKEOFF_CMD, "vibe_bakeoff_cmd", _command, True),
+    "VIBE_BAKEOFF_PRICES": (VIBE_BAKEOFF_PRICES, "vibe_bakeoff_prices", _vibe_prices, False),
     "GIT_REMOTE": (GIT_REMOTE, "git_remote", _remote, True),
     "PRICES_TABLE": (PRICES_TABLE, "prices", _prices, False),
     "LIMIT_RECHECK_S": (LIMIT_RECHECK_S, "limit_recheck_s", _positive, True),
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", _positive, True),
+    "PROVIDERS": (PROVIDERS, "providers", _providers, True),
+    "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", _provider_fallback, False),
+    "PROVIDER_ROUTES": (PROVIDER_ROUTES, "provider_routes", _provider_routes, False),
+    "PROVIDER_PRICES": (PROVIDER_PRICES, "provider_prices", _vibe_prices, False),
+    "PROVIDER_RETIRED": (PROVIDER_RETIRED, "provider_retired", _retired, False),
+    "PROVIDER_LIFECYCLE_URL": (PROVIDER_LIFECYCLE_URL, "provider_lifecycle_url", _url, True),
+    "VIBE_CMD": (VIBE_CMD, "vibe_cmd", _command, True),
+    "VIBE_BACKOFF_S": (VIBE_BACKOFF_S, "vibe_backoff_s", _positive, True),
+    "VIBE_RETRIES": (VIBE_RETRIES, "vibe_retries", _retries, True),
+    "VIBE_MAX_PARALLEL": (VIBE_MAX_PARALLEL, "vibe_max_parallel", _max_parallel, True),
+    "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", _names, False),
+    "VIBE_TOOL_MAP": (VIBE_TOOL_MAP, "vibe_tool_map", _string_pairs, False),
 }
 
 

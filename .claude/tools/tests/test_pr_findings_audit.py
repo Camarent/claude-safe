@@ -51,11 +51,10 @@ class PrFindingsAuditTest(unittest.TestCase):
 
         patches = [
             mock.patch.object(pr_base, "_run", side_effect=gh_view),
-            mock.patch.object(pr_base, "_git", side_effect=lambda repo, *a, **k: _done(["git", *a], 0, self.diff)),
             mock.patch.object(pr_mode, "origin_parts", side_effect=lambda repo: ("github.com", "o/r")),
             mock.patch.object(pr_findings_audit, "repo_path", return_value=self.tmp),
             mock.patch.object(pr_findings_audit, "project", return_value={}),
-            mock.patch.object(pr_findings, "pr_alerts", side_effect=lambda *a, **k: self.alerts),
+            mock.patch.object(pr_findings, "pr_alerts", side_effect=lambda *a, **k: {**self.alerts, "diff": set(self.diff.split())}),
         ]
         for p in patches:
             p.start()
@@ -111,6 +110,25 @@ class PrFindingsAuditTest(unittest.TestCase):
         rc, text = self._main()
         self.assertEqual(rc, 0)
         self.assertIn("read error, no alert list", text)
+
+    def test_prints_the_verdict_line_a_script_step_needs(self):
+        import contextlib
+        import io
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self._main()
+        self.assertTrue(buf.getvalue().startswith("VERDICT: DONE"), buf.getvalue())
+
+
+class RunAsScriptTest(unittest.TestCase):
+    """The driver runs the file by path (`python3 -I .../pipeline/pr_findings_audit.py`); a relative import there fails with no parent package."""
+
+    def test_script_by_path_starts_and_prints_usage(self):
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline", "pr_findings_audit.py")
+        r = subprocess.run([sys.executable, "-I", script, "--help"], capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr[-300:])
+        self.assertIn("--out", r.stdout)
 
 
 if __name__ == "__main__":

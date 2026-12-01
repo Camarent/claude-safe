@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from .claude import SUMS
-from .configuration import BLOCKED, EV_DISPATCH, FAIL
+from .configuration import BLOCKED, CLAUDE_PROVIDER, EV_DISPATCH, FAIL
 from .util import append_jsonl, now, read_jsonl
 
 
@@ -23,6 +23,7 @@ def session_line(c, id, agent, model, u, verdict="", task="", reason="") -> dict
         "task": task,
         "agent": agent,
         "model": model,
+        "provider": u.get("provider", CLAUDE_PROVIDER),  # old usage dicts carry no provider: they ran on claude
         **{k: u[k] for k in SUMS},
         "sid": u.get("sid", ""),
         "verdict": verdict,
@@ -42,6 +43,10 @@ def _add_optional(rec, u, verdict, reason) -> None:
         rec["seconds_api"] = u["seconds_api"]
     if u.get("tools"):
         rec["tools"] = u["tools"]  # optional {tool name: calls}; absent in old lines
+    if u.get("lp_calls"):
+        rec["lp_calls"] = int(u["lp_calls"])  # lp commands the vibe run made; absent when none or on claude
+    if u.get("fallback"):
+        rec["fallback"] = str(u["fallback"])  # why the session ran on another provider (usage-limit, vibe-failed); absent otherwise
     if u.get("denials"):
         # commands the headless agent was denied (`Tool: command [reason] guard`, max 5); a BLOCKED report names its cause here.
         # The last word is the guard name (denials.jsonl rule), absent when no logged row matches.
@@ -89,14 +94,16 @@ def total_line(c) -> None:
 
 
 def aggregate(rows) -> dict:
-    """-> {(model, agent): sums + sessions} over the session lines."""
-    agg: defaultdict = defaultdict(lambda: dict.fromkeys(SUMS, 0) | {"sessions": 0})
+    """-> {(model, agent): sums + sessions + by_provider}; by_provider is {provider: cost_usd} of the group; rows without provider count as claude."""
+    agg: defaultdict = defaultdict(lambda: dict.fromkeys(SUMS, 0) | {"sessions": 0, "by_provider": {}})
     for r in rows:
         if r.get("ev") == "session":
             g = agg[(r["model"], r["agent"])]
             g["sessions"] += 1
             for k in SUMS:
                 g[k] += r[k]
+            p = r.get("provider", CLAUDE_PROVIDER)
+            g["by_provider"][p] = g["by_provider"].get(p, 0) + r["cost_usd"]
     return dict(agg)
 
 

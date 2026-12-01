@@ -1,0 +1,223 @@
+"""provider_vibe: claude.usage result shape, argv and config dir, retries on transient failures, time limit, crash, concurrency cap, diff check, API key."""
+
+import json
+import os
+import sys
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import claude, vibe_guard
+from pipeline import provider_vibe as pv
+from pipeline.configuration import ENV_SCRATCH_DIR, MISTRAL_LARGE, tool_setting
+from tests.support.tmpdirs import tracked_mkdtemp
+
+KEY = "sk-test-FAKEKEY-123"
+ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "max_price": 0.5, "time_limit": 900}
+AGENT_TOOLS = ("Read", "Edit", "Bash", "Task")
+
+# fake vibe: the mode is the prompt text `mode=<name>`; every call appends its argv to LOG; `concurrent` marks +/- in CONC around a hold
+FAKE_VIBE = """
+import json, os, sys, time
+args = sys.argv[1:]
+outdir = args[args.index("--output-dir") + 1]
+with open(args[args.index("--prompt-file") + 1], encoding="utf-8") as f:
+    mode = f.read().split("=", 1)[1]
+with open({log!r}, "a", encoding="utf-8") as f:
+    f.write(json.dumps({{"argv": args, "vibe_home": os.environ.get("VIBE_HOME"), "mode": mode, "env": dict(os.environ)}}) + "\\n")
+if mode == "rate":
+    sys.stderr.write("HTTP 429 rate limit exceeded\\n")
+    sys.exit(1)
+if mode == "server":
+    sys.stderr.write("HTTP 503 unavailable\\n")
+    sys.exit(1)
+if mode == "network":
+    sys.stderr.write("connection reset by peer\\n")
+    sys.exit(1)
+if mode == "crash":
+    sys.stderr.write("boom\\n")
+    sys.exit(2)
+if mode == "concurrent":
+    with open({conc!r}, "a", encoding="utf-8") as f:
+        f.write("+\\n")
+    time.sleep(0.3)
+    with open({conc!r}, "a", encoding="utf-8") as f:
+        f.write("-\\n")
+calls = [{{"tool": "bash", "command": "lp nav def run"}}] * 3 + [{{"tool": "read", "command": "x.py"}}]
+if mode == "lp":
+    calls = [{{"tool": "bash", "command": "lp find usage"}}, {{"tool": "bash", "command": "lp nav refs usage"}}, {{"tool": "bash", "command": "lp nav def usage"}}]
+if mode == "denied":
+    calls = [{{"tool": "bash", "command": "rm x", "status": "denied"}}]
+export = {{
+    "usage": {{"input_tokens": 1000, "cached_tokens": 200, "output_tokens": 100}},
+    "steps": 4,
+    "result": "done",
+    "tool_calls": calls,
+}}
+with open(os.path.join(outdir, "export.json"), "w", encoding="utf-8") as f:
+    json.dump(export, f)
+if mode == "timelimit":
+    sys.exit(3)
+"""
+
+
+class VibeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tracked_mkdtemp(prefix="pv-test-")
+        self.log = os.path.join(self.tmp, "calls.jsonl")
+        self.conc = os.path.join(self.tmp, "conc.txt")
+        self.scratch = os.path.join(self.tmp, "scratch")
+        self.cwd = os.path.join(self.tmp, "worktree")
+        os.makedirs(self.cwd)
+        fake = os.path.join(self.tmp, "fake_vibe.py")
+        Path(fake).write_text(FAKE_VIBE.format(log=self.log, conc=self.conc), encoding="utf-8")
+        self.vibe = (sys.executable, "-I", fake)
+        self.sleeps = []
+        env = mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: self.scratch}, clear=False)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def run_mode(self, mode, env_extra=None, **kw):
+        return pv.run(ROUTE, f"mode={mode}", self.cwd, 30, env_extra or {}, AGENT_TOOLS, shape=claude.usage, vibe_cmd=self.vibe, sleep=self.sleeps.append, **kw)
+
+    def calls(self):
+        with open(self.log, encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+    def test_result_keys_are_claude_usage_plus_vibe_fields(self):
+        res = self.run_mode("ok")
+        expected = set(claude.usage({}).keys()) | {"provider", "model", "lp_calls", "clean_failure"}
+        self.assertEqual(set(res.keys()), expected)
+        self.assertEqual(res["provider"], "vibe")
+        self.assertEqual(res["model"], MISTRAL_LARGE)
+        self.assertEqual(res["input"], 800)
+        self.assertEqual(res["cache_read"], 200)
+        self.assertEqual(res["output"], 100)
+        self.assertFalse(res["clean_failure"])
+
+    def test_lp_calls_counts_lp_nav_and_find(self):
+        res = self.run_mode("lp")
+        self.assertEqual(res["lp_calls"], 3)
+
+    def test_argv_and_config_dir(self):
+        res = self.run_mode("ok")
+        self.assertFalse(res["error"])
+        argv = self.calls()[0]["argv"]
+
+        def val(flag):
+            return argv[argv.index(flag) + 1]
+
+        self.assertEqual(val("--model"), MISTRAL_LARGE)
+        self.assertEqual(val("--max-turns"), "40")
+        self.assertEqual(val("--max-price"), "0.5")
+        self.assertEqual(val("--time-limit"), "900")
+        self.assertEqual(val("--workdir"), self.cwd)
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--enabled-tools"], vibe_guard.enabled_tools(AGENT_TOOLS))
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"], vibe_guard.add_dirs(os.path.expanduser("~")))
+        config_dir = os.path.join(self.scratch, vibe_guard.VIBE_CONFIG_DIR)
+        self.assertEqual(self.calls()[0]["vibe_home"], config_dir)
+        self.assertTrue(os.path.isfile(os.path.join(config_dir, vibe_guard.VIBE_CONFIG_NAME)))
+
+    def test_transient_failures_retry_then_clean_failure(self):
+        retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
+        for mode in ("rate", "server", "network"):
+            with self.subTest(mode=mode):
+                self.log = os.path.join(self.tmp, f"calls-{mode}.jsonl")
+                Path(self.log).write_text("", encoding="utf-8")
+                self.sleeps.clear()
+                fake = os.path.join(self.tmp, "fake_vibe.py")
+                Path(fake).write_text(FAKE_VIBE.format(log=self.log, conc=self.conc), encoding="utf-8")
+                self.vibe = (sys.executable, "-I", fake)
+                res = self.run_mode(mode)
+                self.assertEqual(len(self.calls()), retries + 1)
+                self.assertEqual(self.sleeps, [backoff] * retries)
+                self.assertTrue(res["clean_failure"])
+                self.assertIn("transient", res["error"])
+
+    def test_time_limit_is_stopped_not_error(self):
+        res = self.run_mode("timelimit")
+        self.assertEqual(res["stopped"], "time_limit")
+        self.assertEqual(res["error"], "")
+        self.assertFalse(res["clean_failure"])
+        self.assertEqual(self.sleeps, [])
+
+    def test_crash_without_export_is_clean_failure(self):
+        res = self.run_mode("crash")
+        self.assertIn("boom", res["error"])
+        self.assertTrue(res["clean_failure"])
+        self.assertEqual(self.sleeps, [])
+
+    def test_concurrency_capped_by_max_parallel(self):
+        cap = tool_setting("VIBE_MAX_PARALLEL")
+        threads = [threading.Thread(target=self.run_mode, args=("concurrent",)) for _ in range(cap + 2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        marks = Path(self.conc).read_text(encoding="utf-8").split()
+        running = peak = 0
+        for m in marks:
+            running += 1 if m == "+" else -1
+            peak = max(peak, running)
+        self.assertEqual(len(marks), 2 * (cap + 2))
+        self.assertLessEqual(peak, cap)
+
+    def test_diff_violation_is_blocked_not_clean(self):
+        with mock.patch.object(pv, "diff_check", return_value=["outside: x.py is not in the allowed set"]) as check:
+            res = pv.run(
+                ROUTE,
+                "mode=ok",
+                self.cwd,
+                30,
+                {},
+                AGENT_TOOLS,
+                shape=claude.usage,
+                base="HEAD",
+                allowed_paths=("a",),
+                vibe_cmd=self.vibe,
+                sleep=self.sleeps.append,
+            )
+        check.assert_called_once()
+        self.assertTrue(res["error"].startswith("BLOCKED: "))
+        self.assertIn("x.py", res["error"])
+        self.assertFalse(res["clean_failure"])
+
+    def test_api_key_never_in_argv_env_result_or_log(self):
+        with mock.patch.dict(os.environ, {"MISTRAL_API_KEY": KEY}):
+            env_extra = {"ROLE": "dev"}
+            res = self.run_mode("ok", env_extra)
+        self.assertNotIn(KEY, json.dumps(res))
+        self.assertNotIn(KEY, json.dumps(env_extra))
+        self.assertNotIn(KEY, json.dumps(self.calls()))
+        self.assertNotIn(KEY, json.dumps(self.calls()[0]["argv"]))
+
+    def test_child_env_is_allowlist_not_parent_environ(self):
+        with mock.patch.dict(os.environ, {"GH_TOKEN": "ghp-FAKE-TOKEN", "CS_AMBIENT_TEST": "x"}):
+            self.run_mode("ok", {"ROLE": "dev"})
+        child = self.calls()[0]["env"]
+        self.assertNotIn("GH_TOKEN", child)
+        self.assertNotIn("CS_AMBIENT_TEST", child)
+        self.assertIn("PATH", child)
+        self.assertIn("HOME", child)
+        self.assertEqual(child["ROLE"], "dev")
+
+    def test_prompt_goes_in_a_file_not_on_the_command_line(self):
+        res = self.run_mode("ok")
+        self.assertFalse(res["error"])
+        argv = self.calls()[0]["argv"]
+        self.assertNotIn("-p", argv)
+        self.assertNotIn("mode=ok", " ".join(argv))
+        self.assertEqual(self.calls()[0]["mode"], "ok")
+
+    def test_missing_scratch_dir_is_clean_config_failure(self):
+        with mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: ""}):
+            res = self.run_mode("ok")
+        self.assertTrue(res["clean_failure"])
+        self.assertIn("vibe config", res["error"])
+        self.assertFalse(os.path.exists(self.log))
+
+
+if __name__ == "__main__":
+    unittest.main()

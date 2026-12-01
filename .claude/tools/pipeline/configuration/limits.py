@@ -84,6 +84,7 @@ LANG_EXTENSIONS = (
 GUIDELINES_EXT = ".md"  # guidelines.py digest: one file per language and base.md, all in GUIDELINES_DIR
 BASE_GUIDELINE = "base.md"  # guidelines.py digest: the guideline file that applies to every change
 GUIDELINES_DIGEST_MAX_LINES = 60  # guidelines.py digest: most lines digest() returns, pointers included
+VIBE_CLAUDE_ONLY_TOOLS = ("Task", "TodoWrite", "Agent", "WebFetch")  # vibe_prompt.py: Claude-only tools; an agent-file line naming one is not sent to vibe
 TOOL_PROBE_TIMEOUT_S = 30  # prepare_repo.py: one `<python> -c "import pytest"` probe
 SHELL_KEYWORDS = frozenset(
     {"if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "in", "function", "select", "time", "!", "{", "}", "(", ")"}

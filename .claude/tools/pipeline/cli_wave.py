@@ -10,6 +10,7 @@ Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from t
 
 import argparse
 import contextlib
+import datetime
 import fcntl
 import os
 import re
@@ -21,7 +22,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import driver, entry, gitx, graph, launcher_guard, lead_context, limits, metrics, ops_preflight, pr_ops, progress
+from . import driver, entry, gitx, graph, launcher_guard, lead_context, limits, metrics, ops_preflight, pr_ops, progress, providers
 from . import preflight as env_preflight
 from .branches import dirty_block, ensure_work_branch, red_base_block
 from .briefs import ENV_DRY_NO_CCN
@@ -348,6 +349,8 @@ def _run_locked(a, c):
     if (code := _run_preflights(a, c)) is not None:
         return code
     _warn_open_gaps(c)
+    if line := providers.wave_start_line(datetime.date.today()):
+        print(line)
     for s in ops_preflight.later_ops(c):  # the run goes on: the lead does these after the task they wait for
         print(f"lead step {s['id']} (after {', '.join(s['after'])}): {s['text']}")
     return run_loop(a, c)

@@ -1,4 +1,4 @@
-"""pr-ready alerts of a PR, split into new (the PR adds them) and old (the base has them too). Code scanning is compared with the base branch by (rule, path, message); Dependabot and secret-scanning are repo-level with no per-branch view, so they count as new when created after the PR. The alerts API is read through `gh api`; the status codes in ALERTS_OFF_STATUS mean the API is off for the repo and are skipped, any other failure blocks."""
+"""pr-ready alerts of a PR, split into new (the PR adds them) and old (the base has them too). Code scanning is compared with the base branch by (rule, path, message); Dependabot and secret-scanning are repo-level with no per-branch view, so they count as new when their file (manifest path, secret location) is in the PR diff. The alerts API is read through `gh api`; the status codes in ALERTS_OFF_STATUS mean the API is off for the repo and are skipped, any other failure blocks."""
 
 import re
 from dataclasses import dataclass
@@ -125,34 +125,64 @@ def _code_scanning(run, repo, pr_number, base_ref, say):
     return new, old
 
 
-def _time_split(items, pr_created, make):
-    """-> (new, old) of repo-level alerts: new when created after the PR was created, or when either time is unknown (fail closed)."""
+def _pr_diff(repo, base_ref, head) -> set | None:
+    """-> the paths the PR branch HEAD changes against BASE_REF, None when git cannot tell (fail closed)."""
+    try:
+        r = pr_base._git(repo, "diff", "--name-only", "-z", f"{base_ref}...{head}")
+    except (pr_base.Blocked, OSError):
+        return None
+    if r.returncode:
+        return None
+    return {p for p in (r.stdout or "").split("\0") if p}
+
+
+def _secret_paths(run, repo, number) -> list[str]:
+    """-> the file paths of secret alert NUMBER from its locations endpoint; [] when the read fails or holds none (the caller counts that as new)."""
+    if number is None:
+        return []
+    endpoint = f"repos/{{owner}}/{{repo}}/secret-scanning/alerts/{number}/locations"
+    try:
+        r = run(["gh", "api", endpoint, "--paginate"], repo)
+        locations = [] if r.returncode else _pages(r.stdout, endpoint)
+    except (pr_base.Blocked, FindingsReadError):
+        return []
+    paths = []
+    for loc in locations:
+        details = loc.get("details")
+        if isinstance(details, dict) and isinstance(details.get("path"), str):
+            paths.append(details["path"])
+    return paths
+
+
+def _time_split(pairs, diff):
+    """-> (new, old) of repo-level alerts, given as (Alert, paths): new when one path is in the PR diff DIFF; new too when DIFF is None (unknown) or the alert has no path (fail closed)."""
     new: list[Alert] = []
     old: list[Alert] = []
-    for x in items:
-        created = str(x.get("created_at") or "")
-        (new if not created or not pr_created or created > pr_created else old).append(make(x))
+    for a, paths in pairs:
+        known = [p for p in paths if p]
+        (new if diff is None or not known or any(p in diff for p in known) else old).append(a)
     return new, old
 
 
-def pr_alerts(repo, pr_number, base_ref, pr_created, run=pr_base._run, say=print) -> dict:
-    """-> {new: [Alert], old: [Alert]} of the alerts of PR_NUMBER; PR_CREATED is the ISO creation time of the PR. Raises FindingsReadError when a read fails."""
+def pr_alerts(repo, pr_number, base_ref, head, run=pr_base._run, say=print) -> dict:
+    """-> {new: [Alert], old: [Alert], diff: set | None} of the alerts of PR_NUMBER whose branch is HEAD. Dependabot and secret alerts are new when their file is in the PR diff; DIFF is the paths of that diff (None when git cannot tell), one `git diff` per call. Raises FindingsReadError when a read fails."""
     new, old = [], []
     code = _code_scanning(run, repo, pr_number, base_ref, say)
     if code is not None:
         new.extend(code[0])
         old.extend(code[1])
-    for feature, endpoint, make in (
-        ("dependabot", "repos/{owner}/{repo}/dependabot/alerts?state=open", _dependabot_alert),
-        ("secret-scanning", "repos/{owner}/{repo}/secret-scanning/alerts?state=open", _secret_alert),
-    ):
-        items = _read(run, repo, endpoint, feature, say)
-        if items is None:
-            continue
-        n, o = _time_split(items, pr_created, make)
+    diff = _pr_diff(repo, base_ref, head)
+    dependabot = _read(run, repo, "repos/{owner}/{repo}/dependabot/alerts?state=open", "dependabot", say)
+    if dependabot is not None:
+        n, o = _time_split([(a, [a.path]) for a in (_dependabot_alert(x) for x in dependabot)], diff)
         new.extend(n)
         old.extend(o)
-    return {"new": new, "old": old}
+    secrets = _read(run, repo, "repos/{owner}/{repo}/secret-scanning/alerts?state=open", "secret-scanning", say)
+    if secrets is not None:
+        n, o = _time_split([(_secret_alert(x), _secret_paths(run, repo, x.get("number"))) for x in secrets], diff)
+        new.extend(n)
+        old.extend(o)
+    return {"new": new, "old": old, "diff": diff}
 
 
 def alert_urls(alerts, repo) -> list:

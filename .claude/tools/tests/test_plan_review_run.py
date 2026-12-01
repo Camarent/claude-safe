@@ -36,7 +36,7 @@ class PlanReviewRunTest(unittest.TestCase):
             f.write("# plan\n")
 
     def fake_reviewer(self, report_text, error=None):
-        def session(args, cwd, timeout=None):
+        def session(args, cwd, timeout=None, role=None):
             if error:
                 raise error
             prompt = next(x for x in args if x.startswith("Review the plan"))

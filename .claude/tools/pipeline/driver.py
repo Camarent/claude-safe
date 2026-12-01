@@ -42,6 +42,7 @@ from .configuration import (
     test_env,
 )
 from .pr_ops import checks_timeout
+from .providers import route_of
 from .util import read_jsonl, read_text, run_py, work_path, write_text
 from .worktrees import job_info, review_begin, review_reset, review_root
 
@@ -199,13 +200,16 @@ def safe_run_one(c, d) -> tuple[dict, dict, dict]:
 
 
 def _dev_session(c, d, f, args) -> dict:
-    """One dev session in its job worktree, with the write guard env."""
+    """One dev session in its job worktree, with the write guard env; the route of its dispatch (route_of) picks the provider."""
+    role, tier = route_of(d)
     return claude.session(
         args,
         session_cwd(c, d),
         done_file=f,
         env_extra={**scratch_env(c), ENV_AGENT_KIND: d["agent"], **guard_env(c, d)},
         pgid_file=os.path.join(c.w, PGID_FILE_NAME),
+        role=role,
+        tier=tier,
     )
 
 

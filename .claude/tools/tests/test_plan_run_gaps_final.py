@@ -41,7 +41,7 @@ class PlanRunGapsFinalTest(unittest.TestCase):
         return argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model="sonnet")
 
     def fake_reviewer(self, report_text):
-        def session(args, cwd, timeout=None):
+        def session(args, cwd, timeout=None, role=None):
             with open(self.report, "w") as f:
                 f.write(report_text)
             return {"result": "", "error": False}

@@ -7,31 +7,27 @@ The changed files are `git diff --name-only <base>...<head>` of the stage PR; an
 import argparse
 import json
 import os
+import sys
 
-from . import pr_base, pr_findings, pr_mode
-from .configuration import project, repo_path
-from .configuration.gitbranch import work_branch
-from .util import add_common_args
+sys.path[:0] = [
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+]  # -I drops the script dir; the imports below need the tools dir (the driver runs this file by path)
+from pipeline import pr_base, pr_findings, pr_mode  # noqa: E402
+from pipeline.configuration import project, repo_path  # noqa: E402
+from pipeline.configuration.gitbranch import work_branch  # noqa: E402
+from pipeline.util import add_common_args  # noqa: E402
 
 HEADER = "informational input, not a gate"
 NO_ALERTS = "- none: no open alert on the changed files"
 
 
 def _pr_info(repo, br):
-    """-> (number, base ref, createdAt) of the PR of branch BR, None when it has none. Raises pr_base.Blocked or ValueError on a bad reply."""
-    r = pr_base._run(["gh", "pr", "view", br, "--json", "number,baseRefName,createdAt"], repo)
+    """-> (number, base ref) of the PR of branch BR, None when it has none. Raises pr_base.Blocked or ValueError on a bad reply."""
+    r = pr_base._run(["gh", "pr", "view", br, "--json", "number,baseRefName"], repo)
     if r.returncode:
         return None
     info = json.loads(r.stdout or "{}")
-    return info["number"], info["baseRefName"], info.get("createdAt") or ""
-
-
-def _changed(repo, base, br) -> set:
-    """-> the paths `git diff --name-only <base>...<head>` names; pr_base.Blocked when git fails."""
-    r = pr_base._git(repo, "diff", "--name-only", f"{base}...{br}")
-    if r.returncode:
-        raise pr_base.Blocked(f"git diff {base}...{br} failed: {(r.stderr or '').strip()[-300:]}")
-    return {x for x in r.stdout.splitlines() if x}
+    return info["number"], info["baseRefName"]
 
 
 def _alert_lines(dir_, name) -> list:
@@ -42,10 +38,12 @@ def _alert_lines(dir_, name) -> list:
     info = _pr_info(repo, br)
     if info is None:
         return [f"- no PR for `{br}`: no alert list"]
-    number, base, created = info
-    changed = _changed(repo, base, br)
+    number, base = info
     notes: list[str] = []
-    found = pr_findings.pr_alerts(repo, number, base, created, say=notes.append)
+    found = pr_findings.pr_alerts(repo, number, base, br, say=notes.append)
+    changed = found["diff"]
+    if changed is None:
+        raise pr_base.Blocked(f"git diff {base}...{br} failed")
     lines = [f"- note: {n}" for n in notes]
     hits = [a for a in found["new"] + found["old"] if a.path in changed]
     for a in hits:
@@ -67,4 +65,9 @@ def main(argv=None) -> int:
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f:
         f.write("\n".join([f"# {HEADER}", "", f"## Open alerts of the changed files, stage {a.stage}", "", *lines]) + "\n")
+    print(f"VERDICT: DONE\nalert list written to {a.out} (informational input, never a gate)")  # a script step reports through this first line
     return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
