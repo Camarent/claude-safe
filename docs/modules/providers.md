@@ -9,7 +9,7 @@ A session of a pipeline role runs on one provider. The default provider is claud
 
 ## Public surface
 - Settings: every name below is a tool setting of `configuration/literals.py` (`_SETTINGS`). The env override is `CS_<NAME>` where the setting allows it. The pipeline.json key is the lowercase name, read under `tool_settings`.
-  - `PROVIDERS`: enabled providers, default `claude`. Env `CS_PROVIDERS` is a comma list, e.g. `claude,vibe`. A route that names a disabled provider runs on the claude row.
+  - `PROVIDERS`: enabled providers, default `claude` (the entry points of a real run enable `claude,vibe`). Env `CS_PROVIDERS` is a comma list, e.g. `claude,vibe`. A route that names a disabled provider runs on the claude row.
   - `PROVIDER_ROUTES`: the route table (see below). No env override.
   - `PROVIDER_FALLBACK`: pairs (provider, provider to rerun on). Default `((vibe, claude),)`. No env override.
   - `PROVIDER_PRICES`: USD per 1M tokens per route model (input, cached, output). Default prices the route model `mistral-large-4-0`. A model without a row is not priced.
@@ -28,7 +28,7 @@ A session of a pipeline role runs on one provider. The default provider is claud
 
 ## Runbook
 Lines for `.notes/run-with-wrapper.md`, which the lead copies (`.notes/` is git-ignored):
-- Turn vibe on: set `CS_PROVIDERS=claude,vibe` for the run. Without it every role stays on claude.
+- Vibe is on in a real run: the entry points `wave.py` and `plan.py` call `enable_production_providers`, which sets `CS_PROVIDERS=claude,vibe` unless the caller already set it (`CS_PROVIDERS=claude` turns it off). The library default stays `claude` only, so a test, which never goes through an entry point, cannot start a real model call.
 - A driver wait on a usage limit becomes a rerun on `PROVIDER_FALLBACK` when vibe is enabled. It does not wait for the reset in that case.
 - Retro line: `provider fallback ran: <n> sessions, roles <roles>`. It comes from `feature_retro.fallback_lines`, which counts the sessions that reran.
 - Reading `lp_calls`: each session line in the metrics carries `lp_calls` only when the run made `lp` calls. The aggregate reads `lp_calls` per provider from the digest, so compare vibe and claude sessions there.
