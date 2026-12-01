@@ -1,0 +1,11 @@
+16800
+# dev.md: 13700 (was 13500) and reviewer.md: 12300 (was 12200) because task-3 added the Bash rules line to both (and the CCN and tooling-BLOCKED lines to dev.md); they must sit in the main files, not rare-rules.md.
+# dev.md: 14600 (was 13700) and reviewer.md: 13300 (was 12300) because task-8 put the E1-E4 escalation rules in both main files: test_escalation_docs.py requires them word for word in each doc, so they cannot move to rare-rules.md.
+# dev.md: 15100 (was 14600) and reviewer.md: 13700 (was 13300) because the five denial brief rules (cd_git, qrun, segments, sed, guard) sit in both main files: test_escalation_docs.py requires them word for word in each doc, so they cannot move to rare-rules.md.
+# dev.md: 15300 (was 15100) because task-14 item docs added the follow-up rules to dev.md that test_escalation_docs.py requires word for word.
+# dev.md: 15700 (was 15300) because task-23 put the never-run-a-full-gate rule and the timed-out-call-is-DONE rule in the dev Bash rules line; the dev must read them in the main file.
+# dev.md: 16000 (was 15700) because task-5 added the affected-tests-are-a-hint rule to dev.md (15960 bytes); the dev must read it in the main file, not rare-rules.md.
+# dev.md: 16300 (was 16000) because pipeline-backlog-3 added the format-before-report and affected-tests rules to dev.md (16238 bytes); the dev must read them in the main file.
+# dev.md: 16450 (was 16300) because task-6 added the mutation-name rule to dev.md (the Done-line and test-file trigger); the dev must read it in the main file.
+# dev.md: 16600 (was 16450) because the report template's mutation placeholder line (16531 bytes) must be read in the main file, next to the mutation rule.
+# dev.md: 16800 (was 16600) because the Report format block with its mutation line (16774 bytes) is the template the dev fills in; it must sit in the main file.
