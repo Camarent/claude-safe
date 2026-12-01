@@ -24,6 +24,9 @@ from pipeline.configuration import DEFAULT_WORKSPACE, JOB_BRANCH_PREFIX, MERGE_O
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
 TAIL_LINES = 30  # output lines shown under a FAIL line
+# CS_PROVIDERS=claude: no test starts a real model call. With Mistral enabled by default, a test that runs claude.session on a routed role against a fake
+# claude command would start the real vibe command (a live API call); a test that needs the routing sets its own settings, and a caller's own CS_PROVIDERS wins.
+ENV_PROVIDERS_DEFAULT = {"CS_PROVIDERS": "claude"}
 ENV_LOG_DIR = "PTEST_LOG_DIR"  # env: folder for the last failing output of each failing file (point it at the session scratchpad)
 LOG_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".work", "ptest"
@@ -83,7 +86,7 @@ def run_file(tests_dir, name, cov_dir=None):
             errors="replace",
             check=False,
             # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
-            env={**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch},
+            env={**QUIET_GIT, "ORCH_NO_INDEX": "1", **ENV_PROVIDERS_DEFAULT, **os.environ, "TMPDIR": scratch},
         )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

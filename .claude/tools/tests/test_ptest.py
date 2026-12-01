@@ -41,6 +41,15 @@ class PtestTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("2 files, 0 failed, 1 tests skipped", out)
 
+    def test_tests_run_with_the_claude_provider_only(self):
+        # Mistral is on by default: a test that ran claude.session on a routed role against a fake claude command started the real vibe command (a live API call)
+        probe = "import os, unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(os.environ.get('CS_PROVIDERS'), 'claude')\n"
+        rc, out = self.run_ptest({"test_a.py": probe}, env={"CS_PROVIDERS": ""})
+        self.assertEqual(rc, 1, "a caller's own CS_PROVIDERS (even empty) wins over the default")
+        os.environ.pop("CS_PROVIDERS", None)
+        rc, out = self.run_ptest({"test_a.py": probe})
+        self.assertEqual(rc, 0, out)
+
     def test_failing_file_is_named(self):
         rc, out = self.run_ptest({"test_a.py": OK, "test_r.py": RED})
         self.assertEqual(rc, 1)
