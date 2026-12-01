@@ -93,9 +93,6 @@ Research cites: cite an upstream file by its full repo-relative path and the wor
 ## Acceptance checklist
 Plan.md `## Acceptance checklist`: one `- cmd: <one shell command> (expected result)` or `- eyes: <item>` line per end-state item. `cs-plan check` rejects a line with another tag, and a cmd with `cd`, `&&`, an env prefix or an absolute main-checkout path. After the final test the `acceptance` step runs each cmd through qrun from a fresh worktree of the stage branch (removed after, stage branch and main checkout untouched), writes `.work/<stage>/acceptance.md` and lists `eyes:` lines as MANUAL for the lead. A failed cmd stops before `master-merged`. Auditors read the file and never run it.
 
-## Prove-a-negative loops
-A fix or review loop that asks to prove a negative is dropped from Done, not iterated.
-
 ## Carried from earlier phases
 A phase after the first starts from what the earlier phases left, not from the goal alone. Its TASKS.md has a `## Carried from earlier phases` section: each item carried from the earlier reports (FAIL, DEVIATION, DOCS-STALE lines), audits (FIXES still open) and earlier tasks is either a task of this phase or a `- not needed: reason` line. A DEVIATION (a file changed outside its predicted paths) is either owned by a task here or named as accepted. `cs-plan check` fails a later phase without the section, or with a bullet that is neither.
 
