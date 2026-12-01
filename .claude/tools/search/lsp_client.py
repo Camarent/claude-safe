@@ -289,6 +289,6 @@ class Client:
         try:
             self.req("shutdown", None, 5)
             self.note("exit", None)
-        except Exception as ex:  # noqa: BLE001 KEEP: fail open on purpose; swallowed() logs it
+        except Exception as ex:  # noqa: BLE001  # KEEP: fail open on purpose; swallowed() logs it
             swallowed("lsp_client.close", ex)
         self.p.kill()

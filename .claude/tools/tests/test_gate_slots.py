@@ -54,7 +54,7 @@ def run_all(runners):
     def wrap(fn):
         try:
             fn()
-        except BaseException as e:  # noqa: BLE001 KEEP: a thread error must reach the test, not die silently
+        except BaseException as e:  # noqa: BLE001  # KEEP: a thread error must reach the test, not die silently
             errors.append(e)
 
     threads = [threading.Thread(target=wrap, args=(fn,)) for fn in runners]

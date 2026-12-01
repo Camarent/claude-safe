@@ -51,7 +51,7 @@ class LintConfigTest(unittest.TestCase):
         self.assertIn(BLIND_EXCEPT, out)
 
     def test_blind_except_with_code_and_reason_passes(self):
-        rc, out = _ruff("try:\n    pass\nexcept Exception:  # noqa: BLE001 KEEP: fixture reason\n    value = None\n")
+        rc, out = _ruff("try:\n    pass\nexcept Exception:  # noqa: BLE001  # KEEP: fixture reason\n    value = None\n")
         self.assertEqual(rc, 0, out)
 
 

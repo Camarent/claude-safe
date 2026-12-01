@@ -42,7 +42,7 @@ def _public_values(configuration) -> dict[str, list[tuple[str, object]]]:
 def _same(a: object, b: object) -> bool:
     try:
         return a is b or bool(a == b)
-    except Exception:  # noqa: BLE001 KEEP: a value whose __eq__ raises counts as different
+    except Exception:  # noqa: BLE001  # KEEP: a value whose __eq__ raises counts as different
         return False
 
 
