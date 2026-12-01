@@ -1,6 +1,5 @@
 """claude.session routing: a claude-provider route row runs the session on the claude path, a vibe row runs it through provider_vibe."""
 
-import datetime
 import os
 import sys
 import unittest
@@ -10,7 +9,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, providers
 
-TODAY = datetime.date(2026, 12, 1)
 CLAUDE_ROW = {"role": "dev", "tier": 2, "provider": "claude", "model": "", "effort": "", "max_turns": None, "budget": None, "timeout": None}
 VIBE_ROW = {"role": "dev", "tier": 2, "provider": "vibe", "model": "mistral-large", "effort": "medium", "max_turns": 40, "budget": 0.5, "timeout": 900}
 SESSION_ARGS = ["-p", "--model", "haiku", "--", "PROMPT"]

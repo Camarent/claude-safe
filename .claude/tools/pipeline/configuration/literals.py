@@ -9,7 +9,7 @@ from typing import Any
 from .errors import ConfigError
 from .limits import LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
 from .project import project
-from .provider_literals import _names, _provider_fallback, _provider_routes, _providers, _retired
+from .provider_literals import _names, _provider_fallback, _provider_routes, _providers
 from .setting_parsers import _count, _non_negative, _positive, _text
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
@@ -71,9 +71,6 @@ PROVIDER_ROUTES = (
 )
 # USD per 1M tokens: (model id, input, cached, output); a model without a row is not priced (providers.py)
 PROVIDER_PRICES = ((MISTRAL_LARGE, 0.70, 0.07, 2.10),)
-# (model id, retirement date ISO): a route to the model on or after this date runs on the claude row; the lifecycle page is PROVIDER_LIFECYCLE_URL
-PROVIDER_RETIRED = ()
-PROVIDER_LIFECYCLE_URL = "https://docs.mistral.ai/getting-started/models"  # the Mistral model lifecycle page (providers.lifecycle_report)
 VIBE_CMD = "vibe"  # the vibe command the adapter runs, split on spaces (provider_vibe.py)
 VIBE_BACKOFF_S = 5  # seconds the vibe adapter waits before a retry (provider_vibe.py)
 VIBE_RETRIES = 2  # retries of a vibe run after a transient failure (provider_vibe.py)
@@ -130,13 +127,6 @@ def _max_parallel(raw):
     return _count(raw, 1)
 
 
-def _url(raw):
-    """-> raw as an http(s) url without whitespace; ValueError otherwise."""
-    if not isinstance(raw, str) or not re.fullmatch(r"https?://\S+", raw):
-        raise ValueError(f"not an http(s) url: {raw!r}")
-    return raw
-
-
 def _string_pairs(raw):
     """-> the pairs as tuples of two non-empty strings; ValueError unless a non-empty list of such pairs."""
     if not isinstance(raw, list) or not raw:
@@ -172,8 +162,6 @@ _SETTINGS = {
     "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", _provider_fallback, False),
     "PROVIDER_ROUTES": (PROVIDER_ROUTES, "provider_routes", _provider_routes, False),
     "PROVIDER_PRICES": (PROVIDER_PRICES, "provider_prices", _vibe_prices, False),
-    "PROVIDER_RETIRED": (PROVIDER_RETIRED, "provider_retired", _retired, False),
-    "PROVIDER_LIFECYCLE_URL": (PROVIDER_LIFECYCLE_URL, "provider_lifecycle_url", _url, True),
     "VIBE_CMD": (VIBE_CMD, "vibe_cmd", _command, True),
     "VIBE_BACKOFF_S": (VIBE_BACKOFF_S, "vibe_backoff_s", _positive, True),
     "VIBE_RETRIES": (VIBE_RETRIES, "vibe_retries", _retries, True),
