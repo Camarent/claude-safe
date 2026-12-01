@@ -15,7 +15,7 @@ class ProviderConfigError(ValueError):
     """A provider setting names a provider that is not in KNOWN_PROVIDERS."""
 
 
-def _claude_row(role, tier):
+def claude_row(role, tier):
     """-> the route row of a role that runs on the claude provider: no model, no limits."""
     return dict(zip(ROUTE_FIELDS, (role, tier, CLAUDE_PROVIDER, "", "", None, None, None), strict=True))
 
@@ -45,7 +45,7 @@ def route(role, tier, today):
             if row[2] in enabled and not _retired(row[3], today):
                 return dict(zip(ROUTE_FIELDS, row, strict=True))
             break
-    return _claude_row(role, tier)
+    return claude_row(role, tier)
 
 
 def fallback_provider(provider):
