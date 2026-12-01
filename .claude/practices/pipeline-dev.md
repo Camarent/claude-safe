@@ -10,6 +10,7 @@ claude-safe/                      git repo (this repo only: master + dev); push 
   AUDIT.md                        tools and thresholds for auditing this repo
   .claude/
     tools/                        entry scripts at their old paths (plan.py wave.py orch.py local.py qrun.py ...), shared helpers
+      audit/ retro/ search/       helper packages (audit_*, scans, qualityrun, final_check; feature_retro, retro_numbers; local, localq, codesrv, lsp, lpcall, leadparts)
       pipeline/                   core package; configuration/ holds HOME, TOOLS_DIR, AGENTS_DIR, PRACTICES_DIR, tool_cmd()
       localmodel/                 optional local-model (Strata) tools + eval/ + data/ (localdev policy and profiles)
       tests/                      unit and synthetic tests; tests/support builds throwaway projects; tests/integration needs a real project
@@ -102,6 +103,8 @@ Out of scope: <what not to touch>
 - Docs skip: the gate returns clean without a scan when the words list is empty or the repo is not public. A private repo never fails on its docs.
 - Public-words gate: `ops_steps.py public-words --dir D` prints `file:line: word` for every hit and exits non-zero on any hit. The dev brief tells the dev to run it before VERDICT: DONE and to fix every line it prints (`phases.py`, the docs step).
 - Tests: `.claude/tools/tests/test_ops_steps.py` holds the public-words cases.
+- Baseline: `public_words_baseline` in pipeline.json (default `docs/public-words-baseline.txt`) names the file of accepted hits. A hit key is `file TAB word TAB line text stripped` (no line number, stable when lines move); `public_words.read_baseline` and `public_words.diff` read and compare it. Blank and `#` lines are ignored; a missing file is an empty baseline. Generator: `.claude/tools/public_words_baseline.py` with `--write` (rewrite the file, sorted, deduped), `--dry-run` (count the lines it would change, write nothing), `--check` (exit 1 on a hit not in the baseline), `--words a,b` (override the configured words).
+- On a public repo, a hit whose key is not in the baseline fails the gate; the output prints `file:line: word` and `add to <baseline>: <key line>` per new hit. A baseline entry with no hit prints `stale: <key>` and does not fail.
 
 ## CI reads (pr-ready)
 - CI status comes from `gh run list --commit <head sha>` (`pipeline/pr_ops.py` `_ci_runs`), never from `gh pr checks`: a token without the checks scope cannot read the latter.
