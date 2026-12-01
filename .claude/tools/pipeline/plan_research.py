@@ -3,9 +3,10 @@
 import os
 import re
 
-from .configuration import RESEARCH_PREFIX, RESEARCH_WEB_PREFIX, RESEARCH_WEB_RE
+from .configuration import RESEARCH_PREFIX, RESEARCH_TEST_USE, RESEARCH_WEB_PREFIX, RESEARCH_WEB_RE, WORK_DIR
 from .plan_files import paths_in, task_outputs, task_type
 from .plan_outputs import check_output_paths
+from .plan_testcmd import TEST_LINE_RE
 from .task_text import lines
 from .util import read_text
 
@@ -20,7 +21,7 @@ def _consumed(d, tid, out, ents) -> bool:
 
 
 def check_research(d, e, ents, repo) -> list[str]:
-    """`research:` errors of research task E (ENTS: the stage's entries): one `Outputs:` path, which is tracked (plan_outputs rule), no other Predicted path (a research task that writes files is a dev task), and a later task that depends on E and names it. A non-research task -> []."""
+    """`research:` errors of research task E (ENTS: the stage's entries): one `Outputs:` path, which is tracked (plan_outputs rule), no other Predicted path (a research task that writes files is a dev task), no Test: line for a repo Outputs path (a dev task tests what it writes), and a later task that depends on E and names it. A non-research task -> []."""
     tid = e["id"]
     text = read_text(os.path.join(d, tid + ".md"))
     if task_type(text) != "research":
@@ -35,6 +36,8 @@ def check_research(d, e, ents, repo) -> list[str]:
     if len(outs) != 1:
         return [*problems, f"{RESEARCH_PREFIX} {tid}: a research task names one tracked output in its Outputs: line, found {len(outs)}"]
     out = outs[0]
+    if TEST_LINE_RE.search(text) and not (out == WORK_DIR or out.startswith(WORK_DIR + "/")):
+        problems.append(f"{RESEARCH_PREFIX} {tid}: a research task with a Test: line writes the repo file {out}: use {RESEARCH_TEST_USE}")
     extra = [p for p in paths_in(text) if p != out]
     if extra:
         problems.append(

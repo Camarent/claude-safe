@@ -92,7 +92,10 @@ NAMES = [
     "reads_as_prose",
     "release_flag_problems",
     "check_bare_test_runner",
+    "check_grep_case",
     "check_test_ban",
+    "check_timing_guard",
+    "check_unittest_path",
     "parse_flags",
     "parse_tasks",
     "read_text",
@@ -208,7 +211,7 @@ class PlanCheckNamesTest(unittest.TestCase):
 
     def test_name_list_is_complete(self):
         self.assertEqual(len(NAMES), len(set(NAMES)))
-        self.assertEqual(len(NAMES), 189)
+        self.assertEqual(len(NAMES), 192)
 
 
 if __name__ == "__main__":

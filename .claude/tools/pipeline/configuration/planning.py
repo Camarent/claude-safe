@@ -173,6 +173,18 @@ QRUN_OP_RE = r"\bcs-qrun\s+--\s+(\S+)"  # the first word after `cs-qrun --` in a
 CHAIN_PREFIX = "test-chain:"  # error prefix of plan_testcmd.check_test_chain: a Test: line chains commands and one part is neither cs-qrun nor read-only
 CHAIN_OPS = ("&&", "||", ";")  # the separators that chain the commands of a Test: line (plan_testcmd.check_test_chain)
 CHAIN_SPLIT_RE = r"""'[^']*'|"[^"]*"|&&|\|\||;"""  # quoted text matches first, so a separator inside quotes is not a chain (plan_testcmd._chain_parts)
+UNITTEST_PATH_PREFIX = (
+    "unittest-path:"  # error prefix of plan_testcmd.check_unittest_path: a Test: line runs `python3 -m unittest <file>.py`, which skips the project runner
+)
+UNITTEST_PATH_RE = r"\bunittest\s+(?:-\S+\s+)*(\S+\.py)(?=\s|$)"  # the test file a `-m unittest` Test: part names (plan_testcmd.check_unittest_path)
+UNITTEST_PATH_USE = "the project runner: scripts/dev.sh test FILE"  # the runner the unittest-path error names
+TIMING_GUARD_PREFIX = "timing-guard:"  # error prefix of plan_testcmd.check_timing_guard: a Test: line names a test file with opt-in timing guards (TIMING_TESTS skips them by default)
+TIMING_GUARD_RE = r"\btiming_sensitive\b|\bTIMING_TESTS\b"  # the opt-in skip marks of a test file (plan_testcmd.check_timing_guard)
+GREP_CASE_PREFIX = (
+    "grep-case:"  # warning prefix of plan_testcmd.check_grep_case: a Test: `grep -q` without -i reads an Outputs file a model wrote, whose case may differ
+)
+GREP_QUIET_OPTS = ("q", "--quiet", "--silent")  # grep options that make the exit code the only output (plan_testcmd.check_grep_case)
+GREP_CASE_OPTS = ("i", "--ignore-case")  # grep options that match regardless of case (plan_testcmd.check_grep_case)
 REGEX_ANCHOR_PREFIX = "regex-anchor:"  # error prefix of plan_regex_clause.check_regex_clause: a Test/Done grep regex over many paths has no anchor and no -F
 REGEX_CLAUSE_RE = r"(?m)^(?:Test|Done):\s*(.*)$"  # the Test: and Done: lines whose grep commands plan_regex_clause scans
 REGEX_ANCHOR_RE = r"\^|\\[b<>]|[\w./-]+\.\w+:\d+"  # a grep pattern is anchored by ^, a word boundary (\b, \<, \>) or a full path:line
@@ -193,6 +205,9 @@ RESEARCH_PREFIX = "research:"  # error prefix of plan_research.check_research: a
 RESEARCH_HINT_PREFIX = "research-hint:"  # warning prefix of plan_research_hint.check_research_hint: a Goal/Done with a trigger word and no research dependency
 RESEARCH_WEB_PREFIX = "research-web:"  # error prefix of plan_research.check_research: a research task's Goal names a web source (scout has no web access: an ops step runs the researcher agent)
 RESEARCH_WEB_RE = r"://|\bon the web\b|\bonline\b|\bupstream (docs|source|project)\b"  # a research Goal with one of these marks needs web access (plan_research.check_research)
+RESEARCH_TEST_USE = (
+    "a dev task (Type: code) that writes that file and runs its own Test: line"  # the fix the research Test: error names (plan_research.check_research)
+)
 NEEDS_PREFIX = "plan-gap:"  # error prefix of plan_needs.check_needs: a `Needs: <path> :: <literal>` line whose repo file is missing or lacks the literal, and no dependency creates it
 NEEDS_SEP = "::"  # separates the repo path from the literal on a `Needs:` line
 WIRING_DIRS_KEY = "wiring_dirs"  # pipeline.json key: list of source dirs; a new module under one needs a mount (plan_wiring.check_wiring); absent = no check
