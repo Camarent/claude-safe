@@ -2,8 +2,6 @@
 `CS_<NAME>` (numbers, and the remote name) and a pipeline.json override under `tool_settings` win over it. A bad value falls back to the default
 and leaves a swallowed() line on stderr."""
 
-import datetime
-import math
 import os
 import re
 from typing import Any
@@ -11,6 +9,8 @@ from typing import Any
 from .errors import ConfigError
 from .limits import LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
 from .project import project
+from .provider_literals import _names, _provider_fallback, _provider_routes, _providers, _retired
+from .setting_parsers import _count, _non_negative, _positive, _text
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
 TOOL_ENV_PREFIX = "CS_"  # env override = this prefix + the setting name, e.g. CS_LSP_RUN_TIMEOUT_S
@@ -97,29 +97,10 @@ def _vibe_prices(raw: object) -> tuple[tuple[str, float, float, float], ...]:
     return tuple(rows)
 
 
-def _positive(raw):
-    """-> raw as a finite number above zero; ValueError otherwise (a bool is not a number here)."""
-    if isinstance(raw, bool):
-        raise ValueError(f"not a number: {raw!r}")
-    try:
-        value = float(raw)
-    except (TypeError, ValueError) as e:
-        raise ValueError(f"not a number: {raw!r}") from e
-    if not math.isfinite(value) or value <= 0:
-        raise ValueError(f"not a positive number: {raw!r}")
-    return value
-
-
 def _remote(raw):
     """-> raw as a remote name: a non-empty string without whitespace; ValueError otherwise."""
     if not isinstance(raw, str) or not re.fullmatch(r"\S+", raw):
         raise ValueError(f"not a remote name: {raw!r}")
-    return raw
-
-
-def _non_negative(raw):
-    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw) or raw < 0:
-        raise ValueError(f"not a non-negative number: {raw!r}")
     return raw
 
 
@@ -135,99 +116,12 @@ def _prices(raw):
     return tuple(rows)
 
 
-def _text(raw):
-    """-> raw as a non-empty string; ValueError otherwise."""
-    if not isinstance(raw, str) or not raw.strip():
-        raise ValueError(f"not a non-empty string: {raw!r}")
-    return raw
-
-
-def _count(raw, least):
-    """-> raw as an int of at least `least` (a JSON int or an env string); ValueError otherwise (a bool is not a count)."""
-    if isinstance(raw, bool) or not isinstance(raw, (int, str)):
-        raise ValueError(f"not a count: {raw!r}")
-    try:
-        value = int(raw)
-    except ValueError as e:
-        raise ValueError(f"not a count: {raw!r}") from e
-    if value < least:
-        raise ValueError(f"not a count of at least {least}: {raw!r}")
-    return value
-
-
 def _retries(raw):
     return _count(raw, 0)
 
 
 def _max_parallel(raw):
     return _count(raw, 1)
-
-
-def _providers(raw):
-    """-> the enabled provider names as a tuple: a comma list (env) or a JSON list of non-empty names; ValueError otherwise."""
-    names = [p.strip() for p in raw.split(",") if p.strip()] if isinstance(raw, str) else raw
-    if not isinstance(names, list) or not names:
-        raise ValueError(f"not a non-empty list of provider names: {raw!r}")
-    return tuple(_text(p) for p in names)
-
-
-def _names(raw):
-    """-> the names as a tuple of non-empty strings; ValueError unless a non-empty JSON list of them."""
-    if not isinstance(raw, list) or not raw:
-        raise ValueError(f"not a non-empty list of names: {raw!r}")
-    return tuple(_text(n) for n in raw)
-
-
-def _provider_fallback(raw):
-    """-> the fallback rows as tuples (provider, fallback provider); ValueError unless a non-empty list of such pairs."""
-    if not isinstance(raw, list) or not raw:
-        raise ValueError(f"not a non-empty list of fallback rows: {raw!r}")
-    rows = []
-    for row in raw:
-        if not isinstance(row, list) or len(row) != 2:
-            raise ValueError(f"not a fallback row [provider, fallback provider]: {row!r}")
-        rows.append((_text(row[0]), _text(row[1])))
-    return tuple(rows)
-
-
-def _provider_routes(raw):
-    """-> the route rows as tuples (role, tier, provider, model, reasoning, max_turns, max_price, time_limit); ValueError unless a non-empty list of such rows."""
-    if not isinstance(raw, list) or not raw:
-        raise ValueError(f"not a non-empty list of route rows: {raw!r}")
-    rows = []
-    for row in raw:
-        if not isinstance(row, list) or len(row) != 8:
-            raise ValueError(f"not a route row [role, tier, provider, model, reasoning, max_turns, max_price, time_limit]: {row!r}")
-        role, tier, provider, model, reasoning, max_turns, max_price, time_limit = row
-        rows.append(
-            (
-                _text(role),
-                None if tier is None else _count(tier, 1),
-                _text(provider),
-                _text(model),
-                _text(reasoning),
-                _count(max_turns, 1),
-                _positive(max_price),
-                _positive(time_limit),
-            )
-        )
-    return tuple(rows)
-
-
-def _retired(raw):
-    """-> the retirement rows as tuples (model id, date ISO); ValueError unless a list of [model id, ISO date] rows."""
-    if not isinstance(raw, list):
-        raise ValueError(f"not a list of retirement rows: {raw!r}")
-    rows = []
-    for row in raw:
-        if not isinstance(row, list) or len(row) != 2:
-            raise ValueError(f"not a retirement row [model id, date]: {row!r}")
-        try:
-            datetime.date.fromisoformat(row[1])
-        except (TypeError, ValueError) as e:
-            raise ValueError(f"not an ISO date: {row[1]!r}") from e
-        rows.append((_text(row[0]), row[1]))
-    return tuple(rows)
 
 
 def _url(raw):
