@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import phases  # noqa: E402  (import after the sys.path insert)
+from pipeline import phases
 
 REPO = os.path.dirname(os.path.dirname(TOOLS))
 LINKS_CMD = "scripts/dev.sh links"

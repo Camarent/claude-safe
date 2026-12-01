@@ -23,13 +23,13 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from codenames import hit_file  # noqa: E402
-from pipeline import gitx  # noqa: E402
-from pipeline import phase_context as _phase  # noqa: E402
-from pipeline.configuration import WORK_DIR  # noqa: E402
-from pipeline.phase_context import _plan_rows, _read  # noqa: E402,F401
-from pipeline.plan_files import PATH_FILE  # noqa: E402
-from pipeline.stage_recall import (  # noqa: E402,F401
+from codenames import hit_file
+from pipeline import gitx
+from pipeline import phase_context as _phase
+from pipeline.configuration import WORK_DIR
+from pipeline.phase_context import _plan_rows, _read  # noqa: F401
+from pipeline.plan_files import PATH_FILE
+from pipeline.stage_recall import (  # noqa: F401
     all_recall,
     context_paths,
     covered,
@@ -42,10 +42,10 @@ from pipeline.stage_recall import (  # noqa: E402,F401
     stage_context,
     task_info,
 )
-from pipeline.util import swallowed  # noqa: E402
-from search.ctx_config import CTX_DEFAULTS, ctx_config, ensure_index, indexed_repos, pick_root, pick_roots  # noqa: E402,F401
-from search.leadparts import outline_lines, symbol_lines  # noqa: E402
-from search.leads_docs import (  # noqa: E402,F401
+from pipeline.util import swallowed
+from search.ctx_config import CTX_DEFAULTS, ctx_config, ensure_index, indexed_repos, pick_root, pick_roots  # noqa: F401
+from search.leadparts import outline_lines, symbol_lines
+from search.leads_docs import (  # noqa: F401
     DESCRIBED,
     code_files,
     digest,
@@ -55,8 +55,8 @@ from search.leads_docs import (  # noqa: E402,F401
     with_docs,
     with_tests,
 )
-from search.lpcall import git_text, lp  # noqa: E402
-from search.strata import strata_model  # noqa: E402
+from search.lpcall import git_text, lp
+from search.strata import strata_model
 
 
 def sections(text):

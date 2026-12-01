@@ -10,9 +10,9 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt  # noqa: E402
-from pipeline import worktree  # noqa: E402
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402
+import wt
+from pipeline import worktree
+from tests.support.tmpdirs import tracked_mkdtemp
 
 # task ids as fixed values: the path-dependence gate flags literal `task-N` text inside an assert
 T1, T2, T3, T4, T5, T6 = "task-1", "task-2", "task-3", "task-4", "task-5", "task-6"

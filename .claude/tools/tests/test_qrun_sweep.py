@@ -8,17 +8,17 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import qrun  # noqa: E402  (import after the sys.path insert)
-from pipeline import cleanup  # noqa: E402  (import after the sys.path insert)
-from pipeline.configuration import (  # noqa: E402  (import after the sys.path insert)
+import qrun
+from pipeline import cleanup
+from pipeline.configuration import (
     CLEANUP_PTEST_MIN_AGE_S,
     CLEANUP_PTEST_PREFIX,
     CLEANUP_QRUN_TMP_MIN_AGE_S,
     QRUN_LOG_MAX_COUNT,
     QRUN_TMP_PREFIX,
 )
-from pipeline.scratch import dead_owner_dirs, owner_pid  # noqa: E402  (import after the sys.path insert)
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402  (import after the sys.path insert)
+from pipeline.scratch import dead_owner_dirs, owner_pid
+from tests.support.tmpdirs import tracked_mkdtemp
 
 LATER = 10**10  # a clock far past every mtime: every temp dir counts as old
 

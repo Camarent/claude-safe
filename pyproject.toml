@@ -80,6 +80,9 @@ allowed-confusables = ["ℹ", "×"]   # deliberate symbols in output text (qrun,
 "**/test_*.py" = ["B011", "SIM115"]
 # test fixtures: chmod of fake binaries, tmp paths, dummy tokens, asserts, SQL-looking test strings
 ".claude/tools/tests/**" = ["S101", "S103", "S104", "S105", "S108", "S608"]
+# E402 (import not at top): tools and scripts run under python3 -I, which ignores PYTHONPATH, so each module inserts its sys.path entry before importing its siblings.
+".claude/tools/**" = ["E402"]
+"scripts/**" = ["E402"]
 
 [tool.mypy]
 python_version = "3.11"

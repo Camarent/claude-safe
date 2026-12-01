@@ -15,7 +15,7 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from search import local  # noqa: E402
+from search import local
 
 
 class FakeServer:

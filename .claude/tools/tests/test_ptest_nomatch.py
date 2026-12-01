@@ -11,7 +11,7 @@ import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import ptest  # noqa: E402  (import after the sys.path insert)
+import ptest
 
 OK = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n"
 MUTATION = "\nraise SystemExit('mutated pipeline: this tree is the one ptest imports')\n"

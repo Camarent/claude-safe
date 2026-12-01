@@ -11,7 +11,7 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from localmodel import plan_context as pc  # noqa: E402
+from localmodel import plan_context as pc
 
 MAX_LINES, MAX_CHARS, MAX_GROUPS, MAX_SYMS = 10, 1500, 4, 25
 ASK = (

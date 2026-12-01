@@ -10,8 +10,8 @@ from unittest import mock
 
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
-from pipeline import pr_base, pr_findings, pr_findings_audit, pr_mode  # noqa: E402 - sys.path set just above
-from pipeline.pr_findings import Alert  # noqa: E402 - sys.path set just above
+from pipeline import pr_base, pr_findings, pr_findings_audit, pr_mode
+from pipeline.pr_findings import Alert
 
 HEADER = "# informational input, not a gate"
 

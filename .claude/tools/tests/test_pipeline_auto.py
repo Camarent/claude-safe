@@ -9,8 +9,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 sys.path.insert(0, os.path.join(ROOT, ".claude", "tools"))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-import pipeline_auto  # noqa: E402  (scripts/ is put on sys.path above)
-from pipeline.configuration import (  # noqa: E402  (.claude/tools is put on sys.path above)
+import pipeline_auto
+from pipeline.configuration import (
     BASE_FLAGS,
     DEFAULT_FLAGS,
     ENV_CLAUDE_FLAGS,

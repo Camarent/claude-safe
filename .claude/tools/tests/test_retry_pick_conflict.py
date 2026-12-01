@@ -13,8 +13,8 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, worktree  # noqa: E402  # sys.path set on the line above, before the pipeline import
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402  # sys.path set on the line above, before the pipeline import
+from pipeline import cli_orch, worktree  # sys.path set on the line above, before the pipeline import
+from tests.support.tmpdirs import tracked_mkdtemp  # sys.path set on the line above, before the pipeline import
 
 
 def sh(repo, *cmd):

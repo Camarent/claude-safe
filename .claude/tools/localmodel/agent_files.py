@@ -19,11 +19,12 @@ import time
 from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# imports below must follow this sys.path insert (python3 -I ignores PYTHONPATH)
 sys.path.insert(0, os.path.dirname(HERE))
-from pipeline import gitx  # noqa: E402
-from pipeline.configuration import EXPLORE_MAX_TURNS  # noqa: E402
-from pipeline.shellwords import short_flag  # noqa: E402
-from pipeline.util import swallowed  # noqa: E402 - imports below the sys.path insert at line 22
+from pipeline import gitx
+from pipeline.configuration import EXPLORE_MAX_TURNS
+from pipeline.shellwords import short_flag
+from pipeline.util import swallowed
 
 MAX_TURNS = EXPLORE_MAX_TURNS
 BUDGET_S = 240  # wall clock for the whole loop: past it the model is told to answer now. Below the 300 s limit of the plan context step (the answer call and the file digest still follow); 3 of 4 real runs hit that limit at 600

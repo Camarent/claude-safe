@@ -10,8 +10,8 @@ import unittest.mock
 
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
-from pipeline import gate_record as G  # noqa: E402
-from pipeline.configuration import GATE_KIND_FLAKE  # noqa: E402  (the sys.path line above must run first)
+from pipeline import gate_record as G
+from pipeline.configuration import GATE_KIND_FLAKE
 
 IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
 

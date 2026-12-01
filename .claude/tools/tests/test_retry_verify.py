@@ -11,8 +11,8 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch  # noqa: E402
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402
+from pipeline import cli_orch
+from tests.support.tmpdirs import tracked_mkdtemp
 
 
 class RetryVerifyTest(unittest.TestCase):

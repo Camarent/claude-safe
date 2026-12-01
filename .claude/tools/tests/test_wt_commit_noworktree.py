@@ -9,8 +9,8 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)  # tools dir must be on sys.path before the imports below
-import wt  # noqa: E402 - tools dir must be on sys.path first
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402 - tools dir must be on sys.path first
+import wt
+from tests.support.tmpdirs import tracked_mkdtemp
 
 
 def sh(*cmd):

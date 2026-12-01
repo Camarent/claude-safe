@@ -9,10 +9,10 @@ from unittest import mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(os.path.dirname(TOOLS))
 sys.path.insert(0, TOOLS)  # ptest runs this file alone: the tools dir is not on the path
-import ptest  # noqa: E402  (import after the sys.path insert)
-from pipeline import util  # noqa: E402  (import after the sys.path insert)
-from pipeline.configuration import GATE_TIME_WARN_KEY, MERGE_ONLY_TESTS_DEFAULT, MERGE_ONLY_TESTS_KEY, project  # noqa: E402  (import after the sys.path insert)
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402  (import after the sys.path insert)
+import ptest
+from pipeline import util
+from pipeline.configuration import GATE_TIME_WARN_KEY, MERGE_ONLY_TESTS_DEFAULT, MERGE_ONLY_TESTS_KEY, project
+from tests.support.tmpdirs import tracked_mkdtemp
 
 DEV_SH = os.path.join(REPO, "scripts", "dev.sh")
 MERGE_ONLY = "test_lsp_e2e.py"  # the task-2 default: only the merge gate runs it

@@ -13,8 +13,10 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import testrun  # noqa: E402
-from pipeline import cli_orch  # noqa: E402
+import testrun
+from pipeline import cli_orch
+
+TASK_ONE = "task-1"
 
 
 class RetryBlockedCheck(unittest.TestCase):
@@ -61,7 +63,7 @@ class RetryBlockedCheck(unittest.TestCase):
     def test_green_checks_record_done_without_retry_event(self):
         self.retry()
         last = self.log()[-1]
-        self.assertEqual((last["ev"], last["task"], last["role"], last["verdict"]), ("report", "task-1", "dev", "DONE"))
+        self.assertEqual((last["ev"], last["task"], last["role"], last["verdict"]), ("report", TASK_ONE, "dev", "DONE"))
         self.assertFalse([e for e in self.log() if e["ev"] == "retry"])
 
     def test_no_new_commits_keeps_normal_retry(self):

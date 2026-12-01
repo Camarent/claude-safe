@@ -12,9 +12,9 @@ import sys
 import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from pipeline.configuration import FAIL, PASS  # noqa: E402
+from pipeline.configuration import FAIL, PASS
 
-from localmodel import escalation_gate  # noqa: E402
+from localmodel import escalation_gate
 
 
 def replay_case(case, llm=None):

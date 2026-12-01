@@ -4,7 +4,7 @@ import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import worktree  # noqa: E402  (sys.path set above)
+from pipeline import worktree
 
 # every top-level name of pipeline/worktree.py before the split: the split must keep each one importable from pipeline.worktree
 NAMES = [

@@ -7,11 +7,13 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt  # noqa: E402
-from pipeline import briefs, linkguard  # noqa: E402
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402
+import wt
+from pipeline import briefs, linkguard
+from tests.support.tmpdirs import tracked_mkdtemp
 
 ADD = "wt.py add-repo --stage s --task task-2 --repo"
+TASK_ONE = "task-1"
+TASK_TWO = "task-2"
 
 
 def sh(*cmd):
@@ -190,7 +192,7 @@ class LinkGuardTest(unittest.TestCase):
         r = wt.create(self.t, "s", "task-2")  # the same id again: a fresh job
         open(f"{self.c}/g", "w").write("edit after the old job")
         linkguard.snapshot(self.t, "s", "task-2")
-        self.assertEqual(linkguard.check(self.t, "s", "task-2", ADD), "")  # not blamed on the new dev
+        self.assertEqual(linkguard.check(self.t, "s", TASK_TWO, ADD), "")  # not blamed on the new dev
         self.assertTrue(r)
 
     def test_a_git_timeout_inside_the_revert_gives_a_note_not_a_crash(self):
@@ -267,7 +269,7 @@ class LinkGuardTest(unittest.TestCase):
         r = wt.create(self.t, "s", "task-1")
         linkguard.snapshot(self.t, "s", "task-1")
         open(f"{r['repos']['workspace/c']}/f", "w").write("edit in its own worktree")
-        self.assertEqual(linkguard.check(self.t, "s", "task-1", ADD), "")
+        self.assertEqual(linkguard.check(self.t, "s", TASK_ONE, ADD), "")
 
     def test_the_dev_brief_takes_the_snapshot(self):
         a = unittest.mock.Mock(dir=self.t, stage="s", feature=None)

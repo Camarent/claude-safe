@@ -6,10 +6,10 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
-from pipeline.util import first_json_obj, swallowed  # noqa: E402 - after the sys.path insert on line 8
-from search.strata import messages, strata_model, strata_up, wait_strata  # noqa: E402
+from pipeline.util import first_json_obj, swallowed
+from search.strata import messages, strata_model, strata_up, wait_strata
 
-from localmodel.prompts import JSON_ONLY  # noqa: E402
+from localmodel.prompts import JSON_ONLY
 
 THINK = set(filter(None, os.environ.get("ASK_CODE_THINK", "").split(",")))  # steps that get the model's reasoning: translate,judge
 

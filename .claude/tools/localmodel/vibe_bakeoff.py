@@ -23,7 +23,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
 # .claude/tools is on sys.path (set above): the import below must follow it
-from pipeline.configuration import tool_setting  # noqa: E402
+from pipeline.configuration import tool_setting
 
 DEFAULT_DOC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "docs", "trials", "mistral-research.md")
 # the doc line that names the candidate model ids; backticked ids on any other line are not candidates

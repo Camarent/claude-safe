@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from pipeline.configuration import (  # noqa: E402
+from pipeline.configuration import (
     DONE,
     FAIL,
     GATE_ANSWER_TOKENS,
@@ -28,9 +28,9 @@ from pipeline.configuration import (  # noqa: E402
     PASS,
     WORK_DIR,
 )
-from pipeline.util import swallowed  # noqa: E402
+from pipeline.util import swallowed
 
-from localmodel.prompts import VERDICT_ANSWER  # noqa: E402
+from localmodel.prompts import VERDICT_ANSWER
 
 
 def read(path, n):

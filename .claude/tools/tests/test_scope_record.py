@@ -11,8 +11,10 @@ import unittest
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [TOOLS]
 
-import index_step  # noqa: E402
-import wt  # noqa: E402
+import index_step
+import wt
+
+TASK_ONE = "task-1"
 
 
 class ScopeRecord(unittest.TestCase):
@@ -31,7 +33,7 @@ class ScopeRecord(unittest.TestCase):
             f.write("Predicted paths: `a.py`, docs/\n")
         wt._record_scope(self.d, "s", "task-1", "", ["a.py", "docs/x.md", "b.py", ""])
         r = self.line()
-        self.assertEqual((r["ev"], r["task"], r["repo"]), ("scope", "task-1", "."))
+        self.assertEqual((r["ev"], r["task"], r["repo"]), ("scope", TASK_ONE, "."))
         self.assertEqual(r["predicted"], ["a.py", "docs/"])
         self.assertEqual(r["edited"], ["a.py", "docs/x.md", "b.py"])
         self.assertEqual(r["extra"], ["b.py"])

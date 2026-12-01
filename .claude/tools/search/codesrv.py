@@ -21,7 +21,7 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
-from pipeline.configuration import CODESRV_REQUEST_LIMIT_S  # noqa: E402
+from pipeline.configuration import CODESRV_REQUEST_LIMIT_S
 
 SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
 IDLE = int(os.environ.get("CODESRV_IDLE", "1800"))

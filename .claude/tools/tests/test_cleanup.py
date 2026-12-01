@@ -9,10 +9,10 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt  # noqa: E402  (import after the sys.path insert)
-from pipeline import cleanup, worktree  # noqa: E402  (import after the sys.path insert)
-from pipeline.configuration import ACCEPTANCE_TMP_PREFIX, CLEANUP_DRY_RUN_FLAG, CLEANUP_TMP_MIN_AGE_S  # noqa: E402  (import after the sys.path insert)
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402  (import after the sys.path insert)
+import wt
+from pipeline import cleanup, worktree
+from pipeline.configuration import ACCEPTANCE_TMP_PREFIX, CLEANUP_DRY_RUN_FLAG, CLEANUP_TMP_MIN_AGE_S
+from tests.support.tmpdirs import tracked_mkdtemp
 
 # Task names as the assertions compare them (the job folder and branch are built from the same numbers).
 T1, T2, T3 = "task-1", "task-2", "task-3"

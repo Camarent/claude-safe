@@ -10,13 +10,13 @@ from typing import Any
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import merge_wave  # noqa: E402
-import wt  # noqa: E402
-from audit import final_check, taskgates  # noqa: E402
-from pipeline import phases, plan_check  # noqa: E402
-from pipeline.configuration import MERGE_GATES_KEY, ConfigError, all_gates_of, gates_of, merge_gates_of, project  # noqa: E402
-from tests.support.gitrepo import git  # noqa: E402
-from tests.support.tmpdirs import tracked_mkdtemp  # noqa: E402
+import merge_wave
+import wt
+from audit import final_check, taskgates
+from pipeline import phases, plan_check
+from pipeline.configuration import MERGE_GATES_KEY, ConfigError, all_gates_of, gates_of, merge_gates_of, project
+from tests.support.gitrepo import git
+from tests.support.tmpdirs import tracked_mkdtemp
 
 SLOW = {"name": "slow", "cmd": "echo hit >> {marker}"}
 

@@ -8,11 +8,11 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import merge_wave  # noqa: E402
-from audit import final_check, taskgates  # noqa: E402
-from pipeline import phases, plan_check  # noqa: E402
-from pipeline.configuration import FINAL_GATES_KEY, MERGE_GATES_KEY, ConfigError, all_gates_of, final_gates_of, gates_of, project  # noqa: E402
-from tests.test_gates_merge import Base  # noqa: E402
+import merge_wave
+from audit import final_check, taskgates
+from pipeline import phases, plan_check
+from pipeline.configuration import FINAL_GATES_KEY, MERGE_GATES_KEY, ConfigError, all_gates_of, final_gates_of, gates_of, project
+from tests.test_gates_merge import Base
 
 
 class FinalBase(Base):
