@@ -86,6 +86,22 @@ class VibeTests(unittest.TestCase):
         with open(self.log, encoding="utf-8") as f:
             return [json.loads(line) for line in f if line.strip()]
 
+    def test_session_without_a_scratch_dir_gets_a_private_one_that_is_removed(self):
+        # the plan, plan-review and fix-plan sessions are routed but carry no stage scratch dir: a live run failed with "PIPELINE_SCRATCH_DIR is not set"
+        os.environ.pop(ENV_SCRATCH_DIR)
+        seen = []
+        real = vibe_guard.confine
+
+        def spy(worktree, home, scratch=None):
+            seen.append(scratch)
+            return real(worktree, home, scratch)
+
+        with mock.patch.object(vibe_guard, "confine", side_effect=spy):
+            res = self.run_mode("ok")
+        self.assertFalse(res["clean_failure"], res)
+        self.assertTrue(seen[0])
+        self.assertFalse(os.path.exists(seen[0]), "the private scratch dir must be removed when the run ends")
+
     def test_result_keys_are_claude_usage_plus_vibe_fields(self):
         res = self.run_mode("ok")
         expected = set(claude.usage({}).keys()) | {"provider", "model", "lp_calls", "clean_failure"}
@@ -211,8 +227,8 @@ class VibeTests(unittest.TestCase):
         self.assertNotIn("mode=ok", " ".join(argv))
         self.assertEqual(self.calls()[0]["mode"], "ok")
 
-    def test_missing_scratch_dir_is_clean_config_failure(self):
-        with mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: ""}):
+    def test_scratch_dir_in_the_vibe_home_is_clean_config_failure(self):
+        with mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: os.path.join(os.path.expanduser("~"), ".vibe", "scratch")}):
             res = self.run_mode("ok")
         self.assertTrue(res["clean_failure"])
         self.assertIn("vibe config", res["error"])
