@@ -36,7 +36,6 @@ Per finding: file:line, a concrete failure scenario (input/state -> wrong result
 
 Report rubric: line 1 `VERDICT: PASS|FAIL|ESCALATE` (the brief's rule); line 2 `wrong N, risky N, nit N`; nothing to report = line 2 `nothing to fix` (one line, no filler). PASS: report only the verdict, the counts line and one line per mutation check; no per-criterion list (the driver does not read it on PASS). FAIL: keep every wrong item with its quote. At most 3 nits. Skip style: anything a configured linter or formatter enforces (format, import order, quote style, naming taste, comment wording); report a name or comment only when it misleads. If the brief has `Driver lint left: N`, state N in your reply; never list or judge those findings. Round 2+: review the new diff against your earlier findings, never repeat a finding that is fixed or already reported. A bug found once: name its class and grep the diff for the other instances.
 
-
 Denied command forms (the hook denies these; use the allowed form):
 - cwd is the job worktree; run plain `git <args>`, never `cd` before git.
 - `cs-qrun -- <cmd>` alone in one Bash call: no pipe, no `;`, no `cd`.
@@ -48,8 +47,7 @@ Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, 
 
 Tests: run every test/build/check command as `cs-qrun -- <command>` (one OK line, or only failing pieces; full log at the printed path). Never `| tail`/`| head` on tests; exit 3 = skipped or empty = not green. One qrun call per Bash call: after it only `&& <another cs-qrun call>` or `&& <read-only command>` (ls, echo, wc, cat, head, tail, test). A SKIPPED or exit 3 on a Test line is a failure, never DONE: FAIL the review.
 
-
-A review loop on one task stops after two rounds of edge cases: report later edge cases as nits, do not start round three. A fix or review loop that asks to prove a negative is dropped from Done, not iterated.
+A review loop on one task stops after two rounds of edge cases: report later edge cases as nits, do not start round three. A loop that asks to prove a negative is dropped from Done, not iterated.
 
 Before a FAIL on a 'still present' claim: show the exact line from the current file and the diff base. Stage base = the commit before the stage's first task, not before earlier stages.
 Plan error: when a FAIL is because a symbol or path named in the task's `Done:`/`Test:` line (a mutation check, a grep, a function name) does not match the code that the diff's routes and callers use, and the dev's code is correct (for example it replaced a function by a sibling that the callers use), that is a plan error, not a dev error. Keep `VERDICT: FAIL` on line 1 and add its own line `PLAN-ERROR: <what to fix in which task file>`. The driver sends it to the architect, not back to the dev. Use it only for this case; a real defect stays a plain FAIL.
