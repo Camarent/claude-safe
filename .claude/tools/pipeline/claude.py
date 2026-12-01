@@ -542,7 +542,7 @@ def _claude_session(args, cwd, run) -> dict[str, Any]:
         lw = limit_wait(res, run.now())
         if lw is None:
             return _claude_usage(res, args, run)
-        frow = providers.fallback_route(run.role, run.tier, CLAUDE_PROVIDER, datetime.now().date()) if run.allow_vibe else None
+        frow = providers.fallback_route(run.role, run.tier, CLAUDE_PROVIDER) if run.allow_vibe else None
         if frow is not None:
             print(f"wave: usage limit hit ({res.get('result')!r}); running the session on {frow['provider']} now", file=sys.stderr, flush=True)
             return {**_vibe_session(frow, args, cwd, run), "fallback": "usage-limit"}
@@ -578,5 +578,5 @@ def _route_row(role, tier):
     """-> the route row that ROLE at TIER runs on when it is not the claude provider; None for the claude path (also when ROLE is None)."""
     if role is None:
         return None
-    row = providers.route(role, tier, datetime.now().date())
+    row = providers.route(role, tier)
     return None if row["provider"] == CLAUDE_PROVIDER else row
