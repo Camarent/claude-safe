@@ -49,8 +49,22 @@ def _job_branches(a, members):
     return found or None
 
 
+def _only_stage_deleted(root, branch) -> bool:
+    """True when every path the job branch changes (against its merge base) is gone from HEAD: the stage already deleted it, so a modify/delete merge conflict adds nothing. No change, or any git error -> False."""
+    base = gitx.try_out(root, "merge-base", "HEAD", branch)
+    if base is None:
+        return False
+    # --no-renames: a rename lists both the old and the new path, so the added side is never hidden
+    diff = gitx.try_out(root, "diff", "--name-only", "--no-renames", base.strip(), branch)
+    paths_ = diff.splitlines() if diff else []
+    # a path is covered only when the base had it and HEAD no longer does (the stage deleted it)
+    return bool(paths_) and all(
+        gitx.try_out(root, "cat-file", "-e", f"{base.strip()}:{p}") is not None and gitx.try_out(root, "cat-file", "-e", f"HEAD:{p}") is None for p in paths_
+    )
+
+
 def _stage_holds_jobs(a, only=None) -> bool:
-    """True when git says the stage holds every job change: in each repo, merging each job branch (the `only` ones, else every branch besides the work and release ones) into HEAD gives HEAD's own tree (`git merge-tree --write-tree`), so a re-merge commits nothing. No job branch, a conflict or any git error -> False: the re-merge runs."""
+    """True when git says the stage holds every job change: in each repo, merging each job branch (the `only` ones, else every branch besides the work and release ones) into HEAD gives HEAD's own tree (`git merge-tree --write-tree`), so a re-merge commits nothing. A merge that conflicts only because the job modifies or deletes files the stage already deleted (`_only_stage_deleted`) also counts. No job branch, another conflict or any git error -> False: the re-merge runs."""
     plain, roots = _repo_roots(a)
     checked = False
     try:
@@ -62,7 +76,9 @@ def _stage_holds_jobs(a, only=None) -> bool:
             names = set(out.split()) - plain if only is None else set(out.split()) & only  # a member's branch absent here: it has no change in this repo
             for b in names:
                 merged = gitx.try_out(root, "merge-tree", "--write-tree", "HEAD", b)
-                if merged is None or merged.split()[:1] != [stage.strip()]:
+                if merged is None and not _only_stage_deleted(root, b):
+                    return False
+                if merged is not None and merged.split()[:1] != [stage.strip()]:
                     return False
                 checked = True
     except (OSError, subprocess.SubprocessError):
@@ -70,7 +86,7 @@ def _stage_holds_jobs(a, only=None) -> bool:
     return checked
 
 
-SUPERSET_RULE = "If the job's squash is empty after `--ours` and nothing else is staged, the stage already holds a superset: report DONE with a `RESOLVED: <path>: target: superset` line, no re-merge. "
+SUPERSET_RULE = "If the job's squash is empty after `--ours` and nothing else is staged, or the job only modifies/deletes files the stage already deleted (modify/delete conflict), the stage already holds a superset: report DONE with a `RESOLVED: <path>: target: superset` line, no re-merge. "
 SUPERSET_RULE_WORKTREE = SUPERSET_RULE + "Worktree mode: no cleanup either, the script removes the worktrees and branches. "
 
 
