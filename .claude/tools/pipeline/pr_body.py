@@ -41,7 +41,7 @@ def _audits(rows):
 
 def _gates(rows):
     """-> one line per gate of the stage (metrics.jsonl gate_cmd records): the last run's verdict, with the run and red counts when it ran more than once."""
-    runs = {}
+    runs: dict[str, list] = {}
     for e in rows:
         if e.get("ev") == EV_GATE_CMD:
             runs.setdefault(e.get("gate"), []).append(e.get("rc"))
