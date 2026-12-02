@@ -1,14 +1,17 @@
 """Sonnet/Opus budget and status line count claude dispatches only; the other provider's calls show on their own."""
 
+import contextlib
+import io
 import json
 import os
 import sys
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pipeline import progress
+from pipeline import cli_wave, progress
 from pipeline.configuration import MODEL_SONNET, VIBE_PROVIDER
 from pipeline.ctx import Ctx
 from pipeline.limits import heavy_count
@@ -52,6 +55,20 @@ class StatusLineByProvider(unittest.TestCase):
         c = self._stage(DISPATCHES, [])
         self.assertIn("3 Sonnet/Opus calls · $0.00", progress.status_line(c, []))
         self.assertNotIn(VIBE_PROVIDER, progress.status_line(c, []))
+
+    def test_wave_recount_skips_other_provider_dispatch(self):
+        c = self._stage(DISPATCHES, [VIBE_SESSION])
+        wave = [{"id": "a4", "agent": "dev", "model": MODEL_SONNET}]
+
+        def do_wave(ctx, _ds):  # stands in for the agents: the wave logs dispatch a4 and its vibe session
+            with open(ctx.log, "a") as f:
+                f.write(json.dumps({"ev": "dispatch", "id": "a4", "agent": "dev", "model": MODEL_SONNET}) + "\n")
+            with open(ctx.metrics, "a") as f:
+                f.write(json.dumps({"ev": "session", "id": "a4", "provider": VIBE_PROVIDER}) + "\n")
+
+        with mock.patch.object(cli_wave.driver, "do_wave", side_effect=do_wave), contextlib.redirect_stdout(io.StringIO()):
+            cli_wave._run_wave(c, wave)
+        self.assertEqual(c.disp, 2)  # a1 and a3 count; a2 and a4 ran on vibe
 
 
 if __name__ == "__main__":
