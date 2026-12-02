@@ -4,6 +4,7 @@ and no 80+ char rule line is duplicated across agent files or across ORCHESTRATO
 import glob
 import os
 import re
+import subprocess
 import tempfile
 import unittest
 
@@ -13,6 +14,7 @@ CLAUDE_DIR = os.path.join(REPO, ".claude")
 INSTALLER = os.path.join(REPO, "scripts", "install-claude-config.sh")
 
 MIN_LEN = 80
+INSTALL_TIMEOUT = 120  # seconds: one installer run into a temp HOME
 CAVEMAN_BLOCK = re.compile(r"<!-- caveman:begin -->.*?<!-- caveman:end -->", re.S)
 EXCLUDE_LINE = re.compile(r"^CLAUDE_CONFIG_EXCLUDE=\((.*)\)\s*$", re.M)
 
@@ -98,8 +100,14 @@ class ClaudeMdSync(unittest.TestCase):
             self.assertFalse(hits, f"installer excludes {name}: {hits}")
 
     def test_installed_claude_md_matches_source(self):
-        installed = os.path.join(os.path.expanduser("~"), ".claude", "CLAUDE.md")
-        if os.path.exists(installed):
+        # the installer runs against a temp HOME: the real ~/.claude/CLAUDE.md is never read or written by this test
+        with tempfile.TemporaryDirectory() as home:
+            env = {**os.environ, "HOME": home}
+            proc = subprocess.run(["bash", INSTALLER], env=env, capture_output=True, text=True, timeout=INSTALL_TIMEOUT, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            installed = os.path.join(home, ".claude", "CLAUDE.md")
+            self.assertTrue(installed.startswith(home + os.sep), f"{installed} is outside the temp HOME {home}")
+            self.assertTrue(os.path.isfile(installed), f"installer did not copy CLAUDE.md into {home}")
             self.assertEqual(read(installed), read(os.path.join(CLAUDE_DIR, "CLAUDE.md")))
 
     def test_no_duplicate_rule_line_across_agents(self):
