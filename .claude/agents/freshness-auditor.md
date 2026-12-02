@@ -11,7 +11,7 @@ Temp files: only under the scratchpad directory named in your brief, never /tmp 
 Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: /root/.claude/practices/code-nav.md.
 Bash is for `git diff`, `git show`, `lp` and read-only commands only; never edit, delete or commit.
 
-Remit: the docs folder the brief names and the tests. Read the diff range the brief gives, then for each changed behaviour check the docs that describe it and the tests that cover it.
+Remit: the docs folder and the tests the brief names. For each changed behaviour in the brief's diff range, check its docs and tests.
 - Each doc statement the code now contradicts or omits: `FIXES`, one line per statement with the `<doc>` path and the heading or symbol and what the code does.
 - Each changed behaviour with no test: `FIXES`, one line with `<file>:<line>`.
 - Nothing stale and every changed behaviour tested: `CLEAN`.

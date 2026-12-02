@@ -19,6 +19,16 @@ Resolve the repo root from the script path (`cd "$(dirname "${BASH_SOURCE[0]}")/
 - Test one function: source the script behind a `[[ "${BASH_SOURCE[0]}" == "$0" ]]` main guard.
 - One qrun call per Bash call. After qrun only `&& <another cs-qrun call>` or `&& <read-only command>` (ls, echo, wc, cat, head, tail, test), e.g. `cs-qrun -- pytest && ls out`; `;`, `|`, `||` or a newline after it are denied. Do not put `env` or `VAR=value` before a test command.
 
+## Denied command forms
+The hook denies these; use the allowed form:
+- cwd is the job worktree; run plain `git <args>`, never `cd` before git.
+- `cs-qrun -- <cmd>` alone in one Bash call: no pipe, no `;`, no `cd`.
+- Tests take env only through the documented flag, never a `VAR=x` prefix.
+- Read a range with the Read tool (offset/limit); `sed -n 'A,Bp' file` is one range per call.
+- No shell variable assignment before a command; write absolute paths.
+- One Bash command per call.
+- Model set on every Agent call.
+
 ## Headless denials
 `cd D && git ...` (or `;`, pipes after git) is rewritten by cmd_guard to `git -C D ...`; still denied: a cd whose later non-git segment needs the cwd (relative path, no args), `~`, `$VAR` or quoted targets (use `git -C D` yourself). Avoid (headless denies them):
 - Shell variables for paths (`W=/p; ls $W/x`): use the literal path or `git -C`.
@@ -27,6 +37,8 @@ Resolve the repo root from the script path (`cd "$(dirname "${BASH_SOURCE[0]}")/
 - awk programs with `{}` blocks: use `python3 -I - <<'EOF'`, or jq/grep/cut.
 - `find /` over the whole filesystem.
 - `rm -rf DIR` is fine for your own tmp data, but not when your shell is inside DIR (or below it): cd out first, or remove DIR's contents (`DIR/*`).
+
+Agent run rules: one Bash command per call; `git -C <dir>` never `cd <dir>`; no `;`, `&&`, `|` chains outside the qrun form. Never run a full gate command (the brief's `dev_gate_full_cmds`) in your own Bash call: run only the task's Test line and the files it names. A Bash call that hits the agent tool timeout is never a reason to report BLOCKED: report DONE with the Test line result and say the full gate is the driver's.
 
 Denial report: `python3 -I .claude/tools/retro/denials.py --days 5` counts denied Bash calls in the transcripts; `--log <denials.jsonl>` counts the logged rows by rule. This file is the single source for these command rules; briefs cite it instead of repeating them.
 

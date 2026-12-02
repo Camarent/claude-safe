@@ -12,7 +12,7 @@ import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import prepare_repo
-from pipeline.configuration import PIPELINE_EXCLUDES, clear_cache
+from pipeline.configuration import GITATTRIBUTES_FILE, GITATTRIBUTES_LINES, PIPELINE_EXCLUDES, clear_cache
 
 NESTED_EXCLUDES = ["materials/", "sources/*/pages/", "sources/*/photos/"]  # the owner's old values, set in pipeline.json by the tests that need them
 
@@ -189,11 +189,35 @@ class PrepareExtrasTest(unittest.TestCase):
         self.run_main()
         got = ignore_lines(self.repo)
         self.assertEqual(got[0], "mine")
-        for line in (".coverage", ".pytest_cache/", "__pycache__/", "*.pyc", ".venv/"):
+        for line in (".coverage", ".coverage.*", ".pytest_cache/", "__pycache__/", "*.pyc", ".venv/"):
             self.assertEqual(got.count(line), 1, line)
         before = snapshot(self.repo)
         self.assertEqual(self.run_main().splitlines()[0], "already prepared")
         self.assertEqual(snapshot(self.repo), before)
+
+    def test_gitattributes_appended_once_idempotent(self):
+        os.makedirs(os.path.join(self.repo, ".notes"))
+        write(self.repo, os.path.join(".notes", "later.md"), "")
+        write(self.repo, "CHANGELOG.md", "# log\n")
+        self.run_main()
+        with open(os.path.join(self.repo, GITATTRIBUTES_FILE)) as fh:
+            got = fh.read().splitlines()
+        self.assertEqual(got, list(GITATTRIBUTES_LINES))
+        before = snapshot(self.repo)
+        self.assertEqual(self.run_main().splitlines()[0], "already prepared")
+        self.assertEqual(snapshot(self.repo), before)
+
+    def test_gitattributes_not_created_without_files(self):
+        self.run_main()
+        self.assertFalse(os.path.exists(os.path.join(self.repo, GITATTRIBUTES_FILE)))
+
+    def test_gitattributes_existing_file_kept(self):
+        write(self.repo, "CHANGELOG.md", "# log\n")
+        write(self.repo, GITATTRIBUTES_FILE, "CHANGELOG.md merge=ours\n")
+        self.run_main()
+        with open(os.path.join(self.repo, GITATTRIBUTES_FILE)) as fh:
+            got = fh.read().splitlines()
+        self.assertEqual(got, ["CHANGELOG.md merge=ours", "", ".notes/later.md merge=union"])  # the owner's line kept, no second CHANGELOG.md line
 
     def test_docs_section_written_excluded_and_idempotent(self):
         os.makedirs(os.path.join(self.repo, "docs"))
@@ -208,6 +232,47 @@ class PrepareExtrasTest(unittest.TestCase):
     def test_no_docs_folder_no_claude_file(self):
         self.run_main()
         self.assertFalse(os.path.exists(os.path.join(self.repo, "CLAUDE.md")))
+
+    def run_check(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = prepare_repo.main(["--dir", self.repo, "--check", *args])
+        clear_cache()
+        return rc, out.getvalue()
+
+    def test_check_lists_missing_and_writes_nothing(self):
+        write(self.repo, "pyproject.toml", "")
+        write(self.repo, "pipeline.json", '{\n  "max_tasks": 3\n}\n')
+        os.makedirs(os.path.join(self.repo, "docs"))
+        before = snapshot(self.repo)
+        rc, text = self.run_check()
+        self.assertEqual(rc, 1)
+        self.assertIn("missing: .gitignore: __pycache__/", text)
+        self.assertIn("missing: CLAUDE.md: ## Docs", text)
+        self.assertIn("report: pipeline.json: no `worktrees`", text)
+        self.assertNotIn("ok", text.splitlines())
+        self.assertEqual(snapshot(self.repo), before)  # .gitignore, exclude and pipeline.json untouched
+
+    def test_check_prepared_repo_ok(self):
+        write(self.repo, "pipeline.json", '{"worktrees": true, "gates": [{"name": "u", "cmd": "echo hi"}]}')
+        self.run_main()
+        rc, text = self.run_check()
+        self.assertEqual(rc, 0)
+        self.assertEqual(text, "ok\n")
+
+    def test_check_reports_worktrees_problem_and_exits_1(self):
+        write(self.repo, "pipeline.json", '{"max_tasks": 3}')
+        self.run_main()  # prepared, so only the worktrees problem is left
+        rc, text = self.run_check()
+        self.assertEqual(rc, 1)
+        self.assertIn("report: pipeline.json: no `worktrees`", text)
+        self.assertNotIn("missing: ", text)
+
+    def test_check_with_dry_run_or_add_worktrees_is_argparse_error(self):
+        for extra in (["--dry-run"], ["--add-worktrees"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+                prepare_repo.main(["--dir", self.repo, "--check", *extra])
+            self.assertEqual(cm.exception.code, 2, extra)
 
     def test_existing_docs_section_and_tracked_claude_untouched(self):
         os.makedirs(os.path.join(self.repo, "docs"))
@@ -275,6 +340,35 @@ class PrepareExtrasTest(unittest.TestCase):
             os.chmod(fake, 0o755)
             write(self.repo, "pipeline.json", json.dumps({"gates": [{"name": "t", "cmd": f"{fake} -m pytest"}]}))
             self.assertIn("cannot import `pytest`", self.run_main())
+
+    def report_of(self, cfg):
+        write(self.repo, "pipeline.json", json.dumps(cfg))
+        clear_cache()
+        return prepare_repo.report(self.repo)
+
+    def test_report_no_gates(self):
+        text = "\n".join(self.report_of({"worktrees": True}))
+        self.assertIn("pipeline.json: no `gates` list", text)
+        self.assertIn("(or it is empty)", "\n".join(self.report_of({"worktrees": True, "gates": []})))
+
+    def test_report_gates_present_silent(self):
+        text = "\n".join(self.report_of({"worktrees": True, "gates": [{"name": "u", "cmd": "echo hi"}]}))
+        self.assertNotIn("no `gates` list", text)
+
+    def test_report_no_pipeline_json_silent(self):
+        clear_cache()
+        self.assertNotIn("no `gates` list", "\n".join(prepare_repo.report(self.repo)))
+
+    def test_report_docs_link_tool_missing(self):
+        cfg = {"gates": [{"name": "u", "cmd": "echo hi"}], "docs_links_cmd": "no-such-links-tool-xyz --check"}
+        text = "\n".join(self.report_of(cfg))
+        self.assertIn("`no-such-links-tool-xyz`, which is not on PATH and not a repo file", text)
+        self.assertIn(".claude/tools/docs_links.py", text)
+
+    def test_report_docs_link_tool_present_as_repo_file_silent(self):
+        write(self.repo, "linkcheck", "#!/bin/sh\n")
+        cfg = {"gates": [{"name": "u", "cmd": "echo hi"}], "docs_links_cmd": "linkcheck --check"}
+        self.assertNotIn("docs_links_cmd", "\n".join(self.report_of(cfg)))
 
     def test_crlf_files_keep_their_line_ending(self):
         with open(os.path.join(self.repo, ".gitignore"), "wb") as fh:
@@ -365,53 +459,61 @@ class PrepareExtrasTest(unittest.TestCase):
             os.chdir(old)
         self.assertFalse(os.path.exists(marker))
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def claude(self):
         with open(os.path.join(self.repo, "CLAUDE.md")) as fh:
             return fh.read()
 
-    def test_guidelines_section_written_for_new_claude_md(self):
+    def test_languages_write_no_claude_md_section(self):
         write(self.repo, "Cargo.toml", "")
         write(self.repo, "package.json", "{}")
         self.run_main()
-        text = self.claude()
-        self.assertIn("## Guidelines", text)
-        self.assertIn("rust: read ", text)
-        self.assertIn("js: read ", text)
-        self.assertIn("all: ", text)
-        self.assertIn("driver: read ", text)
-        self.assertIn(os.path.join(prepare_repo.PRACTICES_DIR, "driver-runbook.md"), text)
-        self.assertIn(os.path.join(prepare_repo.PRACTICES_DIR, "lead-rules.md"), text)
-        self.assertIn("CLAUDE.md", lines(self.repo))
-
-    def test_no_language_no_guidelines_section(self):
-        self.run_main()
         self.assertFalse(os.path.exists(os.path.join(self.repo, "CLAUDE.md")))
+        self.assertNotIn("CLAUDE.md", lines(self.repo))
 
-    def test_guidelines_not_written_when_claude_md_exists_but_reported(self):
+    def test_existing_claude_md_left_byte_equal_with_languages(self):
         write(self.repo, "Cargo.toml", "")
         write(self.repo, "CLAUDE.md", "# mine\n")
         out = self.run_main()
         self.assertEqual(self.claude(), "# mine\n")
-        self.assertIn("no `## Guidelines` section", out)
-        self.assertIn("rust", out)
+        self.assertNotIn("Guidelines", out)
 
-    def test_guidelines_dry_run_writes_nothing(self):
+    def test_dry_run_with_languages_writes_nothing(self):
         write(self.repo, "Cargo.toml", "")
         before = snapshot(self.repo)
         out = self.run_main("--dry-run")
-        self.assertIn("rust: read ", out)
+        self.assertNotIn("Guidelines", out)
         self.assertEqual(snapshot(self.repo), before)
 
-    def test_docs_and_guidelines_in_one_new_file(self):
+    def test_docs_section_only_in_new_file(self):
         os.makedirs(os.path.join(self.repo, "docs"))
         write(self.repo, "pyproject.toml", "")
         self.run_main()
         text = self.claude()
         self.assertIn("## Docs", text)
-        self.assertIn("## Guidelines", text)
-        self.assertIn("python: read ", text)
+        self.assertNotIn("## Guidelines", text)
         self.assertEqual(lines(self.repo).count("CLAUDE.md"), 1)
+
+    def test_conventions_section_in_new_claude_md(self):
+        os.makedirs(os.path.join(self.repo, "docs"))
+        self.run_main()
+        text = self.claude()
+        self.assertIn("## Conventions", text)
+        self.assertLess(text.index("## Docs"), text.index("## Conventions"))  # written after the Docs section
+        self.assertIn("`docs/modules/`", text)
+        self.assertEqual(self.run_main().splitlines()[0], "already prepared")  # second run: nothing left to add
+
+    def test_report_missing_conventions(self):
+        os.makedirs(os.path.join(self.repo, "docs"))
+        write(self.repo, "CLAUDE.md", "# x\n\n## Docs\nsee docs/\n")
+        before = self.claude()
+        out = self.run_main()
+        self.assertIn("report: CLAUDE.md: no `## Conventions` section", out)
+        self.assertEqual(self.claude(), before)  # the owner's file is never edited
+
+    def test_no_conventions_report_without_docs_folder(self):
+        write(self.repo, "CLAUDE.md", "# x\n")
+        self.assertNotIn("## Conventions", self.run_main())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -30,10 +30,12 @@ KIND_LEVELS = {
     "generated": WARN,
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
+    "toolcmd": WARN,  # a task changes a tool_cmd pipeline module with no test of its own that runs it (plan_toolcmd)
     # errors
     "publish": ERROR,
     "publish-recipe": ERROR,
     "ci-drift": ERROR,
+    "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size
     "shared-file": ERROR,
     "test-env": ERROR,
     "ux-vars": ERROR,
@@ -47,6 +49,9 @@ KIND_LEVELS = {
     "openapi-pin": ERROR,  # a route task runs the openapi pin before the task that regenerates the spec (plan_openapi_pin)
     "qrun-op": ERROR,
     "test-chain": ERROR,  # a Test: line chains commands with && || ; and a part is neither cs-qrun nor read-only (plan_testcmd)
+    "unittest-path": ERROR,  # a Test: line runs python3 -m unittest on a file, outside the project runner (plan_testcmd)
+    "timing-guard": ERROR,  # a Test: line names a test file whose timing tests skip unless TIMING_TESTS is set (plan_testcmd)
+    "grep-case": WARN,  # a Test: grep -q without -i on one of the task's own Outputs files (plan_testcmd)
     "regex-anchor": ERROR,  # a Test/Done grep regex over many paths with no anchor and no -F (plan_regex_clause)
     "testroot": ERROR,  # a Test: path repeats the root of its test runner (plan_testroot)
     "outputs": ERROR,

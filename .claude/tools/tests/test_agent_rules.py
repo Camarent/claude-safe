@@ -40,6 +40,24 @@ def agent_text(name):
     return "\n".join(parts)
 
 
+CAVEMAN_BEGIN = "<!-- caveman:begin -->"
+
+# Per-agent ceilings on bullets longer than 400 chars (before the caveman block); the ceilings only go down.
+LONG_BULLET_CEILINGS = {
+    "architect.md": 3,
+    "architect/rare-rules.md": 5,
+    "dev.md": 0,
+    "reviewer.md": 0,
+    "web-tester.md": 0,
+}
+
+
+def long_bullet_count(text):
+    """Lines starting with '- ' over 400 chars, before the caveman block."""
+    head = text.split(CAVEMAN_BEGIN, 1)[0]
+    return sum(1 for line in head.splitlines() if line.startswith("- ") and len(line) > 400)
+
+
 def over_cap_message(caps, agents_dir):
     """One line per agent file over its cap in caps (name, size, cap); empty when all fit."""
     lines = []
@@ -99,6 +117,18 @@ class AgentRules(unittest.TestCase):
         self.assertIn("PASS: report only the verdict, the counts line", text)
         self.assertIn("FAIL: keep every wrong item with its quote", text)
 
+    def test_reviewer_stops_edge_case_loop_after_two_rounds(self):
+        text = read(os.path.join(AGENTS, "reviewer.md"))
+        self.assertIn("stops after two rounds of edge cases", text)
+        self.assertIn("do not start round three", text)
+
+    def test_architect_audit_fix_guard_and_lint_rules(self):
+        text = read(os.path.join(AGENTS, "architect.md"))
+        self.assertIn("lazy re-export", text)
+        self.assertIn("boundary layer", text)
+        self.assertIn("`ruff check <paths>`, never a narrowed `--select`", text)
+        self.assertIn("is dropped from Done, not iterated", text)
+
     def test_architect_uses_batch(self):
         text = read(os.path.join(AGENTS, "architect.md"))
         self.assertIn("`cs-plan batch`", text)
@@ -117,6 +147,30 @@ class AgentRules(unittest.TestCase):
         self.assertNotIn("any file", text)
         self.assertIn("reports CONFLICT except add/add on `__init__.py`, merged per step 4", text)
         self.assertIn("Edit and resolve nothing except step 4's `__init__.py` case", text)
+
+    def test_architect_estimate_recount_merge_conventions_and_docs_rules(self):
+        text = read(os.path.join(AGENTS, "architect.md"))
+        self.assertIn("Estimate before the route", text)
+        self.assertIn("Re-count the tasks after every plan-fix round", text)
+        self.assertIn("merge tasks instead of adding", text)
+        self.assertIn("read the `## Conventions` section", text)
+        self.assertIn("A docs task lists docs files only in `Predicted paths:`", text)
+
+    def test_plan_reviewer_never_cites_bare_line_numbers(self):
+        text = read(os.path.join(AGENTS, "plan-reviewer.md"))
+        self.assertIn("Never cite a bare line number of a plan or task file as proof", text)
+
+    def test_long_bullet_count_counts_only_long_bullets_before_caveman(self):
+        long_bullet = "- " + "x" * 498
+        self.assertEqual(len(long_bullet), 500)
+        text = "\n".join([long_bullet, "- short", "x" * 500, CAVEMAN_BEGIN, "- " + "y" * 500])
+        self.assertEqual(long_bullet_count(text), 1)
+
+    def test_long_bullets_stay_under_per_agent_ceilings(self):
+        for rel, ceiling in LONG_BULLET_CEILINGS.items():
+            text = read(os.path.join(AGENTS, *rel.split("/")))
+            count = long_bullet_count(text)
+            self.assertLessEqual(count, ceiling, f"{rel}: {count} long bullets > ceiling {ceiling}")
 
 
 class FreshnessAuditorAgent(unittest.TestCase):

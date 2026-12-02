@@ -101,3 +101,14 @@ def _cite_msg(worktree, where, path, line, end, before):
     if (end or line) > len(lines):
         return f"{where} but {path} has {len(lines)} lines"
     return _symbol_msg(where, path, lines, line, before)
+
+
+def named_msg(worktree, where, path, sym):
+    """-> the message when path (a bare name resolved as in _cite_msg) is missing or does not hold the symbol sym anywhere in that file; None when it holds. A cite that names a symbol is checked by the symbol, not by its line."""
+    full = _inside(worktree, _resolve_bare(worktree, path))
+    lines = _lines(full) if full else None
+    if lines is None:
+        return f"{where} but {path} is missing"
+    if _first_line(lines, sym) is None:
+        return f"{where} but {sym} is not in {path}"
+    return None

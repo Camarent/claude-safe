@@ -11,6 +11,9 @@ import tempfile
 from .configuration import (
     AUDIT_TOOLS_MIN_FIELDS,
     AUDIT_TOOLS_TAG,
+    DOCS_LINKS_CMD_KEY,
+    DOCS_LINKS_FALLBACK,
+    GATES_KEY,
     PATH_HINT,
     PIPELINE_JSON,
     PYTHON_MODULE_PROBES,
@@ -144,3 +147,30 @@ def toolchain_problems(repo: str) -> list[str]:
                             f"gate `{g['name']}`: `{word}` cannot import `{mod}`: install it in that interpreter's environment (or point the gate at the venv's python)"
                         )
     return out
+
+
+def gates_missing(repo: str) -> list[str]:
+    """-> a report line when pipeline.json exists and its `gates` list is absent or empty (the driver then runs no gate). No pipeline.json, no line."""
+    if not os.path.exists(os.path.join(repo, PIPELINE_JSON)):
+        return []
+    if project(repo).get(GATES_KEY):
+        return []
+    return [f"{PIPELINE_JSON}: no `{GATES_KEY}` list (or it is empty): the project runs no gate; add the project's gate commands"]
+
+
+def docs_links_missing(repo: str) -> list[str]:
+    """-> a report line when pipeline.json sets `docs_links_cmd` and its first word is neither on PATH nor a repo file; the stdlib fallback is named."""
+    try:
+        data = json.loads(read_text(os.path.join(repo, PIPELINE_JSON)))
+    except (OSError, ValueError):
+        return []  # no file or a broken one: not ours to judge here
+    cmd = data.get(DOCS_LINKS_CMD_KEY) if isinstance(data, dict) else None
+    words = _first_words(cmd) if isinstance(cmd, str) and cmd.strip() else []
+    if not words:
+        return []
+    word = words[0][0]
+    if os.path.isfile(os.path.join(repo, word)) or shutil.which(word):
+        return []
+    return [
+        f"{PIPELINE_JSON}: `{DOCS_LINKS_CMD_KEY}` runs `{word}`, which is not on PATH and not a repo file: final-docs cannot check links; use the fallback `{DOCS_LINKS_FALLBACK}` (python3 -I {DOCS_LINKS_FALLBACK} FILE...)"
+    ]

@@ -137,6 +137,44 @@ class RunTest(unittest.TestCase):
         v, _ = acceptance.run(d, "f", "f", lambda c, w, t: (0, ""), reviewer=lambda brief: "MANUAL 1: PASS - ok")
         self.assertEqual(v, DONE)
 
+    def test_missing_manual_line_is_asked_again_once_for_those_items_only(self):
+        d = make_repo("## Acceptance checklist\n- cmd: true\n- eyes: first\n- eyes: second\n")
+        briefs = []
+
+        def reviewer(brief):
+            briefs.append(brief)
+            return "MANUAL 1: PASS - ok" if len(briefs) == 1 else ""
+
+        v, _ = acceptance.run(d, "f", "f", lambda c, w, t: (0, ""), reviewer=reviewer)
+        self.assertEqual(len(briefs), 2)
+        self.assertIn("2. second", briefs[1])
+        self.assertNotIn("1. first", briefs[1])
+        self.assertEqual(v, FAIL)
+
+    def test_retry_that_fills_the_gap_passes(self):
+        d = make_repo("## Acceptance checklist\n- cmd: true\n- eyes: looks right\n")
+        replies = iter(["", "MANUAL 1: PASS - ok"])
+        calls = []
+
+        def reviewer(brief):
+            calls.append(brief)
+            return next(replies)
+
+        v, _ = acceptance.run(d, "f", "f", lambda c, w, t: (0, ""), reviewer=reviewer)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(v, DONE)
+
+    def test_full_reply_does_not_trigger_a_second_call(self):
+        d = make_repo("## Acceptance checklist\n- cmd: true\n- eyes: looks right\n")
+        calls = []
+
+        def reviewer(brief):
+            calls.append(brief)
+            return "MANUAL 1: PASS - ok"
+
+        acceptance.run(d, "f", "f", lambda c, w, t: (0, ""), reviewer=reviewer)
+        self.assertEqual(len(calls), 1)
+
     def test_script_role_accepts_pass_with_manual(self):
         self.assertEqual(verdict(SCRIPT, f"VERDICT: {PASS_WITH_MANUAL}\nall automatic checks passed"), (PASS_WITH_MANUAL, "report line"))
         self.assertEqual(verdict(SCRIPT, "VERDICT: PASS\nx")[0], FAIL)

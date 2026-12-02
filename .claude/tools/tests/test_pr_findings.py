@@ -239,6 +239,82 @@ class PrAlertsTest(unittest.TestCase):
         self.assertIn("app/db.py:12", text)
         self.assertIn("https://x/1", text)
 
+    def test_code_scanning_bot_review_comment_is_a_new_finding(self):
+        answers = {"pulls/7/comments": _ok([_review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", 12)])}
+        result, _ = self._run(answers)
+        self.assertEqual([(a.kind, a.path, a.line, a.message) for a in result["new"]], [("review-comment", "app/db.py", 12, "Tainted SQL")])
+
+    def test_code_scanning_bot_login_with_app_suffix_is_a_new_finding(self):
+        answers = {"pulls/7/comments": _ok([_review_comment(31, "github-advanced-security[bot]", "Tainted SQL", "app/db.py", 12)])}
+        result, _ = self._run(answers)
+        self.assertEqual([(a.kind, a.path, a.line, a.message) for a in result["new"]], [("review-comment", "app/db.py", 12, "Tainted SQL")])
+
+    def test_other_user_review_comment_is_ignored(self):
+        # decoy: a human's comment on the same PR is not a scanner finding
+        answers = {"pulls/7/comments": _ok([_review_comment(31, "some-human", "looks fine", "app/db.py", 12)])}
+        result, _ = self._run(answers)
+        self.assertEqual(result["new"], [])
+
+    def test_review_comment_seen_in_earlier_round_is_not_reported_again(self):
+        answers = {"pulls/7/comments": _ok([_review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", 12)])}
+        self.fake = FakeRun(answers)
+        seen = {pr_findings._review_key(pr_findings._review_alert(_review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", 12)))}
+        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=lambda repo, *a: self.fake(["git", *a], repo)):
+            result = pr_findings.pr_alerts(REPO, 7, "master", HEAD, run=self.fake, say=[].append, seen=seen)
+        self.assertEqual(result["new"], [])
+
+    def test_same_review_text_on_another_line_is_a_new_finding(self):
+        answers = {"pulls/7/comments": _ok([_review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", 40)])}
+        self.fake = FakeRun(answers)
+        seen = {pr_findings._review_key(pr_findings._review_alert(_review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", 12)))}
+        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=lambda repo, *a: self.fake(["git", *a], repo)):
+            result = pr_findings.pr_alerts(REPO, 7, "master", HEAD, run=self.fake, say=[].append, seen=seen)
+        self.assertEqual([a.line for a in result["new"]], [40])
+
+    def test_same_review_finding_twice_in_one_round_is_listed_once(self):
+        answers = {
+            "pulls/7/comments": _ok(
+                [
+                    _review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", 12),
+                    _review_comment(32, "github-advanced-security", "Tainted SQL", "app/db.py", 12),
+                ]
+            )
+        }
+        result, _ = self._run(answers)
+        self.assertEqual(len(result["new"]), 1)
+
+    def test_outdated_review_comment_without_line_is_ignored(self):
+        # the code changed since the comment: GitHub gives line null, original_line keeps the old line
+        outdated = _review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", None)
+        outdated["original_line"] = 12
+        answers = {"pulls/7/comments": _ok([outdated])}
+        result, _ = self._run(answers)
+        self.assertEqual(result["new"], [])
+
+    def test_review_comment_of_a_code_scanning_alert_is_listed_once(self):
+        # the same scanner finding as a code-scanning alert and as a review comment: one new finding
+        answers = {
+            "alerts?pr=": _ok([_rule_alert(9, 12, message="Tainted SQL")]),
+            "pulls/7/comments": _ok([_review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", 12)]),
+        }
+        result, _ = self._run(answers)
+        self.assertEqual([a.kind for a in result["new"]], ["code-scanning"])
+
+    def test_review_comments_api_error_blocks(self):
+        answers = {"pulls/7/comments": _fail(500)}
+        with self.assertRaises(pr_findings.FindingsReadError):
+            self._run(answers)
+
+    def test_review_comments_api_off_is_skipped(self):
+        answers = {"pulls/7/comments": _fail(404)}
+        result, said = self._run(answers)
+        self.assertEqual(result["new"], [])
+        self.assertEqual(len(said), 1)
+
+
+def _review_comment(cid, login, body, path, line):
+    return {"id": cid, "user": {"login": login}, "body": body, "path": path, "line": line, "html_url": f"https://github.com/o/r/pull/7#discussion_r{cid}"}
+
 
 if __name__ == "__main__":
     unittest.main()

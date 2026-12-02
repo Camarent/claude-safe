@@ -130,6 +130,22 @@ class CheckStageTest(unittest.TestCase):
         )
         self.assertEqual([p for p in probs if p.startswith(WIRED_PREFIXES)], [])
 
+    def test_phase_size_limits_a_stage_outside_phases(self):
+        tasks = {f"task-{i}": f"Predicted paths: src/f{i}.py\n" for i in range(1, 22)}
+        got = [p for p in self.rules_stage(tasks) if p.startswith("phase-size:")]
+        self.assertEqual(len(got), 1)
+        self.assertIn("21 tasks not yet started in a stage outside phases/, the phase_size is 20", got[0])
+
+    def test_phase_size_passes_at_the_limit(self):
+        tasks = {f"task-{i}": f"Predicted paths: src/f{i}.py\n" for i in range(1, 21)}
+        self.assertEqual([p for p in self.rules_stage(tasks) if p.startswith("phase-size:")], [])
+
+    def test_phase_size_does_not_limit_a_phase_stage(self):
+        self.d = os.path.join(self.root, ".work", "feat", "phases", "01-a")
+        os.makedirs(self.d)
+        tasks = {f"task-{i}": f"Predicted paths: src/f{i}.py\n" for i in range(1, 22)}
+        self.assertEqual([p for p in self.rules_stage(tasks) if p.startswith("phase-size:")], [])
+
     def test_missing_tasks_md(self):
         self.assertEqual(plan_check.check_stage(self.d), (0, [f"{self.d}/TASKS.md missing"]))
 

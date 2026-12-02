@@ -1,8 +1,3 @@
-29000
-# architect.md: 27000 (was 26000) because task-8 moved four always-read brief rules into it; they must sit in the main file, not rare-rules.md.
-# architect.md: 27400 (was 27000) because the UI job rule bullet (glossary, sign-off, prototype) is always-read planning guidance; it sits in the main file, not rare-rules.md.
-# architect.md: 27700 (was 27400) because the three plan-check rules (qrun-op, pins, docs-count) are always-read planning guidance; they sit in the main file, not rare-rules.md.
-# architect.md: 28000 (was 27700) because task-8 replaced the .work output bullet with the output-path rule and added the research and ops-input bullets; they are always-read planning guidance, so they sit in the main file, not rare-rules.md.
-# architect.md: 28600 (was 28000) because task-10 added the research trigger table; always-read planning guidance, so it sits in the main file, not rare-rules.md.
-# architect.md: 28800 (was 28600) because the wiring bullet (every new module mounted from the real entry, reach proof) is always-read planning guidance; it sits in the main file, not rare-rules.md.
-# architect.md: 29000 (was 28800) because pipeline-backlog-3 item 10 made the docs-shared rule name only docs a task writes (28972 bytes); always-read planning guidance, so it sits in the main file.
+# architect.md: 19927 (was 24900) because the planner-rules item-4 target is 20000; the estimate, re-count, merge and docs rules stay in the main file, the rest moved to architect/rare-rules.md.
+# architect.md: 20550 (owner 2026-12-02: caps get a little room) because the cap is the size 19927 plus 3 percent, rounded up to 50 bytes.
+20550

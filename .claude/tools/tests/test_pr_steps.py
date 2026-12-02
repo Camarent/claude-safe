@@ -38,6 +38,7 @@ case "$1 $2" in
   "pr list") if [ -f "$GH_LOG.pr" ]; then echo '[{"number": 7, "url": "u"}]'; else echo '[]'; fi ;;
   "pr create") touch "$GH_LOG.pr"; echo "https://example/pull/7" ;;
   "pr ready") [ -f "$GH_LOG.readyfail" ] && { echo "cannot" >&2; exit 1; }; exit 0 ;;
+  "pr edit") [ -f "$GH_LOG.editfail" ] && { echo "no edit" >&2; exit 1; }; exit 0 ;;
   "pr view")
     case "$*" in
       *headRefOid*) echo '{"headRefOid": "sha-ok"}' ;;
@@ -52,7 +53,7 @@ case "$1 $2" in
   "pr checks") echo "pr checks must not be called" >&2; exit 1 ;;
   "run list") cat "$GH_LOG.runs" 2>/dev/null || echo '[{"name": "ci", "status": "completed", "conclusion": "success"}]' ;;
   "repo view") echo '{"nameWithOwner": "o/r"}' ;;
-  "api "*) case "$*" in *alerts*) echo '[]' ;; *) echo '{"check_runs": []}' ;; esac ;;
+  "api "*) case "$*" in *alerts*) echo '[]' ;; *pulls/*/comments*) echo '[]' ;; *) echo '{"check_runs": []}' ;; esac ;;
 esac
 """
 
@@ -110,6 +111,24 @@ class RunTest(Base):
         self.assertTrue(order[0].startswith("pr create") and order[1].startswith("pr ready") and order[2].startswith("run list"))
         self.assertFalse([x for x in c if x.startswith("pr checks")])
         self.assertIn("stage/x", git(self.d, "ls-remote", "--heads", "origin"))
+
+    def test_ready_edits_the_generated_body_before_ready_and_a_failed_edit_does_not_block(self):
+        self.add_origin()
+        self.commit_on_stage()
+        pr_ops.run("open", self.d, "s", "x")
+        pr_ops.run("push", self.d, "s", "x")
+        v, text = pr_ops.run("ready", self.d, "s", "x")
+        self.assertEqual(v, "DONE", text)
+        c = self.calls()
+        edit = [i for i, x in enumerate(c) if x.startswith("pr edit")]
+        ready = [i for i, x in enumerate(c) if x.startswith("pr ready")]
+        self.assertTrue(edit and ready and edit[0] < ready[0])
+        self.assertIn("## Goal", Path(self.log).read_text(encoding="utf-8"))
+        self.assertNotIn(self.d, Path(self.log).read_text(encoding="utf-8"))
+        Path(self.log + ".editfail").touch()
+        v, text = pr_ops.run("ready", self.d, "s", "x")
+        self.assertEqual(v, "DONE", text)
+        self.assertGreater(len([x for x in self.calls() if x.startswith("pr ready")]), len(ready))
 
     def test_empty_stage_branch_is_not_pushed_and_gets_no_pr(self):
         self.add_origin()

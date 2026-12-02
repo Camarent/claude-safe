@@ -32,8 +32,8 @@ Plain rule line.
 # one concrete role rule per real agent file that must reach the prompt (the Claude-only sentence of dev's Bash rules line is dropped)
 REAL_RULES = {
     "dev": [
-        "Bash rules: One Bash command per call.",
-        "Never run a full gate command",
+        "Tests: run every test/build/check command as `cs-qrun -- <command>`.",
+        "Hard denials: `cs-qrun -- <cmd>` alone in one call (no pipe, no `;`); `git -C <dir>` never `cd`; never a full gate in your own Bash.",
         "A Bash call that hits the agent tool timeout is never a reason to report BLOCKED",
     ],
     "docs-writer": [

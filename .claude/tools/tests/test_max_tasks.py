@@ -23,12 +23,22 @@ def table(n):
 class PlanCheckLimit(unittest.TestCase):
     def stage(self, n, cfg=None):
         d = tracked_mkdtemp()
-        if cfg is not None:
-            with open(os.path.join(d, "pipeline.json"), "w") as f:
-                f.write(cfg)
+        cfg_file = os.path.join(d, "pipeline.json")
+        with open(cfg_file, "w") as f:  # build past the cap: `task` refuses over max_tasks; the limit under test is set after the build
+            f.write('{"max_tasks": 1000}')
         cli_plan.main(["stage-init", "--stage", "S", "--goal", "g", "--dir", d])
         for i in range(1, n + 1):
-            cli_plan.main(["task", "--stage", "S", "--id", str(i), "--title", f"t{i}", "--paths", f"src/f{i}.py", "--test", "true", "--done", "ok", "--dir", d])
+            self.assertEqual(
+                cli_plan.main(
+                    ["task", "--stage", "S", "--id", str(i), "--title", f"t{i}", "--paths", f"src/f{i}.py", "--test", "true", "--done", "ok", "--dir", d]
+                ),
+                0,
+            )
+        if cfg is not None:
+            with open(cfg_file, "w") as f:
+                f.write(cfg)
+        else:
+            os.remove(cfg_file)
         return os.path.join(d, ".work", "S")
 
     def test_31_tasks_fail_30_pass_and_the_limit_is_configurable(self):

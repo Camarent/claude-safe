@@ -175,6 +175,23 @@ def _affected_value(a, paths) -> str:
     return ",".join(affected.importers([os.path.join(a.dir, p) for p in paths], os.path.join(root, "tests"), root))
 
 
+def _check_room(d, ents):
+    """Refuse the task when the tasks not yet started, this one included, would pass max_tasks."""
+    began = pf.started_tasks(d)
+    msg = plan_check.limit_problem(d, len([e for e in ents if e["id"] not in began]) + 1)  # the new task is not started yet
+    if msg:
+        raise pf.PlanError(msg)
+
+
+def _check_wave(d, tid, ents, wave, paths):
+    """Refuse the task when another task of the same wave shares a path with it (the rule of plan check)."""
+    new_modes = pf.path_modes(f"{pf.TASK_FIELDS['paths']}{', '.join(paths)}")
+    for e in ents:
+        ov = e["wave"] == wave and pf.wave_conflict(new_modes, pf.task_path_modes(d, e["id"]))  # a shared `(rows)` file is fine
+        if ov:
+            raise pf.PlanError(f"{tid} and {e['id']} share paths in wave {wave}: {ov[0]} / {ov[1]}")
+
+
 def _add_task(a):
     d, paths = pf.stage_dir(a), pf.csv(a.paths)
     if not os.path.exists(pf.tasks_path(d)):
@@ -183,14 +200,11 @@ def _add_task(a):
     if tid in pf.started_tasks(d):
         raise pf.PlanError(f"{tid} already started (orch.jsonl has a dispatch or skip for it): pick a free id")
     ents = [e for e in pf.read_entries(d) if e["id"] != tid]
+    _check_room(d, ents)
     deps = _known_deps(a, ents)
     by_id = {e["id"]: e for e in ents}
     wave = a.wave or max([by_id[x]["wave"] for x in deps] or [0]) + 1
-    new_modes = pf.path_modes(f"{pf.TASK_FIELDS['paths']}{', '.join(paths)}")
-    for e in ents:
-        ov = e["wave"] == wave and pf.wave_conflict(new_modes, pf.task_path_modes(d, e["id"]))  # the rule of plan check: a shared `(rows)` file is fine
-        if ov:
-            raise pf.PlanError(f"{tid} and {e['id']} share paths in wave {wave}: {ov[0]} / {ov[1]}")
+    _check_wave(d, tid, ents, wave, paths)
     e = {"id": tid, "title": a.title, "owner": a.model, "wave": wave, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
     a.affected = _affected_value(a, paths)
     write_text(os.path.join(d, tid + ".md"), pf.render_task(e, a, paths))

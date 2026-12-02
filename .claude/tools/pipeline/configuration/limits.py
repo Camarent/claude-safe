@@ -46,10 +46,12 @@ PIPELINE_EXCLUDES = (
 EXCLUDE_FILE = "info/exclude"  # prepare_repo.py: path under the git dir, resolved with `git rev-parse --git-path`
 GITIGNORE_FILE = ".gitignore"  # prepare_repo.py: the repo's tracked ignore file, gets the same entries as the exclude file
 LANG_IGNORES = (
-    (("pyproject.toml", "setup.py", "requirements.txt"), ("__pycache__/", "*.pyc", ".venv/", ".coverage", ".pytest_cache/")),
+    (("pyproject.toml", "setup.py", "requirements.txt"), ("__pycache__/", "*.pyc", ".venv/", ".coverage", ".coverage.*", ".pytest_cache/")),
     (("package.json",), ("node_modules/", "dist/")),
     (("Cargo.toml",), ("target/",)),
 )  # prepare_repo.py: marker files in the repo root -> .gitignore lines for that language (only detected languages get lines; untracked build output stops the dirty-tree preflight)
+GITATTRIBUTES_FILE = ".gitattributes"  # prepare_repo.py: the repo's tracked attributes file, gets GITATTRIBUTES_LINES when a notes or changelog file exists
+GITATTRIBUTES_LINES = (".notes/later.md merge=union", "CHANGELOG.md merge=union")  # prepare_repo.py: union merge keeps both sides of parallel appends
 AUDIT_TOOLS_TAG = "audit-tools"  # prepare_repo.py: info string of the AUDIT.md fenced block checked for malformed lines
 AUDIT_TOOLS_MIN_FIELDS = 4  # `name | cwd | command | parser` (audit/audit_run.py rejects fewer)
 WORKTREES_KEY = "worktrees"  # prepare_repo.py: pipeline.json key reported (and added with --add-worktrees) when missing
@@ -57,14 +59,14 @@ PIPELINE_JSON = "pipeline.json"  # prepare_repo.py: project settings file name
 CLAUDE_FILE = "CLAUDE.md"  # prepare_repo.py: workspace notes file that may get the `## Docs` section
 DOCS_HEADING = "## Docs"  # heading final-docs looks for in CLAUDE_FILE
 DOCS_SECTION_TEMPLATE = "{heading}\n\nDocs folder: `{dir}/`\n"  # prepare_repo.py: the section written when the repo has a docs folder
-GUIDELINES_HEADING = "## Guidelines"  # heading of the CLAUDE.md section that points agents at the language guidelines
-GUIDELINES_SECTION_TEMPLATE = "{heading}\n\n{lines}\n"  # prepare_repo.py: the section written for the detected languages
-GUIDELINES_LANG_LINE = "{lang}: read {dir}/{lang}.md before editing {lang} files"  # one line per detected language
-GUIDELINES_BASE_LINE = "all: {dir}/base.md"  # always listed
-GUIDELINES_RUNBOOK_LINES = (
-    "driver: read {dir}/driver-runbook.md when you watch a running pipeline driver, when it blocks, or when you wake up to check a stage",
-    "lead: read {dir}/lead-rules.md when you change the pipeline, plan a pipeline fix, or sync installed pipeline config",
-)  # prepare_repo.py: practices links appended to the guidelines section ({dir} = PRACTICES_DIR); one line per file
+CONVENTIONS_HEADING = "## Conventions"  # prepare_repo.py: heading of the section written after `## Docs` in a new CLAUDE.md
+CONVENTIONS_SECTION_TEMPLATE = (
+    "{heading}\n\n"
+    "- One fact lives in one doc; other docs link to it.\n"
+    "- Module contracts live under `{dir}/modules/`.\n"
+    "- No machine counts or line numbers in hand-written docs.\n"
+    "- A docs change ships in the same stage as the code change.\n"
+)  # prepare_repo.py: the section written with the docs section (same condition)
 LANG_MARKERS = (
     ("cpp", ("CMakeLists.txt", "meson.build", "*.cpp", "*.cc", "*.hpp"), ("", "src")),
     ("rust", ("Cargo.toml",), ("",)),
@@ -84,6 +86,8 @@ LANG_EXTENSIONS = (
 GUIDELINES_EXT = ".md"  # guidelines.py digest: one file per language and base.md, all in GUIDELINES_DIR
 BASE_GUIDELINE = "base.md"  # guidelines.py digest: the guideline file that applies to every change
 GUIDELINES_DIGEST_MAX_LINES = 60  # guidelines.py digest: most lines digest() returns, pointers included
+GUIDELINES_KEY = "guidelines"  # pipeline.json key: language slug -> guideline file name, overrides "<lang>.md" in guidelines.served
+GUIDELINES_NOTE = " Guidelines for the files this task predicts (read before editing): {files}."  # briefs.py guidelines_note: the dev and review brief sentence
 VIBE_CLAUDE_ONLY_TOOLS = ("Task", "TodoWrite", "Agent", "WebFetch")  # vibe_prompt.py: Claude-only tools; an agent-file line naming one is not sent to vibe
 TOOL_PROBE_TIMEOUT_S = 30  # prepare_repo.py: one `<python> -c "import pytest"` probe
 SHELL_KEYWORDS = frozenset(
@@ -339,6 +343,7 @@ GATE_MODE_FULL = "full"  # gate mode of a command or script that names no mode f
 HEADER_LINES_MAX = 10  # first lines of a script scanned for the modes its header lists
 EV_GATE_CMD = "gate_cmd"  # metrics.jsonl: one record per gate command run by the task gates or a wave merge (gate name, exit code, seconds)
 EV_RETRY_REFRESH = "retry_refresh"  # orch.jsonl: `retry` rebased the job branch (or dropped leftovers); no verdict, so history() must not end on it
+EV_PROVIDER_FALLBACK = "provider_fallback"  # orch.jsonl: a session of a non-claude provider failed cleanly and reran on claude (provider, role, dispatch); the retro counts them per provider
 LEAD_EV = "lead"  # metrics.jsonl event of one lead session of a stage (not a "session" row, so session totals stay the agents' sum)
 LEAD_AGENT_EV = "lead-agent"  # metrics.jsonl event of one agent a lead session spawned (subagents/ log) inside the stage window
 LEAD_AGENT_UNMATCHED_EV = "lead-agent-unmatched"  # metrics.jsonl event: how many such logs could not be tied to the stage (partly outside its window)
@@ -348,6 +353,8 @@ LIMIT_MARGIN_S = 120  # wait this long after the printed reset time before runni
 LIMIT_FALLBACK_S = 900  # no parsable reset time: wait this long, then try again
 LIMIT_RECHECK_S = 900  # a usage-limit wait runs in slices of this many seconds; the session re-reads the clock after each slice (tool setting limit_recheck_s)
 LIMIT_WAIT_MAX_S = 8 * 3600  # total waiting per session; beyond this the limit notice stays the result (the run then stops as before)
+LIMIT_PROBE_TIMEOUT_S = 120  # the probe of a usage-limit wait (claude.limit_probe): one short claude run that must answer within this many seconds (tool setting limit_probe_timeout_s)
+LIMIT_PROBE_PROMPT = "Reply with the word ok."  # the probe's prompt: a one-turn claude run without tools (tool setting limit_probe_prompt)
 QRUN_LOG_MAX_AGE_S = int(os.environ.get("QRUN_LOG_MAX_AGE_S", 7 * 24 * 3600))  # qrun-*.log older than this may be pruned by the next qrun run ...
 QRUN_LOG_MIN_KEEP = int(os.environ.get("QRUN_LOG_MIN_KEEP", 20))  # ... but only while at least this many newer logs remain (a minimum, no cap)
 QRUN_LOG_MAX_COUNT = 100  # at most this many qrun-*.log files stay in the temp dir, fresh or not (a cap, not a floor)

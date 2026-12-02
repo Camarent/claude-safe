@@ -1,17 +1,13 @@
-"""Runbook practices: the driver runbook and the lead rules exist, ship with the installer, and the prepare-repo template links both."""
+"""Runbook practices: the driver runbook and the lead rules exist and ship with the installer."""
 
 import os
 import re
-import sys
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 PRACTICES = os.path.join(REPO, ".claude", "practices")
 INSTALLER = os.path.join(REPO, "scripts", "install-claude-config.sh")
 RUNBOOK_FILES = ("driver-runbook.md", "lead-rules.md")
-
-sys.path.insert(0, os.path.join(REPO, ".claude", "tools"))
-from pipeline.configuration import GUIDELINES_RUNBOOK_LINES
 
 
 def installer_skip_list():
@@ -32,12 +28,6 @@ class RunbookPractices(unittest.TestCase):
     def test_practices_dir_is_not_skipped_by_installer(self):
         # the installer syncs each top-level ~/.claude item; .claude/practices ships unless its name is in the skip list
         self.assertNotIn("practices", installer_skip_list())
-
-    def test_template_links_both_files(self):
-        for name in RUNBOOK_FILES:
-            with self.subTest(name=name):
-                self.assertTrue(any("{dir}/" + name in ln for ln in GUIDELINES_RUNBOOK_LINES))
-        self.assertEqual(len(GUIDELINES_RUNBOOK_LINES), len(RUNBOOK_FILES))
 
 
 if __name__ == "__main__":

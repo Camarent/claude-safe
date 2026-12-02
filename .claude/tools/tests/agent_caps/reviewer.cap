@@ -1,7 +1,2 @@
-14200
-# dev.md: 13700 (was 13500) and reviewer.md: 12300 (was 12200) because task-3 added the Bash rules line to both (and the CCN and tooling-BLOCKED lines to dev.md); they must sit in the main files, not rare-rules.md.
-# dev.md: 14600 (was 13700) and reviewer.md: 13300 (was 12300) because task-8 put the E1-E4 escalation rules in both main files: test_escalation_docs.py requires them word for word in each doc, so they cannot move to rare-rules.md.
-# dev.md: 15100 (was 14600) and reviewer.md: 13700 (was 13300) because the five denial brief rules (cd_git, qrun, segments, sed, guard) sit in both main files: test_escalation_docs.py requires them word for word in each doc, so they cannot move to rare-rules.md.
-# reviewer.md: 13900 (was 13700) because task-14 item docs added the follow-up rules to reviewer.md too (13842 bytes); test_escalation_docs.py requires them word for word in each doc.
-# reviewer.md: 14100 (was 13900) because task-7 added the mutation-FAIL rule (exact command and mutated line, clean-tree rerun) to reviewer.md; the reviewer must read it in the main file.
-# reviewer.md: 14200 (was 14100) because the docs-redesign task-11 Docs line (devs and reviewers never edit docs, cite by symbol) is always-read guidance; it sits in the main file.
+# reviewer.md: 9992 (was 14277) because planner-rules task-2 moved rules out of reviewer.md while the caveman paragraph, the path:line format and the escalation and denial rules stay in the main file; the cap is the size plus 3 percent, rounded up to 50 bytes.
+10300

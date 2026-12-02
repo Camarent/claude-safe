@@ -6,6 +6,11 @@
 #                                                 ~/.claude/.provision-backup/<UTC time>/)
 #   scripts/sync-claude-config.sh --compare [REF] writes nothing; exit 0 when ~/.claude matches REF, 10 when a file
 #                                                 would be overwritten (the driver's pipeline_install_check)
+#   scripts/sync-claude-config.sh --list-stale [REF] writes nothing; prints the stale files (see below), exit 10 when
+#                                                 there are some, 0 otherwise
+# Stale files: the ~/.claude files the last --apply installed (listed in ~/.claude/.provision-manifest) that REF no
+# longer has. --apply moves them into ~/.claude/.provision-backup/<UTC time>/, never deletes them. Files not in the
+# manifest (user files, pl-* generated agents) are never stale.
 # Steps: refuse while a wave driver runs (.work/<stage>/wave.lock held), make a detached worktree of REF,
 # run its scripts/install-claude-config.sh (with --dry-run unless --apply), print the agents rehosted by
 # host_agents.py (dry run only: no write flag is ever passed), remove the worktree, print the commit.
@@ -19,13 +24,24 @@ ref="HEAD"
 ref_named=0
 apply=0
 compare=0
+list_stale=0
+
+# --compare blocks (exit 10) only when a file of these groups differs from REF; other groups (code: tools, bin,
+# skills, ...) are compared to MAIN_BRANCH and reported without blocking.
+CLAUDE_BLOCKING_GROUPS=(agents practices)
+# The manifest of the files the last --apply installed, and the folder stale files are moved to (both in ~/.claude).
+MANIFEST_NAME=.provision-manifest
+PROVISION_BACKUP_DIR=.provision-backup
+# Top-level names install-claude-config.sh never copies (same list as CLAUDE_CONFIG_SKIP there).
+CLAUDE_SKIP_TOP=(.work logs parked projects bin-host settings.json)
 
 say() { printf '%s\n' "$*"; }
 usage() {
   say "usage: scripts/sync-claude-config.sh [--apply|--compare] [REF]"
-  say "  default: dry run, lists the ~/.claude files that would be overwritten; nothing is written"
-  say "  --apply: write ~/.claude from REF; replaced files are saved in ~/.claude/.provision-backup/<UTC time>/"
+  say "  default: dry run, lists the ~/.claude files that would be overwritten and the stale ones; nothing is written"
+  say "  --apply: write ~/.claude from REF; replaced files are saved in ~/.claude/.provision-backup/<UTC time>/; stale files moved there too"
   say "  --compare: nothing written; exit 0 when ~/.claude matches REF, 10 when it differs"
+  say "  --list-stale: print the stale files only; exit 10 when there are some (wins over --apply)"
   say "  --ref REF: sync REF (same as the positional REF); --apply needs it unless this checkout is on $MAIN_BRANCH"
 }
 
@@ -33,6 +49,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --apply) apply=1 ;;
     --compare) compare=1 ;;
+    --list-stale) list_stale=1 ;;
     -h|--help) usage; exit 0 ;;
     --ref)
       [ $# -ge 2 ] || { usage >&2; exit 2; }
@@ -66,13 +83,62 @@ driver_running() {
   return 1
 }
 
-if [ "$compare" = 0 ] && driver_running; then
+# ref_claude_files TREE: the ~/.claude-relative files that TREE's .claude/ installs (no skipped top name, no bytecode).
+ref_claude_files() {
+  local f top s skip
+  while IFS= read -r f; do
+    f="${f#.claude/}"
+    top="${f%%/*}"
+    skip=0
+    case "$f" in *.pyc|*__pycache__/*) skip=1 ;; esac
+    for s in "${CLAUDE_SKIP_TOP[@]}"; do
+      if [ "$top" = "$s" ]; then skip=1; fi
+    done
+    if [ "$skip" = 0 ]; then echo "$f"; fi
+  done < <(git -C "$1" ls-files -- .claude)
+}
+# stale_claude_files TREE: files the last --apply installed (manifest) that TREE no longer has and ~/.claude still holds.
+# pl-* files are generated agents, never pruned. No manifest yet (first sync): nothing is stale.
+stale_claude_files() {
+  local manifest="$HOME/.claude/$MANIFEST_NAME" current f
+  [ -f "$manifest" ] || return 0
+  current="$(ref_claude_files "$1")"
+  # A ref with no .claude files is not a pipeline checkout: every manifest file would look stale, the cs-*-guard hooks among them.
+  [ -n "$current" ] || return 0
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    case "$(basename "$f")" in pl-*) continue ;; esac
+    if grep -qxF "$f" <<<"$current"; then continue; fi
+    if [ -e "$HOME/.claude/$f" ]; then echo "$f"; fi
+  done <"$manifest"
+}
+# prune_stale TREE: move the stale files into ~/.claude/.provision-backup/<UTC time>/ (kept, never deleted).
+prune_stale() {
+  local stale f dst
+  stale="$(stale_claude_files "$1")"
+  [ -n "$stale" ] || return 0
+  dst="$HOME/.claude/$PROVISION_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    mkdir -p "$(dirname "$dst/$f")"
+    mv "$HOME/.claude/$f" "$dst/$f"
+    say "pruned $f (no longer in the ref; kept in $dst)"
+  done <<<"$stale"
+}
+# write_manifest TREE: record what TREE installs, so the next sync knows which files it owns.
+write_manifest() {
+  mkdir -p "$HOME/.claude"
+  ref_claude_files "$1" >"$HOME/.claude/$MANIFEST_NAME"
+}
+
+if [ "$compare" = 0 ] && [ "$list_stale" = 0 ] && driver_running; then
   exit 1
 fi
 
 wt="$(mktemp -d)"
 cleanup() {
   git -C "$root" worktree remove --force "$wt/tree" 2>/dev/null || true
+  git -C "$root" worktree remove --force "$wt/main" 2>/dev/null || true
   rm -rf "$wt"
 }
 trap cleanup EXIT
@@ -80,6 +146,12 @@ trap cleanup EXIT
 tree="$wt/tree"
 git -C "$root" worktree add --detach "$tree" "$ref" >/dev/null
 commit="$(git -C "$tree" rev-parse --short HEAD)"
+if [ "$list_stale" = 1 ]; then
+  stale="$(stale_claude_files "$tree")"
+  if [ -z "$stale" ]; then say "none: no stale file"; exit 0; fi
+  say "$stale"
+  exit 10
+fi
 if [ "$compare" = 1 ]; then
   out="$(bash "$tree/scripts/install-claude-config.sh" --dry-run)"
   say "$out"
@@ -88,16 +160,40 @@ if [ "$compare" = 1 ]; then
     say "compare: ~/.claude matches commit $commit"
     exit 0
   fi
-  say "compare: ~/.claude differs from commit $commit: run scripts/sync-claude-config.sh --apply"
-  exit 10
+  # Listing lines are "  <path>" (rsync -i); keep the ones of a blocking group.
+  pattern="$(IFS='|'; echo "${CLAUDE_BLOCKING_GROUPS[*]}")"
+  if grep -qE "^  ($pattern)/" <<<"$out"; then
+    say "compare: ~/.claude differs from commit $commit in ${CLAUDE_BLOCKING_GROUPS[*]}: run scripts/sync-claude-config.sh --apply"
+    exit 10
+  fi
+  # Only code differs: compare it to MAIN_BRANCH (the stage branch may hold code not on master yet). Report, never block.
+  base="$MAIN_BRANCH"
+  git -C "$root" rev-parse --verify -q "$base" >/dev/null || base="$ref"
+  mtree="$wt/main"
+  git -C "$root" worktree add --detach "$mtree" "$base" >/dev/null
+  mcommit="$(git -C "$mtree" rev-parse --short HEAD)"
+  mout="$(bash "$mtree/scripts/install-claude-config.sh" --dry-run)"
+  if grep -qE 'none: no file would be overwritten|skip claude-config: already done' <<<"$mout"; then
+    say "compare: ${CLAUDE_BLOCKING_GROUPS[*]} match commit $commit; code matches $base ($mcommit)"
+  else
+    say "compare: code in ~/.claude differs from $base ($mcommit); not blocking"
+  fi
+  exit 0
 fi
 
 say "syncing ~/.claude from $ref ($commit)"
 
 if [ "$apply" = 1 ]; then
   bash "$tree/scripts/install-claude-config.sh"
+  prune_stale "$tree"
+  write_manifest "$tree"
 else
   bash "$tree/scripts/install-claude-config.sh" --dry-run
+  stale="$(stale_claude_files "$tree")"
+  if [ -n "$stale" ]; then
+    say "stale: the ref no longer has these ~/.claude files (--apply moves them to $PROVISION_BACKUP_DIR, nothing written now):"
+    while IFS= read -r f; do say "  $f"; done <<<"$stale"
+  fi
 fi
 
 say "agents rehosted by host_agents.py (dry run, nothing written):"

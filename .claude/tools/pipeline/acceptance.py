@@ -67,24 +67,33 @@ _MANUAL_VERDICT_RE = re.compile(r"^\s*(?:[-*]\s*)?MANUAL (\d+):\s*(PASS|FAIL|UNK
 _QRUN_LOG_RE = re.compile(r"^(?:FAIL|OK|SKIPPED)[^\n(]*\(log: ([^)\n]+)\)", re.MULTILINE)  # qrun summary line naming its full log
 
 
-def manual_review_brief(manual, branch, base, docs) -> str:
-    """-> reviewer brief for the `eyes:` texts MANUAL: check each against the diff `base...branch` and the DOCS, one `MANUAL n: PASS|FAIL|UNKNOWN` line per item."""
+def manual_review_brief(manual, branch, base, docs, missing=None) -> str:
+    """-> reviewer brief for the `eyes:` texts MANUAL: check each against the diff `base...branch` and the DOCS, one `MANUAL n: PASS|FAIL|UNKNOWN` line per item.
+    MISSING: the item numbers (1-based) a reply left out; the brief then asks for those items only and keeps their numbers. None = all items."""
     refs = ", ".join(f"`{d}`" for d in docs) or "none listed"
-    items = "\n".join(f"{n}. {text}" for n, text in enumerate(manual, 1))
+    picked = [(n, text) for n, text in enumerate(manual, 1) if missing is None or n in missing]
+    items = "\n".join(f"{n}. {text}" for n, text in picked)
+    lead = "" if missing is None else "Your earlier reply left these items out; answer only these items, with the same numbers.\n"
     return (
         f"Check each manual item below against the code. Read the diff: `git diff {base}...{branch}`. Read these docs: {refs}. "
         "You cannot run the app: judge from the code, with file:line evidence.\n"
         "Answer with exactly one line per item, in this form and no other: `MANUAL n: PASS|FAIL|UNKNOWN - <evidence>`. "
         "PASS = the code shows the item holds; FAIL = it does not; UNKNOWN = you cannot tell. A missing line counts as UNKNOWN and blocks.\n"
-        f"Items:\n{items}\n"
+        f"{lead}Items:\n{items}\n"
     )
+
+
+def _verdict_lines(reply) -> dict[int, str]:
+    """-> {item number: verdict} of the reviewer REPLY (`MANUAL i: PASS|FAIL|UNKNOWN`); the first line per item wins."""
+    found: dict[int, str] = {}
+    for m in _MANUAL_VERDICT_RE.finditer(reply):
+        found.setdefault(int(m.group(1)), m.group(2))
+    return found
 
 
 def manual_verdicts(reply, n) -> list[str]:
     """-> the n verdicts of the reviewer REPLY (`MANUAL i: PASS|FAIL|UNKNOWN`, first line per item wins); an item with no line is UNKNOWN."""
-    found: dict[int, str] = {}
-    for m in _MANUAL_VERDICT_RE.finditer(reply):
-        found.setdefault(int(m.group(1)), m.group(2))
+    found = _verdict_lines(reply)
     return [found.get(i, UNKNOWN) for i in range(1, n + 1)]
 
 
@@ -208,7 +217,13 @@ def _apply_review(lines, items, branch, cfg, reviewer):
     manual_items = [text for tag, text in items if tag == ACCEPTANCE_EYES_TAG]
     if not (reviewer and manual_items):
         return lines, 0
-    reply = reviewer(manual_review_brief(manual_items, branch, cfg["branch_release"], cfg.get("manual_review_docs") or []))
+    base, docs = cfg["branch_release"], cfg.get("manual_review_docs") or []
+    reply = reviewer(manual_review_brief(manual_items, branch, base, docs))
+    for _ in range(cfg["manual_review_retries"]):  # a reply with no line for an item: ask for those items again, then keep both replies
+        missing = [i for i in range(1, len(manual_items) + 1) if i not in _verdict_lines(reply)]
+        if not missing:
+            break
+        reply += "\n" + reviewer(manual_review_brief(manual_items, branch, base, docs, missing))
     verdicts = manual_verdicts(reply, len(manual_items))
     review = iter(f"- {ACCEPTANCE_MANUAL} {i}: {v}: {text}" for i, (v, text) in enumerate(zip(verdicts, manual_items, strict=True), 1))
     lines = [next(review) if ln.startswith(f"- {ACCEPTANCE_MANUAL}:") else ln for ln in lines]

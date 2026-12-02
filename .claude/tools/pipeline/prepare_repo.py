@@ -1,8 +1,8 @@
-"""prepare-repo: add the pipeline's local files to `.git/info/exclude` and the tracked `.gitignore` of the repo (`nested_repo_excludes` to every nested repo), the `.gitignore` lines of the detected languages, and a git-excluded CLAUDE.md with a `## Docs` section (repo has a docs folder) and a `## Guidelines` section (detected languages). Only appends: an existing line is never changed or moved. Idempotent.
+"""prepare-repo: add the pipeline's local files to `.git/info/exclude` and the tracked `.gitignore` of the repo (`nested_repo_excludes` to every nested repo), the `.gitignore` lines of the detected languages, and a git-excluded CLAUDE.md with `## Docs` and `## Conventions` sections (repo has a docs folder). Only appends: an existing line is never changed or moved. Idempotent.
 It also REPORTS (writes nothing): malformed AUDIT.md audit-tools lines, a missing `worktrees` setting (`--add-worktrees` adds `"worktrees": true` to pipeline.json), gate tools missing from PATH.
-`--dry-run` prints what would be added and changes nothing.
+`--dry-run` prints what would be added and changes nothing. `--check` prints the same adds as `missing:` lines plus the report lines, writes nothing, and exits 1 when anything is listed (0 and `ok` when the repo is prepared).
 
-python3 -I /root/.claude/tools/pipeline/prepare_repo.py [--dir D] [--dry-run] [--add-worktrees]
+python3 -I /root/.claude/tools/pipeline/prepare_repo.py [--dir D] [--dry-run | --check] [--add-worktrees]   (--check takes no --add-worktrees)
 """
 
 import argparse
@@ -14,25 +14,21 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # 
 from pipeline import gitx
 from pipeline.configuration import (
     CLAUDE_FILE,
+    CONVENTIONS_HEADING,
+    CONVENTIONS_SECTION_TEMPLATE,
     DOCS_HEADING,
     DOCS_SECTION_TEMPLATE,
     EXCLUDE_FILE,
+    GITATTRIBUTES_FILE,
+    GITATTRIBUTES_LINES,
     GITIGNORE_FILE,
-    GUIDELINES_BASE_LINE,
-    GUIDELINES_DIR,
-    GUIDELINES_HEADING,
-    GUIDELINES_LANG_LINE,
-    GUIDELINES_RUNBOOK_LINES,
-    GUIDELINES_SECTION_TEMPLATE,
     LANG_IGNORES,
     PIPELINE_EXCLUDES,
     PIPELINE_JSON,
-    PRACTICES_DIR,
     WORKTREES_KEY,
     project,
 )
-from pipeline.guidelines import detect
-from pipeline.prepare_checks import malformed_audit_lines, toolchain_problems, worktrees_missing
+from pipeline.prepare_checks import docs_links_missing, gates_missing, malformed_audit_lines, toolchain_problems, worktrees_missing
 from pipeline.util import read_text
 from pipeline.worktree import nested_repos
 
@@ -108,23 +104,21 @@ def _docs_text(repo):
     return DOCS_SECTION_TEMPLATE.format(heading=DOCS_HEADING, dir=docs.strip("/"))
 
 
-def _guidelines_text(repo):
-    """-> the `## Guidelines` section text for the detected languages, "" when none is detected."""
-    langs = detect(repo)
-    if not langs:
+def _conventions_text(repo):
+    """-> the `## Conventions` section text (written after `## Docs`), "" when the repo has no docs folder."""
+    docs = str(project(repo).get("docs_dir") or "")
+    if not docs or not os.path.isdir(os.path.join(repo, docs)):
         return ""
-    lines = [GUIDELINES_LANG_LINE.format(lang=lang, dir=GUIDELINES_DIR) for lang in langs] + [GUIDELINES_BASE_LINE.format(dir=GUIDELINES_DIR)]
-    lines += [ln.format(dir=PRACTICES_DIR) for ln in GUIDELINES_RUNBOOK_LINES]
-    return GUIDELINES_SECTION_TEMPLATE.format(heading=GUIDELINES_HEADING, lines="\n".join(lines))
+    return "\n" + CONVENTIONS_SECTION_TEMPLATE.format(heading=CONVENTIONS_HEADING, dir=docs.strip("/"))
 
 
 def _claude_sections(repo, dry):
-    """-> 'file: line' strings for a new CLAUDE.md (`## Docs`, `## Guidelines`) and its exclude line; [] unless there is a section to write, no CLAUDE.md, and it is not tracked."""
+    """-> 'file: line' strings for a new CLAUDE.md (`## Docs`, `## Conventions`) and its exclude line; [] unless there is a section to write, no CLAUDE.md, and it is not tracked."""
     path = os.path.join(repo, CLAUDE_FILE)
-    sections = [s for s in (_docs_text(repo), _guidelines_text(repo)) if s]
-    if not sections or os.path.lexists(path) or _is_tracked(repo, CLAUDE_FILE):
-        return []  # an existing (or tracked) CLAUDE.md is the owner's: `report` names the missing sections
-    text = "\n".join(sections)
+    text = _docs_text(repo)
+    if not text or os.path.lexists(path) or _is_tracked(repo, CLAUDE_FILE):
+        return []  # an existing (or tracked) CLAUDE.md is the owner's: `report` names the missing section
+    text += _conventions_text(repo)
     added = [f"{CLAUDE_FILE}: {ln}" for ln in text.splitlines() if ln]
     if not dry:
         with open(path, "x", encoding="utf-8") as fh:  # never clobbers a file that appeared meanwhile
@@ -132,6 +126,15 @@ def _claude_sections(repo, dry):
     exclude = gitx.out(repo, "rev-parse", "--git-path", EXCLUDE_FILE)
     exclude = exclude if os.path.isabs(exclude) else os.path.join(repo, exclude)
     return added + [os.path.join(".git", EXCLUDE_FILE) + ": " + e for e in _append(exclude, [CLAUDE_FILE], dry=dry)]
+
+
+def _gitattributes(repo, dry):
+    """-> the GITATTRIBUTES_LINES to append to the repo's .gitattributes: none unless the repo has one of their files (`.notes/later.md`, `CHANGELOG.md`). A path that already has a line (with any attribute) is left as the owner wrote it."""
+    if not any(os.path.exists(os.path.join(repo, ln.split()[0])) for ln in GITATTRIBUTES_LINES):
+        return []
+    path = os.path.join(repo, GITATTRIBUTES_FILE)
+    have = {ln.split()[0] for ln in _raw(path).splitlines() if ln.split()}
+    return _append(path, [ln for ln in GITATTRIBUTES_LINES if ln.split()[0] not in have], blank_line=True, dry=dry)
 
 
 def _add_worktrees(repo, dry):
@@ -162,6 +165,7 @@ def prepare(repo: str, dry_run: bool = False, add_worktrees: bool = False) -> li
     langs = _lang_ignores(repo)
     added += [GITIGNORE_FILE + ": " + e for e in _append(os.path.join(repo, GITIGNORE_FILE), langs, blank_line=True, dry=dry_run)]
     added += _claude_sections(repo, dry_run)
+    added += [GITATTRIBUTES_FILE + ": " + e for e in _gitattributes(repo, dry_run)]
     if add_worktrees:
         added += _add_worktrees(repo, dry_run)
     excludes = tuple(project(repo).get("nested_repo_excludes") or ())  # pipeline.json: [] = no entries in nested repos
@@ -172,13 +176,24 @@ def prepare(repo: str, dry_run: bool = False, add_worktrees: bool = False) -> li
 
 
 def report(repo: str) -> list[str]:
-    """-> problem lines nothing is written for: malformed audit-tools lines, no `worktrees` setting, gate tools missing."""
+    """-> problem lines nothing is written for: malformed audit-tools lines, no `worktrees` setting, gate tools missing, no gates, docs-links tool missing."""
     out = malformed_audit_lines(repo)
     if worktrees_missing(repo):
         out.append(
             f'{PIPELINE_JSON}: no `{WORKTREES_KEY}` setting: parallel tasks in one checkout see each other\'s half-done files; rerun with --add-worktrees to add `"{WORKTREES_KEY}": true`'
         )
-    return out + _docs_section_missing(repo) + _guidelines_section_missing(repo) + toolchain_problems(repo)
+    return out + _docs_section_missing(repo) + _conventions_section_missing(repo) + toolchain_problems(repo) + gates_missing(repo) + docs_links_missing(repo)
+
+
+def _conventions_section_missing(repo):
+    """-> a report line when the repo has a docs folder and an existing CLAUDE.md without a `## Conventions` section (never edited here, like `_docs_section_missing`)."""
+    docs = str(project(repo).get("docs_dir") or "")
+    text = read_text(os.path.join(repo, CLAUDE_FILE))
+    if not docs or not os.path.isdir(os.path.join(repo, docs)) or not text or re.search(r"^" + re.escape(CONVENTIONS_HEADING) + r"\b", text, re.M):
+        return []
+    return [
+        f"{CLAUDE_FILE}: no `{CONVENTIONS_HEADING}` section: add one with the rules of this repo's docs ({docs.strip('/')}/) (this file is not edited here)"
+    ]
 
 
 def _docs_section_missing(repo):
@@ -190,29 +205,44 @@ def _docs_section_missing(repo):
     return [f"{CLAUDE_FILE}: no `{DOCS_HEADING}` section: add one naming `{docs.strip('/')}/` so final-docs has a target (this file is not edited here)"]
 
 
-def _guidelines_section_missing(repo):
-    """-> a report line when languages are detected and an existing CLAUDE.md has no `## Guidelines` section (it is never edited here)."""
-    langs = detect(repo)
-    text = read_text(os.path.join(repo, CLAUDE_FILE))
-    if not langs or not text or re.search(r"^" + re.escape(GUIDELINES_HEADING) + r"\b", text, re.M):
-        return []
-    return [f"{CLAUDE_FILE}: no `{GUIDELINES_HEADING}` section: add one pointing at the guidelines for {', '.join(langs)} (this file is not edited here)"]
+def _check(repo: str) -> int:
+    """Print the planned adds as `missing:` lines and the report lines; write nothing. -> 1 when anything is listed, else 0 after printing `ok`."""
+    missing = prepare(repo, True, False)
+    problems = report(repo)
+    for x in missing:
+        print("missing: " + x)
+    for line in problems:
+        print("report: " + line)
+    if not missing and not problems:
+        print("ok")
+    return 1 if missing or problems else 0
+
+
+def _write(repo: str, dry_run: bool, add_worktrees: bool) -> None:
+    """Print the planned adds, then write them unless `dry_run`; prints `already prepared` when nothing is planned."""
+    planned = prepare(repo, True, add_worktrees)  # the list is printed before anything is written
+    if planned:
+        print(("would add:\n" if dry_run else "will add:\n") + "\n".join("  " + x for x in planned))
+    if not dry_run:
+        prepare(repo, False, add_worktrees)
+        print("added: " + ", ".join(planned) if planned else "already prepared")
+    elif not planned:
+        print("already prepared")
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=".")
-    ap.add_argument("--dry-run", action="store_true", help="print what would be added; change nothing")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="print what would be added; change nothing")
+    mode.add_argument("--check", action="store_true", help="report what is missing and exit 1; change nothing")
     ap.add_argument("--add-worktrees", action="store_true", help=f'add `"{WORKTREES_KEY}": true` to {PIPELINE_JSON} when it has no such key')
     a = ap.parse_args(argv)
-    planned = prepare(a.dir, True, a.add_worktrees)  # the list is printed before anything is written
-    if planned:
-        print(("would add:\n" if a.dry_run else "will add:\n") + "\n".join("  " + x for x in planned))
-    if not a.dry_run:
-        prepare(a.dir, False, a.add_worktrees)
-        print("added: " + ", ".join(planned) if planned else "already prepared")
-    elif not planned:
-        print("already prepared")
+    if a.check and a.add_worktrees:
+        ap.error("--check writes nothing: it cannot be combined with --add-worktrees")
+    if a.check:
+        return _check(a.dir)
+    _write(a.dir, a.dry_run, a.add_worktrees)
     for line in report(a.dir):
         print("report: " + line)
     return 0

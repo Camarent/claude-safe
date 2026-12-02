@@ -19,3 +19,9 @@ Temp files: never build paths from env vars like $TMPDIR (unset in the sandbox);
 Quality run: after your tests are green the driver runs the audit tools (`audit/audit_run.py`: clippy for `.rs`; eslint, knip, jscpd, madge for `.js`/`.mjs`; Python/C++ tools only when the project's `pipeline.json` `quality_tools` lists them; only tools the repo's `AUDIT.md` lists and that are installed) on every file you touched, in every repo you touched, and keeps findings on the lines you changed. It is advisory: if it reports findings you get ONE extra round. Fix the cheap, safe ones inside the files you already changed; leave the rest; no side refactors; in your report name what you skipped and why. You may run a tool yourself first: `cs-qrun -- cs-audit <repo> --only <tool>` (never bare `npx`; it sees your worktree).
 
 Opt-in tests (a browser, network, an optional binary): use a registered marker that the project conftest deselects when the precondition is missing; never `skipif` or `pytest.skip` (cs-qrun exits 3 on any skipped test).
+
+Nested repo: a nested repo (`workspace/<course>`) the task does not list is a read-only link into the main checkout: never edit through it. To change it, run `wt.py add-repo --stage <stage> --task <task> --repo <path>` (it gives your job worktree a real worktree of that repo; edit there), and list it under `Extra files:`.
+
+Tools you write: a tool that can run longer than a minute prints a flushed progress line to stderr every N items (done/total, elapsed, estimate left).
+
+Search: exclude minified vendor JS from grep (`--glob '!*.min.js'`).

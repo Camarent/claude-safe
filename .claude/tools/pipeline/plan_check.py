@@ -25,6 +25,7 @@ from .configuration import (
     GATES_KEY,
     LATER_NOTES_PATH,
     MERGE_GATES_KEY,
+    PHASES_DIR,
     PLAN_FILE,
     PUBLISH_BUILD,
     PUBLISH_CWD,
@@ -272,10 +273,19 @@ from .plan_rules import (
 from .plan_rules import (
     nested_repo as nested_repo,  # re-exported: pre-split name of pipeline.plan_check
 )
-from .plan_testcmd import check_bare_test_runner, check_qrun_operator, check_test_ban, check_test_chain
+from .plan_testcmd import (
+    check_bare_test_runner,
+    check_grep_case,
+    check_qrun_operator,
+    check_test_ban,
+    check_test_chain,
+    check_timing_guard,
+    check_unittest_path,
+)
 from .plan_testroot import check_vitest_root
 from .plan_testwrap import check_test_wrap
 from .plan_toolblock import check_toolblock
+from .plan_toolcmd import check_toolcmd
 from .plan_wiring import check_wiring
 from .shellwords import split_commands as split_commands  # re-exported: pre-split name of pipeline.plan_check
 from .stagedir import workspace_of as workspace_of  # re-exported: pre-split name of pipeline.plan_check
@@ -304,6 +314,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + depends_line_problems(d, [e])
         + check_test_refs(d, e["id"], repo)
         + check_test_globs(d, e["id"], repo)
+        + check_toolcmd(d, e["id"], repo)
         + check_affected_missing(d, e["id"], repo)
         + check_exists(d, e["id"], repo)
         + check_cite_exists(d, e["id"], repo, ents)
@@ -320,6 +331,9 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_test_wrap(d, e["id"], _workspace(d))
         + check_qrun_operator(d, e["id"])
         + check_test_chain(d, e["id"])
+        + check_unittest_path(d, e["id"])
+        + check_timing_guard(d, e["id"], repo)
+        + check_grep_case(d, e["id"])
         + check_regex_clause(d, e["id"], repo)
         + check_vitest_root(d, e["id"], _workspace(d))
         + check_kinds(d, e, ents, repo)
@@ -512,14 +526,30 @@ def _uncovered_ui_warning(cfg, rel, produced, flows) -> list[str]:
 
 
 def _limit_problems(d, ents):
-    """-> [max_tasks problem] when more tasks than the limit have not started (started tasks do not count: a running phase can take a fix task). Counts what the runner counts (`parse_tasks`: also table rows and `ops-N` steps), not only the plan.py bullets ENTS."""
-    limit = int(project(_workspace(d)).get("max_tasks") or 0)
-    if not limit:
+    """-> [max_tasks problem, phase-size problem] when more tasks than a limit have not started (started tasks do not count: a running phase can take a fix task). A stage outside a phases/ folder is also held to `phase_size`. Counts what the runner counts (`parse_tasks`: also table rows and `ops-N` steps), not only the plan.py bullets ENTS."""
+    cfg = project(_workspace(d))
+    limit, size = int(cfg.get("max_tasks") or 0), int(cfg.get("phase_size") or 0)
+    if not limit and not size:
         return []
     began = started_tasks(d)
     waiting = [t for t in parse_tasks(tasks_path(d)) if t["id"] not in began] or [e for e in ents if e["id"] not in began]
-    msg = f"{len(waiting)} tasks not yet started in one stage, the limit is {limit} (max_tasks): split the work into phases (Plan.md) or two stages"
-    return [msg] if limit and len(waiting) > limit else []
+    probs = []
+    msg = limit_problem(d, len(waiting))
+    if msg:
+        probs.append(msg)
+    if size and len(waiting) > size and os.path.basename(os.path.dirname(os.path.normpath(d))) != PHASES_DIR:
+        probs.append(
+            f"phase-size: {len(waiting)} tasks not yet started in a stage outside phases/, the phase_size is {size}: split the work into phases (Plan.md) or keep the stage at {size} tasks"
+        )
+    return probs
+
+
+def limit_problem(d, waiting_count) -> str:
+    """-> the max_tasks message when WAITING_COUNT tasks not yet started would exceed the limit, "" when within it (or no limit set)."""
+    limit = int(project(_workspace(d)).get("max_tasks") or 0)
+    if not limit or waiting_count <= limit:
+        return ""
+    return f"{waiting_count} tasks not yet started in one stage, the limit is {limit} (max_tasks): merge tasks, or split the work into phases (Plan.md) or two stages"
 
 
 def check_stage(d, repo=None) -> tuple[int, list[str]]:

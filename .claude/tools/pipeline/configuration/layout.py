@@ -20,6 +20,7 @@ EXIT_CODES = {
     EXIT_BLOCKED: "blocked, back to lead",
 }  # exit code -> its meaning (the table the entry points and the lead read)
 REQUEST_FILE = "request.md"  # copy of the feature's request prompt, written into its folder at plan time (plan check reads its PUBLISH line)
+PLAN_DONE_STATE_FILE = "done-state.json"  # hashes of the Done: lines the driver last wrote into the task files of a plan-fix folder (plan_fix_guard reads it)
 FETCH_FAIL_MARKS = (
     "Failed to consume the pack",
     "Failed to fetch advisory",
