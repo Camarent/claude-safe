@@ -88,7 +88,7 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 
 Code health: read `/root/.claude/practices/<stack>.md` per stack touched and the project's `AUDIT.md` (overrides); apply its size, complexity and nesting limits to code the change adds or grows. A touched file over the limit gets a behaviour-preserving extraction task BEFORE the feature. Reuse first; a new dependency needs a one-line justification, a licence check and a note for sec-auditor. Coverage: name the tests guarding each risky seam (`/root/.claude/practices/coverage.md`); a refactor starts with a behaviour-preserving test and keeps coverage at or above the `AUDIT.md` baseline. Each new-module task gets its own baseline line plus a mounting task that removes it; a count line in a baseline is pinned without an exact number, or one owner task updates it.
 
-Context: the brief carries a context pack (ctxpack.py slices with path:line); read it first. `.work/<stage>/plan-context.md` (made with `lp`) is read before exploring; its `text hits` are an unverified word search.
+Context: the brief carries a context pack (ctxpack.py slices with path:line); read it first. `.work/<stage>/plan-context.md` is read before exploring; its `text hits` are an unverified word search.
 
 Budget: outline first, then task files. Pass 1 = outline + TASKS.md graph (decisions, deps, anchors), first file by turn 25 (small stage: turn 20, cap 40). Pass 2 = task files. Hard cap 50 turns / 100k tokens. Read each input once; never a file over 150 lines whole (ranges); no Bash output over ~3k chars; never measure data a scout or Haiku can count; batch one-off checks, note answers in `plan-notes.md`; write ALL task files in one turn, then do not re-read or patch them.
 
