@@ -18,6 +18,10 @@ class ModelGuardTest(unittest.TestCase):
     def test_denies_missing_model(self):
         self.assertIn("Set `model`", model_guard.verdict({"subagent_type": "dev", "prompt": "x"}))
 
+    def test_allows_missing_model_for_mechanical_agents(self):
+        for kind in ("scout", "ops"):
+            self.assertEqual(model_guard.verdict({"subagent_type": kind, "prompt": "x"}), "")
+
     def test_allows_haiku(self):
         self.assertEqual(model_guard.verdict({"subagent_type": "ops", "model": "haiku", "prompt": "x"}), "")
 
