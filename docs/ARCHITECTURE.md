@@ -8,6 +8,7 @@ The repo builds the base image and optional toolchain layers, provides host-side
 - [scripts](modules/scripts.md) - host-side dev checks, pre-PR gate, config install and sync, agent rendering.
 - [profiles](modules/profiles.md) - optional toolchain layers (`profiles/*.Dockerfile`) stacked on the base image.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
+- [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
 
 ## Flow
 1. [Dockerfile](../Dockerfile) builds the base image.
@@ -53,5 +54,5 @@ The pipeline drives a planned stage. It checks the plan, dispatches one dev agen
 
 ## Docs
 - Purpose, invariants and contracts stay in these docs. Per-module contracts are in `docs/modules/<slug>.md`.
-- File and symbol locations come from `lp nav` (`outline`, `symbols`, `def`, `refs`). No committed doc holds a line number.
+- File and symbol locations come from `lp nav` (`outline`, `symbols`, `def`, `refs`). This file names symbols only; the per-module contracts carry `path:line` refs in their Public surface, taken from `grep -n`.
 - What a change did belongs to the commit, the PR and the retro, not to these docs.
