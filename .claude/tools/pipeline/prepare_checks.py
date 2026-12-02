@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
+from . import pr_base, release_files
 from .configuration import (
     AUDIT_TOOLS_MIN_FIELDS,
     AUDIT_TOOLS_TAG,
@@ -23,6 +24,16 @@ from .configuration import (
     WORKTREES_KEY,
     all_gates_of,
     project,
+)
+from .configuration.errors import ConfigError
+from .configuration.release import (
+    RELEASE_EXTRA_WORKFLOW,
+    RELEASE_FILE_PATH,
+    RELEASE_KEY,
+    RELEASE_SCRIPT_KEY,
+    RELEASE_VERSION_FILES,
+    RELEASE_WORKFLOW_DIR,
+    release_entries,
 )
 from .util import read_text
 
@@ -156,6 +167,47 @@ def gates_missing(repo: str) -> list[str]:
     if project(repo).get(GATES_KEY):
         return []
     return [f"{PIPELINE_JSON}: no `{GATES_KEY}` list (or it is empty): the project runs no gate; add the project's gate commands"]
+
+
+def release_problems(repo: str) -> list[str]:
+    """-> report lines for the `release` section of pipeline.json: a bad section (the ConfigError text, which names the key), both `release_script` and `release` set, a version file missing, a version pattern whose count is wrong, an `extra_workflow` file missing. No file, a broken file or no `release` key = no line."""
+    try:
+        with open(os.path.join(repo, PIPELINE_JSON), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return []  # no file or a broken one: not ours to judge here
+    if not isinstance(data, dict) or data.get(RELEASE_KEY) is None:
+        return []
+    out = []
+    if data.get(RELEASE_SCRIPT_KEY):
+        out.append(
+            f"{PIPELINE_JSON}: both `{RELEASE_SCRIPT_KEY}` and `{RELEASE_KEY}` are set: `{RELEASE_SCRIPT_KEY}` wins and the `{RELEASE_KEY}` section is not used; remove one"
+        )
+    try:
+        section = release_entries(data)
+    except ConfigError as err:
+        return [*out, str(err)]
+    if section is None:  # unreachable: the `release` key is set (checked above)
+        return out
+    out += _version_problems(repo, data, section)
+    if section[RELEASE_EXTRA_WORKFLOW] and not os.path.isfile(os.path.join(repo, RELEASE_WORKFLOW_DIR, section[RELEASE_EXTRA_WORKFLOW])):
+        out.append(
+            f"{PIPELINE_JSON}: `{RELEASE_KEY}.{RELEASE_EXTRA_WORKFLOW}` names {section[RELEASE_EXTRA_WORKFLOW]!r}, which is not a file under {RELEASE_WORKFLOW_DIR}"
+        )
+    return out
+
+
+def _version_problems(repo: str, data: dict, section: dict) -> list[str]:
+    """-> a line per version_files path missing in REPO; else the one line release_files.current reports (count or disagreement), or none."""
+    where = f"{PIPELINE_JSON}: `{RELEASE_KEY}.{RELEASE_VERSION_FILES}`"
+    missing = [entry[RELEASE_FILE_PATH] for entry in section[RELEASE_VERSION_FILES] if not os.path.isfile(os.path.join(repo, entry[RELEASE_FILE_PATH]))]
+    if missing:
+        return [f"{where}: {path!r} is not a file in the repo" for path in missing]
+    try:
+        release_files.current(repo, data)
+    except pr_base.Blocked as err:
+        return [f"{where}: {err}"]
+    return []
 
 
 def docs_links_missing(repo: str) -> list[str]:

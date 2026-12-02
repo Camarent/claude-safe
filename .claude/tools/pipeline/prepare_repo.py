@@ -28,7 +28,7 @@ from pipeline.configuration import (
     WORKTREES_KEY,
     project,
 )
-from pipeline.prepare_checks import docs_links_missing, gates_missing, malformed_audit_lines, toolchain_problems, worktrees_missing
+from pipeline.prepare_checks import docs_links_missing, gates_missing, malformed_audit_lines, release_problems, toolchain_problems, worktrees_missing
 from pipeline.util import read_text
 from pipeline.worktree import nested_repos
 
@@ -182,7 +182,15 @@ def report(repo: str) -> list[str]:
         out.append(
             f'{PIPELINE_JSON}: no `{WORKTREES_KEY}` setting: parallel tasks in one checkout see each other\'s half-done files; rerun with --add-worktrees to add `"{WORKTREES_KEY}": true`'
         )
-    return out + _docs_section_missing(repo) + _conventions_section_missing(repo) + toolchain_problems(repo) + gates_missing(repo) + docs_links_missing(repo)
+    return (
+        out
+        + _docs_section_missing(repo)
+        + _conventions_section_missing(repo)
+        + toolchain_problems(repo)
+        + gates_missing(repo)
+        + docs_links_missing(repo)
+        + release_problems(repo)
+    )
 
 
 def _conventions_section_missing(repo):
