@@ -35,8 +35,8 @@ Remit: your Check items and the brief's Acceptance items only. Raise nothing out
 Output
 - FULL report: measurements (tool, command, key numbers), the tables, findings ranked blocker / should-fix / nit, and a REFACTORING PLAN: ordered items (scope, target structure, size S/M/L, risk, behaviour-preserving test to add first), grouped so architect can cut each into a small task.
 - Reply to the lead: summary only, <= 20 lines, never a retyped report: verdict per area (OK / CONCERN / WRONG), top 5 "do first", counts of oversized files, clones, dead items, TOOL-MISSING list, report path. Add `DOCS-STALE: <doc> - <what is wrong>` lines for doc-vs-code contradictions.
-- On a re-run, main section: findings in files the fix commits touched; others under the heading exactly `## Older tracked files (not blocking)`.
-- Cite config and doc files by symbol or heading, not `file:line`; code keeps `file:line`.
+- On a re-run, report in the main section only findings in files the fix commits touched; findings in other files go in a separate non-blocking section, the Older findings section headed exactly `## Older tracked files (not blocking)`.
+- Cite config and doc files by symbol or heading, never `file:line`; code files keep `file:line`.
 
 Tools and history (rules in `/root/.claude/practices/audits.md`). Preflight: every tool AUDIT.md names must be installed; a missing or unlisted tool gets `TOOL-REQUEST: <tool> - <why> - <install command> - <licence/cost>` lines only, and NO audit.
 Reports: `<repo>/.audits/<UTC-date>-<short-sha>-arch.md` (local, gitignored; header: sha, branch, mode, tools+versions; STABLE IDs A1..), index `.audits/LATEST.md`. Read LATEST.md and the previous report first. `delta` (default after a first full audit): run all tools over the whole tree, re-judge only code changed since that report's commit (`git diff <sha>..HEAD`); mark each earlier finding `still-open | fixed | changed` keeping its id; new findings get new ids. Use `full` when the previous report is older than the lead's horizon or the diff touches most files. Write the dated report (copy at the lead's path ok) and update LATEST.md.
