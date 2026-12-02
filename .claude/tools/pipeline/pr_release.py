@@ -5,27 +5,58 @@ import re
 import tomllib
 from pathlib import Path
 
-from . import pr_base, pr_mode
+from . import pr_base, pr_mode, release_files
 from .configuration import GIT_NETWORK_TIMEOUT_S, PLAN_FILE, PROJECT_DEFAULTS, TASKS_FILE, WORK_DIR, release_branch
+from .configuration.release import RELEASE_KEY, RELEASE_SCRIPT_KEY, tag_name, title_level
 from .plan_files import section_body
 
 LEVELS = ("patch", "minor", "major")
 
 
-def _release_level(a_dir, stage):
-    """-> highest `release: patch|minor|major` level over the stage TASKS.md and, for a phase stage, every phase TASKS.md of its feature (owner's word at planning); default patch."""
+def _explicit_level(a_dir, stage):
+    """-> highest `release: patch|minor|major` level over the stage TASKS.md and, for a phase stage, every phase TASKS.md of its feature (owner's word at planning); None when no list names one."""
     work = os.path.join(a_dir, WORK_DIR)
     feature = stage.split("/phases/")[0]
     lists = [os.path.join(work, stage, TASKS_FILE)]
     pdir = os.path.join(work, feature, "phases")
     if os.path.isdir(pdir):
         lists += [os.path.join(pdir, n, TASKS_FILE) for n in sorted(os.listdir(pdir))]
-    best = 0
+    best = -1
     for tl in lists:
         text = Path(tl).read_text(encoding="utf-8") if os.path.isfile(tl) else ""
         for m in re.finditer(r"(?im)^\s*release\s*:\s*(patch|minor|major)\s*$", text):
             best = max(best, LEVELS.index(m[1].lower()))
-    return LEVELS[best]
+    return LEVELS[best] if best >= 0 else None
+
+
+def _release_level(a_dir, stage):
+    """-> the `release:` level of the stage TASKS.md lists, default patch (script mode)."""
+    return _explicit_level(a_dir, stage) or "patch"
+
+
+def _is_generic(cfg) -> bool:
+    """True when the project releases through its `release` section: a `release_script` wins when both are set."""
+    return cfg.get(RELEASE_KEY) is not None and not cfg.get(RELEASE_SCRIPT_KEY)
+
+
+def _due_level(a_dir, cfg, stage, br):
+    """-> the bump level this stage releases at, or None when no release is due. Script mode: _release_level. Generic mode: the PR title type decides (None when not release-worthy); a TASKS.md `release:` line can only raise it."""
+    if not _is_generic(cfg):
+        return _release_level(a_dir, stage)
+    level = title_level(cfg, pr_base._merge_title(a_dir, stage, br))
+    if level is None:
+        return None
+    explicit = _explicit_level(a_dir, stage)
+    if explicit is not None and LEVELS.index(explicit) > LEVELS.index(level):
+        return explicit
+    return level
+
+
+def _no_release_note(a_dir, stage, br) -> str:
+    """-> the note of a stage whose PR title type is not release-worthy."""
+    title = pr_base._merge_title(a_dir, stage, br)
+    kind = re.match(r"[a-z]+", title)
+    return f"no release due: {kind[0] if kind else title} is not release-worthy"
 
 
 def _goal_version(a_dir, stage):
@@ -89,8 +120,19 @@ def _bump(v, level):
     return f"{x + 1}.0.0" if level == "major" else f"{x}.{y + 1}.0" if level == "minor" else f"{x}.{y}.{z + 1}"
 
 
+def _generic_hook(repo, cfg, cmd, *args):
+    """-> the stdout shape of the `release_script` for `current [REF]` and `set OLD NEW ENTRY`, served by release_files from the `release` section."""
+    if cmd == "current":
+        return release_files.current(repo, cfg, args[0] if args else None)
+    if cmd == "set":
+        return "\n".join(release_files.set_version(repo, cfg, args[0], args[1]))
+    raise pr_base.Blocked(f"release hook {cmd!r} is not known: the `release` section serves current and set")
+
+
 def _hook(repo, cfg, *args):
-    """-> stdout of the project's `release_script` (pipeline.json, relative to the repo) run with ARGS; BLOCKED when it is missing or fails."""
+    """-> stdout of the project's `release_script` (pipeline.json, relative to the repo) run with ARGS; BLOCKED when it is missing or fails. Generic mode (no release_script): served from the `release` section."""
+    if _is_generic(cfg):
+        return _generic_hook(repo, cfg, *args)
     rs = cfg.get("release_script")
     path = os.path.join(repo, rs) if rs else ""
     if not rs or not os.path.isfile(path):
@@ -137,6 +179,9 @@ def _bump_guard(repo, cfg, br):
 
 def _version_bump(a_dir, repo, cfg, stage, br):
     """-> note. Bumps the version on the stage branch (last phase only, before the PR is marked ready) through the project's `release_script`: `current [REF]` and `set OLD NEW ENTRY`. Re-running completes a partial bump in a follow-up commit."""
+    level = _due_level(a_dir, cfg, stage, br)
+    if level is None:
+        return _no_release_note(a_dir, stage, br)
     note = _bump_guard(repo, cfg, br)
     if note is not None:
         return note
@@ -144,7 +189,6 @@ def _version_bump(a_dir, repo, cfg, stage, br):
     base = _hook(repo, cfg, "current", rel)
     cur = _hook(repo, cfg, "current")
     have = bool(pr_base._git(repo, "log", "--grep", r"^chore(release): v[0-9]", "--format=%s", "-1", f"{rel}..{br}").stdout.strip())
-    level = _release_level(a_dir, stage)
     if have and cur != base:
         old, new, how = base, cur, "completed"  # a bump commit exists: the script reads the new version already
     else:
@@ -175,7 +219,7 @@ def _already_released(repo, cfg, rel, br):
     if pr_base._landed(repo, rel, br, False) != "":  # nothing of this stage landed: release only if the release branch head has no tag yet
         return None
     cur = _hook(repo, cfg, "current", rel)
-    if re.fullmatch(_SEMVER, cur) and pr_base._git(repo, "rev-parse", "-q", "--verify", f"refs/tags/v{cur}").returncode == 0:
+    if re.fullmatch(_SEMVER, cur) and pr_base._git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{tag_name(cfg, cur)}").returncode == 0:
         return f"{br} adds nothing to {rel} and v{cur} is already tagged: no release"
     return None
 
@@ -224,6 +268,8 @@ def _github_release(repo, tag, ver, sha):
 
 def _release(a_dir, repo, cfg, stage, br, pr):
     """-> note. Tags the landed commit vX.Y.Z (the squash SHA of the merged PR; the release branch head for a local repo), pushes the tag and creates the GitHub release."""
+    if _due_level(a_dir, cfg, stage, br) is None:
+        return _no_release_note(a_dir, stage, br)
     rel = release_branch(repo, cfg)
     if note := _already_released(repo, cfg, rel, br):
         return note
@@ -231,7 +277,7 @@ def _release(a_dir, repo, cfg, stage, br, pr):
     ver = _hook(repo, cfg, "current", sha)  # the version the landed commit holds
     if not re.fullmatch(_SEMVER, ver):
         raise pr_base.Blocked(f"release_script current {sha[:8]} printed {ver!r}, not X.Y.Z")
-    tag = f"v{ver}"
+    tag = tag_name(cfg, ver)
     _ensure_tag(repo, tag, sha)
     if not pr:
         return f"tagged {tag} on {sha[:8]} (local-only repo, no release)"
