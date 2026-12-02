@@ -41,7 +41,7 @@ class TestLineRules(unittest.TestCase):
             got = plan_testcmd.check_unittest_path(self.d, TID)
             self.assertEqual(len(got), 1, line)
             self.assertTrue(got[0].startswith(plan_testcmd.UNITTEST_PATH_PREFIX), got[0])
-            self.assertIn(plan_testcmd.UNITTEST_PATH_USE, got[0])
+            self.assertIn(plan_testcmd.UNITTEST_PATH_USE.format(name="test_x.py"), got[0])
             self.assertEqual(plan_check.errors_of(got), got)
 
     def test_unittest_decoys_pass(self):

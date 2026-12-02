@@ -192,7 +192,8 @@ def check_unittest_path(d, tid) -> list[str]:
     hit = re.search(UNITTEST_PATH_RE, m[1].replace("`", " "))
     if not hit:
         return []
-    return [f"{UNITTEST_PATH_PREFIX} {tid}: Test runs `python3 -m unittest {hit[1]}`, outside the project runner: use {UNITTEST_PATH_USE}"]
+    use = UNITTEST_PATH_USE.format(name=os.path.basename(hit[1]))
+    return [f"{UNITTEST_PATH_PREFIX} {tid}: Test runs `python3 -m unittest {hit[1]}`, outside the project runner: use {use}"]
 
 
 def _test_files(line) -> list[str]:

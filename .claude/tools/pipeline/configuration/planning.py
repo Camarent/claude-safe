@@ -177,7 +177,7 @@ UNITTEST_PATH_PREFIX = (
     "unittest-path:"  # error prefix of plan_testcmd.check_unittest_path: a Test: line runs `python3 -m unittest <file>.py`, which skips the project runner
 )
 UNITTEST_PATH_RE = r"\bunittest\s+(?:-\S+\s+)*(\S+\.py)(?=\s|$)"  # the test file a `-m unittest` Test: part names (plan_testcmd.check_unittest_path)
-UNITTEST_PATH_USE = "the project runner: scripts/dev.sh test FILE"  # the runner the unittest-path error names
+UNITTEST_PATH_USE = "the project runner: scripts/dev.sh ptest {name}"  # the runner the unittest-path error names; {name} is the test file basename (plan_testcmd.check_unittest_path)
 TOOLCMD_PREFIX = "toolcmd:"  # warning prefix of plan_toolcmd.check_toolcmd: a task changes a pipeline module that tool_cmd runs as a script, and no test of the task runs it so
 TOOLCMD_SUBDIR = "pipeline/"  # the tools subfolder whose modules tool sources run through tool_cmd("pipeline/<name>.py") (plan_toolcmd)
 TOOLCMD_RE = r"""\btool_cmd\(\s*["']pipeline/([\w.-]+\.py)["']\s*\)"""  # the module names a tool source passes to tool_cmd (plan_toolcmd.tool_cmd_modules)
