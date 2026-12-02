@@ -5,26 +5,26 @@ Scope: agents (19 repo files), practices (32 files: `.claude/practices/*.md` and
 | path | bytes | loader | trigger |
 |---|---|---|---|
 | .claude/agents/ops.md | 4629 | harness on dispatch by subagent name (model_guard.py:47 reads subagent_type) | on dispatch |
-| .claude/agents/researcher.md | 4840 | same; also named by plan plan_research.py:32 | on dispatch |
-| .claude/agents/publisher.md | 2483 | same | on dispatch |
-| .claude/agents/plan-reviewer.md | 2830 | same | on dispatch |
-| .claude/agents/architect.md | 28829 | same | on dispatch |
-| .claude/agents/architect/rare-rules.md | 8108 | architect.md:55 | on trigger: republish, UI flows, CI parity, content tasks, long tools, hand edits, shared data, raw extractions, release, UI: yes, flags, Plan.md, phase size, owner load |
-| .claude/agents/arch-auditor.md | 10776 | same | on dispatch |
-| .claude/agents/merger.md | 8963 | same | on dispatch |
-| .claude/agents/freshness-auditor.md | 2492 | same | on dispatch |
-| .claude/agents/sec-auditor.md | 11447 | same; severity words cited by verdicts.py:78 | on dispatch |
-| .claude/agents/dev.md | 16722 | same | on dispatch |
-| .claude/agents/dev/rare-rules.md | 3590 | dev.md:24 | on trigger: generated files, regex, wall-clock tests, docs, invisible characters, temp paths, quality run (dev.md:19 public-repo rule) |
-| .claude/agents/tester.md | 6361 | harness on dispatch | on dispatch |
-| .claude/agents/ux-reviewer.md | 9372 | harness on dispatch | on dispatch |
-| .claude/agents/docs-writer.md | 4466 | harness on dispatch | on dispatch |
-| .claude/agents/web-tester.md | 8211 | harness on dispatch | on dispatch |
-| .claude/agents/scout.md | 5094 | harness on dispatch | on dispatch |
-| .claude/agents/reviewer/rare-rules.md | 1197 | reviewer.md:19 | on trigger: regex, fixed-depth paths, docs review, docs, efficiency |
-| .claude/agents/reviewer.md | 14164 | harness on dispatch; escalation_gate.py:61 cites it | on dispatch |
+| .claude/agents/researcher.md | 4723 | same; also named by plan plan_research.py:32 | on dispatch |
+| .claude/agents/publisher.md | 2463 | same | on dispatch |
+| .claude/agents/plan-reviewer.md | 2858 | same | on dispatch |
+| .claude/agents/architect.md | 19927 | same | on dispatch |
+| .claude/agents/architect/rare-rules.md | 12403 | architect.md:55 | on trigger: republish, UI flows, CI parity, content tasks, long tools, hand edits, shared data, raw extractions, release, UI: yes, flags, Plan.md, phase size, owner load |
+| .claude/agents/arch-auditor.md | 8985 | same | on dispatch |
+| .claude/agents/merger.md | 7484 | same | on dispatch |
+| .claude/agents/freshness-auditor.md | 2442 | same | on dispatch |
+| .claude/agents/sec-auditor.md | 9478 | same; severity words cited by verdicts.py:78 | on dispatch |
+| .claude/agents/dev.md | 11984 | same | on dispatch |
+| .claude/agents/dev/rare-rules.md | 4137 | dev.md:24 | on trigger: generated files, regex, wall-clock tests, docs, invisible characters, temp paths, quality run (dev.md:19 public-repo rule) |
+| .claude/agents/tester.md | 6270 | harness on dispatch | on dispatch |
+| .claude/agents/ux-reviewer.md | 9353 | harness on dispatch | on dispatch |
+| .claude/agents/docs-writer.md | 4307 | harness on dispatch | on dispatch |
+| .claude/agents/web-tester.md | 7526 | harness on dispatch | on dispatch |
+| .claude/agents/scout.md | 4927 | harness on dispatch | on dispatch |
+| .claude/agents/reviewer/rare-rules.md | 4296 | reviewer.md:19 | on trigger: regex, fixed-depth paths, docs review, docs, efficiency |
+| .claude/agents/reviewer.md | 9992 | harness on dispatch; escalation_gate.py:61 cites it | on dispatch |
 | .claude/practices/audits.md | 9586 | architect.md:20 (preflight); arch-auditor.md:41; sec-auditor.md:38; audit_format.py:141; extra_tools.py:223; starter_tools.py:3 | on trigger: audit runs, architect preflight |
-| .claude/practices/bash.md | 4353 | briefs.py:60 BASH_NOTE (every role); dev.md:47; reviewer.md:35; scout.md:76; tester.md:18; architect.md:46 | always |
+| .claude/practices/bash.md | 5297 | briefs.py:60 BASH_NOTE (every role); dev.md:47; reviewer.md:35; scout.md:76; tester.md:18; architect.md:46 | always |
 | .claude/practices/branches.md | 5837 | phases.py:92, phases.py:132 | on trigger: branch/stage code path |
 | .claude/practices/code-nav.md | 6469 | briefs.py:63 NAV; line 11 of arch-auditor (14), architect, dev, freshness-auditor, plan-reviewer, reviewer, scout, sec-auditor (16), tester; retro_numbers.py:129, :138 | always |
 | .claude/practices/coverage.md | 4336 | arch-auditor.md:30; architect.md:74 | on trigger: arch-auditor or architect run |
@@ -35,20 +35,20 @@ Scope: agents (19 repo files), practices (32 files: `.claude/practices/*.md` and
 | .claude/practices/js.md | 3523 | extra_tools.py:128; `<stack>.md` at arch-auditor.md:19, sec-auditor.md:21 | on trigger: js audit or extra-tool step |
 | .claude/practices/lead-rules.md | 3120 | limits.py:66 (GUIDELINES_RUNBOOK_LINES) | on trigger: lead changes pipeline |
 | .claude/practices/localdev.md | 4374 | none found (localdev.py:15 names `localdev/profiles/base.md`, a different file) | never |
-| .claude/practices/orch-pipeline.md | 68800 | retro_numbers.py:2 (reference only) | never |
+| .claude/practices/orch-pipeline.md | 39940 | retro_numbers.py:2 (reference only) | never |
 | .claude/practices/pipeline-backlog.md | 7348 | test_consumer_files.py:42 (test only) | never |
-| .claude/practices/pipeline-dev.md | 17449 | test_consumer_files.py:43 (test only) | never |
+| .claude/practices/pipeline-dev.md | 12973 | test_consumer_files.py:43 (test only) | never |
 | .claude/practices/pipeline-graph.md | 8022 | test_consumer_files.py:44 (test only) | never |
 | .claude/practices/plan-base-integrity.md | 5810 | test_consumer_files.py:45 (test only) | never |
 | .claude/practices/planner-context.md | 4791 | test_consumer_files.py:47 (test only) | never |
-| .claude/practices/planning.md | 22576 | plan_check.py:393; architect.md:23, :60, :72, :74 | on trigger: architect plan, `cs-plan check` |
+| .claude/practices/planning.md | 14991 | plan_check.py:393; architect.md:23, :60, :72, :74 | on trigger: architect plan, `cs-plan check` |
 | .claude/practices/plan-review.md | 3784 | none found; limits.py:303 names a report file `plan-review.md` (not this file) | never |
-| .claude/practices/providers.md | 1592 | none found | never |
+| .claude/practices/providers.md | 1265 | none found | never |
 | .claude/practices/python.md | 2592 | `<stack>.md` at arch-auditor.md:19, sec-auditor.md:21; test_consumer_files.py:49 (test) | on trigger: python audit |
 | .claude/practices/rust.md | 3152 | `<stack>.md` at arch-auditor.md:19, sec-auditor.md:21; test_consumer_files.py:51 (test) | on trigger: rust audit |
 | .claude/practices/rust-wasm.md | 2802 | test_consumer_files.py:50 (test only) | never |
 | .claude/practices/score.md | 6125 | test_consumer_files.py:52 (test only) | never |
-| .claude/practices/guidelines/base.md | 6944 | CLAUDE.md:10 (`all:` line); limits.py:63, :85; paths.py:21; guidelines.py digest | always |
+| .claude/practices/guidelines/base.md | 9813 | CLAUDE.md:10 (`all:` line); limits.py:63, :85; paths.py:21; guidelines.py digest | always |
 | .claude/practices/guidelines/cpp.md | 6296 | guidelines.py digest (language from changed paths) | on trigger: cpp files changed |
 | .claude/practices/guidelines/csharp.md | 6197 | guidelines.py digest; language mapping not verified | on trigger: C# files changed |
 | .claude/practices/guidelines/js.md | 5110 | guidelines.py digest | on trigger: js files changed |
@@ -65,10 +65,17 @@ Scope: agents (19 repo files), practices (32 files: `.claude/practices/*.md` and
 | .claude/skills/project-index/SKILL.md | 1408 | skill | description match; `/project-index` |
 | .claude/skills/frontend-design/SKILL.md | 9390 | skill | description match |
 | .claude/skills/frontend-design/PROVENANCE.md | 461 | none (reference file) | read only if opened |
-| .claude/skills/prepare-repo/SKILL.md | 6114 | skill | description match |
+| .claude/skills/prepare-repo/SKILL.md | 7941 | skill | description match |
 | .claude/commands/run-feature.md | 2314 | command | explicit `/run-feature` |
 | .claude/CLAUDE.md | 3155 | project CLAUDE.md, loaded at session start | always |
-| .claude/ORCHESTRATOR.md | 38869 | not loaded by CLAUDE.md; read on demand (pipeline mode, per CLAUDE rule) | explicit read |
+| .claude/ORCHESTRATOR.md | 28964 | not loaded by CLAUDE.md; read on demand (pipeline mode, per CLAUDE rule) | explicit read |
+| .claude/agents/arch-auditor/rare-rules.md | 247 | read on demand by arch-auditor when a rare rule applies | when a rare rule applies |
+| .claude/agents/docs-writer/rare-rules.md | 442 | read on demand by docs-writer when a rare rule applies | when a rare rule applies |
+| .claude/agents/merger/rare-rules.md | 1170 | read on demand by merger when a rare rule applies | when a rare rule applies |
+| .claude/agents/researcher/rare-rules.md | 327 | read on demand by researcher when a rare rule applies | when a rare rule applies |
+| .claude/agents/sec-auditor/rare-rules.md | 709 | read on demand by sec-auditor when a rare rule applies | when a rare rule applies |
+| .claude/agents/web-tester/rare-rules.md | 816 | read on demand by web-tester when a rare rule applies | when a rare rule applies |
+| .claude/practices/pipeline-steps.md | 24165 | named in agent files and read by the lead | when running pipeline steps |
 | ~/.claude/CLAUDE.md | 3155 | user CLAUDE.md, loaded at session start | always; `@` include at line 17 |
 | ~/.claude/skills/caveman/SKILL.md | 4409 | `@` include target of ~/.claude/CLAUDE.md line 17 | always (expanded) |
 
