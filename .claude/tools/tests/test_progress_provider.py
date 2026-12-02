@@ -15,6 +15,7 @@ from pipeline import cli_wave, progress
 from pipeline.configuration import MODEL_SONNET, VIBE_PROVIDER
 from pipeline.ctx import Ctx
 from pipeline.limits import heavy_count
+from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
 DISPATCHES = [
@@ -49,11 +50,11 @@ class StatusLineByProvider(unittest.TestCase):
         c = self._stage(DISPATCHES, [VIBE_SESSION])
         self.assertEqual(c.disp, 2)
         line = progress.status_line(c, [{"id": "a3", "agent": "dev"}])
-        self.assertIn(f"2 Sonnet/Opus calls · 1 {VIBE_PROVIDER} calls · $0.00", line)
+        self.assertIn(f"planned 2 Sonnet/Opus calls · 1 {VIBE_PROVIDER} calls · $0.00", line)
 
     def test_no_other_provider_calls_omit_the_part(self):
         c = self._stage(DISPATCHES, [])
-        self.assertIn("3 Sonnet/Opus calls · $0.00", progress.status_line(c, []))
+        self.assertIn("planned 3 Sonnet/Opus calls · $0.00", progress.status_line(c, []))
         self.assertNotIn(VIBE_PROVIDER, progress.status_line(c, []))
 
     def test_wave_recount_skips_other_provider_dispatch(self):
@@ -68,6 +69,26 @@ class StatusLineByProvider(unittest.TestCase):
 
         with mock.patch.object(cli_wave.driver, "do_wave", side_effect=do_wave), contextlib.redirect_stdout(io.StringIO()):
             cli_wave._run_wave(c, wave)
+        self.assertEqual(c.disp, 2)  # a1 and a3 count; a2 and a4 ran on vibe
+
+    def test_wave_raising_still_recounts_from_logs(self):
+        c = self._stage(DISPATCHES, [VIBE_SESSION])
+        wave = [{"id": "a4", "agent": "dev", "model": MODEL_SONNET}]
+
+        def do_wave(ctx, _ds):  # the wave logs dispatch a4 and its vibe session, then fails
+            with open(ctx.log, "a") as f:
+                f.write(json.dumps({"ev": "dispatch", "id": "a4", "agent": "dev", "model": MODEL_SONNET}) + "\n")
+            with open(ctx.metrics, "a") as f:
+                f.write(json.dumps({"ev": "session", "id": "a4", "provider": VIBE_PROVIDER}) + "\n")
+            raise RuntimeError("wave failed")
+
+        with (
+            mock.patch.object(cli_wave.driver, "do_wave", side_effect=do_wave),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaises(RuntimeError),
+        ):
+            cli_wave._run_wave(c, wave)
+        self.assertEqual(c.disp, heavy_count(read_jsonl(c.log), read_jsonl(c.metrics)))  # the logs, not the pre-count of 3
         self.assertEqual(c.disp, 2)  # a1 and a3 count; a2 and a4 ran on vibe
 
 

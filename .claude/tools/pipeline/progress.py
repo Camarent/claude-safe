@@ -53,7 +53,7 @@ def status_line(c, ds) -> str:
     )
     where = _where(c.tasks(), tasks, ds)
     who = " ".join(f"{k}×{n}" if n > 1 else k for k, n in collections.Counter(d["agent"] for d in ds).items())
-    return f"[{position(tm)}] {where} · tasks {done}/{len(tasks)} done · {who} · {c.disp}{'/' + str(c.limit) if c.limit else ''} Sonnet/Opus calls{_other_provider_part(c)} · ${c.cost:.2f}"
+    return f"[{position(tm)}] {where} · tasks {done}/{len(tasks)} done · {who} · planned {c.disp}{'/' + str(c.limit) if c.limit else ''} Sonnet/Opus calls{_other_provider_part(c)} · ${c.cost:.2f}"
 
 
 PLAN_STEPS = ("startup", "context", "plan", "plan-opus", "check", "plan-fix", "plan-review")  # planning order; unknown step names sort last
