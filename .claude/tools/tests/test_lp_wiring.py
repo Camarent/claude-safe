@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import audit_enrich
 from localmodel import plan_context
-from pipeline import cli_wave, lp_share, plan_run
+from pipeline import cli_wave, lp_share, plan_run, preflight
 from pipeline.configuration import tool_cmd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -141,6 +141,7 @@ class WaveWarnTest(unittest.TestCase):
         with (
             mock.patch.dict(os.environ, {}, clear=False),
             mock.patch("search.strata.strata_up", return_value=False),
+            mock.patch.object(preflight, "_guard_problem", return_value=None),  # a host without the guards on PATH must not block this run
             mock.patch.object(cli_wave, "run_loop", return_value=0),
             redirect_stdout(out),
         ):
