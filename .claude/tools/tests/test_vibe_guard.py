@@ -311,6 +311,7 @@ class RecursiveSearchTest(unittest.TestCase):
             why = self._reason(cmd)
             self.assertIn("recursive option", why, cmd)
             self.assertIn("Name the files", why, cmd)
+            self.assertIn("grep tool", why, cmd)
 
     def test_recursive_ls_is_denied(self):
         self.assertIn("recursive option", self._reason("ls -R docs"))
@@ -468,6 +469,36 @@ class RewriteRecursiveGrepTest(unittest.TestCase):
         self.assertEqual(self._rw(f"cd {self.wt} || grep -rn needle docs/a.md"), f"cd {self.wt} || grep -n needle docs/a.md")
         self.assertEqual(self._rw("cd docs && grep -rn needle docs/a.md"), "cd docs && grep -n needle docs/a.md")
         self.assertEqual(self._rw("cd && grep -rn needle docs/a.md"), "cd && grep -n needle docs/a.md")
+
+    def test_an_absolute_operand_under_the_worktree_becomes_relative(self):
+        a = os.path.join(self.wt, "docs", "a.md")
+        self.assertEqual(self._rw(f"grep -n needle {a}"), "grep -n needle docs/a.md")
+        self.assertEqual(self._rw(f"grep -rn needle {a}"), "grep -n needle docs/a.md")
+        self.assertEqual(self._rw(f"grep -R needle {a} {self.wt}/docs/b.md"), "grep needle docs/a.md docs/b.md")
+        self.assertEqual(self._rw(f"grep -n needle {self.wt}/docs/*.md | head -3"), "grep -n needle docs/*.md | head -3")
+
+    def test_an_absolute_directory_under_the_worktree_is_still_a_refused_recursion(self):
+        self.assertIsNone(self._rw(f"grep -rn needle {self.wt}/docs"))
+        self.assertIsNone(self._rw(f"grep -rn needle {self.wt}"))
+
+    def test_outside_absolute_paths_are_never_rewritten(self):
+        outside = tracked_mkdtemp(prefix="outside-")
+        target = os.path.join(outside, "secret.md")
+        with open(target, "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        os.symlink(target, os.path.join(self.wt, "docs", "link.md"))
+        for cmd in (
+            "grep -n needle /etc/passwd",
+            "grep -rn needle /etc/passwd",
+            f"grep -n needle {target}",
+            f"grep -rn needle {target}",
+            f"grep -n needle {self.wt}/../secret.md",
+            f"grep -rn needle {self.wt}/../secret.md",
+            f"grep -n needle {self.wt}/docs/link.md",
+            f"grep -rn needle {self.wt}/docs/link.md",
+            "grep -rn needle ../secret.md",
+        ):
+            self.assertIsNone(self._rw(cmd), cmd)
 
     def _hook(self, command):
         import contextlib

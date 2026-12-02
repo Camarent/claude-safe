@@ -197,7 +197,7 @@ def _recursive_reason(argv) -> str:
         return ""
     return (
         f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Do not retry it in another form. "
-        "Name the files instead: `ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md` (a glob such as `DIR/*.md` works)."
+        "Name the files instead, with Vibe's grep tool or bash: `ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md` (a glob such as `DIR/*.md` works)."
     )
 
 
@@ -250,31 +250,67 @@ def _all_files(operands, cwd) -> bool:
         return False
     for op in operands:
         found = glob.glob(os.path.join(cwd, op)) if re.search(r"[*?\[]", op) else [os.path.join(cwd, op)]
-        if op == "-" or not found or not all(os.path.isfile(f) for f in found):
+        if op == "-" or not found or not all(os.path.isfile(f) and _under(f, cwd) for f in found):
             return False
     return True
 
 
+def _relative_operand(op, cwd):
+    """-> the worktree-relative form of OP when it is an absolute path under CWD (the real path, so a symlink out is not), else None."""
+    if not os.path.isabs(op) or not _under(op, cwd):
+        return None
+    return os.path.relpath(os.path.realpath(op), os.path.realpath(cwd))
+
+
 def _rewrite_segment(seg, cwd):
-    """-> SEG without the recursive options of a grep whose operands are all files, else None (not a recursive grep, a directory operand, or a rewrite the re-parse does not confirm)."""
+    """-> SEG with a grep's recursive options dropped (when its operands are all files under CWD) and its absolute operands under CWD made relative, else None (not a grep,
+    a real recursion, or nothing to change, or a rewrite the re-parse does not confirm)."""
     argv = _argv(seg)
     if not argv or os.path.basename(argv[0]) not in RECURSIVE_GREPS:
         return None
     operands, recursive = _grep_parts(argv)
-    if not recursive or not _all_files(operands, cwd):
+    if recursive and not _all_files(operands, cwd):
         return None
-    new = seg
-    for word in recursive:
-        replacement = _without_recursion(word)
-        gap = r"" if replacement else r"\s?"  # a dropped option takes one space with it
-        new, hits = re.subn(rf"(?<!\S){re.escape(word)}(?!\S){gap}", replacement, new, count=1)
-        if not hits:
-            return None
-    expected = [w for w in argv if w not in recursive] + [_without_recursion(w) for w in recursive if _without_recursion(w)]
-    after = _argv(new)
-    if sorted(after) != sorted(expected) or _grep_parts(after)[1]:  # the same words, apart from the recursive letters, and no recursion left
+    relative = _relative_forms(operands, cwd)
+    edits = [(word, _without_recursion(word)) for word in recursive] + [(op, relative[op]) for op in operands if op in relative]
+    if not edits:
+        return None
+    new = _apply_edits(seg, edits)
+    if new is None or not _same_words(argv, new, recursive, relative):
         return None
     return new
+
+
+def _relative_forms(operands, cwd) -> dict:
+    """-> {absolute operand: worktree-relative form} for each OPERAND that is an absolute path under CWD and changes."""
+    relative = {}
+    for op in operands:
+        rel = _relative_operand(op, cwd)
+        if rel is not None and rel != op:
+            relative[op] = rel
+    return relative
+
+
+def _apply_edits(seg, edits):
+    """-> SEG with each (WORD, REPLACEMENT) edit applied once, in order, else None when a WORD is not found as a whole word."""
+    new = seg
+    for word, replacement in edits:
+        gap = r"" if replacement else r"\s?"  # a dropped option takes one space with it
+        new, hits = re.subn(rf"(?<!\S){re.escape(word)}(?!\S){gap}", replacement.replace("\\", "\\\\"), new, count=1)
+        if not hits:
+            return None
+    return new
+
+
+def _same_words(argv, new, recursive, relative) -> bool:
+    """True when NEW has the words of ARGV with the recursive letters and the relative operands mapped, and no recursion left."""
+    expected = []
+    for word in argv:
+        mapped = _without_recursion(word) if word in recursive else relative.get(word, word)
+        if mapped:
+            expected.append(mapped)
+    after = _argv(new)
+    return sorted(after) == sorted(expected) and not _grep_parts(after)[1]
 
 
 def _cd_to_cwd(seg, cwd) -> bool:
