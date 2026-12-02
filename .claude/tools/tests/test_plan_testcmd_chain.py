@@ -111,6 +111,12 @@ class T(unittest.TestCase):
             self.task(line)
             self.assertEqual(plan_testcmd.check_test_chain(self.d, TID), [], line)
 
+    def test_empty_head_after_qrun_is_an_error(self):
+        # a part that is only an env prefix or a wrapper has no command: the hook denies it, so the plan check must too
+        for line in ("Test: cs-qrun -- a && FOO=1", "Test: cs-qrun -- a && env"):
+            self.task(line)
+            self.assertEqual(len(plan_testcmd.check_test_chain(self.d, TID)), 1, line)
+
     def test_escaped_quote_pins_current_split(self):
         # the split does not honour `\"`: the quote pair closes at the escaped quote, so the `&&` inside the quotes counts as a chain
         self.task('Test: cs-qrun -- bash -c "echo \\"a && b\\""')

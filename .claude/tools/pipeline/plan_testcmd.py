@@ -155,13 +155,13 @@ def _bad_link(parts) -> str | None:
     for op, part in parts:
         if seen_qrun and op != "&&":
             return part
-        text = command_head(part)
+        if not part.strip():
+            continue
+        text = command_head(part)  # an empty head (`FOO=1`, `env`) is not skipped: the hook denies it
         if is_qrun(text):
             if seen_qrun and SUBSTITUTION.search(part):
                 return part
             seen_qrun = True
-            continue
-        if not text:
             continue
         if read_only_tail(text, part):
             continue
