@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import preflight
@@ -28,6 +29,16 @@ def fake_runner(rc: int | None = 0, out: str = ""):
         return rc, out
 
     return runner, calls
+
+
+def write_guards(bin_dir, names):
+    """Create an executable file for each guard name in bin_dir (made if missing)."""
+    os.makedirs(bin_dir, exist_ok=True)
+    for name in names:
+        path = os.path.join(bin_dir, name)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("#!/bin/sh\n")
+        os.chmod(path, 0o755)
 
 
 class NeedsModeParseTest(unittest.TestCase):
@@ -64,9 +75,9 @@ class ProbeTest(unittest.TestCase):
         with open(os.path.join(self.stage, name), "w", encoding="utf-8") as fh:
             fh.write(text)
 
-    def run_probe(self, present=("jq", preflight.GH_TOOL), gh=None, env=NO_TMP_ENV):
+    def run_probe(self, present=("jq", preflight.GH_TOOL), gh=None, env=NO_TMP_ENV, guards=preflight.GUARD_COMMANDS):
         runner, calls = gh if gh else fake_runner(rc=1)
-        problems = preflight.run(self.repo, self.stage, runner=runner, which=fake_which(present), env=env)
+        problems = preflight.run(self.repo, self.stage, runner=runner, which=fake_which(tuple(present) + tuple(guards)), env=env)
         return problems, calls
 
     def test_missing_binary_is_a_problem_with_fix(self):
@@ -125,7 +136,7 @@ class ProbeTest(unittest.TestCase):
     def test_gh_missing_is_unverifiable_not_raised(self):
         self.write_task("Needs: scope:repo\n")
         runner, calls = fake_runner(out="X-OAuth-Scopes: none\n")
-        problems = preflight.run(self.repo, self.stage, runner=runner, which=fake_which(()), env=NO_TMP_ENV)
+        problems = preflight.run(self.repo, self.stage, runner=runner, which=fake_which(preflight.GUARD_COMMANDS), env=NO_TMP_ENV)
         self.assertEqual(problems, [])
         self.assertEqual(calls, [])
 
@@ -145,6 +156,36 @@ class ProbeTest(unittest.TestCase):
         self.write_task("Needs: bin:jq\n")
         problems, _ = self.run_probe(env={"QRUN_TMP_BASE": "/tmp"})
         self.assertEqual(problems, [])
+
+    def test_missing_guard_is_a_problem_with_fix(self):
+        guards = [g for g in preflight.GUARD_COMMANDS if g != "cs-write-guard"]
+        problems, _ = self.run_probe(guards=guards)
+        self.assertEqual(problems, [("guard not on PATH: cs-write-guard", preflight.GUARD_INSTALL_FIX)])
+
+    def test_guard_commands_name_every_settings_hook_guard(self):
+        self.assertEqual(
+            preflight.GUARD_COMMANDS,
+            ("cs-cmd-guard", "cs-review-guard", "cs-write-guard", "cs-model-guard"),
+        )
+
+    def test_guard_on_path_is_not_a_problem(self):
+        bare = os.path.join(self._tmp.name, "bare")
+        bin_dir = os.path.join(self._tmp.name, "path-bin")
+        write_guards(bin_dir, preflight.GUARD_COMMANDS)
+        with mock.patch.dict(os.environ, {"PATH": bin_dir}):
+            problems = preflight.run(bare, self.stage, runner=fake_runner(rc=1)[0], env=NO_TMP_ENV)
+        self.assertEqual(problems, [])
+
+    def test_guard_on_path_only_reports_the_absent_guards(self):
+        bare = os.path.join(self._tmp.name, "bare")
+        bin_dir = os.path.join(self._tmp.name, "path-bin")
+        write_guards(bin_dir, preflight.GUARD_COMMANDS[1:])
+        with mock.patch.dict(os.environ, {"PATH": bin_dir}):
+            problems = preflight.run(bare, self.stage, runner=fake_runner(rc=1)[0], env=NO_TMP_ENV)
+        self.assertEqual(
+            problems,
+            [(f"guard not on PATH: {preflight.GUARD_COMMANDS[0]}", preflight.GUARD_INSTALL_FIX)],
+        )
 
 
 if __name__ == "__main__":

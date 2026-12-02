@@ -142,6 +142,14 @@ def _string_pairs(raw):
     return tuple(rows)
 
 
+GUARD_COMMANDS = (
+    "cs-cmd-guard",
+    "cs-review-guard",
+    "cs-write-guard",
+    "cs-model-guard",
+)  # hook guards settings.json runs; each must be on PATH (preflight.py, the hook's command -v)
+GUARD_INSTALL_FIX = "install the guard wrappers and put them on PATH"  # fix line for a missing guard (preflight.py, settings.json hook messages)
+
 # name -> (default, pipeline.json key, parser, env override allowed)
 _SETTINGS = {
     "LSP_RUN_TIMEOUT_S": (LSP_RUN_TIMEOUT_S, "lsp_run_timeout_s", _positive, True),
