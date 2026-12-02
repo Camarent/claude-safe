@@ -73,6 +73,7 @@ from .configuration import (
     WORK_DIR as WORK_DIR,
 )
 from .configuration.release import release_enabled
+from .no_line_cites import check_no_line_cites
 from .plan_check_task import (
     _CODE_SPAN as _CODE_SPAN,
 )
@@ -350,6 +351,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_unlisted_prereq(d, e, ents)
         + check_docs_wave(d, e, ents)
         + check_docs_counts(d, e["id"])
+        + check_no_line_cites(d, e["id"])
         + check_open_edit(d, e["id"], project(_workspace(d)).get("nested_repo_dir_prefix") or "")
         + check_gate_mentions(d, e["id"], gates)
         + per_file_problems(d, e["id"])

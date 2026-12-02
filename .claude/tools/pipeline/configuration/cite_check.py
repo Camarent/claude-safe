@@ -9,6 +9,12 @@ CITE_SKIP_DIRS = frozenset(
 CITE_EXTENSIONS = ("py", "md", "sh", "yml", "yaml", "toml", "json", "js", "ts", "go", "rs", "c", "h", "java", "txt")  # extensions a cite path may end in
 CITE_RE = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w-]+\.(?:" + "|".join(CITE_EXTENSIONS) + r")):(\d+)(?:-(\d+))?\b")  # path:line or path:start-end
 CITE_BACKTICK_FILE_RE = re.compile(r"`((?:[\w.-]+/)*[\w-]+\.(?:" + "|".join(CITE_EXTENSIONS) + r"))`")  # a backticked file name with a cite extension, no line
+LINE_CITE_RE = re.compile(
+    r"\b[\w./-]+\.(?:" + "|".join(CITE_EXTENSIONS) + r")(?!\w):\d+(?:-\d+)?\b|\blines?\s+\d+(?:\s*-\s*\d+)?\b",
+    re.IGNORECASE,
+)  # a line cite: `path.ext:N` or `path.ext:N-M` for any CITE_EXTENSIONS ext, or prose `line N` / `lines N-M`
+LINE_CITE_ASK_RE = re.compile(r"\bno line (?:cites?|numbers?)\b", re.IGNORECASE)  # a Done line that asks for no line cites: the no-line-cites check runs on it
+LINE_CITE_PREFIX = "line-cite:"  # error prefix of no_line_cites.check_no_line_cites: a Done line asks for no line cites and names one
 CITE_URL_RE = re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.-]*://\S+")  # URLs are not cites: `https://host:80/x`
 CITE_SYMBOL_BEFORE_RE = re.compile(r"`([A-Za-z_]\w*)`[\s(]*$")  # a backticked symbol right before a cite
 CITE_PATTERN_SYMBOL_RE = re.compile(
