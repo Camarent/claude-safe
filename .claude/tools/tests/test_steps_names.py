@@ -193,9 +193,13 @@ class _Stage:
         self.dir, self.stage = d, stage
 
 
-def _final_ids(stage, release_and_pr=False):
+RELEASE_SECTION = {"version_files": [{"path": "VERSION", "pattern": r"(?P<version>\d+\.\d+\.\d+)"}]}
+
+
+def _final_ids(stage, release_and_pr=False, release_section=False):
     """-> the step ids of final_phases for a stage with one acceptance line and a test flag, in order.
-    release_and_pr: a project release hook, PR mode and cleanup on, so version-bump and pr-ready are yielded."""
+    release_and_pr: a project release hook, PR mode and cleanup on, so version-bump and pr-ready are yielded.
+    release_section: a pipeline.json `release` section instead of the hook, same switches on."""
     with tempfile.TemporaryDirectory() as d:
         stage_dir = os.path.join(d, ".work", stage)
         os.makedirs(stage_dir)
@@ -203,12 +207,17 @@ def _final_ids(stage, release_and_pr=False):
             f.write("# stage\n")
         with open(os.path.join(d, ".work", stage.split("/phases/")[0], "Plan.md"), "w", encoding="utf-8") as f:
             f.write("## Acceptance checklist\n- cmd: true\n")
-        cfg = {**phases.project(d), "release_script": "release.sh"} if release_and_pr else phases.project(d)
-        flags = {**tasks.parse_flags(os.path.join(d, "none.md")), "audit": True, "test": True, "index": False, "release": release_and_pr}
+        cfg = dict(phases.project(d))
+        if release_and_pr:
+            cfg["release_script"] = "release.sh"
+        if release_section:
+            cfg["release"] = RELEASE_SECTION
+        on = release_and_pr or release_section
+        flags = {**tasks.parse_flags(os.path.join(d, "none.md")), "audit": True, "test": True, "index": False, "release": on}
         with (
             mock.patch.object(phases, "project", return_value=cfg),
-            mock.patch.object(phases.pr_mode, "pr_active", return_value=release_and_pr),
-            mock.patch.object(phases.pr_mode, "cleanup_active", return_value=release_and_pr),
+            mock.patch.object(phases.pr_mode, "pr_active", return_value=on),
+            mock.patch.object(phases.pr_mode, "cleanup_active", return_value=on),
         ):
             return [st["id"] for g in phases.final_phases(_Stage(d, stage), flags, [], []) for st in g]
 
@@ -234,6 +243,18 @@ class AcceptanceOrderTest(unittest.TestCase):
 
     def test_non_finish_phase_gets_no_acceptance_step(self):
         self.assertNotIn(ACCEPTANCE_STEP, _final_ids("feat/phases/03-build"))
+
+
+class ReleaseSectionStepsTest(unittest.TestCase):
+    def test_release_section_alone_gets_version_bump_and_pr_ready(self):
+        ids = _final_ids("feat", release_section=True)
+        self.assertIn("version-bump", ids, ids)
+        self.assertIn("pr-ready", ids, ids)
+
+    def test_neither_release_hook_nor_section_gets_no_release_steps(self):
+        ids = _final_ids("feat")
+        self.assertNotIn("version-bump", ids, ids)
+        self.assertNotIn("pr-ready", ids, ids)
 
 
 if __name__ == "__main__":

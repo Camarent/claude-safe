@@ -67,6 +67,7 @@ from .configuration import (
     webtest_model,
     webtest_tools_missing,
 )
+from .configuration.release import release_enabled
 from .entry import name_of_stage
 from .phase_audit import DEFAULT_EVERY, audit_due
 from .plan_files import acceptance_items, is_finish_phase, task_paths
@@ -148,8 +149,8 @@ class _Final:
         self.finish = is_finish_phase(tm)
         self.last_phase = "/phases/" not in self.S or self.finish  # a feature's PR is ready once, after its closing phase
         self.rel_on = (
-            self.last_phase and flags["release"] and bool(cfg.get("release_script")) and pr_mode.cleanup_active(a)
-        )  # a git repo with a derived stage branch and a project release hook
+            self.last_phase and flags["release"] and release_enabled(cfg) and pr_mode.cleanup_active(a)
+        )  # a git repo with a derived stage branch and a project release hook or release section
 
     def script(self, sid, verb, why, extra="", ok=None) -> dict:
         """A script step that runs `pr_mode.cmd(..., verb, extra)`; OK is its verdict set (DONE when None)."""
