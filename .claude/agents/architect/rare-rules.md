@@ -52,14 +52,14 @@
 - Row-level sharing: a line-based data file in Predicted paths is `(rows)` or `(mass)`; the rule is in practices/planning.md.
 - Two tasks share a wave on a file only when it is line-based and both say `(rows)`; `(mass)` and unannotated never share (`cs-plan check` fails). A mass edit is its own task, one dev; later `(rows)` tasks `--depends` on it.
 
-- Registry rules: a task matching a `registry_files` phrase lists that file in Predicted paths; such tasks never share a wave (`cs-plan check` `shared-file:`).
+- Registry rules: `cs-plan check` `shared-file:` enforces them; text in practices/planning.md.
 
 - Registry files: tasks never edit an append-only list; the rule is in practices/planning.md.
 
 - Time-based tests: a test that needs real time (sleep, timing threshold, `now`) or writes a shared file, folder, port or global signals code that is not separated, and it flakes in parallel task gates.
 - Plan the fix, not the test: the task injects the clock (a `now` argument, a fake clock advanced by hand) and gives each test its own temp dir and port. Only when truly impossible does the test go to the project's `gates_merge` (merge gate only), and the task says why. Never plan a loosened threshold, a retry or a skip.
 
-- Nested repos: each nested-repo file gets its own task and is listed under Predicted paths (`cs-plan check` warns `open-edit:` otherwise).
+- Nested repos: list each nested-repo file under Predicted paths, one task each; `cs-plan check` warns `open-edit:`.
 
 - UI or design goal: the first task is the entity glossary (entity, API route, screen), read from `docs/ARCHITECTURE.md`.
 - An `ops-N` owner sign-off follows it and comes before any screen task. Journeys before screens. Check the inventory with `ui_inventory_check.py`. One connected prototype with shared sample data; a rendered review task closes the design. See planning.md section "UI and design jobs".
