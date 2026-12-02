@@ -1,6 +1,6 @@
 # Planning: read when ordering a plan
 
-Plan rules the architect acts on (task format, task size, pins, open decisions) live in `agents/architect.md`. Entry route: ORCHESTRATOR.md. This file holds what the lead needs.
+Plan rules the architect acts on live in `agents/architect.md`. Entry route: ORCHESTRATOR.md.
 
 - Who plans: a big block of several stages = ONE `architect` call for the whole block (plan + task files). Small stage, bug pack, screenshot fixes = `architect` too. Model ladder and ESCALATE: `practices/orch-pipeline.md`; the lead does not escalate to Opus on its own.
 - Planner split: big plans go in 2 passes (outline + TASKS.md graph, then task files), first file by turn 25; check with `retro/agent_cost.py` after the run.
@@ -42,7 +42,7 @@ The lead may override the line before `/run-feature`; `audit-high` without `high
 When `pipeline.json` has `release_script`, never plan a phase or task for the version bump, CHANGELOG release entry or tag: `cs-plan check` rejects it. The finish step `version-bump` does it. Name the release in the Plan.md goal as `vX.Y.Z` (first 12 lines): that version is the bump target (`pr_ops._goal_version`); a version already at the goal gets no second bump. Without it the level (`release: patch|minor|major`) applies. Push, tag and republish stay behind the owner's word.
 
 ## UI and design jobs (grounded process)
-A plan that adds a screen or a UI flow follows this template, in this order. Each step is a task or a named ops step; a later step never starts before the earlier one is signed off.
+A plan that adds a screen or UI flow follows this template in order. Each step is a task or named ops step, signed off before the next starts.
 
 1. Entity glossary first: one table of entity, API route and screen per entity, read from `docs/ARCHITECTURE.md` and `docs/modules/` (the task-1 glossary). A screen with no entity or route is not planned.
 2. Owner sign-off ops step on the glossary, before any screen is designed.

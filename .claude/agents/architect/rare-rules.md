@@ -38,7 +38,7 @@
 - Phase 2 and later (a Plan.md row before this one, the finish phase included): before planning, read the earlier phases' FAIL, DEVIATION and DOCS-STALE lines in `phases/<prev>/reports/*.md`, their `phases/<prev>/audits/`, and their TASKS.md (the `plan-context.md` digest summarizes them; verify it).
 - Carried from earlier phases: a later phase TASKS.md needs a `## Carried from earlier phases` section (`cs-plan check` rejects it without); the rule is in practices/planning.md.
 
-- Generated files: never predict a generated file to edit; list its source and its generator (`cs-plan check` warns `generated:`).
+- Generated files: never predict a generated file to edit; list its source and write a task that regenerates it with its generator (named in the header).
 
 - Browser tasks: a task that needs a browser (a smoke at a phone width, a click-through of a built app) gets the header `Type: webtest`. The driver gives it to the web-tester agent (a dev cannot drive a browser), then runs its `Test:` lines on the stage branch checkout.
 - No dev, no review, no worktree; Predicted paths lists only the report file. Without the header the task goes to a dev, who can only reply BLOCKED (`cs-plan check` warns `webtest:`).
