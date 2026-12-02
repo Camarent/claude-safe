@@ -77,7 +77,7 @@ def _import_check(targets):
 class T(unittest.TestCase):
     def test_c1_metadata(self):
         project = _load_pyproject()["project"]
-        self.assertEqual(project["version"], "0.1.0")
+        self.assertRegex(project["version"], r"^\d+\.\d+\.\d+$")  # any release; a pinned number broke on every bump
         self.assertEqual(project["license"], "MIT")
         self.assertEqual(project["authors"], [{"name": "Camarent"}])
         self.assertEqual(project["readme"], "README.md")

@@ -49,5 +49,21 @@
   "worktrees": true,
   "public_forbidden_words": [
     "/home/"
-  ]
+  ],
+  "release": {
+    "version_files": [
+      {
+        "path": "pyproject.toml",
+        "pattern": "^version = \"(?P<version>[^\"]+)\"",
+        "count": 1
+      },
+      {
+        "path": "uv.lock",
+        "pattern": "name = \"claude-safe-pipeline\"\\nversion = \"(?P<version>[^\"]+)\"",
+        "count": 1
+      }
+    ],
+    "tag_pattern": "v{version}",
+    "extra_workflow": ""
+  }
 }

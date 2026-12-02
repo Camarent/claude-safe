@@ -72,6 +72,7 @@ from .configuration import (
 from .configuration import (
     WORK_DIR as WORK_DIR,
 )
+from .configuration.release import release_enabled
 from .plan_check_task import (
     _CODE_SPAN as _CODE_SPAN,
 )
@@ -717,7 +718,7 @@ def _gate_command_problems(a):
 
 
 def _bump_phase_problems(a, phases):
-    if not project(a.dir).get("release_script"):
+    if not release_enabled(project(a.dir)):
         return []
     return [
         f"{p['dir']}: plans a version bump or release, but pipeline.json has release_script: the finish phase bumps (target = the vX.Y.Z in the Plan.md goal) and tags itself; drop this phase"

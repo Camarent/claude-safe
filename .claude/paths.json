@@ -140,8 +140,8 @@
       "side": "host",
       "runner": "bash"
     },
-    "release": {
-      "script": "scripts/release.sh",
+    "pr-gate": {
+      "script": "scripts/pr-gate.sh",
       "base": "repo",
       "side": "host",
       "runner": "bash"

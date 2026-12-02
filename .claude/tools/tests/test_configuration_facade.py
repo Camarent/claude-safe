@@ -59,6 +59,10 @@ KEY_NAMES = (
     "_check_publish_entry",
     "_escapes_project",
     "_git_out",
+    "release_entries",
+    "release_enabled",
+    "tag_name",
+    "title_level",
 )
 
 

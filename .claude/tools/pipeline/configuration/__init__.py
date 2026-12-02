@@ -33,6 +33,7 @@ _SUBMODULES = (
     "public",
     "publish",
     "qrun",
+    "release",
     "serve",
     "setting_parsers",
     "tuning",

@@ -10,8 +10,8 @@ They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
 
 ## Public surface
 - `scripts/dev.sh` subcommands: `sync`, `check`, `fmt`, `fix`, `test` (alias `ptest`), `pytest`, `itest` (needs `PIPELINE_PROJECT_DIR`), `cov`, `covserial`, `dead`, `sec`, `ccn` (the default limit is 15; `-C N` and paths override it, and the default paths are `.claude/tools`), `links` (relative links and anchors in the docs), `clean`, `gate [--ext|--pytest]` (`--ext` runs check, dead, sec and ccn; `--pytest` runs the unit suite; no flag runs both). Gate run times are checked against the `gate_time_warn_s` setting; merge-only test files come from `merge_only_tests`.
-- `scripts/release.sh` (no args). Pre-PR gate: host checks, then the container suite and gitleaks. The merge waits for the GitHub `ci` workflow.
-- `scripts/image_test.sh [IMAGE]`. Runs the test suite in the image with the repo mounted read-only. The default image is `$RELEASE_IMAGE`, then `claude-safe:rust`.
+- `scripts/pr-gate.sh` (no args; `cs-pr-gate` runs it). Pre-PR gate: host checks, then the container suite and gitleaks. The merge waits for the GitHub `ci` workflow.
+- `scripts/image_test.sh [IMAGE]`. Runs the test suite in the image with the repo mounted read-only. The default image is `$GATE_IMAGE`, then `claude-safe:rust`.
 - `scripts/sync-claude-config.sh [--apply|--compare|--list-stale] [REF]`. Syncs `~/.claude` from a git ref. A dry run by default: it lists the files that would be overwritten and the stale ones and writes nothing. `--apply` writes; replaced and stale files are moved into `~/.claude/.provision-backup/<UTC time>/`, never deleted, and what it installed is recorded in `~/.claude/.provision-manifest`. `--compare [REF]` writes nothing and blocks (exit 10) only when a file of the blocking groups (`agents`, `practices`) would be overwritten; a code-only difference is compared to the main branch and reported without blocking (exit 0). `--list-stale [REF]` writes nothing, prints only the stale files (manifest files REF no longer has and `~/.claude` still holds; `pl-*` generated agents are never stale), exit 10 when there are some. It refuses while a driver holds a `wave.lock`, except in `--compare` and `--list-stale`, which run even while a driver holds the lock.
 - `scripts/host_agents.py [--home DIR] [--out DIR] [--prefix pl-] [--apply]`. Renders `.claude/agents/*.md` for the host. A dry run unless `--apply`.
 - `scripts/pipeline_auto.py run NAME` (or `feature NAME`): execs `cs-wave` with the default flags and permission mode `auto`. It is opt-in. Arguments pass through unchanged. With no terminal on stdin and stdout it first prints the run-in-background note to stderr. This repo names a `launcher` in `pipeline.json`, so a bare `cs-wave run` without the auto flags in `WAVE_CLAUDE_FLAGS` is refused with exit 2 ([launcher_guard.py](../../.claude/tools/pipeline/launcher_guard.py)). Preview runs (`--dry-run`), `status` and `metrics` pass.
@@ -19,7 +19,7 @@ They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
 
 ## Key files
 - [dev.sh](../../scripts/dev.sh) - dev checks. All tool caches live in `./.uv`, or in `DEV_UV_DIR`.
-- [release.sh](../../scripts/release.sh) - refuses on uncommitted tracked changes. Never merges or pushes.
+- [pr-gate.sh](../../scripts/pr-gate.sh) - refuses on uncommitted tracked changes. Never merges or pushes.
 - [host_agents.py](../../scripts/host_agents.py) - renders `.claude/agents/*.md` for the host: `lp` lines become Grep and Glob, `cs-*` names become wrapper paths.
 - [install-claude-config.sh](../../scripts/install-claude-config.sh) - installs `~/.claude` from this checkout's `.claude/`. Rerunnable; it prints `skip claude-config: already done` when nothing changes.
 - [sync-claude-config.sh](../../scripts/sync-claude-config.sh) - runs the install from a detached worktree of a git ref.
@@ -39,7 +39,7 @@ They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
 - Launch note: start the driver (`scripts/pipeline_auto.py`, `cs-wave`) through the Bash tool with `run_in_background`, never a plain `&`: with no terminal the launcher prints its launch note and a plain `&` ends the stage with its session.
 - `dev.sh` uses `UV_PYTHON_PREFERENCE=only-system`: it never downloads an interpreter.
 - A worktree's `.uv` is a symlink to the main checkout's venv; `dev.sh sync` refuses there.
-- `release.sh` scans a copy of the tracked files and the untracked files that are not ignored, so ignored data is not walked.
+- `pr-gate.sh` scans a copy of the tracked files and the untracked files that are not ignored, so ignored data is not walked.
 - Task Type survives cleanup: [plan_files.py](../../.claude/tools/pipeline/plan_files.py) (`task_type_of`) reads the task file's `Type:` while the file exists, else the type field of the task's TASKS.md row. A row with no type behaves as `code`.
 - [host_agents.py](../../scripts/host_agents.py) imports [cmdindex.py](../../.claude/tools/pipeline/cmdindex.py); the wrappers must exist (`gen-bin`), or it stops with an error.
 - Sync guard: `--apply` writes only when this checkout is on the main branch. A named REF is synced from its own commit, so `--apply --ref REF` is allowed from any branch.
@@ -57,4 +57,4 @@ Each plan problem line starts with its kind token. The level comes from `KIND_LE
 
 ## Depends on / used by
 - Depends on: [ptest.py](../../.claude/tools/ptest.py), `.claude/tools/tests/`, [cmdindex.py](../../.claude/tools/pipeline/cmdindex.py), [Dockerfile](../../Dockerfile), `profiles/`, the `claude-safe:rust` image (docker), `uv`, `flock`, `git`.
-- Used by: [README.md](../../README.md) (dev and release steps: `scripts/dev.sh`, `scripts/release.sh`, `scripts/sync-claude-config.sh`).
+- Used by: [README.md](../../README.md) (dev and release steps: `scripts/dev.sh`, `scripts/pr-gate.sh`, `scripts/sync-claude-config.sh`). The release step's rules are in [release.md](../release.md).
