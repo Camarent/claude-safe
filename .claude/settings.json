@@ -115,7 +115,7 @@
       "effortLevel": "medium"
     },
     "claude-sonnet-5-5": {
-      "autoCompactWindow": 200000,
+      "autoCompactWindow": 100000,
       "effortLevel": "medium"
     }
   },
