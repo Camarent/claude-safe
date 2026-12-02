@@ -59,8 +59,8 @@ Phase gate: a UI phase that has no owner step or real-data run is not done. Its 
 - Task sizing: a hand edit over many rows is split into id-range tasks of about 60 rows each, one wave, each `(rows)`. `size:` warning (never fails) when a non-script, non-report task names 100+ rows, items, cards, prompts, answers, findings, sentences, ids, entries or questions.
 - Prevent big shared data files: when a plan creates or restructures data, prefer several small files (per topic, unit or id range) over one growing file, where the loader reads a directory or glob. Do not impose it when the loader needs one file or the file is generated.
 - Registry files (ids, lock, registry, edited, list names): tasks do not edit them; each task adds its own fragment file (`tests/<registry>/<task-id>.js|json`) that the registry's glob reads.
-- Per-wave sharing: the `shared:` warning covers registry and data files too, not only code files. It never fails a check; see the Wave sharing rule in `orch-pipeline.md`.
-- Affected tests: a path in `Affected tests:` must be a repo file, a bare name found under the repo, or a Predicted path of the task (`check_affected_missing`, `plan_check_task.py`). `cs-plan edit-task --affected` sets the line without a hand edit.
+- Per-wave sharing: the `shared:` warning covers registry and data files too and never fails; see `orch-pipeline.md`.
+- Affected tests: a path in `Affected tests:` must be a repo file, a bare name found under the repo, or a Predicted path of the task (`check_affected_missing`, `plan_check_task.py`). `cs-plan edit-task --affected` sets it.
 
 ## Check-error fixes (`cs-plan check` prefixes)
 Each check prefix and the fix. The prefix is the first word of the `cs-plan check` error.

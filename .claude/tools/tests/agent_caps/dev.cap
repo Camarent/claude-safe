@@ -1,3 +1,4 @@
+# dev.md: 11964 (was 11984) because planner-rules task-2 trimmed one dev.md line; the cap stays at 12000 because raising it to size plus 3 percent would loosen the ceiling.
 12000
 # dev.md: 11984 (was 16800) because planner-rules task-2 moved the denied forms and the Bash run rules to practices/bash.md (Headless denials) and the trigger-only rules to dev/rare-rules.md; the cap now holds the dev to the compact file.
 # dev.md: 13700 (was 13500) and reviewer.md: 12300 (was 12200) because task-3 added the Bash rules line to both (and the CCN and tooling-BLOCKED lines to dev.md); they must sit in the main files, not rare-rules.md.
