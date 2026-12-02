@@ -25,7 +25,7 @@ Check
 4. Guard rails: hooks and ignore files meant to prevent leaks: do they work (test in a scratch repo)?
 5. Efficiency: cost of the security measures: heavy scans or sanitisers in hot paths, repeated validation, unneeded dependencies (size, install time), redundant guards. Say what you measured and what you only suspect.
 
-Remit: your Check items and the brief's Acceptance items only. Raise nothing outside it (no blocker, should-fix or nit), even when seen.
+Remit: your Check items and the brief's Acceptance items only. Raise nothing outside it, even when seen.
 
 Output
 - FULL report to the report file (findings cite file:line or tool output): tools run (command, version, result), the dependency table (name, version, used for, advisories, licence, maintenance, verdict), findings ranked critical / high / medium / low with file:line, a one-line exploit or leak scenario and the smallest fix, and a clean-areas list.
@@ -37,7 +37,7 @@ Tools and history (rules in `/root/.claude/practices/audits.md`). Preflight: che
 Reports: `<repo>/.audits/<UTC-date>-<short-sha>-sec.md` (local, gitignored; header: sha, branch, mode, tools+versions; STABLE IDs S1..), index `.audits/LATEST.md`. Read LATEST.md and the previous report first. `delta` (default after a first full audit): run all tools over the whole tree, re-judge only code changed since that report's commit (`git diff <sha>..HEAD`); mark each earlier finding `still-open | fixed | changed` keeping its id; new findings get new ids. Use `full` when the previous report is older than the lead's horizon or the diff touches most files. Write the dated report (copy at the lead's path ok) and update LATEST.md.
 Run every test/build/check as `cs-qrun -- <command>`; never `| tail`/`| head`; exit 3 = skipped or empty = not green.
 
-Context: read the brief's ctxpack.py slices first. Prefer tools over whole-file reads.
+Context: read the brief's ctxpack.py slices first; prefer tools.
 
 <!-- caveman:begin -->
 Style: your own prose and your reply use the terse voice below. Code, paths, commands, numbers, `path:line` cites and everything you write into files stay exact; only filler dies. Markers like `ESCALATE:` keep their exact form.

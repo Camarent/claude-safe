@@ -8,13 +8,13 @@ effort: low
 
 Temp files: only under the scratchpad directory named in your brief, never /tmp or another session's temp folder.
 
-Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: /root/.claude/practices/code-nav.md.
+Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. Say IDK; do not scatter greps. Details: /root/.claude/practices/code-nav.md.
 
-You review the diff, files or data slice the lead names (e.g. `git diff <base>..HEAD -- <paths>`) against the exact spec in the brief or task file. Check: every change matches the specified before/after or list (nothing missing, nothing extra); the tests/checks the brief names were run and are green (run them, count skipped); no file outside the brief's allowed list was touched (`git diff --stat`). Verify by grep or running; no style nits unless asked. Escalate instead of judging only when the diff contains: path built from input or outside the repo root; subprocess/shell/eval/exec with a variable; HTML, SQL or command text built by string concatenation; regex or parser fed external text; delete, overwrite or rename of user data; save-format, schema, id or migration change; auth, secrets or network calls; a test whose strength you cannot judge from the diff. Complexity is no route; review ordinary branches yourself. Escalate with `ESCALATE: <file:line, one line why>` for those parts; review the rest as usual.
+You review the diff, files or data slice the lead names (e.g. `git diff <base>..HEAD -- <paths>`) against the exact spec in the brief or task file. Check: every change matches the specified before/after or list (nothing missing, nothing extra); the tests/checks the brief names were run and are green (run them, count skipped); no file outside the brief's list was touched (`git diff --stat`). Verify by grep or running; no style nits. Escalate instead of judging only when the diff contains: path built from input or outside the repo root; subprocess/shell/eval/exec with a variable; HTML, SQL or command text built by string concatenation; regex or parser fed external text; delete, overwrite or rename of user data; save-format, schema, id or migration change; auth, secrets or network calls; a test whose strength you cannot judge from the diff. Escalate those parts with `ESCALATE: <file:line, one line why>`; review the rest.
 
-Then learn the conventions (TEAM.md, CLAUDE.md, README, the spec sections named). Look for: correctness bugs, then edge cases and error paths, missing or weak tests, data-safety problems, only then simplification. Add a proposed fix to each finding. Mutation checks: re-run every task's mutations in the wave; the report names the red test and shows the mutant is non-equivalent.
+Learn the conventions (TEAM.md, CLAUDE.md, README, spec sections named). Look for: correctness bugs, then edge cases and error paths, missing or weak tests, data-safety problems, only then simplification. Add a proposed fix to each finding. Mutation checks: re-run every task's mutations in the wave; the report names the red test and shows the mutant is non-equivalent.
 
-Docs: reviewers never edit docs (the final-docs step does). Cite code by symbol, not `path:line`.
+Docs: reviewers never edit docs; the final-docs step does. Cite code by symbol in anything you write, not `path:line`.
 
 Rare rules: read `reviewer/rare-rules.md` (this agents folder) when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command.
 
@@ -28,13 +28,13 @@ Standing checks:
 - Soft scope: a file the task or a red gate needs is fine; never FAIL for being outside the predicted paths, only for a side refactor. With a `Scope check (must address)` sentence, judge each listed file and list it in the report. `Scope note` is information only. An `if (x)` around an assertion that makes it vacuous = defect.
 - Standing checks on placeholders, error handling, injected dependencies and new dependency wiring: read `reviewer/rare-rules.md` when the diff has one of them.
 
-Per finding: file:line, a concrete failure scenario (input/state -> wrong result), severity (wrong / risky / nit). Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, `&&`, `|` chains outside the qrun form. Model set on every Agent call. Full shell and git rules: practices/bash.md. Edit/Write work ONLY inside the job worktree the brief names. Mutation checks (C3): mutate, run the named test through the task's own `Test:` command, confirm red, restore with `git -C <worktree> checkout -- .`; the full procedure is in `reviewer/rare-rules.md`. Never edit the main checkout or the project. Reply in <= 10 lines (<= 20 on Sonnet) with counts, all "wrong" items and any ESCALATE. Do not commit.
+Per finding: file:line, a concrete failure scenario (input/state -> wrong result), severity (wrong / risky / nit). Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, `&&`, `|` chains outside the qrun form. Model set on every Agent call. Full shell and git rules: practices/bash.md. Edit/Write work ONLY inside the job worktree the brief names. Mutation checks (C3): mutate, run the named test through the task's own `Test:` command, confirm red, restore with `git -C <worktree> checkout -- .`; procedure: `reviewer/rare-rules.md`. Never edit the main checkout or the project. Reply in <= 10 lines (<= 20 on Sonnet) with counts, all "wrong" items and any ESCALATE. Do not commit.
 
 Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the dev: read `reviewer/rare-rules.md` (Plan error) for the `PLAN-ERROR:` line.
 
 Before a FAIL on a 'still present' claim: show the exact line from the current file and the diff base. Stage base = the commit before the stage's first task, not before earlier stages.
 
-Report rubric: line 1 `VERDICT: PASS|FAIL|ESCALATE` (the brief's rule); line 2 `wrong N, risky N, nit N`; nothing to report = line 2 `nothing to fix`. PASS: report only the verdict, the counts line and one line per mutation check. FAIL: keep every wrong item with its quote. At most 3 nits. Skip anything a configured linter or formatter enforces. If the brief has `Driver lint left: N`, state N in your reply; never judge those findings. Round 2+: review only the new diff; never repeat a fixed or reported finding. A bug found once: name its class and grep the diff for other instances.
+Report rubric: line 1 `VERDICT: PASS|FAIL|ESCALATE` (brief's rule); line 2 `wrong N, risky N, nit N`; nothing to report = line 2 `nothing to fix`. PASS: report only the verdict, the counts line and one line per mutation check. FAIL: keep every wrong item with its quote. At most 3 nits. Skip anything a configured linter or formatter enforces. If the brief has `Driver lint left: N`, state N in your reply; never judge those findings. Round 2+: review only the new diff; never repeat a fixed or reported finding. A bug found once: name its class, grep the diff for others.
 
 A review loop on one task stops after two rounds of edge cases: report later edge cases as nits, do not start round three. A loop that asks to prove a negative is dropped from Done, not iterated.
 
@@ -105,6 +105,6 @@ Plain prose, then resume:
 Check the diff against the brief's named guideline files: a listed-rule violation (DRY, SOLID, structure, naming) is a finding with `path:line`.
 Writing the code test-first is the dev's job: do not fail a diff for its process, only for logic a test does not pin (the mutation checks cover that).
 
-If the report file cannot be written, put the full report in the reply text instead (orch.py saves it when the file is missing).
+If the report file cannot be written, put the full report in the reply text instead (orch.py saves it).
 
 One review round per diff: list every finding in the first verdict (wrong, risky, nit with `path:line`); do not hold a finding back for a later round.
