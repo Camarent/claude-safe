@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import threading
@@ -57,6 +58,28 @@ def _read_export(outdir):
 def _vibe_env():
     """-> the parent variables a vibe run inherits: the VIBE_ENV_ALLOW names that are set; the rest of os.environ is withheld."""
     return {k: os.environ[k] for k in tool_setting("VIBE_ENV_ALLOW") if k in os.environ}
+
+
+def _make_writable_and_retry(func, path, _exc_info):
+    """shutil.rmtree onerror: Vibe writes read-only plugin files and folders into its home; make the entry and its folder writable, then retry once."""
+    for p in (os.path.dirname(path), path):
+        try:
+            os.chmod(p, os.stat(p).st_mode | stat.S_IWUSR | stat.S_IXUSR)
+        except OSError:
+            pass
+    func(path)
+
+
+def _remove_home(session_home) -> None:
+    """Removes the private Vibe home of a run, read-only entries included; an entry that stays is left (the run is over)."""
+    shutil.rmtree(session_home, onerror=lambda f, p, e: _try(_make_writable_and_retry, f, p, e))
+
+
+def _try(fn, *args) -> None:
+    try:
+        fn(*args)
+    except OSError:
+        pass
 
 
 def _run_once(cmd, route, prompt, cwd, timeout, env, agent_tools, home, read_dirs=()):
@@ -277,4 +300,4 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
         res = _with_retries(attempt, retries, backoff, sleep)
         return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape)
     finally:
-        shutil.rmtree(session_home, ignore_errors=True)
+        _remove_home(session_home)
