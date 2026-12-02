@@ -74,9 +74,11 @@ def run_file(tests_dir, name, cov_dir=None):
     # Each file gets its own TMPDIR, removed afterwards: tests (and the tools they start) leak temp dirs otherwise, and a few suite runs fill a tmpfs /tmp (inodes).
     scratch = tempfile.mkdtemp(prefix="ptest-")
     try:
-        cmd = [sys.executable, "-I", "-m", "unittest", "discover", "-s", ".", "-p", name]
+        # -X pycache_prefix: compile fresh into the scratch dir. A same-size edit made in the same second as the last compile keeps a stale .pyc valid (it checks size and whole-second mtime), so a mutated module could run green.
+        cmd = [sys.executable, "-I", "-X", f"pycache_prefix={scratch}"]
         if cov_dir:
-            cmd[2:2] = ["-m", "coverage", "run", f"--rcfile={cov_dir}/rc"]
+            cmd += ["-m", "coverage", "run", f"--rcfile={cov_dir}/rc"]
+        cmd += ["-m", "unittest", "discover", "-s", ".", "-p", name]
         # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
         env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch}
         if cov_dir:

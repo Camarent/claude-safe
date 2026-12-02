@@ -1,6 +1,7 @@
 """ptest on a mutated module: a test file that checks the module goes red (exit 1) when the module is broken, green when it is intact."""
 
 import contextlib
+import importlib.util
 import io
 import os
 import sys
@@ -34,6 +35,34 @@ class PtestMutantRedTest(unittest.TestCase):
             with contextlib.redirect_stdout(buf):
                 rc = ptest.main(["--dir", d, "--jobs", "1", "test_mutant_mod.py"])
         return rc, buf.getvalue()
+
+    def test_same_size_same_second_mutant_is_red(self):
+        # the stale-.pyc case: same size, same whole-second mtime as the green run's module
+        with tempfile.TemporaryDirectory() as d:
+            module, test = os.path.join(d, "mutant_mod.py"), os.path.join(d, "test_mutant_mod.py")
+            with open(test, "w", encoding="utf-8") as f:
+                f.write(TEST)
+            with open(module, "w", encoding="utf-8") as f:
+                f.write(MODULE)
+            stamp = os.stat(module).st_mtime
+            args = ["--dir", d, "--jobs", "1", "test_mutant_mod.py"]
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ptest.main(args), 0)
+                with open(module, "w", encoding="utf-8") as f:
+                    f.write(MUTANT)
+                os.utime(module, (stamp, stamp))
+                self.assertEqual(ptest.main(args), 1)
+
+    @unittest.skipUnless(importlib.util.find_spec("coverage"), "coverage is not installed for this interpreter")
+    def test_coverage_run_is_green(self):
+        # --cov wraps the run in `python -m coverage run`; the fresh-pycache option must stay in front of it
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cov_dir:
+            for name, body in (("mutant_mod.py", MODULE), ("test_mutant_mod.py", TEST)):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    f.write(body)
+            ptest.cov_rc(cov_dir)
+            _, rc, _, _, tail, _ = ptest.run_file(d, "test_mutant_mod.py", cov_dir)
+        self.assertEqual(rc, 0, tail)
 
     def test_intact_module_is_green(self):
         rc, out = self.run_on(MODULE)
