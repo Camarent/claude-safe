@@ -10,6 +10,7 @@ A time limit (exit 3, stopped 'time_limit') and a diff violation are not clean: 
 """
 
 import collections
+import contextlib
 import functools
 import json
 import os
@@ -63,10 +64,8 @@ def _vibe_env():
 def _make_writable_and_retry(func, path, _exc_info):
     """shutil.rmtree onerror: Vibe writes read-only plugin files and folders into its home; make the entry and its folder writable, then retry once."""
     for p in (os.path.dirname(path), path):
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(p, os.stat(p).st_mode | stat.S_IWUSR | stat.S_IXUSR)
-        except OSError:
-            pass
     func(path)
 
 
@@ -76,10 +75,8 @@ def _remove_home(session_home) -> None:
 
 
 def _try(fn, *args) -> None:
-    try:
+    with contextlib.suppress(OSError):
         fn(*args)
-    except OSError:
-        pass
 
 
 def _run_once(cmd, route, prompt, cwd, timeout, env, agent_tools, home, read_dirs=()):
