@@ -47,7 +47,7 @@ try:
         SERVE_WRAPPER,
         TOOLS_DIR,
     )
-    from pipeline.qrun_chain import SUBSTITUTION, is_qrun, read_only_tail
+    from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, is_qrun, read_only_tail, strip_prefix
     from pipeline.serve_rule import start_refusal
     from pipeline.shellwords import split_commands, strip_heredocs
 except ImportError as err:  # fail closed: the guard cannot split commands, so it denies them all with a clear reason
@@ -56,6 +56,7 @@ except ImportError as err:  # fail closed: the guard cannot split commands, so i
     SERVE_HOST = "127.0.0.1"
     QRUN_CHAIN_READ_ONLY = ()  # placeholder: verdict() denies everything first
     SUBSTITUTION = re.compile(r"(?!)")  # placeholder: never matches, verdict() denies everything first
+    REDIRECT = re.compile(r"(?!)")  # placeholder, same reason
     TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
     FALLBACK_SPLIT = re.compile(r"&&|\|\||;|\||\n")
 
@@ -66,6 +67,10 @@ except ImportError as err:  # fail closed: the guard cannot split commands, so i
     def read_only_tail(head: str, text: str) -> bool:
         """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
         return False
+
+    def strip_prefix(words: list[str]) -> tuple[list[str], bool]:
+        """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
+        return words, False
 
     def split_commands(cmd, pipe=True, amp=True, newline=True) -> list[str]:
         """Minimal splitter used only when pipeline.shellwords cannot be imported (verdict() denies first)."""
@@ -107,10 +112,7 @@ def compile_runners(runners):
 TEST_HEAD, BAD_RUNNERS = compile_runners(load_runners())
 if BAD_RUNNERS:
     print(f"cmd_guard: ignoring invalid test runner patterns: {BAD_RUNNERS}", file=sys.stderr)
-WRAPPERS = {"env", "nohup", "time", "exec", "command", "nice", "builtin"}
 ASSIGN_WORDS = {"export", "declare", "typeset", "local", "readonly"}
-VAR_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
-TIMEOUT_VALUE_FLAGS = {"-k", "--kill-after", "-s", "--signal"}  # timeout flags whose value is the next word
 SHELL_C = re.compile(r"\b(?:ba|z|da)?sh\s+(?:-\w+\s+)*-\w*c\s+('[^']*'|\"(?:\\.|[^\"\\])*\")", re.S)  # the quoted body, escapes kept
 
 
@@ -125,37 +127,9 @@ def strip_quotes(cmd):
     return re.sub(r"'[^']*'|\"[^\"]*\"", lambda m: m.group(0)[0] + re.sub(r"[;&|\n]", "_", m.group(0)[1:-1]) + m.group(0)[-1], cmd)
 
 
-def _after_timeout(words):
-    """-> the words after `timeout [flags] DURATION` (the words start at `timeout`)."""
-    words = words[1:]
-    while words and words[0].startswith("-"):
-        takes_value = words.pop(0) in TIMEOUT_VALUE_FLAGS
-        if takes_value and words:
-            words.pop(0)  # the value of `-k 5` or `-s TERM` is not the duration
-    return words[1:]  # the duration
-
-
-def _strip_prefix(words):
-    """-> (words from the command head on, True when an env prefix, wrapper or VAR=value word was dropped)."""
-    env = False
-    while words:
-        w = words[0]
-        if w in WRAPPERS or w.startswith("-"):
-            env = env or w == "env"
-            words.pop(0)
-        elif w == "timeout":
-            words = _after_timeout(words)
-        elif VAR_WORD.match(w):
-            env = True
-            words.pop(0)
-        else:
-            break
-    return words, env
-
-
 def parse(seg):
     """-> (env_prefix, command head, assigns) for one command segment."""
-    words, env = _strip_prefix(seg.lstrip("({ ").split())
+    words, env = strip_prefix(seg.lstrip("({ ").split())
     if not words:
         return env, "", env
     assigns = words[0] in ASSIGN_WORDS and any("=" in w for w in words[1:])
@@ -263,7 +237,7 @@ UNSAFE_DIR = re.compile(r"[~$`\"'\\*?\[\]{}()<>|&;!#=%]")  # a cd target the rew
 ANY_ARGS_OK = {"echo", "true", "false", ":", "printf"}  # never read the cwd by themselves
 STDIN_FILTERS = {"head", "tail", "wc", "sort", "uniq", "cat", "tac", "rev"}  # after a pipe with no file argument they read stdin
 BENIGN_REDIRECT = re.compile(r"\s\d?>&\d\b|\s\d?>\s*/dev/null\b")
-REDIRECT_SUBST = re.compile(r"[<>]|\$\(|`|<\(")
+REDIRECT_SUBST = re.compile(f"{REDIRECT.pattern}|{SUBSTITUTION.pattern}")
 
 
 def cwd_dependent(seg, piped=False):
