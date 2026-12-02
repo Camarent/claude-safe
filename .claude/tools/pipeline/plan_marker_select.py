@@ -1,0 +1,79 @@
+"""plan_check rule: a `Test:` line whose pytest `-m EXPR` selects no test (the run is empty and the dev stops BLOCKED)."""
+
+import os
+import re
+import shlex
+import subprocess
+from collections.abc import Callable, Sequence
+
+from .configuration import (
+    MARKER_COLLECT_ARGV,
+    MARKER_COLLECT_TIMEOUT_S,
+    MARKER_EMPTY_EXIT,
+    MARKER_EMPTY_PREFIX,
+    MARKER_NODE_SEP,
+    MARKER_OPT,
+    MARKER_PYTEST_PATH_SUFFIXES,
+    MARKER_PYTEST_WORDS,
+    MARKER_TEST_FILE_SUFFIX,
+)
+from .shellwords import split_commands
+from .util import read_text
+
+TEST_LINE_RE = re.compile(r"(?m)^Test:\s*(.*)$")
+
+
+def _pytest_args(toks: Sequence[str]) -> list[str] | None:
+    """-> the tokens after the pytest command word, None when the command is not pytest."""
+    for i, tok in enumerate(toks):
+        valued_by_option = i > 0 and toks[i - 1].startswith("-") and toks[i - 1] != MARKER_OPT  # `--with pytest`: the word is an option's value
+        if (tok in MARKER_PYTEST_WORDS or tok.endswith(MARKER_PYTEST_PATH_SUFFIXES)) and not valued_by_option:
+            return list(toks[i + 1 :])
+    return None
+
+
+def _marker_runs(line: str) -> list[tuple[str, list[str]]]:
+    """-> (EXPR, test files) for each pytest part of the Test: line that passes `-m EXPR`; the files are the `.py` words of that part."""
+    runs: list[tuple[str, list[str]]] = []
+    for part in split_commands(line.replace("`", " "), amp=False, newline=False):
+        try:
+            toks = shlex.split(part)
+        except ValueError:
+            continue
+        args = _pytest_args(toks)
+        if args is None:
+            continue
+        at = next((j for j, a in enumerate(args) if a == MARKER_OPT or (a.startswith(MARKER_OPT) and not a.startswith("--"))), None)
+        if at is None:
+            continue
+        attached = args[at][len(MARKER_OPT) :]  # `-mEXPR`: the expression is glued to the option
+        expr = attached or (args[at + 1] if at + 1 < len(args) else "")
+        files = [a.split(MARKER_NODE_SEP)[0] for a in args if a.endswith(MARKER_TEST_FILE_SUFFIX) or MARKER_NODE_SEP in a]
+        runs.append((expr, files))
+    return runs
+
+
+def collect_count(argv: list[str], cwd: str) -> int:
+    """-> the number of tests `argv` (a pytest --collect-only run) lists, run in `cwd`. Raises RuntimeError when pytest fails for a reason other than no tests."""
+    done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, check=False, timeout=MARKER_COLLECT_TIMEOUT_S)
+    if done.returncode not in (0, MARKER_EMPTY_EXIT):
+        raise RuntimeError(f"pytest exit {done.returncode}: {done.stderr.strip()[-200:]}")
+    return sum(1 for line in done.stdout.splitlines() if MARKER_NODE_SEP in line)
+
+
+def check_empty_marker(d: str, tid: str, workspace: str, collect: Callable[[list[str], str], int] = collect_count) -> list[str]:
+    """`marker-empty:` error for one task: a pytest `-m EXPR` part of its `Test:` line collects zero tests. `collect` (argv, cwd -> count) is the injected pytest run; a part with no `-m` is never collected."""
+    m = TEST_LINE_RE.search(read_text(os.path.join(d, tid + ".md")))
+    if not m:
+        return []
+    probs: list[str] = []
+    for expr, files in _marker_runs(m[1]):
+        where = " ".join(files) or "the project's default test paths"
+        try:
+            n = collect([*MARKER_COLLECT_ARGV, MARKER_OPT, expr, *files], workspace)
+        except (OSError, subprocess.TimeoutExpired, RuntimeError) as err:
+            probs.append(f"{MARKER_EMPTY_PREFIX} {tid}: cannot collect the tests of `-m {expr}` in {where}: {err}")
+            continue
+        if n == 0:
+            probs.append(f"{MARKER_EMPTY_PREFIX} {tid}: Test selects no test: `-m {expr}` matches zero tests in {where}; fix the expression")
+    return probs

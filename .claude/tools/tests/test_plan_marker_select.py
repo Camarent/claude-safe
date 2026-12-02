@@ -1,0 +1,97 @@
+"""plan_marker_select: a `Test:` line with pytest `-m EXPR` that collects zero tests is a marker-empty: error; a collected test or no -m is not."""
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.configuration import MARKER_EMPTY_PREFIX
+from pipeline.plan_marker_select import check_empty_marker
+
+TID = "task-1"  # task id under test; a named constant keeps the asserts free of path-like literals
+TEST_FILE = "tests/test_thing.py"  # the file a Test: line names in these cases
+EMPTY_LINE = f"Test: python3 -m pytest {TEST_FILE} -m slow"
+ONE_LINE = f"Test: python3 -m pytest {TEST_FILE} -m fast"
+NO_MARKER_LINE = f"Test: python3 -m pytest {TEST_FILE}"
+
+
+class FakeCollect:
+    """Stands in for the pytest --collect-only run: returns `count` and records each argv it was given."""
+
+    def __init__(self, count: int = 0, error: Exception | None = None):
+        self.count = count
+        self.error = error
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv: list[str], cwd: str) -> int:
+        self.calls.append(argv)
+        if self.error is not None:
+            raise self.error
+        return self.count
+
+
+class MarkerSelectTest(unittest.TestCase):
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.ws = td.name
+        self.d = os.path.join(self.ws, ".work", "s")
+        os.makedirs(self.d)
+
+    def task(self, test_line: str) -> None:
+        with open(os.path.join(self.d, TID + ".md"), "w", encoding="utf-8") as f:
+            f.write(f"# {TID}\n\n{test_line}\n")
+
+    def test_zero_collected_is_error(self):
+        self.task(EMPTY_LINE)
+        fake = FakeCollect(count=0)
+        probs = check_empty_marker(self.d, TID, self.ws, collect=fake)
+        self.assertEqual(len(probs), 1)
+        self.assertTrue(probs[0].startswith(MARKER_EMPTY_PREFIX))
+        self.assertIn("-m slow", probs[0])
+        self.assertEqual(fake.calls[0][-3:], ["-m", "slow", TEST_FILE])
+
+    def test_one_collected_passes(self):
+        self.task(ONE_LINE)
+        self.assertEqual(check_empty_marker(self.d, TID, self.ws, collect=FakeCollect(count=1)), [])
+
+    def test_uv_wrapper_form_uses_the_marker_expression_not_the_with_value(self):
+        self.task(f"Test: `cs-qrun -- uv run --with pytest python -m pytest {TEST_FILE} -m slow`")
+        fake = FakeCollect(count=1)
+        self.assertEqual(check_empty_marker(self.d, TID, self.ws, collect=fake), [])
+        self.assertEqual(fake.calls[0][-3:], ["-m", "slow", TEST_FILE])
+
+    def test_attached_marker_option_is_read(self):
+        self.task(f"Test: `cs-qrun -- python3 -m pytest {TEST_FILE} -mslow`")
+        fake = FakeCollect(count=0)
+        probs = check_empty_marker(self.d, TID, self.ws, collect=fake)
+        self.assertEqual(len(probs), 1)
+        self.assertEqual(fake.calls[0][-3:], ["-m", "slow", TEST_FILE])
+
+    def test_no_marker_never_collects(self):
+        self.task(NO_MARKER_LINE)
+        fake = FakeCollect(count=0)
+        self.assertEqual(check_empty_marker(self.d, TID, self.ws, collect=fake), [])
+        self.assertEqual(fake.calls, [])
+
+    def test_collect_failure_is_reported_not_passed(self):
+        self.task(EMPTY_LINE)
+        probs = check_empty_marker(self.d, TID, self.ws, collect=FakeCollect(error=RuntimeError("pytest exit 4")))
+        self.assertEqual(len(probs), 1)
+        self.assertTrue(probs[0].startswith(MARKER_EMPTY_PREFIX))
+        self.assertIn("cannot collect", probs[0])
+
+    def test_missing_pytest_is_reported(self):
+        self.task(EMPTY_LINE)
+        probs = check_empty_marker(self.d, TID, self.ws, collect=FakeCollect(error=OSError("no python3")))
+        self.assertEqual(len(probs), 1)
+        self.assertIn("cannot collect", probs[0])
+
+    def test_timeout_is_reported(self):
+        self.task(EMPTY_LINE)
+        err = subprocess.TimeoutExpired(cmd="pytest", timeout=1)
+        probs = check_empty_marker(self.d, TID, self.ws, collect=FakeCollect(error=err))
+        self.assertEqual(len(probs), 1)
+        self.assertIn("cannot collect", probs[0])

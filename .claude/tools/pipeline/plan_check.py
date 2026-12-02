@@ -235,6 +235,7 @@ from .plan_lint import (
     test_env_errors,
     ux_vars_errors,
 )
+from .plan_marker_select import check_empty_marker
 from .plan_needs import check_needs
 from .plan_openapi_pin import check_openapi_pin
 from .plan_parallel import PARALLEL_WARN_PREFIX as PARALLEL_WARN_PREFIX
@@ -328,6 +329,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_warning_count(d, e["id"])
         + check_denied_commands(d, e["id"], _preflight_denied(d))
         + check_bare_test_runner(d, e["id"], _workspace(d))
+        + check_empty_marker(d, e["id"], _workspace(d))
         + check_test_ban(d, e["id"], _workspace(d))
         + check_openapi_pin(d, e, ents, _workspace(d))
         + check_test_wrap(d, e["id"], _workspace(d))
