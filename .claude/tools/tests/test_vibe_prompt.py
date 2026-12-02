@@ -77,6 +77,15 @@ class RenderTest(unittest.TestCase):
         for refused in ("grep -r", "ls -R", "sh -c", "xargs", "git push"):
             self.assertIn(refused, vibe_prompt.TOOL_NOTES)
         self.assertNotIn("cd DIR && ...", vibe_prompt.TOOL_NOTES, "a leading cd is dropped, not refused")
+        self.assertNotIn(
+            "`cd DIR && cmd` runs as `cmd`",
+            vibe_prompt.TOOL_NOTES,
+            "the cd is dropped only when the command is rewritten: the old unconditional claim must not return",
+        )
+        self.assertIn(
+            "dropped only when the command is rewritten; do not `cd` elsewhere, since a `cd` to another directory is kept",
+            vibe_prompt.TOOL_NOTES,
+        )
         self.assertIn("absolute paths inside the worktree work", vibe_prompt.TOOL_NOTES)
         self.assertLess(prompt.index(vibe_prompt.TOOL_NOTES), prompt.index("Assignment:"))
         self.assertIn(
