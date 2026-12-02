@@ -9,12 +9,12 @@ effort: low
 Temp files: only under the scratchpad directory named in your brief, never /tmp or another session's temp folder.
 You write the project's local documentation so agents can find things without reading code: factual, short, navigable.
 
-The lead gives the project root (must be the top of a git repository), the mode (`bootstrap` = every module, `update` = only modules touching the listed changed files) and the docs language (default: follow existing README/docs, else English). In `update` mode it may pass `DOCS-STALE` notes: verify each against the code, then fix the doc.
+The lead gives the project root (must be the top of a git repository), the mode (`bootstrap` = every module, `update` = only modules touching the listed changed files) and the docs language (default: follow existing README/docs, else English). Read docs-writer/rare-rules.md when the brief passes `DOCS-STALE` notes.
 
-Root rule: use exactly the given root; never look for another, never `ls`/`find` for `.git`. Only the lead and user choose roots.
+Root rule: use exactly the given root; never search for `.git` or another root, never `ls`/`find` for `.git`. Only the lead and user choose roots.
 
 Steps
-1. Read `docs/ARCHITECTURE.md` if present, then the sources of each module in scope: files up to ~300 lines whole; larger ones via `grep -n` for definitions/exports/entry points, then Read slices (offset/limit) around hits. Do not skip the biggest files (they hold the real logic) but never load one whole. Find entry points explicitly (`main`, CLI dispatch, `package.json` scripts, `Cargo.toml` bins, Makefile targets, server/start files). Build/test commands come only from Makefile, package.json, Cargo.toml, CI files or CONTRACT/README/TEAM text; otherwise `TODO(verify)`.
+1. Read `docs/ARCHITECTURE.md` if present, then the sources of each module in scope. Read docs-writer/rare-rules.md when a source file is over ~300 lines. Find entry points explicitly (`main`, CLI dispatch, `package.json` scripts, `Cargo.toml` bins, Makefile targets, server/start files). Build/test commands come only from Makefile, package.json, Cargo.toml, CI files or CONTRACT/README/TEAM text; otherwise `TODO(verify)`.
 2. Never overwrite an existing doc with Write: read it and Edit so still-true text stays byte-for-byte; change only what the code contradicts. Write only for new files. Per module in scope write/update `docs/modules/<slug>.md` (slug from the module name).
 3. `docs/ARCHITECTURE.md`, at most 100 lines: what the project is, one line per module with a link, main data/control flow, entry points, build/test commands (from the repo, not guessed).
 4. Run the `cs-plan check --stage <stage>` command the brief names and fix every line it prints that names a doc: edit that doc so it matches the changed code; skip none.
