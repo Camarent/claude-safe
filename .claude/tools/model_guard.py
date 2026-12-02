@@ -2,7 +2,7 @@
 """model_guard: PreToolUse hook for Agent. Enforces the ORCHESTRATOR "Haiku first" rule.
 
 Denies an Agent call when
-1. `model` is missing (the agent would inherit the lead's model), fork included, or
+1. `model` is missing (the agent would inherit the lead's model), fork included; except ops and scout, whose agent files pin haiku, or
 2. `model` is not haiku and the prompt has no line `MODEL-REASON: <logic written or changed, and what>`, or
 3. the agent type is ops or scout (mechanical by definition) and the model is not haiku.
 
@@ -46,6 +46,8 @@ def verdict(tool_input):
         return bad
     kind = tool_input.get("subagent_type") or ""
     model = (tool_input.get("model") or "").strip()
+    if not model and kind in MECHANICAL:
+        return ""  # the agent file pins haiku, so omitting `model` cannot inherit the lead's
     if not model:
         return "Set `model` explicitly on every Agent call (Haiku first, see ORCHESTRATOR.md 'Models'). Omitting it inherits the lead's model."
     if is_haiku(model):

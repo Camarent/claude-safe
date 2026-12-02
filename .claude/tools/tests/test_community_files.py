@@ -30,7 +30,7 @@ REQUIRED = {
     ".github/ISSUE_TEMPLATE/feature_request.md": ("name: Feature request", "## Proposed change"),
     ".github/pull_request_template.md": ("## Summary", "## Checks"),
 }
-RELEASE_HEADING = "## 0.1.0"
+RELEASE_HEADING = "## [0.1.0]"
 PRIVATE_CHANNEL = "private vulnerability reporting"
 
 

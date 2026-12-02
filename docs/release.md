@@ -41,7 +41,7 @@ Both files must hold the version, one match each. `types` is not set, so the def
 - The release step after the merge reads the title from TASKS.md again (`_due_level`), not from the edited PR title. Keep the TASKS.md `pr-title` equal to the merged PR title, or the level the release step sees can differ from the one the PR shows.
 
 ## Step order
-1. `version-bump` (`_version_bump`) runs on the stage branch before `pr-ready`. It writes the new version to every `version_files` entry and commits `chore(release): vX.Y.Z`.
+1. `version-bump` (`_version_bump`) runs on the stage branch before `pr-ready`. It writes the new version to every `version_files` entry and commits `chore(release): vX.Y.Z`. When the repo has a `CHANGELOG.md` (generic mode only; a `release_script` project keeps its own entry), the same commit adds a `## [X.Y.Z] - DATE` section above the newest one (`release_changelog.py`). The bullets are the commit titles since the release ref: `feat` under Added, `fix` under Fixed, other types under Changed; `chore`, `build`, `ci`, `test` and non-conventional titles are left out. A section for that version already in the file is never replaced.
 2. `release` (`_release`) runs after the squash-merge of the PR:
    - it reads the version of the landed commit and tags that commit with `tag_pattern`; the tag is the squash SHA of the merged PR (the release branch head for a repo with no PR);
    - it pushes the tag (`_github_release`);
