@@ -11,9 +11,10 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import prereview
 from pipeline import steps
+from pipeline.configuration import PLAN_TESTRUN_TMP_PREFIX
 from pipeline.util import read_jsonl
 from tests.support.orch_harness import OrchHarness
-from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.tmpdirs import new_tmp_leaks, tracked_mkdtemp
 
 
 class RealDefaultsTest(unittest.TestCase):
@@ -30,7 +31,7 @@ class RealDefaultsTest(unittest.TestCase):
         subprocess.run([*g, "commit", "-qm", "x"], check=True, capture_output=True)
         Path(self.d, "a.txt").write_text("one\ntwo\n", encoding="utf-8")  # uncommitted change
         os.makedirs(os.path.join(self.d, ".work", "s"))
-        Path(self.d, ".work", "s", "task-1.md").write_text("Goal: demo\nPredicted paths: a.txt\n", encoding="utf-8")
+        Path(self.d, ".work", "s", "job-one.md").write_text("Goal: demo\nPredicted paths: a.txt\n", encoding="utf-8")
 
     def fake_lp(self, rc, out):
         real = subprocess.run
@@ -47,22 +48,26 @@ class RealDefaultsTest(unittest.TestCase):
 
     def test_uncommitted_diff_goes_to_lp_review_and_fail_comes_back(self):
         with self.fake_lp(1, "FAIL: wrong  | a.txt:2 two\n"):
-            v, note = prereview.run("s", "task-1", self.d)
+            v, note = prereview.run("s", "job-one", self.d)
         self.assertEqual((v, note.splitlines()[0]), ("FAIL", "FAIL: wrong  | a.txt:2 two"))
         self.assertIn("diff-sha: ", note)  # the driver rebuilds the same uncommitted diff, so the sha marks an unchanged one
         self.assertIn("--diff", self.review_args)
 
     def test_pass_and_server_problem_go_to_the_reviewer(self):
         with self.fake_lp(0, "ok\n"):
-            self.assertEqual(prereview.run("s", "task-1", self.d)[0], "DONE")
+            self.assertEqual(prereview.run("s", "job-one", self.d)[0], "DONE")
         with self.fake_lp(3, "server down\n"):
-            self.assertIn("skipped (rc 3)", prereview.run("s", "task-1", self.d)[1])
+            self.assertIn("skipped (rc 3)", prereview.run("s", "job-one", self.d)[1])
 
     def test_temp_files_are_removed(self):
         before = set(os.listdir(tempfile.gettempdir()))
+        fd, plan_file = tempfile.mkstemp(prefix=PLAN_TESTRUN_TMP_PREFIX, suffix=".md")  # a new plan-testrun temp file: must be skipped, not reported
+        os.close(fd)
+        self.addCleanup(os.remove, plan_file)
         with self.fake_lp(0, "ok\n"):
-            prereview.run("s", "task-1", self.d)
-        self.assertEqual({n for n in set(os.listdir(tempfile.gettempdir())) - before if n.endswith((".diff", ".md"))}, set())
+            prereview.run("s", "job-one", self.d)
+        self.assertTrue(os.path.exists(plan_file))
+        self.assertEqual(new_tmp_leaks(before, (".diff", ".md"), PLAN_TESTRUN_TMP_PREFIX), set())
 
 
 class DecideTest(unittest.TestCase):
@@ -85,10 +90,10 @@ class RunTest(unittest.TestCase):
     def setUp(self):
         self.d = tracked_mkdtemp()
         os.makedirs(f"{self.d}/.work/s")
-        with open(f"{self.d}/.work/s/task-1.md", "w") as f:
+        with open(f"{self.d}/.work/s/job-one.md", "w") as f:
             f.write("# t\nPredicted paths: src/\n")
 
-    def go(self, diff, rc, out, task="task-1"):
+    def go(self, diff, rc, out, task="job-one"):
         return prereview.run("s", task, self.d, git=lambda *a, **k: diff, review=lambda *a, **k: (rc, out), context=lambda *a: "")[0]
 
     def test_committed_job_worktree_diff_is_reviewed(self):
@@ -100,19 +105,19 @@ class RunTest(unittest.TestCase):
 
         # work committed in the job branch, main checkout clean
         with mock.patch.object(prereview, "job_diff", return_value="=== repo . ===\n+x"):
-            v = prereview.run("s", "task-1", self.d, git=lambda *a, **k: "", review=review, context=lambda *a: "")[0]
+            v = prereview.run("s", "job-one", self.d, git=lambda *a, **k: "", review=review, context=lambda *a: "")[0]
         self.assertEqual(len(seen), 1)  # the review ran: it was not skipped as "no diff"
         self.assertEqual(v, "DONE")
 
     def test_cut_job_diff_is_skipped_not_failed(self):
         with mock.patch.object(prereview, "job_diff", return_value="=== repo ===\n[... cut at 60000 characters; full diff: x]"):
-            v, note = prereview.run("s", "task-1", self.d, git=lambda *a, **k: "", review=lambda *a, **k: (1, "FAIL a.py:1 x"), context=lambda *a: "")
+            v, note = prereview.run("s", "job-one", self.d, git=lambda *a, **k: "", review=lambda *a, **k: (1, "FAIL a.py:1 x"), context=lambda *a: "")
         self.assertEqual(v, "SKIPPED")
         self.assertIn("too big", note)
 
     def test_over_budget_is_skipped_with_estimate_and_no_model_call(self):
         review = mock.Mock(return_value=(1, "FAIL"))
-        v, note = prereview.run("s", "task-1", self.d, git=lambda *a, **k: "+x\n" * 200000, review=review, context=lambda *a: "")
+        v, note = prereview.run("s", "job-one", self.d, git=lambda *a, **k: "+x\n" * 200000, review=review, context=lambda *a: "")
         self.assertEqual(v, "SKIPPED")
         self.assertRegex(note, r"input ~\d+ est\. tokens > budget \d+")
         review.assert_not_called()
@@ -120,7 +125,7 @@ class RunTest(unittest.TestCase):
     def test_in_budget_diff_is_exactly_one_call(self):
         review = mock.Mock(return_value=(0, "PASS"))
         big = "+++ b/f.py\n" + "+x = 1\n" * 15000  # ~105 KB, was over the old 30000-char cap
-        v, _ = prereview.run("s", "task-1", self.d, git=lambda *a, **k: big, review=review, context=lambda *a: "")
+        v, _ = prereview.run("s", "job-one", self.d, git=lambda *a, **k: big, review=review, context=lambda *a: "")
         self.assertEqual((v, review.call_count), ("DONE", 1))
 
     def test_every_verified_finding_is_listed_and_unverifiable_ones_dropped(self):
@@ -142,14 +147,14 @@ class RunTest(unittest.TestCase):
             seen.append(Path(a[a.index("--brief") + 1]).read_text(encoding="utf-8"))
             return 0, "PASS"
 
-        prereview.run("s", "task-1", self.d, git=lambda *a, **k: "+x\n", review=review, context=lambda *a: "\n## Other files\n- f: g.cpp\n")
+        prereview.run("s", "job-one", self.d, git=lambda *a, **k: "+x\n", review=review, context=lambda *a: "\n## Other files\n- f: g.cpp\n")
         self.assertIn("## Other files", seen[0])
         self.assertIn("Predicted paths", seen[0])
 
         def boom(*a):
             raise RuntimeError("x")
 
-        prereview.run("s", "task-1", self.d, git=lambda *a, **k: "+x\n", review=review, context=boom)
+        prereview.run("s", "job-one", self.d, git=lambda *a, **k: "+x\n", review=review, context=boom)
         self.assertNotIn("## Other files", seen[1])
 
     def test_fail_pass_empty_and_error_paths(self):
@@ -161,7 +166,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self.go("", 1, "FAIL bad"), "SKIPPED")  # no diff: nothing to judge
         self.assertEqual(self.go("+x\n", 3, ""), "SKIPPED")
         self.assertEqual(self.go("+x\n", None, ""), "SKIPPED")  # command could not run
-        self.assertEqual(self.go("+x", 1, "FAIL", task="task-9"), "SKIPPED")  # missing brief file
+        self.assertEqual(self.go("+x", 1, "FAIL", task="job-missing"), "SKIPPED")  # missing brief file
 
 
 class RoutingTest(OrchHarness):

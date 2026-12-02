@@ -1,5 +1,6 @@
 """Temp dirs that are removed when the test ends, so a suite run leaves nothing in the temp dir."""
 
+import os
 import shutil
 import sys
 import tempfile
@@ -37,3 +38,9 @@ def tracked_tmpdir(*args, **kwargs) -> tempfile.TemporaryDirectory:
     t = tempfile.TemporaryDirectory(*args, **kwargs)
     _register(t.cleanup)
     return t
+
+
+def new_tmp_leaks(before: set[str], suffixes: tuple[str, ...], skip_prefix: str) -> set[str]:
+    """Names new in the temp dir since `before` (a listdir set), ending in `suffixes`; names starting with `skip_prefix` are not leaks."""
+    names = set(os.listdir(tempfile.gettempdir())) - before
+    return {n for n in names if n.endswith(suffixes) and not (skip_prefix and n.startswith(skip_prefix))}
