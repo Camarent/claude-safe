@@ -73,12 +73,12 @@ In the container the full suite also runs as `cs-ptest`; after a stage-sequence 
 - Host-only commands (`run`, `dev`, `release`, `image-build`) keep their `scripts/*.sh` form.
 
 ## Release and agents (claude-safe repo only)
-- `scripts/release.sh` is the pre-PR gate on the branch: ruff, mypy, tests with coverage floor, vulture, bandit, container suite (`RELEASE_IMAGE`, default `claude-safe:rust`), gitleaks. It never merges or pushes; CI runs host checks and gitleaks only.
+- `scripts/pr-gate.sh` (`cs-pr-gate`) is the pre-PR gate on the branch: ruff, mypy, tests with coverage floor, vulture, bandit, container suite (`GATE_IMAGE`, default `claude-safe:rust`), gitleaks. It never merges or pushes; CI runs host checks and gitleaks only.
 - `scripts/host_agents.py` writes host-ready `pl-*` agent copies to `~/.claude/agents`; dry run by default, `--apply` after changing an agent or merging to master.
 - Container run, no setup: `docker run --rm --network none -v "$PWD":/src:ro -w /src --entrypoint python3 claude-safe:rust -I /src/.claude/tools/ptest.py`.
 
 ## Branch flow of the claude-safe repo
-Same flow as every repo (`practices/branches.md`). The main checkout stays on `master`; never switch it while a stage runs. Work in a worktree: `git worktree add ../claude-safe-<topic> -b <topic> origin/master`; one commit per meaning. Before the PR: `scripts/release.sh` clean. Then `git push -u origin <topic>`, `gh pr create`, wait for `ci`, `gh pr merge N --squash --delete-branch` (tags/releases: owner's word). Afterwards `git pull --ff-only` in the main checkout and `git worktree remove` the topic worktree.
+Same flow as every repo (`practices/branches.md`). The main checkout stays on `master`; never switch it while a stage runs. Work in a worktree: `git worktree add ../claude-safe-<topic> -b <topic> origin/master`; one commit per meaning. Before the PR: `scripts/pr-gate.sh` clean. Then `git push -u origin <topic>`, `gh pr create`, wait for `ci`, `gh pr merge N --squash --delete-branch` (tags/releases: owner's word). Afterwards `git pull --ff-only` in the main checkout and `git worktree remove` the topic worktree.
 
 ## Who edits the pipeline code (claude-safe sessions)
 The lead plans, decides, reviews and merges; it does not write pipeline code when a gate can judge the change.

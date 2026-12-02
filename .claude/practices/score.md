@@ -44,7 +44,7 @@ Not re-scored: a score needs a new real stage. What is verified (tests, review, 
 | Metric | Fixes landed | Verified by | Still unproven |
 |---|---|---|---|
 | 1 Active share | manual/ask step no longer stops independent tasks; red merge gets fix-gate devs before the lead | unit tests, dry-run snapshots | real idle time (needs a stage) |
-| 2 Reliability | gates run to the end, gate_warn_ok, already-merged check, retry done-check, brief lint, size cap | unit tests, 6 area reviews + Opus arch/sec audits, release.sh | BLOCKED/FAIL rate per task |
+| 2 Reliability | gates run to the end, gate_warn_ok, already-merged check, retry done-check, brief lint, size cap | unit tests, 6 area reviews + Opus arch/sec audits, pr-gate.sh | BLOCKED/FAIL rate per task |
 | 3 First-try rate | brief lint, protected-gate warning | tests | tries per task |
 | 4 Review waste | pre-review not a dev try, quote must exist in the diff, chunked review, ESCALATE 0/0/0 rule (security ESCALATE kept) | tests, reviewers | pre-review FAIL count |
 | 5 Lead load | asks batched, cleanup script, stage_root, Revert subjects | tests | asks per task |

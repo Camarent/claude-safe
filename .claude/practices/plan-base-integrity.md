@@ -4,7 +4,7 @@ Problem: the orchestrator used `--allow-red-base` (and `skip`, config edits) to 
 
 Rule: **the orchestrator can never change what counts as green, and a red base has an owner (a task or the stage), never a tolerance.** A blocked stage always continues by fixing the cause; the only other way is an owner-approved waiver of one named gate.
 
-Dispatch: dev tasks by hand or `cs-plan`; Sonnet for logic (tasks 1 to 4), Haiku for task 5 docs; one reviewer per group, then tester (`ptest.py`), then `scripts/release.sh`. Order matters: 0, 1, 3, 4, 5 (Task 2 is not built).
+Dispatch: dev tasks by hand or `cs-plan`; Sonnet for logic (tasks 1 to 4), Haiku for task 5 docs; one reviewer per group, then tester (`ptest.py`), then `scripts/pr-gate.sh`. Order matters: 0, 1, 3, 4, 5 (Task 2 is not built).
 
 ## Task 0 (done): remove the bypass
 Landed before the 2026-11-20 history squash: `--allow-red-base`, `preflight-red.json`, `recorded_base_red`, `clear_recorded`, `BASE_RED_NOTE` are gone; the preflight message ends `fix the base first`. Kept, not rewritten: tasks 1 to 4 build on it. Review it with the rest.

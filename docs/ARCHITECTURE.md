@@ -14,14 +14,14 @@ The repo builds the base image and optional toolchain layers, provides host-side
 1. [Dockerfile](../Dockerfile) builds the base image.
 2. [run.sh](../run.sh) builds the profile chain, each layer on the image before it, and starts the container. Each result is cached under the profile names.
 3. Inside the container, [entrypoint.sh](../entrypoint.sh) is the entry point.
-4. On the host, `scripts/dev.sh` runs lint, format, mypy and the test suite through [ptest.py](../.claude/tools/ptest.py). [image_test.sh](../scripts/image_test.sh) runs the same suite in the image. [release.sh](../scripts/release.sh) runs both plus gitleaks as the pre-PR gate.
+4. On the host, `scripts/dev.sh` runs lint, format, mypy and the test suite through [ptest.py](../.claude/tools/ptest.py). [image_test.sh](../scripts/image_test.sh) runs the same suite in the image. [pr-gate.sh](../scripts/pr-gate.sh) runs both plus gitleaks as the pre-PR gate.
 5. [sync-claude-config.sh](../scripts/sync-claude-config.sh) copies `.claude/` into `~/.claude` through [install-claude-config.sh](../scripts/install-claude-config.sh). It is a dry run unless `--apply` is given. `--compare` writes nothing and is the check the driver runs after a phase merge.
 6. [host_agents.py](../scripts/host_agents.py) renders `.claude/agents/*.md` for the host. It is a dry run unless `--apply` is given.
 
 ## Entry points
 - `run.sh` - start a session. `--here` mounts the current folder; `--rebuild` rebuilds the base and the profiles.
 - `scripts/dev.sh` - the dev subcommands are listed in [scripts](modules/scripts.md).
-- `scripts/release.sh` - the pre-PR gate. It never merges or pushes.
+- `scripts/pr-gate.sh` (`cs-pr-gate`) - the pre-PR gate. It never merges or pushes.
 - [pipeline_auto.py](../scripts/pipeline_auto.py) - starts a planned stage or feature in auto permission mode (opt-in).
 - [entry.py](../.claude/tools/pipeline/entry.py) - shared entry helpers for the pipeline entry points: the status-line formatter, the shared run flags, the open-phase resolver and the feature-level BLOCKED copy.
 
@@ -33,6 +33,7 @@ The pipeline drives a planned stage. It checks the plan, dispatches one dev agen
 - Review outcome: [steps_review.py](../.claude/tools/pipeline/steps_review.py) (`_after_reviewer`) decides what a reviewer report does next. A FAIL with a one-line exact fix (`is_exact_fix` in e1.py) gets one more review round. A plain FAIL goes to the lead. A FAIL whose only findings are nits becomes a PASS after the failed rounds (`is_nit_only_fail` in [verdicts.py](../.claude/tools/pipeline/verdicts.py)).
 - Worktrees: [worktree.py](../.claude/tools/pipeline/worktree.py) creates the job worktrees and refreshes a job before it is rebased onto the stage. A retry on a moved stage rebuilds the job branch from the stage tip with `pick_commits`. The old branch tip is kept as a backup ref.
 - Merge: [graph.py](../.claude/tools/pipeline/graph.py) decides when each wave step runs. The steps are in [graph_merge_steps.py](../.claude/tools/pipeline/graph_merge_steps.py). A merge that already sits in the stage is recognised in [graph_merge_fix.py](../.claude/tools/pipeline/graph_merge_fix.py) and is not merged again.
+- Release: the opt-in `release` section of `pipeline.json` bumps, tags and releases after the squash-merge. The rules are in [release.md](release.md).
 - Gates: [testrun.py](../.claude/tools/testrun.py) runs each Test line inside one slot of the host-wide gate cap ([gate_slots.py](../.claude/tools/pipeline/gate_slots.py), the `gate_slots` setting).
 - Driver exit: the driver keeps running the other ready tasks. It exits 4 (`EXIT_BLOCKED`, [layout.py](../.claude/tools/pipeline/configuration/layout.py)) only when nothing can run.
 - Settings: named settings live in [literals.py](../.claude/tools/pipeline/configuration/literals.py) and are read with `tool_setting`. Each has a default. A `tool_settings` entry in `pipeline.json` or an env override `CS_<NAME>` replaces it. `pipeline.json` is overlaid by `pipeline.local.json` in the workspace, and then by the `PIPELINE_OVERRIDES` env JSON. The `pipeline.configuration` facade resolves names lazily; a new topic file must be listed in its `_SUBMODULES`.
@@ -42,7 +43,7 @@ The pipeline drives a planned stage. It checks the plan, dispatches one dev agen
 - Build images: `./run.sh --rebuild`.
 - Checks: `scripts/dev.sh check` (ruff, format, mypy); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`, `ccn`; `scripts/dev.sh links` (relative links and anchors in the docs).
 - Container suite: `scripts/image_test.sh [IMAGE]`.
-- Pre-PR gate: `scripts/release.sh`.
+- Pre-PR gate: `scripts/pr-gate.sh`.
 - Setup: `scripts/dev.sh sync` needs `uv` and a system Python 3.11+.
 - Tests of the pipeline live in `.claude/tools/tests/`.
 - Test runner guard: [ptest.py](../.claude/tools/ptest.py) (`unmatched_patterns`) fails the run when a test pattern matches no file, so a missing named test file cannot pass silently. A run from a job worktree imports that worktree's own pipeline code. A test of a broken module makes the run red.

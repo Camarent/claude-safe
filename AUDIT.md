@@ -22,5 +22,5 @@ Not parsed by `audit_run` (run them with `scripts/dev.sh`): `check` (ruff lint +
 - bandit: B404, B603, B606, B607 are skipped on purpose (the tools drive git, node and lp); every other finding is fixed or carries `# nosec Bxxx  # reason`.
 - vulture: zero at confidence 80.
 - Coverage baseline (2026-10-30): host 91% branch with subprocesses (`scripts/dev.sh cov`, floor `fail_under = 90` in pyproject.toml); container 91% (`coverage` per test file, no subprocess patch, nothing skipped). Entry wrappers such as plan.py and wave.py are 0% by design (6 lines). Raise the floor when coverage rises.
-- Complexity: `scripts/dev.sh ccn` (lizard -C 15) fails on any function over CCN 15 and lists it; run by release.sh. Fix the function; there is no baseline.
+- Complexity: `scripts/dev.sh ccn` (lizard -C 15) fails on any function over CCN 15 and lists it; run by pr-gate.sh. Fix the function; there is no baseline.
 - Licences: runtime has no third-party dependencies; dev tools are listed in `pyproject.toml` and locked in `uv.lock`.

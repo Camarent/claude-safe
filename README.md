@@ -183,7 +183,7 @@ Invented names, in plain words:
 `master` is the only long-lived branch. Work happens on a short-lived branch, goes through a pull request, and is
 squash-merged once the GitHub `ci` workflow (`.github/workflows/ci.yml`: ruff, mypy, tests with coverage floor,
 vulture, bandit, complexity gate, gitleaks over the full history) is green. Before opening the PR run the same
-checks locally with `scripts/dev.sh` (`check`, `cov`, `dead`, `sec`, `ccn`); `scripts/release.sh` adds the
+checks locally with `scripts/dev.sh` (`check`, `cov`, `dead`, `sec`, `ccn`); `scripts/pr-gate.sh` (`cs-pr-gate`) adds the
 container suite, which CI does not run (it needs the `claude-safe:rust` image).
 
 Deferred (decided, not done):
