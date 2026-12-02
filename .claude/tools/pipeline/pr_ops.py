@@ -15,6 +15,7 @@ from .configuration import (
     CHECKS_TIMEOUT_S,
     CI_DENIED_MSG,
     CI_EMPTY_POLLS,
+    CI_POLL_MARGIN_S,
     CI_POLL_S,
     CI_RUNS_LIMIT,
     DONE,
@@ -25,6 +26,7 @@ from .configuration import (
     GIT_SAFE_ENV,
     PUSH_ERR_HEAD,
     PUSH_ERR_TAIL,
+    QUEUED_NO_START_S,
     TASKS_FILE,
     WORK_DIR,
     all_gates_of,
@@ -197,11 +199,11 @@ def _tip_matches(repo, br, oid) -> bool:
 
 
 def _ci_runs(repo, sha):
-    """-> [{name, status, conclusion}] (upper case, like a status rollup) of the workflow runs of one commit; [] when the commit has no runs.
+    """-> [{name, status, conclusion, started}] (upper case, like a status rollup; started is the startedAt text, "" when none) of the workflow runs of one commit; [] when the commit has no runs.
     Raises CiReadError when the read fails (no sha, gh error, bad JSON). Reads Actions runs through `gh run list`; the check runs are read by pr_checkruns."""
     if not sha:
         raise CiReadError("the head commit of the PR is unknown: CI cannot be read")
-    r = pr_base._run(["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion"], repo)
+    r = pr_base._run(["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion,startedAt"], repo)
     if r.returncode:
         raise CiReadError(f"gh run list failed for {sha}: {(r.stderr or r.stdout).strip()[-200:]}")
     try:
@@ -211,7 +213,12 @@ def _ci_runs(repo, sha):
     if not isinstance(rows, list):
         raise CiReadError(f"gh run list gave no run list for {sha}")
     return [
-        {"name": x.get("name", ""), "status": (x.get("status") or "").upper(), "conclusion": (x.get("conclusion") or "").upper()}
+        {
+            "name": x.get("name", ""),
+            "status": (x.get("status") or "").upper(),
+            "conclusion": (x.get("conclusion") or "").upper(),
+            "started": x.get("startedAt") or "",
+        }
         for x in rows
         if isinstance(x, dict)
     ]
@@ -245,11 +252,13 @@ def _ci_failed(runs):
     return pr_checkruns.red(runs)
 
 
-def _pr_checks(repo, cfg, br, limit=None):
+def _pr_checks(repo, cfg, br, limit=None, queued_names=None):
     """Checks of BR -> CompletedProcess: rc 0 green, 1 red or "no checks reported", GH_CHECKS_PENDING_RC pending. Reads the workflow
     runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the PR head, never `gh pr checks`.
-    A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s."""
+    A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s. With `queued_names` (a list), the names of the runs QUEUED with no start time are appended to it."""
     runs = _ci_wait(repo, cfg, br, limit) if limit else _head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid"))
+    if queued_names is not None:
+        queued_names.extend(_queued_unstarted(runs))
     pending = bool(pr_checkruns.pending(runs))
     bad = _ci_failed(runs)
     rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
@@ -459,18 +468,42 @@ def _poll(read, limit, clock=SystemClock, what="poll"):
     while True:
         attempt += 1
         got = read()
-        _say(f"{what}: attempt {attempt}, state {'pending' if got is None else 'ready'}, elapsed {clock.monotonic() - start:.0f}s")
+        now = clock.monotonic()
+        _say(f"{what}: attempt {attempt}, state {'pending' if got is None else 'ready'}, elapsed {now - start:.0f}s")
         if got is not None:
             return got
-        if clock.monotonic() >= deadline:
+        if now >= deadline:
             return None
+        slept_from = clock.monotonic()
         clock.sleep(CI_POLL_S)
+        # only the sleep is judged, never the read: a sleep well past CI_POLL_S is a pause (process stopped, usage-limit sleep), not waiting, so its excess moves the deadline
+        excess = clock.monotonic() - slept_from - CI_POLL_S
+        if excess > CI_POLL_MARGIN_S:
+            deadline += excess
 
 
-def _checks_read(repo, cfg, br):
-    """-> the checks answer (_pr_checks) once no check is pending, else None (a pending check is polled again)."""
-    c = _pr_checks(repo, cfg, br)
-    return None if c.returncode == GH_CHECKS_PENDING_RC else c
+def _queued_unstarted(runs):
+    """-> names of the workflow runs QUEUED with no start time. Only workflow runs carry `started` (_ci_runs); a check run row has none and is not judged here."""
+    return [x["name"] for x in runs if x["status"] == "QUEUED" and "started" in x and not x["started"]]
+
+
+def _checks_read(repo, cfg, br, queued):
+    """-> the checks answer (_pr_checks) once no check is pending, else None (a pending check is polled again). `queued` is a one-item list: the reads in a row that saw a run QUEUED with no start time. Each such read after the first is one CI_POLL_S sleep, so after QUEUED_NO_START_S of them that raises Blocked. Counted in reads, not clock time, so a pause does not count."""
+    stuck: list[str] = []
+    c = _pr_checks(repo, cfg, br, queued_names=stuck)
+    if c.returncode != GH_CHECKS_PENDING_RC:
+        return c
+    if not stuck:
+        queued.clear()
+        return None
+    if not queued:
+        queued.append(0)
+    queued[0] += 1
+    if (queued[0] - 1) * CI_POLL_S >= QUEUED_NO_START_S:
+        raise Blocked(
+            f"check {stuck[0]} of {br} is QUEUED with no start time after {QUEUED_NO_START_S}s: merge by hand when its checks are green, then skip master-merged"
+        )
+    return None
 
 
 def _mergeable_read(repo, br):
@@ -481,7 +514,8 @@ def _mergeable_read(repo, br):
 
 def _checks_wait(repo, cfg, br, clock=SystemClock):
     """Polls the checks of `br` until none is pending (pr_checks_timeout), then raises Blocked unless they are green."""
-    c = _poll(lambda: _checks_read(repo, cfg, br), checks_timeout(cfg), clock, what=f"checks of {br}")
+    queued: list[float] = []
+    c = _poll(lambda: _checks_read(repo, cfg, br, queued), checks_timeout(cfg), clock, what=f"checks of {br}")
     if c is None:
         raise Blocked(f"checks of {br} still pending after the wait: merge by hand when green, then skip master-merged")
     if c.returncode and "no checks reported" not in (c.stdout + c.stderr):
