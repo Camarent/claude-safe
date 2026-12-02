@@ -76,7 +76,7 @@ def pytest_importable() -> bool:
 
 def check_bare_test_runner(d, tid, workspace, probe=pytest_importable) -> list[str]:
     """`testcmd:` error for one task: its `Test:` line runs bare `pytest` / `python -m pytest` while the project names another test command (it needs an environment the job worktree lacks).
-    With no test command named, `testrunner:` error when PROBE (a callable -> bool) says pytest does not import with python3."""
+    With no test command named, a bare runner is still a `testrunner:` error: it needs the `uv run` wrapper in the job worktree, even when PROBE (a callable -> bool) says pytest imports with python3 (the probe only picks the reason)."""
     m = TEST_LINE_RE.search(read_text(os.path.join(d, tid + ".md")))
     if not m:
         return []
@@ -88,9 +88,8 @@ def check_bare_test_runner(d, tid, workspace, probe=pytest_importable) -> list[s
         return [
             f"{TESTCMD_WARN_PREFIX} {tid}: Test runs bare `{bare.strip()}` but the project's test command is `{hint}`: use that, or the runner the project notes name"
         ]
-    if probe():
-        return []
-    return [f"{TESTRUNNER_PREFIX} {tid}: Test runs bare `{bare.strip()}` but pytest does not import with python3 here: use `{TESTRUNNER_WORKING_FORM}`"]
+    reason = "pytest imports with python3 here, but the job worktree may not" if probe() else "pytest does not import with python3 here"
+    return [f"{TESTRUNNER_PREFIX} {tid}: Test runs bare `{bare.strip()}` with no `uv run` and {reason}: use `{TESTRUNNER_WORKING_FORM}`"]
 
 
 def _test_bans(cfg):
