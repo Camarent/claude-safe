@@ -16,7 +16,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pr_steps
-from pipeline import pr_base, pr_mode, pr_ops
+from pipeline import pr_base, pr_mode, pr_ops, pr_wait
 
 _GIT_ROUTE: Any
 
@@ -203,7 +203,7 @@ class PrStepsHelpers(unittest.TestCase):
         pending = json.dumps([{"name": "ci", "status": "in_progress", "conclusion": ""}])
         clock = SimpleNamespace(monotonic=itertools.count(0, 3).__next__, sleep=lambda s: None)
         with (
-            mock.patch.object(pr_ops, "time", clock),
+            mock.patch.object(pr_wait, "time", clock),
             mock.patch.object(pr_base, "_run", fake({**head, "gh run list": R(0, pending)})),
             self.assertRaisesRegex(pr_ops.Blocked, "not finished after 5s"),
         ):

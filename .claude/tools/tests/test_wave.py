@@ -44,7 +44,11 @@ class WaveTest(unittest.TestCase):
 
     def fake_orch(self, cmd, stage, dir, *extra):
         if cmd == "next":
-            return self.script.pop(0)
+            answer = self.script.pop(0)
+            with open(f"{self.w}/orch.jsonl", "a", encoding="utf-8") as fh:  # the real orch logs each dispatch; the wave recounts its limits from that log
+                for d in answer.get("dispatches", []):
+                    fh.write(json.dumps({"ev": "dispatch", **{k: d.get(k) for k in ("id", "task", "role", "agent", "model")}}) + "\n")
+            return answer
         self.reports.append(extra)
         return {"recorded": extra[1], "verdict": "DONE"}
 
