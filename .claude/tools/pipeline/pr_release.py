@@ -7,7 +7,17 @@ from pathlib import Path
 
 from . import pr_base, pr_mode, release_files
 from .configuration import GIT_NETWORK_TIMEOUT_S, PLAN_FILE, PROJECT_DEFAULTS, TASKS_FILE, WORK_DIR, release_branch
-from .configuration.release import RELEASE_KEY, RELEASE_SCRIPT_KEY, tag_name, title_level
+from .configuration.release import (
+    RELEASE_EXTRA_WORKFLOW,
+    RELEASE_KEY,
+    RELEASE_SCRIPT_KEY,
+    RELEASE_TAG_PATTERN,
+    RELEASE_VERSION_PLACEHOLDER,
+    RELEASE_WORKFLOW_DIR,
+    release_entries,
+    tag_name,
+    title_level,
+)
 from .plan_files import section_body
 
 LEVELS = ("patch", "minor", "major")
@@ -247,23 +257,50 @@ def _ensure_tag(repo, tag, sha):
         raise pr_base.Blocked(f"git tag failed: {(t.stderr or t.stdout).strip()[-300:]}")
 
 
-def _github_release(repo, tag, ver, sha):
-    """Push the tag and create the GitHub release (notes from the CHANGELOG section) -> note."""
+def _extra_workflow(cfg) -> str:
+    """-> the `release.extra_workflow` file name in generic mode, '' otherwise (no section, a release_script project, or none set)."""
+    entries = release_entries(cfg) if _is_generic(cfg) else None
+    return entries[RELEASE_EXTRA_WORKFLOW] if entries else ""
+
+
+def _previous_tag(repo, cfg, tag, ver):
+    """-> the newest existing tag matching tag_pattern below VER, other than TAG, or None for the first release. Git's version:refname sort puts v0.10.0 after v0.9.0."""
+    entries = release_entries(cfg) if _is_generic(cfg) else None
+    if not entries:
+        return None  # a release_script project (kata) keeps its notes as they were
+    head, _, tail = entries[RELEASE_TAG_PATTERN].partition(RELEASE_VERSION_PLACEHOLDER)
+    shape = re.compile(re.escape(head) + "(" + _SEMVER + ")" + re.escape(tail))
+    want = tuple(int(p) for p in ver.split("."))
+    listed = pr_base._git(repo, "tag", "--list", f"{head}*{tail}", "--sort=-version:refname").stdout.split()
+    for t in listed:
+        m = shape.fullmatch(t)
+        if m and t != tag and tuple(int(p) for p in m.group(1).split(".")) < want:
+            return t
+    return None
+
+
+def _github_release(repo, cfg, tag, ver, sha):
+    """Push the tag and create the GitHub release -> note. Notes: the CHANGELOG section of VER when there is one, else the notes GitHub generates from the merged PRs since the previous tag."""
     p = pr_base._git(repo, "-c", pr_mode.GH_CRED, "push", "origin", tag, timeout=GIT_NETWORK_TIMEOUT_S)
     if p.returncode:
         raise pr_base.Blocked(f"push of {tag} failed: {(p.stderr or p.stdout).strip()[-300:]}")
     cl = Path(repo, "CHANGELOG.md")
-    notes = "--generate-notes"
     body = ""
     if cl.is_file():
         body = (section_body(cl.read_text(encoding="utf-8"), lambda ln: ln.startswith(f"## [{ver}]"), "## [") or "").strip()
-    args = ["gh", "release", "create", tag, "--verify-tag", "--title", tag] + (["--notes", body] if body else [notes])
+    if body:
+        notes = ["--notes", body]
+    else:
+        prev = _previous_tag(repo, cfg, tag, ver)
+        notes = ["--generate-notes", *(["--notes-start-tag", prev] if prev else [])]
+    args = ["gh", "release", "create", tag, "--verify-tag", "--title", tag, *notes]
     if pr_base._run(["gh", "release", "view", tag], repo).returncode == 0:
         return f"tagged {tag} on {sha[:8]}; release already exists"
     r = pr_base._run(args, repo, 300)
     if r.returncode:
         raise pr_base.Blocked(f"gh release create failed: {(r.stderr or r.stdout).strip()[-300:]}")
-    return f"released {tag} on {sha[:8]}"
+    workflow = _extra_workflow(cfg)
+    return f"released {tag} on {sha[:8]}" + (f"; the tag push starts {RELEASE_WORKFLOW_DIR}/{workflow}" if workflow else "")
 
 
 def _release(a_dir, repo, cfg, stage, br, pr):
@@ -277,8 +314,14 @@ def _release(a_dir, repo, cfg, stage, br, pr):
     ver = _hook(repo, cfg, "current", sha)  # the version the landed commit holds
     if not re.fullmatch(_SEMVER, ver):
         raise pr_base.Blocked(f"release_script current {sha[:8]} printed {ver!r}, not X.Y.Z")
+    workflow = _extra_workflow(cfg)
+    if workflow and pr_base._git(repo, "cat-file", "-e", f"{sha}:{RELEASE_WORKFLOW_DIR}/{workflow}").returncode:
+        raise pr_base.Blocked(
+            f"release.{RELEASE_EXTRA_WORKFLOW} {workflow!r}: {RELEASE_WORKFLOW_DIR}/{workflow} is not a tracked file at {sha[:8]}: "
+            "add the workflow to the repo or clear extra_workflow, then retry"
+        )
     tag = tag_name(cfg, ver)
     _ensure_tag(repo, tag, sha)
     if not pr:
         return f"tagged {tag} on {sha[:8]} (local-only repo, no release)"
-    return _github_release(repo, tag, ver, sha)
+    return _github_release(repo, cfg, tag, ver, sha)
