@@ -271,6 +271,11 @@ class CheckTest(unittest.TestCase):
     def test_lp_nav_allowed(self):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "lp nav def .claude/tools/pipeline/vibe_guard.py check"}})
 
+    def test_cs_plan_check_allowed(self):
+        # Regression guard: replayed Vibe call 'cs-plan check --stage S' must never be refused by the guard.
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "cs-plan check --stage mistral-hardening"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "cs-plan check --feature F"}})
+
     def test_hook_main_denies_with_json(self):
         import io
 
@@ -311,6 +316,7 @@ class RecursiveSearchTest(unittest.TestCase):
             why = self._reason(cmd)
             self.assertIn("recursive option", why, cmd)
             self.assertIn("Name the files", why, cmd)
+            self.assertIn("grep tool", why, cmd)
 
     def test_recursive_ls_is_denied(self):
         self.assertIn("recursive option", self._reason("ls -R docs"))
@@ -451,6 +457,60 @@ class RewriteRecursiveGrepTest(unittest.TestCase):
 
     def test_only_the_grep_segment_changes(self):
         self.assertEqual(self._rw("ls docs && grep -rn needle docs/a.md && cat docs/b.md"), "ls docs && grep -n needle docs/a.md && cat docs/b.md")
+
+    def test_a_leading_cd_to_the_worktree_is_dropped(self):
+        self.assertEqual(self._rw(f"cd {self.wt} && grep -rn needle docs/a.md"), "grep -n needle docs/a.md")
+        self.assertEqual(self._rw("cd . ; grep -rn needle docs/a.md"), "grep -n needle docs/a.md")
+        self.assertEqual(self._rw(f"cd {self.wt} 2>/dev/null; grep -rn needle docs/a.md"), "grep -n needle docs/a.md")
+
+    def test_a_leading_cd_to_the_worktree_alone_is_not_a_rewrite(self):
+        self.assertIsNone(self._rw(f"cd {self.wt} && git push"))
+        self.assertIsNone(self._rw(f"cd {self.wt} ; ls docs"))
+        self.assertIsNone(self._rw(f"cd {self.wt} 2>/dev/null; echo needle"))
+
+    def test_a_cd_that_is_not_a_leading_cd_to_the_worktree_stays(self):
+        other = os.path.dirname(self.wt)
+        self.assertEqual(self._rw(f"cd {other} && grep -rn needle docs/a.md"), f"cd {other} && grep -n needle docs/a.md")
+        self.assertEqual(self._rw(f"cd {self.wt} || grep -rn needle docs/a.md"), f"cd {self.wt} || grep -n needle docs/a.md")
+        self.assertEqual(self._rw("cd docs && grep -rn needle docs/a.md"), "cd docs && grep -n needle docs/a.md")
+        self.assertEqual(self._rw("cd && grep -rn needle docs/a.md"), "cd && grep -n needle docs/a.md")
+
+    def test_an_absolute_operand_under_the_worktree_becomes_relative(self):
+        a = os.path.join(self.wt, "docs", "a.md")
+        self.assertEqual(self._rw(f"grep -n needle {a}"), "grep -n needle docs/a.md")
+        self.assertEqual(self._rw(f"grep -rn needle {a}"), "grep -n needle docs/a.md")
+        self.assertEqual(self._rw(f"grep -R needle {a} {self.wt}/docs/b.md"), "grep needle docs/a.md docs/b.md")
+        self.assertEqual(self._rw(f"grep -n needle {self.wt}/docs/*.md | head -3"), "grep -n needle docs/*.md | head -3")
+
+    def test_a_backslash_in_an_absolute_operand_stays_literal(self):
+        path = os.path.join(self.wt, "docs", "a\\b.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        # The unbalanced quote makes _argv fall back to a whitespace split, the only parse that keeps the backslash in the words.
+        self.assertEqual(self._rw(f"grep -n needle {path} 'x"), "grep -n needle docs/a\\b.md 'x")
+
+    def test_an_absolute_directory_under_the_worktree_is_still_a_refused_recursion(self):
+        self.assertIsNone(self._rw(f"grep -rn needle {self.wt}/docs"))
+        self.assertIsNone(self._rw(f"grep -rn needle {self.wt}"))
+
+    def test_outside_absolute_paths_are_never_rewritten(self):
+        outside = tracked_mkdtemp(prefix="outside-")
+        target = os.path.join(outside, "secret.md")
+        with open(target, "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        os.symlink(target, os.path.join(self.wt, "docs", "link.md"))
+        for cmd in (
+            "grep -n needle /etc/passwd",
+            "grep -rn needle /etc/passwd",
+            f"grep -n needle {target}",
+            f"grep -rn needle {target}",
+            f"grep -n needle {self.wt}/../secret.md",
+            f"grep -rn needle {self.wt}/../secret.md",
+            f"grep -n needle {self.wt}/docs/link.md",
+            f"grep -rn needle {self.wt}/docs/link.md",
+            "grep -rn needle ../secret.md",
+        ):
+            self.assertIsNone(self._rw(cmd), cmd)
 
     def _hook(self, command):
         import contextlib
