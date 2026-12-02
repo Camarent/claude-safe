@@ -53,6 +53,7 @@ from .configuration import (
     AUDITORS,
     BLOCKED,
     CLEAN,
+    CLEANUP_WT_DIR,
     ENV_NO_INDEX,
     EV_DISPATCH,
     EV_REPORT,
@@ -418,6 +419,18 @@ def cmd_reset(a) -> None:
     )
 
 
+def _refuse_in_job_worktree(cwd: str, cmd: str) -> None:
+    """retry/skip write the main checkout's orch log: refuse from inside a job worktree dir (<main>/<CLEANUP_WT_DIR>/...)."""
+    parts = os.path.abspath(cwd).split(os.sep)
+    if cmd not in ("retry", "skip") or CLEANUP_WT_DIR not in parts:
+        return
+    at = len(parts) - 1 - parts[::-1].index(CLEANUP_WT_DIR)  # the last worktree-dir component
+    if len(parts) - at - 1 < 2:  # a job dir is <wt>/<stage>/<task>: a main checkout that lives under a `.wt` dir is not one
+        return
+    main_checkout = os.sep.join(parts[:at]) or os.sep
+    sys.exit(f"orch {cmd}: cwd is a job worktree; run it from the main checkout {main_checkout} instead")
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -469,5 +482,6 @@ def main(argv=None) -> None:
                     "--verify", action="store_true", help="run the task's Test lines and Done gates on the job commit; record DONE if green, start no dev"
                 )
     a = ap.parse_args(argv)
+    _refuse_in_job_worktree(os.getcwd(), a.cmd)
     lead_context.check()
     a.fn(a)
