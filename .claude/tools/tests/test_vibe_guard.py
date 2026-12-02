@@ -75,6 +75,8 @@ class ConfineTest(unittest.TestCase):
             text = f.read()
         self.assertIn('outside_workdir = "deny"', text)
         self.assertIn("include_project_context = false", text)
+        self.assertIn('default_approval_policy = "auto-approve"', text)
+        self.assertIn("enable_auto_approve = true", text)
         self.assertIn('[tools.bash]\npermission = "always"', text)
         self.assertNotIn("[[hooks]]", text, "Vibe does not read hooks from config.toml: they are in hooks.toml")
 
