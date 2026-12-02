@@ -7,7 +7,9 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 AGENTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "agents"))
-AGENT_FILES = ["architect.md", "dev.md", "reviewer.md", "scout.md"]
+# dev.md points to practices/bash.md for the Bash rules (one owner); the other agents state them in the file.
+AGENT_FILES = ["architect.md", "reviewer.md", "scout.md"]
+PRACTICES_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "practices"))
 BASH_PHRASES = [
     "One Bash command per call",
     "`git -C <dir>` never `cd <dir>`",
@@ -35,11 +37,23 @@ def _read(name):
         return f.read()
 
 
+def _read_practice(name):
+    with open(os.path.join(PRACTICES_DIR, name), encoding="utf-8") as f:
+        return f.read()
+
+
 class AgentFilesTest(unittest.TestCase):
     def test_every_agent_file_states_every_bash_rule(self):
         for name in AGENT_FILES:
             with self.subTest(agent=name):
                 self.assertEqual(missing_phrases(_read(name), BASH_PHRASES), [])
+
+    def test_dev_points_to_bash_rules_and_bash_file_states_them(self):
+        self.assertIn("practices/bash.md", _read("dev.md"))
+        bash_text = _read_practice("bash.md").lower()  # the Agent run rules line starts lower-case
+        # dev has no Agent tool, so the "Model set on every Agent call" phrase is not a dev rule
+        dev_bash_phrases = [p.lower() for p in BASH_PHRASES if "Model set" not in p]
+        self.assertEqual(missing_phrases(bash_text, dev_bash_phrases), [])
 
     def test_dev_file_states_tooling_block_and_ccn_rules(self):
         self.assertEqual(missing_phrases(_read("dev.md"), DEV_PHRASES), [])

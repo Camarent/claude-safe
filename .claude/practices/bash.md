@@ -38,6 +38,8 @@ The hook denies these; use the allowed form:
 - `find /` over the whole filesystem.
 - `rm -rf DIR` is fine for your own tmp data, but not when your shell is inside DIR (or below it): cd out first, or remove DIR's contents (`DIR/*`).
 
+Agent run rules: one Bash command per call; `git -C <dir>` never `cd <dir>`; no `;`, `&&`, `|` chains outside the qrun form. Never run a full gate command (the brief's `dev_gate_full_cmds`) in your own Bash call: run only the task's Test line and the files it names. A Bash call that hits the agent tool timeout is never a reason to report BLOCKED: report DONE with the Test line result and say the full gate is the driver's.
+
 Denial report: `python3 -I .claude/tools/retro/denials.py --days 5` counts denied Bash calls in the transcripts; `--log <denials.jsonl>` counts the logged rows by rule. This file is the single source for these command rules; briefs cite it instead of repeating them.
 
 ## JSON with jq
