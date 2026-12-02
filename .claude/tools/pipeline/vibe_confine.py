@@ -73,6 +73,8 @@ ENV_SPLIT_OPTS = ("-S", "--split-string")  # `env -S 'cmd args'`: the value is a
 ENV_SPLIT_PREFIXES = ("-S", "--split-string=")  # the same option with the value attached
 QRUN_HEAD_RE = re.compile(r"^cs-qrun\b")
 DEV_NULL = "/dev/null"
+CD_SEGMENT_RE = re.compile(rf"^cd\s+(?P<target>[^;&|<>]+?)(?:\s+2>{re.escape(DEV_NULL)})?$")  # `cd TARGET`, optional stderr redirect to DEV_NULL
+CD_JOINERS = ("&&", ";")  # the chain operators after a leading cd that the cd can be dropped with
 
 
 def _under(path, d) -> bool:
@@ -275,16 +277,33 @@ def _rewrite_segment(seg, cwd):
     return new
 
 
+def _cd_to_cwd(seg, cwd) -> bool:
+    """True when SEG is `cd TARGET` (optionally with `2>/dev/null`) and TARGET resolves to CWD: the cd changes nothing and can go."""
+    m = CD_SEGMENT_RE.match(seg.strip())
+    if not m:
+        return False
+    try:
+        (target,) = shlex.split(m.group("target"))
+    except ValueError:
+        return False
+    return os.path.realpath(os.path.join(cwd, target)) == os.path.realpath(cwd)
+
+
 def rewrite_command(cmd, cwd):
     """-> CMD with every recursive grep over plain files made non-recursive (the same reads, no approval needed), else None when nothing changes. Only the option words of such a
-    segment are edited: pipes, redirects and the other segments stay as written."""
+    segment are edited: pipes, redirects and the other segments stay as written. A leading `cd` to CWD and its `&&` or `;` is dropped."""
     parts = re.split(f"({SEGMENT_SPLIT_RE.pattern})", cmd)
     changed = False
     for k in range(0, len(parts), 2):
         new = _rewrite_segment(parts[k], cwd)
         if new is not None and new != parts[k]:
             parts[k], changed = new, True
-    return "".join(parts) if changed else None
+    if not changed:  # a leading cd alone is never a rewrite: the command goes through as written
+        return None
+    if len(parts) > 2 and parts[1].strip() in CD_JOINERS and parts[2].strip() and _cd_to_cwd(parts[0], cwd):
+        del parts[:2]
+        parts[0] = parts[0].lstrip()
+    return "".join(parts)
 
 
 def _bash_reason(cmd, worktree, scratch) -> str:

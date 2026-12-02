@@ -452,6 +452,23 @@ class RewriteRecursiveGrepTest(unittest.TestCase):
     def test_only_the_grep_segment_changes(self):
         self.assertEqual(self._rw("ls docs && grep -rn needle docs/a.md && cat docs/b.md"), "ls docs && grep -n needle docs/a.md && cat docs/b.md")
 
+    def test_a_leading_cd_to_the_worktree_is_dropped(self):
+        self.assertEqual(self._rw(f"cd {self.wt} && grep -rn needle docs/a.md"), "grep -n needle docs/a.md")
+        self.assertEqual(self._rw("cd . ; grep -rn needle docs/a.md"), "grep -n needle docs/a.md")
+        self.assertEqual(self._rw(f"cd {self.wt} 2>/dev/null; grep -rn needle docs/a.md"), "grep -n needle docs/a.md")
+
+    def test_a_leading_cd_to_the_worktree_alone_is_not_a_rewrite(self):
+        self.assertIsNone(self._rw(f"cd {self.wt} && git push"))
+        self.assertIsNone(self._rw(f"cd {self.wt} ; ls docs"))
+        self.assertIsNone(self._rw(f"cd {self.wt} 2>/dev/null; echo needle"))
+
+    def test_a_cd_that_is_not_a_leading_cd_to_the_worktree_stays(self):
+        other = os.path.dirname(self.wt)
+        self.assertEqual(self._rw(f"cd {other} && grep -rn needle docs/a.md"), f"cd {other} && grep -n needle docs/a.md")
+        self.assertEqual(self._rw(f"cd {self.wt} || grep -rn needle docs/a.md"), f"cd {self.wt} || grep -n needle docs/a.md")
+        self.assertEqual(self._rw("cd docs && grep -rn needle docs/a.md"), "cd docs && grep -n needle docs/a.md")
+        self.assertEqual(self._rw("cd && grep -rn needle docs/a.md"), "cd && grep -n needle docs/a.md")
+
     def _hook(self, command):
         import contextlib
         import io
