@@ -5,7 +5,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from . import pr_base, pr_mode, release_files
+from . import pr_base, pr_mode, release_changelog, release_files
 from .configuration import GIT_NETWORK_TIMEOUT_S, PLAN_FILE, PROJECT_DEFAULTS, TASKS_FILE, WORK_DIR, release_branch
 from .configuration.release import (
     RELEASE_EXTRA_WORKFLOW,
@@ -212,6 +212,7 @@ def _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have):
     """-> note. Runs the `set` hook and the pin rewrite, then commits the version files."""
     files = [f for f in _hook(repo, cfg, "set", old, new, pr_base._merge_title(a_dir, stage, br)).splitlines() if f]
     files += [f for f in _rewrite_pins(repo, cfg, new) if f not in files]
+    files += [f for f in _write_changelog(repo, cfg, br, new) if f not in files]
     if not files:
         return f"version files already at v{new}"
     pr_base._git(repo, "add", "--", *files)
@@ -219,6 +220,19 @@ def _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have):
     if r.returncode:
         raise pr_base.Blocked(f"bump commit failed: {(r.stderr or r.stdout).strip()[-300:]}")
     return f"{how} v{old} -> v{new} ({', '.join(files)})"
+
+
+def _write_changelog(repo, cfg, br, new) -> list[str]:
+    """-> [CHANGELOG.md] when a `## [NEW]` section was added from the commit titles since the release ref, else []. Generic mode only, and only when the repo has the file: a `release_script` project (kata) keeps its own entry."""
+    path = Path(repo, release_changelog.CHANGELOG_FILE)
+    if not _is_generic(cfg) or not path.is_file():
+        return []
+    titles = pr_base._git(repo, "log", "--format=%s", f"{_release_ref(repo, cfg)}..{br}").stdout.splitlines()
+    text = release_changelog.insert(path.read_text(encoding="utf-8"), release_changelog.section(titles, new), new)
+    if text is None:
+        return []
+    path.write_text(text, encoding="utf-8")
+    return [release_changelog.CHANGELOG_FILE]
 
 
 _SEMVER = r"\d+\.\d+\.\d+"
