@@ -21,7 +21,8 @@ class AgentDocsRule(unittest.TestCase):
     def test_dev_and_reviewer_never_edit_docs(self):
         for name in ("dev.md", "reviewer.md"):
             text = read(name)
-            self.assertIn("never edit docs; the final-docs step does", text, name)
+            self.assertIn("never write docs prose; the final-docs step does", text, name)
+            self.assertIn("docs file a gate forces", text, name)
 
     def test_dev_and_reviewer_cite_code_by_symbol(self):
         for name in ("dev.md", "reviewer.md"):
