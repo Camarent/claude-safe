@@ -74,8 +74,10 @@ class RenderTest(unittest.TestCase):
         """A live final-docs session spent its turns on recursive greps Vibe refuses in a headless run: the prompt says so first."""
         prompt, _ = self.render()
         self.assertIn(vibe_prompt.TOOL_NOTES, prompt)
-        for refused in ("grep -r", "ls -R", "cd DIR && ...", "sh -c", "xargs", "git push"):
+        for refused in ("grep -r", "ls -R", "sh -c", "xargs", "git push"):
             self.assertIn(refused, vibe_prompt.TOOL_NOTES)
+        self.assertNotIn("cd DIR && ...", vibe_prompt.TOOL_NOTES, "a leading cd is dropped, not refused")
+        self.assertIn("absolute paths inside the worktree work", vibe_prompt.TOOL_NOTES)
         self.assertLess(prompt.index(vibe_prompt.TOOL_NOTES), prompt.index("Assignment:"))
         self.assertIn(
             "Your final answer is your report",
