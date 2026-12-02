@@ -181,6 +181,15 @@ class SessionInputsTest(unittest.TestCase):
         _, _, read_dirs = vibe_prompt.session_inputs(args, self.tmp.name)
         self.assertEqual(read_dirs, [work])
 
+    def test_the_notes_dir_next_to_work_is_a_read_dir_when_it_exists(self):
+        work = os.path.join(self.tmp.name, ".work")
+        notes = os.path.join(self.tmp.name, ".notes")
+        os.mkdir(notes)
+        self.addCleanup(os.rmdir, notes)
+        args = ["-p", "--agent", "fixture", "--add-dir", work, "--", "t"]
+        _, _, read_dirs = vibe_prompt.session_inputs(args, self.tmp.name)
+        self.assertEqual(read_dirs, [work, notes])
+
     def test_an_agent_without_a_file_runs_on_the_task_alone(self):
         prompt, tools, read_dirs = vibe_prompt.session_inputs(["-p", "--agent", "no-such-agent", "--", "TASK ONLY"], self.tmp.name)
         self.assertEqual((prompt, tools, read_dirs), ("TASK ONLY", (), []))

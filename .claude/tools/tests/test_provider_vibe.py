@@ -282,6 +282,19 @@ class VibeTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self.log))
 
 
+class RemoveHomeTests(unittest.TestCase):
+    def test_a_home_with_read_only_plugin_files_and_folders_is_removed(self):
+        """Vibe writes read-only plugin files in read-only folders into its home; the old rmtree(ignore_errors) left every such home behind."""
+        home = tracked_mkdtemp(prefix="vibe-home-test-")
+        pkg = os.path.join(home, "logs", "plugins", "pkg")
+        os.makedirs(pkg)
+        Path(pkg, "plugin.json").write_text("{}")
+        os.chmod(os.path.join(pkg, "plugin.json"), 0o444)
+        os.chmod(pkg, 0o555)
+        pv._remove_home(home)
+        self.assertFalse(os.path.exists(home))
+
+
 class RealShapeTests(unittest.TestCase):
     """The shapes of a real `vibe --output json` run (journal on stdout, export.json beside it), recorded 2026-12-01: the export has cached_input_tokens and no result or tool calls."""
 
