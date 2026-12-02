@@ -23,6 +23,7 @@ from .configuration import (
     GATE_TIMEOUT_S,
     GUIDELINES_KEY,
     GUIDELINES_NOTE,
+    HEADLESS_GREP_NOTE,
     LEAD_NOTE_CHARS,
     LEAD_SLICE_CHARS,
     LEAD_SLICE_CHARS_WITH_PATTERN,
@@ -693,6 +694,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             rework_note(rework_file, _main_dirt_report(rework_file))
             + NO_CHECKOUT_NOTE
             + DEV_SCOPE_NOTE
+            + HEADLESS_GREP_NOTE
             + WORKTREE_NOTE
             + pattern_header_note(os.path.abspath(getattr(a, "dir", ".")), t)
             + gates_note(a)
