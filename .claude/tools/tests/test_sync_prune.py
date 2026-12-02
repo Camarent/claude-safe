@@ -95,6 +95,16 @@ class SyncPruneTests(unittest.TestCase):
         self.assertEqual(self._home_files(), before)  # nothing moved, no backup folder
         self.assertTrue((self.claude / "old.md").exists())
 
+    def test_a_ref_without_claude_files_prunes_nothing(self):
+        """A ref with no .claude files made every manifest file look stale, the cs-*-guard hooks among them (a fake-repo test did this to the real ~/.claude)."""
+        self._install_v1_then_remove_old()
+        self._ref_has([], "no pipeline here")
+        res = self._run("--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertTrue((self.claude / "old.md").exists())
+        self.assertTrue((self.claude / "agents" / "keep.md").exists())
+        self.assertFalse((self.claude / ".provision-backup").exists())
+
     def test_apply_moves_stale_into_backup_not_deleted(self):
         self._install_v1_then_remove_old()
         res = self._run("--apply")

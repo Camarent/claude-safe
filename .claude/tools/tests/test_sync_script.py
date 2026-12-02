@@ -42,7 +42,10 @@ class SyncScriptTests(unittest.TestCase):
         self._git("init", "-q", "-b", "master")
         self._git("add", "-A")
         self._git("commit", "-q", "-m", "fakes")
-        self.env = {**os.environ, **GIT_ENV, "SYNC_TEST_LOG": str(self.log)}
+        # a scratch HOME: --apply prunes the files of the real ~/.claude/.provision-manifest that the fake ref lacks (the cs-*-guard hooks among them)
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+        self.env = {**os.environ, **GIT_ENV, "SYNC_TEST_LOG": str(self.log), "HOME": str(self.home)}
 
     def _git(self, *args):
         return subprocess.run(
@@ -122,8 +125,7 @@ class SyncScriptTests(unittest.TestCase):
 
     def _compare_setup(self, dry_listing):
         # a fake install that writes into HOME unless it gets --dry-run: a compare that wrote would show up in HOME
-        home = self.tmp / "home"
-        home.mkdir()
+        home = self.home
         (home / "settings.md").write_text("kept\n")
         self.env = {**self.env, "HOME": str(home), "SYNC_TEST_DRY": dry_listing}
         (self.repo / "scripts" / "install-claude-config.sh").write_text(FAKE_INSTALL_COMPARE)

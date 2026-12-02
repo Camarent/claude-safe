@@ -103,6 +103,8 @@ stale_claude_files() {
   local manifest="$HOME/.claude/$MANIFEST_NAME" current f
   [ -f "$manifest" ] || return 0
   current="$(ref_claude_files "$1")"
+  # A ref with no .claude files is not a pipeline checkout: every manifest file would look stale, the cs-*-guard hooks among them.
+  [ -n "$current" ] || return 0
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     case "$(basename "$f")" in pl-*) continue ;; esac
