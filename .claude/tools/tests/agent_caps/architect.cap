@@ -1,1 +1,2 @@
-24900
+# architect.md: 19944 (was 24900) because the planner-rules item-4 target is 20000; the estimate, re-count, merge and docs rules stay in the main file, the rest moved to architect/rare-rules.md.
+20000
