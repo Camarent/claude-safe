@@ -69,6 +69,24 @@ class InstallClaudeConfigTest(unittest.TestCase):
         saved = list((self.dst / ".provision-backup").glob("*/tools/a.py"))
         self.assertEqual([p.read_text(encoding="utf-8") for p in saved], ["hand edit\n"])
 
+    def test_a_replaced_bin_file_is_saved_by_copy_and_never_moved_away(self):
+        """rsync --backup renames the old file away before the new one lands: a cs-*-guard hook firing in that gap blocks every tool call."""
+        self.sync()
+        shim = self.home.parent / "shim"
+        shim.mkdir()
+        log = self.home.parent / "rsync-args.log"
+        real = shutil.which("rsync")
+        (shim / "rsync").write_text(f'#!/bin/sh\necho "$*" >>"{log}"\nexec {real} "$@"\n', encoding="utf-8")
+        (shim / "rsync").chmod(0o755)
+        (self.src / "bin" / "cs-x").write_text("#!/bin/sh\n# v2\n", encoding="utf-8")
+        env = {**os.environ, "HOME": str(self.home), "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"}
+        r = subprocess.run(["bash", str(self.script)], capture_output=True, text=True, check=False, timeout=60, env=env)
+        self.assertIn("done claude-config", r.stdout)
+        self.assertEqual((self.dst / "bin" / "cs-x").read_text(encoding="utf-8"), "#!/bin/sh\n# v2\n")
+        saved = list((self.dst / ".provision-backup").glob("*/bin/cs-x"))
+        self.assertEqual([p.read_text(encoding="utf-8") for p in saved], ["#!/bin/sh\n"])
+        self.assertNotIn("--backup", log.read_text(encoding="utf-8"))
+
     def test_dry_run_lists_overwrites_and_leaves_home_byte_identical(self):
         self.sync()
         (self.src / "tools" / "a.py").write_text("v2 longer\n", encoding="utf-8")
