@@ -27,6 +27,18 @@ claude_config_sync() {
 }
 # claude_config_drift: succeeds when some file of the checkout is missing or different in ~/.claude (`>f` = file to send).
 # A failing rsync dies here: it must not read as "no drift" and print "already done".
+# claude_config_save_replaced ITEM BACKUP: copies the files rsync would replace into BACKUP. A copy, not rsync --backup: that
+# renames the old file away before the new one lands, and a hook (cs-*-guard in bin) that fires in the gap blocks every tool call.
+claude_config_save_replaced() {
+  local out line
+  out="$(claude_config_sync "$1" -n -i -c)" || die "rsync dry run failed for $1: nothing saved, nothing changed"
+  while IFS= read -r line; do
+    case "$line" in
+      '>f+++++++++'*) ;;
+      '>f'*) mkdir -p "$2"; (cd "$HOME/.claude" && cp --parents -p -- "${line:12}" "$2/") ;;
+    esac
+  done <<<"$out"
+}
 claude_config_drift() {
   local n out
   for n in $(claude_config_items); do
@@ -70,7 +82,8 @@ step_claude_config() {
   fi
   local backup="$dst/$CLAUDE_CONFIG_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
   for n in $(claude_config_items); do
-    claude_config_sync "$n" --backup --backup-dir="$backup"
+    claude_config_save_replaced "$n" "$backup"
+    claude_config_sync "$n"
   done
   [ ! -d "$backup" ] || say "replaced files were saved in $backup"
   for b in "$SRC_CLAUDE"/bin/*; do ln -sfn "$dst/bin/$(basename "$b")" "$HOME/.local/bin/$(basename "$b")"; done
