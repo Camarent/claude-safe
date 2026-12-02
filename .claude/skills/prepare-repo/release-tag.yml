@@ -1,0 +1,28 @@
+# Tag-triggered build workflow template for the release step.
+# The pipeline's release step creates the GitHub release; this workflow only adds files to it.
+# The tag filter below must equal release.tag_pattern in pipeline.json (default v*.*.*).
+name: release-build
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: BUILD: replace
+        run: |
+          mkdir -p dist
+          echo "replace this step with the project build; write artifacts to dist/" > dist/README.txt
+      - name: attach files to the release created by the pipeline
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" dist/* --clobber
