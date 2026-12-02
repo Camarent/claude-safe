@@ -155,6 +155,7 @@ SCOPE_STRICT_NOTE = (
     "a file the task or a red gate needs is fine. Name every such file in your report."
 )
 SCOPE_HINT_NOTE = " Predicted paths are a planning hint: a file outside them is never a FAIL by itself."  # reviewer brief, every review
+HEADLESS_GREP_NOTE = " Refused in headless runs: recursive search in bash (`grep -r`, `grep -rn`; name the files, or use the Grep tool for those)."  # dev brief, every dev run: same wording as vibe_prompt TOOL_NOTES 'Refused in bash'
 SCOPE_WARN_NOTE = " Scope note: the job changed files outside the task's predicted paths and the task text does not name them: {files}. Name them in your report; this alone is not a FAIL."
 TEST_BAN_KEY = "test_ban"  # pipeline.json: list of {"pattern": regex, "use": text}; a task `Test:` command part matching a pattern is an error naming `use` (plan_testcmd.check_test_ban)
 TEST_BAN_PREFIX = "testban:"  # error prefix of plan_testcmd.check_test_ban

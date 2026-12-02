@@ -42,7 +42,7 @@ class StatusLine(unittest.TestCase):
         c.disp = 7
         c.cost = 0.4
         line = progress.status_line(c, [{"id": "a2", "agent": "dev"}, {"id": "a3", "agent": "dev"}])
-        self.assertEqual(line, "[p2/3 02-b] wave 2/2 · tasks 1/5 done · dev×2 · 7 Sonnet/Opus calls · $0.40")
+        self.assertEqual(line, "[p2/3 02-b] wave 2/2 · tasks 1/5 done · dev×2 · planned 7 Sonnet/Opus calls · $0.40")
         self.assertIn("final-test", progress.status_line(c, [{"id": "a4", "agent": "script"}]))  # a stage-end step shows its id
         plain = os.path.join(d, ".work", "plain")
         os.makedirs(plain)

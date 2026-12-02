@@ -6,8 +6,8 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_mode, pr_ops
 from tests.support.gitrepo import git
@@ -46,15 +46,11 @@ class GhScratch(unittest.TestCase):
         os.chmod(gh, 0o755)
         self.log = os.path.join(self.root, "gh.log")
         Path(self.log + ".prs").write_text(PRS, encoding="utf-8")
-        self.old = dict(os.environ)
-        os.environ["PATH"] = bin_ + os.pathsep + os.environ["PATH"]
-        os.environ["GH_LOG"] = self.log
+        env = mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1", "PATH": bin_ + os.pathsep + os.environ["PATH"], "GH_LOG": self.log})
+        env.start()
+        self.addCleanup(env.stop)
         Path(self.d, "pipeline.json").write_text("{}", encoding="utf-8")
         self.a = argparse.Namespace(dir=self.d, stage="s", dry_run=False)
-
-    def tearDown(self):
-        os.environ.clear()
-        os.environ.update(self.old)
 
     def add_origin(self):
         subprocess.run(["git", "init", "-q", "--bare", "-b", "master", self.origin], check=True)
@@ -64,13 +60,18 @@ class GhScratch(unittest.TestCase):
     def calls(self):
         return Path(self.log).read_text().splitlines() if os.path.exists(self.log) else []
 
+    def set_origin_clone(self, other):
+        env = mock.patch.dict(os.environ, {"GH_ORIGIN_CLONE": other})
+        env.start()
+        self.addCleanup(env.stop)
+
 
 class SweepTest(GhScratch):
     def test_green_merged_red_pending_left_and_master_fast_forwarded(self):
         self.add_origin()
         other = os.path.join(self.root, "other")
         subprocess.run(["git", "clone", "-q", self.origin, other], check=True)
-        os.environ["GH_ORIGIN_CLONE"] = other
+        self.set_origin_clone(other)
         self.assertTrue(pr_mode.sweep_active(self.a))
         v, text = pr_ops.run("sweep", self.d, "s", "x")
         self.assertEqual(v, "DONE", text)
@@ -87,7 +88,7 @@ class SweepTest(GhScratch):
         self.add_origin()
         other = os.path.join(self.root, "other")
         subprocess.run(["git", "clone", "-q", self.origin, other], check=True)
-        os.environ["GH_ORIGIN_CLONE"] = other
+        self.set_origin_clone(other)
         git(self.d, "switch", "-q", "-c", "stage/x")
         pr_ops.run("sweep", self.d, "s", "x")
         self.assertEqual(git(self.d, "rev-parse", "master"), git(other, "rev-parse", "HEAD"))

@@ -99,6 +99,11 @@ class MainCheckTest(unittest.TestCase):
         self.write("qrun-1.log", "run output")
         self.assertEqual(self.check(), "")
 
+    def test_coverage_data_file_is_ignored(self):
+        maincheck.snapshot(self.t, "s", "t1")
+        self.write(".coverage.dev.pid123", "coverage data")
+        self.assertEqual(self.check(), "")
+
     def test_ignored_glob_setting_overrides_the_default(self):
         self.set_config({"main_guard_ignore_globs": []})
         maincheck.snapshot(self.t, "s", "t1")

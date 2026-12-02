@@ -10,6 +10,7 @@ from .configuration import (
     EV_DISPATCH,
     EV_REPORT,
     FAIL,
+    METRICS_LOG,
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
@@ -122,7 +123,7 @@ def _stuck_signals(evs):
 
 
 def _dispatch_signals(a, w, evs):
-    n, lim = heavy_count(evs), stage_limit(os.path.join(w, TASKS_FILE), project(a.dir))
+    n, lim = heavy_count(evs, read_jsonl(work_path(w, METRICS_LOG))), stage_limit(os.path.join(w, TASKS_FILE), project(a.dir))
     if n > int(lim * 0.75):
         return [("dispatches", f"{n} Sonnet/Opus dispatches (limit {lim})")]
     return []

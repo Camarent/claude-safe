@@ -49,7 +49,7 @@ def write_tests(test, repo, leak_args=None):
 class BranchGuard(unittest.TestCase):
     def run_ptest(self, repo, tests):
         out = io.StringIO()
-        with mock.patch.object(ptest, "HERE", repo), contextlib.redirect_stdout(out):
+        with mock.patch.object(ptest, "HERE", repo), mock.patch.object(ptest, "home_guard_paths", return_value=[]), contextlib.redirect_stdout(out):
             rc = ptest.main(["--jobs", "1", "--dir", tests, "test_switch.py"])
         return rc, out.getvalue()
 

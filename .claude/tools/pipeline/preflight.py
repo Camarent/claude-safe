@@ -11,7 +11,14 @@ import shutil
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 
-from .configuration import GIT_TIMEOUT_S, QRUN_TMP_BASE, QRUN_TMP_MAX_PATH, QRUN_TMP_PREFIX
+from .configuration import (
+    GIT_TIMEOUT_S,
+    GUARD_COMMANDS,
+    GUARD_INSTALL_FIX,
+    QRUN_TMP_BASE,
+    QRUN_TMP_MAX_PATH,
+    QRUN_TMP_PREFIX,
+)
 from .entry import write_blocked
 
 NEEDS_RE = re.compile(r"^Needs:[ \t]*(.+?)[ \t]*$", re.M)
@@ -89,6 +96,13 @@ def _probe_need(kind, value, repo, runner, which):
     return _scope_problem(value, runner, which)
 
 
+def _guard_problem(name, which):
+    """Hook guard name -> None when it is on PATH (the hook's own `command -v` checks PATH only), else a problem tuple."""
+    if which(name) is not None:
+        return None
+    return (f"guard not on PATH: {name}", GUARD_INSTALL_FIX)
+
+
 def run(
     repo: str,
     stage_dir: str,
@@ -105,6 +119,7 @@ def run(
             texts.append(fh.read())
     needs = list(dict.fromkeys(n for text in texts for n in needs_lines(text)))
     problems = [p for p in (_probe_need(k, v, repo, runner, which) for k, v in needs) if p]
+    problems += [p for p in (_guard_problem(g, which) for g in GUARD_COMMANDS) if p]
     tmp = _tmp_problem(env)
     if tmp:
         problems.append(tmp)

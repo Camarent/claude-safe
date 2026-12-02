@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_ops
+from pipeline import pr_base, pr_ops, pr_wait
 from pipeline.configuration import CI_POLL_S
 
 PIPELINE_DIR = Path(__file__).resolve().parents[1] / "pipeline"
@@ -83,7 +83,7 @@ class PollLogsEachRead(unittest.TestCase):
 
     def test_each_read_logs_attempt_state_and_elapsed(self):
         reads = iter([None, None, "ok"])
-        with mock.patch.object(pr_ops, "_say") as say:
+        with mock.patch.object(pr_wait, "_say") as say:
             got = pr_ops._poll(lambda: next(reads), 100, self.clock, what="checks of b")
         self.assertEqual(got, "ok")
         self.assertEqual(
@@ -96,7 +96,7 @@ class PollLogsEachRead(unittest.TestCase):
         )
 
     def test_timeout_logs_the_last_pending_read(self):
-        with mock.patch.object(pr_ops, "_say") as say:
+        with mock.patch.object(pr_wait, "_say") as say:
             got = pr_ops._poll(lambda: None, 2 * CI_POLL_S - 1, self.clock, what="checks of b")
         self.assertIsNone(got)
         lines = [c.args[0] for c in say.call_args_list]
@@ -118,7 +118,7 @@ class MergeGateLogsEachPoll(unittest.TestCase):
             "gh pr merge b": R(0),
         }
         run = Scripted(table)
-        with mock.patch.object(pr_base, "_run", run), mock.patch.object(pr_ops, "_say") as say:
+        with mock.patch.object(pr_base, "_run", run), mock.patch.object(pr_wait, "_say") as say:
             note = pr_ops._merge(self.d, self.d, {}, "s", "b", self.clock)
         self.assertEqual(note, "PR squash-merged: chore(s): s")
         self.assertEqual(

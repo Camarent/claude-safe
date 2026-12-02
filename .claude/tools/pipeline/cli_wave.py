@@ -476,7 +476,11 @@ def _run_wave(c, ds):
     c.mwave += bool(heavy)
     c.sessions += len(model)
     print(progress.status_line(c, ds), flush=True)
-    driver.do_wave(c, ds)
+    try:
+        driver.do_wave(c, ds)
+    finally:
+        # recount from the logs even when the wave raised: a dispatch that ran on another provider does not count (limits.heavy_count)
+        c.disp = limits.heavy_count(read_jsonl(c.log), read_jsonl(c.metrics))
 
 
 ASK_STEP_RE = re.compile(r"^(?P<step>[\w.-]+): (?P<cause>.+)$")  # "merge-w1: FAIL but no conflict ..." -> step, cause

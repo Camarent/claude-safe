@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,8 @@ from pipeline import cmdindex as C
 GUARDS = ("cmd-guard", "review-guard", "write-guard", "model-guard")
 # Guards that fail open when their binary is missing (settings.json `exit 0`), on purpose: a missing write guard blocked every Edit and Write.
 FAIL_OPEN_GUARDS = ("write-guard",)
+# Full guard shape: presence check, then exec or a message block that exits 0 (fail open) or 2 (fail closed). {0} is the escaped name.
+GUARD_SHAPE = r'command -v {0} >/dev/null 2>&1 (?:&& exec {0} )?\|\| \{{ echo "{0} not on PATH: [^"]*" >&2; exit [02]; \}}'
 BLOCKED = 2
 OK = 0
 SH = "/bin/sh"
@@ -32,12 +35,8 @@ def cs_tokens(cmd):
 
 
 def unguarded_names(cmd):
-    """cs-* names of a hook command that have neither the fail-open nor the fail-closed guard form."""
-    return [
-        w
-        for w in cs_tokens(cmd)
-        if f"command -v {w} >/dev/null 2>&1 || exit 0" not in cmd and f"command -v {w} >/dev/null 2>&1 && exec {w} || exit 2" not in cmd
-    ]
+    """cs-* names of a hook command that lack the full guard shape: `command -v NAME ... || { echo "NAME not on PATH: ..." >&2; exit N; }`."""
+    return [w for w in cs_tokens(cmd) if not re.search(GUARD_SHAPE.format(re.escape(w)), cmd)]
 
 
 class HookCommandsTest(unittest.TestCase):
@@ -83,7 +82,8 @@ class HookCommandsTest(unittest.TestCase):
             checked += 1
             done = subprocess.run([SH, "-c", cmd], check=False, env={"PATH": empty}, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
             self.assertEqual(done.returncode, OK, f"{cmd!r}: {done.stderr}")
-            self.assertEqual(done.stdout + done.stderr, "", f"{cmd!r}")
+            self.assertEqual(done.stdout, "", f"{cmd!r}")
+            self.assertIn(f"{C.command_name(index, FAIL_OPEN_GUARDS[0])} not on PATH", done.stderr, f"{cmd!r}")
         self.assertGreater(checked, 0, "no fail-open guard hook found")
 
     def test_checker_flags_bare_binary(self):

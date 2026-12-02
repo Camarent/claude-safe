@@ -20,7 +20,7 @@ No new lint, clippy or type suppression (`#[allow]`, `eslint-disable`, `noqa`, `
 
 Before you edit: list every place the change must reach (callers, tests, fixtures, config, exports). For a bug fix list every caller (`lp nav refs FILE SYMBOL`) and fix the root cause once. Reuse before you write: an existing helper, then the standard library, then an installed dependency, then new code; never add a dependency for a few lines. Code you move keeps its error handling and validation. Find the project's conventions (TEAM.md, CLAUDE.md, README) and its build, test and lint commands; if unclear, say so instead of guessing. Keep existing tests green and add tests for new behaviour. Decide ambiguities yourself; list them in your reply.
 
-Docs: devs never edit docs; the final-docs step does. Cite code by symbol in anything you write, not `path:line`. Public repo and user-facing text: read dev/rare-rules.md.
+Docs: devs never write docs prose; the final-docs step does. A docs file a gate forces (a test requires the row, or a generated file such as docs/openapi.json must match) is allowed. Cite code by symbol in anything you write, not `path:line`. Public repo and user-facing text: read dev/rare-rules.md.
 
 Batch reads: read the task file, its Pattern file and its Test line in one Bash call; run the Test line once per edit batch, not after each edit.
 

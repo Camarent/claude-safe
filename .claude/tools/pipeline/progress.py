@@ -4,7 +4,7 @@ import collections
 import os
 import time
 
-from .configuration import EV_REPORT, EV_SKIP, PLAN_FILE, TASKS_FILE
+from .configuration import EV_REPORT, EV_SKIP, PLAN_FILE, TASKS_FILE, VIBE_PROVIDER
 from .plan_files import parse_phase_rows
 from .steps import history
 from .tasks import parse_tasks
@@ -35,6 +35,12 @@ def _where(of, tasks, ds):
     return ", ".join(dict.fromkeys(of.get(d["id"], d["id"]) for d in ds))
 
 
+def _other_provider_part(c) -> str:
+    """` · 3 vibe calls` for the other provider's calls on their own, after the claude count; empty at 0."""
+    other = sum(1 for r in read_jsonl(c.metrics) if r.get("ev") == "session" and r.get("provider") == VIBE_PROVIDER)
+    return f" · {other} {VIBE_PROVIDER} calls" if other else ""
+
+
 def status_line(c, ds) -> str:
     """`[p2/3 02-api] wave 1/2 · tasks 2/5 done · dev×2 reviewer · 14 model calls · $0.42` (steps outside the task waves show their id)."""
     tm = os.path.join(c.w, TASKS_FILE)
@@ -47,9 +53,7 @@ def status_line(c, ds) -> str:
     )
     where = _where(c.tasks(), tasks, ds)
     who = " ".join(f"{k}×{n}" if n > 1 else k for k, n in collections.Counter(d["agent"] for d in ds).items())
-    return (
-        f"[{position(tm)}] {where} · tasks {done}/{len(tasks)} done · {who} · {c.disp}{'/' + str(c.limit) if c.limit else ''} Sonnet/Opus calls · ${c.cost:.2f}"
-    )
+    return f"[{position(tm)}] {where} · tasks {done}/{len(tasks)} done · {who} · planned {c.disp}{'/' + str(c.limit) if c.limit else ''} Sonnet/Opus calls{_other_provider_part(c)} · ${c.cost:.2f}"
 
 
 PLAN_STEPS = ("startup", "context", "plan", "plan-opus", "check", "plan-fix", "plan-review")  # planning order; unknown step names sort last

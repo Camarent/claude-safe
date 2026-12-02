@@ -6,6 +6,8 @@ PATTERN is a test file glob (default test_*.py). Prints the slowest files, then 
 Exit 0 when every file passes, 1 otherwise."""
 
 import argparse
+import fnmatch
+import hashlib
 import os
 import re
 import shutil
@@ -20,7 +22,7 @@ from pathlib import Path
 # so a job worktree run imports the worktree's .claude/tools pipeline, not the main checkout's. Test: test_ptest_nomatch.py.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import gitx
-from pipeline.configuration import DEFAULT_WORKSPACE, JOB_BRANCH_PREFIX, MERGE_ONLY_TESTS_KEY, project
+from pipeline.configuration import DEFAULT_WORKSPACE, HOME_GUARD_IGNORE_KEY, HOME_GUARD_PATHS_KEY, JOB_BRANCH_PREFIX, MERGE_ONLY_TESTS_KEY, project
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
 TAIL_LINES = 30  # output lines shown under a FAIL line
@@ -75,6 +77,11 @@ def run_file(tests_dir, name, cov_dir=None):
         cmd = [sys.executable, "-I", "-m", "unittest", "discover", "-s", ".", "-p", name]
         if cov_dir:
             cmd[2:2] = ["-m", "coverage", "run", f"--rcfile={cov_dir}/rc"]
+        # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
+        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch}
+        if cov_dir:
+            # an inherited COVERAGE_FILE (qrun sets one per command) overrides the rc data_file: pin it to the cov dir
+            env["COVERAGE_FILE"] = os.path.join(cov_dir, ".coverage")
         p = subprocess.run(
             cmd,
             cwd=tests_dir,
@@ -82,8 +89,7 @@ def run_file(tests_dir, name, cov_dir=None):
             text=True,
             errors="replace",
             check=False,
-            # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
-            env={**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch},
+            env=env,
         )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -191,6 +197,72 @@ def warn_branch_changes(before, after, files=()):
     return True
 
 
+ABSENT = "absent"  # the digest of a configured home path that does not exist
+
+
+def file_digest(path):
+    """'<size> <sha256>' of one file's content; 'link <target>' for a symlink (dangling ones too: the link is what the home holds); 'unreadable <errno>' when the file cannot be read (vanished or no permission), so the run still names it instead of crashing."""
+    if os.path.islink(path):
+        return f"link {os.readlink(path)}"
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 16), b""):
+                h.update(chunk)
+        size = os.path.getsize(path)
+    except OSError as e:
+        return f"unreadable {e.errno}"
+    return f"{size} {h.hexdigest()}"
+
+
+def home_snapshot(home, rels, ignore=()):
+    """{path below home: digest} for each configured rel path: every file under a folder (file names, sizes, sha256), a file, or ABSENT. Paths are relative to home; a path matching an `ignore` glob is left out. Symlinked folders are followed (followlinks=True) with a realpath cycle guard, so a change inside one is hashed."""
+    snap = {}
+    for rel in rels:
+        top = os.path.join(home, rel)
+        if os.path.isdir(top):
+            seen_dirs = set()
+            for root, dirs, files in os.walk(top, followlinks=True):
+                real = os.path.realpath(root)
+                if real in seen_dirs:  # symlink cycle: do not descend again
+                    dirs[:] = []
+                    continue
+                seen_dirs.add(real)
+                dirs.sort()
+                for name in sorted(files):
+                    path = os.path.join(root, name)
+                    rel_path = os.path.relpath(path, home)
+                    if not any(fnmatch.fnmatch(rel_path, g) for g in ignore):
+                        snap[rel_path] = file_digest(path)
+        elif os.path.isfile(top):
+            snap[rel] = file_digest(top)
+        else:
+            snap[rel] = ABSENT
+    return snap
+
+
+def home_changed(before, after):
+    """Sorted paths whose digest differs between two snapshots (a created, changed or removed file counts)."""
+    return sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+
+
+def report_home_changes(changed):
+    """Print each home path a run changed (an ERROR: the run fails, the user's config must not move under a test). -> True when any changed."""
+    for path in changed:
+        print(f"ptest: ERROR: a test run changed {path} under the home dir (tests must use a temp HOME)")
+    return bool(changed)
+
+
+def home_guard_paths():
+    """-> the configured paths below $HOME that the run must not change (configuration home_guard_paths)."""
+    return project(DEFAULT_WORKSPACE)[HOME_GUARD_PATHS_KEY]
+
+
+def home_guard_ignore():
+    """-> globs of home files the running session writes itself, left out of the home hash (configuration home_guard_ignore)."""
+    return project(DEFAULT_WORKSPACE)[HOME_GUARD_IGNORE_KEY]
+
+
 def run_guarded(tests_dir, name, cov_dir=None):
     """run_file plus the main checkout branch state before and after it -> (run_file result, name when the branch state moved during it, else None)."""
     before = main_branch_state()
@@ -243,6 +315,8 @@ def main(argv=None):
     start = time.time()
     claude_before = main_claude_status()
     branch_before = main_branch_state()
+    home = os.path.expanduser("~")
+    home_before = home_snapshot(home, home_guard_paths(), home_guard_ignore())
     cov_dir = new_cov_dir(a.cov)
     res, switched = run_all(a.dir, names, cov_dir, a.jobs)
     print_slowest(res)
@@ -252,9 +326,10 @@ def main(argv=None):
     print(summary_line(names, bad, skipped, time.time() - start))
     warn_new_claude_changes(claude_before, main_claude_status())  # warning only: never changes the exit code
     branch_moved = warn_branch_changes(branch_before, main_branch_state(), switched)  # a switched branch fails the run: it blocks merge-w3
+    home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore())))
     skip_failed = skips_fail_run(skipped)
     cov_rc_failed = report_cov(cov_dir) if cov_dir else 0
-    return 1 if bad or skip_failed or cov_rc_failed or branch_moved else 0
+    return 1 if bad or skip_failed or cov_rc_failed or branch_moved or home_moved else 0
 
 
 if __name__ == "__main__":

@@ -17,12 +17,10 @@ class Ctx:
         self.metrics = os.path.join(self.w, METRICS_LOG)
         self.wave = self.mwave = self.limit = 0  # wave: label for metrics; mwave, limit: the limits (Sonnet/Opus sessions only)
         # disp, sessions: restored from orch.jsonl, so a restart (exit 3, crash, usage limit) does not grant a fresh allowance
-        evs = read_jsonl(self.log)
-        self.disp = heavy_count(evs)  # Sonnet/Opus dispatches so far (--max-dispatches)
+        evs, sessions = read_jsonl(self.log), read_jsonl(self.metrics)
+        self.disp = heavy_count(evs, sessions)  # claude Sonnet/Opus dispatches so far (--max-dispatches)
         self.sessions = sum(1 for e in evs if e.get("ev") == EV_DISPATCH and e.get("agent") != "script")  # loop guard (all model sessions)
-        self.cost = sum(
-            r.get("cost_usd", 0.0) for r in read_jsonl(self.metrics) if r.get("ev") == "session"
-        )  # budget covers the whole stage, also after a restart
+        self.cost = sum(r.get("cost_usd", 0.0) for r in sessions if r.get("ev") == "session")  # budget covers the whole stage, also after a restart
         self.sess = []  # session lines of the current wave
 
     def tasks(self) -> dict[str, str]:

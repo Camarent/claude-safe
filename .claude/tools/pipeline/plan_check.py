@@ -260,6 +260,7 @@ from .plan_rules import (
     check_skip_gate,
     check_task_size,
     check_unlisted_prereq,
+    check_webtest_paths,
     check_webtest_type,
     done_when_problems,
     dryrun_missing_problems,
@@ -348,6 +349,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_negative_tag(d, e["id"])
         + check_skip_gate(d, e["id"])
         + check_webtest_type(d, e["id"])
+        + check_webtest_paths(d, e["id"], repo)
         + check_generated_paths(d, e["id"], repo)
         + check_affected_tests(d, e["id"], repo)
         + check_unlisted_prereq(d, e, ents)

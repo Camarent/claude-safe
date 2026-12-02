@@ -11,7 +11,7 @@ import time
 from typing import Any
 
 from . import claude, provider_vibe, providers, vibe_prompt
-from .configuration import CLAUDE_PROVIDER
+from .configuration import CLAUDE_PROVIDER, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK
 
 
 def _route_row(role, tier):
@@ -30,6 +30,17 @@ def _vibe_run(row, args, cwd, timeout, env_extra, vibe) -> dict[str, Any]:
     return provider_vibe.run(row, prompt, cwd, timeout, env_extra, agent_tools, shape=claude.usage, read_dirs=read_dirs, **opts)
 
 
+def _escalate_report(res) -> dict[str, Any]:
+    """-> RES unchanged unless it is a clean vibe failure whose error or result text starts with VIBE_BLOCKED_MARK (a usage-limit fallback run the stop hook
+    ended): that one gets a report of verdict ESCALATE and the blocked text as the reason, written as VERDICT_PREFIX + ESCALATE + the text the same way
+    driver.py builds a verdict report, so the driver writes `result` to the dispatch report and the step retries instead of the lead being asked.
+    Any other RES (a crash, retries spent, no export, config error) comes back unchanged."""
+    text = str(res.get("error") or res.get("result") or "")
+    if not res.get("clean_failure") or not text.startswith(VIBE_BLOCKED_MARK):
+        return res
+    return {**res, "result": f"{VERDICT_PREFIX}{ESCALATE}\n{text}"}
+
+
 def session(
     args, cwd, timeout=None, done_file=None, env_extra=None, pgid_file=None, sleep=time.sleep, now=time.time, role=None, tier=None, vibe=None
 ) -> dict[str, Any]:
@@ -45,7 +56,7 @@ def session(
         if frow is None:
             return None
         print(f"wave: usage limit hit ({res.get('result')!r}); running the session on {frow['provider']} now", file=sys.stderr, flush=True)
-        return {**_vibe_run(frow, args, cwd, wait, env, vibe), "fallback": "usage-limit"}
+        return {**_escalate_report(_vibe_run(frow, args, cwd, wait, env, vibe)), "fallback": "usage-limit"}
 
     claude_run = {
         "timeout": timeout,

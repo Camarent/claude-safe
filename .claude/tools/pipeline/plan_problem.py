@@ -33,6 +33,7 @@ KIND_LEVELS = {
     "toolcmd": WARN,  # a task changes a tool_cmd pipeline module with no test of its own that runs it (plan_toolcmd)
     # errors
     "publish": ERROR,
+    "webtest-path": ERROR,  # a Type: webtest task names a Predicted path missing from the repo (plan_rules.check_webtest_paths)
     "publish-recipe": ERROR,
     "ci-drift": ERROR,
     "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size

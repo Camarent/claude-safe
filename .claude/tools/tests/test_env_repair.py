@@ -6,8 +6,8 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps
 from pipeline.classify import env_failure
@@ -24,6 +24,9 @@ def ev(kind, **kw):
 
 class EnvRepairTest(unittest.TestCase):
     def setUp(self):
+        env = mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"})
+        env.start()
+        self.addCleanup(env.stop)
         self.d = tracked_mkdtemp()
         Path(self.d, ".work", "s").mkdir(parents=True)
         self.cfg([])

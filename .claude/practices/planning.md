@@ -28,7 +28,12 @@ The planner writes one `flags:` line in TASKS.md (`ui docs no-merge no-test no-a
 The lead may override the line before `/run-feature`; `audit-high` without `high-because:` is ignored by `orch.py`.
 
 ## Task type, inputs and report tasks (`cs-plan check`)
-- Header `Type: code|report` (default `code`; any other value is a plan error). A `report` task delivers a list/report file, not a repo diff: the driver runs dev, test run, local pre-review in file mode (over the token budget `PREREVIEW_INPUT_TOKENS` the pre-review is skipped, never chunked), then the reviewer on Sonnet, with no quality run.
+- Header `Type:` is one of the four types (default `code`; any other value is a plan error):
+  - `code`: a repo diff; dev, Test line, reviewer, quality run.
+  - `report`: a list/report file, not a repo diff.
+  - `research`: one tracked `Outputs:` path, see below.
+  - `webtest`: runs a browser flow that already exists and writes only its report.
+- A `report` task delivers a list/report file, not a repo diff: the driver runs dev, test run, local pre-review in file mode (over the token budget `PREREVIEW_INPUT_TOKENS` the pre-review is skipped, never chunked), then the reviewer on Sonnet, with no quality run.
 - Validator rule: a `report` task whose `Test:` is only an existence check (`test -s`, `test -f`, `[ -s ... ]`, `ls`) fails `cs-plan check`. Write a validator script (`python3 -I`: row counts, required columns, totals) and list it in `Test:` and `Predicted paths:`; its exit code is the gate.
 - `Inputs:` header (optional): files the task needs, relative to the workspace or absolute, or `tool:<name>` (on PATH or a repo script). `cs-plan check` fails when one is missing. An output of an earlier task of the same stage is written `after:task-N:<path>` and is not checked.
 - Research task (`Type: research`): one tracked `Outputs:` path (`cs-plan task --type research --outputs P`); a dependent task names it in `Inputs:`. Scout on Haiku writes nothing; the driver commits the file.
@@ -71,6 +76,12 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - `research-web:` a research task Goal needs web access, which scout lacks. Fix: split it into an ops-N step where the lead runs the researcher agent, and make the code tasks depend on that step.
 - Public-words baseline: a hit whose key is in the baseline file is old, and `public_words.diff` (`.claude/tools/pipeline/public_words.py:58`) leaves it out; only new hits count. Write the task's public-words Done against the new hits.
 - Research cites: cite an upstream file by its full repo-relative path and the word `line`, as in `upstream/pkg/file.go line 87`. Never write a colon and a line number: the docs cite check fails on that form when the upstream file is not in the repo.
+
+## Test lists and atomic config tasks
+- A task that edits an agent file names `test_briefs_agent_files.py`, `test_agent_docs_rule.py`, `test_plan_reviewer_rules.py` and the size caps in `test_agent_rules.py` in `Affected tests:`.
+- A refactor fix task's Test line includes the import-cycle and facade-guard tests plus the importers that `affected.py` lists for its changed paths.
+- A docs task that removes cites gives the leftover grep for both `:[0-9]+` and `,[0-9]+`, with a count of 0 in Done.
+- A config change that makes suppressions unused (lint ignore, RUF100) is ONE atomic task: `ruff --fix --select RUF100` runs in that task. A task that needs a config line from a sibling has a `Depends:` edge to it.
 
 ## Acceptance checklist
 Plan.md `## Acceptance checklist`: one `- cmd: <one shell command> (expected result)` or `- eyes: <item>` line per end-state item. `cs-plan check` rejects a line with another tag, and a cmd with `cd`, `&&`, an env prefix or an absolute main-checkout path. After the final test the `acceptance` step runs each cmd through qrun from a fresh worktree of the stage branch, writes `.work/<stage>/acceptance.md` and lists `eyes:` lines as MANUAL for the lead. A failed cmd stops before `master-merged`. Auditors read the file and never run it.

@@ -61,6 +61,37 @@ AUDITOR_ESCALATE_MAX_TURNS = 80  # `--max-turns` of the Opus rerun after an audi
 REMIT_MATCH_CHARS = 30  # a report line names a checklist item when it holds the first this-many characters of the item text (case-insensitive)
 GATE_TIME_WARN_DEFAULT = {"unit": 120, "merge": 300, "full": 540}  # seconds per gate kind; the `gate_time_warn_s` default
 MERGE_ONLY_TESTS_DEFAULT: list[str] = []  # the `merge_only_tests` default: test files only the merge gate runs
+HOME_GUARD_PATHS_DEFAULT: list[str] = [
+    ".claude",
+    ".local/bin",
+    ".profile",
+]  # the `home_guard_paths` default: the user's config paths a test run must not change
+HOME_GUARD_IGNORE_DEFAULT = [
+    ".claude/projects/*",
+    ".claude/backups/*",
+    ".claude/plugins/*",
+    ".claude/shell-snapshots/*",
+    ".claude/todos/*",
+    ".claude/statsig/*",
+    ".claude/sessions/*",
+    ".claude/cache/*",
+    ".claude/file-history/*",
+    ".claude/logs/*",
+    ".claude/paste-cache/*",
+    ".claude/session-env/*",
+    ".claude/telemetry/*",
+    ".claude/history.jsonl",
+    ".claude/lp-usage.jsonl",
+    ".claude/.last-cleanup",
+    ".claude/.last-update-result.json",
+    ".claude/.credentials.json",
+    ".claude/settings.json.bak",
+    ".claude/paths.json",
+    ".claude/.provision-backup",
+    ".claude/.provision-manifest",
+]  # the `home_guard_ignore` default: fnmatch globs (relative to $HOME) of files the running Claude session itself writes (fnmatch `*` crosses `/`, so a folder glob covers its whole tree)
+HOME_GUARD_IGNORE_KEY = "home_guard_ignore"  # the PROJECT_DEFAULTS key below
+HOME_GUARD_PATHS_KEY = "home_guard_paths"  # the PROJECT_DEFAULTS key above: paths below $HOME that ptest proves unchanged
 DEV_GATE_FULL_CMDS_DEFAULT = ["scripts/dev.sh cov", "scripts/dev.sh gate"]  # the `dev_gate_full_cmds` default: the dev gate's full commands
 DEV_GATE_REPEAT_MAX_DEFAULT = 1  # the `dev_gate_repeat_max` default: a red dev gate run repeats no more than this many times
 GATE_SLOTS_DEFAULT = 3  # the `gate_slots` default: gate commands running at once on this host; 0 = no cap
@@ -141,6 +172,8 @@ PROJECT_DEFAULTS: dict = {
     "launcher": "",  # the repo's launcher command (e.g. "python3 -I scripts/pipeline_auto.py"); "" = no guard. A bare `cs-wave run` is refused unless the auto permission flags are set (launcher_guard.py)
     "checks_optional": [],  # CI check run names a red result of which does not block pr-ready (e.g. ["codecov/patch"]); [] = every check run blocks
     "findings_fix_rounds": 2,  # most fix rounds one pr-ready FAIL on code-scanning findings may start before the task is BLOCKED
+    "home_guard_paths": HOME_GUARD_PATHS_DEFAULT,  # paths below $HOME that ptest hashes before and after a run (a changed one fails the run); a missing path hashes as absent
+    "home_guard_ignore": HOME_GUARD_IGNORE_DEFAULT,  # globs of home files ptest leaves out of the home hash (session-written state)
 }
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
 GATE_BASE_CHECK_KEY = "gate_base_check"  # the PROJECT_DEFAULTS key above

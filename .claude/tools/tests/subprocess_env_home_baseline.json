@@ -1,0 +1,6 @@
+[
+  "test_docfix_step.py::ScriptCommits.test_main_applies_and_commits_in_the_worktree",
+  "test_hook_commands.py::HookCommandsTest.test_fail_open_guard_exits_zero_without_output",
+  "test_hook_commands.py::HookCommandsTest.test_missing_wrapper_blocks",
+  "test_stage_sequence.py::PipelineHomeTest.test_pipeline_home_env_moves_every_derived_path"
+]

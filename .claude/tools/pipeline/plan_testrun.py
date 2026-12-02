@@ -6,6 +6,7 @@ import tempfile
 import time
 
 from . import gitx
+from .configuration import PLAN_TESTRUN_TMP_PREFIX
 from .plan_dryrun import run_in
 from .plan_files import read_entries, task_type
 from .plan_rules import _field
@@ -39,7 +40,7 @@ def testrun_stage(d, repo, runner=run_in) -> tuple[int, list[str]]:
     if not jobs:
         return 0, []
     probs = []
-    with tempfile.TemporaryDirectory(prefix="plan-testrun-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=PLAN_TESTRUN_TMP_PREFIX) as tmp:
         wt = os.path.join(tmp, "wt")
         added = gitx.run(repo, "worktree", "add", "--detach", wt, "HEAD")
         if added.returncode:

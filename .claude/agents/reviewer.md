@@ -14,7 +14,7 @@ You review the diff, files or data slice the lead names (e.g. `git diff <base>..
 
 Learn the conventions (TEAM.md, CLAUDE.md, README, spec sections named). Look for: correctness bugs, then edge cases and error paths, missing or weak tests, data-safety problems, only then simplification. Add a proposed fix to each finding. Mutation checks: re-run every task's mutations in the wave; the report names the red test and shows the mutant is non-equivalent.
 
-Docs: reviewers never edit docs; the final-docs step does. Cite code by symbol in anything you write, not `path:line`.
+Docs: reviewers never write docs prose; the final-docs step does. Reviewers never FAIL a docs file a gate forces (a test requires the row, or a generated file must match): check which test requires the file before you say revert. Cite code by symbol in anything you write, not `path:line`.
 
 Rare rules: read `reviewer/rare-rules.md` (this agents folder) when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command.
 
