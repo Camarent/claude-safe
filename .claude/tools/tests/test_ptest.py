@@ -24,6 +24,9 @@ class PtestTest(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {ptest.ENV_LOG_DIR: logs.name})
         patcher.start()
         self.addCleanup(patcher.stop)
+        guard = mock.patch.object(ptest, "home_guard_paths", return_value=[])  # never hash the live ~/.claude: a session write would fail the run
+        guard.start()
+        self.addCleanup(guard.stop)
 
     def run_ptest(self, files, env=None):
         with tempfile.TemporaryDirectory() as d:
@@ -109,6 +112,11 @@ class PtestTest(unittest.TestCase):
 
 
 class ClaudeChangeWarningTest(unittest.TestCase):
+    def setUp(self):
+        guard = mock.patch.object(ptest, "home_guard_paths", return_value=[])  # never hash the live ~/.claude: a session write would fail the run
+        guard.start()
+        self.addCleanup(guard.stop)
+
     def test_new_change_is_warned_and_returned(self):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -155,6 +163,9 @@ class BranchStateTest(unittest.TestCase):
         self.addCleanup(repo.cleanup)
         self.repo = repo.name
         make_repo(self.repo)
+        guard = mock.patch.object(ptest, "home_guard_paths", return_value=[])  # never hash the live ~/.claude: a session write would fail the run
+        guard.start()
+        self.addCleanup(guard.stop)
         patcher = mock.patch.object(ptest, "HERE", self.repo)
         patcher.start()
         self.addCleanup(patcher.stop)

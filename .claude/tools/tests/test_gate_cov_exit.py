@@ -24,6 +24,9 @@ class GateCovExitTest(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {ptest.ENV_LOG_DIR: logs.name})
         patcher.start()
         self.addCleanup(patcher.stop)
+        guard = mock.patch.object(ptest, "home_guard_paths", return_value=[])  # never hash the live ~/.claude: a session write would fail the run
+        guard.start()
+        self.addCleanup(guard.stop)
 
     def test_pipeline_gates_have_no_test_gate(self):
         with open(os.path.join(ROOT, "pipeline.json"), encoding="utf-8") as f:
