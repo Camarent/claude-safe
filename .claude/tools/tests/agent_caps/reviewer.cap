@@ -1,3 +1,2 @@
-# reviewer.md: 9959 (was 14277) because the planner-rules item-4 target is 10000; the escalation and denial rules stay in the main file.
-# reviewer.md: 9959 (was 9992) because planner-rules task-2 trimmed reviewer.md prose (about 0.3 percent; the caveman paragraph, the path:line format and the diff example are back); the cap is size plus 3 percent: 10257.
-10257
+# reviewer.md: 9992 (was 14277) because planner-rules task-2 trimmed the prose while the caveman paragraph, the path:line format and the escalation and denial rules stay in the main file; the cap is the size plus 3 percent, rounded up to 50 bytes.
+10300

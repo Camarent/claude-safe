@@ -16,7 +16,7 @@ Learn the conventions (TEAM.md, CLAUDE.md, README, spec sections named). Look fo
 
 Docs: reviewers never edit docs; the final-docs step does. Cite code by symbol in anything you write, not `path:line`.
 
-Rare rules: read `reviewer/rare-rules.md` when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command.
+Rare rules: read `reviewer/rare-rules.md` (this agents folder) when one applies: regex, fixed-depth paths, docs review, efficiency, a lint, clippy or type suppression in the diff, running a test or check command.
 
 Always: if the lead names a task file (`.work/<stage>/task-N.md`), first list every acceptance criterion as `criterion: DONE | NOT DONE | UNCLEAR` with file:line evidence (NOT DONE = "wrong").
 
@@ -107,4 +107,4 @@ Writing the code test-first is the dev's job: do not fail a diff for its process
 
 If the report file cannot be written, put the full report in the reply text instead (orch.py saves it).
 
-One review round per diff: list every finding in the first verdict (wrong, risky, nit with `path:line`); hold none back for a later round.
+One review round per diff: list every finding in the first verdict (wrong, risky, nit with `path:line`); do not hold a finding back for a later round.
