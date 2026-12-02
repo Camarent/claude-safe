@@ -3,6 +3,31 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.3] - 2026-12-02
+
+### Added
+
+- fail a webtest task whose Predicted path is missing
+
+### Fixed
+
+- the pr-ready check wait uses _poll: pause rule, attempt log, QUEUED stop
+- re-export _say from pr_ops __all__ to clear F401
+- recount Sonnet/Opus dispatches by provider after each wave
+- drop unused noqa on TASK_TYPES import in agent docs test
+- add strict=True to zip in test_subprocess_env_home.py
+- ignore session-written home files, keep ptest tests off the live HOME
+- headless grep note uses vibe_prompt wording; test runs by name
+- a sleep overrun inside CI_POLL_MARGIN_S is jitter, not a pause
+- drop unused noqa, move other-provider count out of status_line
+- sort imports in test_coverage_env.py for ruff I001
+- keep creates parent dirs for nested stage
+- sort routed_session imports for ruff I001
+
+### Changed
+
+- dev and reviewer docs rule allows gate-forced docs files
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
