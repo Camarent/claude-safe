@@ -37,6 +37,8 @@ Both files must hold the version, one match each. `types` is not set, so the def
 - A `!` after the type, or the text `BREAKING CHANGE` in the title, = `major`.
 - Otherwise the level is the type's entry in `types`. `docs`, `chore` and other types not in `types`, and any title that is not conventional, = no release. No bump and no tag.
 - A `release: patch|minor|major` line in a TASKS.md of the stage (or of a phase of the feature) can only raise the level. It never lowers it (`_due_level`).
+- The title comes from a `pr-title` line in TASKS.md. Without a valid `pr-title` line the title falls back to `chore(<stage>): <goal>` (`_merge_title` in `pr_base.py`). `chore` is no release type, so the fallback means no release and no bump. Every stage that releases needs a `pr-title` line.
+- The release step after the merge reads the title from TASKS.md again (`_due_level`), not from the edited PR title. Keep the TASKS.md `pr-title` equal to the merged PR title, or the level the release step sees can differ from the one the PR shows.
 
 ## Step order
 1. `version-bump` (`_version_bump`) runs on the stage branch before `pr-ready`. It writes the new version to every `version_files` entry and commits `chore(release): vX.Y.Z`.
