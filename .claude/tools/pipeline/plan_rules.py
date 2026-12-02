@@ -138,13 +138,36 @@ def _tracked(repo, rels):
     return [f for f in r.stdout.split("\0") if f] if not r.returncode else []
 
 
+DELETE_VERB = r"(?i)\b(?:delete|deletes|remove)\s+(?:the\s+)?[`'\"]?"  # the verb governs the path that follows it
+NEGATED_BEFORE = re.compile(r"(?i)\b(?:not|never|don't|dont|do not)\s+$|n't\s+$")  # the text just before the verb says not to
+
+
+def _intent_lines(text) -> list[str]:
+    """The title, Goal and Done lines of a task file's TEXT: where the task says what to do with a file."""
+    title = next((ln for ln in text.splitlines() if ln.strip()), "")
+    return [title, _field(text, "Goal"), _field(text, "Done")]
+
+
+def _says_delete(path, intent) -> bool:
+    """True when a delete verb directly governs PATH in the intent lines ("remove the stale row from X" does not)."""
+    pat = re.compile(DELETE_VERB + re.escape(path) + r"(?![\w/-]|\.\w)")
+    for ln in intent:
+        for m in pat.finditer(ln):
+            if not NEGATED_BEFORE.search(ln[: m.start()]):  # "do not delete X" keeps X
+                return True
+    return False
+
+
 def check_generated_paths(d, tid, repo) -> list[str]:
-    """`generated:` warning (never fails a check): Predicted paths names a tracked file whose header says it is generated (setting `generated_marker`). The dev must regenerate it with its generator, not edit it by hand; list the source file instead."""
-    rels = [p for p in paths_in(read_text(os.path.join(d, tid + ".md"))) if not p.endswith("/")]
+    """`generated:` warning (never fails a check): Predicted paths names a tracked file whose header says it is generated (setting `generated_marker`). The dev must regenerate it with its generator, not edit it by hand; list the source file instead. No warning for a file the task text (title, Goal, Done) says to delete: a deleted generated file needs no generator."""
+    text = read_text(os.path.join(d, tid + ".md"))
+    rels = [p for p in paths_in(text) if not p.endswith("/")]
     hits = generated_among(repo, _tracked(repo, rels), marker(workspace_of(d)))
+    intent = _intent_lines(text)
     return [
         f"{GENERATED_WARN_PREFIX} {tid}: Predicted paths lists generated file {h}: list its source instead; the dev regenerates it with the generator named in its header"
         for h in hits
+        if not _says_delete(h, intent)
     ]
 
 
