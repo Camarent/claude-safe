@@ -40,12 +40,16 @@ def _audits(rows):
 
 
 def _gates(rows):
-    """-> one line per gate command of the stage (metrics.jsonl gate_cmd records)."""
-    out = []
+    """-> one line per gate of the stage (metrics.jsonl gate_cmd records): the last run's verdict, with the run and red counts when it ran more than once."""
+    runs = {}
     for e in rows:
         if e.get("ev") == EV_GATE_CMD:
-            verdict = "green" if e.get("rc") == 0 else f"red (rc {e.get('rc')})"
-            out.append(f"- `{e.get('cmd')}`: {verdict}")
+            runs.setdefault(e.get("gate"), []).append(e.get("rc"))
+    out = []
+    for gate, rcs in runs.items():
+        verdict = "green" if rcs[-1] == 0 else f"red (rc {rcs[-1]})"
+        extra = f" ({len(rcs)} runs, {sum(1 for rc in rcs if rc != 0)} red)" if len(rcs) > 1 else ""
+        out.append(f"- `{gate}`: {verdict}{extra}")
     return out
 
 
