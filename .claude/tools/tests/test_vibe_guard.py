@@ -271,6 +271,11 @@ class CheckTest(unittest.TestCase):
     def test_lp_nav_allowed(self):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "lp nav def .claude/tools/pipeline/vibe_guard.py check"}})
 
+    def test_cs_plan_check_allowed(self):
+        # Regression guard: replayed Vibe call 'cs-plan check --stage S' must never be refused by the guard.
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "cs-plan check --stage mistral-hardening"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "cs-plan check --feature F"}})
+
     def test_hook_main_denies_with_json(self):
         import io
 
