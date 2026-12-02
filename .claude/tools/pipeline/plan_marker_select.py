@@ -11,6 +11,7 @@ from .configuration import (
     MARKER_COLLECT_TIMEOUT_S,
     MARKER_EMPTY_EXIT,
     MARKER_EMPTY_PREFIX,
+    MARKER_NO_PYTEST_RE,
     MARKER_NODE_SEP,
     MARKER_OPT,
     MARKER_PYTEST_PATH_SUFFIXES,
@@ -21,6 +22,10 @@ from .shellwords import split_commands
 from .util import read_text
 
 TEST_LINE_RE = re.compile(r"(?m)^Test:\s*(.*)$")
+
+
+class PytestUnavailable(RuntimeError):
+    """The collect interpreter has no pytest module: the part cannot be checked here, so it is skipped, not reported."""
 
 
 def _pytest_args(toks: Sequence[str]) -> list[str] | None:
@@ -54,8 +59,10 @@ def _marker_runs(line: str) -> list[tuple[str, list[str]]]:
 
 
 def collect_count(argv: list[str], cwd: str) -> int:
-    """-> the number of tests `argv` (a pytest --collect-only run) lists, run in `cwd`. Raises RuntimeError when pytest fails for a reason other than no tests."""
+    """-> the number of tests `argv` (a pytest --collect-only run) lists, run in `cwd`. Raises PytestUnavailable when the interpreter has no pytest, RuntimeError when pytest fails for a reason other than no tests."""
     done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, check=False, timeout=MARKER_COLLECT_TIMEOUT_S)
+    if done.returncode == 1 and re.search(MARKER_NO_PYTEST_RE, done.stderr.strip()):
+        raise PytestUnavailable(done.stderr.strip()[-200:])
     if done.returncode not in (0, MARKER_EMPTY_EXIT):
         raise RuntimeError(f"pytest exit {done.returncode}: {done.stderr.strip()[-200:]}")
     return sum(1 for line in done.stdout.splitlines() if MARKER_NODE_SEP in line)
@@ -71,6 +78,8 @@ def check_empty_marker(d: str, tid: str, workspace: str, collect: Callable[[list
         where = " ".join(files) or "the project's default test paths"
         try:
             n = collect([*MARKER_COLLECT_ARGV, MARKER_OPT, expr, *files], workspace)
+        except PytestUnavailable:
+            continue
         except (OSError, subprocess.TimeoutExpired, RuntimeError) as err:
             probs.append(f"{MARKER_EMPTY_PREFIX} {tid}: cannot collect the tests of `-m {expr}` in {where}: {err}")
             continue

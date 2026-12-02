@@ -259,6 +259,7 @@ MARKER_COLLECT_ARGV = (
     "-q",
 )  # argv that lists the tests of a Test: part, run in the workspace (the probe's interpreter)
 MARKER_COLLECT_TIMEOUT_S = 120  # seconds the collect run may take before the check reports it cannot collect
+MARKER_NO_PYTEST_RE = r"No module named pytest\s*$"  # stderr tail of a collect run whose interpreter has no pytest; the part is skipped (plan_marker_select)
 MARKER_EMPTY_EXIT = 5  # pytest exit code when no test was collected; any other non-zero exit is a collect failure
 MARKER_OPT = "-m"  # the pytest option whose next token is the marker expression (plan_marker_select)
 MARKER_PYTEST_WORDS = ("pytest", "py.test")  # the command word that starts a pytest call (plan_marker_select)

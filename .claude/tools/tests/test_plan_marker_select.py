@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import MARKER_EMPTY_PREFIX
-from pipeline.plan_marker_select import check_empty_marker
+from pipeline.plan_marker_select import PytestUnavailable, check_empty_marker, collect_count
 
 TID = "task-1"  # task id under test; a named constant keeps the asserts free of path-like literals
 TEST_FILE = "tests/test_thing.py"  # the file a Test: line names in these cases
@@ -95,3 +95,20 @@ class MarkerSelectTest(unittest.TestCase):
         probs = check_empty_marker(self.d, TID, self.ws, collect=FakeCollect(error=err))
         self.assertEqual(len(probs), 1)
         self.assertIn("cannot collect", probs[0])
+
+    def test_pytest_unavailable_is_skipped(self):
+        self.task(EMPTY_LINE)
+        fake = FakeCollect(error=PytestUnavailable("No module named pytest"))
+        self.assertEqual(check_empty_marker(self.d, TID, self.ws, collect=fake), [])
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_collect_count_no_pytest_module_raises_unavailable(self):
+        argv = ["python3", "-c", "import sys; sys.stderr.write('No module named pytest'); sys.exit(1)"]
+        with self.assertRaises(PytestUnavailable):
+            collect_count(argv, self.ws)
+
+    def test_collect_count_other_missing_module_is_plain_runtime_error(self):
+        argv = ["python3", "-c", "import sys; sys.stderr.write('No module named pytest_other'); sys.exit(1)"]
+        with self.assertRaises(RuntimeError) as ctx:
+            collect_count(argv, self.ws)
+        self.assertNotIsInstance(ctx.exception, PytestUnavailable)
