@@ -174,7 +174,7 @@ class InsertBefore(unittest.TestCase):
         self.task(2, "b/y.js", depends="1")
         self.before(2, "n/new.js")
         self.log({"ev": "skip", "task": "task-1"})
-        c = SimpleNamespace(w=str(self.w), log=str(self.w / "orch.jsonl"), tasks=dict, disp=0, limit=0, cost=0.0)
+        c = SimpleNamespace(w=str(self.w), log=str(self.w / "orch.jsonl"), metrics=str(self.w / "metrics.jsonl"), tasks=dict, disp=0, limit=0, cost=0.0)
         line = progress.status_line(c, [])
         self.assertIn("tasks 1/3 done", line)
 

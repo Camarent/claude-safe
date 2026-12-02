@@ -6,7 +6,19 @@ import re
 from pathlib import Path
 
 from .agents import agent_types
-from .configuration import DEFAULT_GATED, DEFAULT_MAX_OPUS, ENV_GATED, ENV_MAX_OPUS, EV_DISPATCH, MODEL_HAIKU, MODEL_OPUS, MODEL_SONNET, TASKS_FILE, project
+from .configuration import (
+    DEFAULT_GATED,
+    DEFAULT_MAX_OPUS,
+    ENV_GATED,
+    ENV_MAX_OPUS,
+    EV_DISPATCH,
+    METRICS_LOG,
+    MODEL_HAIKU,
+    MODEL_OPUS,
+    MODEL_SONNET,
+    TASKS_FILE,
+    project,
+)
 from .limits import heavy_count, stage_limit
 from .util import append_event, read_jsonl
 
@@ -96,7 +108,9 @@ def take_request(a, w, log) -> dict | None:
         return None
     types = agent_types()
     evs = read_jsonl(log)
-    n = heavy_count(evs)  # Sonnet/Opus dispatches only: Haiku and scripts do not use up the lead's budget
+    n = heavy_count(
+        evs, read_jsonl(os.path.join(w, METRICS_LOG))
+    )  # claude Sonnet/Opus dispatches only: Haiku, scripts and other providers do not use up the lead's budget
     limit = stage_limit(os.path.join(w, TASKS_FILE), project(a.dir))
     opus_used = sum(1 for e in evs if e["ev"] == EV_DISPATCH and e.get("model") == MODEL_OPUS)
     ndisp = sum(1 for e in evs if e["ev"] == EV_DISPATCH)

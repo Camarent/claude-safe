@@ -4,7 +4,7 @@ import os
 import sys
 
 from .agents import agent_types
-from .configuration import ENV_MAX_DISPATCH, EV_DISPATCH, MODEL_OPUS, MODEL_SONNET
+from .configuration import CLAUDE_PROVIDER, ENV_MAX_DISPATCH, EV_DISPATCH, MODEL_OPUS, MODEL_SONNET
 from .tasks import parse_flags, parse_tasks
 
 # fixed part: heavy sessions every stage may use besides its tasks (each is one Sonnet or Opus session)
@@ -47,9 +47,15 @@ def is_heavy(agent, model) -> bool:
     return (model or ((agent_types() or {}).get(agent) or {}).get("model")) in (MODEL_SONNET, MODEL_OPUS)
 
 
-def heavy_count(evs) -> int:
-    """Sonnet/Opus dispatches so far in an orch.jsonl event list."""
-    return sum(1 for e in evs if e["ev"] == EV_DISPATCH and is_heavy(e.get("agent", ""), e.get("model")))
+def heavy_count(evs, sessions=()) -> int:
+    """Claude Sonnet/Opus dispatches so far in an orch.jsonl event list. `sessions` (metrics.jsonl records) name the provider each
+    dispatch ran on: a dispatch that ran on another provider does not use up the claude budget; a dispatch with no record yet counts."""
+    provider = {s["id"]: s.get("provider", CLAUDE_PROVIDER) for s in sessions if s.get("ev") == "session"}
+    return sum(
+        1
+        for e in evs
+        if e["ev"] == EV_DISPATCH and is_heavy(e.get("agent", ""), e.get("model")) and provider.get(e.get("id"), CLAUDE_PROVIDER) == CLAUDE_PROVIDER
+    )
 
 
 def stage_limit(tasks_md, cfg=None) -> int:
