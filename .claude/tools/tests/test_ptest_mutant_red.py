@@ -35,6 +35,23 @@ class PtestMutantRedTest(unittest.TestCase):
                 rc = ptest.main(["--dir", d, "--jobs", "1", "test_mutant_mod.py"])
         return rc, buf.getvalue()
 
+    def test_same_size_same_second_mutant_is_red(self):
+        # the stale-.pyc case: same size, same whole-second mtime as the green run's module
+        with tempfile.TemporaryDirectory() as d:
+            module, test = os.path.join(d, "mutant_mod.py"), os.path.join(d, "test_mutant_mod.py")
+            with open(test, "w", encoding="utf-8") as f:
+                f.write(TEST)
+            with open(module, "w", encoding="utf-8") as f:
+                f.write(MODULE)
+            stamp = os.stat(module).st_mtime
+            args = ["--dir", d, "--jobs", "1", "test_mutant_mod.py"]
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ptest.main(args), 0)
+                with open(module, "w", encoding="utf-8") as f:
+                    f.write(MUTANT)
+                os.utime(module, (stamp, stamp))
+                self.assertEqual(ptest.main(args), 1)
+
     def test_intact_module_is_green(self):
         rc, out = self.run_on(MODULE)
         self.assertEqual(rc, 0, out)
