@@ -129,6 +129,20 @@ def check_webtest_type(d, tid) -> list[str]:
     return []
 
 
+def check_webtest_paths(d, tid, repo) -> list[str]:
+    """`webtest-path:` error: a `Type: webtest` task whose Predicted path is not in REPO at plan time. The web-tester checks the files the task names, so a missing one means a wrong path. Glob paths are skipped (they match by pattern); "" REPO = no check."""
+    if not repo:
+        return []
+    text = read_text(os.path.join(d, tid + ".md"))
+    if task_type(text) != "webtest":
+        return []
+    return [
+        f"webtest-path: {tid}: Predicted path {p} does not exist in the repo: a webtest task must name the existing files it checks; fix the path"
+        for p in paths_in(text)
+        if not glob.has_magic(p) and not os.path.exists(os.path.join(repo, p.rstrip("/")))
+    ]
+
+
 def _tracked(repo, rels):
     """-> the paths of RELS that git tracks in REPO; [] when REPO is no git work tree."""
     try:
