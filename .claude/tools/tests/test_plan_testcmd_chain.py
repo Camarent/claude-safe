@@ -33,6 +33,14 @@ class T(unittest.TestCase):
         self.task("Test: python3 -I x.py && python3 -I y.py")
         self.assertIn("`python3 -I x.py`", plan_testcmd.check_test_chain(self.d, TID)[0])
 
+    def test_unittest_path_under_hidden_claude_dir_names_ptest_form(self):
+        # replays docs-redesign task-21: a unittest run on a file under .claude/tools/tests
+        self.task("Test: python3 -I -m unittest .claude/tools/tests/test_plan_testcmd.py")
+        got = plan_testcmd.check_unittest_path(self.d, TID)
+        self.assertEqual(len(got), 1, got)
+        self.assertIn("scripts/dev.sh ptest test_plan_testcmd.py", got[0])
+        self.assertNotIn("scripts/dev.sh test", got[0])
+
     def test_wired_into_task_file_problems(self):
         self.task("Test: python3 -I x.py && python3 -I y.py")
         e = {"id": TID, "depends": [], "wave": 1}

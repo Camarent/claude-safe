@@ -1,4 +1,4 @@
-"""plan_testcmd: a bare pytest Test line is a testrunner: error when pytest does not import with python3 and no test command is named."""
+"""plan_testcmd: a bare pytest Test line with no `uv run` and no test command named is a testrunner: error, whatever the probe says (the probe only picks the reason text)."""
 
 import json
 import os
@@ -45,9 +45,17 @@ class T(unittest.TestCase):
     def check(self, probe):
         return plan_testcmd.check_bare_test_runner(self.d, TID, self.ws, probe=probe)
 
-    def test_probe_ok_gives_no_problem(self):
+    def test_probe_ok_bare_pytest_is_still_a_testrunner_error(self):
         self.cfg()
         self.task("pytest tests/x.py")
+        got = self.check(PROBE_OK)
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0].startswith(TESTRUNNER_PREFIX))
+        self.assertIn(TESTRUNNER_WORKING_FORM, got[0])
+
+    def test_probe_ok_uv_wrapped_pytest_gives_no_problem(self):
+        self.cfg()
+        self.task("uv run --with pytest python -m pytest tests/x.py")
         self.assertEqual(self.check(PROBE_OK), [])
 
     def test_probe_fails_on_pytest_line_is_a_testrunner_error(self):

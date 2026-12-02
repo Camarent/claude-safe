@@ -177,7 +177,7 @@ UNITTEST_PATH_PREFIX = (
     "unittest-path:"  # error prefix of plan_testcmd.check_unittest_path: a Test: line runs `python3 -m unittest <file>.py`, which skips the project runner
 )
 UNITTEST_PATH_RE = r"\bunittest\s+(?:-\S+\s+)*(\S+\.py)(?=\s|$)"  # the test file a `-m unittest` Test: part names (plan_testcmd.check_unittest_path)
-UNITTEST_PATH_USE = "the project runner: scripts/dev.sh test FILE"  # the runner the unittest-path error names
+UNITTEST_PATH_USE = "the project runner: scripts/dev.sh ptest {name}"  # the runner the unittest-path error names; {name} is the test file basename (plan_testcmd.check_unittest_path)
 TOOLCMD_PREFIX = "toolcmd:"  # warning prefix of plan_toolcmd.check_toolcmd: a task changes a pipeline module that tool_cmd runs as a script, and no test of the task runs it so
 TOOLCMD_SUBDIR = "pipeline/"  # the tools subfolder whose modules tool sources run through tool_cmd("pipeline/<name>.py") (plan_toolcmd)
 TOOLCMD_RE = r"""\btool_cmd\(\s*["']pipeline/([\w.-]+\.py)["']\s*\)"""  # the module names a tool source passes to tool_cmd (plan_toolcmd.tool_cmd_modules)
@@ -246,10 +246,26 @@ DOCS_COUNT_MSG = (
 HAND_DOC_DIRS = ("docs/", ".claude/practices/")  # a hand-written doc is a .md path under one of these folders (plan_docs_counts)
 HAND_DOC_NAMES = ("ORCHESTRATOR.md",)  # a hand-written doc by file name (plan_docs_counts)
 TESTCMD_WARN_PREFIX = "testcmd:"  # prefix of plan_testcmd.check_bare_test_runner, an error since the M25 retro (the name stays: plan_check re-exports it)
-TESTRUNNER_PREFIX = "testrunner:"  # prefix of plan_testcmd.check_bare_test_runner when no test command is named and pytest does not import with python3
+TESTRUNNER_PREFIX = "testrunner:"  # prefix of plan_testcmd.check_bare_test_runner when no test command is named and a Test line runs bare pytest with no `uv run` (any probe result)
 TESTRUNNER_PROBE = ("python3", "-c", "import pytest")  # argv of the probe: exit 0 means pytest imports here
 TESTRUNNER_PROBE_TIMEOUT_S = 30  # seconds the probe may run before it counts as a failure
 TESTRUNNER_WORKING_FORM = "uv run --with pytest python -m pytest"  # the runner the `testrunner:` error names
+MARKER_EMPTY_PREFIX = "marker-empty:"  # prefix of plan_marker_select.check_empty_marker: a `-m EXPR` Test: part selects no test
+MARKER_COLLECT_ARGV = (
+    "python3",
+    "-m",
+    "pytest",
+    "--collect-only",
+    "-q",
+)  # argv that lists the tests of a Test: part, run in the workspace (the probe's interpreter)
+MARKER_COLLECT_TIMEOUT_S = 120  # seconds the collect run may take before the check reports it cannot collect
+MARKER_NO_PYTEST_RE = r"No module named pytest\s*$"  # stderr tail of a collect run whose interpreter has no pytest; the part is skipped (plan_marker_select)
+MARKER_EMPTY_EXIT = 5  # pytest exit code when no test was collected; any other non-zero exit is a collect failure
+MARKER_OPT = "-m"  # the pytest option whose next token is the marker expression (plan_marker_select)
+MARKER_PYTEST_WORDS = ("pytest", "py.test")  # the command word that starts a pytest call (plan_marker_select)
+MARKER_PYTEST_PATH_SUFFIXES = ("/pytest", "/py.test")  # a pytest command given by full path, `/usr/bin/pytest` (plan_marker_select)
+MARKER_NODE_SEP = "::"  # the pytest node-id separator: `tests/a.py::test_x` (plan_marker_select)
+MARKER_TEST_FILE_SUFFIX = ".py"  # a Test: line word ending with this names a test file (plan_marker_select)
 TESTCMD_HINT_KEY = "test_command_hint"  # pipeline.json: the project's real test command (what a `Test:` line should run instead of bare pytest); when unset a `gates` command that runs pytest through a wrapper is used
 BARE_RUNNER_RE = r"^(?:pytest|py\.test|(?:python[\d.]*)(?:\s+-\w+)*\s+-m\s+pytest)(?:\s|$)"  # a command that starts pytest with no wrapper
 AFFECTED_MIN_STEM = 4  # a file name stem shorter than this (`io`, `app`) matches too much to say which tests use it

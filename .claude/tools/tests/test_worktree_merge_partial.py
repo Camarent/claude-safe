@@ -75,5 +75,49 @@ class MergePartialConflict(unittest.TestCase):
         self.assertNotIn("already merged", str(ctx.exception))
 
 
+class UnmergedDeletedByBase(unittest.TestCase):
+    """_unmerged: a job whose changes only touch files base deleted counts as merged (modify/delete conflict); a job that also changes a file base holds stays not merged."""
+
+    def setUp(self):
+        ident = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "t"), ("EMAIL", "t@t"))}
+        p = unittest.mock.patch.dict(os.environ, ident)
+        p.start()
+        self.addCleanup(p.stop)
+        self.repo = tracked_mkdtemp()
+        sh("-C", self.repo, "init", "-q", "-b", "dev")
+        for name in ("f", "g", "h"):
+            open(f"{self.repo}/{name}", "w").write("x")
+        sh("-C", self.repo, "add", "f", "g", "h")
+        sh("-C", self.repo, "commit", "-qm", "i")
+        sh("-C", self.repo, "checkout", "-q", "-b", "job")
+
+    def base_deletes_g(self):
+        sh("-C", self.repo, "checkout", "-q", "dev")
+        sh("-C", self.repo, "rm", "-q", "g")
+        sh("-C", self.repo, "commit", "-qm", "base deletes g")
+
+    def test_job_touching_only_base_deleted_files_is_merged(self):
+        open(f"{self.repo}/g", "w").write("job")
+        sh("-C", self.repo, "commit", "-qam", "job edits g")
+        self.base_deletes_g()
+        self.assertEqual(wt._unmerged(self.repo, "job", "dev"), "")
+
+    def test_job_also_changing_a_file_base_holds_stays_unmerged(self):
+        open(f"{self.repo}/g", "w").write("job")
+        open(f"{self.repo}/h", "w").write("job")
+        sh("-C", self.repo, "commit", "-qam", "job edits g and h")
+        self.base_deletes_g()
+        self.assertIn("not merged", wt._unmerged(self.repo, "job", "dev"))
+
+    def test_job_adding_a_new_file_next_to_a_base_deleted_one_stays_unmerged(self):
+        """The job edits g and adds n; base deletes g. n exists nowhere else, so the branch must not count as merged."""
+        open(f"{self.repo}/g", "w").write("job")
+        open(f"{self.repo}/n", "w").write("job")
+        sh("-C", self.repo, "add", "n")
+        sh("-C", self.repo, "commit", "-qam", "job edits g and adds n")
+        self.base_deletes_g()
+        self.assertIn("not merged", wt._unmerged(self.repo, "job", "dev"))
+
+
 if __name__ == "__main__":
     unittest.main()

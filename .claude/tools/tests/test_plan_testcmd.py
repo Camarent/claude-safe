@@ -49,10 +49,24 @@ class T(unittest.TestCase):
         self.task("Test: pytest tests/x.py")
         self.assertIn(WRAPPED, self.check()[0])
 
-    def test_no_warning_without_hint_or_with_the_named_command(self):
+    def test_bare_pytest_without_uv_run_is_an_error_even_when_pytest_imports(self):
+        # docs-cleanup-2 tasks 7-9: `python3 -m pytest x.py` passed the probe and was not flagged
+        self.cfg()
+        self.task("Test: python3 -m pytest tests/x.py")
+        got = self.check()
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0].startswith("testrunner:"))
+        self.assertIn("uv run --with pytest python -m pytest", got[0])
+
+    def test_uv_run_wrapped_python_dash_m_pytest_passes_even_without_a_hint(self):
+        self.cfg()
+        self.task("Test: uv run --with pytest python -m pytest tests/x.py")
+        self.assertEqual(self.check(), [])
+
+    def test_no_warning_without_a_test_line_or_with_the_named_command(self):
         self.cfg(gates=[{"name": "t", "cmd": "pytest -q"}])
-        self.task("Test: pytest tests/x.py")
-        self.assertEqual(self.check(), [])  # a bare gate names no other command
+        self.task("Test: uv run --frozen pytest tests/x.py")
+        self.assertEqual(self.check(), [])
         self.cfg(test_command_hint="make test")
         self.task("Test: make test")
         self.assertEqual(self.check(), [])

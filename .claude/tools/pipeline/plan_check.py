@@ -73,6 +73,7 @@ from .configuration import (
     WORK_DIR as WORK_DIR,
 )
 from .configuration.release import release_enabled
+from .no_line_cites import check_no_line_cites
 from .plan_check_task import (
     _CODE_SPAN as _CODE_SPAN,
 )
@@ -234,6 +235,7 @@ from .plan_lint import (
     test_env_errors,
     ux_vars_errors,
 )
+from .plan_marker_select import check_empty_marker
 from .plan_needs import check_needs
 from .plan_openapi_pin import check_openapi_pin
 from .plan_parallel import PARALLEL_WARN_PREFIX as PARALLEL_WARN_PREFIX
@@ -327,6 +329,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_warning_count(d, e["id"])
         + check_denied_commands(d, e["id"], _preflight_denied(d))
         + check_bare_test_runner(d, e["id"], _workspace(d))
+        + check_empty_marker(d, e["id"], _workspace(d))
         + check_test_ban(d, e["id"], _workspace(d))
         + check_openapi_pin(d, e, ents, _workspace(d))
         + check_test_wrap(d, e["id"], _workspace(d))
@@ -350,6 +353,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_unlisted_prereq(d, e, ents)
         + check_docs_wave(d, e, ents)
         + check_docs_counts(d, e["id"])
+        + check_no_line_cites(d, e["id"])
         + check_open_edit(d, e["id"], project(_workspace(d)).get("nested_repo_dir_prefix") or "")
         + check_gate_mentions(d, e["id"], gates)
         + per_file_problems(d, e["id"])
