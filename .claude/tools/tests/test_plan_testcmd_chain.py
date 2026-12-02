@@ -100,6 +100,17 @@ class T(unittest.TestCase):
             self.task(line)
             self.assertEqual(plan_testcmd.check_test_chain(self.d, TID), [], line)
 
+    def test_env_prefix_and_wrapper_are_read_like_the_hook(self):
+        # cmd_guard.parse drops VAR=value words and wrappers before it looks at the head; the plan check must agree
+        for line in (
+            "Test: FOO=1 cs-qrun -- a && ls",
+            "Test: cs-qrun -- a && FOO=1 ls out",
+            "Test: env FOO=1 cs-qrun -- a && cs-qrun -- b",
+            "Test: timeout 5 cs-qrun -- a && time ls",
+        ):
+            self.task(line)
+            self.assertEqual(plan_testcmd.check_test_chain(self.d, TID), [], line)
+
     def test_escaped_quote_pins_current_split(self):
         # the split does not honour `\"`: the quote pair closes at the escaped quote, so the `&&` inside the quotes counts as a chain
         self.task('Test: cs-qrun -- bash -c "echo \\"a && b\\""')

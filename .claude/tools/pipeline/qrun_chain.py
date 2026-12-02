@@ -6,11 +6,12 @@ After a qrun call only `&&` may follow, and each later part is another qrun call
 import os
 import re
 
-from .configuration import QRUN_CHAIN_READ_ONLY, QRUN_PATTERN
+from .configuration import QRUN_CHAIN_READ_ONLY, QRUN_HEAD_WRAPPERS, QRUN_PATTERN, TIMEOUT_VALUE_FLAGS
 
 QRUN_HEAD = re.compile(rf"(?:{QRUN_PATTERN})(?=\s|$)")  # the head of a qrun call: `python3 -I .../qrun.py`, a bare path to it, or cs-qrun
 SUBSTITUTION = re.compile(r"\$\(|`|<\(")  # command substitution or process substitution runs a second command
 REDIRECT = re.compile(r"[<>]")  # any redirect: a read-only tail may not write or read a file
+VAR_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")  # a `VAR=value` word
 
 
 def is_qrun(head: str) -> bool:
@@ -27,3 +28,36 @@ def is_read_only(head: str) -> bool:
 def read_only_tail(head: str, text: str) -> bool:
     """-> True when one `&&` tail is a read-only command (HEAD) and TEXT has no redirect and no substitution."""
     return is_read_only(head) and not REDIRECT.search(text) and not SUBSTITUTION.search(text)
+
+
+def _after_timeout(words: list[str]) -> list[str]:
+    """-> the words after `timeout [flags] DURATION` (the words start at `timeout`)."""
+    words = words[1:]
+    while words and words[0].startswith("-"):
+        takes_value = words.pop(0) in TIMEOUT_VALUE_FLAGS
+        if takes_value and words:
+            words.pop(0)  # the value of `-k 5` or `-s TERM` is not the duration
+    return words[1:]  # the duration
+
+
+def strip_prefix(words: list[str]) -> tuple[list[str], bool]:
+    """-> (words from the command head on, True when an env prefix, wrapper or VAR=value word was dropped)."""
+    env = False
+    while words:
+        w = words[0]
+        if w in QRUN_HEAD_WRAPPERS or w.startswith("-"):
+            env = env or w == "env"
+            words.pop(0)
+        elif w == "timeout":
+            words = _after_timeout(words)
+        elif VAR_WORD.match(w):
+            env = True
+            words.pop(0)
+        else:
+            break
+    return words, env
+
+
+def command_head(segment: str) -> str:
+    """-> the command text of one SEGMENT from the command word on: `FOO=1 env timeout 5 cs-qrun -- a` gives `cs-qrun -- a`. The hook and the plan check both read a qrun call through this."""
+    return " ".join(strip_prefix(segment.lstrip("({ ").split())[0])

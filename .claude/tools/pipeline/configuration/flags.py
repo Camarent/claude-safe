@@ -36,6 +36,10 @@ QRUN_CHAIN_READ_ONLY: tuple[str, ...] = (
     "tail",
     "test",
 )  # commands that may follow `qrun ... &&` (pipeline/qrun_chain.py: cmd_guard and plan_testcmd): read-only, and no redirect or substitution in the part
+QRUN_HEAD_WRAPPERS = frozenset(
+    {"env", "nohup", "time", "exec", "command", "nice", "builtin"}
+)  # words dropped before the command head (pipeline/qrun_chain.py strip_prefix); `timeout DURATION` is handled apart
+TIMEOUT_VALUE_FLAGS = frozenset({"-k", "--kill-after", "-s", "--signal"})  # `timeout` flags whose value is the next word
 DENIED_CMD_MAX = 600  # chars of each denied command kept in metrics.jsonl `denied`
 PY_INLINE = "python3 -I -c"  # inline python; owner accepts that `python -c` can write anywhere
 PY_STDIN = "python3 -I -"  # python read from stdin (a heredoc body)

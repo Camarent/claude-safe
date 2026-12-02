@@ -36,7 +36,7 @@ from .configuration import (
 from .plan_commands import _strip_wrappers
 from .plan_files import task_outputs
 from .plan_rules import glob_matches
-from .qrun_chain import SUBSTITUTION, is_qrun, read_only_tail
+from .qrun_chain import SUBSTITUTION, command_head, is_qrun, read_only_tail
 from .shellwords import split_commands
 from .util import read_text
 
@@ -155,7 +155,7 @@ def _bad_link(parts) -> str | None:
     for op, part in parts:
         if seen_qrun and op != "&&":
             return part
-        text = part.strip()
+        text = command_head(part)
         if is_qrun(text):
             if seen_qrun and SUBSTITUTION.search(part):
                 return part
