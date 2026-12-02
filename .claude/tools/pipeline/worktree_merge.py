@@ -69,7 +69,21 @@ def _unmerged(repo, branch, want, wt=""):
         ) from e
     if r.returncode == 0 and r.stdout.split()[:1] == [git(repo, "rev-parse", f"{base}^{{tree}}", check=False)]:
         return ""
+    if r.returncode != 0 and _base_deleted_all(repo, base, branch, mb, r.stdout):
+        return ""
     return f"{branch} in {repo} is not merged into {base}"
+
+
+def _base_deleted_all(repo, base, branch, mb, merge_out) -> bool:
+    """True when the merge conflicts only as modify/delete and every file the branch changed was in the merge base and is absent from `base`: base deleted those files on purpose, so the branch adds nothing to base."""
+    conflicts = [ln for ln in merge_out.splitlines() if ln.startswith("CONFLICT (")]
+    if not conflicts or any("(modify/delete)" not in ln and "(delete/modify)" not in ln for ln in conflicts):
+        return False
+    changed = git(repo, "diff", "--name-only", mb, branch, check=False).splitlines()
+    base_files = set(git(repo, "ls-tree", "-r", "--name-only", base, check=False).splitlines())
+    # a file absent from base counts as deleted by base only when the merge base held it; a file the job added is not
+    mb_files = set(git(repo, "ls-tree", "-r", "--name-only", mb, check=False).splitlines())
+    return bool(changed) and all(f not in base_files and f in mb_files for f in changed)
 
 
 def skip_blocker(a_dir, stage, task) -> str:
