@@ -54,7 +54,7 @@ Local-model (Strata) steps are optional: preflight sets `STRATA=0` when it is do
 - Dispatches by file: "take the next unfinished block from TASKS.md, mark it when done, reply in 3 lines". Never reads or retells task contents or reports; a report that comes back in chat is saved to a file as is.
 - Loop: per task `dev` -> `reviewer` (per wave, until PASS) -> per-wave merge -> `final-test` -> `docs-writer` -> audits -> `acceptance` (last phase) -> `master-merged`. Step details: `practices/orch-pipeline.md`.
 - `ux-reviewer` is NOT in the per-task loop: once at block end, like the auditors.
-- Release tag, tag push and `gh release create` run by the `release` script step in the last phase (owner's standing word, `practices/branches.md`; flag `no-release` opts out). A manual push of `master` or a tag outside that step needs the owner's word. Stage-branch pushes and green-CI PR squash-merges need none.
+- Release tag, tag push and `gh release create` run by the `release` script step in the last phase (owner's standing word, `practices/branches.md`; flag `no-release` opts out). A manual push of `master` needs the owner's word; a tag needs none. Stage-branch pushes and green-CI PR squash-merges need none.
 - Lead decisions: when a phase's scope or outcome changes, update that phase's acceptance list (`Plan.md` checklist) in the same pass; an old check pinning the reversed state fails the audit.
 - Rounds: Haiku first, then Sonnet, then the lead (`practices/orch-pipeline.md` "Rounds and fix routes"). The owner joins at block end and when stuck. "Human-only" zones live in each project's TEAM.md.
 - Writes review status into the stage line of TASKS.md: `review: PASS|FAIL, round N`.

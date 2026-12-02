@@ -37,7 +37,7 @@ Landed before the 2026-11-20 history squash: `--allow-red-base`, `preflight-red.
 - Memory: one `project` note for the rule above.
 
 ## Out of scope
-- Tags and releases: unchanged, owner's word. PR squash-merges on green CI need no confirmation.
+- Tags and releases: unchanged, no confirm. PR squash-merges on green CI need no confirmation.
 - Changing what the gates check; this plan only protects their verdict.
 
 ## Risks
