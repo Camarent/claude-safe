@@ -40,13 +40,13 @@ class ImageSuiteMount(unittest.TestCase):
                 self.assertNotIn(".claude/tools", line)
 
     def test_release_runs_suite_on_read_only_checkout(self):
-        lines = [ln for ln in read("scripts/release.sh").splitlines() if "docker run" in ln and MOUNT in ln and "--entrypoint python3" in ln]
+        lines = [ln for ln in read("scripts/pr-gate.sh").splitlines() if "docker run" in ln and MOUNT in ln and "--entrypoint python3" in ln]
         self.assertEqual(len(lines), 1, lines)
         self.assertIn(f"-I {PTEST} --dir /src/.claude/tools/tests", lines[0])
         self.assertNotIn(":/src:rw", lines[0])
 
     def test_release_has_no_writable_src_mount(self):
-        for ln in read("scripts/release.sh").splitlines():
+        for ln in read("scripts/pr-gate.sh").splitlines():
             if "docker run" in ln and "/src" in ln:
                 self.assertIn(":/src:ro", ln)
                 self.assertNotRegex(ln, r":/src(:rw)?(\s|$)")

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Pre-PR gate: every check (host and container) on the current branch, then a verdict. Never merges, never pushes:
 # merging is a squash-merge of a pull request once the GitHub ci workflow is green.
-#   scripts/release.sh
+#   scripts/pr-gate.sh
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-image="${RELEASE_IMAGE:-claude-safe:rust}"   # needs node, cargo, rust-analyzer, pyright, gitleaks
+image="${GATE_IMAGE:-claude-safe:rust}"   # needs node, cargo, rust-analyzer, pyright, gitleaks
 [[ $# -eq 0 ]] || { sed -n '2,5p' "$0"; exit 2; }
 
 step() { printf '\n== %s\n' "$1"; }
-fail() { printf 'RELEASE BLOCKED: %s\n' "$1" >&2; exit 1; }
+fail() { printf 'PR GATE BLOCKED: %s\n' "$1" >&2; exit 1; }
 
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || fail "uncommitted changes"
 
