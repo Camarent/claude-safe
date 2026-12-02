@@ -168,8 +168,9 @@ def keep(d, stage, iid, label, cause, task=""):
     stub = _stub_by_id(d, stage, iid)
     cand = next((c for c in stub["candidates"] if not task or c["task"] == task), None)
     out = os.path.join(d, ".notes", "incidents")
-    os.makedirs(out, exist_ok=True)
     key = f"{stage}-{iid}"
+    # a nested stage ('feat/phases/01-a') makes key contain '/': create its parent folder first
+    os.makedirs(os.path.dirname(os.path.join(out, key)), exist_ok=True)
     lines = [f"# incident {key} ({label})", "", f"cause: {cause}", f"trigger: {stub['trigger']}", f"task: {cand['task'] if cand else 'unknown'}"]
     if cand:
         lines.append(f"reviewer verdicts: {'/'.join(map(str, cand['reviewer'])) or 'none'}")

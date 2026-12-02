@@ -55,6 +55,17 @@ class IncidentsTest(unittest.TestCase):
         self.assertIn("off by one", text)
         self.assertEqual(Path(self.d, ".notes", "incidents", "s-i1.patch").read_text(encoding="utf-8"), PATCH_A)
 
+    def test_keep_nested_stage_creates_parent_dirs(self):
+        # a nested stage ('feat/phases/01-a') puts a '/' in the incident key: the folder must be created
+        import shutil
+
+        shutil.copytree(Path(self.d, ".work", "s"), Path(self.d, ".work", "feat", "phases", "01-a"))
+        incidents.scan(self.d, "feat/phases/01-a")
+        path = incidents.keep(self.d, "feat/phases/01-a", "i1", "reviewer-miss", "off by one in a.js")
+        self.assertTrue(path.endswith(os.path.join("feat", "phases", "01-a-i1.md")))
+        self.assertIn("spec of task 1", Path(path).read_text(encoding="utf-8"))
+        self.assertTrue(Path(self.d, ".notes", "incidents", "feat", "phases", "01-a-i1.patch").exists())
+
     def test_keep_not_a_miss_saves_no_patch(self):
         incidents.scan(self.d, "s")
         incidents.keep(self.d, "s", "i1", "not-a-miss", "flaky")
