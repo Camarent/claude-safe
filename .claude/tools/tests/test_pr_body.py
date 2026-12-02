@@ -44,8 +44,9 @@ class BuildTest(unittest.TestCase):
         _jsonl(
             os.path.join(self.w, "metrics.jsonl"),
             [
-                {"ev": "gate_cmd", "cmd": "pytest -q", "rc": 0},
-                {"ev": "gate_cmd", "cmd": "ruff check", "rc": 1},
+                {"ev": "gate_cmd", "gate": "pytest -q", "rc": 1},
+                {"ev": "gate_cmd", "gate": "pytest -q", "rc": 0},
+                {"ev": "gate_cmd", "gate": "ruff check", "rc": 1},
                 {"ev": "session", "cost_usd": 0.25},
                 {"ev": "session", "cost_usd": 0.5},
             ],
@@ -58,7 +59,7 @@ class BuildTest(unittest.TestCase):
             "ship the body",
             "- task-1 first thing: DONE",
             "- task-2 second: FAIL",
-            "- `pytest -q`: green",
+            "- `pytest -q`: green (2 runs, 1 red)",
             "- `ruff check`: red (rc 1)",
             "- sec-auditor on task-1: CLEAN",
             "0.7500 USD over 2 session(s)",
