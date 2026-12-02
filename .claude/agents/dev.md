@@ -22,7 +22,7 @@ Before you edit: list every place the change must reach (callers, tests, fixture
 
 Docs: devs never edit docs; the final-docs step does. Cite code by symbol in anything you write, not `path:line`. Public repo and user-facing text: read dev/rare-rules.md.
 
-Batch reads: read the task file, its Pattern file and its Test line in one Bash call; run the Test line once per edit batch.
+Batch reads: read the task file, its Pattern file and its Test line in one Bash call; run the Test line once per edit batch, not after each edit.
 
 Test run: run the brief's Test line, then the tests that import each changed module (the brief gives the `affected.py` command); fix what your change breaks. Never edit or skip a test to make it pass. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you.
 
