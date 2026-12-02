@@ -5,7 +5,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 from . import ci_clean, cleanup, gitx, pr_base, pr_body, pr_checkruns, pr_findings, pr_mode, webskip, worktree
@@ -231,21 +230,41 @@ def _head_runs(repo, cfg, sha):
     return _ci_runs(repo, sha) + [x for x in pr_checkruns.check_runs(repo, sha, pr_base._run) if x["name"] not in optional]
 
 
-def _ci_wait(repo, cfg, br, limit):
-    """-> the finished runs (workflow and check runs) of the PR head, polling every CI_POLL_S; Blocked after `limit` s. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet)."""
+def _queued_tick(queued, stuck, br):
+    """One read's QUEUED verdict. `stuck` holds the names of runs QUEUED with no start time; `queued` is a one-item list counting such reads in a row (cleared when none is stuck). Each read after the first is one CI_POLL_S sleep, so after QUEUED_NO_START_S of them this raises Blocked. Counted in reads, not clock time, so a pause does not count."""
+    if not stuck:
+        queued.clear()
+        return
+    if not queued:
+        queued.append(0)
+    queued[0] += 1
+    if (queued[0] - 1) * CI_POLL_S >= QUEUED_NO_START_S:
+        raise Blocked(
+            f"check {stuck[0]} of {br} is QUEUED with no start time after {QUEUED_NO_START_S}s: merge by hand when its checks are green, then skip master-merged"
+        )
+
+
+def _ci_wait(repo, cfg, br, limit, clock=SystemClock):
+    """-> the finished runs (workflow and check runs) of the PR head, polled by `_poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet)."""
     sha = pr_base._view(repo, br, "headRefOid")
     has_workflows = (Path(repo) / ".github" / "workflows").is_dir()
-    deadline, empty = time.monotonic() + limit, 0
-    while True:
+    empty: list[int] = [0]
+    queued: list[int] = []
+
+    def read():
         runs = _head_runs(repo, cfg, sha)
-        empty = empty + 1 if not runs else 0
+        empty[0] = empty[0] + 1 if not runs else 0
         if runs and all(x["status"] == "COMPLETED" for x in runs):
             return runs
-        if not runs and (not has_workflows or empty > CI_EMPTY_POLLS):
+        if not runs and (not has_workflows or empty[0] > CI_EMPTY_POLLS):
             return runs
-        if time.monotonic() >= deadline:
-            raise Blocked(f"checks of {br} still running after {limit}s")
-        time.sleep(CI_POLL_S)
+        _queued_tick(queued, _queued_unstarted(runs), br)
+        return None
+
+    got = _poll(read, limit, clock, what=f"checks of {br}")
+    if got is None:
+        raise Blocked(f"checks of {br} still running after {limit}s")
+    return got
 
 
 def _ci_failed(runs):
@@ -253,11 +272,11 @@ def _ci_failed(runs):
     return pr_checkruns.red(runs)
 
 
-def _pr_checks(repo, cfg, br, limit=None, queued_names=None):
+def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock):
     """Checks of BR -> CompletedProcess: rc 0 green, 1 red or "no checks reported", GH_CHECKS_PENDING_RC pending. Reads the workflow
     runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the PR head, never `gh pr checks`.
     A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s. With `queued_names` (a list), the names of the runs QUEUED with no start time are appended to it."""
-    runs = _ci_wait(repo, cfg, br, limit) if limit else _head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid"))
+    runs = _ci_wait(repo, cfg, br, limit, clock) if limit else _head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid"))
     if queued_names is not None:
         queued_names.extend(_queued_unstarted(runs))
     pending = bool(pr_checkruns.pending(runs))
@@ -450,16 +469,7 @@ def _checks_read(repo, cfg, br, queued):
     c = _pr_checks(repo, cfg, br, queued_names=stuck)
     if c.returncode != GH_CHECKS_PENDING_RC:
         return c
-    if not stuck:
-        queued.clear()
-        return None
-    if not queued:
-        queued.append(0)
-    queued[0] += 1
-    if (queued[0] - 1) * CI_POLL_S >= QUEUED_NO_START_S:
-        raise Blocked(
-            f"check {stuck[0]} of {br} is QUEUED with no start time after {QUEUED_NO_START_S}s: merge by hand when its checks are green, then skip master-merged"
-        )
+    _queued_tick(queued, stuck, br)
     return None
 
 

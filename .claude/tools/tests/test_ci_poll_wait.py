@@ -127,5 +127,26 @@ class QueuedWithoutStart(unittest.TestCase):
         self.assertEqual(sum(self.clock.sleeps), 60)
 
 
+class ReadyWait(unittest.TestCase):
+    """The pr-ready path (_pr_checks with a limit) follows the same pause and QUEUED rules as the merge path."""
+
+    def wait(self, table, clock, limit=1800):
+        run = Runner({**OPEN_PR, **table})
+        with mock.patch.object(pr_base, "_run", run):
+            return pr_ops._pr_checks(".", {}, "b", limit, clock=clock)
+
+    def test_pause_inside_the_limit_does_not_block(self):
+        pending = runs(("in_progress", "2026-12-02T10:00:00Z"))
+        done = R(0, json.dumps([{"name": "ci", "status": "completed", "conclusion": "success", "startedAt": "2026-12-02T10:00:00Z"}]))
+        got = self.wait({"gh run list": [pending, pending, done]}, FakeClock(jump=3600))
+        self.assertEqual(got.returncode, 0)
+
+    def test_queued_run_with_no_start_time_blocks_early(self):
+        clock = FakeClock()
+        with self.assertRaisesRegex(pr_ops.Blocked, "ci of b is QUEUED with no start time"):
+            self.wait({"gh run list": runs(("queued", ""))}, clock)
+        self.assertEqual(sum(clock.sleeps), QUEUED_NO_START_S)
+
+
 if __name__ == "__main__":
     unittest.main()

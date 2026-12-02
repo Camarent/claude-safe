@@ -17,7 +17,6 @@ HEAD_NAMES = [
     "re",
     "subprocess",
     "sys",
-    "time",
     "Path",
     "ci_clean",
     "cleanup",

@@ -9,7 +9,7 @@ import unittest.mock as mock
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_checkruns, pr_ops
+from pipeline import pr_base, pr_checkruns, pr_ops, pr_wait
 
 
 def R(rc=0, out="", err=""):
@@ -97,7 +97,7 @@ class CheckRunsTest(unittest.TestCase):
         table = {**HEAD, "gh run list": R(0, RUNS_GREEN), "gh api": checks(pending)}
         clock = SimpleNamespace(monotonic=itertools.count(0, 3).__next__, sleep=lambda s: None)
         with (
-            mock.patch.object(pr_ops, "time", clock),
+            mock.patch.object(pr_wait, "time", clock),
             mock.patch.object(pr_base, "_run", fake(table)),
             self.assertRaisesRegex(pr_ops.Blocked, "not finished after 5s"),
         ):
