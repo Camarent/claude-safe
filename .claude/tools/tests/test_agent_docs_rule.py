@@ -1,7 +1,12 @@
 """Agent files follow the docs practice: devs and reviewers never edit docs, nothing points at the generated index, scout and docs-writer locate code with lp nav."""
 
 import os
+import sys
 import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# tools dir must be on sys.path before the import below
+from pipeline.plan_files import TASK_TYPES
 
 AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
 FIVE = ("dev.md", "reviewer.md", "architect.md", "docs-writer.md", "scout.md")
@@ -26,6 +31,14 @@ class AgentDocsRule(unittest.TestCase):
         text = read("architect.md")
         self.assertIn("A docs task lists docs files only in `Predicted paths:`", text)
         self.assertNotIn("Exception: `docs/INDEX.md`", text)
+
+    def test_architect_webtest_only_runs_existing_flow(self):
+        self.assertIn("writes only its report", read("architect.md"))
+
+    def test_planning_lists_every_task_type(self):
+        text = read(os.path.join("..", "practices", "planning.md"))
+        for task_type in TASK_TYPES:
+            self.assertIn(f"- `{task_type}`:", text, task_type)
 
     def test_scout_and_docs_writer_locate_code_with_lp_nav(self):
         for name in ("scout.md", "docs-writer.md"):

@@ -36,7 +36,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Line cites: a Done line that asks for `no line cites` is checked by the shared line-cite check (`find_line_cites`, pipeline/no_line_cites.py); it flags `file.ext:N` and `line N` prose.
 - Conventions: read the `## Conventions` section (CONVENTIONS_HEADING, configuration/limits.py) that cs-prepare-repo writes into CLAUDE.md when the repo has a docs folder; shape tasks by it. Why: it decides where code lives and which test command runs.
 - Opt-in tests: a `Test:` relying on `skipif` or `pytest.skip` is wrong (cs-qrun exits 3; `cs-plan check` warns `skip-gate:`). Use a registered marker the conftest deselects.
-- A test line runs in the environment the task has: never rely on a skip. Tests needing an optional binary (a browser) are `Type: webtest` or name the install command.
+- A test line runs in the environment the task has: never rely on a skip. A task that writes browser tests is `Type: code` and its Test line runs them; `Type: webtest` only runs a flow that already exists and writes only its report. Other optional binaries: name the install command.
 - Outputs go to a tracked file or the task report: `cs-plan check` fails a git-ignored or `.work/` Predicted or Outputs path (report tasks excepted). A document collecting facts from several tasks is a research task or the final-docs step.
 - Research task (`Type: research`, same field as `Kind: research`): one tracked `Outputs:` path (`cs-plan task --type research --outputs P`; batch keys `type`, `outputs`); a dependent task names it in `Inputs:` (`after:task-N:<path>`).
 - Scout on Haiku writes nothing; the driver commits the file. Research that writes files is a dev task.
