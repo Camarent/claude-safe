@@ -1,2 +1,3 @@
 # architect.md: 19927 (was 24900) because the planner-rules item-4 target is 20000; the estimate, re-count, merge and docs rules stay in the main file, the rest moved to architect/rare-rules.md.
-20000
+# architect.md: 20550 (owner 2026-12-02: caps get a little room) because the cap is the size 19927 plus 3 percent, rounded up to 50 bytes.
+20550
