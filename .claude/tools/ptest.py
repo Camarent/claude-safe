@@ -75,6 +75,11 @@ def run_file(tests_dir, name, cov_dir=None):
         cmd = [sys.executable, "-I", "-m", "unittest", "discover", "-s", ".", "-p", name]
         if cov_dir:
             cmd[2:2] = ["-m", "coverage", "run", f"--rcfile={cov_dir}/rc"]
+        # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
+        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch}
+        if cov_dir:
+            # an inherited COVERAGE_FILE (qrun sets one per command) overrides the rc data_file: pin it to the cov dir
+            env["COVERAGE_FILE"] = os.path.join(cov_dir, ".coverage")
         p = subprocess.run(
             cmd,
             cwd=tests_dir,
@@ -82,8 +87,7 @@ def run_file(tests_dir, name, cov_dir=None):
             text=True,
             errors="replace",
             check=False,
-            # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
-            env={**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch},
+            env=env,
         )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

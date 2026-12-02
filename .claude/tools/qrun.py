@@ -395,7 +395,7 @@ def _run_in(cmd, log, scratch, extra_env, wait):
     try:
         p = subprocess.Popen(
             cmd,
-            env={**os.environ, **QRUN_ENV, "TMPDIR": scratch, **_test_env(), **extra_env},
+            env={**os.environ, **QRUN_ENV, "TMPDIR": scratch, "COVERAGE_FILE": os.path.join(scratch, ".coverage"), **_test_env(), **extra_env},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,

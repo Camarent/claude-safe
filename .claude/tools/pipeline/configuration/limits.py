@@ -229,7 +229,10 @@ MAIN_GUARD_IGNORE = (
     ".wt",
     WORK_DIR,
 )  # top-level folders of the main checkout that are the pipeline's own (job worktrees, stage work files), never a dev's write
-MAIN_GUARD_IGNORE_GLOBS = ("qrun-*.log",)  # path globs of the main checkout the guard never reports; pipeline.json key main_guard_ignore_globs overrides
+MAIN_GUARD_IGNORE_GLOBS = (
+    "qrun-*.log",
+    ".coverage*",
+)  # path globs of the main checkout the guard never reports; pipeline.json key main_guard_ignore_globs overrides
 MAIN_DIRT_PREFIX = "MAIN-DIRT:"  # first word of the note maincheck.check returns; the driver tells it from a dev's own failure
 MAIN_WRITE_NOTE = (
     MAIN_DIRT_PREFIX + " files in the MAIN checkout changed or appeared while this task ran ({files}, +{more} more). "
