@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, vibe_guard
 from pipeline import provider_vibe as pv
-from pipeline.configuration import ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, tool_setting
+from pipeline.configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, tool_setting
 from tests.support.tmpdirs import tracked_mkdtemp
 
 KEY = "sk-test-FAKEKEY-123"
@@ -101,6 +101,20 @@ class VibeTests(unittest.TestCase):
         self.assertFalse(res["clean_failure"], res)
         self.assertTrue(seen[0])
         self.assertFalse(os.path.exists(seen[0]), "the private scratch dir must be removed when the run ends")
+
+    def test_the_report_file_of_the_session_reaches_confine(self):
+        # a live dev run wrote its report under the scratch dir and the pre_tool guard refused it: the env report path must reach vibe_guard.confine
+        report = os.path.join(self.tmp, "reports", "report-x.md")
+        seen = []
+        real = vibe_guard.confine
+
+        def spy(worktree, home, scratch=None, *rest):
+            seen.append(rest[2] if len(rest) > 2 else "")
+            return real(worktree, home, scratch, *rest)
+
+        with mock.patch.object(vibe_guard, "confine", side_effect=spy):
+            self.run_mode("ok", env_extra={ENV_REPORT_FILE: report})
+        self.assertEqual(seen, [report])
 
     def test_read_dirs_are_added_read_only_beside_the_practices_folder(self):
         work = os.path.join(self.tmp, ".work")

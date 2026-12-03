@@ -19,7 +19,7 @@ import threading
 from . import gitx
 from .configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, tool_setting
 from .util import split_fence
-from .vibe_confine import _under, check, hook_main
+from .vibe_confine import REPORT_ARG, _under, check, hook_main
 
 __all__ = [  # check and hook_main are re-exported: callers reach the hook rules through vibe_guard
     "add_dirs",
@@ -102,8 +102,9 @@ def _config_text() -> str:
     )
 
 
-def _hooks_text(worktree, scratch, state, max_denials, mark) -> str:
+def _hooks_text(worktree, scratch, state, max_denials, mark, report="") -> str:
     """-> hooks.toml: the pre_tool guard (strict: a failing hook blocks the call), the session start, the approval notice and the stop once MAX_DENIALS calls were blocked.
+    REPORT: the report path the pre_tool guard lets Vibe write ('' for none), passed as the named argument REPORT_ARG.
     Fields as Vibe's reference gives them: name, type, command, match, strict."""
     args = (worktree, scratch, state)
 
@@ -121,7 +122,14 @@ def _hooks_text(worktree, scratch, state, max_denials, mark) -> str:
             "# hooks of one session, written by vibe_guard.confine",
             "",
             *hook("pipeline-start", "session_start", "start", match="startup"),
-            *hook("pipeline-guard", "pre_tool", "pre-tool", match="re:bash|process_start|write_file|edit", strict=True),
+            *hook(
+                "pipeline-guard",
+                "pre_tool",
+                "pre-tool",
+                extra=(f"{REPORT_ARG}{report}",) if report else (),
+                match="re:bash|process_start|write_file|edit",
+                strict=True,
+            ),
             *hook("pipeline-blocked", "notification", "notify", match="approval_requested"),
             *hook("pipeline-stop", "pre_llm", "pre-llm", extra=(str(max_denials), mark)),
         ]
@@ -135,10 +143,11 @@ def _hook_command(mode, *args) -> str:
     return " ".join(shlex.quote(a) for a in (sys.executable, "-I", "-c", code, mode, *args))
 
 
-def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked") -> str:
+def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked", report="") -> str:
     """Writes the private Vibe home of one session (a new dir under the job scratch dir) with its config and hooks and -> the config path; the caller removes dirname(path)
     when the run ends. SCRATCH is the job scratch dir the driver passes per job (env_extra); without it the process environment (ENV_SCRATCH_DIR) is read. Refuses a scratch dir
-    under the user's Vibe home. MAX_DENIALS: the blocked calls after which the run stops (0: never), its answer starts with MARK."""
+    under the user's Vibe home. MAX_DENIALS: the blocked calls after which the run stops (0: never), its answer starts with MARK. REPORT: the one report path the
+    pre_tool guard lets Vibe write outside the worktree ('' for none)."""
     scratch = scratch or os.environ.get(ENV_SCRATCH_DIR, "")
     if not scratch:
         raise ValueError(f"{ENV_SCRATCH_DIR} is not set: the job config needs the job scratch dir")
@@ -151,7 +160,7 @@ def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked") ->
     with open(path, "w", encoding="utf-8") as f:
         f.write(_config_text())
     with open(os.path.join(d, VIBE_HOOKS_NAME), "w", encoding="utf-8") as f:
-        f.write(_hooks_text(os.path.abspath(worktree), scratch, d, max_denials, mark))
+        f.write(_hooks_text(os.path.abspath(worktree), scratch, d, max_denials, mark, os.path.abspath(report) if report else ""))
     _link_key(d, home)
     return path
 

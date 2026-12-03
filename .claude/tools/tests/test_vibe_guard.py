@@ -1,4 +1,6 @@
+import json
 import os
+import shlex
 import sys
 import tomllib
 import unittest
@@ -122,6 +124,21 @@ class ConfineTest(unittest.TestCase):
         stop = next(h for h in hooks if h["type"] == "pre_llm")["command"]
         self.assertTrue(stop.endswith(" 4 'vibe blocked'"), stop)
 
+    def test_pre_tool_hook_carries_the_report_path(self):
+        """The report path reaches the pre_tool hook as the named argument report=<path>, so the hook can allow that one write."""
+        reports = tracked_mkdtemp(prefix="reports-")
+        report = os.path.join(reports, "report-a177.md")
+        wt, scratch = _job()
+        path = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch, report=report)
+        with open(os.path.join(os.path.dirname(path), vg.VIBE_HOOKS_NAME), "rb") as f:
+            hooks = tomllib.load(f)["hooks"]
+        guard = next(h for h in hooks if h["type"] == "pre_tool")["command"]
+        self.assertIn(f"report={report}", shlex.split(guard), guard)
+        plain = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch)
+        with open(os.path.join(os.path.dirname(plain), vg.VIBE_HOOKS_NAME), "rb") as f:
+            no_report = next(h for h in tomllib.load(f)["hooks"] if h["type"] == "pre_tool")["command"]
+        self.assertFalse(any(t.startswith("report=") for t in shlex.split(no_report)), no_report)
+
     def test_refuses_scratch_under_vibe_home(self):
         wt, _ = _job()
         home = tracked_mkdtemp(prefix="home-")
@@ -194,6 +211,15 @@ class CheckTest(unittest.TestCase):
     def test_edit_outside_denied(self):
         self._ok({"tool_name": "file_system.edit", "tool_input": {"path": "a.py"}})
         self._denied({"tool_name": "file_system.edit", "tool_input": {"path": os.path.join(os.path.dirname(self.wt), "x.py")}})
+
+    def test_report_path_write_allowed_siblings_denied(self):
+        reports = tracked_mkdtemp(prefix="reports-")
+        report = os.path.join(reports, "report-a94.md")
+        write = {"tool_name": "file_system.write_file", "tool_input": {"path": report}}
+        self.assertEqual(vg.check(write, self.wt, self.scratch, report), "")
+        sibling = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(reports, "report-a95.md")}}
+        self.assertNotEqual(vg.check(sibling, self.wt, self.scratch, report), "")
+        self.assertNotEqual(vg.check(write, self.wt, self.scratch), "")  # no report path given: denied
 
     def test_shell_redirect_outside_denied(self):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "echo hi > out.txt 2>&1"}})
@@ -399,6 +425,24 @@ class CheckTest(unittest.TestCase):
         out = io.StringIO()
         with mock.patch("sys.stdout", out):
             self.assertEqual(vg.hook_main(["pre-tool"]), 0)
+        self.assertIn('"decision": "deny"', out.getvalue())
+
+    def test_hook_main_report_arg_allows_report_and_denies_sibling(self):
+        """Five args (pre-tool, worktree, scratch, state, report=<path>): the report write is allowed, its sibling in the same dir is denied."""
+        import io
+
+        reports = tracked_mkdtemp(prefix="reports-")
+        report = os.path.join(reports, "report-a177.md")
+        argv = ["pre-tool", self.wt, self.scratch, self.scratch, f"report={report}"]
+        write = {"tool_name": "file_system.write_file", "tool_input": {"path": report}}
+        sibling = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(reports, "report-a178.md")}}
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(write))), mock.patch("sys.stdout", out):
+            self.assertEqual(vg.hook_main(argv), 0)
+        self.assertEqual(out.getvalue(), "")
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(sibling))), mock.patch("sys.stdout", out):
+            self.assertEqual(vg.hook_main(argv), 0)
         self.assertIn('"decision": "deny"', out.getvalue())
 
 

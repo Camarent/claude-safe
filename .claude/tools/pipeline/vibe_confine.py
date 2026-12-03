@@ -48,6 +48,7 @@ CD_JOINERS = ("&&", ";")  # the chain operators after a leading cd that the cd c
 SHELL_DIR_RE = re.compile(
     r"(?:^|[\s;&|(){}])(?:cd|pushd|popd)(?=[\s;&|(){}]|$)"
 )  # a word that moves the shell: a recursive grep after it may read outside the worktree
+REPORT_ARG = "report="  # the pre-tool hook's named argument carrying the report path: `report=<path>` (not a positional slot)
 
 
 def _under(path, d) -> bool:
@@ -56,13 +57,15 @@ def _under(path, d) -> bool:
     return p == base or p.startswith(base.rstrip(os.sep) + os.sep)
 
 
-def _write_reason(path, worktree, scratch) -> str:
-    """'' when PATH may be written: inside the worktree or the scratch dir; else the deny text. A `~` or `$` left after expansion is denied: the guard cannot resolve it."""
+def _write_reason(path, worktree, scratch, report="") -> str:
+    """'' when PATH may be written: inside the worktree or the scratch dir, or exactly the REPORT file (the one report path the brief names, '' for none); else the deny text. A `~` or `$` left after expansion is denied: the guard cannot resolve it."""
     expanded = os.path.expandvars(os.path.expanduser(path))
     if expanded.startswith("~") or "$" in expanded:
         return f"write {path} has a `~` or `$` the guard cannot resolve; the target is denied. Write to a literal path inside the worktree."
     real = os.path.join(worktree, expanded) if not os.path.isabs(expanded) else expanded
     if _under(real, worktree) or _under(real, scratch):
+        return ""
+    if report and os.path.realpath(real) == os.path.realpath(report):
         return ""
     return f"write {path} is outside the job worktree {worktree} and scratch {scratch}; the practices folder is read-only. Write inside the worktree."
 
@@ -289,15 +292,15 @@ def _bash_reason(cmd, worktree, scratch) -> str:
     return ""
 
 
-def check(data, worktree, scratch) -> str:
-    """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason."""
+def check(data, worktree, scratch, report="") -> str:
+    """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason. REPORT: the one report path the brief names (or '')."""
     tool = data.get("tool_name")
     args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool in WRITE_TOOLS:
         p = next((args[k] for k in PATH_KEYS if isinstance(args.get(k), str) and args.get(k)), "")
         if not p:
             return f"{tool} call has no usable path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass the target path."
-        return _write_reason(p, worktree, scratch)
+        return _write_reason(p, worktree, scratch, report)
     if tool in BASH_TOOLS:
         cmd = args.get("command")
         if not isinstance(cmd, str):
@@ -392,9 +395,29 @@ def _json_in():
     return data
 
 
+def _report_arg(argv) -> str:
+    """The absolute report path named by `report=<path>` in ARGV[4:], or '' when none is named."""
+    named = [a[len(REPORT_ARG) :] for a in argv[4:] if a.startswith(REPORT_ARG)]
+    return os.path.abspath(named[0]) if named and named[0] else ""
+
+
+def _side_hook(mode, argv, state) -> None:
+    """`notify` logs an approval request as blocked; `pre-llm` prints the stop deny once LIMIT calls were blocked. Both fail open."""
+    try:
+        if mode == "notify":
+            _record_blocked(_json_in(), state)
+            return
+        why = stop_reason(state, int(argv[4]) if len(argv) > 4 else 0, argv[5] if len(argv) > 5 else "blocked")
+        if why:
+            print(json.dumps({"decision": "deny", "reason": why}))
+    except (ValueError, OSError):
+        pass
+
+
 def hook_main(argv) -> int:
-    """Hook entry: `hook_main([mode, worktree, scratch, state, limit, mark])`. Modes: `start` prepares the scratch dir; `pre-tool` prints {decision, reason} on deny and logs the call
-    in the state dir; `notify` logs an approval request as blocked; `pre-llm` ends the run (deny) once LIMIT calls were blocked. `pre-tool` fails closed on bad input; `notify` and `pre-llm` fail open."""
+    """Hook entry: `hook_main([mode, worktree, scratch, state, ...])`. Modes: `start` prepares the scratch dir; `pre-tool` prints {decision, reason} on deny and logs the call
+    in the state dir; `notify` logs an approval request as blocked; `pre-llm` ends the run (deny) once LIMIT calls were blocked. Per mode the rest of argv differs: `pre-llm` takes LIMIT as argv[4] and MARK as argv[5];
+    `pre-tool` takes the report path only as the named argument `report=<path>` (REPORT_ARG, any position from argv[4]), the one write it allows outside the worktree and scratch. `pre-tool` fails closed on bad input; `notify` and `pre-llm` fail open."""
     if len(argv) < 3:
         print(json.dumps({"decision": "deny", "reason": "hook called without mode, worktree and scratch; the call is denied."}))
         return 0
@@ -404,21 +427,13 @@ def hook_main(argv) -> int:
         os.makedirs(scratch, exist_ok=True)
         return 0
     if mode in ("notify", "pre-llm"):
-        try:
-            if mode == "notify":
-                _record_blocked(_json_in(), state)
-            else:
-                why = stop_reason(state, int(argv[4]) if len(argv) > 4 else 0, argv[5] if len(argv) > 5 else "blocked")
-                if why:
-                    print(json.dumps({"decision": "deny", "reason": why}))
-        except (ValueError, OSError):
-            pass
+        _side_hook(mode, argv, state)
         return 0
-    rewritten = False
+    rewritten, data = False, {}
     try:
         data = _json_in()
         rewritten, data = _rewritten(data, os.path.abspath(worktree))
-        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch))
+        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), _report_arg(argv))
         _record_call(data, state)
     except (ValueError, OSError) as err:
         why = f"hook input cannot be checked ({err}); the call is denied."
