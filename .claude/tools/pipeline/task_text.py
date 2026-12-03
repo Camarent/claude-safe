@@ -46,7 +46,7 @@ def has_e2e_task(stage_dir, ents, last_wave_only, skip_fix=False) -> bool:
     """-> True when a task of ENTS (only the last wave when LAST_WAVE_ONLY) has a Done line matching E2E_DONE_RE. ENTS are dicts with `id` and `wave`; their task files sit in STAGE_DIR. SKIP_FIX ignores every task whose file has an `Audit-fix: yes` header line: an audit fix task never counts as the e2e task."""
     texts = {e["id"]: read_text(os.path.join(stage_dir, e["id"] + ".md")) for e in ents}
     if skip_fix:
-        ents = [e for e in ents if not any(v == "yes" for _, v in lines(texts[e["id"]], "Audit-fix"))]
+        ents = [e for e in ents if not any(v.lower() == "yes" for _, v in lines(texts[e["id"]], "Audit-fix"))]
     if not ents:
         return False
     last = max(e["wave"] for e in ents)

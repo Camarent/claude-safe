@@ -45,7 +45,7 @@ class UiE2eFindingTest(unittest.TestCase):
     def write_fix(self, tid, done):
         self.write_task(tid, f"Audit-fix: yes\n{done}")
 
-    def test_e2e_in_earlier_wave_passes_when_last_wave_is_a_fix(self):
+    def test_e2e_in_last_plan_wave_passes_when_a_fix_wave_follows(self):
         self.write_task("task-1", DECOY_DONE)
         self.write_task("task-2", E2E_DONE)
         self.write_fix("task-3", DECOY_DONE)
@@ -53,6 +53,15 @@ class UiE2eFindingTest(unittest.TestCase):
             {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
             {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
             {"id": "task-3", "wave": 3, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, tasks))
+
+    def test_fix_header_value_is_case_insensitive(self):
+        self.write_task("task-1", E2E_DONE)
+        self.write_task("task-2", f"Audit-fix: Yes\n{DECOY_DONE}")
+        tasks = [
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
         ]
         self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, tasks))
 
