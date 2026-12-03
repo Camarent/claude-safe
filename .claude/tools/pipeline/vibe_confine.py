@@ -40,7 +40,7 @@ GIT_VALUE_OPTS = (
 GIT_CONFIG_OPTS = ("-c", "--config-env")  # global git options whose value is `NAME=...`: NAME is a config key
 GIT_ALIAS_PREFIX = "alias."  # an alias can hide a push or commit behind any other subcommand name
 GIT_ALIAS_DENY = "git -c alias.* is not allowed in a job: an alias can hide a push or commit. Remove the alias config."
-GIT_ENV_CONFIG_RE = re.compile(r"^GIT_CONFIG_(COUNT|KEY_\d+)$")  # env vars that git reads as config pairs, the env form of `-c`
+GIT_ENV_CONFIG_RE = re.compile(r"^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$")  # env vars that git reads as config pairs, the env form of `-c`
 GIT_CONFIG_READ_OPTS = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l")  # `git config` reads: no write
 GIT_CONFIG_WRITE_OPTS = ("--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section")
 GIT_CONFIG_READ_SUBS = ("get", "get-all", "get-regexp", "get-urlmatch", "list")  # `git config <subcommand>` forms that only read
@@ -224,11 +224,23 @@ def _config_alias_write(argv) -> bool:
     return sub_write or len(positional) >= 2 or any(a in GIT_CONFIG_WRITE_OPTS for a in args)
 
 
-def _env_config_reason(seg, argv) -> str:
-    """'' unless ARGV is a git call and SEG sets GIT_CONFIG_COUNT or GIT_CONFIG_KEY_<n> as an env word (`GIT_CONFIG_COUNT=1 git ...`): git reads those as config pairs, so an alias can be set this way. Scanned on the raw words of SEG, since _argv drops the VAR=value words."""
-    if not argv or argv[0] != "git":
+def _is_git_call(cmd) -> bool:
+    """True when some segment of CMD is a git call: argv[0] is git, or a shell `-c` body of a segment contains one (checked recursively, so `sh -c 'git ...'` counts)."""
+    for seg in _segments(cmd):
+        argv = _argv(seg)
+        if argv and argv[0] == "git":
+            return True
+        body = _shell_c_body(argv)
+        if body is not None and _is_git_call(body):
+            return True
+    return False
+
+
+def _env_config_reason(cmd, git_call) -> str:
+    """'' unless GIT_CALL (the command has a git call, see _is_git_call) is true and a word of CMD sets a git env config name (`GIT_CONFIG_COUNT=1 git ...`, or an earlier `export GIT_CONFIG_COUNT=1` segment): git reads those as config pairs, so an alias can be set this way. Scanned on the raw words of CMD, since _argv drops the VAR=value words."""
+    if not git_call:
         return ""
-    for word in _split_words(seg):
+    for word in _split_words(cmd):
         if ENV_ASSIGN_RE.match(word) and GIT_ENV_CONFIG_RE.match(word.split("=", 1)[0]):
             return "git env config (GIT_CONFIG_COUNT or GIT_CONFIG_KEY_<n>) is not allowed in a job: it can set an alias that hides a push or commit. Remove the env assign."
     return ""
@@ -435,14 +447,18 @@ def rewrite_command(cmd, cwd):
 
 def _bash_reason(cmd, worktree, scratch) -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
-    for seg in _segments(cmd):
+    segs = _segments(cmd)
+    why = _env_config_reason(cmd, _is_git_call(cmd))
+    if why:
+        return why
+    for seg in segs:
         argv = _argv(seg)
         body = _shell_c_body(argv)
         if body is not None:
             why = _bash_reason(body, worktree, scratch)
             if why:
                 return why
-        why = _env_config_reason(seg, argv) or _git_reason(argv) or _recursive_reason(argv)
+        why = _git_reason(argv) or _recursive_reason(argv)
         if why:
             return why
         head = shlex.join(argv)

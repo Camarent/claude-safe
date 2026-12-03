@@ -286,6 +286,38 @@ class CheckTest(unittest.TestCase):
     def test_env_config_assign_before_non_git_allowed(self):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p python3 -I -c pass"}})
 
+    def test_env_config_export_then_aliased_git_push_denied(self):
+        # an export in an earlier segment sets the alias for the git call in the next one
+        self._denied(
+            {
+                "tool_name": "file_system.bash",
+                "tool_input": {"command": "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; git p origin HEAD"},
+            }
+        )
+
+    def test_env_config_export_then_shell_wrapped_git_push_denied(self):
+        # the git call sits in a `sh -c` body: the export in the outer segment still reaches it
+        self._denied(
+            {
+                "tool_name": "file_system.bash",
+                "tool_input": {"command": "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; sh -c 'git p origin HEAD'"},
+            }
+        )
+
+    def test_env_config_parameters_prefix_before_aliased_git_push_denied(self):
+        self._denied(
+            {
+                "tool_name": "file_system.bash",
+                "tool_input": {"command": "GIT_CONFIG_PARAMETERS=\"'alias.p=push'\" git p origin HEAD"},
+            }
+        )
+
+    def test_env_config_export_without_git_allowed(self):
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p; python3 -I -c pass"}})
+
+    def test_env_config_decoy_names_allowed(self):
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "GIT_CONFIG_GLOBAL=x GIT_CONFIG_KEY_X=1 git status"}})
+
     def test_git_config_alias_write_denied_and_reads_allowed(self):
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git config alias.p push"}})
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git config --local alias.p push"}})
