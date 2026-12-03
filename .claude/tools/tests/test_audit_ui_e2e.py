@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases
+from pipeline.configuration import EV_DISPATCH, EV_REPORT
 from tests.support.tmpdirs import tracked_mkdtemp
 
 E2E_DONE = "Done: an end-to-end flow runs in a browser against the running server and passes"
@@ -92,6 +93,17 @@ class UiE2eFindingTest(unittest.TestCase):
         ]
         self.assertTrue((audit_phases.ui_e2e_finding(self.a, UI, tasks) or "").startswith("FAIL"))
 
+    def test_fix_wave_without_header_skipped_by_recorded_id_passes(self):
+        self.write_task("task-1", DECOY_DONE)
+        self.write_task("task-2", E2E_DONE)
+        self.write_task("task-3", DECOY_DONE)  # a fix task the planner did not mark with the header
+        tasks = [
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-3", "wave": 3, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, tasks, skip_ids={"task-3"}))
+
     def test_fix_brief_tells_architect_to_mark_fix_tasks(self):
         step = audit_phases.fix_step(self.a, self.tasks(DECOY_DONE), "fix-plan-1", [], "what", "key", "why")
         self.assertIn("Audit-fix: yes", step["prompt"])
@@ -102,14 +114,32 @@ class UiE2eFindingTest(unittest.TestCase):
     def test_no_tasks_no_finding(self):
         self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, []))
 
-    def first_steps(self, tasks):
+    def first_steps(self, tasks, evs=()):
         """The first phase audit_rounds yields, with the audit steps stubbed out."""
         with (
             mock.patch.object(audit_phases, "audit_dir_of", return_value=self.d),
             mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter(())),
             mock.patch.object(audit_phases, "_audit_passes", return_value=iter(())),
         ):
-            return list(audit_phases.audit_rounds(self.a, CFG, UI, tasks, []))
+            return list(audit_phases.audit_rounds(self.a, CFG, UI, tasks, list(evs)))
+
+    def test_audit_rounds_skips_fix_ids_from_event_log(self):
+        """Wiring: audit_rounds reads the fix task ids from the event log and passes them on, so a fix task without the header is not the e2e check's last wave."""
+        self.write_task("task-1", DECOY_DONE)
+        self.write_task("task-2", E2E_DONE)
+        self.write_task("task-3", DECOY_DONE)  # dispatched after the fix plan, no header
+        tasks = [
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-3", "wave": 3, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        evs = [
+            {"ev": EV_DISPATCH, "task": "task-2", "role": "dev"},
+            {"ev": EV_REPORT, "task": "fix-plan-1", "role": "architect", "verdict": "DONE"},
+            {"ev": EV_DISPATCH, "task": "task-3", "role": "dev"},
+        ]
+        phases = self.first_steps(tasks, evs)
+        self.assertTrue(all(p[0]["id"] != "audit-ui-e2e" for p in phases))
 
     def test_arch_audit_emits_fail_step_and_stops(self):
         phases = self.first_steps(self.tasks(DECOY_DONE))

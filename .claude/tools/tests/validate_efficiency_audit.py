@@ -13,6 +13,7 @@ Exit 0 when valid, 1 when not, 2 on usage error. Stdlib only (run with -I)."""
 import os
 import re
 import sys
+import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 RUNS = ("retro-m25", "m26-fixes", "docs-cleanup")
@@ -214,6 +215,13 @@ def main(argv):
     if not probs:
         print("OK")
     return 1 if probs else 0
+
+
+class SelftestTest(unittest.TestCase):
+    """Runs the decoy cases of _selftest under unittest so the ptest runner counts them."""
+
+    def test_selftest_cases_pass(self):
+        self.assertEqual(_selftest(), 0)
 
 
 if __name__ == "__main__":

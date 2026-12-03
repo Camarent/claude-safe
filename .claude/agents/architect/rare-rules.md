@@ -82,3 +82,7 @@
 - Coverage tests: a task whose test needs coverage (`ptest --cov` or `--cov-xml`) gets `Test: scripts/dev.sh pytest -q <path>` (the venv serial runner, no coverage floor); `cs-plan check` fails `cov-test:` otherwise.
 
 - Agent-file edits (`.claude/agents/*.md`): Affected tests lists test_briefs_agent_files.py, test_agent_docs_rule.py, test_plan_reviewer_rules.py, test_agent_rules.py; the task keeps the file under its `agent_caps` cap.
+
+- Pin tests: a task that adds a CLI argument names in Affected tests every test that builds that args namespace (e.g. the `cmd_report` tests). Why: a new flag breaks those namespaces otherwise.
+
+- Pin tests: a task that adds a step or a public def, or edits an agent file, names in Affected tests the snapshot pin (test_split_snapshots.py), the public-def count pin (test_typing_g2.py) and the size-cap pin (test_agent_rules.py). `cs-plan check` warns `affected-pin:` when an Outputs path or new public name appears in a tests/ file that no Test or Affected line runs.

@@ -157,6 +157,9 @@ from .plan_check_task import (
     check_affected_missing as check_affected_missing,
 )
 from .plan_check_task import (
+    check_affected_pins as check_affected_pins,
+)
+from .plan_check_task import (
     check_cite_exists as check_cite_exists,
 )
 from .plan_check_task import (
@@ -324,6 +327,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_test_globs(d, e["id"], repo)
         + check_toolcmd(d, e["id"], repo)
         + check_affected_missing(d, e["id"], repo)
+        + check_affected_pins(d, e["id"], repo)
         + check_exists(d, e["id"], repo)
         + check_cite_exists(d, e["id"], repo, ents)
         + ptest_selector_problems(d, e["id"], repo)

@@ -53,8 +53,8 @@ def _high_effort_signals(a):
     return [("high-effort", f"{len(high)} call(s) at effort high: " + ", ".join(f"{r['id']} {r['agent']}" for r in high))]
 
 
-def _fix_ids(evs, tasks):
-    """Ids of the dev tasks dispatched after the fix-plan report."""
+def fix_task_ids(evs, tasks):
+    """Ids of the dev tasks dispatched after the fix-plan report (the event log is the stage state)."""
     fp = next((i for i, e in enumerate(evs) if e["ev"] == EV_REPORT and str(e.get("task", "")).startswith("fix-plan")), None)
     if fp is None:
         return set()
@@ -105,7 +105,7 @@ def _audit_fix_signals(evs):
 
 
 def _fix_share_signals(evs, tasks):
-    fix_ids = _fix_ids(evs, tasks)
+    fix_ids = fix_task_ids(evs, tasks)
     base = [t for t in tasks if t["id"] not in fix_ids]
     if base and len(fix_ids) / len(base) > TRIGGER_FIX_SHARE_PCT / 100:
         return [("fix-share", f"{len(fix_ids)} fix task(s) vs {len(base)} base task(s) (>{TRIGGER_FIX_SHARE_PCT}%)")]
