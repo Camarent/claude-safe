@@ -1,7 +1,7 @@
 """vibe_confine: the bash and file-write rules of a Mistral Vibe job session.
 
 - check(data, worktree, scratch): the pre_tool verdict, '' to allow or the deny reason. hook_main runs it as the hook process.
-- _bash_reason and _write_reason: the rules check applies; the git rules and the shell-word split (_segments, _argv) live in vibe_git.
+- _bash_reason and _write_reason: the rules check applies; the git rules and the shell-word split (segments_of, argv_of) live in vibe_git.
 """
 
 import glob
@@ -14,12 +14,12 @@ import sys
 from .configuration import test_runners
 from .vibe_git import (
     SEGMENT_SPLIT_RE,
-    _argv,
-    _is_git_call,
-    _segments,
-    _shell_c_body,
+    argv_of,
     env_config_reason,
     git_reason,
+    is_git_call,
+    segments_of,
+    shell_c_body,
 )
 
 WRITE_TOOLS = ("file_system.write_file", "file_system.edit")  # Vibe tools that write a file (the tool_input path key is PATH_KEYS)
@@ -155,7 +155,7 @@ def _relative_operand(op, cwd):
 def _rewrite_segment(seg, cwd):
     """-> SEG with a grep's recursive options dropped (when its operands are all files under CWD) and its absolute operands under CWD made relative, else None (not a grep,
     a real recursion, or nothing to change, or a rewrite the re-parse does not confirm)."""
-    argv = _argv(seg)
+    argv = argv_of(seg)
     if not argv or os.path.basename(argv[0]) not in RECURSIVE_GREPS:
         return None
     operands, recursive = _grep_parts(argv)
@@ -199,7 +199,7 @@ def _same_words(argv, new, recursive, relative) -> bool:
         mapped = _without_recursion(word) if word in recursive else relative.get(word, word)
         if mapped:
             expected.append(mapped)
-    after = _argv(new)
+    after = argv_of(new)
     return sorted(after) == sorted(expected) and not _grep_parts(after)[1]
 
 
@@ -234,13 +234,13 @@ def rewrite_command(cmd, cwd):
 
 def _bash_reason(cmd, worktree, scratch) -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
-    segs = _segments(cmd)
-    why = env_config_reason(cmd, _is_git_call(cmd))
+    segs = segments_of(cmd)
+    why = env_config_reason(cmd, is_git_call(cmd))
     if why:
         return why
     for seg in segs:
-        argv = _argv(seg)
-        body = _shell_c_body(argv)
+        argv = argv_of(seg)
+        body = shell_c_body(argv)
         if body is not None:
             why = _bash_reason(body, worktree, scratch)
             if why:

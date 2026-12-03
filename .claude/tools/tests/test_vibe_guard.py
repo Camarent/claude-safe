@@ -578,7 +578,7 @@ class RewriteRecursiveGrepTest(unittest.TestCase):
         path = os.path.join(self.wt, "docs", "a\\b.md")
         with open(path, "w", encoding="utf-8") as f:
             f.write("needle\n")
-        # The unbalanced quote makes _argv fall back to a whitespace split, the only parse that keeps the backslash in the words.
+        # The unbalanced quote makes argv_of fall back to a whitespace split, the only parse that keeps the backslash in the words.
         self.assertEqual(self._rw(f"grep -n needle {path} 'x"), "grep -n needle docs/a\\b.md 'x")
 
     def test_an_absolute_directory_under_the_worktree_is_still_a_refused_recursion(self):

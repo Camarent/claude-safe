@@ -1,7 +1,7 @@
 """vibe_git: the git and shell-word rules of a Mistral Vibe job session.
 
 - git_reason(argv): the deny text for a git push, commit, alias config or git env config, '' to allow.
-- _segments, _split_words, _argv and _shell_c_body split a shell command into the words the shell runs; vibe_confine uses them too.
+- segments_of, _split_words, argv_of and shell_c_body split a shell command into the words the shell runs; vibe_confine uses them too.
 """
 
 import os
@@ -60,7 +60,7 @@ ENV_SPLIT_OPTS = ("-S", "--split-string")  # `env -S 'cmd args'`: the value is a
 ENV_SPLIT_PREFIXES = ("-S", "--split-string=")  # the same option with the value attached
 
 
-def _segments(cmd) -> list[str]:
+def segments_of(cmd) -> list[str]:
     """-> the command split at chain operators, each stripped."""
     return [s.strip() for s in SEGMENT_SPLIT_RE.split(cmd) if s.strip()]
 
@@ -73,7 +73,7 @@ def _split_words(seg) -> list[str]:
         return re.findall(r"[^\s\"']+", seg)
 
 
-def _argv(seg) -> list[str]:
+def argv_of(seg) -> list[str]:
     """-> the words of SEG as the shell runs them: VAR=value words, wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`."""
     argv = _split_words(seg)
     owner, pending = "", 0  # owner: the wrapper word the loop is inside; pending: its positional words still to skip
@@ -102,12 +102,12 @@ def _argv(seg) -> list[str]:
 def _env_split(raw, argv) -> list[str]:
     """-> the words of an `env -S` call: the split string (a command line of its own) then the words after it. RAW is argv[0] of ARGV."""
     if raw in ENV_SPLIT_OPTS:  # the value is the next word
-        return _argv(argv[1] if len(argv) > 1 else "") + argv[2:]
+        return argv_of(argv[1] if len(argv) > 1 else "") + argv[2:]
     text = raw.split("=", 1)[1] if raw.startswith("--split-string=") else raw[2:]  # the value is attached to the option
-    return _argv(text) + argv[1:]
+    return argv_of(text) + argv[1:]
 
 
-def _shell_c_body(argv):
+def shell_c_body(argv):
     """-> the command string of a shell `-c` call in ARGV (every word after the `-c`), None when ARGV is not one."""
     if not argv or argv[0] not in SHELL_WORDS:
         return None
@@ -173,20 +173,20 @@ def _config_alias_write(argv) -> bool:
     return sub_write or len(positional) >= 2 or any(a in GIT_CONFIG_WRITE_OPTS for a in args)
 
 
-def _is_git_call(cmd) -> bool:
+def is_git_call(cmd) -> bool:
     """True when some segment of CMD is a git call: argv[0] is git, or a shell `-c` body of a segment contains one (checked recursively, so `sh -c 'git ...'` counts)."""
-    for seg in _segments(cmd):
-        argv = _argv(seg)
+    for seg in segments_of(cmd):
+        argv = argv_of(seg)
         if argv and argv[0] == "git":
             return True
-        body = _shell_c_body(argv)
-        if body is not None and _is_git_call(body):
+        body = shell_c_body(argv)
+        if body is not None and is_git_call(body):
             return True
     return False
 
 
 def env_config_reason(cmd, git_call) -> str:
-    """'' unless GIT_CALL (the command has a git call, see _is_git_call) is true and a word of CMD sets a git env config name (`GIT_CONFIG_COUNT=1 git ...`, or an earlier `export GIT_CONFIG_COUNT=1` segment): git reads those as config pairs, so an alias can be set this way. Scanned on the raw words of CMD, since _argv drops the VAR=value words."""
+    """'' unless GIT_CALL (the command has a git call, see is_git_call) is true and a word of CMD sets a git env config name (`GIT_CONFIG_COUNT=1 git ...`, or an earlier `export GIT_CONFIG_COUNT=1` segment): git reads those as config pairs, so an alias can be set this way. Scanned on the raw words of CMD, since argv_of drops the VAR=value words."""
     if not git_call:
         return ""
     for word in _split_words(cmd):
