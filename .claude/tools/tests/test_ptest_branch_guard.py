@@ -60,6 +60,15 @@ class BranchGuard(unittest.TestCase):
         self.assertIn("main checkout branch changed during this run", out)
         self.assertIn("seen during test files: test_switch.py", out)
 
+    def test_same_branch_head_move_fails_and_names_head(self):
+        repo = fixture_repo(self)
+        commit = ["-c", "user.email=ptest@example.invalid", "-c", "user.name=ptest", "commit", "-q", "--allow-empty", "-m", "leak"]
+        rc, out = self.run_ptest(repo, write_tests(self, repo, commit))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("main checkout head moved during this run", out)
+        self.assertNotIn("master -> master", out)
+        self.assertIn("seen during test files: test_switch.py", out)
+
     def test_clean_run_stays_green(self):
         repo = fixture_repo(self)
         rc, out = self.run_ptest(repo, write_tests(self, repo))

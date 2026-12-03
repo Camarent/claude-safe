@@ -185,13 +185,26 @@ def main_branch_state():
     return branch, sorted(n for n in names if not n.startswith(JOB_BRANCH_PREFIX))
 
 
-def warn_branch_changes(before, after, files=()):
-    """Warn about a main-checkout branch switch or new branch during the run (a test left the checkout on another branch). `files`: the test files whose own run saw the change. -> True when the state changed or a file saw it."""
-    if before == after and not files:
+def main_head():
+    """Short hash of the main checkout's HEAD ("" when git is unavailable): a test that commits moves it without changing the branch."""
+    main_dir = main_checkout()
+    if not main_dir:  # no git (release container): nothing to compare, never fail the run
+        return ""
+    return gitx.try_text(main_dir, "rev-parse", "--short", "-q", "HEAD").strip()
+
+
+def warn_branch_changes(before, after, files=(), heads=("", "")):
+    """Warn about a main-checkout branch switch or new branch during the run (a test left the checkout on another branch), or a head move on the same branch (`heads`: old and new HEAD short hash). `files`: the test files whose own run saw the change. -> True when the state changed or a file saw it."""
+    old_head, new_head = heads
+    head_moved = old_head != new_head
+    if before == after and not files and not head_moved:
         return False
     (old_branch, old_names), (new_branch, new_names) = before, after
     new = sorted(set(new_names) - set(old_names))
-    print(f"ptest: ERROR: main checkout branch changed during this run: {old_branch or '(none)'} -> {new_branch or '(none)'}")
+    if head_moved and before == after:
+        print(f"ptest: ERROR: main checkout head moved during this run: {old_head or '(none)'} -> {new_head or '(none)'} on {old_branch or '(none)'}")
+    else:
+        print(f"ptest: ERROR: main checkout branch changed during this run: {old_branch or '(none)'} -> {new_branch or '(none)'}")
     if files:
         print(f"  seen during test files: {', '.join(files)}")
     if new:
@@ -266,10 +279,11 @@ def home_guard_ignore():
 
 
 def run_guarded(tests_dir, name, cov_dir=None):
-    """run_file plus the main checkout branch state before and after it -> (run_file result, name when the branch state moved during it, else None)."""
-    before = main_branch_state()
+    """run_file plus the main checkout branch state and HEAD before and after it -> (run_file result, name when the branch state or HEAD moved during it, else None)."""
+    before, head_before = main_branch_state(), main_head()
     res = run_file(tests_dir, name, cov_dir)
-    return res, (name if before != main_branch_state() else None)
+    moved = before != main_branch_state() or head_before != main_head()
+    return res, (name if moved else None)
 
 
 def run_all(tests_dir, names, cov_dir, jobs):
@@ -316,7 +330,7 @@ def main(argv=None):
         return 1
     start = time.time()
     claude_before = main_claude_status()
-    branch_before = main_branch_state()
+    branch_before, head_before = main_branch_state(), main_head()
     home = os.path.expanduser("~")
     home_before = home_snapshot(home, home_guard_paths(), home_guard_ignore())
     cov_dir = new_cov_dir(a.cov)
@@ -327,7 +341,9 @@ def main(argv=None):
     skipped = count_skipped(res)
     print(summary_line(names, bad, skipped, time.time() - start))
     warn_new_claude_changes(claude_before, main_claude_status())  # warning only: never changes the exit code
-    branch_moved = warn_branch_changes(branch_before, main_branch_state(), switched)  # a switched branch fails the run: it blocks merge-w3
+    branch_moved = warn_branch_changes(
+        branch_before, main_branch_state(), switched, (head_before, main_head())
+    )  # a switched branch or moved head fails the run: it blocks merge-w3
     home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore())))
     skip_failed = skips_fail_run(skipped)
     cov_rc_failed = report_cov(cov_dir) if cov_dir else 0
