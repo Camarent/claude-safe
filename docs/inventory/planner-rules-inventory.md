@@ -140,7 +140,7 @@ Each rule file cites the check that enforces it. Verified symbols:
 - `regex-anchor:` `plan_regex_clause.py:84`. `qrun-op:` `plan_testcmd.py:119`. `testban:` `plan_testcmd.py:103`.
 - `shared-file:` `plan_lint.py:56`. `test-env:` `plan_lint.py:110`. `ux-vars:` `plan_lint.py:128`.
 - `pins:` `plan_pins.py:56`. `docs-count:` `plan_docs_counts.py:21`. `research-hint:` `plan_research_hint.py:19`.
-- `open-edit:` `plan_rules.py:111`. `webtest:` `plan_rules.py:123`. `generated:` `plan_rules.py:142`. `neg:` `plan_rules.py:186`. `skip-gate:` `plan_rules.py:198`. `prereq:` `plan_rules.py:222`.
+- `open-edit:` `plan_rules.py:111`. `webtest:` `plan_rules.py:123`. `generated:` `plan_rules.py:142`. `neg:` `plan_rules.py:186`. `skip-gate:` `plan_rules.py:198`. `prereq:` `plan_rules.py:222`. `cov-test:` `plan_testcmd.py` `check_cov_test`.
 - `check_affected_missing` `plan_check_task.py:161`. `check_work_paths` `plan_check_task.py:391`. `check_output_paths` `plan_outputs.py:51`.
 - `PLAN_GAP_RE` `steps.py:344`. `NO_FIX_RE` `steps.py:353`. `GATE_FREE_ROUNDS` `configuration/limits.py:128`. `MUTATION_GATE_TIMEOUT_S` `configuration/limits.py:159`. `PREREVIEW_INPUT_TOKENS` `configuration/limits.py:22`. `DEV_CITE_NOTE` `briefs.py:590`. `diff` (public words) `public_words.py:58`.
 - Count: 221 literal hits across 75 `.py` files in `.claude/tools` (grep, not per-symbol).
