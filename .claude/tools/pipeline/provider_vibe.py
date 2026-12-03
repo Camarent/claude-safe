@@ -31,6 +31,9 @@ PROMPT_FILE_NAME = "prompt.txt"  # the prompt file of one run, inside its temp o
 TIME_LIMIT_EXIT = 3  # vibe exit code of a session that hit its time limit
 TRANSIENT_RE = re.compile(r"\b(429|5\d\d)\b|rate.?limit|network|connection (?:reset|refused|error|aborted|dropped)", re.IGNORECASE)
 LP_CALL_RE = re.compile(r"^\s*lp\s+(?:nav|find)\b")
+VERDICT_LINE_RE = re.compile(
+    r"^\s*\**VERDICT\**\s*:", re.M
+)  # a report line that names its verdict (plain or bold markdown); a stub such as `REPORT a182` has none
 SLOTS = threading.BoundedSemaphore(tool_setting("VIBE_MAX_PARALLEL"))  # vibe runs at once, process-wide
 ERROR_MAX = 300  # chars of a vibe stderr kept in the error text
 
@@ -232,8 +235,8 @@ def _with_retries(attempt, retries, backoff, sleep):
     return {**res, "seconds": seconds}
 
 
-def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape):
-    """Classify the last attempt RES -> the _result dict: transient, crash, no export, diff violation, time limit or success."""
+def _failed_run(route, res, retries, shape):
+    """The clean-failure _result for a last attempt RES that produced no export (transient, crash, no export), else None."""
     seconds, rc, export = res["seconds"], res["rc"], res["export"]
     err = res["err"][:ERROR_MAX]
     if _is_transient(res):
@@ -242,12 +245,37 @@ def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape)
         return _result(route, {}, seconds, err or f"vibe rc={rc}", True, "", shape)
     if rc == 0 and export is None:
         return _result(route, {}, seconds, "vibe wrote no export", True, "", shape)
+    return None
+
+
+def _report_text(path):
+    """The text of the report file PATH the run wrote; "" when it is missing or unreadable."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, report_path=None):
+    """Classify the last attempt RES -> the _result dict: transient, crash, no export, diff violation, time limit or success.
+    report_path: the report file the run had to write; its VERDICT line decides. Without it the reply text decides."""
+    failed = _failed_run(route, res, retries, shape)
+    if failed is not None:
+        return failed
+    seconds, rc, export = res["seconds"], res["rc"], res["export"]
     export = export or {}
     answer = str(export.get("result") or "").strip()
     if answer.startswith(VIBE_BLOCKED_MARK):  # the stop hook ended the run: calls waited for an approval a headless run cannot give; the role reruns on claude
         return _result(route, export, seconds, answer, True, "", shape)
     if rc == 0 and not answer:  # the turn cap or an empty reply: no answer to report, so the role reruns on claude
         return _result(route, export, seconds, f"{VIBE_TURN_CAP_MARK} (the turn cap or an empty reply)", True, "", shape)
+    if (
+        report_path and rc != TIME_LIMIT_EXIT
+    ):  # the report file is the verdict: a missing file, a stub or one without its VERDICT line reruns on claude; a time limit keeps its own signal
+        report = _report_text(report_path)
+        if not VERDICT_LINE_RE.search(report):
+            return _result(route, export, seconds, f"vibe report has no VERDICT line: {report[:ERROR_MAX] or 'no report file'}", True, "", shape)
     if base is not None:
         bad = diff_check(cwd, base, allowed_paths, allow_claude)
         if bad:
@@ -300,6 +328,6 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     attempt = functools.partial(_run_once, cmd, route, prompt, cwd, timeout, env, agent_tools, home, read_dirs)
     try:
         res = _with_retries(attempt, retries, backoff, sleep)
-        return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape)
+        return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, (env_extra or {}).get(ENV_REPORT_FILE, ""))
     finally:
         _remove_home(session_home)

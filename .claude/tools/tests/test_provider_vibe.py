@@ -17,10 +17,15 @@ from tests.support.tmpdirs import tracked_mkdtemp
 KEY = "sk-test-FAKEKEY-123"
 ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "max_price": 0.5, "time_limit": 900}
 AGENT_TOOLS = ("Read", "Edit", "Bash", "Task")
+FAKE_REPLIES = {"stub": "REPORT a182", "noverdict": "done, nothing to report", "report": "REPORT a133", "notes": "REPORT a133", "noreport": "REPORT a133"}
+# the report file each mode writes at the report env path; `noreport` writes none
+FAKE_REPORTS = {"report": "VERDICT: DONE\n", "stub": "REPORT a182\n", "notes": "notes, no verdict line\n"}
 
 # fake vibe: the mode is the prompt text `mode=<name>`; every call appends its argv to LOG; `concurrent` marks +/- in CONC around a hold
+# the final answer per mode; the other modes answer a report with its VERDICT line (the decoy)
 FAKE_VIBE = """
 import json, os, sys, time
+replies = {reply!r}
 args = sys.argv[1:]
 outdir = args[args.index("--output-dir") + 1]
 with open(args[args.index("--prompt-file") + 1], encoding="utf-8") as f:
@@ -53,11 +58,17 @@ if mode == "denied":
 export = {{
     "usage": {{"input_tokens": 1000, "cached_tokens": 200, "output_tokens": 100}},
     "steps": 4,
-    "result": "" if mode == "noresult" else ("vibe blocked: 3 tool calls needed an approval" if mode == "blocked" else "done"),
+    "result": "" if mode == "noresult" else ("vibe blocked: 3 tool calls needed an approval" if mode == "blocked" else replies.get(mode, "VERDICT: DONE\\ndone")),
     "tool_calls": calls,
 }}
 with open(os.path.join(outdir, "export.json"), "w", encoding="utf-8") as f:
     json.dump(export, f)
+report = {reports!r}.get(mode)
+target = os.environ.get({report_env!r})
+if report is not None and target:
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(report)
 if mode == "timelimit":
     sys.exit(3)
 """
@@ -72,7 +83,9 @@ class VibeTests(unittest.TestCase):
         self.cwd = os.path.join(self.tmp, "worktree")
         os.makedirs(self.cwd)
         fake = os.path.join(self.tmp, "fake_vibe.py")
-        Path(fake).write_text(FAKE_VIBE.format(log=self.log, conc=self.conc), encoding="utf-8")
+        Path(fake).write_text(
+            FAKE_VIBE.format(log=self.log, conc=self.conc, reply=FAKE_REPLIES, reports=FAKE_REPORTS, report_env=ENV_REPORT_FILE), encoding="utf-8"
+        )
         self.vibe = (sys.executable, "-I", fake)
         self.sleeps = []
         env = mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: self.scratch}, clear=False)
@@ -127,6 +140,38 @@ class VibeTests(unittest.TestCase):
         res = self.run_mode("noresult")
         self.assertTrue(res["clean_failure"])
         self.assertIn("without a final answer", res["error"])
+
+    def test_a_stub_report_file_is_a_clean_failure_that_reruns_on_claude(self):
+        # live kata a182: the vibe report file was only `REPORT a182`; it ended BLOCKED "no clear verdict" and waited for the generic retry
+        report = os.path.join(self.tmp, "reports", "report-a182.md")
+        res = self.run_mode("stub", env_extra={ENV_REPORT_FILE: report})
+        self.assertTrue(res["clean_failure"], res)
+        self.assertIn("no VERDICT line", res["error"])
+
+    def test_a_report_file_with_no_verdict_line_is_a_clean_failure_that_reruns_on_claude(self):
+        report = os.path.join(self.tmp, "reports", "report-a133.md")
+        res = self.run_mode("notes", env_extra={ENV_REPORT_FILE: report})
+        self.assertTrue(res["clean_failure"], res)
+        self.assertIn("no VERDICT line", res["error"])
+
+    def test_a_missing_report_file_is_a_clean_failure_that_reruns_on_claude(self):
+        report = os.path.join(self.tmp, "reports", "report-a133.md")
+        res = self.run_mode("noreport", env_extra={ENV_REPORT_FILE: report})
+        self.assertTrue(res["clean_failure"], res)
+        self.assertIn("no VERDICT line", res["error"])
+
+    def test_a_reply_with_no_verdict_line_is_kept_when_no_report_file_is_named(self):
+        # plan-reviewer runs name no report file and carry the VERDICT in their report: the reply is not judged, so no rerun
+        res = self.run_mode("noverdict")
+        self.assertFalse(res["clean_failure"], res)
+        self.assertIn("done, nothing to report", res["result"])
+
+    def test_a_report_with_a_verdict_line_is_kept(self):
+        # decoy: the report file carries `VERDICT: DONE` and the reply is the healthy `REPORT a133`, so it is not a clean failure
+        report = os.path.join(self.tmp, "reports", "report-a133.md")
+        res = self.run_mode("report", env_extra={ENV_REPORT_FILE: report})
+        self.assertFalse(res["clean_failure"], res)
+        self.assertIn("REPORT a133", res["result"])
 
     def test_a_stop_hook_notice_is_the_answer_of_the_run(self):
         """Seen live: the pre_llm hook's reason arrives as a journal `notice` entry ("Stopped the turn: ..."), not as an assistant message."""
@@ -205,7 +250,9 @@ class VibeTests(unittest.TestCase):
                 Path(self.log).write_text("", encoding="utf-8")
                 self.sleeps.clear()
                 fake = os.path.join(self.tmp, "fake_vibe.py")
-                Path(fake).write_text(FAKE_VIBE.format(log=self.log, conc=self.conc), encoding="utf-8")
+                Path(fake).write_text(
+                    FAKE_VIBE.format(log=self.log, conc=self.conc, reply=FAKE_REPLIES, reports=FAKE_REPORTS, report_env=ENV_REPORT_FILE), encoding="utf-8"
+                )
                 self.vibe = (sys.executable, "-I", fake)
                 res = self.run_mode(mode)
                 self.assertEqual(len(self.calls()), retries + 1)
@@ -219,6 +266,14 @@ class VibeTests(unittest.TestCase):
         self.assertEqual(res["error"], "")
         self.assertFalse(res["clean_failure"])
         self.assertEqual(self.sleeps, [])
+
+    def test_a_time_limit_with_no_verdict_report_stays_time_limit_not_a_clean_failure(self):
+        # a session cut at its time limit keeps the time_limit signal even when its report file has no VERDICT line yet
+        report = os.path.join(self.tmp, "reports", "report-a145.md")
+        res = self.run_mode("timelimit", env_extra={ENV_REPORT_FILE: report})
+        self.assertEqual(res["stopped"], "time_limit")
+        self.assertEqual(res["error"], "")
+        self.assertFalse(res["clean_failure"])
 
     def test_crash_without_export_is_clean_failure(self):
         res = self.run_mode("crash")
