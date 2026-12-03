@@ -485,7 +485,7 @@ def add_test_line(txt, value) -> str:
     """-> task-N.md text with one more `Test: ` line after the last existing one (a task may run several test commands); a PlanError when it has no Test line to follow."""
     found = list(re.finditer(r"(?m)^Test: .*$", txt))
     if not found:
-        raise PlanError("edit-task: a second --field test value needs a Test line in the task to follow")
+        raise PlanError("cs-plan edit-task: a second --field test value needs a Test line in the task to follow")
     end = found[-1].end()
     return txt[:end] + "\nTest: " + with_qrun(value) + txt[end:]
 
