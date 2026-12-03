@@ -44,6 +44,7 @@ from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps import history, last_verdict, step
 from .task_text import has_e2e_task
+from .triggers import fix_task_ids
 from .util import read_text, work_path, write_text
 
 
@@ -461,12 +462,12 @@ def _has_ux_block(flags, audit_md) -> bool:
     return bool(flags["ui"] and re.search(r"^```ux\s*$", audit_md, re.M))
 
 
-def ui_e2e_finding(a, flags, tasks) -> str | None:
-    """-> a FAIL finding when a `flags: ui` stage has no task in any wave whose Done names an end-to-end flow (E2E_DONE_RE, the helper plan_check also uses). None otherwise."""
+def ui_e2e_finding(a, flags, tasks, skip_ids=()) -> str | None:
+    """-> a FAIL finding when a `flags: ui` stage has no task in any wave whose Done names an end-to-end flow (E2E_DONE_RE, the helper plan_check also uses). SKIP_IDS are the recorded audit fix task ids, never counted. None otherwise."""
     if not flags["ui"] or not tasks:
         return None
     stage_root = os.path.join(a.dir, WORK_DIR, a.stage)  # task files sit in .work/<stage>/, next to TASKS.md
-    if has_e2e_task(stage_root, tasks, last_wave_only=True, skip_fix=True):
+    if has_e2e_task(stage_root, tasks, last_wave_only=True, skip_fix=True, skip_ids=skip_ids):
         return None
     last = max(t["wave"] for t in tasks)
     return (
@@ -484,7 +485,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     """Tool scripts, the audits (sec, ux and arch in one batch) and, when some said FIXES, the fix round and the re-audits."""
     audit_dir = audit_dir_of(a, cfg)
     audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
-    finding = ui_e2e_finding(a, flags, tasks)
+    finding = ui_e2e_finding(a, flags, tasks, skip_ids=fix_task_ids(evs, tasks))
     if finding:  # the arch audit fails the stage: no audits run on a ui stage without an e2e task
         yield [
             step(
