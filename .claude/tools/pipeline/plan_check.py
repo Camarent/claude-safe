@@ -256,6 +256,7 @@ from .plan_rules import (
     check_generated_paths,
     check_negative_tag,
     check_nested_repo_paths,
+    check_new_test_run,
     check_open_edit,
     check_skip_gate,
     check_task_size,
@@ -351,6 +352,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_webtest_type(d, e["id"])
         + check_webtest_paths(d, e["id"], repo)
         + check_generated_paths(d, e["id"], repo)
+        + check_new_test_run(d, e["id"], repo)
         + check_affected_tests(d, e["id"], repo)
         + check_unlisted_prereq(d, e, ents)
         + check_docs_wave(d, e, ents)
