@@ -5,7 +5,6 @@ import os
 import re
 import subprocess
 import sys
-from pathlib import Path
 
 from . import ci_clean, cleanup, gitx, pr_base, pr_body, pr_checkruns, pr_findings, pr_mode, webskip, worktree
 from .ci_drift import ci_commands, ignore_hint
@@ -13,8 +12,6 @@ from .configuration import (
     BLOCKED,
     CHECKS_TIMEOUT_S,
     CI_DENIED_MSG,
-    CI_EMPTY_POLLS,
-    CI_POLL_S,
     CI_RUNS_LIMIT,
     DONE,
     FAIL,
@@ -24,15 +21,15 @@ from .configuration import (
     GIT_SAFE_ENV,
     PUSH_ERR_HEAD,
     PUSH_ERR_TAIL,
-    QUEUED_NO_START_S,
     TASKS_FILE,
     WORK_DIR,
     all_gates_of,
     project,
     release_branch,
     repo_path,
+    tool_setting,
 )
-from .configuration.pr_gates import ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
+from .configuration.pr_gates import COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
 from .pr_base import (
     TITLE_RE,
     Blocked,
@@ -64,7 +61,7 @@ from .pr_release import (
     _ver,
     _version_bump,
 )
-from .pr_wait import SystemClock, _poll, _queued_unstarted, _say  # re-exported: the poll loop lives in pr_wait; the names stay on pr_ops for callers and tests
+from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, head_read, mergeable_read, poll, queued_unstarted
 from .run import Run
 from .slow_suite import REASON
 from .stagedir import stage_root
@@ -93,7 +90,6 @@ __all__ = [
     "_release_level",
     "_release_ref",
     "_rewrite_pins",
-    "_say",
     "_uses_workspace_version",
     "_ver",
     "_view",
@@ -230,43 +226,6 @@ def _head_runs(repo, cfg, sha):
     return _ci_runs(repo, sha) + [x for x in pr_checkruns.check_runs(repo, sha, pr_base._run) if x["name"] not in optional]
 
 
-def _queued_tick(queued, stuck, br):
-    """One read's QUEUED verdict. `stuck` holds the names of runs QUEUED with no start time; `queued` is a one-item list counting such reads in a row (cleared when none is stuck). Each read after the first is one CI_POLL_S sleep, so after QUEUED_NO_START_S of them this raises Blocked. Counted in reads, not clock time, so a pause does not count."""
-    if not stuck:
-        queued.clear()
-        return
-    if not queued:
-        queued.append(0)
-    queued[0] += 1
-    if (queued[0] - 1) * CI_POLL_S >= QUEUED_NO_START_S:
-        raise Blocked(
-            f"check {stuck[0]} of {br} is QUEUED with no start time after {QUEUED_NO_START_S}s: merge by hand when its checks are green, then skip master-merged"
-        )
-
-
-def _ci_wait(repo, cfg, br, limit, clock=SystemClock):
-    """-> the finished runs (workflow and check runs) of the PR head, polled by `_poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet)."""
-    sha = pr_base._view(repo, br, "headRefOid")
-    has_workflows = (Path(repo) / ".github" / "workflows").is_dir()
-    empty: list[int] = [0]
-    queued: list[int] = []
-
-    def read():
-        runs = _head_runs(repo, cfg, sha)
-        empty[0] = empty[0] + 1 if not runs else 0
-        if runs and all(x["status"] == "COMPLETED" for x in runs):
-            return runs
-        if not runs and (not has_workflows or empty[0] > CI_EMPTY_POLLS):
-            return runs
-        _queued_tick(queued, _queued_unstarted(runs), br)
-        return None
-
-    got = _poll(read, limit, clock, what=f"checks of {br}")
-    if got is None:
-        raise Blocked(f"checks of {br} still running after {limit}s")
-    return got
-
-
 def _ci_failed(runs):
     """-> the names of the red runs: a red conclusion, or COMPLETED with no conclusion (pr_checkruns.red, fail closed)."""
     return pr_checkruns.red(runs)
@@ -276,9 +235,9 @@ def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock):
     """Checks of BR -> CompletedProcess: rc 0 green, 1 red or "no checks reported", GH_CHECKS_PENDING_RC pending. Reads the workflow
     runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the PR head, never `gh pr checks`.
     A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s. With `queued_names` (a list), the names of the runs QUEUED with no start time are appended to it."""
-    runs = _ci_wait(repo, cfg, br, limit, clock) if limit else _head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid"))
+    runs = ci_wait(_head_runs, repo, cfg, br, limit, clock) if limit else _head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid"))
     if queued_names is not None:
-        queued_names.extend(_queued_unstarted(runs))
+        queued_names.extend(queued_unstarted(runs))
     pending = bool(pr_checkruns.pending(runs))
     bad = _ci_failed(runs)
     rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
@@ -313,10 +272,17 @@ def append_body(repo, br, note) -> None:
     pr_base._run(["gh", "pr", "edit", br, "--body", f"{cur.stdout.rstrip()}\n\n{note}"], repo)
 
 
-def _settles_alone(repo, cfg, out, run_cmd) -> bool:
+def _gate_kw(name) -> dict:
+    """-> the runner keywords of one pr-ready gate: the cov gate runs with PATH = tool setting CI_LIKE_PATH (the rest of the env kept); every other gate gets none, so the host PATH."""
+    if name != COV_GATE_NAME:
+        return {}
+    return {"env": {**os.environ, **GIT_SAFE_ENV, "PATH": tool_setting("CI_LIKE_PATH")}}
+
+
+def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
     """True when a red gate's output names failing test files that are green when rerun alone (`final_files_cmd`): a flake, logged in REPO (GATE_KIND_FLAKE). No file named, no command, or still red -> False: the gate stays red."""
     rerun = rerun_cmd(cfg, test_files(out))
-    if not rerun or run_cmd(["sh", "-c", rerun], repo, PR_GATE_TIMEOUT_S).returncode:
+    if not rerun or run_cmd(["sh", "-c", rerun], repo, PR_GATE_TIMEOUT_S, **kw).returncode:
         return False
     record_flake(repo, rerun)
     return True
@@ -325,14 +291,15 @@ def _settles_alone(repo, cfg, out, run_cmd) -> bool:
 def _gates_gate(repo, cfg, br, runner=None):
     """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO, before the push; a red gate whose failing test files pass alone is a flake and counts green; a red one raises Blocked naming it. `runner(args, cwd, timeout)` -> returncode holder, default `_run`."""
     run_cmd = runner or _run
-    gates = [g["cmd"] for g in all_gates_of(cfg)]
+    gates = all_gates_of(cfg)
     ci = ci_commands(repo, cfg)
     before = ci_clean.snapshot(repo)
     red = []
     try:
-        for c in gates:
-            r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S)
-            if r.returncode and not _settles_alone(repo, cfg, (r.stdout or "") + (r.stderr or ""), run_cmd):
+        for g in gates:
+            c, kw = g["cmd"], _gate_kw(g.get("name"))
+            r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
+            if r.returncode and not _settles_alone(repo, cfg, (r.stdout or "") + (r.stderr or ""), run_cmd, **kw):
                 red.append(f"`{c}`")
         for c in ci:
             r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S)
@@ -463,26 +430,10 @@ def _squash_forbidden(repo):
         return False
 
 
-def _checks_read(repo, cfg, br, queued):
-    """-> the checks answer (_pr_checks) once no check is pending, else None (a pending check is polled again). `queued` is a one-item list: the reads in a row that saw a run QUEUED with no start time. Each such read after the first is one CI_POLL_S sleep, so after QUEUED_NO_START_S of them that raises Blocked. Counted in reads, not clock time, so a pause does not count."""
-    stuck: list[str] = []
-    c = _pr_checks(repo, cfg, br, queued_names=stuck)
-    if c.returncode != GH_CHECKS_PENDING_RC:
-        return c
-    _queued_tick(queued, stuck, br)
-    return None
-
-
-def _mergeable_read(repo, br):
-    """-> (mergeable,) once GitHub has computed it, else None: UNKNOWN is polled like a pending check."""
-    m = pr_base._view(repo, br, "mergeable")
-    return None if m == "UNKNOWN" else (m,)
-
-
 def _checks_wait(repo, cfg, br, clock=SystemClock):
     """Polls the checks of `br` until none is pending (pr_checks_timeout), then raises Blocked unless they are green."""
-    queued: list[float] = []
-    c = _poll(lambda: _checks_read(repo, cfg, br, queued), checks_timeout(cfg), clock, what=f"checks of {br}")
+    watch = QueuedWatch()
+    c = poll(lambda: checks_read(_pr_checks, repo, cfg, br, watch), checks_timeout(cfg), clock, what=f"checks of {br}")
     if c is None:
         raise Blocked(f"checks of {br} still pending after the wait: merge by hand when green, then skip master-merged")
     if c.returncode and "no checks reported" not in (c.stdout + c.stderr):
@@ -537,18 +488,12 @@ def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
     return _merged_text(cfg, title)
 
 
-def _head_read(repo, br, before):
-    """-> the head sha of `br` once it differs from `before` (the sha before update-branch), else None."""
-    sha = pr_base._view(repo, br, "headRefOid")
-    return sha if sha != before else None
-
-
 def _update_and_retry(repo, cfg, br, clock, recheck, make_args, first):
     """-> the second merge result. A refusal because the head is behind its base gets one `gh pr update-branch`, a wait until the head sha moves, the re-check (`recheck`) on the new head, then one retry pinned to that head (`make_args`); a second failure raises Blocked with both outputs."""
     behind = (first.stderr or first.stdout).strip()[-300:]
     before = pr_base._view(repo, br, "headRefOid")
     pr_base._run(["gh", "pr", "update-branch", br], repo, 300)
-    new_sha = _poll(lambda: _head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}")
+    new_sha = poll(lambda: head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}")
     if new_sha is None:
         raise Blocked(f"the head of {br} did not move after update-branch: merge by hand, then skip master-merged")
     new_sha = recheck()
@@ -562,7 +507,7 @@ def _mergeable_gate(repo, cfg, br, clock):
     """Raise Blocked unless the open PR BR is not a draft and reports MERGEABLE (polls an UNKNOWN mergeability first)."""
     if pr_base._view(repo, br, "isDraft") is not False:
         raise Blocked(f"the PR of {br} is still a draft")
-    got = _poll(lambda: _mergeable_read(repo, br), checks_timeout(cfg), clock, what=f"mergeability of {br}")
+    got = poll(lambda: mergeable_read(repo, br), checks_timeout(cfg), clock, what=f"mergeability of {br}")
     mergeable = got[0] if got else None
     if mergeable != "MERGEABLE":
         raise Blocked(f"the PR of {br} is {mergeable or 'of unknown mergeability'}: resolve it by hand, then skip master-merged")

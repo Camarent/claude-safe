@@ -18,10 +18,9 @@ from .configuration import (
     MARKER_PYTEST_WORDS,
     MARKER_TEST_FILE_SUFFIX,
 )
+from .plan_testcmd import test_values
 from .shellwords import split_commands
 from .util import read_text
-
-TEST_LINE_RE = re.compile(r"(?m)^Test:\s*(.*)$")
 
 
 class PytestUnavailable(RuntimeError):
@@ -70,19 +69,17 @@ def collect_count(argv: list[str], cwd: str) -> int:
 
 def check_empty_marker(d: str, tid: str, workspace: str, collect: Callable[[list[str], str], int] = collect_count) -> list[str]:
     """`marker-empty:` error for one task: a pytest `-m EXPR` part of its `Test:` line collects zero tests. `collect` (argv, cwd -> count) is the injected pytest run; a part with no `-m` is never collected."""
-    m = TEST_LINE_RE.search(read_text(os.path.join(d, tid + ".md")))
-    if not m:
-        return []
     probs: list[str] = []
-    for expr, files in _marker_runs(m[1]):
-        where = " ".join(files) or "the project's default test paths"
-        try:
-            n = collect([*MARKER_COLLECT_ARGV, MARKER_OPT, expr, *files], workspace)
-        except PytestUnavailable:
-            continue
-        except (OSError, subprocess.TimeoutExpired, RuntimeError) as err:
-            probs.append(f"{MARKER_EMPTY_PREFIX} {tid}: cannot collect the tests of `-m {expr}` in {where}: {err}")
-            continue
-        if n == 0:
-            probs.append(f"{MARKER_EMPTY_PREFIX} {tid}: Test selects no test: `-m {expr}` matches zero tests in {where}; fix the expression")
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        for expr, files in _marker_runs(value):
+            where = " ".join(files) or "the project's default test paths"
+            try:
+                n = collect([*MARKER_COLLECT_ARGV, MARKER_OPT, expr, *files], workspace)
+            except PytestUnavailable:
+                continue
+            except (OSError, subprocess.TimeoutExpired, RuntimeError) as err:
+                probs.append(f"{MARKER_EMPTY_PREFIX} {tid}: cannot collect the tests of `-m {expr}` in {where}: {err}")
+                continue
+            if n == 0:
+                probs.append(f"{MARKER_EMPTY_PREFIX} {tid}: Test selects no test: `-m {expr}` matches zero tests in {where}; fix the expression")
     return probs

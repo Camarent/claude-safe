@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, driver, e1, provider_vibe, providers, routed_session
+from pipeline import session as session_mod
 from pipeline.configuration import (
     ARCHITECT,
     DEV,
@@ -271,7 +272,7 @@ class RunOneRouteTest(unittest.TestCase):
             seen.update(role=role, tier=tier)
             return DONE
 
-        with mock.patch.object(claude, "session", fake):
+        with mock.patch.object(session_mod, "session", fake):
             driver.run_one(self.c, d)
         return seen["role"], seen["tier"]
 

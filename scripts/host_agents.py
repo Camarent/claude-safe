@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".claude", "tools"))
 from pipeline import cmdindex  # the sys.path line above must run first
+from pipeline.util import split_fence
 
 DROP_TOOLS = ("mcp__chrome-devtools__", "Artifact", "WebFetch")  # not available in a host session
 NAV_LINE = "Code navigation: use Grep and Glob, then Read only the slice you need. (`lp` is a container tool and is not installed on this host.)"
@@ -32,11 +33,10 @@ LP_SPAN_HOST = "Grep/Glob"
 
 def split_frontmatter(text):
     """-> (frontmatter lines without the --- fences, body text); (None, text) when there is no frontmatter."""
-    lines = text.split("\n")
-    if lines and lines[0] == "---" and "---" in lines[1:]:
-        end = lines.index("---", 1)
-        return lines[1:end], "\n".join(lines[end + 1 :])
-    return None, text
+    fm, body = split_fence(text)
+    if not fm and body == text:  # no fence; an empty fence (`---` `---`) still returns a shorter body
+        return None, text
+    return fm, body
 
 
 def render_frontmatter(fm, prefix):

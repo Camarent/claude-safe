@@ -63,6 +63,11 @@ class AbCavemanTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ab.strip_block(body + "\n" + BLOCK)
 
+    def test_split_frontmatter_keeps_the_old_edge_rules(self):
+        self.assertEqual(ab.split_frontmatter("---\n---\nbody\n"), ({}, "---\n---\nbody\n"))
+        self.assertEqual(ab.split_frontmatter("---\r\nname: x\r\n---\r\nbody\r\n"), ({}, "---\r\nname: x\r\n---\r\nbody\r\n"))
+        self.assertEqual(ab.split_frontmatter("---\nname: x\n---\nbody\n"), ({"name": "x"}, "body\n"))
+
     def test_arms_differ_only_by_block(self):
         a_desc, a = ab.arm_prompt(str(self.agents), "reviewer", "A")
         b_desc, b = ab.arm_prompt(str(self.agents), "reviewer", "B")

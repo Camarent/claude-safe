@@ -621,12 +621,14 @@ def _stage_lead_lines(a):
     lines = lead_cost.lead_lines(paths, lo, hi)
     if not lines:
         return [_stage_zero("no lead turns")]
+    days = lead_cost.lead_day_lines(paths, lo, hi)
     inside = [p for p in paths if lead_cost.analyse_lead(p, lo, hi)["turns"]]
     whole = lead_cost.whole_session(inside)
     tail = f"; unmatched {whole['unmatched']}" if whole["unmatched"] else ""
     total = whole["lead_usd"] + whole["agent_usd"]
     return [
         *lines,
+        *days,
         (
             f"LEAD-COST whole session: ${total:.2f} incl. {whole['agents']} subagent log(s) "
             f"(leads ${whole['lead_usd']:.2f} + subagents ${whole['agent_usd']:.2f}){tail}"

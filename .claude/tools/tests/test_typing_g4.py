@@ -31,6 +31,7 @@ GROUP = [
     "task_path_modes",
     "with_qrun",
     "set_task_field",
+    "add_test_line",
     "depends_line",
     "set_depends_line",
     "render_task",

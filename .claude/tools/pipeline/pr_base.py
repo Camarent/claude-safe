@@ -29,11 +29,11 @@ def json_pages(text, fail):
     return docs
 
 
-def _run(args, cwd, timeout=GIT_LONG_TIMEOUT_S):
+def _run(args, cwd, timeout=GIT_LONG_TIMEOUT_S, env=None):
     if args[:2] == ["gh", "pr"] and (slug := pr_mode.origin_parts(cwd)[1]):  # a fork's origin: name the repo, never let gh pick the upstream
         args = [*args[:3], "--repo", slug, *args[3:]]
     try:
-        return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env={**os.environ, **GIT_SAFE_ENV}, timeout=timeout, check=False)
+        return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=env or {**os.environ, **GIT_SAFE_ENV}, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as e:
         raise Blocked(f"{' '.join(args[:4])} timed out after {timeout}s") from e
     except OSError as e:

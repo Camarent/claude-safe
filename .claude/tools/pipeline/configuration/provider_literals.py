@@ -1,7 +1,7 @@
 """Parsers of the provider tool settings (PROVIDERS, PROVIDER_FALLBACK, PROVIDER_ROUTES, VIBE_ENV_ALLOW names): each takes the raw
 JSON or env value and returns the parsed tuple, or raises ValueError. literals.py holds the defaults and the _SETTINGS table that uses them."""
 
-from .setting_parsers import _count, _positive, _text
+from .setting_parsers import _positive, _text, count_setting
 
 
 def _providers(raw):
@@ -12,7 +12,7 @@ def _providers(raw):
     return tuple(_text(p) for p in names)
 
 
-def _names(raw):
+def names(raw):
     """-> the names as a tuple of non-empty strings; ValueError unless a non-empty JSON list of them."""
     if not isinstance(raw, list) or not raw:
         raise ValueError(f"not a non-empty list of names: {raw!r}")
@@ -31,7 +31,7 @@ def _provider_fallback(raw):
     return tuple(rows)
 
 
-def _provider_routes(raw):
+def provider_routes(raw):
     """-> the route rows as tuples (role, tier, provider, model, reasoning, max_turns, max_price, time_limit); ValueError unless a non-empty list of such rows."""
     if not isinstance(raw, list) or not raw:
         raise ValueError(f"not a non-empty list of route rows: {raw!r}")
@@ -43,11 +43,11 @@ def _provider_routes(raw):
         rows.append(
             (
                 _text(role),
-                None if tier is None else _count(tier, 1),
+                None if tier is None else count_setting(tier, 1),
                 _text(provider),
                 _text(model),
                 _text(reasoning),
-                _count(max_turns, 1),
+                count_setting(max_turns, 1),
                 _positive(max_price),
                 _positive(time_limit),
             )

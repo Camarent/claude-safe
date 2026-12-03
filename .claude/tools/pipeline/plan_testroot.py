@@ -3,7 +3,7 @@
 import os
 
 from .configuration import TEST_ROOT_PREFIX, TEST_ROOTS_KEY, project
-from .plan_testcmd import TEST_LINE_RE
+from .plan_testcmd import test_values
 from .shellwords import split_commands
 from .util import read_text
 
@@ -25,22 +25,20 @@ def _root_entries(cfg) -> list[tuple[str, str]]:
 
 def check_vitest_root(d, tid, workspace) -> list[str]:
     """`testroot:` error for one task: a `Test:` command with a runner of cfg `test_roots` (vitest) gives a path that starts with that runner's root; the error names the path without the root prefix."""
-    m = TEST_LINE_RE.search(read_text(os.path.join(d, tid + ".md")))
-    if not m:
-        return []
     entries = _root_entries(project(workspace))
     if not entries:
         return []
-    for part in split_commands(m[1].replace("`", " "), amp=False, newline=False):
-        words = part.split()
-        for runner, root in entries:
-            if runner not in words:
-                continue
-            for word in words:
-                path = word[2:] if word.startswith("./") else word
-                if path.startswith(root + "/"):
-                    fixed = path[len(root) + 1 :]
-                    return [
-                        f"{TEST_ROOT_PREFIX} {tid}: Test runs `{part.strip()}` with path `{word}`, which repeats the `{runner}` root `{root}` (the runner runs inside it): use `{fixed}`"
-                    ]
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        for part in split_commands(value.replace("`", " "), amp=False, newline=False):
+            words = part.split()
+            for runner, root in entries:
+                if runner not in words:
+                    continue
+                for word in words:
+                    path = word[2:] if word.startswith("./") else word
+                    if path.startswith(root + "/"):
+                        fixed = path[len(root) + 1 :]
+                        return [
+                            f"{TEST_ROOT_PREFIX} {tid}: Test runs `{part.strip()}` with path `{word}`, which repeats the `{runner}` root `{root}` (the runner runs inside it): use `{fixed}`"
+                        ]
     return []

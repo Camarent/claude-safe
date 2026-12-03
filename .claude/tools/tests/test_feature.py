@@ -101,7 +101,7 @@ class FeatureDriver(unittest.TestCase):
         a = cli_wave.argparse.Namespace(feature="F", dir=self.d)
         phase = pf.read_phases(a)[0]
         self.plan("01-a")
-        with mock.patch.object(cli_feature.claude, "session"), mock.patch.object(cli_feature.plan_check, "check_stage", return_value=(7, [])):
+        with mock.patch.object(cli_feature.session_mod, "session"), mock.patch.object(cli_feature.plan_check, "check_stage", return_value=(7, [])):
             self.assertEqual(cli_feature.plan_phase(a, phase), [])
         with open(os.path.join(self.d, ".work", "F", "metrics.jsonl"), encoding="utf-8") as f:
             ev = [json.loads(line) for line in f][-1]
@@ -112,7 +112,7 @@ class FeatureDriver(unittest.TestCase):
         phase = pf.read_phases(a)[0]
         self.plan("01-a")
         with (
-            mock.patch.object(cli_feature.claude, "session"),
+            mock.patch.object(cli_feature.session_mod, "session"),
             mock.patch.object(cli_feature.plan_check, "check_stage", return_value=(7, [])),
             redirect_stdout(StringIO()) as out,
         ):
@@ -133,7 +133,7 @@ class FeatureDriver(unittest.TestCase):
             "task-2: bad",
         ]
         with (
-            mock.patch.object(cli_feature.claude, "session"),
+            mock.patch.object(cli_feature.session_mod, "session"),
             mock.patch.object(cli_feature.plan_check, "check_stage", return_value=(3, found)),
             redirect_stdout(StringIO()) as out,
         ):

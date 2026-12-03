@@ -1,7 +1,7 @@
 """vibe_confine: the bash and file-write rules of a Mistral Vibe job session.
 
 - check(data, worktree, scratch): the pre_tool verdict, '' to allow or the deny reason. hook_main runs it as the hook process.
-- _bash_reason and _write_reason: the rules check applies; _segments and _argv split a shell command into the words the shell runs.
+- _bash_reason and _write_reason: the rules check applies; the git rules and the shell-word split (_segments, _argv) live in vibe_git.
 """
 
 import glob
@@ -12,6 +12,15 @@ import shlex
 import sys
 
 from .configuration import test_runners
+from .vibe_git import (
+    SEGMENT_SPLIT_RE,
+    _argv,
+    _is_git_call,
+    _segments,
+    _shell_c_body,
+    env_config_reason,
+    git_reason,
+)
 
 WRITE_TOOLS = ("file_system.write_file", "file_system.edit")  # Vibe tools that write a file (the tool_input path key is PATH_KEYS)
 BASH_TOOLS = (
@@ -28,49 +37,9 @@ GREP_VALUE_LETTERS = "efmABC"  # short grep options that take a value: the rest 
 GREP_VALUE_LONG = ("--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context", "--include", "--exclude", "--exclude-dir")
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
 COMMAND_LOG_MAX = 200  # characters of a command kept in the logs
-GIT_VALUE_OPTS = (
-    "-C",
-    "-c",
-    "--git-dir",
-    "--work-tree",
-    "--namespace",
-    "--super-prefix",
-    "--config-env",
-)  # global git options that take the next token as value
-ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
 REDIRECT_RE = re.compile(
     r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
 )  # `>|` noclobber, `>&file` and `&>` redirect forms too; a quoted target keeps its spaces and is unquoted by _redirect_path
-SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||;|\||&|\n|[(){}`]")  # subshell, group and backtick bodies split too: a git or test call inside them is its own segment
-SHELL_WORDS = ("bash", "sh", "zsh", "dash")  # shells whose `-c` string is a command line of its own
-SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")  # `-c`, `-lc`, `-ec`
-WRAPPER_WORDS = (
-    "env",
-    "command",
-    "exec",
-    "nohup",
-    "timeout",
-    "nice",
-    "ionice",
-    "stdbuf",
-    "xargs",
-    "sudo",
-    "time",
-)  # words that run the next word as the command
-WRAPPER_POSITIONAL = {"timeout": 1}  # wrapper words that take N positional words before the command (timeout DURATION)
-WRAPPER_VALUE_OPTS = {  # per wrapper: the options that take the next token as their value
-    "env": ("-u", "--unset", "-C", "--chdir"),
-    "exec": ("-a",),
-    "timeout": ("-s", "--signal", "-k", "--kill-after"),
-    "nice": ("-n", "--adjustment"),
-    "ionice": ("-c", "-n", "-p", "-P", "-u"),
-    "stdbuf": ("-i", "-o", "-e"),
-    "xargs": ("-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s"),
-    "sudo": ("-u", "-g", "-C", "-h", "-p", "-r", "-U"),
-    "time": ("-f", "-o"),
-}
-ENV_SPLIT_OPTS = ("-S", "--split-string")  # `env -S 'cmd args'`: the value is a command line of its own
-ENV_SPLIT_PREFIXES = ("-S", "--split-string=")  # the same option with the value attached
 QRUN_HEAD_RE = re.compile(r"^cs-qrun\b")
 DEV_NULL = "/dev/null"
 CD_SEGMENT_RE = re.compile(rf"^cd\s+(?P<target>[^;&|<>]+?)(?:\s+2>{re.escape(DEV_NULL)})?$")  # `cd TARGET`, optional stderr redirect to DEV_NULL
@@ -81,11 +50,6 @@ def _under(path, d) -> bool:
     """True when the real PATH is D or inside it (both resolved)."""
     p, base = os.path.realpath(path), os.path.realpath(d)
     return p == base or p.startswith(base.rstrip(os.sep) + os.sep)
-
-
-def _segments(cmd) -> list[str]:
-    """-> the command split at chain operators, each stripped."""
-    return [s.strip() for s in SEGMENT_SPLIT_RE.split(cmd) if s.strip()]
 
 
 def _write_reason(path, worktree, scratch) -> str:
@@ -105,80 +69,6 @@ def _redirect_path(raw) -> str:
         return "".join(shlex.split(raw))
     except ValueError:
         return raw
-
-
-def _argv(seg) -> list[str]:
-    """-> the words of SEG as the shell runs them: VAR=value words, wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`."""
-    try:
-        argv = shlex.split(seg)
-    except ValueError:
-        argv = re.findall(r"[^\s\"']+", seg)
-    owner, pending = "", 0  # owner: the wrapper word the loop is inside; pending: its positional words still to skip
-    while argv:
-        raw = argv[0]
-        head = os.path.basename(raw)
-        if ENV_ASSIGN_RE.match(raw):
-            argv = argv[1:]
-        elif head in WRAPPER_WORDS:
-            owner, pending = head, WRAPPER_POSITIONAL.get(head, 0)
-            argv = argv[1:]
-        elif owner == "env" and (raw in ENV_SPLIT_OPTS or raw.startswith(ENV_SPLIT_PREFIXES)):
-            return _env_split(raw, argv)
-        elif owner and raw.startswith("-"):
-            argv = argv[2:] if raw in WRAPPER_VALUE_OPTS.get(owner, ()) else argv[1:]
-        elif owner and pending:
-            pending -= 1
-            argv = argv[1:]
-        else:
-            break
-    if argv:
-        argv = [os.path.basename(argv[0]), *argv[1:]]
-    return argv
-
-
-def _env_split(raw, argv) -> list[str]:
-    """-> the words of an `env -S` call: the split string (a command line of its own) then the words after it. RAW is argv[0] of ARGV."""
-    if raw in ENV_SPLIT_OPTS:  # the value is the next word
-        return _argv(argv[1] if len(argv) > 1 else "") + argv[2:]
-    text = raw.split("=", 1)[1] if raw.startswith("--split-string=") else raw[2:]  # the value is attached to the option
-    return _argv(text) + argv[1:]
-
-
-def _shell_c_body(argv):
-    """-> the command string of a shell `-c` call in ARGV (every word after the `-c`), None when ARGV is not one."""
-    if not argv or argv[0] not in SHELL_WORDS:
-        return None
-    for i in range(1, len(argv)):
-        if SHELL_C_RE.match(argv[i]):
-            return " ".join(argv[i + 1 :])
-        if not argv[i].startswith("-"):
-            break
-    return None
-
-
-def _git_subcommand(argv) -> str:
-    """-> the git subcommand of ARGV (global options skipped, value options consume their value), '' when ARGV is not a git call."""
-    if not argv or argv[0] != "git":
-        return ""
-    i = 1
-    while i < len(argv):
-        if argv[i] in GIT_VALUE_OPTS:
-            i += 2
-        elif argv[i].startswith("-"):
-            i += 1
-        else:
-            return argv[i]
-    return ""
-
-
-def _git_reason(argv) -> str:
-    """'' when ARGV is not a git push or commit; else the deny text."""
-    sub = _git_subcommand(argv)
-    if sub == "push":
-        return "git push is not allowed in a job: the driver publishes. Remove the push."
-    if sub == "commit":
-        return "git commit is not allowed except through `wt.py commit`. Use `python3 -I .claude/tools/wt.py commit`."
-    return ""
 
 
 def _recursive_reason(argv) -> str:
@@ -344,14 +234,18 @@ def rewrite_command(cmd, cwd):
 
 def _bash_reason(cmd, worktree, scratch) -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
-    for seg in _segments(cmd):
+    segs = _segments(cmd)
+    why = env_config_reason(cmd, _is_git_call(cmd))
+    if why:
+        return why
+    for seg in segs:
         argv = _argv(seg)
         body = _shell_c_body(argv)
         if body is not None:
             why = _bash_reason(body, worktree, scratch)
             if why:
                 return why
-        why = _git_reason(argv) or _recursive_reason(argv)
+        why = git_reason(argv) or _recursive_reason(argv)
         if why:
             return why
         head = shlex.join(argv)

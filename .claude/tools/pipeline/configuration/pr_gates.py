@@ -4,6 +4,8 @@ import re
 
 PR_GATE_TIMEOUT_S = 1800  # seconds one pr-ready gate command may run before the step is BLOCKED
 PR_GATES_STEP = "pr-ready gates"  # step name in the pr-ready report and the BLOCKED text
+COV_GATE_NAME = "cov"  # the pr-ready gate whose command runs under the CI-like PATH (tool setting CI_LIKE_PATH); other gates keep the host PATH
+CI_LIKE_PATH = "/usr/local/bin:/usr/bin:/bin"  # default PATH of that gate: the CI runner's (system dirs, where uv and coverage live), not the host's user dirs that hold the cs-* tools (tool setting CI_LIKE_PATH)
 # pr-ready check runs: conclusions that count as red (a check run that did not pass or was not run to the end)
 CHECK_RED_CONCLUSIONS = ("FAILURE", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")
 CHECK_RUNS_PER_PAGE = 100  # check runs requested per API page of a head

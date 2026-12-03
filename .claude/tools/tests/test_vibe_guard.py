@@ -146,6 +146,20 @@ class ToolsTest(unittest.TestCase):
         self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "docs-writer.md"))), ["read_file", "write_file", "edit", "bash", "grep"])
         self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "reviewer.md"))), ["read_file", "grep", "bash", "edit", "write_file"])
 
+    def test_unclosed_fence_still_reads_tools(self):
+        """An unclosed frontmatter fence keeps the old rule: the `tools:` scan runs to the end of the file."""
+        role = os.path.join(tracked_mkdtemp(prefix="role-"), "unclosed.md")
+        with open(role, "w", encoding="utf-8") as f:
+            f.write("---\nname: x\ntools: Read, Edit\nbody line\n")
+        self.assertEqual(vg.frontmatter_tools(role), ["Read", "Edit"])
+
+    def test_closing_fence_with_trailing_space_reads_tools(self):
+        """A closing `--- ` (trailing space) closes the fence: the tools line before it is read, as before."""
+        role = os.path.join(tracked_mkdtemp(prefix="role-"), "spaced.md")
+        with open(role, "w", encoding="utf-8") as f:
+            f.write("---\nname: x\ntools: Read, Edit\n--- \nbody\n")
+        self.assertEqual(vg.frontmatter_tools(role), ["Read", "Edit"])
+
     def test_the_tool_names_are_the_ones_vibe_has(self):
         """`--enabled-tools read` matched no tool: Vibe named the real read_file tool "not enabled" and denied every read ("approval policy", approvalSource never). The names come from Vibe's reference."""
         self.assertEqual(
@@ -204,6 +218,20 @@ class CheckTest(unittest.TestCase):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git status"}})
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git push origin HEAD"}})
 
+    def test_git_alias_config_denied_in_any_position(self):
+        # an alias.* config key hides a push or commit behind another word: denied wherever the -c sits
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git -c alias.p=push p origin HEAD"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git -C . -c alias.p=push status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git -calias.p=push status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git --config-env alias.p=GIT_P status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git --config-env=alias.p=GIT_P status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "env git -c alias.p=push p"}})
+
+    def test_git_non_alias_config_keeps_its_verdict(self):
+        # decoy: a plain -c key is judged by the subcommand alone, as before
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git -c user.name=x status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git -c user.name=x commit -m y"}})
+
     def test_git_commit_only_through_wt(self):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "python3 -I .claude/tools/wt.py commit --stage s --task t --subject 'x'"}})
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git commit -m x"}})
@@ -244,6 +272,70 @@ class CheckTest(unittest.TestCase):
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "/usr/bin/pytest tests"}})
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "timeout 60 git status"}})
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "env -S 'git status'"}})
+
+    def test_git_env_config_assign_before_git_denied(self):
+        # GIT_CONFIG_COUNT / GIT_CONFIG_KEY_<n> set an alias through the env: denied before a git call
+        self._denied(
+            {
+                "tool_name": "file_system.bash",
+                "tool_input": {"command": "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p origin HEAD"},
+            }
+        )
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "GIT_CONFIG_KEY_0=alias.p git status"}})
+
+    def test_env_config_assign_before_non_git_allowed(self):
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p python3 -I -c pass"}})
+
+    def test_env_config_export_then_aliased_git_push_denied(self):
+        # an export in an earlier segment sets the alias for the git call in the next one
+        self._denied(
+            {
+                "tool_name": "file_system.bash",
+                "tool_input": {"command": "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; git p origin HEAD"},
+            }
+        )
+
+    def test_env_config_export_then_shell_wrapped_git_push_denied(self):
+        # the git call sits in a `sh -c` body: the export in the outer segment still reaches it
+        self._denied(
+            {
+                "tool_name": "file_system.bash",
+                "tool_input": {"command": "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; sh -c 'git p origin HEAD'"},
+            }
+        )
+
+    def test_env_config_parameters_prefix_before_aliased_git_push_denied(self):
+        self._denied(
+            {
+                "tool_name": "file_system.bash",
+                "tool_input": {"command": "GIT_CONFIG_PARAMETERS=\"'alias.p=push'\" git p origin HEAD"},
+            }
+        )
+
+    def test_env_config_export_without_git_allowed(self):
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p; python3 -I -c pass"}})
+
+    def test_env_config_decoy_names_allowed(self):
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "GIT_CONFIG_GLOBAL=x GIT_CONFIG_KEY_X=1 git status"}})
+
+    def test_git_config_alias_write_denied_and_reads_allowed(self):
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git config alias.p push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git config --local alias.p push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git config --global alias.p push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git config --unset alias.p"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git config --get alias.p"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git config alias.p"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git config --list"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git config user.name x"}})
+
+    def test_git_config_subcommand_alias_write_denied_and_get_allowed(self):
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git config set alias.p push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git config add alias.p push"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git config unset alias.p"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git config set --local alias.p push"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git config get alias.p"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git config list"}})
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git config set user.name x"}})
 
     def test_write_tool_without_path_denied(self):
         self._denied({"tool_name": "file_system.write_file", "tool_input": {"content": "x"}})

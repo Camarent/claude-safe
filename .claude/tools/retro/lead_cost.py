@@ -18,6 +18,7 @@ that: cache-write tokens of the turn after the gap, priced as write minus read. 
 import json
 import os
 import sys
+from datetime import UTC, datetime
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -173,6 +174,32 @@ def lead_lines(paths, lo=0.0, hi=float("inf")):
         f"gaps > {CACHE_TTL_S // 60} min {sum(r['gaps'] for _, r in res)}, rewrite extra ${sum(r['rewrite'] for _, r in res):.2f}"
     )
     return out
+
+
+def _day(ts):
+    """-> UTC calendar day `YYYY-MM-DD` of an epoch time."""
+    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
+
+
+def _day_line(day, d):
+    total = sum(d["usd"].values())
+    tok = ", ".join(f"{name} {d['tok'][k]}" for name, k in KINDS)
+    flag = f" [{d['unpriced']} turns on an unpriced model, left out]" if d["unpriced"] else ""
+    return f"LEAD-DAY {day}: ${total:.2f}, {d['turns']} turns, tokens: {tok}; USD: {_split(d)}{flag}"
+
+
+def lead_day_lines(paths, lo=0.0, hi=float("inf")):
+    """-> one LEAD-DAY line per UTC calendar day with lead turns in `paths` inside [lo, hi], oldest day first; turns without a timestamp are left out; [] without lead turns."""
+    days: dict[str, dict[str, Any]] = {}
+    for p in paths:
+        for ts, model, u in _turns(p):
+            parts = _parts(u)
+            if not ts or not any(parts.values()) or not lo <= ts <= hi:
+                continue
+            d = days.setdefault(_day(ts), {"usd": dict.fromkeys(parts, 0.0), "tok": dict.fromkeys(parts, 0), "turns": 0, "unpriced": 0})
+            d["turns"] += 1
+            _price_turn(d, d["usd"], d["tok"], model, parts)
+    return [_day_line(day, d) for day, d in sorted(days.items())]
 
 
 def _t(path):
@@ -391,7 +418,7 @@ def feature_lines(feature_dir, projects):
 
 def main(argv=None):
     paths = argv if argv is not None else sys.argv[1:]
-    print("\n".join(lead_lines(paths)) or "LEAD-COST: no lead turns")
+    print("\n".join([*lead_lines(paths), *lead_day_lines(paths)]) or "LEAD-COST: no lead turns")
 
 
 if __name__ == "__main__":

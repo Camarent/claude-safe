@@ -1,4 +1,4 @@
-"""The merge wait (_poll, _checks_wait) with an injected clock: a pause between two reads (usage-limit sleep, stopped process) does not count as waiting, and a run QUEUED with no start time ends the wait early."""
+"""The merge wait (poll, _checks_wait) with an injected clock: a pause between two reads (usage-limit sleep, stopped process) does not count as waiting, and a run QUEUED with no start time ends the wait early."""
 
 import json
 import os
@@ -71,7 +71,7 @@ class PollPause(unittest.TestCase):
     def test_usage_limit_pause_inside_the_limit_does_not_time_out(self):
         clock = FakeClock(jump=3600)
         answers = iter([None, None, "ready"])
-        got = pr_ops._poll(lambda: next(answers), 1800, clock, what="checks of b")
+        got = pr_ops.poll(lambda: next(answers), 1800, clock, what="checks of b")
         self.assertEqual(got, "ready")
 
     def test_slow_read_is_waiting_and_still_times_out_at_the_limit(self):
@@ -82,17 +82,17 @@ class PollPause(unittest.TestCase):
             clock.now += read_s
             return None
 
-        self.assertIsNone(pr_ops._poll(slow_read, 1800, clock, what="checks of b"))
+        self.assertIsNone(pr_ops.poll(slow_read, 1800, clock, what="checks of b"))
         self.assertLess(clock.now, 1800 + read_s + CI_POLL_S)
 
     def test_scheduler_jitter_inside_the_margin_does_not_move_the_deadline(self):
         clock = FakeClock(jump=CI_POLL_MARGIN_S)
-        self.assertIsNone(pr_ops._poll(lambda: None, 64, clock, what="checks of b"))
+        self.assertIsNone(pr_ops.poll(lambda: None, 64, clock, what="checks of b"))
         self.assertEqual(len(clock.sleeps), 6)  # a deadline moved by the 5 s overrun would allow a 7th sleep
 
     def test_steady_polling_still_times_out_at_the_limit(self):
         clock = FakeClock()
-        self.assertIsNone(pr_ops._poll(lambda: None, 60, clock, what="checks of b"))
+        self.assertIsNone(pr_ops.poll(lambda: None, 60, clock, what="checks of b"))
         self.assertEqual(clock.sleeps, [CI_POLL_S] * 6)
 
 

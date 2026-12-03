@@ -26,7 +26,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, verdicts
 from pipeline.configuration import AGENTS_DIR
-from pipeline.util import append_jsonl, read_jsonl
+from pipeline.util import append_jsonl, read_jsonl, split_fence
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 ARMS = ("A", "B")
@@ -94,13 +94,9 @@ PROMPTS = {
 
 def split_frontmatter(text):
     """-> (fields dict of `key: value` lines, body). Agent files use one flat frontmatter block; no YAML library is installed."""
-    if not text.startswith("---\n"):
-        return {}, text
-    head, sep, body = text[4:].partition("\n---\n")
-    if not sep:
-        return {}, text
+    head, body = split_fence(text, strict=True)
     fields = {}
-    for line in head.splitlines():
+    for line in head:
         key, colon, value = line.partition(":")
         if colon and not line.startswith(" "):
             fields[key.strip()] = value.strip()

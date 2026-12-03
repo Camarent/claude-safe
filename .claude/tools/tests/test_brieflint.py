@@ -115,6 +115,16 @@ class T(unittest.TestCase):
     def test_no_budget(self):
         self.assertTrue(any("budget" in m for m in brieflint.lint(GOOD.replace("turns <= 25", ""))))
 
+    def test_research_one_row_per_low_turns_warned(self):
+        rows = GOOD.replace("Done: suite green.", "Done: one row per module.")
+        msgs = brieflint.lint("Type: research\n" + rows)
+        self.assertTrue(any(m.startswith("research-rows:") for m in msgs))
+        self.assertFalse(any(m.startswith("research-rows:") for m in brieflint.lint(rows)))  # not research
+        self.assertFalse(
+            any(m.startswith("research-rows:") for m in brieflint.lint("Type: research\n" + rows.replace("turns <= 25", "turns <= 30")))
+        )  # above the cap
+        self.assertFalse(any(m.startswith("research-rows:") for m in brieflint.lint("Type: research\n" + GOOD)))  # no one-row-per Done
+
     def test_pattern_without_line_names_fix(self):
         msgs = brieflint.lint(GOOD.replace("web/a.js:24", "x") + "\nPattern: web/b.js\n")
         self.assertTrue(any("`Pattern: web/b.js` has no line" in m and "grep -n" in m and "web/b.js:<line>" in m for m in msgs))

@@ -2,17 +2,16 @@
 
 import fnmatch
 import os
-import re
 import shlex
 from pathlib import Path
 
 from .configuration import TASKS_FILE
 from .plan_files import paths_in
+from .plan_testcmd import test_values
 from .shellwords import split_commands
 from .tasks import parse_tasks
 from .util import read_text
 
-TEST_LINE_RE = re.compile(r"(?m)^Test:\s*(.*)$")
 PTEST_DIR = ".claude/tools/tests"  # ptest.py default --dir (its tests folder, relative to the repo)
 TEST_SUFFIX = ".py"  # a selector matches only Python test files, never a fixture such as a golden json
 PTEST_VALUE_OPTS = ("--jobs", "--dir")  # ptest options that take a value (the next token is not a pattern)
@@ -52,16 +51,14 @@ def _patterns_and_dir(args):
 def ptest_selector_problems(d, tid, repo) -> list[str]:
     """Problems for one task file: a ptest selector pattern in its `Test:` line that matches no test file under the tests dir and that no Predicted path (or one of the tasks it depends on) creates."""
     text = read_text(os.path.join(d, tid + ".md"))
-    m = TEST_LINE_RE.search(text)
-    if not m:
-        return []
     pats, tests_dir = [], None
-    for part in split_commands(m[1].replace("`", " ")):
-        args = _selector_args(part)
-        if args:
-            found, given = _patterns_and_dir(args)
-            pats += found
-            tests_dir = given or tests_dir
+    for value in test_values(text):
+        for part in split_commands(value.replace("`", " ")):
+            args = _selector_args(part)
+            if args:
+                found, given = _patterns_and_dir(args)
+                pats += found
+                tests_dir = given or tests_dir
     if not pats:
         return []
     root = os.path.join(repo, tests_dir or PTEST_DIR)

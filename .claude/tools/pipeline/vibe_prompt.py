@@ -7,6 +7,7 @@ import re
 
 from . import guidelines, vibe_guard
 from .configuration import ADD_DIR_FLAG, DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, GUIDELINES_DIR, SCOPE_NOTES_DIR, VIBE_CLAUDE_ONLY_TOOLS, WORK_DIR
+from .util import split_fence
 
 # the agent-file lines that teach lp navigation (kept, moved to the top of the prompt)
 LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")
@@ -21,16 +22,10 @@ TOOL_NOTES = (
     "start it with the VERDICT line the brief asks for, the driver saves it.\n"
     "- Two refused calls in a row mean you are blocked: stop and reply `BLOCKED: <what you need>`."
 )
-STOP_RULE = "Stop rule: when the Test line passes, stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
-
-
-def split_frontmatter(text):
-    """-> (frontmatter lines without the --- fences, body text); ([], text) when there is no frontmatter."""
-    lines = text.split("\n")
-    if lines and lines[0] == "---" and "---" in lines[1:]:
-        end = lines.index("---", 1)
-        return lines[1:end], "\n".join(lines[end + 1 :])
-    return [], text
+STOP_RULE = (
+    "Stop rule: fix the bug, run the Test line once. When it passes, commit the work with `python3 -I .claude/tools/wt.py commit` if the assignment asks for a commit, "
+    "give the report as your final answer, and stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
+)
 
 
 def _drop_claude_sentences(line):
@@ -40,7 +35,7 @@ def _drop_claude_sentences(line):
 
 def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELINES_DIR):
     """-> (prompt, session args) for one vibe run. The frontmatter is not sent; `repo` only names the repo the paths belong to."""
-    _, body = split_frontmatter(agent_text)
+    _, body = split_fence(agent_text)
     lp_lines = [line for line in body.split("\n") if LP_LINE.match(line)]
     rules = [_drop_claude_sentences(line) for line in body.split("\n") if not LP_LINE.match(line)]
     rules = [line for line in rules if line.strip()]

@@ -759,7 +759,7 @@ def main(argv=None, extra_commands=(), session=None) -> int:
     for add in extra_commands:
         add(sub)
     a = ap.parse_args(argv)
-    a.session = session  # the session function of this run: the entry point injects the routed one, None runs on the claude command only (claude.session_of)
+    a.session = session  # session function of this run: the entry point injects the routed one, None runs the claude command only (session.py session_of)
     lead_context.check()
     refusal = launcher_guard.check(project(a.dir), os.environ, a.cmd, getattr(a, "dry_run", False))
     if refusal is not None:

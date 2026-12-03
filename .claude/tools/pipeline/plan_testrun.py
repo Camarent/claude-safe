@@ -5,11 +5,10 @@ import sys
 import tempfile
 import time
 
-from . import gitx
+from . import gitx, task_text
 from .configuration import PLAN_TESTRUN_TMP_PREFIX
 from .plan_dryrun import run_in
 from .plan_files import read_entries, task_type
-from .plan_rules import _field
 from .util import read_text
 
 TEST_FIELD = "Test"
@@ -34,9 +33,8 @@ def testrun_stage(d, repo, runner=run_in) -> tuple[int, list[str]]:
     jobs = []
     for e in read_entries(d):
         text = read_text(os.path.join(d, e["id"] + ".md"))
-        cmd = _field(text, TEST_FIELD)
-        if cmd and task_type(text) not in SKIP_TYPES:
-            jobs.append((e["id"], cmd))
+        if task_type(text) not in SKIP_TYPES:
+            jobs += [(e["id"], cmd) for cmd in task_text.field(text, TEST_FIELD) if cmd]
     if not jobs:
         return 0, []
     probs = []

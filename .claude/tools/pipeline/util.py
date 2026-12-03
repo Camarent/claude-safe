@@ -193,6 +193,22 @@ def read_text(path, default="") -> str:
         return f.read()
 
 
+def split_fence(text, *, strict=False) -> tuple[list[str], str]:
+    """-> (the lines between the leading `---` fence and its closing `---`, the body after the closing fence); ([], text) when there is no closed fence.
+    Lines split on "\\n" only, so a CRLF file has no fence and the body keeps its trailing newline.
+    strict: the closing `---` must come after at least one fence line and be followed by a newline (the retro ab_caveman rule)."""
+    lines = text.split("\n")
+    if not lines or lines[0] != "---":
+        return [], text
+    for end in range(1, len(lines)):
+        if lines[end] != "---":
+            continue
+        if strict and (end < 2 or end == len(lines) - 1):
+            continue
+        return lines[1:end], "\n".join(lines[end + 1 :])
+    return [], text
+
+
 NEW_FILE_MODE = 0o644  # mode of a file write_text creates (an existing file keeps its mode)
 
 

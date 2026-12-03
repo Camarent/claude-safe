@@ -198,6 +198,92 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "1", "--field", "paths", "--value", "b/y.js")[0], 2)
         self.assertEqual(self.p("check", "--stage", "s")[1].strip(), "OK 2 tasks")
 
+    def test_edit_task_two_test_values_write_two_test_lines(self):
+        self.stage()
+        self.task(1, "a/x.js", affected="none")
+        rc = self.p(
+            "edit-task",
+            "--stage",
+            "s",
+            "--id",
+            "1",
+            "--field",
+            "test",
+            "--value",
+            "A",
+            "--field",
+            "test",
+            "--value",
+            "B",
+        )[0]
+        self.assertEqual(rc, 0)
+        txt = Path(f"{self.d}/.work/s/task-1.md").read_text(encoding="utf-8")
+        self.assertIn("Test: " + tool_cmd("qrun.py") + " -- A\nTest: " + tool_cmd("qrun.py") + " -- B", txt)
+        self.assertEqual(txt.count("\nTest: "), 2)
+        tasks_md = Path(f"{self.d}/.work/s/TASKS.md").read_text(encoding="utf-8")
+        self.assertIn(tid(1), tasks_md)
+        self.assertEqual(len(parse_tasks(f"{self.d}/.work/s/TASKS.md")), 1)
+        self.assertEqual(self.p("check", "--stage", "s")[1].strip(), "OK 1 tasks")
+
+    def test_edit_task_bad_second_test_line_fails_check(self):
+        self.stage()
+        self.task(1, "a/x.js", affected="none")
+        self.assertEqual(
+            self.p(
+                "edit-task",
+                "--stage",
+                "s",
+                "--id",
+                "1",
+                "--field",
+                "test",
+                "--value",
+                "A",
+                "--field",
+                "test",
+                "--value",
+                "python3 -m unittest nope/zz_missing.py",
+            )[0],
+            0,
+        )
+        rc, out, _ = self.p("check", "--stage", "s")
+        self.assertEqual(rc, 2)
+        self.assertIn("zz_missing.py", out)
+
+    def test_edit_task_second_test_value_without_test_line_is_an_error(self):
+        self.stage()
+        self.task(1, "a/x.js", affected="none")
+        txt = Path(f"{self.d}/.work/s/task-1.md").read_text(encoding="utf-8")
+        Path(f"{self.d}/.work/s/task-1.md").write_text(txt.replace("Test: ", "Check: "), encoding="utf-8")
+        rc, _, err = self.p(
+            "edit-task",
+            "--stage",
+            "s",
+            "--id",
+            "1",
+            "--field",
+            "test",
+            "--value",
+            "A",
+            "--field",
+            "test",
+            "--value",
+            "B",
+        )
+        self.assertEqual(rc, 2)
+        self.assertIn("needs a Test line", err)
+
+    def test_edit_task_single_test_value_replaces_one_line(self):
+        self.stage()
+        self.task(1, "a/x.js", affected="none")
+        self.assertEqual(
+            self.p("edit-task", "--stage", "s", "--id", "1", "--field", "test", "--value", "C")[0],
+            0,
+        )
+        txt = Path(f"{self.d}/.work/s/task-1.md").read_text(encoding="utf-8")
+        self.assertIn("Test: " + tool_cmd("qrun.py") + " -- C", txt)
+        self.assertEqual(txt.count("\nTest: "), 1)
+
     def test_check_failures(self):
         self.stage()
         self.task(1, "a/x.js")

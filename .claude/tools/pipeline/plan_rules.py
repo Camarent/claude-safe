@@ -7,7 +7,7 @@ import re
 import shlex
 import subprocess
 
-from . import gitx
+from . import gitx, task_text
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_MANUAL,
@@ -31,6 +31,8 @@ from .configuration import (
     GENERATED_WARN_PREFIX,
     NEG_GREP_RE,
     NEG_WARN_PREFIX,
+    NEW_TEST_GLOB,
+    NEW_TEST_RUN_PREFIX,
     OUTPUTS_FIELD,
     PER_FILE_CHECK_PHRASES,
     PER_FILE_PHRASES,
@@ -182,6 +184,36 @@ def check_generated_paths(d, tid, repo) -> list[str]:
         f"{GENERATED_WARN_PREFIX} {tid}: Predicted paths lists generated file {h}: list its source instead; the dev regenerates it with the generator named in its header"
         for h in hits
         if not _says_delete(h, intent)
+    ]
+
+
+def _test_words(text) -> list[str]:
+    """The words of the `Test:` lines of a task file's TEXT, backticks and quotes dropped."""
+    return [w.strip("`'\"") for m in re.finditer(r"(?m)^Test:[ \t]*(.*)$", text) for w in m[1].split()]
+
+
+def _outputs_items(text) -> list[str]:
+    """The comma-separated items of a task file's `Outputs:` line, backticks dropped; [] when absent."""
+    m = re.search(rf"(?im)^{re.escape(OUTPUTS_FIELD)}:[ \t]*(.*)$", text)
+    return [i.strip("` ") for i in (m[1] if m else "").split(",") if i.strip("` ")]
+
+
+def _run_by(path, words) -> bool:
+    """True when a Test-line WORD names PATH by its full path, its trailing name or a glob that covers it."""
+    return any(w == path or path.endswith("/" + w) or fnmatch.fnmatchcase(path, w) for w in words)
+
+
+def check_new_test_run(d, tid, repo) -> list[str]:
+    """`test-run:` error: a task whose Predicted paths or `Outputs:` name a new test file (`test_*.py`, not in REPO yet) that no `Test:` line runs, by path, trailing name or a covering glob. The dev writes the file and the gate never runs it. A test file that exists already is not checked. "" repo = rule off."""
+    if not repo:
+        return []
+    text = read_text(os.path.join(d, tid + ".md"))
+    words = _test_words(text)
+    made = [p for p in (*paths_in(text), *_outputs_items(text)) if not glob.has_magic(p)]
+    return [
+        f"{NEW_TEST_RUN_PREFIX} {tid}: new test file {p} is in no Test line: name it there (path or a glob that covers it), or the gate never runs it"
+        for p in made
+        if fnmatch.fnmatchcase(os.path.basename(p), NEW_TEST_GLOB) and not os.path.exists(os.path.join(repo, p)) and not _run_by(p, words)
     ]
 
 
@@ -674,7 +706,7 @@ def per_file_problems(d, tid) -> list[str]:
     text = read_text(os.path.join(d, tid + ".md"))
     if not is_per_file_task(text) or _field(text, OUTPUTS_FIELD):
         return []
-    test = _field(text, "Test").lower()
+    test = " ".join(task_text.field(text, "Test")).lower()
     if any(w in test for w in PER_FILE_CHECK_PHRASES):
         return []
     return [

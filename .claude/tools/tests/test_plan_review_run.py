@@ -8,7 +8,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, plan_run
+from pipeline import plan_run
+from pipeline import session as session_mod
 from pipeline.configuration import EXIT_LIMIT, PLAN_FILE, PLAN_REVIEW_MODEL_HEAVY, PLAN_REVIEW_MODEL_LIGHT, PLAN_REVIEW_REPORT_FILE, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -65,7 +66,7 @@ class PlanReviewRunTest(unittest.TestCase):
 
     def test_big_route_done_one_reviewer_call_no_fix(self):
         self.make_plan_md()
-        with mock.patch.object(claude, "session", side_effect=self.fake_reviewer("VERDICT: DONE\n")):
+        with mock.patch.object(session_mod, "session", side_effect=self.fake_reviewer("VERDICT: DONE\n")):
             rc = self.run_plan()
         self.assertEqual(rc, 0)
         self.assertEqual(len(self.reviews), 1)
@@ -75,7 +76,7 @@ class PlanReviewRunTest(unittest.TestCase):
     def test_big_route_fail_runs_one_fix_and_prints_gaps(self):
         self.make_plan_md()
         report = "GAP: task 3 has no test line\nVERDICT: FAIL\n"
-        with mock.patch.object(claude, "session", side_effect=self.fake_reviewer(report)):
+        with mock.patch.object(session_mod, "session", side_effect=self.fake_reviewer(report)):
             rc = self.run_plan()
         self.assertEqual(rc, EXIT_LIMIT)
         self.assertEqual(len(self.reviews), 2)  # the review, then the re-review after the one fix round
@@ -86,7 +87,7 @@ class PlanReviewRunTest(unittest.TestCase):
     def test_one_phase_seven_tasks_is_light_eight_is_heavy(self):
         for n, model in ((7, PLAN_REVIEW_MODEL_LIGHT), (8, PLAN_REVIEW_MODEL_HEAVY)):
             self.reviews.clear()
-            with mock.patch.object(claude, "session", side_effect=self.fake_reviewer("VERDICT: DONE\n")):
+            with mock.patch.object(session_mod, "session", side_effect=self.fake_reviewer("VERDICT: DONE\n")):
                 rc = self.run_plan(n_tasks=n)
             self.assertEqual(rc, 0)
             self.assertEqual(self.reviews[0][0], model, f"{n} tasks")
@@ -94,21 +95,21 @@ class PlanReviewRunTest(unittest.TestCase):
     def test_big_route_eight_tasks_is_light_because_phase_review(self):
         # with Plan.md the review is the phase kind: its model does not depend on the task count
         self.make_plan_md()
-        with mock.patch.object(claude, "session", side_effect=self.fake_reviewer("VERDICT: DONE\n")):
+        with mock.patch.object(session_mod, "session", side_effect=self.fake_reviewer("VERDICT: DONE\n")):
             rc = self.run_plan(n_tasks=8)
         self.assertEqual(rc, 0)
         self.assertEqual(self.reviews[0][0], PLAN_REVIEW_MODEL_LIGHT)
 
     def test_reviewer_error_keeps_plan_valid(self):
         self.make_plan_md()
-        with mock.patch.object(claude, "session", side_effect=self.fake_reviewer("", error=RuntimeError("boom"))):
+        with mock.patch.object(session_mod, "session", side_effect=self.fake_reviewer("", error=RuntimeError("boom"))):
             rc = self.run_plan()
         self.assertEqual(rc, 0)
         self.assertNotIn("plan-fix", self.tags)
 
     def test_dry_run_does_no_review(self):
         self.make_plan_md()
-        with mock.patch.object(claude, "session", side_effect=self.fake_reviewer("VERDICT: FAIL\nGAP: x\n")) as sess:
+        with mock.patch.object(session_mod, "session", side_effect=self.fake_reviewer("VERDICT: FAIL\nGAP: x\n")) as sess:
             rc = self.run_plan(dry_run=True)
         self.assertEqual(rc, 0)
         sess.assert_not_called()

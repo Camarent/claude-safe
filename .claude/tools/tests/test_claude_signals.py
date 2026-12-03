@@ -85,7 +85,7 @@ class StoppedDispatchTest(unittest.TestCase):
             return claude.usage({"stopped": True, "is_error": True, "result": "wave: driver stopping"})
 
         with (
-            mock.patch.object(driver.claude, "session", stopped_session),
+            mock.patch.object(driver.session_mod, "session", stopped_session),
             mock.patch.object(driver.claude, "claude_args", lambda *a, **k: ["-p", "x"]),
             mock.patch.object(driver, "scratch_env", lambda c: {ENV_SCRATCH_DIR: stage}),
             mock.patch.object(driver, "orch", lambda *a, **k: {}),

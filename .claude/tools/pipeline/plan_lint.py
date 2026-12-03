@@ -101,14 +101,14 @@ def test_env_errors(d, tid, repo) -> list[str]:
     cmds = re.findall(r"(?im)^(?:Test|Done):\s*(.*)$", text)
     if not any(w in c.lower() for c in cmds for w in TEST_ENV_WORDS):
         return []
-    tm = re.search(r"(?m)^Test:\s*(.*)$", text)
     out = []
-    for f in _test_files(repo, tm[1] if tm else ""):
-        hits = _ignored_literals(repo, f)
-        if hits:
-            out.append(
-                f"test-env: {tid}: the live-browser test {os.path.relpath(f, repo)} reads `{hits[0]}`, which git ignores (absent in a clean worktree): use a synthetic fixture file the task creates instead"
-            )
+    for value in re.findall(r"(?m)^Test:\s*(.*)$", text) or [""]:
+        for f in _test_files(repo, value):
+            hits = _ignored_literals(repo, f)
+            if hits:
+                out.append(
+                    f"test-env: {tid}: the live-browser test {os.path.relpath(f, repo)} reads `{hits[0]}`, which git ignores (absent in a clean worktree): use a synthetic fixture file the task creates instead"
+                )
     return out
 
 

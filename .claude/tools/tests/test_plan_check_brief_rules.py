@@ -54,6 +54,57 @@ class BriefRules(unittest.TestCase):
         self.assertEqual(plan_rules.check_nested_repo_paths(self.d, "t1", None, "workspace/"), [])
 
 
+class NewTestFileRun(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="synthetic-project-")
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.d = os.path.join(self.root, ".work", "s")
+        os.makedirs(self.d)
+
+    def write(self, name, text):
+        with open(os.path.join(self.d, name), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_new_test_file_not_in_test_line_is_rejected(self):
+        self.write("t1.md", "Predicted paths: tests/test_new.py\nTest: python3 -I run.py other.py\n")
+        probs = plan_rules.check_new_test_run(self.d, "t1", self.root)
+        self.assertEqual(len(probs), 1)
+        self.assertTrue(probs[0].startswith("test-run: t1: new test file tests/test_new.py"), probs)
+
+    def test_new_test_file_named_by_path_passes(self):
+        self.write("t1.md", "Predicted paths: tests/test_new.py\nTest: python3 -I run.py tests/test_new.py\n")
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_new_test_file_named_by_trailing_name_passes(self):
+        self.write("t1.md", "Predicted paths: tests/test_new.py\nTest: scripts/dev.sh test test_new.py\n")
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_new_test_file_covered_by_glob_passes(self):
+        self.write("t1.md", "Predicted paths: tests/test_new.py\nTest: python3 -I run.py tests/test_*.py\n")
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_new_test_file_named_in_second_test_line_passes(self):
+        self.write("t1.md", "Predicted paths: tests/test_new.py\nTest: python3 -I run.py other.py\nTest: python3 -I run.py tests/test_new.py\n")
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_existing_test_file_in_predicted_not_required(self):
+        os.makedirs(os.path.join(self.root, "tests"))
+        with open(os.path.join(self.root, "tests", "test_old.py"), "w", encoding="utf-8") as f:
+            f.write("")
+        self.write("t1.md", "Predicted paths: tests/test_old.py\nTest: python3 -I run.py other.py\n")
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", self.root), [])
+
+    def test_new_test_file_in_outputs_is_checked(self):
+        self.write("t1.md", "Outputs: tests/test_out.py\nTest: python3 -I run.py other.py\n")
+        probs = plan_rules.check_new_test_run(self.d, "t1", self.root)
+        self.assertEqual(len(probs), 1)
+        self.assertIn("tests/test_out.py", probs[0])
+
+    def test_rule_off_without_repo(self):
+        self.write("t1.md", "Predicted paths: tests/test_new.py\nTest: python3 -I run.py other.py\n")
+        self.assertEqual(plan_rules.check_new_test_run(self.d, "t1", None), [])
+
+
 BRIEF = "Files (only these): web/a.js\nLoop: python3 -I /root/.claude/tools/qrun.py -- node --test x\nDone: suite green. turns <= 25\n"
 
 

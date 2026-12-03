@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, driver
+from pipeline import session as session_mod
 from pipeline.configuration import ENV_SCRATCH_DIR, VERDICT_PREFIX
 from pipeline.util import work_path
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -24,7 +25,7 @@ class DevOutsidePredictedPaths(unittest.TestCase):
             mock.patch.object(driver, "scratch_env", return_value={ENV_SCRATCH_DIR: w}),
             mock.patch.object(driver, "guard_env", return_value={}),
             mock.patch.object(claude, "claude_args", return_value=[]),
-            mock.patch.object(claude, "session", return_value=done) as sess,
+            mock.patch.object(session_mod, "session", return_value=done) as sess,
             mock.patch.object(driver, "orch", return_value={"verdict": "DONE"}) as rep,
         ):
             got_d, u, res = driver.run_one(c, d)

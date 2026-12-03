@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: BUILD: replace
+      - name: "BUILD: replace"
         run: |
           mkdir -p dist
           echo "replace this step with the project build; write artifacts to dist/" > dist/README.txt
@@ -25,4 +25,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
-        run: gh release upload "$TAG" dist/* --clobber
+        run: |
+          # The pipeline's release step creates the release; wait up to 300 s for it, polling every 10 s.
+          deadline=$((SECONDS + 300))
+          until gh release view "$TAG" >/dev/null 2>&1; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "release $TAG did not appear within 300 s; the pipeline release step must create it first" >&2
+              exit 1
+            fi
+            sleep 10
+          done
+          gh release upload "$TAG" dist/* --clobber

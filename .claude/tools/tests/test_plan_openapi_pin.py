@@ -66,6 +66,13 @@ class T(unittest.TestCase):
         deselect = f"Test: cs-qrun -- scripts/dev.sh test test_api.py --deselect {PIN}::test_spec\n"
         self.assertEqual(self.check(route_wave=1, regen_wave=2, route_test=deselect), [])
 
+    def test_pin_on_a_later_test_line_is_an_error(self):
+        self.setting()
+        other = "Test: cs-qrun -- pytest a.py\n"
+        got = self.check(route_wave=1, regen_wave=2, route_test=other + PIN_LINE)
+        self.assertEqual(len(got), 1)
+        self.assertIn(PIN, got[0])
+
     def test_task_without_route_is_clean(self):
         self.setting()
         self.assertEqual(self.check(route_wave=1, regen_wave=2, route_text=PLAIN_TEXT), [])

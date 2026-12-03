@@ -1,9 +1,12 @@
-"""The poll loop of the PR waits: a timed read that logs each attempt and judges pauses, and the queued-run check. No import from pr_ops."""
+"""The poll loop of the PR waits: a timed read that logs each attempt and judges pauses, the QUEUED watch, and the reads of the runs, the checks, the head and the mergeability. The PR calls that live in pr_ops are passed in as arguments: no import from pr_ops."""
 
 import sys
 import time
+from pathlib import Path
 
-from .configuration import CI_POLL_MARGIN_S, CI_POLL_S
+from . import pr_base
+from .configuration import CI_EMPTY_POLLS, CI_POLL_MARGIN_S, CI_POLL_S, GH_CHECKS_PENDING_RC, QUEUED_NO_START_S
+from .pr_base import Blocked
 
 
 class SystemClock:
@@ -23,7 +26,7 @@ def _say(line):
     sys.stderr.flush()
 
 
-def _poll(read, limit, clock=SystemClock, what="poll"):
+def poll(read, limit, clock=SystemClock, what="poll"):
     """-> the first value of read() that is not None, reading every CI_POLL_S; None once `limit` seconds have passed. Each read logs one line: attempt, state, elapsed."""
     start = clock.monotonic()
     deadline = start + limit
@@ -45,6 +48,70 @@ def _poll(read, limit, clock=SystemClock, what="poll"):
             deadline += excess
 
 
-def _queued_unstarted(runs):
+def queued_unstarted(runs):
     """-> names of the workflow runs QUEUED with no start time. Only workflow runs carry `started` (_ci_runs); a check run row has none and is not judged here."""
     return [x["name"] for x in runs if x["status"] == "QUEUED" and "started" in x and not x["started"]]
+
+
+class QueuedWatch:
+    """The reads in a row that saw a run QUEUED with no start time. Each such read after the first is one CI_POLL_S sleep, so after QUEUED_NO_START_S of them tick raises Blocked. Counted in reads, not clock time, so a pause does not count."""
+
+    def __init__(self) -> None:
+        self.reads = 0
+
+    def tick(self, stuck, br) -> None:
+        """One read's verdict. `stuck` holds the names of runs QUEUED with no start time; the count restarts on a read where none is stuck."""
+        if not stuck:
+            self.reads = 0
+            return
+        self.reads += 1
+        if (self.reads - 1) * CI_POLL_S >= QUEUED_NO_START_S:
+            raise Blocked(
+                f"check {stuck[0]} of {br} is QUEUED with no start time after {QUEUED_NO_START_S}s: merge by hand when its checks are green, then skip master-merged"
+            )
+
+
+def ci_wait(head_runs, repo, cfg, br, limit, clock=SystemClock):
+    """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet). `head_runs(repo, cfg, sha)` reads the runs of the head."""
+    sha = pr_base._view(repo, br, "headRefOid")
+    has_workflows = (Path(repo) / ".github" / "workflows").is_dir()
+    empty = 0
+    watch = QueuedWatch()
+
+    def read():
+        nonlocal empty
+        runs = head_runs(repo, cfg, sha)
+        empty = empty + 1 if not runs else 0
+        if runs and all(x["status"] == "COMPLETED" for x in runs):
+            return runs
+        if not runs and (not has_workflows or empty > CI_EMPTY_POLLS):
+            return runs
+        watch.tick(queued_unstarted(runs), br)
+        return None
+
+    got = poll(read, limit, clock, what=f"checks of {br}")
+    if got is None:
+        raise Blocked(f"checks of {br} still running after {limit}s")
+    return got
+
+
+def checks_read(pr_checks, repo, cfg, br, watch):
+    """-> the checks answer (`pr_checks(repo, cfg, br, queued_names=...)`) once no check is pending, else None (a pending check is polled again). `watch` is the QueuedWatch of the wait: a run QUEUED with no start time ticks it."""
+    stuck: list[str] = []
+    c = pr_checks(repo, cfg, br, queued_names=stuck)
+    if c.returncode != GH_CHECKS_PENDING_RC:
+        return c
+    watch.tick(stuck, br)
+    return None
+
+
+def mergeable_read(repo, br):
+    """-> (mergeable,) once GitHub has computed it, else None: UNKNOWN is polled like a pending check."""
+    m = pr_base._view(repo, br, "mergeable")
+    return None if m == "UNKNOWN" else (m,)
+
+
+def head_read(repo, br, before):
+    """-> the head sha of `br` once it differs from `before` (the sha before update-branch), else None."""
+    sha = pr_base._view(repo, br, "headRefOid")
+    return sha if sha != before else None

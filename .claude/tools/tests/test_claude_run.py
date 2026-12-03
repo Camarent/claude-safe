@@ -10,6 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from datetime import UTC, datetime
 
 from pipeline import claude
+from pipeline import session as session_mod
+from pipeline.configuration import LIMIT_WAIT_MAX_S
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -103,7 +105,7 @@ class UsageTest(FakeClaude):
         self.fake(
             """printf '{"result":"done","num_turns":4,"total_cost_usd":0.2,"duration_ms":1500,"session_id":"abc","is_error":false,"usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}'"""
         )
-        u = claude.session([], self.cwd, timeout=5)
+        u = session_mod.session([], self.cwd, timeout=5)
         self.assertEqual((u["turns"], u["input"], u["output"], u["cache_read"], u["cache_write"]), (4, 10, 5, 3, 2))
         self.assertEqual((u["cost_usd"], u["seconds"], u["sid"], u["error"], u["result"]), (0.2, 1.5, "abc", False, "done"))
 
@@ -208,7 +210,7 @@ class LimitWaitTest(unittest.TestCase):
             mock.patch.object(claude.subprocess, "run", side_effect=AssertionError("real git")),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):
-            u = claude.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now)
+            u = session_mod.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now)
         self.assertEqual((u["result"], u["turns"]), ("ok", 2))
         self.assertEqual(run.call_count, 2)
         self.assertEqual(clock.slices, [20.0, 20.0, 10.0])  # the mocked recheck slice, not the 900 s default
@@ -218,12 +220,12 @@ class LimitWaitTest(unittest.TestCase):
         clock = FakeClock()
         with (
             mock.patch.object(claude, "run_claude", return_value={"result": self.NOTICE, "is_error": True}),
-            mock.patch.object(claude, "limit_wait", return_value=claude.LimitWait(float(claude.LIMIT_WAIT_MAX_S) + 1, True)),
+            mock.patch.object(claude, "limit_wait", return_value=claude.LimitWait(float(LIMIT_WAIT_MAX_S) + 1, True)),
             mock.patch.object(claude, "tool_setting", return_value=900) as tool,
             mock.patch.object(claude.subprocess, "run", side_effect=AssertionError("real git")),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):
-            u = claude.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now)
+            u = session_mod.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now)
         self.assertEqual(u["result"], self.NOTICE)
         self.assertEqual(clock.slices, [])
         tool.assert_not_called()  # the cap stops before any recheck slice is read
@@ -238,7 +240,7 @@ class LimitWaitTest(unittest.TestCase):
             mock.patch.object(claude, "tool_setting", return_value=recheck),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):
-            u = claude.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now)
+            u = session_mod.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now)
         self.assertEqual(u["result"], "ok")
         self.assertEqual(clock.slices, [900.0, 900.0, 200.0])  # the whole wait is never one sleep
         self.assertEqual(clock.t, 2000.0)
@@ -252,7 +254,7 @@ class LimitWaitTest(unittest.TestCase):
             mock.patch.object(claude, "tool_setting", return_value=300),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):
-            u = claude.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now)
+            u = session_mod.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now)
         self.assertEqual(u["result"], "ok")
         self.assertEqual(run.call_count, 2)
         self.assertEqual(clock.slices, [300.0])

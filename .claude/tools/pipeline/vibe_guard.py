@@ -18,6 +18,7 @@ import threading
 
 from . import gitx
 from .configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, tool_setting
+from .util import split_fence
 from .vibe_confine import _under, check, hook_main
 
 __all__ = [  # check and hook_main are re-exported: callers reach the hook rules through vibe_guard
@@ -56,12 +57,15 @@ def enabled_tools(agent_tools) -> list[str]:
 def frontmatter_tools(role_file) -> list[str]:
     """-> the `tools:` list of an agent role file (YAML frontmatter between the first two `---` lines); [] when there is none."""
     with open(role_file, encoding="utf-8") as f:
-        lines = f.read().splitlines()
+        text = f.read()
+    lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         return []
-    for line in lines[1:]:
-        if line.strip() == "---":
-            break
+    # a fence line with surrounding spaces (`--- `) closes the block as a plain `---`, as before
+    fence, _ = split_fence("\n".join("---" if line.strip() == "---" else line for line in lines))
+    if not fence and not any(line.strip() == "---" for line in lines[1:]):
+        fence = lines[1:]  # no closing fence: the scan runs to the end of the file, as before
+    for line in fence:
         if line.startswith("tools:"):
             return [t.strip() for t in line[len("tools:") :].split(",") if t.strip()]
     return []

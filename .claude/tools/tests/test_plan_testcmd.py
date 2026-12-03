@@ -96,6 +96,13 @@ class T(unittest.TestCase):
         self.task("Test: pytest tests/x.py")
         self.assertTrue(plan_testcmd.check_test_ban(self.d, TID, self.ws)[0].startswith("testban:"))
 
+    def test_banned_pattern_on_a_second_test_line_is_found(self):
+        self.ban({"pattern": "^pytest", "use": "scripts/dev.sh test"})
+        self.task("Test: cs-qrun -- scripts/dev.sh test\nTest: pytest tests/x.py")
+        got = plan_testcmd.check_test_ban(self.d, TID, self.ws)
+        self.assertEqual(len(got), 1)
+        self.assertIn("pytest tests/x.py", got[0])
+
     def test_decoys_no_error(self):
         self.ban({"pattern": "^pytest", "use": "scripts/dev.sh test"})
         self.task("Test: cs-qrun -- scripts/dev.sh test")

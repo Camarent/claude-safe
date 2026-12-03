@@ -77,3 +77,5 @@
 
 - Owner load: a plan never hands the owner bulk work. No task may need the owner to listen to, read, label or verify more than ~10 items or ~5 minutes; hundreds of items = no gate.
 - Automate quality control first (checks, agent sampling), then build it into the product as an in-flow action. Every owner step states "Owner effort: <items, minutes>"; over the limit, replace it with a product feature or an agent check. Ask the owner only for owner-only zones (data, contracts, money, rights, publishing, pushing) or when two options differ in a way no agent can judge. Never schedule an owner step "just to be safe".
+
+- Agent-file edits (`.claude/agents/*.md`): Affected tests lists test_briefs_agent_files.py, test_agent_docs_rule.py, test_plan_reviewer_rules.py, test_agent_rules.py; the task keeps the file under its `agent_caps` cap.

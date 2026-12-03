@@ -100,13 +100,14 @@ def manual_verdicts(reply, n) -> list[str]:
 def claude_reviewer(workspace, stage) -> Callable[[str], str]:
     """-> reviewer(brief) -> reply text: runs the reviewer agent in WORKSPACE; it writes its verdict lines to .work/<stage>/manual-review.md, which is the reply."""
     from . import claude
+    from . import session as session_mod
 
     path = os.path.join(workspace, WORK_DIR, stage, ACCEPTANCE_REVIEW_FILE)
 
     def reviewer(brief) -> str:
         write_text(path, "")
         prompt = f"{brief}\nWrite the answer lines to `{os.path.relpath(path, workspace)}`."
-        claude.session(claude.claude_args(ACCEPTANCE_REVIEW_AGENT, None, None, prompt, workspace), workspace, None)
+        session_mod.session(claude.claude_args(ACCEPTANCE_REVIEW_AGENT, None, None, prompt, workspace), workspace, None)
         return read_text(path)
 
     return reviewer

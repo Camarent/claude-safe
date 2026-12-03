@@ -8,9 +8,10 @@ from typing import Any
 
 from .errors import ConfigError
 from .limits import LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
+from .pr_gates import CI_LIKE_PATH
 from .project import project
-from .provider_literals import _names, _provider_fallback, _provider_routes, _providers
-from .setting_parsers import _count, _non_negative, _positive, _text
+from .provider_literals import _provider_fallback, _providers, names, provider_routes
+from .setting_parsers import _non_negative, _positive, _text, count_setting
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
 TOOL_ENV_PREFIX = "CS_"  # env override = this prefix + the setting name, e.g. CS_LSP_RUN_TIMEOUT_S
@@ -78,6 +79,7 @@ VIBE_MAX_PARALLEL = 2  # vibe runs at once (provider_vibe.py)
 VIBE_MAX_DENIALS = 5  # tool calls the run was refused (the guard hook denied them, or they needed an approval a headless run cannot give): after this many the run stops with a BLOCKED answer and reruns on claude (vibe_confine.py, provider_vibe.py); 0 = never stop
 VIBE_STOP_NOTICE = "Stopped the turn: "  # the journal notice Vibe writes when a pre_llm hook denies a model call; the rest is the hook's reason, the answer of the run (provider_vibe.py)
 VIBE_BLOCKED_MARK = "vibe blocked"  # the first words of the answer a stopped run prints: provider_vibe.py reads it as a clean failure
+VIBE_TURN_CAP_MARK = "vibe ended without a final answer"  # the error of a run that ended with no answer (the turn cap): provider_vibe.py writes it, routed_session.py escalates it
 # env names a vibe run inherits from the parent; every other variable is withheld (the key sits in ~/.vibe/.env) (provider_vibe.py)
 VIBE_ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR")
 # Claude tool name -> vibe tool name (provider_vibe.py)
@@ -123,11 +125,11 @@ def _prices(raw):
 
 
 def _retries(raw):
-    return _count(raw, 0)
+    return count_setting(raw, 0)
 
 
 def _max_parallel(raw):
-    return _count(raw, 1)
+    return count_setting(raw, 1)
 
 
 def _string_pairs(raw):
@@ -166,6 +168,7 @@ _SETTINGS = {
     "VIBE_BAKEOFF_CMD": (VIBE_BAKEOFF_CMD, "vibe_bakeoff_cmd", _command, True),
     "VIBE_BAKEOFF_PRICES": (VIBE_BAKEOFF_PRICES, "vibe_bakeoff_prices", _vibe_prices, False),
     "GIT_REMOTE": (GIT_REMOTE, "git_remote", _remote, True),
+    "CI_LIKE_PATH": (CI_LIKE_PATH, "ci_like_path", _text, True),
     "PRICES_TABLE": (PRICES_TABLE, "prices", _prices, False),
     "LIMIT_RECHECK_S": (LIMIT_RECHECK_S, "limit_recheck_s", _positive, True),
     "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", _positive, True),
@@ -173,14 +176,14 @@ _SETTINGS = {
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", _positive, True),
     "PROVIDERS": (PROVIDERS, "providers", _providers, True),
     "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", _provider_fallback, False),
-    "PROVIDER_ROUTES": (PROVIDER_ROUTES, "provider_routes", _provider_routes, False),
+    "PROVIDER_ROUTES": (PROVIDER_ROUTES, "provider_routes", provider_routes, False),
     "PROVIDER_PRICES": (PROVIDER_PRICES, "provider_prices", _vibe_prices, False),
     "VIBE_CMD": (VIBE_CMD, "vibe_cmd", _command, True),
     "VIBE_BACKOFF_S": (VIBE_BACKOFF_S, "vibe_backoff_s", _positive, True),
     "VIBE_RETRIES": (VIBE_RETRIES, "vibe_retries", _retries, True),
     "VIBE_MAX_PARALLEL": (VIBE_MAX_PARALLEL, "vibe_max_parallel", _max_parallel, True),
     "VIBE_MAX_DENIALS": (VIBE_MAX_DENIALS, "vibe_max_denials", _retries, True),
-    "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", _names, False),
+    "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", names, False),
     "VIBE_TOOL_MAP": (VIBE_TOOL_MAP, "vibe_tool_map", _string_pairs, False),
 }
 

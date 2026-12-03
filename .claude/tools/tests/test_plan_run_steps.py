@@ -9,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, plan_run
+from pipeline import session as session_mod
 from pipeline.configuration import PLAN_REVIEW_REPORT_FILE, WORK_DIR
 from pipeline.ctx import Ctx
 from pipeline.run import Run
@@ -38,7 +39,7 @@ class PlanRunStepsTest(unittest.TestCase):
     def run_plan(self, testrun_problems):
         args = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model="sonnet")
         with (
-            mock.patch.object(claude, "session", side_effect=self.fake_claude),
+            mock.patch.object(session_mod, "session", side_effect=self.fake_claude),
             mock.patch.object(plan_run, "code_context", return_value=""),
             mock.patch.object(plan_run, "check_now", return_value=(3, [])),
             mock.patch.object(plan_run, "testrun_problems", side_effect=testrun_problems),

@@ -11,7 +11,8 @@ import time
 from typing import Any
 
 from . import claude, provider_vibe, providers, vibe_prompt
-from .configuration import CLAUDE_PROVIDER, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK
+from . import session as session_mod
+from .configuration import CLAUDE_PROVIDER, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_TURN_CAP_MARK
 
 
 def _route_row(role, tier):
@@ -32,11 +33,12 @@ def _vibe_run(row, args, cwd, timeout, env_extra, vibe) -> dict[str, Any]:
 
 def _escalate_report(res) -> dict[str, Any]:
     """-> RES unchanged unless it is a clean vibe failure whose error or result text starts with VIBE_BLOCKED_MARK (a usage-limit fallback run the stop hook
-    ended): that one gets a report of verdict ESCALATE and the blocked text as the reason, written as VERDICT_PREFIX + ESCALATE + the text the same way
-    driver.py builds a verdict report, so the driver writes `result` to the dispatch report and the step retries instead of the lead being asked.
+    ended) or VIBE_TURN_CAP_MARK (a run that hit max_turns with no final answer or report): that one gets a report of verdict ESCALATE and the failure text
+    as the reason, written as VERDICT_PREFIX + ESCALATE + the text the same way driver.py builds a verdict report, so the driver writes `result` to the
+    dispatch report and the step retries instead of the lead being asked.
     Any other RES (a crash, retries spent, no export, config error) comes back unchanged."""
     text = str(res.get("error") or res.get("result") or "")
-    if not res.get("clean_failure") or not text.startswith(VIBE_BLOCKED_MARK):
+    if not res.get("clean_failure") or not text.startswith((VIBE_BLOCKED_MARK, VIBE_TURN_CAP_MARK)):
         return res
     return {**res, "result": f"{VERDICT_PREFIX}{ESCALATE}\n{text}"}
 
@@ -44,10 +46,10 @@ def _escalate_report(res) -> dict[str, Any]:
 def session(
     args, cwd, timeout=None, done_file=None, env_extra=None, pgid_file=None, sleep=time.sleep, now=time.time, role=None, tier=None, vibe=None
 ) -> dict[str, Any]:
-    """The claude.session signature. ROLE, TIER: the route of the session (providers.route). A row on a provider other than claude runs the session through
+    """The session.py session signature. ROLE, TIER: the route of the session (providers.route). A row on a provider other than claude runs the session through
     provider_vibe with the kwargs VIBE (agent_tools, base, allowed_paths, allow_claude, vibe_cmd, sleep); a clean vibe failure reruns it once on claude
     (fallback 'vibe-failed'). A Claude usage limit runs the role once on the provider PROVIDER_FALLBACK names for it, when that provider is enabled and has a
-    row for the role (fallback 'usage-limit'); otherwise claude.session waits for the reset."""
+    row for the role (fallback 'usage-limit'); otherwise session.py session waits for the reset."""
     wait = claude.default_timeout() if timeout is None else timeout
     env, _ = claude.denial_env(env_extra)
 
@@ -69,9 +71,9 @@ def session(
     }
     row = _route_row(role, tier)
     if row is None:
-        return claude.session(args, cwd, on_limit=on_limit, **claude_run)
+        return session_mod.session(args, cwd, on_limit=on_limit, **claude_run)
     res = _vibe_run(row, args, cwd, wait, env, vibe)
     if not res.get("clean_failure"):
         return res
     print(f"wave: vibe run failed cleanly ({res.get('error')!r}); running the session again on claude", file=sys.stderr, flush=True)
-    return {**claude.session(args, cwd, **claude_run), "fallback": "vibe-failed", "failed_provider": row["provider"]}
+    return {**session_mod.session(args, cwd, **claude_run), "fallback": "vibe-failed", "failed_provider": row["provider"]}
