@@ -1,7 +1,7 @@
 """vibe_confine: the bash and file-write rules of a Mistral Vibe job session.
 
 - check(data, worktree, scratch): the pre_tool verdict, '' to allow or the deny reason. hook_main runs it as the hook process.
-- _bash_reason and _write_reason: the rules check applies; _segments and _argv split a shell command into the words the shell runs.
+- _bash_reason and _write_reason: the rules check applies; the git rules and the shell-word split (_segments, _argv) live in vibe_git.
 """
 
 import glob
@@ -12,6 +12,15 @@ import shlex
 import sys
 
 from .configuration import test_runners
+from .vibe_git import (
+    SEGMENT_SPLIT_RE,
+    _argv,
+    _is_git_call,
+    _segments,
+    _shell_c_body,
+    env_config_reason,
+    git_reason,
+)
 
 WRITE_TOOLS = ("file_system.write_file", "file_system.edit")  # Vibe tools that write a file (the tool_input path key is PATH_KEYS)
 BASH_TOOLS = (
@@ -28,58 +37,9 @@ GREP_VALUE_LETTERS = "efmABC"  # short grep options that take a value: the rest 
 GREP_VALUE_LONG = ("--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context", "--include", "--exclude", "--exclude-dir")
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
 COMMAND_LOG_MAX = 200  # characters of a command kept in the logs
-GIT_VALUE_OPTS = (
-    "-C",
-    "-c",
-    "--git-dir",
-    "--work-tree",
-    "--namespace",
-    "--super-prefix",
-    "--config-env",
-)  # global git options that take the next token as value
-GIT_CONFIG_OPTS = ("-c", "--config-env")  # global git options whose value is `NAME=...`: NAME is a config key
-GIT_ALIAS_PREFIX = "alias."  # an alias can hide a push or commit behind any other subcommand name
-GIT_ALIAS_DENY = "git -c alias.* is not allowed in a job: an alias can hide a push or commit. Remove the alias config."
-GIT_ENV_CONFIG_RE = re.compile(r"^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$")  # env vars that git reads as config pairs, the env form of `-c`
-GIT_CONFIG_READ_OPTS = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l")  # `git config` reads: no write
-GIT_CONFIG_WRITE_OPTS = ("--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section")
-GIT_CONFIG_READ_SUBS = ("get", "get-all", "get-regexp", "get-urlmatch", "list")  # `git config <subcommand>` forms that only read
-GIT_CONFIG_WRITE_SUBS = ("set", "add", "unset", "unset-all", "replace-all", "rename-section", "remove-section")  # `git config <subcommand>` forms that write
-GIT_CONFIG_FILE_OPTS = ("-f", "--file", "--blob")  # `git config` options that take the next word as value
-ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
 REDIRECT_RE = re.compile(
     r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
 )  # `>|` noclobber, `>&file` and `&>` redirect forms too; a quoted target keeps its spaces and is unquoted by _redirect_path
-SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||;|\||&|\n|[(){}`]")  # subshell, group and backtick bodies split too: a git or test call inside them is its own segment
-SHELL_WORDS = ("bash", "sh", "zsh", "dash")  # shells whose `-c` string is a command line of its own
-SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")  # `-c`, `-lc`, `-ec`
-WRAPPER_WORDS = (
-    "env",
-    "command",
-    "exec",
-    "nohup",
-    "timeout",
-    "nice",
-    "ionice",
-    "stdbuf",
-    "xargs",
-    "sudo",
-    "time",
-)  # words that run the next word as the command
-WRAPPER_POSITIONAL = {"timeout": 1}  # wrapper words that take N positional words before the command (timeout DURATION)
-WRAPPER_VALUE_OPTS = {  # per wrapper: the options that take the next token as their value
-    "env": ("-u", "--unset", "-C", "--chdir"),
-    "exec": ("-a",),
-    "timeout": ("-s", "--signal", "-k", "--kill-after"),
-    "nice": ("-n", "--adjustment"),
-    "ionice": ("-c", "-n", "-p", "-P", "-u"),
-    "stdbuf": ("-i", "-o", "-e"),
-    "xargs": ("-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s"),
-    "sudo": ("-u", "-g", "-C", "-h", "-p", "-r", "-U"),
-    "time": ("-f", "-o"),
-}
-ENV_SPLIT_OPTS = ("-S", "--split-string")  # `env -S 'cmd args'`: the value is a command line of its own
-ENV_SPLIT_PREFIXES = ("-S", "--split-string=")  # the same option with the value attached
 QRUN_HEAD_RE = re.compile(r"^cs-qrun\b")
 DEV_NULL = "/dev/null"
 CD_SEGMENT_RE = re.compile(rf"^cd\s+(?P<target>[^;&|<>]+?)(?:\s+2>{re.escape(DEV_NULL)})?$")  # `cd TARGET`, optional stderr redirect to DEV_NULL
@@ -90,11 +50,6 @@ def _under(path, d) -> bool:
     """True when the real PATH is D or inside it (both resolved)."""
     p, base = os.path.realpath(path), os.path.realpath(d)
     return p == base or p.startswith(base.rstrip(os.sep) + os.sep)
-
-
-def _segments(cmd) -> list[str]:
-    """-> the command split at chain operators, each stripped."""
-    return [s.strip() for s in SEGMENT_SPLIT_RE.split(cmd) if s.strip()]
 
 
 def _write_reason(path, worktree, scratch) -> str:
@@ -114,174 +69,6 @@ def _redirect_path(raw) -> str:
         return "".join(shlex.split(raw))
     except ValueError:
         return raw
-
-
-def _split_words(seg) -> list[str]:
-    """-> the shell words of SEG, raw: VAR=value words and wrapper words are kept (quotes removed)."""
-    try:
-        return shlex.split(seg)
-    except ValueError:
-        return re.findall(r"[^\s\"']+", seg)
-
-
-def _argv(seg) -> list[str]:
-    """-> the words of SEG as the shell runs them: VAR=value words, wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`."""
-    argv = _split_words(seg)
-    owner, pending = "", 0  # owner: the wrapper word the loop is inside; pending: its positional words still to skip
-    while argv:
-        raw = argv[0]
-        head = os.path.basename(raw)
-        if ENV_ASSIGN_RE.match(raw):
-            argv = argv[1:]
-        elif head in WRAPPER_WORDS:
-            owner, pending = head, WRAPPER_POSITIONAL.get(head, 0)
-            argv = argv[1:]
-        elif owner == "env" and (raw in ENV_SPLIT_OPTS or raw.startswith(ENV_SPLIT_PREFIXES)):
-            return _env_split(raw, argv)
-        elif owner and raw.startswith("-"):
-            argv = argv[2:] if raw in WRAPPER_VALUE_OPTS.get(owner, ()) else argv[1:]
-        elif owner and pending:
-            pending -= 1
-            argv = argv[1:]
-        else:
-            break
-    if argv:
-        argv = [os.path.basename(argv[0]), *argv[1:]]
-    return argv
-
-
-def _env_split(raw, argv) -> list[str]:
-    """-> the words of an `env -S` call: the split string (a command line of its own) then the words after it. RAW is argv[0] of ARGV."""
-    if raw in ENV_SPLIT_OPTS:  # the value is the next word
-        return _argv(argv[1] if len(argv) > 1 else "") + argv[2:]
-    text = raw.split("=", 1)[1] if raw.startswith("--split-string=") else raw[2:]  # the value is attached to the option
-    return _argv(text) + argv[1:]
-
-
-def _shell_c_body(argv):
-    """-> the command string of a shell `-c` call in ARGV (every word after the `-c`), None when ARGV is not one."""
-    if not argv or argv[0] not in SHELL_WORDS:
-        return None
-    for i in range(1, len(argv)):
-        if SHELL_C_RE.match(argv[i]):
-            return " ".join(argv[i + 1 :])
-        if not argv[i].startswith("-"):
-            break
-    return None
-
-
-def _git_sub_index(argv) -> int:
-    """-> the index in ARGV of the git subcommand (global options skipped, value options consume their value), -1 when ARGV is not a git call or has none."""
-    if not argv or argv[0] != "git":
-        return -1
-    i = 1
-    while i < len(argv):
-        if argv[i] in GIT_VALUE_OPTS:
-            i += 2
-        elif argv[i].startswith("-"):
-            i += 1
-        else:
-            return i
-    return -1
-
-
-def _git_subcommand(argv) -> str:
-    """-> the git subcommand of ARGV, '' when ARGV is not a git call."""
-    i = _git_sub_index(argv)
-    return argv[i] if i >= 0 else ""
-
-
-def _config_positionals(args) -> list[str]:
-    """-> the positional words of the `git config` ARGS, the value of a file option (`-f FILE`) skipped with its value and the other options dropped."""
-    positional, j = [], 0
-    while j < len(args):
-        if args[j] in GIT_CONFIG_FILE_OPTS:
-            j += 2
-        elif args[j].startswith("-"):
-            j += 1
-        else:
-            positional.append(args[j])
-            j += 1
-    return positional
-
-
-def _config_alias_write(argv) -> bool:
-    """True when ARGV is a `git config` call that writes an alias.* key (a set, add, unset or replace). A read (`--get`, `--list`, or the key alone) is not a write."""
-    i = _git_sub_index(argv)
-    if i < 0 or argv[i] != "config":
-        return False
-    args = argv[i + 1 :]
-    if any(a in GIT_CONFIG_READ_OPTS for a in args):
-        return False
-    positional = _config_positionals(args)
-    if not positional or positional[0] in GIT_CONFIG_READ_SUBS:
-        return False
-    sub_write = positional[0] in GIT_CONFIG_WRITE_SUBS
-    if sub_write:
-        positional = positional[1:]
-    if not positional or not positional[0].lower().startswith(GIT_ALIAS_PREFIX):
-        return False
-    return sub_write or len(positional) >= 2 or any(a in GIT_CONFIG_WRITE_OPTS for a in args)
-
-
-def _is_git_call(cmd) -> bool:
-    """True when some segment of CMD is a git call: argv[0] is git, or a shell `-c` body of a segment contains one (checked recursively, so `sh -c 'git ...'` counts)."""
-    for seg in _segments(cmd):
-        argv = _argv(seg)
-        if argv and argv[0] == "git":
-            return True
-        body = _shell_c_body(argv)
-        if body is not None and _is_git_call(body):
-            return True
-    return False
-
-
-def _env_config_reason(cmd, git_call) -> str:
-    """'' unless GIT_CALL (the command has a git call, see _is_git_call) is true and a word of CMD sets a git env config name (`GIT_CONFIG_COUNT=1 git ...`, or an earlier `export GIT_CONFIG_COUNT=1` segment): git reads those as config pairs, so an alias can be set this way. Scanned on the raw words of CMD, since _argv drops the VAR=value words."""
-    if not git_call:
-        return ""
-    for word in _split_words(cmd):
-        if ENV_ASSIGN_RE.match(word) and GIT_ENV_CONFIG_RE.match(word.split("=", 1)[0]):
-            return "git env config (GIT_CONFIG_COUNT or GIT_CONFIG_KEY_<n>) is not allowed in a job: it can set an alias that hides a push or commit. Remove the env assign."
-    return ""
-
-
-def _git_config_names(argv) -> list[str]:
-    """-> the config names that the global `-c NAME=VALUE` and `--config-env NAME=ENVVAR` options of git ARGV set (before the subcommand, both the separate and the attached forms)."""
-    if not argv or argv[0] != "git":
-        return []
-    names, i = [], 1
-    while i < len(argv):
-        word = argv[i]
-        if word in GIT_VALUE_OPTS:
-            if word in GIT_CONFIG_OPTS and i + 1 < len(argv):
-                names.append(argv[i + 1].split("=", 1)[0])
-            i += 2
-        elif word.startswith("--config-env="):
-            names.append(word[len("--config-env=") :].split("=", 1)[0])
-            i += 1
-        elif word.startswith("-c") and not word.startswith("--") and len(word) > 2:
-            names.append(word[2:].split("=", 1)[0])  # attached form `-cNAME=VALUE`
-            i += 1
-        elif word.startswith("-"):
-            i += 1
-        else:
-            break
-    return names
-
-
-def _git_reason(argv) -> str:
-    """'' when ARGV is not a git push or commit or alias config; else the deny text."""
-    if any(name.lower().startswith(GIT_ALIAS_PREFIX) for name in _git_config_names(argv)):
-        return GIT_ALIAS_DENY
-    sub = _git_subcommand(argv)
-    if sub == "config" and _config_alias_write(argv):
-        return GIT_ALIAS_DENY
-    if sub == "push":
-        return "git push is not allowed in a job: the driver publishes. Remove the push."
-    if sub == "commit":
-        return "git commit is not allowed except through `wt.py commit`. Use `python3 -I .claude/tools/wt.py commit`."
-    return ""
 
 
 def _recursive_reason(argv) -> str:
@@ -448,7 +235,7 @@ def rewrite_command(cmd, cwd):
 def _bash_reason(cmd, worktree, scratch) -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
     segs = _segments(cmd)
-    why = _env_config_reason(cmd, _is_git_call(cmd))
+    why = env_config_reason(cmd, _is_git_call(cmd))
     if why:
         return why
     for seg in segs:
@@ -458,7 +245,7 @@ def _bash_reason(cmd, worktree, scratch) -> str:
             why = _bash_reason(body, worktree, scratch)
             if why:
                 return why
-        why = _git_reason(argv) or _recursive_reason(argv)
+        why = git_reason(argv) or _recursive_reason(argv)
         if why:
             return why
         head = shlex.join(argv)
