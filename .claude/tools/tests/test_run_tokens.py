@@ -48,6 +48,11 @@ class RunTokensTest(unittest.TestCase):
         with open(fake, "w", encoding="utf-8") as f:
             f.write(FAKE_DOCKER)
         os.chmod(fake, 0o755)
+        # A host gh with a keyring login would answer `gh auth token`: shadow it with one that has none.
+        fake_gh = os.path.join(self.bin, "gh")
+        with open(fake_gh, "w", encoding="utf-8") as f:
+            f.write("#!/usr/bin/env bash\nexit 1\n")
+        os.chmod(fake_gh, 0o755)
 
     def run_script(self, *flags, **overrides):
         """Run the copied run.sh with the fake docker; a None override unsets that host variable.
@@ -115,7 +120,25 @@ class RunTokensTest(unittest.TestCase):
     def test_with_gh_token_but_no_host_token_warns(self):
         argv, stderr = self.run_script("--with-gh-token", GH_TOKEN=None, GITHUB_TOKEN=None)
         self.assertFalse(self.passes(argv, "GH_TOKEN"))
-        self.assertIn("--with-gh-token given but GH_TOKEN and GITHUB_TOKEN are empty", stderr)
+        self.assertIn("GitHub forwarding is on but no GH_TOKEN, GITHUB_TOKEN or 'gh auth token' found", stderr)
+
+    def test_marker_file_forwards_gh_token_without_flag(self):
+        marker_dir = os.path.join(self.home, ".config", "claude-safe")
+        os.makedirs(marker_dir)
+        with open(os.path.join(marker_dir, "forward-gh"), "w", encoding="utf-8"):
+            pass
+        argv, _ = self.run_script()
+        self.assertTrue(self.passes(argv, "GH_TOKEN"))
+        self.assertFalse(self.passes(argv, "CLOUDFLARE_API_TOKEN"))
+        self.assert_no_secret_in_argv(argv)
+
+    def test_marker_file_with_no_secrets_forwards_nothing(self):
+        marker_dir = os.path.join(self.home, ".config", "claude-safe")
+        os.makedirs(marker_dir)
+        with open(os.path.join(marker_dir, "forward-gh"), "w", encoding="utf-8"):
+            pass
+        argv, _ = self.run_script("--no-secrets")
+        self.assertFalse(self.passes(argv, "GH_TOKEN"))
 
     def test_with_cloudflare_token_but_no_host_token_warns(self):
         argv, stderr = self.run_script("--with-cloudflare-token", CLOUDFLARE_API_TOKEN=None)

@@ -47,7 +47,7 @@ Usage: claude-safe [--here] [--with PROFILES] [--rebuild] [--compact N] [--no-sn
   --here           mount the current folder (default: empty scratch dir)
   --cmd STRING     run STRING with bash instead of the agent TUI 
   --no-secrets     don't pass GH/Cloudflare tokens or mount the browser profile
-  --with-gh-token  forward the host's GH_TOKEN (or GITHUB_TOKEN) into the session; off by default
+  --with-gh-token  forward the host's GH_TOKEN (or GITHUB_TOKEN, or 'gh auth token') and git name/email into the session; off by default, on if ~/.config/claude-safe/forward-gh exists
   --with-cloudflare-token
                    forward the host's CLOUDFLARE_API_TOKEN into the session; off by default
   --                everything after is passed to claude (e.g. -- -p "prompt");
@@ -276,14 +276,32 @@ fi
 # Tokens are opt-in: no token reaches the container unless its flag is given.
 # --with-gh-token forwards the host's GH_TOKEN (or GITHUB_TOKEN) for the session
 # only (gh reads GH_TOKEN natively) — nothing persists after --rm.
+#
+# Per-user default: if the marker file below exists, GitHub forwarding is on without the flag.
+# The file lives outside this repo, so a fresh clone keeps the opt-in default.
+ghForwardMarker="$HOME/.config/claude-safe/forward-gh"
+[[ -f "$ghForwardMarker" ]] && withGhToken=true
 ghTokenArgs=()
 if [[ "$withGhToken" == true ]]; then
     ghToken="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+    # No env token: ask the host gh CLI (keyring login).
+    if [[ -z "$ghToken" ]] && command -v gh >/dev/null 2>&1; then
+        ghToken="$(gh auth token 2>/dev/null || true)"
+    fi
     if [[ -n "$ghToken" ]]; then
         export GH_TOKEN="$ghToken"  # docker reads the value from this env; "-e NAME=value" would show it in ps and docker inspect
         ghTokenArgs=(-e GH_TOKEN)
     else
-        echo "claude-safe: --with-gh-token given but GH_TOKEN and GITHUB_TOKEN are empty; no GitHub token forwarded" >&2
+        echo "claude-safe: GitHub forwarding is on but no GH_TOKEN, GITHUB_TOKEN or 'gh auth token' found; no GitHub token forwarded" >&2
+    fi
+    # Git author and committer from the host git config (names only, not secrets).
+    gitName="$(git config --global user.name 2>/dev/null || true)"
+    gitEmail="$(git config --global user.email 2>/dev/null || true)"
+    if [[ -n "$gitName" ]]; then
+        ghTokenArgs+=(-e "GIT_AUTHOR_NAME=$gitName" -e "GIT_COMMITTER_NAME=$gitName")
+    fi
+    if [[ -n "$gitEmail" ]]; then
+        ghTokenArgs+=(-e "GIT_AUTHOR_EMAIL=$gitEmail" -e "GIT_COMMITTER_EMAIL=$gitEmail")
     fi
 fi
 
