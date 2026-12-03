@@ -40,7 +40,7 @@
   "gates_final": [
     {
       "name": "cov",
-      "cmd": "scripts/dev.sh cov"
+      "cmd": "scripts/dev.sh cov --cov-xml coverage.xml"
     },
     {
       "name": "links",

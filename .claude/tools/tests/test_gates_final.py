@@ -126,7 +126,7 @@ class RepoPipelineTest(unittest.TestCase):
         gates = [g["name"] for g in self.repo_cfg["gates"]]
         final = {g["name"]: g["cmd"] for g in self.repo_cfg[FINAL_GATES_KEY]}
         self.assertNotIn("cov", gates)
-        self.assertEqual(final.get("cov"), "scripts/dev.sh cov")
+        self.assertEqual(final.get("cov"), "scripts/dev.sh cov --cov-xml coverage.xml")
         self.assertEqual(gates, ["check", "dead", "sec", "ccn"])
 
     def test_cov_is_in_no_other_list_and_the_config_still_loads(self):
