@@ -8,6 +8,7 @@ from typing import Any
 
 from .errors import ConfigError
 from .limits import LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
+from .pr_gates import CI_LIKE_PATH
 from .project import project
 from .provider_literals import _provider_fallback, _providers, names, provider_routes
 from .setting_parsers import _non_negative, _positive, _text, count_setting
@@ -166,6 +167,7 @@ _SETTINGS = {
     "VIBE_BAKEOFF_CMD": (VIBE_BAKEOFF_CMD, "vibe_bakeoff_cmd", _command, True),
     "VIBE_BAKEOFF_PRICES": (VIBE_BAKEOFF_PRICES, "vibe_bakeoff_prices", _vibe_prices, False),
     "GIT_REMOTE": (GIT_REMOTE, "git_remote", _remote, True),
+    "CI_LIKE_PATH": (CI_LIKE_PATH, "ci_like_path", _text, True),
     "PRICES_TABLE": (PRICES_TABLE, "prices", _prices, False),
     "LIMIT_RECHECK_S": (LIMIT_RECHECK_S, "limit_recheck_s", _positive, True),
     "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", _positive, True),

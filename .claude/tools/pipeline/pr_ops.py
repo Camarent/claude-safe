@@ -27,8 +27,9 @@ from .configuration import (
     project,
     release_branch,
     repo_path,
+    tool_setting,
 )
-from .configuration.pr_gates import ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
+from .configuration.pr_gates import COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
 from .pr_base import (
     TITLE_RE,
     Blocked,
@@ -271,10 +272,17 @@ def append_body(repo, br, note) -> None:
     pr_base._run(["gh", "pr", "edit", br, "--body", f"{cur.stdout.rstrip()}\n\n{note}"], repo)
 
 
-def _settles_alone(repo, cfg, out, run_cmd) -> bool:
+def _gate_kw(name) -> dict:
+    """-> the runner keywords of one pr-ready gate: the cov gate runs with PATH = tool setting CI_LIKE_PATH (the rest of the env kept); every other gate gets none, so the host PATH."""
+    if name != COV_GATE_NAME:
+        return {}
+    return {"env": {**os.environ, **GIT_SAFE_ENV, "PATH": tool_setting("CI_LIKE_PATH")}}
+
+
+def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
     """True when a red gate's output names failing test files that are green when rerun alone (`final_files_cmd`): a flake, logged in REPO (GATE_KIND_FLAKE). No file named, no command, or still red -> False: the gate stays red."""
     rerun = rerun_cmd(cfg, test_files(out))
-    if not rerun or run_cmd(["sh", "-c", rerun], repo, PR_GATE_TIMEOUT_S).returncode:
+    if not rerun or run_cmd(["sh", "-c", rerun], repo, PR_GATE_TIMEOUT_S, **kw).returncode:
         return False
     record_flake(repo, rerun)
     return True
@@ -283,14 +291,15 @@ def _settles_alone(repo, cfg, out, run_cmd) -> bool:
 def _gates_gate(repo, cfg, br, runner=None):
     """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO, before the push; a red gate whose failing test files pass alone is a flake and counts green; a red one raises Blocked naming it. `runner(args, cwd, timeout)` -> returncode holder, default `_run`."""
     run_cmd = runner or _run
-    gates = [g["cmd"] for g in all_gates_of(cfg)]
+    gates = all_gates_of(cfg)
     ci = ci_commands(repo, cfg)
     before = ci_clean.snapshot(repo)
     red = []
     try:
-        for c in gates:
-            r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S)
-            if r.returncode and not _settles_alone(repo, cfg, (r.stdout or "") + (r.stderr or ""), run_cmd):
+        for g in gates:
+            c, kw = g["cmd"], _gate_kw(g.get("name"))
+            r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
+            if r.returncode and not _settles_alone(repo, cfg, (r.stdout or "") + (r.stderr or ""), run_cmd, **kw):
                 red.append(f"`{c}`")
         for c in ci:
             r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S)

@@ -7,10 +7,14 @@ import os
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ptest
+from pipeline import pr_ops
+from pipeline.configuration.literals import TOOL_ENV_PREFIX
+from tests.support.gitrepo import git
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -48,6 +52,54 @@ class GateCovExitTest(unittest.TestCase):
                 rc = ptest.main(["--cov", "--dir", d, "--jobs", "2"])
         self.assertEqual(rc, 1)
         self.assertIn("FAIL test_r.py", buf.getvalue())
+
+
+CI_LIKE = "/usr/bin:/bin"
+PR_CFG = {"gates": [{"name": "check", "cmd": "scripts/dev.sh check"}, {"name": "cov", "cmd": "scripts/dev.sh cov"}]}
+
+
+class _EnvRunner:
+    """Records the env keyword each gate command gets (None = the host env); every command is green."""
+
+    def __init__(self):
+        self.envs = {}
+
+    def __call__(self, args, cwd, timeout, env=None):
+        self.envs[args[-1]] = env
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+class CovGatePathTest(unittest.TestCase):
+    def setUp(self):
+        self.ws = tempfile.TemporaryDirectory()  # the workspace: its pipeline.json is what tool_setting reads from the cwd
+        self.addCleanup(self.ws.cleanup)
+        git(self.ws.name, "init", "-q")  # pr-ready reads the repo's git state (untracked files) around the gates
+        environ = mock.patch.dict(os.environ)
+        environ.start()
+        self.addCleanup(environ.stop)
+        os.environ.pop(TOOL_ENV_PREFIX + "CI_LIKE_PATH", None)
+        cwd = mock.patch("os.getcwd", return_value=self.ws.name)
+        cwd.start()
+        self.addCleanup(cwd.stop)
+
+    def _run_gates(self):
+        runner = _EnvRunner()
+        pr_ops._gates_gate(self.ws.name, PR_CFG, "stage/x", runner=runner)
+        return runner.envs
+
+    def test_cov_gate_gets_the_ci_like_path_and_the_rest_of_the_env(self):
+        envs = self._run_gates()
+        self.assertEqual(envs["scripts/dev.sh cov"]["PATH"], CI_LIKE)
+        self.assertEqual(envs["scripts/dev.sh cov"]["HOME"], os.environ["HOME"])
+
+    def test_other_gates_keep_the_host_env(self):
+        envs = self._run_gates()
+        self.assertIsNone(envs["scripts/dev.sh check"])
+
+    def test_pipeline_json_overrides_the_ci_like_path(self):
+        with open(os.path.join(self.ws.name, "pipeline.json"), "w", encoding="utf-8") as f:
+            json.dump({"tool_settings": {"ci_like_path": "/opt/ci/bin"}}, f)
+        self.assertEqual(self._run_gates()["scripts/dev.sh cov"]["PATH"], "/opt/ci/bin")
 
 
 if __name__ == "__main__":

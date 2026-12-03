@@ -36,7 +36,7 @@ class FakeRunner:
     def __init__(self, red=(), out=None):
         self.red, self.out, self.seen = set(red), out or {}, []
 
-    def __call__(self, args, cwd, timeout):
+    def __call__(self, args, cwd, timeout, env=None):
         self.seen.append((args[-1], cwd, timeout))
         return SimpleNamespace(returncode=1 if args[-1] in self.red else 0, stdout="", stderr=self.out.get(args[-1], ""))
 
