@@ -144,6 +144,7 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
         f"Stage {S}: {what} Reports: {', '.join(reports)}. Split what is wrong into fix tasks exactly as you plan a stage: append the entries "
         f"to .work/{S}/TASKS.md in the format it already uses (task numbers after the last existing one, the driver chooses models, every task starts on Haiku), write the task-N.md files, and add ONE line "
         f"`wave {last_wave + 1}: task-a, task-b` (parallel only when they share no paths). Do not touch existing rows. Skip nits. "
+        f"Every fix task file gets the header line `Audit-fix: yes` (the arch audit then never counts it as the stage's e2e task). "
         f"If the report shows the tool or environment failed (browser did not start, server unreachable, toolchain missing) and not a defect in the change, plan nothing and reply BLOCKED."
         + digest
         + STALE_REPORT_NOTE.format(retry=f"{tool_cmd('orch.py')} retry {name_of_stage(S)} --step {STALE_RETRY_STEP}")
@@ -465,7 +466,7 @@ def ui_e2e_finding(a, flags, tasks) -> str | None:
     if not flags["ui"] or not tasks:
         return None
     stage_root = os.path.join(a.dir, WORK_DIR, a.stage)  # task files sit in .work/<stage>/, next to TASKS.md
-    if has_e2e_task(stage_root, tasks, last_wave_only=False):
+    if has_e2e_task(stage_root, tasks, last_wave_only=True, skip_fix=True):
         return None
     last = max(t["wave"] for t in tasks)
     return (

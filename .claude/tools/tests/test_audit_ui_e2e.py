@@ -42,16 +42,50 @@ class UiE2eFindingTest(unittest.TestCase):
     def test_ui_stage_with_e2e_last_task_passes(self):
         self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, self.tasks(E2E_DONE)))
 
+    def write_fix(self, tid, done):
+        self.write_task(tid, f"Audit-fix: yes\n{done}")
+
     def test_e2e_in_earlier_wave_passes_when_last_wave_is_a_fix(self):
-        self.write_task("task-1", E2E_DONE)
-        self.write_task("task-2", DECOY_DONE)
-        self.write_task("task-3", DECOY_DONE)
+        self.write_task("task-1", DECOY_DONE)
+        self.write_task("task-2", E2E_DONE)
+        self.write_fix("task-3", DECOY_DONE)
         tasks = [
-            {"id": "task-1", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
             {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
             {"id": "task-3", "wave": 3, "owner_sonnet": False, "review_sonnet": False},
         ]
         self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, tasks))
+
+    def test_e2e_only_in_wave_one_fails_when_last_wave_is_plain(self):
+        self.write_task("task-1", E2E_DONE)
+        self.write_task("task-2", DECOY_DONE)
+        tasks = [
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        self.assertTrue((audit_phases.ui_e2e_finding(self.a, UI, tasks) or "").startswith("FAIL"))
+
+    def test_fix_task_without_header_and_no_e2e_fails(self):
+        self.write_task("task-1", E2E_DONE)
+        self.write_task("task-2", DECOY_DONE)
+        tasks = [
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 3, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        self.assertTrue((audit_phases.ui_e2e_finding(self.a, UI, tasks) or "").startswith("FAIL"))
+
+    def test_fix_task_with_e2e_and_header_does_not_count(self):
+        self.write_task("task-1", DECOY_DONE)
+        self.write_fix("task-2", E2E_DONE)
+        tasks = [
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        self.assertTrue((audit_phases.ui_e2e_finding(self.a, UI, tasks) or "").startswith("FAIL"))
+
+    def test_fix_brief_tells_architect_to_mark_fix_tasks(self):
+        step = audit_phases.fix_step(self.a, self.tasks(DECOY_DONE), "fix-plan-1", [], "what", "key", "why")
+        self.assertIn("Audit-fix: yes", step["prompt"])
 
     def test_non_ui_stage_untouched(self):
         self.assertIsNone(audit_phases.ui_e2e_finding(self.a, PLAIN, self.tasks(DECOY_DONE)))
