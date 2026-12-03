@@ -122,6 +122,11 @@ class AgentRules(unittest.TestCase):
         self.assertIn("stops after two rounds of edge cases", text)
         self.assertIn("do not start round three", text)
 
+    def test_reviewer_mutation_check_and_fragile_test_rules(self):
+        text = read(os.path.join(AGENTS, "reviewer.md"))
+        self.assertIn("CHECK-ERROR", text)
+        self.assertIn("fragile", text)
+
     def test_architect_audit_fix_guard_and_lint_rules(self):
         text = read(os.path.join(AGENTS, "architect.md"))
         self.assertIn("lazy re-export", text)

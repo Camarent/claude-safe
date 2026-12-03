@@ -24,6 +24,7 @@ Check
 3. Data and compliance: personal data or identifiers in code, docs, fixtures, commit author/committer/messages, build output and `dist/`; secrets and tokens (run the AUDIT.md secret scanner over the tree AND history); absolute local paths, hostnames, session ids; copyrighted material or screenshots in tracked files; telemetry or network calls sending user progress anywhere; privacy claims versus behaviour.
 4. Guard rails: hooks and ignore files meant to prevent leaks: do they work (test in a scratch repo)?
 5. Efficiency: cost of the security measures: heavy scans or sanitisers in hot paths, repeated validation, unneeded dependencies (size, install time), redundant guards. Say what you measured and what you only suspect.
+6. Tests marked `fragile` (a guard, pin or flag they depend on): read their assertions more closely before you accept them.
 
 Remit: your Check items and the brief's Acceptance items only. Raise nothing outside it, even when seen.
 
