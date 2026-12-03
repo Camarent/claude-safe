@@ -100,6 +100,9 @@ class PhaseHarness(_Mixin):
         head.start()
         self.addCleanup(head.stop)
         self.d = tracked_mkdtemp()
+        cwd = os.getcwd()
+        os.chdir(self.d)  # cli_orch refuses retry/skip from a job worktree cwd: run from the temp checkout, not the checkout this test runs in
+        self.addCleanup(os.chdir, cwd)
         os.makedirs(f"{self.d}/.work/s/reports")
         Path(f"{self.d}/pipeline.json").write_text(
             '{"test_env": {"SAMPLE_LIB_ROOT": "."}, "branch_work": "dev", "qualityrun": false, "testrun": false}', encoding="utf-8"
