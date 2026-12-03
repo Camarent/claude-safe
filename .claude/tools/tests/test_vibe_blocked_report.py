@@ -6,7 +6,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, providers, routed_session
+from pipeline import providers, routed_session
+from pipeline import session as session_mod
 from pipeline.configuration import CLAUDE_PROVIDER, VIBE_BLOCKED_MARK
 
 ROW = {"role": "dev", "tier": 2, "provider": "vibe", "model": "m"}
@@ -15,7 +16,7 @@ BLOCKED = {"provider": "vibe", "clean_failure": True, "error": VIBE_BLOCKED_MARK
 
 class BlockedReport(unittest.TestCase):
     def _limit_run(self, vibe_res):
-        claude_session = mock.patch.object(claude, "session", return_value={"provider": CLAUDE_PROVIDER})
+        claude_session = mock.patch.object(session_mod, "session", return_value={"provider": CLAUDE_PROVIDER})
         route = mock.patch.object(providers, "route", return_value={**ROW, "provider": CLAUDE_PROVIDER})
         fb = mock.patch.object(providers, "fallback_route", return_value=ROW)
         vibe = mock.patch.object(routed_session, "_vibe_run", return_value=vibe_res)

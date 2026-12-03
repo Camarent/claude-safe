@@ -10,7 +10,8 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import qrun
 import wt
-from pipeline import claude, driver
+from pipeline import driver
+from pipeline import session as session_mod
 from pipeline.configuration import (
     ENV_AGENT_KIND,
     ENV_GATE_KIND,
@@ -53,7 +54,7 @@ class MutationTimeoutTest(unittest.TestCase):
 
         d = {"id": "r1", "agent": agent, "model": "haiku", "prompt": "p", "task": TASK}
         with (
-            unittest.mock.patch.object(claude, "session", fake),
+            unittest.mock.patch.object(session_mod, "session", fake),
             unittest.mock.patch.object(driver, "orch", lambda *a: {}),
             self.assertRaises(OSError),
         ):

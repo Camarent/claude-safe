@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import denial_log
 from pipeline import claude
+from pipeline import session as session_mod
 from pipeline.configuration import ENV_DENIAL_SESSION, ENV_SCRATCH_DIR
 from retro import denials
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -139,7 +140,7 @@ class SessionRows(unittest.TestCase):
             return {"permission_denials": den}
 
         with mock.patch.object(claude, "run_claude", fake_run):
-            res = claude.session(["claude"], scratch, env_extra={ENV_SCRATCH_DIR: scratch})
+            res = session_mod.session(["claude"], scratch, env_extra={ENV_SCRATCH_DIR: scratch})
         self.assertEqual(res["denials"], ["Bash: ls", "Bash: rm x guard"])
 
 

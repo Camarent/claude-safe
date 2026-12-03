@@ -8,7 +8,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, plan_run
+from pipeline import plan_run
+from pipeline import session as session_mod
 from pipeline.configuration import EXIT_LIMIT, GAPS_FILE, PLAN_FILE, PLAN_REVIEW_GAPS_FILE, PLAN_REVIEW_REPORT_FILE, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -53,7 +54,7 @@ class PlanRunGapsFinalTest(unittest.TestCase):
             return "DONE"
 
         with (
-            mock.patch.object(claude, "session", side_effect=self.fake_reviewer(report_text)),
+            mock.patch.object(session_mod, "session", side_effect=self.fake_reviewer(report_text)),
             mock.patch.object(plan_run, "session", side_effect=plan_session),
             mock.patch.object(plan_run, "code_context", return_value=""),
             mock.patch.object(plan_run, "check_now", return_value=(3, [])),

@@ -10,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, providers, routed_session
+from pipeline import session as session_mod
 
 NOTICE = "You've hit your 5-hour limit · resets 8pm (UTC)"
 SETTINGS = {"LIMIT_RECHECK_S": 900, "LIMIT_PROBE_TIMEOUT_S": 120, "LIMIT_PROBE_PROMPT": "Reply with the word ok."}
@@ -45,7 +46,7 @@ class LimitProbeTest(unittest.TestCase):
             mock.patch.object(claude.subprocess, "run", side_effect=AssertionError("real git")),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
         ):
-            u = claude.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now, probe=probe, on_limit=on_limit)
+            u = session_mod.session(["-p", "x"], ".", 5, sleep=clock.sleep, now=clock.now, probe=probe, on_limit=on_limit)
         return u, run
 
     def test_probe_success_ends_the_wait_after_the_slice(self):
@@ -103,7 +104,7 @@ class LimitProbeTest(unittest.TestCase):
             claude.kill_on_signal(),
             self.assertRaises(SystemExit) as cm,
         ):
-            claude.session(["-p", "x"], ".", 5, sleep=sigterm_on_sleep, now=FakeClock().now)
+            session_mod.session(["-p", "x"], ".", 5, sleep=sigterm_on_sleep, now=FakeClock().now)
         self.assertEqual(cm.exception.code, 128 + signal.SIGTERM)
         self.assertEqual(run.call_count, 1)
         self.assertFalse(claude.STOPPING)

@@ -10,6 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import claude, metrics, slow_suite, util
+from . import session as session_mod
 from .audit_phases import save_audit_reply
 from .configuration import (
     ACCEPTANCE_STEP,
@@ -209,7 +210,7 @@ def _count_fallback(c, d, role, u) -> None:
 def _dev_session(c, d, f, args) -> dict:
     """One dev session in its job worktree, with the write guard env; the route of its dispatch (route_of) picks the provider."""
     role, tier = route_of(d)
-    u = claude.session_of(c)(
+    u = session_mod.session_of(c)(
         args,
         session_cwd(c, d),
         done_file=f,
@@ -229,7 +230,7 @@ def _review_session(c, d, f, args) -> tuple[dict, bool]:
     if why:
         return dict(claude.usage({}), error=True, result=f"{VERDICT_PREFIX}BLOCKED\nreview not started: {why}"), False
     try:
-        u = claude.session_of(c)(
+        u = session_mod.session_of(c)(
             args,
             c.dir,
             done_file=f,

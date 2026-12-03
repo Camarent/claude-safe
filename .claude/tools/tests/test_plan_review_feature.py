@@ -55,7 +55,7 @@ class PlanReviewFeature(unittest.TestCase):
             mock.patch.object(pf, "read_phases", return_value=phases(*dirs)),
             mock.patch.object(cli_feature, "project", return_value={"max_tasks": MAX_TASKS}),
             mock.patch.object(cli_feature, "phase_ctx"),
-            mock.patch.object(cli_feature.claude, "session", side_effect=fake_session),
+            mock.patch.object(cli_feature.session_mod, "session", side_effect=fake_session),
             mock.patch.object(cli_feature.plan_check, "check_stage", return_value=(TASKS_NOW, [])),
             redirect_stdout(out),
         ):

@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from pipeline import claude, providers, routed_session
+from pipeline import session as session_mod
 from pipeline.run import Run
 
 CLAUDE_ROW = {"role": "dev", "tier": 2, "provider": "claude", "model": "", "effort": "", "max_turns": None, "budget": None, "timeout": None}
@@ -25,7 +26,7 @@ class RoutedSession(unittest.TestCase):
     """The two runners the routed session chooses between are stubs: claude.session and its own vibe run."""
 
     def setUp(self):
-        self.claude_path = mock.patch.object(claude, "session", return_value=CLAIMED_CLAUDE)
+        self.claude_path = mock.patch.object(session_mod, "session", return_value=CLAIMED_CLAUDE)
         self.vibe_path = mock.patch.object(routed_session, "_vibe_run", return_value=CLAIMED_VIBE)
         self.mock_claude = self.claude_path.start()
         self.mock_vibe = self.vibe_path.start()
@@ -107,17 +108,17 @@ class ClaudeSessionIsClaudeOnly(unittest.TestCase):
 
 class SessionOf(unittest.TestCase):
     def test_a_run_without_a_session_gets_the_claude_only_session(self):
-        self.assertIs(claude.session_of(Run()), claude.session)
-        self.assertIs(claude.session_of(object()), claude.session)
+        self.assertIs(session_mod.session_of(Run()), session_mod.session)
+        self.assertIs(session_mod.session_of(object()), session_mod.session)
 
     def test_a_run_with_a_session_gets_that_one(self):
         fake = mock.Mock()
-        self.assertIs(claude.session_of(Run(session=fake)), fake)
+        self.assertIs(session_mod.session_of(Run(session=fake)), fake)
 
     def test_the_session_is_found_where_a_patched_claude_session_is(self):
         replacement = mock.Mock(return_value={"provider": "claude"})
-        with mock.patch.object(claude, "session", replacement):
-            self.assertIs(claude.session_of(Run()), replacement)
+        with mock.patch.object(session_mod, "session", replacement):
+            self.assertIs(session_mod.session_of(Run()), replacement)
 
     def test_the_entry_scripts_pass_the_routed_session_to_main(self):
         for name in ("wave.py", "plan.py"):

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import wt
 from pipeline import claude, driver, steps, worktree_merge, worktrees
+from pipeline import session as session_mod
 from pipeline.configuration import ENV_REVIEW_DIR
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -112,7 +113,7 @@ class ReviewResetTest(unittest.TestCase):
 
         d = {"id": "r1", "agent": agent, "model": "haiku", "prompt": "p", "task": TASK}
         with (
-            unittest.mock.patch.object(claude, "session", fake),
+            unittest.mock.patch.object(session_mod, "session", fake),
             unittest.mock.patch.object(driver, "orch", lambda *a: {}),
             self.assertRaises(OSError),
         ):
@@ -144,7 +145,7 @@ class ReviewResetTest(unittest.TestCase):
             return {"result": "x"}
 
         with (
-            unittest.mock.patch.object(claude, "session", fake),
+            unittest.mock.patch.object(session_mod, "session", fake),
             unittest.mock.patch.object(driver, "orch", lambda *a: {}),
             unittest.mock.patch.object(driver, "review_reset", return_value="boom"),
         ):

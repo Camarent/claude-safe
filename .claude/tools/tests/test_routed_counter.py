@@ -11,7 +11,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tools dir: the pipeline and retro packages
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pipeline import claude, driver, providers, routed_session
+from pipeline import driver, providers, routed_session
+from pipeline import session as session_mod
 from pipeline.configuration import EV_PROVIDER_FALLBACK, ORCH_LOG, WORK_DIR
 from retro import feature_retro
 
@@ -26,7 +27,7 @@ class FailedProviderNamed(unittest.TestCase):
 
     def setUp(self):
         for patch in (
-            mock.patch.object(claude, "session", return_value=CLAIMED_CLAUDE),
+            mock.patch.object(session_mod, "session", return_value=CLAIMED_CLAUDE),
             mock.patch.object(routed_session, "_vibe_run", return_value=FAILED_VIBE),
             mock.patch.object(providers, "route", return_value=VIBE_ROW),
         ):
