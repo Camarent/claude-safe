@@ -4,7 +4,7 @@ import collections
 import os
 import time
 
-from .configuration import EV_REPORT, EV_SKIP, PLAN_FILE, TASKS_FILE, VIBE_PROVIDER
+from .configuration import EV_DISPATCH, EV_REPORT, EV_SKIP, EVENT_LINE_FORMAT, PLAN_FILE, TASKS_FILE, VIBE_PROVIDER
 from .plan_files import parse_phase_rows
 from .steps import history
 from .tasks import parse_tasks
@@ -54,6 +54,16 @@ def status_line(c, ds) -> str:
     where = _where(c.tasks(), tasks, ds)
     who = " ".join(f"{k}×{n}" if n > 1 else k for k, n in collections.Counter(d["agent"] for d in ds).items())
     return f"[{position(tm)}] {where} · tasks {done}/{len(tasks)} done · {who} · planned {c.disp}{'/' + str(c.limit) if c.limit else ''} Sonnet/Opus calls{_other_provider_part(c)} · ${c.cost:.2f}"
+
+
+def event_line(e) -> str:
+    """`task-3 report reviewer PASS`: one orch.jsonl step event (dispatch, report or skip) in EVENT_LINE_FORMAT; a step with no task shows its id."""
+    return EVENT_LINE_FORMAT.format(task=e.get("task", e.get("id", "")), event=e["ev"], role=e.get("role", ""), verdict=e.get("verdict", "")).rstrip()
+
+
+def event_lines(evs) -> list[str]:
+    """One event_line per dispatch, report or skip event in evs, in order; other events print nothing."""
+    return [event_line(e) for e in evs if e.get("ev") in (EV_DISPATCH, EV_REPORT, EV_SKIP)]
 
 
 PLAN_STEPS = ("startup", "context", "plan", "plan-opus", "check", "plan-fix", "plan-review")  # planning order; unknown step names sort last

@@ -1,13 +1,16 @@
 """Synthetic test of the one-line status."""
 
+import io
 import json
 import os
 import sys
 import unittest
+from contextlib import redirect_stdout
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import progress
+from pipeline import cli_wave, progress
 from pipeline.ctx import Ctx
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -48,6 +51,59 @@ class StatusLine(unittest.TestCase):
         os.makedirs(plain)
         open(os.path.join(plain, "TASKS.md"), "w").close()
         self.assertTrue(progress.status_line(Ctx(SimpleNamespace(stage="plain", dir=d)), []).startswith("[plain]"))  # an ordinary stage: just its name
+
+
+class EventLine(unittest.TestCase):
+    def test_dispatch_report_merge_and_push_events_one_line_each(self):
+        self.assertEqual(progress.event_line({"ev": "dispatch", "id": "a1", "task": "t3", "role": "dev"}), "t3 dispatch dev")
+        self.assertEqual(
+            progress.event_line({"ev": "report", "id": "a2", "task": "t3", "role": "reviewer", "verdict": "PASS"}),
+            "t3 report reviewer PASS",
+        )
+        self.assertEqual(
+            progress.event_line({"ev": "report", "id": "merge-w1", "role": "script", "verdict": "FAIL"}),
+            "merge-w1 report script FAIL",
+        )  # a merge step has no task: its id shows
+        self.assertEqual(progress.event_line({"ev": "dispatch", "id": "pr-push-w1", "role": "script"}), "pr-push-w1 dispatch script")
+        self.assertEqual(progress.event_line({"ev": "skip", "id": "a3", "task": "t5", "role": "dev"}), "t5 skip dev")
+
+    def test_event_lines_skip_other_events(self):
+        evs = [
+            {"ev": "setup", "task": "t1"},
+            {"ev": "dispatch", "id": "a1", "task": "t1", "role": "dev"},
+            {"ev": "merge_residue_reset", "files": []},
+        ]
+        self.assertEqual(progress.event_lines(evs), ["t1 dispatch dev"])
+
+
+class RunWaveEvents(unittest.TestCase):
+    def test_run_wave_prints_only_the_events_this_wave_appended(self):
+        d = tracked_mkdtemp()
+        feat = os.path.join(d, ".work", "F")
+        stage = os.path.join(feat, "phases", "02-b")
+        os.makedirs(stage)
+        with open(os.path.join(feat, "Plan.md"), "w") as f:
+            f.write(
+                "## Phases\n| dir | goal | done | deps | paths | status |\n|---|---|---|---|---|---|\n"
+                + "".join(f"| {n} | g | true | | src/{n} | todo |\n" for n in ("01-a", "02-b", "03-c"))
+            )
+        with open(os.path.join(stage, "TASKS.md"), "w") as f:
+            f.write("| task | what | owner | price | review |\n|---|---|---|---|---|\n| u7 | x | dev | 1 | wave 1, haiku |\n")
+        with open(os.path.join(stage, "orch.jsonl"), "w") as f:
+            f.write(json.dumps({"ev": "dispatch", "id": "old1", "task": "task-0", "role": "dev"}) + "\n")
+        c = Ctx(SimpleNamespace(stage="F/phases/02-b", dir=d))
+
+        def fake_do_wave(ctx, ds):
+            with open(ctx.log, "a") as f:
+                f.write(json.dumps({"ev": "dispatch", "id": "a2", "task": "u7", "role": "dev"}) + "\n")
+                f.write(json.dumps({"ev": "report", "id": "a2", "task": "u7", "role": "reviewer", "verdict": "PASS"}) + "\n")
+
+        out = io.StringIO()
+        with mock.patch.object(cli_wave.driver, "do_wave", side_effect=fake_do_wave), redirect_stdout(out):
+            cli_wave._run_wave(c, [{"id": "a2", "agent": "dev"}])
+        lines = out.getvalue().splitlines()
+        self.assertTrue(lines[0].startswith("[p2/3 02-b]"))  # the status line comes first
+        self.assertEqual(lines[1:], ["u7 dispatch dev", "u7 report reviewer PASS"])  # only this wave's events, not task-0
 
 
 if __name__ == "__main__":

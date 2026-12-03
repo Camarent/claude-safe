@@ -29,4 +29,7 @@ STATUS_LINE_RUNNING_LIST = "running: {running}"  # wave status line naming the s
 ROUND_WORD = "round"  # word before the reviewer round number in a status line
 STATUS_NEXT_RETRY = "dev retrying"  # next action shown after a reviewer FAIL of the current round
 STEP_LABEL_REVIEW = "review"  # step name of the reviewer role in a status line
+EVENT_LINE_FORMAT = (
+    "{task} {event} {role} {verdict}"  # one line the driver prints per orch.jsonl step event as it happens: task, event kind, role, verdict (blank when none)
+)
 TASK_STATE_DONE, TASK_STATE_FAILED, TASK_STATE_OPEN = "done", "failed", "open"  # per-task states of the step state summary

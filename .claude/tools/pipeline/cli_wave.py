@@ -478,9 +478,12 @@ def _run_wave(c, ds):
     c.mwave += bool(heavy)
     c.sessions += len(model)
     print(progress.status_line(c, ds), flush=True)
+    before = len(read_jsonl(c.log))
     try:
         driver.do_wave(c, ds)
     finally:
+        for line in progress.event_lines(read_jsonl(c.log)[before:]):  # the step events this wave appended, as they happened
+            print(line, flush=True)
         # recount from the logs even when the wave raised: a dispatch that ran on another provider does not count (limits.heavy_count)
         c.disp = limits.heavy_count(read_jsonl(c.log), read_jsonl(c.metrics))
 
