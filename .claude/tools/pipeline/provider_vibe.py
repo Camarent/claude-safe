@@ -280,7 +280,7 @@ def run(
 
 def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs):
     """One vibe run for ROUTE with the scratch dir in env_extra or the process environment.
-    shape: the claude.usage of the caller (claude.session passes it); this module does not import claude, which imports it.
+    shape: the claude.usage of the caller (session.py session passes it); this module does not import claude, which imports it.
     base: the git base the job diff is checked against (vibe_guard.diff_check); None skips the check. vibe_cmd: the command, split (default VIBE_CMD).
     sleep: the wait between retries (injected by tests). The job scratch dir comes from env_extra (ENV_SCRATCH_DIR, set per job by the driver), else from the process environment."""
     cmd = tuple(vibe_cmd) if vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())

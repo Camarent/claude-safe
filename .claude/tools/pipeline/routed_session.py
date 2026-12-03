@@ -46,10 +46,10 @@ def _escalate_report(res) -> dict[str, Any]:
 def session(
     args, cwd, timeout=None, done_file=None, env_extra=None, pgid_file=None, sleep=time.sleep, now=time.time, role=None, tier=None, vibe=None
 ) -> dict[str, Any]:
-    """The claude.session signature. ROLE, TIER: the route of the session (providers.route). A row on a provider other than claude runs the session through
+    """The session.py session signature. ROLE, TIER: the route of the session (providers.route). A row on a provider other than claude runs the session through
     provider_vibe with the kwargs VIBE (agent_tools, base, allowed_paths, allow_claude, vibe_cmd, sleep); a clean vibe failure reruns it once on claude
     (fallback 'vibe-failed'). A Claude usage limit runs the role once on the provider PROVIDER_FALLBACK names for it, when that provider is enabled and has a
-    row for the role (fallback 'usage-limit'); otherwise claude.session waits for the reset."""
+    row for the role (fallback 'usage-limit'); otherwise session.py session waits for the reset."""
     wait = claude.default_timeout() if timeout is None else timeout
     env, _ = claude.denial_env(env_extra)
 
