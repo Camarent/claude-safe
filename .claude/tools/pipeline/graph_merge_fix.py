@@ -86,6 +86,26 @@ def _stage_holds_jobs(a, only=None) -> bool:
     return checked
 
 
+def _all_ancestors(a, members) -> bool:
+    """True when every job branch of the wave is an ancestor of the stage branch (`git merge-base --is-ancestor <branch> HEAD`) in each root of `_repo_roots`: the merger's DONE can be trusted. A branch absent from a root has no change there. No job branch, no root, no branch found or any git error -> False: the report is not trusted, the script merge runs again."""
+    branches = _job_branches(a, members)
+    if not branches:
+        return False
+    checked = False
+    try:
+        for root in _repo_roots(a)[1]:
+            out = gitx.try_out(root, "branch", "--format=%(refname:short)")
+            if out is None:
+                return False
+            for b in set(out.split()) & branches:  # a member's branch absent here: it has no change in this repo
+                checked = True
+                if gitx.try_out(root, "merge-base", "--is-ancestor", b, "HEAD") is None:
+                    return False
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return checked
+
+
 SUPERSET_RULE = "If the job's squash is empty after `--ours` and nothing else is staged, or the job only modifies/deletes files the stage already deleted (modify/delete conflict), the stage already holds a superset: report DONE with a `RESOLVED: <path>: target: superset` line, no re-merge. "
 SUPERSET_RULE_WORKTREE = SUPERSET_RULE + "Worktree mode: no cleanup either, the script removes the worktrees and branches. "
 
@@ -216,7 +236,7 @@ def _fix_gate(a, evs, members, wave, n, parts, cmd, rep, merger_ok=True, tag="")
 
 
 def _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag=""):
-    """A script merge FAILed without a red gate: skip when merged by hand, else one Sonnet merger fix, then the script again."""
+    """A script merge FAILed without a red gate: skip when merged by hand, else one Sonnet merger fix, then the script again. The merger's DONE is trusted only when every job branch of the wave is an ancestor of the stage branch (`_all_ancestors`) AND the re-merge merge-w<N><tag>-2 ends DONE (it re-runs the gates, a red one goes to _fix_gate); otherwise it is a FAIL-like continue (merge-w<N><tag>-2 runs again)."""
     ids = ",".join(t["id"] for t in members)
     if _already_merged(a, members):  # merged by hand (wt.py mark-merged or branch content already in the work branch): skip the merger, let the script finish
         return run_phase(a, evs, [step(f"merge-w{wave}{tag}-2", "script", None, cmd, {DONE}, None, "merge by script, tasks already merged by hand")], n)
@@ -241,10 +261,31 @@ def _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag=""):
     if r:
         return r
     _flag_resolved(a, wave, tag)
-    done, r = _superset_step(a, evs, members, wave, n, tag, cmd)  # the stage holds the job already (git confirmed): no merge to commit
+    done, r = _superset_step(a, evs, members, wave, n, tag, cmd)  # the stage holds the job already (git confirmed, squash-safe): no merge to commit
     if done:
         return r
-    return _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag)
+    if _all_ancestors(a, members):  # script check after the merger report, before its DONE is accepted: every job branch is in the stage branch
+        r = _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag)  # the re-merge still runs: it re-runs the gates, a red one goes to _fix_gate
+        if r:
+            return r
+        fix = last_report(read_jsonl(paths(a)[1]), f"merge-w{wave}{tag}-2")  # the re-merge report is the proof of the DONE
+        append_event(  # the script merge ended DONE: now the merger's DONE is accepted
+            paths(a)[1],
+            {
+                "ev": EV_REPORT,
+                "id": f"ancestor-merge-w{wave}{tag}-{n}",
+                "task": f"merge-w{wave}{tag}",
+                "role": "script",
+                "verdict": DONE,
+                "reason": "every job branch is an ancestor of the stage branch",
+                "why": "ancestors",
+                "file": fix,
+            },
+        )
+        return None
+    return _after_fix_merge(
+        a, evs, members, wave, n, parts, cmd, tag
+    )  # a job branch is missing from the stage: FAIL-like continue, the script merge runs again
 
 
 def _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag):
