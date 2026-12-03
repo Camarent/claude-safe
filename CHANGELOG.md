@@ -3,6 +3,37 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.4] - 2026-12-03
+
+### Added
+
+- cs-plan check rejects a new test file no Test line runs
+- warn research one-row-per Done with low turn cap
+
+### Fixed
+
+- sort imports in vibe_confine and vibe_git for ruff I001
+- deny git env config when a git call sits in a sh -c body
+- split git config alias positional scan out of _config_alias_write
+- edit-task PlanError text is not a kind prefix
+- vibe turn cap with no report escalates, not unreported
+- sort pr_ops imports for ruff I001
+- fix ruff SIM110 and I001 findings in Test line readers
+- use datetime.UTC alias in lead_cost day line
+- release-tag workflow waits for the pipeline release page
+- import Callable from collections.abc in session.py for ruff UP035
+- deny git -c alias.* config in any position
+
+### Changed
+
+- name session.py session and session_of in stale comments
+- public names for pr_wait helpers used by pr_ops
+- restore qrun output rule in architect stay-in-worktree paragraph
+- lead output, wait and branch rules
+- public names for cross-module config helpers
+- vibe_guard frontmatter_tools reads one line list for the fence
+- poll helpers and QueuedWatch move to pr_wait
+
 ## [0.2.3] - 2026-12-02
 
 ### Added
