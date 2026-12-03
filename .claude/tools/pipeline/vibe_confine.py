@@ -39,6 +39,13 @@ GIT_VALUE_OPTS = (
 )  # global git options that take the next token as value
 GIT_CONFIG_OPTS = ("-c", "--config-env")  # global git options whose value is `NAME=...`: NAME is a config key
 GIT_ALIAS_PREFIX = "alias."  # an alias can hide a push or commit behind any other subcommand name
+GIT_ALIAS_DENY = "git -c alias.* is not allowed in a job: an alias can hide a push or commit. Remove the alias config."
+GIT_ENV_CONFIG_RE = re.compile(r"^GIT_CONFIG_(COUNT|KEY_\d+)$")  # env vars that git reads as config pairs, the env form of `-c`
+GIT_CONFIG_READ_OPTS = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l")  # `git config` reads: no write
+GIT_CONFIG_WRITE_OPTS = ("--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section")
+GIT_CONFIG_READ_SUBS = ("get", "get-all", "get-regexp", "get-urlmatch", "list")  # `git config <subcommand>` forms that only read
+GIT_CONFIG_WRITE_SUBS = ("set", "add", "unset", "unset-all", "replace-all", "rename-section", "remove-section")  # `git config <subcommand>` forms that write
+GIT_CONFIG_FILE_OPTS = ("-f", "--file", "--blob")  # `git config` options that take the next word as value
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
 REDIRECT_RE = re.compile(
     r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
@@ -109,12 +116,17 @@ def _redirect_path(raw) -> str:
         return raw
 
 
+def _split_words(seg) -> list[str]:
+    """-> the shell words of SEG, raw: VAR=value words and wrapper words are kept (quotes removed)."""
+    try:
+        return shlex.split(seg)
+    except ValueError:
+        return re.findall(r"[^\s\"']+", seg)
+
+
 def _argv(seg) -> list[str]:
     """-> the words of SEG as the shell runs them: VAR=value words, wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`."""
-    try:
-        argv = shlex.split(seg)
-    except ValueError:
-        argv = re.findall(r"[^\s\"']+", seg)
+    argv = _split_words(seg)
     owner, pending = "", 0  # owner: the wrapper word the loop is inside; pending: its positional words still to skip
     while argv:
         raw = argv[0]
@@ -158,10 +170,10 @@ def _shell_c_body(argv):
     return None
 
 
-def _git_subcommand(argv) -> str:
-    """-> the git subcommand of ARGV (global options skipped, value options consume their value), '' when ARGV is not a git call."""
+def _git_sub_index(argv) -> int:
+    """-> the index in ARGV of the git subcommand (global options skipped, value options consume their value), -1 when ARGV is not a git call or has none."""
     if not argv or argv[0] != "git":
-        return ""
+        return -1
     i = 1
     while i < len(argv):
         if argv[i] in GIT_VALUE_OPTS:
@@ -169,7 +181,56 @@ def _git_subcommand(argv) -> str:
         elif argv[i].startswith("-"):
             i += 1
         else:
-            return argv[i]
+            return i
+    return -1
+
+
+def _git_subcommand(argv) -> str:
+    """-> the git subcommand of ARGV, '' when ARGV is not a git call."""
+    i = _git_sub_index(argv)
+    return argv[i] if i >= 0 else ""
+
+
+def _config_positionals(args) -> list[str]:
+    """-> the positional words of the `git config` ARGS, the value of a file option (`-f FILE`) skipped with its value and the other options dropped."""
+    positional, j = [], 0
+    while j < len(args):
+        if args[j] in GIT_CONFIG_FILE_OPTS:
+            j += 2
+        elif args[j].startswith("-"):
+            j += 1
+        else:
+            positional.append(args[j])
+            j += 1
+    return positional
+
+
+def _config_alias_write(argv) -> bool:
+    """True when ARGV is a `git config` call that writes an alias.* key (a set, add, unset or replace). A read (`--get`, `--list`, or the key alone) is not a write."""
+    i = _git_sub_index(argv)
+    if i < 0 or argv[i] != "config":
+        return False
+    args = argv[i + 1 :]
+    if any(a in GIT_CONFIG_READ_OPTS for a in args):
+        return False
+    positional = _config_positionals(args)
+    if not positional or positional[0] in GIT_CONFIG_READ_SUBS:
+        return False
+    sub_write = positional[0] in GIT_CONFIG_WRITE_SUBS
+    if sub_write:
+        positional = positional[1:]
+    if not positional or not positional[0].lower().startswith(GIT_ALIAS_PREFIX):
+        return False
+    return sub_write or len(positional) >= 2 or any(a in GIT_CONFIG_WRITE_OPTS for a in args)
+
+
+def _env_config_reason(seg, argv) -> str:
+    """'' unless ARGV is a git call and SEG sets GIT_CONFIG_COUNT or GIT_CONFIG_KEY_<n> as an env word (`GIT_CONFIG_COUNT=1 git ...`): git reads those as config pairs, so an alias can be set this way. Scanned on the raw words of SEG, since _argv drops the VAR=value words."""
+    if not argv or argv[0] != "git":
+        return ""
+    for word in _split_words(seg):
+        if ENV_ASSIGN_RE.match(word) and GIT_ENV_CONFIG_RE.match(word.split("=", 1)[0]):
+            return "git env config (GIT_CONFIG_COUNT or GIT_CONFIG_KEY_<n>) is not allowed in a job: it can set an alias that hides a push or commit. Remove the env assign."
     return ""
 
 
@@ -200,8 +261,10 @@ def _git_config_names(argv) -> list[str]:
 def _git_reason(argv) -> str:
     """'' when ARGV is not a git push or commit or alias config; else the deny text."""
     if any(name.lower().startswith(GIT_ALIAS_PREFIX) for name in _git_config_names(argv)):
-        return "git -c alias.* is not allowed in a job: an alias can hide a push or commit. Remove the alias config."
+        return GIT_ALIAS_DENY
     sub = _git_subcommand(argv)
+    if sub == "config" and _config_alias_write(argv):
+        return GIT_ALIAS_DENY
     if sub == "push":
         return "git push is not allowed in a job: the driver publishes. Remove the push."
     if sub == "commit":
@@ -379,7 +442,7 @@ def _bash_reason(cmd, worktree, scratch) -> str:
             why = _bash_reason(body, worktree, scratch)
             if why:
                 return why
-        why = _git_reason(argv) or _recursive_reason(argv)
+        why = _env_config_reason(seg, argv) or _git_reason(argv) or _recursive_reason(argv)
         if why:
             return why
         head = shlex.join(argv)
