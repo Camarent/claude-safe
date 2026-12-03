@@ -429,6 +429,40 @@ class RealShapeTests(unittest.TestCase):
             [{"tool_name": "file_system.bash", "tool_input": {"command": "cat /etc/passwd"}, "reason": "denied"}],
         )
 
+    def test_a_denied_write_keeps_its_path_in_the_denial_record(self):
+        journal = json.dumps(
+            [
+                {
+                    "type": "effect",
+                    "detail": {"toolName": "file_system.write_file", "input": {"path": "notes/out.md", "content": "x"}},
+                    "state": {"status": "failed", "error": {"code": "tool_denied", "message": "denied"}},
+                },
+            ]
+        )
+        export = pv._with_journal({"result": "FINISHED"}, journal)
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        self.assertEqual(
+            res["permission_denials"],
+            [{"tool_name": "file_system.write_file", "tool_input": {"command": "notes/out.md"}, "reason": "denied"}],
+        )
+
+    def test_a_denied_write_with_file_path_keeps_its_path_in_the_denial_record(self):
+        journal = json.dumps(
+            [
+                {
+                    "type": "effect",
+                    "detail": {"toolName": "file_system.write_file", "input": {"file_path": "notes/out.md", "content": "x"}},
+                    "state": {"status": "failed", "error": {"code": "tool_denied", "message": "denied"}},
+                },
+            ]
+        )
+        export = pv._with_journal({"result": "FINISHED"}, journal)
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        self.assertEqual(
+            res["permission_denials"],
+            [{"tool_name": "file_system.write_file", "tool_input": {"command": "notes/out.md"}, "reason": "denied"}],
+        )
+
     def test_not_json_gives_nothing(self):
         self.assertEqual(pv._journal("not json"), ("", []))
         self.assertEqual(pv._journal('{"a": 1}'), ("", []))

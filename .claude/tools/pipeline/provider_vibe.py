@@ -24,6 +24,7 @@ import time
 
 from . import vibe_guard
 from .configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, VIBE_BLOCKED_MARK, VIBE_PROVIDER, VIBE_STOP_NOTICE, VIBE_TURN_CAP_MARK, tool_setting
+from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
 
 VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
@@ -139,9 +140,12 @@ def _call_row(entry):
     detail, state = _dict(entry.get("detail")), _dict(entry.get("state"))
     error = _dict(state.get("error"))
     denied = state.get("status") == "skipped" or error.get("code") == "tool_denied"
+    tool_input = _dict(detail.get("input"))
+    # a shell call keeps its command; a write call keeps its path (the first PATH_KEYS value that is set)
+    target = tool_input.get("command") or next((tool_input[k] for k in PATH_KEYS if tool_input.get(k)), "")
     return {
         "tool": str(detail.get("toolName", "?")),
-        "command": str(_dict(detail.get("input")).get("command", "")),
+        "command": str(target),
         "status": "denied" if denied else str(state.get("status", "")),
         "why": str(error.get("message") or "")[:ERROR_MAX],
     }
