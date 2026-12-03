@@ -3,6 +3,29 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.6] - 2026-12-03
+
+### Added
+
+- arch audit fails a ui stage without an e2e task
+- orch report --override records a lead reviewer verdict
+
+### Fixed
+
+- audit-arch-3 N2 test rename, N3 Audit-fix header case-insensitive
+- arch audit ui e2e rule skips audit-fix tasks
+- merge-fix ancestor event id uses the round tag
+- lead fixes for four final-test breaks (ui e2e task file path, report override arg, ui snapshot, public def count, architect size cap)
+- ui audit reads task files from the stage dir; harness writes an e2e task-N.md
+- merge-fix round messages name the round step; test pins FAIL and retry id
+- test the ancestor check on an unmerged job branch with a DONE re-merge
+- split red-gate check out of _gates_gate; sort pr_ops imports
+
+### Changed
+
+- one e2e helper, audit judges all waves
+- architect brief requires ui e2e final task
+
 ## [0.2.5] - 2026-12-03
 
 ### Fixed

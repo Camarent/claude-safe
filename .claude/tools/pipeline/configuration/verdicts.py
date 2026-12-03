@@ -62,7 +62,7 @@ ROLES = {  # role -> (allowed verdicts, safe verdict when the report is unclear)
 MERGE_CONFLICT_MARK = (
     "merge conflict"  # merge_wave.py report text for a git conflict; with pipeline.json `merge_fix_conflict_only` only a report holding it gets a merger
 )
-MERGE_FIX_TRIES = 1  # pipeline.json `merge_fix_tries`: automatic merger tries after a merge FAIL before the lead is asked (0 = ask at once)
+MERGE_FIX_TRIES = 2  # pipeline.json `merge_fix_tries`: automatic merger rounds after a merge FAIL before the lead is asked (0 = ask at once, 1 = one round)
 MERGE_RED_MARK = (
     "tests are red after the merge"  # merge_wave.py report line for a red gate (not a conflict): graph.py dispatches a fix-gate dev, not the merger
 )

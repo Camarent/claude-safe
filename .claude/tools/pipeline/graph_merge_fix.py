@@ -86,6 +86,26 @@ def _stage_holds_jobs(a, only=None) -> bool:
     return checked
 
 
+def _all_ancestors(a, members) -> bool:
+    """True when every job branch of the wave is an ancestor of the stage branch (`git merge-base --is-ancestor <branch> HEAD`) in each root of `_repo_roots`: the merger's DONE can be trusted. A branch absent from a root has no change there. No job branch, no root, no branch found or any git error -> False: the report is not trusted, the script merge runs again."""
+    branches = _job_branches(a, members)
+    if not branches:
+        return False
+    checked = False
+    try:
+        for root in _repo_roots(a)[1]:
+            out = gitx.try_out(root, "branch", "--format=%(refname:short)")
+            if out is None:
+                return False
+            for b in set(out.split()) & branches:  # a member's branch absent here: it has no change in this repo
+                checked = True
+                if gitx.try_out(root, "merge-base", "--is-ancestor", b, "HEAD") is None:
+                    return False
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return checked
+
+
 SUPERSET_RULE = "If the job's squash is empty after `--ours` and nothing else is staged, or the job only modifies/deletes files the stage already deleted (modify/delete conflict), the stage already holds a superset: report DONE with a `RESOLVED: <path>: target: superset` line, no re-merge. "
 SUPERSET_RULE_WORKTREE = SUPERSET_RULE + "Worktree mode: no cleanup either, the script removes the worktrees and branches. "
 
@@ -215,50 +235,86 @@ def _fix_gate(a, evs, members, wave, n, parts, cmd, rep, merger_ok=True, tag="")
     }
 
 
-def _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag=""):
-    """A script merge FAILed without a red gate: skip when merged by hand, else one Sonnet merger fix, then the script again."""
+def _fix_rounds(a) -> int:
+    """How many merger rounds a merge FAIL gets before the lead is asked (pipeline.json `merge_fix_tries`)."""
+    return int(project(a.dir).get("merge_fix_tries", MERGE_FIX_TRIES))
+
+
+def _round_tag(tag, round_no):
+    """Step-id suffix of one merger round: round 1 keeps the plain tag, round 2 adds `-2` (merge-fix-w<N>-2, merge-w<N>-2-2)."""
+    return tag if round_no == 1 else f"{tag}-{round_no}"
+
+
+def _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag="", round_no=1):
+    """A script merge FAILed without a red gate: skip when merged by hand, else one Sonnet merger fix per round (merge_fix_tries rounds), then the script again. The merger's DONE is trusted only when every job branch of the wave is an ancestor of the stage branch (`_all_ancestors`) AND the re-merge ends DONE (it re-runs the gates, a red one goes to _fix_gate); otherwise it is a FAIL-like continue (the re-merge runs again)."""
     ids = ",".join(t["id"] for t in members)
-    if _already_merged(a, members):  # merged by hand (wt.py mark-merged or branch content already in the work branch): skip the merger, let the script finish
+    rt = _round_tag(tag, round_no)
+    if round_no == 1 and _already_merged(
+        a, members
+    ):  # merged by hand (wt.py mark-merged or branch content already in the work branch): skip the merger, let the script finish
         return run_phase(a, evs, [step(f"merge-w{wave}{tag}-2", "script", None, cmd, {DONE}, None, "merge by script, tasks already merged by hand")], n)
     if project(a.dir).get("merge_fix_conflict_only") and MERGE_CONFLICT_MARK not in read_text(
         rep
     ):  # opt-in: a FAIL that is no conflict has nothing for a merger to resolve
         return {
             "action": "ask_main",
-            "message": f"merge-w{wave}{tag}: FAIL but no conflict in {rep}, so no merger is dispatched: read it, fix the cause, then `orch.py retry --step merge-w{wave}{tag}`.",
+            "message": f"merge-w{wave}{rt}: FAIL but no conflict in {rep}, so no merger is dispatched: read it, fix the cause, then `orch.py retry --step merge-w{wave}{rt}`.",
         }
-    if int(project(a.dir).get("merge_fix_tries", MERGE_FIX_TRIES)) < 1:
+    if _fix_rounds(a) < 1:
         return {
             "action": "ask_main",
-            "message": f"merge-w{wave}{tag}: FAIL, merge_fix_tries is 0 so no merger is dispatched: read {rep}, then `orch.py retry --step merge-w{wave}{tag}`.",
+            "message": f"merge-w{wave}{rt}: FAIL, merge_fix_tries is 0 so no merger is dispatched: read {rep}, then `orch.py retry --step merge-w{wave}{rt}`.",
         }
     r = run_phase(
         a,
         evs,
-        [step(f"merge-fix-w{wave}{tag}", "merger", MODEL_SONNET, _merge_fix_prompt(a, wave, rep, parts, ids), {DONE}, None, "script merge said FAIL")],
+        [step(f"merge-fix-w{wave}{rt}", "merger", MODEL_SONNET, _merge_fix_prompt(a, wave, rep, parts, ids), {DONE}, None, "script merge said FAIL")],
         n,
     )
     if r:
         return r
-    _flag_resolved(a, wave, tag)
-    done, r = _superset_step(a, evs, members, wave, n, tag, cmd)  # the stage holds the job already (git confirmed): no merge to commit
+    _flag_resolved(a, wave, rt)
+    done, r = _superset_step(a, evs, members, wave, n, rt, cmd)  # the stage holds the job already (git confirmed, squash-safe): no merge to commit
     if done:
         return r
-    return _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag)
+    if _all_ancestors(a, members):  # script check after the merger report, before its DONE is accepted: every job branch is in the stage branch
+        # the re-merge still runs: it re-runs the gates, a red one goes to _fix_gate; its DONE writes the ancestor record in the round that ends DONE
+        return _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag, round_no, ancestors=True)
+    return _after_fix_merge(
+        a, evs, members, wave, n, parts, cmd, tag, round_no
+    )  # a job branch is missing from the stage: FAIL-like continue, the script merge runs again
 
 
-def _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag):
-    """Script merge again after a merger fix. Red tests now -> one fix-gate dev (no second merger, so no loop); conflict or other FAIL -> the lead."""
-    sid = f"merge-w{wave}{tag}-2"
+def _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag, round_no=1, ancestors=False):
+    """Script merge again after a merger fix. Red tests now -> one fix-gate dev (no second merger, so no loop); conflict or other FAIL -> the next merger round while merge_fix_tries allows, else the lead. ancestors=True (every job branch is in the stage): the DONE of this re-merge writes the ancestor record with this round's tag."""
+    rt = _round_tag(tag, round_no)
+    sid = f"merge-w{wave}{rt}-2"
     r = run_phase(a, evs, [step(sid, "script", None, cmd, {DONE, FAIL}, None, "merge by script, after the fix")], n)
     if r:
         return r
     if last_verdict(evs, sid) != FAIL:
+        if ancestors:  # the re-merge report is the proof of the DONE: the merger's DONE is accepted only now
+            fix = last_report(read_jsonl(paths(a)[1]), sid)
+            append_event(
+                paths(a)[1],
+                {
+                    "ev": EV_REPORT,
+                    "id": f"ancestor-merge-w{wave}{rt}-{n}",
+                    "task": f"merge-w{wave}{tag}",  # the wave step the verdict reads (wave_verdict), so a later round still ends the wave DONE
+                    "role": "script",
+                    "verdict": DONE,
+                    "reason": "every job branch is an ancestor of the stage branch",
+                    "why": "ancestors",
+                    "file": fix,
+                },
+            )
         return None
     rep = last_report(evs, sid)
     if MERGE_RED_MARK in read_text(rep):  # the merger's fix left the gate red: a fix-gate dev, as for a red first merge
-        return _fix_gate(a, evs, members, wave, n, parts, cmd, rep, merger_ok=False, tag=tag)
+        return _fix_gate(a, evs, members, wave, n, parts, cmd, rep, merger_ok=False, tag=rt)
+    if round_no < _fix_rounds(a):  # a round is left: the next merger fixes the FAIL of this re-merge
+        return _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag, round_no + 1)
     return {
         "action": "ask_main",
-        "message": f"merge-w{wave}{tag}: FAIL after the merger fix and no red gate: read {rep}, then `orch.py retry --step merge-w{wave}{tag}`.",
+        "message": f"merge-w{wave}{rt}: FAIL after the merger fix and no red gate: read {rep}, then `orch.py retry --step merge-w{wave}{rt}`.",
     }

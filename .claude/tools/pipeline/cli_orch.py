@@ -55,10 +55,14 @@ from .configuration import (
     CLEAN,
     CLEANUP_WT_DIR,
     ENV_NO_INDEX,
+    ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
     EV_RETRY,
+    FAIL,
     FIXES,
+    PASS,
+    REVIEWER,
     WORK_DIR,
     project,
     test_env,
@@ -258,6 +262,20 @@ def _fill_report_file(a, d, f) -> None:
         write_text(f, a.text)
 
 
+_OVERRIDE_VERDICT = re.compile(rf"^\s*(?:VERDICT\s*:\s*)?({PASS}|{FAIL}|{ESCALATE})\b")
+
+
+def _override_verdict(a, d, f):
+    """-> (verdict, reason) of a lead override: --text names PASS, FAIL or ESCALATE and is appended to the reviewer report file `f`."""
+    m = _OVERRIDE_VERDICT.match(a.text)
+    if not m:
+        sys.exit("orch: --override needs --text starting with PASS, FAIL or ESCALATE")
+    if d["role"] != REVIEWER:
+        sys.exit(f"orch: --override applies to a reviewer report, {a.id} is a {d['role']} report")
+    write_text(f, read_text(f).rstrip("\n") + "\n\n" + a.text.strip() + "\n")
+    return m.group(1), f"lead override: {a.text.strip()}"[:WHY_MAX]
+
+
 def cmd_report(a) -> None:
     w, log = paths(a)
     evs = read_jsonl(log)
@@ -268,13 +286,19 @@ def cmd_report(a) -> None:
     if a.replace and not a.text:
         sys.exit("orch: --replace needs --text (the reply to record)")
     f = work_path(w, f"report-{a.id}.md", create=True)
-    if a.replace:  # relay of a researcher reply: its text replaces the existing report, the verdict is read from it
-        write_text(f, a.text)
+    if a.override:  # lead verdict on a reviewer report: the --text note is the verdict, nothing is re-parsed or remit-filtered
+        v, reason = _override_verdict(a, d, f)
+        body = read_text(f)
+        ignored = []
+        append_event(log, {"ev": "override", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "note": a.text.strip()[:WHY_MAX], "file": f})
     else:
-        _fill_report_file(a, d, f)
-    body = read_text(f)
-    v, reason = _report_verdict(d, body, a.id)
-    v, ignored = _remit_verdict(a, d, v, body)
+        if a.replace:  # relay of a researcher reply: its text replaces the existing report, the verdict is read from it
+            write_text(f, a.text)
+        else:
+            _fill_report_file(a, d, f)
+        body = read_text(f)
+        v, reason = _report_verdict(d, body, a.id)
+        v, ignored = _remit_verdict(a, d, v, body)
     if ignored:
         reason = f"ignored {len(ignored)} finding(s) outside the {d['role']} remit: " + "; ".join(x[:WHY_MAX] for x in ignored)
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
@@ -460,6 +484,11 @@ def main(argv=None) -> None:
                 "--replace",
                 action="store_true",
                 help="with --text: overwrite the existing report of --id and record its new verdict; use it to relay a researcher reply that replaces a report already written (e.g. BLOCKED). Without it --text only fills a missing or blank report",
+            )
+            p.add_argument(
+                "--override",
+                action="store_true",
+                help="with --text for a reviewer --id: the lead's verdict. --text starts with PASS, FAIL or ESCALATE; it is recorded as the verdict and appended to the report, which is not re-parsed",
             )
         if name in ("retry", "skip"):
             p.add_argument("--step", required=True)

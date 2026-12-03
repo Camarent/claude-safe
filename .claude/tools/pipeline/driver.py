@@ -34,6 +34,7 @@ from .configuration import (
     PGID_FILE_NAME,
     REPORTS_DIR,
     REVIEWER,
+    REVIEWER_ENV_GATE,
     SCRATCH_DIR,
     SCRATCH_ENV,
     SCRIPT_OUTPUT_MAX,
@@ -162,6 +163,21 @@ def scratch_env(c) -> dict[str, str]:
     return env
 
 
+def reviewer_env(c) -> dict[str, str]:
+    """-> env a reviewer session gets from the reviewer_env setting: the listed variables from os.environ (else from test_env), or the whole test_env when the setting is REVIEWER_ENV_GATE. {} by default; a listed name set nowhere is left out."""
+    cfg = project(c.dir)
+    tenv = test_env(cfg, c.dir)
+    setting = cfg.get("reviewer_env") or []
+    if setting == REVIEWER_ENV_GATE:
+        return dict(tenv)
+    env = {}
+    for name in setting:
+        value = os.environ.get(name, tenv.get(name))
+        if value is not None:
+            env[name] = value
+    return env
+
+
 def _dev_job(c, d):
     """-> the job worktree info of dev dispatch D (WORKTREE_CWD_AGENTS only), or None when there is none."""
     if d["agent"] not in WORKTREE_CWD_AGENTS or not project(c.dir).get("worktrees"):
@@ -237,6 +253,7 @@ def _review_session(c, d, f, args) -> tuple[dict, bool]:
             done_file=f,
             env_extra={
                 **scratch_env(c),
+                **reviewer_env(c),
                 ENV_AGENT_KIND: d["agent"],
                 ENV_REVIEW_DIR: review_root(c, task),
                 ENV_GATE_KIND: GATE_KIND_MUTATION,

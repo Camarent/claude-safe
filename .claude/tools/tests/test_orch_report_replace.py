@@ -33,7 +33,7 @@ class ReportReplaceTest(unittest.TestCase):
         self.report = self.work / "reports" / f"report-{ID}.md"
 
     def args(self, text=None, replace=False):
-        return SimpleNamespace(dir=self.d, stage=STAGE, id=ID, text=text, replace=replace)
+        return SimpleNamespace(dir=self.d, stage=STAGE, id=ID, text=text, replace=replace, override=False)
 
     def run_report(self, **kw):
         with contextlib.redirect_stdout(io.StringIO()):

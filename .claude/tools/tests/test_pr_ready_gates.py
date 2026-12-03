@@ -41,6 +41,18 @@ class FakeRunner:
         return SimpleNamespace(returncode=1 if args[-1] in self.red else 0, stdout="", stderr=self.out.get(args[-1], ""))
 
 
+class ScriptRunner:
+    """Records each command; each call of a command takes the next (returncode, stdout) of `script[cmd]`, green once that list is spent."""
+
+    def __init__(self, script):
+        self.script, self.seen = {k: list(v) for k, v in script.items()}, []
+
+    def __call__(self, args, cwd, timeout, env=None):
+        self.seen.append(args[-1])
+        rc, out = self.script.get(args[-1], []).pop(0) if self.script.get(args[-1]) else (0, "")
+        return SimpleNamespace(returncode=rc, stdout=out, stderr="")
+
+
 class PrReadyGatesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -104,7 +116,7 @@ class PrReadyGatesTest(unittest.TestCase):
         with self.assertRaises(pr_ops.Blocked) as cm:
             pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
         msg = str(cm.exception)
-        self.assertIn("pr-ready gates red on stage/x: `scripts/dev.sh ccn`;", msg)
+        self.assertIn("pr-ready gates red on stage/x: `scripts/dev.sh ccn`", msg)
         self.assertNotIn("ci_drift_ignore", msg)
         self.assertNotIn("environment, not code", msg)
 
@@ -142,6 +154,25 @@ class PrReadyGatesTest(unittest.TestCase):
             pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
         self.assertIn("ci_drift_ignore", str(cm.exception))
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "requirements-ci.txt")))
+
+    def test_gate_red_then_green_on_retry_is_green(self):
+        fake = ScriptRunner({"scripts/dev.sh ccn": [(1, "flaky"), (0, "")]})
+        note = pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=fake)
+        self.assertEqual(fake.seen.count("scripts/dev.sh ccn"), 2)
+        self.assertIn("5 command(s) green", note)
+
+    def test_gate_red_twice_names_tail_of_both_runs(self):
+        cfg = {**CFG, "pr_gate_tail_lines": 2}
+        fake = ScriptRunner({"scripts/dev.sh ccn": [(1, "a1\nb1\nc1"), (1, "a2\nb2\nc2\n")]})
+        with self.assertRaises(pr_ops.Blocked) as cm:
+            pr_ops._gates_gate(self.tmp.name, cfg, "stage/x", runner=fake)
+        msg = str(cm.exception)
+        self.assertEqual(fake.seen.count("scripts/dev.sh ccn"), 2)
+        self.assertIn("`scripts/dev.sh ccn`", msg)
+        self.assertIn("first run, last 2 lines:\nb1\nc1", msg)
+        self.assertIn("retry, last 2 lines:\nb2\nc2", msg)
+        self.assertNotIn("a1", msg)
+        self.assertNotIn("a2", msg)
 
 
 if __name__ == "__main__":

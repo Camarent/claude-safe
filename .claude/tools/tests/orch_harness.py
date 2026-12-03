@@ -19,6 +19,7 @@ from pipeline import cli_orch, graph_merge_steps, pr_mode, steps
 from tests.support.tmpdirs import tracked_mkdtemp
 
 WEB_HEAD = "f00dbeef" + "0" * 32  # the branch HEAD the harness fakes for the web-tester reports
+E2E_DONE = "Done: end-to-end flow runs in a browser against the server and passes"  # matches E2E_DONE_RE
 
 _INDEX_PATCH = mock.patch.object(graph_merge_steps, "run_index", return_value=0)  # tests never run the real indexer
 
@@ -114,6 +115,12 @@ class PhaseHarness(_Mixin):
             f.write(
                 "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave 1, haiku |\n\n## Graph\nwave 1: task-1\nflags: ui docs no-retro\n"
             )
+        self.write_task_md("task-1")  # the ui stage's last wave needs an e2e Done (E2E_DONE_RE), or the arch audit fails it as audit-ui-e2e
+
+    def write_task_md(self, tid):
+        """The task file the architect writes next to TASKS.md: its Done names the e2e flow, so the ui stage's last wave passes the audit."""
+        with open(f"{self.d}/.work/s/{tid}.md", "w", encoding="utf-8") as f:
+            f.write(f"# {tid}\n\n{E2E_DONE}\n")
 
     def go(self, *args):
         out = io.StringIO()
@@ -191,6 +198,7 @@ class PhaseHarness(_Mixin):
         self.assertIn("wave 2:", p[0]["prompt"])
         with open(f"{self.d}/.work/s/TASKS.md", "a", encoding="utf-8") as f:
             f.write("| task-2 | fix | dev(sonnet) | 1 | wave 2, sonnet |\nwave 2: task-2\n")  # what architect writes
+        self.write_task_md("task-2")
         self.answer(p[0], "VERDICT: DONE")
 
     def plan_round2(self, name):
@@ -199,6 +207,7 @@ class PhaseHarness(_Mixin):
         self.assertIn(name, p[0]["prompt"])
         with open(f"{self.d}/.work/s/TASKS.md", "a", encoding="utf-8") as f:
             f.write("| task-3 | fix | dev(sonnet) | 1 | wave 3, sonnet |\nwave 3: task-3\n")
+        self.write_task_md("task-3")
         self.answer(p[0], "VERDICT: DONE")
 
     def tailpost(self):
@@ -224,4 +233,5 @@ class PhaseHarness(_Mixin):
         self.assertIn(name, p[0]["prompt"])
         with open(f"{self.d}/.work/s/TASKS.md", "a", encoding="utf-8") as f:
             f.write("| task-2 | fix | dev | 1 | wave 2, haiku |\nwave 2: task-2\n")
+        self.write_task_md("task-2")
         self.answer(p[0], "VERDICT: DONE")

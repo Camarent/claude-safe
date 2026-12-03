@@ -19,6 +19,8 @@ from .configuration import (
     GIT_LONG_TIMEOUT_S,
     GIT_NETWORK_TIMEOUT_S,
     GIT_SAFE_ENV,
+    PR_GATE_TAIL_LINES_DEFAULT,
+    PR_GATE_TAIL_LINES_KEY,
     PUSH_ERR_HEAD,
     PUSH_ERR_TAIL,
     TASKS_FILE,
@@ -288,27 +290,59 @@ def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
     return True
 
 
+def _tail(out, n) -> str:
+    """-> the last N lines of OUT, right-stripped; "" when N is 0 or less."""
+    if n <= 0:
+        return ""
+    return "\n".join(out.rstrip().splitlines()[-n:])
+
+
+def _red_entry(c, out1, out2, n) -> str:
+    """-> the Blocked text of one red gate C: its command, then the last N lines of the first run and of the retry (N 0 = the command only)."""
+    if n <= 0:
+        return f"`{c}`"
+    return f"`{c}`\n  first run, last {n} lines:\n{_tail(out1, n)}\n  retry, last {n} lines:\n{_tail(out2, n)}"
+
+
+def _red_gate(repo, cfg, g, run_cmd, tail_n) -> str | None:
+    """-> the Blocked entry of project gate G when it stays red after its retry (and no settled flake); None when it is green."""
+    c, kw = g["cmd"], _gate_kw(g.get("name"))
+    r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
+    if not r.returncode:
+        return None
+    out1 = (r.stdout or "") + (r.stderr or "")
+    if _settles_alone(repo, cfg, out1, run_cmd, **kw):
+        return None
+    again = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
+    if not again.returncode:
+        return None
+    return _red_entry(c, out1, (again.stdout or "") + (again.stderr or ""), tail_n)
+
+
+def _red_ci_line(c, r) -> str:
+    """-> the Blocked entry of the red CI run line C with its run result R: an environment hint when its output names a variable or config error, else the ignore hint."""
+    if ENV_OUTPUT_RE.search((r.stdout or "") + (r.stderr or "")):
+        return f"`{c}` -> environment, not code: set the variable or add the ignore entry"
+    return f'`{c}` -> add `ci_drift_ignore` entry "{ignore_hint(c)}"'
+
+
 def _gates_gate(repo, cfg, br, runner=None):
-    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO, before the push; a red gate whose failing test files pass alone is a flake and counts green; a red one raises Blocked naming it. `runner(args, cwd, timeout)` -> returncode holder, default `_run`."""
+    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO, before the push; a red gate runs once more: green on the retry is a flake and counts green, and so does a red gate whose failing test files pass alone; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `_run`."""
     run_cmd = runner or _run
     gates = all_gates_of(cfg)
     ci = ci_commands(repo, cfg)
     before = ci_clean.snapshot(repo)
+    tail_n = cfg.get(PR_GATE_TAIL_LINES_KEY, PR_GATE_TAIL_LINES_DEFAULT)
     red = []
     try:
         for g in gates:
-            c, kw = g["cmd"], _gate_kw(g.get("name"))
-            r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
-            if r.returncode and not _settles_alone(repo, cfg, (r.stdout or "") + (r.stderr or ""), run_cmd, **kw):
-                red.append(f"`{c}`")
+            entry = _red_gate(repo, cfg, g, run_cmd, tail_n)
+            if entry is not None:
+                red.append(entry)
         for c in ci:
             r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S)
-            if not r.returncode:
-                continue
-            if ENV_OUTPUT_RE.search((r.stdout or "") + (r.stderr or "")):
-                red.append(f"`{c}` -> environment, not code: set the variable or add the ignore entry")
-            else:
-                red.append(f'`{c}` -> add `ci_drift_ignore` entry "{ignore_hint(c)}"')
+            if r.returncode:
+                red.append(_red_ci_line(c, r))
     finally:
         ci_clean.remove_new(repo, before)
     if red:

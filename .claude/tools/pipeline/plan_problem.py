@@ -30,6 +30,7 @@ KIND_LEVELS = {
     "generated": WARN,
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
+    "e2e": ERROR,  # a ui stage whose last wave has no task with an end-to-end Done against a real server or browser (plan_check.ui_e2e_problems)
     "toolcmd": WARN,  # a task changes a tool_cmd pipeline module with no test of its own that runs it (plan_toolcmd)
     # errors
     "publish": ERROR,

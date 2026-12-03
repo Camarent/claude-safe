@@ -97,7 +97,7 @@ class PlanTest(unittest.TestCase):
             "--test",
             "node --test t.js",
             "--done",
-            "tests green",
+            "tests green; an e2e flow passes against a running server",  # the ui fixture stage needs an e2e Done in its last wave (ui_e2e_problems)
             "--pattern",
             "a/x.js:10",
             *extra,

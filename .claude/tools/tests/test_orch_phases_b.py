@@ -24,6 +24,7 @@ class PhaseTest(PhaseHarness, unittest.TestCase):
         p = self.batch()
         with open(f"{self.d}/.work/s/TASKS.md", "a", encoding="utf-8") as f:
             f.write("| task-2 | fix | dev | 1 | wave 2 |\nwave 2: task-2\n")
+        self.write_task_md("task-2")
         self.answer(p[0], "VERDICT: DONE")
         self.run_batch(["dev"], "DONE")
         self.run_batch(["reviewer"], "PASS")
