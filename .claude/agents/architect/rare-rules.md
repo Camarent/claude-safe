@@ -63,6 +63,7 @@
 
 - UI or design goal: the first task is the entity glossary (entity, API route, screen), read from `docs/ARCHITECTURE.md`.
 - An `ops-N` owner sign-off follows it and comes before any screen task. Journeys before screens. Check the inventory with `ui_inventory_check.py`. One connected prototype with shared sample data; a rendered review task closes the design. See planning.md section "UI and design jobs".
+- A stage with flag `ui` ends with a final task whose Done runs the whole user flow in a real browser against a real server; `cs-plan check` rejects a ui plan without it.
 
 - `flags: docs` (the final docs step): write it only when the repo has a `docs/` folder or TASKS.md has a `docs: <folder>` line (or `docs: skip`). A `## Docs` section in CLAUDE.md alone does not count; `cs-plan check` fails the flag without a target. A docs-only task lists docs paths only.
 

@@ -30,8 +30,8 @@ def make_project(flags="", config=None, extra_lines="", audit_md=None, stage="s"
     if audit_md is not None:
         with open(os.path.join(d, "AUDIT.md"), "w", encoding="utf-8") as f:
             f.write(audit_md)
-    if "ui" in flags.split():  # a ui stage needs an end-to-end task in its last wave (arch audit ui_e2e_finding reads <dir>/<task>.md)
-        with open(os.path.join(d, "task-1.md"), "w", encoding="utf-8") as f:
+    if "ui" in flags.split():  # a ui stage needs an end-to-end task in its last wave (arch audit ui_e2e_finding reads .work/<stage>/<task>.md)
+        with open(os.path.join(d, ".work", stage, "task-1.md"), "w", encoding="utf-8") as f:
             f.write("Done: end-to-end check of the page against a running server and browser\n")
     return d
 
