@@ -281,6 +281,21 @@ def _apply_modes(a_dir, stage, task, rel, w):
         git(w, "update-index", f"--chmod={flag}", "--", local)
 
 
+def _exec_new_shebang(w):
+    """Set the exec bit (git update-index --chmod +x) on each newly added file of job worktree W whose first bytes are `#!`, so a new script is committed as 100755. Existing files keep their mode; a file without a shebang stays 100644."""
+    added = git(w, "diff", "--cached", "--name-only", "--diff-filter=A").split("\n")
+    for local in added:
+        if not local:
+            continue
+        try:
+            with open(os.path.join(w, local), "rb") as fh:
+                head = fh.read(2)
+        except OSError:
+            continue
+        if head == b"#!":
+            git(w, "update-index", "--chmod=+x", "--", local)
+
+
 def commit(a_dir, stage, task, subject) -> dict:
     """Commit every change of the task's worktrees (one commit per repo, nested first) with `<type>(<area>): <what>`. -> {rel: short sha | None (nothing to commit)}.
     Only the changes the job made are committed: no file is regenerated or added on its own."""
@@ -299,6 +314,7 @@ def commit(a_dir, stage, task, subject) -> dict:
         for name in LINK:
             if os.path.islink(os.path.join(w, name)):
                 git(w, "reset", "-q", "--", name)  # a pipeline-made link is never part of a job commit, whatever the .gitignore says
+        _exec_new_shebang(w)
         _apply_modes(a_dir, stage, task, rel, w)
         git(w, "commit", "-q", "-m", subject)
         out[rel or "."] = git(w, "rev-parse", "--short", "HEAD")
