@@ -262,6 +262,31 @@ class VibeTests(unittest.TestCase):
                 self.assertTrue(res["clean_failure"])
                 self.assertIn("transient", res["error"])
 
+    def test_the_time_cap_spans_the_retries_so_a_transient_failure_past_it_is_not_retried(self):
+        # the cap is for the whole run: a transient failure on attempt 1 with 1 s of cap left and a 5 s backoff must not start a retry
+        with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "1"}):
+            res = pv.run(ROUTE, "mode=rate", self.cwd, 30, {}, AGENT_TOOLS, shape=claude.usage, vibe_cmd=self.vibe, sleep=self.sleeps.append, clock=lambda: 0.0)
+        self.assertEqual(len(self.calls()), 1)
+        self.assertEqual(self.sleeps, [])
+        self.assertTrue(res["clean_failure"])
+        self.assertIn("transient", res["error"])
+
+    def test_a_retry_gets_the_time_left_of_the_cap_not_the_full_cap(self):
+        # the injected clock moves 0.5 s on each attempt: the retry's timeout is the cap less the time the first attempt took
+        real, now, timeouts = pv._run_once, [0.0], []
+
+        def timed(cmd, route, prompt, cwd, timeout, **kw):
+            timeouts.append(timeout)
+            now[0] += 0.5
+            return real(cmd, route, prompt, cwd, timeout, **kw)
+
+        with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "10"}), mock.patch.object(pv, "_run_once", side_effect=timed):
+            res = self.run_mode("rate", clock=lambda: now[0])
+        self.assertGreaterEqual(len(timeouts), 2, "a transient failure with time left retries")
+        self.assertEqual(timeouts[0], 10)
+        self.assertEqual(timeouts[1], 9.5)
+        self.assertTrue(res["clean_failure"])
+
     def test_time_limit_is_stopped_not_error(self):
         res = self.run_mode("timelimit")
         self.assertEqual(res["stopped"], "time_limit")

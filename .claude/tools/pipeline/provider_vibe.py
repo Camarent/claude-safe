@@ -221,16 +221,20 @@ def _result(route, export, seconds, error, clean, stopped, shape):
     return out
 
 
-def _with_retries(attempt, retries, backoff, sleep):
-    """Call attempt() once, then again up to retries times while the failure is transient, backoff seconds apart -> the last attempt
-    with seconds summed over all of them."""
-    res = attempt()
+def _with_retries(attempt, retries, backoff, sleep, cap, clock):
+    """Call attempt(timeout) once, then again up to retries times while the failure is transient, backoff seconds apart -> the last attempt
+    with seconds summed over all of them. cap: the seconds the whole run may take (attempts and backoff, counted by clock from the start).
+    Each attempt gets the time left; no retry starts when the time left does not cover its backoff and a further attempt."""
+    deadline = clock() + cap
+    res = attempt(cap)
     seconds = res["seconds"]
     for _ in range(retries):
         if not _is_transient(res):
             break
+        if deadline - clock() <= backoff:
+            break
         sleep(backoff)
-        res = attempt()
+        res = attempt(max(deadline - clock(), 0.0))
         seconds += res["seconds"]
     return {**res, "seconds": seconds}
 
@@ -298,22 +302,23 @@ def run(
     vibe_cmd=None,
     sleep=time.sleep,
     read_dirs=(),
+    clock=time.monotonic,
 ):
     """One vibe run for ROUTE -> the usage dict plus provider, model, lp_calls, clean_failure.
     A caller that gives no job scratch dir (the plan, plan-review and fix-plan sessions have no stage scratch) runs in a private temporary one that is removed afterwards.
     read_dirs: extra dirs the run may read (each as --add-dir, read-only). The other arguments are those of _run_in."""
     if (env_extra or {}).get(ENV_SCRATCH_DIR) or os.environ.get(ENV_SCRATCH_DIR):
-        return _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs)
+        return _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs, clock)
     with tempfile.TemporaryDirectory(prefix="vibe-scratch-") as own:
         env = {**(env_extra or {}), ENV_SCRATCH_DIR: own}
-        return _run_in(route, prompt, cwd, timeout, env, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs)
+        return _run_in(route, prompt, cwd, timeout, env, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs, clock)
 
 
-def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs):
+def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, allowed_paths, allow_claude, vibe_cmd, sleep, read_dirs, clock):
     """One vibe run for ROUTE with the scratch dir in env_extra or the process environment.
     shape: the claude.usage of the caller (session.py session passes it); this module does not import claude, which imports it.
     base: the git base the job diff is checked against (vibe_guard.diff_check); None skips the check. vibe_cmd: the command, split (default VIBE_CMD).
-    sleep: the wait between retries (injected by tests). The job scratch dir comes from env_extra (ENV_SCRATCH_DIR, set per job by the driver), else from the process environment."""
+    sleep, clock: the wait between retries and the clock the time cap counts by (injected by tests). The job scratch dir comes from env_extra (ENV_SCRATCH_DIR, set per job by the driver), else from the process environment."""
     cmd = tuple(vibe_cmd) if vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
     home = os.path.expanduser("~")
     try:
@@ -325,10 +330,10 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
     env = {**_vibe_env(), VIBE_HOME_ENV: session_home, **(env_extra or {})}
     retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
-    timeout = min(timeout, tool_setting("VIBE_TIME_CAP_S"))  # the time cap: a run past it is killed (a timeout reruns on claude)
-    attempt = functools.partial(_run_once, cmd, route, prompt, cwd, timeout, env, agent_tools, home, read_dirs)
+    cap = min(timeout, tool_setting("VIBE_TIME_CAP_S"))  # the time cap spans all attempts and backoffs: a run past it is killed (a timeout reruns on claude)
+    attempt = functools.partial(_run_once, cmd, route, prompt, cwd, env=env, agent_tools=agent_tools, home=home, read_dirs=read_dirs)
     try:
-        res = _with_retries(attempt, retries, backoff, sleep)
+        res = _with_retries(attempt, retries, backoff, sleep, cap, clock)
         return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, (env_extra or {}).get(ENV_REPORT_FILE, ""))
     finally:
         _remove_home(session_home)
