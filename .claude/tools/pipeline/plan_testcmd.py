@@ -11,6 +11,9 @@ from .configuration import (
     CHAIN_OPS,
     CHAIN_PREFIX,
     CHAIN_SPLIT_RE,
+    COV_TEST_PREFIX,
+    COV_TEST_RE,
+    COV_TEST_RUNNER_RE,
     GREP_CASE_OPTS,
     GREP_CASE_PREFIX,
     GREP_QUIET_OPTS,
@@ -193,6 +196,16 @@ def check_unittest_path(d, tid) -> list[str]:
             use = UNITTEST_PATH_USE.format(name=os.path.basename(hit[1]))
             return [f"{UNITTEST_PATH_PREFIX} {tid}: Test runs `python3 -m unittest {hit[1]}`, outside the project runner: use {use}"]
     return []
+
+
+def check_cov_test(d, tid) -> list[str]:
+    """`cov-test:` error for one task: the task text outside its Test: lines asks for a coverage flag (`--cov`, `--cov-xml`), but no Test: line runs `scripts/dev.sh pytest`, the only runner that takes them."""
+    text = read_text(os.path.join(d, tid + ".md"))
+    if not re.search(COV_TEST_RE, TEST_LINE_RE.sub("", text)):
+        return []
+    if any(re.search(COV_TEST_RUNNER_RE, value.replace("`", " ")) for value in test_values(text)):
+        return []
+    return [f"{COV_TEST_PREFIX} {tid}: the task asks for a coverage flag, but no Test: line runs scripts/dev.sh pytest: run the coverage Test: line through it"]
 
 
 def _test_files(line) -> list[str]:
