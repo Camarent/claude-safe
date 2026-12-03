@@ -1,7 +1,8 @@
 """ptest: run the pipeline unit tests one file per process, in parallel.
 
-Usage: python3 -I ptest.py [--jobs N] [--dir TESTS_DIR] [--cov] [PATTERN ...]
+Usage: python3 -I ptest.py [--jobs N] [--dir TESTS_DIR] [--cov] [--cov-xml PATH] [PATTERN ...]
 --cov measures coverage per test file (data files in a scratch dir), combines them and prints the report with the pyproject floor (fail_under).
+--cov-xml PATH also writes the combined coverage as XML to PATH (implies --cov); the XML is written before the scratch dir is removed.
 PATTERN is a test file glob (default test_*.py). Prints the slowest files, then the failing ones with their last line.
 Exit 0 when every file passes, 1 otherwise."""
 
@@ -49,14 +50,16 @@ def cov_rc(cov_dir):
     return rc
 
 
-def report_cov(cov_dir):
-    """Combine the per-file data and print the report with the pyproject floor. -> exit code; removes COV_DIR."""
+def report_cov(cov_dir, xml_path=None):
+    """Combine the per-file data, print the report with the pyproject floor and write XML_PATH when given. -> exit code; removes COV_DIR."""
     root = os.path.dirname(os.path.dirname(HERE))
     try:
         base = [sys.executable, "-I", "-m", "coverage"]
         data = f"--data-file={cov_dir}/.coverage"
         subprocess.run([*base, "combine", "-q", data, cov_dir], cwd=root, check=False)
         r = subprocess.run([*base, "report", data, f"--rcfile={root}/pyproject.toml", "--skip-covered"], cwd=root, check=False)
+        if xml_path:  # before the finally removes COV_DIR (the data lives there)
+            subprocess.run([*base, "xml", data, f"--rcfile={root}/pyproject.toml", "-o", xml_path], cwd=root, check=False)
         return r.returncode
     finally:
         shutil.rmtree(cov_dir, ignore_errors=True)
@@ -321,10 +324,12 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=min(32, os.cpu_count() or 4))
     ap.add_argument("--dir", default=os.path.join(HERE, "tests"))
     ap.add_argument("--cov", action="store_true", help="measure coverage (parallel data files, combined, reported against pyproject fail_under)")
-    ap.add_argument("patterns", nargs="*", default=["test_*.py"])
+    ap.add_argument("--cov-xml", metavar="PATH", help="also write the combined coverage as XML to PATH (implies --cov)")
+    ap.add_argument("patterns", nargs="*")
     a = ap.parse_args(argv)
-    names = select_files(a.dir, a.patterns, merge_only_tests())
-    missing = unmatched_patterns(a.dir, a.patterns)
+    patterns = a.patterns or ["test_*.py"]
+    names = select_files(a.dir, patterns, merge_only_tests())
+    missing = unmatched_patterns(a.dir, patterns)
     if missing or not names:
         print(f"ptest: no test files match: {' '.join(missing or a.patterns)}")
         return 1
@@ -333,7 +338,7 @@ def main(argv=None):
     branch_before, head_before = main_branch_state(), main_head()
     home = os.path.expanduser("~")
     home_before = home_snapshot(home, home_guard_paths(), home_guard_ignore())
-    cov_dir = new_cov_dir(a.cov)
+    cov_dir = new_cov_dir(a.cov or bool(a.cov_xml))
     res, switched = run_all(a.dir, names, cov_dir, a.jobs)
     print_slowest(res)
     bad = [r for r in res if r[1]]
@@ -346,7 +351,7 @@ def main(argv=None):
     )  # a switched branch or moved head fails the run: it blocks merge-w3
     home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore())))
     skip_failed = skips_fail_run(skipped)
-    cov_rc_failed = report_cov(cov_dir) if cov_dir else 0
+    cov_rc_failed = report_cov(cov_dir, a.cov_xml) if cov_dir else 0
     return 1 if bad or skip_failed or cov_rc_failed or branch_moved or home_moved else 0
 
 

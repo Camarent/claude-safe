@@ -28,7 +28,7 @@ class PtestTest(unittest.TestCase):
         guard.start()
         self.addCleanup(guard.stop)
 
-    def run_ptest(self, files, env=None):
+    def run_ptest(self, files, env=None, extra=()):
         with tempfile.TemporaryDirectory() as d:
             for name, body in files.items():
                 with open(os.path.join(d, name), "w", encoding="utf-8") as f:
@@ -36,8 +36,14 @@ class PtestTest(unittest.TestCase):
             buf = io.StringIO()
             with mock.patch.dict(os.environ, env or {}), contextlib.redirect_stdout(buf):
                 os.environ.pop("CI", None) if not env else None
-                rc = ptest.main(["--dir", d, "--jobs", "2"])
+                rc = ptest.main(["--dir", d, "--jobs", "2", *extra])
         return rc, buf.getvalue()
+
+    def test_cov_xml_writes_the_file(self):
+        with tempfile.TemporaryDirectory() as out:  # the XML and its dir are removed when the test ends
+            xml = os.path.join(out, "coverage.xml")
+            self.run_ptest({"test_a.py": OK}, extra=["--cov-xml", xml])
+            self.assertTrue(os.path.isfile(xml))
 
     def test_pass_and_skip_count(self):
         rc, out = self.run_ptest({"test_a.py": OK, "test_b.py": SKIP})
