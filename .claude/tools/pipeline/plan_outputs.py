@@ -12,6 +12,7 @@ from .configuration import (
     IGNORED_DONE_URL,
     OUTPUT_PATH_PREFIX,
     WORK_DIR,
+    WORKTREE_PATH_PREFIX,
 )
 from .configuration.planning import OUTPUTS_FIELD
 from .plan_check_task import RELATIVE_WORK_RE, _in_work_root
@@ -46,6 +47,20 @@ def _field_tokens(text) -> list[str]:
                 if tok and IGNORED_DONE_URL not in tok and ("/" in tok or re.search(IGNORED_DONE_EXT_RE, tok)):
                     out.append(tok)
     return list(dict.fromkeys(out))
+
+
+def check_worktree_paths(d, tid, repo) -> list[str]:
+    """`worktree:` errors: an `Outputs:` or Predicted path of task TID resolves outside the job worktree REPO (an absolute path elsewhere, or a relative path that climbs out with `..`). A task writes only inside its own worktree; such a file is never committed there."""
+    text = read_text(os.path.join(d, tid + ".md"))
+    root = os.path.normpath(repo)
+    probs = []
+    for p in dict.fromkeys(paths_in(text) + _outputs_in(text)):
+        full = os.path.normpath(p if os.path.isabs(p) else os.path.join(root, p))
+        if full != root and not full.startswith(root + os.sep):
+            probs.append(
+                f"{WORKTREE_PATH_PREFIX} {tid}: path `{p}` resolves to `{full}`, outside the job worktree `{root}`: a task writes only inside its worktree, so the file is never committed there"
+            )
+    return probs
 
 
 def check_output_paths(d, tid, repo) -> list[str]:

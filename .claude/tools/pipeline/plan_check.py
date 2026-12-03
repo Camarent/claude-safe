@@ -242,6 +242,7 @@ from .plan_lint import (
 from .plan_marker_select import check_empty_marker
 from .plan_needs import check_needs
 from .plan_openapi_pin import check_openapi_pin
+from .plan_outputs import check_worktree_paths
 from .plan_parallel import PARALLEL_WARN_PREFIX as PARALLEL_WARN_PREFIX
 from .plan_parallel import parallel_candidates
 from .plan_problem import ERROR, Problem
@@ -351,6 +352,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_regex_clause(d, e["id"], repo)
         + check_vitest_root(d, e["id"], _workspace(d))
         + check_kinds(d, e, ents, repo)
+        + check_worktree_paths(d, e["id"], repo)
         + check_task_size(d, e["id"])
         + check_type_inputs(d, e["id"], repo, _workspace(d), ents if rows is None else rows)
         + check_report_validator(d, e["id"])
