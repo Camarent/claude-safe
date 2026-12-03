@@ -26,6 +26,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Each call is its own Bash call, never in a shell script (headless sessions cannot approve `bash /tmp/x.sh`).
 - Run `cs-plan check` (runs brieflint on every task file) before handback.
 - `--flags`: `ui docs no-merge no-test no-audit no-retro no-publish audit-low audit-high` (`audit-high` needs `high-because:`; meaning: `/root/.claude/practices/planning.md` "Risk and audit effort").
+- A stage with flag `ui` ends with a final task whose Done runs the whole user flow in a real browser against a real server; `cs-plan check` rejects a ui plan without it.
 - `stage-init --pr-title "<type>(<area>): <what>"`: public-quality PR title, not the stage name.
 - Plan line: `- task-N title - review: wave Wn[ - depends: ...]`, plain list item, no checkbox, no model, no `owner:`. The driver starts every task on Haiku and escalates only after a real failed try (dev `ESCALATE:`: Haiku retry, then Sonnet, then lead; reviewer `ESCALATE:`: second Haiku reviewer, then Sonnet; red review: dev on Sonnet).
 - Re-reviews check only earlier findings; no review after PASS with nits (nits go to a final cleanup list).
