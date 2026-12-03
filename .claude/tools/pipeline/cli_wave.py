@@ -21,7 +21,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import driver, entry, gitx, graph, launcher_guard, lead_context, limits, metrics, ops_preflight, pr_ops, progress
+from . import driver, entry, gitx, graph, launcher_guard, lead_context, limits, metrics, ops_preflight, pr_ops, progress, step_state
 from . import preflight as env_preflight
 from .branches import dirty_block, ensure_work_branch, red_base_block
 from .briefs import ENV_DRY_NO_CCN
@@ -47,6 +47,8 @@ from .configuration import (
     SQUASH_MSG_FILE,
     STAGE_LOCK,
     STALE_RERUN_MAX,
+    STATUS_LINE_PASSED,
+    STATUS_LINE_RUNNING_LIST,
     STEP_OK,
     TASKS_FILE,
     TOOLS_DIR,
@@ -605,10 +607,13 @@ def _task_states(evs):
         for t in dict.fromkeys(e["task"] for e in evs if e.get("ev") in ("dispatch", "skip") and e.get("task"))
     }
     for t in list(state):
-        m = re.fullmatch(r"merge-(?:fix-)?w(\d+)(-late\d*|-p\d+)?", t)
+        m = _MERGE_STEP.fullmatch(t)
         if m and state.get(f"merge-w{m[1]}{m[2] or ''}-2") == "done":
             state[t] = "done"
     return state
+
+
+_MERGE_STEP = re.compile(r"merge-(?:fix-)?w(\d+)(-late\d*|-p\d+)?")  # merge step ids: not stage tasks, see _task_states
 
 
 def _print_planning(a):
@@ -708,8 +713,17 @@ def cmd_status(a) -> int:
     _print_planning(a)
     c = Ctx(a)
     evs = read_jsonl(c.log)
-    for t, s in _task_states(evs).items():
-        print(f"{t} {s}")
+    closed = _task_states(evs)  # a merge step that the retry merge replaced shows done
+    tasks_now = [step_state.task_step(evs, t) for t in closed]
+    states = [step_state.as_done(s) if closed[s.task] == "done" else s for s in tasks_now]
+    for s in states:
+        print(s.line)
+    task_rows = [s for s in states if not _MERGE_STEP.fullmatch(s.task)]  # merge steps are shown, not counted as tasks
+    sm = step_state.summary(task_rows)
+    print(STATUS_LINE_PASSED.format(passed=sm["passed"], total=sm["total"]))
+    running = step_state.summary(states)["running"]
+    if running:
+        print(STATUS_LINE_RUNNING_LIST.format(running=", ".join(running)))
     try:
         lost = graph.unmerged_done_ids(a, evs, parse_tasks(os.path.join(c.w, TASKS_FILE)))
     except (RuntimeError, OSError):  # status is what a lead runs to diagnose a broken repo: a git error must not hide the task states

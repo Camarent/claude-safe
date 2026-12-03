@@ -318,7 +318,7 @@ class WaveTest(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out):
             cli_wave.main(["status", "--stage", "s", "--dir", self.d])
-        expected = ["task-1 done", "task-2 failed", "task-3 open", "task-4 open"]
+        expected = ["task-1 done", "task-2 review FAIL round 2, dev retrying", "task-3 dev running", "task-4 dev running"]
         self.assertEqual(out.getvalue().split("\n")[:4], expected)
 
     def test_project_allow_from_pipeline_json(self):
