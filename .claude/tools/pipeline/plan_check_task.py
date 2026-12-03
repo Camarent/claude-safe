@@ -29,6 +29,7 @@ from .plan_files import (
     PATH_NAME,
     paths_in,
     task_affected_tests,
+    task_outputs,
 )
 from .plan_rules import (
     _transitive_deps,
@@ -180,6 +181,71 @@ def check_affected_missing(d, tid, repo) -> list[str]:
                 f"{tid}: Affected tests path {tok} is not in the repo and not in Predicted paths (fix the path, or list the test file in Predicted paths)"
             )
     return probs
+
+
+AFFECTED_PIN_CAP = 5  # most `affected-pin:` warnings one task gets
+CLI_ADD_RE = re.compile(r"\b(?:add|new)\b[^.;\n]*?(--[a-z][\w-]*)", re.IGNORECASE)
+
+
+def _test_files(repo):
+    """Yield (path, rel) of each test file under REPO (the SCOPE_TEST_RE names), the plan's skip dirs left out."""
+    for root, dirs, files in os.walk(repo):
+        dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
+        for f in files:
+            rel = os.path.relpath(os.path.join(root, f), repo)
+            if TEST_FILE_RE.search(rel):
+                yield os.path.join(root, f), rel
+
+
+def _runs_test(rel, tokens) -> bool:
+    """True when a Test:/Affected tests: word TOKENS runs the file REL: its path, its bare name, or a glob that matches it."""
+    base = os.path.basename(rel)
+    return any(t in (rel, base) or ("*" in t and (fnmatch.fnmatch(rel, t) or fnmatch.fnmatch(base, t))) for t in tokens)
+
+
+def _pin_names(text) -> set[str]:
+    """Names a task adds: Outputs basenames plus new plain names (no `/`, no extension) its Goal:/Done: lines create."""
+    names = {os.path.basename(p) for p in task_outputs(text)}
+    return names | {n for n in _created_names(text) if "/" not in n and "." not in n}
+
+
+def _test_pin_warnings(repo, names, tokens, tid) -> list[str]:
+    """`affected-pin:` warnings for each test file that pins a NAME but is run by no Test:/Affected tests: TOKEN."""
+    probs = []
+    rx = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names))) + r")\b")
+    for path, rel in _test_files(repo):
+        if _runs_test(rel, tokens):
+            continue
+        try:
+            hit = rx.search(Path(path).read_text(encoding="utf-8", errors="ignore"))
+        except OSError:
+            continue
+        if hit:
+            probs.append(
+                f"affected-pin: {tid}: test {rel} pins `{hit[0]}` but no Test: or Affected tests: line runs it (run it, or name it under Affected tests)"
+            )
+        if len(probs) >= AFFECTED_PIN_CAP:
+            break
+    return probs
+
+
+def _cli_pin_warning(text, affected, tid) -> list[str]:
+    """The `affected-pin:` warning when Goal:/Done: adds a `--flag` and Affected tests: names no test file that builds the args namespace."""
+    goal = " ".join(value for _, value in task_text.lines(text, "Goal", "Done"))
+    flag = CLI_ADD_RE.search(goal)
+    if flag and not any(TEST_FILE_RE.search(w) for w in affected):
+        return [f"affected-pin: {tid}: adds CLI argument {flag[1]} but names no test under Affected tests: that builds its args namespace"]
+    return []
+
+
+def check_affected_pins(d, tid, repo) -> list[str]:
+    """`affected-pin:` warnings (never fail a check): a test file names an Outputs path or a name the task adds, and no Test: or Affected tests: word runs that file; or the task adds a `--flag` and names no test file under Affected tests: that builds its args namespace."""
+    text = read_text(os.path.join(d, tid + ".md"))
+    affected = task_affected_tests(text).replace("`", " ").replace(",", " ").split()
+    tokens = [w.strip("\"'()") for w in " ".join(task_text.field(text, "Test")).split() + affected]
+    names = _pin_names(text)
+    probs = _test_pin_warnings(repo, names, tokens, tid) if names else []
+    return probs + _cli_pin_warning(text, affected, tid)
 
 
 CREATE_RE = re.compile(r"\b(?:add|new|create)\s+(?:(?:a|an|the)\s+)?(`[^`]+`|[\w./-]+)", re.IGNORECASE)
