@@ -146,6 +146,20 @@ class ToolsTest(unittest.TestCase):
         self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "docs-writer.md"))), ["read_file", "write_file", "edit", "bash", "grep"])
         self.assertEqual(vg.enabled_tools(vg.frontmatter_tools(os.path.join(AGENTS, "reviewer.md"))), ["read_file", "grep", "bash", "edit", "write_file"])
 
+    def test_unclosed_fence_still_reads_tools(self):
+        """An unclosed frontmatter fence keeps the old rule: the `tools:` scan runs to the end of the file."""
+        role = os.path.join(tracked_mkdtemp(prefix="role-"), "unclosed.md")
+        with open(role, "w", encoding="utf-8") as f:
+            f.write("---\nname: x\ntools: Read, Edit\nbody line\n")
+        self.assertEqual(vg.frontmatter_tools(role), ["Read", "Edit"])
+
+    def test_closing_fence_with_trailing_space_reads_tools(self):
+        """A closing `--- ` (trailing space) closes the fence: the tools line before it is read, as before."""
+        role = os.path.join(tracked_mkdtemp(prefix="role-"), "spaced.md")
+        with open(role, "w", encoding="utf-8") as f:
+            f.write("---\nname: x\ntools: Read, Edit\n--- \nbody\n")
+        self.assertEqual(vg.frontmatter_tools(role), ["Read", "Edit"])
+
     def test_the_tool_names_are_the_ones_vibe_has(self):
         """`--enabled-tools read` matched no tool: Vibe named the real read_file tool "not enabled" and denied every read ("approval policy", approvalSource never). The names come from Vibe's reference."""
         self.assertEqual(

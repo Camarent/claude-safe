@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import vibe_prompt
 from pipeline.configuration import VIBE_CLAUDE_ONLY_TOOLS
+from pipeline.util import split_fence
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 AGENTS_DIR = os.path.join(REPO_ROOT, ".claude", "agents")
@@ -204,6 +205,29 @@ class SessionInputsTest(unittest.TestCase):
     def test_an_agent_without_a_file_runs_on_the_task_alone(self):
         prompt, tools, read_dirs = vibe_prompt.session_inputs(["-p", "--agent", "no-such-agent", "--", "TASK ONLY"], self.tmp.name)
         self.assertEqual((prompt, tools, read_dirs), ("TASK ONLY", (), []))
+
+
+class SplitFenceTest(unittest.TestCase):
+    def test_the_fence_lines_and_the_body_after_the_closing_fence(self):
+        self.assertEqual(split_fence("---\nname: x\ntools: a, b\n---\nbody\n"), (["name: x", "tools: a, b"], "body\n"))
+
+    def test_no_closed_fence_means_no_frontmatter(self):
+        self.assertEqual(split_fence("---\nname: x\n"), ([], "---\nname: x\n"))
+        self.assertEqual(split_fence("no fence\n"), ([], "no fence\n"))
+
+    def test_the_body_keeps_its_trailing_newline_and_a_crlf_file_has_no_fence(self):
+        self.assertEqual(split_fence("---\nname: x\n---\nbody\n"), (["name: x"], "body\n"))
+        self.assertEqual(split_fence("---\r\nname: x\r\n---\r\nbody\r\n"), ([], "---\r\nname: x\r\n---\r\nbody\r\n"))
+
+    def test_the_lenient_rule_takes_an_empty_fence_and_a_closing_fence_at_the_end(self):
+        self.assertEqual(split_fence("---\n---\nbody\n"), ([], "body\n"))
+        self.assertEqual(split_fence("---\nname: x\n---"), (["name: x"], ""))
+
+    def test_strict_rule_needs_a_fence_line_and_a_newline_after_the_closing_fence(self):
+        self.assertEqual(split_fence("---\n---\nbody\n", strict=True), ([], "---\n---\nbody\n"))
+        self.assertEqual(split_fence("---\nname: x\n---", strict=True), ([], "---\nname: x\n---"))
+        self.assertEqual(split_fence("---\n\n---\nbody\n", strict=True), ([""], "body\n"))
+        self.assertEqual(split_fence("---\n---\nx\n---\ny\n", strict=True), (["---", "x"], "y\n"))
 
 
 if __name__ == "__main__":
