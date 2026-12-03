@@ -54,7 +54,7 @@ class GateCovExitTest(unittest.TestCase):
         self.assertIn("FAIL test_r.py", buf.getvalue())
 
 
-CI_LIKE = "/usr/bin:/bin"
+CI_LIKE = "/usr/local/bin:/usr/bin:/bin"
 PR_CFG = {"gates": [{"name": "check", "cmd": "scripts/dev.sh check"}, {"name": "cov", "cmd": "scripts/dev.sh cov"}]}
 
 
