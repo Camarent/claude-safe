@@ -76,7 +76,10 @@ class TestRepoGates(unittest.TestCase):
     def test_gates_final_is_cov_and_links(self):
         self.assertEqual(
             self.repo["gates_final"],
-            [{"name": "cov", "cmd": "scripts/dev.sh cov"}, {"name": "links", "cmd": "scripts/dev.sh links"}],
+            [
+                {"name": "cov", "cmd": "scripts/dev.sh cov --cov-xml coverage.xml"},
+                {"name": "links", "cmd": "scripts/dev.sh links"},
+            ],
         )
 
     def test_gates_merge_is_empty(self):

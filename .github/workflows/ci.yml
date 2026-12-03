@@ -31,7 +31,13 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: scripts/dev.sh check
       - run: scripts/dev.sh links
-      - run: scripts/dev.sh cov
+      - run: scripts/dev.sh cov --cov-xml coverage.xml
+      - name: Upload coverage reports to Codecov
+        if: github.event.pull_request.head.repo.fork != true
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
       - run: test -z "$(scripts/dev.sh dead)"
       - run: scripts/dev.sh sec
       - run: scripts/dev.sh ccn

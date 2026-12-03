@@ -1,4 +1,6 @@
+import json
 import os
+import shlex
 import sys
 import tomllib
 import unittest
@@ -122,6 +124,21 @@ class ConfineTest(unittest.TestCase):
         stop = next(h for h in hooks if h["type"] == "pre_llm")["command"]
         self.assertTrue(stop.endswith(" 4 'vibe blocked'"), stop)
 
+    def test_pre_tool_hook_carries_the_report_path(self):
+        """The report path reaches the pre_tool hook as the named argument report=<path>, so the hook can allow that one write."""
+        reports = tracked_mkdtemp(prefix="reports-")
+        report = os.path.join(reports, "report-a177.md")
+        wt, scratch = _job()
+        path = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch, report=report)
+        with open(os.path.join(os.path.dirname(path), vg.VIBE_HOOKS_NAME), "rb") as f:
+            hooks = tomllib.load(f)["hooks"]
+        guard = next(h for h in hooks if h["type"] == "pre_tool")["command"]
+        self.assertIn(f"report={report}", shlex.split(guard), guard)
+        plain = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch)
+        with open(os.path.join(os.path.dirname(plain), vg.VIBE_HOOKS_NAME), "rb") as f:
+            no_report = next(h for h in tomllib.load(f)["hooks"] if h["type"] == "pre_tool")["command"]
+        self.assertFalse(any(t.startswith("report=") for t in shlex.split(no_report)), no_report)
+
     def test_refuses_scratch_under_vibe_home(self):
         wt, _ = _job()
         home = tracked_mkdtemp(prefix="home-")
@@ -195,6 +212,15 @@ class CheckTest(unittest.TestCase):
         self._ok({"tool_name": "file_system.edit", "tool_input": {"path": "a.py"}})
         self._denied({"tool_name": "file_system.edit", "tool_input": {"path": os.path.join(os.path.dirname(self.wt), "x.py")}})
 
+    def test_report_path_write_allowed_siblings_denied(self):
+        reports = tracked_mkdtemp(prefix="reports-")
+        report = os.path.join(reports, "report-a94.md")
+        write = {"tool_name": "file_system.write_file", "tool_input": {"path": report}}
+        self.assertEqual(vg.check(write, self.wt, self.scratch, report), "")
+        sibling = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(reports, "report-a95.md")}}
+        self.assertNotEqual(vg.check(sibling, self.wt, self.scratch, report), "")
+        self.assertNotEqual(vg.check(write, self.wt, self.scratch), "")  # no report path given: denied
+
     def test_shell_redirect_outside_denied(self):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "echo hi > out.txt 2>&1"}})
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "echo hi > " + os.path.join(os.path.dirname(self.wt), "x.txt")}})
@@ -226,6 +252,14 @@ class CheckTest(unittest.TestCase):
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git --config-env alias.p=GIT_P status"}})
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git --config-env=alias.p=GIT_P status"}})
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "env git -c alias.p=push p"}})
+
+    def test_git_alias_and_env_denied_through_eval(self):
+        # eval runs its words as a command line: an alias or env config inside it is still refused
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "eval 'git -c alias.p=push p origin HEAD'"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "eval git -c alias.p=push p origin HEAD"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "eval 'GIT_CONFIG_COUNT=1 git status'"}})
+        # decoy: eval of a non-git command stays allowed
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "eval echo hi"}})
 
     def test_git_non_alias_config_keeps_its_verdict(self):
         # decoy: a plain -c key is judged by the subcommand alone, as before
@@ -393,6 +427,24 @@ class CheckTest(unittest.TestCase):
             self.assertEqual(vg.hook_main(["pre-tool"]), 0)
         self.assertIn('"decision": "deny"', out.getvalue())
 
+    def test_hook_main_report_arg_allows_report_and_denies_sibling(self):
+        """Five args (pre-tool, worktree, scratch, state, report=<path>): the report write is allowed, its sibling in the same dir is denied."""
+        import io
+
+        reports = tracked_mkdtemp(prefix="reports-")
+        report = os.path.join(reports, "report-a177.md")
+        argv = ["pre-tool", self.wt, self.scratch, self.scratch, f"report={report}"]
+        write = {"tool_name": "file_system.write_file", "tool_input": {"path": report}}
+        sibling = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(reports, "report-a178.md")}}
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(write))), mock.patch("sys.stdout", out):
+            self.assertEqual(vg.hook_main(argv), 0)
+        self.assertEqual(out.getvalue(), "")
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(sibling))), mock.patch("sys.stdout", out):
+            self.assertEqual(vg.hook_main(argv), 0)
+        self.assertIn('"decision": "deny"', out.getvalue())
+
 
 class RecursiveSearchTest(unittest.TestCase):
     """Vibe refuses a recursive reader (grep -r, ls -R) with no hint: a live session spent 60 calls on variants of it. The guard answers first, with the way out."""
@@ -403,12 +455,38 @@ class RecursiveSearchTest(unittest.TestCase):
     def _reason(self, command):
         return vg.check({"tool_name": "file_system.bash", "tool_input": {"command": command}}, self.wt, self.scratch)
 
-    def test_recursive_grep_is_denied_with_the_way_out(self):
-        for cmd in ("grep -rn needle .", "grep -R needle docs", "grep --recursive needle docs", "grep -nr needle docs | head -3", "cd docs && egrep -r x ."):
+    def test_recursive_grep_inside_the_worktree_is_allowed(self):
+        for cmd in (
+            "grep -rn needle .",
+            "grep --recursive needle docs",
+            "grep -nr needle docs | head -3",
+            "grep -rn needle docs/a.md docs",
+            f"grep -rn needle {self.wt}/docs",
+        ):
+            self.assertEqual(self._reason(cmd), "", cmd)
+
+    def test_recursive_grep_outside_the_worktree_is_denied_with_the_way_out(self):
+        for cmd in (
+            "grep -rn needle /etc",
+            "grep -rn needle ../secret",
+            "grep -rn needle docs ../secret",
+            f"grep -rn needle {self.wt}/../secret",
+            "grep -rn needle ~/notes",
+            "grep -rn needle $HOME",
+            "grep -rn needle -",
+            "grep -rn needle",
+            "grep -rn x */..",  # a glob expands to a link's target: `link/..` is `/`
+            "grep -rn x docs/*",
+            "grep -rn x {.,/etc}",  # a brace list expands to `/etc` after the guard looks
+        ):
             why = self._reason(cmd)
             self.assertIn("recursive option", why, cmd)
             self.assertIn("Name the files", why, cmd)
             self.assertIn("grep tool", why, cmd)
+
+    def test_recursive_grep_after_a_cd_or_through_a_link_is_denied(self):
+        for cmd in ("cd docs && egrep -r x .", "(cd /etc; grep -rn x passwd)", "grep -R needle docs", "grep --dereference-recursive needle docs"):
+            self.assertIn("recursive option", self._reason(cmd), cmd)
 
     def test_recursive_ls_is_denied(self):
         self.assertIn("recursive option", self._reason("ls -R docs"))
@@ -460,7 +538,7 @@ class HookModesTest(unittest.TestCase):
         for n in range(2):
             self.assertIn('"decision": "deny"', self._pre_tool(f"git push origin b{n}"))
             self.assertEqual(self._run("pre-llm", None, "3", mark), "", "below the limit")
-        self.assertIn('"decision": "deny"', self._pre_tool("grep -rn x ."))
+        self.assertIn('"decision": "deny"', self._pre_tool("grep -rn x /etc"))
         stop = self._run("pre-llm", None, "3", mark)
         self.assertIn(mark, stop)
         self.assertIn("git push origin b0", stop)
@@ -502,7 +580,7 @@ class HookModesTest(unittest.TestCase):
 
 class RewriteRecursiveGrepTest(unittest.TestCase):
     """`grep -rn PATTERN FILE` reads the same as `grep -n PATTERN FILE`, but Vibe asks an approval for the recursive flag and a headless run refuses it: the hook drops the flag instead
-    of refusing. A directory (or no operand) is a real recursion: it stays refused."""
+    of refusing. A directory is not rewritten: a recursion over it is checked by RecursiveSearchTest instead."""
 
     def setUp(self):
         from pipeline import vibe_confine
@@ -578,7 +656,7 @@ class RewriteRecursiveGrepTest(unittest.TestCase):
         path = os.path.join(self.wt, "docs", "a\\b.md")
         with open(path, "w", encoding="utf-8") as f:
             f.write("needle\n")
-        # The unbalanced quote makes _argv fall back to a whitespace split, the only parse that keeps the backslash in the words.
+        # The unbalanced quote makes argv_of fall back to a whitespace split, the only parse that keeps the backslash in the words.
         self.assertEqual(self._rw(f"grep -n needle {path} 'x"), "grep -n needle docs/a\\b.md 'x")
 
     def test_an_absolute_directory_under_the_worktree_is_still_a_refused_recursion(self):
@@ -623,8 +701,8 @@ class RewriteRecursiveGrepTest(unittest.TestCase):
         self.assertEqual(answer["hook_specific_output"]["tool_input"], {"command": "grep -n needle docs/a.md", "timeout": 30})
         self.assertFalse(os.path.exists(os.path.join(state, "vibe-blocked.jsonl")), "a rewritten call is not a refused call")
 
-    def test_the_hook_still_refuses_a_directory_recursion_and_counts_it(self):
-        answer, state = self._hook("grep -rn needle docs")
+    def test_the_hook_still_refuses_a_recursion_outside_the_worktree_and_counts_it(self):
+        answer, state = self._hook("grep -rn needle /etc")
         self.assertEqual(answer["decision"], "deny")
         self.assertIn("recursive option", answer["reason"])
         self.assertTrue(os.path.exists(os.path.join(state, "vibe-blocked.jsonl")))

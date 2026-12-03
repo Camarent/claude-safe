@@ -551,10 +551,21 @@ def _with_head(a, cfg, st):
     return {**st, "head": _stage_head(a, cfg)}
 
 
+def _recorded_head(evs, sid) -> str:
+    """The stage head the first dispatch of step SID recorded ('' when none)."""
+    return next((e["head"] for e in history(evs, sid) if e["ev"] == EV_DISPATCH and e.get("head")), "")
+
+
 def _head_moved(a, cfg, evs, sid):
     """True when the dispatch of step SID recorded a stage head and the branch is on another commit now."""
-    rec = next((e.get("head") for e in history(evs, sid) if e["ev"] == EV_DISPATCH and e.get("head")), "")
+    rec = _recorded_head(evs, sid)
     return bool(rec) and bool(_stage_head(a, cfg)) and rec != _stage_head(a, cfg)
+
+
+def _ran_on_current_head(a, cfg, evs, sid) -> bool:
+    """True when step SID was dispatched on the stage head the branch is on now."""
+    rec = _recorded_head(evs, sid)
+    return bool(rec) and rec == _stage_head(a, cfg)
 
 
 def _preflight_head(a):
@@ -593,6 +604,8 @@ def _test_phases(a, cfg, flags, tasks, evs):
     if last_verdict(evs, latest) == "FAIL" and _head_moved(a, cfg, evs, latest):  # the report is old: judge the code as it is now before planning fixes
         latest = FINAL_TEST_RERUN_STEP
         yield [_with_head(a, cfg, _final_test_step(a, cfg, ids, latest, {DONE, FAIL}, {PASS, FAIL}))]
+    if latest == FINAL_TEST_RERUN_STEP and last_verdict(evs, latest) is not None and not _ran_on_current_head(a, cfg, evs, latest):
+        latest = "final-test"  # a rerun on an older head says nothing about the code now: the failed run decides again
     if last_verdict(evs, latest) == "FAIL":
         yield [_triage_step(a, last_report(evs, latest), _preflight_head(a))]
         triage = last_verdict(evs, FINALTEST_TRIAGE_STEP)

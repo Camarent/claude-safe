@@ -76,6 +76,7 @@ VIBE_CMD = "vibe"  # the vibe command the adapter runs, split on spaces (provide
 VIBE_BACKOFF_S = 5  # seconds the vibe adapter waits before a retry (provider_vibe.py)
 VIBE_RETRIES = 2  # retries of a vibe run after a transient failure (provider_vibe.py)
 VIBE_MAX_PARALLEL = 2  # vibe runs at once (provider_vibe.py)
+VIBE_TIME_CAP_S = 900  # seconds a vibe run may take in all: the run is stopped at the cap and its role reruns on claude (provider_vibe.py)
 VIBE_MAX_DENIALS = 5  # tool calls the run was refused (the guard hook denied them, or they needed an approval a headless run cannot give): after this many the run stops with a BLOCKED answer and reruns on claude (vibe_confine.py, provider_vibe.py); 0 = never stop
 VIBE_STOP_NOTICE = "Stopped the turn: "  # the journal notice Vibe writes when a pre_llm hook denies a model call; the rest is the hook's reason, the answer of the run (provider_vibe.py)
 VIBE_BLOCKED_MARK = "vibe blocked"  # the first words of the answer a stopped run prints: provider_vibe.py reads it as a clean failure
@@ -182,6 +183,7 @@ _SETTINGS = {
     "VIBE_BACKOFF_S": (VIBE_BACKOFF_S, "vibe_backoff_s", _positive, True),
     "VIBE_RETRIES": (VIBE_RETRIES, "vibe_retries", _retries, True),
     "VIBE_MAX_PARALLEL": (VIBE_MAX_PARALLEL, "vibe_max_parallel", _max_parallel, True),
+    "VIBE_TIME_CAP_S": (VIBE_TIME_CAP_S, "vibe_time_cap_s", _positive, True),
     "VIBE_MAX_DENIALS": (VIBE_MAX_DENIALS, "vibe_max_denials", _retries, True),
     "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", names, False),
     "VIBE_TOOL_MAP": (VIBE_TOOL_MAP, "vibe_tool_map", _string_pairs, False),

@@ -11,16 +11,21 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, vibe_guard
 from pipeline import provider_vibe as pv
-from pipeline.configuration import ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, tool_setting
+from pipeline.configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, tool_setting
 from tests.support.tmpdirs import tracked_mkdtemp
 
 KEY = "sk-test-FAKEKEY-123"
 ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "max_price": 0.5, "time_limit": 900}
 AGENT_TOOLS = ("Read", "Edit", "Bash", "Task")
+FAKE_REPLIES = {"stub": "REPORT a182", "noverdict": "done, nothing to report", "report": "REPORT a133", "notes": "REPORT a133", "noreport": "REPORT a133"}
+# the report file each mode writes at the report env path; `noreport` writes none
+FAKE_REPORTS = {"report": "VERDICT: DONE\n", "stub": "REPORT a182\n", "notes": "notes, no verdict line\n"}
 
 # fake vibe: the mode is the prompt text `mode=<name>`; every call appends its argv to LOG; `concurrent` marks +/- in CONC around a hold
+# the final answer per mode; the other modes answer a report with its VERDICT line (the decoy)
 FAKE_VIBE = """
 import json, os, sys, time
+replies = {reply!r}
 args = sys.argv[1:]
 outdir = args[args.index("--output-dir") + 1]
 with open(args[args.index("--prompt-file") + 1], encoding="utf-8") as f:
@@ -39,6 +44,8 @@ if mode == "network":
 if mode == "crash":
     sys.stderr.write("boom\\n")
     sys.exit(2)
+if mode == "hang":
+    time.sleep(10)
 if mode == "concurrent":
     with open({conc!r}, "a", encoding="utf-8") as f:
         f.write("+\\n")
@@ -53,11 +60,17 @@ if mode == "denied":
 export = {{
     "usage": {{"input_tokens": 1000, "cached_tokens": 200, "output_tokens": 100}},
     "steps": 4,
-    "result": "" if mode == "noresult" else ("vibe blocked: 3 tool calls needed an approval" if mode == "blocked" else "done"),
+    "result": "" if mode == "noresult" else ("vibe blocked: 3 tool calls needed an approval" if mode == "blocked" else replies.get(mode, "VERDICT: DONE\\ndone")),
     "tool_calls": calls,
 }}
 with open(os.path.join(outdir, "export.json"), "w", encoding="utf-8") as f:
     json.dump(export, f)
+report = {reports!r}.get(mode)
+target = os.environ.get({report_env!r})
+if report is not None and target:
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(report)
 if mode == "timelimit":
     sys.exit(3)
 """
@@ -72,7 +85,9 @@ class VibeTests(unittest.TestCase):
         self.cwd = os.path.join(self.tmp, "worktree")
         os.makedirs(self.cwd)
         fake = os.path.join(self.tmp, "fake_vibe.py")
-        Path(fake).write_text(FAKE_VIBE.format(log=self.log, conc=self.conc), encoding="utf-8")
+        Path(fake).write_text(
+            FAKE_VIBE.format(log=self.log, conc=self.conc, reply=FAKE_REPLIES, reports=FAKE_REPORTS, report_env=ENV_REPORT_FILE), encoding="utf-8"
+        )
         self.vibe = (sys.executable, "-I", fake)
         self.sleeps = []
         env = mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: self.scratch}, clear=False)
@@ -102,6 +117,20 @@ class VibeTests(unittest.TestCase):
         self.assertTrue(seen[0])
         self.assertFalse(os.path.exists(seen[0]), "the private scratch dir must be removed when the run ends")
 
+    def test_the_report_file_of_the_session_reaches_confine(self):
+        # a live dev run wrote its report under the scratch dir and the pre_tool guard refused it: the env report path must reach vibe_guard.confine
+        report = os.path.join(self.tmp, "reports", "report-x.md")
+        seen = []
+        real = vibe_guard.confine
+
+        def spy(worktree, home, scratch=None, *rest):
+            seen.append(rest[2] if len(rest) > 2 else "")
+            return real(worktree, home, scratch, *rest)
+
+        with mock.patch.object(vibe_guard, "confine", side_effect=spy):
+            self.run_mode("ok", env_extra={ENV_REPORT_FILE: report})
+        self.assertEqual(seen, [report])
+
     def test_read_dirs_are_added_read_only_beside_the_practices_folder(self):
         work = os.path.join(self.tmp, ".work")
         self.run_mode("ok", read_dirs=[work])
@@ -113,6 +142,38 @@ class VibeTests(unittest.TestCase):
         res = self.run_mode("noresult")
         self.assertTrue(res["clean_failure"])
         self.assertIn("without a final answer", res["error"])
+
+    def test_a_stub_report_file_is_a_clean_failure_that_reruns_on_claude(self):
+        # live kata a182: the vibe report file was only `REPORT a182`; it ended BLOCKED "no clear verdict" and waited for the generic retry
+        report = os.path.join(self.tmp, "reports", "report-a182.md")
+        res = self.run_mode("stub", env_extra={ENV_REPORT_FILE: report})
+        self.assertTrue(res["clean_failure"], res)
+        self.assertIn("no VERDICT line", res["error"])
+
+    def test_a_report_file_with_no_verdict_line_is_a_clean_failure_that_reruns_on_claude(self):
+        report = os.path.join(self.tmp, "reports", "report-a133.md")
+        res = self.run_mode("notes", env_extra={ENV_REPORT_FILE: report})
+        self.assertTrue(res["clean_failure"], res)
+        self.assertIn("no VERDICT line", res["error"])
+
+    def test_a_missing_report_file_is_a_clean_failure_that_reruns_on_claude(self):
+        report = os.path.join(self.tmp, "reports", "report-a133.md")
+        res = self.run_mode("noreport", env_extra={ENV_REPORT_FILE: report})
+        self.assertTrue(res["clean_failure"], res)
+        self.assertIn("no VERDICT line", res["error"])
+
+    def test_a_reply_with_no_verdict_line_is_kept_when_no_report_file_is_named(self):
+        # plan-reviewer runs name no report file and carry the VERDICT in their report: the reply is not judged, so no rerun
+        res = self.run_mode("noverdict")
+        self.assertFalse(res["clean_failure"], res)
+        self.assertIn("done, nothing to report", res["result"])
+
+    def test_a_report_with_a_verdict_line_is_kept(self):
+        # decoy: the report file carries `VERDICT: DONE` and the reply is the healthy `REPORT a133`, so it is not a clean failure
+        report = os.path.join(self.tmp, "reports", "report-a133.md")
+        res = self.run_mode("report", env_extra={ENV_REPORT_FILE: report})
+        self.assertFalse(res["clean_failure"], res)
+        self.assertIn("REPORT a133", res["result"])
 
     def test_a_stop_hook_notice_is_the_answer_of_the_run(self):
         """Seen live: the pre_llm hook's reason arrives as a journal `notice` entry ("Stopped the turn: ..."), not as an assistant message."""
@@ -191,7 +252,9 @@ class VibeTests(unittest.TestCase):
                 Path(self.log).write_text("", encoding="utf-8")
                 self.sleeps.clear()
                 fake = os.path.join(self.tmp, "fake_vibe.py")
-                Path(fake).write_text(FAKE_VIBE.format(log=self.log, conc=self.conc), encoding="utf-8")
+                Path(fake).write_text(
+                    FAKE_VIBE.format(log=self.log, conc=self.conc, reply=FAKE_REPLIES, reports=FAKE_REPORTS, report_env=ENV_REPORT_FILE), encoding="utf-8"
+                )
                 self.vibe = (sys.executable, "-I", fake)
                 res = self.run_mode(mode)
                 self.assertEqual(len(self.calls()), retries + 1)
@@ -199,12 +262,52 @@ class VibeTests(unittest.TestCase):
                 self.assertTrue(res["clean_failure"])
                 self.assertIn("transient", res["error"])
 
+    def test_the_time_cap_spans_the_retries_so_a_transient_failure_past_it_is_not_retried(self):
+        # the cap is for the whole run: a transient failure on attempt 1 with 1 s of cap left and a 5 s backoff must not start a retry
+        with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "1"}):
+            res = pv.run(ROUTE, "mode=rate", self.cwd, 30, {}, AGENT_TOOLS, shape=claude.usage, vibe_cmd=self.vibe, sleep=self.sleeps.append, clock=lambda: 0.0)
+        self.assertEqual(len(self.calls()), 1)
+        self.assertEqual(self.sleeps, [])
+        self.assertTrue(res["clean_failure"])
+        self.assertIn("transient", res["error"])
+
+    def test_a_retry_gets_the_time_left_of_the_cap_not_the_full_cap(self):
+        # the injected clock moves 0.5 s on each attempt: the retry's timeout is the cap less the time the first attempt took
+        real, now, timeouts = pv._run_once, [0.0], []
+
+        def timed(cmd, route, prompt, cwd, timeout, **kw):
+            timeouts.append(timeout)
+            now[0] += 0.5
+            return real(cmd, route, prompt, cwd, timeout, **kw)
+
+        with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "10"}), mock.patch.object(pv, "_run_once", side_effect=timed):
+            res = self.run_mode("rate", clock=lambda: now[0])
+        self.assertGreaterEqual(len(timeouts), 2, "a transient failure with time left retries")
+        self.assertEqual(timeouts[0], 10)
+        self.assertEqual(timeouts[1], 9.5)
+        self.assertTrue(res["clean_failure"])
+
     def test_time_limit_is_stopped_not_error(self):
         res = self.run_mode("timelimit")
         self.assertEqual(res["stopped"], "time_limit")
         self.assertEqual(res["error"], "")
         self.assertFalse(res["clean_failure"])
         self.assertEqual(self.sleeps, [])
+
+    def test_a_run_past_the_time_cap_is_stopped_and_reruns_on_claude(self):
+        with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "1"}):
+            res = self.run_mode("hang")
+        self.assertTrue(res["clean_failure"])
+        self.assertIn("timed out", res["error"])
+        self.assertEqual(self.sleeps, [])
+
+    def test_a_time_limit_with_no_verdict_report_stays_time_limit_not_a_clean_failure(self):
+        # a session cut at its time limit keeps the time_limit signal even when its report file has no VERDICT line yet
+        report = os.path.join(self.tmp, "reports", "report-a145.md")
+        res = self.run_mode("timelimit", env_extra={ENV_REPORT_FILE: report})
+        self.assertEqual(res["stopped"], "time_limit")
+        self.assertEqual(res["error"], "")
+        self.assertFalse(res["clean_failure"])
 
     def test_crash_without_export_is_clean_failure(self):
         res = self.run_mode("crash")
@@ -317,6 +420,48 @@ class RealShapeTests(unittest.TestCase):
         self.assertEqual(final, "FINISHED")
         self.assertEqual([c["status"] for c in calls], ["completed", "denied", "completed"])
         self.assertEqual(calls[0]["command"], "lp nav outline a.py")
+
+    def test_a_denial_record_keeps_its_command_and_denial_text(self):
+        export = pv._with_journal({"result": "FINISHED"}, self.JOURNAL)
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        self.assertEqual(
+            res["permission_denials"],
+            [{"tool_name": "file_system.bash", "tool_input": {"command": "cat /etc/passwd"}, "reason": "denied"}],
+        )
+
+    def test_a_denied_write_keeps_its_path_in_the_denial_record(self):
+        journal = json.dumps(
+            [
+                {
+                    "type": "effect",
+                    "detail": {"toolName": "file_system.write_file", "input": {"path": "notes/out.md", "content": "x"}},
+                    "state": {"status": "failed", "error": {"code": "tool_denied", "message": "denied"}},
+                },
+            ]
+        )
+        export = pv._with_journal({"result": "FINISHED"}, journal)
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        self.assertEqual(
+            res["permission_denials"],
+            [{"tool_name": "file_system.write_file", "tool_input": {"command": "notes/out.md"}, "reason": "denied"}],
+        )
+
+    def test_a_denied_write_with_file_path_keeps_its_path_in_the_denial_record(self):
+        journal = json.dumps(
+            [
+                {
+                    "type": "effect",
+                    "detail": {"toolName": "file_system.write_file", "input": {"file_path": "notes/out.md", "content": "x"}},
+                    "state": {"status": "failed", "error": {"code": "tool_denied", "message": "denied"}},
+                },
+            ]
+        )
+        export = pv._with_journal({"result": "FINISHED"}, journal)
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        self.assertEqual(
+            res["permission_denials"],
+            [{"tool_name": "file_system.write_file", "tool_input": {"command": "notes/out.md"}, "reason": "denied"}],
+        )
 
     def test_not_json_gives_nothing(self):
         self.assertEqual(pv._journal("not json"), ("", []))

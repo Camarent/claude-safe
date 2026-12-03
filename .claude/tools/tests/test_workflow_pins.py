@@ -6,6 +6,8 @@ import re
 import sys
 import unittest
 
+import yaml
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -16,6 +18,7 @@ SHA_REF = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 EXPECTED = {
     "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
     "astral-sh/setup-uv": "1db35dd8eee11c5894872e0b383ae6c406cf738d",
+    "codecov/codecov-action": "0fb7174895f61a3b6b78fc075e0cd60383518dac",
 }
 
 
@@ -62,6 +65,32 @@ class WorkflowPinTest(unittest.TestCase):
             with self.subTest(action=action):
                 self.assertIn(action, EXPECTED)
                 self.assertEqual(sha, EXPECTED[action])
+
+
+CODECOV_ACTION = "codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac"
+CODECOV_GUARD = "github.event.pull_request.head.repo.fork != true"
+
+
+def ci_steps():
+    with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+        workflow = yaml.safe_load(f)
+    return workflow["jobs"]["checks"]["steps"]
+
+
+class CodecovUploadTest(unittest.TestCase):
+    def test_cov_step_writes_coverage_xml(self):
+        runs = [step.get("run", "") for step in ci_steps()]
+        self.assertIn("scripts/dev.sh cov --cov-xml coverage.xml", runs)
+
+    def test_upload_is_pinned_and_guarded_against_forks(self):
+        steps = ci_steps()
+        upload_index = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("codecov/"))
+        upload = steps[upload_index]
+        self.assertEqual(upload["uses"], CODECOV_ACTION)
+        self.assertEqual(upload["if"], CODECOV_GUARD)
+        self.assertEqual(upload["with"]["token"], "${{ secrets.CODECOV_TOKEN }}")
+        self.assertEqual(upload["with"]["files"], "coverage.xml")
+        self.assertEqual(steps[upload_index - 1].get("run"), "scripts/dev.sh cov --cov-xml coverage.xml")
 
 
 if __name__ == "__main__":

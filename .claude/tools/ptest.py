@@ -1,7 +1,8 @@
 """ptest: run the pipeline unit tests one file per process, in parallel.
 
-Usage: python3 -I ptest.py [--jobs N] [--dir TESTS_DIR] [--cov] [PATTERN ...]
+Usage: python3 -I ptest.py [--jobs N] [--dir TESTS_DIR] [--cov] [--cov-xml PATH] [PATTERN ...]
 --cov measures coverage per test file (data files in a scratch dir), combines them and prints the report with the pyproject floor (fail_under).
+--cov-xml PATH also writes the combined coverage as XML to PATH (implies --cov); the XML is written before the scratch dir is removed.
 PATTERN is a test file glob (default test_*.py). Prints the slowest files, then the failing ones with their last line.
 Exit 0 when every file passes, 1 otherwise."""
 
@@ -49,14 +50,16 @@ def cov_rc(cov_dir):
     return rc
 
 
-def report_cov(cov_dir):
-    """Combine the per-file data and print the report with the pyproject floor. -> exit code; removes COV_DIR."""
+def report_cov(cov_dir, xml_path=None):
+    """Combine the per-file data, print the report with the pyproject floor and write XML_PATH when given. -> exit code; removes COV_DIR."""
     root = os.path.dirname(os.path.dirname(HERE))
     try:
         base = [sys.executable, "-I", "-m", "coverage"]
         data = f"--data-file={cov_dir}/.coverage"
         subprocess.run([*base, "combine", "-q", data, cov_dir], cwd=root, check=False)
         r = subprocess.run([*base, "report", data, f"--rcfile={root}/pyproject.toml", "--skip-covered"], cwd=root, check=False)
+        if xml_path:  # before the finally removes COV_DIR (the data lives there)
+            subprocess.run([*base, "xml", data, f"--rcfile={root}/pyproject.toml", "-o", xml_path], cwd=root, check=False)
         return r.returncode
     finally:
         shutil.rmtree(cov_dir, ignore_errors=True)
@@ -185,13 +188,26 @@ def main_branch_state():
     return branch, sorted(n for n in names if not n.startswith(JOB_BRANCH_PREFIX))
 
 
-def warn_branch_changes(before, after, files=()):
-    """Warn about a main-checkout branch switch or new branch during the run (a test left the checkout on another branch). `files`: the test files whose own run saw the change. -> True when the state changed or a file saw it."""
-    if before == after and not files:
+def main_head():
+    """Short hash of the main checkout's HEAD ("" when git is unavailable): a test that commits moves it without changing the branch."""
+    main_dir = main_checkout()
+    if not main_dir:  # no git (release container): nothing to compare, never fail the run
+        return ""
+    return gitx.try_text(main_dir, "rev-parse", "--short", "-q", "HEAD").strip()
+
+
+def warn_branch_changes(before, after, files=(), heads=("", "")):
+    """Warn about a main-checkout branch switch or new branch during the run (a test left the checkout on another branch), or a head move on the same branch (`heads`: old and new HEAD short hash). `files`: the test files whose own run saw the change. -> True when the state changed or a file saw it."""
+    old_head, new_head = heads
+    head_moved = old_head != new_head
+    if before == after and not files and not head_moved:
         return False
     (old_branch, old_names), (new_branch, new_names) = before, after
     new = sorted(set(new_names) - set(old_names))
-    print(f"ptest: ERROR: main checkout branch changed during this run: {old_branch or '(none)'} -> {new_branch or '(none)'}")
+    if head_moved and before == after:
+        print(f"ptest: ERROR: main checkout head moved during this run: {old_head or '(none)'} -> {new_head or '(none)'} on {old_branch or '(none)'}")
+    else:
+        print(f"ptest: ERROR: main checkout branch changed during this run: {old_branch or '(none)'} -> {new_branch or '(none)'}")
     if files:
         print(f"  seen during test files: {', '.join(files)}")
     if new:
@@ -266,10 +282,11 @@ def home_guard_ignore():
 
 
 def run_guarded(tests_dir, name, cov_dir=None):
-    """run_file plus the main checkout branch state before and after it -> (run_file result, name when the branch state moved during it, else None)."""
-    before = main_branch_state()
+    """run_file plus the main checkout branch state and HEAD before and after it -> (run_file result, name when the branch state or HEAD moved during it, else None)."""
+    before, head_before = main_branch_state(), main_head()
     res = run_file(tests_dir, name, cov_dir)
-    return res, (name if before != main_branch_state() else None)
+    moved = before != main_branch_state() or head_before != main_head()
+    return res, (name if moved else None)
 
 
 def run_all(tests_dir, names, cov_dir, jobs):
@@ -307,19 +324,21 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=min(32, os.cpu_count() or 4))
     ap.add_argument("--dir", default=os.path.join(HERE, "tests"))
     ap.add_argument("--cov", action="store_true", help="measure coverage (parallel data files, combined, reported against pyproject fail_under)")
-    ap.add_argument("patterns", nargs="*", default=["test_*.py"])
+    ap.add_argument("--cov-xml", metavar="PATH", help="also write the combined coverage as XML to PATH (implies --cov)")
+    ap.add_argument("patterns", nargs="*")
     a = ap.parse_args(argv)
-    names = select_files(a.dir, a.patterns, merge_only_tests())
-    missing = unmatched_patterns(a.dir, a.patterns)
+    patterns = a.patterns or ["test_*.py"]
+    names = select_files(a.dir, patterns, merge_only_tests())
+    missing = unmatched_patterns(a.dir, patterns)
     if missing or not names:
         print(f"ptest: no test files match: {' '.join(missing or a.patterns)}")
         return 1
     start = time.time()
     claude_before = main_claude_status()
-    branch_before = main_branch_state()
+    branch_before, head_before = main_branch_state(), main_head()
     home = os.path.expanduser("~")
     home_before = home_snapshot(home, home_guard_paths(), home_guard_ignore())
-    cov_dir = new_cov_dir(a.cov)
+    cov_dir = new_cov_dir(a.cov or bool(a.cov_xml))
     res, switched = run_all(a.dir, names, cov_dir, a.jobs)
     print_slowest(res)
     bad = [r for r in res if r[1]]
@@ -327,10 +346,12 @@ def main(argv=None):
     skipped = count_skipped(res)
     print(summary_line(names, bad, skipped, time.time() - start))
     warn_new_claude_changes(claude_before, main_claude_status())  # warning only: never changes the exit code
-    branch_moved = warn_branch_changes(branch_before, main_branch_state(), switched)  # a switched branch fails the run: it blocks merge-w3
+    branch_moved = warn_branch_changes(
+        branch_before, main_branch_state(), switched, (head_before, main_head())
+    )  # a switched branch or moved head fails the run: it blocks merge-w3
     home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore())))
     skip_failed = skips_fail_run(skipped)
-    cov_rc_failed = report_cov(cov_dir) if cov_dir else 0
+    cov_rc_failed = report_cov(cov_dir, a.cov_xml) if cov_dir else 0
     return 1 if bad or skip_failed or cov_rc_failed or branch_moved or home_moved else 0
 
 

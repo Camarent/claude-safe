@@ -1,7 +1,7 @@
 """vibe_confine: the bash and file-write rules of a Mistral Vibe job session.
 
 - check(data, worktree, scratch): the pre_tool verdict, '' to allow or the deny reason. hook_main runs it as the hook process.
-- _bash_reason and _write_reason: the rules check applies; the git rules and the shell-word split (_segments, _argv) live in vibe_git.
+- _bash_reason and _write_reason: the rules check applies; the git rules and the shell-word split (segments_of, argv_of) live in vibe_git.
 """
 
 import glob
@@ -14,12 +14,12 @@ import sys
 from .configuration import test_runners
 from .vibe_git import (
     SEGMENT_SPLIT_RE,
-    _argv,
-    _is_git_call,
-    _segments,
-    _shell_c_body,
+    argv_of,
     env_config_reason,
     git_reason,
+    is_git_call,
+    segments_of,
+    shell_c_body,
 )
 
 WRITE_TOOLS = ("file_system.write_file", "file_system.edit")  # Vibe tools that write a file (the tool_input path key is PATH_KEYS)
@@ -35,6 +35,7 @@ RECURSIVE_OPT_RE = re.compile(r"^(--(dereference-)?recursive|-[A-Za-z0-9]*[rR][A
 REDIRECT_WORD_RE = re.compile(r"^(\d*>>?|&>>?|\d*<)(.*)$")  # a shell redirect word: `2>/dev/null` (target attached) or `>` (target is the next word)
 GREP_VALUE_LETTERS = "efmABC"  # short grep options that take a value: the rest of the bundle, else the next word
 GREP_VALUE_LONG = ("--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context", "--include", "--exclude", "--exclude-dir")
+GLOB_OR_BRACE_RE = re.compile(r"[*?\[{]")  # a shell pattern or brace list the guard does not expand: its operand is not checked as a literal path
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
 COMMAND_LOG_MAX = 200  # characters of a command kept in the logs
 REDIRECT_RE = re.compile(
@@ -44,6 +45,10 @@ QRUN_HEAD_RE = re.compile(r"^cs-qrun\b")
 DEV_NULL = "/dev/null"
 CD_SEGMENT_RE = re.compile(rf"^cd\s+(?P<target>[^;&|<>]+?)(?:\s+2>{re.escape(DEV_NULL)})?$")  # `cd TARGET`, optional stderr redirect to DEV_NULL
 CD_JOINERS = ("&&", ";")  # the chain operators after a leading cd that the cd can be dropped with
+SHELL_DIR_RE = re.compile(
+    r"(?:^|[\s;&|(){}])(?:cd|pushd|popd)(?=[\s;&|(){}]|$)"
+)  # a word that moves the shell: a recursive grep after it may read outside the worktree
+REPORT_ARG = "report="  # the pre-tool hook's named argument carrying the report path: `report=<path>` (not a positional slot)
 
 
 def _under(path, d) -> bool:
@@ -52,13 +57,15 @@ def _under(path, d) -> bool:
     return p == base or p.startswith(base.rstrip(os.sep) + os.sep)
 
 
-def _write_reason(path, worktree, scratch) -> str:
-    """'' when PATH may be written: inside the worktree or the scratch dir; else the deny text. A `~` or `$` left after expansion is denied: the guard cannot resolve it."""
+def _write_reason(path, worktree, scratch, report="") -> str:
+    """'' when PATH may be written: inside the worktree or the scratch dir, or exactly the REPORT file (the one report path the brief names, '' for none); else the deny text. A `~` or `$` left after expansion is denied: the guard cannot resolve it."""
     expanded = os.path.expandvars(os.path.expanduser(path))
     if expanded.startswith("~") or "$" in expanded:
         return f"write {path} has a `~` or `$` the guard cannot resolve; the target is denied. Write to a literal path inside the worktree."
     real = os.path.join(worktree, expanded) if not os.path.isabs(expanded) else expanded
     if _under(real, worktree) or _under(real, scratch):
+        return ""
+    if report and os.path.realpath(real) == os.path.realpath(report):
         return ""
     return f"write {path} is outside the job worktree {worktree} and scratch {scratch}; the practices folder is read-only. Write inside the worktree."
 
@@ -71,19 +78,43 @@ def _redirect_path(raw) -> str:
         return raw
 
 
-def _recursive_reason(argv) -> str:
-    """The deny text for a recursive search (`grep -r`, `ls -R`): Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"),
+def _operand_inside(op, worktree) -> bool:
+    """True when the path operand OP resolves (links resolved) inside WORKTREE. A stdin `-`, or a `~`, `$`, glob (`*?[`) or brace (`{`) the guard cannot expand, is not provably inside:
+    the shell expands it after the guard looks, so `*/..` can reach a link's target."""
+    if op == "-" or "~" in op or "$" in op or GLOB_OR_BRACE_RE.search(op):
+        return False
+    return _under(op if os.path.isabs(op) else os.path.join(worktree, op), worktree)
+
+
+def _grep_tree_inside(operands, recursive, worktree) -> bool:
+    """True when a recursive grep reads only inside WORKTREE: it names path operands, all inside, and follows no link (`-R` and `--dereference-recursive` do)."""
+    if not operands:
+        return False
+    if any(w == "--dereference-recursive" or (not w.startswith("--") and "R" in w) for w in recursive):
+        return False
+    return all(_operand_inside(op, worktree) for op in operands)
+
+
+def _recursive_reason(argv, worktree, moved) -> str:
+    """'' when ARGV is no recursive search, or a grep -r that reads only paths inside WORKTREE with no shell `cd` (MOVED) and no link followed. Else the deny text for a recursive
+    search (`grep -r` outside the worktree, `grep -R`, `ls -R`): Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"),
     and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
     if not argv:
         return ""
     name = os.path.basename(argv[0])
-    opts = []
-    for a in argv[1:]:
-        if a == "--":
-            break
-        opts.append(a)
-    recursive = (name in RECURSIVE_GREPS and any(RECURSIVE_OPT_RE.match(a) for a in opts)) or (name == "ls" and any(LS_RECURSIVE_RE.match(a) for a in opts))
-    if not recursive:
+    if name in RECURSIVE_GREPS:
+        operands, recursive = _grep_parts(argv)
+        if not recursive or (not moved and _grep_tree_inside(operands, recursive, worktree)):
+            return ""
+    elif name == "ls":
+        opts = []
+        for a in argv[1:]:
+            if a == "--":
+                break
+            opts.append(a)
+        if not any(LS_RECURSIVE_RE.match(a) for a in opts):
+            return ""
+    else:
         return ""
     return (
         f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Do not retry it in another form. "
@@ -155,7 +186,7 @@ def _relative_operand(op, cwd):
 def _rewrite_segment(seg, cwd):
     """-> SEG with a grep's recursive options dropped (when its operands are all files under CWD) and its absolute operands under CWD made relative, else None (not a grep,
     a real recursion, or nothing to change, or a rewrite the re-parse does not confirm)."""
-    argv = _argv(seg)
+    argv = argv_of(seg)
     if not argv or os.path.basename(argv[0]) not in RECURSIVE_GREPS:
         return None
     operands, recursive = _grep_parts(argv)
@@ -199,7 +230,7 @@ def _same_words(argv, new, recursive, relative) -> bool:
         mapped = _without_recursion(word) if word in recursive else relative.get(word, word)
         if mapped:
             expected.append(mapped)
-    after = _argv(new)
+    after = argv_of(new)
     return sorted(after) == sorted(expected) and not _grep_parts(after)[1]
 
 
@@ -234,18 +265,19 @@ def rewrite_command(cmd, cwd):
 
 def _bash_reason(cmd, worktree, scratch) -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
-    segs = _segments(cmd)
-    why = env_config_reason(cmd, _is_git_call(cmd))
+    segs = segments_of(cmd)
+    why = env_config_reason(cmd, is_git_call(cmd))
     if why:
         return why
+    moved = SHELL_DIR_RE.search(cmd) is not None  # a cd anywhere in the command: a grep -r after it is not inside the worktree for sure
     for seg in segs:
-        argv = _argv(seg)
-        body = _shell_c_body(argv)
+        argv = argv_of(seg)
+        body = shell_c_body(argv)
         if body is not None:
             why = _bash_reason(body, worktree, scratch)
             if why:
                 return why
-        why = git_reason(argv) or _recursive_reason(argv)
+        why = git_reason(argv) or _recursive_reason(argv, worktree, moved)
         if why:
             return why
         head = shlex.join(argv)
@@ -260,15 +292,15 @@ def _bash_reason(cmd, worktree, scratch) -> str:
     return ""
 
 
-def check(data, worktree, scratch) -> str:
-    """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason."""
+def check(data, worktree, scratch, report="") -> str:
+    """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason. REPORT: the one report path the brief names (or '')."""
     tool = data.get("tool_name")
     args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool in WRITE_TOOLS:
         p = next((args[k] for k in PATH_KEYS if isinstance(args.get(k), str) and args.get(k)), "")
         if not p:
             return f"{tool} call has no usable path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass the target path."
-        return _write_reason(p, worktree, scratch)
+        return _write_reason(p, worktree, scratch, report)
     if tool in BASH_TOOLS:
         cmd = args.get("command")
         if not isinstance(cmd, str):
@@ -363,9 +395,29 @@ def _json_in():
     return data
 
 
+def _report_arg(argv) -> str:
+    """The absolute report path named by `report=<path>` in ARGV[4:], or '' when none is named."""
+    named = [a[len(REPORT_ARG) :] for a in argv[4:] if a.startswith(REPORT_ARG)]
+    return os.path.abspath(named[0]) if named and named[0] else ""
+
+
+def _side_hook(mode, argv, state) -> None:
+    """`notify` logs an approval request as blocked; `pre-llm` prints the stop deny once LIMIT calls were blocked. Both fail open."""
+    try:
+        if mode == "notify":
+            _record_blocked(_json_in(), state)
+            return
+        why = stop_reason(state, int(argv[4]) if len(argv) > 4 else 0, argv[5] if len(argv) > 5 else "blocked")
+        if why:
+            print(json.dumps({"decision": "deny", "reason": why}))
+    except (ValueError, OSError):
+        pass
+
+
 def hook_main(argv) -> int:
-    """Hook entry: `hook_main([mode, worktree, scratch, state, limit, mark])`. Modes: `start` prepares the scratch dir; `pre-tool` prints {decision, reason} on deny and logs the call
-    in the state dir; `notify` logs an approval request as blocked; `pre-llm` ends the run (deny) once LIMIT calls were blocked. `pre-tool` fails closed on bad input; `notify` and `pre-llm` fail open."""
+    """Hook entry: `hook_main([mode, worktree, scratch, state, ...])`. Modes: `start` prepares the scratch dir; `pre-tool` prints {decision, reason} on deny and logs the call
+    in the state dir; `notify` logs an approval request as blocked; `pre-llm` ends the run (deny) once LIMIT calls were blocked. Per mode the rest of argv differs: `pre-llm` takes LIMIT as argv[4] and MARK as argv[5];
+    `pre-tool` takes the report path only as the named argument `report=<path>` (REPORT_ARG, any position from argv[4]), the one write it allows outside the worktree and scratch. `pre-tool` fails closed on bad input; `notify` and `pre-llm` fail open."""
     if len(argv) < 3:
         print(json.dumps({"decision": "deny", "reason": "hook called without mode, worktree and scratch; the call is denied."}))
         return 0
@@ -375,21 +427,13 @@ def hook_main(argv) -> int:
         os.makedirs(scratch, exist_ok=True)
         return 0
     if mode in ("notify", "pre-llm"):
-        try:
-            if mode == "notify":
-                _record_blocked(_json_in(), state)
-            else:
-                why = stop_reason(state, int(argv[4]) if len(argv) > 4 else 0, argv[5] if len(argv) > 5 else "blocked")
-                if why:
-                    print(json.dumps({"decision": "deny", "reason": why}))
-        except (ValueError, OSError):
-            pass
+        _side_hook(mode, argv, state)
         return 0
-    rewritten = False
+    rewritten, data = False, {}
     try:
         data = _json_in()
         rewritten, data = _rewritten(data, os.path.abspath(worktree))
-        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch))
+        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), _report_arg(argv))
         _record_call(data, state)
     except (ValueError, OSError) as err:
         why = f"hook input cannot be checked ({err}); the call is denied."
