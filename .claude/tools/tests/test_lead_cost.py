@@ -74,6 +74,16 @@ class LeadCostTest(unittest.TestCase):
         lo = lead_cost.ledger.epoch("2026-11-05T11:00:00Z")
         self.assertEqual(lead_cost.analyse_lead(p, lo)["turns"], 1)
 
+    def test_day_lines_one_per_calendar_day(self):
+        day1 = self.write([turn(1, "2026-11-05T10:00:00Z", cw=1000), turn(2, "2026-11-05T23:00:00Z", cr=2000)])
+        day2 = self.write([turn(3, "2026-11-06T09:00:00Z", cw=3000)])
+        out = lead_cost.lead_day_lines([day2, day1])
+        self.assertEqual(len(out), 2)
+        self.assertTrue(out[0].startswith("LEAD-DAY 2026-11-05: $"))
+        self.assertIn("2 turns, tokens: cache write 1000, cache read 2000, fresh input 10, output 20;", out[0])
+        self.assertTrue(out[1].startswith("LEAD-DAY 2026-11-06: $"))
+        self.assertIn("1 turns, tokens: cache write 3000,", out[1])
+
 
 class LeadAgentRowsTest(unittest.TestCase):
     def setUp(self):
