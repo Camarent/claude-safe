@@ -12,7 +12,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, cli_wave, graph
+from pipeline import cli_orch, cli_wave, graph, step_state
+from pipeline.configuration import DEV, DONE, FAIL, PASS, REVIEWER
 
 # fixed task ids: asserts compare these names, never a literal task id inside an assert
 PREREQ = "task-33"
@@ -179,6 +180,41 @@ class StatusIsReadOnly(unittest.TestCase):
             cli_wave.cmd_status(a)
         rm.assert_not_called()
         self.assertNotIn("unmerged", out.getvalue())  # an empty job has nothing to merge
+
+
+TASK = "item-a"  # fixed id: the assertions must not depend on the worktree's task name
+
+
+def _ev(ev, role, verdict=""):
+    return {"ev": ev, "task": TASK, "role": role, "verdict": verdict}
+
+
+class TaskStepLine(unittest.TestCase):
+    def test_dev_done_review_fail_not_done(self):
+        events = []
+        for _ in range(2):  # two reviewer rounds sent back to dev; the third round is the last one below
+            events += [_ev("dispatch", DEV), _ev("report", DEV, DONE), _ev("dispatch", REVIEWER), _ev("report", REVIEWER, FAIL)]
+        events += [_ev("dispatch", DEV), _ev("report", DEV, DONE)]
+        events += [_ev("dispatch", REVIEWER), _ev("report", REVIEWER, FAIL)]
+        self.assertEqual(step_state.task_line(events, TASK), f"{TASK} review FAIL round 3, dev retrying")
+        self.assertEqual(step_state.task_step(events, TASK).state, "failed")
+
+    def test_reviewer_pass_or_skip_is_done(self):
+        passed = [_ev("dispatch", DEV), _ev("report", DEV, DONE), _ev("dispatch", REVIEWER), _ev("report", REVIEWER, PASS)]
+        self.assertEqual(step_state.task_line(passed, TASK), f"{TASK} done")
+        skipped = [_ev("dispatch", DEV), _ev("skip", "")]
+        self.assertEqual(step_state.task_line(skipped, TASK), f"{TASK} done")
+
+    def test_dispatch_with_no_report_shows_the_running_step(self):
+        events = [_ev("dispatch", DEV)]
+        self.assertEqual(step_state.task_line(events, TASK), f"{TASK} dev running")
+        self.assertTrue(step_state.task_step(events, TASK).running)
+
+    def test_summary_counts_passed_and_names_running_steps(self):
+        events = [_ev("dispatch", DEV), _ev("report", DEV, PASS), _ev("dispatch", REVIEWER), _ev("report", REVIEWER, PASS)]
+        events += [dict(_ev("dispatch", DEV), task="task-17")]
+        states = [step_state.task_step(events, t) for t in (TASK, "task-17")]
+        self.assertEqual(step_state.summary(states), {"passed": 1, "total": 2, "running": ["dev"]})
 
 
 if __name__ == "__main__":
