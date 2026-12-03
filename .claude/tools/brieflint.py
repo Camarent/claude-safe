@@ -9,7 +9,17 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import task_text
-from pipeline.configuration import AGENTS_DIR, CITE_PATTERN_SYMBOL_RE, JQ_FILE_MAX_BYTES, QRUN_CHAIN_READ_ONLY, QRUN_PATTERN
+from pipeline.configuration import (
+    AGENTS_DIR,
+    CITE_PATTERN_SYMBOL_RE,
+    JQ_FILE_MAX_BYTES,
+    QRUN_CHAIN_READ_ONLY,
+    QRUN_PATTERN,
+    RESEARCH_ROWS_DONE_RE,
+    RESEARCH_ROWS_PREFIX,
+    RESEARCH_ROWS_TURN_CAP,
+    RESEARCH_TYPE_RE,
+)
 from pipeline.plan_files import paths_in
 from pipeline.plan_rules import main_checkout_problems, untracked_problems
 
@@ -143,6 +153,18 @@ def _brief_problems(text):
     return p
 
 
+def _research_rows_problems(text):
+    """A Type: research brief whose Done says 'one row per X' and whose turn cap is at or below RESEARCH_ROWS_TURN_CAP: one row per item needs more turns than that."""
+    if not re.search(RESEARCH_TYPE_RE, text) or not re.search(RESEARCH_ROWS_DONE_RE, text):
+        return []
+    m = re.search(r"(?i)turns?\s*(?:[<=≤]+|:)\s*(\d+)", text)
+    if not m or int(m[1]) > RESEARCH_ROWS_TURN_CAP:
+        return []
+    return [
+        f"{RESEARCH_ROWS_PREFIX} Done says 'one row per X' with turns <= {m[1]}: a research table needs more turns (over {RESEARCH_ROWS_TURN_CAP}) or split the rows across tasks"
+    ]
+
+
 def lint(text, repo=None, git=None):
     """Brief problems as a list of messages; empty when the brief passes."""
     p = _untracked_problems(text, repo, git)
@@ -150,6 +172,7 @@ def lint(text, repo=None, git=None):
     p += _brief_problems(text)
     p += _test_prefix_problems(text, repo)
     p += _test_line_problems(text, repo)
+    p += _research_rows_problems(text)
     if not re.search(r"(?i)max turns|turn budget|turns?\s*(?:[<=≤]+|:)\s*\d+", text):
         p.append('no turn budget (add "turns <= N")')
     if len(text) > 6000:
