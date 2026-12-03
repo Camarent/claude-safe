@@ -325,6 +325,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
     env = {**_vibe_env(), VIBE_HOME_ENV: session_home, **(env_extra or {})}
     retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
+    timeout = min(timeout, tool_setting("VIBE_TIME_CAP_S"))  # the time cap: a run past it is killed (a timeout reruns on claude)
     attempt = functools.partial(_run_once, cmd, route, prompt, cwd, timeout, env, agent_tools, home, read_dirs)
     try:
         res = _with_retries(attempt, retries, backoff, sleep)
