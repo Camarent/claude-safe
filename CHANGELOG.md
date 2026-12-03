@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-03
+
+### Fixed
+
+- split check_affected_pins to pass the ccn gate
+
+### Changed
+
+- architect rare-rule names pin tests in Affected tests
+
 ## [0.2.6] - 2026-12-03
 
 ### Added
