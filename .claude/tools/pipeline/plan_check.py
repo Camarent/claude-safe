@@ -280,6 +280,7 @@ from .plan_rules import (
 )
 from .plan_testcmd import (
     check_bare_test_runner,
+    check_cov_test,
     check_grep_case,
     check_qrun_operator,
     check_test_ban,
@@ -338,6 +339,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_qrun_operator(d, e["id"])
         + check_test_chain(d, e["id"])
         + check_unittest_path(d, e["id"])
+        + check_cov_test(d, e["id"])
         + check_timing_guard(d, e["id"], repo)
         + check_grep_case(d, e["id"])
         + check_regex_clause(d, e["id"], repo)
