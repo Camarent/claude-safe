@@ -79,6 +79,7 @@ VIBE_MAX_PARALLEL = 2  # vibe runs at once (provider_vibe.py)
 VIBE_MAX_DENIALS = 5  # tool calls the run was refused (the guard hook denied them, or they needed an approval a headless run cannot give): after this many the run stops with a BLOCKED answer and reruns on claude (vibe_confine.py, provider_vibe.py); 0 = never stop
 VIBE_STOP_NOTICE = "Stopped the turn: "  # the journal notice Vibe writes when a pre_llm hook denies a model call; the rest is the hook's reason, the answer of the run (provider_vibe.py)
 VIBE_BLOCKED_MARK = "vibe blocked"  # the first words of the answer a stopped run prints: provider_vibe.py reads it as a clean failure
+VIBE_TURN_CAP_MARK = "vibe ended without a final answer"  # the error of a run that ended with no answer (the turn cap): provider_vibe.py writes it, routed_session.py escalates it
 # env names a vibe run inherits from the parent; every other variable is withheld (the key sits in ~/.vibe/.env) (provider_vibe.py)
 VIBE_ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR")
 # Claude tool name -> vibe tool name (provider_vibe.py)

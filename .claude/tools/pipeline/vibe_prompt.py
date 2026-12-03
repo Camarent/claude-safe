@@ -22,7 +22,10 @@ TOOL_NOTES = (
     "start it with the VERDICT line the brief asks for, the driver saves it.\n"
     "- Two refused calls in a row mean you are blocked: stop and reply `BLOCKED: <what you need>`."
 )
-STOP_RULE = "Stop rule: when the Test line passes, stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
+STOP_RULE = (
+    "Stop rule: fix the bug, run the Test line once. When it passes, commit the work with `python3 -I .claude/tools/wt.py commit` if the assignment asks for a commit, "
+    "give the report as your final answer, and stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
+)
 
 
 def _drop_claude_sentences(line):

@@ -6,9 +6,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import providers, routed_session
+from pipeline import provider_vibe, providers, routed_session
 from pipeline import session as session_mod
-from pipeline.configuration import CLAUDE_PROVIDER, VIBE_BLOCKED_MARK
+from pipeline.configuration import CLAUDE_PROVIDER, VIBE_BLOCKED_MARK, VIBE_TURN_CAP_MARK
 
 ROW = {"role": "dev", "tier": 2, "provider": "vibe", "model": "m"}
 BLOCKED = {"provider": "vibe", "clean_failure": True, "error": VIBE_BLOCKED_MARK + ": approvals", "result": VIBE_BLOCKED_MARK + ": approvals", "stopped": ""}
@@ -33,6 +33,13 @@ class BlockedReport(unittest.TestCase):
         self.assertTrue(res["result"].startswith("VERDICT: ESCALATE\n"))
         self.assertIn(VIBE_BLOCKED_MARK, res["result"])
         self.assertEqual(res["fallback"], "usage-limit")
+
+    def test_a_run_that_hits_max_turns_with_no_report_escalates_not_unreported(self):
+        # fake vibe run: exit 0, an export with steps but no final answer (the turn cap), no report file
+        capped = provider_vibe._outcome(ROW, {"seconds": 3, "rc": 0, "export": {"steps": 40}, "err": ""}, 0, "/cwd", None, (), False, dict)
+        res = self._limit_run(capped)
+        self.assertTrue(res["result"].startswith("VERDICT: ESCALATE\n"))
+        self.assertIn(VIBE_TURN_CAP_MARK, res["result"])
 
     def test_a_good_fallback_run_is_unchanged(self):
         good = {"provider": "vibe", "clean_failure": False, "result": "done", "stopped": ""}

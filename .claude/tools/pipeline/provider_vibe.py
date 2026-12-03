@@ -23,7 +23,7 @@ import threading
 import time
 
 from . import vibe_guard
-from .configuration import ENV_SCRATCH_DIR, VIBE_BLOCKED_MARK, VIBE_PROVIDER, VIBE_STOP_NOTICE, tool_setting
+from .configuration import ENV_SCRATCH_DIR, VIBE_BLOCKED_MARK, VIBE_PROVIDER, VIBE_STOP_NOTICE, VIBE_TURN_CAP_MARK, tool_setting
 from .vibe_guard import diff_check
 
 VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
@@ -244,7 +244,7 @@ def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape)
     if answer.startswith(VIBE_BLOCKED_MARK):  # the stop hook ended the run: calls waited for an approval a headless run cannot give; the role reruns on claude
         return _result(route, export, seconds, answer, True, "", shape)
     if rc == 0 and not answer:  # the turn cap or an empty reply: no answer to report, so the role reruns on claude
-        return _result(route, export, seconds, "vibe ended without a final answer (the turn cap or an empty reply)", True, "", shape)
+        return _result(route, export, seconds, f"{VIBE_TURN_CAP_MARK} (the turn cap or an empty reply)", True, "", shape)
     if base is not None:
         bad = diff_check(cwd, base, allowed_paths, allow_claude)
         if bad:

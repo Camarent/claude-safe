@@ -103,6 +103,12 @@ class RenderTest(unittest.TestCase):
         self.assertIn("Stop rule:", prompt)
         self.assertIn("Fix the bug.", prompt)
 
+    def test_stop_rule_says_fix_test_once_commit_report_then_stop(self):
+        prompt, _ = self.render()
+        self.assertIn("run the Test line once", prompt)
+        self.assertIn("wt.py commit", prompt)
+        self.assertIn("give the report as your final answer, and stop", prompt)
+
     def test_lp_lines_come_before_any_grep(self):
         prompt, _ = self.render()
         self.assertIn("lp nav outline FILE", prompt)

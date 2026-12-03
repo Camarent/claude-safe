@@ -12,7 +12,7 @@ from typing import Any
 
 from . import claude, provider_vibe, providers, vibe_prompt
 from . import session as session_mod
-from .configuration import CLAUDE_PROVIDER, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK
+from .configuration import CLAUDE_PROVIDER, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_TURN_CAP_MARK
 
 
 def _route_row(role, tier):
@@ -33,11 +33,12 @@ def _vibe_run(row, args, cwd, timeout, env_extra, vibe) -> dict[str, Any]:
 
 def _escalate_report(res) -> dict[str, Any]:
     """-> RES unchanged unless it is a clean vibe failure whose error or result text starts with VIBE_BLOCKED_MARK (a usage-limit fallback run the stop hook
-    ended): that one gets a report of verdict ESCALATE and the blocked text as the reason, written as VERDICT_PREFIX + ESCALATE + the text the same way
-    driver.py builds a verdict report, so the driver writes `result` to the dispatch report and the step retries instead of the lead being asked.
+    ended) or VIBE_TURN_CAP_MARK (a run that hit max_turns with no final answer or report): that one gets a report of verdict ESCALATE and the failure text
+    as the reason, written as VERDICT_PREFIX + ESCALATE + the text the same way driver.py builds a verdict report, so the driver writes `result` to the
+    dispatch report and the step retries instead of the lead being asked.
     Any other RES (a crash, retries spent, no export, config error) comes back unchanged."""
     text = str(res.get("error") or res.get("result") or "")
-    if not res.get("clean_failure") or not text.startswith(VIBE_BLOCKED_MARK):
+    if not res.get("clean_failure") or not text.startswith((VIBE_BLOCKED_MARK, VIBE_TURN_CAP_MARK)):
         return res
     return {**res, "result": f"{VERDICT_PREFIX}{ESCALATE}\n{text}"}
 
