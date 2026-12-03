@@ -37,6 +37,8 @@ GIT_VALUE_OPTS = (
     "--super-prefix",
     "--config-env",
 )  # global git options that take the next token as value
+GIT_CONFIG_OPTS = ("-c", "--config-env")  # global git options whose value is `NAME=...`: NAME is a config key
+GIT_ALIAS_PREFIX = "alias."  # an alias can hide a push or commit behind any other subcommand name
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
 REDIRECT_RE = re.compile(
     r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
@@ -171,8 +173,34 @@ def _git_subcommand(argv) -> str:
     return ""
 
 
+def _git_config_names(argv) -> list[str]:
+    """-> the config names that the global `-c NAME=VALUE` and `--config-env NAME=ENVVAR` options of git ARGV set (before the subcommand, both the separate and the attached forms)."""
+    if not argv or argv[0] != "git":
+        return []
+    names, i = [], 1
+    while i < len(argv):
+        word = argv[i]
+        if word in GIT_VALUE_OPTS:
+            if word in GIT_CONFIG_OPTS and i + 1 < len(argv):
+                names.append(argv[i + 1].split("=", 1)[0])
+            i += 2
+        elif word.startswith("--config-env="):
+            names.append(word[len("--config-env=") :].split("=", 1)[0])
+            i += 1
+        elif word.startswith("-c") and not word.startswith("--") and len(word) > 2:
+            names.append(word[2:].split("=", 1)[0])  # attached form `-cNAME=VALUE`
+            i += 1
+        elif word.startswith("-"):
+            i += 1
+        else:
+            break
+    return names
+
+
 def _git_reason(argv) -> str:
-    """'' when ARGV is not a git push or commit; else the deny text."""
+    """'' when ARGV is not a git push or commit or alias config; else the deny text."""
+    if any(name.lower().startswith(GIT_ALIAS_PREFIX) for name in _git_config_names(argv)):
+        return "git -c alias.* is not allowed in a job: an alias can hide a push or commit. Remove the alias config."
     sub = _git_subcommand(argv)
     if sub == "push":
         return "git push is not allowed in a job: the driver publishes. Remove the push."

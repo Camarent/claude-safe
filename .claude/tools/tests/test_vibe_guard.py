@@ -204,6 +204,20 @@ class CheckTest(unittest.TestCase):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git status"}})
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git push origin HEAD"}})
 
+    def test_git_alias_config_denied_in_any_position(self):
+        # an alias.* config key hides a push or commit behind another word: denied wherever the -c sits
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git -c alias.p=push p origin HEAD"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git -C . -c alias.p=push status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git -calias.p=push status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git --config-env alias.p=GIT_P status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git --config-env=alias.p=GIT_P status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "env git -c alias.p=push p"}})
+
+    def test_git_non_alias_config_keeps_its_verdict(self):
+        # decoy: a plain -c key is judged by the subcommand alone, as before
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git -c user.name=x status"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git -c user.name=x commit -m y"}})
+
     def test_git_commit_only_through_wt(self):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "python3 -I .claude/tools/wt.py commit --stage s --task t --subject 'x'"}})
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git commit -m x"}})
