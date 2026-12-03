@@ -1,8 +1,13 @@
 """Field lines of a task file (`Goal:`, `Done:`, `Test:`, `Outputs:`...): a field counts only at the start of a line and outside fenced code blocks, so prose or a code sample that quotes `Done:` is never read as a field."""
 
+import os
 import re
 
+from .configuration.planning import E2E_DONE_RE
+from .util import read_text
+
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_E2E_RE = re.compile(E2E_DONE_RE)
 
 
 def _outside_fences(text) -> str:
@@ -35,3 +40,17 @@ def lines(text, *names) -> list[tuple[str, str]]:
     alt = "|".join(re.escape(n) for n in names)
     pat = re.compile(rf"^({alt}):[ \t]*(.*?)[ \t]*$", re.M)
     return [(m[1], m[2]) for m in pat.finditer(_outside_fences(text))]
+
+
+def has_e2e_task(stage_dir, ents, last_wave_only) -> bool:
+    """-> True when a task of ENTS (only the last wave when LAST_WAVE_ONLY) has a Done line matching E2E_DONE_RE. ENTS are dicts with `id` and `wave`; their task files sit in STAGE_DIR."""
+    if not ents:
+        return False
+    last = max(e["wave"] for e in ents)
+    for e in ents:
+        if last_wave_only and e["wave"] != last:
+            continue
+        done = " ".join(value for _, value in lines(read_text(os.path.join(stage_dir, e["id"] + ".md")), "Done"))
+        if _E2E_RE.search(done):
+            return True
+    return False

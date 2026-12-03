@@ -42,6 +42,17 @@ class UiE2eFindingTest(unittest.TestCase):
     def test_ui_stage_with_e2e_last_task_passes(self):
         self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, self.tasks(E2E_DONE)))
 
+    def test_e2e_in_earlier_wave_passes_when_last_wave_is_a_fix(self):
+        self.write_task("task-1", E2E_DONE)
+        self.write_task("task-2", DECOY_DONE)
+        self.write_task("task-3", DECOY_DONE)
+        tasks = [
+            {"id": "task-1", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-3", "wave": 3, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, tasks))
+
     def test_non_ui_stage_untouched(self):
         self.assertIsNone(audit_phases.ui_e2e_finding(self.a, PLAIN, self.tasks(DECOY_DONE)))
 

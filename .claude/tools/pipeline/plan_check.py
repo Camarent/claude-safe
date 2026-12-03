@@ -20,7 +20,6 @@ from .configuration import (
 from .configuration import (
     CARRIED_NOT_NEEDED,
     CARRIED_SECTION,
-    E2E_DONE_RE,
     E2E_PREFIX,
     FINAL_GATES_KEY,
     GATE_LABELS,
@@ -297,7 +296,7 @@ from .plan_toolcmd import check_toolcmd
 from .plan_wiring import check_wiring
 from .shellwords import split_commands as split_commands  # re-exported: pre-split name of pipeline.plan_check
 from .stagedir import workspace_of as workspace_of  # re-exported: pre-split name of pipeline.plan_check
-from .task_text import lines as task_lines
+from .task_text import has_e2e_task
 from .tasks import parse_flags, parse_tasks
 from .util import TOOLS as TOOLS  # re-exported: pre-split name of pipeline.plan_check
 from .util import read_text
@@ -539,20 +538,13 @@ def _uncovered_ui_warning(cfg, rel, produced, flows) -> list[str]:
     ]
 
 
-E2E_RE = re.compile(E2E_DONE_RE)
-
-
 def ui_e2e_problems(d, ents) -> list[str]:
     """-> the `e2e:` error when TASKS.md has the `ui` flag and no task of the last wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). [] for a stage without the ui flag or without tasks."""
     if not ents or not parse_flags(tasks_path(d))["ui"]:
         return []
+    if has_e2e_task(d, ents, last_wave_only=True):
+        return []
     last = max(e["wave"] for e in ents)
-    for e in ents:
-        if e["wave"] != last:
-            continue
-        done = " ".join(value for _, value in task_lines(read_text(os.path.join(d, e["id"] + ".md")), "Done"))
-        if E2E_RE.search(done):
-            return []
     return [
         f"{E2E_PREFIX} ui stage: no task in its last wave (W{last}) has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
     ]

@@ -19,7 +19,6 @@ from .configuration import (
     CLEAN,
     DOCS_WRITES,
     DONE,
-    E2E_DONE_RE,
     ESCALATE,
     EV_REPORT,
     EV_SKIP,
@@ -44,7 +43,7 @@ from .configuration import (
 from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps import history, last_verdict, step
-from .task_text import lines as task_lines
+from .task_text import has_e2e_task
 from .util import read_text, work_path, write_text
 
 
@@ -462,17 +461,13 @@ def _has_ux_block(flags, audit_md) -> bool:
 
 
 def ui_e2e_finding(a, flags, tasks) -> str | None:
-    """-> a FAIL finding when a `flags: ui` stage has no task in its last wave whose Done names an end-to-end flow (E2E_DONE_RE, the rule plan_check applies). None otherwise."""
+    """-> a FAIL finding when a `flags: ui` stage has no task in any wave whose Done names an end-to-end flow (E2E_DONE_RE, the helper plan_check also uses). None otherwise."""
     if not flags["ui"] or not tasks:
         return None
-    last = max(t["wave"] for t in tasks)
     stage_root = os.path.join(a.dir, WORK_DIR, a.stage)  # task files sit in .work/<stage>/, next to TASKS.md
-    for t in tasks:
-        if t["wave"] != last:
-            continue
-        done = " ".join(value for _, value in task_lines(read_text(os.path.join(stage_root, t["id"] + ".md")), "Done"))
-        if re.search(E2E_DONE_RE, done):
-            return None
+    if has_e2e_task(stage_root, tasks, last_wave_only=False):
+        return None
+    last = max(t["wave"] for t in tasks)
     return (
         f"FAIL: ui stage: no task in its last wave (W{last}) has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
     )
