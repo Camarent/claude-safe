@@ -1,6 +1,8 @@
 """Final-test FAIL triage: the failing test files rerun alone, then on the preflight head (steps_finaltest.py)."""
 
+import json
 import os
+import pathlib
 import sys
 import unittest
 from types import SimpleNamespace
@@ -201,6 +203,15 @@ class TriagePhasesTest(unittest.TestCase):
 
     def test_pre_existing_red_stops_before_fix(self):
         self.assertEqual(self.ids(self.evs(BLOCKED)), ["final-test", FINALTEST_TRIAGE_STEP])
+
+
+class RepoPipelineJsonTest(unittest.TestCase):
+    def test_repo_pipeline_json_sets_final_files_cmd_with_files_placeholder(self):
+        root = pathlib.Path(__file__).resolve().parents[3]
+        cfg = json.loads((root / "pipeline.json").read_text(encoding="utf-8"))
+        self.assertIn(FINAL_FILES_CMD_KEY, cfg)
+        self.assertIsInstance(cfg[FINAL_FILES_CMD_KEY], str)
+        self.assertIn("{files}", cfg[FINAL_FILES_CMD_KEY])
 
 
 if __name__ == "__main__":
