@@ -35,6 +35,7 @@ RECURSIVE_OPT_RE = re.compile(r"^(--(dereference-)?recursive|-[A-Za-z0-9]*[rR][A
 REDIRECT_WORD_RE = re.compile(r"^(\d*>>?|&>>?|\d*<)(.*)$")  # a shell redirect word: `2>/dev/null` (target attached) or `>` (target is the next word)
 GREP_VALUE_LETTERS = "efmABC"  # short grep options that take a value: the rest of the bundle, else the next word
 GREP_VALUE_LONG = ("--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context", "--include", "--exclude", "--exclude-dir")
+GLOB_OR_BRACE_RE = re.compile(r"[*?\[{]")  # a shell pattern or brace list the guard does not expand: its operand is not checked as a literal path
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
 COMMAND_LOG_MAX = 200  # characters of a command kept in the logs
 REDIRECT_RE = re.compile(
@@ -44,6 +45,9 @@ QRUN_HEAD_RE = re.compile(r"^cs-qrun\b")
 DEV_NULL = "/dev/null"
 CD_SEGMENT_RE = re.compile(rf"^cd\s+(?P<target>[^;&|<>]+?)(?:\s+2>{re.escape(DEV_NULL)})?$")  # `cd TARGET`, optional stderr redirect to DEV_NULL
 CD_JOINERS = ("&&", ";")  # the chain operators after a leading cd that the cd can be dropped with
+SHELL_DIR_RE = re.compile(
+    r"(?:^|[\s;&|(){}])(?:cd|pushd|popd)(?=[\s;&|(){}]|$)"
+)  # a word that moves the shell: a recursive grep after it may read outside the worktree
 
 
 def _under(path, d) -> bool:
@@ -71,19 +75,43 @@ def _redirect_path(raw) -> str:
         return raw
 
 
-def _recursive_reason(argv) -> str:
-    """The deny text for a recursive search (`grep -r`, `ls -R`): Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"),
+def _operand_inside(op, worktree) -> bool:
+    """True when the path operand OP resolves (links resolved) inside WORKTREE. A stdin `-`, or a `~`, `$`, glob (`*?[`) or brace (`{`) the guard cannot expand, is not provably inside:
+    the shell expands it after the guard looks, so `*/..` can reach a link's target."""
+    if op == "-" or "~" in op or "$" in op or GLOB_OR_BRACE_RE.search(op):
+        return False
+    return _under(op if os.path.isabs(op) else os.path.join(worktree, op), worktree)
+
+
+def _grep_tree_inside(operands, recursive, worktree) -> bool:
+    """True when a recursive grep reads only inside WORKTREE: it names path operands, all inside, and follows no link (`-R` and `--dereference-recursive` do)."""
+    if not operands:
+        return False
+    if any(w == "--dereference-recursive" or (not w.startswith("--") and "R" in w) for w in recursive):
+        return False
+    return all(_operand_inside(op, worktree) for op in operands)
+
+
+def _recursive_reason(argv, worktree, moved) -> str:
+    """'' when ARGV is no recursive search, or a grep -r that reads only paths inside WORKTREE with no shell `cd` (MOVED) and no link followed. Else the deny text for a recursive
+    search (`grep -r` outside the worktree, `grep -R`, `ls -R`): Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"),
     and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
     if not argv:
         return ""
     name = os.path.basename(argv[0])
-    opts = []
-    for a in argv[1:]:
-        if a == "--":
-            break
-        opts.append(a)
-    recursive = (name in RECURSIVE_GREPS and any(RECURSIVE_OPT_RE.match(a) for a in opts)) or (name == "ls" and any(LS_RECURSIVE_RE.match(a) for a in opts))
-    if not recursive:
+    if name in RECURSIVE_GREPS:
+        operands, recursive = _grep_parts(argv)
+        if not recursive or (not moved and _grep_tree_inside(operands, recursive, worktree)):
+            return ""
+    elif name == "ls":
+        opts = []
+        for a in argv[1:]:
+            if a == "--":
+                break
+            opts.append(a)
+        if not any(LS_RECURSIVE_RE.match(a) for a in opts):
+            return ""
+    else:
         return ""
     return (
         f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Do not retry it in another form. "
@@ -238,6 +266,7 @@ def _bash_reason(cmd, worktree, scratch) -> str:
     why = env_config_reason(cmd, is_git_call(cmd))
     if why:
         return why
+    moved = SHELL_DIR_RE.search(cmd) is not None  # a cd anywhere in the command: a grep -r after it is not inside the worktree for sure
     for seg in segs:
         argv = argv_of(seg)
         body = shell_c_body(argv)
@@ -245,7 +274,7 @@ def _bash_reason(cmd, worktree, scratch) -> str:
             why = _bash_reason(body, worktree, scratch)
             if why:
                 return why
-        why = git_reason(argv) or _recursive_reason(argv)
+        why = git_reason(argv) or _recursive_reason(argv, worktree, moved)
         if why:
             return why
         head = shlex.join(argv)

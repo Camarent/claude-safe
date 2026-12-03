@@ -88,6 +88,12 @@ class RenderTest(unittest.TestCase):
             vibe_prompt.TOOL_NOTES,
         )
         self.assertIn("absolute paths inside the worktree work", vibe_prompt.TOOL_NOTES)
+        self.assertIn(
+            "Allowed forms: name the files",
+            vibe_prompt.TOOL_NOTES,
+            "the prompt names the allowed forms: named files, or a path inside the worktree",
+        )
+        self.assertIn("give a path inside the worktree (`grep -rn needle docs`)", vibe_prompt.TOOL_NOTES)
         self.assertLess(prompt.index(vibe_prompt.TOOL_NOTES), prompt.index("Assignment:"))
         self.assertIn(
             "Your final answer is your report",

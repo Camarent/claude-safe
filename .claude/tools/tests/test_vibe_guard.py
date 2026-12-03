@@ -411,12 +411,38 @@ class RecursiveSearchTest(unittest.TestCase):
     def _reason(self, command):
         return vg.check({"tool_name": "file_system.bash", "tool_input": {"command": command}}, self.wt, self.scratch)
 
-    def test_recursive_grep_is_denied_with_the_way_out(self):
-        for cmd in ("grep -rn needle .", "grep -R needle docs", "grep --recursive needle docs", "grep -nr needle docs | head -3", "cd docs && egrep -r x ."):
+    def test_recursive_grep_inside_the_worktree_is_allowed(self):
+        for cmd in (
+            "grep -rn needle .",
+            "grep --recursive needle docs",
+            "grep -nr needle docs | head -3",
+            "grep -rn needle docs/a.md docs",
+            f"grep -rn needle {self.wt}/docs",
+        ):
+            self.assertEqual(self._reason(cmd), "", cmd)
+
+    def test_recursive_grep_outside_the_worktree_is_denied_with_the_way_out(self):
+        for cmd in (
+            "grep -rn needle /etc",
+            "grep -rn needle ../secret",
+            "grep -rn needle docs ../secret",
+            f"grep -rn needle {self.wt}/../secret",
+            "grep -rn needle ~/notes",
+            "grep -rn needle $HOME",
+            "grep -rn needle -",
+            "grep -rn needle",
+            "grep -rn x */..",  # a glob expands to a link's target: `link/..` is `/`
+            "grep -rn x docs/*",
+            "grep -rn x {.,/etc}",  # a brace list expands to `/etc` after the guard looks
+        ):
             why = self._reason(cmd)
             self.assertIn("recursive option", why, cmd)
             self.assertIn("Name the files", why, cmd)
             self.assertIn("grep tool", why, cmd)
+
+    def test_recursive_grep_after_a_cd_or_through_a_link_is_denied(self):
+        for cmd in ("cd docs && egrep -r x .", "(cd /etc; grep -rn x passwd)", "grep -R needle docs", "grep --dereference-recursive needle docs"):
+            self.assertIn("recursive option", self._reason(cmd), cmd)
 
     def test_recursive_ls_is_denied(self):
         self.assertIn("recursive option", self._reason("ls -R docs"))
@@ -468,7 +494,7 @@ class HookModesTest(unittest.TestCase):
         for n in range(2):
             self.assertIn('"decision": "deny"', self._pre_tool(f"git push origin b{n}"))
             self.assertEqual(self._run("pre-llm", None, "3", mark), "", "below the limit")
-        self.assertIn('"decision": "deny"', self._pre_tool("grep -rn x ."))
+        self.assertIn('"decision": "deny"', self._pre_tool("grep -rn x /etc"))
         stop = self._run("pre-llm", None, "3", mark)
         self.assertIn(mark, stop)
         self.assertIn("git push origin b0", stop)
@@ -510,7 +536,7 @@ class HookModesTest(unittest.TestCase):
 
 class RewriteRecursiveGrepTest(unittest.TestCase):
     """`grep -rn PATTERN FILE` reads the same as `grep -n PATTERN FILE`, but Vibe asks an approval for the recursive flag and a headless run refuses it: the hook drops the flag instead
-    of refusing. A directory (or no operand) is a real recursion: it stays refused."""
+    of refusing. A directory is not rewritten: a recursion over it is checked by RecursiveSearchTest instead."""
 
     def setUp(self):
         from pipeline import vibe_confine
@@ -631,8 +657,8 @@ class RewriteRecursiveGrepTest(unittest.TestCase):
         self.assertEqual(answer["hook_specific_output"]["tool_input"], {"command": "grep -n needle docs/a.md", "timeout": 30})
         self.assertFalse(os.path.exists(os.path.join(state, "vibe-blocked.jsonl")), "a rewritten call is not a refused call")
 
-    def test_the_hook_still_refuses_a_directory_recursion_and_counts_it(self):
-        answer, state = self._hook("grep -rn needle docs")
+    def test_the_hook_still_refuses_a_recursion_outside_the_worktree_and_counts_it(self):
+        answer, state = self._hook("grep -rn needle /etc")
         self.assertEqual(answer["decision"], "deny")
         self.assertIn("recursive option", answer["reason"])
         self.assertTrue(os.path.exists(os.path.join(state, "vibe-blocked.jsonl")))
