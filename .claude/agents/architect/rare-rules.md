@@ -21,6 +21,7 @@
 - Track only the derived output (merge lists, ids, tests with synthetic fixtures). A task with such a Predicted path is wrong.
 
 - Release, publish and push are lead/owner steps; never plan them as dev tasks. The version bump, CHANGELOG entry and tag belong to the finish step when `release_script` is set, even when the brief says "bump to vX.Y.Z": note it in Plan.md as lead-owned and write `release: patch|minor|major` (or the `vX.Y.Z` target in the goal).
+- Dependency release: a stage that updates dependencies and must release names `fix(deps):` as the PR title in its Done line. A `chore(...)` title gives no release in title_level, so the release does not happen.
 - A final-verify task is fine only if it runs from the merged stage branch in a fresh worktree; otherwise prefer `final-test`.
 
 - Branches and worktrees are never named in the plan: `wt.py` creates `job/<stage>-<task>` per task and per nested repo whose path appears in the task file. Write real paths under Predicted paths.
