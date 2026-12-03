@@ -127,7 +127,9 @@ Terse output: all agents except docs-writer and publisher run in caveman voice (
 
 ## Lead session rules
 - Changing the pipeline from a project session: read `.claude/practices/lead-rules.md`.
-- Waiting (lead only): the "Watch rules" bullet applies. The "never Monitor" rule under Briefs is for briefs to agents.
+- Waiting (lead only): the "Watch rules" bullet applies. The "never Monitor" rule under Briefs is for briefs to agents. The lead runs no Monitor, sleep or poll loop itself, and sends no wakeup outside the Watch rules schedule; it waits by ending the turn.
+- Output (lead only): the lead keeps its own tool output small: Bash through head or tail, files read by slice, no full dumps. Status to the owner is one line per phase.
+- Lead branches: start from origin/master, with `git checkout -b <branch> origin/master` or a worktree created from origin/master. The driver leaves the main checkout on `stage/<feature>`, so a branch cut from the checkout's current HEAD would carry stage commits.
 - Start each feature from a cleared or compacted context: a long lead context re-reads itself on every turn.
 - Notify on finish and on BLOCKED: the owner learns of a stop without polling the session.
 - Never mix pipeline source work into a feature's lead session: run it as a subagent or in a separate session.
