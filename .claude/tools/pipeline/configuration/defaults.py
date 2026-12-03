@@ -56,6 +56,7 @@ AUDITOR_REMIT = {
     "sec-auditor": ("secret", "dependenc", "private", "injection", "history"),
     "arch-auditor": ("architect", "code health", "duplicat", "dead code", "module boundar"),
 }
+REVIEWER_ENV_GATE = "gate"  # reviewer_env value: the reviewer gets the whole test_env of the gates
 AUDITOR_MAX_TURNS = 40  # `claude --max-turns` for an auditor session (sec-auditor ran 64 turns, 116 tool calls, 57% of a phase's cost); pipeline.json `auditor_max_turns`, 0 = no cap
 AUDITOR_ESCALATE_MAX_TURNS = 80  # `--max-turns` of the Opus rerun after an auditor ESCALATE; pipeline.json `auditor_escalate_max_turns`, 0 = no cap
 REMIT_MATCH_CHARS = 30  # a report line names a checklist item when it holds the first this-many characters of the item text (case-insensitive)
@@ -134,6 +135,7 @@ PROJECT_DEFAULTS: dict = {
     "worktree_setup_timeout": 900,  # seconds one worktree_setup command may run
     "worktree_requirements": [],  # repo-relative pip requirements globs (e.g. requirements*.txt) installed with `python -m pip install -r` into each NEW job worktree's venv after worktree_setup; a missing file is skipped; [] = none
     "worktree_venv_python": ".venv/bin/python",  # repo-relative python of the job worktree's venv (made by worktree_setup); the worktree_requirements installs run with it; a missing one fails the setup
+    "reviewer_env": [],  # env var names the reviewer session gets (from os.environ, else test_env): a list of names, or REVIEWER_ENV_GATE = the whole test_env of the gates; [] = none
     "test_roots": [],  # repo-relative test folders (tasks 3, 4 read them); [] = none
     "test_wrap": [],  # test wrapper command parts (tasks 3, 4 read them); [] = none
     "roadmap_file": "",  # repo-relative roadmap file (task 13 reads it); "" = none
