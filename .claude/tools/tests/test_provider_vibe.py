@@ -332,6 +332,14 @@ class RealShapeTests(unittest.TestCase):
         self.assertEqual([c["status"] for c in calls], ["completed", "denied", "completed"])
         self.assertEqual(calls[0]["command"], "lp nav outline a.py")
 
+    def test_a_denial_record_keeps_its_command_and_denial_text(self):
+        export = pv._with_journal({"result": "FINISHED"}, self.JOURNAL)
+        res = pv._result({"model": "mistral-test"}, export, 1.0, "", False, "", lambda claude_res: dict(claude_res))
+        self.assertEqual(
+            res["permission_denials"],
+            [{"tool_name": "file_system.bash", "tool_input": {"command": "cat /etc/passwd"}, "reason": "denied"}],
+        )
+
     def test_not_json_gives_nothing(self):
         self.assertEqual(pv._journal("not json"), ("", []))
         self.assertEqual(pv._journal('{"a": 1}'), ("", []))

@@ -132,14 +132,15 @@ def _message_text(entry):
 
 
 def _call_row(entry):
-    """-> the {tool, command, status} row of one effect entry; status is denied when the call was skipped or refused."""
+    """-> the {tool, command, status, why} row of one effect entry; status is denied when the call was skipped or refused; why is the denial text (the error message, '' when none)."""
     detail, state = _dict(entry.get("detail")), _dict(entry.get("state"))
-    code = _dict(state.get("error")).get("code")
-    denied = state.get("status") == "skipped" or code == "tool_denied"
+    error = _dict(state.get("error"))
+    denied = state.get("status") == "skipped" or error.get("code") == "tool_denied"
     return {
         "tool": str(detail.get("toolName", "?")),
         "command": str(_dict(detail.get("input")).get("command", "")),
         "status": "denied" if denied else str(state.get("status", "")),
+        "why": str(error.get("message") or "")[:ERROR_MAX],
     }
 
 
@@ -199,7 +200,9 @@ def _result(route, export, seconds, error, clean, stopped, shape):
         "result": str(export.get("result") or ""),
         "is_error": bool(error),
         "permission_denials": [
-            {"tool_name": str(c.get("tool", "?")), "tool_input": {"command": str(c.get("command", ""))}} for c in calls if c.get("status") == "denied"
+            {"tool_name": str(c.get("tool", "?")), "tool_input": {"command": str(c.get("command", ""))}, "reason": str(c.get("why", ""))}
+            for c in calls
+            if c.get("status") == "denied"
         ],
     }
     out = shape(claude_res)
