@@ -123,6 +123,30 @@ class AncestorCheck(gmu.Base):
         self.assertEqual(self.wave_verdict(), FAIL)  # the ancestors DONE record was not written
         self.assertNotIn("ancestors", [e.get("why") for e in graph.read_jsonl(str(self.w / "orch.jsonl"))])
 
+    def test_second_round_ancestor_record_id_carries_the_round_tag(self):
+        """C2, round 2: the first re-merge FAILs on a conflict, merger round 2 reports DONE, its re-merge merge-w1-2-2 ends DONE. The ancestor record id uses the round tag (ancestor-merge-w1-2-<n>), not the plain wave tag; its task stays the wave step merge-w1, which wave_verdict reads, so the wave still ends DONE."""
+        self.scenario(merge_second=True)
+        r = self.merger_done("RESOLVED: docs/x.md: both: merged both sides")
+        self.assertEqual(r["dispatches"][0]["task"], "merge-w1-2")
+        rep = self.w / "m2.md"
+        rep.write_text(f"VERDICT: FAIL\ntask-2: {MERGE_CONFLICT_MARK}\n", encoding="utf-8")
+        self.log(*gmu.done("merge-w1-2", "a5", "script", "FAIL", str(rep)))
+        r = graph.decide(self.a)
+        self.assertEqual((r["dispatches"][0]["task"], r["dispatches"][0]["agent"]), ("merge-fix-w1-2", "merger"))
+        fix2 = self.w / "fix2.md"
+        fix2.write_text("VERDICT: DONE\nRESOLVED: docs/x.md: both: merged both sides\n", encoding="utf-8")
+        self.log(*gmu.done("merge-fix-w1-2", "a6", "merger", "DONE", str(fix2)))
+        r = graph.decide(self.a)
+        self.assertEqual(r["dispatches"][0]["task"], "merge-w1-2-2")
+        self.log(*gmu.done("merge-w1-2-2", "a7", "script", "DONE", str(self.w / "m3.md")))
+        graph.decide(self.a)
+        self.assertEqual(self.wave_verdict(), DONE)
+        recs = [e for e in graph.read_jsonl(str(self.w / "orch.jsonl")) if e.get("why") == "ancestors"]
+        self.assertEqual(len(recs), 1, recs)
+        rec = recs[0]
+        self.assertEqual(rec["task"], "merge-w1")
+        self.assertTrue(rec["id"].startswith("ancestor-merge-w1-2-"), rec["id"])
+
     def test_no_git_repo_is_not_trusted(self):
         self.assertFalse(graph_merge_fix._all_ancestors(self.a, [{"id": "task-1"}, {"id": "task-2"}]))
 

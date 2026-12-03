@@ -278,37 +278,36 @@ def _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag="", round_no=1):
     if done:
         return r
     if _all_ancestors(a, members):  # script check after the merger report, before its DONE is accepted: every job branch is in the stage branch
-        r = _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag, round_no)  # the re-merge still runs: it re-runs the gates, a red one goes to _fix_gate
-        if r:
-            return r
-        fix = last_report(read_jsonl(paths(a)[1]), f"merge-w{wave}{rt}-2")  # the re-merge report is the proof of the DONE
-        append_event(  # the script merge ended DONE: now the merger's DONE is accepted
-            paths(a)[1],
-            {
-                "ev": EV_REPORT,
-                "id": f"ancestor-merge-w{wave}{tag}-{n}",
-                "task": f"merge-w{wave}{tag}",
-                "role": "script",
-                "verdict": DONE,
-                "reason": "every job branch is an ancestor of the stage branch",
-                "why": "ancestors",
-                "file": fix,
-            },
-        )
-        return None
+        # the re-merge still runs: it re-runs the gates, a red one goes to _fix_gate; its DONE writes the ancestor record in the round that ends DONE
+        return _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag, round_no, ancestors=True)
     return _after_fix_merge(
         a, evs, members, wave, n, parts, cmd, tag, round_no
     )  # a job branch is missing from the stage: FAIL-like continue, the script merge runs again
 
 
-def _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag, round_no=1):
-    """Script merge again after a merger fix. Red tests now -> one fix-gate dev (no second merger, so no loop); conflict or other FAIL -> the next merger round while merge_fix_tries allows, else the lead."""
+def _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag, round_no=1, ancestors=False):
+    """Script merge again after a merger fix. Red tests now -> one fix-gate dev (no second merger, so no loop); conflict or other FAIL -> the next merger round while merge_fix_tries allows, else the lead. ancestors=True (every job branch is in the stage): the DONE of this re-merge writes the ancestor record with this round's tag."""
     rt = _round_tag(tag, round_no)
     sid = f"merge-w{wave}{rt}-2"
     r = run_phase(a, evs, [step(sid, "script", None, cmd, {DONE, FAIL}, None, "merge by script, after the fix")], n)
     if r:
         return r
     if last_verdict(evs, sid) != FAIL:
+        if ancestors:  # the re-merge report is the proof of the DONE: the merger's DONE is accepted only now
+            fix = last_report(read_jsonl(paths(a)[1]), sid)
+            append_event(
+                paths(a)[1],
+                {
+                    "ev": EV_REPORT,
+                    "id": f"ancestor-merge-w{wave}{rt}-{n}",
+                    "task": f"merge-w{wave}{tag}",  # the wave step the verdict reads (wave_verdict), so a later round still ends the wave DONE
+                    "role": "script",
+                    "verdict": DONE,
+                    "reason": "every job branch is an ancestor of the stage branch",
+                    "why": "ancestors",
+                    "file": fix,
+                },
+            )
         return None
     rep = last_report(evs, sid)
     if MERGE_RED_MARK in read_text(rep):  # the merger's fix left the gate red: a fix-gate dev, as for a red first merge
