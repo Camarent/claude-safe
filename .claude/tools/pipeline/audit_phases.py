@@ -19,6 +19,7 @@ from .configuration import (
     CLEAN,
     DOCS_WRITES,
     DONE,
+    E2E_DONE_RE,
     ESCALATE,
     EV_REPORT,
     EV_SKIP,
@@ -43,6 +44,7 @@ from .configuration import (
 from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps import history, last_verdict, step
+from .task_text import lines as task_lines
 from .util import read_text, work_path, write_text
 
 
@@ -459,6 +461,22 @@ def _has_ux_block(flags, audit_md) -> bool:
     return bool(flags["ui"] and re.search(r"^```ux\s*$", audit_md, re.M))
 
 
+def ui_e2e_finding(a, flags, tasks) -> str | None:
+    """-> a FAIL finding when a `flags: ui` stage has no task in its last wave whose Done names an end-to-end flow (E2E_DONE_RE, the rule plan_check applies). None otherwise."""
+    if not flags["ui"] or not tasks:
+        return None
+    last = max(t["wave"] for t in tasks)
+    for t in tasks:
+        if t["wave"] != last:
+            continue
+        done = " ".join(value for _, value in task_lines(read_text(os.path.join(a.dir, t["id"] + ".md")), "Done"))
+        if re.search(E2E_DONE_RE, done):
+            return None
+    return (
+        f"FAIL: ui stage: no task in its last wave (W{last}) has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
+    )
+
+
 def _small_fix(tasks, flags) -> bool:
     """True when the fix wave (the highest wave) has no Sonnet owner or reviewer and the effort is not high: small, mechanical fixes get a Haiku re-check."""
     top = [t for t in tasks if t["wave"] == max(t["wave"] for t in tasks)]  # the fix wave when this is a re-audit
@@ -469,6 +487,20 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     """Tool scripts, the audits (sec, ux and arch in one batch) and, when some said FIXES, the fix round and the re-audits."""
     audit_dir = audit_dir_of(a, cfg)
     audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
+    finding = ui_e2e_finding(a, flags, tasks)
+    if finding:  # the arch audit fails the stage: no audits run on a ui stage without an e2e task
+        yield [
+            step(
+                "audit-ui-e2e",
+                "script",
+                None,
+                f"printf 'VERDICT: FAIL\\n%s\\n' {shlex.quote(finding)}",
+                {DONE},
+                None,
+                "arch audit: ui stage needs a final e2e task",
+            )
+        ]
+        return
     has_ux = _has_ux_block(flags, audit_md)
     first = _first_audits(a, cfg, audit_dir, has_ux)
     kinds = [*first, ("audit-arch", "arch-auditor")]
