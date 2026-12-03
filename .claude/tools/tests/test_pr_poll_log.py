@@ -84,7 +84,7 @@ class PollLogsEachRead(unittest.TestCase):
     def test_each_read_logs_attempt_state_and_elapsed(self):
         reads = iter([None, None, "ok"])
         with mock.patch.object(pr_wait, "_say") as say:
-            got = pr_ops._poll(lambda: next(reads), 100, self.clock, what="checks of b")
+            got = pr_ops.poll(lambda: next(reads), 100, self.clock, what="checks of b")
         self.assertEqual(got, "ok")
         self.assertEqual(
             [c.args[0] for c in say.call_args_list],
@@ -97,7 +97,7 @@ class PollLogsEachRead(unittest.TestCase):
 
     def test_timeout_logs_the_last_pending_read(self):
         with mock.patch.object(pr_wait, "_say") as say:
-            got = pr_ops._poll(lambda: None, 2 * CI_POLL_S - 1, self.clock, what="checks of b")
+            got = pr_ops.poll(lambda: None, 2 * CI_POLL_S - 1, self.clock, what="checks of b")
         self.assertIsNone(got)
         lines = [c.args[0] for c in say.call_args_list]
         self.assertEqual(len(lines), 3)

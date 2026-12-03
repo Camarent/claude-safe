@@ -26,7 +26,7 @@ def _say(line):
     sys.stderr.flush()
 
 
-def _poll(read, limit, clock=SystemClock, what="poll"):
+def poll(read, limit, clock=SystemClock, what="poll"):
     """-> the first value of read() that is not None, reading every CI_POLL_S; None once `limit` seconds have passed. Each read logs one line: attempt, state, elapsed."""
     start = clock.monotonic()
     deadline = start + limit
@@ -48,7 +48,7 @@ def _poll(read, limit, clock=SystemClock, what="poll"):
             deadline += excess
 
 
-def _queued_unstarted(runs):
+def queued_unstarted(runs):
     """-> names of the workflow runs QUEUED with no start time. Only workflow runs carry `started` (_ci_runs); a check run row has none and is not judged here."""
     return [x["name"] for x in runs if x["status"] == "QUEUED" and "started" in x and not x["started"]]
 
@@ -71,8 +71,8 @@ class QueuedWatch:
             )
 
 
-def _ci_wait(head_runs, repo, cfg, br, limit, clock=SystemClock):
-    """-> the finished runs (workflow and check runs) of the PR head, polled by `_poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet). `head_runs(repo, cfg, sha)` reads the runs of the head."""
+def ci_wait(head_runs, repo, cfg, br, limit, clock=SystemClock):
+    """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet). `head_runs(repo, cfg, sha)` reads the runs of the head."""
     sha = pr_base._view(repo, br, "headRefOid")
     has_workflows = (Path(repo) / ".github" / "workflows").is_dir()
     empty = 0
@@ -86,16 +86,16 @@ def _ci_wait(head_runs, repo, cfg, br, limit, clock=SystemClock):
             return runs
         if not runs and (not has_workflows or empty > CI_EMPTY_POLLS):
             return runs
-        watch.tick(_queued_unstarted(runs), br)
+        watch.tick(queued_unstarted(runs), br)
         return None
 
-    got = _poll(read, limit, clock, what=f"checks of {br}")
+    got = poll(read, limit, clock, what=f"checks of {br}")
     if got is None:
         raise Blocked(f"checks of {br} still running after {limit}s")
     return got
 
 
-def _checks_read(pr_checks, repo, cfg, br, watch):
+def checks_read(pr_checks, repo, cfg, br, watch):
     """-> the checks answer (`pr_checks(repo, cfg, br, queued_names=...)`) once no check is pending, else None (a pending check is polled again). `watch` is the QueuedWatch of the wait: a run QUEUED with no start time ticks it."""
     stuck: list[str] = []
     c = pr_checks(repo, cfg, br, queued_names=stuck)
@@ -105,13 +105,13 @@ def _checks_read(pr_checks, repo, cfg, br, watch):
     return None
 
 
-def _mergeable_read(repo, br):
+def mergeable_read(repo, br):
     """-> (mergeable,) once GitHub has computed it, else None: UNKNOWN is polled like a pending check."""
     m = pr_base._view(repo, br, "mergeable")
     return None if m == "UNKNOWN" else (m,)
 
 
-def _head_read(repo, br, before):
+def head_read(repo, br, before):
     """-> the head sha of `br` once it differs from `before` (the sha before update-branch), else None."""
     sha = pr_base._view(repo, br, "headRefOid")
     return sha if sha != before else None

@@ -61,7 +61,7 @@ from .pr_release import (
     _ver,
     _version_bump,
 )
-from .pr_wait import QueuedWatch, SystemClock, _checks_read, _ci_wait, _head_read, _mergeable_read, _poll, _queued_unstarted
+from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, head_read, mergeable_read, poll, queued_unstarted
 from .run import Run
 from .slow_suite import REASON
 from .stagedir import stage_root
@@ -235,9 +235,9 @@ def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock):
     """Checks of BR -> CompletedProcess: rc 0 green, 1 red or "no checks reported", GH_CHECKS_PENDING_RC pending. Reads the workflow
     runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the PR head, never `gh pr checks`.
     A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s. With `queued_names` (a list), the names of the runs QUEUED with no start time are appended to it."""
-    runs = _ci_wait(_head_runs, repo, cfg, br, limit, clock) if limit else _head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid"))
+    runs = ci_wait(_head_runs, repo, cfg, br, limit, clock) if limit else _head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid"))
     if queued_names is not None:
-        queued_names.extend(_queued_unstarted(runs))
+        queued_names.extend(queued_unstarted(runs))
     pending = bool(pr_checkruns.pending(runs))
     bad = _ci_failed(runs)
     rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
@@ -433,7 +433,7 @@ def _squash_forbidden(repo):
 def _checks_wait(repo, cfg, br, clock=SystemClock):
     """Polls the checks of `br` until none is pending (pr_checks_timeout), then raises Blocked unless they are green."""
     watch = QueuedWatch()
-    c = _poll(lambda: _checks_read(_pr_checks, repo, cfg, br, watch), checks_timeout(cfg), clock, what=f"checks of {br}")
+    c = poll(lambda: checks_read(_pr_checks, repo, cfg, br, watch), checks_timeout(cfg), clock, what=f"checks of {br}")
     if c is None:
         raise Blocked(f"checks of {br} still pending after the wait: merge by hand when green, then skip master-merged")
     if c.returncode and "no checks reported" not in (c.stdout + c.stderr):
@@ -493,7 +493,7 @@ def _update_and_retry(repo, cfg, br, clock, recheck, make_args, first):
     behind = (first.stderr or first.stdout).strip()[-300:]
     before = pr_base._view(repo, br, "headRefOid")
     pr_base._run(["gh", "pr", "update-branch", br], repo, 300)
-    new_sha = _poll(lambda: _head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}")
+    new_sha = poll(lambda: head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}")
     if new_sha is None:
         raise Blocked(f"the head of {br} did not move after update-branch: merge by hand, then skip master-merged")
     new_sha = recheck()
@@ -507,7 +507,7 @@ def _mergeable_gate(repo, cfg, br, clock):
     """Raise Blocked unless the open PR BR is not a draft and reports MERGEABLE (polls an UNKNOWN mergeability first)."""
     if pr_base._view(repo, br, "isDraft") is not False:
         raise Blocked(f"the PR of {br} is still a draft")
-    got = _poll(lambda: _mergeable_read(repo, br), checks_timeout(cfg), clock, what=f"mergeability of {br}")
+    got = poll(lambda: mergeable_read(repo, br), checks_timeout(cfg), clock, what=f"mergeability of {br}")
     mergeable = got[0] if got else None
     if mergeable != "MERGEABLE":
         raise Blocked(f"the PR of {br} is {mergeable or 'of unknown mergeability'}: resolve it by hand, then skip master-merged")
