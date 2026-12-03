@@ -17,8 +17,8 @@ SHA_REF = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 # Commit SHA per action, as recorded in the lead's pins table (ops-pins).
 EXPECTED = {
     "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
-    "astral-sh/setup-uv": "1db35dd8eee11c5894872e0b383ae6c406cf738d",
-    "codecov/codecov-action": "0fb7174895f61a3b6b78fc075e0cd60383518dac",
+    "astral-sh/setup-uv": "36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+    "codecov/codecov-action": "303a32d7a59b442fa8d48b6a1cc6825c09c847a5",
 }
 
 
@@ -67,7 +67,7 @@ class WorkflowPinTest(unittest.TestCase):
                 self.assertEqual(sha, EXPECTED[action])
 
 
-CODECOV_ACTION = "codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac"
+CODECOV_ACTION = "codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5"
 CODECOV_GUARD = "github.event.pull_request.head.repo.fork != true"
 
 

@@ -46,14 +46,14 @@ RUN case "$(dpkg --print-architecture)" in \
 
 # Vetted audit tools (see .claude/EXTRA-TOOLS.md), built from source with the lockfile.
 # Both fetch the RustSec advisory DB at run time; neither does anything else on the network.
-ARG CARGO_AUDIT_VERSION=0.22.2
-ARG CARGO_DENY_VERSION=0.20.2
+ARG CARGO_AUDIT_VERSION=0.23.0
+ARG CARGO_DENY_VERSION=0.22.3
 RUN cargo install --locked cargo-audit${CARGO_AUDIT_VERSION:+ --version $CARGO_AUDIT_VERSION} \
     && cargo install --locked cargo-deny${CARGO_DENY_VERSION:+ --version $CARGO_DENY_VERSION} \
     && rm -rf /opt/cargo/registry /opt/cargo/git
 
-ARG CARGO_MACHETE_VERSION=0.9.2
-ARG CARGO_LLVM_COV_VERSION=0.9.1
+ARG CARGO_MACHETE_VERSION=0.10.1
+ARG CARGO_LLVM_COV_VERSION=0.9.2
 ARG CARGO_BLOAT_VERSION=0.12.1
 RUN rustup component add llvm-tools-preview \
     && cargo install --locked "cargo-machete@${CARGO_MACHETE_VERSION}" "cargo-llvm-cov@${CARGO_LLVM_COV_VERSION}" "cargo-bloat@${CARGO_BLOAT_VERSION}" \
@@ -63,6 +63,6 @@ RUN rustup component add llvm-tools-preview \
 
 # ruff (Python lint/format, for the scripts that sit next to wasm projects). Same uv-tool
 # layout as the base image's QA tools. Pinned 2026-11-05; same version as the base image.
-ARG RUFF_VERSION=0.17.5
+ARG RUFF_VERSION=0.17.6
 RUN UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin uv tool install "ruff${RUFF_VERSION:+==$RUFF_VERSION}" \
     && ruff --version
