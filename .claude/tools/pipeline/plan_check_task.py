@@ -124,8 +124,8 @@ def check_test_refs(d, tid, repo) -> list[str]:
 def check_test_globs(d, tid, repo) -> list[str]:
     """Problems for one task file: a `Test:` path or glob that matches no file in the repo and that no Predicted path would create (the run is empty, qrun exits 3 and the dev stops BLOCKED)."""
     text = read_text(os.path.join(d, tid + ".md"))
-    m = re.search(r"(?m)^Test:\s*(.*)$", text)
-    if not m:
+    tests = task_text.field(text, "Test")
+    if not tests:
         return []
     made = paths_in(text)
     from .tasks import parse_tasks  # local: keeps the import graph as it was
@@ -140,11 +140,12 @@ def check_test_globs(d, tid, repo) -> list[str]:
         made = made + paths_in(read_text(os.path.join(d, dep + ".md")))
         todo += deps.get(dep, [])
     probs = []
-    for tok in m[1].replace("`", " ").split():
-        if tok.startswith(("-", "/")) or "/" not in tok or not re.search(r"[*?]|\.\w+$", tok):
-            continue  # an option, an absolute tool path, a bare word or a directory
-        if not glob.glob(os.path.join(repo, tok)) and not any(fnmatch.fnmatch(x, tok) for x in made):
-            probs.append(f"{tid}: Test path {tok} matches no file and no Predicted path creates one (check the extension and directory)")
+    for cmd in tests:
+        for tok in cmd.replace("`", " ").split():
+            if tok.startswith(("-", "/")) or "/" not in tok or not re.search(r"[*?]|\.\w+$", tok):
+                continue  # an option, an absolute tool path, a bare word or a directory
+            if not glob.glob(os.path.join(repo, tok)) and not any(fnmatch.fnmatch(x, tok) for x in made):
+                probs.append(f"{tid}: Test path {tok} matches no file and no Predicted path creates one (check the extension and directory)")
     return probs
 
 
@@ -294,12 +295,15 @@ def check_cite_exists(d, tid, repo, ents) -> list[str]:
 def check_test_commands(d, tid, repo, produced) -> list[str]:
     """Problems and `cmd:` warnings for one task file's `Test:` command: its executable and path arguments must exist (in the repo or the nested repo the task edits) or be made by the plan. See plan_commands.command_findings."""
     text = read_text(os.path.join(d, tid + ".md"))
-    m = re.search(r"(?m)^Test:\s*(.*)$", text)
-    if not m:
+    tests = task_text.field(text, "Test")
+    if not tests:
         return []
     repos = nested_repos(repo)
     nested = sorted({os.path.join(repo, n) for n in (nested_repo(repo, p, repos) for p in paths_in(text)) if n})
-    return command_findings(f"{tid} Test", m[1].replace("`", " "), repo, produced, nested)
+    probs = []
+    for cmd in tests:
+        probs += command_findings(f"{tid} Test", cmd.replace("`", " "), repo, produced, nested)
+    return probs
 
 
 LEAD_MARK = "lead-verified"  # a Done: or Test: line with this word (outside a code span) is run by the driver after the dev, never by the dev
@@ -323,9 +327,12 @@ def lead_verified_lines(text) -> list[str]:
 
 def check_test_quoting(d, tid) -> list[str]:
     """Problems for one task file: a `Test:` line whose `-e`/`-c` expression is not quoted (bash parses its parentheses and the run dies before the code starts)."""
-    m = re.search(r"(?m)^Test:\s*(.*)$", read_text(os.path.join(d, tid + ".md")))
-    hit = re.search(r"\s-[ec]\s+([^\s\"'][^\s]*\()", m[1]) if m else None
-    return [f"{tid}: Test line has an unquoted -e/-c expression `{hit[1]}` (put it in double quotes)"] if hit else []
+    probs = []
+    for cmd in task_text.field(read_text(os.path.join(d, tid + ".md")), "Test"):
+        hit = re.search(r"\s-[ec]\s+([^\s\"'][^\s]*\()", cmd)
+        if hit:
+            probs.append(f"{tid}: Test line has an unquoted -e/-c expression `{hit[1]}` (put it in double quotes)")
+    return probs
 
 
 def check_git_paths(d, tid, repo) -> list[str]:
@@ -349,15 +356,15 @@ def check_git_paths(d, tid, repo) -> list[str]:
 
 def check_denied_commands(d, tid, denied) -> list[str]:
     """Problems for one task file: a `Test:` command that starts with one of the sandbox-denied prefixes (pipeline.json `preflight_denied`, e.g. "rustup", "chmod", "./tool build"); the dev would be denied and stop BLOCKED. [] when the list is unset."""
-    m = re.search(r"(?m)^Test:\s*(.*)$", read_text(os.path.join(d, tid + ".md")))
-    if not m or not denied:
+    if not denied:
         return []
     probs = []
-    for part in split_commands(m[1].replace("`", " "), amp=False, newline=False):
-        words = part.strip()
-        hit = next((x for x in denied if words == str(x) or words.startswith(str(x) + " ")), None)
-        if hit:
-            probs.append(f"{tid}: Test runs `{hit}`, which the sandbox denies: move it to a script the driver runs or drop it")
+    for cmd in task_text.field(read_text(os.path.join(d, tid + ".md")), "Test"):
+        for part in split_commands(cmd.replace("`", " "), amp=False, newline=False):
+            words = part.strip()
+            hit = next((x for x in denied if words == str(x) or words.startswith(str(x) + " ")), None)
+            if hit:
+                probs.append(f"{tid}: Test runs `{hit}`, which the sandbox denies: move it to a script the driver runs or drop it")
     return probs
 
 

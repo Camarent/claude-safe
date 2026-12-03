@@ -4,7 +4,7 @@ import os
 import re
 
 from .configuration import TEST_WRAP_KEY, TEST_WRAP_PREFIX, project
-from .plan_testcmd import TEST_LINE_RE
+from .plan_testcmd import test_values
 from .util import read_text
 
 
@@ -26,11 +26,9 @@ def _test_wraps(cfg):
 
 def check_test_wrap(d, tid, workspace) -> list[str]:
     """`testwrap:` error for one task: a `Test:` line matches a `test_wrap` rule of the project and does not contain the rule's `require` text; the error names the `use` wrapper."""
-    m = TEST_LINE_RE.search(read_text(os.path.join(d, tid + ".md")))
-    if not m:
-        return []
-    line = m[1].replace("`", " ")
-    for pat, require, use in _test_wraps(project(workspace)):
-        if pat.search(line) and require not in line:
-            return [f"{TEST_WRAP_PREFIX} {tid}: Test runs `{m[1].strip()}` without `{require}` (pipeline.json `test_wrap`): run it through {use}"]
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        line = value.replace("`", " ")
+        for pat, require, use in _test_wraps(project(workspace)):
+            if pat.search(line) and require not in line:
+                return [f"{TEST_WRAP_PREFIX} {tid}: Test runs `{value.strip()}` without `{require}` (pipeline.json `test_wrap`): run it through {use}"]
     return []

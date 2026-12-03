@@ -10,7 +10,7 @@ from .configuration import (
     openapi_pin,
     project,
 )
-from .plan_testcmd import TEST_LINE_RE
+from .plan_testcmd import TEST_LINE_RE, test_values
 from .util import read_text
 
 
@@ -20,12 +20,8 @@ def _task_text(d, tid) -> str:
 
 
 def _runs_pin(text, pin_test) -> bool:
-    """True when a Test: line names PIN_TEST and no `--deselect` takes it out again."""
-    m = TEST_LINE_RE.search(text)
-    if not m:
-        return False
-    line = re.sub(OPENAPI_PIN_DESELECT_RE, " ", m[1].replace("`", " "))
-    return pin_test in line
+    """True when a Test: line names PIN_TEST and no `--deselect` takes it out again (each Test: line is judged on its own)."""
+    return any(pin_test in re.sub(OPENAPI_PIN_DESELECT_RE, " ", value.replace("`", " ")) for value in test_values(text))
 
 
 def check_openapi_pin(d, e, ents, workspace) -> list[str]:

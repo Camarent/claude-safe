@@ -15,7 +15,7 @@ from .configuration import (
 from .plan_check_task import _created_names
 from .plan_files import task_paths
 from .plan_rules import glob_matches
-from .plan_testcmd import TEST_LINE_RE
+from .plan_testcmd import test_values
 from .util import read_text
 
 
@@ -39,9 +39,8 @@ def changed_modules(paths, named) -> list[str]:
 def _task_tests(repo, paths, text) -> list[str]:
     """-> the test files of a task: its Predicted paths that name a test file, and the test words of its Test: line that glob to a repo file."""
     names = [p for p in paths if re.search(TOOLCMD_TEST_RE, p)]
-    m = TEST_LINE_RE.search(text)
-    if m:
-        names += [rel for w in m[1].replace("`", " ").split() if w.endswith(".py") for rel in glob_matches(repo, w)]
+    for value in test_values(text):
+        names += [rel for w in value.replace("`", " ").split() if w.endswith(".py") for rel in glob_matches(repo, w)]
     return names
 
 

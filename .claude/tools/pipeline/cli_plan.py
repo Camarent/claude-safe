@@ -334,7 +334,8 @@ def _depends_report(d, ents, e, moved, had_deps):
 
 
 def _apply_fields(d, ents, e, tid, pairs, txt):
-    """edit-task --field/--value: -> the task file text with every field set (an unknown field or a paths clash is a PlanError)."""
+    """edit-task --field/--value: -> the task file text with every field set (an unknown field or a paths clash is a PlanError). The first `test` value replaces the first Test line; each further `test` value in the same call adds its own Test line."""
+    seen_test = False
     for k, v in pairs:
         if k not in pf.TASK_FIELDS:
             raise pf.PlanError(f"unknown field {k}: use {', '.join(pf.TASK_FIELDS)}")
@@ -342,7 +343,8 @@ def _apply_fields(d, ents, e, tid, pairs, txt):
         if k == "paths":
             val = ", ".join(pf.csv(v))
             _check_new_paths(d, ents, e, tid, val)
-        txt = pf.set_task_field(txt, tid, k, val)
+        txt = pf.add_test_line(txt, val) if k == "test" and seen_test else pf.set_task_field(txt, tid, k, val)
+        seen_test = seen_test or k == "test"
         if k == "title" and e:
             e["title"] = val
     return txt

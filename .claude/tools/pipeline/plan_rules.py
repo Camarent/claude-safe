@@ -7,7 +7,7 @@ import re
 import shlex
 import subprocess
 
-from . import gitx
+from . import gitx, task_text
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_MANUAL,
@@ -674,7 +674,7 @@ def per_file_problems(d, tid) -> list[str]:
     text = read_text(os.path.join(d, tid + ".md"))
     if not is_per_file_task(text) or _field(text, OUTPUTS_FIELD):
         return []
-    test = _field(text, "Test").lower()
+    test = " ".join(task_text.field(text, "Test")).lower()
     if any(w in test for w in PER_FILE_CHECK_PHRASES):
         return []
     return [

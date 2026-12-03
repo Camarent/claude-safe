@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 
+from . import task_text
 from .configuration import (
     BARE_RUNNER_RE,
     CHAIN_OPS,
@@ -44,6 +45,11 @@ TEST_LINE_RE = re.compile(r"(?m)^Test:\s*(.*)$")
 PYTEST_RE = re.compile(r"\bpytest\b")
 
 
+def test_values(text) -> list[str]:
+    """-> the value of every `Test:` line of TEXT, in file order (a task may carry several Test lines); [] when there is none. Fenced code blocks are skipped, the same as every other Test field reader."""
+    return task_text.field(text, "Test")
+
+
 def _is_bare(cmd):
     return bool(re.match(BARE_RUNNER_RE, cmd.strip()))
 
@@ -77,10 +83,8 @@ def pytest_importable() -> bool:
 def check_bare_test_runner(d, tid, workspace, probe=pytest_importable) -> list[str]:
     """`testcmd:` error for one task: its `Test:` line runs bare `pytest` / `python -m pytest` while the project names another test command (it needs an environment the job worktree lacks).
     With no test command named, a bare runner is still a `testrunner:` error: it needs the `uv run` wrapper in the job worktree, even when PROBE (a callable -> bool) says pytest imports with python3 (the probe only picks the reason)."""
-    m = TEST_LINE_RE.search(read_text(os.path.join(d, tid + ".md")))
-    if not m:
-        return []
-    bare = next((part for part in split_commands(m[1].replace("`", " "), amp=False, newline=False) if _is_bare(part)), None)
+    values = test_values(read_text(os.path.join(d, tid + ".md")))
+    bare = next((part for value in values for part in split_commands(value.replace("`", " "), amp=False, newline=False) if _is_bare(part)), None)
     if bare is None:
         return []
     hint = test_command_hint(project(workspace))
@@ -110,30 +114,27 @@ def _test_bans(cfg):
 
 def check_test_ban(d, tid, workspace) -> list[str]:
     """`testban:` error for one task: a `Test:` command part (wrapper words stripped) matches a `test_ban` pattern of the project; the error names the `use` text."""
-    m = TEST_LINE_RE.search(read_text(os.path.join(d, tid + ".md")))
-    if not m:
-        return []
+    values = test_values(read_text(os.path.join(d, tid + ".md")))
     bans = _test_bans(project(workspace))
     if not bans:
         return []
-    for part in split_commands(m[1].replace("`", " "), amp=False, newline=False):
-        cmd = " ".join(_strip_wrappers(part.split()))
-        for pat, use in bans:
-            if pat.search(cmd):
-                return [f"{TEST_BAN_PREFIX} {tid}: Test runs `{part.strip()}`, which the project bans (pipeline.json `test_ban`): use {use}"]
+    for value in values:
+        for part in split_commands(value.replace("`", " "), amp=False, newline=False):
+            cmd = " ".join(_strip_wrappers(part.split()))
+            for pat, use in bans:
+                if pat.search(cmd):
+                    return [f"{TEST_BAN_PREFIX} {tid}: Test runs `{part.strip()}`, which the project bans (pipeline.json `test_ban`): use {use}"]
     return []
 
 
 def check_qrun_operator(d, tid) -> list[str]:
     """`qrun-op:` error for one task: a `Test:` line gives a shell operator (`!`, `&&`, `||`, `|`, `;`) as the first word after `cs-qrun --`; cs-qrun runs a program, not a shell, so it exits 127."""
-    m = TEST_LINE_RE.search(read_text(os.path.join(d, tid + ".md")))
-    if not m:
-        return []
-    for hit in re.finditer(QRUN_OP_RE, m[1].replace("`", " ")):
-        if hit[1] in QRUN_OPS:
-            return [
-                f"{QRUN_OP_PREFIX} {tid}: Test runs `cs-qrun -- {hit[1]} ...`, a shell operator cs-qrun cannot run (it runs a program, exit 127): wrap the shell part as cs-qrun -- bash -c '...'"
-            ]
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        for hit in re.finditer(QRUN_OP_RE, value.replace("`", " ")):
+            if hit[1] in QRUN_OPS:
+                return [
+                    f"{QRUN_OP_PREFIX} {tid}: Test runs `cs-qrun -- {hit[1]} ...`, a shell operator cs-qrun cannot run (it runs a program, exit 127): wrap the shell part as cs-qrun -- bash -c '...'"
+                ]
     return []
 
 
@@ -172,8 +173,8 @@ def _bad_link(parts) -> str | None:
 def check_test_chain(d, tid) -> list[str]:
     """`test-chain:` errors for one task: a `Test:` line chains commands with `&&`, `||` or `;` and the chain breaks the qrun hook rule (configuration QRUN_CHAIN_READ_ONLY, pipeline/qrun_chain.py): after cs-qrun only `&&`, and each later part is cs-qrun or a plain read-only command. The error names the first bad part of each line."""
     probs = []
-    for m in TEST_LINE_RE.finditer(read_text(os.path.join(d, tid + ".md"))):
-        parts = _chain_parts(m[1].replace("`", " "))
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        parts = _chain_parts(value.replace("`", " "))
         if len(parts) < 2:
             continue
         bad = _bad_link(parts)
@@ -186,14 +187,12 @@ def check_test_chain(d, tid) -> list[str]:
 
 def check_unittest_path(d, tid) -> list[str]:
     """`unittest-path:` error for one task: a `Test:` part runs `python3 -m unittest <file>.py`. That runs one file outside the project runner (its options and env), so the error names the runner to use."""
-    m = TEST_LINE_RE.search(read_text(os.path.join(d, tid + ".md")))
-    if not m:
-        return []
-    hit = re.search(UNITTEST_PATH_RE, m[1].replace("`", " "))
-    if not hit:
-        return []
-    use = UNITTEST_PATH_USE.format(name=os.path.basename(hit[1]))
-    return [f"{UNITTEST_PATH_PREFIX} {tid}: Test runs `python3 -m unittest {hit[1]}`, outside the project runner: use {use}"]
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        hit = re.search(UNITTEST_PATH_RE, value.replace("`", " "))
+        if hit:
+            use = UNITTEST_PATH_USE.format(name=os.path.basename(hit[1]))
+            return [f"{UNITTEST_PATH_PREFIX} {tid}: Test runs `python3 -m unittest {hit[1]}`, outside the project runner: use {use}"]
+    return []
 
 
 def _test_files(line) -> list[str]:
@@ -204,16 +203,14 @@ def _test_files(line) -> list[str]:
 
 def check_timing_guard(d, tid, repo) -> list[str]:
     """`timing-guard:` error for one task: a test file its `Test:` line names carries opt-in timing guards (`timing_sensitive`, TIMING_TESTS). Those tests are skipped unless TIMING_TESTS is set, so the gate would pass without running them."""
-    m = TEST_LINE_RE.search(read_text(os.path.join(d, tid + ".md")))
-    if not m:
-        return []
     probs = []
-    for name in _test_files(m[1]):
-        for rel in glob_matches(repo, name):
-            if re.search(TIMING_GUARD_RE, read_text(os.path.join(repo, rel))):
-                probs.append(
-                    f"{TIMING_GUARD_PREFIX} {tid}: Test names {rel}, which holds opt-in timing tests (skipped unless TIMING_TESTS is set): name a test file that runs by default"
-                )
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        for name in _test_files(value):
+            for rel in glob_matches(repo, name):
+                if re.search(TIMING_GUARD_RE, read_text(os.path.join(repo, rel))):
+                    probs.append(
+                        f"{TIMING_GUARD_PREFIX} {tid}: Test names {rel}, which holds opt-in timing tests (skipped unless TIMING_TESTS is set): name a test file that runs by default"
+                    )
     return probs
 
 
@@ -237,15 +234,16 @@ def _grep_quiet_files(part) -> list[str]:
 def check_grep_case(d, tid) -> list[str]:
     """`grep-case:` warning for one task: a `Test:` line runs `grep -q` without -i on one of its own Outputs files. A model wrote that file, so its case may not match the pattern and the quiet grep fails for no reason of the code."""
     text = read_text(os.path.join(d, tid + ".md"))
-    m = TEST_LINE_RE.search(text)
-    if not m:
+    values = test_values(text)
+    if not values:
         return []
     outs = task_outputs(text)
     probs = []
-    for part in split_commands(m[1].replace("`", " "), amp=False, newline=False):
-        for name in _grep_quiet_files(part):
-            if name in outs:
-                probs.append(
-                    f"{GREP_CASE_PREFIX} {tid}: Test greps {name} with grep -q and no -i: the file is model-written, so its case may differ from the pattern: add -i (grep -qi)"
-                )
+    for value in values:
+        for part in split_commands(value.replace("`", " "), amp=False, newline=False):
+            for name in _grep_quiet_files(part):
+                if name in outs:
+                    probs.append(
+                        f"{GREP_CASE_PREFIX} {tid}: Test greps {name} with grep -q and no -i: the file is model-written, so its case may differ from the pattern: add -i (grep -qi)"
+                    )
     return probs
