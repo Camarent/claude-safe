@@ -40,7 +40,7 @@ class ProviderParserTest(unittest.TestCase):
 
     def test_names_rejects_blank_name(self):
         with self.assertRaises(ValueError):
-            provider_literals._names(["PATH", " "])
+            provider_literals.names(["PATH", " "])
 
     def test_provider_fallback_row(self):
         self.assertEqual(provider_literals._provider_fallback([["vibe", "claude"]]), (("vibe", "claude"),))
@@ -51,11 +51,11 @@ class ProviderParserTest(unittest.TestCase):
 
     def test_provider_routes_row_parses_tier_and_numbers(self):
         row = ["dev", None, "vibe", "m", "low", 5, 0.5, 60]
-        self.assertEqual(provider_literals._provider_routes([row]), (("dev", None, "vibe", "m", "low", 5, 0.5, 60),))
+        self.assertEqual(provider_literals.provider_routes([row]), (("dev", None, "vibe", "m", "low", 5, 0.5, 60),))
 
     def test_provider_routes_rejects_bool_turns(self):
         with self.assertRaises(ValueError):
-            provider_literals._provider_routes([["dev", None, "vibe", "m", "low", True, 0.5, 60]])
+            provider_literals.provider_routes([["dev", None, "vibe", "m", "low", True, 0.5, 60]])
 
 
 if __name__ == "__main__":

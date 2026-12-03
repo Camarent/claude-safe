@@ -9,8 +9,8 @@ from typing import Any
 from .errors import ConfigError
 from .limits import LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
 from .project import project
-from .provider_literals import _names, _provider_fallback, _provider_routes, _providers
-from .setting_parsers import _count, _non_negative, _positive, _text
+from .provider_literals import _provider_fallback, _providers, names, provider_routes
+from .setting_parsers import _non_negative, _positive, _text, count_setting
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
 TOOL_ENV_PREFIX = "CS_"  # env override = this prefix + the setting name, e.g. CS_LSP_RUN_TIMEOUT_S
@@ -123,11 +123,11 @@ def _prices(raw):
 
 
 def _retries(raw):
-    return _count(raw, 0)
+    return count_setting(raw, 0)
 
 
 def _max_parallel(raw):
-    return _count(raw, 1)
+    return count_setting(raw, 1)
 
 
 def _string_pairs(raw):
@@ -173,14 +173,14 @@ _SETTINGS = {
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", _positive, True),
     "PROVIDERS": (PROVIDERS, "providers", _providers, True),
     "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", _provider_fallback, False),
-    "PROVIDER_ROUTES": (PROVIDER_ROUTES, "provider_routes", _provider_routes, False),
+    "PROVIDER_ROUTES": (PROVIDER_ROUTES, "provider_routes", provider_routes, False),
     "PROVIDER_PRICES": (PROVIDER_PRICES, "provider_prices", _vibe_prices, False),
     "VIBE_CMD": (VIBE_CMD, "vibe_cmd", _command, True),
     "VIBE_BACKOFF_S": (VIBE_BACKOFF_S, "vibe_backoff_s", _positive, True),
     "VIBE_RETRIES": (VIBE_RETRIES, "vibe_retries", _retries, True),
     "VIBE_MAX_PARALLEL": (VIBE_MAX_PARALLEL, "vibe_max_parallel", _max_parallel, True),
     "VIBE_MAX_DENIALS": (VIBE_MAX_DENIALS, "vibe_max_denials", _retries, True),
-    "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", _names, False),
+    "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", names, False),
     "VIBE_TOOL_MAP": (VIBE_TOOL_MAP, "vibe_tool_map", _string_pairs, False),
 }
 
