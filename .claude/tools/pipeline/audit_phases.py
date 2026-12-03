@@ -466,10 +466,11 @@ def ui_e2e_finding(a, flags, tasks) -> str | None:
     if not flags["ui"] or not tasks:
         return None
     last = max(t["wave"] for t in tasks)
+    stage_root = os.path.join(a.dir, WORK_DIR, a.stage)  # task files sit in .work/<stage>/, next to TASKS.md
     for t in tasks:
         if t["wave"] != last:
             continue
-        done = " ".join(value for _, value in task_lines(read_text(os.path.join(a.dir, t["id"] + ".md")), "Done"))
+        done = " ".join(value for _, value in task_lines(read_text(os.path.join(stage_root, t["id"] + ".md")), "Done"))
         if re.search(E2E_DONE_RE, done):
             return None
     return (

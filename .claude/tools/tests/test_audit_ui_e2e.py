@@ -23,7 +23,8 @@ class UiE2eFindingTest(unittest.TestCase):
         self.a = argparse.Namespace(dir=self.d, stage="f", branch=None)
 
     def write_task(self, tid, done):
-        with open(os.path.join(self.d, tid + ".md"), "w", encoding="utf-8") as fh:
+        os.makedirs(os.path.join(self.d, ".work", "f"), exist_ok=True)
+        with open(os.path.join(self.d, ".work", "f", tid + ".md"), "w", encoding="utf-8") as fh:
             fh.write(f"# {tid}\n\n{done}\n")
 
     def tasks(self, last_done, first_done=DECOY_DONE):
