@@ -219,13 +219,15 @@ class ScriptMerge(Base):
         self.log(*done("fix-gate-w1", "a6", "dev"), *done("merge-w1-g1", "a7", "script", "DONE"))
         self.assertNotEqual(graph.decide(self.a).get("action"), "ask_main")
 
-    def test_non_red_fail_after_merge_fix_goes_to_lead_not_fix_gate(self):
+    def test_non_red_fail_after_merge_fix_goes_to_second_merger_not_fix_gate(self):
+        """merge_fix_tries 2 (default): a conflict FAIL after the first merger round gets the second merger round, never a fix-gate dev."""
         rep2 = self.w / "m2.md"
         rep2.write_text(f"VERDICT: FAIL\ntask-1: {MERGE_CONFLICT_MARK}\n", encoding="utf-8")
         self.red_merge(*done("fix-gate-w1", "a4", "dev"), *done("merge-w1-g1", "a5", "script", "FAIL", str(rep2)))
         self.log(*done("merge-fix-w1", "a6", "merger"), *done("merge-w1-2", "a7", "script", "FAIL", str(rep2)))
         r = graph.decide(self.a)
-        self.assertEqual(r["action"], "ask_main")
+        (d,) = r["dispatches"]
+        self.assertEqual((d["task"], d["agent"]), ("merge-fix-w1-2", "merger"))
         self.assertNotIn("fix-gate-w1-2", [e["task"] for e in self.evs])
 
     def test_conflict_only_setting_sends_non_conflict_fail_to_lead(self):
