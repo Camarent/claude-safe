@@ -227,6 +227,14 @@ class CheckTest(unittest.TestCase):
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git --config-env=alias.p=GIT_P status"}})
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "env git -c alias.p=push p"}})
 
+    def test_git_alias_and_env_denied_through_eval(self):
+        # eval runs its words as a command line: an alias or env config inside it is still refused
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "eval 'git -c alias.p=push p origin HEAD'"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "eval git -c alias.p=push p origin HEAD"}})
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "eval 'GIT_CONFIG_COUNT=1 git status'"}})
+        # decoy: eval of a non-git command stays allowed
+        self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "eval echo hi"}})
+
     def test_git_non_alias_config_keeps_its_verdict(self):
         # decoy: a plain -c key is judged by the subcommand alone, as before
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git -c user.name=x status"}})

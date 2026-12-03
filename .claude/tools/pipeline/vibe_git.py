@@ -30,6 +30,7 @@ ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
 
 SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||;|\||&|\n|[(){}`]")  # subshell, group and backtick bodies split too: a git or test call inside them is its own segment
 SHELL_WORDS = ("bash", "sh", "zsh", "dash")  # shells whose `-c` string is a command line of its own
+EVAL_WORD = "eval"  # the shell builtin whose words form a command line of their own
 SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")  # `-c`, `-lc`, `-ec`
 WRAPPER_WORDS = (
     "env",
@@ -109,6 +110,8 @@ def _env_split(raw, argv) -> list[str]:
 
 def shell_c_body(argv):
     """-> the command string of a shell `-c` call in ARGV (every word after the `-c`), None when ARGV is not one."""
+    if argv and argv[0] == EVAL_WORD:  # `eval 'git ...'`: the words after eval are a command line of their own
+        return " ".join(argv[1:]) if len(argv) > 1 else None
     if not argv or argv[0] not in SHELL_WORDS:
         return None
     for i in range(1, len(argv)):
