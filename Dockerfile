@@ -63,7 +63,7 @@ RUN npm install -g "chrome-devtools-mcp@${CHROME_DEVTOOLS_MCP_VERSION}"
 COPY mcp-servers.json /etc/claude/mcp-servers.json
 
 # uv installer: versioned release asset, checked by sha256 before it runs (no pipe to sh).
-ARG UV_VERSION=0.13.10
+ARG UV_VERSION=0.13.12
 ARG UV_INSTALLER_SHA256=51781aafe6950cc659f79873e1bdca55fbb9da6e0ef650bf98093a0f0aaaf453
 ENV UV_INSTALL_DIR=/usr/local/bin
 RUN curl -fsSL -o /tmp/uv-installer.sh "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-installer.sh" \
@@ -77,7 +77,7 @@ RUN curl -fsSL -o /tmp/uv-installer.sh "https://github.com/astral-sh/uv/releases
 # image: find -type f 127KB -> 1.9KB, grep -rn 390KB -> 5.3KB, git diff -96%.
 # Non-zero exits keep their real stderr and exit code, so failures stay readable.
 # Pinned 2026-11-05; the tarball is checked by its sha256 per architecture (values in pins.md).
-ARG SNIP_VERSION=0.26.0
+ARG SNIP_VERSION=0.27.0
 ARG SNIP_SHA256_AMD64=59659bea445f95be73b3084c249653c973148bac30674861aa35d8446bf92bf5
 ARG SNIP_SHA256_ARM64=255eb1a9cdf764f211a58a653e93d9ce5744a01de293ca9ba25b5255ac1498f9
 RUN case "$(dpkg --print-architecture)" in \
@@ -114,12 +114,12 @@ RUN case "$(dpkg --print-architecture)" in \
 # its bin linked into /usr/local/bin, so they are on PATH and live outside every project.
 # python3-venv + pip because PEP 668 blocks system pip, so projects make their own venvs.
 # Pinned (2026-11-05): coverage/pip-audit/bandit/vulture/lizard match the EXTRA-TOOLS.md rows; bump both together.
-ARG COVERAGE_VERSION=7.17.3
+ARG COVERAGE_VERSION=7.18.0
 ARG PIP_AUDIT_VERSION=2.10.1
 ARG BANDIT_VERSION=1.9.4
 ARG VULTURE_VERSION=2.16
 ARG LIZARD_VERSION=1.26.1
-ARG RUFF_VERSION=0.17.5
+ARG RUFF_VERSION=0.17.6
 ARG PYTEST_VERSION=9.2.0
 ARG PYTEST_COV_VERSION=7.1.0
 RUN UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin sh -c '\
@@ -151,10 +151,10 @@ RUN uv venv -q /opt/ask-venv && uv pip install -q --python /opt/ask-venv/bin/pyt
 
 # JS audit tools (EXTRA-TOOLS.md rows, versions pinned to the vetted ones). xtools.py finds them in
 # /opt/jstools/node_modules/.bin, so a session only installs a row that is newer or missing.
-ARG KNIP_VERSION=6.45.1
+ARG KNIP_VERSION=6.51.0
 ARG JSCPD_VERSION=5.4.3
 ARG MADGE_VERSION=8.0.0
-ARG ESLINT_VERSION=10.15.0
+ARG ESLINT_VERSION=10.16.0
 RUN npm i --prefix /opt/jstools --ignore-scripts "knip@${KNIP_VERSION}" "jscpd@${JSCPD_VERSION}" "madge@${MADGE_VERSION}" "eslint@${ESLINT_VERSION}" \
     && chown -R node:node /opt/jstools \
     && /opt/jstools/node_modules/.bin/knip --version && /opt/jstools/node_modules/.bin/eslint --version
@@ -163,9 +163,9 @@ RUN npm i --prefix /opt/jstools --ignore-scripts "knip@${KNIP_VERSION}" "jscpd@$
 # mypy and the Hugging Face CLI (`hf`) are isolated by uv like the QA tools; esbuild, web-ext (run/lint a Firefox
 # extension) and vsce (package a VS Code extension) are global npm tools. Pinned 2026-11-11.
 ARG MYPY_VERSION=2.4.1
-ARG HUGGINGFACE_HUB_VERSION=2.4.0
+ARG HUGGINGFACE_HUB_VERSION=2.5.0
 ARG ESBUILD_VERSION=0.28.2
-ARG WEB_EXT_VERSION=10.8.0
+ARG WEB_EXT_VERSION=10.9.0
 ARG VSCE_VERSION=4.1.1
 RUN UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin sh -c '\
     uv tool install "mypy==${MYPY_VERSION}" \
