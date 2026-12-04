@@ -37,7 +37,6 @@ from pipeline.configuration import (
     GATE_PARALLEL_KEY,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
-    QRUN_PREFIX,
     WORK_DIR,
     ConfigError,
     ci_gate_env,
@@ -49,7 +48,7 @@ from pipeline.configuration import (
     repo_dir,
     test_env,
 )
-from pipeline.util import append_jsonl, script_timeout
+from pipeline.util import append_jsonl, script_timeout, strip_qrun_prefix
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
 
@@ -147,7 +146,7 @@ def _run_one(c, repo, env, runner):
 
 def _run_once(c, repo, env, runner):
     t0 = time.time()
-    shell_cmd = c[len(QRUN_PREFIX) :] if c.startswith(QRUN_PREFIX) else c  # the run is already under qrun: a second cs-qrun would not be found
+    shell_cmd = strip_qrun_prefix(c)  # the run is already under qrun: a second cs-qrun would not be found
     try:
         r = runner([sys.executable, "-I", QRUN, "--", "sh", "-c", shell_cmd], cwd=repo, env=env, capture_output=True, text=True, timeout=_timeout() + 60)
         rc, text = r.returncode, (r.stdout + r.stderr).strip()
