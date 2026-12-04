@@ -1,16 +1,13 @@
 """worktree split: every name stays importable from pipeline.worktree, the moved groups behave as before, and the split modules stay under 500 lines."""
 
 import os
-import sys
 import tempfile
 import unittest
 
-TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, TOOLS)
 from pipeline import worktree
 from pipeline.configuration import DOCS_WAVE_DIR
 
-PKG = os.path.join(TOOLS, "pipeline")
+PKG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline")
 
 # Top-level names of pipeline.worktree before the split (defs and classes, plus the names tests patch on it).
 NAMES_BEFORE_SPLIT = (
