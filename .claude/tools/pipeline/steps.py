@@ -342,8 +342,8 @@ def _files_unchanged(a, task, sha):
 
 
 PLAN_GAP_RE = re.compile(
-    r"^\s*(?:VERDICT:\s*)?ESCALATE: PLAN GAP ?[:\-\u2013\u2014]", re.MULTILINE
-)  # a dev report line: the plan lacks something the task depends on (any separator: a Haiku dev wrote "PLAN GAP -")
+    r"^\s*(?:VERDICT:\s*)?ESCALATE: PLAN GAP ?[:\-\u2013\u2014](?:\s*(missing|wrong-name|test-line|other)\s*:)?", re.MULTILINE
+)  # a dev report line: the plan lacks something the task depends on (any separator: a Haiku dev wrote "PLAN GAP -"); group 1 is the optional cause tag of the new format, None on an old line
 
 
 def _plan_gap(last):
