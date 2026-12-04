@@ -17,6 +17,7 @@ GROUP = [
     "bullet",
     "graph_line",
     "write_tasks",
+    "mark_ui",
     "init_stage",
     "path_modes",
     "paths_in",
