@@ -19,7 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import askmodel
-from search import ask_code
+from search import ask_code, ask_index
 
 PY_SRC = (
     "# compute the daily cap for new items\n"
@@ -126,8 +126,8 @@ class Base(unittest.TestCase):
         self.addCleanup(lambda: (ask_code._emb.clear(), ask_code._emb.update(saved)))
         ask_code.LAST.clear()
         self.ctags_calls = []
-        real_run = ask_code.subprocess.run
-        r = mock.patch.object(ask_code.subprocess, "run", side_effect=lambda cmd, **kw: self._ctags(cmd, real_run, **kw))
+        real_run = ask_index.subprocess.run
+        r = mock.patch.object(ask_index.subprocess, "run", side_effect=lambda cmd, **kw: self._ctags(cmd, real_run, **kw))
         r.start()
         self.addCleanup(r.stop)
 
@@ -278,7 +278,7 @@ class EmbedTests(Base):
         ask_code.refresh(self.root, embed=0)
         con = ask_code.connect(self.root)
         n = con.execute("select count(*) from spans").fetchone()[0]
-        with mock.patch.object(ask_code, "vcache", return_value=None):
+        with mock.patch.object(ask_index, "vcache", return_value=None):
             self.assertEqual(ask_code.embed_pending(con, self.root), (n, 0))
 
     def test_unreadable_file_gets_no_vector(self):
@@ -307,7 +307,7 @@ class EmbedTests(Base):
             want = os.path.join(ws, ".code-index", "vectors.db")
             self.assertEqual(ask_code.cache_path(ws), want)
             self.assertEqual(ask_code.cache_path(wt), want)  # a worktree shares the project's cache
-            self.assertEqual(ask_code.cache_path(self.root), os.path.join(ask_code.HOME, ".code-cache", "vectors.db"))  # no workspace above
+            self.assertEqual(ask_code.cache_path(self.root), os.path.join(ask_index.HOME, ".code-cache", "vectors.db"))  # no workspace above
             cc = ask_code.vcache(wt)
             self.assertIsNotNone(cc)
             cc.close()
@@ -613,7 +613,7 @@ class BrokenFileTests(unittest.TestCase):
         self.assertNotIn("x.py", now)
 
     def test_missing_ctags_degrades_to_no_symbols(self):
-        with tempfile.TemporaryDirectory() as root, mock.patch.object(ask_code.subprocess, "run", side_effect=FileNotFoundError("ctags")):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(ask_index.subprocess, "run", side_effect=FileNotFoundError("ctags")):
             self.assertEqual(ask_code._store_symbols(None, root, ["a.py"]), {})
 
 

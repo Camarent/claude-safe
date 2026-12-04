@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import ask_code, codesrv
+from search import ask_code, ask_index, codesrv
 from tests.support.timing import timing_sensitive
 
 
@@ -121,7 +121,7 @@ class ServerTests(unittest.TestCase):
         p = mock.patch.object(codesrv.socket, "socket", Quick)
         p.start()
         self.addCleanup(p.stop)
-        p2 = mock.patch.object(ask_code, "embedder", return_value=None)
+        p2 = mock.patch.object(ask_index, "embedder", return_value=None)
         p2.start()
         self.addCleanup(p2.stop)
 
