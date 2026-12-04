@@ -7,6 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 AGENT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "agents", "plan-reviewer.md")
+PRACTICE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "practices", "plan-review.md")
 
 
 class PlanReviewerRules(unittest.TestCase):
@@ -28,6 +29,20 @@ class PlanReviewerRules(unittest.TestCase):
     def test_report_format_lines_unchanged(self):
         self.assertIn("- one line per gap: `GAP: <text>`", self.text)
         self.assertIn("`VERDICT: DONE` (no gaps), `VERDICT: FAIL` (one or more gaps)", self.text)
+
+    def test_test_line_gate_usage_rule(self):
+        self.assertIn("Check each `Test:` line against the usage of its gate script (`gate_usage`)", self.text)
+        self.assertIn("no file path where the script takes none", self.text)
+
+    def test_ui_flag_rule(self):
+        self.assertIn("Check each `UI:` flag against the predicted paths and the title", self.text)
+        self.assertIn("touched UI paths need `UI: yes` plus a UI title", self.text)
+
+    def test_practice_names_gate_usage_and_ui_check(self):
+        with open(PRACTICE, encoding="utf-8") as f:
+            practice = f.read()
+        self.assertIn("gate_usage", practice)
+        self.assertIn("`UI:`", practice)
 
 
 if __name__ == "__main__":

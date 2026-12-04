@@ -1,1 +1,2 @@
-2900
+# plan-reviewer.md: 3250 (was 2900) because the Test: and UI: check rules (gate_usage) add about 290 bytes; the cap is the size 3147 plus 3 percent, rounded up to 50 bytes.
+3250

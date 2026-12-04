@@ -13,6 +13,8 @@ Four review points. Each runs once per plan, after the plan check passes.
 | Last phase cover (open phase before the finish phase) | `cover` | `PLAN_REVIEW_MODEL_HEAVY` (Sonnet) | Checks coverage and the task count limit (see below). |
 | One-phase feature (one stage, no `Plan.md`) | `single` | `PLAN_REVIEW_MODEL_LIGHT` (Haiku) when task count is at most `PLAN_REVIEW_SMALL_MAX_TASKS`, else `PLAN_REVIEW_MODEL_HEAVY` (Sonnet) | Small features stay cheap. |
 
+The task-plan review also compares each task's `Test:` line with the usage of the gate script it calls (`gate_usage`), and checks each `UI:` flag against the touched UI paths and the task title. The reviewer names each mismatch as a GAP.
+
 ## Why a second model
 
 The architect misses items from the prompt. A second reviewer model reads the request and the plan with fresh context and lists each gap.
