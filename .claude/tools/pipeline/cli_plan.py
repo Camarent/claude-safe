@@ -29,7 +29,7 @@ from contextlib import redirect_stderr
 from . import affected, plan_check, plan_dryrun, plan_insert, plan_testrun, pr_mode
 from . import plan_files as pf
 from .branches import dirty_block, red_base_block
-from .configuration import AFFECTED_SOURCE_ROOT, BLOCKED_FILE, EXIT_BLOCKED, MODEL_HAIKU, MODEL_OPUS, MODEL_SONNET
+from .configuration import AFFECTED_SOURCE_ROOT, BLOCKED_FILE, EXIT_BLOCKED, MODEL_HAIKU, MODEL_OPUS, MODEL_SONNET, project
 from .plan_amend import amend_phase
 from .plan_run import run
 from .util import default_dir, jprint, read_text, write_text
@@ -209,6 +209,7 @@ def _add_task(a):
     a.affected = _affected_value(a, paths)
     write_text(os.path.join(d, tid + ".md"), pf.render_task(e, a, paths))
     pf.write_tasks(d, [*ents, e])
+    pf.mark_ui(d, paths, project(a.dir))
     return 0
 
 

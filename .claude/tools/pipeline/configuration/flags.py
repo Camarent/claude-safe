@@ -1,5 +1,6 @@
 """Headless `claude -p` session flags: the Bash allowlist, serve allowlist, UI paths and test runner patterns."""
 
+import fnmatch
 import os
 
 from .paths import QRUN_PATTERN, TOOLS_DIR, cs_names
@@ -150,6 +151,11 @@ def serve_allow(cfg=None) -> tuple[str, ...]:
 def ui_paths(cfg=None) -> tuple[str, ...]:
     """-> globs of the files whose change makes the final UI check mandatory: cfg `ui_paths` or UI_PATHS."""
     return tuple((cfg or {}).get("ui_paths") or UI_PATHS)
+
+
+def is_ui_path(path, cfg=None) -> bool:
+    """-> True when `path` or its basename matches a ui_paths glob of cfg: the rule that makes the UI check mandatory."""
+    return any(fnmatch.fnmatch(path, g) or fnmatch.fnmatch(os.path.basename(path), g) for g in ui_paths(cfg))
 
 
 UX_FLOWS_KEY = "ux_flows"  # pipeline.json key: path (relative to the repo root) of the project's `steps.json` of named UI flows (ux_shots.js format plus optional `covers` globs)

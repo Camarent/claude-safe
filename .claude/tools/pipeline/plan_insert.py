@@ -10,6 +10,7 @@ import re
 
 from . import plan_check
 from . import plan_files as pf
+from .configuration import project
 from .util import read_text, write_text
 
 TASK_REF = re.compile(r"\btask-(\d+)\b")
@@ -178,4 +179,5 @@ def insert_task(a) -> tuple[int, list[str]]:
             _set_wave(d, e)
         _set_depends(d, e)  # renumbering rewrote the ids in TASKS.md depends: the file lines follow
     pf.write_tasks(d, [*ents, new])
+    pf.mark_ui(d, pf.csv(a.paths), project(a.dir))
     return plan_check.check_stage(d)
