@@ -3,6 +3,21 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.2] - 2026-12-04
+
+### Added
+
+- gate_tail helper, failing lines first, no coverage warnings
+
+### Fixed
+
+- sort imports in final_check and pr_ops for ruff I001
+- e2e check counts tasks in all waves
+
+### Changed
+
+- reword stale last-wave e2e comments
+
 ## [0.4.1] - 2026-12-04
 
 ### Fixed
