@@ -1,4 +1,4 @@
-"""Per-task step state read from the orch.jsonl events: the current step, the reviewer round and the one-line status of a task, plus the summary over all tasks. Reads only the events (ev dispatch, report, retry, skip; fields task, role, verdict); the round logic follows cli_wave._verdicts_since_reset. Line formats and words are the STATUS_LINE_* settings of configuration/tuning.py."""
+"""Per-task step state read from the orch.jsonl events: the current step, the reviewer round and the one-line status of a task, plus the summary over all tasks. Reads only the events (ev dispatch, report, retry, skip; fields task, role, verdict); this module owns the round rule (verdicts_since_reset, task_state_of) that cli_wave delegates to. Line formats and words are the STATUS_LINE_* settings of configuration/tuning.py."""
 
 from collections.abc import Iterable
 from typing import NamedTuple
@@ -48,7 +48,7 @@ def _last_at(events: list[dict], ev: str) -> int:
     return max([k for k, e in enumerate(events) if e["ev"] == ev], default=-1)
 
 
-def _verdicts_since_reset(mine: list[dict]) -> tuple[list[str], str]:
+def verdicts_since_reset(mine: list[dict]) -> tuple[list[str], str]:
     """-> (reviewer verdicts, last verdict of a non-dev, non-reviewer step) after the task's last retry or skip."""
     after = _after_reset(mine)
     rv = [e["verdict"] for e in after if e["ev"] == EV_REPORT and e.get("role") == REVIEWER]
@@ -61,7 +61,7 @@ def _label(role: str) -> str:
     return STEP_LABEL_REVIEW if role == REVIEWER else role
 
 
-def _state(rv: list[str], last: str) -> str:
+def task_state_of(rv: list[str], last: str) -> str:
     """-> done / failed / open of a task from its reviewer verdicts and last step verdict."""
     if PASS in rv or last in STEP_OK:
         return TASK_STATE_DONE
@@ -73,8 +73,8 @@ def _state(rv: list[str], last: str) -> str:
 def task_step(events: list[dict], task: str) -> TaskStep:
     """-> the TaskStep of one task: its state, current step and status line, from the events of the whole orch.jsonl."""
     mine = [e for e in events if e.get("task") == task]
-    rv, last = _verdicts_since_reset(mine)
-    if any(e["ev"] == EV_SKIP for e in mine) or _state(rv, last) == TASK_STATE_DONE:
+    rv, last = verdicts_since_reset(mine)
+    if any(e["ev"] == EV_SKIP for e in mine) or task_state_of(rv, last) == TASK_STATE_DONE:
         return TaskStep(task, TASK_STATE_DONE, "", False, STATUS_LINE_DONE.format(task=task))
     return _open_step(task, _after_reset(mine), rv, last)
 
@@ -97,7 +97,7 @@ def _report_step(task: str, report: dict, rv: list[str], last: str) -> TaskStep:
     if report.get("role") == REVIEWER and verdict == FAIL:
         line = STATUS_LINE_FORMAT.format(task=task, step=step, verdict=verdict, round_word=ROUND_WORD, round=len(rv), next=STATUS_NEXT_RETRY)
         return TaskStep(task, TASK_STATE_FAILED, step, False, line)
-    return TaskStep(task, _state(rv, last), step, False, STATUS_LINE_PLAIN.format(task=task, step=step, verdict=verdict))
+    return TaskStep(task, task_state_of(rv, last), step, False, STATUS_LINE_PLAIN.format(task=task, step=step, verdict=verdict))
 
 
 def task_line(events: list[dict], task: str) -> str:

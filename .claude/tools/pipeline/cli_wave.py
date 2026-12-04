@@ -36,7 +36,6 @@ from .configuration import (
     EV_SKIP,
     EXIT_BLOCKED,
     EXIT_LIMIT,
-    FAIL,
     FOLLOW_IDLE_POLLS,
     FOLLOW_INTERVAL_S,
     LOCK_RETRY_MAX,
@@ -51,7 +50,7 @@ from .configuration import (
     STALE_RERUN_MAX,
     STATUS_LINE_PASSED,
     STATUS_LINE_RUNNING_LIST,
-    STEP_OK,
+    TASK_STATE_DONE,
     TASKS_FILE,
     TOOLS_DIR,
     WAVE_STEP_CAP,
@@ -66,6 +65,7 @@ from .ctx import Ctx
 from .driver_probe import other_driver as other_driver  # re-exported: cli_feature and the tests call cli_wave.other_driver
 from .plan_gaps_open import open_gaps
 from .run import Run
+from .step_state import task_state_of, verdicts_since_reset
 from .steps_history import history
 from .tasks import parse_tasks
 from .util import add_subcommand, append_event, paths, read_jsonl, read_text, swallowed, unreported, work_path, write_text
@@ -587,22 +587,12 @@ def run_loop(a, c) -> int:
             return EXIT_LIMIT
 
 
-def _verdicts_since_reset(mine):
-    """-> (reviewer verdicts, last verdict of a non-dev step) after the task's last retry/skip."""
-    i = max([k for k, e in enumerate(mine) if e["ev"] in ("retry", "skip")], default=-1)
-    rv = [e["verdict"] for e in mine[i + 1 :] if e["ev"] == EV_REPORT and e.get("role") == "reviewer"]
-    steps = [e for e in mine[i + 1 :] if e["ev"] == EV_REPORT and e.get("role") not in ("dev", "reviewer")]  # merger/tester/audit steps have no reviewer
-    return rv, steps[-1]["verdict"] if steps else ""
-
-
 def _task_state(mine):
-    """-> done / failed / open for one task's events."""
-    rv, last = _verdicts_since_reset(mine)
-    if any(e["ev"] == EV_SKIP for e in mine) or PASS in rv or last in STEP_OK:
-        return "done"
-    if last == FAIL or rv.count(FAIL) >= 2:
-        return "failed"
-    return "open"
+    """-> done / failed / open for one task's events: a skip is done, otherwise the round rule of step_state."""
+    if any(e["ev"] == EV_SKIP for e in mine):
+        return TASK_STATE_DONE
+    rv, last = verdicts_since_reset(mine)
+    return task_state_of(rv, last)
 
 
 def _task_states(evs):
