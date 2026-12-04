@@ -31,7 +31,7 @@ def _claude_model(args) -> str:
 
 def _claude_usage(res, args, run) -> dict[str, Any]:
     """-> the usage dict of a claude run RES of ARGS: its guard rows come from the stage scratch log of RUN."""
-    out = claude.usage(res, claude.guard_rows(run.env_extra.get(ENV_SCRATCH_DIR, ""), run.token))
+    out = claude.usage(res, claude.guard_rows(run.env_extra.get(ENV_SCRATCH_DIR, ""), run.token), turn_cap=claude.max_turns_of(args))
     out.update(provider=CLAUDE_PROVIDER, model=_claude_model(args))
     return out
 

@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from .claude import SUMS
-from .configuration import BLOCKED, CLAUDE_PROVIDER, EV_DISPATCH, FAIL
+from .configuration import BLOCKED, CLAUDE_PROVIDER, EV_DISPATCH, FAIL, SESS_CAP_HIT, SESS_LP_CALLS, SESS_SEARCH_CALLS, SESS_TURN_CAP
 from .util import append_jsonl, now, read_jsonl
 
 
@@ -52,7 +52,14 @@ def _add_optional(rec, u, verdict, reason) -> None:
         # The last word is the guard name (denials.jsonl rule), absent when no logged row matches.
         rec["denied"] = u["denials"]
     if u.get("search"):
-        rec["search"] = u["search"]  # optional {local:find|local:nav-def|grep|glob: calls}; share = local / all
+        search = u["search"]
+        rec["search"] = search  # optional {local:find|local:nav-def|grep|glob: calls}; share = local / all
+        rec[SESS_LP_CALLS] = sum(n for k, n in search.items() if k.startswith("local:"))  # lp find and lp nav calls
+        rec[SESS_SEARCH_CALLS] = search.get("grep", 0)  # Grep tool and grep/rg commands
+    cap = int(u.get("turn_cap") or 0)
+    if cap:
+        rec[SESS_TURN_CAP] = cap  # --max-turns of the run; absent when the run had none
+        rec[SESS_CAP_HIT] = int(u.get("turns") or 0) >= cap
     if reason and verdict in (BLOCKED, FAIL):
         rec["reason"] = reason  # why the step did not pass (first line of its report); absent on other verdicts and in old lines
 

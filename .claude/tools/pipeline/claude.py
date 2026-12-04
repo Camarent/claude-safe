@@ -384,8 +384,13 @@ def _take_guard(left, what):
     return ""
 
 
-def usage(res, guards=()) -> dict[str, Any]:
-    """Raw claude json -> {turns, input, output, cache_read, cache_write, cost_usd, seconds, seconds_api, result, error}; guards: see denial_lines."""
+def max_turns_of(args) -> int:
+    """-> the `--max-turns` value of claude ARGS, 0 when the run has none."""
+    return int(args[args.index("--max-turns") + 1]) if "--max-turns" in args else 0
+
+
+def usage(res, guards=(), turn_cap=0) -> dict[str, Any]:
+    """Raw claude json -> {turns, input, output, cache_read, cache_write, cost_usd, seconds, seconds_api, result, error, turn_cap}; guards: see denial_lines; turn_cap: see max_turns_of()."""
     u = res.get("usage") or {}
     return {
         "turns": res.get("num_turns", 0),
@@ -403,6 +408,7 @@ def usage(res, guards=()) -> dict[str, Any]:
         "sid": res.get("session_id") or "",
         "tools": tool_counts(res.get("session_id")),
         "search": search_counts(res.get("session_id")),
+        "turn_cap": turn_cap,
     }
 
 
