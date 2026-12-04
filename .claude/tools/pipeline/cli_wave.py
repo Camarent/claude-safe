@@ -1,7 +1,7 @@
 """Pure-Python wave driver: replaces the lead session. Loops `orch.py next`/`report`, runs each dispatch as a fresh headless claude session.
 
     cs-wave run --stage S [--dir .] [--max-waves 12] [--max-dispatches 60] [--max-budget-usd N] [--dry-run [--stub task-1:dev=BLOCKED]]
-    cs-wave status|metrics --stage S [--dir .]
+    cs-wave status|metrics --stage S [--dir .]   status --follow keeps printing the lines that change until the stage is idle
     cs-wave feature --feature F [--dir .] [--dry-run]   a big plan, phase after phase (pipeline/cli_feature.py)
 
 Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS; a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (default 1800 s per session).
@@ -37,6 +37,8 @@ from .configuration import (
     EXIT_BLOCKED,
     EXIT_LIMIT,
     FAIL,
+    FOLLOW_IDLE_POLLS,
+    FOLLOW_INTERVAL_S,
     LOCK_RETRY_MAX,
     LOCK_RETRY_S,
     NO_TASKS_HINT,
@@ -710,29 +712,57 @@ def _print_phase_rows(rows):
             print(f"   {t} {st}")
 
 
-def cmd_status(a) -> int:
-    if _feature_status(a):
-        return 0
-    _print_planning(a)
+def _wave_status(a) -> tuple[list[str], list[str]]:
+    """-> (the status lines of the stage, the step names running now): one line per task, the passed count, the running list and the unmerged note."""
     c = Ctx(a)
     evs = read_jsonl(c.log)
     closed = _task_states(evs)  # a merge step that the retry merge replaced shows done
     tasks_now = [step_state.task_step(evs, t) for t in closed]
     states = [step_state.as_done(s) if closed[s.task] == "done" else s for s in tasks_now]
-    for s in states:
-        print(s.line)
+    lines = [s.line for s in states]
     task_rows = [s for s in states if not _MERGE_STEP.fullmatch(s.task)]  # merge steps are shown, not counted as tasks
     sm = step_state.summary(task_rows)
-    print(STATUS_LINE_PASSED.format(passed=sm["passed"], total=sm["total"]))
+    lines.append(STATUS_LINE_PASSED.format(passed=sm["passed"], total=sm["total"]))
     running = step_state.summary(states)["running"]
     if running:
-        print(STATUS_LINE_RUNNING_LIST.format(running=", ".join(running)))
+        lines.append(STATUS_LINE_RUNNING_LIST.format(running=", ".join(running)))
     try:
         lost = graph.unmerged_done_ids(a, evs, parse_tasks(os.path.join(c.w, TASKS_FILE)))
     except (RuntimeError, OSError):  # status is what a lead runs to diagnose a broken repo: a git error must not hide the task states
         lost = []
     if lost:
-        print(f"unmerged (done, job branch not merged into the stage branch): {', '.join(lost)}")
+        lines.append(f"unmerged (done, job branch not merged into the stage branch): {', '.join(lost)}")
+    return lines, running
+
+
+def _pause(seconds: float) -> None:
+    """Wait between two status polls (own name so a test patches the wait of the follow loop only, not every sleep of the process)."""
+    time.sleep(seconds)
+
+
+def _follow_status(a, shown: list[str]) -> int:
+    """Poll the stage log every FOLLOW_INTERVAL_S, print the status lines that changed since the last poll, end after FOLLOW_IDLE_POLLS polls in a row with no running step."""
+    idle = 0
+    while idle < FOLLOW_IDLE_POLLS:
+        _pause(FOLLOW_INTERVAL_S)
+        lines, running = _wave_status(a)
+        for line in lines:
+            if line not in shown:
+                print(line)
+        shown = lines
+        idle = 0 if running else idle + 1
+    return 0
+
+
+def cmd_status(a) -> int:
+    if _feature_status(a):
+        return 0
+    _print_planning(a)
+    lines, _ = _wave_status(a)
+    for line in lines:
+        print(line)
+    if getattr(a, "follow", False):
+        return _follow_status(a, lines)
     return 0
 
 
@@ -767,8 +797,9 @@ def _run_entry(a, ap: argparse.ArgumentParser) -> int:
 def main(argv=None, extra_commands=(), session=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("status", cmd_status), ("metrics", cmd_metrics)):
-        add_subcommand(sub, name, fn)
+    add_subcommand(sub, "metrics", cmd_metrics)
+    status = add_subcommand(sub, "status", cmd_status)
+    status.add_argument("--follow", action="store_true", help="keep printing the status lines that change until the stage is idle")
     p = add_subcommand(sub, "run", cmd_run, stage_required=False)
     p.add_argument("name", nargs="?", metavar="NAME", help="the feature to run (the entry form); or use --stage STAGE")
     entry.add_run_flags(p)

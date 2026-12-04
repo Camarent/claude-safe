@@ -33,3 +33,5 @@ EVENT_LINE_FORMAT = (
     "{task} {event} {role} {verdict}"  # one line the driver prints per orch.jsonl step event as it happens: task, event kind, role, verdict (blank when none)
 )
 TASK_STATE_DONE, TASK_STATE_FAILED, TASK_STATE_OPEN = "done", "failed", "open"  # per-task states of the step state summary
+FOLLOW_INTERVAL_S = 2  # seconds `cs-wave status --follow` waits between two polls of the stage log
+FOLLOW_IDLE_POLLS = 3  # polls in a row with no running step after which `cs-wave status --follow` ends with the stage
