@@ -52,9 +52,12 @@ class DevShSyncTest(unittest.TestCase):
         self.env.pop("FAKE_UV_FAIL", None)
 
     def dev(self, *args, drift=False, fail=False):
-        env = {**self.env, "FAKE_UV_DRIFT": "1"} if drift else self.env
+        env = dict(os.environ)
+        env.update(self.env)
+        if drift:
+            env["FAKE_UV_DRIFT"] = "1"
         if fail:
-            env = {**env, "FAKE_UV_FAIL": "1"}
+            env["FAKE_UV_FAIL"] = "1"
         return subprocess.run(
             ["bash", os.path.join(self.root, "scripts", "dev.sh"), *args],
             capture_output=True,
