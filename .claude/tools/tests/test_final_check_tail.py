@@ -1,7 +1,10 @@
 """report(): a failing gate shows its FAIL line even when coverage warnings fill the end of the log."""
 
+import os
+import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check as fc
 
 WARN = "no such table: coverage_schema"

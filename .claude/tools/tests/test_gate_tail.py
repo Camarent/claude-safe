@@ -1,7 +1,10 @@
 """gate_tail: the tail of a gate log with coverage warnings dropped and FAIL lines first."""
 
+import os
+import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit.gate_tail import gate_tail
 
 WARN = "Coverage.py warning: /x/.coverage: isn't a coverage data file"
