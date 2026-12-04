@@ -9,6 +9,7 @@ from unittest import mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 
+from pipeline import vibe_git
 from pipeline import vibe_guard as vg
 from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR
 from tests.support.gitrepo import git
@@ -505,6 +506,115 @@ class RecursiveSearchTest(unittest.TestCase):
 
     def test_a_pattern_that_looks_like_an_option_after_double_dash_is_not_recursive(self):
         self.assertEqual(self._reason("grep -- -r docs/a.md"), "")
+
+    def test_a_quoted_pipe_in_a_recursive_grep_is_one_segment(self):
+        """Kata review-fixes: `grep -rn "a\\|b"` over absolute worktree paths was split at the `|` inside the quotes and refused."""
+        wt = self.wt
+        for cmd in (
+            f'grep -rn "worker\\|tests" {wt}/kata',
+            f"grep -rn 'worker\\|tests' {wt}/kata",
+            f"grep -rn 'worker|tests' {wt}/kata",
+            f'grep -rn "worker|tests" {wt}/kata',
+        ):
+            self.assertEqual(vibe_git.segments_of(cmd), [cmd], cmd)
+            self.assertEqual(self._reason(cmd), "", cmd)
+
+    def test_a_pipe_outside_quotes_still_splits(self):
+        self.assertEqual(vibe_git.segments_of('grep -rn "a|b" x | head -3'), ['grep -rn "a|b" x', "head -3"])
+        self.assertEqual(vibe_git.segments_of("cat a.md | grep -i x"), ["cat a.md", "grep -i x"])
+
+    def test_a_double_pipe_outside_quotes_splits_and_inside_quotes_does_not(self):
+        self.assertEqual(vibe_git.segments_of("git status || git push x"), ["git status", "git push x"])
+        self.assertNotEqual(self._reason("git status || git push x"), "")
+        for cmd in ('grep -rn "a||b" x', "grep -rn 'a||b' x"):
+            self.assertEqual(vibe_git.segments_of(cmd), [cmd], cmd)
+            self.assertEqual(self._reason(cmd), "", cmd)
+
+    def test_a_pipe_after_an_escaped_quote_still_splits(self):
+        """An escaped quote is a literal, not a quote: the pipe after it is outside quotes and splits the command."""
+        self.assertEqual(vibe_git.segments_of(r"echo \" | git push x \""), [r"echo \"", r"git push x \""])
+        self.assertEqual(vibe_git.segments_of(r"echo a | git push x \'"), ["echo a", r"git push x \'"])
+        for cmd in (r"echo \" | git push x \"", r"echo a | git push x \'"):
+            self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_a_pipe_after_an_ansi_c_escaped_quote_still_splits(self):
+        """`$'\\''` is one ANSI-C run holding a quote: the pipe after it is outside quotes, so `git push` is its own segment and is refused."""
+        cmd = r"echo $'\'' | git push x $'\''"
+        self.assertEqual(vibe_git.segments_of(cmd), [r"echo $'\''", r"git push x $'\''"])
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_a_pipe_inside_an_ansi_c_run_is_not_a_split(self):
+        self.assertEqual(vibe_git.segments_of(r"grep -rn $'a|\'b' x"), [r"grep -rn $'a|\'b' x"])
+
+    def test_a_pipe_inside_a_command_substitution_in_double_quotes_splits(self):
+        """`$(...)` and backticks in double quotes run a command: the pipe in them is a pipe, so `git push` is its own segment and is refused."""
+        for cmd in ('echo "$(echo x | git push origin main)"', 'echo "`echo x | git push origin main`"'):
+            segments = vibe_git.segments_of(cmd)
+            self.assertIn("git push origin main", segments, cmd)
+            self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_a_pipe_inside_double_quotes_without_a_substitution_is_not_a_split(self):
+        self.assertEqual(vibe_git.segments_of('grep -rn "a|b $HOME" x'), ['grep -rn "a|b $HOME" x'])
+
+    def test_a_pipe_in_a_substitution_nested_in_quotes_splits_and_the_quote_resumes(self):
+        cmd = 'echo "$(echo "a" | git push origin main)" | head -1'
+        segments = vibe_git.segments_of(cmd)
+        self.assertIn("git push origin main", segments, cmd)
+        self.assertIn("head -1", segments, cmd)
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_a_comment_with_an_apostrophe_does_not_hide_a_later_pipe(self):
+        """An unquoted `#` opens a comment to the newline: its apostrophe is not a quote, so the pipe on the next line still splits and `git push` is refused."""
+        cmd = "echo # it's\necho a | git push x"
+        self.assertIn("git push x", vibe_git.segments_of(cmd))
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_a_hash_inside_a_word_or_quotes_is_not_a_comment(self):
+        self.assertEqual(vibe_git.segments_of("echo a#b | git push x"), ["echo a#b", "git push x"])
+        self.assertEqual(vibe_git.segments_of("echo '#' | git push x"), ["echo '#'", "git push x"])
+
+    def test_a_cd_into_a_worktree_dir_then_a_recursive_grep_of_its_dirs_is_allowed(self):
+        """Kata review-fixes: `cd <worktree>/kata && grep -rn PATTERN worker/ tests/` was refused for any cd; the operands resolve against the cd target."""
+        os.makedirs(os.path.join(self.wt, "kata", "worker"))
+        os.makedirs(os.path.join(self.wt, "kata", "tests"))
+        for cmd in (
+            f"cd {self.wt}/kata && grep -rn needle worker/ tests/",
+            "cd kata && grep -rn needle worker tests",
+            "cd kata && grep -rn needle ..",
+            "cd kata && grep -rn needle worker",
+        ):
+            self.assertEqual(self._reason(cmd), "", cmd)
+
+    def test_a_cd_then_a_recursive_grep_with_quoted_metacharacters_or_an_fd_dup_is_allowed(self):
+        """A metacharacter inside quotes is a literal, and `2>&1` is an fd dup, not a background job: neither stops the cd from reaching the grep."""
+        os.makedirs(os.path.join(self.wt, "kata", "worker"))
+        for cmd in (
+            "cd kata && grep -rn needle worker 2>&1",
+            'cd kata && grep -rn "a\\|b" worker',
+            'cd kata && grep -rn "foo(" worker',
+            "cd kata && grep -rn needle worker 2>/dev/null",
+        ):
+            self.assertEqual(self._reason(cmd), "", cmd)
+        self.assertNotEqual(self._reason("cd kata && grep -rn needle worker 2>&1 | head -3"), "")
+
+    def test_a_cd_then_a_recursive_grep_that_leaves_the_worktree_or_the_cd_is_denied(self):
+        os.makedirs(os.path.join(self.wt, "kata", "worker"))
+        for cmd in (
+            "cd kata && grep -rn needle ../../secret",
+            "cd kata && grep -rn needle /etc",
+            "cd /etc && grep -rn needle .",
+            "cd nope && grep -rn needle .",
+            "cd kata || grep -rn needle worker",
+            "cd kata && grep -R needle worker",
+            "(cd kata; grep -rn needle ..)",
+            "cd kata && cat a | grep -rn needle worker",
+            "cd kata && grep -rn needle $HOME",
+        ):
+            self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_a_recursive_grep_before_a_cd_is_not_moved_by_it(self):
+        os.makedirs(os.path.join(self.wt, "docs"))
+        self.assertEqual(self._reason("grep -rn needle docs ; cd /etc"), "")
 
 
 class HookModesTest(unittest.TestCase):

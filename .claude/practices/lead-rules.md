@@ -9,7 +9,7 @@ Read this when you change the pipeline from a project session, plan a fix for a 
 5. Keep pipeline changes portable to the Docker image: no VM-only paths or assumptions in code or agent prompts. Do not list rebuild steps afterwards. Never run or list the Docker image test suite as pending.
 6. Stale docs and tests are fixed in the same pass. After each stage, compare docs, decisions, module notes and tests with what the run measured. Add a new decision entry instead of rewriting old text. Gates for this are planned as a follow-up.
 7. In the lead session run `lp find` or `lp nav` before Grep, Glob or grep through Bash, as the agent files do. Run `lp` in its own call: never chain lp after cd or ';' (one call each).
-8. Run cs-plan plainly, never piped: `cs-plan ... | tail -0` exited 0 with no output and no plan.
+8. Run every driver plainly, never piped: `cs-wave run`, `cs-plan run` and `scripts/pipeline_auto.py` print live output to the owner's terminal bottom line. A pipe through tail, head, grep or cut hides that output until the driver exits; a piped `cs-plan` once exited 0 with no output and no plan. Start the driver in the background (item 15) and read the result afterwards from the task output file.
 9. Use `git -C <dir> <args>`, never `cd <dir> && git ...`: the Bash hook denies the `cd` form.
 10. A named test file that matches no file fails the ptest run: see `unmatched_patterns` in `.claude/tools/ptest.py`.
 11. Each `each` entry in the gate config needs a non-empty `glob` and `cmd`: see `each_of` in `.claude/tools/pipeline/configuration/project.py`.

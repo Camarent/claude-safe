@@ -19,3 +19,19 @@ STOP_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")  # signals that stop the wave dri
 INIT_PID = 1  # a driver running as this pid (container init) does not take SIGHUP as a stop: the hangup stays optional
 MERGE_RESIDUE_FILE = "merge-residue.txt"  # file in the stage folder that lists merge leftovers a later merge must clean up
 DB_START_PREFIX = "db-start:"  # CLAUDE.md line prefix (`db-start: <cmd>`) that names the command a brief passes as its DB start line
+STATUS_LINE_FORMAT = "{task} {step} {verdict} {round_word} {round}, {next}"  # wave status line of a task that a reviewer sent back: the step, its FAIL verdict, the round and the next action
+STATUS_LINE_PLAIN = "{task} {step} {verdict}"  # wave status line of a task whose last report is not a pass and not a rework
+STATUS_LINE_RUNNING = "{task} {step} running"  # wave status line of a task whose last event is a dispatch with no report yet
+STATUS_LINE_DONE = "{task} done"  # wave status line of a finished task (reviewer PASS, a finished step, or a skip)
+STATUS_LINE_OPEN = "{task} open"  # wave status line of a task with no dispatch or report since its last retry
+STATUS_LINE_PASSED = "passed {passed}/{total}"  # wave status line counting the finished tasks over all tasks
+STATUS_LINE_RUNNING_LIST = "running: {running}"  # wave status line naming the steps that run now, comma-joined
+ROUND_WORD = "round"  # word before the reviewer round number in a status line
+STATUS_NEXT_RETRY = "dev retrying"  # next action shown after a reviewer FAIL of the current round
+STEP_LABEL_REVIEW = "review"  # step name of the reviewer role in a status line
+EVENT_LINE_FORMAT = (
+    "{task} {event} {role} {verdict}"  # one line the driver prints per orch.jsonl step event as it happens: task, event kind, role, verdict (blank when none)
+)
+TASK_STATE_DONE, TASK_STATE_FAILED, TASK_STATE_OPEN = "done", "failed", "open"  # per-task states of the step state summary
+FOLLOW_INTERVAL_S = 2  # seconds `cs-wave status --follow` waits between two polls of the stage log
+FOLLOW_IDLE_POLLS = 3  # polls in a row with no running step after which `cs-wave status --follow` ends with the stage

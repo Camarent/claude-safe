@@ -1,7 +1,7 @@
 """Pure-Python wave driver: replaces the lead session. Loops `orch.py next`/`report`, runs each dispatch as a fresh headless claude session.
 
     cs-wave run --stage S [--dir .] [--max-waves 12] [--max-dispatches 60] [--max-budget-usd N] [--dry-run [--stub task-1:dev=BLOCKED]]
-    cs-wave status|metrics --stage S [--dir .]
+    cs-wave status|metrics --stage S [--dir .]   status --follow keeps printing the lines that change until the stage is idle
     cs-wave feature --feature F [--dir .] [--dry-run]   a big plan, phase after phase (pipeline/cli_feature.py)
 
 Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS; a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (default 1800 s per session).
@@ -17,11 +17,12 @@ import shutil
 import signal
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 from pathlib import Path
 
-from . import driver, entry, gitx, graph, launcher_guard, lead_context, limits, metrics, ops_preflight, pr_ops, progress
+from . import driver, entry, gitx, graph, launcher_guard, lead_context, limits, metrics, ops_preflight, pr_ops, progress, step_state
 from . import preflight as env_preflight
 from .branches import dirty_block, ensure_work_branch, red_base_block
 from .briefs import ENV_DRY_NO_CCN
@@ -36,7 +37,8 @@ from .configuration import (
     EV_SKIP,
     EXIT_BLOCKED,
     EXIT_LIMIT,
-    FAIL,
+    FOLLOW_IDLE_POLLS,
+    FOLLOW_INTERVAL_S,
     LOCK_RETRY_MAX,
     LOCK_RETRY_S,
     NO_TASKS_HINT,
@@ -47,7 +49,9 @@ from .configuration import (
     SQUASH_MSG_FILE,
     STAGE_LOCK,
     STALE_RERUN_MAX,
-    STEP_OK,
+    STATUS_LINE_PASSED,
+    STATUS_LINE_RUNNING_LIST,
+    TASK_STATE_DONE,
     TASKS_FILE,
     TOOLS_DIR,
     WAVE_STEP_CAP,
@@ -62,6 +66,7 @@ from .ctx import Ctx
 from .driver_probe import other_driver as other_driver  # re-exported: cli_feature and the tests call cli_wave.other_driver
 from .plan_gaps_open import open_gaps
 from .run import Run
+from .step_state import task_state_of, verdicts_since_reset
 from .steps_history import history
 from .tasks import parse_tasks
 from .util import add_subcommand, append_event, paths, read_jsonl, read_text, swallowed, unreported, work_path, write_text
@@ -468,6 +473,39 @@ def _session_limit_msg(a, c, model):
     return None
 
 
+class _LiveEvents:
+    """Thread that prints the step events of the stage log as they are appended, one line each, from index `printed` on; daemon, so it never holds the process."""
+
+    def __init__(self, log, printed: int, interval: float | None = None):
+        self.log = log
+        self.printed = printed  # count of log events already printed
+        self.interval = interval  # seconds between two polls; None: FOLLOW_INTERVAL_S
+        self.stop_ev = threading.Event()
+        self.thread = threading.Thread(target=self._run, name="live-events", daemon=True)
+
+    def _emit(self, quiet: bool) -> None:
+        """Print the events appended since the last call and count them as printed. quiet: no warning for a line still being written."""
+        evs = read_jsonl(self.log, quiet=quiet)
+        for line in progress.event_lines(evs[self.printed :]):
+            print(line, flush=True)
+        self.printed = len(evs)
+
+    def _run(self) -> None:
+        """Poll until stop, printing each new event line. A half-written line is not yet an error: the poll stays quiet."""
+        interval = FOLLOW_INTERVAL_S if self.interval is None else self.interval
+        while not self.stop_ev.wait(interval):
+            self._emit(quiet=True)
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def stop(self) -> None:
+        """Stop the poll thread, wait for it, then print the events it did not reach yet (this final read warns about bad lines)."""
+        self.stop_ev.set()
+        self.thread.join()
+        self._emit(quiet=False)
+
+
 def _run_wave(c, ds):
     model = [d for d in ds if d["agent"] != "script"]
     heavy = [d for d in model if is_heavy(d)]
@@ -476,9 +514,12 @@ def _run_wave(c, ds):
     c.mwave += bool(heavy)
     c.sessions += len(model)
     print(progress.status_line(c, ds), flush=True)
+    live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this wave appends print as they happen
+    live.start()
     try:
         driver.do_wave(c, ds)
     finally:
+        live.stop()
         # recount from the logs even when the wave raised: a dispatch that ran on another provider does not count (limits.heavy_count)
         c.disp = limits.heavy_count(read_jsonl(c.log), read_jsonl(c.metrics))
 
@@ -580,22 +621,12 @@ def run_loop(a, c) -> int:
             return EXIT_LIMIT
 
 
-def _verdicts_since_reset(mine):
-    """-> (reviewer verdicts, last verdict of a non-dev step) after the task's last retry/skip."""
-    i = max([k for k, e in enumerate(mine) if e["ev"] in ("retry", "skip")], default=-1)
-    rv = [e["verdict"] for e in mine[i + 1 :] if e["ev"] == EV_REPORT and e.get("role") == "reviewer"]
-    steps = [e for e in mine[i + 1 :] if e["ev"] == EV_REPORT and e.get("role") not in ("dev", "reviewer")]  # merger/tester/audit steps have no reviewer
-    return rv, steps[-1]["verdict"] if steps else ""
-
-
 def _task_state(mine):
-    """-> done / failed / open for one task's events."""
-    rv, last = _verdicts_since_reset(mine)
-    if any(e["ev"] == EV_SKIP for e in mine) or PASS in rv or last in STEP_OK:
-        return "done"
-    if last == FAIL or rv.count(FAIL) >= 2:
-        return "failed"
-    return "open"
+    """-> done / failed / open for one task's events: a skip is done, otherwise the round rule of step_state."""
+    if any(e["ev"] == EV_SKIP for e in mine):
+        return TASK_STATE_DONE
+    rv, last = verdicts_since_reset(mine)
+    return task_state_of(rv, last)
 
 
 def _task_states(evs):
@@ -605,10 +636,13 @@ def _task_states(evs):
         for t in dict.fromkeys(e["task"] for e in evs if e.get("ev") in ("dispatch", "skip") and e.get("task"))
     }
     for t in list(state):
-        m = re.fullmatch(r"merge-(?:fix-)?w(\d+)(-late\d*|-p\d+)?", t)
+        m = _MERGE_STEP.fullmatch(t)
         if m and state.get(f"merge-w{m[1]}{m[2] or ''}-2") == "done":
             state[t] = "done"
     return state
+
+
+_MERGE_STEP = re.compile(r"merge-(?:fix-)?w(\d+)(-late\d*|-p\d+)?")  # merge step ids: not stage tasks, see _task_states
 
 
 def _print_planning(a):
@@ -702,20 +736,57 @@ def _print_phase_rows(rows):
             print(f"   {t} {st}")
 
 
-def cmd_status(a) -> int:
-    if _feature_status(a):
-        return 0
-    _print_planning(a)
+def _wave_status(a) -> tuple[list[str], list[str]]:
+    """-> (the status lines of the stage, the step names running now): one line per task, the passed count, the running list and the unmerged note."""
     c = Ctx(a)
     evs = read_jsonl(c.log)
-    for t, s in _task_states(evs).items():
-        print(f"{t} {s}")
+    closed = _task_states(evs)  # a merge step that the retry merge replaced shows done
+    tasks_now = [step_state.task_step(evs, t) for t in closed]
+    states = [step_state.as_done(s) if closed[s.task] == "done" else s for s in tasks_now]
+    lines = [s.line for s in states]
+    task_rows = [s for s in states if not _MERGE_STEP.fullmatch(s.task)]  # merge steps are shown, not counted as tasks
+    sm = step_state.summary(task_rows)
+    lines.append(STATUS_LINE_PASSED.format(passed=sm["passed"], total=sm["total"]))
+    running = step_state.summary(states)["running"]
+    if running:
+        lines.append(STATUS_LINE_RUNNING_LIST.format(running=", ".join(running)))
     try:
         lost = graph.unmerged_done_ids(a, evs, parse_tasks(os.path.join(c.w, TASKS_FILE)))
     except (RuntimeError, OSError):  # status is what a lead runs to diagnose a broken repo: a git error must not hide the task states
         lost = []
     if lost:
-        print(f"unmerged (done, job branch not merged into the stage branch): {', '.join(lost)}")
+        lines.append(f"unmerged (done, job branch not merged into the stage branch): {', '.join(lost)}")
+    return lines, running
+
+
+def _pause(seconds: float) -> None:
+    """Wait between two status polls (own name so a test patches the wait of the follow loop only, not every sleep of the process)."""
+    time.sleep(seconds)
+
+
+def _follow_status(a, shown: list[str]) -> int:
+    """Poll the stage log every FOLLOW_INTERVAL_S, print the status lines that changed since the last poll, end after FOLLOW_IDLE_POLLS polls in a row with no running step."""
+    idle = 0
+    while idle < FOLLOW_IDLE_POLLS:
+        _pause(FOLLOW_INTERVAL_S)
+        lines, running = _wave_status(a)
+        for line in lines:
+            if line not in shown:
+                print(line)
+        shown = lines
+        idle = 0 if running else idle + 1
+    return 0
+
+
+def cmd_status(a) -> int:
+    if _feature_status(a):
+        return 0
+    _print_planning(a)
+    lines, _ = _wave_status(a)
+    for line in lines:
+        print(line)
+    if getattr(a, "follow", False):
+        return _follow_status(a, lines)
     return 0
 
 
@@ -750,8 +821,9 @@ def _run_entry(a, ap: argparse.ArgumentParser) -> int:
 def main(argv=None, extra_commands=(), session=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("status", cmd_status), ("metrics", cmd_metrics)):
-        add_subcommand(sub, name, fn)
+    add_subcommand(sub, "metrics", cmd_metrics)
+    status = add_subcommand(sub, "status", cmd_status)
+    status.add_argument("--follow", action="store_true", help="keep printing the status lines that change until the stage is idle")
     p = add_subcommand(sub, "run", cmd_run, stage_required=False)
     p.add_argument("name", nargs="?", metavar="NAME", help="the feature to run (the entry form); or use --stage STAGE")
     entry.add_run_flags(p)

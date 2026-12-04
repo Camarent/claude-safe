@@ -36,6 +36,16 @@ class SedPrintAllowedTest(unittest.TestCase):
         ):
             self.assertEqual(cmd_guard.verdict(ok), "", ok)
 
+    def test_joined_print_commands_allowed(self):
+        for ok in (
+            "sed -n '1p;5p' f",  # two print commands joined by ;
+            "sed -n '10p;20p;30p' docs/configuration.md",  # three line prints, joined by ;
+            "sed -n '1,5p;$p;/re/p;0~2p' f",  # every address form in one joined script
+            "sed -n '1p\n5p\n$p' f",  # the same joined by newlines
+            "sed -n -e '1p;5p' -e '/x/p' f",  # joined script in one -e, print in another
+        ):
+            self.assertEqual(cmd_guard.verdict(ok), "", ok)
+
 
 class SedEditDeniedTest(unittest.TestCase):
     def test_edit_and_write_forms_denied(self):
@@ -55,7 +65,11 @@ class SedEditDeniedTest(unittest.TestCase):
             "sed -n 'w x' f",  # no address
             "sed -n '1,2p ;w x' f",  # space before ; hides a write from a whitespace split
             "sed -n '1p\nw x' f",  # newline-separated write
-            "sed -n '1p;5p' f",  # two commands in one script: denied, use two -e
+            "sed -n '1p;2d' f",  # d command joined after a print: denied
+            "sed -n '1p;5s/a/b/p' f",  # s command joined after a print: denied
+            "sed -n '1p;5p;w x' f",  # write joined after two prints: denied
+            "sed -n '1p\n2a x' f",  # append joined by a newline: denied
+            "sed -n '1p;' f",  # empty trailing command: denied, not a print command
             "sed -n -e '1p;w x' f",  # write after a print in one -e script
             "sed -n '1p' ; sed -n 'w x' f",  # second sed segment is checked too
             "sed -n '1p' f \"",  # unbalanced quote on a sed call

@@ -3,7 +3,8 @@
 Read this when you watch a running pipeline driver, when it blocks, or when you wake up to check a stage. A project keeps only its own specifics in its notes folder and links here.
 
 ## Wakeups
-- Run the driver in the background from the project root. A driver that exits or blocks wakes the lead by itself.
+- Run the driver in the background from the project root, never piped through tail, head, grep or cut: a pipe hides the live output the owner sees in the terminal bottom line until the driver exits. The result is read afterwards from the task output file. A driver that exits or blocks wakes the lead by itself.
+- Live progress without a pipe: `cs-wave status --follow` prints status lines as they change and ends when the stage ends.
 - While no driver is blocked, schedule the fallback wakeup at the longest allowed delay and do not poll between. The wakeup prompt is a few lines: the task ids and a pointer to this file plus the project's own runbook. Never copy this text into the prompt.
 
 ## Check

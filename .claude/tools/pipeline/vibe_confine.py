@@ -13,13 +13,14 @@ import sys
 
 from .configuration import test_runners
 from .vibe_git import (
-    SEGMENT_SPLIT_RE,
     argv_of,
     env_config_reason,
     git_reason,
     is_git_call,
     segments_of,
     shell_c_body,
+    split_with_separators,
+    unquoted_text,
 )
 
 WRITE_TOOLS = ("file_system.write_file", "file_system.edit")  # Vibe tools that write a file (the tool_input path key is PATH_KEYS)
@@ -48,6 +49,9 @@ CD_JOINERS = ("&&", ";")  # the chain operators after a leading cd that the cd c
 SHELL_DIR_RE = re.compile(
     r"(?:^|[\s;&|(){}])(?:cd|pushd|popd)(?=[\s;&|(){}]|$)"
 )  # a word that moves the shell: a recursive grep after it may read outside the worktree
+BELOW_SHELL_RE = re.compile(
+    r"[|(){}`]|(?<![&<>])&(?![&>])"
+)  # a pipe, group, subshell or background job, read from unquoted_text: a cd before it may not reach the next command (a `||` has a pipe too); `&&`, `>&` and `<&` are not background jobs
 REPORT_ARG = "report="  # the pre-tool hook's named argument carrying the report path: `report=<path>` (not a positional slot)
 
 
@@ -78,25 +82,27 @@ def _redirect_path(raw) -> str:
         return raw
 
 
-def _operand_inside(op, worktree) -> bool:
-    """True when the path operand OP resolves (links resolved) inside WORKTREE. A stdin `-`, or a `~`, `$`, glob (`*?[`) or brace (`{`) the guard cannot expand, is not provably inside:
+def _operand_inside(op, worktree, cwd=None) -> bool:
+    """True when the path operand OP, relative to CWD (the worktree when None), resolves (links resolved) inside WORKTREE. A stdin `-`, or a `~`, `$`, glob (`*?[`) or brace (`{`) the guard cannot expand, is not provably inside:
     the shell expands it after the guard looks, so `*/..` can reach a link's target."""
     if op == "-" or "~" in op or "$" in op or GLOB_OR_BRACE_RE.search(op):
         return False
-    return _under(op if os.path.isabs(op) else os.path.join(worktree, op), worktree)
+    base = worktree if cwd is None else cwd
+    return _under(op if os.path.isabs(op) else os.path.join(base, op), worktree)
 
 
-def _grep_tree_inside(operands, recursive, worktree) -> bool:
-    """True when a recursive grep reads only inside WORKTREE: it names path operands, all inside, and follows no link (`-R` and `--dereference-recursive` do)."""
+def _grep_tree_inside(operands, recursive, worktree, cwd) -> bool:
+    """True when a recursive grep run in CWD reads only inside WORKTREE: it names path operands, all inside, and follows no link (`-R` and `--dereference-recursive` do)."""
     if not operands:
         return False
     if any(w == "--dereference-recursive" or (not w.startswith("--") and "R" in w) for w in recursive):
         return False
-    return all(_operand_inside(op, worktree) for op in operands)
+    return all(_operand_inside(op, worktree, cwd) for op in operands)
 
 
-def _recursive_reason(argv, worktree, moved) -> str:
-    """'' when ARGV is no recursive search, or a grep -r that reads only paths inside WORKTREE with no shell `cd` (MOVED) and no link followed. Else the deny text for a recursive
+def _recursive_reason(argv, worktree, cwd) -> str:
+    """'' when ARGV is no recursive search, or a grep -r that reads only paths inside WORKTREE, relative to CWD (the directory the shell runs it in; None when the shell may be
+    elsewhere), and no link followed. Else the deny text for a recursive
     search (`grep -r` outside the worktree, `grep -R`, `ls -R`): Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"),
     and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
     if not argv:
@@ -104,7 +110,7 @@ def _recursive_reason(argv, worktree, moved) -> str:
     name = os.path.basename(argv[0])
     if name in RECURSIVE_GREPS:
         operands, recursive = _grep_parts(argv)
-        if not recursive or (not moved and _grep_tree_inside(operands, recursive, worktree)):
+        if not recursive or (cwd is not None and _grep_tree_inside(operands, recursive, worktree, cwd)):
             return ""
     elif name == "ls":
         opts = []
@@ -249,7 +255,7 @@ def _cd_to_cwd(seg, cwd) -> bool:
 def rewrite_command(cmd, cwd):
     """-> CMD with every recursive grep over plain files made non-recursive (the same reads, no approval needed), else None when nothing changes. Only the option words of such a
     segment are edited: pipes, redirects and the other segments stay as written. A leading `cd` to CWD and its `&&` or `;` is dropped."""
-    parts = re.split(f"({SEGMENT_SPLIT_RE.pattern})", cmd)
+    parts = split_with_separators(cmd)
     changed = False
     for k in range(0, len(parts), 2):
         new = _rewrite_segment(parts[k], cwd)
@@ -263,21 +269,48 @@ def rewrite_command(cmd, cwd):
     return "".join(parts)
 
 
+def _cd_dir(seg, cur, worktree):
+    """-> the real directory that the `cd TARGET` segment SEG moves the shell to, from CUR, when TARGET is one plain word naming an existing directory under WORKTREE; else None."""
+    m = CD_SEGMENT_RE.match(seg.strip())
+    if cur is None or not m:
+        return None
+    try:
+        (target,) = shlex.split(m.group("target"))
+    except ValueError:
+        return None
+    if "~" in target or "$" in target or GLOB_OR_BRACE_RE.search(target):
+        return None
+    path = os.path.realpath(os.path.join(cur, target))
+    return path if os.path.isdir(path) and _under(path, worktree) else None
+
+
+def _segment_cwds(cmd, segs, worktree) -> list:
+    """-> for each of SEGS the directory the shell runs it in: WORKTREE, or the directory inside it that a leading `cd` before it moved the shell to. None when the shell may run
+    it elsewhere: a cd, pushd or popd that is not a plain `cd DIR` under WORKTREE, or a cd in a command with a pipe, subshell, group, background job or `||` (the cd may not persist)."""
+    if SHELL_DIR_RE.search(cmd) is not None and BELOW_SHELL_RE.search(unquoted_text(cmd)):
+        return [None] * len(segs)
+    cwds, cur = [], worktree
+    for seg in segs:
+        cwds.append(cur)
+        if SHELL_DIR_RE.search(seg) is not None:
+            cur = _cd_dir(seg, cur, worktree)
+    return cwds
+
+
 def _bash_reason(cmd, worktree, scratch) -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
     segs = segments_of(cmd)
     why = env_config_reason(cmd, is_git_call(cmd))
     if why:
         return why
-    moved = SHELL_DIR_RE.search(cmd) is not None  # a cd anywhere in the command: a grep -r after it is not inside the worktree for sure
-    for seg in segs:
+    for seg, cwd in zip(segs, _segment_cwds(cmd, segs, worktree), strict=True):
         argv = argv_of(seg)
         body = shell_c_body(argv)
         if body is not None:
             why = _bash_reason(body, worktree, scratch)
             if why:
                 return why
-        why = git_reason(argv) or _recursive_reason(argv, worktree, moved)
+        why = git_reason(argv) or _recursive_reason(argv, worktree, cwd)
         if why:
             return why
         head = shlex.join(argv)

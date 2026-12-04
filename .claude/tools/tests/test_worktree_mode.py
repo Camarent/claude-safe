@@ -82,7 +82,7 @@ class CommitAppliesBriefModeTest(unittest.TestCase):
         self.assertEqual(self.committed_mode("other.txt"), "100644")
 
     def test_no_brief_commits_without_modes(self):
-        Path(self.d, "run.sh").write_text("#!/bin/sh\n")
+        Path(self.d, "run.sh").write_text("echo plain\n")  # no shebang: a new shebang file gets the exec bit (test_wt_commit_exec_bit.py)
         worktree.commit(self.a_dir, STAGE, TASK, SUBJECT)
         self.assertEqual(self.committed_mode("run.sh"), "100644")
 

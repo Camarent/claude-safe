@@ -12,6 +12,7 @@ WARN = "warn"  # a warning line: never fails a check
 KIND_LEVELS = {
     # warnings: the prefixes errors_of used to filter out
     "combine": WARN,
+    "required-checks": WARN,
     "size": WARN,
     "shared": WARN,
     "gate": WARN,

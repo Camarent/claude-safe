@@ -40,7 +40,7 @@ try:
         CLEANUP_WT_DIR,
         QRUN_CHAIN_READ_ONLY,
         QRUN_PATTERN,
-        SED_PRINT_CMD,
+        SED_PRINT_SCRIPT,
         SERVE_HOST,
         SERVE_SCRIPT,
         SERVE_SUBCOMMANDS,
@@ -49,7 +49,7 @@ try:
     )
     from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, is_qrun, read_only_tail, strip_prefix
     from pipeline.serve_rule import start_refusal
-    from pipeline.shellwords import split_commands, strip_heredocs
+    from pipeline.shellwords import SEPARATORS, split_commands, strip_heredocs
 except ImportError as err:  # fail closed: the guard cannot split commands, so it denies them all with a clear reason
     IMPORT_FAILURE = f"cmd_guard: cannot import the pipeline package ({err}); every Bash command is denied until it imports again. Restore the tools directory."
     QRUN_PATTERN = r"(?:python3?\s+(?:-\w+\s+)*)?[\"']?\S*qrun\.py[\"']?|(?:\S*/)?cs-qrun"  # placeholder, never used for a verdict
@@ -125,6 +125,17 @@ def strip_quotes(cmd):
     """Heredoc bodies go; inside quotes `;`, `|`, `&` and newline become `_` so they do not count as operators. Quote marks stay."""
     cmd = strip_heredocs(cmd).replace("\\\n", " ")
     return re.sub(r"'[^']*'|\"[^\"]*\"", lambda m: m.group(0)[0] + re.sub(r"[;&|\n]", "_", m.group(0)[1:-1]) + m.group(0)[-1], cmd)
+
+
+def unquoted_segments(cmd, text):
+    """-> the pieces of CMD (quotes kept) cut where TEXT, its strip_quotes form, has a command separator. TEXT and CMD have equal length, so a quoted `;` or newline stays inside its piece (sed scripts keep theirs)."""
+    raw = strip_heredocs(cmd).replace("\\\n", " ")
+    pieces, last = [], 0
+    for m in SEPARATORS[(True, True, True)].finditer(text):
+        pieces.append(raw[last : m.start()])
+        last = m.end()
+    pieces.append(raw[last:])
+    return pieces
 
 
 def parse(seg):
@@ -395,14 +406,14 @@ def _sed_scripts(args):
 
 def sed_why(segs):
     """-> deny reason for a `sed -n` call whose script is not one print command (`N`, `N,M`, `$`, `/re/`, `N~M` addresses with `p`; several print scripts go in several -e) or that has an option other than -e (-i, -f, -s, ...): no w/e/r/s commands. `sed -n` is the only form the default allowlist opens (SED_PRINT_ALLOW), so only it is checked here; any other sed form is left to the project's own allow rules. Else ''."""
-    deny = "`sed -n` is allowed only to print lines (`sed -n 'A,Bp' <file>`, addresses N, N,M, $, /re/, N~M with p). Read a slice with the Read tool (offset, limit) and change files with the Edit tool."
+    deny = "`sed -n` is allowed only to print lines (`sed -n 'A,Bp' <file>`, addresses N, N,M, $, /re/, N~M with p; several print commands joined by ; or a newline, e.g. `sed -n '3p;7p' <file>`). Read a slice with the Read tool (offset, limit) and change files with the Edit tool."
     return deny if any(_sed_bad(seg) for seg in segs) else ""
 
 
 def _sed_bad(seg):
     """-> True when SEG is a `sed -n` call (run through `snip run` too) whose script is not one print command, or has an option other than -e or the quiet flag."""
-    try:  # shell words, quotes removed: a quoted `;` or space stays inside one script word
-        words = shlex.split(parse(seg)[1])
+    try:  # shell words, quotes removed, env prefix dropped: a quoted `;`, space or newline stays inside one script word
+        words, _env = strip_prefix(shlex.split(seg.lstrip("({ ")))
     except ValueError:  # unbalanced quotes: a sed call like that is denied, any other segment is left alone
         return "sed" in seg
     if len(words) > 2 and os.path.basename(words[0]) == "snip" and words[1] == "run":
@@ -410,7 +421,9 @@ def _sed_bad(seg):
     if not words or os.path.basename(words[0]) != "sed" or not any(_quiet_flag(w) for w in words[1:]):
         return False
     scripts = _sed_scripts(words[1:])
-    return scripts is None or not all(re.fullmatch(SED_PRINT_CMD, s) for s in scripts)  # one print command per script; several go in several -e
+    return scripts is None or not all(
+        re.fullmatch(SED_PRINT_SCRIPT, s) for s in scripts
+    )  # print commands only, joined by ; or newline; any other command denies
 
 
 def servectl_why(segs):
@@ -475,7 +488,7 @@ def verdict_rule(cmd):
         ("qrun", lambda: qrun_why(text)),
         ("cd_git", lambda: cd_git_why(segs)),
         ("servectl", lambda: servectl_why(segs)),
-        ("sed", lambda: sed_why(segs)),
+        ("sed", lambda: sed_why(unquoted_segments(cmd, text))),
     ):
         reason = why()
         if reason:
