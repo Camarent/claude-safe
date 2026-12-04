@@ -64,6 +64,8 @@ Cache: every dev.sh tool lives in `./.uv` (or `DEV_UV_DIR`; worktrees share one 
 
 `UV_BIN` names an absolute uv binary for a run under a CI-like PATH (pr-ready and final gates). The `uv` wrapper in `scripts/dev.sh` calls it when set and falls back to `uv` on PATH otherwise.
 
+The CI-like PATH (`ci_gate_path`) is the project venv bin, then the system dirs of the setting `CI_PATH` (env `CS_CI_PATH`). The CI-like PATH prefixes the project venv bin. The old `ci_like_path` key in `pipeline.json` is ignored with a warning (test `test_legacy_ci_like_path_key_is_ignored_with_a_warning`). The old env `CS_CI_LIKE_PATH` is still read as a fallback, with a warning that names `CS_CI_PATH`.
+
 Gate timing: each gate run is timed against `gate_time_warn_s` in pipeline.json (`unit` 120, `merge` 300, `full` 540 s); an overrun warns in the metrics, never changes the exit code. `dev_gate_audit` warns on full-gate runs, repeats, slow Bash calls; the DONE verdict stands.
 
 In the container the full suite also runs as `cs-ptest`; after a stage-sequence change add a case to `tests/test_stage_sequence.py`.
