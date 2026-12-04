@@ -10,6 +10,8 @@ Take the first option that fully works:
 4. An installed dependency? Use it. Never add a dependency for a few lines.
 5. Otherwise write the minimum code that works.
 
+When you pick a library, framework or tool from GitHub or a registry, read its README and docs for what they recommend next to it (official add-ons, companion packages, plugins, "ecosystem" or "recommended" lists; Preact lists its packages in the repo) and use the fitting one before you write that part yourself. Add only what the task needs, and check the licence, maintenance and size first.
+
 Be lazy about the solution, never about the change: finish every part the task needs, including callers, tests, fixtures and docs the change breaks. Deleting beats adding. Code you move or merge keeps its error handling and validation.
 
 ## Principles, with limits

@@ -82,6 +82,7 @@ LANG_EXTENSIONS = (
     ("js", (".js", ".jsx", ".mjs", ".cjs")),
     ("python", (".py",)),
     ("csharp", (".cs",)),
+    ("css", (".css", ".scss", ".sass", ".less")),
 )  # guidelines.py digest: language slug -> changed file extensions that select its <lang>.md
 GUIDELINES_EXT = ".md"  # guidelines.py digest: one file per language and base.md, all in GUIDELINES_DIR
 BASE_GUIDELINE = "base.md"  # guidelines.py digest: the guideline file that applies to every change
