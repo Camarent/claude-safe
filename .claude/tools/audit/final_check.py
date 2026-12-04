@@ -50,6 +50,8 @@ from pipeline.configuration import (
 )
 from pipeline.util import append_jsonl, script_timeout, strip_qrun_prefix
 
+from audit.gate_tail import gate_tail
+
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
 
 
@@ -318,7 +320,7 @@ def uncleared_reasons(results, cleared, base_cmds, base_problem=""):
 def _result_line(c, rc, secs, text, gates):
     """One report block for a command: a failing gate shows its output tail, any other failure its head, a pass only its name."""
     if rc and c in gates:
-        return f"gate {gates[c]}: FAILED ({secs}s) {c}\n" + "\n".join("  " + line for line in text.splitlines()[-25:])
+        return f"gate {gates[c]}: FAILED ({secs}s) {c}\n" + "\n".join("  " + line for line in gate_tail(text, 25).splitlines())
     head = "\n" + "\n".join("  " + line for line in text.splitlines()[:25]) if rc else ""
     return f"{'FAIL' if rc else 'ok'} ({secs}s) {c}" + head
 

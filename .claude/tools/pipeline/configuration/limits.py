@@ -399,3 +399,7 @@ STALE_REPORT_NOTE = (
     " when the stage moved on since the report, the report is old, so plan nothing and request a rerun with `{retry}`, then reply DONE, not BLOCKED."
 )
 STALE_RETRY_STEP = "final-test"  # the step a stale failing report is rerun by
+
+# gate report tails (audit/gate_tail.py): a FAIL or FAILED word marks a failing test line; coverage tool warnings are noise in a report
+GATE_FAIL_RE = r"\bFAIL(?:ED)?\b"
+GATE_WARN_RES = (r"isn't a coverage data file", r"no such table: coverage_schema")

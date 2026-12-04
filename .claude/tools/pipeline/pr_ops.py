@@ -6,6 +6,8 @@ import re
 import subprocess
 import sys
 
+from audit.gate_tail import gate_tail
+
 from . import ci_clean, cleanup, gitx, pr_base, pr_body, pr_checkruns, pr_findings, pr_mode, webskip, worktree
 from .ci_drift import ci_commands, ignore_hint
 from .configuration import (
@@ -291,10 +293,8 @@ def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
 
 
 def _tail(out, n) -> str:
-    """-> the last N lines of OUT, right-stripped; "" when N is 0 or less."""
-    if n <= 0:
-        return ""
-    return "\n".join(out.rstrip().splitlines()[-n:])
+    """-> the last N lines of OUT that a gate report shows (gate_tail: FAIL lines first, coverage warnings dropped); "" when N is 0 or less."""
+    return gate_tail(out, n)
 
 
 def _red_entry(c, out1, out2, n) -> str:

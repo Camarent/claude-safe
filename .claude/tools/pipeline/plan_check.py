@@ -556,15 +556,12 @@ def _uncovered_ui_warning(cfg, rel, produced, flows) -> list[str]:
 
 
 def ui_e2e_problems(d, ents) -> list[str]:
-    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task of the last wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). [] for a stage without the ui flag or without tasks."""
+    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task in any wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). [] for a stage without the ui flag or without tasks."""
     if not ents or not parse_flags(tasks_path(d))["ui"]:
         return []
-    if has_e2e_task(d, ents, last_wave_only=True):
+    if has_e2e_task(d, ents):
         return []
-    last = max(e["wave"] for e in ents)
-    return [
-        f"{E2E_PREFIX} ui stage: no task in its last wave (W{last}) has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
-    ]
+    return [f"{E2E_PREFIX} ui stage: no task in any wave has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"]
 
 
 def ui_flag_problems(d, ents) -> list[str]:

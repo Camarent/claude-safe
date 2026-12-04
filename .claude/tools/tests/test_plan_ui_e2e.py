@@ -54,9 +54,16 @@ class UiE2eTest(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertTrue(out[0].startswith(E2E_PREFIX))
 
-    def test_e2e_done_in_an_earlier_wave_does_not_satisfy_the_last_wave(self):
+    def test_e2e_done_in_an_earlier_wave_satisfies_the_stage(self):
         self.stage("ui", DECOY_DONE, first_done=E2E_DONE)
-        self.assertEqual(len(self.e2e()), 1)
+        self.assertEqual(self.e2e(), [])
+
+    def test_no_e2e_in_any_wave_is_an_error(self):
+        self.stage("ui", DECOY_DONE, first_done=DECOY_DONE)
+        out = self.e2e()
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith(E2E_PREFIX))
+        self.assertNotIn("last wave", out[0])
 
     def test_non_ui_stage_is_untouched_even_with_the_decoy(self):
         self.stage("docs", DECOY_DONE)
