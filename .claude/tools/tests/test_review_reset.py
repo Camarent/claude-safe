@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import wt
-from pipeline import claude, driver, steps, worktree_merge, worktrees
+from pipeline import claude, driver, steps, steps_review, worktree_merge, worktrees
 from pipeline import session as session_mod
 from pipeline.configuration import ENV_REVIEW_DIR
 
@@ -185,9 +185,9 @@ class ReviewResetTest(unittest.TestCase):
             disp = {"ev": "dispatch", "role": "dev", "model": "haiku", "id": "a0"}
             mine = [dict(disp, id=f"a{i}") for i in range(steps.MAX_TRIES)] + [done]
             with (
-                unittest.mock.patch.object(steps, "prereview_on", return_value=False),
+                unittest.mock.patch.object(steps_review, "prereview_on", return_value=False),
                 unittest.mock.patch.object(steps, "testrun_on", return_value=False),
-                unittest.mock.patch.object(steps, "qualityrun_on", return_value=False),
+                unittest.mock.patch.object(steps_review, "qualityrun_on", return_value=False),
             ):
                 r = steps.next_step(self.a, task, mine, "a9")
             assert r is not None

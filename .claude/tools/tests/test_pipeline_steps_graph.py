@@ -15,7 +15,7 @@ from unittest import mock
 
 os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, graph_merge_steps, steps, worktree
+from pipeline import graph, graph_merge_steps, steps, steps_dispatch, worktree
 from pipeline.configuration import EXTRA_ROUND_WHY
 
 TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
@@ -107,7 +107,7 @@ class NextStepTest(unittest.TestCase):
             ev("dispatch", id="a2", agent="script", role="script", model=None, why="test run (x)"),
             ev("report", id="a2", role="script", verdict="DONE", file="t.md"),
         ]
-        with mock.patch.object(steps, "job_diff", return_value=extra), mock.patch.object(steps, "job_dirty", return_value=[]):
+        with mock.patch.object(steps, "job_diff", return_value=extra), mock.patch.object(steps_dispatch, "job_dirty", return_value=[]):
             r = self.nxt(green)
         self.assertEqual(self.who(r), ("dispatch", "reviewer", "haiku"))
         self.assertNotEqual(r["action"], "ask_main")
@@ -225,7 +225,7 @@ class NextStepTest(unittest.TestCase):
             self.assertEqual(self.nxt(mine)["action"], "ask_main")
 
     def test_dirty_rework_forbids_checkout(self):
-        with mock.patch.object(steps, "job_dirty", return_value=["a.py"]):
+        with mock.patch.object(steps_dispatch, "job_dirty", return_value=["a.py"]):
             r = self.nxt([dispatch("a1", "dev"), dev_rep("a1", "DONE")])
         text = Path(r["prompt"].split("Rework: fix the findings in ")[1].split(" first")[0]).read_text(encoding="utf-8")
         self.assertIn("NEVER run `git checkout --`", text)

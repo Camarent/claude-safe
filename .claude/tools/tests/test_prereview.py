@@ -1,5 +1,6 @@
 """Synthetic tests for the local pre-review gate. They pin the contract (FAIL -> dev, everything else -> reviewer), not the stage sequence."""
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -10,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import prereview
-from pipeline import steps
+from pipeline import steps_review
 from pipeline.configuration import PLAN_TESTRUN_TMP_PREFIX
 from pipeline.util import read_jsonl
 from tests.support.orch_harness import OrchHarness
@@ -212,10 +213,10 @@ class RoutingTest(OrchHarness):
         self.config(prereview=True)
         self.dev_done()
         g = self.next()
-        sha = steps.hashlib.sha256(b"same").hexdigest()[:16]
+        sha = hashlib.sha256(b"same").hexdigest()[:16]
         self.answer(g, f"VERDICT: FAIL\nFAIL x a.py:1\ndiff-sha: {sha}")
         self.answer(self.next(), "VERDICT: DONE")
-        with mock.patch.object(steps, "job_diff", return_value="same"):
+        with mock.patch.object(steps_review, "job_diff", return_value="same"):
             self.assertEqual(self.next()["agent"], "reviewer")
 
     def test_gate_done_goes_to_reviewer(self):

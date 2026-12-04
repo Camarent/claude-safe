@@ -14,7 +14,7 @@ from unittest import mock
 os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import taskgates
-from pipeline import briefs, steps
+from pipeline import briefs, steps, steps_gate
 
 TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
 GATE_WHY = "task gates: full gate set in the job worktree; FAIL goes back to the dev"
@@ -493,14 +493,14 @@ class StraightToSonnetTest(_SeqBase):
         self.cfg(gate=True)
         e = self.esc("ESCALATE: too big\n")
         with (
-            mock.patch.object(steps, "job_heads", return_value="=abc"),
-            mock.patch.object(steps, "job_diff", return_value=""),
-            mock.patch.object(steps, "job_dirty", return_value=[]),
+            mock.patch.object(steps_gate, "job_heads", return_value="=abc"),
+            mock.patch.object(steps_gate, "job_diff", return_value=""),
+            mock.patch.object(steps_gate, "job_dirty", return_value=[]),
         ):
             self.assertEqual(self.who(self.nxt([dev("a1"), e])), ("dispatch", "dev", "sonnet"))
             second = [dev("a1"), e, dev("a2"), self.esc("ESCALATE: again\n")]
             self.assertEqual(self.nxt(second)["action"], "ask_main")  # E4: a second ESCALATE blocks to the lead
-        with mock.patch.object(steps, "job_heads", return_value="=abc"), mock.patch.object(steps, "job_diff", return_value="diff"):
+        with mock.patch.object(steps_gate, "job_heads", return_value="=abc"), mock.patch.object(steps_gate, "job_diff", return_value="diff"):
             # something was edited: E1(b) sends the step to Sonnet, and the judge gate reads the escalation first
             self.assertEqual(self.who(self.nxt([dev("a1"), e])), ("dispatch", "script", None))
 

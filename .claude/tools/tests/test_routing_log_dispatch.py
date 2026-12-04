@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps
+from pipeline import steps, steps_dispatch
 from pipeline.configuration import ARCHITECT, EV_DISPATCH, MODEL_HAIKU, MODEL_SONNET
 from pipeline.e1 import model_for
 from pipeline.routing_log import UNLOGGED_WHY, unlogged_routes
@@ -37,7 +37,7 @@ def assert_routes_logged(test, r):
 
 class UnloggedGuardTest(_SeqBase):
     def test_sonnet_without_letter_is_named_unlogged(self):
-        with mock.patch.object(steps, "model_for", return_value=(MODEL_SONNET, None)):
+        with mock.patch.object(steps_dispatch, "model_for", return_value=(MODEL_SONNET, None)):
             r = steps._disp(self.a, TASK, "a9", "dev")
         self.assertEqual(r["model"], MODEL_SONNET)
         self.assertEqual(r["why"], UNLOGGED_WHY)
@@ -96,7 +96,7 @@ class EveryDispatchPathTest(_SeqBase):
 
     def test_dirty_rework_path(self):
         self.cfg(prereview=False)  # no local pre-review script in front of the reviewer: the dirty check is next
-        with mock.patch.object(steps, "job_dirty", return_value=["x.py"]):
+        with mock.patch.object(steps_dispatch, "job_dirty", return_value=["x.py"]):
             r = step_of(self, [dev("a1"), rep("DONE"), gate("a2"), gate_rep("a2", "DONE")])  # the task gates are green first
         self.assertEqual((r["action"], r["role"], r["model"]), ("dispatch", "dev", MODEL_HAIKU))
         self.assertNotIn("why", r)

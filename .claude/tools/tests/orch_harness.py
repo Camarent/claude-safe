@@ -15,7 +15,7 @@ os.environ["PIPELINE_NO_LEADS"] = "1"
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, graph_merge_steps, pr_mode, steps
+from pipeline import cli_orch, graph_merge_steps, pr_mode, steps_phase
 from tests.support.tmpdirs import tracked_mkdtemp
 
 WEB_HEAD = "f00dbeef" + "0" * 32  # the branch HEAD the harness fakes for the web-tester reports
@@ -97,7 +97,7 @@ class PhaseHarness(_Mixin):
             pa = mock.patch.object(pr_mode, name, return_value=val)
             pa.start()
             self.addCleanup(pa.stop)
-        head = mock.patch.object(steps, "_branch_head", return_value=WEB_HEAD)  # the web-tester reports carry this HEAD (see answer)
+        head = mock.patch.object(steps_phase, "_branch_head", return_value=WEB_HEAD)  # the web-tester reports carry this HEAD (see answer)
         head.start()
         self.addCleanup(head.stop)
         self.d = tracked_mkdtemp()
