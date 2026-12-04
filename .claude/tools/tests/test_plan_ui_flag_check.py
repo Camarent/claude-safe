@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check, plan_files
 from pipeline.configuration import UI_FLAG_PREFIX
 from pipeline.plan_files import read_entries
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -64,6 +64,16 @@ class UiFlagCheckTest(unittest.TestCase):
 
     def test_title_with_ui_yes_and_no_ui_line_is_not_checked(self):
         self.stage("", PLAIN_FILE, title="final check UI: yes")
+        self.assertEqual(self.problems(), [])
+
+    def test_title_says_ui_only_for_a_yes_token(self):
+        self.assertTrue(plan_files.title_says_ui("final check UI: yes"))
+        self.assertFalse(plan_files.title_says_ui("final check UI: no"))
+        self.assertFalse(plan_files.title_says_ui("build the page"))
+
+    def test_title_word_ending_in_ui_is_not_the_ui_token(self):
+        self.stage("UI: no", PLAIN_FILE, title="Build GUI: yes")
+        self.assertFalse(plan_files.title_says_ui("Build GUI: yes"))
         self.assertEqual(self.problems(), [])
 
     def test_check_stage_reports_the_ui_flag_error(self):

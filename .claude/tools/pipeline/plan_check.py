@@ -232,6 +232,7 @@ from .plan_files import (
     task_path_modes,
     task_paths,
     tasks_path,
+    title_says_ui,
     wave_conflict,
 )
 from .plan_files import (
@@ -573,10 +574,11 @@ def ui_flag_problems(d, ents) -> list[str]:
     for e in ents:
         declared = declared_ui(read_text(os.path.join(d, e["id"] + ".md")))
         ui_files = [p for p in task_paths(d, e["id"]) if is_ui_path(p, cfg)]
-        if declared == "no" and ui_files:
-            probs.append(f"{UI_FLAG_PREFIX} {e['id']}: UI: no but a Predicted path is a UI file ({', '.join(ui_files)}): set UI: yes")
-        if declared == "no" and re.search(r"\bUI\s*:\s*yes\b", e["title"], re.I):
-            probs.append(f"{UI_FLAG_PREFIX} {e['id']}: the title says UI: yes but the task file does not: set UI: yes in the task file")
+        if declared == "no":
+            if ui_files:
+                probs.append(f"{UI_FLAG_PREFIX} {e['id']}: UI: no but a Predicted path is a UI file ({', '.join(ui_files)}): set UI: yes")
+            if title_says_ui(e["title"]):
+                probs.append(f"{UI_FLAG_PREFIX} {e['id']}: the title says UI: yes but the task file does not: set UI: yes in the task file")
     return probs
 
 

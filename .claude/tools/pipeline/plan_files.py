@@ -363,6 +363,9 @@ UI_TOKEN_RE = re.compile(r"(?<![\w-])ui(?![\w-])", re.I)  # a standalone `ui` to
 NO_UI_RE = re.compile(r"(?<![\w-])no-ui(?![\w-])", re.I)  # the owner's opt-out: a `no-ui` token on any flags line
 UI_YES_RE = re.compile(r"^[ \t]*UI[ \t]*:[ \t]*yes\b", re.I | re.M)  # `UI: yes` is the other spelling of the ui flag
 UI_NO_RE = re.compile(r"^[ \t]*UI[ \t]*:[ \t]*no\b", re.I | re.M)  # `UI: no` opts a task out of the ui flag
+TITLE_UI_YES_RE = re.compile(
+    r"\b" + UI_YES_RE.pattern.removeprefix(r"^[ \t]*"), re.I
+)  # UI_YES_RE without its line anchor, with a leading word boundary: a title may hold the token mid-text, but not inside a word like GUI
 
 
 def declared_ui(text):
@@ -372,6 +375,11 @@ def declared_ui(text):
     if UI_NO_RE.search(text):
         return "no"
     return None
+
+
+def title_says_ui(title) -> bool:
+    """True when a task title carries the `UI: yes` token anywhere in it."""
+    return TITLE_UI_YES_RE.search(title) is not None
 
 
 def mark_ui(d, paths, cfg) -> None:
