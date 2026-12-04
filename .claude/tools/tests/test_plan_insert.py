@@ -46,9 +46,9 @@ class InsertBefore(unittest.TestCase):
         return self.p("task", "--stage", "s", "--before", str(n), "--title", "New", "--paths", paths, "--test", "t", "--done", "ok", *extra)
 
     def chain(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js", depends="1")
-        self.task(3, "c/z.js", depends="2")
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py", depends="1")
+        self.task(3, "c/z.py", depends="2")
 
     def parsed(self):
         return {t["id"]: (t["wave"], t.get("depends", [])) for t in parse_tasks(str(self.w / "TASKS.md"))}
@@ -58,7 +58,7 @@ class InsertBefore(unittest.TestCase):
 
     def test_renumbers_later_tasks_files_depends_and_graph(self):
         self.chain()
-        rc, out, _ = self.before(2, "n/new.js")
+        rc, out, _ = self.before(2, "n/new.py")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, []), T3: (3, [T1, T2]), T4: (4, [T3])})
         self.assertIn(f"# {T3}: Do 2", (self.w / f"{T3}.md").read_text(encoding="utf-8"))
@@ -67,21 +67,21 @@ class InsertBefore(unittest.TestCase):
         self.assertIn(f"wave 2: {T2} | wave 3: {T3} | wave 4: {T4}", (self.w / "TASKS.md").read_text(encoding="utf-8"))
 
     def test_id_of_a_started_task_is_refused(self):
-        self.task(1, "a/x.js")
+        self.task(1, "a/x.py")
         self.log({"ev": "dispatch", "task": "task-1", "id": "a1"})
         before = (self.w / "task-1.md").read_text(encoding="utf-8")
-        rc, _, err = self.task(1, "b/y.js")
+        rc, _, err = self.task(1, "b/y.py")
         self.assertNotEqual(rc, 0)
         self.assertIn("already started", err)
         self.assertEqual((self.w / f"{T1}.md").read_text(encoding="utf-8"), before)
-        self.assertEqual(self.task(2, "b/y.js")[0], 0)
+        self.assertEqual(self.task(2, "b/y.py")[0], 0)
 
     def test_started_task_keeps_its_id_and_new_gets_the_next_free_one(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js")
-        self.task(3, "c/z.js")
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py")
+        self.task(3, "c/z.py")
         self.log({"ev": "dispatch", "task": "task-3", "id": "a1"})
-        rc, out, _ = self.before(2, "n/new.js")
+        rc, out, _ = self.before(2, "n/new.py")
         self.assertEqual(rc, 0, out)
         self.assertIn("nothing is renumbered", out)
         self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, [T4]), T3: (1, []), T4: (1, [])})
@@ -89,7 +89,7 @@ class InsertBefore(unittest.TestCase):
     def test_started_target_gets_the_first_idle_wave_and_lists_started_tasks(self):
         self.chain()
         self.log({"ev": "dispatch", "task": "task-1", "id": "a1"}, {"ev": "dispatch", "task": "task-2", "id": "a2"})
-        rc, out, _ = self.before(2, "n/new.js")
+        rc, out, _ = self.before(2, "n/new.py")
         self.assertEqual(rc, 0, out)
         self.assertIn(f"first wave with no started task; started before it: {T1}, {T2}", out)
         self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, [T1]), T3: (3, [T2]), T4: (3, [])})
@@ -104,7 +104,7 @@ class InsertBefore(unittest.TestCase):
     def test_a_started_step_that_is_not_a_task_does_not_break_the_note(self):
         self.chain()
         self.log({"ev": "skip", "task": "final-test"}, {"ev": "dispatch", "task": "task-1", "id": "a1"}, {"ev": "dispatch", "task": "task-2", "id": "a2"})
-        rc, out, err = self.before(2, "n/new.js")
+        rc, out, err = self.before(2, "n/new.py")
         self.assertEqual(rc, 0, err)
         self.assertIn(f"started before it: {T1}, {T2}", out)
         self.assertNotIn("final-test", out)
@@ -113,40 +113,40 @@ class InsertBefore(unittest.TestCase):
         self.chain()
         self.log({"ev": "dispatch", "task": "task-3", "id": "a1"})
         before = (self.w / "TASKS.md").read_text(encoding="utf-8")
-        rc, _, err = self.before(2, "n/new.js")
+        rc, _, err = self.before(2, "n/new.py")
         self.assertEqual(rc, 2)
         self.assertIn(f"{T3} has started", err)
         self.assertEqual(before, (self.w / "TASKS.md").read_text(encoding="utf-8"))
 
     def test_started_dependent_is_refused(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js")
-        self.task(3, "c/z.js", depends="2")
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py")
+        self.task(3, "c/z.py", depends="2")
         self.log({"ev": "skip", "task": "task-3"})
-        rc, _, err = self.before(2, "n/new.js")
+        rc, _, err = self.before(2, "n/new.py")
         self.assertEqual(rc, 2)
         self.assertIn(f"{T3} has started", err)
 
     def test_cycle_unknown_and_overlap_rejected(self):
         self.chain()
-        rc, _, err = self.before(1, "n/new.js", depends="3")
+        rc, _, err = self.before(1, "n/new.py", depends="3")
         self.assertEqual((rc, "cycle" in err), (2, True))
-        self.assertEqual(self.before(2, "n/new.js", depends="9")[0], 2)
-        self.assertEqual(self.before(9, "n/new.js")[0], 2)
-        self.task(4, "d/q.js")
-        rc, _, err = self.before(4, "a/x.js")
+        self.assertEqual(self.before(2, "n/new.py", depends="9")[0], 2)
+        self.assertEqual(self.before(9, "n/new.py")[0], 2)
+        self.task(4, "d/q.py")
+        rc, _, err = self.before(4, "a/x.py")
         self.assertEqual((rc, "share paths" in err), (2, True))
         self.assertEqual(sorted(self.parsed()), [T1, T2, T3, T4])
 
     def test_check_runs_on_the_result(self):
         self.chain()
-        rc, out, _ = self.before(3, ", ".join(f"p/f{i}.js" for i in range(30)))
+        rc, out, _ = self.before(3, ", ".join(f"p/f{i}.py" for i in range(30)))
         self.assertEqual(rc, 2)
         self.assertIn(T3, out)
 
     def test_wave_reloads_the_list_and_dispatches_the_new_task_first(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js", depends="1")
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py", depends="1")
         a = SimpleNamespace(dir=self.d, stage="s")
         done = [
             {"ev": "dispatch", "task": "task-1", "id": "a1", "agent": "dev", "role": "dev", "model": "haiku", "why": None},
@@ -156,7 +156,7 @@ class InsertBefore(unittest.TestCase):
         ]
         self.log(*done)
         self.assertEqual([x["task"] for x in graph.decide(a)["dispatches"]], [T2])
-        self.assertEqual(self.before(2, "n/new.js")[0], 0)  # waves are running: task-2 has not started
+        self.assertEqual(self.before(2, "n/new.py")[0], 0)  # waves are running: task-2 has not started
         with mock.patch.object(graph_merge_steps, "run_index", return_value=0):
             self.assertEqual([x["task"] for x in graph.decide(a)["dispatches"]], [T2])
             self.assertIn("New", (self.w / f"{T2}.md").read_text(encoding="utf-8"))
@@ -170,9 +170,9 @@ class InsertBefore(unittest.TestCase):
         self.assertIn(f"held back by them, not started: {T3}", r["message"])
 
     def test_counters_count_the_new_step(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js", depends="1")
-        self.before(2, "n/new.js")
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py", depends="1")
+        self.before(2, "n/new.py")
         self.log({"ev": "skip", "task": "task-1"})
         c = SimpleNamespace(w=str(self.w), log=str(self.w / "orch.jsonl"), metrics=str(self.w / "metrics.jsonl"), tasks=dict, disp=0, limit=0, cost=0.0)
         line = progress.status_line(c, [])

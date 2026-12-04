@@ -1,4 +1,4 @@
-"""scripts/dev.sh sync refuses a symlinked .uv (a worktree's shared venv): run on a temp copy of the script, with a fake uv on PATH."""
+"""scripts/dev.sh sync on a real .uv dir: run on a temp copy of the script, with a fake uv on PATH. The symlinked (shared venv) case is test_dev_sh_sync."""
 
 import os
 import shutil
@@ -26,6 +26,7 @@ class DevSyncGuardTest(unittest.TestCase):
             f.write(FAKE_UV)
         os.chmod(os.path.join(self.bin, "uv"), 0o755)
         self.env = {**os.environ, "PATH": self.bin + os.pathsep + os.environ.get("PATH", ""), "FAKE_UV_LOG": self.uv_log}
+        self.env.pop("UV_BIN", None)  # the gate sets UV_BIN to a real uv; dev.sh must use the fake on PATH
 
     def sync(self):
         return subprocess.run(
@@ -35,15 +36,6 @@ class DevSyncGuardTest(unittest.TestCase):
             check=False,
             env=self.env,
         )
-
-    def test_symlinked_uv_refuses_sync(self):
-        main_venv = os.path.join(os.path.dirname(self.root), "main-uv")
-        os.makedirs(main_venv)
-        os.symlink(main_venv, os.path.join(self.root, ".uv"))
-        p = self.sync()
-        self.assertNotEqual(p.returncode, 0)
-        self.assertIn(GUARD_MSG, p.stderr)
-        self.assertFalse(os.path.exists(self.uv_log), "uv must not run when the guard fires")
 
     def test_real_uv_dir_syncs(self):
         os.makedirs(os.path.join(self.root, ".uv"))

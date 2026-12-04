@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | check | fmt [FILE...] | fix | test | pytest | covserial | itest (needs PIPELINE_PROJECT_DIR) | cov | dead | sec | ccn | links | gate [--ext|--pytest] | clean
+#   scripts/dev.sh sync | lockcheck | check | fmt [FILE...] | fix | test | pytest | covserial | itest (needs PIPELINE_PROJECT_DIR) | cov | dead | sec | ccn | links | gate [--ext|--pytest] | clean
 #   gate: --ext runs check, dead, sec, ccn; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
 set -euo pipefail
 
@@ -14,6 +14,7 @@ export UV_PROJECT_ENVIRONMENT="$uvdir/venv"
 export UV_PYTHON_PREFERENCE=only-system   # never download an interpreter
 export UV_NO_PROGRESS=1
 
+uv() { if [ -n "${UV_BIN:-}" ]; then "$UV_BIN" "$@"; else command uv "$@"; fi; }   # UV_BIN: absolute uv for a run under a CI-like PATH (pr-ready and final gates)
 run() { uv run --frozen --no-sync "$@"; }
 
 # ccn [-C N] [PATH...]: lizard CCN check; default limit 15 over .claude/tools, a given -C N and PATHs replace them
@@ -25,8 +26,11 @@ ccn_check() {
 }
 
 case "${1:-}" in
-  sync)  [ ! -L "$uvdir" ] || { echo "shared venv: sync in the main checkout" >&2; exit 2; }   # a worktree's .uv is a symlink to the main checkout's venv: syncing there would rewrite it
+  sync)  if [ -L "$uvdir" ]; then echo "shared venv: $(readlink -f "$uvdir")"; fi   # a worktree's .uv is a symlink to the main checkout's venv: sync writes through the link to that venv
          uv sync --frozen 2>/dev/null || { uv lock && uv sync --frozen; } ;;
+  lockcheck) changes="$(uv sync --frozen --dry-run 2>&1)" || { echo "lockcheck: uv sync failed" >&2; exit 2; }   # uv error = exit 2, so only the grep below decides exit 1
+         # uv prints one " + pkg", " - pkg" or " ~ pkg" line per change; none = the venv matches uv.lock
+         if grep -q '^ [-+~] ' <<< "$changes"; then echo "venv differs from uv.lock: run scripts/dev.sh sync" >&2; exit 1; fi ;;
   check) run ruff check . && run ruff format --check . && run mypy ;;
   fmt)   run ruff format "${@:2}" ;;   # format the given files (the dev brief's dev_format_cmd); no args = the whole tree
   fix)   run ruff format . ; run ruff check --fix --unfixable F401 . ;;   # format first (check exits 1 while findings remain); F401 stays manual: some "unused" imports are re-exports

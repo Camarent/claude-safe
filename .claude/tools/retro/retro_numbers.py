@@ -11,33 +11,52 @@ Cost = ledger.py weighted units. One turn = one message id (Claude Code logs one
 import argparse
 import collections
 import contextlib
-import json
 import os
 import re
 import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.configuration import DIGEST_TOTAL_RE, HOME, LEAD_AGENT_EV, LEAD_AGENT_UNMATCHED_EV, LEAD_EV, METRICS_LOG, MODEL_SONNET, SEARCH_TOOL_NAMES
+from pipeline.configuration import (
+    DIGEST_TOTAL_RE,
+    HOME,
+    LEAD_AGENT_EV,
+    LEAD_AGENT_UNMATCHED_EV,
+    LEAD_EV,
+    METRICS_LOG,
+    MODEL_SONNET,
+    READ_ONLY_FLAG,
+    RETRO_BIG_READ_CHARS,
+    SESS_LP_CALLS,
+    SESS_SEARCH_CALLS,
+)
 from pipeline.metrics import session_totals
-from pipeline.shellwords import starts_command
 from pipeline.util import append_jsonl, now, read_jsonl
 
 from retro import lead_cost, ledger
+from retro.role_lines import GREP_MIN as GREP_MIN
+from retro.role_lines import NAV_SHARE as NAV_SHARE
+from retro.role_lines import ROLE_ORDER as ROLE_ORDER
+from retro.role_lines import _calls as _calls
+from retro.role_lines import _role_line as _role_line
+from retro.role_lines import role_lines as role_lines
+from retro.session_scan import LP_RE as LP_RE
+from retro.session_scan import _blocks as _blocks
+from retro.session_scan import _count_search as _count_search
+from retro.session_scan import _prompt_size as _prompt_size
+from retro.session_scan import _result_size as _result_size
+from retro.session_scan import _scan_block as _scan_block
+from retro.session_scan import scan as scan
 
 LEAD_CTX, AGENT_CTX = 150_000, 100_000
 TURN_CAPS = {"dev": 40, "reviewer": 40, "tester": 40, "web-tester": 40, "sec-auditor": 100, "arch-auditor": 100, "ux-reviewer": 100, "architect": 100}
 HEAVY = ("sec-auditor", "arch-auditor", "ux-reviewer", "architect")
 HEAVY_SHARE, TASK_MULT = 0.40, 3.0
-BIG_READ_CHARS, BIG_READS = 30_000, 3  # whole-file Read (no offset/limit) with a result above this; trips at this many per transcript
-GREP_MIN = 10  # grep/rg calls in one transcript before the local.py comparison matters
-GREP_NAMES = ("grep", "rg", "egrep")  # command words that count as a grep call
+BIG_READS = 3  # trips at this many whole-file Reads of big results per transcript
 WAVE_MULT, WAVE_MIN = 2.0, 3  # wave-cost: a wave above this x the median wave cost, needs this many waves
 WAVE_FLOOR_USD = 0.25  # wave-cost: cheaper waves are never flagged (with `depends` a "wave" is one scheduler tick worth cents, so the ratio alone is noise)
 NOTOOLS_SHARE = 0.5  # tools-missing: more than this share of sessions without tool data
-LP_RE = "(?:" + "|".join(rf"(?:^|[\s;|&(/]){re.escape(n)}" for n in SEARCH_TOOL_NAMES) + ")"  # the tool by any name in SEARCH_TOOL_NAMES
 CENT = 0.005  # digest-stale: USD difference that counts as a mismatch
-NAV_SHARE = 0.3  # goal: at least this share of search calls (local.py vs grep) goes through local.py
 
 
 CTX_SLOW_S = 300  # context step longer than this trips context-slow (owner 2026-11-01: ideal under 300 s, hard limit 600 s)
@@ -48,90 +67,16 @@ CTX_RECALL_MIN_FILES = 5
 epoch = ledger.epoch
 
 
-def _count_search(cmd, name, c):
-    """Count one tool_use toward the grep / local.py nav / offload tallies in `c`."""
-    if name == "Grep":
-        c["grep"] += 1
-    if name == "Bash" and isinstance(cmd, str):
-        if re.search(LP_RE, cmd):
-            if re.search(LP_RE + r"\s+(judge|review|bulk|pack|code|log)\b", cmd):
-                c["offload"] += 1  # work moved to the local model: no paid tokens
-            else:
-                c["nav"] += 1
-        elif starts_command(cmd, GREP_NAMES):
-            c["grep"] += 1
-
-
-def _result_size(c):
-    if isinstance(c, str):
-        return len(c)
-    return sum(len(x.get("text") or "") for x in c if isinstance(x, dict)) if isinstance(c, list) else 0
-
-
-def _scan_block(b, uses, big_reads, c):
-    """One content block of a transcript record: remember tool_use inputs, tally searches, collect whole-file Reads of big results."""
-    if b.get("type") == "tool_use":
-        inp = b.get("input") or {}
-        uses[b.get("id")] = (b.get("name"), inp)
-        _count_search(inp.get("command") if isinstance(inp, dict) else None, b.get("name"), c)
-    elif b.get("type") == "tool_result":
-        name, inp = uses.get(b.get("tool_use_id"), (None, {}))
-        size = _result_size(b.get("content"))
-        if name == "Read" and size > BIG_READ_CHARS and not (inp.get("offset") or inp.get("limit")):
-            big_reads.append((inp.get("file_path"), size))
-
-
-def _blocks(o):
-    """The dict content blocks of a transcript record."""
-    content = (o.get("message") or {}).get("content") if isinstance(o.get("message"), dict) else None
-    return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
-
-
-def _prompt_size(u):
-    return sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
-
-
-def scan(path):
-    """-> dict(turns, peak_ctx, units, first) for one transcript."""
-    by_id, first = {}, None
-    uses: dict = {}
-    big_reads: list = []
-    c = {"grep": 0, "nav": 0, "offload": 0}
-    with open(path, encoding="utf-8", errors="replace") as f:
-        for n, line in enumerate(f):
-            try:
-                o = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(o, dict):
-                continue
-            first = first or o.get("timestamp")
-            for b in _blocks(o):
-                _scan_block(b, uses, big_reads, c)
-            msg = o.get("message") if o.get("type") == "assistant" else None
-            if isinstance(msg, dict) and msg.get("usage"):
-                by_id[msg.get("id") or f"anon{n}"] = msg
-    peak = max((_prompt_size(m["usage"]) for m in by_id.values()), default=0)
-    r = ledger.read_log(path, ledger.WEIGHTS)
-    return {
-        "turns": r["turns"],
-        "peak_ctx": peak,
-        "units": r["units"],
-        "first": epoch(first) if first else 0.0,
-        "big_reads": big_reads,
-        "grep": c["grep"],
-        "nav": c["nav"],
-        "offload": c["offload"],
-    }
-
-
 def explore_signals(who, r):
     """Whole-file Reads of big files, and grep/rg use compared with local.py (code-nav.md)."""
     out = []
     if len(r["big_reads"]) >= BIG_READS:
         top = ", ".join(f"{os.path.basename(f or '?')} {n // 1000}k chars" for f, n in sorted(r["big_reads"], key=lambda x: -x[1])[:3])
         out.append(
-            ("big-reads", f"{who} {len(r['big_reads'])} whole-file Reads above {BIG_READ_CHARS // 1000}k chars (top: {top}); use Read offset/limit or scout")
+            (
+                "big-reads",
+                f"{who} {len(r['big_reads'])} whole-file Reads above {RETRO_BIG_READ_CHARS // 1000}k chars (top: {top}); use Read offset/limit or scout",
+            )
         )
     if r["grep"] >= GREP_MIN and r["nav"] * 2 < r["grep"]:
         out.append(
@@ -205,9 +150,19 @@ def _before(r, since):
     return bool(since and r["first"] and r["first"] < since)
 
 
-def _add_lead(sid, lead, since, rows, sig):
+def _with_session(r, rec):
+    """-> r with the stage and the SESS_* call counts of its metrics session record REC; r unchanged when REC is None or an old line lacks the keys."""
+    if rec:
+        r["stage"] = rec.get("stage") or ""
+        for k in (SESS_LP_CALLS, SESS_SEARCH_CALLS):
+            if k in rec:
+                r[k] = rec[k]
+    return r
+
+
+def _add_lead(sid, lead, since, rows, sig, sess):
     """-> units of the lead log, or 0.0 when it is older than since (it still owns its in-stage subagents)."""
-    r = scan(lead)
+    r = _with_session(scan(lead), sess.get(sid))
     if _before(r, since):  # an old lead still owns its in-stage subagents
         return 0.0
     rows.append(("lead", "-", r))
@@ -215,14 +170,16 @@ def _add_lead(sid, lead, since, rows, sig):
     return r["units"]
 
 
-def analyse(paths, since=0.0, sids=None):
+def analyse(paths, since=0.0, sids=None, sess=None):
+    """-> (signals, rows, total units). SESS: metrics session records by sid; a headless session's lead row takes its stage and call counts."""
     sig: list[tuple[str, str]] = []
     rows: list[tuple[str, str, dict]] = []
     total, heavy = 0.0, 0.0
     by_task: dict = {}
+    sess = sess or {}
     for sid, lead, agents in ledger.find_sessions(paths, sids):
         if lead:
-            total += _add_lead(sid, lead, since, rows, sig)
+            total += _add_lead(sid, lead, since, rows, sig, sess)
         for path, meta in agents:
             r = scan(path)
             if _before(r, since):
@@ -717,16 +674,24 @@ def main(argv=None):
     ap.add_argument("--out", default="")
     ap.add_argument("--metrics", default="", help="metrics.jsonl for the per-wave breakdown (default: next to --orch)")
     ap.add_argument("--verdict", action="store_true", help="print `VERDICT: DONE` first (script step reports)")
+    ap.add_argument(READ_ONLY_FLAG, action="store_true", help="print only: do not append lead rows to metrics.jsonl")
     a = ap.parse_args(argv)
     m = a.metrics or (os.path.join(os.path.dirname(a.orch), METRICS_LOG) if a.orch else "")
-    sig, rows, total = analyse(a.paths, stage_start(a.orch), ledger.metrics_sids(m))
-    lead_rows(m, a.orch, a.paths)
-    lead_agent_events(m, a.orch, a.paths)
+    sess = {str(r["sid"]): r for r in _read_metrics(m) if r.get("ev") == "session" and r.get("sid")}
+    sig, rows, total = analyse(a.paths, stage_start(a.orch), ledger.metrics_sids(m), sess)
+    if not a.read_only:
+        lead_rows(m, a.orch, a.paths)
+        lead_agent_events(m, a.orch, a.paths)
     digest = os.path.join(os.path.dirname(m), "retro", "retro-digest.md") if m else ""
     text = render(sig + metrics_signals(m) + digest_check(m, digest), rows, total)
+    first_stage = _stage_of(_read_metrics(m))
+    by_stage: dict = {first_stage: []}  # the first stage always gets its role lines, even with no rows
+    for kind, desc, r in rows:  # each row labelled with its own session's stage; rows without one get the first stage of metrics.jsonl
+        by_stage.setdefault(r.get("stage") or first_stage, []).append((kind, desc, r))
     text = "\n".join(
         [
             text,
+            *role_lines(by_stage),
             *_stage_lead_lines(a),
             *wave_breakdown(m),
             *prereview_lines(a.orch),

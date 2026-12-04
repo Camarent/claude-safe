@@ -5,7 +5,7 @@ Read `orch-pipeline.md` for the rules and `pipeline-dev.md` for working on the t
 ## 1. Entry: `cs-plan run --feature F --prompt-file P`
 ```
 cs-plan run
- |- plan_context.goal_context (script + Strata, optional)  -> file digest, plan-context.md   [skipped, not failed, when Strata or the index is down]
+ |- plan_context.goal_context (script + Strata, optional)  -> file digest, plan-context.md   [Strata down: Haiku fills plan-context.md (CONTEXT_FALLBACK_MODEL); skipped, not failed, when the fill also fails or the index is down]
  |   `- ensure_index (script; first build of a big or nested repo can take minutes)
  |- model: sonnet first; opus only when the architect replies ESCALATE
  |- architect (agent: sonnet|opus), ONE session:
@@ -81,4 +81,4 @@ dev (haiku)  --DONE-->  [prereview (script, Strata, config `prereview`): FAIL go
 The plan never picks models (a `sonnet` word in an old TASKS.md is ignored). Agents talk through report files under `.work/` with `VERDICT:` as the first line.
 
 ## Where Strata is optional
-Everything marked "Strata, optional" is skipped with a visible note when the local model is down; no step needs it to finish. It is used in: planner context (levels 1 and 3), audit-context "Related, unchanged", prereview.
+Everything marked "Strata, optional" is skipped with a visible note when the local model is down; no step needs it to finish. It is used in: planner context (levels 1 and 3), audit-context "Related, unchanged", prereview. When the local model is down, two steps get a Haiku fill first: plan-context.md (`plan_run.py`) and audit-context "Related, unchanged" (`audit_context.py`), both on `CONTEXT_FALLBACK_MODEL` from `pipeline.configuration`. A failed fill leaves the section out with a visible note. Prereview has no Haiku fill and is skipped.

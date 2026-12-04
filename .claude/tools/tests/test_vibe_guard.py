@@ -11,7 +11,7 @@ sys.path.insert(0, TOOLS)
 
 from pipeline import vibe_git
 from pipeline import vibe_guard as vg
-from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR
+from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, TOOLS_DIR
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -189,10 +189,11 @@ class ToolsTest(unittest.TestCase):
     def test_unmapped_tools_dropped(self):
         self.assertEqual(vg.enabled_tools(["Task", "Read", "Glob"]), ["read_file"])
 
-    def test_add_dirs_is_practices(self):
+    def test_add_dirs_is_practices_and_tools(self):
         home = tracked_mkdtemp(prefix="home-")
-        self.assertEqual(vg.add_dirs(home), [PRACTICES_DIR])
-        self.assertTrue(os.path.isdir(vg.add_dirs()[0]), "the --add-dir folder must exist: a live run failed on a folder that was not there")
+        self.assertEqual(vg.add_dirs(home), [PRACTICES_DIR, TOOLS_DIR])
+        for folder in vg.add_dirs():
+            self.assertTrue(os.path.isdir(folder), "the --add-dir folder must exist: a live run failed on a folder that was not there")
 
 
 class CheckTest(unittest.TestCase):
@@ -486,7 +487,7 @@ class RecursiveSearchTest(unittest.TestCase):
             self.assertIn("grep tool", why, cmd)
 
     def test_recursive_grep_after_a_cd_or_through_a_link_is_denied(self):
-        for cmd in ("cd docs && egrep -r x .", "(cd /etc; grep -rn x passwd)", "grep -R needle docs", "grep --dereference-recursive needle docs"):
+        for cmd in ("cd docs && egrep -r x .", "grep -R needle docs", "grep --dereference-recursive needle docs"):
             self.assertIn("recursive option", self._reason(cmd), cmd)
 
     def test_recursive_ls_is_denied(self):
@@ -599,7 +600,7 @@ class RecursiveSearchTest(unittest.TestCase):
 
     def test_a_cd_then_a_recursive_grep_that_leaves_the_worktree_or_the_cd_is_denied(self):
         os.makedirs(os.path.join(self.wt, "kata", "worker"))
-        for cmd in (
+        for cmd in (  # a cd out is refused by the cd rule (CdTest), so this pins only that the call is denied
             "cd kata && grep -rn needle ../../secret",
             "cd kata && grep -rn needle /etc",
             "cd /etc && grep -rn needle .",
@@ -610,11 +611,121 @@ class RecursiveSearchTest(unittest.TestCase):
             "cd kata && cat a | grep -rn needle worker",
             "cd kata && grep -rn needle $HOME",
         ):
-            self.assertIn("recursive option", self._reason(cmd), cmd)
+            self.assertNotEqual(self._reason(cmd), "", cmd)
 
     def test_a_recursive_grep_before_a_cd_is_not_moved_by_it(self):
         os.makedirs(os.path.join(self.wt, "docs"))
-        self.assertEqual(self._reason("grep -rn needle docs ; cd /etc"), "")
+        self.assertEqual(self._reason("grep -rn needle docs ; ls"), "")
+        self.assertIn("worktree", self._reason("grep -rn needle docs ; cd /etc"))
+
+
+class CdTest(unittest.TestCase):
+    """A cd moves the shell: it may go to a directory inside the job worktree, never out of it (`..`, an absolute path, a link out)."""
+
+    def setUp(self):
+        self.wt, self.scratch = _job()
+        self.outside = tracked_mkdtemp(prefix="outside-")
+        os.makedirs(os.path.join(self.wt, "kata", "worker"))
+
+    def _reason(self, command):
+        return vg.check({"tool_name": "file_system.bash", "tool_input": {"command": command}}, self.wt, self.scratch)
+
+    def test_cd_inside_the_worktree_is_allowed(self):
+        for cmd in (
+            f"cd {self.wt}",
+            f"cd {self.wt}/kata && ls",
+            "cd kata && ls worker",
+            "cd kata/worker && ls",
+            "cd kata/.. && ls",
+            "cd kata; cat ../kata/worker/a.md",
+            "cd kata 2>/dev/null && ls",
+        ):
+            self.assertEqual(self._reason(cmd), "", cmd)
+
+    def test_cd_outside_the_worktree_is_denied(self):
+        for cmd in (
+            "cd /etc && ls",
+            "cd /etc",
+            "cd .. && ls",
+            "cd kata/../.. && ls",
+            f"cd {self.outside} && ls",
+            "cd ~ && ls",
+            "cd $HOME && ls",
+            "cd && ls",
+            "cd - && ls",
+            "cd */.. && ls",
+            "cd kata && cd .. && cd .. && ls",
+            "(cd /etc; ls)",
+        ):
+            why = self._reason(cmd)
+            self.assertIn("worktree", why, cmd)
+
+    def test_cd_through_a_link_out_is_denied(self):
+        os.symlink(self.outside, os.path.join(self.wt, "link"))
+        self.assertIn("leaves the job worktree", self._reason("cd link && ls"), "cd link && ls")
+        self.assertIn("leaves the job worktree", self._reason("cd link/../link && ls"), "cd link/../link && ls")
+
+    def test_cd_after_a_pipe_or_needs_an_absolute_path_under_the_worktree(self):
+        for cmd in ("cd kata || ls", "cd kata | cat", "cd nope || ls"):
+            self.assertIn("worktree", self._reason(cmd), cmd)
+        self.assertEqual(self._reason(f"cd {self.wt}/kata || ls"), "", "absolute target inside the worktree stays allowed")
+        self.assertIn("worktree", self._reason(f"cd {self.outside} || ls"))
+
+    def test_pushd_and_popd_are_denied(self):
+        self.assertIn("worktree", self._reason("pushd kata && ls"))
+        self.assertIn("worktree", self._reason("popd"))
+
+    def test_a_cd_word_inside_a_pattern_is_not_a_cd(self):
+        self.assertEqual(self._reason('grep -n "cd /etc" docs.md'), "")
+        self.assertEqual(self._reason("echo cd /etc"), "")
+
+    def test_cd_and_recursive_grep_inside_the_worktree_still_allowed(self):
+        self.assertEqual(self._reason("cd kata && grep -rn needle worker/"), "")
+
+
+class PipelineHomeReadTest(unittest.TestCase):
+    """A read-only session reads the pipeline home (practices and tools, the --add-dir folders) with a recursive grep; writes there stay denied."""
+
+    def setUp(self):
+        self.wt, self.scratch = _job()
+
+    def _reason(self, command):
+        return vg.check({"tool_name": "file_system.bash", "tool_input": {"command": command}}, self.wt, self.scratch)
+
+    def test_recursive_grep_of_the_practices_and_tools_folders_is_allowed(self):
+        for cmd in (
+            f"grep -rn needle {PRACTICES_DIR}",
+            f"grep -rn needle {PRACTICES_DIR}/guidelines",
+            f"grep -rn needle {TOOLS_DIR}/pipeline",
+            f"grep -rn needle {TOOLS_DIR}/pipeline {PRACTICES_DIR} | head -3",
+        ):
+            self.assertEqual(self._reason(cmd), "", cmd)
+
+    def test_recursive_grep_of_the_pipeline_home_that_leaves_it_is_denied(self):
+        for cmd in (
+            f"grep -R needle {PRACTICES_DIR}",
+            f"grep -rn needle {PRACTICES_DIR}/../../secret",
+            f"grep -rn needle {TOOLS_DIR} /etc",
+            f"grep -rn needle {TOOLS_DIR} ~/notes",
+            f"grep -rn needle {PRACTICES_DIR}/*",
+        ):
+            self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_recursive_grep_with_no_operand_still_reads_the_cwd_only(self):
+        self.assertIn("recursive option", self._reason("grep -rn needle"))
+
+    def test_writes_into_the_pipeline_home_stay_denied(self):
+        for cmd in (
+            f"echo x > {PRACTICES_DIR}/new.md",
+            f"echo x >> {TOOLS_DIR}/pipeline/x.py",
+        ):
+            self.assertNotEqual(self._reason(cmd), "", cmd)
+        for tool, path in (
+            ("file_system.write_file", os.path.join(PRACTICES_DIR, "new.md")),
+            ("file_system.edit", os.path.join(TOOLS_DIR, "pipeline", "vibe_guard.py")),
+        ):
+            data = {"tool_name": tool, "tool_input": {"path": path}}
+            self.assertNotEqual(vg.check(data, self.wt, self.scratch), "", tool)
 
 
 class HookModesTest(unittest.TestCase):

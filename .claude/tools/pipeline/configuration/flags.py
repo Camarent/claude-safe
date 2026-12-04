@@ -1,5 +1,6 @@
 """Headless `claude -p` session flags: the Bash allowlist, serve allowlist, UI paths and test runner patterns."""
 
+import fnmatch
 import os
 
 from .paths import QRUN_PATTERN, TOOLS_DIR, cs_names
@@ -36,6 +37,11 @@ QRUN_CHAIN_READ_ONLY: tuple[str, ...] = (
     "tail",
     "test",
 )  # commands that may follow `qrun ... &&` (pipeline/qrun_chain.py: cmd_guard and plan_testcmd): read-only, and no redirect or substitution in the part
+QRUN_PIPE_TAIL: tuple[str, ...] = (
+    "head",
+    "tail",
+    "wc",
+)  # the only command that may end a pipe after qrun (`cs-qrun -- x | tail -5`): it only trims or counts the output (pipeline/qrun_chain.py pipe_tail_ok)
 QRUN_HEAD_WRAPPERS = frozenset(
     {"env", "nohup", "time", "exec", "command", "nice", "builtin"}
 )  # words dropped before the command head (pipeline/qrun_chain.py strip_prefix); `timeout DURATION` is handled apart
@@ -147,6 +153,11 @@ def ui_paths(cfg=None) -> tuple[str, ...]:
     return tuple((cfg or {}).get("ui_paths") or UI_PATHS)
 
 
+def is_ui_path(path, cfg=None) -> bool:
+    """-> True when `path` or its basename matches a ui_paths glob of cfg: the rule that makes the UI check mandatory."""
+    return any(fnmatch.fnmatch(path, g) or fnmatch.fnmatch(os.path.basename(path), g) for g in ui_paths(cfg))
+
+
 UX_FLOWS_KEY = "ux_flows"  # pipeline.json key: path (relative to the repo root) of the project's `steps.json` of named UI flows (ux_shots.js format plus optional `covers` globs)
 WEBTEST_BATCH = 4  # UI tasks one web-tester step checks (each with all its done criteria); more UI tasks get more steps
 WEBTEST_MODEL_KEY = "webtest_model"  # pipeline.json key that replaces WEBTEST_MODEL
@@ -169,6 +180,14 @@ UX_FLOW_ACTIONS = ("click", "type", "press", "wait", "eval")  # action keys of o
 def ux_flows(cfg=None) -> str:
     """-> the `ux_flows` path of cfg (repo-relative), '' when none is configured."""
     return str((cfg or {}).get(UX_FLOWS_KEY) or "")
+
+
+UX_EXTENSION_DIR_KEY = "ux_extension_dir"  # pipeline.json key: directory (repo-relative) of an unpacked Chrome extension that ux_shots.js loads (--load-extension); no key: no extension
+
+
+def ux_extension_dir(cfg=None) -> str:
+    """-> the `ux_extension_dir` of cfg (repo-relative), '' when none is configured."""
+    return str((cfg or {}).get(UX_EXTENSION_DIR_KEY) or "")
 
 
 WEBTEST_REQUIRES_KEY = "webtest_requires_tools"  # pipeline.json: tool-name prefixes a headless session needs for the browser check (list; [] or false = no check, the step always runs)
@@ -210,3 +229,4 @@ def ops_flags(d=None) -> list[str]:
 
 
 OPS_FLAGS = ops_flags()
+READ_ONLY_FLAG = "--read-only"  # retro_numbers.py: print only, do not append lead rows to metrics.jsonl

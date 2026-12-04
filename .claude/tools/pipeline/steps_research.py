@@ -1,0 +1,68 @@
+"""`Type: research` tasks: the scout (Haiku, read-only) answers, research_apply.py commits the answer, the task's Test lines check it.
+
+Moved out of steps.py; steps.py re-exports the names (`X as X`) for its callers and for the tests that patch them. This module never imports
+from pipeline.steps: the dispatch helper `_disp` and the test-run dispatch `_test_run_script` stay in steps.py and are passed in as arguments
+(`disp`, `test_run_script`), so a patch on steps still reaches the branch."""
+
+from .briefs import research_prompt, testrun_on
+from .configuration import DONE, EV_DISPATCH, EV_SKIP, SCOUT, SKIPPED, tool_cmd
+from .plan_files import task_type_of
+from .steps_history import hint, script_ids
+from .steps_review import _script
+
+
+def is_research(a, task) -> bool:
+    """True when the task file says `Type: research`: a scout (Haiku, read-only) answers its question; research_apply.py commits the answer to the task's Outputs path; the task's Test lines check it."""
+    return task_type_of(getattr(a, "dir", "."), a.stage, task["id"]) == "research"
+
+
+def _research_ask(a, task, what, rep) -> dict:
+    return {"action": "ask_main", "message": f"{task['id']}: {what}; report {rep['file']}" + hint(a, task["id"])}
+
+
+def _never_reported(a, task, last) -> dict:
+    return {"action": "ask_main", "message": f"{last['id']} ({last['agent']} on {task['id']}) was dispatched but never reported" + hint(a, task["id"])}
+
+
+def _research_start(a, task, rid, disp) -> dict:
+    d = disp(a, task, rid, SCOUT)
+    d["prompt"] = research_prompt(a, task, rid)
+    d["why"] = "research task (Type: research): the scout answers it on Haiku, research_apply.py commits the answer, the task's Test lines check it"
+    return d
+
+
+def _research_after_scout(a, task, rid, last) -> dict:
+    if last["verdict"] != DONE:
+        return _research_ask(a, task, f"scout verdict {last['verdict']} ({last.get('reason', '')})", last)
+    return _script(
+        task,
+        rid,
+        "research apply (the scout's report committed to the task's Outputs path by research_apply.py)",
+        f"{tool_cmd('research_apply.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')} --report {last['file']}",
+    )
+
+
+def _research_after_apply(a, task, mine, rid, last, test_run_script):
+    if last["verdict"] != DONE:
+        return _research_ask(a, task, f"research apply {last['verdict']}: the scout's report was not committed to the task's Outputs path", last)
+    if testrun_on(a) and not script_ids(mine, "test run"):
+        return test_run_script(a, task, rid, "test run (the task's Test lines check the scout's report on the stage branch checkout)")
+    return None
+
+
+def _next_research(a, task, mine, rid, disp, test_run_script):
+    """The steps of a `Type: research` task: scout (DONE) -> research_apply.py (commits the report) -> the task's Test lines by script -> done. Anything else goes to the lead once."""
+    if any(e["ev"] == EV_SKIP for e in mine):
+        return None
+    last = mine[-1] if mine else None
+    if last is None:
+        return _research_start(a, task, rid, disp)
+    if last["ev"] == EV_DISPATCH:
+        return _never_reported(a, task, last)
+    if last.get("role") == SCOUT:
+        return _research_after_scout(a, task, rid, last)
+    if last.get("role") == "script" and last["id"] in script_ids(mine, "research apply"):
+        return _research_after_apply(a, task, mine, rid, last, test_run_script)
+    if last["verdict"] in (DONE, SKIPPED):
+        return None
+    return _research_ask(a, task, "the Test lines failed on the scout's report", last)

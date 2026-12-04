@@ -122,7 +122,7 @@ class TaskCommand(unittest.TestCase):
         self.init(d)
         # no Test: line on a research task, so its Done names the cs-qrun check that brieflint requires
         self.assertEqual(self.p(d, *self.task_argv(1, "--type", "research", "--outputs", OUT, "--done", "notes written, checked by cs-qrun", paths=OUT))[0], 0)
-        self.assertEqual(self.p(d, *self.task_argv(2, "--depends", "1", paths="b/y.js"))[0], 0)
+        self.assertEqual(self.p(d, *self.task_argv(2, "--depends", "1", paths="b/y.py"))[0], 0)
         # a research task must not carry a Test: line (check_research rejects it), so drop it before check
         task1 = Path(d, ".work", "s", "task-1.md")
         task1.write_text(

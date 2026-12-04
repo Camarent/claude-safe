@@ -9,6 +9,8 @@ from contextlib import contextmanager
 from . import claude, metrics, plan_fix_guard, plan_review
 from . import session as session_mod
 from .configuration import (
+    CONTEXT_FALLBACK_MODEL,
+    CONTEXT_FALLBACK_TURNS,
     ENV_NO_CONTEXT,
     ESCALATE_DRAFT_CHARS,
     EXIT_LIMIT,
@@ -36,6 +38,13 @@ from .util import TOOLS, read_text, swallowed, write_text
 PLAN = tool_cmd("plan.py")
 PLAN_FIX = "plan-fix"  # plan-step name and session tag of one plan-fix architect round; the summary counts them
 PLAN_FIX_RULE = "Do not rewrite a spec premise you did not verify, and keep lead edits."  # the sentence every plan-fix prompt gives the architect
+CONTEXT_FALLBACK_TAG = "context-fallback"  # session tag and metrics id of the Haiku plan-context fill when the local model is down
+CONTEXT_FALLBACK_FILES = 8  # files the request names whose lp outline the fill gets
+CONTEXT_FALLBACK_CHARS = 6000  # size cap of the fill's prompt
+CONTEXT_FALLBACK_ASK = (
+    "The local model is down. From the REQUEST and the lp outlines and symbol definitions below, list the files and symbols the request touches, one line each with why. "
+    "Only names that appear in the LP text; say so when unsure. Reply with the list only."
+)
 EFFORT = {MODEL_SONNET: "medium", MODEL_OPUS: "high"}
 # Checklist of the rules `plan.py check` enforces, in the architect brief: the architect fixes these before the check runs.
 BRIEF_CHECKLIST = (
@@ -138,13 +147,50 @@ def explore_stats() -> dict:
     return {"explore_" + k: (round(v, 1) if isinstance(v, float) else v) for k, v in st.items()}
 
 
+def _goal_text(repo, goal, cfg, explore_log) -> str:
+    """plan_context.goal_context text; "" when the local model call raised (the caller falls back)."""
+    from localmodel import plan_context
+
+    try:
+        return plan_context.goal_context(repo, goal, cfg, explore_log)
+    except Exception as ex:  # noqa: BLE001  # KEEP: a local model that raises is down: the Haiku fill covers it
+        swallowed("plan_run.code_context.local_model", ex)
+        return ""
+
+
+def _local_model_down(text) -> bool:
+    """-> True when the plan-context text is empty or carries a line plan_context writes when the local model failed."""
+    from localmodel import plan_context
+
+    return not text or any(m in text for m in plan_context.DEGRADED_MARKERS)
+
+
+def _context_fallback(a, c, repo, goal) -> str:
+    """plan-context text from one headless Haiku session over the lp outlines and symbol definitions of the request; "" when it fails (the plan runs without the file). Its usage is one metrics row."""
+    try:
+        from localmodel import plan_context
+        from search.leadparts import outline_lines, symbol_lines
+
+        named = [f for f in dict.fromkeys(plan_context.REQUEST_PATH_RE.findall(goal)) if os.path.isfile(os.path.join(repo, f))]
+        lp_text = "\n".join([*outline_lines(repo, named[:CONTEXT_FALLBACK_FILES]), *symbol_lines(repo, goal)])
+        prompt = f"{CONTEXT_FALLBACK_ASK}\n\nREQUEST:\n{goal}\n\nLP:\n{lp_text}"[:CONTEXT_FALLBACK_CHARS]
+        args = claude.claude_args(None, CONTEXT_FALLBACK_MODEL, None, prompt, dir=repo, max_turns=CONTEXT_FALLBACK_TURNS)
+        u = session_mod.session_of(a)(args, repo)
+        metrics.session_line(c, CONTEXT_FALLBACK_TAG, "context", CONTEXT_FALLBACK_MODEL, u, task=CONTEXT_FALLBACK_TAG)
+        if u.get("error") or not (u.get("result") or "").strip():
+            return ""
+        return f"# Code context for this request (Haiku, from lp outlines and symbols: the local model was down; unverified leads)\n\n{u['result'].strip()}\n"
+    except Exception as ex:  # noqa: BLE001  # KEEP: the fill is optional; logged, the plan runs without the file
+        swallowed("plan_run.context_fallback", ex)
+        return ""
+
+
 def code_context(a, goal) -> str:
     """Write .work/<feature>/plan-context.md (lp leads for the request) and -> the prompt sentence naming it, or "" when nothing could be made. Never raises."""
     if os.environ.get(ENV_NO_CONTEXT):
         return ""
     try:
         sys.path.insert(0, TOOLS)
-        from localmodel import plan_context
         from search.ctx_config import ctx_config, ensure_index
         from search.leads_docs import code_files
 
@@ -158,8 +204,13 @@ def code_context(a, goal) -> str:
         c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
         step(c, "context", "start")
         ensure_index(a.dir, cfg)
-        write_text(out, plan_context.goal_context(repo, goal, cfg, out + ".explore.log"))
-        text = read_text(out)
+        text = _goal_text(repo, goal, cfg, out + ".explore.log")
+        if _local_model_down(text):
+            text = _context_fallback(a, c, repo, goal)
+        if text:
+            write_text(out, text)
+        elif os.path.exists(out):
+            os.remove(out)  # an earlier run's file would be read as this request's context
         tm = re.search(r"built in (\d+) s: index (\d+) s, local model (\d+) s", text)
         step(
             c,
@@ -170,7 +221,6 @@ def code_context(a, goal) -> str:
             local_model_secs=int(tm[3]) if tm else 0,
             code_files=len(code_files(text)),
         )
-        text = read_text(out)
         tm = re.search(r"built in (\d+) s: index (\d+) s, local model (\d+) s", text)
         metrics.event(
             Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None))),
@@ -183,6 +233,8 @@ def code_context(a, goal) -> str:
             local_model=os.environ.get("STRATA") != "0",
             **explore_stats(),
         )
+        if not text:
+            return ""
         return f"Code context for this request, made by script with lp (read it first; `text hits` are an unverified word search): .work/{a.feature}/plan-context.md\n"
     except Exception as ex:  # noqa: BLE001  # KEEP: the code context is optional; logged, the plan runs without it
         swallowed("plan_run.code_context", ex)

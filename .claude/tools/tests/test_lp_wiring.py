@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import audit_enrich
 from localmodel import plan_context
-from pipeline import cli_wave, lp_share, plan_run, preflight
+from pipeline import claude, cli_wave, lp_share, plan_run, preflight
 from pipeline.configuration import tool_cmd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -129,7 +129,12 @@ class PlanContextFileTest(unittest.TestCase):
         ):
             self.assertIn("plan-context.md", plan_run.code_context(a, "goal"))
             self.assertEqual(Path(os.path.join(a.dir, ".work", "f", "plan-context.md")).read_text(encoding="utf-8"), "# ctx\n")
-        with mock.patch.object(plan_context, "goal_context", side_effect=RuntimeError("x")):
+        a.session = lambda args, cwd: {**dict.fromkeys(claude.SUMS, 0), "error": "down", "result": ""}  # the Haiku fill fails: no file, no raise
+        with (
+            mock.patch.object(plan_context, "goal_context", side_effect=RuntimeError("x")),
+            mock.patch("search.leadparts.outline_lines", return_value=[]),
+            mock.patch("search.leadparts.symbol_lines", return_value=[]),
+        ):
             self.assertEqual(plan_run.code_context(a, "goal"), "")
 
 

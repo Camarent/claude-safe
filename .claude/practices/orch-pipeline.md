@@ -86,6 +86,13 @@ Every Opus-class or high-effort call (audits, `architect` with `model: opus`, an
 - `denied`: commands the headless agent was denied (`Tool: command`, max 5), optional; a BLOCKED report names its cause here. Each entry ends with the guard name (the `rule` the hook logged in the stage's denials.jsonl, e.g. `Bash: rm -rf x [reason] guard`); absent when no logged row matches.
 - `search`: local-search share, optional: calls of `local:find`, `local:nav-def`, `grep`, `glob`; share = local / all.
 - `reason`: first line of the report, written only on BLOCKED or FAIL sessions; absent on other verdicts and in old lines.
+- `turn_cap`: turn cap the session ran under (`--max-turns`); absent when the run had none.
+- `cap_hit`: the session hit its turn cap (turns at or over the cap, or claude result `error_max_turns`); absent otherwise.
+- `search_calls`: calls of the Grep tool and grep/rg commands in the session; absent when the run has no search count.
+- `lp_calls`: local `lp` search calls (`lp find`, `lp nav`) in the session; absent when none.
+- `task_type`: task kind from the `Type:` header of the task file; absent when the file or the header is missing.
+- `fallback_cost`: USD of the failed vibe attempt, on the claude row that reran it; absent otherwise.
+- `escalation_reason`: first line after `ESCALATE` of the report; absent unless the verdict is ESCALATE.
 - `LEAD-COST` is always written: one line per lead session, one total per stage or feature. At $0.00 the line ends with `reason: ...` (no window, transcript or session, or tiny or unpriced). The `whole session incl. N subagent log(s)` line adds the subagent logs; compare phases with it.
 
 `metrics.jsonl` session lines carry `tools` (per-tool call counts) from `claude.tool_counts()` (pipeline/claude.py); empty if the transcript is missing.

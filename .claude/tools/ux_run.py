@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 
-from pipeline.configuration import LONG_CMD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR, project, tool_setting
+from pipeline.configuration import LONG_CMD_TIMEOUT_S, VERDICT_PREFIX, WORK_DIR, project, tool_setting, ux_extension_dir
 from pipeline.ux_flows import flows_file, flows_rel, path_problem, sub, variables
 from pipeline.ux_flows import read as read_flows
 
@@ -119,8 +119,8 @@ def _wait_up(url):
     return False
 
 
-def _serve_and_shoot(b, repo, d, out, steps=""):
-    """Start the serve command, wait for its url, run ux_shots.js against it and stop the server; -> exit code."""
+def _serve_and_shoot(b, repo, d, out, steps="", ext=""):
+    """Start the serve command, wait for its url, run ux_shots.js against it and stop the server; -> exit code. EXT: absolute extension dir to load, '' for none."""
     srv = (
         subprocess.Popen(shlex.split(b["serve"]), cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         if b.get("serve")
@@ -130,7 +130,16 @@ def _serve_and_shoot(b, repo, d, out, steps=""):
         if not _wait_up(b["url"]):
             return _fail("server not reachable at " + b["url"])
         r = subprocess.run(
-            ["node", os.path.join(HERE, "ux_shots.js"), "--url", b["url"], "--out", out, *(["--steps", steps] if steps else [])],
+            [
+                "node",
+                os.path.join(HERE, "ux_shots.js"),
+                "--url",
+                b["url"],
+                "--out",
+                out,
+                *(["--steps", steps] if steps else []),
+                *(["--load-extension", ext] if ext else []),
+            ],
             capture_output=True,
             text=True,
             timeout=LONG_CMD_TIMEOUT_S,
@@ -166,7 +175,9 @@ def main(argv=None):
         _, probs = ([], [bad]) if bad else read_flows(steps)
         if probs:
             return _fail("ux_flows: " + "; ".join(probs))
-    return _serve_and_shoot(b, repo, d, out, steps)
+    ext = ux_extension_dir(cfg)  # the project's unpacked extension, loaded into the browser when set
+    ext = os.path.abspath(os.path.join(repo, ext)) if ext else ""
+    return _serve_and_shoot(b, repo, d, out, steps, ext)
 
 
 if __name__ == "__main__":

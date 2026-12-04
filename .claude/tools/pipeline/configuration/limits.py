@@ -14,6 +14,9 @@ MAX_TRIES = 4  # runs of one role (dev, reviewer) per task, any model; a fifth g
 REVIEW_EXTRA_ROUNDS = 1  # extra dev rounds after the last failed review round (MAX_ROUNDS), each with the verbatim findings; 0 = the lead is asked at once
 EXTRA_ROUND_WHY = "extra review round: the dev reworks the verbatim text of every failed review"  # dispatch reason of an extra dev round (counted from the log)
 NIT_PASS_WHY = "nit-only review FAIL after the failed rounds: PASS with the nits as notes"  # noqa: S105  # a log reason text, not a password  # nosec B105  # a log reason text, not a password; reason of the PASS report that closes such a task (its file names the nits)
+NIT_TIER_ROUNDS = (
+    MAX_ROUNDS  # failed review rounds after which a nit-only review FAIL closes as PASS, its nits appended to LATER_NOTES_PATH; before it the dev reworks
+)
 REVIEW_SKIP_RC = 3  # `lp review` exit code for "skipped: diff too big"; callers treat it as no review, never as FAIL
 LOCAL_CONTEXT_TOKENS = 131072  # the Strata launch `--max-context`: one request must fit it
 LOCAL_ANSWER_TOKENS = 5000  # thinking + answer budget of a pre-review call
@@ -330,7 +333,22 @@ POLL_S = 5
 SEARCH_TOOL_NAMES = (
     tuple(dict.fromkeys(cmdnames.names_for(_cs_index(), "lp"))) if _cs_index() and "lp" in _cs_index()["commands"] else ("lp", "local.py")
 )  # from the command index (name, script file, aliases); names of the local search tool in a Bash command (alias on the container, script on the host); lp_share.py and retro_numbers.py count both
+RETRO_BIG_READ_CHARS = 30_000  # retro session scan: a whole-file Read (no offset/limit) with a result above this is a big read
+RETRO_GREP_CMD_NAMES = ("grep", "rg", "egrep")  # retro session scan: command words that count as a grep call
 EV_REPORT, EV_DISPATCH, EV_SKIP, EV_SESSION, EV_RETRY = "report", "dispatch", "skip", "session", "retry"  # orch.jsonl / metrics.jsonl event names
+# session row fields (metrics.jsonl, ev "session"): one name each, written by metrics._add_optional
+SESS_ESCALATION_REASON = "escalation_reason"  # why the session escalated
+SESS_TURN_CAP = "turn_cap"  # turn cap the session ran under
+SESS_CAP_HIT = "cap_hit"  # the session hit its turn cap
+SESS_FALLBACK_COST = "fallback_cost"  # cost of a fallback model run
+SESS_LP_CALLS = "lp_calls"  # local `lp` search calls in the session
+SESS_SEARCH_CALLS = "search_calls"  # search calls of any tool in the session
+SESS_TASK_TYPE = "task_type"  # task kind of the session
+# Haiku context fill (no local model): model and turn cap, read from env HAIKU_CONTEXT_MODEL / HAIKU_CONTEXT_TURNS
+HAIKU_CONTEXT_MODEL = os.environ.get("HAIKU_CONTEXT_MODEL", MODEL_HAIKU)  # model of the prepared-context fill when no local model is available
+HAIKU_CONTEXT_TURNS = int(os.environ.get("HAIKU_CONTEXT_TURNS", 6))  # turn cap of that fill; its failure leaves the context part out
+CONTEXT_FALLBACK_MODEL = MODEL_HAIKU  # audit context "Related, unchanged" when the local model is down: one headless session on this model
+CONTEXT_FALLBACK_TURNS = 6  # turn cap of that session; its failure leaves the section at the RELATED_DOWN line
 GATE_KIND_TASK, GATE_KIND_MERGE, GATE_KIND_FULL = (
     "task",
     "merge",

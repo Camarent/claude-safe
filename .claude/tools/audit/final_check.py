@@ -39,6 +39,7 @@ from pipeline.configuration import (
     METRICS_LOG,
     WORK_DIR,
     ConfigError,
+    ci_gate_env,
     each_of,
     final_gates_of,
     gates_of,
@@ -330,6 +331,11 @@ def report(results, gates=None):
     return "\n".join(lines)
 
 
+def final_env(cfg, workspace, repo) -> dict:
+    """-> the env of every final-gate command: the host env and test_env, with PATH = the CI-like PATH of REPO (ci_gate_path), as the pr-ready cov gate runs."""
+    return {**os.environ, **test_env(cfg, workspace), **ci_gate_env(repo)}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=".")
@@ -342,7 +348,7 @@ def main(argv=None):
         print("VERDICT: FAIL\nno `gates`, `gates_merge` or `gates_final` in pipeline.json: nothing to run")
         return 0
     gates = gate_names(cfg, merge=True, final=True)
-    env = {**os.environ, **test_env(cfg, a.dir)}
+    env = final_env(cfg, a.dir, repo)
     if a.stage:
         env[ENV_GATE_KIND] = GATE_KIND_FULL  # qrun records the run as a full gate run (gate_timing: full limit)
     results = run_all(cmds, repo, env, groups=gate_groups(cfg, repo, merge=True, final=True))

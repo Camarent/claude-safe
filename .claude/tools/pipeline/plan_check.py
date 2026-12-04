@@ -1,6 +1,6 @@
 """plan.py check: one line per problem across Plan.md, TASKS.md, the task files and the Graph."""
 
-import fnmatch
+import fnmatch as fnmatch  # re-exported: pre-split name of pipeline.plan_check
 import glob as glob  # re-exported: pre-split name of pipeline.plan_check
 import os
 import re
@@ -40,11 +40,11 @@ from .configuration import (
     SHARED_WAVE_MIN,
     TASKS_FILE,
     ConfigError,
+    is_ui_path,
     project,
     publish_entries,
     registry_files_of,
     repo_dir,
-    ui_paths,
 )
 from .configuration import (
     CITE_BACKTICK_FILE_RE as CITE_BACKTICK_FILE_RE,
@@ -72,6 +72,9 @@ from .configuration import (
 )
 from .configuration import (
     WORK_DIR as WORK_DIR,
+)
+from .configuration import (
+    ui_paths as ui_paths,  # re-exported: pre-split name of pipeline.plan_check
 )
 from .configuration.release import release_enabled
 from .no_line_cites import check_no_line_cites
@@ -325,7 +328,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         if not os.path.exists(f)
         else [f"{e['id']}: {m}" for m in _lint(read_text(f), repo, git)]
         + check_refs(d, e["id"], repo)
-        + depends_line_problems(d, [e])
+        + depends_line_problems(d, [e], ents)
         + check_test_refs(d, e["id"], repo)
         + check_test_globs(d, e["id"], repo)
         + check_toolcmd(d, e["id"], repo)
@@ -538,8 +541,7 @@ def ux_flows_findings(d, ents, repo) -> list[str]:
 
 def _uncovered_ui_warning(cfg, rel, produced, flows) -> list[str]:
     """-> the `ux-flows:` warning naming the UI files of the plan that no flow covers, [] when all are covered."""
-    globs = ui_paths(cfg)
-    changed = [p for p in produced if any(fnmatch.fnmatch(p, g) or fnmatch.fnmatch(os.path.basename(p), g) for g in globs) and not _same(p, rel)]
+    changed = [p for p in produced if is_ui_path(p, cfg) and not _same(p, rel)]
     _, loose = covering(flows, changed)
     if not loose:
         return []

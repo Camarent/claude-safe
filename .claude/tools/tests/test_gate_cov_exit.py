@@ -54,7 +54,6 @@ class GateCovExitTest(unittest.TestCase):
         self.assertIn("FAIL test_r.py", buf.getvalue())
 
 
-CI_LIKE = "/usr/local/bin:/usr/bin:/bin"
 PR_CFG = {"gates": [{"name": "check", "cmd": "scripts/dev.sh check"}, {"name": "cov", "cmd": "scripts/dev.sh cov"}]}
 
 
@@ -77,10 +76,13 @@ class CovGatePathTest(unittest.TestCase):
         environ = mock.patch.dict(os.environ)
         environ.start()
         self.addCleanup(environ.stop)
-        os.environ.pop(TOOL_ENV_PREFIX + "CI_LIKE_PATH", None)
+        os.environ.pop(TOOL_ENV_PREFIX + "CI_PATH", None)
         cwd = mock.patch("os.getcwd", return_value=self.ws.name)
         cwd.start()
         self.addCleanup(cwd.stop)
+        which = mock.patch("shutil.which", return_value=None)  # the host's uv dir would change the expected PATH
+        which.start()
+        self.addCleanup(which.stop)
 
     def _run_gates(self):
         runner = _EnvRunner()
@@ -89,7 +91,7 @@ class CovGatePathTest(unittest.TestCase):
 
     def test_cov_gate_gets_the_ci_like_path_and_the_rest_of_the_env(self):
         envs = self._run_gates()
-        self.assertEqual(envs["scripts/dev.sh cov"]["PATH"], CI_LIKE)
+        self.assertEqual(envs["scripts/dev.sh cov"]["PATH"], os.pathsep.join([os.path.join(self.ws.name, ".uv", "venv", "bin"), "/usr/bin:/bin"]))
         self.assertEqual(envs["scripts/dev.sh cov"]["HOME"], os.environ["HOME"])
 
     def test_other_gates_keep_the_host_env(self):
@@ -98,8 +100,8 @@ class CovGatePathTest(unittest.TestCase):
 
     def test_pipeline_json_overrides_the_ci_like_path(self):
         with open(os.path.join(self.ws.name, "pipeline.json"), "w", encoding="utf-8") as f:
-            json.dump({"tool_settings": {"ci_like_path": "/opt/ci/bin"}}, f)
-        self.assertEqual(self._run_gates()["scripts/dev.sh cov"]["PATH"], "/opt/ci/bin")
+            json.dump({"tool_settings": {"ci_path": "/opt/ci/bin"}}, f)
+        self.assertEqual(self._run_gates()["scripts/dev.sh cov"]["PATH"], os.pathsep.join([os.path.join(self.ws.name, ".uv", "venv", "bin"), "/opt/ci/bin"]))
 
 
 if __name__ == "__main__":

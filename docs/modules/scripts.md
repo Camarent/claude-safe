@@ -38,7 +38,7 @@ They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
 ## Invariants and gotchas
 - Launch note: start the driver (`scripts/pipeline_auto.py`, `cs-wave`) through the Bash tool with `run_in_background`, never a plain `&`: with no terminal the launcher prints its launch note and a plain `&` ends the stage with its session.
 - `dev.sh` uses `UV_PYTHON_PREFERENCE=only-system`: it never downloads an interpreter.
-- A worktree's `.uv` is a symlink to the main checkout's venv; `dev.sh sync` refuses there.
+- A worktree's `.uv` is a symlink to the main checkout's venv; `dev.sh sync` prints a shared-venv notice and syncs through the link into that venv.
 - `pr-gate.sh` scans a copy of the tracked files and the untracked files that are not ignored, so ignored data is not walked.
 - Task Type survives cleanup: [plan_files.py](../../.claude/tools/pipeline/plan_files.py) (`task_type_of`) reads the task file's `Type:` while the file exists, else the type field of the task's TASKS.md row. A row with no type behaves as `code`.
 - [host_agents.py](../../scripts/host_agents.py) imports [cmdindex.py](../../.claude/tools/pipeline/cmdindex.py); the wrappers must exist (`gen-bin`), or it stops with an error.

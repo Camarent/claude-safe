@@ -6,7 +6,7 @@ After a qrun call only `&&` may follow, and each later part is another qrun call
 import os
 import re
 
-from .configuration import QRUN_CHAIN_READ_ONLY, QRUN_HEAD_WRAPPERS, QRUN_PATTERN, TIMEOUT_VALUE_FLAGS
+from .configuration import QRUN_CHAIN_READ_ONLY, QRUN_HEAD_WRAPPERS, QRUN_PATTERN, QRUN_PIPE_TAIL, TIMEOUT_VALUE_FLAGS
 
 QRUN_HEAD = re.compile(rf"(?:{QRUN_PATTERN})(?=\s|$)")  # the head of a qrun call: `python3 -I .../qrun.py`, a bare path to it, or cs-qrun
 SUBSTITUTION = re.compile(r"\$\(|`|<\(")  # command substitution or process substitution runs a second command
@@ -28,6 +28,12 @@ def is_read_only(head: str) -> bool:
 def read_only_tail(head: str, text: str) -> bool:
     """-> True when one `&&` tail is a read-only command (HEAD) and TEXT has no redirect and no substitution."""
     return is_read_only(head) and not REDIRECT.search(text) and not SUBSTITUTION.search(text)
+
+
+def pipe_tail_ok(head: str, text: str) -> bool:
+    """-> True when the last part of a pipe after qrun (HEAD, TEXT) is one of QRUN_PIPE_TAIL and is a read-only tail (read_only_tail)."""
+    words = head.split()
+    return bool(words) and os.path.basename(words[0]) in QRUN_PIPE_TAIL and read_only_tail(head, text)
 
 
 def _after_timeout(words: list[str]) -> list[str]:

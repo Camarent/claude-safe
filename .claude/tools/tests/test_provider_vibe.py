@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, vibe_guard
 from pipeline import provider_vibe as pv
-from pipeline.configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, tool_setting
+from pipeline.configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, TOOLS_DIR, tool_setting
 from tests.support.tmpdirs import tracked_mkdtemp
 
 KEY = "sk-test-FAKEKEY-123"
@@ -135,7 +135,7 @@ class VibeTests(unittest.TestCase):
         work = os.path.join(self.tmp, ".work")
         self.run_mode("ok", read_dirs=[work])
         argv = self.calls()[0]["argv"]
-        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"], [PRACTICES_DIR, work])
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"], [PRACTICES_DIR, TOOLS_DIR, work])
 
     def test_a_run_that_ends_without_a_final_answer_is_a_clean_failure(self):
         # the first live dev session used all its turns and never answered: the driver stopped with "dispatch was never reported"
@@ -234,7 +234,7 @@ class VibeTests(unittest.TestCase):
         self.assertEqual(val("--time-limit"), "900")
         self.assertEqual(val("--workdir"), self.cwd)
         self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--enabled-tools"], vibe_guard.enabled_tools(AGENT_TOOLS))
-        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"], [PRACTICES_DIR])
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"], [PRACTICES_DIR, TOOLS_DIR])
         call = self.calls()[0]
         self.assertTrue(
             call["vibe_home"].startswith(os.path.join(self.scratch, vibe_guard.VIBE_CONFIG_DIR)),

@@ -209,6 +209,18 @@ class PrStepsHelpers(unittest.TestCase):
         ):
             pr_ops._ready(".", cfg, "b")
 
+    def test_lockcheck_drift_puts_warning_in_pr_ready_note(self):
+        repo = tempfile.mkdtemp()  # a repo with the dev script: pr-ready runs its lockcheck here
+        self.addCleanup(shutil.rmtree, repo, ignore_errors=True)
+        os.makedirs(os.path.join(repo, "scripts"))
+        open(os.path.join(repo, "scripts", "dev.sh"), "w").close()
+        cfg = {"ci_available": False}  # CI off: _ready returns the note without a CI wait
+        with mock.patch.object(pr_base, "_run", fake({"gh pr ready": R(0), "scripts/dev.sh lockcheck": R(1)})):
+            drift = pr_ops._ready(repo, cfg, "b")
+        self.assertIn("; warning: venv differs from uv.lock", drift)
+        with mock.patch.object(pr_base, "_run", fake({"gh pr ready": R(0), "scripts/dev.sh lockcheck": R(0)})):
+            self.assertNotIn("warning", pr_ops._ready(repo, cfg, "b"))
+
     def test_main_prints_verdict(self):
         out = io.StringIO()
         with mock.patch.object(pr_steps, "run", return_value=("DONE", "ok")), contextlib.redirect_stdout(out):

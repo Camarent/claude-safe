@@ -8,7 +8,7 @@ import cmd_guard
 
 class CmdGuardMessagesTest(unittest.TestCase):
     def test_qrun_pipe_message_says_run_bare_and_read_exit_code(self):  # C1: pipe after qrun names the bare run
-        for cmd in ("cs-qrun -- x | tail -n 3", "cs-qrun -- x ; ls"):
+        for cmd in ("cs-qrun -- x | grep ok", "cs-qrun -- x ; ls"):  # `| tail` is the allowed last pipe (test_cmd_guard_tailpipe.py)
             why = cmd_guard.verdict(cmd)
             self.assertIn("run the command bare and read the exit code", why, cmd)
             self.assertIn("No pipe", why, cmd)
@@ -31,7 +31,7 @@ class CmdGuardMessagesTest(unittest.TestCase):
         self.assertIn("put `env` in a script file", why)
 
     def test_qrun_message_names_cs_qrun_alone_form(self):  # C1: qrun deny names the one allowed form
-        rule, why = cmd_guard.verdict_rule("cs-qrun -- x | tail -n 3")
+        rule, why = cmd_guard.verdict_rule("cs-qrun -- x | grep ok")
         self.assertEqual(rule, "qrun")
         self.assertIn("`cs-qrun -- <command>` alone", why)
 

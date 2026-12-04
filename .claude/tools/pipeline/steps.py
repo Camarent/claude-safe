@@ -6,8 +6,9 @@ import re
 import shlex
 
 from . import gitx, maincheck, webtest_report
-from .briefs import ENV_DRY_NO_CCN, last_report_file, prompt_for, qualityrun_on, research_prompt, testrun_on, webtest_prompt
+from .briefs import ENV_DRY_NO_CCN, last_report_file, prompt_for, qualityrun_on, testrun_on, webtest_prompt
 from .briefs import plan_fix_prompt as plan_fix_prompt
+from .briefs import research_prompt as research_prompt
 from .classify import STOP, classify_test_run, env_failure
 from .configuration import (
     ARCHITECT,
@@ -36,7 +37,6 @@ from .configuration import (
     PREREVIEW_SKIP_REVIEWER,
     REVIEW_EXTRA_ROUNDS,
     RULES_FILE,
-    SCOUT,
     SKIPPED,
     WEB_TESTER,
     WORK_DIR,
@@ -51,6 +51,9 @@ from .configuration import MAX_ROUNDS as MAX_ROUNDS
 from .configuration import (
     PLAN_ERROR as PLAN_ERROR,
 )
+from .configuration import (
+    SCOUT as SCOUT,
+)
 from .e1 import model_for
 from .plan_files import paths_in, task_type_of
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
@@ -59,6 +62,12 @@ from .stagedir import resolve_stage
 from .steps_docfix import DOCFIX_WHY
 from .steps_docfix import repeated_pair as repeated_pair
 from .steps_env import ENV_REPAIR_WHY, GATES_KIND, TEST_KIND, env_repair, env_repair_kind
+from .steps_fields import (
+    escalate_reason as escalate_reason,
+)  # moved names, re-exported for driver.py and the tests of pipeline.steps
+from .steps_fields import (
+    task_type_field as task_type_field,
+)
 from .steps_history import (  # moved names, re-exported here (`X as X`) for the callers of pipeline.steps
     PLAN_ERROR_RE as PLAN_ERROR_RE,
 )
@@ -97,7 +106,32 @@ from .steps_history import (
 from .steps_history import (
     sonnet_dev_dispatched as sonnet_dev_dispatched,
 )
-from .steps_review import (  # moved names, re-exported here (`X as X`) for the callers of pipeline.steps
+from .steps_research import (
+    _never_reported as _never_reported,
+)
+
+# moved names, re-exported here (`X as X`) for the callers of pipeline.steps
+from .steps_research import (
+    _next_research as _next_research,
+)
+from .steps_research import (
+    _research_after_apply as _research_after_apply,
+)
+from .steps_research import (
+    _research_after_scout as _research_after_scout,
+)
+from .steps_research import (
+    _research_ask as _research_ask,
+)
+from .steps_research import (
+    _research_start as _research_start,
+)
+from .steps_research import (
+    is_research as is_research,
+)
+
+# moved names, re-exported here (`X as X`) for the callers of pipeline.steps
+from .steps_review import (
     _after_reviewer as _review_branch,
 )
 from .steps_review import (
@@ -342,8 +376,8 @@ def _files_unchanged(a, task, sha):
 
 
 PLAN_GAP_RE = re.compile(
-    r"^\s*(?:VERDICT:\s*)?ESCALATE: PLAN GAP ?[:\-\u2013\u2014]", re.MULTILINE
-)  # a dev report line: the plan lacks something the task depends on (any separator: a Haiku dev wrote "PLAN GAP -")
+    r"^\s*(?:VERDICT:\s*)?ESCALATE: PLAN GAP ?[:\-\u2013\u2014](?:\s*(missing|wrong-name|test-line|other)\s*:)?", re.MULTILINE
+)  # a dev report line: the plan lacks something the task depends on (any separator: a Haiku dev wrote "PLAN GAP -"); group 1 is the optional cause tag of the new format, None on an old line
 
 
 def _plan_gap(last):
@@ -760,68 +794,11 @@ def _next_webtest(a, task, mine, rid):
     }
 
 
-def is_research(a, task) -> bool:
-    """True when the task file says `Type: research`: a scout (Haiku, read-only) answers its question; research_apply.py commits the answer to the task's Outputs path; the task's Test lines check it."""
-    return _task_type(a, task) == "research"
-
-
-def _research_ask(a, task, what, rep) -> dict:
-    return {"action": "ask_main", "message": f"{task['id']}: {what}; report {rep['file']}" + hint(a, task["id"])}
-
-
-def _never_reported(a, task, last) -> dict:
-    return {"action": "ask_main", "message": f"{last['id']} ({last['agent']} on {task['id']}) was dispatched but never reported" + hint(a, task["id"])}
-
-
-def _research_start(a, task, rid) -> dict:
-    d = _disp(a, task, rid, SCOUT)
-    d["prompt"] = research_prompt(a, task, rid)
-    d["why"] = "research task (Type: research): the scout answers it on Haiku, research_apply.py commits the answer, the task's Test lines check it"
-    return d
-
-
-def _research_after_scout(a, task, rid, last) -> dict:
-    if last["verdict"] != DONE:
-        return _research_ask(a, task, f"scout verdict {last['verdict']} ({last.get('reason', '')})", last)
-    return _script(
-        task,
-        rid,
-        "research apply (the scout's report committed to the task's Outputs path by research_apply.py)",
-        f"{tool_cmd('research_apply.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')} --report {last['file']}",
-    )
-
-
-def _research_after_apply(a, task, mine, rid, last):
-    if last["verdict"] != DONE:
-        return _research_ask(a, task, f"research apply {last['verdict']}: the scout's report was not committed to the task's Outputs path", last)
-    if testrun_on(a) and not script_ids(mine, "test run"):
-        return _test_run_script(a, task, rid, "test run (the task's Test lines check the scout's report on the stage branch checkout)")
-    return None
-
-
-def _next_research(a, task, mine, rid):
-    """The steps of a `Type: research` task: scout (DONE) -> research_apply.py (commits the report) -> the task's Test lines by script -> done. Anything else goes to the lead once."""
-    if any(e["ev"] == EV_SKIP for e in mine):
-        return None
-    last = mine[-1] if mine else None
-    if last is None:
-        return _research_start(a, task, rid)
-    if last["ev"] == EV_DISPATCH:
-        return _never_reported(a, task, last)
-    if last.get("role") == SCOUT:
-        return _research_after_scout(a, task, rid, last)
-    if last.get("role") == "script" and last["id"] in script_ids(mine, "research apply"):
-        return _research_after_apply(a, task, mine, rid, last)
-    if last["verdict"] in (DONE, SKIPPED):
-        return None
-    return _research_ask(a, task, "the Test lines failed on the scout's report", last)
-
-
 def _next_step(a, task, mine, rid):
     if is_webtest(a, task):
         return _next_webtest(a, task, mine, rid)
     if is_research(a, task):
-        return _next_research(a, task, mine, rid)
+        return _next_research(a, task, mine, rid, _disp, _test_run_script)
     if any(e["ev"] == EV_SKIP or (e["ev"] == EV_REPORT and e["role"] == "reviewer" and e["verdict"] == PASS) for e in mine):
         return None
     last = mine[-1] if mine else None

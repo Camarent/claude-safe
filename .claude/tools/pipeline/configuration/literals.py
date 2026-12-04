@@ -4,11 +4,13 @@ and leaves a swallowed() line on stderr."""
 
 import os
 import re
+import shutil
+import sys
 from typing import Any
 
 from .errors import ConfigError
 from .limits import LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
-from .pr_gates import CI_LIKE_PATH
+from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
 from .provider_literals import _provider_fallback, _providers, names, provider_routes
 from .setting_parsers import _non_negative, _positive, _text, count_setting
@@ -169,7 +171,7 @@ _SETTINGS = {
     "VIBE_BAKEOFF_CMD": (VIBE_BAKEOFF_CMD, "vibe_bakeoff_cmd", _command, True),
     "VIBE_BAKEOFF_PRICES": (VIBE_BAKEOFF_PRICES, "vibe_bakeoff_prices", _vibe_prices, False),
     "GIT_REMOTE": (GIT_REMOTE, "git_remote", _remote, True),
-    "CI_LIKE_PATH": (CI_LIKE_PATH, "ci_like_path", _text, True),
+    "CI_PATH": (CI_PATH, "ci_path", _text, True),
     "PRICES_TABLE": (PRICES_TABLE, "prices", _prices, False),
     "LIMIT_RECHECK_S": (LIMIT_RECHECK_S, "limit_recheck_s", _positive, True),
     "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", _positive, True),
@@ -196,12 +198,28 @@ def _swallow(where, exc):
     swallowed(where, exc)
 
 
+def ci_gate_path(repo) -> str:
+    """-> the CI-like PATH of a run in REPO: the project venv bin, then the system dirs of tool setting CI_PATH. No host user dirs (they hold the cs-* tools)."""
+    return os.pathsep.join([os.path.join(repo, *PROJECT_VENV_BIN), tool_setting("CI_PATH")])
+
+
+def ci_gate_env(repo) -> dict[str, str]:
+    """-> the env keys of a gate run in REPO: the CI-like PATH, and UV_BIN = the host's `uv` by absolute path (scripts/dev.sh runs it; the CI runner has uv on
+    its PATH, the host keeps it outside the system dirs, so the PATH stays CI-like and only uv is reached by path)."""
+    uv = shutil.which("uv")
+    return {"PATH": ci_gate_path(repo), UV_BIN_ENV: uv or ""}  # empty when uv is missing: a stale host value must not reach dev.sh
+
+
 def tool_setting(name) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
     """-> the value of the named tool setting (a key of _SETTINGS): env `CS_<NAME>` first (when allowed), then pipeline.json `tool_settings.<key>` of the
     project at the cwd (tools run from the workspace root), then the default. A value that does not parse falls back and is reported."""
     default, key, parse, env_ok = _SETTINGS[name]
     if env_ok:
         raw = os.environ.get(TOOL_ENV_PREFIX + name, "").strip()
+        if not raw and name == "CI_PATH":  # the old env name keeps working until the host renames it
+            raw = os.environ.get(TOOL_ENV_PREFIX + CI_PATH_LEGACY_ENV, "").strip()
+            if raw:
+                sys.stderr.write(f"{TOOL_ENV_PREFIX}{CI_PATH_LEGACY_ENV} is renamed {TOOL_ENV_PREFIX}CI_PATH; set that instead\n")
         if raw:
             try:
                 return parse(raw)

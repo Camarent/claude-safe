@@ -22,7 +22,7 @@ def first_line(why):
 
 class FirstLineNamesAllowedFormTest(unittest.TestCase):
     def test_qrun_pipe_line1_names_cs_qrun_alone(self):  # C1: qrun reason
-        rule, why = cmd_guard.verdict_rule("cs-qrun -- x | tail -n 3")
+        rule, why = cmd_guard.verdict_rule("cs-qrun -- x | grep ok")
         self.assertEqual(rule, "qrun")
         self.assertIn("`cs-qrun -- <command>` alone", first_line(why))
 
