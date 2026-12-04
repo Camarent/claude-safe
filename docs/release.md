@@ -12,7 +12,7 @@ The release step bumps the version, tags the landed commit, pushes the tag and c
 |---|---|---|
 | `version_files` | required, non-empty list | each entry `{path, pattern, count}`: `path` is repo-relative (no leading `/`, no `..`); `pattern` is a regex with exactly one named group `(?P<version>...)`; `count` (>= 1, default 1) is the number of matches the file must hold |
 | `tag_pattern` | `v{version}` | tag of a version; must contain `{version}` |
-| `types` | `{"feat": "minor", "fix": "patch", "perf": "patch"}` | commit type of the PR title -> level (`patch`, `minor`, `major`); any other type = no release |
+| `types` | `{"feat": "minor", "fix": "patch", "perf": "patch", "chore": "patch"}` | commit type of the PR title -> level (`patch`, `minor`, `major`); any other type = no release |
 | `extra_workflow` | `""` | a workflow file name under `.github/workflows` that builds files for the release (see the tag workflow below) |
 
 `release_entries` fills the defaults and raises a `ConfigError` that names the bad key.
@@ -35,9 +35,9 @@ Both files must hold the version, one match each. `types` is not set, so the def
 ## When a release is due
 - The level comes from the PR title, a conventional title `type(scope)!: description` (`title_level`).
 - A `!` after the type, or the text `BREAKING CHANGE` in the title, = `major`.
-- Otherwise the level is the type's entry in `types`. `docs`, `chore` and other types not in `types`, and any title that is not conventional, = no release. No bump and no tag.
+- Otherwise the level is the type's entry in `types`. `docs`, `test` and other types not in `types`, and any title that is not conventional, = no release. No bump and no tag.
 - A `release: patch|minor|major` line in a TASKS.md of the stage (or of a phase of the feature) can only raise the level. It never lowers it (`_due_level`).
-- The title comes from a `pr-title` line in TASKS.md. Without a valid `pr-title` line the title falls back to `chore(<stage>): <goal>` (`_merge_title` in `pr_base.py`). `chore` is no release type, so the fallback means no release and no bump. Every stage that releases needs a `pr-title` line.
+- The title comes from a `pr-title` line in TASKS.md. Without a valid `pr-title` line the title falls back to `chore(<stage>): <goal>` (`_merge_title` in `pr_base.py`). `chore` is a patch release by default, so the fallback means a patch release. Every stage that releases needs a `pr-title` line.
 - The release step after the merge reads the title from TASKS.md again (`_due_level`), not from the edited PR title. Keep the TASKS.md `pr-title` equal to the merged PR title, or the level the release step sees can differ from the one the PR shows.
 
 ## Step order

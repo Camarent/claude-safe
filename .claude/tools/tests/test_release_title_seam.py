@@ -7,20 +7,18 @@ from test_release_generic import GenericCase
 
 
 class FallbackTitle(GenericCase):
-    """A stage TASKS.md with no valid pr-title line: the squash title falls back to chore(...), which is not release-worthy."""
+    """A stage TASKS.md with no valid pr-title line: the squash title falls back to chore(...), which is a patch release."""
 
     def setUp(self):
         super().setUp()
         self.w(".work/s/TASKS.md", "goal: add x\n")
 
-    def test_fallback_title_is_chore_and_gives_no_due_level(self):
+    def test_fallback_title_is_chore_and_gives_a_patch(self):
         self.assertEqual(pr_base._merge_title(self.d, "s", "stage/s"), "chore(s): add x")
-        self.assertIsNone(pr_release._due_level(self.d, self.cfg, "s", "stage/s"))
+        self.assertEqual(pr_release._due_level(self.d, self.cfg, "s", "stage/s"), "patch")
 
-    def test_fallback_title_bump_reports_no_release_and_commits_nothing(self):
-        head = self.rev("stage/s")
-        self.assertEqual(self.bump(), "no release due: chore is not release-worthy")
-        self.assertEqual(self.rev("stage/s"), head)
+    def test_fallback_title_bumps_a_patch(self):
+        self.assertEqual(self.bump(), "patch bump v0.1.5 -> v0.1.6 (VERSION)")
 
 
 class SeamTest(GenericCase):

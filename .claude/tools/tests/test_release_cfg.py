@@ -19,7 +19,7 @@ class ReleaseDefaultsTest(unittest.TestCase):
     def test_section_fills_defaults(self):
         entries = release_entries(_cfg())
         self.assertEqual(entries["tag_pattern"], "v{version}")
-        self.assertEqual(entries["types"], {"feat": "minor", "fix": "patch", "perf": "patch"})
+        self.assertEqual(entries["types"], {"feat": "minor", "fix": "patch", "perf": "patch", "chore": "patch"})
         self.assertEqual(entries["extra_workflow"], "")
         self.assertEqual(entries["version_files"], [{"path": "pkg/__init__.py", "pattern": FILE["pattern"], "count": 1}])
 
@@ -78,7 +78,7 @@ class TitleLevelTest(unittest.TestCase):
             "perf: faster index": "patch",
             "feat(release): opt-in release step": "minor",
             "docs: explain setup": None,
-            "chore: bump deps": None,
+            "chore: bump deps": "patch",
             "Update the readme": None,
         }
         for title, level in cases.items():

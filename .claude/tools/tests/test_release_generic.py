@@ -99,10 +99,10 @@ class DueFromTitle(GenericCase):
         self.assertEqual(self.bump(), "no release due: docs is not release-worthy")
         self.assertEqual(self.rev("stage/s"), head)
 
-    def test_chore_title_creates_no_tag(self):
-        self.set_title("chore: bump a dev tool")
+    def test_docs_title_creates_no_tag(self):
+        self.set_title("docs: explain a tool")
         self.land()
-        self.assertEqual(self.release(), "no release due: chore is not release-worthy")
+        self.assertEqual(self.release(), "no release due: docs is not release-worthy")
         self.assertEqual(self.out("tag", "-l"), "")
 
 
