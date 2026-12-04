@@ -13,7 +13,7 @@ import contextlib
 import json
 import os
 import re
-import subprocess
+import subprocess  # noqa: F401  # re-export: tests patch agent_files.subprocess
 import sys
 import time
 from typing import Any
@@ -21,10 +21,43 @@ from typing import Any
 HERE = os.path.dirname(os.path.abspath(__file__))
 # imports below must follow this sys.path insert (python3 -I ignores PYTHONPATH)
 sys.path.insert(0, os.path.dirname(HERE))
-from pipeline import gitx
+from pipeline import gitx  # noqa: F401  # re-export: a name agent_files had before the split
 from pipeline.configuration import EXPLORE_MAX_TURNS
-from pipeline.shellwords import short_flag
+from pipeline.shellwords import short_flag  # noqa: F401  # re-export: a name agent_files had before the split
 from pipeline.util import swallowed
+
+from localmodel.agent_files_rules import (
+    _NAV_ARGS,
+    BOXES,
+    GIT_OK,
+    MAX_RESULT,
+    READ_LINES,
+    _Final,
+    _lp,
+    _repo_rel,
+    _tool_bash,
+    _tool_git,
+    _tool_out,
+    _tool_read,
+    run_tool,
+)
+
+# re-exports of localmodel.agent_files_rules: callers and tests reach these names through agent_files
+__all__ = [
+    "BOXES",
+    "GIT_OK",
+    "MAX_RESULT",
+    "READ_LINES",
+    "_Final",
+    "_NAV_ARGS",
+    "_lp",
+    "_repo_rel",
+    "_tool_bash",
+    "_tool_git",
+    "_tool_out",
+    "_tool_read",
+    "run_tool",
+]
 
 MAX_TURNS = EXPLORE_MAX_TURNS
 BUDGET_S = 240  # wall clock for the whole loop: past it the model is told to answer now. Below the 300 s limit of the plan context step (the answer call and the file digest still follow); 3 of 4 real runs hit that limit at 600
@@ -38,8 +71,6 @@ STATS: dict[
     str, Any
 ] = {}  # last agent_files() run: calls, model_secs, slowest_call, tool_calls, tool_errors (results starting "error:"), first_tool_error, tool_secs, slowest_tool, turns, ended (read by plan_run for the context metric)
 CALL_TIMEOUT_S = 300  # one model call; a hung server returns None so the caller falls back
-MAX_RESULT = 3000  # chars of one tool result handed back to the model
-READ_LINES = 80
 THINKING = True  # False sends thinking disabled: faster turns, no hidden tokens
 
 TOOLS = [
@@ -78,8 +109,6 @@ TOOLS = [
     },
 ]
 
-GIT_OK = ("ls-files", "log", "grep", "show")
-BOXES: dict[str, str] = {}  # {repo name: live repo dir}; when set, the read-only `bash` tool runs there, confined by safeshell (see explore.py)
 LSP = {"def": "Where a symbol is defined (language server). `file` and `symbol`.", "hover": "Type and doc of a symbol (language server). `file` and `symbol`."}
 TOOLS += [
     {
@@ -132,95 +161,6 @@ PROMPT = (
     "code = source files that change or must be read; tests = test files and fixtures of those; docs = CONTRACT.md, README.md, docs/ and module docs that describe the changed behaviour; "
     "data = schemas, vectors, translations (i18n), content and config. Fill every category the request touches: look for the tests and docs of each changed file on purpose, not only code.\n\n"
 )
-
-
-def _lp(repo, *args, t=60):
-    try:
-        return subprocess.run(["lp", *args], cwd=repo, capture_output=True, text=True, timeout=t, check=False).stdout
-    except (OSError, subprocess.TimeoutExpired) as ex:
-        swallowed("agent_files._lp", ex)  # lp missing or too slow: the tool result is empty
-        return ""
-
-
-def _repo_rel(root, path):
-    """Repo-relative path of PATH (absolute or relative; symlinks and `..` resolved); None when it is not a path inside ROOT."""
-    base = os.path.realpath(root)
-    rel = os.path.relpath(os.path.realpath(os.path.join(base, path)), base)
-    return None if rel in (os.curdir, os.pardir) or rel.startswith(os.pardir + os.sep) else rel
-
-
-class _Final(Exception):
-    """A tool result that is returned as is: an error line, or output already cut to its own limit."""
-
-
-_NAV_ARGS = {  # tool -> (nav subcommand, argument keys, timeout)
-    "outline": ("outline", ("file",), 60),
-    "refs": ("refs", ("name",), 60),
-    "def": ("def", ("file", "symbol"), 90),
-    "hover": ("hover", ("file", "symbol"), 90),
-    "symbols": ("symbols", ("name",), 90),
-    "diag": ("diag", ("file",), 90),
-}
-
-
-def _tool_bash(a):
-    if a.get("repo") not in BOXES:
-        raise _Final("error: no shell in this run")
-    import safeshell
-
-    raise _Final(safeshell.run(str(a["cmd"]), BOXES[a["repo"]])[: MAX_RESULT * 2])
-
-
-def _tool_git(root, a):
-    import shlex
-
-    argv = shlex.split(str(a["args"]))
-    if not argv or argv[0] not in GIT_OK or any(x.startswith(("--output", "--ext-diff", "-c")) for x in argv):
-        raise _Final("error: allowed git commands: " + ", ".join(GIT_OK))
-    if argv[0] == "grep" and any(x == "-f" or x.startswith(("--file", "--open-files")) or short_flag(x, "fO") for x in argv):
-        raise _Final("error: git grep: no -f, --file or -O (reads a file or runs a pager)")
-    return gitx.run(root, "--no-pager", *argv).stdout
-
-
-def _tool_read(root, a):
-    rel = _repo_rel(root, str(a["file"]))
-    if rel is None:
-        raise _Final("error: path outside the repo")
-    p = os.path.join(os.path.realpath(root), rel)
-    s, e = max(int(a["start"]), 1), int(a["end"])
-    with open(p, encoding="utf-8", errors="replace") as fh:
-        lines = fh.read().splitlines()[s - 1 : min(e, s + READ_LINES - 1)]
-    return "\n".join(f"{s + i}: {x}" for i, x in enumerate(lines))
-
-
-def _tool_out(root, name, a):
-    """Raw result of tool NAME; raises _Final for a result that skips the common cut."""
-    if name == "find":
-        return _lp(root, "find", str(a["query"]), "--no-model")
-    if name in _NAV_ARGS:
-        sub, keys, t = _NAV_ARGS[name]
-        return _lp(root, "nav", sub, *[str(a[k]) for k in keys], t=t)
-    if name == "bash":
-        return _tool_bash(a)
-    if name == "git":
-        return _tool_git(root, a)
-    if name == "read":
-        return _tool_read(root, a)
-    raise _Final("error: unknown tool")
-
-
-def run_tool(repos, name, a):
-    """Result text of one tool call; an unknown repo or a bad argument gives a one-line error, never an exception."""
-    root = repos.get(a.get("repo"))
-    if root is None:
-        return "error: unknown repo; use one of " + ", ".join(repos)
-    try:
-        out = _tool_out(root, name, a)
-    except _Final as fin:
-        return str(fin)
-    except (KeyError, ValueError, OSError, subprocess.TimeoutExpired) as ex:
-        return f"error: {str(ex)[:100]}"
-    return (out.strip() or "(no result)")[:MAX_RESULT]
 
 
 def _post(messages, tools=True):
