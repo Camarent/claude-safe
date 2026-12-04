@@ -18,7 +18,7 @@ class CmdGuardParseTest(unittest.TestCase):
 
     def test_sh_c_body_with_escaped_inner_quotes_is_checked(self):
         # C2: the escaped quotes do not end the body early, so the piped qrun call is seen
-        cmd = 'sh -c "cs-qrun -- x \\"a\\" | tail"'
+        cmd = 'sh -c "cs-qrun -- x \\"a\\" | grep ok"'
         self.assertIn("pipe", cmd_guard.verdict(cmd))
 
     def test_plain_timeout_test_keeps_verdict(self):

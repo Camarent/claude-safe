@@ -36,6 +36,11 @@ QRUN_CHAIN_READ_ONLY: tuple[str, ...] = (
     "tail",
     "test",
 )  # commands that may follow `qrun ... &&` (pipeline/qrun_chain.py: cmd_guard and plan_testcmd): read-only, and no redirect or substitution in the part
+QRUN_PIPE_TAIL: tuple[str, ...] = (
+    "head",
+    "tail",
+    "wc",
+)  # the only command that may end a pipe after qrun (`cs-qrun -- x | tail -5`): it only trims or counts the output (pipeline/qrun_chain.py pipe_tail_ok)
 QRUN_HEAD_WRAPPERS = frozenset(
     {"env", "nohup", "time", "exec", "command", "nice", "builtin"}
 )  # words dropped before the command head (pipeline/qrun_chain.py strip_prefix); `timeout DURATION` is handled apart
