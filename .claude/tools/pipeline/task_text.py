@@ -56,11 +56,8 @@ def _counted_ents(texts, ents, skip_fix, skip_ids):
     return ents
 
 
-def has_e2e_task(stage_dir, ents, last_wave_only, skip_fix=False, skip_ids=()) -> bool:
-    """-> True when a task of ENTS (only the last wave when LAST_WAVE_ONLY) has a Done line matching E2E_DONE_RE. ENTS are dicts with `id` and `wave`; their task files sit in STAGE_DIR. SKIP_FIX ignores every task whose file has an `Audit-fix: yes` header line; SKIP_IDS ignores the recorded audit fix task ids. An audit fix task never counts as the e2e task."""
+def has_e2e_task(stage_dir, ents, skip_fix=False, skip_ids=()) -> bool:
+    """-> True when a task of ENTS, in any wave, has a Done line matching E2E_DONE_RE. ENTS are dicts with `id` and `wave`; their task files sit in STAGE_DIR. SKIP_FIX ignores every task whose file has an `Audit-fix: yes` header line; SKIP_IDS ignores the recorded audit fix task ids. An audit fix task never counts as the e2e task."""
     texts = {e["id"]: read_text(os.path.join(stage_dir, e["id"] + ".md")) for e in ents}
     ents = _counted_ents(texts, ents, skip_fix, skip_ids)
-    if not ents:
-        return False
-    last = max(e["wave"] for e in ents)
-    return any(_E2E_RE.search(" ".join(value for _, value in lines(texts[e["id"]], "Done"))) for e in ents if not last_wave_only or e["wave"] == last)
+    return any(_E2E_RE.search(" ".join(value for _, value in lines(texts[e["id"]], "Done"))) for e in ents)

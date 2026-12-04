@@ -467,12 +467,9 @@ def ui_e2e_finding(a, flags, tasks, skip_ids=()) -> str | None:
     if not flags["ui"] or not tasks:
         return None
     stage_root = os.path.join(a.dir, WORK_DIR, a.stage)  # task files sit in .work/<stage>/, next to TASKS.md
-    if has_e2e_task(stage_root, tasks, last_wave_only=True, skip_fix=True, skip_ids=skip_ids):
+    if has_e2e_task(stage_root, tasks, skip_fix=True, skip_ids=skip_ids):
         return None
-    last = max(t["wave"] for t in tasks)
-    return (
-        f"FAIL: ui stage: no task in its last wave (W{last}) has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
-    )
+    return "FAIL: ui stage: no task in any wave has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
 
 
 def _small_fix(tasks, flags) -> bool:

@@ -2,6 +2,7 @@
 
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -90,6 +91,38 @@ class LinesTest(unittest.TestCase):
             [name for name, _ in task_text.lines(M25_TASK, "Goal", "Done", "Test")],
             ["Goal", "Done", "Test"],
         )
+
+
+E2E_DONE = "Done: C1: an end-to-end flow runs in a browser against the running server and passes"
+PLAIN_DONE = "Done: C1: the unit tests pass"
+
+
+class HasE2eTaskTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = tmp.name
+
+    def write(self, tid, text):
+        with open(os.path.join(self.d, tid + ".md"), "w", encoding="utf-8") as f:
+            f.write(f"Goal: g\n{text}\n")
+
+    def test_e2e_in_wave_one_counts_when_last_wave_is_plain(self):
+        self.write("task-1", E2E_DONE)
+        self.write("task-2", PLAIN_DONE)
+        ents = [{"id": "task-1", "wave": 1}, {"id": "task-2", "wave": 2}]
+        self.assertTrue(task_text.has_e2e_task(self.d, ents))
+
+    def test_audit_fix_task_never_counts_as_the_e2e_task(self):
+        self.write("task-1", PLAIN_DONE)
+        self.write("task-2", f"Audit-fix: yes\n{E2E_DONE}")
+        ents = [{"id": "task-1", "wave": 1}, {"id": "task-2", "wave": 2}]
+        self.assertFalse(task_text.has_e2e_task(self.d, ents, skip_fix=True))
+
+    def test_no_e2e_anywhere_is_false(self):
+        self.write("task-1", PLAIN_DONE)
+        ents = [{"id": "task-1", "wave": 1}]
+        self.assertFalse(task_text.has_e2e_task(self.d, ents))
 
 
 if __name__ == "__main__":

@@ -66,17 +66,28 @@ class UiE2eFindingTest(unittest.TestCase):
         ]
         self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, tasks))
 
-    def test_e2e_only_in_wave_one_fails_when_last_wave_is_plain(self):
+    def test_e2e_only_in_wave_one_passes_when_last_wave_is_plain(self):
         self.write_task("task-1", E2E_DONE)
         self.write_task("task-2", DECOY_DONE)
         tasks = [
             {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
             {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
         ]
-        self.assertTrue((audit_phases.ui_e2e_finding(self.a, UI, tasks) or "").startswith("FAIL"))
+        self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, tasks))
+
+    def test_no_e2e_in_any_wave_fails_without_last_wave_wording(self):
+        self.write_task("task-1", DECOY_DONE)
+        self.write_task("task-2", DECOY_DONE)
+        tasks = [
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        finding = audit_phases.ui_e2e_finding(self.a, UI, tasks) or ""
+        self.assertTrue(finding.startswith("FAIL"))
+        self.assertNotIn("last wave", finding)
 
     def test_fix_task_without_header_and_no_e2e_fails(self):
-        self.write_task("task-1", E2E_DONE)
+        self.write_task("task-1", DECOY_DONE)
         self.write_task("task-2", DECOY_DONE)
         tasks = [
             {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
