@@ -49,6 +49,27 @@ class RoleLinesTest(unittest.TestCase):
         self.assertEqual(rn._calls({"search": 5, "grep": 0, "nav": 2}), (5, 2))
         self.assertEqual(rn._calls({"grep": 4, "nav": 2}), (6, 2))
 
+    def test_role_lines_golden_output(self):
+        rows = {"s1": [row("dev", 9, 1, units=2000.0), row("lead", 0, 0, units=500.0)], "s2": [row("tester", 3, 7, units=1000.0)]}
+        self.assertEqual(
+            rn.role_lines(rows),
+            [
+                "RETRO-ROLE s1 dev           sessions 1, cost 2.0k units, search 10, lp 1, nav share 10% <30% goal",
+                "RETRO-ROLE s1 reviewer      sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s1 architect     sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s1 sec-auditor   sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s1 arch-auditor  sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s1 lead          sessions 1, cost 0.5k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s2 dev           sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s2 reviewer      sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s2 architect     sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s2 sec-auditor   sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s2 arch-auditor  sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s2 lead          sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
+                "RETRO-ROLE s2 tester        sessions 1, cost 1.0k units, search 10, lp 7, nav share 70%",
+            ],
+        )
+
 
 def _turn(ts):
     u = {"input_tokens": 5, "cache_creation_input_tokens": 1_000_000, "cache_read_input_tokens": 0, "output_tokens": 10}

@@ -36,21 +36,24 @@ from pipeline.shellwords import starts_command
 from pipeline.util import append_jsonl, now, read_jsonl
 
 from retro import lead_cost, ledger
+from retro.role_lines import GREP_MIN as GREP_MIN
+from retro.role_lines import NAV_SHARE as NAV_SHARE
+from retro.role_lines import ROLE_ORDER as ROLE_ORDER
+from retro.role_lines import _calls as _calls
+from retro.role_lines import _role_line as _role_line
+from retro.role_lines import role_lines as role_lines
 
 LEAD_CTX, AGENT_CTX = 150_000, 100_000
 TURN_CAPS = {"dev": 40, "reviewer": 40, "tester": 40, "web-tester": 40, "sec-auditor": 100, "arch-auditor": 100, "ux-reviewer": 100, "architect": 100}
 HEAVY = ("sec-auditor", "arch-auditor", "ux-reviewer", "architect")
 HEAVY_SHARE, TASK_MULT = 0.40, 3.0
 BIG_READ_CHARS, BIG_READS = 30_000, 3  # whole-file Read (no offset/limit) with a result above this; trips at this many per transcript
-GREP_MIN = 10  # grep/rg calls in one transcript before the local.py comparison matters
 GREP_NAMES = ("grep", "rg", "egrep")  # command words that count as a grep call
 WAVE_MULT, WAVE_MIN = 2.0, 3  # wave-cost: a wave above this x the median wave cost, needs this many waves
 WAVE_FLOOR_USD = 0.25  # wave-cost: cheaper waves are never flagged (with `depends` a "wave" is one scheduler tick worth cents, so the ratio alone is noise)
 NOTOOLS_SHARE = 0.5  # tools-missing: more than this share of sessions without tool data
 LP_RE = "(?:" + "|".join(rf"(?:^|[\s;|&(/]){re.escape(n)}" for n in SEARCH_TOOL_NAMES) + ")"  # the tool by any name in SEARCH_TOOL_NAMES
 CENT = 0.005  # digest-stale: USD difference that counts as a mismatch
-NAV_SHARE = 0.3  # goal: at least this share of search calls (local.py vs grep) goes through local.py
-ROLE_ORDER = ("dev", "reviewer", "architect", "sec-auditor", "arch-auditor", "lead")  # roles always shown by role_lines; other agent kinds follow when present
 
 
 CTX_SLOW_S = 300  # context step longer than this trips context-slow (owner 2026-11-01: ideal under 300 s, hard limit 600 s)
@@ -161,45 +164,6 @@ def role_ratios(rows):
         a[0] += r["nav"]
         a[1] += r["grep"] + r["nav"]
     return ", ".join(f"{k} {a}/{t} ({a / t:.0%})" for k, (a, t) in sorted(agg.items()) if t) or "none"
-
-
-def _calls(r):
-    """-> (search calls, lp calls) of one row. Session keys (SESS_SEARCH_CALLS, SESS_LP_CALLS) first; then row['search'] for search; old rows fall back to grep + nav and nav."""
-    if SESS_SEARCH_CALLS in r:
-        search = r[SESS_SEARCH_CALLS]
-    elif "search" in r:
-        search = r["search"]
-    else:
-        search = r["grep"] + r["nav"]
-    lp = r[SESS_LP_CALLS] if SESS_LP_CALLS in r else r["nav"]
-    return search, lp
-
-
-def _role_line(stage, kind, n, units, search, lp):
-    """One role line: sessions, cost, search and lp calls, nav share; the goal flag when the share is under NAV_SHARE on GREP_MIN calls."""
-    share = lp / search if search else None
-    flag = f" <{NAV_SHARE:.0%} goal" if share is not None and search >= GREP_MIN and share < NAV_SHARE else ""
-    share_txt = "n/a" if share is None else f"{share:.0%}"
-    return f"RETRO-ROLE {stage or '?'} {kind:<13} sessions {n}, cost {units / 1000:.1f}k units, search {search}, lp {lp}, nav share {share_txt}{flag}"
-
-
-def role_lines(rows_by_stage):
-    """Per stage and role one line (ROLE_ORDER roles always; other kinds when present): sessions, cost, search calls, lp calls, nav share. Rows are (kind, desc, counts)."""
-    out = []
-    for stage, rows in rows_by_stage.items():
-        agg: dict = {}
-        for kind, _, r in rows:
-            search, lp = _calls(r)
-            a = agg.setdefault(kind, [0, 0.0, 0, 0])
-            a[0] += 1
-            a[1] += r.get("units", 0.0)
-            a[2] += search
-            a[3] += lp
-        kinds = [*ROLE_ORDER, *sorted(k for k in agg if k not in ROLE_ORDER)]
-        for kind in kinds:
-            n, units, search, lp = agg.get(kind, [0, 0.0, 0, 0])
-            out.append(_role_line(stage, kind, n, units, search, lp))
-    return out
 
 
 def explore_ratio(rows):
