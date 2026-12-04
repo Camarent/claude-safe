@@ -14,7 +14,7 @@ from unittest import mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import testrun
-from pipeline import cli_orch
+from pipeline import cli_orch, cli_orch_cmds
 
 TASK_ONE = "task-1"
 
@@ -55,7 +55,7 @@ class RetryBlockedCheck(unittest.TestCase):
         with (
             mock.patch.object(testrun, "run", return_value=(verdict, note)),
             mock.patch.object(testrun, "workdir", return_value=self.t),
-            mock.patch.object(cli_orch, "_job_has_commits", return_value=commits),
+            mock.patch.object(cli_orch_cmds, "_job_has_commits", return_value=commits),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             cli_orch.cmd_reset(a)

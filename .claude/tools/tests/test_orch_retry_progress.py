@@ -33,7 +33,7 @@ class RetryProgressTest(unittest.TestCase):
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(out),
         ):
-            cli_orch._refresh_job(a, "unused.jsonl")
+            cli_retry._refresh_job(a, "unused.jsonl")
         expected = cli_retry.REFRESH_PROGRESS.format(step="step-a")
         self.assertIn(("stderr", expected), events)
         self.assertLess(events.index(("stderr", expected)), events.index(("refresh", ("/d", "s", "step-a"))))
@@ -49,7 +49,7 @@ class RetryProgressTest(unittest.TestCase):
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(out),
         ):
-            cli_orch._refresh_job(a, "unused.jsonl")
+            cli_retry._refresh_job(a, "unused.jsonl")
         self.assertEqual(json.loads(out.getvalue()), {"refreshed": "step-a", **res})
         self.assertIn(cli_retry.REFRESH_PROGRESS.format(step="step-a"), err.getvalue())
 

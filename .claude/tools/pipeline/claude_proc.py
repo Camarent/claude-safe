@@ -1,0 +1,85 @@
+"""Process tracking of the headless `claude` sessions: the live Popen list, the stop flag, the pgid file of a stage and the signal guard that kills every live group. Moved out of claude.py unchanged; claude imports these names back, so its callers keep their paths."""
+
+import contextlib
+import os
+import signal
+import subprocess
+import threading
+from collections.abc import Iterator
+from typing import NoReturn
+
+from .configuration import INIT_PID, STOP_SIGNALS
+from .util import write_text
+
+LIVE: list[subprocess.Popen] = []  # Popen objects (sessions and script steps) this process started and has not yet reaped
+STOPPING = False  # set by kill_on_signal: no new session starts once the driver is told to stop
+
+
+def track(p) -> subprocess.Popen:
+    LIVE.append(p)
+    return p
+
+
+def untrack(p) -> None:
+    if p in LIVE:
+        LIVE.remove(p)
+
+
+PGID_LOCK = threading.Lock()  # sessions of one wave start and end on pool threads
+
+
+def pgid_record(path, pid) -> None:
+    """Append PID (a session's process group id: it leads its own group) as one line of the stage's pgid file PATH."""
+    with PGID_LOCK, open(path, "a") as f:
+        f.write(f"{pid}\n")
+
+
+def pgid_forget(path, pid) -> None:
+    """Drop PID's line from the pgid file PATH; the file goes when no live session is left in it."""
+    with PGID_LOCK:
+        try:
+            with open(path) as f:
+                left = [line for line in f if line.strip() != str(pid)]
+        except OSError:
+            return
+        if left:
+            write_text(path, "".join(left))
+        else:
+            os.remove(path)
+
+
+def kill_group(p) -> None:
+    with contextlib.suppress(OSError):
+        os.killpg(p.pid, signal.SIGKILL)  # the session leads its own group, so background children die with it
+
+
+def kill_all() -> None:
+    """Kill the process group of every live session or script step (driver stop)."""
+    for p in list(LIVE):
+        kill_group(p)
+
+
+@contextlib.contextmanager
+def kill_on_signal() -> Iterator[None]:
+    """Driver guard: SIGTERM and SIGINT kill every live session group, then exit. Without it the headless claude sessions outlive the driver and keep editing the job worktree."""
+    global STOPPING
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def stop(signum, _frame) -> NoReturn:
+        global STOPPING
+        STOPPING = True
+        kill_all()
+        raise SystemExit(128 + signum)
+
+    sigs = [getattr(signal, name) for name in STOP_SIGNALS]
+    if os.getpid() == INIT_PID:  # container init: a hangup is not a stop request, leave SIGHUP alone
+        sigs = [s for s in sigs if s != signal.SIGHUP]
+    old = {sig: signal.signal(sig, stop) for sig in sigs}
+    try:
+        yield
+    finally:
+        for sig, handler in old.items():
+            signal.signal(sig, handler)
+        STOPPING = False

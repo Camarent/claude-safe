@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude
+from pipeline import claude, claude_proc
 from pipeline import session as session_mod
 
 NOTICE = "You've hit your 5-hour limit · resets 8pm (UTC)"
@@ -30,14 +30,14 @@ class WaitSignalTest(unittest.TestCase):
             mock.patch.object(claude, "tool_setting", return_value=900),
             mock.patch.object(claude.subprocess, "run", side_effect=AssertionError("real git")),
             mock.patch.object(claude.time, "sleep", side_effect=AssertionError("real sleep")),
-            mock.patch.object(claude, "kill_all") as kill_all,
+            mock.patch.object(claude_proc, "kill_all") as kill_all,
             claude.kill_on_signal(),
             self.assertRaises(SystemExit) as cm,
         ):
             session_mod.session(["-p", "x"], ".", STEP_TIMEOUT_S, sleep=signal_on_sleep, now=lambda: 0.0)
         self.assertEqual(run.call_count, 1)
         kill_all.assert_called_once_with()
-        self.assertFalse(claude.STOPPING)
+        self.assertFalse(claude_proc.STOPPING)
         return cm.exception.code
 
     def test_sigterm_during_the_wait_exits_143(self):

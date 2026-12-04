@@ -16,7 +16,7 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, cli_retry
+from pipeline import cli_orch, cli_orch_cmds, cli_retry
 
 HEADING_RE = re.compile(r"^## ADDENDUM \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$", re.M)
 
@@ -42,9 +42,9 @@ class RetryAddendum(unittest.TestCase):
     def retry(self, step="task-1", note="", addendum=""):
         a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step=step, note=note, from_step="", addendum=addendum)
         with (
-            mock.patch.object(cli_orch, "_refresh_job"),
+            mock.patch.object(cli_orch_cmds, "_refresh_job"),
             mock.patch.object(cli_orch, "_reset_fix_chain"),
-            mock.patch.object(cli_orch, "_blocked_dev_is_green", return_value=False),
+            mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             cli_orch.cmd_reset(a)

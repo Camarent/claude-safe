@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude
+from pipeline import claude, claude_proc
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -43,7 +43,7 @@ class PgidForgetWritesAtomically(unittest.TestCase):
         path = os.path.join(cwd, "pgid")
         with open(path, "w", encoding="utf-8") as f:
             f.write("111\n222\n")
-        with mock.patch.object(claude, "write_text", wraps=claude.write_text) as wt:
+        with mock.patch.object(claude_proc, "write_text", wraps=claude_proc.write_text) as wt:
             claude.pgid_forget(path, 111)
         wt.assert_called_once_with(path, "222\n")
         with open(path, encoding="utf-8") as f:
@@ -54,7 +54,7 @@ class PgidForgetWritesAtomically(unittest.TestCase):
         path = os.path.join(cwd, "pgid")
         with open(path, "w", encoding="utf-8") as f:
             f.write("111\n")
-        with mock.patch.object(claude, "write_text") as wt:
+        with mock.patch.object(claude_proc, "write_text") as wt:
             claude.pgid_forget(path, 111)
         wt.assert_not_called()
         self.assertFalse(os.path.exists(path))
