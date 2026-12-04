@@ -288,3 +288,7 @@ Reason: the pr-ready and merge steps decided from the local run alone; a red CI 
 - D9 Dependabot and secret-scanning alerts have no per-branch view, so `pipeline/pr_findings.py` counts an alert as new when GitHub created it after the PR. Code-scanning alerts are compared with the base branch by rule, path and message. Reason: a repo-level alert created before the PR is not caused by it.
 - Fail closed: a check-run or alert read that fails blocks (`CiReadError`, `FindingsReadError`); it is never read as "no checks" or "no alerts".
 - Merge re-check: the merge names the checked head sha with `--match-head-commit`, and there is no force path. Reason: a head that moves after the check must be checked again, not merged.
+
+## Tool modules under 500 lines (later-batch-12)
+
+Reason: the architecture audit flagged `steps.py` (should-fix S1) and `retro_numbers.py` (should-fix S2) as oversized and skipped them in earlier batches. Both are split now, and the audit S1 and S2 are closed. Each split moved code unchanged; the old module re-exports its names. The new modules are listed in `docs/ARCHITECTURE.md` under "Split tool modules".
