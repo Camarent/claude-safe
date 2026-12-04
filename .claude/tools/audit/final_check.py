@@ -37,6 +37,7 @@ from pipeline.configuration import (
     GATE_PARALLEL_KEY,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
+    QRUN_PREFIX,
     WORK_DIR,
     ConfigError,
     ci_gate_env,
@@ -146,8 +147,9 @@ def _run_one(c, repo, env, runner):
 
 def _run_once(c, repo, env, runner):
     t0 = time.time()
+    shell_cmd = c[len(QRUN_PREFIX) :] if c.startswith(QRUN_PREFIX) else c  # the run is already under qrun: a second cs-qrun would not be found
     try:
-        r = runner([sys.executable, "-I", QRUN, "--", "sh", "-c", c], cwd=repo, env=env, capture_output=True, text=True, timeout=_timeout() + 60)
+        r = runner([sys.executable, "-I", QRUN, "--", "sh", "-c", shell_cmd], cwd=repo, env=env, capture_output=True, text=True, timeout=_timeout() + 60)
         rc, text = r.returncode, (r.stdout + r.stderr).strip()
     except subprocess.TimeoutExpired:
         rc, text = 124, f"timed out after {_timeout():g}s (ORCH_SCRIPT_TIMEOUT)"

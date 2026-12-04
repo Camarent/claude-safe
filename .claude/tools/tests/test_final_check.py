@@ -54,6 +54,18 @@ class FinalCheckTest(unittest.TestCase):
         self.assertIn("cannot run", res[1][3])
         self.assertTrue(fc.report(res).startswith("VERDICT: FAIL"))
 
+    def test_leading_qrun_prefix_is_stripped_before_the_run(self):
+        seen = []
+
+        def record(args, **kw):
+            seen.append(args[-1])
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        cmds = ["cs-qrun -- make test", "make build", "echo cs-qrun -- x"]
+        res = fc.run_all(cmds, tempfile.gettempdir(), dict(os.environ), runner=record)
+        self.assertEqual(seen, ["make test", "make build", "echo cs-qrun -- x"])
+        self.assertEqual([r[0] for r in res], cmds)  # the report keeps the configured command text
+
     def test_run_all_runs_everything_and_report_puts_failures_first(self):
         d = tracked_mkdtemp()
         res = fc.run_all(["exit 0", "echo bad; exit 3", "exit 0"], d, dict(os.environ))
