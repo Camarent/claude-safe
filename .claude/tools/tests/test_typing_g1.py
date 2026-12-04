@@ -1,11 +1,11 @@
-"""Return annotations on the public defs of worktree, worktree_base and worktree_merge (group 1 of the typing split): every module-level or method def not starting with `_` names its return type."""
+"""Return annotations on the public defs of worktree, worktree_base, worktree_marks and worktree_merge (group 1 of the typing split): every module-level or method def not starting with `_` names its return type."""
 
 import ast
 import os
 import unittest
 
 PIPELINE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline")
-MODULES = ("worktree.py", "worktree_base.py", "worktree_merge.py")
+MODULES = ("worktree.py", "worktree_base.py", "worktree_marks.py", "worktree_merge.py")
 
 
 def unannotated_public(source):

@@ -11,7 +11,7 @@ from contextlib import redirect_stderr
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import gitx, worktree, worktree_base, worktree_merge
+from pipeline import gitx, worktree, worktree_base, worktree_marks, worktree_merge
 from pipeline.configuration import JOB_BRANCH_PREFIX
 
 
@@ -101,13 +101,13 @@ class CrashAndVersionTest(unittest.TestCase):
 
     def test_old_git_gives_a_clear_error(self):
         out = subprocess.CompletedProcess([], 0, stdout="git version 2.30.1\n", stderr="")
-        with mock.patch.object(worktree_merge, "_GIT_VERSION", []), mock.patch.object(worktree_merge.subprocess, "run", return_value=out) as run:
+        with mock.patch.object(worktree_marks, "_GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out) as run:
             for _ in range(2):
                 with self.assertRaisesRegex(RuntimeError, r"git >= 2\.38 needed"):
                     worktree._need_merge_tree()
             self.assertEqual(run.call_count, 1)  # read once
         out = subprocess.CompletedProcess([], 0, stdout="git version 2.43.0\n", stderr="")
-        with mock.patch.object(worktree_merge, "_GIT_VERSION", []), mock.patch.object(worktree_merge.subprocess, "run", return_value=out):
+        with mock.patch.object(worktree_marks, "_GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out):
             worktree._need_merge_tree()
 
     def test_save_patch_failure_leaves_one_stderr_line(self):

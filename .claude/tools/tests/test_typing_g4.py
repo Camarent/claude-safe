@@ -8,9 +8,6 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLAN_FILES = os.path.join(TOOLS, "pipeline", "plan_files.py")
 
 GROUP = [
-    "phase_ref",
-    "phases_ordered",
-    "next_open_phase",
     "started_tasks",
     "tasks_path",
     "read_entries",
@@ -53,7 +50,7 @@ def _public_defs(tree):
 class TypingGroup4Test(unittest.TestCase):
     def test_group_is_the_public_defs_after_the_first_24(self):
         public = [n.name for n in _public_defs(_tree())]
-        self.assertEqual(public[24:], GROUP)
+        self.assertEqual(public[-len(GROUP) :], GROUP)  # phase_ref and its siblings moved to plan_phases.py
 
     def test_every_group_def_has_return_annotation(self):
         defs = {n.name: n for n in _public_defs(_tree())}
