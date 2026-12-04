@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_feature, cli_wave
+from pipeline import cli_feature, cli_wave, cli_wave_lock
 from pipeline import plan_files as pf
 from pipeline.configuration import STAGE_LOCK, WORK_DIR
 
@@ -196,7 +196,7 @@ class OtherDriverTests(unittest.TestCase):
                 raise BlockingIOError(11, "probe holds the lock shared")
             return real_flock(fd, op)
 
-        with mock.patch.object(cli_wave.fcntl, "flock", side_effect=probe_first), mock.patch.object(cli_wave.time, "sleep") as sleep:
+        with mock.patch.object(cli_wave_lock.fcntl, "flock", side_effect=probe_first), mock.patch.object(cli_wave_lock.time, "sleep") as sleep:
             self.assertTrue(cli_wave._take_lock(str(path)))
         self.addCleanup(cli_wave._release_lock, str(path))
         self.assertEqual(len(calls), 2)

@@ -1,0 +1,99 @@
+"""--dry-run of the wave driver: walks a stage in a scratch copy, answering every dispatch with a stub verdict. Nothing real runs. cli_wave re-exports these names."""
+
+import contextlib
+import os
+import shutil
+import tempfile
+
+from . import driver, entry, limits
+from .briefs import ENV_DRY_NO_CCN
+from .configuration import CLEAN, DONE, EV_DISPATCH, EXIT_LIMIT, PASS, TOOLS_DIR, WAVE_STEP_CAP, WAVE_UNLIMITED, WORK_DIR
+from .ctx import Ctx
+from .run import Run
+from .util import read_jsonl, work_path, write_text
+
+STUB_VERDICT = {"reviewer": PASS, "tester": PASS, "web-tester": PASS, "sec-auditor": CLEAN, "arch-auditor": CLEAN, "ux-reviewer": CLEAN}
+CLEANUP_STEP = "cleanup"  # the stage's last script step: it deletes the task files, so a stage with tasks and no DONE cleanup is not settled
+
+
+def _dry_copy(a):
+    """-> (scratch dir, Ctx on it), or None when the stage dir does not exist."""
+    top = a.stage.split("/")[0]  # a phase `F/phases/NN-x`: copy the whole feature folder (Plan.md and the sibling phases decide who is audited)
+    src = os.path.join(a.dir, WORK_DIR, top)
+    if not os.path.isdir(os.path.join(a.dir, WORK_DIR, a.stage)):
+        print(f"no such stage dir: {os.path.join(a.dir, '.work', a.stage)}")
+        return None
+    tmp = tempfile.mkdtemp(prefix="wave-dry-")  # the caller removes it
+    shutil.copytree(src, os.path.join(tmp, WORK_DIR, top), ignore=shutil.ignore_patterns("wave.lock"))
+    for f in os.listdir(a.dir):
+        if (f.endswith(".md") or f == "pipeline.json") and os.path.isfile(os.path.join(a.dir, f)):
+            shutil.copy(os.path.join(a.dir, f), tmp)
+    return tmp, Ctx(Run.of(a).at(dir=tmp))
+
+
+def _stub_plan(a):
+    """--stub TASK:ROLE=V1[,V2...] (repeatable) -> {(task, role): [verdicts]}, built once per walk."""
+    return Run.of(a).stub_plan
+
+
+def _dry_answer(a, c, tmp, d, steps):
+    """Print one dispatch and answer it with its stub verdict."""
+    print(
+        f"step {steps} {d['id']} {d['agent']}/{d['model'] or '-'}"
+        + (f"/{d['effort']}" if d.get("effort") else "")
+        + (f"  {d['prompt'].replace(TOOLS_DIR, '<tools>')[:110]}" if d["agent"] == "script" else "")
+    )
+    verdict = DONE if d["agent"] == "script" else STUB_VERDICT.get(d["agent"], DONE)
+    task = next(
+        (e.get("task") for e in read_jsonl(c.log) if e["ev"] == EV_DISPATCH and e["id"] == d["id"]), None
+    )  # `orch next` strips the task from the dispatch
+    forced = _stub_plan(a).get((task, d["agent"]))
+    if forced:  # --stub: this task's role answers the listed verdicts in order, the last one repeats
+        verdict = forced.pop(0) if len(forced) > 1 else forced[0]
+    write_text(work_path(c.w, f"report-{d['id']}.md", create=True), f"VERDICT: {verdict}\n")
+    driver.orch_inproc("report", a.stage, tmp, "--id", d["id"])
+
+
+@contextlib.contextmanager
+def _dry_env():
+    """Set ENV_DRY_NO_CCN for the walk; the orch subprocesses inherit it. Restored after."""
+    old = os.environ.get(ENV_DRY_NO_CCN)
+    os.environ[ENV_DRY_NO_CCN] = "1"
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop(ENV_DRY_NO_CCN, None)
+        else:
+            os.environ[ENV_DRY_NO_CCN] = old
+
+
+def dry_walk(a) -> int:
+    """--dry-run: walk the whole stage in a scratch copy of .work/S (and the top-level *.md and pipeline.json), answering every dispatch with a stub verdict. Prints one line per dispatch. Nothing real runs, the real state is untouched."""
+    a = Run.of(a)
+    copied = _dry_copy(a)
+    if copied is None:
+        return 1
+    tmp, c = copied
+    try:
+        with _dry_env():
+            return _dry_loop(a, tmp, c)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _dry_loop(a, tmp, c):
+    n = wave = steps = 0  # n, wave: model sessions only (as in the real run); steps bounds the loop whatever the plan does
+    while n < (a.max_dispatches or WAVE_UNLIMITED) and wave < (a.max_waves or WAVE_UNLIMITED) and steps < WAVE_STEP_CAP:
+        r = driver.orch_inproc("next", a.stage, tmp)
+        act = r.get("action")
+        if act != "dispatch":
+            print(f"{act}: {r.get('message', '')[:200]}")
+            return 0
+        steps += 1
+        wave += any(d["agent"] != "script" and limits.is_heavy(d["agent"], d.get("model")) for d in r["dispatches"])
+        for d in r["dispatches"]:
+            n += d["agent"] != "script" and limits.is_heavy(d["agent"], d.get("model"))
+            _dry_answer(a, c, tmp, d, steps)
+    print(entry.limit_line(f"{n} Sonnet/Opus dispatches, {wave} waves with one, {steps} steps"))
+    return EXIT_LIMIT

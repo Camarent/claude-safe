@@ -9,74 +9,84 @@ Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from t
 """
 
 import argparse
-import contextlib
-import fcntl
 import os
-import re
-import shutil
 import signal
 import sys
-import tempfile
 import threading
-import time
-import unicodedata
 from pathlib import Path
 
-from . import driver, entry, gitx, graph, launcher_guard, lead_context, limits, metrics, ops_preflight, pr_ops, progress, step_state
+from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, pr_ops, progress
 from . import preflight as env_preflight
 from .branches import dirty_block, ensure_work_branch, red_base_block
-from .briefs import ENV_DRY_NO_CCN
+
+# The split: these names moved to cli_wave_status, cli_wave_dry, cli_wave_lock and cli_wave_ask. Re-exported here (`X as X`) so cli_wave.X keeps working for the tests and cli_feature.
+from .cli_wave_ask import ASK_CMD_RE as ASK_CMD_RE
+from .cli_wave_ask import ASK_ESCAPE_CATEGORIES as ASK_ESCAPE_CATEGORIES
+from .cli_wave_ask import ASK_FINDINGS_LINES as ASK_FINDINGS_LINES
+from .cli_wave_ask import ASK_PATH_RE as ASK_PATH_RE
+from .cli_wave_ask import ASK_REVIEW_MARK as ASK_REVIEW_MARK
+from .cli_wave_ask import ASK_STEP_RE as ASK_STEP_RE
+from .cli_wave_ask import ASK_TAIL_LINES as ASK_TAIL_LINES
+from .cli_wave_ask import _ask_entries as _ask_entries
+from .cli_wave_ask import _ask_tail as _ask_tail
+from .cli_wave_ask import _ask_text
+from .cli_wave_ask import _escape_nonprintable as _escape_nonprintable
+from .cli_wave_ask import _retry_role as _retry_role
+from .cli_wave_dry import CLEANUP_STEP, dry_walk
+from .cli_wave_dry import STUB_VERDICT as STUB_VERDICT
+from .cli_wave_dry import _dry_answer as _dry_answer
+from .cli_wave_dry import _dry_copy as _dry_copy
+from .cli_wave_dry import _dry_env as _dry_env
+from .cli_wave_dry import _dry_loop as _dry_loop
+from .cli_wave_dry import _stub_plan as _stub_plan
+from .cli_wave_lock import _HELD as _HELD
+from .cli_wave_lock import _checkout_lock, _release_lock, _take_lock
+from .cli_wave_lock import _flock_ex as _flock_ex
+from .cli_wave_status import _MERGE_STEP as _MERGE_STEP
+from .cli_wave_status import _feature_overview as _feature_overview
+from .cli_wave_status import _feature_status as _feature_status
+from .cli_wave_status import _follow_status as _follow_status
+from .cli_wave_status import _pause as _pause
+from .cli_wave_status import _phase_label as _phase_label
+from .cli_wave_status import _phase_row as _phase_row
+from .cli_wave_status import _print_phase_rows as _print_phase_rows
+from .cli_wave_status import _print_planning as _print_planning
+from .cli_wave_status import _task_state as _task_state
+from .cli_wave_status import _task_states as _task_states
+from .cli_wave_status import _task_waves as _task_waves
+from .cli_wave_status import _wave_status as _wave_status
+from .cli_wave_status import cmd_metrics, cmd_status
 from .configuration import (
     BLOCKED_FILE,
-    CHECKOUT_LOCK,
-    CLEAN,
-    DEV,
     DONE,
     EV_DISPATCH,
     EV_REPORT,
     EV_RETRY,
-    EV_SKIP,
     EXIT_BLOCKED,
     EXIT_LIMIT,
-    FOLLOW_IDLE_POLLS,
     FOLLOW_INTERVAL_S,
-    LOCK_RETRY_MAX,
-    LOCK_RETRY_S,
     NO_TASKS_HINT,
-    NON_AGENT_STEP_PREFIXES,
-    PASS,
     PGID_FILE_NAME,
     PLAN_FILE,
     RERUN_FROM,
-    RETRY_NOTE_FLAG,
-    RETRY_NOTE_RULE,
-    REVIEW_STEP_PREFIX,
-    REVIEWER,
-    ROLES,
     SQUASH_MSG_FILE,
     STAGE_LOCK,
     STALE_RERUN_MAX,
-    STATUS_LINE_PASSED,
-    STATUS_LINE_RUNNING_LIST,
-    TASK_STATE_DONE,
     TASKS_FILE,
-    TOOLS_DIR,
-    WAVE_STEP_CAP,
-    WAVE_UNLIMITED,
-    WORK_DIR,
     project,
     repo_path,
-    tool_cmd,
     work_branch,
+)
+from .configuration import (
+    FOLLOW_IDLE_POLLS as FOLLOW_IDLE_POLLS,
 )
 from .ctx import Ctx
 from .driver_probe import other_driver as other_driver  # re-exported: cli_feature and the tests call cli_wave.other_driver
 from .plan_gaps_open import open_gaps
 from .run import Run
-from .step_state import task_state_of, verdicts_since_reset
 from .steps_history import history
 from .tasks import parse_tasks
-from .util import add_subcommand, append_event, paths, read_jsonl, read_text, swallowed, unreported, work_path, write_text
+from .util import add_subcommand, append_event, paths, read_jsonl, swallowed, unreported
 from .worktree import _unmerged, read_manifest
 from .worktrees import review_recover
 
@@ -91,93 +101,6 @@ def order_by_model(ds) -> list:
     for d in ds:
         rank.setdefault(d.get("model"), len(rank))
     return sorted(ds, key=lambda d: rank[d.get("model")])
-
-
-STUB_VERDICT = {"reviewer": PASS, "tester": PASS, "web-tester": PASS, "sec-auditor": CLEAN, "arch-auditor": CLEAN, "ux-reviewer": CLEAN}
-CLEANUP_STEP = "cleanup"  # the stage's last script step: it deletes the task files, so a stage with tasks and no DONE cleanup is not settled
-
-
-def _dry_copy(a):
-    """-> (scratch dir, Ctx on it), or None when the stage dir does not exist."""
-    top = a.stage.split("/")[0]  # a phase `F/phases/NN-x`: copy the whole feature folder (Plan.md and the sibling phases decide who is audited)
-    src = os.path.join(a.dir, WORK_DIR, top)
-    if not os.path.isdir(os.path.join(a.dir, WORK_DIR, a.stage)):
-        print(f"no such stage dir: {os.path.join(a.dir, '.work', a.stage)}")
-        return None
-    tmp = tempfile.mkdtemp(prefix="wave-dry-")  # the caller removes it
-    shutil.copytree(src, os.path.join(tmp, WORK_DIR, top), ignore=shutil.ignore_patterns("wave.lock"))
-    for f in os.listdir(a.dir):
-        if (f.endswith(".md") or f == "pipeline.json") and os.path.isfile(os.path.join(a.dir, f)):
-            shutil.copy(os.path.join(a.dir, f), tmp)
-    return tmp, Ctx(Run.of(a).at(dir=tmp))
-
-
-def _stub_plan(a):
-    """--stub TASK:ROLE=V1[,V2...] (repeatable) -> {(task, role): [verdicts]}, built once per walk."""
-    return Run.of(a).stub_plan
-
-
-def _dry_answer(a, c, tmp, d, steps):
-    """Print one dispatch and answer it with its stub verdict."""
-    print(
-        f"step {steps} {d['id']} {d['agent']}/{d['model'] or '-'}"
-        + (f"/{d['effort']}" if d.get("effort") else "")
-        + (f"  {d['prompt'].replace(TOOLS_DIR, '<tools>')[:110]}" if d["agent"] == "script" else "")
-    )
-    verdict = DONE if d["agent"] == "script" else STUB_VERDICT.get(d["agent"], DONE)
-    task = next(
-        (e.get("task") for e in read_jsonl(c.log) if e["ev"] == EV_DISPATCH and e["id"] == d["id"]), None
-    )  # `orch next` strips the task from the dispatch
-    forced = _stub_plan(a).get((task, d["agent"]))
-    if forced:  # --stub: this task's role answers the listed verdicts in order, the last one repeats
-        verdict = forced.pop(0) if len(forced) > 1 else forced[0]
-    write_text(work_path(c.w, f"report-{d['id']}.md", create=True), f"VERDICT: {verdict}\n")
-    driver.orch_inproc("report", a.stage, tmp, "--id", d["id"])
-
-
-@contextlib.contextmanager
-def _dry_env():
-    """Set ENV_DRY_NO_CCN for the walk; the orch subprocesses inherit it. Restored after."""
-    old = os.environ.get(ENV_DRY_NO_CCN)
-    os.environ[ENV_DRY_NO_CCN] = "1"
-    try:
-        yield
-    finally:
-        if old is None:
-            os.environ.pop(ENV_DRY_NO_CCN, None)
-        else:
-            os.environ[ENV_DRY_NO_CCN] = old
-
-
-def dry_walk(a) -> int:
-    """--dry-run: walk the whole stage in a scratch copy of .work/S (and the top-level *.md and pipeline.json), answering every dispatch with a stub verdict. Prints one line per dispatch. Nothing real runs, the real state is untouched."""
-    a = Run.of(a)
-    copied = _dry_copy(a)
-    if copied is None:
-        return 1
-    tmp, c = copied
-    try:
-        with _dry_env():
-            return _dry_loop(a, tmp, c)
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-
-
-def _dry_loop(a, tmp, c):
-    n = wave = steps = 0  # n, wave: model sessions only (as in the real run); steps bounds the loop whatever the plan does
-    while n < (a.max_dispatches or WAVE_UNLIMITED) and wave < (a.max_waves or WAVE_UNLIMITED) and steps < WAVE_STEP_CAP:
-        r = driver.orch_inproc("next", a.stage, tmp)
-        act = r.get("action")
-        if act != "dispatch":
-            print(f"{act}: {r.get('message', '')[:200]}")
-            return 0
-        steps += 1
-        wave += any(d["agent"] != "script" and is_heavy(d) for d in r["dispatches"])
-        for d in r["dispatches"]:
-            n += d["agent"] != "script" and is_heavy(d)
-            _dry_answer(a, c, tmp, d, steps)
-    print(entry.limit_line(f"{n} Sonnet/Opus dispatches, {wave} waves with one, {steps} steps"))
-    return EXIT_LIMIT
 
 
 def _stale_reruns(evs, task, role):
@@ -235,54 +158,6 @@ def recover_unreported(c) -> int:
     return n
 
 
-_HELD: dict[str, int] = {}  # lock path -> open fd; the kernel lock lives as long as the fd, so a dead driver never leaves a stale lock
-
-
-def _flock_ex(fd) -> bool:
-    """-> True when the exclusive flock on `fd` is taken. EWOULDBLOCK may come from another driver (a real holder: refused after the retries) or from a probe (other_driver) that holds the lock shared for a moment: the retries let that probe finish."""
-    for attempt in range(LOCK_RETRY_MAX + 1):
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:  # EWOULDBLOCK: another open file description holds it (another driver, a probe, or this process already)
-            if attempt == LOCK_RETRY_MAX:
-                return False
-            time.sleep(LOCK_RETRY_S)
-        else:
-            return True
-    return False
-
-
-def _take_lock(lock):
-    """-> True when this process now holds the lock `lock` (flock on the open file). The kernel drops it when the process dies, so there is no stale-lock check, no pid reuse and no takeover guard.
-    The file holds the pid for humans. A file that was removed between our open and our lock (the holder released it) is not the lock any more: open again."""
-    while True:
-        fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o644)
-        if not _flock_ex(fd):
-            os.close(fd)
-            return False
-        try:
-            same = os.fstat(fd).st_ino == os.stat(lock).st_ino
-        except FileNotFoundError:
-            same = False
-        if not same:
-            os.close(fd)
-            continue
-        os.ftruncate(fd, 0)
-        os.write(fd, f"{os.getpid()}\n".encode())
-        _HELD[lock] = fd
-        return True
-
-
-def _release_lock(lock):
-    """Give the lock back: remove the file while the lock is held, then close (drops the flock). A lock this process does not hold is left alone."""
-    fd = _HELD.pop(lock, None)
-    if fd is None:
-        return
-    with contextlib.suppress(OSError):
-        os.remove(lock)
-    os.close(fd)
-
-
 def cmd_run(a) -> int:
     a = Run.of(a)  # built once here; the whole run path (branches, Ctx, loop, limits) reads the frozen state
     if a.dry_run:
@@ -306,14 +181,6 @@ def cmd_run(a) -> int:
             _release_lock(checkout)
     finally:
         _release_lock(lock)
-
-
-def _checkout_lock(a):
-    """-> the lock file of the main checkout that a stage switches branches in. A git checkout keeps it in its git dir, shared by every stage on that repo; otherwise it sits in the workspace's WORK_DIR."""
-    repo = repo_path(a.dir)
-    if os.path.exists(os.path.join(repo, ".git")):
-        return os.path.join(gitx.out(repo, "rev-parse", "--absolute-git-dir"), CHECKOUT_LOCK)
-    return os.path.join(a.dir, WORK_DIR, CHECKOUT_LOCK)
 
 
 def _staged_paths(repo):
@@ -531,75 +398,6 @@ def _run_wave(c, ds):
         c.disp = limits.heavy_count(read_jsonl(c.log), read_jsonl(c.metrics))
 
 
-ASK_STEP_RE = re.compile(r"^(?P<step>[\w.-]+): (?P<cause>.+)$")  # "merge-w1: FAIL but no conflict ..." -> step, cause
-ASK_PATH_RE = re.compile(r"\S+\.md\b")  # a report file named in the ask
-ASK_CMD_RE = re.compile(r"`([^`]*\bretry --step \S+)`")  # a command the ask already suggests
-ASK_TAIL_LINES = 5  # last lines of the named report shown as the error tail
-ASK_REVIEW_MARK = "review failed"  # an ask cause that carries the reviewer's findings
-ASK_FINDINGS_LINES = 30  # report lines shown for such an ask (the findings and their fixes)
-ASK_ESCAPE_CATEGORIES = ("Cc", "Cf")  # unicode categories shown escaped in an error tail: control (Cc) and format, zero-width and bidi (Cf)
-
-
-def _ask_entries(msg):
-    """-> [(step, cause, first raw line, count)] per repeated identical ask (same step and cause, paths ignored), in order."""
-    seen: dict[tuple[str, str], list] = {}
-    for line in (x.strip() for x in msg.splitlines()):
-        if not line:
-            continue
-        m = ASK_STEP_RE.match(line)
-        step, cause = (m["step"], m["cause"]) if m else ("", line)
-        key = (step, ASK_PATH_RE.sub("<path>", cause))
-        if key in seen:
-            seen[key][3] += 1
-        else:
-            seen[key] = [step, cause, line, 1]
-    return [tuple(e) for e in seen.values()]
-
-
-def _escape_nonprintable(text):
-    """Show zero-width, bidi and control characters (tab kept) as \\uXXXX escapes; printable text unchanged."""
-    return "".join(f"\\u{ord(ch):04X}" if ch != "\t" and unicodedata.category(ch) in ASK_ESCAPE_CATEGORIES else ch for ch in text)
-
-
-def _ask_tail(line):
-    """Last lines of the report file the ask names (first one that exists), or a note when it names none."""
-    count = ASK_FINDINGS_LINES if ASK_REVIEW_MARK in line else ASK_TAIL_LINES
-    for path in ASK_PATH_RE.findall(line):
-        if os.path.isfile(path):
-            tail = [x for x in read_text(path).splitlines() if x.strip()][-count:]
-            return f"error tail, {path}:\n" + "\n".join(f"    {_escape_nonprintable(x)}" for x in tail)
-    return "error tail: none, the ask names no report file"
-
-
-def _retry_role(step, cause):
-    """-> the role a retry of STEP runs: '' for a merge or script step (no agent, no note), REVIEWER for a review step or a review-failed ask, else DEV."""
-    prefix = re.split(r"[-.]", step, maxsplit=1)[0]
-    if prefix in NON_AGENT_STEP_PREFIXES:
-        return ""
-    return REVIEWER if prefix == REVIEW_STEP_PREFIX or ASK_REVIEW_MARK in cause else DEV
-
-
-def _ask_text(a, msg):
-    """Each ask with its cause, error tail and suggested command; a repeated identical ask is one entry with a count."""
-    out = []
-    for step, cause, line, count in _ask_entries(msg):
-        head = f"{step}: {cause}" if step else cause
-        out.append(f"{head} (x{count})" if count > 1 else head)
-        out.append("  " + _ask_tail(line))
-        cmd = ASK_CMD_RE.search(line)
-        role = _retry_role(step, cause) if step else ""
-        if cmd:
-            suggested = f"`{cmd.group(1)}{RETRY_NOTE_FLAG if role else ''}`"
-        elif step:
-            suggested = f"`{tool_cmd('orch.py')} retry --step {step}{RETRY_NOTE_FLAG if role else ''}`"
-        else:
-            suggested = f"`{tool_cmd('wave.py')} run --stage {a.stage}` after the fix"
-        out.append(f"  suggested: {suggested}")
-        if role:
-            out.append("  " + RETRY_NOTE_RULE.format(verdicts="|".join(ROLES[role][0])))
-    return "\n".join(out)
-
-
 def _blocked(a, c, r):
     """The stage is blocked: -> exit code. A block goes back to the lead (main session); no model session decides it."""
     if a.max_waves and c.mwave + 1 > a.max_waves:
@@ -634,185 +432,6 @@ def run_loop(a, c) -> int:
         if a.max_budget_usd is not None and c.cost > a.max_budget_usd:
             print(entry.limit_line(f"budget {a.max_budget_usd} USD exceeded ({c.cost:.2f})"))
             return EXIT_LIMIT
-
-
-def _task_state(mine):
-    """-> done / failed / open for one task's events: a skip is done, otherwise the round rule of step_state."""
-    if any(e["ev"] == EV_SKIP for e in mine):
-        return TASK_STATE_DONE
-    rv, last = verdicts_since_reset(mine)
-    return task_state_of(rv, last)
-
-
-def _task_states(evs):
-    """{task: state} for every dispatched or skipped task; a merge step that the retry merge-wN-2 replaced shows as done once that retry is done."""
-    state = {
-        t: _task_state([e for e in evs if e.get("task") == t])
-        for t in dict.fromkeys(e["task"] for e in evs if e.get("ev") in ("dispatch", "skip") and e.get("task"))
-    }
-    for t in list(state):
-        m = _MERGE_STEP.fullmatch(t)
-        if m and state.get(f"merge-w{m[1]}{m[2] or ''}-2") == "done":
-            state[t] = "done"
-    return state
-
-
-_MERGE_STEP = re.compile(r"merge-(?:fix-)?w(\d+)(-late\d*|-p\d+)?")  # merge step ids: not stage tasks, see _task_states
-
-
-def _print_planning(a):
-    """The planning steps (context, local model, brief, architect, check) of the feature or stage named by --stage."""
-    lines = progress.planning_lines(Ctx(a))
-    if lines:
-        print("planning:\n" + "\n".join(lines))
-
-
-def _feature_overview(rows):
-    """Top section of a feature status: tasks per phase (done/total when planned, the Plan.md estimate when not) and the overall tasks left."""
-    from . import plan_files as pf
-
-    lines, done_all, total_all, est_all = [], 0, 0, 0
-    for i, (p, planned, waves, task_states) in enumerate(rows, 1):
-        names = [t for _, ns in waves for t in ns]
-        if planned:
-            done = sum(1 for t in names if task_states.get(t) == "done")
-            done_all, total_all = done_all + done, total_all + len(names)
-            lines.append(f"  p{i} {p['dir']}: {done}/{len(names)} tasks done, {len(names) - done} left")
-        elif pf.is_finish_dir(p["dir"]):
-            lines.append(f"  p{i} {p['dir']}: closing phase, no tasks of its own")
-        else:
-            est_all += p["tasks"]
-            lines.append(f"  p{i} {p['dir']}: not planned, ~{p['tasks'] or '?'} tasks estimated")
-    left = total_all - done_all
-    tail = f", plus ~{est_all} in phases not planned yet" if est_all else ""
-    return f"overview: {done_all}/{total_all} planned tasks done, {left} left{tail}\n" + "\n".join(lines)
-
-
-def _task_waves(text):
-    """The `wave 1: ... | wave 2: ...` graph line of a Tasks file -> [(label, names)]."""
-    graph = re.search(r"(?m)^wave 1:.*$", text)
-    waves = []
-    for w in graph[0].split("|") if graph else []:
-        num, _, ids = w.partition(":")
-        waves.append((num.strip(), [t.strip() for t in ids.split(",")]))
-    return waves
-
-
-def _feature_status(a):
-    """`--stage <feature>` with a Plan.md: one line per phase (planned or not), then its task states. -> False when not a feature."""
-    from . import plan_files as pf
-
-    fa = Run(dir=a.dir, feature=a.stage)
-    if not os.path.exists(pf.plan_path(fa)):
-        return False
-    phases = pf.read_phases(fa)
-    if phases and not any(pf.is_finish_dir(p["dir"]) for p in phases):  # the driver adds it on the next run; show it now
-        with contextlib.suppress(ValueError):  # phase 99 has no finish row: the driver refuses it with the reason
-            phases.append({"dir": f"{pf.next_phase_no(phases):02d}-finish", "status": "todo", "tasks": 0})
-    rows = [_phase_row(a, fa, p) for p in phases]  # (phase, planned, waves [(label, names)], task states)
-    print(_feature_overview(rows))
-    _print_planning(a)
-    _print_phase_rows(rows)
-    return True
-
-
-def _phase_row(a, fa, p):
-    """-> (phase, planned, waves, task states) for one phase of the feature: waves and states come from its TASKS.md and log when planned."""
-    from . import plan_files as pf
-
-    folder = os.path.join(pf.feature_dir(fa), "phases", p["dir"])
-    planned = os.path.exists(pf.tasks_path(folder))
-    waves, state = [], {}
-    if planned:
-        c = Ctx(Run.of(a).at(stage=pf.stage_of(a.stage, p)))
-        state = _task_states(read_jsonl(c.log))
-        waves = _task_waves(pf.read_text(pf.tasks_path(folder)))
-    return (p, planned, waves, state)
-
-
-def _phase_label(p, planned):
-    """-> the planning state shown after a phase's status: planned, the closing phase, or not planned yet."""
-    from . import plan_files as pf
-
-    if planned:
-        return "planned"
-    if pf.is_finish_dir(p["dir"]):
-        return "closing phase (tests, audits, merge, push, cleanup, retro)"
-    return "not planned yet"
-
-
-def _print_phase_rows(rows):
-    """Print one block per phase: its status line, its task waves, then steps outside the waves."""
-    for i, (p, planned, waves, state) in enumerate(rows, 1):
-        print(f"p{i}/{len(rows)} {p['dir']}: {p['status']}, {_phase_label(p, planned)}")
-        for num, names in waves:
-            print(f"   {num} ({len(names)} task{'s' * (len(names) != 1)}): " + ", ".join(f"{t} {state.pop(t, 'todo')}" for t in names))
-        for t, st in state.items():  # steps outside the task waves (merge-w1, ...)
-            print(f"   {t} {st}")
-
-
-def _wave_status(a) -> tuple[list[str], list[str]]:
-    """-> (the status lines of the stage, the step names running now): one line per task, the passed count, the running list and the unmerged note."""
-    c = Ctx(a)
-    evs = read_jsonl(c.log)
-    closed = _task_states(evs)  # a merge step that the retry merge replaced shows done
-    tasks_now = [step_state.task_step(evs, t) for t in closed]
-    states = [step_state.as_done(s) if closed[s.task] == "done" else s for s in tasks_now]
-    lines = [s.line for s in states]
-    task_rows = [s for s in states if not _MERGE_STEP.fullmatch(s.task)]  # merge steps are shown, not counted as tasks
-    sm = step_state.summary(task_rows)
-    lines.append(STATUS_LINE_PASSED.format(passed=sm["passed"], total=sm["total"]))
-    running = step_state.summary(states)["running"]
-    if running:
-        lines.append(STATUS_LINE_RUNNING_LIST.format(running=", ".join(running)))
-    try:
-        lost = graph.unmerged_done_ids(a, evs, parse_tasks(os.path.join(c.w, TASKS_FILE)))
-    except (RuntimeError, OSError):  # status is what a lead runs to diagnose a broken repo: a git error must not hide the task states
-        lost = []
-    if lost:
-        lines.append(f"unmerged (done, job branch not merged into the stage branch): {', '.join(lost)}")
-    return lines, running
-
-
-def _pause(seconds: float) -> None:
-    """Wait between two status polls (own name so a test patches the wait of the follow loop only, not every sleep of the process)."""
-    time.sleep(seconds)
-
-
-def _follow_status(a, shown: list[str]) -> int:
-    """Poll the stage log every FOLLOW_INTERVAL_S, print the status lines that changed since the last poll, end after FOLLOW_IDLE_POLLS polls in a row with no running step."""
-    idle = 0
-    while idle < FOLLOW_IDLE_POLLS:
-        _pause(FOLLOW_INTERVAL_S)
-        lines, running = _wave_status(a)
-        for line in lines:
-            if line not in shown:
-                print(line)
-        shown = lines
-        idle = 0 if running else idle + 1
-    return 0
-
-
-def cmd_status(a) -> int:
-    if _feature_status(a):
-        return 0
-    _print_planning(a)
-    lines, _ = _wave_status(a)
-    for line in lines:
-        print(line)
-    if getattr(a, "follow", False):
-        return _follow_status(a, lines)
-    return 0
-
-
-def cmd_metrics(a) -> int:
-    c = Ctx(a)
-    for (m, ag), g in sorted(metrics.aggregate(read_jsonl(c.metrics)).items(), key=lambda kv: tuple(str(x) for x in kv[0])):
-        print(
-            f"{m}/{ag}: sessions={g['sessions']} turns={g['turns']} in={g['input']} out={g['output']} cache_read={g['cache_read']} "
-            f"cache_write={g['cache_write']} cost={g['cost_usd']:.4f} seconds={g['seconds']:.0f}"
-        )
-    return 0
 
 
 def _run_entry(a, ap: argparse.ArgumentParser) -> int:
