@@ -325,7 +325,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         if not os.path.exists(f)
         else [f"{e['id']}: {m}" for m in _lint(read_text(f), repo, git)]
         + check_refs(d, e["id"], repo)
-        + depends_line_problems(d, [e])
+        + depends_line_problems(d, [e], ents)
         + check_test_refs(d, e["id"], repo)
         + check_test_globs(d, e["id"], repo)
         + check_toolcmd(d, e["id"], repo)
