@@ -50,6 +50,7 @@ Agent (a file in `agents/`):
 | command | does |
 |---|---|
 | `scripts/dev.sh sync` | create the repo-local venv from `uv.lock` (all of it stays in `./.uv`) |
+| `scripts/dev.sh lockcheck` | exit 1 when the venv differs from `uv.lock` (run `sync` to fix); exit 2 when uv fails |
 | `scripts/dev.sh check` | ruff lint, ruff format check, mypy. Must be clean |
 | `scripts/dev.sh fix` | ruff format + safe autofixes (F401 manual: some unused imports are re-exports) |
 | `scripts/dev.sh test [PATTERN...]` | unit and synthetic tests via `ptest.py` (parallel); `dev.sh pytest` = serial for `-k`; container-only tests skip with "container only: X not installed" |
@@ -59,7 +60,9 @@ Agent (a file in `agents/`):
 | `scripts/dev.sh gate [--ext\|--pytest]` | task gate split to fit one step timeout: `--ext` = check, dead, sec, ccn; `--pytest` = `dev.sh test`; no flag runs both |
 | `scripts/dev.sh clean` | delete `./.uv` and all caches: the host is clean again |
 
-Cache: every dev.sh tool lives in `./.uv` (or `DEV_UV_DIR`; worktrees share one venv, `sync` refuses there).
+Cache: every dev.sh tool lives in `./.uv` (or `DEV_UV_DIR`; worktrees share one venv: `sync` prints a shared-venv notice and syncs through the link).
+
+`UV_BIN` names an absolute uv binary for a run under a CI-like PATH (pr-ready and final gates). The `uv` wrapper in `scripts/dev.sh` calls it when set and falls back to `uv` on PATH otherwise.
 
 Gate timing: each gate run is timed against `gate_time_warn_s` in pipeline.json (`unit` 120, `merge` 300, `full` 540 s); an overrun warns in the metrics, never changes the exit code. `dev_gate_audit` warns on full-gate runs, repeats, slow Bash calls; the DONE verdict stands.
 
