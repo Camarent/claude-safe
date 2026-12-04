@@ -5,7 +5,18 @@ import os
 import unittest
 
 PIPELINE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline")
-MODULES = ("steps.py", "steps_history.py", "steps_docfix.py", "steps_verify.py", "steps_finaltest.py", "steps_env.py")
+MODULES = (
+    "steps.py",
+    "steps_history.py",
+    "steps_docfix.py",
+    "steps_verify.py",
+    "steps_finaltest.py",
+    "steps_env.py",
+    "steps_dispatch.py",
+    "steps_gate.py",
+    "steps_review.py",
+    "steps_phase.py",
+)
 
 
 def unannotated_public(source):

@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
-from pipeline import plan_check, plan_files, plan_rules, steps
+from pipeline import plan_check, plan_files, plan_rules, steps, steps_phase
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
@@ -79,7 +79,7 @@ class WebtestTaskTest(_Base):
     def setUp(self):
         super().setUp()
         self.task_file("# task-1: smoke\nType: webtest\nTest: node check.js out.md\n")
-        head = mock.patch.object(steps, "_branch_head", return_value=WT_HEAD)  # the report HEAD line must match the branch HEAD
+        head = mock.patch.object(steps_phase, "_branch_head", return_value=WT_HEAD)  # the report HEAD line must match the branch HEAD
         head.start()
         self.addCleanup(head.stop)
 

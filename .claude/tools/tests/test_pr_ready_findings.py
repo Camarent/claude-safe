@@ -9,7 +9,7 @@ import unittest.mock as mock
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_checkruns, pr_findings, pr_ops
+from pipeline import pr_base, pr_checkruns, pr_checks, pr_findings, pr_ops
 from pipeline.configuration import FAIL
 
 CFG = {"ci_available": True}
@@ -49,6 +49,7 @@ class FindingsGateTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.enter(mock.patch.object(pr_ops, "_has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_checks, "_has_origin", return_value=True))
         self.enter(mock.patch.object(pr_base, "_view", side_effect=lambda _repo, _br, field: VIEW[field]))
 
     def enter(self, patcher):
@@ -135,6 +136,7 @@ class ReadyStepTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
         for patcher in (
             mock.patch.object(pr_ops, "_has_origin", return_value=True),
+            mock.patch.object(pr_checks, "_has_origin", return_value=True),
             mock.patch.object(pr_base, "_view", side_effect=lambda _repo, _br, field: VIEW[field]),
         ):
             patcher.start()
@@ -221,6 +223,7 @@ class ReadyStepRedCheckRunTest(unittest.TestCase):
         ):
             self.enter(mock.patch.object(pr_ops, name, return_value=value))
         self.enter(mock.patch.object(pr_ops, "_has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_checks, "_has_origin", return_value=True))
         self.enter(mock.patch.object(pr_base, "_run", fake(RED_TABLE)))
         self.enter(mock.patch.object(pr_base, "_view", side_effect=lambda _repo, _br, field: HEAD_VIEW[field]))
 

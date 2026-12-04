@@ -9,6 +9,7 @@ from collections.abc import Iterator
 
 from . import gitx, plan_files, pr_mode
 from .audit_format import _audit_prompt, _wb, audit_base
+from .audit_web_phases import _has_ux_block, _ux_shots_step, ui_e2e_finding
 from .briefs import NAV, leads_for, read_head, tail
 from .configuration import (
     AUDIT_ESCALATE_SUFFIX,
@@ -43,7 +44,6 @@ from .configuration import (
 from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps import history, last_verdict, step
-from .task_text import has_e2e_task
 from .triggers import fix_task_ids
 from .util import read_text, work_path, write_text
 
@@ -290,19 +290,6 @@ def _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md):
         ]
 
 
-def _ux_shots_step(a, audit_dir, sid, why):
-    """build, serve, screenshots + layout numbers; no model"""
-    return step(
-        sid,
-        "script",
-        None,
-        f"{tool_cmd('ux_run.py')} --stage {a.stage} --dir {shlex.quote(a.dir)} --repo {shlex.quote(audit_dir)} --out .work/{a.stage}/{sid}",
-        {DONE},
-        None,
-        why,
-    )  # build, serve, screenshots + layout numbers; no model
-
-
 def reaudit_context_steps(a, cfg, audit_dir, has_audit_md, suffix) -> list[dict]:
     """-> script steps that rebuild audit-context.md (when AUDIT.md has audit tools) and plan-vs-changes.md after the fix commits, before the re-audit (step ids carry SUFFIX; same output files)."""
     S = a.stage
@@ -455,21 +442,6 @@ def docs_beside_audits(a, cfg, audit_dir, writes=DOCS_WRITES) -> bool:
     """True when final-docs may start together with the audits: the stage diff (base..work branch) holds no file the docs writer edits. An unreadable or empty diff keeps them serial."""
     names = gitx.try_text(audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{_wb(a, cfg)}").splitlines()
     return bool(names) and not docs_overlap(writes, names)
-
-
-def _has_ux_block(flags, audit_md) -> bool:
-    """UX review is project specific: no UI flag or no `ux` block in AUDIT.md, no UX review."""
-    return bool(flags["ui"] and re.search(r"^```ux\s*$", audit_md, re.M))
-
-
-def ui_e2e_finding(a, flags, tasks, skip_ids=()) -> str | None:
-    """-> a FAIL finding when a `flags: ui` stage has no task in any wave whose Done names an end-to-end flow (E2E_DONE_RE, the helper plan_check also uses). SKIP_IDS are the recorded audit fix task ids, never counted. None otherwise."""
-    if not flags["ui"] or not tasks:
-        return None
-    stage_root = os.path.join(a.dir, WORK_DIR, a.stage)  # task files sit in .work/<stage>/, next to TASKS.md
-    if has_e2e_task(stage_root, tasks, skip_fix=True, skip_ids=skip_ids):
-        return None
-    return "FAIL: ui stage: no task in any wave has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"
 
 
 def _small_fix(tasks, flags) -> bool:

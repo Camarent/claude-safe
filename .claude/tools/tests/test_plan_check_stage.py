@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check, plan_check_publish
 from pipeline.configuration import NEEDS_PREFIX, TEST_ROOT_PREFIX, TEST_WRAP_PREFIX
 
 WIRED_PREFIXES = (TEST_ROOT_PREFIX, TEST_WRAP_PREFIX, NEEDS_PREFIX)
@@ -35,7 +35,7 @@ class CheckStageTest(unittest.TestCase):
         with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
             json.dump({"publish": {"https://x/a": {"cwd": cwd, "build": build, "page": "i.html"}}}, f)
         self.write("TASKS.md", tasks_text)
-        with mock.patch.object(plan_check, "_stage_produced", return_value=produced):
+        with mock.patch.object(plan_check_publish, "_stage_produced", return_value=produced):
             return plan_check.publish_problems(self.d, [])
 
     def shared_stage(self, n):
@@ -89,7 +89,10 @@ class CheckStageTest(unittest.TestCase):
         with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
             json.dump({"publish": {"https://x/a": {"cwd": "course", "build": "make", "page": "i.html"}}}, f)
         first = [{"id": "task-1"}]
-        with mock.patch.object(plan_check, "read_entries", return_value=first), mock.patch.object(plan_check, "task_paths", return_value=["course/a.md"]):
+        with (
+            mock.patch.object(plan_check_publish, "read_entries", return_value=first),
+            mock.patch.object(plan_check_publish, "task_paths", return_value=["course/a.md"]),
+        ):
             self.assertEqual(plan_check.publish_problems(phases[0], []), [])  # mid phase: the last phase checks
             self.assertEqual(len(plan_check.publish_problems(phases[1], [])), 1)  # the last phase sees phase 1's paths
 

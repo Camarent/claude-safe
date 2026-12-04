@@ -28,7 +28,7 @@ class DryGate(unittest.TestCase):
         self.assertFalse(hasattr(steps, "review_ccn_hit"))
         for env in ({steps.ENV_DRY_NO_CCN: "1"}, {}):
             a = mock.Mock(dir=tracked_mkdtemp(), stage="s")
-            with mock.patch.dict(os.environ, env), mock.patch("pipeline.steps.prompt_for", return_value="p"):
+            with mock.patch.dict(os.environ, env), mock.patch("pipeline.steps_dispatch.prompt_for", return_value="p"):
                 d = steps._disp_reviewer(a, {"id": "t1"}, "r1")
             self.assertEqual((d["model"], d.get("why")), ("haiku", None))
 

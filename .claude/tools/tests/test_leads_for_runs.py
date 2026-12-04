@@ -8,13 +8,13 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, briefs
+from pipeline import audit_phases, briefs, briefs_leads
 from pipeline.configuration import ENV_NO_LEADS, PROJECT_DEFAULTS
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
 def fake_local(stdout, returncode=0):
-    return mock.patch.object(briefs, "run_py", return_value=SimpleNamespace(returncode=returncode, stdout=stdout, stderr=""))
+    return mock.patch.object(briefs_leads, "run_py", return_value=SimpleNamespace(returncode=returncode, stdout=stdout, stderr=""))
 
 
 class LeadsForRuns(unittest.TestCase):

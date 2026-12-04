@@ -93,7 +93,7 @@ warn_unused_ignores = true
 
 # check_untyped_defs is on for every package and top-level tool module (backlog 53); the tests package is checked too (tests.*)
 [[tool.mypy.overrides]]
-module = ["audit.*", "localmodel.*", "pipeline.*", "search.*", "retro.*", "brieflint", "cmd_guard", "codenames", "commit", "index_step", "local", "merge_wave", "model_guard", "ops_steps", "orch", "plan", "pr_steps", "ptest", "qrun", "review_guard", "sync_caveman", "testrun", "ux_run", "wave", "wt", "xtools", "tests.*"]
+module = ["audit.*", "localmodel.*", "pipeline.*", "search.*", "retro.*", "brieflint", "cmd_guard", "cmd_guard_rules", "codenames", "commit", "index_step", "local", "merge_wave", "model_guard", "ops_steps", "orch", "plan", "pr_steps", "ptest", "qrun", "review_guard", "review_guard_rules", "sync_caveman", "testrun", "ux_run", "wave", "wt", "xtools", "tests.*"]
 check_untyped_defs = true
 
 # fully typed pipeline modules: every public def has parameter and return annotations (docs/decisions.md)

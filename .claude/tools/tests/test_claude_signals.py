@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, driver
+from pipeline import claude, claude_proc, driver
 from pipeline.configuration import ENV_SCRATCH_DIR, PGID_FILE_NAME
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -53,7 +53,7 @@ class StopSignalTest(unittest.TestCase):
 class StoppedSessionTest(FakeClaude):
     def test_no_session_starts_while_stopping(self):
         self.fake(OK_BODY)
-        with mock.patch.object(claude, "STOPPING", True):
+        with mock.patch.object(claude_proc, "STOPPING", True):
             res = claude.run_claude(["-p", "x"], self.cwd, 5)
         self.assertTrue(res["stopped"])
         self.assertTrue(claude.usage(res)["stopped"])
@@ -62,14 +62,14 @@ class StoppedSessionTest(FakeClaude):
         self.fake(OK_BODY)
 
         def stop_during_wait(p, timeout, done_file):
-            claude.STOPPING = True  # the stop handler ran while the session was live
+            claude_proc.STOPPING = True  # the stop handler ran while the session was live
             return None, None, False, False
 
         with mock.patch.object(claude, "_wait", side_effect=stop_during_wait):
             try:
                 res = claude.run_claude(["-p", "x"], self.cwd, 5)
             finally:
-                claude.STOPPING = False
+                claude_proc.STOPPING = False
         self.assertTrue(res["stopped"])
 
 

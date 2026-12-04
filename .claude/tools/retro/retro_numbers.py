@@ -10,7 +10,6 @@ Cost = ledger.py weighted units. One turn = one message id (Claude Code logs one
 
 import argparse
 import collections
-import contextlib
 import os
 import re
 import statistics
@@ -24,16 +23,135 @@ from pipeline.configuration import (
     LEAD_AGENT_UNMATCHED_EV,
     LEAD_EV,
     METRICS_LOG,
-    MODEL_SONNET,
     READ_ONLY_FLAG,
     RETRO_BIG_READ_CHARS,
     SESS_LP_CALLS,
     SESS_SEARCH_CALLS,
 )
 from pipeline.metrics import session_totals
-from pipeline.util import append_jsonl, now, read_jsonl
+from pipeline.util import append_jsonl, now
 
 from retro import lead_cost, ledger
+from retro.retro_gate_lines import (
+    BLOCK_CLASSES as BLOCK_CLASSES,
+)
+from retro.retro_gate_lines import (
+    _count_review_round as _count_review_round,
+)
+from retro.retro_gate_lines import (
+    _gate_consequence as _gate_consequence,
+)
+from retro.retro_gate_lines import (
+    _gate_outcome as _gate_outcome,
+)
+from retro.retro_gate_lines import (
+    _gate_rows as _gate_rows,
+)
+from retro.retro_gate_lines import (
+    _gate_summary as _gate_summary,
+)
+from retro.retro_gate_lines import (
+    _go_part as _go_part,
+)
+from retro.retro_gate_lines import (
+    _has as _has,
+)
+from retro.retro_gate_lines import (
+    _phase_size_summary as _phase_size_summary,
+)
+from retro.retro_gate_lines import (
+    _report_index as _report_index,
+)
+from retro.retro_gate_lines import (
+    _rounds_distribution as _rounds_distribution,
+)
+from retro.retro_gate_lines import (
+    _script_ids as _script_ids,
+)
+from retro.retro_gate_lines import (
+    _veto_part as _veto_part,
+)
+from retro.retro_gate_lines import (
+    block_class as block_class,
+)
+from retro.retro_gate_lines import (
+    blocked_lines as blocked_lines,
+)
+from retro.retro_gate_lines import (
+    gate_lines as gate_lines,
+)
+from retro.retro_gate_lines import (
+    phase_size_lines as phase_size_lines,
+)
+from retro.retro_gate_lines import (
+    prec as prec,
+)
+from retro.retro_gate_lines import (
+    prereview_lines as prereview_lines,
+)
+from retro.retro_gate_lines import (
+    recall_lines as recall_lines,
+)
+from retro.retro_gate_lines import (
+    resolved_lines as resolved_lines,
+)
+from retro.retro_gate_lines import (
+    review_round_lines as review_round_lines,
+)
+from retro.retro_waves import (
+    CTX_RECALL_MIN as CTX_RECALL_MIN,
+)
+from retro.retro_waves import (
+    CTX_RECALL_MIN_FILES as CTX_RECALL_MIN_FILES,
+)
+from retro.retro_waves import (
+    CTX_SLOW_S as CTX_SLOW_S,
+)
+from retro.retro_waves import (
+    NOTOOLS_SHARE as NOTOOLS_SHARE,
+)
+from retro.retro_waves import (
+    WAVE_FLOOR_USD as WAVE_FLOOR_USD,
+)
+from retro.retro_waves import (
+    WAVE_MIN as WAVE_MIN,
+)
+from retro.retro_waves import (
+    WAVE_MULT as WAVE_MULT,
+)
+from retro.retro_waves import (
+    _context_event_signals as _context_event_signals,
+)
+from retro.retro_waves import (
+    _context_recall_signals as _context_recall_signals,
+)
+from retro.retro_waves import (
+    _json_lines as _json_lines,
+)
+from retro.retro_waves import (
+    _no_tool_data as _no_tool_data,
+)
+from retro.retro_waves import (
+    _session_records as _session_records,
+)
+from retro.retro_waves import (
+    _wave_cost_signals as _wave_cost_signals,
+)
+from retro.retro_waves import (
+    _wave_costs as _wave_costs,
+)
+from retro.retro_waves import (
+    _wave_tools as _wave_tools,
+)
+from retro.retro_waves import (
+    context_signals as context_signals,
+)
+from retro.retro_waves import (
+    metrics_signals as metrics_signals,
+)
+from retro.retro_waves import (
+    wave_breakdown as wave_breakdown,
+)
 from retro.role_lines import GREP_MIN as GREP_MIN
 from retro.role_lines import NAV_SHARE as NAV_SHARE
 from retro.role_lines import ROLE_ORDER as ROLE_ORDER
@@ -53,15 +171,7 @@ TURN_CAPS = {"dev": 40, "reviewer": 40, "tester": 40, "web-tester": 40, "sec-aud
 HEAVY = ("sec-auditor", "arch-auditor", "ux-reviewer", "architect")
 HEAVY_SHARE, TASK_MULT = 0.40, 3.0
 BIG_READS = 3  # trips at this many whole-file Reads of big results per transcript
-WAVE_MULT, WAVE_MIN = 2.0, 3  # wave-cost: a wave above this x the median wave cost, needs this many waves
-WAVE_FLOOR_USD = 0.25  # wave-cost: cheaper waves are never flagged (with `depends` a "wave" is one scheduler tick worth cents, so the ratio alone is noise)
-NOTOOLS_SHARE = 0.5  # tools-missing: more than this share of sessions without tool data
 CENT = 0.005  # digest-stale: USD difference that counts as a mismatch
-
-
-CTX_SLOW_S = 300  # context step longer than this trips context-slow (owner 2026-11-01: ideal under 300 s, hard limit 600 s)
-CTX_RECALL_MIN = 0.3  # modified files found in plan-context.md (owner 2026-11-01: 30% is the bar); judged only with CTX_RECALL_MIN_FILES or more modified files
-CTX_RECALL_MIN_FILES = 5
 
 
 epoch = ledger.epoch
@@ -219,346 +329,6 @@ def render(sig, rows, total):
     for kind, desc, r in sorted(rows, key=lambda x: -x[2]["units"])[:8]:
         out.append(f"   {kind:<13} {desc[:40]:<40} {r['turns']:>4} turns  {r['peak_ctx'] // 1000:>4}k ctx  {r['units'] / 1000:>7.1f}k")
     return "\n".join(out)
-
-
-def _json_lines(path):
-    """Every line of a JSONL file that parses as a JSON object, in order (other JSON values and garbage are skipped)."""
-    return read_jsonl(path, quiet=True, dicts_only=True, errors="replace")
-
-
-def _session_records(path):
-    """The `session` records of metrics.jsonl."""
-    return [r for r in _json_lines(path) if r.get("ev") == "session"]
-
-
-def _wave_tools(ss):
-    """-> (tools {name: [calls, est. cost]}, roles {agent: {name: calls}}, sessions without tool data, wave cost) for one wave's sessions."""
-    tools: dict = {}
-    roles: dict = {}
-    notools, cost = 0, 0.0
-    for r in ss:
-        c = float(r.get("cost_usd") or 0)
-        cost += c
-        t = {k: int(v) for k, v in (r.get("tools") or {}).items() if isinstance(v, (int, float)) and v > 0}
-        n = sum(t.values())
-        if not n:
-            notools += r.get("agent") != "script"  # a script step runs no model: no tool data by design
-            continue
-        rl = roles.setdefault(r.get("agent") or "?", {})
-        for k, v in t.items():
-            a = tools.setdefault(k, [0, 0.0])
-            a[0] += v
-            a[1] += c * v / n
-            rl[k] = rl.get(k, 0) + v
-    return tools, roles, notools, cost
-
-
-def wave_breakdown(metrics_path):
-    """Per-wave lines from metrics.jsonl `session` records: sessions, cost, tool calls with share and ESTIMATED cost
-    (session cost split by that session's tool-call share), per-role calls. Sessions without tools count as "no tool data"."""
-    if not metrics_path or not os.path.exists(metrics_path):
-        return []
-    waves: dict = {}
-    for r in _session_records(metrics_path):
-        waves.setdefault(r.get("wave"), []).append(r)
-    out = []
-    for w, ss in sorted(waves.items(), key=lambda kv: str(kv[0])):
-        tools, roles, notools, cost = _wave_tools(ss)
-        out.append(f"-- wave {w}: {len(ss)} session(s), ${cost:.2f}, {notools} with no tool data")
-        total = sum(a[0] for a in tools.values())
-        if total:
-            out.append("   tool            calls  share  est. cost (estimated, not measured per tool)")
-            for k, (n, c) in sorted(tools.items(), key=lambda kv: -kv[1][0])[:12]:
-                out.append(f"   {k[:14]:<14} {n:>6} {n / total:>5.0%}  ${c:.2f}")
-            for a, rl in sorted(roles.items()):
-                out.append(f"   role {a}: " + ", ".join(f"{k} {v}" for k, v in sorted(rl.items(), key=lambda kv: -kv[1])[:8]))
-    return out
-
-
-def _no_tool_data(r):
-    """True for a model session whose record has no positive tool-call count."""
-    t = r.get("tools")
-    return r.get("agent") != "script" and not (isinstance(t, dict) and any(isinstance(v, (int, float)) and v > 0 for v in t.values()))
-
-
-def _wave_costs(sessions):
-    """{wave: summed cost_usd} over model sessions that name a wave; script steps would drag the median to $0."""
-    waves: dict = {}
-    for r in sessions:
-        if r.get("agent") != "script" and r.get("wave") is not None:
-            waves[r.get("wave")] = waves.get(r.get("wave"), 0.0) + float(r.get("cost_usd") or 0)
-    return waves
-
-
-def _wave_cost_signals(waves):
-    """wave-cost signals for waves costing more than WAVE_MULT x the median wave (and at least WAVE_FLOOR_USD); [] below WAVE_MIN waves."""
-    if len(waves) < WAVE_MIN:
-        return []
-    med = statistics.median(waves.values())
-    return [
-        ("wave-cost", f"wave {w} costs ${c:.2f}, {c / med:.1f}x the median wave (${med:.2f})")
-        for w, c in sorted(waves.items(), key=lambda kv: -kv[1])
-        if med and c > WAVE_MULT * med and c >= WAVE_FLOOR_USD
-    ]
-
-
-def metrics_signals(metrics_path):
-    """wave-cost and tools-missing signals from metrics.jsonl `session` records; [] when the file is missing."""
-    if not metrics_path or not os.path.exists(metrics_path):
-        return []
-    sessions = _session_records(metrics_path)
-    miss = sum(1 for r in sessions if _no_tool_data(r))
-    sig = _wave_cost_signals(_wave_costs(sessions))
-    n = sum(1 for r in sessions if r.get("agent") != "script")  # script steps run no model
-    if n and miss / n > NOTOOLS_SHARE:
-        sig.append(("tools-missing", f"{miss} of {n} sessions without tool data"))
-    return sig + context_signals(metrics_path)
-
-
-def _context_event_signals(r):
-    sig = []
-    if not r.get("code_files"):
-        sig.append(("context-skipped", "no files named: local model down, index failed or nothing matched; the planner explored alone"))
-    if (r.get("secs_total") or 0) > CTX_SLOW_S:
-        sig.append(
-            (
-                "context-slow",
-                f"context step took {r['secs_total']} s (limit {CTX_SLOW_S}; index {r.get('secs_index')} s, model {r.get('secs_model')} s)",
-            )
-        )
-    ended = str(r.get("explore_ended") or "")
-    if ended and ended != "answer":
-        sig.append(
-            (
-                "context-explore-cut",
-                f"explore loop ended by `{ended}` after {r.get('explore_turns')} turns, {r.get('explore_calls')} model calls (slowest {r.get('explore_slowest_call')} s): the file list is partial or the script fallback ran",
-            )
-        )
-    return sig
-
-
-def _context_recall_signals(r):
-    if (r.get("total") or 0) >= CTX_RECALL_MIN_FILES and r["hits"] / r["total"] < CTX_RECALL_MIN:
-        return [
-            (
-                "context-recall",
-                f"only {r['hits']} of {r['total']} modified files were in plan-context.md; missed: {', '.join(r.get('missed') or [])[:200]}",
-            )
-        ]
-    return []
-
-
-def context_signals(metrics_path):
-    """Planner-context signals from `context` and `context-recall` event lines of metrics.jsonl. A skipped step is reported as skipped, never as fine."""
-    sig = []
-    for r in _json_lines(metrics_path):
-        if r.get("local_model") is False:  # model off for the run (preflight STRATA=0): no context expected, not a fault
-            continue
-        if r.get("ev") == "context":
-            sig += _context_event_signals(r)
-        elif r.get("ev") == "context-recall":
-            sig += _context_recall_signals(r)
-    return sig
-
-
-def _script_ids(evs, why_prefix):
-    """{dispatch id: task} of the script dispatches whose `why` starts with the prefix."""
-    return {e["id"]: e["task"] for e in evs if e.get("ev") == "dispatch" and e.get("role") == "script" and str(e.get("why") or "").startswith(why_prefix)}
-
-
-def _report_index(evs, i):
-    return next((n for n, e in enumerate(evs) if e.get("ev") == "report" and e.get("id") == i), None)
-
-
-def prec(r):
-    """`, precision 72% of 39 named, mode explore` for a context-recall event that has the fields; "" for an older one."""
-    return f", precision {r['precision']:.0%} of {r['named']} named, mode {r.get('mode') or '?'}" if r.get("named") else ""
-
-
-def recall_lines(metrics_path):
-    """One retro line per `context-recall` event, good or bad: how many of the modified files the planner context named (the trend, not only the alarm). [] when none."""
-    out = []
-    for r in _json_lines(metrics_path) if metrics_path and os.path.exists(metrics_path) else []:
-        if r.get("ev") == "context-recall" and r.get("total"):
-            out.append(
-                f"plan-context recall: {r['hits']} of {r['total']} modified files named ({r['hits'] / r['total']:.0%}, goal >= {CTX_RECALL_MIN:.0%}){prec(r)}; missed: {', '.join(r.get('missed') or [])[:160] or 'none'}"
-            )
-    return out
-
-
-def _phase_size_summary(evs):
-    """The `phase-size summary` line: over/under/equal counts and mean actual/estimate over the rows with estimate > 0."""
-    usable = [r for r in evs if (r.get("estimate") or 0) > 0]
-    over = sum(1 for r in usable if r["actual"] > r["estimate"])
-    under = sum(1 for r in usable if r["actual"] < r["estimate"])
-    equal = len(usable) - over - under
-    ratio = f"{statistics.mean(r['actual'] / r['estimate'] for r in usable):.2f}" if usable else "n/a"
-    return f"phase-size summary: {len(evs)} phases, estimate vs actual: over {over}, under {under}, equal {equal} (mean actual/estimate {ratio})"
-
-
-def phase_size_lines(metrics_path):
-    """One retro line per `phase-size` event (estimate vs actual task count) plus a summary line. Ratio uses only estimate > 0. [] when none."""
-    evs = [r for r in _json_lines(metrics_path) if r.get("ev") == "phase-size"] if metrics_path and os.path.exists(metrics_path) else []
-    if not evs:
-        return []
-    out = [f"phase-size: {r.get('phase')} estimate {r.get('estimate')} actual {r.get('actual')}" for r in evs]
-    out.append(_phase_size_summary(evs))
-    return out
-
-
-def resolved_lines(orch_path):
-    """Retro lines for the `resolved` events (a merger resolved a conflict: `RESOLVED: path: both|dev|target: why`): the count, then each line, so the lead reviews them before the push. [] when none."""
-    if not orch_path or not os.path.exists(orch_path):
-        return []
-    evs = [r for r in _json_lines(orch_path) if r.get("ev") == "resolved"]
-    if not evs:
-        return []
-    return [
-        f"merge conflicts resolved by the merger: {len(evs)} file(s), review before push",
-        *(f"  {r.get('task', '?')}: {str(r.get('line', ''))[:200]}" for r in evs[:20]),
-    ]
-
-
-def _gate_outcome(evs, k, task):
-    """-> counter key for one local pre-review report at index k: 'skipped', or '<fail|ok>_<pass|fail|open>' with the paid reviewer's verdict."""
-    if evs[k].get("verdict") == "SKIPPED":  # the gate judged nothing: neither a pass nor a miss
-        return "skipped"
-    local = "fail" if evs[k].get("verdict") == "FAIL" else "ok"
-    rv = [e.get("verdict") for e in evs[k + 1 :] if e.get("task") == task and e.get("ev") == "report" and e.get("role") == "reviewer"]
-    return f"{local}_" + ("open" if not rv else "pass" if rv[0] == "PASS" else "fail")
-
-
-def prereview_lines(orch_path):
-    """One retro line on the local pre-review gate: what it caught and what the paid reviewer then said. [] when it never ran."""
-    if not orch_path or not os.path.exists(orch_path):
-        return []
-    evs = _json_lines(orch_path)
-    ids = _script_ids(evs, "local pre-review")
-    if not ids:
-        return []
-    c = {"fail_pass": 0, "fail_fail": 0, "fail_open": 0, "ok_pass": 0, "ok_fail": 0, "ok_open": 0, "skipped": 0}  # nosec  # false positive: dict keys, not a password
-    for i, task in ids.items():
-        k = _report_index(evs, i)
-        if k is not None:
-            c[_gate_outcome(evs, k, task)] += 1
-    return [
-        (
-            f"pre-review (local gate): {len(ids) - c['skipped']} gated; local FAIL {c['fail_pass'] + c['fail_fail'] + c['fail_open']} (paid reviewer then PASS {c['fail_pass']}, FAIL {c['fail_fail']}, not yet {c['fail_open']}); "
-            f"local pass {c['ok_pass'] + c['ok_fail'] + c['ok_open']} (reviewer PASS {c['ok_pass']}, FAIL {c['ok_fail']} = missed by the gate, not yet {c['ok_open']}); "
-            f"{c['skipped']} skipped: no diff / too big / error"
-        )
-    ]
-
-
-BLOCK_CLASSES = (
-    ("permission", ("approval", "denied", "permission", "not allowed", "sandbox")),
-    ("precondition", ("missing", "not found", "no such", "does not exist", "depends", "before", "not merged", "precondition")),
-)
-
-
-def block_class(reason):
-    """permission | precondition | defect, from the words of a BLOCKED report's reason."""
-    low = (reason or "").lower()
-    return next((name for name, words in BLOCK_CLASSES if any(w in low for w in words)), "defect")
-
-
-def blocked_lines(orch_path):
-    """One retro line: BLOCKED reports per cause class, so the next fix targets the biggest one. [] when there are none."""
-    if not orch_path or not os.path.exists(orch_path):
-        return []
-    n = collections.Counter(block_class(e.get("reason")) for e in _json_lines(orch_path) if e.get("ev") == "report" and e.get("verdict") == "BLOCKED")
-    if not n:
-        return []
-    return [f"BLOCKED reports {sum(n.values())}: " + ", ".join(f"{k} {n[k]}" for k in ("permission", "precondition", "defect"))]
-
-
-def _count_review_round(rounds, e):
-    """Counts reviewer report `e` as one round for its task, until that task's first PASS."""
-    r = rounds.setdefault(e["task"], {"n": 0, "ok": False})
-    if not r["ok"]:
-        r["n"] += 1
-        r["ok"] = e.get("verdict") == "PASS"
-
-
-def _rounds_distribution(done):
-    """`1: a, 2: b, 3+: c` for the round counts of the tasks that reached a PASS."""
-    return ", ".join(f"{k}: {sum(1 for n in done if n == k)}" for k in (1, 2)) + f", 3+: {sum(1 for n in done if n >= 3)}"
-
-
-def review_round_lines(orch_path):
-    """Retro line: reviewer reports per task until the first PASS (rounds-to-pass) and how many tasks never passed. [] when no reviewer report."""
-    if not orch_path or not os.path.exists(orch_path):
-        return []
-    rounds: dict = {}
-    for e in _json_lines(orch_path):
-        if e.get("ev") == "report" and e.get("role") == "reviewer" and e.get("task"):
-            _count_review_round(rounds, e)
-    if not rounds:
-        return []
-    done = [r["n"] for r in rounds.values() if r["ok"]]
-    nopass = len(rounds) - len(done)
-    return [f"review rounds to first PASS over {len(rounds)} task(s): {_rounds_distribution(done)}; never passed: {nopass}"]
-
-
-def _has(after, ev, **kw):
-    return any(e.get("ev") == ev and all(e.get(k) == v for k, v in kw.items()) for e in after)
-
-
-def _gate_consequence(evs, k, task, veto):
-    """-> the consequence label for one gate report at index k: veto -> retry|skip|open, go -> fixed|notfixed|open."""
-    after = [e for e in evs[k + 1 :] if e.get("task") == task]
-    passed = _has(after, "report", role="reviewer", verdict="PASS")
-    if veto:
-        first = next((e["ev"] for e in after if e.get("ev") in ("retry", "skip")), None)
-        return "open" if first is None else f"{first}+pass" if passed else first
-    sonnet = _has(after, "dispatch", role="dev", model=MODEL_SONNET)
-    if passed:
-        return "fixed" if sonnet else "open"
-    return "notfixed" if sonnet and _has(after, "report", role="dev") else "open"
-
-
-def _gate_rows(evs):
-    """-> [(id, task, veto, skipped, consequence, first answer line)] for every escalation-gate report."""
-    rows = []
-    for i, task in _script_ids(evs, "escalation gate").items():
-        k = _report_index(evs, i)
-        if k is None:
-            continue
-        rep = evs[k]
-        text = ""
-        with contextlib.suppress(OSError):
-            text = open(rep.get("file") or "", encoding="utf-8", errors="replace").read()  # noqa: SIM115
-        veto = rep.get("verdict") == "FAIL"
-        rows.append((i, task, veto, "gate skipped" in text, _gate_consequence(evs, k, task, veto), [*text.splitlines(), "", ""][1][:160]))
-    return rows
-
-
-def _veto_part(rows, n):
-    """The `vetoes ...` clause of the gate summary; `n` counts all consequences."""
-    vetoes = [r for r in rows if r[2]]
-    return f"vetoes {len(vetoes)} (lead retry {n['retry']}, retry then PASS {n['retry+pass']}, skip {n['skip']}+{n['skip+pass']}, open {sum(1 for r in vetoes if r[4] == 'open')})"
-
-
-def _go_part(rows):
-    """The `go-on ...` clause of the gate summary: go-on rows that were not skipped, by what Sonnet did."""
-    gos = [r for r in rows if not r[2] and not r[3]]
-    return f"go-on {len(gos)} (Sonnet fixed {sum(1 for r in gos if r[4] == 'fixed')}, Sonnet did not fix {sum(1 for r in gos if r[4] == 'notfixed')}, open {sum(1 for r in gos if r[4] == 'open')})"
-
-
-def _gate_summary(rows):
-    """One line: gate calls, then the veto and go-on clauses and the rows with no answer."""
-    n = collections.Counter(r[4] for r in rows)
-    return f"gate (local judge before Sonnet): {len(rows)} calls; {_veto_part(rows, n)}; {_go_part(rows)}; no answer {sum(1 for r in rows if r[3])}"
-
-
-def gate_lines(orch_path):
-    """Retro lines on the escalation gate (local judge before Sonnet): calls, vetoes and what the lead did next, go-ons and whether Sonnet then fixed the task. [] when it never ran."""
-    if not orch_path or not os.path.exists(orch_path):
-        return []
-    rows = _gate_rows(_json_lines(orch_path))
-    if not rows:
-        return []
-    return [_gate_summary(rows), *[f"gate {'veto' if r[2] else 'go'} {r[1]} {r[0]}: {r[5]} -> {r[4]}" for r in rows if not r[3]]]
 
 
 def _stage_zero(reason):

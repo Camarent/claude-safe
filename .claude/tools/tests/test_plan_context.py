@@ -8,9 +8,12 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context as pc
+from localmodel import plan_context_parts as parts  # the naming group lives here (task-17 split)
 from search import ctx_config as cc
 from search import leadparts
 from tests.support.tmpdirs import tracked_mkdtemp
+
+T1 = "task-1"  # task id; asserts use this name, not a literal (path-dependent check)
 
 
 def fake_lp(table):
@@ -90,11 +93,11 @@ class StageContext(unittest.TestCase):
         git("commit", "-qm", "work")
         sd = os.path.join(d, ".work", "s")
         os.makedirs(sd)
-        Path(os.path.join(sd, "task-1.md")).write_text("# task-1: edit a\nPredicted paths: a.py, src/\nDone: a changed\n", encoding="utf-8")
+        Path(os.path.join(sd, f"{T1}.md")).write_text(f"# {T1}: edit a\nPredicted paths: a.py, src/\nDone: a changed\n", encoding="utf-8")
         Path(os.path.join(sd, "task-2.md")).write_text("# task-2: docs\nPredicted paths: docs/\nDone: docs written\n", encoding="utf-8")
         out = pc.stage_context(d, sd, "master", "dev")
-        self.assertIn("## task-1: edit a\n", out)
-        self.assertIn("a.py, src/b.py", out)  # changed under task-1's paths
+        self.assertIn(f"## {T1}: edit a\n", out)
+        self.assertIn("a.py, src/b.py", out)  # changed under the T1 task's paths
         outside = out.split("## Changed but not in any task's Predicted paths")[1].split("## Predicted paths with no change")[0]
         self.assertIn("stray.txt", outside)
         self.assertNotIn("a.py", outside)
@@ -233,12 +236,12 @@ class ModelFiles(unittest.TestCase):
             self.assertNotEqual(base, k())
         finally:
             os.environ.pop("STRATA_MODEL") if old is None else os.environ.__setitem__("STRATA_MODEL", old)
-        saved = pc.NAMING_ASK
-        pc.NAMING_ASK = saved + " more"
+        saved = parts.NAMING_ASK
+        parts.NAMING_ASK = saved + " more"
         try:
             self.assertNotEqual(base, k())
         finally:
-            pc.NAMING_ASK = saved
+            parts.NAMING_ASK = saved
         self.assertNotEqual(base, pc.naming_key("h", {**pc.CTX_DEFAULTS, "per_section": 3}, "line"))
 
     def test_context_paths_live_recall_and_stage_event(self):
@@ -306,7 +309,7 @@ class SectionVotesBudgetTest(unittest.TestCase):
             asked.append(part)
             return ["a.py"]
 
-        with mock.patch.object(pc, "_name_section", name), mock.patch.object(pc.time, "time", lambda: next(clock)):
+        with mock.patch.object(parts, "_name_section", name), mock.patch.object(pc.time, "time", lambda: next(clock)):
             votes = pc._section_votes(None, ["a.py"], {"per_section": 1}, ["one", "two"], "k", {}, None)
         self.assertEqual((asked, votes), (["one"], {"a.py": 1}))
 

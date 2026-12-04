@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_problem, plan_toolblock, tool_probe
+from pipeline import plan_check, plan_check_stage, plan_problem, plan_toolblock, tool_probe
 
 M25_REASON = "madge peer typescript 5 vs project 7"
 TID = "task-1"
@@ -116,7 +116,7 @@ class ToolBlockTest(unittest.TestCase):
         def with_fake_probe(d, ents):
             return plan_toolblock.check_toolblock(d, ents, probe=fake, installed=present)
 
-        with mock.patch.object(plan_check, "check_toolblock", side_effect=with_fake_probe) as rule:
+        with mock.patch.object(plan_check_stage, "check_toolblock", side_effect=with_fake_probe) as rule:
             probs = plan_check.check_stage(self.d, repo=self.root)[1]
         rule.assert_called_once()
         self.assertIn(f"{TOOL_BLOCK} {TID} uses madge: {M25_REASON}", probs)

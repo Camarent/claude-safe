@@ -10,6 +10,48 @@ The repo builds the base image and optional toolchain layers, provides host-side
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
 
+## Split tool modules
+Each module below was split out of a larger one under `.claude/tools/`. The module it came from re-exports its names where its callers need them.
+- [cmd_guard_rules.py](../.claude/tools/cmd_guard_rules.py) - sed and servectl rules of cmd_guard.
+- [review_guard_rules.py](../.claude/tools/review_guard_rules.py) - path, git and redirect rules of review_guard.
+- [qrun_parts.py](../.claude/tools/qrun_parts.py) - summary and excerpt parsers of a finished test command's output.
+- [agent_files_rules.py](../.claude/tools/localmodel/agent_files_rules.py) - read-only tool implementations of the explorer model.
+- [localdev_pack.py](../.claude/tools/localmodel/localdev_pack.py) - local developer context pack for a planner or auditor.
+- [localdev_prompt.py](../.claude/tools/localmodel/localdev_prompt.py) - local developer policy file, task-header parsing, command allow-list and system prompt.
+- [plan_context_parts.py](../.claude/tools/localmodel/plan_context_parts.py) - files the local model names per plan request section, and their cache.
+- [audit_web_phases.py](../.claude/tools/pipeline/audit_web_phases.py) - web and UI audit steps and the UX block check.
+- [briefs_leads.py](../.claude/tools/pipeline/briefs_leads.py) - code, doc and test slices of the dev, fix and reviewer briefs.
+- [briefs_notes.py](../.claude/tools/pipeline/briefs_notes.py) - note lines the dev, fix and reviewer briefs carry.
+- [claude_proc.py](../.claude/tools/pipeline/claude_proc.py) - tracking of the headless `claude` processes and the signal guard.
+- [cli_orch_cmds.py](../.claude/tools/pipeline/cli_orch_cmds.py) - green-check of `orch.py retry` before any reset.
+- [cli_plan_batch.py](../.claude/tools/pipeline/cli_plan_batch.py) - `plan.py batch` and the `edit-task` dependency helpers.
+- [cli_wave_ask.py](../.claude/tools/pipeline/cli_wave_ask.py) - BLOCKED ask text of the wave driver.
+- [cli_wave_dry.py](../.claude/tools/pipeline/cli_wave_dry.py) - `--dry-run` of the wave driver in a scratch copy.
+- [cli_wave_lock.py](../.claude/tools/pipeline/cli_wave_lock.py) - lock files of the wave driver.
+- [cli_wave_status.py](../.claude/tools/pipeline/cli_wave_status.py) - status, metrics and follow views of the wave driver.
+- [phases_publish.py](../.claude/tools/pipeline/phases_publish.py) - publish steps after the release merge.
+- [phases_test.py](../.claude/tools/pipeline/phases_test.py) - final test, serve stop and web-test batches.
+- [plan_check_feature.py](../.claude/tools/pipeline/plan_check_feature.py) - feature folder checks of `plan.py check`.
+- [plan_check_notes.py](../.claude/tools/pipeline/plan_check_notes.py) - carried-over and later notes checks, and stage limits.
+- [plan_check_publish.py](../.claude/tools/pipeline/plan_check_publish.py) - PUBLISH, UX and UI registry checks.
+- [plan_check_stage.py](../.claude/tools/pipeline/plan_check_stage.py) - one stage's TASKS.md checks.
+- [plan_check_task_rules.py](../.claude/tools/pipeline/plan_check_task_rules.py) - affected-pin warnings of a task.
+- [plan_phases.py](../.claude/tools/pipeline/plan_phases.py) - Plan.md phase rows and phase folders.
+- [plan_rules_done.py](../.claude/tools/pipeline/plan_rules_done.py) - done-when, acceptance and release-flag rules.
+- [plan_rules_gates.py](../.claude/tools/pipeline/plan_rules_gates.py) - gate and path rules of plan_rules.
+- [pr_checks.py](../.claude/tools/pipeline/pr_checks.py) - CI, check-run and PR-alert gates before a stage PR merges.
+- [pr_land.py](../.claude/tools/pipeline/pr_land.py) - local merge, branch cleanup and dependabot sweep of a stage branch.
+- [steps_dispatch.py](../.claude/tools/pipeline/steps_dispatch.py) - dispatch helpers of the per-task state machine.
+- [steps_gate.py](../.claude/tools/pipeline/steps_gate.py) - escalation gate before the Sonnet dev.
+- [steps_phase.py](../.claude/tools/pipeline/steps_phase.py) - parallel phase steps and the web-tester flow.
+- [vibe_confine_rules.py](../.claude/tools/pipeline/vibe_confine_rules.py) - recursive-grep rewrite of the Vibe bash hook.
+- [worktree_marks.py](../.claude/tools/pipeline/worktree_marks.py) - merged and review state of a job worktree.
+- [worktree_refresh.py](../.claude/tools/pipeline/worktree_refresh.py) - refresh of a job worktree onto its stage branch.
+- [worktree_setup.py](../.claude/tools/pipeline/worktree_setup.py) - seed of a fresh job worktree.
+- [retro_gate_lines.py](../.claude/tools/retro/retro_gate_lines.py) - escalation, review-round, block and phase-size lines of the stage retro.
+- [retro_waves.py](../.claude/tools/retro/retro_waves.py) - wave and tool-use numbers of the stage retro.
+- [ask_index.py](../.claude/tools/search/ask_index.py) - index side of ask_code: ctags symbols, chunks and the embedding cache.
+
 ## Flow
 1. [Dockerfile](../Dockerfile) builds the base image.
 2. [run.sh](../run.sh) builds the profile chain, each layer on the image before it, and starts the container. Each result is cached under the profile names.

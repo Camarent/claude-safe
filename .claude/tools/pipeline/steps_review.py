@@ -1,15 +1,18 @@
-"""Review-outcome branching of the per-task state machine: what a reviewer report (PASS, FAIL, ESCALATE, PLAN-ERROR) dispatches next.
+"""Review-outcome branching of the per-task state machine (what a reviewer report dispatches next), the dev-DONE routing (quality run, task
+gates, `Gates:` line, review), and the script dispatches of the pre-review, the report preflight and the test run. The moved names are
+re-exported by steps.py. This module never imports pipeline.steps: the dispatch helper `_disp` and the test-run limit REVIEW_EXTRA_ROUNDS
+stay in steps.py and are passed in as arguments (`disp`, `extra_rounds`) to the reviewer branch; the dispatch helpers live in steps_dispatch."""
 
-Moved out of steps.py; steps.py re-exports the names (`X as X`) for its callers and for the tests that patch them. This module never imports
-from pipeline.steps: the dispatch helper `_disp` and the test-run limit REVIEW_EXTRA_ROUNDS stay in steps.py and are passed in as arguments
-(`disp`, `extra_rounds`), so a patch on steps still reaches the branch."""
-
+import hashlib
 import os
+import re
 import shlex
 
-from .briefs import plan_fix_prompt
+from .briefs import ENV_DRY_NO_CCN, last_report_file, plan_fix_prompt, qualityrun_on
 from .configuration import (
     ARCHITECT,
+    DIFF_SHA_LEN,
+    DONE,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
@@ -17,17 +20,26 @@ from .configuration import (
     FAIL,
     LATER_NOTES_PATH,
     MAX_ROUNDS,
+    MAX_TRIES,
     NIT_PASS_WHY,
     NIT_TIER_ROUNDS,
     PASS,
+    PREREVIEW_DIFF_CHARS,
+    PREREVIEW_FREE_ROUNDS,
     WORK_DIR,
+    gates_of,
+    project,
     tool_cmd,
 )
 from .e1 import is_exact_fix
+from .plan_files import paths_in
+from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
+from .steps_dispatch import _disp, _disp_reviewer, _no_commit_ask, _tries, is_report, prereview_on, task_gates_on
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, hint, script_ids
 from .util import paths, read_text, work_path, write_text
 from .verdicts import finding_lines, is_nit_only_fail
+from .worktrees import deliverable_texts, files_sha, job_diff, uncommitted_diff
 
 
 def _script(task, rid, why, cmd):
@@ -132,3 +144,136 @@ def _docfix_dispatch(a, task, mine, rid, last):
     return _script(
         task, rid, DOCFIX_WHY, f"{tool_cmd('pipeline/steps_docfix.py')} --file {shlex.quote(path)} --old {shlex.quote(old)} --new {shlex.quote(new)}"
     )
+
+
+def _test_run_script(a, task, rid, why="test run (the task's Test lines in its worktree); FAIL goes back to the dev"):
+    report = last_report_file(getattr(a, "orch_events", None) or [], task["id"])  # the dev report: its cites go through the cite check in testrun.py
+    return _script(
+        task,
+        rid,
+        why,
+        f"{tool_cmd('testrun.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}" + (f" --report {report}" if report else ""),
+    )
+
+
+GATES_LINE = re.compile(r"^\s*Gates:", re.MULTILINE)  # the dev report line: each configured gate RAN/SKIPPED + result
+
+
+def _gates_rework(a, task, mine, rid):
+    """A dev DONE report without a `Gates:` line while the project configures gates: back to the dev (a try, like any rework) with a note; None otherwise."""
+    if os.environ.get(ENV_DRY_NO_CCN) or task_gates_on(a) or not gates_of(project(getattr(a, "dir", "."))):  # the dry run writes no real dev reports
+        return None
+    rep = next((e for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e["verdict"] == DONE), None)
+    if rep is None or GATES_LINE.search(read_text(rep["file"])):
+        return None
+    f = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), f"gates-{task['id']}-{rid}.md", create=True)
+    write_text(
+        f,
+        f"Your report {rep['file']} has no `Gates:` line. Run every gate listed in your brief (or say SKIPPED with the reason), then report one line: "
+        "`Gates: <name> RAN <result>; <name> SKIPPED <why>; ...`.\n",
+    )
+    return _disp(a, task, rid, "dev", rework=f, mine=mine)
+
+
+def _taskgates_script(a, task, rid):
+    return _script(
+        task,
+        rid,
+        "task gates: full gate set in the job worktree; FAIL goes back to the dev",
+        f"{tool_cmd('audit/taskgates.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
+    )
+
+
+def _quality_or_review(a, task, mine, rid, s):
+    """Advisory quality run (lints/analysis of the touched files and repos), once per task, after the tests are green: findings go to the dev as one
+    recommended extra round, never to the lead; later rounds and clean runs go on to the review. A missing `Gates:` line comes first."""
+    if (
+        task_gates_on(a) and len(s.gate_ids) < s.dev_done and not is_report(a, task)
+    ):  # the driver runs the full gate set once per dev DONE (the script skips unchanged content)
+        return _taskgates_script(a, task, rid)
+    back = _gates_rework(a, task, mine, rid)
+    if back:
+        return back
+    if qualityrun_on(a) and not s.qual_ids and not is_report(a, task):
+        return _script(
+            task,
+            rid,
+            "quality run (audit tools on the touched files, advisory); FAIL gives the dev one recommended extra round",
+            f"{tool_cmd('audit/qualityrun.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
+        )
+    return _to_review(a, task, mine, rid)
+
+
+def _to_review(a, task, mine, rid):
+    """The report preflight (script, when the task has a Done line), then the local pre-review and the paid reviewer."""
+    return _preflight_script(a, task, mine, rid) or _prereview_or_review(a, task, mine, rid)
+
+
+def _preflight_script(a, task, mine, rid):
+    """The report preflight dispatch: the dev report checked against the task's Done line by script. None when the task has no Done line,
+    no dev report, or the preflight already sent the task back PREREVIEW_FREE_ROUNDS times (the same cap as the pre-review)."""
+    brief = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), task["id"] + ".md")
+    rep = next((e["file"] for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("file")), "")  # the dev report, not a script's
+    if not rep or not done_line(read_text(brief)) or len(_script_fails(a, task, mine, PREFLIGHT_WHY)) >= PREREVIEW_FREE_ROUNDS:
+        return None
+    changed = "".join(f" --changed {shlex.quote(p)}" for p in diff_paths(_pre_review_diff(a, task)))
+    return _script(
+        task,
+        rid,
+        PREFLIGHT_WHY,
+        f"{tool_cmd('pipeline/report_preflight.py')} --brief {shlex.quote(brief)} --report {shlex.quote(rep)}{changed}",
+    )
+
+
+def _script_fails(a, task, mine, word):
+    """The FAIL reports of this task's script dispatches whose `why` starts with `word`, over the whole event log (an auto-retry does not reset them)."""
+    full = [e for e in (getattr(a, "orch_events", None) or mine) if e.get("task") == task["id"]]
+    ids = script_ids(full, word)
+    return [e for e in full if e["ev"] == EV_REPORT and e["id"] in ids and e["verdict"] == FAIL]
+
+
+def _prereview_or_review(a, task, mine, rid):
+    """The local pre-review (if on) before each paid review, then the paid reviewer. The pre-review is skipped once the dev used its last try, so
+    the local model can never keep a task away from the paid reviewer (Haiku, Haiku, Sonnet, Sonnet: each earlier try faces the gate)."""
+    if prereview_on(a) and _tries(mine, "dev") < MAX_TRIES and not _prereview_done(a, task, mine):
+        return _script(
+            task,
+            rid,
+            "local pre-review (lp review); FAIL goes back to the dev",
+            f"{tool_cmd('localmodel/prereview.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
+        )
+    return _no_commit_ask(a, task, mine) or _disp_reviewer(a, task, rid, mine)
+
+
+DIFF_SHA_RE = re.compile(r"^diff-sha: (\w+)", re.M)
+
+
+def _prereview_done(a, task, mine):
+    """True when another pre-review is pointless: it already sent the task back PREREVIEW_FREE_ROUNDS times (counted over the whole event log, an auto-retry does
+    not reset it), or the dev's rework left the diff as it was when the last pre-review FAILed (no new commit)."""
+    fails = _script_fails(a, task, mine, "local pre-review")
+    if len(fails) >= PREREVIEW_FREE_ROUNDS:
+        return True
+    m = DIFF_SHA_RE.search(read_text(fails[-1]["file"])) if fails else None
+    if not m:
+        return False
+    diff = _pre_review_diff(a, task)
+    if diff and hashlib.sha256(diff.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN] == m.group(1):
+        return True
+    return _files_unchanged(a, task, m.group(1))
+
+
+def _pre_review_diff(a, task) -> str:
+    """The diff the pre-review hashed: the job worktree's, else the uncommitted one in the main checkout."""
+    diff = job_diff(a, task["id"], PREREVIEW_DIFF_CHARS)
+    if diff:
+        return diff
+    repo = getattr(a, "dir", ".")
+    return uncommitted_diff(repo, paths_in(read_text(work_path(os.path.join(repo, WORK_DIR, a.stage), task["id"] + ".md"))))
+
+
+def _files_unchanged(a, task, sha):
+    """True when the task's deliverable files hash to `sha` (file-mode pre-review FAILed on exactly these)."""
+    repo = getattr(a, "dir", ".")
+    texts = deliverable_texts(paths_in(read_text(work_path(os.path.join(repo, WORK_DIR, a.stage), task["id"] + ".md"))), repo)
+    return bool(texts) and files_sha(texts) == sha

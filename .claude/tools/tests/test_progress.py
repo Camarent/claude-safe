@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_wave, progress
+from pipeline import cli_wave, cli_wave_status, progress
 from pipeline.ctx import Ctx
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -147,7 +147,7 @@ class RunWaveEvents(unittest.TestCase):
                 f.write(json.dumps({"ev": "report", "id": "a1", "task": "u7", "role": "reviewer", "verdict": "PASS"}) + "\n")
 
         with (
-            mock.patch.object(cli_wave, "FOLLOW_INTERVAL_S", 0.001),
+            mock.patch.object(cli_wave_status, "FOLLOW_INTERVAL_S", 0.001),
             mock.patch.object(cli_wave.driver, "do_wave", side_effect=fake_do_wave),
             redirect_stdout(out),
         ):

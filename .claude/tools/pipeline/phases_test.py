@@ -1,0 +1,268 @@
+"""Test phases: the final test, the serve stop, web-test batches, the stage head checks and the test phase list."""
+
+import fnmatch
+import json
+import os
+import shlex
+
+from . import gitx
+from .audit_phases import (
+    _wb,
+    fix_step,
+    last_report,
+)
+from .briefs import UNVERIFIED_RULE, head_note, serve_dir, tail, ux_flows_note, webtest_build_note
+from .configuration import (
+    BLOCKED,
+    DONE,
+    EV_DISPATCH,
+    FAIL,
+    FINAL_GATES_KEY,
+    FINAL_TEST_RERUN_STEP,
+    FINALTEST_TRIAGE_STEP,
+    FIX_WEB_STEP,
+    MERGE_GATES_KEY,
+    MODEL_HAIKU,
+    PASS,
+    PREFLIGHT_MARKER,
+    STARTED_EVENTS,
+    WEBTEST_AGAIN_SUFFIX,
+    WEBTEST_BATCH,
+    WEBTEST_BATCH_SUFFIX,
+    WEBTEST_EFFORT,
+    WEBTEST_FIX_SUFFIX,
+    WEBTEST_STEP,
+    WEBTEST_WIDTHS,
+    WORK_DIR,
+    allowed,
+    tool_cmd,
+    ui_paths,
+    webtest_model,
+    webtest_tools_missing,
+)
+from .plan_files import task_paths
+from .steps import history, last_verdict, step
+
+
+def env_hint(cfg) -> str:
+    """Instruction text for the env vars the project's test commands need ("" when none)."""
+    env = cfg.get("test_env") or {}
+    return "qrun sets " + " ".join(f"{k}" for k in env) + " itself (no prefix, no export), " if env else ""
+
+
+def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
+    S = a.stage
+    if cfg.get("gates") or cfg.get(MERGE_GATES_KEY) or cfg.get(FINAL_GATES_KEY):
+        return step(
+            sid,
+            "script",
+            None,
+            f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {S}",
+            ok_s,
+            None,
+            "final verification by script: gates and per-path checks from pipeline.json, no model",
+        )
+    return step(
+        sid,
+        "tester",
+        MODEL_HAIKU,
+        f"Stage {S}: verify the merged result on branch `{_wb(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the done criteria in .work/{S}/TASKS.md. For node tests: {env_hint(cfg)}pass globs not directories; run python tests as python3 -I <file>. Warning gate (owner 2026-10-28): also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
+        + tail(a, "{rid}", allowed(PASS, FAIL)),
+        ok_t,
+    )
+
+
+def _serve_stop_step(a, sid):
+    """Script safety net after a web-tester step: stop the dev servers it started (the TTL ends them anyway)."""
+    return step(
+        sid,
+        "script",
+        None,
+        f"{tool_cmd('servectl.py')} stop --state-dir {shlex.quote(serve_dir(a))}",
+        {DONE, FAIL},
+        None,
+        "stop any dev server the web-tester left running (servectl; the TTL is the second net)",
+    )
+
+
+def _web_test_step(a, cfg, ids, sid, ok, prev=""):
+    """One browser check of the UI tasks IDS (a batch): every `Done:` criterion of each task, the project flows, both widths and themes. PREV: the report of the earlier run of this batch; a re-check then verifies only its FAIL and UNVERIFIED items."""
+    S = a.stage
+    return step(
+        sid,
+        "web-tester",
+        webtest_model(cfg),
+        f"Stage {S}: browser-check the UI changed by tasks {ids} on branch `{_wb(a, cfg)}`: every criterion of the `Done:` of each of these tasks (.work/{S}/task-N.md), no item cap (this step holds at most {WEBTEST_BATCH} tasks)."
+        f" UI paths (globs): {', '.join(ui_paths(cfg))}."
+        f" Serve only with servectl and this state dir: `--state-dir {shlex.quote(serve_dir(a))}`."
+        + webtest_build_note(cfg)
+        + ux_flows_note(a, cfg)
+        + head_note(a)
+        + f" Check {WEBTEST_WIDTHS} in light and dark, include one wrong-input path and the end state of a flow (a session's finish screen) when a task changes it; read console and network messages."
+        + (
+            f" Re-check: the fix tasks ran; verify only the FAIL and UNVERIFIED items of the earlier report {prev} and say PASS or FAIL per item."
+            if prev
+            else ""
+        )
+        + UNVERIFIED_RULE
+        + tail(a, "{rid}", allowed(PASS, FAIL, BLOCKED)),
+        ok,
+        WEBTEST_EFFORT,
+    )
+
+
+def _ui_batches(a, cfg, tasks, fallback=True):
+    """-> the task ids of TASKS in batches of WEBTEST_BATCH: the tasks whose Predicted paths match `ui_paths` (all of them when none does and FALLBACK, as a path may sit in a nested repo)."""
+    d = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
+    globs = ui_paths(cfg)
+    hit = [t["id"] for t in tasks if any(fnmatch.fnmatch(p, g) or fnmatch.fnmatch(os.path.basename(p), g) for p in task_paths(d, t["id"]) for g in globs)]
+    ids = hit or ([t["id"] for t in tasks] if fallback else [])
+    return [ids[i : i + WEBTEST_BATCH] for i in range(0, len(ids), WEBTEST_BATCH)]
+
+
+def _web_test_id(k, again=False, fix=False):
+    """-> the step id of batch K (0-based): the first batch keeps WEBTEST_STEP; FIX batches (the tasks the fix round added) are numbered apart."""
+    suffix = f"{WEBTEST_FIX_SUFFIX}{k + 1}" if fix else (f"{WEBTEST_BATCH_SUFFIX}{k + 1}" if k else "")
+    return WEBTEST_STEP + suffix + (WEBTEST_AGAIN_SUFFIX if again else "")
+
+
+def _split_fix_tasks(evs, tasks):
+    """-> (the tasks that existed when the fix round started, the tasks it added). Before that round, or when no task has a start event, every task is original: the batch layout never shifts under a finished check."""
+    fix = [e for e in history(evs, FIX_WEB_STEP) if e["ev"] == EV_DISPATCH]
+    if not fix:
+        return tasks, []
+    before = _started_before(evs, fix[0]["t"])
+    orig = [t for t in tasks if t["id"] in before]
+    return (orig, [t for t in tasks if t["id"] not in before]) if orig else (tasks, [])
+
+
+def _started_before(evs, t) -> set:
+    """The ids of the tasks with a start event before time T."""
+    return {e["task"] for e in evs if e.get("ev") in STARTED_EVENTS and e.get("task") and e.get("t", 0) < t}
+
+
+def _webskip_step(a, cfg, tasks):
+    """The script step that records the browser check as skipped (UNVERIFIED-WEB) for the tasks of the batches."""
+    ids = ", ".join(i for b in _ui_batches(a, cfg, tasks) for i in b)
+    return step(
+        WEBTEST_STEP,
+        "script",
+        None,
+        f"{tool_cmd('ops_steps.py')} webskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --ids {shlex.quote(ids)}",
+        {DONE},
+        None,
+        "no browser tools in headless sessions (pipeline.json webtest_tools_available false): the browser check is recorded as skipped (UNVERIFIED-WEB), not run",
+    )
+
+
+def _web_test_phases(a, cfg, tasks, evs):
+    """Browser check in batches, then one fix round for the FAILs, one re-check of every batch that failed or stayed unverified, and a check of the tasks the fix round added."""
+    # no browser tools in headless sessions: record the skip visibly (UNVERIFIED-WEB), do not dispatch a session that can only BLOCK
+    if webtest_tools_missing(cfg):
+        yield [_webskip_step(a, cfg, tasks)]
+        return
+    orig, added = _split_fix_tasks(evs, tasks)
+    batches = _ui_batches(a, cfg, orig)
+    for k, ids in enumerate(batches):
+        yield [_web_test_step(a, cfg, ", ".join(ids), _web_test_id(k), {PASS, FAIL, BLOCKED})]
+    bad = [k for k in range(len(batches)) if last_verdict(evs, _web_test_id(k)) in (FAIL, BLOCKED)]
+    failed = [last_report(evs, _web_test_id(k)) for k in bad if last_verdict(evs, _web_test_id(k)) == FAIL]
+    if failed:
+        yield [fix_step(a, tasks, FIX_WEB_STEP, failed, "the browser check failed.", FIX_WEB_STEP, f"{WEBTEST_STEP} FAILED")]
+    for k in bad:
+        yield [_web_test_step(a, cfg, ", ".join(batches[k]), _web_test_id(k, True), {PASS}, prev=last_report(evs, _web_test_id(k)))]
+    for k, ids in enumerate(_ui_batches(a, cfg, added, fallback=False) if added else []):
+        yield [_web_test_step(a, cfg, ", ".join(ids), _web_test_id(k, fix=True), {PASS})]
+    yield [_serve_stop_step(a, f"{WEBTEST_STEP}-stop")]
+
+
+def _stage_head(a, cfg):
+    """-> the commit the stage's work branch points at, "" when git cannot say."""
+    try:
+        return gitx.out(a.dir, "rev-parse", _wb(a, cfg))
+    except (RuntimeError, OSError):
+        return ""
+
+
+def _with_head(a, cfg, st):
+    """STEP with the stage head it is about to run on (logged on its dispatch event)."""
+    return {**st, "head": _stage_head(a, cfg)}
+
+
+def _recorded_head(evs, sid) -> str:
+    """The stage head the first dispatch of step SID recorded ('' when none)."""
+    return next((e["head"] for e in history(evs, sid) if e["ev"] == EV_DISPATCH and e.get("head")), "")
+
+
+def _head_moved(a, cfg, evs, sid):
+    """True when the dispatch of step SID recorded a stage head and the branch is on another commit now."""
+    rec = _recorded_head(evs, sid)
+    return bool(rec) and bool(_stage_head(a, cfg)) and rec != _stage_head(a, cfg)
+
+
+def _ran_on_current_head(a, cfg, evs, sid) -> bool:
+    """True when step SID was dispatched on the stage head the branch is on now."""
+    rec = _recorded_head(evs, sid)
+    return bool(rec) and rec == _stage_head(a, cfg)
+
+
+def _preflight_head(a):
+    """-> the sha of the preflight marker of this stage's feature folder ('' when none): the base a red test is compared with.
+    Read here, not via branches/graph: importing them makes an import cycle (graph -> phases -> branches -> graph)."""
+    name = str(getattr(a, "feature", None) or getattr(a, "stage", ""))  # the name graph._name gives
+    try:
+        with open(os.path.join(a.dir, WORK_DIR, name.split("/phases/")[0], PREFLIGHT_MARKER), encoding="utf-8") as f:
+            return str(json.load(f).get("head", ""))
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def _triage_step(a, report, base_head):
+    """Script after a failed final-test: rerun the failing test files alone; then on the preflight head (steps_finaltest.py)."""
+    cmd = f"{tool_cmd('pipeline/steps_finaltest.py')} --dir {shlex.quote(a.dir)} --stage {a.stage} --report {shlex.quote(report)}"
+    cmd += f" --base-head {shlex.quote(base_head)}" if base_head else ""
+    return step(
+        FINALTEST_TRIAGE_STEP,
+        "script",
+        None,
+        cmd,
+        {DONE, FAIL, BLOCKED},
+        None,
+        "final-test FAILED: rerun its failing test files alone, then on the preflight head (by script)",
+    )
+
+
+def _test_phases(a, cfg, flags, tasks, evs):
+    """Final verification, each with one bounded fix round when it comes back FAIL. A failed run is triaged first: flaky -> no fix; PRE_EXISTING_RED -> the lead."""
+    ids = ", ".join(t["id"] for t in tasks)
+    yield [
+        _with_head(a, cfg, _final_test_step(a, cfg, ids, "final-test", {DONE, FAIL}, {PASS, FAIL}))
+    ]  # a red result is not a stop: one bounded fix round first, then the lead
+    latest = "final-test"
+    if last_verdict(evs, latest) == "FAIL" and _head_moved(a, cfg, evs, latest):  # the report is old: judge the code as it is now before planning fixes
+        latest = FINAL_TEST_RERUN_STEP
+        yield [_with_head(a, cfg, _final_test_step(a, cfg, ids, latest, {DONE, FAIL}, {PASS, FAIL}))]
+    if latest == FINAL_TEST_RERUN_STEP and last_verdict(evs, latest) is not None and not _ran_on_current_head(a, cfg, evs, latest):
+        latest = "final-test"  # a rerun on an older head says nothing about the code now: the failed run decides again
+    if last_verdict(evs, latest) == "FAIL":
+        yield [_triage_step(a, last_report(evs, latest), _preflight_head(a))]
+        triage = last_verdict(evs, FINALTEST_TRIAGE_STEP)
+        if triage is None:  # the triage has not run yet: the driver runs it, then asks again with its verdict
+            return
+        if triage == BLOCKED:  # red on the preflight head too: not the stage's doing; the triage report names it
+            return
+        if triage != DONE:  # FAIL (red on the stage head only): the fix plan; DONE is flaky, no fix
+            yield [
+                fix_step(
+                    a,
+                    tasks,
+                    "fix-plan-test",
+                    [last_report(evs, latest)],
+                    "the final verification (full test suite and checks) failed.",
+                    "fix-plan-test",
+                    "final-test FAILED",
+                )
+            ]
+            yield [_final_test_step(a, cfg, ids, "final-test-2", {DONE}, {PASS})]  # after the fix tasks have run
+    if flags["ui"]:  # after final-test: the browser check needs the rebuilt WASM, and a failed suite makes it pointless
+        yield from _web_test_phases(a, cfg, tasks, evs)

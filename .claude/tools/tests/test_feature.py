@@ -9,7 +9,7 @@ from io import StringIO
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_feature, cli_plan, cli_wave
+from pipeline import cli_feature, cli_plan, cli_wave, cli_wave_status
 
 os.environ["PIPELINE_NO_LEADS"] = "1"  # no first code search (local.py find) in the driver runs
 from pipeline import plan_files as pf
@@ -279,7 +279,7 @@ class WaveStatusSteps(unittest.TestCase):
                     f.write(json.dumps(e) + "\n")
 
         out = StringIO()
-        with mock.patch.object(cli_wave, "_pause", fake_sleep), redirect_stdout(out):
+        with mock.patch.object(cli_wave_status, "_pause", fake_sleep), redirect_stdout(out):
             rc = cli_wave.cmd_status(cli_wave.argparse.Namespace(dir=d, stage="s", feature=None, follow=True))
         return rc, out.getvalue(), len(polls)
 

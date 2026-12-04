@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import prereview
-from pipeline import steps, worktrees
+from pipeline import steps, steps_dispatch, steps_review, worktrees
 
 
 def fail_events(tmp, n):
@@ -36,7 +36,7 @@ class NoCommitRework(unittest.TestCase):
 
     def ask(self, evs, now):
         a = SimpleNamespace(stage="s", dir=".")
-        with mock.patch.object(steps, "job_heads", return_value=now), mock.patch.object(steps, "hint", return_value=""):
+        with mock.patch.object(steps_dispatch, "job_heads", return_value=now), mock.patch.object(steps_dispatch, "hint", return_value=""):
             return steps._no_commit_ask(a, {"id": "t"}, evs)
 
     def test_same_head_asks_the_lead(self):
@@ -69,7 +69,7 @@ class PrereviewFixes(unittest.TestCase):
             with open(evs[1]["file"], "a") as fh:
                 fh.write("diff-sha: abcdef\n")
             a = SimpleNamespace(orch_events=evs, stage="s", dir=tmp)
-            with mock.patch.object(steps, "job_diff", return_value=None):
+            with mock.patch.object(steps_review, "job_diff", return_value=None):
                 self.assertFalse(steps._prereview_done(a, {"id": "t"}, evs))
 
     def test_job_diff_memoized_per_decide(self):

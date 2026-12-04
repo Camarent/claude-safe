@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, driver, pr_mode, util
+from pipeline import claude, claude_proc, driver, pr_mode, util
 from pipeline.configuration import CHECKS_TIMEOUT_S, EV_DISPATCH, MODEL_SONNET, VERDICT_PREFIX
 from pipeline.ctx import Ctx
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -27,7 +27,7 @@ class KillOnSignal(unittest.TestCase):
         self.assertEqual(p.wait(timeout=5), -signal.SIGKILL)
 
     def test_stop_flag_refuses_new_sessions(self):
-        with mock.patch.object(claude, "STOPPING", True):
+        with mock.patch.object(claude_proc, "STOPPING", True):
             res = claude.run_claude(["-p"], os.getcwd(), 5)
         self.assertTrue(res["is_error"])
         self.assertIn("stopping", res["result"])

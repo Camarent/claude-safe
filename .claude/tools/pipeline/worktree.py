@@ -1,24 +1,11 @@
 """Job worktrees: create, commit, merge, remove, review markers. The command line is wt.py."""
 
-import contextlib
-import fnmatch
-import glob
 import os
 import pathlib
 import re
-import shutil
-import subprocess
-import time
 
 from . import gitx, util
 from .configuration import (
-    DOC_PATHS,
-    DOCS_WAVE_DIR,
-    EV_SETUP,
-    GIT_LONG_TIMEOUT_S,
-    METRICS_LOG,
-    PICK_BACKUP_REF,
-    PROJECT_DEFAULTS,
     WORK_DIR,
     work_branch,
 )
@@ -230,262 +217,54 @@ from .worktree_merge import (
 from .worktree_merge import (
     touched_nested as touched_nested,
 )
-
-
-class RefreshConflict(RuntimeError):
-    """A rebase that failed and was aborted. `files`: the unmerged paths (may be empty on a timeout), `path`: the job worktree, `base`: the branch the rebase targeted, `commits`: the job's own commits not on base ({sha, subject, doc_only}, oldest first), `rebasing`: the abort failed and the job worktree is still mid-rebase (no commits listed then)."""
-
-    def __init__(self, msg, files, path, base, commits=(), rebasing=False, commits_unknown=False):
-        super().__init__(msg)
-        self.files = files
-        self.path = path
-        self.base = base
-        self.commits = list(commits)
-        self.rebasing = rebasing
-        self.commits_unknown = commits_unknown  # the commit list timed out: [] then means unknown, not none
-
-
-def refresh(a_dir, stage, task, discard=False) -> dict[str, list]:
-    """Before a retry: rebase the job branch of every repo in the manifest onto its recorded base (the stage branch), so the retry sees merges that landed after the first dispatch. `discard`: first drop uncommitted files (a retry after BLOCKED starts clean). -> {"rebased": [...], "discarded": [...]}; RefreshConflict (a RuntimeError; rebase aborted, nothing resolved) on a conflict."""
-    info = live_job(a_dir, stage, task)
-    res: dict[str, list] = {"rebased": [], "discarded": []}
-    if not info:
-        return res
-    if is_merged(a_dir, stage, task) and not empty_job(
-        a_dir, stage, task
-    ):  # own commits already on the stage branch (squash): replaying them would only conflict or re-apply; an empty job still rebases
-        mark_merged(a_dir, stage, task)
-        return res
-    _cfg, repo, _root, _b = layout(a_dir, stage, task)
-    for rel, path in _job_worktrees(info).items():
-        src = repo if rel == os.path.basename(repo) else os.path.join(repo, rel)
-        if _skip_dirty(path, rel, discard, res):
-            continue
-        base = _base_branch(src, info["base"])
-        if base == "HEAD" or git(path, "rev-list", "--count", f"HEAD..{base}", check=False) in ("", "0"):
-            continue
-        # own commits all already on the stage branch under another sha (cherry-pick, merge fix): the patch-id test drops them, nothing is replayed
-        if git(path, "rev-list", "--count", f"{base}..HEAD", check=False) not in ("", "0") and (
-            git(path, "rev-list", "--count", "--cherry-pick", "--right-only", f"{base}...HEAD", check=False) == "0"
-        ):
-            continue
-        _rebase_job(path, rel, base, info["branch"])
-        res["rebased"].append(rel)
-    return res
-
-
-def pick_commits(a_dir, stage, task, shas) -> dict[str, list]:
-    """retry --pick: rebuild the main repo's job branch from its stage tip: the old tip is kept as a backup ref, the branch is reset to the tip and `shas` are cherry-picked in the given order. Every sha must be an own commit of the job (base..HEAD); one that is not is refused before any write. A failed cherry-pick is aborted (no pick state left) and the branch is reset back to the old tip, so no own commit is lost; the RuntimeError names the old tip and its backup ref. -> {"discarded": [...], "picked": [...]}"""
-    info = live_job(a_dir, stage, task)
-    if not info:
-        raise RuntimeError(f"no live job for {task}: nothing to pick from")
-    _cfg, repo, _root, _b = layout(a_dir, stage, task)
-    rel = os.path.basename(repo)
-    path = _job_worktrees(info).get(rel)
-    if not path:
-        raise RuntimeError(f"{task} has no job worktree for {rel}: nothing to pick from")
-    base = _base_branch(repo, info["base"])
-    own = _own_commits(path, base)
-    if own is None:
-        raise RuntimeError(f"the job commits of {info['branch']} could not be listed (git timed out): nothing picked")
-    own_shas = {c["sha"] for c in own}
-    full = []
-    for s in shas:
-        sha = git(path, "rev-parse", "--verify", "--quiet", f"{s}^{{commit}}", check=False)
-        if sha not in own_shas:
-            raise RuntimeError(f"--pick refused: {s} is not a commit of {info['branch']} on top of {base} (nothing reset)")
-        full.append(sha)
-    res: dict[str, list] = {"discarded": [], "picked": []}
-    old = git(path, "rev-parse", "HEAD")
-    ref = f"{PICK_BACKUP_REF}/{old}"
-    git(path, "update-ref", ref, old)  # the old tip survives the reset below
-    _skip_dirty(path, rel, True, res)  # uncommitted leftovers of the dead dev go (logged)
-    git(path, "reset", "--hard", "-q", base)
-    for sha in full:
-        r = gitx.run(path, "cherry-pick", sha, timeout=GIT_LONG_TIMEOUT_S)
-        if r.returncode:
-            why = (r.stdout + r.stderr).strip()[-300:]
-            with contextlib.suppress(subprocess.SubprocessError):
-                gitx.run(path, "cherry-pick", "--abort", timeout=GIT_LONG_TIMEOUT_S)
-            git(path, "reset", "--hard", "-q", old)  # the picks made so far go back too: the branch is on its old tip again
-            raise RuntimeError(
-                f"cherry-pick of {sha} onto {base} in {rel} failed (aborted, not resolved): {why}. The branch is back on its old tip {old}, also kept as {ref}"
-            )
-        res["picked"].append(sha)
-    return res
-
-
-def _skip_dirty(path, rel, discard, res) -> bool:
-    """True when the job worktree has uncommitted work to keep (a live dev: a rebase would fail on it). `discard`: drop that work first and record it in res["discarded"]."""
-    dirty = git(path, "status", "--porcelain", check=False)
-    if not dirty:
-        return False
-    if not discard:
-        return True
-    git(path, "reset", "--hard", "-q")
-    git(path, "clean", "-fdq", *[f"--exclude=/{n}" for n in LINK])  # the symlinks create() made stay
-    res["discarded"] += [f"{rel}: {ln.strip()}" for ln in dirty.splitlines()]
-    return False
-
-
-def _rebase_job(path, rel, base, branch) -> None:
-    """Rebase the job worktree `path` onto `base`; on a conflict or a timeout abort the rebase and raise RefreshConflict."""
-    try:
-        r = gitx.run(path, "rebase", base, timeout=GIT_LONG_TIMEOUT_S)
-        failed, why = r.returncode, (r.stdout + r.stderr).strip()[-300:]
-    except subprocess.TimeoutExpired:  # git may still hold the rebase state: abort it below, then report
-        failed, why = True, f"timed out after {GIT_LONG_TIMEOUT_S} s"
-    if not failed:
-        return
-    files = git(path, "diff", "--name-only", "--diff-filter=U", check=False).split()  # the unmerged paths, read before the abort clears them
-    if not _abort_rebase(path):  # still mid-rebase: base..HEAD would list a partial pick, so list nothing
-        raise RefreshConflict(
-            f"rebase of {branch} onto {base} in {rel} conflicts or hangs, and the abort left the rebase in place: {why}", files, path, base, rebasing=True
-        )
-    commits = _own_commits(path, base)  # the abort leaves HEAD on the job branch (_abort_rebase checks it), so base..HEAD is the job's own work
-    raise RefreshConflict(
-        f"rebase of {branch} onto {base} in {rel} conflicts or hangs (aborted, not resolved): {why}",
-        files,
-        path,
-        base,
-        commits or (),
-        commits_unknown=commits is None,
-    )
-
-
-def _rebase_state(path) -> bool:
-    """True while git keeps a rebase in progress in the job worktree `path`."""
-    for name in ("rebase-merge", "rebase-apply"):
-        try:
-            p = gitx.run(path, "rev-parse", "--path-format=absolute", "--git-path", name).stdout.strip()
-        except subprocess.TimeoutExpired:  # state unknown: treat as still in progress
-            return True
-        if p and os.path.exists(p):
-            return True
-    return False
-
-
-def _abort_rebase(path) -> bool:
-    """Leave no rebase state in `path`: `--abort` restores the branch; when that fails or times out, `--quit` drops the state alone. -> True when no rebase state is left and HEAD is on a branch (`--quit` keeps a detached HEAD at the partial pick, so base..HEAD would omit the job's commits)."""
-    for action in ("--abort", "--quit"):
-        with contextlib.suppress(subprocess.SubprocessError):
-            gitx.run(path, "rebase", action, timeout=GIT_LONG_TIMEOUT_S)
-        if not _rebase_state(path):
-            try:
-                return gitx.run(path, "symbolic-ref", "-q", "HEAD").returncode == 0
-            except subprocess.TimeoutExpired:
-                return False
-    return False
-
-
-def _is_doc_path(path) -> bool:
-    """A docs path of the project (pipeline.json DOC_PATHS globs, or under DOCS_WAVE_DIR)."""
-    return any(fnmatch.fnmatch(path, g) for g in (*DOC_PATHS, DOCS_WAVE_DIR + "*"))
-
-
-def _own_commits(path, base) -> list[dict] | None:
-    """The job's own commits not on `base`, oldest first: {sha, subject, doc_only}; doc_only: every file the commit touches is a docs path. A git timeout gives None (unknown)."""
-    try:
-        shas = gitx.run(path, "rev-list", "--reverse", f"{base}..HEAD").stdout.split()
-        out = []
-        for sha in shas:
-            subject = gitx.run(path, "log", "-1", "--format=%s", sha).stdout.strip()
-            files = gitx.run(path, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).stdout.split()
-            out.append({"sha": sha, "subject": subject, "doc_only": bool(files) and all(_is_doc_path(f) for f in files)})
-        return out
-    except subprocess.TimeoutExpired:
-        return None
-
-
-def refresh_stale(a_dir, stage, tasks) -> tuple[list, dict]:
-    """Before merge-w<N>: rebase every task's job branch whose base is not an ancestor of the stage tip (a lead fix or an earlier wave landed after it was cut) and whose work is not on the stage branch yet. -> (refreshed task ids, {task: reason} for rebases that conflicted, left as they were: the merge then reports the conflict)."""
-    done: list[str] = []
-    failed: dict[str, str] = {}
-    for t in tasks:
-        if is_merged(a_dir, stage, t):
-            continue
-        try:
-            if refresh(a_dir, stage, t)["rebased"]:
-                done.append(t)
-        except RuntimeError as e:
-            failed[t] = str(e)
-    return done, failed
-
-
-def _seed_index(src, dst):
-    """Copy the main checkout's code index (index.db, ctx-cache.json) into a new worktree: the refresh is by content hash, so only edited files are re-parsed and re-embedded."""
-    s, d = os.path.join(src, ".code-index"), os.path.join(dst, ".code-index")
-    if os.path.isdir(s) and not os.path.exists(d):
-        os.makedirs(d)
-        for f in ("index.db", "ctx-cache.json"):
-            if os.path.isfile(os.path.join(s, f)):
-                shutil.copy2(os.path.join(s, f), os.path.join(d, f))
-        pathlib.Path(d, ".gitignore").write_text("*\n")
-
-
-def _seed_build(src, dst, paths):
-    """Each worktree builds into its OWN `target/` (a shared one bakes the first checkout's path into test binaries via env!(CARGO_MANIFEST_DIR): later tests fail with NotFound once that worktree is gone, or main's do). A cold build costs ~20 s. Only the project's `seed_build` paths (pipeline.json) are copied (mtime kept), so tests that need a prebuilt output work before the dev builds."""
-    for rel in paths:
-        f = os.path.join(src, rel)
-        if os.path.isfile(f):
-            os.makedirs(os.path.dirname(os.path.join(dst, rel)), exist_ok=True)
-            shutil.copy2(f, os.path.join(dst, rel))
-
-
-def _copy_mtimes(src, dst):
-    """Give each tracked file of a new worktree the mtime of the same file in the main checkout. A build output linked in from the main checkout (target/) would else look stale next to the fresher sources (web/tests/loader.js checks that)."""
-    for rel in git(dst, "ls-files", "-z").split("\0"):
-        try:
-            st = os.stat(os.path.join(src, rel))
-            os.utime(os.path.join(dst, rel), ns=(st.st_atime_ns, st.st_mtime_ns), follow_symlinks=False)
-        except OSError:
-            pass
-
-
-def _requirement_steps(root, patterns, python):
-    """The `worktree_requirements` globs (repo-relative) matched in ROOT -> one `python -m pip install -r` step per requirements file, run with PYTHON (the job venv's python), in glob order, each file once. A glob that matches nothing (a missing file) adds no step."""
-    steps, seen = [], set()
-    for pat in patterns:
-        for f in sorted(glob.glob(os.path.join(root, pat))):
-            if os.path.isfile(f) and f not in seen:
-                seen.add(f)
-                rel = os.path.relpath(f, root)
-                steps.append((f"pip install -r {rel}", [python, "-m", "pip", "install", "-r", f]))
-    return steps
-
-
-def _run_setup(a_dir, stage, task, root, cfg, clock=time.monotonic, keep=False):
-    """Run the project's `worktree_setup` commands (pipeline.json; sh -c, cwd = the new worktree) in order, then install the `worktree_requirements` files with the job venv's python (`worktree_venv_python`, repo-relative; `python -m pip install -r`). The first failure removes the fresh worktree and raises with its output tail, so no dev starts in a half-ready one (KEEP: a repair of an existing worktree, never removed). Each command or install logs an `EV_SETUP` metrics line with its exit code and seconds (CLOCK = the time source)."""
-    venv_python = os.path.join(root, cfg.get("worktree_venv_python") or PROJECT_DEFAULTS["worktree_venv_python"])
-    steps = [(cmd, ["sh", "-c", cmd]) for cmd in cfg.get("worktree_setup") or []]
-    steps += _requirement_steps(root, cfg.get("worktree_requirements") or [], venv_python)
-    limit = float(cfg.get("worktree_setup_timeout") or PROJECT_DEFAULTS["worktree_setup_timeout"])  # a cfg without the key (older callers) gets the default
-    metrics = os.path.join(os.path.abspath(a_dir), WORK_DIR, stage, METRICS_LOG)
-    for cmd, argv in steps:
-        t0, rc = clock(), None
-        try:
-            r = subprocess.run(argv, cwd=root, capture_output=True, text=True, timeout=limit, check=False)
-            rc = r.returncode
-            why = f"exit {r.returncode}: {(r.stdout + r.stderr).strip()[-300:]}" if r.returncode else ""
-        except subprocess.TimeoutExpired:
-            why = f"timed out after {limit:.0f}s"
-        except OSError as ex:  # e.g. the job venv python is missing: the setup fails, it does not crash
-            why = f"could not run: {ex}"
-        try:  # a timing line is best effort: an unwritable stage dir must not fail the setup
-            util.append_jsonl(metrics, {"ev": EV_SETUP, "ts": util.now(), "stage": stage, "for": task, "cmd": cmd, "rc": rc, "seconds": round(clock() - t0, 1)})
-        except OSError as ex:
-            util.swallowed("worktree._run_setup", ex)
-        if why:
-            if keep:
-                raise RuntimeError(f"worktree_setup `{cmd}` failed in the worktree of {task} ({why}); the worktree was kept")
-            remove(a_dir, stage, task, force=True)
-            raise RuntimeError(f"worktree_setup `{cmd}` failed in the new worktree of {task} ({why}); the worktree was removed")
-
-
-def repair_env(a_dir, stage, task) -> None:
-    """Rerun the `worktree_setup` commands in the existing job worktree of TASK (one environment repair; the worktree is kept on failure)."""
-    cfg, _repo, root, _branch = layout(a_dir, stage, task)
-    _run_setup(a_dir, stage, task, root, cfg, keep=True)
+from .worktree_refresh import (
+    RefreshConflict as RefreshConflict,
+)
+from .worktree_refresh import (
+    _abort_rebase as _abort_rebase,
+)
+from .worktree_refresh import (
+    _is_doc_path as _is_doc_path,
+)
+from .worktree_refresh import (
+    _own_commits as _own_commits,
+)
+from .worktree_refresh import (
+    _rebase_job as _rebase_job,
+)
+from .worktree_refresh import (
+    _rebase_state as _rebase_state,
+)
+from .worktree_refresh import (
+    _skip_dirty as _skip_dirty,
+)
+from .worktree_refresh import (
+    pick_commits as pick_commits,
+)
+from .worktree_refresh import (
+    refresh as refresh,
+)
+from .worktree_refresh import (
+    refresh_stale as refresh_stale,
+)
+from .worktree_setup import (
+    _copy_mtimes as _copy_mtimes,
+)
+from .worktree_setup import (
+    _requirement_steps as _requirement_steps,
+)
+from .worktree_setup import (
+    _run_setup as _run_setup,
+)
+from .worktree_setup import (
+    _seed_build as _seed_build,
+)
+from .worktree_setup import (
+    _seed_index as _seed_index,
+)
+from .worktree_setup import (
+    repair_env as repair_env,
+)
 
 
 def link_private(repo, root, prefix, skip=(), nested=None) -> list:

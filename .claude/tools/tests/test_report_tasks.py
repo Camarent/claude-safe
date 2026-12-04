@@ -7,7 +7,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import prereview
-from pipeline import plan_check, plan_files, plan_report, steps
+from pipeline import plan_check, plan_files, plan_report, steps, steps_dispatch
 from tests.support.project import dry_run, make_project
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -78,7 +78,7 @@ class SequenceTest(unittest.TestCase):
         # the report-task route is gone: a Type: report task's reviewer takes its model from e1.model_for (no event: Haiku, no why)
         d = two_task_project()
         a = mock.Mock(dir=d, stage="s")
-        with mock.patch.object(steps, "prompt_for", return_value="p"), mock.patch.object(steps, "job_heads", return_value="h"):
+        with mock.patch.object(steps_dispatch, "prompt_for", return_value="p"), mock.patch.object(steps_dispatch, "job_heads", return_value="h"):
             r = steps._disp_reviewer(a, {"id": "task-2"}, "x")
         self.assertEqual((r["model"], r.get("why")), ("haiku", None))
 

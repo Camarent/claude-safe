@@ -3,48 +3,89 @@
 import json
 import os
 import re
-import subprocess
-import sys
+import subprocess  # noqa: F401 re-export: importers and tests name it through pr_ops
+import sys  # noqa: F401 re-export: importers and tests name it through pr_ops
 
-from audit.gate_tail import gate_tail
+from audit.gate_tail import gate_tail  # noqa: F401 re-export: importers and tests name it through pr_ops
 
-from . import ci_clean, cleanup, gitx, pr_base, pr_body, pr_checkruns, pr_findings, pr_mode, webskip, worktree
-from .ci_drift import ci_commands, ignore_hint
+from . import ci_clean, cleanup, gitx, pr_base, pr_body, pr_checkruns, pr_findings, pr_mode, webskip, worktree  # noqa: F401 re-export: importers and tests name it through pr_ops
+from .ci_drift import ci_commands, ignore_hint  # noqa: F401 re-export: importers and tests name it through pr_ops
 from .configuration import (
     BLOCKED,
-    CHECKS_TIMEOUT_S,
-    CI_DENIED_MSG,
-    CI_RUNS_LIMIT,
+    CHECKS_TIMEOUT_S,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    CI_DENIED_MSG,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    CI_RUNS_LIMIT,  # noqa: F401 re-export: importers and tests name it through pr_ops
     DONE,
     FAIL,
-    GH_CHECKS_PENDING_RC,
-    GIT_LONG_TIMEOUT_S,
+    GH_CHECKS_PENDING_RC,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    GIT_LONG_TIMEOUT_S,  # noqa: F401 re-export: importers and tests name it through pr_ops
     GIT_NETWORK_TIMEOUT_S,
     GIT_SAFE_ENV,
-    PR_GATE_TAIL_LINES_DEFAULT,
-    PR_GATE_TAIL_LINES_KEY,
+    PR_GATE_TAIL_LINES_DEFAULT,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    PR_GATE_TAIL_LINES_KEY,  # noqa: F401 re-export: importers and tests name it through pr_ops
     PUSH_ERR_HEAD,
     PUSH_ERR_TAIL,
     TASKS_FILE,
     WORK_DIR,
-    all_gates_of,
-    ci_gate_env,
+    all_gates_of,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    ci_gate_env,  # noqa: F401 re-export: importers and tests name it through pr_ops
     project,
     release_branch,
     repo_path,
 )
-from .configuration.pr_gates import COV_GATE_NAME, ENV_OUTPUT_RE, LOCK_CHECK_ARGS, LOCK_DRIFT_MSG, PR_GATE_TIMEOUT_S, PR_GATES_STEP
-from .pr_base import (
-    TITLE_RE,
-    Blocked,
-    _git,
-    _landed,
-    _merge_title,
-    _run,
-    _view,
-)
+from .configuration.pr_gates import COV_GATE_NAME, ENV_OUTPUT_RE, LOCK_CHECK_ARGS, LOCK_DRIFT_MSG, PR_GATE_TIMEOUT_S, PR_GATES_STEP  # noqa: F401 re-export: importers and tests name it through pr_ops
+from .pr_base import TITLE_RE, Blocked, _git, _landed, _merge_title, _run, _view  # noqa: F401 re-export: importers and tests name it through pr_ops
 from .pr_checkruns import CiReadError  # re-exported: the gate and the tests name it from pr_ops
-from .pr_findings_brief import remember_seen, seen_keys, write_brief
+from .pr_checks import (
+    CI_OFF_NOTE,
+    HEAD_BEHIND_TEXT,
+    CiRed,
+    FindingsFound,
+    _checks_gate,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _checks_wait,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _ci_failed,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _ci_runs,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _failing,
+    _findings_gate,
+    _gate_kw,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _gates_gate,
+    _has_origin,
+    _head_recheck,
+    _head_runs,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _pr_checks,
+    _red_ci_line,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _red_entry,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _red_gate,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _settles_alone,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _squash_forbidden,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _tail,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    checks_timeout,
+    ci_off,
+)
+from .pr_findings_brief import remember_seen, seen_keys, write_brief  # noqa: F401 re-export: importers and tests name it through pr_ops
+from .pr_land import (
+    _back,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _clean_repo,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _cleanup,
+    _dependabot_prs,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _green,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _landed_step,
+    _local_merge,
+    _local_merge_repo,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _merge_green,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _nested_clean,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _prune_note,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _prune_origin,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _red,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _reset_back,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _skip_note,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _squash_commit,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _sweep,
+    _sweep_ff,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _sweep_lines,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _to_release_branch,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _wt_clean,  # noqa: F401 re-export: importers and tests name it through pr_ops
+)
 from .pr_release import (
     _PIN,
     _SEMVER,
@@ -65,12 +106,12 @@ from .pr_release import (
     _ver,
     _version_bump,
 )
-from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, head_read, mergeable_read, poll, queued_unstarted
+from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, head_read, mergeable_read, poll, queued_unstarted  # noqa: F401 re-export: importers and tests name it through pr_ops
 from .run import Run
 from .slow_suite import REASON
 from .stagedir import stage_root
-from .steps_finaltest import record_flake, rerun_cmd, test_files
-from .util import TOOLS, paths, read_jsonl
+from .steps_finaltest import record_flake, rerun_cmd, test_files  # noqa: F401 re-export: importers and tests name it through pr_ops
+from .util import TOOLS, paths, read_jsonl  # noqa: F401 re-export: importers and tests name it through pr_ops
 
 # Re-exports: pr_ops keeps the shared git/gh helpers, the release names and the module handles under their old names;
 # tests patch and import them through pr_ops (gitx.run, GIT_SAFE_ENV, the pr_base and pr_release names).
@@ -99,16 +140,6 @@ __all__ = [
     "_view",
     "gitx",
 ]
-
-
-def checks_timeout(cfg) -> float:
-    """Seconds a PR step waits for pending checks: pipeline.json `pr_checks_timeout`, else CHECKS_TIMEOUT_S."""
-    return float(cfg.get("pr_checks_timeout") or CHECKS_TIMEOUT_S)
-
-
-def _has_origin(repo):
-    """A repo without `origin` has no PR: never ask gh."""
-    return pr_base._git(repo, "remote", "get-url", "origin").returncode == 0
 
 
 def _ends(text):
@@ -198,62 +229,6 @@ def _tip_matches(repo, br, oid) -> bool:
     return True
 
 
-def _ci_runs(repo, sha):
-    """-> [{name, status, conclusion, started}] (upper case, like a status rollup; started is the startedAt text, "" when none) of the workflow runs of one commit; [] when the commit has no runs.
-    Raises CiReadError when the read fails (no sha, gh error, bad JSON). Reads Actions runs through `gh run list`; the check runs are read by pr_checkruns."""
-    if not sha:
-        raise CiReadError("the head commit of the PR is unknown: CI cannot be read")
-    r = pr_base._run(["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion,startedAt"], repo)
-    if r.returncode:
-        raise CiReadError(f"gh run list failed for {sha}: {(r.stderr or r.stdout).strip()[-200:]}")
-    try:
-        rows = json.loads(r.stdout or "[]")
-    except ValueError:
-        raise CiReadError(f"gh run list gave no JSON for {sha}") from None
-    if not isinstance(rows, list):
-        raise CiReadError(f"gh run list gave no run list for {sha}")
-    return [
-        {
-            "name": x.get("name", ""),
-            "status": (x.get("status") or "").upper(),
-            "conclusion": (x.get("conclusion") or "").upper(),
-            "started": x.get("startedAt") or "",
-        }
-        for x in rows
-        if isinstance(x, dict)
-    ]
-
-
-def _head_runs(repo, cfg, sha):
-    """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out. CiReadError when either read fails."""
-    optional = cfg.get("checks_optional", [])
-    return _ci_runs(repo, sha) + [x for x in pr_checkruns.check_runs(repo, sha, pr_base._run) if x["name"] not in optional]
-
-
-def _ci_failed(runs):
-    """-> the names of the red runs: a red conclusion, or COMPLETED with no conclusion (pr_checkruns.red, fail closed)."""
-    return pr_checkruns.red(runs)
-
-
-def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock):
-    """Checks of BR -> CompletedProcess: rc 0 green, 1 red or "no checks reported", GH_CHECKS_PENDING_RC pending. Reads the workflow
-    runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the PR head, never `gh pr checks`.
-    A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s. With `queued_names` (a list), the names of the runs QUEUED with no start time are appended to it."""
-    runs = ci_wait(_head_runs, repo, cfg, br, limit, clock) if limit else _head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid"))
-    if queued_names is not None:
-        queued_names.extend(queued_unstarted(runs))
-    pending = bool(pr_checkruns.pending(runs))
-    bad = _ci_failed(runs)
-    rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
-    # args label the answer only: the reads are `gh run list --commit <head sha>` and the check runs of the head (see _head_runs)
-    return subprocess.CompletedProcess(["gh", "run", "list", "--commit", "<head sha>"], rc, out, "")
-
-
-def _failing(repo, cfg, br):
-    """-> the names of the red runs of the PR head (workflow and check runs, as _pr_checks reads them)."""
-    return _ci_failed(_head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid")))
-
-
 def web_note(a_dir, stage) -> str:
     """-> the UNVERIFIED-WEB line(s) of the stage's skipped browser check, joined by newlines; '' when none."""
     return "\n".join(webskip.skips(a_dir, stage))
@@ -274,93 +249,6 @@ def append_body(repo, br, note) -> None:
     if cur.returncode:
         return
     pr_base._run(["gh", "pr", "edit", br, "--body", f"{cur.stdout.rstrip()}\n\n{note}"], repo)
-
-
-def _gate_kw(name, repo) -> dict:
-    """-> the runner keywords of one pr-ready gate: the cov gate runs with the CI-like PATH of REPO (ci_gate_path; the rest of the env kept); every other gate gets none, so the host PATH."""
-    if name != COV_GATE_NAME:
-        return {}
-    return {"env": {**os.environ, **GIT_SAFE_ENV, **ci_gate_env(repo)}}
-
-
-def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
-    """True when a red gate's output names failing test files that are green when rerun alone (`final_files_cmd`): a flake, logged in REPO (GATE_KIND_FLAKE). No file named, no command, or still red -> False: the gate stays red."""
-    rerun = rerun_cmd(cfg, test_files(out))
-    if not rerun or run_cmd(["sh", "-c", rerun], repo, PR_GATE_TIMEOUT_S, **kw).returncode:
-        return False
-    record_flake(repo, rerun)
-    return True
-
-
-def _tail(out, n) -> str:
-    """-> the last N lines of OUT that a gate report shows (gate_tail: FAIL lines first, coverage warnings dropped); "" when N is 0 or less."""
-    return gate_tail(out, n)
-
-
-def _red_entry(c, out1, out2, n) -> str:
-    """-> the Blocked text of one red gate C: its command, then the last N lines of the first run and of the retry (N 0 = the command only)."""
-    if n <= 0:
-        return f"`{c}`"
-    return f"`{c}`\n  first run, last {n} lines:\n{_tail(out1, n)}\n  retry, last {n} lines:\n{_tail(out2, n)}"
-
-
-def _red_gate(repo, cfg, g, run_cmd, tail_n) -> str | None:
-    """-> the Blocked entry of project gate G when it stays red after its retry (and no settled flake); None when it is green."""
-    c, kw = g["cmd"], _gate_kw(g.get("name"), repo)
-    r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
-    if not r.returncode:
-        return None
-    out1 = (r.stdout or "") + (r.stderr or "")
-    if _settles_alone(repo, cfg, out1, run_cmd, **kw):
-        return None
-    again = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
-    if not again.returncode:
-        return None
-    return _red_entry(c, out1, (again.stdout or "") + (again.stderr or ""), tail_n)
-
-
-def _red_ci_line(c, r) -> str:
-    """-> the Blocked entry of the red CI run line C with its run result R: an environment hint when its output names a variable or config error, else the ignore hint."""
-    if ENV_OUTPUT_RE.search((r.stdout or "") + (r.stderr or "")):
-        return f"`{c}` -> environment, not code: set the variable or add the ignore entry"
-    return f'`{c}` -> add `ci_drift_ignore` entry "{ignore_hint(c)}"'
-
-
-def _gates_gate(repo, cfg, br, runner=None):
-    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO, before the push; a red gate runs once more: green on the retry is a flake and counts green, and so does a red gate whose failing test files pass alone; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `_run`."""
-    run_cmd = runner or _run
-    gates = all_gates_of(cfg)
-    ci = ci_commands(repo, cfg)
-    before = ci_clean.snapshot(repo)
-    tail_n = cfg.get(PR_GATE_TAIL_LINES_KEY, PR_GATE_TAIL_LINES_DEFAULT)
-    red = []
-    try:
-        for g in gates:
-            entry = _red_gate(repo, cfg, g, run_cmd, tail_n)
-            if entry is not None:
-                red.append(entry)
-        for c in ci:
-            r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S)
-            if r.returncode:
-                red.append(_red_ci_line(c, r))
-    finally:
-        ci_clean.remove_new(repo, before)
-    if red:
-        raise Blocked(f"{PR_GATES_STEP} red on {br}: {'; '.join(red)}; fix them, then run pr-ready again")
-    return f"{PR_GATES_STEP}: {len(gates) + len(ci)} command(s) green"
-
-
-CI_OFF_NOTE = "CI unavailable by setting: merged on green local gates"
-HEAD_BEHIND_TEXT = "head branch is not up to date"  # lowercase: gh's refusal of a squash merge whose PR head lags its base
-
-
-def ci_off(cfg) -> bool:
-    """True when the project set `ci_available` false: no CI runs, so the pipeline waits for none and merges on green local gates."""
-    return not cfg.get("ci_available", True)
-
-
-class CiRed(Blocked):
-    """A check of the PR is red: _pr_step still reads the PR alerts first, so a new finding is FAIL with a brief, not BLOCKED."""
 
 
 def _refresh_body(a_dir, repo, cfg, stage, br) -> None:
@@ -411,29 +299,6 @@ def _ready(repo, cfg, br, a_dir=None, stage=None):
     return f"{note}; checks green"
 
 
-class FindingsFound(Blocked):
-    """New PR alerts before the final round: run maps it to FAIL (the message names the brief), not BLOCKED."""
-
-
-def _findings_gate(a_dir, repo, cfg, stage, br, final, rnd) -> str:
-    """Alerts of the PR -> note. None new: the note lists the old ones. New ones: FindingsFound with the brief of round RND, or Blocked when FINAL. Off without CI or origin."""
-    if ci_off(cfg) or not _has_origin(repo):
-        return ""
-    number, base_ref = (pr_base._view(repo, br, f) for f in ("number", "baseRefName"))
-    if number is None:
-        raise Blocked(f"cannot read the PR number of {br}: its alerts were not checked")
-    # the final gate ignores the keys of earlier rounds: a review comment reported before and still open blocks the merge
-    found = pr_findings.pr_alerts(repo, number, base_ref, br, seen=() if final else seen_keys(a_dir, stage))
-    new, old = found["new"], found["old"]
-    if not new:
-        return f"no new findings; old: {', '.join(pr_findings.alert_urls(old, repo)) or 'none'}"
-    if final:
-        raise Blocked(pr_findings.blocked_text(new, repo))
-    path = write_brief(a_dir, stage, new, rnd)
-    remember_seen(a_dir, stage, new)  # a later round leaves these review comments out: they were reported in this round
-    raise FindingsFound(f"{len(new)} new finding(s) on {br}; brief: {path}\n{pr_findings.blocked_text(new, repo)}")
-
-
 def _idle(repo, cfg, br):
     """True when the main repo has no PR work: nested repos exist, the stage branch is missing or has no commit beyond the release branch, and no PR is open."""
     if not worktree.nested_repos(repo):
@@ -466,42 +331,6 @@ def _nested_unlanded(repo, cfg, br, sep=""):
     if bad:
         raise Blocked("nested repo with stage work not in its release branch (run local-merge or merge by hand, then skip master-merged): " + "; ".join(bad))
     return ""
-
-
-def _squash_forbidden(repo):
-    """True only when `gh repo view` says squash merges are off; unknown (gh error, odd output) is False."""
-    r = pr_base._run(["gh", "repo", "view", "--json", "squashMergeAllowed"], repo)
-    try:
-        return r.returncode == 0 and json.loads(r.stdout or "{}").get("squashMergeAllowed") is False
-    except (ValueError, AttributeError):
-        return False
-
-
-def _checks_wait(repo, cfg, br, clock=SystemClock):
-    """Polls the checks of `br` until none is pending (pr_checks_timeout), then raises Blocked unless they are green."""
-    watch = QueuedWatch()
-    c = poll(lambda: checks_read(_pr_checks, repo, cfg, br, watch), checks_timeout(cfg), clock, what=f"checks of {br}")
-    if c is None:
-        raise Blocked(f"checks of {br} still pending after the wait: merge by hand when green, then skip master-merged")
-    if c.returncode and "no checks reported" not in (c.stdout + c.stderr):
-        names = _failing(repo, cfg, br)
-        raise Blocked(f"checks of {br} are not green ({', '.join(names) or 'pending'}): merge by hand when they are, then skip master-merged")
-
-
-def _checks_gate(repo, cfg, br, clock=SystemClock):
-    """Waits for the checks of `br` (_checks_wait) unless `ci_available` is false, then raises Blocked unless squash merges are allowed."""
-    if not ci_off(cfg):
-        _checks_wait(repo, cfg, br, clock)
-    if _squash_forbidden(repo):
-        raise Blocked(f"the repo allows no squash merge (rebase-only or merge-commit-only): merge the PR of {br} by hand, then skip master-merged")
-
-
-def _head_recheck(a_dir, repo, cfg, stage, br, clock) -> str:
-    """-> the head sha of `br` that the merge is pinned to. Its checks (_checks_gate) and its PR alerts (_findings_gate, final: any new alert is BLOCKED) are read after this sha; a head that moves later is refused by GitHub (--match-head-commit). Keeps no state: every merge call re-checks."""
-    sha = pr_base._view(repo, br, "headRefOid")
-    _checks_gate(repo, cfg, br, clock)
-    _findings_gate(a_dir, repo, cfg, stage, br, True, None)
-    return sha
 
 
 def _merge_args(br, title, body, sha) -> list:
@@ -572,291 +401,6 @@ def _merged_text(cfg, title) -> str:
     if ci_off(cfg):  # the gates ran at the pr-ready step; the master-merged step does not run them again
         return f"PR squash-merged: {title}; local gates of the pr-ready step relied on ({CI_OFF_NOTE})"
     return f"PR squash-merged: {title}"
-
-
-def _wt_clean(a) -> None:
-    """Run wt.py clean for the stage's job worktrees (before the branch cleanup: it force-deletes the job branches)."""
-    w = pr_base._run([sys.executable, "-I", os.path.join(TOOLS, "wt.py"), "clean", "--stage", a.stage, "--dir", a.dir], a.dir, 300)
-    if w.returncode:
-        raise Blocked(f"wt.py clean failed: {(w.stderr or w.stdout).strip()[-300:]}")
-
-
-def _nested_clean(a, repo, cfg, br) -> str:
-    """Clean BR in the local-only nested repos of REPO that hold it (no PR, no remote steps) -> note text, "" when none."""
-    res = ""
-    for n in worktree.nested_repos(repo):
-        sub = os.path.join(repo, n)
-        if pr_base._git(sub, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode:
-            continue
-        try:
-            res += f"; [{n}] " + _clean_repo(a, sub, cfg, br, False)
-        except Blocked as e:
-            raise Blocked(f"nested repo {n}: {e}") from None
-    return res
-
-
-def _prune_note(a_dir) -> str:
-    """Delete the merged orphan job/* branches of earlier stages; name the unmerged ones -> note text, "" when none."""
-    pruned, unmerged = cleanup.prune_branches(a_dir)
-    res = ""
-    if pruned:
-        res += "; pruned job branches: " + ", ".join(b for b, _into in pruned)
-    if unmerged:
-        res += "; kept unmerged: " + ", ".join(unmerged)
-    return res
-
-
-def _cleanup(a, repo, cfg, br):
-    if pr_base._git(repo, "rev-parse", "--git-dir").returncode:
-        return "no git repo: nothing to clean"
-    exists = pr_base._git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode == 0
-    if (
-        exists and br != (rel := release_branch(repo, cfg)) and (why := pr_base._landed(repo, rel, br, _has_origin(repo)))
-    ):  # before wt.py clean: it force-deletes the job branches
-        raise Blocked(why)
-    if cfg.get("worktrees"):
-        _wt_clean(a)
-    res = _clean_repo(a, repo, cfg, br, True)
-    res += _nested_clean(a, repo, cfg, br)
-    return res + _prune_note(a.dir)
-
-
-def _to_release_branch(repo, rel, cur):
-    """Switch to the release branch (or create it from origin) -> note or None."""
-    if cur == rel:
-        return None
-    if pr_base._git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{rel}").returncode == 0:
-        r = pr_base._git(repo, "switch", rel)
-        if r.returncode:
-            raise Blocked(f"cannot switch to {rel}: {r.stderr.strip()[-200:]}")
-        return f"on {rel}"
-    if pr_base._git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{rel}").returncode == 0:  # no local release branch yet: create it from origin
-        r = pr_base._git(repo, "switch", "-c", rel, f"origin/{rel}")
-        if r.returncode:
-            raise Blocked(f"cannot create {rel} from origin/{rel}: {r.stderr.strip()[-200:]}")
-        return f"created {rel} from origin/{rel}"
-    return None
-
-
-def _prune_origin(repo, br, rel):
-    """Delete origin/br, fetch --prune, fast-forward the release branch -> notes."""
-    out = []
-    if pr_base._git(repo, "ls-remote", "--exit-code", "--heads", "origin", br).returncode == 0:
-        r = pr_base._git(repo, "-c", pr_mode.GH_CRED, "push", "origin", "--delete", br, timeout=GIT_LONG_TIMEOUT_S)
-        if r.returncode:
-            raise Blocked(f"origin/{br} not deleted: {r.stderr.strip()[-200:]}")
-        out.append(f"deleted origin/{br}")
-    r = pr_base._git(repo, "-c", pr_mode.GH_CRED, "fetch", "--prune", "origin", timeout=GIT_NETWORK_TIMEOUT_S)
-    out.append("fetched" if r.returncode == 0 else f"fetch failed: {r.stderr.strip()[-120:]}")
-    if pr_base._git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{rel}").returncode == 0:
-        r = pr_base._git(repo, "merge", "--ff-only", f"origin/{rel}")
-        out.append(f"{rel} fast-forwarded" if r.returncode == 0 else f"{rel} not fast-forwarded: {r.stderr.strip()[-120:]}")
-    return out
-
-
-def _clean_repo(a, repo, cfg, br, main):
-    rel, out = release_branch(repo, cfg), []
-    exists = pr_base._git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode == 0
-    if exists and br != rel and (why := pr_base._landed(repo, rel, br, main and _has_origin(repo))):
-        raise Blocked(why)
-    cur = pr_base._git(repo, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
-    if note := _to_release_branch(repo, rel, cur):
-        out.append(note)
-    if exists and br != rel:
-        r = pr_base._git(repo, "branch", "-D", br)
-        if r.returncode:
-            raise Blocked(f"could not delete {br}: {r.stderr.strip()[-200:]}")
-        out.append(f"deleted {br}")
-    if main and pr_mode.has_origin(Run(dir=a.dir)):
-        out += _prune_origin(repo, br, rel)
-    pr_base._git(repo, "worktree", "prune")
-    return "; ".join(out) or "already clean"
-
-
-def _squash_commit(repo, name, br, a_dir):
-    """Commit the staged squash through commit.py -> (completed process, subject)."""
-    subject = f"chore({name.split('/phases/')[0].split('/')[-1]}): squash stage branch {br}"  # area has no slash
-    sf = os.path.join(a_dir, WORK_DIR, name, "SUBJECT")
-    if os.path.isfile(sf):
-        with open(sf, encoding="utf-8") as f:
-            subject = next((x.strip() for x in f if x.strip()), "") or subject
-    c = pr_base._run(
-        [
-            sys.executable,
-            "-I",
-            os.path.join(TOOLS, "commit.py"),
-            "--subject",
-            subject,
-            "--dir",
-            repo,
-            "--workspace",
-            a_dir,
-        ],
-        repo,
-    )
-    return c, subject
-
-
-def _back(repo, was, rel):
-    """Return to the branch the user was on after a failed local merge."""
-    if was and was != rel:
-        pr_base._git(repo, "switch", was)
-
-
-def _reset_back(repo, was, rel):
-    """Undo a failed squash (reset --merge) and return to the branch the user was on."""
-    pr_base._git(repo, "reset", "--merge")
-    _back(repo, was, rel)
-
-
-def _skip_note(repo, rel, br) -> str:
-    """-> why BR needs no local merge into REL (no such branch, or it adds nothing), else ""."""
-    if pr_base._git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode:
-        return f"no branch {br}: skipped"
-    if br == rel or pr_base._landed(repo, rel, br, False) == "":
-        return f"{br} adds nothing to {rel}: already merged"
-    return ""
-
-
-def _local_merge_repo(repo, cfg, br, name, a_dir):
-    rel = release_branch(repo, cfg)
-    if note := _skip_note(repo, rel, br):
-        return note
-    # untracked files count too (a squash can overwrite them), except the pipeline's own folders
-    if pr_base._git(repo, "status", "--porcelain", "--", ".", ":(exclude).work", ":(exclude).wt", ":(exclude).audits").stdout.strip():
-        raise Blocked("working tree is dirty: commit or stash first")
-    was = pr_base._git(repo, "branch", "--show-current").stdout.strip()
-    r = pr_base._git(repo, "switch", rel)
-    if r.returncode:
-        raise Blocked(f"cannot switch to {rel}: {r.stderr.strip()[-200:]}")
-    # the repo stays on `rel` after a good merge (loud note below); a failed one goes back to where the user was
-    r = pr_base._git(repo, "merge", "--squash", br)
-    if r.returncode:
-        files = pr_base._git(repo, "diff", "--name-only", "--diff-filter=U").stdout.split()
-        _reset_back(repo, was, rel)
-        raise Blocked(f"conflict squashing {br} into {rel}; files: {', '.join(files) or r.stdout.strip()[-200:]}")
-    if pr_base._git(repo, "diff", "--cached", "--quiet").returncode == 0:
-        return f"{br} brings no change to {rel}: already merged"
-    c, subject = _squash_commit(repo, name, br, a_dir)
-    if c.returncode:
-        _reset_back(repo, was, rel)
-        raise Blocked(f"commit failed: {(c.stderr or c.stdout).strip()[-300:]}")
-    note = f" NOTE: the checkout is now on `{rel}`, you were on `{was}`" if was and was != rel else ""
-    return f"squashed {br} into {rel}: {subject}.{note}"
-
-
-def _landed_step(a, repo, cfg, br):
-    """landed: DONE when every local-only repo (main repo without PR flow, nested repos) holds BR's work in its release branch; else BLOCKED with the lead's ask."""
-    bad = []
-    if pr_mode.direct_flow(a) and _skip_note(repo, release_branch(repo, cfg), br) == "":
-        bad.append("main repo")
-    for n in worktree.nested_repos(repo):
-        sub = os.path.join(repo, n)
-        if _skip_note(sub, release_branch(sub, cfg), br) == "":
-            bad.append(n)
-    if bad:
-        raise Blocked(f"{br} has work that is not in its release branch in {', '.join(bad)}: run `local-merge` or merge by hand, then skip master-merged")
-    return f"{br} is in the release branch of every local-only repo"
-
-
-def _local_merge(a, cfg, br, name):
-    repo = repo_path(a.dir)
-    out = []
-    if pr_mode.direct_flow(a):  # no origin, or `"pr": false`; a repo with an origin waits for the PR flow, however gh auth looks right now
-        try:
-            out.append(_local_merge_repo(repo, cfg, br, name, a.dir))
-        except Blocked as e:
-            raise Blocked(f"main repo: {e}") from None
-    for n in worktree.nested_repos(repo):
-        try:
-            out.append(f"[{n}] " + _local_merge_repo(os.path.join(repo, n), cfg, br, name, a.dir))
-        except Blocked as e:
-            raise Blocked(f"repo {n}: {e}") from None
-    return "; ".join(out) or "no local-only repo"
-
-
-def _green(rollup):
-    """All checks finished and passing; an empty rollup is not green."""
-    if not rollup:
-        return False
-    return all((c.get("status") in (None, "COMPLETED")) and (c.get("conclusion") or c.get("state")) in ("SUCCESS", "NEUTRAL", "SKIPPED") for c in rollup)
-
-
-def _red(rollup):
-    return any((c.get("conclusion") or c.get("state")) in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED") for c in rollup)
-
-
-def _merge_green(repo, p):
-    """Squash-merge one green Dependabot PR -> (merged, failed, line)."""
-    n, title = p.get("number"), p.get("title", "")
-    m = pr_base._run(["gh", "pr", "merge", str(n), "--squash", "--delete-branch"], repo, 300)
-    if m.returncode == 0:
-        return 1, 0, f"#{n} merged: {title}"
-    return 0, 1, f"#{n} skipped (merge failed: {(m.stderr or m.stdout).strip()[-120:]}): {title}"
-
-
-def _sweep_ff(repo, rel):
-    """Fetch and fast-forward the release branch -> note ("" when nothing to say)."""
-    f = pr_base._git(repo, "-c", pr_mode.GH_CRED, "fetch", "--prune", "origin", timeout=GIT_NETWORK_TIMEOUT_S)
-    if f.returncode:
-        return "fetch failed: " + f.stderr.strip()[-120:]
-    if pr_base._git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{rel}").returncode:
-        return ""
-    cur = pr_base._git(repo, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
-    if cur == rel:
-        u = pr_base._git(repo, "merge", "--ff-only", f"origin/{rel}")
-    elif pr_base._git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{rel}").returncode == 0:
-        u = pr_base._git(repo, "fetch", ".", f"origin/{rel}:{rel}")
-    else:
-        return ""
-    return f"{rel} fast-forwarded" if u.returncode == 0 else f"{rel} not fast-forwarded: {u.stderr.strip()[-120:]}"
-
-
-def _dependabot_prs(repo, r, token_gap) -> list:
-    """Parse the gh pr list reply R; with TOKEN_GAP the checks of each head come from its workflow runs."""
-    if r.returncode:
-        raise Blocked(f"gh pr list failed: {r.stderr.strip()[-300:]}")
-    try:
-        prs = json.loads(r.stdout or "[]")
-    except ValueError:
-        prs = []
-    if token_gap:
-        for p in prs:
-            p["statusCheckRollup"] = _ci_runs(repo, p.get("headRefOid"))
-    return prs
-
-
-def _sweep_lines(repo, prs):
-    """Merge each green Dependabot PR, name the red and pending ones -> (lines, merged, red, pending, failed)."""
-    lines, merged, red, pending, failed = [], 0, 0, 0, 0
-    for p in prs:
-        n, title, roll = p.get("number"), p.get("title", ""), p.get("statusCheckRollup") or []
-        if _green(roll):
-            ok, bad, line = _merge_green(repo, p)
-            merged, failed = merged + ok, failed + bad
-            lines.append(line)
-        elif _red(roll):
-            red += 1
-            lines.append(f"#{n} skipped red: {title}")
-        else:
-            pending += 1
-            lines.append(f"#{n} skipped pending: {title}")
-    return lines, merged, red, pending, failed
-
-
-def _sweep(repo, cfg):
-    rel = release_branch(repo, cfg)
-    listing = ["gh", "pr", "list", "--author", "app/dependabot", "--state", "open", "--json"]
-    r = pr_base._run([*listing, "number,title,statusCheckRollup"], repo)
-    token_gap = bool(r.returncode) and CI_DENIED_MSG in r.stdout + r.stderr
-    if token_gap:  # the token cannot read check runs: list without them and read the workflow runs of each head
-        r = pr_base._run([*listing, "number,title,headRefOid"], repo)
-    prs = _dependabot_prs(repo, r, token_gap)
-    lines, merged, red, pending, failed = _sweep_lines(repo, prs)
-    ff = _sweep_ff(repo, rel)
-    counts = f"{len(prs)} Dependabot PR(s), {merged} merged, {red} skipped red, {pending} skipped pending" + (f", {failed} merge failed" if failed else "")
-    lines.append(f"summary: {counts}" + (f"; {ff}" if ff else ""))
-    return "\n".join(lines)
 
 
 def _no_push_note(what, repo, cfg, br):

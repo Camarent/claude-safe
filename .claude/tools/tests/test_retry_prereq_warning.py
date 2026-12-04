@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, cli_wave, graph, step_state
+from pipeline import cli_orch, cli_orch_cmds, cli_wave, graph, step_state
 from pipeline.configuration import DEV, DONE, FAIL, PASS, REVIEWER
 
 # fixed task ids: asserts compare these names, never a literal task id inside an assert
@@ -38,9 +38,9 @@ class RetryPrereq(unittest.TestCase):
         a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step=step, note=note, from_step="", addendum="")
         out = io.StringIO()
         with (
-            mock.patch.object(cli_orch, "_refresh_job"),
+            mock.patch.object(cli_orch_cmds, "_refresh_job"),
             mock.patch.object(cli_orch, "_reset_fix_chain"),
-            mock.patch.object(cli_orch, "_blocked_dev_is_green", return_value=False),
+            mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
             mock.patch.object(cli_orch.worktree, "live_job", side_effect=lambda d, s, t: {"root": "/x"} if t in self.live else None),
             mock.patch.object(cli_orch.worktree, "is_merged", side_effect=lambda d, s, t: t in self.merged),
             contextlib.redirect_stdout(out),
@@ -75,9 +75,9 @@ class RetryPrereq(unittest.TestCase):
         with mock.patch.object(cli_orch.worktree, "is_merged", side_effect=RuntimeError("git too old")):
             a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step="task-26", note="", from_step="", addendum="")
             with (
-                mock.patch.object(cli_orch, "_refresh_job"),
+                mock.patch.object(cli_orch_cmds, "_refresh_job"),
                 mock.patch.object(cli_orch, "_reset_fix_chain"),
-                mock.patch.object(cli_orch, "_blocked_dev_is_green", return_value=False),
+                mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
                 mock.patch.object(cli_orch.worktree, "live_job", return_value={"root": "/x"}),
                 contextlib.redirect_stdout(io.StringIO()) as out,
             ):

@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, providers, routed_session
+from pipeline import claude, claude_proc, providers, routed_session
 from pipeline import session as session_mod
 
 NOTICE = "You've hit your 5-hour limit · resets 8pm (UTC)"
@@ -107,7 +107,7 @@ class LimitProbeTest(unittest.TestCase):
             session_mod.session(["-p", "x"], ".", 5, sleep=sigterm_on_sleep, now=FakeClock().now)
         self.assertEqual(cm.exception.code, 128 + signal.SIGTERM)
         self.assertEqual(run.call_count, 1)
-        self.assertFalse(claude.STOPPING)
+        self.assertFalse(claude_proc.STOPPING)
 
     def test_configured_fallback_answers_the_limit_without_sleeping(self):
         # C4: when the on_limit hook (the fallback route) returns an answer, no slice is slept and no probe runs

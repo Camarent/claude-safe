@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import ask_code
+from search import ask_code, ask_index
 
 
 class SwallowLogsTest(unittest.TestCase):
@@ -18,7 +18,7 @@ class SwallowLogsTest(unittest.TestCase):
             blocker = os.path.join(tmp, "blocker")
             open(blocker, "w", encoding="utf-8").close()  # a file where the cache dir should be: makedirs fails
             err = io.StringIO()
-            with mock.patch.object(ask_code, "cache_path", return_value=os.path.join(blocker, "vec.sqlite")), contextlib.redirect_stderr(err):
+            with mock.patch.object(ask_index, "cache_path", return_value=os.path.join(blocker, "vec.sqlite")), contextlib.redirect_stderr(err):
                 self.assertIsNone(ask_code.vcache(tmp))
             self.assertIn("swallowed in ask_code.vcache: ", err.getvalue())
 

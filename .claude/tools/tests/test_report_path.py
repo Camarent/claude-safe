@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, steps, worktree
+from pipeline import cli_orch, cli_orch_cmds, steps, worktree
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, MODEL_HAIKU, ORCH_LOG
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -82,7 +82,7 @@ class ReportPathTest(unittest.TestCase):
 
     def test_retry_from_review_records_reviewer_role(self):
         a = SimpleNamespace(cmd="retry", dir=self.d, stage=STAGE, step=TASK, note="", from_step="review", addendum="")
-        with patch.object(cli_orch, "_refresh_job"), contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(cli_orch_cmds, "_refresh_job"), contextlib.redirect_stdout(io.StringIO()):
             cli_orch.cmd_reset(a)
         last = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()][-1]
         self.assertEqual((last["ev"], last["task"], last["from"], last["role"]), ("retry", TASK, "review", "reviewer"))

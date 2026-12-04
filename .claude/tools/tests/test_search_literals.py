@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import ask_code, lsp, lsp_pool
+from search import ask_code, ask_index, lsp, lsp_pool
 
 
 def _env(**values):
@@ -43,8 +43,8 @@ class SearchTimeoutSettings(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as tmp,
             _env(CS_ASK_DB_TIMEOUT_S="9"),
-            mock.patch.object(ask_code, "cache_path") as path_of,
-            mock.patch("search.ask_code.sqlite3.connect") as connect,
+            mock.patch.object(ask_index, "cache_path") as path_of,
+            mock.patch("search.ask_index.sqlite3.connect") as connect,
         ):
             path_of.return_value = os.path.join(tmp, "idx", "v.db")
             ask_code.vcache(tmp)
@@ -54,8 +54,8 @@ class SearchTimeoutSettings(unittest.TestCase):
         with (
             _env(),
             tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(ask_code, "cache_path") as path_of,
-            mock.patch("search.ask_code.sqlite3.connect") as connect,
+            mock.patch.object(ask_index, "cache_path") as path_of,
+            mock.patch("search.ask_index.sqlite3.connect") as connect,
         ):
             os.environ.pop("CS_ASK_DB_TIMEOUT_S", None)
             path_of.return_value = os.path.join(tmp, "idx", "v.db")

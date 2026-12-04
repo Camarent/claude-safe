@@ -1,4 +1,4 @@
-"""The merge gate logs one line per poll (attempt, state, elapsed), and only pr_ops._sweep asks gh for statusCheckRollup.
+"""The merge gate logs one line per poll (attempt, state, elapsed), and only pr_land._sweep asks gh for statusCheckRollup.
 
 Injected clock and fake gh: no real sleep, no network. The field scan reads the pipeline sources with ast.
 """
@@ -156,7 +156,7 @@ class StatusRollupOnlyInSweep(unittest.TestCase):
         self.assertEqual(found, {}, f"{FIELD} outside {ALLOWED_FUNC}: add it to {ALLOWED_FUNC} only")
 
     def test_sweep_itself_still_asks_for_the_field(self):
-        src = (PIPELINE_DIR / "pr_ops.py").read_text(encoding="utf-8")
+        src = (PIPELINE_DIR / "pr_land.py").read_text(encoding="utf-8")
         self.assertTrue(_field_lists_outside(src, "nothing_named_this"), "the scan must see the field in _sweep")
 
     def test_mutation_second_call_with_the_field_is_caught(self):

@@ -10,7 +10,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, cli_retry, steps, steps_history, worktree
+from pipeline import cli_orch, cli_retry, steps, steps_history, worktree, worktree_refresh
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -137,7 +137,7 @@ class RefreshTest(unittest.TestCase):
             raise worktree.RefreshConflict("rebase hangs", [], path, base, worktree._own_commits(path, base))
 
         with (
-            unittest.mock.patch.object(worktree, "_rebase_job", side_effect=rebase_fails),
+            unittest.mock.patch.object(worktree_refresh, "_rebase_job", side_effect=rebase_fails),
             unittest.mock.patch.object(cli_orch, "jprint"),
             contextlib.redirect_stderr(io.StringIO()),
         ):

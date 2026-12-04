@@ -1,22 +1,42 @@
 """Headless `claude -p` session: build args, run with a timeout, parse the usage into one flat dict."""
 
 import calendar
-import contextlib
 import json
 import os
 import re
 import shlex
-import signal
 import subprocess
 import sys
-import threading
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Any, NamedTuple, NoReturn
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
+from . import claude_proc
+from .claude_proc import (
+    LIVE as LIVE,  # re-exports: names this module does not use itself, kept for old imports
+)
+from .claude_proc import (
+    PGID_LOCK as PGID_LOCK,
+)
+from .claude_proc import (
+    STOPPING as STOPPING,  # a snapshot for old imports: the flag is set and read as claude_proc.STOPPING
+)
+from .claude_proc import (
+    kill_all as kill_all,
+)
+from .claude_proc import (
+    kill_group,
+    pgid_forget,
+    pgid_record,
+    track,
+    untrack,
+)
+from .claude_proc import (
+    kill_on_signal as kill_on_signal,
+)
 from .configuration import (
     ADD_DIR_AGENTS,
     ADD_DIR_FLAG,
@@ -34,7 +54,6 @@ from .configuration import (
     ENV_PROJECT_ROOT,
     ENV_TIMEOUT,
     GIT_SAFE_ENV,
-    INIT_PID,
     LIMIT_FALLBACK_S,
     LIMIT_MARGIN_S,
     LIMIT_TEXT_MAX,
@@ -44,7 +63,6 @@ from .configuration import (
     SCRATCH_ADD_AGENTS,
     SCRATCH_ADD_DIR,
     SESSION_TIMEOUT_S,
-    STOP_SIGNALS,
     TUNING_EXEMPT_AGENTS,
     ConfigError,
     ops_flags,
@@ -52,7 +70,9 @@ from .configuration import (
     scratch_allow,
     tool_setting,
 )  # module-level names so tests can patch them
-from .util import write_text
+from .configuration import (
+    INIT_PID as INIT_PID,
+)
 
 ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # the env var NAME, not a secret  # nosec B105 (the env var NAME, not a secret); long-lived `claude setup-token` token of a second account, for headless sessions only
 NO_TOKEN_AGENTS = ("publisher", "pl-publisher")  # container name, host name; need the main login (artifacts): a setup-token token only makes model requests
@@ -115,80 +135,6 @@ def report_done(path) -> bool:
             return f.readline().startswith("VERDICT:")
     except OSError:
         return False
-
-
-LIVE: list[subprocess.Popen] = []  # Popen objects (sessions and script steps) this process started and has not yet reaped
-STOPPING = False  # set by kill_on_signal: no new session starts once the driver is told to stop
-
-
-def track(p) -> subprocess.Popen:
-    LIVE.append(p)
-    return p
-
-
-def untrack(p) -> None:
-    if p in LIVE:
-        LIVE.remove(p)
-
-
-PGID_LOCK = threading.Lock()  # sessions of one wave start and end on pool threads
-
-
-def pgid_record(path, pid) -> None:
-    """Append PID (a session's process group id: it leads its own group) as one line of the stage's pgid file PATH."""
-    with PGID_LOCK, open(path, "a") as f:
-        f.write(f"{pid}\n")
-
-
-def pgid_forget(path, pid) -> None:
-    """Drop PID's line from the pgid file PATH; the file goes when no live session is left in it."""
-    with PGID_LOCK:
-        try:
-            with open(path) as f:
-                left = [line for line in f if line.strip() != str(pid)]
-        except OSError:
-            return
-        if left:
-            write_text(path, "".join(left))
-        else:
-            os.remove(path)
-
-
-def kill_group(p) -> None:
-    with contextlib.suppress(OSError):
-        os.killpg(p.pid, signal.SIGKILL)  # the session leads its own group, so background children die with it
-
-
-def kill_all() -> None:
-    """Kill the process group of every live session or script step (driver stop)."""
-    for p in list(LIVE):
-        kill_group(p)
-
-
-@contextlib.contextmanager
-def kill_on_signal() -> Iterator[None]:
-    """Driver guard: SIGTERM and SIGINT kill every live session group, then exit. Without it the headless claude sessions outlive the driver and keep editing the job worktree."""
-    global STOPPING
-    if threading.current_thread() is not threading.main_thread():
-        yield
-        return
-
-    def stop(signum, _frame) -> NoReturn:
-        global STOPPING
-        STOPPING = True
-        kill_all()
-        raise SystemExit(128 + signum)
-
-    sigs = [getattr(signal, name) for name in STOP_SIGNALS]
-    if os.getpid() == INIT_PID:  # container init: a hangup is not a stop request, leave SIGHUP alone
-        sigs = [s for s in sigs if s != signal.SIGHUP]
-    old = {sig: signal.signal(sig, stop) for sig in sigs}
-    try:
-        yield
-    finally:
-        for sig, handler in old.items():
-            signal.signal(sig, handler)
-        STOPPING = False
 
 
 def _wait(p, timeout, done_file):
@@ -256,7 +202,7 @@ def session_env(args, env_extra) -> dict[str, str]:
 
 def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=None) -> dict[str, Any]:
     """Run `claude <args>`, -> parsed json dict (is_error set on any failure). done_file: report path; session is closed REPORT_GRACE_S after its VERDICT line appears. pgid_file: stage file that lists the live sessions' group ids. stopped=True when the driver is stopping: the session did not run to an answer, so no report is due."""
-    if STOPPING:
+    if claude_proc.STOPPING:
         return {"stopped": True, "is_error": True, "result": "wave: driver stopping, session not started"}
     p = None
     try:
@@ -291,7 +237,7 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
 
 def _session_result(p, out, err, closed, timed_out) -> dict[str, Any]:
     """-> the parsed json of a finished session, or the error dict for a stop, a timeout or a bad answer (`p` is the session process)."""
-    if STOPPING:  # killed by the stop signal: no answer, no report
+    if claude_proc.STOPPING:  # killed by the stop signal: no answer, no report
         return {"stopped": True, "is_error": True, "result": "wave: driver stopped, session killed"}
     if timed_out:
         return {"is_error": True, "result": "wave: session timeout"}

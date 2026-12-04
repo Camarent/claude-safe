@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import wt
-from pipeline import claude, driver, steps, worktree_merge, worktrees
+from pipeline import claude, driver, steps, steps_review, worktree_marks, worktrees
 from pipeline import session as session_mod
 from pipeline.configuration import ENV_REVIEW_DIR
 
@@ -86,10 +86,10 @@ class ReviewResetTest(unittest.TestCase):
 
     def test_reset_fails_loudly_and_keeps_marker(self):
         wt.review_begin(self.t, "s", TASK)
-        with unittest.mock.patch.object(worktree_merge, "_dirty", return_value=[" M f"]), self.assertRaisesRegex(RuntimeError, "failed"):
+        with unittest.mock.patch.object(worktree_marks, "_dirty", return_value=[" M f"]), self.assertRaisesRegex(RuntimeError, "failed"):
             wt.review_reset(self.t, "s", TASK)
         self.assertTrue(os.path.isfile(wt.review_marker(self.t, "s", TASK)))
-        with unittest.mock.patch.object(worktree_merge, "_dirty", return_value=[" M f"]):
+        with unittest.mock.patch.object(worktree_marks, "_dirty", return_value=[" M f"]):
             self.assertIn("failed", worktrees.review_reset(self.a, TASK))
         wt.review_reset(self.t, "s", TASK)
 
@@ -185,9 +185,9 @@ class ReviewResetTest(unittest.TestCase):
             disp = {"ev": "dispatch", "role": "dev", "model": "haiku", "id": "a0"}
             mine = [dict(disp, id=f"a{i}") for i in range(steps.MAX_TRIES)] + [done]
             with (
-                unittest.mock.patch.object(steps, "prereview_on", return_value=False),
+                unittest.mock.patch.object(steps_review, "prereview_on", return_value=False),
                 unittest.mock.patch.object(steps, "testrun_on", return_value=False),
-                unittest.mock.patch.object(steps, "qualityrun_on", return_value=False),
+                unittest.mock.patch.object(steps_review, "qualityrun_on", return_value=False),
             ):
                 r = steps.next_step(self.a, task, mine, "a9")
             assert r is not None

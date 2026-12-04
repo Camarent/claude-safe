@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_rules
+from pipeline import plan_check, plan_check_stage, plan_rules
 from pipeline.tasks import parse_tasks
 
 # task ids: asserts use these names, not literals (path-dependent check)
@@ -267,7 +267,7 @@ class T(unittest.TestCase):
         self.task(
             "TASKS.md", "# Stage: s\n\n## Tasks\n- [ ] task-1 a (W1)\n- [ ] task-2 b (W1)\n- [ ] task-3 c (W1)\n\n## Graph\nwave 1: task-1, task-2, task-3\n"
         )
-        with mock.patch.object(plan_check, "protected_gates", return_value=[]) as pg:
+        with mock.patch.object(plan_check_stage, "protected_gates", return_value=[]) as pg:
             plan_check.check_stage(self.d, self.d)
         self.assertEqual(pg.call_count, 1)
 

@@ -15,6 +15,10 @@ VERDICT_FILES = (
     "pipeline/pr_ops.py",
     "localmodel/prereview.py",
     "pipeline/cli_wave.py",
+    "pipeline/cli_wave_status.py",
+    "pipeline/cli_wave_dry.py",
+    "pipeline/cli_wave_lock.py",
+    "pipeline/cli_wave_ask.py",
     "pipeline/triggers.py",
     "pipeline/graph.py",
     "merge_wave.py",
@@ -25,7 +29,22 @@ VERDICT_FILES = (
 EVENT_RE = re.compile(r'\["ev"\] *[!=]= *"(report|dispatch|skip|session|retry)"')
 EVENT_FILES = tuple(
     "pipeline/" + n
-    for n in ("audit_phases.py", "cli_orch.py", "cli_wave.py", "graph.py", "limits.py", "progress.py", "requests.py", "steps.py", "triggers.py", "driver.py")
+    for n in (
+        "audit_phases.py",
+        "cli_orch.py",
+        "cli_wave.py",
+        "cli_wave_ask.py",
+        "cli_wave_dry.py",
+        "cli_wave_lock.py",
+        "cli_wave_status.py",
+        "graph.py",
+        "limits.py",
+        "progress.py",
+        "requests.py",
+        "steps.py",
+        "triggers.py",
+        "driver.py",
+    )
 )
 FILE_RE = re.compile(r'"(\.work|TASKS\.md|orch\.jsonl|metrics\.jsonl|BLOCKED\.md|Plan\.md)"')
 FILE_FILES = (
@@ -34,6 +53,10 @@ FILE_FILES = (
     "pipeline/pr_ops.py",
     "pipeline/steps.py",
     "pipeline/cli_wave.py",
+    "pipeline/cli_wave_status.py",
+    "pipeline/cli_wave_dry.py",
+    "pipeline/cli_wave_lock.py",
+    "pipeline/cli_wave_ask.py",
     "pipeline/graph.py",
     "pipeline/ctx.py",
     "pipeline/requests.py",
@@ -52,6 +75,10 @@ FILE_FILES = (
     "localmodel/escalation_gate.py",
     "pipeline/plan_files.py",
     "pipeline/plan_check.py",
+    "pipeline/plan_check_feature.py",
+    "pipeline/plan_check_publish.py",
+    "pipeline/plan_check_notes.py",
+    "pipeline/plan_check_stage.py",
 )
 TIMEOUT_RE = re.compile(r"timeout=(300|900|120|60|3600|1500|30)\b")
 TIMEOUT_FILES = (
@@ -75,6 +102,10 @@ THRESHOLD_RE = re.compile(r"10\*\*6|steps < 500|limit=14000|n > 99|> 0\.25|> 0\.
 THRESHOLD_FILES = (
     "pipeline/triggers.py",
     "pipeline/cli_wave.py",
+    "pipeline/cli_wave_status.py",
+    "pipeline/cli_wave_dry.py",
+    "pipeline/cli_wave_lock.py",
+    "pipeline/cli_wave_ask.py",
     "pipeline/worktree.py",
     "pipeline/worktrees.py",
     "pipeline/plan_files.py",

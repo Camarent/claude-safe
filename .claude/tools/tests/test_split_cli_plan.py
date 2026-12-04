@@ -1,0 +1,122 @@
+"""Split of pipeline/cli_plan.py: every name the old module had is still importable from it; the batch group (_batch_args, _snapshot, _restore, cmd_batch) and the edit-task dependency helpers (_check_new_paths .. _after_depends) live in pipeline/cli_plan_batch.py; both modules stay under 500 lines; pins: _batch_args parses one entry and rejects a bad one, _snapshot and _restore round-trip a stage dir, and build() keeps its subcommand list."""
+
+import argparse
+import os
+import sys
+import unittest
+from pathlib import Path
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, TOOLS)
+from pipeline import cli_plan, cli_plan_batch
+from pipeline import plan_files as pf
+from tests.support.tmpdirs import tracked_mkdtemp
+
+PKG = os.path.join(TOOLS, "pipeline")
+
+# Every name the module defined before the split (cmd_batch and the edit helpers are reached through cli_plan).
+NAMES_BEFORE_SPLIT = [
+    "cmd_plan_init",
+    "_validate_phase_args",
+    "_resolve_deps",
+    "_check_overlap",
+    "_new_phase",
+    "_place_phase",
+    "cmd_phase",
+    "cmd_phase_done",
+    "mark_phase_done",
+    "cmd_next_phase",
+    "cmd_stage_init",
+    "_insert",
+    "cmd_task",
+    "_known_deps",
+    "_affected_value",
+    "_check_room",
+    "_check_wave",
+    "_add_task",
+    "_batch_args",
+    "_snapshot",
+    "_restore",
+    "cmd_batch",
+    "_check_new_paths",
+    "_check_dep",
+    "_add_depends",
+    "_depends_report",
+    "_apply_fields",
+    "_after_depends",
+    "_check_edit_args",
+    "cmd_edit_task",
+    "_report_check",
+    "cmd_check",
+    "cmd_amend",
+    "cmd_dryrun",
+    "cmd_testrun",
+    "_blocked",
+    "cmd_run",
+    "_preflight_model",
+    "build",
+    "main",
+]
+
+# The helpers that moved to cli_plan_batch and are the same object there.
+MOVED_TO_BATCH = ["_snapshot", "_restore", "_check_new_paths", "_check_dep", "_add_depends", "_depends_report", "_apply_fields", "_after_depends"]
+
+SUBCOMMANDS = {"plan-init", "phase", "phase-done", "next-phase", "stage-init", "task", "batch", "edit-task", "amend", "check", "dryrun", "testrun", "run"}
+
+
+class SplitCliPlanTest(unittest.TestCase):
+    def test_every_name_before_the_split_is_importable(self):
+        missing = [n for n in NAMES_BEFORE_SPLIT if not hasattr(cli_plan, n)]
+        self.assertEqual(missing, [])
+
+    def test_moved_helpers_are_the_same_object_in_the_new_module(self):
+        for name in MOVED_TO_BATCH:
+            with self.subTest(name=name):
+                self.assertIs(getattr(cli_plan, name), getattr(cli_plan_batch, name))
+
+    def test_both_modules_stay_under_500_lines(self):
+        for name in ("cli_plan.py", "cli_plan_batch.py"):
+            with self.subTest(module=name), open(os.path.join(PKG, name), encoding="utf-8") as fh:
+                self.assertLess(sum(1 for _ in fh), 500)
+
+
+class BatchBehaviourTest(unittest.TestCase):
+    """Behaviour pins on the moved batch group, through cli_plan."""
+
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        self.a = argparse.Namespace(stage="s", dir=self.d)
+
+    def test_batch_args_parses_one_valid_entry(self):
+        entry = {"id": 3, "title": "t", "paths": "x.py", "test": "python3 -I x", "done": "d"}
+        args = cli_plan._batch_args(self.a, 1, entry)
+        self.assertEqual(args.id, "3")
+        self.assertEqual(args.stage, "s")
+
+    def test_batch_args_rejects_an_entry_that_sets_before(self):
+        with self.assertRaises(pf.PlanError) as ctx:
+            cli_plan._batch_args(self.a, 2, {"before": "task-1"})
+        self.assertIn("task #2 must be a JSON object", str(ctx.exception))
+
+    def test_snapshot_and_restore_round_trip_a_stage_dir(self):
+        Path(self.d, "a.txt").write_bytes(b"one")
+        Path(self.d, "b.txt").write_bytes(b"two")
+        snap = cli_plan._snapshot(self.d)
+        self.assertEqual(snap, {"a.txt": b"one", "b.txt": b"two"})
+        Path(self.d, "a.txt").write_bytes(b"changed")
+        Path(self.d, "new.txt").write_bytes(b"extra")
+        cli_plan._restore(self.d, snap)
+        self.assertEqual(sorted(os.listdir(self.d)), ["a.txt", "b.txt"])
+        self.assertEqual(Path(self.d, "a.txt").read_bytes(), b"one")
+
+    def test_snapshot_of_a_missing_dir_is_none(self):
+        self.assertIsNone(cli_plan._snapshot(os.path.join(self.d, "missing")))
+
+    def test_build_keeps_the_subcommand_list(self):
+        parser = cli_plan.build()
+        sub = next(act for act in parser._actions if isinstance(act, argparse._SubParsersAction))
+        self.assertEqual(set(sub.choices), SUBCOMMANDS)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,64 +1,83 @@
 """Per-task state machine (dev -> reviewer rounds), step dicts and the parallel-phase runner."""
 
-import hashlib
 import os
 import re
-import shlex
 
-from . import gitx, maincheck, webtest_report
-from .briefs import ENV_DRY_NO_CCN, last_report_file, prompt_for, qualityrun_on, testrun_on, webtest_prompt
+from . import maincheck
+from .briefs import ENV_DRY_NO_CCN as ENV_DRY_NO_CCN
+from .briefs import last_report_file as last_report_file
 from .briefs import plan_fix_prompt as plan_fix_prompt
+from .briefs import prompt_for as prompt_for
+from .briefs import qualityrun_on as qualityrun_on
 from .briefs import research_prompt as research_prompt
+from .briefs import testrun_on
+from .briefs import webtest_prompt as webtest_prompt
 from .classify import STOP, classify_test_run, env_failure
 from .configuration import (
     ARCHITECT,
     BLOCKED,
-    DIFF_SHA_LEN,
     DONE,
-    ENV_PREREVIEW_SKIP,
     ESCALATE,
     EV_DISPATCH,
     EV_MAIN_DIRT_CLEARED,
     EV_REPORT,
-    EV_RETRY,
     EV_SKIP,
     FAIL,
     GATE_FREE_ROUNDS,
-    GATE_PLAN_ERROR,
     MAX_TRIES,
     METRICS_LOG,
-    MODEL_SONNET,
     PASS,
-    PHASES_DIR,
-    PLAN_NOTES_FILE,
-    PREREVIEW_DIFF_CHARS,
-    PREREVIEW_FREE_ROUNDS,
     PREREVIEW_SKIP_ASK,
-    PREREVIEW_SKIP_REVIEWER,
     REVIEW_EXTRA_ROUNDS,
-    RULES_FILE,
     SKIPPED,
-    WEB_TESTER,
     WORK_DIR,
-    driver_gates_on,
-    gates_of,
-    project,
-    repo_dir,
-    tool_cmd,
 )
+from .configuration import DIFF_SHA_LEN as DIFF_SHA_LEN
+from .configuration import ENV_PREREVIEW_SKIP as ENV_PREREVIEW_SKIP
+from .configuration import EV_RETRY as EV_RETRY
 from .configuration import EXTRA_ROUND_WHY as EXTRA_ROUND_WHY
+from .configuration import GATE_PLAN_ERROR as GATE_PLAN_ERROR
 from .configuration import MAX_ROUNDS as MAX_ROUNDS
+from .configuration import MODEL_SONNET as MODEL_SONNET
+from .configuration import PHASES_DIR as PHASES_DIR
 from .configuration import (
     PLAN_ERROR as PLAN_ERROR,
 )
+from .configuration import PLAN_NOTES_FILE as PLAN_NOTES_FILE
+from .configuration import PREREVIEW_DIFF_CHARS as PREREVIEW_DIFF_CHARS
+from .configuration import PREREVIEW_FREE_ROUNDS as PREREVIEW_FREE_ROUNDS
+from .configuration import PREREVIEW_SKIP_REVIEWER as PREREVIEW_SKIP_REVIEWER
+from .configuration import RULES_FILE as RULES_FILE
 from .configuration import (
     SCOUT as SCOUT,
 )
-from .e1 import model_for
-from .plan_files import paths_in, task_type_of
-from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
-from .routing_log import UNLOGGED_WHY, unlogged_routes
-from .stagedir import resolve_stage
+from .configuration import WEB_TESTER as WEB_TESTER
+from .configuration import driver_gates_on as driver_gates_on
+from .configuration import gates_of as gates_of
+from .configuration import project as project
+from .configuration import repo_dir as repo_dir
+from .configuration import tool_cmd as tool_cmd
+from .e1 import model_for as model_for
+from .plan_files import paths_in as paths_in
+from .plan_files import task_type_of as task_type_of
+from .report_preflight import PREFLIGHT_WHY
+from .stagedir import resolve_stage as resolve_stage
+from .steps_dispatch import _dirty_rework as _dirty_rework
+from .steps_dispatch import _disp as _disp
+from .steps_dispatch import _disp_reviewer as _disp_reviewer
+from .steps_dispatch import _dispatch_head as _dispatch_head
+from .steps_dispatch import _is_lead_retry as _is_lead_retry
+from .steps_dispatch import _last_report_is_dev_escalate as _last_report_is_dev_escalate
+from .steps_dispatch import _lead_retry_prefix as _lead_retry_prefix
+from .steps_dispatch import _no_commit_ask as _no_commit_ask
+from .steps_dispatch import _same_head_fail as _same_head_fail
+from .steps_dispatch import _task_type as _task_type
+from .steps_dispatch import _tries as _tries
+from .steps_dispatch import gate_on as gate_on
+from .steps_dispatch import is_report as is_report
+from .steps_dispatch import prereview_on as prereview_on
+from .steps_dispatch import prereview_skip as prereview_skip
+from .steps_dispatch import task_gates_on as task_gates_on
 from .steps_docfix import DOCFIX_WHY
 from .steps_docfix import repeated_pair as repeated_pair
 from .steps_env import ENV_REPAIR_WHY, GATES_KIND, TEST_KIND, env_repair, env_repair_kind
@@ -68,6 +87,21 @@ from .steps_fields import (
 from .steps_fields import (
     task_type_field as task_type_field,
 )
+from .steps_gate import GATE_FAILURES as GATE_FAILURES
+from .steps_gate import GATE_VERDICT_RE as GATE_VERDICT_RE
+from .steps_gate import PLAN_GAP_RE as PLAN_GAP_RE
+from .steps_gate import _after_task_gates_red as _after_task_gates_red
+from .steps_gate import _events_after as _events_after
+from .steps_gate import _gate as _gate
+from .steps_gate import _gate_after_failure as _gate_after_failure
+from .steps_gate import _gate_files as _gate_files
+from .steps_gate import _gate_script as _gate_script
+from .steps_gate import _gate_veto as _gate_veto
+from .steps_gate import _judge_applies as _judge_applies
+from .steps_gate import _no_edit_first_run as _no_edit_first_run
+from .steps_gate import _paid_dev_retry as _paid_dev_retry
+from .steps_gate import _plan_gap as _plan_gap
+from .steps_gate import straight_to_sonnet as straight_to_sonnet
 from .steps_history import (  # moved names, re-exported here (`X as X`) for the callers of pipeline.steps
     PLAN_ERROR_RE as PLAN_ERROR_RE,
 )
@@ -97,15 +131,28 @@ from .steps_history import (
 )
 from .steps_history import (
     _TaskState,
-    failed_event,
-    failing_reports,
     hint,
-    history,
     script_ids,
 )
+from .steps_history import failed_event as failed_event
+from .steps_history import failing_reports as failing_reports
+from .steps_history import history as history
 from .steps_history import (
     sonnet_dev_dispatched as sonnet_dev_dispatched,
 )
+from .steps_phase import ALWAYS_SCRIPT as ALWAYS_SCRIPT
+from .steps_phase import _branch_head as _branch_head
+from .steps_phase import _next_webtest as _next_webtest
+from .steps_phase import _phase_dispatch as _phase_dispatch
+from .steps_phase import _phase_failed_ask as _phase_failed_ask
+from .steps_phase import _phase_passed as _phase_passed
+from .steps_phase import _phase_step as _phase_step
+from .steps_phase import _stale_web_report as _stale_web_report
+from .steps_phase import is_webtest as is_webtest
+from .steps_phase import last_verdict as last_verdict
+from .steps_phase import ops_as_script as ops_as_script
+from .steps_phase import run_phase as run_phase
+from .steps_phase import step as step
 from .steps_research import (
     _never_reported as _never_reported,
 )
@@ -129,6 +176,8 @@ from .steps_research import (
 from .steps_research import (
     is_research as is_research,
 )
+from .steps_review import DIFF_SHA_RE as DIFF_SHA_RE
+from .steps_review import GATES_LINE as GATES_LINE
 
 # moved names, re-exported here (`X as X`) for the callers of pipeline.steps
 from .steps_review import (
@@ -140,108 +189,33 @@ from .steps_review import (
 from .steps_review import (
     _extra_round as _extra_round,
 )
+from .steps_review import _files_unchanged as _files_unchanged
+from .steps_review import _gates_rework as _gates_rework
 from .steps_review import (
     _plan_fix as _plan_fix,
 )
+from .steps_review import _pre_review_diff as _pre_review_diff
+from .steps_review import _preflight_script as _preflight_script
+from .steps_review import _prereview_done as _prereview_done
+from .steps_review import _prereview_or_review as _prereview_or_review
+from .steps_review import _quality_or_review as _quality_or_review
 from .steps_review import (
     _script as _script,
 )
+from .steps_review import _script_fails as _script_fails
+from .steps_review import _taskgates_script as _taskgates_script
+from .steps_review import _test_run_script as _test_run_script
+from .steps_review import _to_review as _to_review
 from .steps_verify import VERIFY_WHY, blocked_for_checks
 from .steps_verify import command as verify_command
 from .util import append_event, append_jsonl, now, paths, read_text, work_path, write_text
 from .verdicts import is_unclear
-from .worktrees import deliverable_texts, files_sha, job_diff, job_dirty, job_heads, uncommitted_diff
-
-
-def _task_type(a, task) -> str:
-    """-> the Type of TASK (task file, else its TASKS.md row; see plan_files.task_type_of)."""
-    return task_type_of(getattr(a, "dir", "."), a.stage, task["id"])
-
-
-def is_report(a, task) -> bool:
-    """True when the task file says `Type: report`: its deliverable is a file, not a repo diff (no quality run; the local pre-review judges the file, Sonnet reviewer)."""
-    return _task_type(a, task) == "report"
-
-
-def _disp(a, task, rid, role, rework=None, free=False, mine=()):
-    """The dispatch of ROLE; a dev or reviewer takes its model and its E1 `why` from e1.model_for on the task's events MINE (no event: Haiku)."""
-    model, why = model_for(role, task, mine)
-    d = {
-        "free": free,  # logged on the dispatch event: a rework after a local pre-review FAIL is not a dev try
-        "action": "dispatch",
-        "id": rid,
-        "agent": role,
-        "model": model,
-        "task": task["id"],
-        "role": role,
-        "prompt": prompt_for(a, task, role, rework, rid),
-    }
-    if why:
-        d["why"] = why
-    if unlogged_routes([{"ev": EV_DISPATCH, **d}]):  # a Sonnet route with no E1 letter: named in the log, never silent
-        d["why"] = UNLOGGED_WHY
-    return d
-
-
-def _dirty_rework(a, task, mine, rid):
-    """Uncommitted files in the job worktree after a dev DONE: back to the dev (a failed try under MAX_TRIES) with the file list as its rework file; None when clean."""
-    dirty = job_dirty(a, task["id"])
-    if not dirty:
-        return None
-    f = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), f"dirty-{task['id']}-{rid}.md", create=True)
-    write_text(
-        f,
-        f"The job worktree has uncommitted changes, so it cannot be reviewed:\n{chr(10).join('- ' + x for x in dirty[:20])}\n"
-        "Commit them with wt.py commit if they belong to the task, otherwise remove the change by editing the file back by hand. NEVER run `git checkout --`, `git restore` or `git reset`: they destroy work. The worktree must be clean before review.\n",
-    )
-    return _disp(a, task, rid, "dev", rework=f, mine=mine)
-
-
-def _disp_reviewer(a, task, rid, mine=()):
-    """The reviewer dispatch, model and why from e1.model_for. A dirty job worktree goes back to the dev."""
-    back = _dirty_rework(a, task, mine, rid)
-    if back:
-        return back
-    d = _disp(a, task, rid, "reviewer", mine=mine)
-    d["head"] = job_heads(a, task["id"])  # logged on the dispatch event: a later rework with the same HEAD added no commit
-    return d
-
-
-def _same_head_fail(a, task, mine):
-    """The last reviewer report when it is a FAIL and the job HEAD is still the one it saw (no commit since), else None."""
-    fail = next((e for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "reviewer"), None)
-    if not fail or fail["verdict"] != FAIL:
-        return None
-    old = _dispatch_head(mine, fail)
-    return fail if old and old == job_heads(a, task["id"]) else None
-
-
-def _dispatch_head(mine, rep) -> str:
-    """The job HEAD logged on the dispatch of report REP ("" when none)."""
-    disp = next((e for e in mine if e["ev"] == EV_DISPATCH and e["id"] == rep["id"]), None)
-    return (disp or {}).get("head") or ""
-
-
-def _no_commit_ask(a, task, mine):
-    """An ask_main when the job HEAD is the one the last reviewer FAIL saw (the rework added no commit), else None: no second paid review of the same code."""
-    fail = _same_head_fail(a, task, mine)
-    if fail is None:
-        return None
-    return {
-        "action": "ask_main",
-        "message": f"{task['id']}: rework added no commit since reviewer FAIL {fail['id']}; the reviewer is not run again on the same code. "
-        f"Decide: fix by hand and commit, `orch.py retry`, or `orch.py skip`; finding {fail['file']}" + hint(a, task["id"]),
-    }
-
-
-def _test_run_script(a, task, rid, why="test run (the task's Test lines in its worktree); FAIL goes back to the dev"):
-    report = last_report_file(getattr(a, "orch_events", None) or [], task["id"])  # the dev report: its cites go through the cite check in testrun.py
-    return _script(
-        task,
-        rid,
-        why,
-        f"{tool_cmd('testrun.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}" + (f" --report {report}" if report else ""),
-    )
+from .worktrees import deliverable_texts as deliverable_texts
+from .worktrees import files_sha as files_sha
+from .worktrees import job_diff
+from .worktrees import job_dirty as job_dirty
+from .worktrees import job_heads as job_heads
+from .worktrees import uncommitted_diff as uncommitted_diff
 
 
 def _after_dev(a, task, mine, rid, s, last):
@@ -250,138 +224,6 @@ def _after_dev(a, task, mine, rid, s, last):
             return _test_run_script(a, task, rid)
         return _quality_or_review(a, task, mine, rid, s)
     return _after_dev_other(a, task, mine, rid, s, last)
-
-
-GATES_LINE = re.compile(r"^\s*Gates:", re.MULTILINE)  # the dev report line: each configured gate RAN/SKIPPED + result
-
-
-def _gates_rework(a, task, mine, rid):
-    """A dev DONE report without a `Gates:` line while the project configures gates: back to the dev (a try, like any rework) with a note; None otherwise."""
-    if os.environ.get(ENV_DRY_NO_CCN) or task_gates_on(a) or not gates_of(project(getattr(a, "dir", "."))):  # the dry run writes no real dev reports
-        return None
-    rep = next((e for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e["verdict"] == DONE), None)
-    if rep is None or GATES_LINE.search(read_text(rep["file"])):
-        return None
-    f = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), f"gates-{task['id']}-{rid}.md", create=True)
-    write_text(
-        f,
-        f"Your report {rep['file']} has no `Gates:` line. Run every gate listed in your brief (or say SKIPPED with the reason), then report one line: "
-        "`Gates: <name> RAN <result>; <name> SKIPPED <why>; ...`.\n",
-    )
-    return _disp(a, task, rid, "dev", rework=f, mine=mine)
-
-
-def _taskgates_script(a, task, rid):
-    return _script(
-        task,
-        rid,
-        "task gates: full gate set in the job worktree; FAIL goes back to the dev",
-        f"{tool_cmd('audit/taskgates.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
-    )
-
-
-def _quality_or_review(a, task, mine, rid, s):
-    """Advisory quality run (lints/analysis of the touched files and repos), once per task, after the tests are green: findings go to the dev as one
-    recommended extra round, never to the lead; later rounds and clean runs go on to the review. A missing `Gates:` line comes first."""
-    if (
-        task_gates_on(a) and len(s.gate_ids) < s.dev_done and not is_report(a, task)
-    ):  # the driver runs the full gate set once per dev DONE (the script skips unchanged content)
-        return _taskgates_script(a, task, rid)
-    back = _gates_rework(a, task, mine, rid)
-    if back:
-        return back
-    if qualityrun_on(a) and not s.qual_ids and not is_report(a, task):
-        return _script(
-            task,
-            rid,
-            "quality run (audit tools on the touched files, advisory); FAIL gives the dev one recommended extra round",
-            f"{tool_cmd('audit/qualityrun.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
-        )
-    return _to_review(a, task, mine, rid)
-
-
-def _to_review(a, task, mine, rid):
-    """The report preflight (script, when the task has a Done line), then the local pre-review and the paid reviewer."""
-    return _preflight_script(a, task, mine, rid) or _prereview_or_review(a, task, mine, rid)
-
-
-def _preflight_script(a, task, mine, rid):
-    """The report preflight dispatch: the dev report checked against the task's Done line by script. None when the task has no Done line,
-    no dev report, or the preflight already sent the task back PREREVIEW_FREE_ROUNDS times (the same cap as the pre-review)."""
-    brief = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), task["id"] + ".md")
-    rep = next((e["file"] for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("file")), "")  # the dev report, not a script's
-    if not rep or not done_line(read_text(brief)) or len(_script_fails(a, task, mine, PREFLIGHT_WHY)) >= PREREVIEW_FREE_ROUNDS:
-        return None
-    changed = "".join(f" --changed {shlex.quote(p)}" for p in diff_paths(_pre_review_diff(a, task)))
-    return _script(
-        task,
-        rid,
-        PREFLIGHT_WHY,
-        f"{tool_cmd('pipeline/report_preflight.py')} --brief {shlex.quote(brief)} --report {shlex.quote(rep)}{changed}",
-    )
-
-
-def _script_fails(a, task, mine, word):
-    """The FAIL reports of this task's script dispatches whose `why` starts with `word`, over the whole event log (an auto-retry does not reset them)."""
-    full = [e for e in (getattr(a, "orch_events", None) or mine) if e.get("task") == task["id"]]
-    ids = script_ids(full, word)
-    return [e for e in full if e["ev"] == EV_REPORT and e["id"] in ids and e["verdict"] == FAIL]
-
-
-def _prereview_or_review(a, task, mine, rid):
-    """The local pre-review (if on) before each paid review, then the paid reviewer. The pre-review is skipped once the dev used its last try, so
-    the local model can never keep a task away from the paid reviewer (Haiku, Haiku, Sonnet, Sonnet: each earlier try faces the gate)."""
-    if prereview_on(a) and _tries(mine, "dev") < MAX_TRIES and not _prereview_done(a, task, mine):
-        return _script(
-            task,
-            rid,
-            "local pre-review (lp review); FAIL goes back to the dev",
-            f"{tool_cmd('localmodel/prereview.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
-        )
-    return _no_commit_ask(a, task, mine) or _disp_reviewer(a, task, rid, mine)
-
-
-DIFF_SHA_RE = re.compile(r"^diff-sha: (\w+)", re.M)
-
-
-def _prereview_done(a, task, mine):
-    """True when another pre-review is pointless: it already sent the task back PREREVIEW_FREE_ROUNDS times (counted over the whole event log, an auto-retry does
-    not reset it), or the dev's rework left the diff as it was when the last pre-review FAILed (no new commit)."""
-    fails = _script_fails(a, task, mine, "local pre-review")
-    if len(fails) >= PREREVIEW_FREE_ROUNDS:
-        return True
-    m = DIFF_SHA_RE.search(read_text(fails[-1]["file"])) if fails else None
-    if not m:
-        return False
-    diff = _pre_review_diff(a, task)
-    if diff and hashlib.sha256(diff.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN] == m.group(1):
-        return True
-    return _files_unchanged(a, task, m.group(1))
-
-
-def _pre_review_diff(a, task) -> str:
-    """The diff the pre-review hashed: the job worktree's, else the uncommitted one in the main checkout."""
-    diff = job_diff(a, task["id"], PREREVIEW_DIFF_CHARS)
-    if diff:
-        return diff
-    repo = getattr(a, "dir", ".")
-    return uncommitted_diff(repo, paths_in(read_text(work_path(os.path.join(repo, WORK_DIR, a.stage), task["id"] + ".md"))))
-
-
-def _files_unchanged(a, task, sha):
-    """True when the task's deliverable files hash to `sha` (file-mode pre-review FAILed on exactly these)."""
-    repo = getattr(a, "dir", ".")
-    texts = deliverable_texts(paths_in(read_text(work_path(os.path.join(repo, WORK_DIR, a.stage), task["id"] + ".md"))), repo)
-    return bool(texts) and files_sha(texts) == sha
-
-
-PLAN_GAP_RE = re.compile(
-    r"^\s*(?:VERDICT:\s*)?ESCALATE: PLAN GAP ?[:\-\u2013\u2014](?:\s*(missing|wrong-name|test-line|other)\s*:)?", re.MULTILINE
-)  # a dev report line: the plan lacks something the task depends on (any separator: a Haiku dev wrote "PLAN GAP -"); group 1 is the optional cause tag of the new format, None on an old line
-
-
-def _plan_gap(last):
-    return last["verdict"] == ESCALATE and bool(PLAN_GAP_RE.search(read_text(last["file"])))
 
 
 NO_FIX_RE = re.compile(
@@ -393,21 +235,6 @@ def _no_fix(last):
     """-> the dev's reason when its BLOCKED or ESCALATE report carries the `NO FIX:` marker, else None."""
     m = NO_FIX_RE.search(read_text(last["file"])) if last["verdict"] in (BLOCKED, ESCALATE) else None
     return (m.group(1)[:300] or "no reason given") if m else None
-
-
-def _no_edit_first_run(a, task, mine, last):
-    """True for the first dev run of the task that ESCALATEd with zero edits: the job worktree exists, has no commit against its base and no uncommitted file."""
-    if last["verdict"] != ESCALATE or sum(1 for e in mine if e["ev"] == EV_DISPATCH and e["role"] == "dev") != 1:
-        return False
-    return bool(job_heads(a, task["id"])) and not job_diff(a, task["id"]) and not job_dirty(a, task["id"])
-
-
-def straight_to_sonnet(a, task, mine) -> dict | None:
-    """The dev ESCALATE report that ends `mine` when it goes straight to the Sonnet dev (a PLAN GAP, or a first run with no edit), else None: no more Haiku tries, no judge gate."""
-    last = mine[-1] if mine else None
-    if last and last["ev"] == EV_REPORT and last.get("role") == "dev" and (_plan_gap(last) or _no_edit_first_run(a, task, mine, last)):
-        return last
-    return None
 
 
 def _test_run(a, tid):
@@ -633,10 +460,6 @@ def _after_plan_fix(a, task, mine, rid, s, last):
     return d
 
 
-def _tries(mine, role, model=None):
-    return sum(1 for e in mine if e["ev"] == EV_DISPATCH and e["role"] == role and not e.get("free") and (model is None or e["model"] == model))
-
-
 def next_step(a, task, mine, rid) -> dict | None:
     """-> dispatch dict, ask_main dict, or None (task passed) for one task, from its events. Cap: at most MAX_TRIES runs of the dev and of the reviewer
     per task (any model); a fifth one goes to the lead."""
@@ -644,154 +467,6 @@ def next_step(a, task, mine, rid) -> dict | None:
     if r and r.get("action") == "dispatch" and r["agent"] in ("dev", "reviewer") and _tries(mine, r["agent"]) >= MAX_TRIES:
         return {"action": "ask_main", "message": f"{task['id']}: {MAX_TRIES} {r['agent']} tries used" + hint(a, task["id"])}
     return r
-
-
-GATE_FAILURES = 3
-
-
-def _paid_dev_retry(r):
-    """True for the step that starts paying for Sonnet on the dev ladder: the Sonnet dev."""
-    return bool(r) and r.get("action") == "dispatch" and r.get("agent") == "dev" and r.get("model") == MODEL_SONNET
-
-
-def _after_task_gates_red(mine):
-    """True when the last event is a task-gates report: the judge reads dev/reviewer/test failures, not gate output."""
-    return bool(mine) and mine[-1].get("id") in script_ids(mine, "task gates")
-
-
-def _judge_applies(a, task, mine, r):
-    """The judge reads only a failure that goes to the Sonnet dev: not gate output, a PLAN GAP or a first-run no-edit ESCALATE."""
-    return gate_on(a) and _paid_dev_retry(r) and not _after_task_gates_red(mine) and not straight_to_sonnet(a, task, mine)
-
-
-def _gate(a, task, mine, rid, r):
-    """One-way veto before the Sonnet dev: the local judge reads the failure once; a FAIL (no model can fix it by editing) sends the task to the lead, anything else leaves `r` as it was."""
-    f = failed_event(mine) if _judge_applies(a, task, mine, r) else None
-    if not f:
-        return r
-    return _gate_after_failure(a, task, mine, rid, f, r)
-
-
-def _gate_after_failure(a, task, mine, rid, f, r):
-    """The judge step after the live failure F: dispatch the gate script first, then veto on its FAIL, else `r` as it was."""
-    after = _events_after(mine, f)
-    gate = next((e for e in after if e["ev"] == EV_DISPATCH and (e.get("why") or "").startswith("escalation gate")), None)
-    if gate is None:
-        return _gate_script(a, task, mine, rid)
-    rep = next((e for e in after if e["ev"] == EV_REPORT and e["id"] == gate["id"]), None)
-    if rep and rep["verdict"] == FAIL:
-        return _gate_veto(a, task, f, rep)
-    return r
-
-
-def _events_after(mine, f):
-    return mine[max(i for i, e in enumerate(mine) if e is f) + 1 :]
-
-
-def _gate_files(a):
-    """-> the optional judge inputs as flags: the stage's plan-notes.md (the feature dir of a phase stage) and the project repo's AGENTS.md; a missing file is left out."""
-    sd = resolve_stage(getattr(a, "dir", "."), a.stage, strict=False, phases=True)
-    feat = os.path.dirname(os.path.dirname(sd)) if os.path.basename(os.path.dirname(sd)) == PHASES_DIR else sd
-    notes = os.path.join(feat, PLAN_NOTES_FILE)
-    rules = os.path.join(repo_dir(getattr(a, "dir", "."), project(getattr(a, "dir", "."))), RULES_FILE)
-    return "".join(f" {flag} {path}" for flag, path in (("--notes", notes), ("--rules", rules)) if os.path.isfile(path))
-
-
-def _gate_script(a, task, mine, rid):
-    return _script(
-        task,
-        rid,
-        "escalation gate (lp judge, one-way veto); FAIL = no stronger model can fix this, the task goes to the lead",
-        f"{tool_cmd('localmodel/escalation_gate.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')} "
-        + " ".join(
-            f"--failure {e['file']}" for e in failing_reports(mine)[-GATE_FAILURES:]
-        )  # the last few reds, oldest first: the last is the live failure, the others only context
-        + _gate_files(a),
-    )
-
-
-GATE_VERDICT_RE = re.compile(r"^judge FAIL(?: \[(\w+)\])?: ?(.*)$")
-
-
-def _gate_veto(a, task, f, rep):
-    line = [*read_text(rep["file"]).split("\n", 2), "", ""][1]
-    m = GATE_VERDICT_RE.match(line)
-    kind, why = (m[1] or "", m[2]) if m else ("", line)
-    what = (
-        f"plan error: {why.removeprefix('plan error:').strip()[:300]}; the brief must change"
-        if kind == GATE_PLAN_ERROR
-        else f"escalation vetoed by the local judge ({(kind + ': ') if kind else ''}{why[:300] or 'no reason'})"
-    )
-    return {"action": "ask_main", "message": f"{task['id']}: {what}; failure {f['file']}, gate {rep['file']}" + hint(a, task["id"])}
-
-
-def _is_lead_retry(e):
-    """True for a retry marker the lead wrote: not auto, not from the script or the review step."""
-    return not e.get("auto") and e.get("from") not in ("script", "review")
-
-
-def _lead_retry_prefix(a, task):
-    """The task's events before its last retry marker when that marker is the lead's (not auto, script or review) and the last dev report before it was an ESCALATE, else None: history() hid those events, e1.model_for reads them (E1(b))."""
-    raw = [e for e in (getattr(a, "orch_events", None) or []) if e.get("task") == task["id"]]
-    i = next((k for k in range(len(raw) - 1, -1, -1) if raw[k]["ev"] == EV_RETRY), None)
-    if i is None or i != len(raw) - 1 or not _is_lead_retry(raw[i]):
-        return None
-    return raw[:i] if _last_report_is_dev_escalate(raw[:i]) else None
-
-
-def _last_report_is_dev_escalate(evs) -> bool:
-    """True when the last dev or reviewer report in EVS is a dev ESCALATE."""
-    rep = next((e for e in reversed(evs) if e["ev"] == EV_REPORT and e.get("role") in ("dev", "reviewer")), None)
-    return rep is not None and rep["role"] == "dev" and rep["verdict"] == ESCALATE
-
-
-def is_webtest(a, task) -> bool:
-    """True when the task file says `Type: webtest`: a browser check. The web-tester agent runs it (a dev cannot drive a browser); there is no job worktree, no review and no merge."""
-    return _task_type(a, task) == "webtest"
-
-
-def _branch_head(a) -> str:
-    """-> the HEAD sha of the stage checkout (the commit head_note puts in the web-tester brief), "" when git cannot read it."""
-    return gitx.try_text(os.path.abspath(getattr(a, "dir", ".")), "rev-parse", "HEAD").strip()
-
-
-def _stale_web_report(a, rep) -> str | None:
-    """-> the reason the web-tester report REP is stale (no HEAD line, or a HEAD other than the branch HEAD), or None when it is for the branch HEAD. The dry walk has no HEAD line and no git checkout: None there."""
-    if os.environ.get(ENV_DRY_NO_CCN):
-        return None  # the dry-run stub report carries no HEAD line; the scratch dir is no git repo
-    return webtest_report.stale(read_text(rep["file"]), _branch_head(a))
-
-
-def _next_webtest(a, task, mine, rid):
-    """The steps of a `Type: webtest` task: web-tester (PASS) -> the task's Test lines by script (they validate its report) -> done. Anything else goes to the lead once; a stale report goes to the lead too."""
-    if any(e["ev"] == EV_SKIP for e in mine):
-        return None
-    last = mine[-1] if mine else None
-    if last is None:
-        d = _disp(a, task, rid, WEB_TESTER)
-        d["prompt"] = webtest_prompt(a, task, rid)
-        d["why"] = "browser task (Type: webtest): the web-tester runs it, the task's Test lines check its report"
-        return d
-    if last["ev"] == EV_DISPATCH:
-        return {"action": "ask_main", "message": f"{last['id']} ({last['agent']} on {task['id']}) was dispatched but never reported" + hint(a, task["id"])}
-    if last.get("role") == WEB_TESTER:
-        if last["verdict"] != PASS:
-            return {
-                "action": "ask_main",
-                "message": f"{task['id']}: web-tester verdict {last['verdict']} ({last.get('reason', '')}); report {last['file']}" + hint(a, task["id"]),
-            }
-        why = _stale_web_report(a, last)
-        if why:
-            return {"action": "ask_main", "message": f"{why}; report {last['file']}" + hint(a, task["id"])}
-        if testrun_on(a) and not script_ids(mine, "test run"):
-            return _test_run_script(a, task, rid, "test run (the task's Test lines check the web-tester's report on the stage branch checkout)")
-        return None
-    if last["verdict"] in (DONE, SKIPPED):
-        return None
-    return {
-        "action": "ask_main",
-        "message": f"{task['id']}: the Test lines failed on the web-tester's report; output {last['file']}" + hint(a, task["id"]),
-    }
 
 
 def _next_step(a, task, mine, rid):
@@ -820,105 +495,3 @@ def _after_last(a, task, mine, rid, s, last):
     if last.get("role") == "script":
         return _after_script(a, task, mine, rid, s, last)
     return _after_reviewer(a, task, mine, rid, s, last)  # last was a reviewer report
-
-
-def gate_on(a) -> bool:
-    return bool(project(getattr(a, "dir", ".")).get("gate", True))
-
-
-def prereview_skip(a) -> str:
-    """What a skipped local pre-review leads to: env ENV_PREREVIEW_SKIP, else the `prereview_skip` setting; an unknown value means the paid reviewer."""
-    v = os.environ.get(ENV_PREREVIEW_SKIP) or project(getattr(a, "dir", ".")).get("prereview_skip")
-    return v if v == PREREVIEW_SKIP_ASK else PREREVIEW_SKIP_REVIEWER
-
-
-def task_gates_on(a) -> bool:
-    return driver_gates_on(project(getattr(a, "dir", ".")))
-
-
-def prereview_on(a) -> bool:
-    return bool(project(getattr(a, "dir", ".")).get("prereview", False))
-
-
-def step(sid, agent, model, prompt, ok, effort=None, why="") -> dict:
-    return {"id": sid, "agent": agent, "model": model, "prompt": prompt, "ok": ok, "effort": effort, "why": why}
-
-
-ALWAYS_SCRIPT = ("cleanup",)  # needs no ENV.md and no model: the ops session failed twice on a missing .work/<feature>/ENV.md
-
-
-def ops_as_script(a, cfg, st, sub) -> dict:
-    """The ops step ST as a no-model script step when pipeline.json `ops_scripts` lists its id or the step is in ALWAYS_SCRIPT (ops_steps.py SUB); otherwise ST unchanged (the old ops session)."""
-    if st["id"] not in ALWAYS_SCRIPT and st["id"] not in (cfg.get("ops_scripts") or []):
-        return st
-    cmd = f"{tool_cmd('ops_steps.py')} {sub} --dir {os.path.abspath(a.dir)} --stage {a.stage}"
-    return step(st["id"], "script", None, cmd, st["ok"], None, st["why"] + " (by script)")
-
-
-def _phase_dispatch(st, rid):
-    return {
-        "id": rid,
-        "agent": st["agent"],
-        "model": st["model"],
-        "task": st["id"],
-        "role": st["agent"],
-        "effort": st["effort"],
-        "why": st["why"],
-        "prompt": st["prompt"].replace("{rid}", rid),
-        **({"head": st["head"]} if st.get("head") else {}),  # logged on the dispatch event (the stage head a final-test ran on)
-    }
-
-
-def _phase_failed_ask(a, st, rep):
-    return (
-        f"{st['id']}: {st['agent']} verdict {rep['verdict']} ({rep.get('reason', '')}); report {rep['file']}"
-        + (f"; tools missing, see .work/{a.stage}/audits/tools-check.md; lead: retry or skip --step tools-check" if st["id"] == "tools-check" else "")
-        + hint(a, st["id"])
-    )
-
-
-def _phase_passed(a, st, rep):
-    """A passing report REP of a parallel step: None when it stands, else the ask. The web-check gate: a report not for the branch HEAD is no pass."""
-    why = _stale_web_report(a, rep) if st["agent"] == WEB_TESTER else None
-    return None if why is None else ("ask", f"{why}; report {rep['file']}" + hint(a, st["id"]))
-
-
-def _phase_step(a, evs, st) -> tuple[str, str] | None:
-    """One parallel step: ("ask", message), ("dispatch", "") when it still needs a dispatch, None when satisfied."""
-    mine = history(evs, st["id"])
-    if st.get("pause"):  # lead action: satisfied only by `orch.py skip --step <id>`
-        return None if any(e["ev"] == EV_SKIP for e in mine) else ("ask", st["prompt"])
-    reps = [e for e in mine if e["ev"] == EV_REPORT]
-    if any(e["ev"] == EV_SKIP for e in mine):
-        return None
-    if reps and reps[-1]["verdict"] in st["ok"]:
-        return _phase_passed(a, st, reps[-1])
-    if not mine:
-        return ("dispatch", "")
-    if mine[-1]["ev"] == EV_DISPATCH:
-        return ("ask", f"{st['id']} ({st['agent']}) was dispatched but never reported" + hint(a, st["id"]))
-    return ("ask", _phase_failed_ask(a, st, reps[-1]))
-
-
-def run_phase(a, evs, steps, n) -> dict | None:
-    """Parallel steps. -> dispatch dict (steps not yet satisfied and not failed), ask_main dict, or None when every step is satisfied."""
-    ds: list = []
-    asks: list = []
-    for st in steps:
-        r = _phase_step(a, evs, st)
-        if r is None:
-            continue
-        if r[0] == "ask":
-            asks.append(r[1])
-        else:
-            ds.append(_phase_dispatch(st, f"a{n + 1 + len(ds)}"))
-    if ds:
-        return {"action": "dispatch", "dispatches": ds}
-    if asks:
-        return {"action": "ask_main", "message": "\n".join(asks)}
-    return None
-
-
-def last_verdict(evs, sid) -> str | None:
-    reps = [e for e in history(evs, sid) if e["ev"] == EV_REPORT]
-    return reps[-1]["verdict"] if reps else None
