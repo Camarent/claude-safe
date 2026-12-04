@@ -345,6 +345,8 @@ SESS_TASK_TYPE = "task_type"  # task kind of the session
 # Haiku context fill (no local model): model and turn cap, read from env HAIKU_CONTEXT_MODEL / HAIKU_CONTEXT_TURNS
 HAIKU_CONTEXT_MODEL = os.environ.get("HAIKU_CONTEXT_MODEL", MODEL_HAIKU)  # model of the prepared-context fill when no local model is available
 HAIKU_CONTEXT_TURNS = int(os.environ.get("HAIKU_CONTEXT_TURNS", 6))  # turn cap of that fill; its failure leaves the context part out
+CONTEXT_FALLBACK_MODEL = MODEL_HAIKU  # audit context "Related, unchanged" when the local model is down: one headless session on this model
+CONTEXT_FALLBACK_TURNS = 6  # turn cap of that session; its failure leaves the section at the RELATED_DOWN line
 GATE_KIND_TASK, GATE_KIND_MERGE, GATE_KIND_FULL = (
     "task",
     "merge",

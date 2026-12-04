@@ -106,12 +106,15 @@ class Main(unittest.TestCase):
         self.assertIn(found[0], lines)
 
     def test_related_down_is_one_line_note(self):
-        with mock.patch("localmodel.related_files.related_unchanged", return_value=None):
+        with mock.patch("localmodel.related_files.related_unchanged", return_value=None), mock.patch.object(C, "_run_session", return_value={"error": "down"}):
             _rc, _out, lines = self.run_main(model=True)
         self.assertEqual(lines[-1], "(related files: skipped, local model down)")
 
     def test_related_error_is_swallowed(self):
-        with mock.patch("localmodel.related_files.related_unchanged", side_effect=RuntimeError("x")):
+        with (
+            mock.patch("localmodel.related_files.related_unchanged", side_effect=RuntimeError("x")),
+            mock.patch.object(C, "_run_session", return_value={"error": "down"}),
+        ):
             rc, _out, lines = self.run_main(model=True)
         self.assertEqual(rc, 0)
         self.assertEqual(lines[-1], "(related files: skipped, local model down)")

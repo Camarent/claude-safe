@@ -9,13 +9,16 @@ For each changed code file: its `lp nav outline`. For each symbol defined on an 
 Never fails the stage: a missing language server only leaves a line out."""
 
 import argparse
+import functools
+import json
 import os
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from pipeline.configuration import METRICS_LOG
+from pipeline.configuration import CONTEXT_FALLBACK_MODEL, CONTEXT_FALLBACK_TURNS, METRICS_LOG
 from pipeline.util import swallowed
 from search.leadparts import definitions, is_test, uses_of
 from search.lpcall import added_ranges, lp
@@ -29,6 +32,13 @@ MAX_FILES, MAX_SYMS, MAX_DEFS, MAX_REFS, BUDGET_S, MAX_CHARS = (
     6000,
 )  # 6000 for the mechanical part; the model section adds at most ~1700 (see related_files)
 RELATED_DOWN = "(related files: skipped, local model down)"  # packed: the auditors read it first, so it stays small
+AUDIT_CONTEXT_AGENT = "audit-context"  # agent name of the metrics row of the fallback session
+FALLBACK_LINES = 10  # file names the fallback session may list (the section's own cap)
+FALLBACK_FIND_CHARS = 300  # chars kept of one `lp find` answer in the fallback prompt
+FALLBACK_ASK = (
+    "\n\nThe local model is down. Name up to {n} existing files outside the diff that this change can break: callers, tests, contracts. "
+    "Use only the facts below, do not read the repo. ONE json object only: " + '{{"files": ["path", ...]}}\n\nCHANGED:\n'
+)
 
 
 def _file_line(f, added, new):
@@ -124,8 +134,67 @@ def _log_event(out, **fields):
         swallowed("audit_context.metrics", ex)
 
 
-def _related(repo, changed, syms, workspace):
-    """-> (lines, status): the "Related, unchanged" section from the local model, lazily imported; status is ok|down|none."""
+def _names(text):
+    """The `files` list of the json object in TEXT, [] when there is none or it is not a list of strings."""
+    try:
+        files = json.JSONDecoder().raw_decode(text[text.index("{") :])[0].get("files", [])
+    except (ValueError, AttributeError):
+        return []
+    return [x for x in files if isinstance(x, str)] if isinstance(files, list) else []
+
+
+def _fallback_prompt(repo, changed, syms):
+    """The fallback session's prompt: the `lp nav` refs and the `lp find` answer of each changed symbol (at most MAX_SYMS), then the changed paths."""
+    rows, n = [], 0
+    for f, names in sorted(syms.items()):
+        for sym in names:
+            if n >= MAX_SYMS:
+                break
+            n += 1
+            rows.append(_sym_line(repo, f, sym))
+            rows.append("  find: " + lp(repo, "find", f"who uses {sym}").strip()[:FALLBACK_FIND_CHARS])
+    return FALLBACK_ASK.format(n=FALLBACK_LINES) + "\n".join(changed) + "\nLP:\n" + "\n".join(rows)
+
+
+def _run_session(args, repo):
+    """One headless claude session in REPO -> its usage dict (see pipeline.session.session)."""
+    from pipeline import session
+
+    return session.session(args, repo)
+
+
+def _meter_session(out, u):
+    """The fallback session's usage as one metrics row (agent audit-context) in the stage's metrics.jsonl; never raises."""
+    try:
+        from pipeline import metrics
+
+        d = os.path.dirname(os.path.abspath(out))
+        c = SimpleNamespace(stage=os.path.basename(d), wave="", metrics=os.path.join(d, METRICS_LOG), cost=0.0, sess=[])
+        metrics.session_line(c, AUDIT_CONTEXT_AGENT, AUDIT_CONTEXT_AGENT, CONTEXT_FALLBACK_MODEL, u, task=AUDIT_CONTEXT_AGENT)
+    except Exception as ex:  # noqa: BLE001  # KEEP: fail open on purpose: a metrics error never fails the audit
+        swallowed("audit_context.meter", ex)
+
+
+def _fallback_related(repo, changed, syms, run=None, meter=lambda u: None):
+    """-> the "Related, unchanged" file lines from one headless Haiku session, or None when the session fails (the caller keeps RELATED_DOWN). METER gets the session usage."""
+    try:
+        from pipeline import claude
+
+        args = claude.claude_args(None, CONTEXT_FALLBACK_MODEL, None, _fallback_prompt(repo, changed, syms), dir=repo, max_turns=CONTEXT_FALLBACK_TURNS)
+        u = (run or _run_session)(args, repo)
+        meter(u)
+        if u.get("error"):
+            return None
+        names = _names(u.get("result") or "")
+    except Exception as ex:  # noqa: BLE001  # KEEP: best effort: a runner failure or timeout only costs the section
+        swallowed("audit_context.fallback", ex)
+        return None
+    seen = [n for n in dict.fromkeys(names) if n not in changed and os.path.isfile(os.path.join(repo, n))]
+    return [f"- {n}" for n in seen[:FALLBACK_LINES]]
+
+
+def _related(repo, changed, syms, workspace, run=None, meter=lambda u: None):
+    """-> (lines, status): the "Related, unchanged" section from the local model, lazily imported; status is ok|none, or fallback when the local model is down and the Haiku session answered, down when it failed too."""
     try:
         from localmodel import related_files
         from search.ctx_config import ctx_config
@@ -136,7 +205,12 @@ def _related(repo, changed, syms, workspace):
         swallowed("audit_context.related", ex)
         found = None
     if found is None:
-        return [RELATED_DOWN], "down"
+        found = _fallback_related(repo, changed, syms, run, meter)
+        if found is None:
+            return [RELATED_DOWN], "down"
+        return ["", "## Related, unchanged (files outside the diff a change can break; each checked by a file-exists hit)"] + (
+            found or ["(none verified)"]
+        ), "fallback" if found else "none"
     return ["", "## Related, unchanged (files outside the diff a change can break; local model, each checked by a symbol or module-name hit)"] + (
         found or ["(none verified)"]
     ), "ok" if found else "none"
@@ -175,9 +249,9 @@ def main(argv=None):
     lines += _footer(code, noout, cut)
     lines += _block_section(a.plan_vs_changes, [p for p in a.block.split(",") if p])
     if not a.no_model:
-        rel, status = _related(a.repo, sorted(ch), syms, a.workspace)
+        rel, status = _related(a.repo, sorted(ch), syms, a.workspace, meter=functools.partial(_meter_session, a.out))
         lines += rel
-        _log_event(a.out, chars=sum(map(len, lines)), files=len(ch), related=max(len(rel) - 2, 0) if status == "ok" else 0, related_status=status)
+        _log_event(a.out, chars=sum(map(len, lines)), files=len(ch), related=max(len(rel) - 2, 0) if status in ("ok", "fallback") else 0, related_status=status)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     Path(a.out).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(("VERDICT: DONE\n" if a.verdict else "") + f"audit-context: {len(code) - len(noout)} of {len(ch)} files with outline, {nsym} symbols -> {a.out}")
