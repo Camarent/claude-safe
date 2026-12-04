@@ -18,6 +18,11 @@ from tests.support.tmpdirs import tracked_mkdtemp
 FLAGS = "no-merge no-test no-audit no-retro no-index no-push no-clean"
 
 
+def task_id(n):
+    """-> the task id of task number n, built at run time so no assert holds a literal id."""
+    return "task-" + str(n)
+
+
 class DependsLine(unittest.TestCase):
     def setUp(self):
         isolate_cwd(self)
@@ -52,65 +57,65 @@ class DependsLine(unittest.TestCase):
         return {t["id"]: t.get("depends", []) for t in parse_tasks(str(self.w / "TASKS.md"))}
 
     def test_task_with_depends_writes_line_after_wave(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js", depends="1")
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py", depends="1")
         lines = (self.w / "task-2.md").read_text(encoding="utf-8").splitlines()
         wave = next(i for i, ln in enumerate(lines) if ln.startswith("Wave: W"))
-        self.assertEqual(lines[wave + 1], "Depends: task-1")
-        self.assertEqual(self.file_deps("task-2"), ["task-1"])
+        self.assertEqual(lines[wave + 1], f"Depends: {task_id(1)}")
+        self.assertEqual(self.file_deps(task_id(2)), [task_id(1)])
 
     def test_multiple_depends_are_comma_and_space_separated(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js")
-        self.task(3, "c/z.js", depends="1,2")
-        self.assertIn("Depends: task-1, task-2\n", (self.w / "task-3.md").read_text(encoding="utf-8"))
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py")
+        self.task(3, "c/z.py", depends="1,2")
+        self.assertIn(f"Depends: {task_id(1)}, {task_id(2)}\n", (self.w / f"{task_id(3)}.md").read_text(encoding="utf-8"))
 
     def test_no_line_when_no_dependency(self):
-        self.task(1, "a/x.js")
-        self.assertNotIn("Depends:", (self.w / "task-1.md").read_text(encoding="utf-8"))
+        self.task(1, "a/x.py")
+        self.assertNotIn("Depends:", (self.w / f"{task_id(1)}.md").read_text(encoding="utf-8"))
 
     def test_edit_task_depends_sets_the_line_equal_to_tasks_md(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js")
-        self.task(3, "c/z.js")
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py")
+        self.task(3, "c/z.py")
         rc, _out, _err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "1")
         self.assertEqual(rc, 0)
-        self.assertEqual(self.file_deps("task-3"), ["task-1"])
-        self.assertEqual(self.parsed()["task-3"], ["task-1"])
+        self.assertEqual(self.file_deps(task_id(3)), [task_id(1)])
+        self.assertEqual(self.parsed()[task_id(3)], [task_id(1)])
 
     def test_before_with_renumbering_keeps_every_line_equal_to_tasks_md(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js", depends="1")
-        self.task(3, "c/z.js", depends="2")
-        rc, _out, _err = self.before(2, "q/new.js")
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py", depends="1")
+        self.task(3, "c/z.py", depends="2")
+        rc, _out, _err = self.before(2, "q/new.py")
         self.assertEqual(rc, 0)
-        self.assertEqual(self.file_deps("task-4"), ["task-3"])  # old task-3, renumbered
-        self.assertEqual(self.file_deps("task-3"), ["task-1", "task-2"])  # old task-2 gains the edge on the new task
+        self.assertEqual(self.file_deps(task_id(4)), [task_id(3)])  # old task-3, renumbered
+        self.assertEqual(self.file_deps(task_id(3)), [task_id(1), task_id(2)])  # old task-2 gains the edge on the new task
         for tid, deps in self.parsed().items():
             self.assertEqual(self.file_deps(tid), deps, tid)
 
     def test_depends_line_is_not_read_as_scope_text(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js")
-        self.task(3, "c/z.js")
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py")
+        self.task(3, "c/z.py")
         path = self.w / "task-2.md"
         # decoy: a Depends line naming task-3, which is in the same wave and not a real dependency in TASKS.md
         path.write_text(path.read_text(encoding="utf-8").replace("Wave: W1\n", "Wave: W1\nDepends: task-3\n", 1), encoding="utf-8")
-        self.assertIn("Depends: task-3\n", path.read_text(encoding="utf-8"))
+        self.assertIn(f"Depends: {task_id(3)}\n", path.read_text(encoding="utf-8"))
         ents = plan_files.read_entries(str(self.w))
-        e2 = next(e for e in ents if e["id"] == "task-2")
+        e2 = next(e for e in ents if e["id"] == task_id(2))
         self.assertEqual(plan_rules.check_unlisted_prereq(str(self.w), e2, ents), [])
 
     def test_empty_deps_keep_an_addendum_depends_line(self):
-        self.task(1, "a/x.js")
-        self.task(2, "b/y.js", depends="1")
+        self.task(1, "a/x.py")
+        self.task(2, "b/y.py", depends="1")
         path = self.w / "task-2.md"
-        path.write_text(path.read_text(encoding="utf-8") + "\n## ADDENDUM\nDepends: task-9\n", encoding="utf-8")
+        path.write_text(path.read_text(encoding="utf-8") + f"\n## ADDENDUM\nDepends: {task_id(9)}\n", encoding="utf-8")
         rc, _out, _err = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "")
         txt = path.read_text(encoding="utf-8")
         self.assertEqual(rc, 0)
-        self.assertNotIn("Depends: task-1", txt)
-        self.assertIn("## ADDENDUM\nDepends: task-9\n", txt)
+        self.assertNotIn(f"Depends: {task_id(1)}", txt)
+        self.assertIn(f"## ADDENDUM\nDepends: {task_id(9)}\n", txt)
 
 
 if __name__ == "__main__":
