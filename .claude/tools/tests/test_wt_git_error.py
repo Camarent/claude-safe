@@ -67,8 +67,13 @@ class GuardRegistered(unittest.TestCase):
         self.assertLess(next(i for i, c in enumerate(cmds) if "snip hook" in c), next(i for i, c in enumerate(cmds) if "cs-cmd-guard" in c))
         self.assertTrue(os.path.isfile(GUARD))
 
-    def test_pipe_after_qrun_is_denied(self):
+    def test_trim_pipe_after_qrun_is_allowed(self):
         rc, out = decision("python3 -I /root/.claude/tools/qrun.py -- node --test a.mjs | tail -5")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("deny", out)
+
+    def test_non_trim_pipe_after_qrun_is_denied(self):
+        rc, out = decision("python3 -I /root/.claude/tools/qrun.py -- node --test a.mjs | sort")
         self.assertEqual(rc, 0)
         self.assertIn("deny", out)
 
