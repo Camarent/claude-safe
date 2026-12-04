@@ -362,6 +362,24 @@ FLAGS_LINE_RE = re.compile(r"^([ \t]*flags[ \t]*:.*)$", re.I | re.M)  # same lin
 UI_TOKEN_RE = re.compile(r"(?<![\w-])ui(?![\w-])", re.I)  # a standalone `ui` token; `no-ui` is not one
 NO_UI_RE = re.compile(r"(?<![\w-])no-ui(?![\w-])", re.I)  # the owner's opt-out: a `no-ui` token on any flags line
 UI_YES_RE = re.compile(r"^[ \t]*UI[ \t]*:[ \t]*yes\b", re.I | re.M)  # `UI: yes` is the other spelling of the ui flag
+UI_NO_RE = re.compile(r"^[ \t]*UI[ \t]*:[ \t]*no\b", re.I | re.M)  # `UI: no` opts a task out of the ui flag
+TITLE_UI_YES_RE = re.compile(
+    r"\b" + UI_YES_RE.pattern.removeprefix(r"^[ \t]*"), re.I
+)  # UI_YES_RE without its line anchor, with a leading word boundary: a title may hold the token mid-text, but not inside a word like GUI
+
+
+def declared_ui(text) -> str | None:
+    """-> 'yes' or 'no' for the task file `UI:` line in text, None when it has none."""
+    if UI_YES_RE.search(text):
+        return "yes"
+    if UI_NO_RE.search(text):
+        return "no"
+    return None
+
+
+def title_says_ui(title) -> bool:
+    """True when a task title carries the `UI: yes` token anywhere in it."""
+    return TITLE_UI_YES_RE.search(title) is not None
 
 
 def mark_ui(d, paths, cfg) -> None:
@@ -527,15 +545,16 @@ def set_depends_line(txt, deps) -> str:
     return head + "".join(rest)
 
 
-def render_task(e, a, paths) -> str:
+def render_task(e, a, paths, cfg=None) -> str:
     cmd = with_qrun(a.test)
+    ui = "yes" if any(is_ui_path(p, cfg) for p in paths) else "no"  # the UI line agrees with the Predicted paths (plan_check.ui_flag_problems)
     pat = a.pattern or (paths[0] + ":1" if paths else "")
     aff = f"Affected tests: {a.affected}\n" if getattr(a, "affected", "") else ""
     kind = f"Type: {a.type}\n" if getattr(a, "type", "") else ""  # headers only when given: an absent Type: reads as `code`
     outs = f"Outputs: {a.outputs}\n" if getattr(a, "outputs", "") else ""
     ins = f"Inputs: {a.inputs}\n" if getattr(a, "inputs", "") else ""
     return (
-        f"# {e['id']}: {e['title']}\nUI: no\nWave: W{e['wave']}\n{depends_line(e.get('depends', []))}{kind}{outs}{ins}\n"  # no Goal line: it would repeat the title
+        f"# {e['id']}: {e['title']}\nUI: {ui}\nWave: W{e['wave']}\n{depends_line(e.get('depends', []))}{kind}{outs}{ins}\n"  # no Goal line: it would repeat the title
         f"Predicted paths: {', '.join(paths)}\nPattern: {pat}\n{aff}\n"
         f"Test: {cmd}\nDone: {a.done}\nturns <= {a.turns}\nReply in 3 lines: files changed, test result, ESCALATE.\n"
     )

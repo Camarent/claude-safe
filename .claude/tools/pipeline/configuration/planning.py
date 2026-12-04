@@ -208,6 +208,9 @@ TIMING_GUARD_RE = r"\btiming_sensitive\b|\bTIMING_TESTS\b"  # the opt-in skip ma
 GREP_CASE_PREFIX = (
     "grep-case:"  # warning prefix of plan_testcmd.check_grep_case: a Test: `grep -q` without -i reads an Outputs file a model wrote, whose case may differ
 )
+GATE_USAGE_PREFIX = (
+    "gate-usage:"  # error prefix of plan_testcmd.check_gate_usage: a Test: line passes a file path to a gate script that takes none, or names no tier it takes
+)
 GREP_QUIET_OPTS = ("q", "--quiet", "--silent")  # grep options that make the exit code the only output (plan_testcmd.check_grep_case)
 GREP_CASE_OPTS = ("i", "--ignore-case")  # grep options that match regardless of case (plan_testcmd.check_grep_case)
 REGEX_ANCHOR_PREFIX = "regex-anchor:"  # error prefix of plan_regex_clause.check_regex_clause: a Test/Done grep regex over many paths has no anchor and no -F
@@ -243,6 +246,7 @@ MOUNTS_FIELD = "Mounts"  # task header field: `Mounts: task-N` names the new-mod
 REACH_PROOF_RE = r"\b(?:entry|bundle|built|cli|route|e2e)s?\b"  # a Done line naming one of these proves the mount is reached (not only a harness, mock or fake)
 E2E_PREFIX = "e2e:"  # error prefix of plan_check.ui_e2e_problems: a `flags: ui` stage whose last wave has no task with a Done line naming an end-to-end flow
 E2E_DONE_RE = r"(?is)(?=.*\b(?:e2e|end-to-end)\b)(?=.*\b(?:server|browser)\b)"  # a Done line naming an end-to-end flow against a real server or browser (not only mock or unit tests)
+UI_FLAG_PREFIX = "ui-flag:"  # error prefix of plan_check.ui_flag_problems: a task's `UI:` line disagrees with its Predicted paths (is_ui_path) or its title
 TOOLBLOCK_PREFIX = (
     "tool-block:"  # error prefix of plan_toolblock.check_toolblock: a Test/Done names a JS tool whose smoke probe fails and the task has no ops-N dependency
 )

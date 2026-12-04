@@ -207,7 +207,7 @@ def _add_task(a):
     _check_wave(d, tid, ents, wave, paths)
     e = {"id": tid, "title": a.title, "owner": a.model, "wave": wave, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
     a.affected = _affected_value(a, paths)
-    write_text(os.path.join(d, tid + ".md"), pf.render_task(e, a, paths))
+    write_text(os.path.join(d, tid + ".md"), pf.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])
     pf.mark_ui(d, paths, project(a.dir))
     return 0

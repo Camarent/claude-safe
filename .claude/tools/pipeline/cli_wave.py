@@ -30,6 +30,7 @@ from .configuration import (
     BLOCKED_FILE,
     CHECKOUT_LOCK,
     CLEAN,
+    DEV,
     DONE,
     EV_DISPATCH,
     EV_REPORT,
@@ -42,10 +43,16 @@ from .configuration import (
     LOCK_RETRY_MAX,
     LOCK_RETRY_S,
     NO_TASKS_HINT,
+    NON_AGENT_STEP_PREFIXES,
     PASS,
     PGID_FILE_NAME,
     PLAN_FILE,
     RERUN_FROM,
+    RETRY_NOTE_FLAG,
+    RETRY_NOTE_RULE,
+    REVIEW_STEP_PREFIX,
+    REVIEWER,
+    ROLES,
     SQUASH_MSG_FILE,
     STAGE_LOCK,
     STALE_RERUN_MAX,
@@ -530,7 +537,6 @@ ASK_CMD_RE = re.compile(r"`([^`]*\bretry --step \S+)`")  # a command the ask alr
 ASK_TAIL_LINES = 5  # last lines of the named report shown as the error tail
 ASK_REVIEW_MARK = "review failed"  # an ask cause that carries the reviewer's findings
 ASK_FINDINGS_LINES = 30  # report lines shown for such an ask (the findings and their fixes)
-ASK_NOTE_HINT = ' --note "<quote the reviewer\'s exact fix text>"'  # a retry after two failed reviews must carry the fix text
 ASK_ESCAPE_CATEGORIES = ("Cc", "Cf")  # unicode categories shown escaped in an error tail: control (Cc) and format, zero-width and bidi (Cf)
 
 
@@ -565,6 +571,14 @@ def _ask_tail(line):
     return "error tail: none, the ask names no report file"
 
 
+def _retry_role(step, cause):
+    """-> the role a retry of STEP runs: '' for a merge or script step (no agent, no note), REVIEWER for a review step or a review-failed ask, else DEV."""
+    prefix = re.split(r"[-.]", step, maxsplit=1)[0]
+    if prefix in NON_AGENT_STEP_PREFIXES:
+        return ""
+    return REVIEWER if prefix == REVIEW_STEP_PREFIX or ASK_REVIEW_MARK in cause else DEV
+
+
 def _ask_text(a, msg):
     """Each ask with its cause, error tail and suggested command; a repeated identical ask is one entry with a count."""
     out = []
@@ -573,15 +587,16 @@ def _ask_text(a, msg):
         out.append(f"{head} (x{count})" if count > 1 else head)
         out.append("  " + _ask_tail(line))
         cmd = ASK_CMD_RE.search(line)
+        role = _retry_role(step, cause) if step else ""
         if cmd:
-            suggested = f"`{cmd.group(1)}`"
+            suggested = f"`{cmd.group(1)}{RETRY_NOTE_FLAG if role else ''}`"
         elif step:
-            suggested = f"`{tool_cmd('orch.py')} retry --step {step}`"
+            suggested = f"`{tool_cmd('orch.py')} retry --step {step}{RETRY_NOTE_FLAG if role else ''}`"
         else:
             suggested = f"`{tool_cmd('wave.py')} run --stage {a.stage}` after the fix"
-        if ASK_REVIEW_MARK in cause and step:
-            suggested = f"`{tool_cmd('orch.py')} retry --step {step}{ASK_NOTE_HINT}`"
         out.append(f"  suggested: {suggested}")
+        if role:
+            out.append("  " + RETRY_NOTE_RULE.format(verdicts="|".join(ROLES[role][0])))
     return "\n".join(out)
 
 

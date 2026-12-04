@@ -118,6 +118,17 @@ class RetroNumbersGoldenTest(unittest.TestCase):
         printed = out.getvalue()
         self.assertEqual(printed, GOLDEN)
 
+    def test_main_takes_dev_sessions_from_metrics_without_transcripts(self):
+        self._write_stage_logs()
+        with open(self.metrics, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"ev": "session", "stage": "golden-stage", "sid": "agent-1", "agent": "dev", "cost_usd": 0.5}) + "\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rn.main([self.d, rn.READ_ONLY_FLAG, "--orch", self.orch])
+        line = next(x for x in out.getvalue().splitlines() if x.startswith("RETRO-ROLE golden-stage dev "))
+        self.assertIn("sessions 1, cost $0.50, search 0, lp 0, nav share n/a", line)
+        self.assertTrue(line.endswith(", source metrics"), line)
+
 
 if __name__ == "__main__":
     unittest.main()

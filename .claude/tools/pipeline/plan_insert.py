@@ -173,7 +173,7 @@ def insert_task(a) -> tuple[int, list[str]]:
             f"note: a task from task-{a.before} up has started, so nothing is renumbered; the new task is {new['id']} and task-{a.before} waits for it; started before it: {', '.join(began)}"
         )
     _rename_files(d, ren)
-    write_text(os.path.join(d, new["id"] + ".md"), pf.render_task(new, a, pf.csv(a.paths)))
+    write_text(os.path.join(d, new["id"] + ".md"), pf.render_task(new, a, pf.csv(a.paths), project(a.dir)))
     for e in ents:
         if e["wave"] != old_wave[e["id"]]:
             _set_wave(d, e)

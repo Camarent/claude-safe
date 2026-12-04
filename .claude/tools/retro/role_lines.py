@@ -22,28 +22,48 @@ def _calls(r):
     return search, lp
 
 
-def _role_line(stage, kind, n, units, search, lp):
-    """One role line: sessions, cost, search and lp calls, nav share; the goal flag when the share is under NAV_SHARE on GREP_MIN calls."""
+def _cost(r):
+    """cost_usd of one metrics session record as a float; 0.0 when missing or not a number."""
+    try:
+        return float(r.get("cost_usd") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _role_line(stage, kind, n, units, search, lp, source=None):
+    """One role line: sessions, cost, search and lp calls, nav share; the goal flag when the share is under NAV_SHARE on GREP_MIN calls.
+    source="metrics": units is the summed cost_usd of the metrics session records (no transcript): printed as dollars, line ends with the source."""
     share = lp / search if search else None
     flag = f" <{NAV_SHARE:.0%} goal" if share is not None and search >= GREP_MIN and share < NAV_SHARE else ""
     share_txt = "n/a" if share is None else f"{share:.0%}"
-    return f"RETRO-ROLE {stage or '?'} {kind:<13} sessions {n}, cost {units / 1000:.1f}k units, search {search}, lp {lp}, nav share {share_txt}{flag}"
+    cost_txt = f"cost ${units:.2f}" if source else f"cost {units / 1000:.1f}k units"
+    tail = f", source {source}" if source else ""
+    return f"RETRO-ROLE {stage or '?'} {kind:<13} sessions {n}, {cost_txt}, search {search}, lp {lp}, nav share {share_txt}{flag}{tail}"
 
 
-def role_lines(rows_by_stage):
-    """Per stage and role one line (ROLE_ORDER roles always; other kinds when present): sessions, cost, search calls, lp calls, nav share. Rows are (kind, desc, counts)."""
+def role_lines(rows_by_stage, sessions_by_stage=None):
+    """Per stage and role one line (ROLE_ORDER roles always; other kinds when present): sessions, cost, search calls, lp calls, nav share. Rows are (kind, desc, counts).
+    A ROLE_ORDER role with no transcript rows takes its sessions and cost from the stage's metrics session records (sessions_by_stage, dicts with agent and cost_usd)."""
+    sessions_by_stage = sessions_by_stage or {}
     out = []
-    for stage, rows in rows_by_stage.items():
+    for stage in dict.fromkeys([*rows_by_stage, *sessions_by_stage]):
         agg: dict = {}
-        for kind, _, r in rows:
+        for kind, _, r in rows_by_stage.get(stage, []):
             search, lp = _calls(r)
             a = agg.setdefault(kind, [0, 0.0, 0, 0])
             a[0] += 1
             a[1] += r.get("units", 0.0)
             a[2] += search
             a[3] += lp
+        metrics = sessions_by_stage.get(stage, [])
         kinds = [*ROLE_ORDER, *sorted(k for k in agg if k not in ROLE_ORDER)]
         for kind in kinds:
+            if kind not in agg and kind in ROLE_ORDER:
+                ss = [r for r in metrics if r.get("agent") == kind]
+                if ss:
+                    cost = sum(_cost(r) for r in ss)
+                    out.append(_role_line(stage, kind, len(ss), cost, 0, 0, source="metrics"))
+                    continue
             n, units, search, lp = agg.get(kind, [0, 0.0, 0, 0])
             out.append(_role_line(stage, kind, n, units, search, lp))
     return out

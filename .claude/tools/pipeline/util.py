@@ -21,6 +21,7 @@ from pipeline.configuration import (
     EV_SKIP,
     HOME,
     ORCH_LOG,
+    QRUN_PREFIX,
     TASKS_FILE,
     WORK_DIR,
     tool_setting,
@@ -135,6 +136,17 @@ def est_tokens(text) -> int:
     """Conservative token estimate of `text`: ASCII chars / 3.5, every other char (Japanese, Cyrillic ...) as one token."""
     ascii_chars = sum(1 for c in text if c < "\x80")
     return int(ascii_chars / EST_ASCII_CHARS_PER_TOKEN) + len(text) - ascii_chars
+
+
+def strip_qrun_prefix(cmd) -> str:
+    """CMD without one leading QRUN_PREFIX (leading whitespace ignored), for a command already run under qrun.
+
+    A prefix that is not at the start (`a && cs-qrun -- x`) is left untouched: only the first word of the command is checked.
+    """
+    stripped = cmd.lstrip()
+    if stripped.startswith(QRUN_PREFIX):
+        return stripped[len(QRUN_PREFIX) :]
+    return cmd
 
 
 def text_arg(v) -> str:

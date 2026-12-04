@@ -43,7 +43,7 @@ from .configuration import (
 )
 from .plan_files import acceptance_items
 from .slow_suite import REASON, is_timeout, record
-from .util import read_text, write_text
+from .util import read_text, strip_qrun_prefix, write_text
 from .worktree import _seed_build, link_private, nested_repos
 
 QRUN = os.path.join(TOOLS_DIR, "qrun.py")
@@ -55,7 +55,13 @@ def qrun_runner(cmd, cwd, timeout) -> tuple[int, str]:
     env = {**os.environ, ENV_SCRIPT_TIMEOUT: str(timeout)}
     try:
         r = subprocess.run(
-            [sys.executable, "-I", QRUN, "--", "sh", "-c", cmd], cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout + EXTRA_S, check=False
+            [sys.executable, "-I", QRUN, "--", "sh", "-c", strip_qrun_prefix(cmd)],
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout + EXTRA_S,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         return 127, f"cannot run: {e}"

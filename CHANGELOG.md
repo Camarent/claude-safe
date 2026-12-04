@@ -3,6 +3,22 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.1] - 2026-12-04
+
+### Fixed
+
+- keep word boundary on title UI: yes regex
+- sort configuration import block in cli_wave.py
+- plan check UI flag reuses task UI parser and skips no-UI tasks
+- final gate strips leading cs-qrun prefix
+- gate_usage rejects non-bool paths and non-list-of-str tiers
+- cover metrics role fallback in main, guard non-numeric cost
+- sync hint names the stage branch ref
+
+### Changed
+
+- one strip_qrun_prefix helper for final_check and acceptance
+
 ## [0.4.0] - 2026-12-04
 
 ### Added

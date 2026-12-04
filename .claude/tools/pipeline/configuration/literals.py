@@ -37,6 +37,7 @@ VIBE_BAKEOFF_PRICES = (
     ("deepseek-v4-1-flash-1017", 0.30, 0.007, 1.20),
 )
 GIT_REMOTE = "origin"  # the remote a push or fetch names by default
+QRUN_PREFIX = "cs-qrun -- "  # leading wrapper a gate command may carry; the final gate runs it under qrun already (audit/final_check.py)
 # the price rows (USD per million tokens by model family): the default; pipeline.json `tool_settings.prices` replaces it.
 # SET 2026-10-30 from the claude-api skill's cached model table (cached 2026-10-06). PRICES MUST BE RE-CHECKED against the
 # published list before any number here is used for a decision: list prices change with each model release.

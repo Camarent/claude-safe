@@ -667,6 +667,15 @@ def lead_agent_events(metrics_path, orch_path, paths):
     return out
 
 
+def _sessions_by_stage(metric_rows, first_stage):
+    """Metrics session records (rows already read from metrics.jsonl) per stage: the roles with no transcript take their sessions and cost from them."""
+    sessions: dict = {}
+    for r in metric_rows:
+        if r.get("ev") == "session":
+            sessions.setdefault(r.get("stage") or first_stage, []).append(r)
+    return sessions
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("paths", nargs="*", default=[os.path.join(HOME, "projects")])
@@ -677,21 +686,22 @@ def main(argv=None):
     ap.add_argument(READ_ONLY_FLAG, action="store_true", help="print only: do not append lead rows to metrics.jsonl")
     a = ap.parse_args(argv)
     m = a.metrics or (os.path.join(os.path.dirname(a.orch), METRICS_LOG) if a.orch else "")
-    sess = {str(r["sid"]): r for r in _read_metrics(m) if r.get("ev") == "session" and r.get("sid")}
+    metric_rows = _read_metrics(m)
+    sess = {str(r["sid"]): r for r in metric_rows if r.get("ev") == "session" and r.get("sid")}
     sig, rows, total = analyse(a.paths, stage_start(a.orch), ledger.metrics_sids(m), sess)
     if not a.read_only:
         lead_rows(m, a.orch, a.paths)
         lead_agent_events(m, a.orch, a.paths)
     digest = os.path.join(os.path.dirname(m), "retro", "retro-digest.md") if m else ""
     text = render(sig + metrics_signals(m) + digest_check(m, digest), rows, total)
-    first_stage = _stage_of(_read_metrics(m))
+    first_stage = _stage_of(metric_rows)
     by_stage: dict = {first_stage: []}  # the first stage always gets its role lines, even with no rows
     for kind, desc, r in rows:  # each row labelled with its own session's stage; rows without one get the first stage of metrics.jsonl
         by_stage.setdefault(r.get("stage") or first_stage, []).append((kind, desc, r))
     text = "\n".join(
         [
             text,
-            *role_lines(by_stage),
+            *role_lines(by_stage, _sessions_by_stage(metric_rows, first_stage)),
             *_stage_lead_lines(a),
             *wave_breakdown(m),
             *prereview_lines(a.orch),

@@ -14,6 +14,7 @@ from .configuration import (
     COV_TEST_PREFIX,
     COV_TEST_RE,
     COV_TEST_RUNNER_RE,
+    GATE_USAGE_PREFIX,
     GREP_CASE_OPTS,
     GREP_CASE_PREFIX,
     GREP_QUIET_OPTS,
@@ -34,6 +35,7 @@ from .configuration import (
     UNITTEST_PATH_PREFIX,
     UNITTEST_PATH_RE,
     UNITTEST_PATH_USE,
+    gate_usage_of,
     gates_of,
     project,
 )
@@ -242,6 +244,49 @@ def _grep_quiet_files(part) -> list[str]:
     if not _grep_flag(opts, GREP_QUIET_OPTS) or _grep_flag(opts, GREP_CASE_OPTS):
         return []
     return operands[1:]
+
+
+def _takes_path(word) -> bool:
+    """True when one Test: argument WORD reads as a file path: a `.py` name or a word with a folder separator, not a flag."""
+    return not word.startswith("-") and ("/" in word or word.endswith(".py"))
+
+
+def _script_index(words, script) -> int:
+    """Index of the word of WORDS that calls SCRIPT: the bare name, a quoted one, or a path ending in it (`./scripts/gate.sh`, `"$root/scripts/gate.sh"`); -1 when none does."""
+    for i, word in enumerate(words):
+        bare = word.strip("\"'")
+        if bare == script or bare.endswith("/" + script):
+            return i
+    return -1
+
+
+def _gate_usage_problems(tid, part, usage) -> list[str]:
+    """-> the `gate-usage:` errors of one Test: command PART against the gate USAGE map: a script that takes no paths gets one, a script with tiers gets one it names."""
+    words = part.split()
+    probs = []
+    for script, rule in usage.items():
+        at = _script_index(words, script)
+        if at < 0:
+            continue
+        args = words[at + 1 :]
+        if rule.get("paths") is False and any(_takes_path(a) for a in args):
+            probs.append(f"{GATE_USAGE_PREFIX} {tid}: Test passes a file path to {script}, which takes none: drop the path")
+        tiers = rule.get("tiers") or []
+        if tiers and not any(a in tiers for a in args):
+            probs.append(f"{GATE_USAGE_PREFIX} {tid}: Test runs {script} without a tier it takes ({', '.join(tiers)}): name one")
+    return probs
+
+
+def check_gate_usage(d, tid, workspace) -> list[str]:
+    """`gate-usage:` error for one task: a `Test:` line calls a gate script whose `gate_usage` entry says it takes no file path and passes one, or lists tiers and names none. A script with no entry is not checked."""
+    usage = gate_usage_of(project(workspace))
+    if not usage:
+        return []
+    probs = []
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        for part in split_commands(value.replace("`", " "), amp=False, newline=False):
+            probs += _gate_usage_problems(tid, part, usage)
+    return probs
 
 
 def check_grep_case(d, tid) -> list[str]:

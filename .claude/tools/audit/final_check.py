@@ -48,7 +48,7 @@ from pipeline.configuration import (
     repo_dir,
     test_env,
 )
-from pipeline.util import append_jsonl, script_timeout
+from pipeline.util import append_jsonl, script_timeout, strip_qrun_prefix
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
 
@@ -146,8 +146,9 @@ def _run_one(c, repo, env, runner):
 
 def _run_once(c, repo, env, runner):
     t0 = time.time()
+    shell_cmd = strip_qrun_prefix(c)  # the run is already under qrun: a second cs-qrun would not be found
     try:
-        r = runner([sys.executable, "-I", QRUN, "--", "sh", "-c", c], cwd=repo, env=env, capture_output=True, text=True, timeout=_timeout() + 60)
+        r = runner([sys.executable, "-I", QRUN, "--", "sh", "-c", shell_cmd], cwd=repo, env=env, capture_output=True, text=True, timeout=_timeout() + 60)
         rc, text = r.returncode, (r.stdout + r.stderr).strip()
     except subprocess.TimeoutExpired:
         rc, text = 124, f"timed out after {_timeout():g}s (ORCH_SCRIPT_TIMEOUT)"

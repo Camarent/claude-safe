@@ -145,8 +145,9 @@ class WaveTest(unittest.TestCase):
         msg = f"task-1: review failed 2 rounds; findings {rep}; fix the cause, then `orch.py retry s --step task-1` (or `skip`)"
         text = cli_wave._ask_text(type("A", (), {"stage": "s"})(), msg)
         self.assertIn("W1: fix text 1", text)  # beyond the 5-line tail
-        note_cmd = '--step task-1 --note "<quote the reviewer\'s exact fix text>"'
+        note_cmd = '--step task-1 --note "edit <path>:<line> to the replacement text"'
         self.assertIn(note_cmd, text)
+        self.assertIn("verdict words: PASS|FAIL|ESCALATE", text)
 
     def test_start_clears_stale_blocked_file(self):
         Path(f"{self.w}/BLOCKED.md").write_text("old block\n", encoding="utf-8")
