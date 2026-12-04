@@ -17,9 +17,9 @@ import tempfile
 import threading
 
 from . import gitx
-from .configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, tool_setting
+from .configuration import ENV_SCRATCH_DIR, tool_setting
 from .util import split_fence
-from .vibe_confine import REPORT_ARG, _under, check, hook_main
+from .vibe_confine import PIPELINE_READ_DIRS, REPORT_ARG, _under, check, hook_main
 
 __all__ = [  # check and hook_main are re-exported: callers reach the hook rules through vibe_guard
     "add_dirs",
@@ -72,9 +72,9 @@ def frontmatter_tools(role_file) -> list[str]:
 
 
 def add_dirs(home=None) -> list[str]:
-    """-> the dirs given to vibe --add-dir: the pipeline's practices folder (PRACTICES_DIR, next to the tools that run; HOME is the user's home and is not used:
+    """-> the dirs given to vibe --add-dir: the pipeline home's practices and tools folders (PIPELINE_READ_DIRS, next to the tools that run; HOME is the user's home and is not used:
     `~/practices` does not exist, the folder is `~/.claude/practices`), read-only for the session."""
-    return [PRACTICES_DIR]
+    return list(PIPELINE_READ_DIRS)
 
 
 def _toml_str(s) -> str:
