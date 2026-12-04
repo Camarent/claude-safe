@@ -31,7 +31,7 @@ from .configuration import (
     release_branch,
     repo_path,
 )
-from .configuration.pr_gates import COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
+from .configuration.pr_gates import COV_GATE_NAME, ENV_OUTPUT_RE, LOCK_CHECK_ARGS, LOCK_DRIFT_MSG, PR_GATE_TIMEOUT_S, PR_GATES_STEP
 from .pr_base import (
     TITLE_RE,
     Blocked,
@@ -372,6 +372,18 @@ def _refresh_body(a_dir, repo, cfg, stage, br) -> None:
         return
 
 
+def lock_drift_note(repo, runner=None) -> str:
+    """-> '; warning: ...' when `scripts/dev.sh lockcheck` exits 1 in REPO (the venv differs from uv.lock), else ''. Never blocks: exit 2+ or a repo without the script stays silent. `runner(args, cwd)` -> returncode holder, default pr_base._run."""
+    if not os.path.exists(os.path.join(repo, LOCK_CHECK_ARGS[0])):  # a project without the dev script has no venv to compare
+        return ""
+    run_cmd = runner or pr_base._run
+    try:
+        rc = run_cmd(list(LOCK_CHECK_ARGS), repo).returncode
+    except (pr_base.Blocked, OSError):  # a timeout or a missing exec bit: the warning is advisory, pr-ready goes on
+        return ""
+    return f"; warning: {LOCK_DRIFT_MSG}" if rc == 1 else ""
+
+
 def _ready(repo, cfg, br, a_dir=None, stage=None):
     if a_dir is not None:  # the fresh body goes on before the PR is marked ready
         _refresh_body(a_dir, repo, cfg, stage, br)
@@ -381,6 +393,7 @@ def _ready(repo, cfg, br, a_dir=None, stage=None):
         if pr_base._view(repo, br, "isDraft") is not False:
             raise Blocked(f"gh pr ready failed and the PR of {br} is still a draft: {(r.stderr or r.stdout).strip()[-200:]}")
         note = "already ready"
+    note += lock_drift_note(repo)
     if ci_off(cfg):  # the local gates of _gates_gate are the only gates here: no CI wait
         return f"{note}; {CI_OFF_NOTE}"
     limit = int(checks_timeout(cfg))
