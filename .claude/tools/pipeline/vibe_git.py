@@ -28,7 +28,10 @@ GIT_CONFIG_WRITE_SUBS = ("set", "add", "unset", "unset-all", "replace-all", "ren
 GIT_CONFIG_FILE_OPTS = ("-f", "--file", "--blob")  # `git config` options that take the next word as value
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
 
-SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||;|\||&|\n|[(){}`]")  # subshell, group and backtick bodies split too: a git or test call inside them is its own segment
+SEGMENT_SPLIT_RE = re.compile(
+    r"&&|;|&|\n|[(){}`]"
+)  # subshell, group and backtick bodies split too: a git or test call inside them is its own segment; a pipe or `||` is found by _scan_unquoted, not here (a quoted `a||b` stays one segment)
+COMMENT_WORD_BREAK = " \t\n;&|("  # the characters that let a following unquoted `#` start a shell comment
 SHELL_WORDS = ("bash", "sh", "zsh", "dash")  # shells whose `-c` string is a command line of its own
 EVAL_WORD = "eval"  # the shell builtin whose words form a command line of their own
 SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")  # `-c`, `-lc`, `-ec`
@@ -61,9 +64,124 @@ ENV_SPLIT_OPTS = ("-S", "--split-string")  # `env -S 'cmd args'`: the value is a
 ENV_SPLIT_PREFIXES = ("-S", "--split-string=")  # the same option with the value attached
 
 
+def _quote_step(cmd, i, quote) -> tuple[int, str | None]:
+    """-> (next index, next quote state) for the character at I of CMD inside a quote run QUOTE: a backslash skips the next character except in single quotes; the closing quote (`'` for an ANSI-C `$'...'` run) ends the run."""
+    c = cmd[i]
+    if quote == "'":
+        return i + 1, (None if c == "'" else quote)
+    if c == "\\":
+        return i + 2, quote
+    closer = "'" if quote == "$" else quote
+    return i + 1, (None if c == closer else quote)
+
+
+def _double_quote_step(cmd, i, stack: list[tuple[str | None, str]]) -> tuple[int, str | None]:
+    """-> (next index, next quote state) for the character at I of CMD inside a double quote: a backslash skips the next character, `\"` closes the quote, and a `$(...)` or backtick opens a command body, so the body is unquoted (STACK holds the quote to restore at the body's close)."""
+    c = cmd[i]
+    nxt = cmd[i + 1 : i + 2]
+    if c == "\\":
+        return i + 2, '"'
+    if c == '"':
+        return i + 1, None
+    if c == "$" and nxt == "(":
+        stack.append(('"', ")"))
+        return i + 2, None
+    if c == "`":
+        stack.append(('"', "`"))
+        return i + 1, None
+    return i + 1, '"'
+
+
+def _unquoted_step(cmd, i, stack: list[tuple[str | None, str]]) -> tuple[int, str | None, tuple[int, int] | None]:
+    """-> (next index, next quote state, cut span or None) for the character at I of CMD outside quotes: a backslash escapes the next character, `$'` opens an ANSI-C run, `'`/`\"` open a quote, `(` opens a body, a `)` or backtick that closes an open body restores its quote; a `|` is a pipe cut of 1 char and a `||` a cut of 2 chars."""
+    c = cmd[i]
+    nxt = cmd[i + 1 : i + 2]
+    if c == "\\":
+        return i + 2, None, None
+    if c == "$" and nxt == "'":
+        return i + 2, "$", None
+    if c in "'\"":
+        return i + 1, c, None
+    if c == "(":
+        stack.append((None, ")"))
+        return i + 1, None, None
+    if c == ")" and stack and stack[-1][1] == ")":
+        return i + 1, stack.pop()[0], None
+    if c == "`":
+        if stack and stack[-1][1] == "`":
+            return i + 1, stack.pop()[0], None
+        stack.append((None, "`"))
+        return i + 1, None, None
+    if c == "|" and nxt == "|":
+        return i + 2, None, (i, i + 2)
+    if c == "|":
+        return i + 1, None, (i, i + 1)
+    return i + 1, None, None
+
+
+def _escaped(cmd, i) -> bool:
+    """-> True when the character at I of CMD is escaped: an odd run of backslashes right before it."""
+    k = i
+    while k > 0 and cmd[k - 1] == "\\":
+        k -= 1
+    return (i - k) % 2 == 1
+
+
+def _comment_start(cmd, i) -> bool:
+    """-> True when the `#` at I of CMD, outside quotes, starts a comment: it opens a word, so the character before it is a word break (space, tab, newline, `;`, `&`, `|`, `(`) that is not escaped."""
+    return cmd[i] == "#" and (i == 0 or (cmd[i - 1] in COMMENT_WORD_BREAK and not _escaped(cmd, i - 1)))
+
+
+def _step(cmd, i, quote, stack: list[tuple[str | None, str]]) -> tuple[int, str | None, tuple[int, int] | None, bool]:
+    """-> (next index, next quote state, pipe cut or None, kept) for the step at I of CMD: KEPT is False for a quoted, escaped or comment character, which a metacharacter test must not see. A comment runs to the next newline, which is left for the caller."""
+    if quote == '"':
+        j, q = _double_quote_step(cmd, i, stack)
+        return j, q, None, False
+    if quote:  # single quotes or an ANSI-C `$'...'` run: literal, closed by its quote
+        j, q = _quote_step(cmd, i, quote)
+        return j, q, None, False
+    if _comment_start(cmd, i):
+        end = cmd.find("\n", i)
+        return (len(cmd) if end < 0 else end), None, None, False
+    j, q, cut = _unquoted_step(cmd, i, stack)
+    return j, q, cut, cmd[i] != "\\"
+
+
+def _scan_unquoted(cmd) -> tuple[list[tuple[int, int]], str]:
+    """-> (the span of each pipe of CMD outside quotes, MASK). A pipe is each `|` outside single quotes, double quotes, ANSI-C `$'...'` runs and comments, and each `||` outside them; a backslash escapes the next character outside single quotes, so `\\"` is not a quote. A `$(...)` or backtick inside double quotes runs a command, so its body is unquoted: a pipe there is a pipe. MASK is CMD with every quoted, escaped or comment character replaced by `_`. One linear scan; STACK holds the quote state to restore at the close of each open `(`, `$(` or backtick body."""
+    pipes, mask = [], []
+    quote = None  # None: unquoted; "'" single quotes; '"' double quotes; "$" an ANSI-C `$'...'` run
+    stack: list[tuple[str | None, str]] = []  # (quote to restore, closer `)` or backtick) for each open body
+    i, n = 0, len(cmd)
+    while i < n:
+        j, quote, cut, kept = _step(cmd, i, quote, stack)
+        if cut is not None:
+            pipes.append(cut)
+        mask.append(cmd[i:j] if kept else "_" * (j - i))
+        i = j
+    return pipes, "".join(mask)
+
+
+def unquoted_text(cmd) -> str:
+    """-> CMD with every character outside quotes, comments and escapes kept and every other character `_`: a metacharacter test reads this, so a quoted `|`, `(` or `&` is not one."""
+    return _scan_unquoted(cmd)[1]
+
+
+def split_with_separators(cmd) -> list[str]:
+    """-> CMD cut at every chain operator and every pipe outside quotes, as [text, operator, text, ...] (like re.split with a group; texts may be empty). The operators are found in the unquoted mask, so a quoted `(`, `;` or `&&` is text."""
+    pipes, mask = _scan_unquoted(cmd)
+    cuts = [m.span() for m in SEGMENT_SPLIT_RE.finditer(mask)] + pipes
+    parts, pos = [], 0
+    for start, end in sorted(cuts):
+        parts += [cmd[pos:start], cmd[start:end]]
+        pos = end
+    parts.append(cmd[pos:])
+    return parts
+
+
 def segments_of(cmd) -> list[str]:
-    """-> the command split at chain operators, each stripped."""
-    return [s.strip() for s in SEGMENT_SPLIT_RE.split(cmd) if s.strip()]
+    """-> the command split at chain operators and at each pipe outside quotes, each stripped."""
+    return [s.strip() for s in split_with_separators(cmd)[::2] if s.strip()]
 
 
 def _split_words(seg) -> list[str]:
