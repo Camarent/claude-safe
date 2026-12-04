@@ -42,6 +42,30 @@ class RoleLinesTest(unittest.TestCase):
         line = role_line(rn.role_lines({"s1": [row("lead", 0, 0)]}), "lead")
         self.assertIn("nav share n/a", line)
 
+    def test_stage_without_transcripts_takes_dev_sessions_from_metrics(self):
+        metrics = [
+            {"ev": "session", "stage": "s3", "agent": "dev", "cost_usd": 0.25},
+            {"ev": "session", "stage": "s3", "agent": "dev", "cost_usd": 0.75},
+        ]
+        line = role_line(rn.role_lines({"s3": []}, {"s3": metrics}), "dev")
+        self.assertIn("RETRO-ROLE s3 dev", line)
+        self.assertIn("sessions 2, cost $1.00, search 0, lp 0, nav share n/a", line)
+        self.assertTrue(line.endswith(", source metrics"), line)
+
+    def test_non_numeric_metrics_cost_counts_as_zero(self):
+        metrics = [
+            {"ev": "session", "stage": "s4", "agent": "dev", "cost_usd": "n/a"},
+            {"ev": "session", "stage": "s4", "agent": "dev", "cost_usd": 0.5},
+        ]
+        line = role_line(rn.role_lines({"s4": []}, {"s4": metrics}), "dev")
+        self.assertIn("sessions 2, cost $0.50, search 0, lp 0, nav share n/a", line)
+
+    def test_transcript_role_ignores_metrics_sessions(self):
+        metrics = {"s1": [{"ev": "session", "stage": "s1", "agent": "dev", "cost_usd": 9.0}]}
+        line = role_line(rn.role_lines({"s1": [row("dev", 3, 7)]}, metrics), "dev")
+        self.assertIn("sessions 1, cost 1.0k units", line)
+        self.assertNotIn("source metrics", line)
+
     def test_calls_prefers_session_keys(self):
         self.assertEqual(rn._calls({SESS_SEARCH_CALLS: 8, SESS_LP_CALLS: 3, "search": 1, "grep": 0, "nav": 0}), (8, 3))
 
