@@ -4,10 +4,12 @@ Characterization pins on fixtures (words, spans_for, _interleave, cache_path) an
 """
 
 import os
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from search import ask_code, ask_index
 
 # every module-level name ask_code had before the split; callers (localdev, codesrv, local, tests) still reach them through ask_code

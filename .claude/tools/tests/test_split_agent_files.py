@@ -6,8 +6,10 @@ Pins: every current name importable from agent_files; the moved functions are de
 """
 
 import os
+import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import agent_files as af
 from localmodel import agent_files_rules as rules
 

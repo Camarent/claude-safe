@@ -94,7 +94,7 @@ class ReauditOlderSection(unittest.TestCase):
             f.write("VERDICT: FIXES\n")
         self.a = SimpleNamespace(dir=self.d, stage="F", feature=None)
         self.enterContext(patch.object(audit_format, "_wb", return_value="job/F"))
-        self.enterContext(patch.object(cli_orch, "project", return_value={}))
+        self.enterContext(patch.object(remit_split, "project", return_value={}))
 
     def git(self, fake):
         self.enterContext(patch.object(audit_phases.gitx, "try_text", side_effect=fake))

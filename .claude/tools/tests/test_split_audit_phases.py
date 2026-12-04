@@ -1,8 +1,10 @@
 """pipeline.audit_phases split: every name stays importable from audit_phases, the moved web and UI group is the same object in audit_web_phases, the phases re-exports are not copies, and each module stays under 500 lines."""
 
 import os
+import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases, audit_web_phases, phases, phases_test
 
 PKG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline")

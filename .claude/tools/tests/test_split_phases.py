@@ -1,10 +1,12 @@
 """pipeline.phases split: every name stays importable from phases, the moved helpers keep their behaviour, and each module stays under 500 lines."""
 
 import os
+import sys
 import types
 import unittest
 from unittest import mock
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import phases, pr_mode
 from pipeline.configuration import (
     EV_DISPATCH,
