@@ -17,6 +17,7 @@ import shutil
 import signal
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 from pathlib import Path
@@ -472,6 +473,39 @@ def _session_limit_msg(a, c, model):
     return None
 
 
+class _LiveEvents:
+    """Thread that prints the step events of the stage log as they are appended, one line each, from index `printed` on; daemon, so it never holds the process."""
+
+    def __init__(self, log, printed: int, interval: float | None = None):
+        self.log = log
+        self.printed = printed  # count of log events already printed
+        self.interval = interval  # seconds between two polls; None: FOLLOW_INTERVAL_S
+        self.stop_ev = threading.Event()
+        self.thread = threading.Thread(target=self._run, name="live-events", daemon=True)
+
+    def _emit(self, quiet: bool) -> None:
+        """Print the events appended since the last call and count them as printed. quiet: no warning for a line still being written."""
+        evs = read_jsonl(self.log, quiet=quiet)
+        for line in progress.event_lines(evs[self.printed :]):
+            print(line, flush=True)
+        self.printed = len(evs)
+
+    def _run(self) -> None:
+        """Poll until stop, printing each new event line. A half-written line is not yet an error: the poll stays quiet."""
+        interval = FOLLOW_INTERVAL_S if self.interval is None else self.interval
+        while not self.stop_ev.wait(interval):
+            self._emit(quiet=True)
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def stop(self) -> None:
+        """Stop the poll thread, wait for it, then print the events it did not reach yet (this final read warns about bad lines)."""
+        self.stop_ev.set()
+        self.thread.join()
+        self._emit(quiet=False)
+
+
 def _run_wave(c, ds):
     model = [d for d in ds if d["agent"] != "script"]
     heavy = [d for d in model if is_heavy(d)]
@@ -480,12 +514,12 @@ def _run_wave(c, ds):
     c.mwave += bool(heavy)
     c.sessions += len(model)
     print(progress.status_line(c, ds), flush=True)
-    before = len(read_jsonl(c.log))
+    live = _LiveEvents(c.log, len(read_jsonl(c.log)))  # the step events this wave appends print as they happen
+    live.start()
     try:
         driver.do_wave(c, ds)
     finally:
-        for line in progress.event_lines(read_jsonl(c.log)[before:]):  # the step events this wave appended, as they happened
-            print(line, flush=True)
+        live.stop()
         # recount from the logs even when the wave raised: a dispatch that ran on another provider does not count (limits.heavy_count)
         c.disp = limits.heavy_count(read_jsonl(c.log), read_jsonl(c.metrics))
 

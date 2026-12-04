@@ -4,6 +4,7 @@ import io
 import json
 import os
 import sys
+import threading
 import unittest
 from contextlib import redirect_stdout
 from types import SimpleNamespace
@@ -104,6 +105,78 @@ class RunWaveEvents(unittest.TestCase):
         lines = out.getvalue().splitlines()
         self.assertTrue(lines[0].startswith("[p2/3 02-b]"))  # the status line comes first
         self.assertEqual(lines[1:], ["u7 dispatch dev", "u7 report reviewer PASS"])  # only this wave's events, not task-0
+
+    def _stage_ctx(self, d):
+        feat = os.path.join(d, ".work", "F")
+        stage = os.path.join(feat, "phases", "02-b")
+        os.makedirs(stage)
+        with open(os.path.join(feat, "Plan.md"), "w") as f:
+            f.write(
+                "## Phases\n| dir | goal | done | deps | paths | status |\n|---|---|---|---|---|---|\n"
+                + "".join(f"| {n} | g | true | | src/{n} | todo |\n" for n in ("01-a", "02-b", "03-c"))
+            )
+        with open(os.path.join(stage, "TASKS.md"), "w") as f:
+            f.write("| task | what | owner | price | review |\n|---|---|---|---|---|\n| u7 | x | dev | 1 | wave 1, haiku |\n")
+        open(os.path.join(stage, "orch.jsonl"), "w").close()
+        return Ctx(SimpleNamespace(stage="F/phases/02-b", dir=d))
+
+    def test_event_prints_while_do_wave_still_runs_and_each_line_once(self):
+        c = self._stage_ctx(tracked_mkdtemp())
+
+        class _WatchedOut(io.StringIO):  # sets `printed` the moment the first event line is written
+            def __init__(self):
+                super().__init__()
+                self.printed = threading.Event()
+
+            def write(self, s):
+                n = super().write(s)
+                if "u7 dispatch dev" in self.getvalue():
+                    self.printed.set()
+                return n
+
+        out = _WatchedOut()
+        seen_before_return = []
+        printed_in_time = []
+
+        def fake_do_wave(ctx, ds):
+            with open(ctx.log, "a") as f:
+                f.write(json.dumps({"ev": "dispatch", "id": "a1", "task": "u7", "role": "dev"}) + "\n")
+            printed_in_time.append(out.printed.wait(5))  # the poll thread prints the first line before this wave returns; 5 s only guards a hang
+            seen_before_return.append(out.getvalue())
+            with open(ctx.log, "a") as f:
+                f.write(json.dumps({"ev": "report", "id": "a1", "task": "u7", "role": "reviewer", "verdict": "PASS"}) + "\n")
+
+        with (
+            mock.patch.object(cli_wave, "FOLLOW_INTERVAL_S", 0.001),
+            mock.patch.object(cli_wave.driver, "do_wave", side_effect=fake_do_wave),
+            redirect_stdout(out),
+        ):
+            cli_wave._run_wave(c, [{"id": "a1", "agent": "dev"}])
+        self.assertTrue(printed_in_time[0])
+        self.assertIn("u7 dispatch dev", seen_before_return[0])
+        self.assertEqual(out.getvalue().splitlines()[1:], ["u7 dispatch dev", "u7 report reviewer PASS"])  # each line printed exactly once
+
+    def test_live_poll_thread_ends_and_prints_remaining_when_do_wave_raises(self):
+        c = self._stage_ctx(tracked_mkdtemp())
+        out = io.StringIO()
+        threads_before = threading.active_count()
+
+        def failing_do_wave(ctx, ds):
+            with open(ctx.log, "a") as f:
+                f.write(json.dumps({"ev": "dispatch", "id": "a1", "task": "u7", "role": "dev"}) + "\n")
+            raise RuntimeError("wave broke")
+
+        with mock.patch.object(cli_wave.driver, "do_wave", side_effect=failing_do_wave), redirect_stdout(out), self.assertRaises(RuntimeError):
+            cli_wave._run_wave(c, [{"id": "a1", "agent": "dev"}])
+        self.assertEqual(threading.active_count(), threads_before)  # the poll thread is joined
+        self.assertIn("u7 dispatch dev", out.getvalue())  # the event appended before the raise still prints
+
+    def test_merge_and_push_step_events_each_print_one_line(self):
+        evs = [
+            {"ev": "report", "id": "merge-w1", "role": "script", "verdict": "FAIL"},
+            {"ev": "dispatch", "id": "pr-push-w1", "role": "script"},
+        ]
+        self.assertEqual(progress.event_lines(evs), ["merge-w1 report script FAIL", "pr-push-w1 dispatch script"])
 
 
 if __name__ == "__main__":
