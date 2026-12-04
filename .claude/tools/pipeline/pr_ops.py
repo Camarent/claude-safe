@@ -26,10 +26,10 @@ from .configuration import (
     TASKS_FILE,
     WORK_DIR,
     all_gates_of,
+    ci_gate_path,
     project,
     release_branch,
     repo_path,
-    tool_setting,
 )
 from .configuration.pr_gates import COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
 from .pr_base import (
@@ -274,11 +274,11 @@ def append_body(repo, br, note) -> None:
     pr_base._run(["gh", "pr", "edit", br, "--body", f"{cur.stdout.rstrip()}\n\n{note}"], repo)
 
 
-def _gate_kw(name) -> dict:
-    """-> the runner keywords of one pr-ready gate: the cov gate runs with PATH = tool setting CI_LIKE_PATH (the rest of the env kept); every other gate gets none, so the host PATH."""
+def _gate_kw(name, repo) -> dict:
+    """-> the runner keywords of one pr-ready gate: the cov gate runs with the CI-like PATH of REPO (ci_gate_path; the rest of the env kept); every other gate gets none, so the host PATH."""
     if name != COV_GATE_NAME:
         return {}
-    return {"env": {**os.environ, **GIT_SAFE_ENV, "PATH": tool_setting("CI_LIKE_PATH")}}
+    return {"env": {**os.environ, **GIT_SAFE_ENV, "PATH": ci_gate_path(repo)}}
 
 
 def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:
@@ -306,7 +306,7 @@ def _red_entry(c, out1, out2, n) -> str:
 
 def _red_gate(repo, cfg, g, run_cmd, tail_n) -> str | None:
     """-> the Blocked entry of project gate G when it stays red after its retry (and no settled flake); None when it is green."""
-    c, kw = g["cmd"], _gate_kw(g.get("name"))
+    c, kw = g["cmd"], _gate_kw(g.get("name"), repo)
     r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
     if not r.returncode:
         return None

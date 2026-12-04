@@ -4,6 +4,7 @@ import copy
 import json
 import os
 import re
+import sys
 
 from .defaults import PROJECT_DEFAULTS
 from .env import ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
@@ -11,6 +12,7 @@ from .errors import ConfigError
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
 from .layout import PUBLISH_KEY
 from .planning import OPENAPI_PIN_KEY
+from .pr_gates import CI_PATH_LEGACY_KEY
 from .publish import publish_entries
 
 
@@ -140,7 +142,7 @@ def _file_sig(path):
 
 def project(workspace) -> dict:
     """-> PROJECT_DEFAULTS overlaid, in this order, with <workspace>/pipeline.json, then <workspace>/pipeline.local.json (git-ignored per-run overrides), then the JSON object in env ENV_OVERRIDES (unknown keys kept; a missing file or variable means nothing to overlay, a broken one raises ConfigError naming its source).
-    An invalid `gates`, or a legacy `full_test` key, raises ConfigError.
+    An invalid `gates`, or a legacy `full_test` key, raises ConfigError; a legacy `ci_like_path` tool setting (renamed `ci_path`) is ignored with one stderr warning.
     Memoized per process on the workspace, the pipeline.json and pipeline.local.json mtime/size, and the env text: a change to any of them shows at once. The release branch detected from git is memoized on the git state signature (detected_release_branch), so repo HEAD/branch changes show at once. Returns a fresh copy."""
     key = (
         os.path.abspath(workspace),
@@ -206,6 +208,8 @@ def _load_project(workspace, env_text=""):
     cfg.update(_env_overrides(env_text))
     if "full_test" in cfg:
         raise ConfigError('pipeline.json: `full_test` is no longer supported; move its commands into `gates` ([{"name": ..., "cmd": ...}])')
+    if CI_PATH_LEGACY_KEY in (cfg.get("tool_settings") or {}):
+        sys.stderr.write(f"pipeline.json: tool setting `{CI_PATH_LEGACY_KEY}` is ignored; it is renamed `ci_path` (rename the key to set the CI PATH)\n")
     if "gates" in cfg:
         cfg["gates"] = gates_of(cfg)
     _check_gate_lists(cfg)
