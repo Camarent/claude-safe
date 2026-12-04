@@ -384,6 +384,9 @@ def _take_guard(left, what):
     return ""
 
 
+MAX_TURNS_SUBTYPE = "error_max_turns"  # claude result subtype of a session that hit its --max-turns cap
+
+
 def max_turns_of(args) -> int:
     """-> the `--max-turns` value of claude ARGS, 0 when the run has none."""
     return int(args[args.index("--max-turns") + 1]) if "--max-turns" in args else 0
@@ -392,7 +395,7 @@ def max_turns_of(args) -> int:
 def usage(res, guards=(), turn_cap=0) -> dict[str, Any]:
     """Raw claude json -> {turns, input, output, cache_read, cache_write, cost_usd, seconds, seconds_api, result, error, turn_cap}; guards: see denial_lines; turn_cap: see max_turns_of()."""
     u = res.get("usage") or {}
-    return {
+    out = {
         "turns": res.get("num_turns", 0),
         "input": u.get("input_tokens", 0),
         "output": u.get("output_tokens", 0),
@@ -410,6 +413,9 @@ def usage(res, guards=(), turn_cap=0) -> dict[str, Any]:
         "search": search_counts(res.get("session_id")),
         "turn_cap": turn_cap,
     }
+    if res.get("subtype") == MAX_TURNS_SUBTYPE:
+        out["cap_hit"] = True
+    return out
 
 
 LIMIT_RE = re.compile(r"hit your .{0,30}limit", re.I)

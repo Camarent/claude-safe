@@ -3,7 +3,19 @@
 from collections import defaultdict
 
 from .claude import SUMS
-from .configuration import BLOCKED, CLAUDE_PROVIDER, EV_DISPATCH, FAIL, SESS_CAP_HIT, SESS_LP_CALLS, SESS_SEARCH_CALLS, SESS_TURN_CAP
+from .configuration import (
+    BLOCKED,
+    CLAUDE_PROVIDER,
+    EV_DISPATCH,
+    FAIL,
+    SESS_CAP_HIT,
+    SESS_ESCALATION_REASON,
+    SESS_FALLBACK_COST,
+    SESS_LP_CALLS,
+    SESS_SEARCH_CALLS,
+    SESS_TASK_TYPE,
+    SESS_TURN_CAP,
+)
 from .util import append_jsonl, now, read_jsonl
 
 
@@ -62,6 +74,19 @@ def _add_optional(rec, u, verdict, reason) -> None:
         rec[SESS_CAP_HIT] = int(u.get("turns") or 0) >= cap
     if reason and verdict in (BLOCKED, FAIL):
         rec["reason"] = reason  # why the step did not pass (first line of its report); absent on other verdicts and in old lines
+    _add_session_fields(rec, u)
+
+
+def _add_session_fields(rec, u) -> None:
+    """Add the session fields the wave wires in (cap hit, failed vibe cost, escalation reason, task type); each is absent when its source is empty."""
+    if u.get("cap_hit"):
+        rec[SESS_CAP_HIT] = True  # the run ended at its turn cap (claude result subtype error_max_turns); absent otherwise
+    if u.get("vibe_failed_cost") is not None:
+        rec[SESS_FALLBACK_COST] = float(u["vibe_failed_cost"])  # cost of the failed vibe attempt, on the claude row that reran it
+    if u.get("escalate_reason"):
+        rec[SESS_ESCALATION_REASON] = str(u["escalate_reason"])  # first line after ESCALATE of the report; absent unless the verdict is ESCALATE
+    if u.get("task_type"):
+        rec[SESS_TASK_TYPE] = str(u["task_type"])  # the Type: header of the task file; absent when the file or the header is missing
 
 
 def event(c, name, **fields) -> None:

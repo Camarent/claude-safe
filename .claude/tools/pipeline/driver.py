@@ -27,6 +27,7 @@ from .configuration import (
     ENV_REPORT_FILE,
     ENV_REVIEW_DIR,
     ENV_SCRATCH_DIR,
+    ESCALATE,
     EV_DISPATCH,
     EV_PROVIDER_FALLBACK,
     GATE_KIND_MUTATION,
@@ -47,6 +48,7 @@ from .configuration import (
 )
 from .pr_ops import checks_timeout
 from .providers import route_of
+from .steps import escalate_reason, task_type_field
 from .util import read_jsonl, read_text, run_py, work_path, write_text
 from .worktrees import job_info, review_begin, review_reset, review_root
 
@@ -293,6 +295,8 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
     if d["agent"] in AUDITORS:
         save_audit_reply(c.w, dispatch_task(c, d), u["result"])
     rep = orch("report", c.stage, c.dir, "--id", d["id"])
+    if rep.get("verdict") == ESCALATE:  # the session row names the escalation (session fields, metrics._add_optional)
+        u = {**u, "escalate_reason": escalate_reason(read_text(f))}
     return d, u, rep
 
 
@@ -302,5 +306,8 @@ def do_wave(c, ds) -> None:
     with claude.kill_on_signal(), ThreadPoolExecutor(max_workers=max(1, len(ds))) as ex:
         outs = list(ex.map(lambda d: safe_run_one(c, d), ds))
     for d, u, rep in outs:
-        metrics.session_line(c, d["id"], d["agent"], d["model"], u, rep.get("verdict", ""), tasks.get(d["id"], ""), rep.get("why", ""))
+        tid = tasks.get(d["id"], "")
+        tt = task_type_field(c.dir, c.stage, tid) if tid else ""
+        row = {**u, "task_type": tt} if tt else u  # the Type header of the task file; absent when the file has none
+        metrics.session_line(c, d["id"], d["agent"], d["model"], row, rep.get("verdict", ""), tid, rep.get("why", ""))
     metrics.wave_line(c, time.time() - t0)
