@@ -1,10 +1,11 @@
 # JavaScript guidelines
 
-Digest of common modern-JS practice (MDN, the ECMAScript spec, ESLint recommended). Commands and traps are in `practices/js.md`. TypeScript projects also read `typescript.md`. The project's own CLAUDE.md wins.
+Digest of common modern-JS practice (MDN, the ECMAScript spec, ESLint recommended). Commands and traps are in `practices/js.md`. TypeScript projects also read `typescript.md`; stylesheet work reads `css.md`. The project's own CLAUDE.md wins.
 
 ## Language
 - ES modules (`import`/`export`), `const` by default, `let` when reassigned, never `var`. `===` and `!==` only.
-- Use the platform before a dependency: `fetch`, `URL`, `structuredClone`, `Intl`, `AbortController`, `Array.prototype.at/flatMap`, optional chaining `?.` and `??`. No lodash for one function.
+- Use the platform before a dependency for trivial work: `fetch`, `URL`, `structuredClone`, `Intl`, `AbortController`, `Array.prototype.at/flatMap`, optional chaining `?.` and `??`. No lodash for one function.
+- For anything non-trivial (dates and time zones, state, routing, schema validation, accessible widgets such as dialogs, menus and comboboxes, drag and drop, virtual lists, animation), prefer a small, maintained, tree-shakeable library over hand-written plain JS. Check size, licence and last release, and read its docs for the packages it recommends alongside (base.md). Do not pull a large framework for a small job.
 - Async: `async`/`await` over raw promise chains; always handle rejection (`try/catch` at a boundary or `.catch`). Run independent awaits together with `Promise.all`/`allSettled`. No `async` function passed to `forEach`.
 - No floating promises: every promise is awaited, returned, or deliberately detached with a comment.
 - Prefer pure functions and plain objects. Do not mutate arguments. Copy with spread or `structuredClone`.
