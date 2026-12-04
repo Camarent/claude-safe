@@ -42,9 +42,9 @@ class CiPathEnvTest(unittest.TestCase):
         self.assertNotIn("/usr/local/bin", path.split(os.pathsep))
 
     def test_cov_gate_child_path_ignores_the_inherited_path(self):
-        with mock.patch.dict(os.environ, {"PATH": "/home/user/.local/bin:/usr/bin"}):
+        with mock.patch.dict(os.environ, {"PATH": "/opt/user/.local/bin:/usr/bin"}):
             path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
-        self.assertNotIn("/home/user/.local/bin", path.split(os.pathsep))
+        self.assertNotIn("/opt/user/.local/bin", path.split(os.pathsep))
 
     def test_other_gates_keep_the_host_path(self):
         self.assertEqual(pr_ops._gate_kw("check", self.repo), {})
@@ -55,9 +55,9 @@ class CiPathEnvTest(unittest.TestCase):
         self.assertEqual(env["PATH"], pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"])
 
     def test_final_gate_env_ignores_the_inherited_path(self):
-        with mock.patch.dict(os.environ, {"PATH": "/home/user/.local/bin:/usr/bin"}):
+        with mock.patch.dict(os.environ, {"PATH": "/opt/user/.local/bin:/usr/bin"}):
             env = final_check.final_env(project(self.repo), self.repo, self.repo)
-        self.assertNotIn("/home/user/.local/bin", env["PATH"].split(os.pathsep))
+        self.assertNotIn("/opt/user/.local/bin", env["PATH"].split(os.pathsep))
 
     def test_legacy_ci_like_path_key_is_ignored_with_a_warning(self):
         with open(os.path.join(self.repo, "pipeline.json"), "w", encoding="utf-8") as f:
