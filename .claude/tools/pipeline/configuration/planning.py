@@ -246,6 +246,7 @@ MOUNTS_FIELD = "Mounts"  # task header field: `Mounts: task-N` names the new-mod
 REACH_PROOF_RE = r"\b(?:entry|bundle|built|cli|route|e2e)s?\b"  # a Done line naming one of these proves the mount is reached (not only a harness, mock or fake)
 E2E_PREFIX = "e2e:"  # error prefix of plan_check.ui_e2e_problems: a `flags: ui` stage whose last wave has no task with a Done line naming an end-to-end flow
 E2E_DONE_RE = r"(?is)(?=.*\b(?:e2e|end-to-end)\b)(?=.*\b(?:server|browser)\b)"  # a Done line naming an end-to-end flow against a real server or browser (not only mock or unit tests)
+UI_FLAG_PREFIX = "ui-flag:"  # error prefix of plan_check.ui_flag_problems: a task's `UI:` line disagrees with its Predicted paths (is_ui_path) or its title
 TOOLBLOCK_PREFIX = (
     "tool-block:"  # error prefix of plan_toolblock.check_toolblock: a Test/Done names a JS tool whose smoke probe fails and the task has no ops-N dependency
 )

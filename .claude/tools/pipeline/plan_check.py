@@ -39,6 +39,7 @@ from .configuration import (
     SHARED_MIN,
     SHARED_WAVE_MIN,
     TASKS_FILE,
+    UI_FLAG_PREFIX,
     ConfigError,
     is_ui_path,
     project,
@@ -219,6 +220,7 @@ from .plan_files import (
 )
 from .plan_files import (
     checklist_items,
+    declared_ui,
     is_later_phase,
     is_mid_phase,
     overlap,
@@ -564,6 +566,20 @@ def ui_e2e_problems(d, ents) -> list[str]:
     ]
 
 
+def ui_flag_problems(d, ents) -> list[str]:
+    """-> one `ui-flag:` error per task whose `UI:` line disagrees with its Predicted paths or its title: `UI: no` while a Predicted path passes is_ui_path, or a title with `UI: yes` while the task file says `UI: no`. A task with no `UI:` line is not checked."""
+    cfg = project(_workspace(d))
+    probs = []
+    for e in ents:
+        declared = declared_ui(read_text(os.path.join(d, e["id"] + ".md")))
+        ui_files = [p for p in task_paths(d, e["id"]) if is_ui_path(p, cfg)]
+        if declared == "no" and ui_files:
+            probs.append(f"{UI_FLAG_PREFIX} {e['id']}: UI: no but a Predicted path is a UI file ({', '.join(ui_files)}): set UI: yes")
+        if declared == "no" and re.search(r"\bUI\s*:\s*yes\b", e["title"], re.I):
+            probs.append(f"{UI_FLAG_PREFIX} {e['id']}: the title says UI: yes but the task file does not: set UI: yes in the task file")
+    return probs
+
+
 def _limit_problems(d, ents):
     """-> [max_tasks problem, phase-size problem] when more tasks than a limit have not started (started tasks do not count: a running phase can take a fix task). A stage outside a phases/ folder is also held to `phase_size`. Counts what the runner counts (`parse_tasks`: also table rows and `ops-N` steps), not only the plan.py bullets ENTS."""
     cfg = project(_workspace(d))
@@ -620,7 +636,9 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
         d, ents
     ) + parallel_candidates(d, ents) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(
         d, ents
-    ) + check_research_hint(d, ents) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents)
+    ) + check_research_hint(d, ents) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(
+        d, ents
+    )
 
 
 def _carried_problems(d, ents):
