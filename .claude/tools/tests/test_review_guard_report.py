@@ -1,16 +1,26 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import review_guard
+from pipeline import briefs
 from pipeline.configuration import ENV_SCRATCH_DIR, WORK_DIR
 
 GUARD = os.path.abspath(review_guard.__file__)
+PHASE_STAGE = "later-batch-9/phases/01-01-gaps-denials-rounds"
+
+
+def web_tester_report(main):
+    """The web-tester's report path under MAIN, read from the text briefs.tail gives it (not a copy of it)."""
+    tail = briefs.tail(types.SimpleNamespace(stage=PHASE_STAGE), "web1", "PASS|FAIL|BLOCKED", "your full report")
+    return f"{main}/{re.findall(r'[.]work/[^ ]+[.]md', tail)[0]}"
 
 
 class ReportMainPathTest(unittest.TestCase):
@@ -34,10 +44,20 @@ class ReportMainPathTest(unittest.TestCase):
         report = f"{self.main}/{WORK_DIR}/pipeline-tuning/reports/report-a4.md"
         self.assertEqual(review_guard.main_checkout_why(report, self.wt), "")
 
+    def test_phase_stage_report_allowed(self):  # C1: regression pin, not a red repro: the denial does not reproduce on the base
+        report = web_tester_report(self.main)
+        self.assertIn(f"{WORK_DIR}/{PHASE_STAGE}/reports/report-web1.md", report)
+        self.assertEqual(review_guard.main_checkout_why(report, self.wt), "")
+
     def test_other_main_path_still_denied(self):  # C1: a source file, and a non-report file under .work/
         for path in (f"{self.main}/src/a.py", f"{self.main}/{WORK_DIR}/pipeline-tuning/notes.md"):
             why = review_guard.main_checkout_why(path, self.wt)
             self.assertIn("Edit the job worktree, not the main checkout", why, path)
+
+    def test_decoy_non_report_in_phase_stage_still_denied(self):  # C2: a file beside the phase reports/ folder is not a report
+        decoy = f"{self.main}/{WORK_DIR}/feature/phases/01-01-x/notes.md"
+        why = review_guard.main_checkout_why(decoy, self.wt)
+        self.assertIn("Edit the job worktree, not the main checkout", why)
 
     def test_hook_denial_is_logged(self):  # C3: a denied Edit writes one line to the stage scratch log
         scratch = f"{self.t}/scratch"
