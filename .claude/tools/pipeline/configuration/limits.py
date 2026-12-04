@@ -334,6 +334,17 @@ SEARCH_TOOL_NAMES = (
     tuple(dict.fromkeys(cmdnames.names_for(_cs_index(), "lp"))) if _cs_index() and "lp" in _cs_index()["commands"] else ("lp", "local.py")
 )  # from the command index (name, script file, aliases); names of the local search tool in a Bash command (alias on the container, script on the host); lp_share.py and retro_numbers.py count both
 EV_REPORT, EV_DISPATCH, EV_SKIP, EV_SESSION, EV_RETRY = "report", "dispatch", "skip", "session", "retry"  # orch.jsonl / metrics.jsonl event names
+# session row fields (metrics.jsonl, ev "session"): one name each, written by metrics._add_optional
+SESS_ESCALATION_REASON = "escalation_reason"  # why the session escalated
+SESS_TURN_CAP = "turn_cap"  # turn cap the session ran under
+SESS_CAP_HIT = "cap_hit"  # the session hit its turn cap
+SESS_FALLBACK_COST = "fallback_cost"  # cost of a fallback model run
+SESS_LP_CALLS = "lp_calls"  # local `lp` search calls in the session
+SESS_SEARCH_CALLS = "search_calls"  # search calls of any tool in the session
+SESS_TASK_TYPE = "task_type"  # task kind of the session
+# Haiku context fill (no local model): model and turn cap, read from env HAIKU_CONTEXT_MODEL / HAIKU_CONTEXT_TURNS
+HAIKU_CONTEXT_MODEL = os.environ.get("HAIKU_CONTEXT_MODEL", MODEL_HAIKU)  # model of the prepared-context fill when no local model is available
+HAIKU_CONTEXT_TURNS = int(os.environ.get("HAIKU_CONTEXT_TURNS", 6))  # turn cap of that fill; its failure leaves the context part out
 GATE_KIND_TASK, GATE_KIND_MERGE, GATE_KIND_FULL = (
     "task",
     "merge",
