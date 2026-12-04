@@ -275,12 +275,18 @@ def install_check(a, run=subprocess.run) -> str | None:
     if rival := cli_wave.other_driver(a.dir, own):  # a driver of another stage switches branches in the main checkout: the sync would race it
         print(f"install check skipped: driver of {rival} running")
         return None
-    cmd = cmd.replace(WORK_BRANCH_PLACEHOLDER, work_branch(cfg, own))
-    r = run(cmd, shell=True, cwd=repo_dir(a.dir, cfg), capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False)  # noqa: S604  # the command is set by the project's pipeline.json  # nosec B602,B604  # the command is set by the project's pipeline.json, not by user input
+    branch = work_branch(cfg, own)
+    cmd = cmd.replace(WORK_BRANCH_PLACEHOLDER, branch)
+    repo = repo_dir(a.dir, cfg)
+    r = run(cmd, shell=True, cwd=repo, capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False)  # noqa: S604  # the command is set by the project's pipeline.json  # nosec B602,B604  # the command is set by the project's pipeline.json, not by user input
     if r.returncode == 0:
         return None
     tail = (r.stdout + r.stderr).splitlines()[-5:]
-    return "installed pipeline older than repo: sync (scripts/sync-claude-config.sh --apply), then relaunch\n" + "\n".join(tail)
+    sync = "scripts/sync-claude-config.sh --apply"
+    # --apply refuses a checkout that is not on master: name the stage branch when it is the checked-out one.
+    if gitx.try_text(repo, "branch", "--show-current").strip() == branch:
+        sync += f" --ref {branch}"
+    return f"installed pipeline older than repo: sync ({sync}), then relaunch\n" + "\n".join(tail)
 
 
 def _run_phase(a, phase):

@@ -71,6 +71,24 @@ class InstallCheckFunctionTests(unittest.TestCase):
         self._check("scripts/sync-claude-config.sh --compare {work_branch}", run)
         self.assertEqual(run.call_args.args[0], "scripts/sync-claude-config.sh --compare stage/f")
 
+    def _failing_check_text(self, head_branch):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        subprocess.run(["git", "init", "-q", tmp.name], check=True)
+        subprocess.run(["git", "-C", tmp.name, "symbolic-ref", "HEAD", f"refs/heads/{head_branch}"], check=True)
+        run = mock.Mock(return_value=subprocess.CompletedProcess("x", 1, "", "boom\n"))
+        with mock.patch.object(cli_feature, "repo_dir", return_value=tmp.name):
+            return self._check("check", run) or ""
+
+    def test_stage_branch_checked_out_adds_ref_to_the_sync_hint(self):
+        text = self._failing_check_text("stage/f")
+        self.assertIn("sync (scripts/sync-claude-config.sh --apply --ref stage/f), then relaunch", text)
+
+    def test_master_checked_out_keeps_the_sync_hint(self):
+        text = self._failing_check_text("master")
+        self.assertIn("sync (scripts/sync-claude-config.sh --apply), then relaunch", text)
+        self.assertNotIn("--ref", text)
+
     def test_repo_pipeline_json_sets_the_compare_check(self):
         data = json.loads((REPO / "pipeline.json").read_text(encoding="utf-8"))
         # null is temporary: pipeline.json sets the check to null until 08-finish (commit 309107b).
