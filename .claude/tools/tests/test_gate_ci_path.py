@@ -46,9 +46,9 @@ class CiPathEnvTest(unittest.TestCase):
         self.assertEqual(env["UV_BIN"], "/usr/local/bin/uv")
         self.assertNotIn("/usr/local/bin", env["PATH"].split(os.pathsep))
 
-    def test_cov_gate_env_has_no_uv_bin_when_uv_is_missing(self):
-        os.environ.pop("UV_BIN", None)
-        self.assertNotIn("UV_BIN", pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"])
+    def test_cov_gate_env_has_an_empty_uv_bin_when_uv_is_missing(self):
+        os.environ["UV_BIN"] = "/stale/uv"  # setUp restores the env; which is patched to None there
+        self.assertEqual(pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["UV_BIN"], "")
 
     def test_cov_gate_child_path_has_no_usr_local_bin(self):
         path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]

@@ -207,7 +207,7 @@ def ci_gate_env(repo) -> dict[str, str]:
     """-> the env keys of a gate run in REPO: the CI-like PATH, and UV_BIN = the host's `uv` by absolute path (scripts/dev.sh runs it; the CI runner has uv on
     its PATH, the host keeps it outside the system dirs, so the PATH stays CI-like and only uv is reached by path)."""
     uv = shutil.which("uv")
-    return {"PATH": ci_gate_path(repo), **({UV_BIN_ENV: uv} if uv else {})}
+    return {"PATH": ci_gate_path(repo), UV_BIN_ENV: uv or ""}  # empty when uv is missing: a stale host value must not reach dev.sh
 
 
 def tool_setting(name) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
