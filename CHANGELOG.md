@@ -3,6 +3,28 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-12-04
+
+### Added
+
+- fix(deps) title rule when a dependency release is due
+
+### Fixed
+
+- live events poll quiet, test pause without busy wait
+- quote-mask segments and cwd checks, comment hides no pipe
+- satisfy ruff strict zip and mypy annotation in zero-tests rule
+- allow sed -n with several joined print commands
+- commit new shebang files with the exec bit
+- sort plan_check imports after outputs split
+- wave status counts only stage tasks, merge steps shown but not counted
+
+### Changed
+
+- step_state owns the task round rule, cli_wave delegates
+- every driver command runs plainly in background, never piped
+- split task_step to cut CCN
+
 ## [0.3.0] - 2026-12-03
 
 ### Fixed
