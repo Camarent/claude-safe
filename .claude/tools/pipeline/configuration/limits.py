@@ -333,6 +333,8 @@ POLL_S = 5
 SEARCH_TOOL_NAMES = (
     tuple(dict.fromkeys(cmdnames.names_for(_cs_index(), "lp"))) if _cs_index() and "lp" in _cs_index()["commands"] else ("lp", "local.py")
 )  # from the command index (name, script file, aliases); names of the local search tool in a Bash command (alias on the container, script on the host); lp_share.py and retro_numbers.py count both
+RETRO_BIG_READ_CHARS = 30_000  # retro session scan: a whole-file Read (no offset/limit) with a result above this is a big read
+RETRO_GREP_CMD_NAMES = ("grep", "rg", "egrep")  # retro session scan: command words that count as a grep call
 EV_REPORT, EV_DISPATCH, EV_SKIP, EV_SESSION, EV_RETRY = "report", "dispatch", "skip", "session", "retry"  # orch.jsonl / metrics.jsonl event names
 # session row fields (metrics.jsonl, ev "session"): one name each, written by metrics._add_optional
 SESS_ESCALATION_REASON = "escalation_reason"  # why the session escalated
