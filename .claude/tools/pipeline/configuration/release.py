@@ -17,7 +17,12 @@ RELEASE_FILE_PATH, RELEASE_FILE_PATTERN, RELEASE_FILE_COUNT = "path", "pattern",
 RELEASE_VERSION_GROUP = "version"  # the one named group a version_files pattern must hold
 RELEASE_VERSION_PLACEHOLDER = "{version}"  # placeholder in tag_pattern, replaced by the version X.Y.Z
 RELEASE_DEFAULT_TAG_PATTERN = "v{version}"  # tag of a release_script project, and the default tag_pattern
-RELEASE_DEFAULT_TYPES = {"feat": "minor", "fix": "patch", "perf": "patch", "chore": "patch"}  # commit type -> level; any other type (docs, test, ...) = no release
+RELEASE_DEFAULT_TYPES = {
+    "feat": "minor",
+    "fix": "patch",
+    "perf": "patch",
+    "chore": "patch",
+}  # commit type -> level; any other type (docs, test, ...) = no release
 RELEASE_LEVELS = ("patch", "minor", "major")  # the bump levels, lowest first
 RELEASE_MAJOR_MARK = "!"  # a conventional title with this after the type (`feat!: x`) = major
 RELEASE_BREAKING_NOTE = "BREAKING CHANGE"  # a title containing this = major
