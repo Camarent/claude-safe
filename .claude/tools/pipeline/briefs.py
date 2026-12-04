@@ -1,8 +1,6 @@
 """Task briefs: the dev and reviewer prompts, code leads and the script-driven switches they read."""
 
-import ast
 import fnmatch
-import hashlib
 import os
 import re
 import shlex
@@ -10,25 +8,183 @@ import sys
 from pathlib import Path
 
 from . import gitx, linkguard, maincheck
+from .briefs_leads import (  # re-exported: the names moved out of this module
+    LEAD_RE as LEAD_RE,
+)
+from .briefs_leads import (
+    PATTERN_RE as PATTERN_RE,
+)
+from .briefs_leads import (
+    PREDICTED_RE as PREDICTED_RE,
+)
+from .briefs_leads import (
+    _drop_stale_leads as _drop_stale_leads,
+)
+from .briefs_leads import (
+    _fit_block as _fit_block,
+)
+from .briefs_leads import (
+    _lead_body as _lead_body,
+)
+from .briefs_leads import (
+    _lead_lines as _lead_lines,
+)
+from .briefs_leads import (
+    _led_files as _led_files,
+)
+from .briefs_leads import (
+    _search_leads as _search_leads,
+)
+from .briefs_leads import (
+    _unique_leads as _unique_leads,
+)
+from .briefs_leads import (
+    extra_leads as extra_leads,
+)
+from .briefs_leads import (
+    lead_slices as lead_slices,
+)
+from .briefs_leads import (
+    leads_for as leads_for,
+)
+from .briefs_leads import (
+    related_files as related_files,
+)
+from .briefs_leads import (
+    slice_chars as slice_chars,
+)
+from .briefs_notes import (
+    AFFECTED_DEV as AFFECTED_DEV,
+)
+from .briefs_notes import (
+    AFFECTED_REVIEW as AFFECTED_REVIEW,
+)
+from .briefs_notes import (
+    BUILD_FIRST_NOTE as BUILD_FIRST_NOTE,
+)
+from .briefs_notes import (
+    CI_DRIFT_NOTE as CI_DRIFT_NOTE,
+)
+from .briefs_notes import (
+    COMPLEXITY_NOTE as COMPLEXITY_NOTE,
+)
+from .briefs_notes import (
+    COMPLEXITY_RE as COMPLEXITY_RE,
+)
+from .briefs_notes import (
+    DEV_CITE_NOTE as DEV_CITE_NOTE,
+)
+from .briefs_notes import (
+    DEV_FORMAT_NOTE as DEV_FORMAT_NOTE,
+)
+from .briefs_notes import (
+    DEV_FULL_GATE_NOTE as DEV_FULL_GATE_NOTE,
+)
+from .briefs_notes import (
+    DEV_TIMEOUT_NOTE as DEV_TIMEOUT_NOTE,
+)
+from .briefs_notes import (
+    DEVTOOLS_NOTE as DEVTOOLS_NOTE,
+)
+from .briefs_notes import (
+    DOCS_EDIT_NOTE as DOCS_EDIT_NOTE,
+)
+from .briefs_notes import (
+    DOCS_OWNER_NOTE as DOCS_OWNER_NOTE,
+)
+from .briefs_notes import (
+    DOCS_READ_ONLY_DIRS as DOCS_READ_ONLY_DIRS,
+)
+from .briefs_notes import (
+    DOCS_READ_ONLY_NAMES as DOCS_READ_ONLY_NAMES,
+)
+from .briefs_notes import (
+    DOCS_TOKEN_RE as DOCS_TOKEN_RE,
+)
+from .briefs_notes import (
+    LIZARD_NOTE as LIZARD_NOTE,
+)
+from .briefs_notes import (
+    MUTATION_NOTE as MUTATION_NOTE,
+)
+from .briefs_notes import (
+    PUBLIC_WORDS_NOTE as PUBLIC_WORDS_NOTE,
+)
+from .briefs_notes import (
+    TASK_GATES_NOTE as TASK_GATES_NOTE,
+)
+from .briefs_notes import (
+    TOOL_OUTPUT_RE as TOOL_OUTPUT_RE,
+)
+from .briefs_notes import (
+    TOOLING_BLOCKED_NOTE as TOOLING_BLOCKED_NOTE,
+)
+from .briefs_notes import (
+    _is_docs_path as _is_docs_path,
+)
+from .briefs_notes import (
+    _main_dirt_report as _main_dirt_report,
+)
+from .briefs_notes import (
+    _mentions as _mentions,
+)
+from .briefs_notes import (
+    affected_note as affected_note,
+)
+from .briefs_notes import (
+    complexity_note as complexity_note,
+)
+from .briefs_notes import (
+    db_start_note as db_start_note,
+)
+from .briefs_notes import (
+    dev_format_note as dev_format_note,
+)
+from .briefs_notes import (
+    dev_gate_note as dev_gate_note,
+)
+from .briefs_notes import (
+    docs_owner_note as docs_owner_note,
+)
+from .briefs_notes import (
+    docs_written as docs_written,
+)
+from .briefs_notes import (
+    gates_note as gates_note,
+)
+from .briefs_notes import (
+    guidelines_note as guidelines_note,
+)
+from .briefs_notes import (
+    last_report_file as last_report_file,
+)
+from .briefs_notes import (
+    lead_note as lead_note,
+)
+from .briefs_notes import (
+    lead_note_line as lead_note_line,
+)
+from .briefs_notes import (
+    mutation_note as mutation_note,
+)
+from .briefs_notes import (
+    owns_docs as owns_docs,
+)
+from .briefs_notes import (
+    pattern_header_note as pattern_header_note,
+)
+from .briefs_notes import (
+    rework_note as rework_note,
+)
+from .briefs_notes import (
+    stage_has_docs_task as stage_has_docs_task,
+)
 from .configuration import (
-    CLAUDE_FILE,
-    DB_START_PREFIX,
-    DEV_FORMAT_CMD_KEY,
-    DEV_GATE_FULL_CMDS_KEY,
-    ENV_NO_LEADS,
     EV_DISPATCH,
     EV_REPORT,
     GATE_OUTPUT_CHARS,
     GATE_SKIP_PATHS,
-    GATE_TIMEOUT_S,
-    GUIDELINES_KEY,
-    GUIDELINES_NOTE,
     HEADLESS_GREP_NOTE,
-    LEAD_NOTE_CHARS,
-    LEAD_SLICE_CHARS,
-    LEAD_SLICE_CHARS_WITH_PATTERN,
-    LOCAL_FIND_TIMEOUT_S,
-    MAIN_DIRT_REWORK_NOTE,
     PRACTICES_DIR,
     PRE_EXISTING_RED,
     QRUN_CHAIN_READ_ONLY,
@@ -39,19 +195,12 @@ from .configuration import (
     SERVE_DIR_NAME,
     TASKS_FILE,
     WORK_DIR,
-    driver_gates_on,
-    gates_of,
     project,
     tool_cmd,
     work_branch,
 )
-from .guidelines import served
-from .plan_check import lead_verified_lines
-from .plan_files import paths_in, task_affected_tests
-from .report_preflight import TEST_FILE, done_line
 from .scopeguard import scope_note
-from .task_text import field
-from .util import TOOLS, read_text, run_py, swallowed, work_path, write_text
+from .util import TOOLS, read_text, swallowed
 from .ux_flows import flows_rel, variables
 from .verdicts import ROLES
 from .worktrees import job_diff, job_info, review_note
@@ -136,182 +285,7 @@ def research_prompt(a, task, rid) -> str:
     )
 
 
-def extra_leads(d, text) -> str:
-    """Exact, no-model parts for a brief: where the names marked with backticks are defined, and the outline of each file under Predicted paths. "" when lp has nothing."""
-    try:
-        sys.path.insert(0, TOOLS)
-        from search.leadparts import outline_lines, symbol_lines
-
-        parts = symbol_lines(d, text, 6) + outline_lines(d, paths_in(text)[:4], 12)
-        return "\n" + "\n".join(parts)[:1500] if parts else ""
-    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort lead text; swallowed() logs it and the brief goes on without leads
-        swallowed("steps.extra_leads", ex)
-        return ""
-
-
 ENV_DRY_NO_CCN = "PIPELINE_DRY_NO_CCN"  # set by the dry-run walker: no complexity gate (no worktrees there)
-LEAD_RE = re.compile(r"^\s*(\S+?):(\d+)(?:-(\d+))?(?=\s|$)")
-
-
-def _lead_lines(root, path, start, end, cap):
-    """Numbered source lines START..END (capped) of `path` under `root`; None when not a file inside root."""
-    full = os.path.realpath(os.path.join(root, path))
-    if os.path.commonpath([root, full]) != root or not os.path.isfile(full):
-        return None
-    lines = Path(full).read_text(encoding="utf-8", errors="replace").splitlines()
-    hi = min(end, start + cap - 1, len(lines))
-    if start < 1 or start > hi:
-        return None
-    return [f"{n}: {lines[n - 1]}" for n in range(start, hi + 1)]
-
-
-PREDICTED_RE = re.compile(r"(?m)^Predicted paths:[ \t]*\S")
-
-
-def slice_chars(text) -> int:
-    """Char cap of the code slices under the leads: the smaller one when the task names a Pattern file and its Predicted paths, else the larger one."""
-    return LEAD_SLICE_CHARS_WITH_PATTERN if PATTERN_RE.search(text) and PREDICTED_RE.search(text) else LEAD_SLICE_CHARS
-
-
-def _unique_leads(leads_text):
-    """-> (path, start, end) of each `path:START-END` lead, in order, without repeats or reversed ranges."""
-    seen: set = set()
-    for line in leads_text.splitlines():
-        m = LEAD_RE.match(line)
-        if not m:
-            continue
-        path, start = m.group(1), int(m.group(2))
-        end = int(m.group(3) or start)
-        if end < start or (path, start, end) in seen:
-            continue
-        seen.add((path, start, end))
-        yield path, start, end
-
-
-def _lead_body(root, path, start, end, cap):
-    """The code lines of one lead, or None when the file cannot be read."""
-    try:
-        return _lead_lines(root, path, start, end, cap)
-    except (OSError, ValueError):
-        return None
-
-
-def _fit_block(block, out, max_chars):
-    """-> (the block cut to the room left after `out`, or None when no room; True when the block was cut)."""
-    room = max_chars - len("\n".join(out)) - (1 if out else 0)
-    if room <= 0:
-        return None, True
-    if len(block) <= room:
-        return block, False
-    cut = block[:room].rsplit("\n", 1)[0]
-    return (cut, True) if "\n" in cut else (None, True)
-
-
-def lead_slices(d, leads_text, max_slices=4, cap=40, max_chars=LEAD_SLICE_CHARS) -> str:
-    """Real code lines under the `path:START-END` leads. Read fresh on every call (no cache). "" when nothing. Never raises."""
-    try:
-        root = os.path.realpath(d)
-        out: list = []
-        for path, start, end in _unique_leads(leads_text):
-            if len(out) >= max_slices:
-                break
-            body = _lead_body(root, path, start, end, cap)
-            if not body:
-                continue
-            block, cut = _fit_block("\n".join([f"{path}:{start}-{end}", *body]), out, max_chars)
-            if block is not None:
-                out.append(block)
-            if cut:
-                break
-        return "\n".join(out)
-    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort lead slices; swallowed() logs it and the brief goes on without them
-        swallowed("steps.lead_slices", ex)
-        return ""
-
-
-def _led_files(root, leads_text, text) -> list[str]:
-    """The existing files the leads and the task text name, first six, without repeats."""
-    led = [m[1] for m in (LEAD_RE.match(line) for line in leads_text.splitlines()) if m]
-    cands = [*led, *paths_in(text)[:4]]
-    files: list[str] = []
-    for p in cands:
-        if p not in files and os.path.isfile(os.path.join(root, p)):
-            files.append(p)
-    return files[:6]
-
-
-def related_files(d, leads_text, text) -> str:
-    """One line naming the docs and tests of the led files (names only, no model). "" when none. Never raises."""
-    try:
-        sys.path.insert(0, TOOLS)
-        from search.leads_docs import with_docs, with_tests
-
-        root = os.path.realpath(d)
-        files = _led_files(root, leads_text, text)
-        if not files:
-            return ""
-        extra = [p for p in with_tests(root, with_docs(root, files)) if p not in files][:8]
-        if not extra:
-            return ""
-        return f" Related docs and tests of these files (names only; open only if needed): {', '.join(extra)}.\n"
-    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort related-docs line; swallowed() logs it and the brief goes on without it
-        swallowed("steps.related_files", ex)
-        return ""
-
-
-def _drop_stale_leads(cache, stamp, digest):
-    """Delete the cached leads and their -rel file when the stamp holds another text digest."""
-    if os.path.exists(cache) and os.path.exists(stamp) and Path(stamp).read_text(encoding="utf-8").strip() != digest:
-        # the text changed (a retry edited task-N.md): the cached leads are for the old text
-        for stale in (cache, f"{cache[: -len('.md')]}-rel.md"):
-            if os.path.exists(stale):
-                os.remove(stale)
-
-
-def _search_leads(d, text):
-    """Output of `local.py find` on TEXT (first 300 chars, 1500 kept) plus extra leads; empty when the search fails."""
-    try:
-        q = " ".join(text.split())[:300]
-        r = run_py("search/local.py", "find", q, cwd=d, timeout=LOCAL_FIND_TIMEOUT_S)
-        out = r.stdout.strip()[:1500] if r.returncode == 0 else ""
-    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort local.py find; swallowed() logs it and the leads go on without it
-        swallowed("steps.leads_for", ex)
-        out = ""
-    return (out + extra_leads(d, text)).strip()
-
-
-def leads_for(a, key, text) -> str:
-    """Mandatory first code search: local.py find on `text`, cached in .work/<stage>/leads/leads-<key>.md and put in the brief. Never blocks."""
-    if os.environ.get(ENV_NO_LEADS):  # tests
-        return ""
-    d = getattr(a, "dir", ".")
-    cache = work_path(os.path.join(d, WORK_DIR, a.stage), f"leads-{key}.md", create=True)
-    stamp = work_path(os.path.join(d, WORK_DIR, a.stage), f"leads-{key}.hash", create=True)
-    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-    _drop_stale_leads(cache, stamp, digest)
-    if os.path.exists(cache):
-        out = Path(cache).read_text(encoding="utf-8").strip()
-    else:
-        out = _search_leads(d, text)
-        if out:  # an empty result (search failed, model down) is not cached: the next call searches again
-            write_text(cache, out)
-            write_text(stamp, digest)
-    if not out or "IDK" in out[:20]:
-        return ""
-    text_out = f" Code leads from `local.py find` (start here, then read only what you need):\n{out}\n"
-    slices = lead_slices(d, out, max_chars=slice_chars(text))
-    if slices:
-        text_out += f" Code of the leads (read it here, open the file only for more):\n{slices}\n"
-    rel_cache = work_path(os.path.join(d, WORK_DIR, a.stage), f"leads-{key}-rel.md", create=True)
-    if os.path.exists(rel_cache):
-        rel = Path(rel_cache).read_text(encoding="utf-8").strip()
-    else:
-        rel = related_files(d, out, text).strip()
-        if rel:  # no empty files: a missing -rel file reads as empty, so an empty result is not written
-            write_text(rel_cache, rel)
-    if rel:
-        text_out += f" {rel}\n"
-    return text_out
 
 
 def read_head(a, name, n=600) -> str:
@@ -428,243 +402,6 @@ DEV_SCOPE_NOTE = (
 
 # dev brief: the job worktree root is the cwd; every path the dev writes stays relative to it
 WORKTREE_NOTE = " Your job worktree root is your current directory: edit files only with paths relative to it or absolute paths under it; never a path into the main checkout."
-
-PATTERN_RE = re.compile(r"(?m)^Pattern:[ \t]*([^\s,:]+)")
-
-
-def pattern_header_note(root, task_file) -> str:
-    """Dev brief lines with the import and sys.path header of the task's Pattern file when that file is a test file, else ''."""
-    m = PATTERN_RE.search(read_text(task_file))
-    rel = m[1] if m else ""
-    name = os.path.basename(rel)
-    if not (name.startswith("test_") and name.endswith(".py")):
-        return ""
-    base = os.path.realpath(root)
-    try:
-        full = os.path.realpath(os.path.join(base, rel))
-        if os.path.commonpath([base, full]) != base:  # an absolute or `../` Pattern path never reads outside the repo
-            return ""
-        src = read_text(full)
-        tree = ast.parse(src)
-    except (ValueError, OSError, SyntaxError):  # bad path text (NUL byte), unreadable or broken pattern file: no header, the dev still reads the file itself
-        return ""
-    lines = src.splitlines()
-    stmts = [
-        "\n".join(lines[node.lineno - 1 : node.end_lineno])
-        for node in tree.body
-        if isinstance(node, (ast.Import, ast.ImportFrom))
-        or (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and ast.unparse(node.value.func).startswith("sys.path"))
-    ]
-    if not stmts:
-        return ""
-    return (
-        f" The Pattern test file {rel} starts with these import and sys.path lines (copy them into any new test file of the same kind):\n"
-        + "\n".join(stmts)
-        + "\n"
-    )
-
-
-TASK_GATES_NOTE = (
-    " Run your task's own `Test:` lines and the tests of the code you touch while you work; if you know of tests elsewhere that your change could affect, run those too."
-    " Do not run the full suite: the driver runs the full gate set after you finish and sends any failure back to you with its output."
-)
-
-
-BUILD_FIRST_NOTE = " For reference, the gates the driver runs: {names}. When your change touches source that a build gate compiles into an artifact, run only the build part of that gate before any test that loads the artifact: a test run on a stale build fails for no reason of yours. Do not run the other gates."
-
-
-def gates_note(a) -> str:
-    """Dev brief text naming the project's gates from pipeline.json (empty when none): run each before DONE, report a `Gates:` line."""
-    cfg = project(getattr(a, "dir", "."))
-    gates = gates_of(cfg)
-    if not gates:
-        return ""
-    names = "; ".join(f"{g['name']}: `{g['cmd']}`" for g in gates)
-    if driver_gates_on(cfg):
-        return TASK_GATES_NOTE + BUILD_FIRST_NOTE.format(names=names)
-    return f" Before DONE run the full gate set, every gate below and none skipped silently ({names}); your report carries one `Gates:` line with each gate RAN or SKIPPED and its result. A negated test uses `! grep`."
-
-
-DEV_FULL_GATE_NOTE = (  # dev brief: the full gate runs after the dev reports, never in the dev's own Bash call
-    " Never run a full gate command in your own Bash call ({cmds}): run only your task's Test line and the files it names. The driver runs the full gate after you report."
-)
-DEV_TIMEOUT_NOTE = " A Bash call that hits the agent tool timeout ({timeout} s) is never a reason to report BLOCKED: report DONE with the Test line result and say the full gate is the driver's."
-
-
-def dev_gate_note(a) -> str:
-    """Dev brief text: no full gate (pipeline.json `dev_gate_full_cmds`) in the dev's own Bash call, and a call that times out is DONE, not BLOCKED."""
-    cmds = project(getattr(a, "dir", "."))[DEV_GATE_FULL_CMDS_KEY]
-    head = DEV_FULL_GATE_NOTE.format(cmds=", ".join(f"`{c}`" for c in cmds)) if cmds else ""
-    return head + DEV_TIMEOUT_NOTE.format(timeout=GATE_TIMEOUT_S)
-
-
-DEV_FORMAT_NOTE = " Format the files you changed with `{cmd}` before you report."
-
-
-def dev_format_note(a) -> str:
-    """Dev brief text: the project formatter (pipeline.json `dev_format_cmd`) for the files the dev changed, or '' when none is set."""
-    cmd = project(getattr(a, "dir", "."))[DEV_FORMAT_CMD_KEY]
-    return DEV_FORMAT_NOTE.format(cmd=cmd) if cmd else ""
-
-
-AFFECTED_DEV = (
-    " Affected tests (hint, may be incomplete): {named}. Check them first; update them if the new behavior is intended."
-    " After the Test line passes, run the tests that import each changed module (`{affected} <changed paths>`) and fix the ones your change breaks."
-)
-AFFECTED_REVIEW = (
-    " Check that test changes match the task's Done and do not weaken a check."
-    " A test the dev changed outside Affected tests is checked for intent, not rejected for being outside the list."
-)
-
-
-def lead_note(task_file) -> str:
-    """Brief sentence for a task file with lead-verified Done or Test lines, else ''. The lines are not named: the dev skips them, the driver runs them."""
-    n = len(lead_verified_lines(read_text(task_file)))
-    return f" {n} line(s) of the task file are marked lead-verified: not yours to run or to count as criteria; the driver runs them after you." if n else ""
-
-
-def affected_note(task_file, text) -> str:
-    """Brief sentence for a task file with an `Affected tests:` line, else ''. TEXT is the sentence template."""
-    named = task_affected_tests(Path(task_file).read_text(encoding="utf-8", errors="replace")) if os.path.isfile(task_file) else ""
-    return text.format(named=named, affected=tool_cmd("pipeline/affected.py")) if named else ""
-
-
-def guidelines_note(task_file, ws) -> str:
-    """Brief sentence naming the guideline files for the task's predicted paths (base.md plus the language files, pipeline.json `guidelines` overriding the names)."""
-    overrides = project(ws).get(GUIDELINES_KEY) or {}
-    return GUIDELINES_NOTE.format(files=" ".join(served(paths_in(read_text(task_file)), overrides=overrides)))
-
-
-def last_report_file(evs, tid) -> str:
-    """Path of the task's newest report file that still exists, "" when none."""
-    for e in reversed([e for e in evs if e.get("task") == tid and e["ev"] == EV_REPORT]):
-        if e.get("file") and os.path.isfile(e["file"]):
-            return e["file"]
-    return ""
-
-
-def lead_note_line(note, report_file) -> str:
-    """The line in front of a lead-retry brief. With an existing report the agent gets its path (the findings stay there, not pasted) and the first line of the note."""
-    if not report_file:
-        return f"Lead note (read first): {note}"
-    return f"Lead note (read first): the findings of the last try are in {report_file}; read that file, they are not pasted here. {note.splitlines()[0][:LEAD_NOTE_CHARS]}"
-
-
-def rework_note(rework_file, main_dirt=False) -> str:
-    """Dev brief lines for a rework: the findings of the rework file verbatim, with the rule to fix all of them in one pass. "" without a rework file.
-    MAIN_DIRT (main_dirt True) adds the worktree-relative path rule."""
-    if not rework_file:
-        return ""
-    dirt_line = MAIN_DIRT_REWORK_NOTE if main_dirt else ""
-    if not os.path.isfile(rework_file):  # the file is gone: the path alone still names the findings
-        return f" Rework: fix the findings in {rework_file} first. Fix ALL of them in one pass.{dirt_line}"
-    return f" Rework: fix the findings in {rework_file} first. Fix ALL of them in one pass; they are verbatim below:\n{read_text(rework_file)}\n{dirt_line}"
-
-
-def _main_dirt_report(rework_file):
-    """True when the rework file holds a MAIN-DIRT note (the main checkout changed while the task ran)."""
-    return bool(rework_file) and os.path.isfile(rework_file) and any(maincheck.dirt(line) for line in read_text(rework_file).splitlines())
-
-
-def db_start_note(a) -> str:
-    """Dev brief line `DB start: <cmd>` from the `db-start:` line of the workspace CLAUDE.md, "" when there is none."""
-    for line in read_text(os.path.join(getattr(a, "dir", "."), CLAUDE_FILE)).splitlines():
-        if line.startswith(DB_START_PREFIX):
-            return f"\nDB start: {line[len(DB_START_PREFIX) :].strip()}"
-    return ""
-
-
-TOOLING_BLOCKED_NOTE = " A BLOCKED on a tooling failure names the cause: the tool, the command and the error line."
-COMPLEXITY_RE = re.compile(r"\bCCN\b")
-COMPLEXITY_NOTE = " Your task's Goal or Done mentions CCN: never run `cs-audit`; the gates run it."
-DEVTOOLS_NOTE = (
-    " Your task's Done names a tool output: read it with `cs-devtools <tool> <paths>` (one tool of the AUDIT.md audit-tools block);"
-    " never run `cs-audit`; the gates run it."
-)
-TOOL_OUTPUT_RE = re.compile(r"\b(CCN|lizard|vulture|bandit)\b")
-
-
-def complexity_note(task_file) -> str:
-    """Dev brief line for the task's Done: `cs-devtools <tool> <paths>` when Done names a tool output; else `cs-audit` forbidden
-    when the Goal: or Done: line mentions CCN; '' otherwise."""
-    lines = read_text(task_file).splitlines()
-    if any(TOOL_OUTPUT_RE.search(line) for line in lines if line.startswith("Done:")):
-        return DEVTOOLS_NOTE
-    return COMPLEXITY_NOTE if any(COMPLEXITY_RE.search(line) for line in lines if line.startswith(("Goal:", "Done:"))) else ""
-
-
-DOCS_OWNER_NOTE = (
-    " Docs belong to the docs step: never edit a doc (a .md file or under docs/) in this task, unless the task's Predicted paths name that doc;"
-    " the final-docs step of the feature does."
-)
-DEV_CITE_NOTE = " Never cite line numbers of a file this task splits or moves code out of: cite the symbol."
-LIZARD_NOTE = (
-    " The limits come from AUDIT.md and the gates run lizard: on a retry after a red lizard gate split the function, do not raise a limit;"
-    " edit AUDIT.md only when the task lists it."
-)
-CI_DRIFT_NOTE = (
-    " The task mentions ci_drift_ignore: change only the ci_drift_ignore list in pipeline.json, one entry as the pr-ready message hints, never a gate."
-)
-PUBLIC_WORDS_NOTE = (
-    " The task mentions public-words: hits that match the baseline file are old; skip them and write one line"
-    " 'old public-words hits skipped: <count from the scan>' in the report; fix only new hits."
-)
-MUTATION_NOTE = " Name the mutation in the report as `mutation: <what was changed, or none>` before reporting; replace the placeholder with your text, the preflight rejects it unfilled."
-
-
-def _mentions(paths, words) -> bool:
-    """True when any existing file in paths contains one of words (case-sensitive)."""
-    return any(any(w in read_text(p) for w in words) for p in paths if p and os.path.isfile(p))
-
-
-DOCS_EDIT_NOTE = " No docs task in this stage: name the docs your change makes stale (README, docs/) in your report; do not edit them."
-
-
-DOCS_READ_ONLY_NAMES = {"CLAUDE.md"}  # files every task reads as context
-DOCS_READ_ONLY_DIRS = (".notes/", ".work/")  # run notes and task files: context, never a docs edit
-DOCS_TOKEN_RE = re.compile(r"[\w.\-/]+")
-
-
-def _is_docs_path(tok) -> bool:
-    # Read-only context (CLAUDE.md, run notes, the work folder) is cited freely; any other .md, bare or in a folder, is a doc a task may edit.
-    if tok.rsplit("/", 1)[-1] in DOCS_READ_ONLY_NAMES or tok.startswith(DOCS_READ_ONLY_DIRS):
-        return False
-    return tok.startswith("docs/") or "/docs/" in tok or tok.endswith(".md")
-
-
-def docs_written(text) -> set[str]:
-    """-> the docs paths (a token under docs/ or ending .md; CLAUDE.md, .notes/ and .work/ paths are read-only context and exempt) on the Predicted paths and Outputs fields of a task file's TEXT."""
-    lines = field(text, "Predicted paths") + field(text, "Outputs")
-    toks = (t.rstrip(".") for line in lines for t in DOCS_TOKEN_RE.findall(line))
-    return {t for t in toks if _is_docs_path(t)}
-
-
-def owns_docs(text) -> bool:
-    """True when every Predicted path of a task file's TEXT is a doc (`*.md` or under docs/): that task owns the docs."""
-    paths = paths_in(text)
-    return bool(paths) and all(p in docs_written(text) for p in paths)
-
-
-def stage_has_docs_task(task_file) -> bool:
-    """True when a task file next to task_file owns the docs (see owns_docs)."""
-    d = os.path.dirname(task_file)
-    for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
-        if (re.fullmatch(r"task-\d+\.md", name) or name == os.path.basename(task_file)) and owns_docs(read_text(os.path.join(d, name))):
-            return True
-    return False
-
-
-def docs_owner_note(task_file) -> str:
-    """The docs-step line for a task that does not own the docs itself; '' for a docs task, which must write its docs."""
-    return "" if owns_docs(read_text(task_file)) else DOCS_OWNER_NOTE
-
-
-def mutation_note(task_file) -> str:
-    """The mutation-name line only when the task's Done line asks a mutation or a predicted path is a test file; '' otherwise."""
-    text = read_text(task_file)
-    asked = re.search(r"\bmutation\b", done_line(text), re.I)
-    tests = any(TEST_FILE.search(p) for p in paths_in(text))
-    return MUTATION_NOTE if asked or tests else ""
 
 
 def dev_notes(task_file, rework_file) -> str:

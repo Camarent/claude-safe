@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, plan_run
+from pipeline import briefs, briefs_leads, plan_run
 from pipeline.configuration import (
     ENV_NO_LEADS,
     ESCALATE_DRAFT_CHARS,
@@ -56,7 +56,7 @@ class SliceCapTest(unittest.TestCase):
 
 
 def fake_local(stdout):
-    return mock.patch.object(briefs, "run_py", return_value=SimpleNamespace(returncode=0, stdout=stdout, stderr=""))
+    return mock.patch.object(briefs_leads, "run_py", return_value=SimpleNamespace(returncode=0, stdout=stdout, stderr=""))
 
 
 class BuiltBriefTest(unittest.TestCase):
