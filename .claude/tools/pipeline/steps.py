@@ -52,13 +52,19 @@ from .configuration import (
     PLAN_ERROR as PLAN_ERROR,
 )
 from .e1 import model_for
-from .plan_files import paths_in, task_type, task_type_of
+from .plan_files import paths_in, task_type_of
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
 from .routing_log import UNLOGGED_WHY, unlogged_routes
 from .stagedir import resolve_stage
 from .steps_docfix import DOCFIX_WHY
 from .steps_docfix import repeated_pair as repeated_pair
 from .steps_env import ENV_REPAIR_WHY, GATES_KIND, TEST_KIND, env_repair, env_repair_kind
+from .steps_fields import (
+    escalate_reason as escalate_reason,
+)  # moved names, re-exported for driver.py and the tests of pipeline.steps
+from .steps_fields import (
+    task_type_field as task_type_field,
+)
 from .steps_history import (  # moved names, re-exported here (`X as X`) for the callers of pipeline.steps
     PLAN_ERROR_RE as PLAN_ERROR_RE,
 )
@@ -122,27 +128,6 @@ from .worktrees import deliverable_texts, files_sha, job_diff, job_dirty, job_he
 def _task_type(a, task) -> str:
     """-> the Type of TASK (task file, else its TASKS.md row; see plan_files.task_type_of)."""
     return task_type_of(getattr(a, "dir", "."), a.stage, task["id"])
-
-
-ESCALATE_COLON_RE = re.compile(r"^\s*(?:VERDICT:\s*)?ESCALATE:[ \t]*(.*)$", re.MULTILINE)  # `ESCALATE: <reason>`, text after the colon
-ESCALATE_BARE_RE = re.compile(r"^\s*VERDICT:[ \t]*ESCALATE[ \t]*(.*)$", re.MULTILINE)  # the verdict line alone; its reason is on the next line
-TYPE_HEADER_RE = re.compile(r"(?im)^(?:Type|Kind):")  # the Type header a task file may carry (plan_files.task_type reads its value)
-
-
-def escalate_reason(text) -> str:
-    """-> the first line after the ESCALATE line of a report: the text after its colon, else the next non-empty line; "" when there is no ESCALATE line."""
-    text = text or ""
-    m = ESCALATE_COLON_RE.search(text) or ESCALATE_BARE_RE.search(text)
-    if not m:
-        return ""
-    lines = [m[1], *text[m.end() :].splitlines()]
-    return next((x.strip() for x in lines if x.strip()), "")
-
-
-def task_type_field(d, stage, tid) -> str:
-    """-> the Type header of task TID's task file ("" when the file or the header is absent; plan_files.task_type gives `code` for no header)."""
-    text = read_text(work_path(os.path.join(d, WORK_DIR, stage), tid + ".md"))
-    return task_type(text) if TYPE_HEADER_RE.search(text) else ""
 
 
 def is_report(a, task) -> bool:
