@@ -251,6 +251,7 @@ from .plan_ptest import ptest_selector_problems
 from .plan_quotes import check_quotes
 from .plan_regex_clause import check_regex_clause
 from .plan_report import check_report_validator, check_type_inputs
+from .plan_required_checks import check_required_checks
 from .plan_research_hint import check_research_hint
 from .plan_rules import (
     _same,
@@ -345,6 +346,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_test_ban(d, e["id"], _workspace(d))
         + check_openapi_pin(d, e, ents, _workspace(d))
         + check_test_wrap(d, e["id"], _workspace(d))
+        + check_required_checks(d, e["id"], repo, _workspace(d))
         + check_qrun_operator(d, e["id"])
         + check_test_chain(d, e["id"])
         + check_unittest_path(d, e["id"])

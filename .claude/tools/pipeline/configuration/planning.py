@@ -167,6 +167,16 @@ TEST_BAN_KEY = "test_ban"  # pipeline.json: list of {"pattern": regex, "use": te
 TEST_BAN_PREFIX = "testban:"  # error prefix of plan_testcmd.check_test_ban
 TEST_WRAP_KEY = "test_wrap"  # pipeline.json: list of {"match": regex, "require": text, "use": wrapper}; a task `Test:` line matching `match` must contain `require` (plan_testwrap.check_test_wrap)
 TEST_WRAP_PREFIX = "testwrap:"  # error prefix of plan_testwrap.check_test_wrap
+REQUIRED_CHECKS_KEY = (
+    "required_checks"  # pipeline.json: list of CI check names the project requires; absent or empty = off (plan_required_checks.check_required_checks)
+)
+REQUIRED_CHECKS_WARN_PREFIX = "required-checks:"  # warning prefix of plan_required_checks.check_required_checks; plan_check.errors_of never fails on it
+CI_WORKFLOW_RE = r"^\.github/workflows/[^/]+\.ya?ml$"  # a Predicted path matching this is a CI workflow file (plan_required_checks)
+CI_MATRIX_RE = r"(?i)\bmatrix\b"  # a task text with this word changes a matrix value of a CI workflow (plan_required_checks)
+CI_JOBS_KEY_RE = r"^jobs:\s*$"  # the top-level `jobs:` key of a CI workflow (plan_required_checks)
+CI_JOB_ID_RE = r"^  ([A-Za-z0-9_.-]+):\s*$"  # a job id key under `jobs:` (two-space indent) (plan_required_checks)
+CI_JOB_NAME_RE = r"^    name:\s*['\"]?(.*?)['\"]?\s*$"  # a job's display name key (four-space indent) (plan_required_checks)
+CI_JOB_MATRIX_RE = r"^\s+matrix:\s*$"  # a job block with this line holds a matrix (plan_required_checks)
 OPENAPI_PIN_KEY = "openapi_pin"  # pipeline.json: {"test": pin test file, "marker": text of the regenerating task}; absent or empty = off (project.openapi_pin)
 OPENAPI_PIN_PREFIX = "openapi-pin:"  # error prefix of plan_openapi_pin.check_openapi_pin
 OPENAPI_PIN_ROUTE_RE = r"(?i)\broutes?\b"  # a task file matching this adds an API route (plan_openapi_pin)
