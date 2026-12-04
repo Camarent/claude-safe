@@ -121,9 +121,14 @@ def _reviewer_undefined_escalate(role, m, text):
     return bool(m) and m.group(1) == ESCALATE and role == "reviewer" and not ESCALATE_LINE_RE.search(text) and not ESCALATE_DEFECT_RE.search(text)
 
 
+def finding_lines(text):
+    """The findings of a report: its non-blank lines that are no VERDICT, counts or REPORT line, stripped, in order."""
+    return [ln.strip() for ln in text.splitlines() if ln.strip() and not FINDING_SKIP_RE.match(ln.strip())]
+
+
 def _has_finding(text):
     """True when a report holds a non-blank line that is no VERDICT, counts or REPORT line."""
-    return any(ln.strip() and not FINDING_SKIP_RE.match(ln.strip()) for ln in text.splitlines())
+    return bool(finding_lines(text))
 
 
 def _reviewer_stub(role, m, text):

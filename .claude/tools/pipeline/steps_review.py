@@ -8,12 +8,26 @@ import os
 import shlex
 
 from .briefs import plan_fix_prompt
-from .configuration import ARCHITECT, ESCALATE, EV_DISPATCH, EV_REPORT, EXTRA_ROUND_WHY, FAIL, MAX_ROUNDS, NIT_PASS_WHY, PASS, WORK_DIR, tool_cmd
+from .configuration import (
+    ARCHITECT,
+    ESCALATE,
+    EV_DISPATCH,
+    EV_REPORT,
+    EXTRA_ROUND_WHY,
+    FAIL,
+    LATER_NOTES_PATH,
+    MAX_ROUNDS,
+    NIT_PASS_WHY,
+    NIT_TIER_ROUNDS,
+    PASS,
+    WORK_DIR,
+    tool_cmd,
+)
 from .e1 import is_exact_fix
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, hint, script_ids
 from .util import paths, read_text, work_path, write_text
-from .verdicts import is_nit_only_fail
+from .verdicts import finding_lines, is_nit_only_fail
 
 
 def _script(task, rid, why, cmd):
@@ -43,9 +57,11 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
     if last["verdict"] in (FAIL, ESCALATE):
         if last["verdict"] == FAIL and (d := _docfix_dispatch(a, task, mine, rid, last)) is not None:
             return d
+        if (
+            last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and is_nit_only_fail(read_text(last["file"]))
+        ):  # nits only after N failed rounds: no defect left, PASS with the nits as notes
+            return _nit_pass(a, task, mine, rid, last, log)
         if s.rounds > MAX_ROUNDS - 1:
-            if last["verdict"] == FAIL and is_nit_only_fail(read_text(last["file"])):  # nits only: no defect left, PASS with the nits as notes
-                return _nit_pass(a, task, mine, rid, last, log)
             if _extra_rounds_ran(mine) < extra_rounds and (last["verdict"] == ESCALATE or is_exact_fix(last)):  # a plain FAIL goes to the lead
                 return _extra_round(a, task, mine, rid, disp)
             return {"action": "ask_main", "message": f"{task['id']}: review failed {s.rounds} rounds; findings {last['file']}" + hint(a, task["id"])}
@@ -54,8 +70,18 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
     return None
 
 
+def _later_nits(a, task, rid, text):
+    """Append each finding line of a nit-only report to the later-notes file as a `- task-N` bullet; the file is created when missing."""
+    path = os.path.join(getattr(a, "dir", "."), LATER_NOTES_PATH)
+    lines = [f"- {task['id']} nit ({rid}): {x.removeprefix('- ')}\n" for x in finding_lines(text)]
+    if lines:
+        old = read_text(path)
+        write_text(path, (old if not old or old.endswith("\n") else old + "\n") + "".join(lines))
+
+
 def _nit_pass(a, task, mine, rid, last, log):
-    """A nit-only reviewer FAIL after the failed rounds: a PASS report event with the nits file as its notes, so the task passes (None). No extra round, no lead."""
+    """A nit-only reviewer FAIL after the failed rounds: its nits go to the later-notes file, then a PASS report event with the nits file as its notes, so the task passes (None). No extra round, no lead."""
+    _later_nits(a, task, rid, read_text(last["file"]))
     log(
         paths(a)[1],
         {
