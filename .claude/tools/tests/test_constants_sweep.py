@@ -75,6 +75,10 @@ FILE_FILES = (
     "localmodel/escalation_gate.py",
     "pipeline/plan_files.py",
     "pipeline/plan_check.py",
+    "pipeline/plan_check_feature.py",
+    "pipeline/plan_check_publish.py",
+    "pipeline/plan_check_notes.py",
+    "pipeline/plan_check_stage.py",
 )
 TIMEOUT_RE = re.compile(r"timeout=(300|900|120|60|3600|1500|30)\b")
 TIMEOUT_FILES = (

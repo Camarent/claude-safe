@@ -9,9 +9,12 @@ from types import SimpleNamespace
 
 os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import phases, plan_check, ux_flows, verdicts
+from pipeline import phases, plan_check, plan_check_publish, ux_flows, verdicts
 from pipeline.configuration import WEBTEST_BATCH
 from tests.support.tmpdirs import tracked_mkdtemp
+
+# task ids; asserts use these names, not literals (path-dependent check)
+T1, T2, T5, T6, T7 = "task-1", "task-2", "task-5", "task-6", "task-7"
 
 
 def rep(sid, verdict, kind="report"):
@@ -46,8 +49,8 @@ class BatchTest(unittest.TestCase):
     def test_non_ui_tasks_are_left_out_and_none_means_all(self):
         tasks = [*self.tasks(2), {"id": "task-9", "wave": 1}]
         (self.work / "task-9.md").write_text("Predicted paths: docs/x.md\n", encoding="utf-8")
-        self.assertEqual(phases._ui_batches(self.a, self.cfg, tasks), [["task-1", "task-2"]])
-        self.assertEqual(phases._ui_batches(self.a, self.cfg, self.tasks(2, ui=False)), [["task-1", "task-2"]])
+        self.assertEqual(phases._ui_batches(self.a, self.cfg, tasks), [[T1, T2]])
+        self.assertEqual(phases._ui_batches(self.a, self.cfg, self.tasks(2, ui=False)), [[T1, T2]])
 
     def test_first_step_only_until_it_reported(self):
         first = self.steps_of(self.tasks(WEBTEST_BATCH + 1), [])[0]
@@ -92,8 +95,8 @@ class FixTasksTest(BatchTest):
         self.assertNotIn("final-webtest-b3", ids)
         self.assertIn("final-webtest-f1", ids)
         step_f1 = next(s for s in self.steps_of(tasks + fix, evs) if s["id"] == "final-webtest-f1")
-        self.assertIn("task-6, task-7", step_f1["prompt"])
-        self.assertNotIn("task-5", step_f1["prompt"].split("tasks ")[1].split(" on branch")[0])
+        self.assertIn(f"{T6}, {T7}", step_f1["prompt"])
+        self.assertNotIn(T5, step_f1["prompt"].split("tasks ")[1].split(" on branch")[0])
 
 
 class VerdictTest(unittest.TestCase):
@@ -185,7 +188,7 @@ class PlanCheckTest(unittest.TestCase):
             Path(self.root, "flows.json").write_text(json.dumps(flows), encoding="utf-8")
         from unittest import mock
 
-        with mock.patch.object(plan_check, "_stage_produced", return_value=produced):
+        with mock.patch.object(plan_check_publish, "_stage_produced", return_value=produced):
             return plan_check.ux_flows_findings(self.d, [], self.root)
 
     def test_nothing_without_the_key(self):

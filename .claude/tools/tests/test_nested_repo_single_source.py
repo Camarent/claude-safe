@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph_merge_fix, graph_merge_steps, plan_check, plan_files, plan_insert, plan_rules, worktree
+from pipeline import graph_merge_fix, graph_merge_steps, plan_check, plan_check_publish, plan_files, plan_insert, plan_rules, worktree
 from pipeline.configuration import WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -117,7 +117,7 @@ class OverlapReadsOnce(unittest.TestCase):
             with open(os.path.join(d, f"task-{n}.md"), "w", encoding="utf-8") as f:
                 f.write(f"Predicted paths: {paths}\n")
             ents.append({"id": f"task-{n}", "wave": wave})
-        with mock.patch.object(plan_check, "task_path_modes", wraps=plan_files.task_path_modes) as read:
+        with mock.patch.object(plan_check_publish, "task_path_modes", wraps=plan_files.task_path_modes) as read:
             probs = plan_check._overlap_problems(d, ents)
         self.assertEqual(read.call_count, len(ents))
         ids = [e["id"] for e in ents]

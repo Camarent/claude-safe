@@ -1,4 +1,4 @@
-"""Return annotations, group 2: every public top-level def of pipeline/plan_check.py, pipeline/plan_check_task.py and pipeline/plan_check_task_rules.py declares a return type."""
+"""Return annotations, group 2: every public top-level def of pipeline/plan_check*.py declares a return type."""
 
 import ast
 import os
@@ -9,6 +9,10 @@ MODULES = [
     os.path.join(TOOLS, "pipeline", "plan_check.py"),
     os.path.join(TOOLS, "pipeline", "plan_check_task.py"),
     os.path.join(TOOLS, "pipeline", "plan_check_task_rules.py"),
+    os.path.join(TOOLS, "pipeline", "plan_check_feature.py"),
+    os.path.join(TOOLS, "pipeline", "plan_check_publish.py"),
+    os.path.join(TOOLS, "pipeline", "plan_check_notes.py"),
+    os.path.join(TOOLS, "pipeline", "plan_check_stage.py"),
 ]
 
 
