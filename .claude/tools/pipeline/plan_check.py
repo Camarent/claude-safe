@@ -204,6 +204,7 @@ from .plan_check_task import (
 from .plan_check_task import (
     repo_of as repo_of,
 )
+from .plan_collect import collect_problems
 from .plan_commands import command_findings
 from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
@@ -332,6 +333,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_exists(d, e["id"], repo)
         + check_cite_exists(d, e["id"], repo, ents)
         + ptest_selector_problems(d, e["id"], repo)
+        + collect_problems(d, e["id"], repo)
         + check_test_quoting(d, e["id"])
         + check_test_commands(d, e["id"], repo, produced)
         + check_git_paths(d, e["id"], repo)

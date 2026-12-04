@@ -306,3 +306,7 @@ GENERATED_HEAD_LINES = 5  # lines at the top of a file searched for the generate
 GENERATED_WARN_PREFIX = "generated:"  # warning prefix of plan_rules.check_generated_paths; plan_check.errors_of never fails on it
 NEW_TEST_GLOB = "test_*.py"  # name of a new test file a task creates (plan_rules.check_new_test_run)
 NEW_TEST_RUN_PREFIX = "test-run:"  # error prefix of plan_rules.check_new_test_run: the new test file no Test line runs
+PYTEST_NAME = "pytest"  # a Test: command token with this basename is a pytest run (plan_collect.collect_problems)
+PYTEST_COLLECT_FLAG = "--collect-only"  # appended to a pytest Test: command: it lists the tests without running them
+PYTEST_NO_TESTS_EXIT = 5  # pytest exit code when no test was collected (plan_collect.collect_problems: a zero-test selector)
+PYTEST_COLLECT_TIMEOUT_S = 120  # one `--collect-only` run of a pytest Test: command
