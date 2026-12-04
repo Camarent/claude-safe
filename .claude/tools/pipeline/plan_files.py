@@ -7,15 +7,93 @@ from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_EYES_TAG,
     ORCH_LOG,
-    PHASES_DIR,
-    PLAN_FILE,
-    PLAN_MAX_PHASES,
     QRUN_PATTERN,
     STARTED_EVENTS,
     TASKS_FILE,
     WORK_DIR,
     is_ui_path,
     tool_cmd,
+)
+from .plan_phases import (
+    FINISH_RE as FINISH_RE,
+)
+from .plan_phases import (
+    PHASE_HEAD as PHASE_HEAD,
+)
+from .plan_phases import (
+    PlanError as PlanError,
+)
+from .plan_phases import (
+    _depends_reach as _depends_reach,
+)
+from .plan_phases import (
+    _is_phase_dir as _is_phase_dir,
+)
+from .plan_phases import (
+    _place as _place,
+)
+from .plan_phases import (
+    _refuse_started as _refuse_started,
+)
+from .plan_phases import (
+    cell as cell,
+)
+from .plan_phases import (
+    csv as csv,
+)
+from .plan_phases import (
+    earlier_phase_tasks_mds as earlier_phase_tasks_mds,
+)
+from .plan_phases import (
+    ensure_finish as ensure_finish,
+)
+from .plan_phases import (
+    feature_dir as feature_dir,
+)
+from .plan_phases import (
+    insert_before as insert_before,
+)
+from .plan_phases import (
+    insert_phase as insert_phase,
+)
+from .plan_phases import (
+    is_finish_dir as is_finish_dir,
+)
+from .plan_phases import (
+    is_finish_phase as is_finish_phase,
+)
+from .plan_phases import (
+    is_last_phase as is_last_phase,
+)
+from .plan_phases import (
+    is_later_phase as is_later_phase,
+)
+from .plan_phases import (
+    is_mid_phase as is_mid_phase,
+)
+from .plan_phases import (
+    next_open_phase as next_open_phase,
+)
+from .plan_phases import (
+    next_phase_no as next_phase_no,
+)
+from .plan_phases import (
+    parse_phase_rows as parse_phase_rows,
+)
+from .plan_phases import (
+    phase_ref as phase_ref,
+)
+from .plan_phases import (
+    phases_ordered as phases_ordered,
+)
+from .plan_phases import (
+    plan_path as plan_path,
+)
+from .plan_phases import (
+    read_phases as read_phases,
+)
+from .plan_phases import (
+    write_phases as write_phases,
 )
 from .stagedir import resolve_stage
 from .util import read_jsonl, read_text, work_path, write_text
@@ -61,32 +139,13 @@ def acceptance_items(plan_md_text) -> list[tuple[str, str]]:
     return out
 
 
-PHASE_HEAD = "| phase | goal | done_when | depends | paths | status | tasks |\n|---|---|---|---|---|---|---|\n"
-
-
-class PlanError(Exception):
-    """Invalid plan input; the CLI prints it and exits 2."""
-
-
 def stage_of(feature, phase) -> str:
     return f"{feature}/phases/{phase['dir']}"
-
-
-def feature_dir(a) -> str:
-    return os.path.join(a.dir, WORK_DIR, a.feature)
 
 
 def stage_dir(a) -> str:
     """`.work/S`, else `.work/*/phases/S` (S may also be `F/phases/NN-name`)."""
     return resolve_stage(a.dir, a.stage, strict=False, phases=True)
-
-
-def csv(s) -> list[str]:
-    return [x.strip() for x in (s or "").split(",") if x.strip()]
-
-
-def cell(s) -> str:
-    return str(s).replace("|", "/").replace("\n", " ").strip()
 
 
 def overlap(p1, p2) -> tuple[str, str] | None:
@@ -102,202 +161,14 @@ def overlap(p1, p2) -> tuple[str, str] | None:
 # ---- Plan.md -------------------------------------------------------------
 
 
-def plan_path(a) -> str:
-    return os.path.join(feature_dir(a), PLAN_FILE)
-
-
 def init_plan(a) -> None:
     os.makedirs(os.path.join(feature_dir(a), "phases"), exist_ok=True)
     write_text(plan_path(a), f"# Plan: {a.feature}\n\n## Goal\n{a.goal.strip()}\n\n{CHECKLIST_HEAD}\n\n## Phases\n{PHASE_HEAD}")
 
 
-def read_phases(a) -> list[dict]:
-    """-> list of {dir, goal, done_when, depends[], paths[], status, tasks} from the Plan.md table (tasks = the architect's estimate, 0 = unknown)."""
-    return parse_phase_rows(read_text(plan_path(a)))
-
-
-def _is_phase_dir(name):
-    """`NN-name`: two digits, a dash, then a non-empty single-line rest."""
-    return len(name) > 3 and name[:2].isdecimal() and name[2] == "-" and "\n" not in name[3:]
-
-
-def parse_phase_rows(plan_md_text) -> list[dict]:
-    out = []
-    for line in plan_md_text.splitlines():
-        c = [x.strip() for x in line.strip().strip("|").split("|")]
-        if len(c) in (6, 7) and _is_phase_dir(c[0]):  # 6 columns = a Plan.md written before the tasks estimate
-            est = int(c[6]) if len(c) == 7 and c[6].isdigit() else 0
-            out.append({"dir": c[0], "goal": c[1], "done_when": c[2], "depends": csv(c[3]), "paths": csv(c[4]), "status": c[5], "tasks": est})
-    return out
-
-
-def is_mid_phase(tasks_md) -> bool:
-    """True when `tasks_md` sits in `.work/<feature>/phases/NN-name/` and that phase is not the last row of the feature's Plan.md. Decided from Plan.md at run time, so phases added after the stage was created still count."""
-    folder = os.path.dirname(os.path.abspath(tasks_md))
-    parent = os.path.dirname(folder)
-    if os.path.basename(parent) != "phases":
-        return False
-    names = [p["dir"] for p in parse_phase_rows(read_text(os.path.join(os.path.dirname(parent), PLAN_FILE)))]
-    return os.path.basename(folder) in names and names[-1] != os.path.basename(folder)
-
-
-def is_last_phase(folder) -> bool:
-    """True when `folder` is `.work/<feature>/phases/NN-name/` and that phase is the last row of the feature's Plan.md (the finish phase when there is one)."""
-    parent = os.path.dirname(os.path.abspath(folder))
-    if os.path.basename(parent) != PHASES_DIR:
-        return False
-    names = [p["dir"] for p in parse_phase_rows(read_text(os.path.join(os.path.dirname(parent), PLAN_FILE)))]
-    return bool(names) and names[-1] == os.path.basename(os.path.abspath(folder))
-
-
-FINISH_RE = re.compile(r"\d\d-finish")
 PATH_DIRS = r"(?:[\w.-]+/)"  # the path-token pieces the plan and request scanners share: directory run, file name
 PATH_NAME = r"[\w.-]+"
 PATH_FILE = rf"{PATH_DIRS}*{PATH_NAME}\.\w{{1,6}}"  # optional directories, a name, an extension of 1-6 word characters
-
-
-def is_finish_dir(name) -> bool:
-    """True for the closing phase of a feature (`NN-finish`): no tasks of its own; it runs tests, audits, master merge, push, index, cleanup and the feature retro."""
-    return bool(FINISH_RE.fullmatch(name))
-
-
-def is_finish_phase(tasks_md) -> bool:
-    """True when `tasks_md` sits in a `.work/<feature>/phases/NN-finish/` folder."""
-    folder = os.path.dirname(os.path.abspath(tasks_md))
-    return os.path.basename(os.path.dirname(folder)) == "phases" and is_finish_dir(os.path.basename(folder))
-
-
-def is_later_phase(tasks_md) -> bool:
-    """True when `tasks_md` sits in `.work/<feature>/phases/NN-name/` and a Plan.md row comes before that phase (phase 2 and later, the finish phase too)."""
-    folder = os.path.dirname(os.path.abspath(tasks_md))
-    parent = os.path.dirname(folder)
-    if os.path.basename(parent) != PHASES_DIR:
-        return False
-    names = [p["dir"] for p in parse_phase_rows(read_text(os.path.join(os.path.dirname(parent), PLAN_FILE)))]
-    return os.path.basename(folder) in names and names.index(os.path.basename(folder)) > 0
-
-
-def earlier_phase_tasks_mds(finish_tasks_md) -> list[str]:
-    """TASKS.md paths of the phases before the finish phase, in Plan.md order (the audits look at their tasks)."""
-    folder = os.path.dirname(os.path.abspath(finish_tasks_md))
-    phases_dir = os.path.dirname(folder)
-    names = [p["dir"] for p in parse_phase_rows(read_text(os.path.join(os.path.dirname(phases_dir), PLAN_FILE)))]
-    out = [os.path.join(phases_dir, n, TASKS_FILE) for n in names if not is_finish_dir(n)]
-    return [t for t in out if os.path.exists(t)]
-
-
-def next_phase_no(phases) -> int:
-    """Number of the phase after the last one. 99 is the last: `100-` breaks the NN- folder names."""
-    n = int(phases[-1]["dir"][:2]) + 1
-    if n > PLAN_MAX_PHASES:
-        raise ValueError(f"Plan.md has phase {phases[-1]['dir']}: no NN- number left for the finish phase (phases end at 99)")
-    return n
-
-
-def ensure_finish(a) -> bool:
-    """Append the `NN-finish` row to Plan.md when the feature has task phases and none yet. -> True when it added the row."""
-    phases = read_phases(a)
-    if not phases or any(is_finish_dir(p["dir"]) for p in phases):
-        return False
-    n = next_phase_no(phases)
-    phases.append(
-        {
-            "dir": f"{n:02d}-finish",
-            "goal": "tests, audits, master merge, push, cleanup, feature retro",
-            "done_when": "true",
-            "depends": [phases[-1]["dir"]],
-            "paths": [],
-            "status": "todo",
-            "tasks": 0,
-        }
-    )
-    write_phases(a, phases)
-    return True
-
-
-def _refuse_started(root, later):
-    for p in later:
-        folder = os.path.join(root, p["dir"])
-        if p["status"] != "todo" or (os.path.isdir(folder) and os.listdir(folder)):
-            raise PlanError(f"cannot insert before {p['dir']}: it has started (status {p['status']} or files in its folder)")
-
-
-def _place(a, phases, new, pos, num):
-    """Put `new` at index `pos` with number `num` (its `dir` is set here) and renumber phases[pos:]: rows, folders, depends. A closing `NN-finish` phase also depends on `new`. Refuses when one of them has started (not `todo`, or files in its folder). -> the new list."""
-    root = os.path.join(feature_dir(a), "phases")
-    later = phases[pos:]
-    _refuse_started(root, later)
-    new["dir"] = f"{num:02d}-{new['dir']}"
-    ren = {p["dir"]: f"{num + 1 + i:02d}-{p['dir'][3:]}" for i, p in enumerate(later)}
-    for p in reversed(later):  # highest number first: no target name is taken yet
-        if os.path.isdir(os.path.join(root, p["dir"])):
-            os.rename(os.path.join(root, p["dir"]), os.path.join(root, ren[p["dir"]]))
-    for p in phases:
-        p["depends"] = [ren.get(d, d) for d in p["depends"]]
-    for p in later:
-        p["dir"] = ren.get(p["dir"], p["dir"])
-        if is_finish_dir(p["dir"]) and new["dir"] not in p["depends"]:
-            p["depends"] = [*p["depends"], new["dir"]]
-    return [*phases[:pos], new, *later]
-
-
-def insert_phase(a, phases, new, after) -> list[dict]:
-    """Put `new` after phase `after` and renumber the later phases (see `_place`). -> the new list."""
-    pos = next((i for i, p in enumerate(phases) if after in (p["dir"], p["dir"][3:])), None)
-    if pos is None:
-        raise PlanError(f"--after: unknown phase {after}")
-    return _place(a, phases, new, pos + 1, int(phases[pos]["dir"][:2]) + 1)
-
-
-def insert_before(a, phases, new, before) -> list[dict]:
-    """Put `new` ahead of phase `before` and renumber it and the later phases (see `_place`): `new` takes the number after the phase before it (00 when first) and `before` gets the new phase in its depends. -> the new list."""
-    pos = next((i for i, p in enumerate(phases) if before in (p["dir"], p["dir"][3:])), None)
-    if pos is None:
-        raise PlanError(f"--before: unknown phase {before}")
-    out = _place(a, phases, new, pos, int(phases[pos - 1]["dir"][:2]) + 1 if pos else 0)
-    out[pos + 1]["depends"] = [*out[pos + 1]["depends"], new["dir"]]  # `before` waits for the new phase
-    return out
-
-
-def write_phases(a, phases) -> None:
-    txt = read_text(plan_path(a)).split("## Phases")[0]
-    rows = "".join(
-        "| "
-        + " | ".join([p["dir"], cell(p["goal"]), cell(p["done_when"]), ",".join(p["depends"]), ",".join(p["paths"]), p["status"], str(p.get("tasks", 0))])
-        + " |\n"
-        for p in phases
-    )
-    write_text(plan_path(a), txt + "## Phases\n" + PHASE_HEAD + rows)
-
-
-def phase_ref(phases, name) -> dict | None:
-    """-> phase whose folder is `name` or `NN-name`'s suffix is `name`, else None."""
-    return next((p for p in phases if name in (p["dir"], p["dir"][3:])), None)
-
-
-def _depends_reach(phases, src, dst):
-    """True when phase SRC reaches phase DST by following depends (transitively)."""
-    target = phase_ref(phases, dst)
-    seen, todo = set(), [src]
-    while todo:
-        p = phase_ref(phases, todo.pop())
-        if p is None or p["dir"] in seen:
-            continue
-        if p is target:
-            return True
-        seen.add(p["dir"])
-        todo.extend(p["depends"])
-    return False
-
-
-def phases_ordered(phases, x_dir, y_dir) -> bool:
-    """-> True when one phase reaches the other through depends (transitively; names match like phase_ref), so their paths never run at once."""
-    return _depends_reach(phases, x_dir, y_dir) or _depends_reach(phases, y_dir, x_dir)
-
-
-def next_open_phase(phases) -> dict | None:
-    """The first phase that is not done and whose dependencies are all done, else None."""
-    return next((p for p in phases if p["status"] != "done" and all((phase_ref(phases, d) or {}).get("status") == "done" for d in p["depends"])), None)
 
 
 # ---- TASKS.md --------------------------------------------------------------
