@@ -176,6 +176,14 @@ def ux_flows(cfg=None) -> str:
     return str((cfg or {}).get(UX_FLOWS_KEY) or "")
 
 
+UX_EXTENSION_DIR_KEY = "ux_extension_dir"  # pipeline.json key: directory (repo-relative) of an unpacked Chrome extension that ux_shots.js loads (--load-extension); no key: no extension
+
+
+def ux_extension_dir(cfg=None) -> str:
+    """-> the `ux_extension_dir` of cfg (repo-relative), '' when none is configured."""
+    return str((cfg or {}).get(UX_EXTENSION_DIR_KEY) or "")
+
+
 WEBTEST_REQUIRES_KEY = "webtest_requires_tools"  # pipeline.json: tool-name prefixes a headless session needs for the browser check (list; [] or false = no check, the step always runs)
 WEBTEST_AVAILABLE_KEY = "webtest_tools_available"  # pipeline.json: false where no browser MCP server exists for headless sessions: the browser check is then recorded as skipped (UNVERIFIED-WEB), never run
 WEBTEST_TOOL_PREFIXES = ("mcp__chrome-devtools",)  # default of `webtest_requires_tools`
