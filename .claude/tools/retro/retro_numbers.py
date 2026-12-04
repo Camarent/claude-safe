@@ -18,7 +18,19 @@ import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.configuration import DIGEST_TOTAL_RE, HOME, LEAD_AGENT_EV, LEAD_AGENT_UNMATCHED_EV, LEAD_EV, METRICS_LOG, MODEL_SONNET, SEARCH_TOOL_NAMES
+from pipeline.configuration import (
+    DIGEST_TOTAL_RE,
+    HOME,
+    LEAD_AGENT_EV,
+    LEAD_AGENT_UNMATCHED_EV,
+    LEAD_EV,
+    METRICS_LOG,
+    MODEL_SONNET,
+    READ_ONLY_FLAG,
+    SEARCH_TOOL_NAMES,
+    SESS_LP_CALLS,
+    SESS_SEARCH_CALLS,
+)
 from pipeline.metrics import session_totals
 from pipeline.shellwords import starts_command
 from pipeline.util import append_jsonl, now, read_jsonl
@@ -38,6 +50,7 @@ NOTOOLS_SHARE = 0.5  # tools-missing: more than this share of sessions without t
 LP_RE = "(?:" + "|".join(rf"(?:^|[\s;|&(/]){re.escape(n)}" for n in SEARCH_TOOL_NAMES) + ")"  # the tool by any name in SEARCH_TOOL_NAMES
 CENT = 0.005  # digest-stale: USD difference that counts as a mismatch
 NAV_SHARE = 0.3  # goal: at least this share of search calls (local.py vs grep) goes through local.py
+ROLE_ORDER = ("dev", "reviewer", "architect", "sec-auditor", "arch-auditor", "lead")  # roles always shown by role_lines; other agent kinds follow when present
 
 
 CTX_SLOW_S = 300  # context step longer than this trips context-slow (owner 2026-11-01: ideal under 300 s, hard limit 600 s)
@@ -150,6 +163,45 @@ def role_ratios(rows):
     return ", ".join(f"{k} {a}/{t} ({a / t:.0%})" for k, (a, t) in sorted(agg.items()) if t) or "none"
 
 
+def _calls(r):
+    """-> (search calls, lp calls) of one row. Session keys (SESS_SEARCH_CALLS, SESS_LP_CALLS) first; then row['search'] for search; old rows fall back to grep + nav and nav."""
+    if SESS_SEARCH_CALLS in r:
+        search = r[SESS_SEARCH_CALLS]
+    elif "search" in r:
+        search = r["search"]
+    else:
+        search = r["grep"] + r["nav"]
+    lp = r[SESS_LP_CALLS] if SESS_LP_CALLS in r else r["nav"]
+    return search, lp
+
+
+def _role_line(stage, kind, n, units, search, lp):
+    """One role line: sessions, cost, search and lp calls, nav share; the goal flag when the share is under NAV_SHARE on GREP_MIN calls."""
+    share = lp / search if search else None
+    flag = f" <{NAV_SHARE:.0%} goal" if share is not None and search >= GREP_MIN and share < NAV_SHARE else ""
+    share_txt = "n/a" if share is None else f"{share:.0%}"
+    return f"RETRO-ROLE {stage or '?'} {kind:<13} sessions {n}, cost {units / 1000:.1f}k units, search {search}, lp {lp}, nav share {share_txt}{flag}"
+
+
+def role_lines(rows_by_stage):
+    """Per stage and role one line (ROLE_ORDER roles always; other kinds when present): sessions, cost, search calls, lp calls, nav share. Rows are (kind, desc, counts)."""
+    out = []
+    for stage, rows in rows_by_stage.items():
+        agg: dict = {}
+        for kind, _, r in rows:
+            search, lp = _calls(r)
+            a = agg.setdefault(kind, [0, 0.0, 0, 0])
+            a[0] += 1
+            a[1] += r.get("units", 0.0)
+            a[2] += search
+            a[3] += lp
+        kinds = [*ROLE_ORDER, *sorted(k for k in agg if k not in ROLE_ORDER)]
+        for kind in kinds:
+            n, units, search, lp = agg.get(kind, [0, 0.0, 0, 0])
+            out.append(_role_line(stage, kind, n, units, search, lp))
+    return out
+
+
 def explore_ratio(rows):
     """Stage-wide share of first-search calls that went through local.py (it saves tokens, not time: raw grep hits fill the context)."""
     g, n, o = (sum(r[k] for _, _, r in rows) for k in ("grep", "nav", "offload"))
@@ -205,9 +257,19 @@ def _before(r, since):
     return bool(since and r["first"] and r["first"] < since)
 
 
-def _add_lead(sid, lead, since, rows, sig):
+def _with_session(r, rec):
+    """-> r with the stage and the SESS_* call counts of its metrics session record REC; r unchanged when REC is None or an old line lacks the keys."""
+    if rec:
+        r["stage"] = rec.get("stage") or ""
+        for k in (SESS_LP_CALLS, SESS_SEARCH_CALLS):
+            if k in rec:
+                r[k] = rec[k]
+    return r
+
+
+def _add_lead(sid, lead, since, rows, sig, sess):
     """-> units of the lead log, or 0.0 when it is older than since (it still owns its in-stage subagents)."""
-    r = scan(lead)
+    r = _with_session(scan(lead), sess.get(sid))
     if _before(r, since):  # an old lead still owns its in-stage subagents
         return 0.0
     rows.append(("lead", "-", r))
@@ -215,14 +277,16 @@ def _add_lead(sid, lead, since, rows, sig):
     return r["units"]
 
 
-def analyse(paths, since=0.0, sids=None):
+def analyse(paths, since=0.0, sids=None, sess=None):
+    """-> (signals, rows, total units). SESS: metrics session records by sid; a headless session's lead row takes its stage and call counts."""
     sig: list[tuple[str, str]] = []
     rows: list[tuple[str, str, dict]] = []
     total, heavy = 0.0, 0.0
     by_task: dict = {}
+    sess = sess or {}
     for sid, lead, agents in ledger.find_sessions(paths, sids):
         if lead:
-            total += _add_lead(sid, lead, since, rows, sig)
+            total += _add_lead(sid, lead, since, rows, sig, sess)
         for path, meta in agents:
             r = scan(path)
             if _before(r, since):
@@ -717,16 +781,24 @@ def main(argv=None):
     ap.add_argument("--out", default="")
     ap.add_argument("--metrics", default="", help="metrics.jsonl for the per-wave breakdown (default: next to --orch)")
     ap.add_argument("--verdict", action="store_true", help="print `VERDICT: DONE` first (script step reports)")
+    ap.add_argument(READ_ONLY_FLAG, action="store_true", help="print only: do not append lead rows to metrics.jsonl")
     a = ap.parse_args(argv)
     m = a.metrics or (os.path.join(os.path.dirname(a.orch), METRICS_LOG) if a.orch else "")
-    sig, rows, total = analyse(a.paths, stage_start(a.orch), ledger.metrics_sids(m))
-    lead_rows(m, a.orch, a.paths)
-    lead_agent_events(m, a.orch, a.paths)
+    sess = {str(r["sid"]): r for r in _read_metrics(m) if r.get("ev") == "session" and r.get("sid")}
+    sig, rows, total = analyse(a.paths, stage_start(a.orch), ledger.metrics_sids(m), sess)
+    if not a.read_only:
+        lead_rows(m, a.orch, a.paths)
+        lead_agent_events(m, a.orch, a.paths)
     digest = os.path.join(os.path.dirname(m), "retro", "retro-digest.md") if m else ""
     text = render(sig + metrics_signals(m) + digest_check(m, digest), rows, total)
+    first_stage = _stage_of(_read_metrics(m))
+    by_stage: dict = {first_stage: []}  # the first stage always gets its role lines, even with no rows
+    for kind, desc, r in rows:  # each row labelled with its own session's stage; rows without one get the first stage of metrics.jsonl
+        by_stage.setdefault(r.get("stage") or first_stage, []).append((kind, desc, r))
     text = "\n".join(
         [
             text,
+            *role_lines(by_stage),
             *_stage_lead_lines(a),
             *wave_breakdown(m),
             *prereview_lines(a.orch),

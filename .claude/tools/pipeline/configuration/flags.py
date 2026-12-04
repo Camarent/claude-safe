@@ -229,3 +229,4 @@ def ops_flags(d=None) -> list[str]:
 
 
 OPS_FLAGS = ops_flags()
+READ_ONLY_FLAG = "--read-only"  # retro_numbers.py: print only, do not append lead rows to metrics.jsonl
