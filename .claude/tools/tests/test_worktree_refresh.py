@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import gitx, worktree, worktree_merge
+from pipeline import gitx, worktree, worktree_merge, worktree_refresh
 
 GIT = ["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
 
@@ -49,6 +49,8 @@ class RefreshTest(unittest.TestCase):
             mock.patch.object(worktree, "live_job", return_value=info),
             mock.patch.object(worktree, "layout", return_value=({}, self.repo, self.wt, "job")),
             mock.patch.object(worktree_merge, "layout", return_value=({}, self.repo, self.wt, "job")),
+            mock.patch.object(worktree_refresh, "live_job", return_value=info),
+            mock.patch.object(worktree_refresh, "layout", return_value=({}, self.repo, self.wt, "job")),
         ]
         for patcher in patches:
             patcher.start()

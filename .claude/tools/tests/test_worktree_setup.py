@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import worktree
+from pipeline import worktree, worktree_setup
 from pipeline.configuration import PROJECT_DEFAULTS
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -16,7 +16,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 class RunSetupTest(unittest.TestCase):
     def setUp(self):
         self.root = tracked_mkdtemp()
-        patch = mock.patch.object(worktree, "remove")
+        patch = mock.patch.object(worktree_setup, "remove")
         self.remove = patch.start()
         self.addCleanup(patch.stop)
 
@@ -69,13 +69,13 @@ class RequirementsInstallTest(unittest.TestCase):
     def setUp(self):
         self.root = tracked_mkdtemp()
         self.a_dir = tracked_mkdtemp()
-        patch = mock.patch.object(worktree, "remove")
+        patch = mock.patch.object(worktree_setup, "remove")
         self.remove = patch.start()
         self.addCleanup(patch.stop)
         patch = mock.patch.object(worktree.util, "append_jsonl")
         self.events = patch.start()
         self.addCleanup(patch.stop)
-        patch = mock.patch.object(worktree.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "", ""))
+        patch = mock.patch.object(worktree_setup.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "", ""))
         self.fake_run = patch.start()
         self.addCleanup(patch.stop)
 
@@ -99,7 +99,7 @@ class RequirementsInstallTest(unittest.TestCase):
         Path(self.root, "dev.txt").write_text("", encoding="utf-8")
         self.setup_with({"worktree_setup": ["true"], "worktree_requirements": ["*.txt"]})
         evs = [c.args[1]["ev"] for c in self.events.call_args_list]
-        self.assertEqual(evs, [worktree.EV_SETUP] * 3)  # one command + two requirements files
+        self.assertEqual(evs, [worktree_setup.EV_SETUP] * 3)  # one command + two requirements files
 
     def test_missing_requirements_file_is_skipped(self):
         self.setup_with({"worktree_requirements": ["requirements*.txt"]})

@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import util, worktree
+from pipeline import util, worktree, worktree_setup
 from pipeline.configuration import EV_SETUP, METRICS_LOG, WORK_DIR
 from tests.support.tmpdirs import tracked_tmpdir
 
@@ -37,7 +37,7 @@ class SetupEventTest(unittest.TestCase):
     def test_failing_command_is_logged_then_raises(self):
         ticks = iter([0.0, 0.5])
         cfg = {"worktree_setup": ["exit 3"], "worktree_setup_timeout": 30}
-        with mock.patch.object(worktree, "remove") as remove, self.assertRaises(RuntimeError):
+        with mock.patch.object(worktree_setup, "remove") as remove, self.assertRaises(RuntimeError):
             worktree._run_setup(self.a_dir, "s", SETUP_FOR, self.root.name, cfg, clock=lambda: next(ticks))
         remove.assert_called_once()
         self.assertEqual([(e["rc"], e["seconds"]) for e in self.events()], [(3, 0.5)])

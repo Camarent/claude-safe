@@ -101,13 +101,13 @@ class CrashAndVersionTest(unittest.TestCase):
 
     def test_old_git_gives_a_clear_error(self):
         out = subprocess.CompletedProcess([], 0, stdout="git version 2.30.1\n", stderr="")
-        with mock.patch.object(worktree_merge, "_GIT_VERSION", []), mock.patch.object(worktree.subprocess, "run", return_value=out) as run:
+        with mock.patch.object(worktree_merge, "_GIT_VERSION", []), mock.patch.object(worktree_merge.subprocess, "run", return_value=out) as run:
             for _ in range(2):
                 with self.assertRaisesRegex(RuntimeError, r"git >= 2\.38 needed"):
                     worktree._need_merge_tree()
             self.assertEqual(run.call_count, 1)  # read once
         out = subprocess.CompletedProcess([], 0, stdout="git version 2.43.0\n", stderr="")
-        with mock.patch.object(worktree_merge, "_GIT_VERSION", []), mock.patch.object(worktree.subprocess, "run", return_value=out):
+        with mock.patch.object(worktree_merge, "_GIT_VERSION", []), mock.patch.object(worktree_merge.subprocess, "run", return_value=out):
             worktree._need_merge_tree()
 
     def test_save_patch_failure_leaves_one_stderr_line(self):
