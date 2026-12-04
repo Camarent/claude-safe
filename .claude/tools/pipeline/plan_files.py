@@ -368,7 +368,7 @@ TITLE_UI_YES_RE = re.compile(
 )  # UI_YES_RE without its line anchor, with a leading word boundary: a title may hold the token mid-text, but not inside a word like GUI
 
 
-def declared_ui(text):
+def declared_ui(text) -> str | None:
     """-> 'yes' or 'no' for the task file `UI:` line in text, None when it has none."""
     if UI_YES_RE.search(text):
         return "yes"
