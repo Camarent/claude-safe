@@ -17,7 +17,12 @@ RELEASE_FILE_PATH, RELEASE_FILE_PATTERN, RELEASE_FILE_COUNT = "path", "pattern",
 RELEASE_VERSION_GROUP = "version"  # the one named group a version_files pattern must hold
 RELEASE_VERSION_PLACEHOLDER = "{version}"  # placeholder in tag_pattern, replaced by the version X.Y.Z
 RELEASE_DEFAULT_TAG_PATTERN = "v{version}"  # tag of a release_script project, and the default tag_pattern
-RELEASE_DEFAULT_TYPES = {"feat": "minor", "fix": "patch", "perf": "patch"}  # commit type -> level; any other type (docs, chore, test, ...) = no release
+RELEASE_DEFAULT_TYPES = {
+    "feat": "minor",
+    "fix": "patch",
+    "perf": "patch",
+    "chore": "patch",
+}  # commit type -> level; any other type (docs, test, ...) = no release
 RELEASE_LEVELS = ("patch", "minor", "major")  # the bump levels, lowest first
 RELEASE_MAJOR_MARK = "!"  # a conventional title with this after the type (`feat!: x`) = major
 RELEASE_BREAKING_NOTE = "BREAKING CHANGE"  # a title containing this = major
@@ -112,7 +117,7 @@ def title_level(cfg, title: str) -> str | None:
     """-> the bump level ('patch', 'minor', 'major') a PR title asks for, or None (no release).
 
     Only a conventional title (`type(scope)!: description`) gives a level: a `!` after the type or a BREAKING CHANGE note in the
-    title = major; otherwise the type's level from `types`. Docs, chore and other types not in `types`, and any non-conventional title, = None.
+    title = major; otherwise the type's level from `types`. Docs and other types not in `types`, and any non-conventional title, = None.
     None too when the project has no release section.
     """
     entries = release_entries(cfg)

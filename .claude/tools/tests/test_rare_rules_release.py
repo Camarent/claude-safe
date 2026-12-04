@@ -25,8 +25,8 @@ class DependencyReleaseRule(unittest.TestCase):
     def test_rule_names_fix_deps_title(self):
         self.assertIn("names `fix(deps):` as the PR title", self.rule)
 
-    def test_rule_says_chore_title_gives_no_release(self):
-        self.assertIn("A `chore(...)` title gives no release in title_level", self.rule)
+    def test_rule_says_chore_title_gives_a_patch(self):
+        self.assertIn("A `chore(...)` title releases a patch in title_level", self.rule)
 
 
 if __name__ == "__main__":
