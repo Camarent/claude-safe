@@ -4,6 +4,7 @@ import re
 
 PR_GATE_TIMEOUT_S = 1800  # seconds one pr-ready gate command may run before the step is BLOCKED
 PR_GATES_STEP = "pr-ready gates"  # step name in the pr-ready report and the BLOCKED text
+UV_BIN_ENV = "UV_BIN"  # env var scripts/dev.sh reads for the absolute path of uv (gate runs have a CI-like PATH without the host uv dir)
 COV_GATE_NAME = "cov"  # the pr-ready gate whose command runs under the CI-like PATH (tool setting CI_PATH); other gates keep the host PATH
 CI_PATH = "/usr/bin:/bin"  # system dirs only, the CI runner's PATH: no host user dirs (they hold the cs-* tools), no /usr/local/bin (tool setting CI_PATH)
 PROJECT_VENV_BIN = (

@@ -14,6 +14,7 @@ export UV_PROJECT_ENVIRONMENT="$uvdir/venv"
 export UV_PYTHON_PREFERENCE=only-system   # never download an interpreter
 export UV_NO_PROGRESS=1
 
+uv() { if [ -n "${UV_BIN:-}" ]; then "$UV_BIN" "$@"; else command uv "$@"; fi; }   # UV_BIN: absolute uv for a run under a CI-like PATH (pr-ready and final gates)
 run() { uv run --frozen --no-sync "$@"; }
 
 # ccn [-C N] [PATH...]: lizard CCN check; default limit 15 over .claude/tools, a given -C N and PATHs replace them

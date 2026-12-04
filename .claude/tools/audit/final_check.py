@@ -39,7 +39,7 @@ from pipeline.configuration import (
     METRICS_LOG,
     WORK_DIR,
     ConfigError,
-    ci_gate_path,
+    ci_gate_env,
     each_of,
     final_gates_of,
     gates_of,
@@ -333,7 +333,7 @@ def report(results, gates=None):
 
 def final_env(cfg, workspace, repo) -> dict:
     """-> the env of every final-gate command: the host env and test_env, with PATH = the CI-like PATH of REPO (ci_gate_path), as the pr-ready cov gate runs."""
-    return {**os.environ, **test_env(cfg, workspace), "PATH": ci_gate_path(repo)}
+    return {**os.environ, **test_env(cfg, workspace), **ci_gate_env(repo)}
 
 
 def main(argv=None):

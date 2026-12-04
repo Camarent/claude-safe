@@ -26,7 +26,7 @@ from .configuration import (
     TASKS_FILE,
     WORK_DIR,
     all_gates_of,
-    ci_gate_path,
+    ci_gate_env,
     project,
     release_branch,
     repo_path,
@@ -278,7 +278,7 @@ def _gate_kw(name, repo) -> dict:
     """-> the runner keywords of one pr-ready gate: the cov gate runs with the CI-like PATH of REPO (ci_gate_path; the rest of the env kept); every other gate gets none, so the host PATH."""
     if name != COV_GATE_NAME:
         return {}
-    return {"env": {**os.environ, **GIT_SAFE_ENV, "PATH": ci_gate_path(repo)}}
+    return {"env": {**os.environ, **GIT_SAFE_ENV, **ci_gate_env(repo)}}
 
 
 def _settles_alone(repo, cfg, out, run_cmd, **kw) -> bool:

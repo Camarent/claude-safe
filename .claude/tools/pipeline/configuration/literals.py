@@ -10,7 +10,7 @@ from typing import Any
 
 from .errors import ConfigError
 from .limits import LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
-from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN
+from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
 from .provider_literals import _provider_fallback, _providers, names, provider_routes
 from .setting_parsers import _non_negative, _positive, _text, count_setting
@@ -199,13 +199,15 @@ def _swallow(where, exc):
 
 
 def ci_gate_path(repo) -> str:
-    """-> the CI-like PATH of a run in REPO: the project venv bin, then the system dirs of tool setting CI_PATH, then the dir of the `uv` the dev scripts
-    call (the CI runner has it installed; the host keeps it outside the system dirs). No other host user dirs (they hold the cs-* tools)."""
-    dirs = [os.path.join(repo, *PROJECT_VENV_BIN), tool_setting("CI_PATH")]
+    """-> the CI-like PATH of a run in REPO: the project venv bin, then the system dirs of tool setting CI_PATH. No host user dirs (they hold the cs-* tools)."""
+    return os.pathsep.join([os.path.join(repo, *PROJECT_VENV_BIN), tool_setting("CI_PATH")])
+
+
+def ci_gate_env(repo) -> dict[str, str]:
+    """-> the env keys of a gate run in REPO: the CI-like PATH, and UV_BIN = the host's `uv` by absolute path (scripts/dev.sh runs it; the CI runner has uv on
+    its PATH, the host keeps it outside the system dirs, so the PATH stays CI-like and only uv is reached by path)."""
     uv = shutil.which("uv")
-    if uv:
-        dirs.append(os.path.dirname(uv))
-    return os.pathsep.join(dirs)
+    return {"PATH": ci_gate_path(repo), **({UV_BIN_ENV: uv} if uv else {})}
 
 
 def tool_setting(name) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS

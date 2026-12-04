@@ -40,10 +40,15 @@ class CiPathEnvTest(unittest.TestCase):
         path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
         self.assertEqual(path, os.pathsep.join([os.path.join(self.repo, *PROJECT_VENV_BIN), "/usr/bin:/bin"]))
 
-    def test_cov_gate_child_path_ends_with_the_dir_of_uv(self):
-        with mock.patch("shutil.which", return_value="/opt/uvhome/bin/uv"):
-            path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
-        self.assertEqual(path.split(os.pathsep)[-1], "/opt/uvhome/bin")
+    def test_cov_gate_env_names_uv_by_absolute_path_and_keeps_the_path_ci_like(self):
+        with mock.patch("shutil.which", return_value="/usr/local/bin/uv"):
+            env = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]
+        self.assertEqual(env["UV_BIN"], "/usr/local/bin/uv")
+        self.assertNotIn("/usr/local/bin", env["PATH"].split(os.pathsep))
+
+    def test_cov_gate_env_has_no_uv_bin_when_uv_is_missing(self):
+        os.environ.pop("UV_BIN", None)
+        self.assertNotIn("UV_BIN", pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"])
 
     def test_cov_gate_child_path_has_no_usr_local_bin(self):
         path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
