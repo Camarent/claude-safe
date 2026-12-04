@@ -1,17 +1,15 @@
 """Characterization pins for the plan_files split: every name stays importable from pipeline.plan_files, the phase functions keep their behaviour on fixtures, and plan_files / plan_phases stay under 500 lines."""
 
 import os
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, TOOLS)
 from pipeline import plan_files
 from pipeline.configuration import WORK_DIR
 
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PIPE = os.path.join(TOOLS, "pipeline")
 
 NAMES = (
