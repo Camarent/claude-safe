@@ -1,0 +1,60 @@
+"""pipeline.affected: a test that names a planned file (text scan, no import) is affected; a decoy naming another file is not."""
+
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import affected
+from pipeline.configuration.paths import tool_cmd
+
+
+class NameScanTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.join(tmp.name, "tools")
+        self.tests = os.path.join(self.root, "tests")
+        self.put("pipeline/plan_check.py", "X = 1\n")
+        self.put("pipeline/plan_files.py", "Y = 2\n")
+        self.put("tests/test_pins_name.py", "import ast\nPINNED = 'plan_check.py'\n")
+        self.put("tests/test_decoy.py", "DECOY = 'plan_files.py'\n")
+
+    def put(self, rel, text):
+        full = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def planned(self, rel):
+        return os.path.join(self.root, rel)
+
+    def test_test_naming_planned_file_is_listed(self):
+        got = affected.importers([self.planned("pipeline/plan_check.py")], self.tests, self.root)
+        self.assertEqual(got, ["test_pins_name.py"])
+
+    def test_decoy_naming_other_file_is_not_listed(self):
+        got = affected.importers([self.planned("pipeline/plan_check.py")], self.tests, self.root)
+        self.assertNotIn("test_decoy.py", got)
+
+    def test_script_run_lists_name_pinning_test(self):
+        # The CLI resolves its tree from its own location, so run a copy placed in the fixture tree.
+        real_script = shlex.split(tool_cmd("pipeline/affected.py"))[-1]
+        copied = os.path.join(self.root, "pipeline", "affected.py")
+        shutil.copy(real_script, copied)
+        prefix = shlex.split(tool_cmd("pipeline/affected.py"))[:-1]
+        done = subprocess.run(
+            [*prefix, copied, self.planned("pipeline/plan_check.py")],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(done.stdout.strip(), "test_pins_name.py")
+
+
+if __name__ == "__main__":
+    unittest.main()

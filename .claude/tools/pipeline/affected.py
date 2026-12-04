@@ -5,7 +5,9 @@ The architect runs it on the planned paths and pastes the result into the task's
     python3 -I .claude/tools/pipeline/affected.py .claude/tools/pipeline/plan_review.py
 
 A planned path maps to a dotted module name relative to the source root (`.claude/tools`): `pipeline.plan_review`.
-A test imports it when its `import` or `from ... import` names that module (or a name inside it)."""
+A test imports it when its `import` or `from ... import` names that module (or a name inside it).
+A test also counts when its text contains the file name of a planned path (`plan_check.py`), a plain substring check:
+a test that pins a file by name (an ast or text scan) is affected by that file even without an import."""
 
 import ast
 import os
@@ -36,9 +38,10 @@ def imported_names(source) -> set[str]:
 
 
 def importers(paths, tests_dir, root) -> list[str]:
-    """-> sorted test files under tests_dir (relative to it) that import a module of any planned path."""
+    """-> sorted test files under tests_dir (relative to it) that import a module of any planned path or name a planned file."""
     wanted = {m for m in (module_name(p, root) for p in paths) if m}
-    if not wanted:
+    file_names = {os.path.basename(p) for p in paths if p.endswith(".py")}
+    if not wanted and not file_names:
         return []
     found = []
     for dirpath, _, files in os.walk(tests_dir):
@@ -47,8 +50,9 @@ def importers(paths, tests_dir, root) -> list[str]:
                 continue
             full = os.path.join(dirpath, name)
             with open(full, encoding="utf-8") as fh:
-                if imported_names(fh.read()) & wanted:
-                    found.append(os.path.relpath(full, tests_dir))
+                text = fh.read()
+            if imported_names(text) & wanted or any(file_name in text for file_name in file_names):
+                found.append(os.path.relpath(full, tests_dir))
     return sorted(found)
 
 
