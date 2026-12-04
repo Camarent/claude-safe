@@ -82,6 +82,13 @@ class PrStepsHelpers(unittest.TestCase):
         self.assertIn(err[-600:], msg)
         self.assertNotIn("-" * 100, msg)
 
+    def test_red_entry_shows_fail_line_before_the_last_lines(self):
+        # Warnings come last in the log; the FAIL line sits far above the last-N window.
+        out = "\n".join(["FAILED tests/test_x.py::test_y"] + ["step ok"] * 10 + ["no such table: coverage_schema"] * 30)
+        entry = pr_ops._red_entry("make test", out, out, 3)
+        self.assertIn("FAILED tests/test_x.py::test_y", entry)
+        self.assertNotIn("no such table", entry)
+
     def test_open_pr_variants(self):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
