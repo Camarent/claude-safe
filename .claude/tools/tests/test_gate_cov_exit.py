@@ -80,6 +80,9 @@ class CovGatePathTest(unittest.TestCase):
         cwd = mock.patch("os.getcwd", return_value=self.ws.name)
         cwd.start()
         self.addCleanup(cwd.stop)
+        which = mock.patch("shutil.which", return_value=None)  # the host's uv dir would change the expected PATH
+        which.start()
+        self.addCleanup(which.stop)
 
     def _run_gates(self):
         runner = _EnvRunner()

@@ -29,6 +29,9 @@ class CiPathEnvTest(unittest.TestCase):
         cwd = mock.patch("os.getcwd", return_value=self.repo)  # tool_setting reads pipeline.json from the cwd: none here
         cwd.start()
         self.addCleanup(cwd.stop)
+        which = mock.patch("shutil.which", return_value=None)  # the host's uv dir would change the expected PATH
+        which.start()
+        self.addCleanup(which.stop)
 
     def test_default_ci_path_is_system_dirs_only(self):
         self.assertEqual(CI_PATH, "/usr/bin:/bin")
@@ -36,6 +39,11 @@ class CiPathEnvTest(unittest.TestCase):
     def test_cov_gate_child_path_is_project_venv_bin_then_ci_path(self):
         path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
         self.assertEqual(path, os.pathsep.join([os.path.join(self.repo, *PROJECT_VENV_BIN), "/usr/bin:/bin"]))
+
+    def test_cov_gate_child_path_ends_with_the_dir_of_uv(self):
+        with mock.patch("shutil.which", return_value="/opt/uvhome/bin/uv"):
+            path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
+        self.assertEqual(path.split(os.pathsep)[-1], "/opt/uvhome/bin")
 
     def test_cov_gate_child_path_has_no_usr_local_bin(self):
         path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]

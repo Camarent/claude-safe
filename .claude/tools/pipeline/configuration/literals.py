@@ -4,6 +4,7 @@ and leaves a swallowed() line on stderr."""
 
 import os
 import re
+import shutil
 import sys
 from typing import Any
 
@@ -198,8 +199,13 @@ def _swallow(where, exc):
 
 
 def ci_gate_path(repo) -> str:
-    """-> the CI-like PATH of a run in REPO: the project venv bin, then the system dirs of tool setting CI_PATH. No host user dirs (they hold the cs-* tools)."""
-    return os.pathsep.join([os.path.join(repo, *PROJECT_VENV_BIN), tool_setting("CI_PATH")])
+    """-> the CI-like PATH of a run in REPO: the project venv bin, then the system dirs of tool setting CI_PATH, then the dir of the `uv` the dev scripts
+    call (the CI runner has it installed; the host keeps it outside the system dirs). No other host user dirs (they hold the cs-* tools)."""
+    dirs = [os.path.join(repo, *PROJECT_VENV_BIN), tool_setting("CI_PATH")]
+    uv = shutil.which("uv")
+    if uv:
+        dirs.append(os.path.dirname(uv))
+    return os.pathsep.join(dirs)
 
 
 def tool_setting(name) -> Any:  # the type follows the setting: a float timeout, the remote str or the price tuple of _SETTINGS
