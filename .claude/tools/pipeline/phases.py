@@ -1,14 +1,15 @@
 """Phases after the planned tasks: wave merge prompt, tests, docs, audits, fix cycle, post-publish steps."""
 
-import fnmatch
-import json
+import fnmatch as fnmatch
+import json as json
 import os
 import re
 import shlex
 from collections.abc import Iterator
 from pathlib import Path
 
-from . import gitx, pr_mode
+from . import gitx as gitx
+from . import pr_mode
 from .audit_phases import (
     _wb,
     audit_base,
@@ -18,44 +19,38 @@ from .audit_phases import (
     fix_step,
     last_report,
 )
-from .briefs import UNVERIFIED_RULE, head_note, serve_dir, tail, ux_flows_note, webtest_build_note
+from .briefs import (
+    UNVERIFIED_RULE as UNVERIFIED_RULE,
+)
+from .briefs import (
+    head_note as head_note,
+)
+from .briefs import (
+    serve_dir as serve_dir,
+)
+from .briefs import (
+    tail,
+)
+from .briefs import (
+    ux_flows_note as ux_flows_note,
+)
+from .briefs import (
+    webtest_build_note as webtest_build_note,
+)
 from .configuration import (
     ACCEPTANCE_STEP,
     BLOCKED,
     DOCS_LINKS_CMD_KEY,
     DONE,
-    EV_DISPATCH,
     FAIL,
-    FINAL_GATES_KEY,
-    FINAL_TEST_RERUN_STEP,
-    FINALTEST_TRIAGE_STEP,
     FINDINGS_FIX_ROUNDS_KEY,
-    FIX_WEB_STEP,
-    MERGE_GATES_KEY,
     MODEL_HAIKU,
-    PASS,
     PASS_WITH_MANUAL,
     PLAN_FILE,
     PRACTICES_DIR,
-    PREFLIGHT_MARKER,
-    PUBLISH_BUILD,
-    PUBLISH_CWD,
-    PUBLISH_FILES,
-    PUBLISH_KEY,
     PUBLISH_LINE_RE,
-    PUBLISH_OUT,
-    PUBLISH_PAGE,
     PUBLISH_RE,
-    SCRATCH_DIR,
-    STARTED_EVENTS,
     TASKS_FILE,
-    WEBTEST_AGAIN_SUFFIX,
-    WEBTEST_BATCH,
-    WEBTEST_BATCH_SUFFIX,
-    WEBTEST_EFFORT,
-    WEBTEST_FIX_SUFFIX,
-    WEBTEST_STEP,
-    WEBTEST_WIDTHS,
     WORK_DIR,
     allowed,
     gates_of,
@@ -63,22 +58,172 @@ from .configuration import (
     project,
     repo_path,
     tool_cmd,
-    ui_paths,
-    webtest_model,
-    webtest_tools_missing,
+)
+from .configuration import (
+    EV_DISPATCH as EV_DISPATCH,
+)
+from .configuration import (
+    FINAL_GATES_KEY as FINAL_GATES_KEY,
+)
+from .configuration import (
+    FINAL_TEST_RERUN_STEP as FINAL_TEST_RERUN_STEP,
+)
+from .configuration import (
+    FINALTEST_TRIAGE_STEP as FINALTEST_TRIAGE_STEP,
+)
+from .configuration import (
+    FIX_WEB_STEP as FIX_WEB_STEP,
+)
+from .configuration import (
+    MERGE_GATES_KEY as MERGE_GATES_KEY,
+)
+from .configuration import (
+    PASS as PASS,
+)
+from .configuration import (
+    PREFLIGHT_MARKER as PREFLIGHT_MARKER,
+)
+from .configuration import (
+    PUBLISH_BUILD as PUBLISH_BUILD,
+)
+from .configuration import (
+    PUBLISH_CWD as PUBLISH_CWD,
+)
+from .configuration import (
+    PUBLISH_FILES as PUBLISH_FILES,
+)
+from .configuration import (
+    PUBLISH_KEY as PUBLISH_KEY,
+)
+from .configuration import (
+    PUBLISH_OUT as PUBLISH_OUT,
+)
+from .configuration import (
+    PUBLISH_PAGE as PUBLISH_PAGE,
+)
+from .configuration import (
+    SCRATCH_DIR as SCRATCH_DIR,
+)
+from .configuration import (
+    STARTED_EVENTS as STARTED_EVENTS,
+)
+from .configuration import (
+    WEBTEST_AGAIN_SUFFIX as WEBTEST_AGAIN_SUFFIX,
+)
+from .configuration import (
+    WEBTEST_BATCH as WEBTEST_BATCH,
+)
+from .configuration import (
+    WEBTEST_BATCH_SUFFIX as WEBTEST_BATCH_SUFFIX,
+)
+from .configuration import (
+    WEBTEST_EFFORT as WEBTEST_EFFORT,
+)
+from .configuration import (
+    WEBTEST_FIX_SUFFIX as WEBTEST_FIX_SUFFIX,
+)
+from .configuration import (
+    WEBTEST_STEP as WEBTEST_STEP,
+)
+from .configuration import (
+    WEBTEST_WIDTHS as WEBTEST_WIDTHS,
+)
+from .configuration import (
+    ui_paths as ui_paths,
+)
+from .configuration import (
+    webtest_model as webtest_model,
+)
+from .configuration import (
+    webtest_tools_missing as webtest_tools_missing,
 )
 from .configuration.release import release_enabled
 from .entry import name_of_stage
 from .phase_audit import DEFAULT_EVERY, audit_due
-from .plan_files import acceptance_items, is_finish_phase, task_paths
-from .steps import history, last_verdict, ops_as_script, step
+from .phases_publish import (
+    _REPUBLISH_FILES as _REPUBLISH_FILES,
+)
+from .phases_publish import (
+    _REPUBLISH_HEAD as _REPUBLISH_HEAD,
+)
+from .phases_publish import (
+    _REPUBLISH_NO_RECIPE as _REPUBLISH_NO_RECIPE,
+)
+from .phases_publish import (
+    _REPUBLISH_RECIPE as _REPUBLISH_RECIPE,
+)
+from .phases_publish import (
+    _cleanup_step as _cleanup_step,
+)
+from .phases_publish import (
+    _publish_steps as _publish_steps,
+)
+from .phases_publish import (
+    _push_master as _push_master,
+)
+from .phases_publish import (
+    _republish_brief as _republish_brief,
+)
+from .phases_test import (
+    _final_test_step as _final_test_step,
+)
+from .phases_test import (
+    _head_moved as _head_moved,
+)
+from .phases_test import (
+    _preflight_head as _preflight_head,
+)
+from .phases_test import (
+    _ran_on_current_head as _ran_on_current_head,
+)
+from .phases_test import (
+    _recorded_head as _recorded_head,
+)
+from .phases_test import (
+    _serve_stop_step as _serve_stop_step,
+)
+from .phases_test import (
+    _split_fix_tasks as _split_fix_tasks,
+)
+from .phases_test import (
+    _stage_head as _stage_head,
+)
+from .phases_test import (
+    _started_before as _started_before,
+)
+from .phases_test import (
+    _test_phases as _test_phases,
+)
+from .phases_test import (
+    _triage_step as _triage_step,
+)
+from .phases_test import (
+    _ui_batches as _ui_batches,
+)
+from .phases_test import (
+    _web_test_id as _web_test_id,
+)
+from .phases_test import (
+    _web_test_phases as _web_test_phases,
+)
+from .phases_test import (
+    _web_test_step as _web_test_step,
+)
+from .phases_test import (
+    _webskip_step as _webskip_step,
+)
+from .phases_test import (
+    _with_head as _with_head,
+)
+from .phases_test import (
+    env_hint as env_hint,
+)
+from .plan_files import acceptance_items, is_finish_phase
+from .plan_files import task_paths as task_paths
+from .steps import history as history
+from .steps import last_verdict, step
+from .steps import ops_as_script as ops_as_script
 from .util import paths
-
-
-def test_env_hint(cfg) -> str:
-    """Instruction text for the env vars the project's test commands need ("" when none)."""
-    env = cfg.get("test_env") or {}
-    return "qrun sets " + " ".join(f"{k}" for k in env) + " itself (no prefix, no export), " if env else ""
 
 
 def gate_text(cfg, merge=False) -> str:
@@ -266,132 +411,6 @@ def _merge_release_cleanup(c):
         yield [c.script("branch-cleanup", "cleanup", "after the release: delete the stage branch (local and remote), prune, back on the release branch")]
 
 
-def _push_master(c):
-    a, flags, S = c.a, c.flags, c.S
-    if (
-        flags["push"] and flags["merge"] and (pr_mode.direct_flow(a) or not pr_mode.derived(a)) and pr_mode.has_origin(a)
-    ):  # with the PR flow the squash lands on origin through GitHub (a protected branch is never pushed directly); a repo without `origin` has nothing to push
-        rel = c.cfg["branch_release"]
-        yield [
-            ops_as_script(
-                a,
-                c.cfg,
-                step(
-                    "push-master",
-                    "ops",
-                    MODEL_HAIKU,
-                    f"Stage {S}: after the release into `{rel}`, push the release branch in each repo that was merged: `git -C <repo> -c credential.helper='!gh auth git-credential' push origin {rel}` (a nested repo: its own release branch, the one the stage branch was squashed into). "
-                    f"Write .work/{S}/push-master.md: first line `VERDICT: DONE|FAIL`, then one line per repo (pushed / local-only / error). A repo with no `origin` remote (`git remote` empty) is local-only: report it as such, never FAIL."
-                    + tail(a, "{rid}", allowed(DONE, FAIL), "the failing repo and error"),
-                    {DONE},
-                    None,
-                    "after the release merge: push the release branch",
-                ),
-                "push",
-            )
-        ]
-
-
-_REPUBLISH_HEAD = "Stage {S}: read the `PUBLISH:` line in .work/{S}/TASKS.md and republish each listed artifact (read the live artifact first). "
-_REPUBLISH_RECIPE = (
-    "URL {url} has a build recipe: run `{build}` in `{cwd}` (its scratch dir is `{out_dir}`). "
-    "Then read the live artifact to learn its layout. "
-    "Then publish `{page}`{files} to that URL in place: never create a new artifact, omit the icon, keep the capabilities. "
-)
-_REPUBLISH_FILES = " plus these files ({pairs}; paths relative to `{cwd}`)"
-_REPUBLISH_NO_RECIPE = "A URL with no `publish` entry in pipeline.json: no build recipe configured, report FAIL if the page cannot be built. "
-
-
-def _republish_brief(a, S, pub_line, entries):
-    """-> the republish brief: the base text, then per URL of the PUBLISH line with a `publish` entry its build recipe, then the no-recipe rule."""
-    out_dir = os.path.join(os.path.abspath(a.dir), WORK_DIR, S, SCRATCH_DIR)
-    text = _REPUBLISH_HEAD.replace("{S}", str(S))
-    listed = set(re.split(r"[\s,;]+", pub_line))  # whole URLs: one URL that prefixes another must not match both
-    for url, e in entries.items():
-        if url not in listed:
-            continue
-        cwd = os.path.normpath(os.path.join(os.path.abspath(a.dir), e[PUBLISH_CWD]))
-        pairs = ", ".join(f"`{pub}` from `{src.replace(PUBLISH_OUT, out_dir)}`" for pub, src in e[PUBLISH_FILES].items())
-        text += _REPUBLISH_RECIPE.format(
-            url=url,
-            build=e[PUBLISH_BUILD].replace(PUBLISH_OUT, shlex.quote(out_dir)),
-            cwd=cwd,
-            out_dir=out_dir,
-            page=e[PUBLISH_PAGE].replace(PUBLISH_OUT, out_dir),
-            files=_REPUBLISH_FILES.format(pairs=pairs, cwd=cwd) if pairs else "",
-        )
-    return text + _REPUBLISH_NO_RECIPE
-
-
-def _publish_steps(c):
-    a, flags, S = c.a, c.flags, c.S
-    if c.pub:
-        yield [
-            step(
-                "republish",
-                "publisher",
-                MODEL_HAIKU,
-                _republish_brief(a, S, c.pub_line, c.cfg[PUBLISH_KEY])
-                + f"Write .work/{S}/republish.md: first line `VERDICT: DONE|FAIL`."
-                + tail(a, "{rid}", allowed(DONE, FAIL), "the artifact that failed"),
-                {DONE},
-                None,
-                "after push: republish artifacts",
-            )
-        ]
-    if flags["index"]:
-        yield [
-            step(
-                "index-refresh",
-                "script",
-                None,
-                f"{tool_cmd('index_step.py')} --dir {shlex.quote(os.path.abspath(a.dir))}",
-                {DONE, FAIL},
-                None,
-                "after merge/publish: refresh the code index (a failure is only a warning in the retro)",
-            )
-        ]
-    if flags["ui"] and c.pub and flags["live"]:
-        yield [
-            step(
-                "live-check",
-                "web-tester",
-                MODEL_HAIKU,
-                f"Stage {S}: open each URL of the `PUBLISH:` line in .work/{S}/TASKS.md and run the smoke list in .work/{S}/live-check.md (what to open, what must show). "
-                f"VERDICT: PASS = every item shows as listed; FAIL = any item differs (name it)."
-                + UNVERIFIED_RULE
-                + tail(a, "{rid}", allowed(DONE, FAIL, BLOCKED), "the failed items"),
-                {DONE, PASS},
-                None,
-                "after publish: live pages match the smoke list",
-            )
-        ]
-        yield [_serve_stop_step(a, "live-check-stop")]
-
-
-def _cleanup_step(c):
-    a, S = c.a, c.S
-    if c.flags["clean"]:
-        yield [
-            ops_as_script(
-                a,
-                c.cfg,
-                step(
-                    "cleanup",
-                    "ops",
-                    MODEL_HAIKU,
-                    f"Stage {S}: runs last, after publish. First run `{tool_cmd('wt.py')} clean --stage {S} --dir {os.path.abspath(a.dir)}` (removes leftover job worktrees and branches; skip when pipeline.json has no `worktrees`). In {os.path.abspath(a.dir)}/.work/{S}/ delete the finished plan and task files: task-*.md (including task-N-list.md and any other task-*-*.md), reports/report-a*.md except your own reports/report-{{rid}}.md and every report whose first line is a BLOCKED, FAIL or ESCALATE verdict (the retro reads them), leads/ (all files), and scratch lists the tasks created. KEEP TASKS.md (the stage index), orch.jsonl and every other file. Delete nothing outside .work/{S}/ and never touch another stage's folder. "
-                    f"Write .work/{S}/cleanup.md: first line `VERDICT: DONE|FAIL`, then `deleted N files` and the kept file names."
-                    + tail(a, "{rid}", allowed(DONE, FAIL), "the file that could not be deleted"),
-                    {DONE, FAIL},
-                    None,
-                    "after publish: remove finished task and plan files (a failure is only a warning)",
-                ),
-                "cleanup",
-            )
-        ]
-
-
 def _acceptance_after_ready(c):
     """Plain stage: the acceptance step keeps its old slot, after the version bump and PR ready, before the local merge. The finish phase runs it earlier (see final_phases)."""
     if not c.finish:
@@ -410,224 +429,6 @@ def final_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
     yield from audit_phases(a, flags, tasks, evs)
     for build in _FINAL_BUILDERS:
         yield from build(c)
-
-
-def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
-    S = a.stage
-    if cfg.get("gates") or cfg.get(MERGE_GATES_KEY) or cfg.get(FINAL_GATES_KEY):
-        return step(
-            sid,
-            "script",
-            None,
-            f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {S}",
-            ok_s,
-            None,
-            "final verification by script: gates and per-path checks from pipeline.json, no model",
-        )
-    return step(
-        sid,
-        "tester",
-        MODEL_HAIKU,
-        f"Stage {S}: verify the merged result on branch `{_wb(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the done criteria in .work/{S}/TASKS.md. For node tests: {test_env_hint(cfg)}pass globs not directories; run python tests as python3 -I <file>. Warning gate (owner 2026-10-28): also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
-        + tail(a, "{rid}", allowed(PASS, FAIL)),
-        ok_t,
-    )
-
-
-def _serve_stop_step(a, sid):
-    """Script safety net after a web-tester step: stop the dev servers it started (the TTL ends them anyway)."""
-    return step(
-        sid,
-        "script",
-        None,
-        f"{tool_cmd('servectl.py')} stop --state-dir {shlex.quote(serve_dir(a))}",
-        {DONE, FAIL},
-        None,
-        "stop any dev server the web-tester left running (servectl; the TTL is the second net)",
-    )
-
-
-def _web_test_step(a, cfg, ids, sid, ok, prev=""):
-    """One browser check of the UI tasks IDS (a batch): every `Done:` criterion of each task, the project flows, both widths and themes. PREV: the report of the earlier run of this batch; a re-check then verifies only its FAIL and UNVERIFIED items."""
-    S = a.stage
-    return step(
-        sid,
-        "web-tester",
-        webtest_model(cfg),
-        f"Stage {S}: browser-check the UI changed by tasks {ids} on branch `{_wb(a, cfg)}`: every criterion of the `Done:` of each of these tasks (.work/{S}/task-N.md), no item cap (this step holds at most {WEBTEST_BATCH} tasks)."
-        f" UI paths (globs): {', '.join(ui_paths(cfg))}."
-        f" Serve only with servectl and this state dir: `--state-dir {shlex.quote(serve_dir(a))}`."
-        + webtest_build_note(cfg)
-        + ux_flows_note(a, cfg)
-        + head_note(a)
-        + f" Check {WEBTEST_WIDTHS} in light and dark, include one wrong-input path and the end state of a flow (a session's finish screen) when a task changes it; read console and network messages."
-        + (
-            f" Re-check: the fix tasks ran; verify only the FAIL and UNVERIFIED items of the earlier report {prev} and say PASS or FAIL per item."
-            if prev
-            else ""
-        )
-        + UNVERIFIED_RULE
-        + tail(a, "{rid}", allowed(PASS, FAIL, BLOCKED)),
-        ok,
-        WEBTEST_EFFORT,
-    )
-
-
-def _ui_batches(a, cfg, tasks, fallback=True):
-    """-> the task ids of TASKS in batches of WEBTEST_BATCH: the tasks whose Predicted paths match `ui_paths` (all of them when none does and FALLBACK, as a path may sit in a nested repo)."""
-    d = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
-    globs = ui_paths(cfg)
-    hit = [t["id"] for t in tasks if any(fnmatch.fnmatch(p, g) or fnmatch.fnmatch(os.path.basename(p), g) for p in task_paths(d, t["id"]) for g in globs)]
-    ids = hit or ([t["id"] for t in tasks] if fallback else [])
-    return [ids[i : i + WEBTEST_BATCH] for i in range(0, len(ids), WEBTEST_BATCH)]
-
-
-def _web_test_id(k, again=False, fix=False):
-    """-> the step id of batch K (0-based): the first batch keeps WEBTEST_STEP; FIX batches (the tasks the fix round added) are numbered apart."""
-    suffix = f"{WEBTEST_FIX_SUFFIX}{k + 1}" if fix else (f"{WEBTEST_BATCH_SUFFIX}{k + 1}" if k else "")
-    return WEBTEST_STEP + suffix + (WEBTEST_AGAIN_SUFFIX if again else "")
-
-
-def _split_fix_tasks(evs, tasks):
-    """-> (the tasks that existed when the fix round started, the tasks it added). Before that round, or when no task has a start event, every task is original: the batch layout never shifts under a finished check."""
-    fix = [e for e in history(evs, FIX_WEB_STEP) if e["ev"] == EV_DISPATCH]
-    if not fix:
-        return tasks, []
-    before = _started_before(evs, fix[0]["t"])
-    orig = [t for t in tasks if t["id"] in before]
-    return (orig, [t for t in tasks if t["id"] not in before]) if orig else (tasks, [])
-
-
-def _started_before(evs, t) -> set:
-    """The ids of the tasks with a start event before time T."""
-    return {e["task"] for e in evs if e.get("ev") in STARTED_EVENTS and e.get("task") and e.get("t", 0) < t}
-
-
-def _webskip_step(a, cfg, tasks):
-    """The script step that records the browser check as skipped (UNVERIFIED-WEB) for the tasks of the batches."""
-    ids = ", ".join(i for b in _ui_batches(a, cfg, tasks) for i in b)
-    return step(
-        WEBTEST_STEP,
-        "script",
-        None,
-        f"{tool_cmd('ops_steps.py')} webskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --ids {shlex.quote(ids)}",
-        {DONE},
-        None,
-        "no browser tools in headless sessions (pipeline.json webtest_tools_available false): the browser check is recorded as skipped (UNVERIFIED-WEB), not run",
-    )
-
-
-def _web_test_phases(a, cfg, tasks, evs):
-    """Browser check in batches, then one fix round for the FAILs, one re-check of every batch that failed or stayed unverified, and a check of the tasks the fix round added."""
-    # no browser tools in headless sessions: record the skip visibly (UNVERIFIED-WEB), do not dispatch a session that can only BLOCK
-    if webtest_tools_missing(cfg):
-        yield [_webskip_step(a, cfg, tasks)]
-        return
-    orig, added = _split_fix_tasks(evs, tasks)
-    batches = _ui_batches(a, cfg, orig)
-    for k, ids in enumerate(batches):
-        yield [_web_test_step(a, cfg, ", ".join(ids), _web_test_id(k), {PASS, FAIL, BLOCKED})]
-    bad = [k for k in range(len(batches)) if last_verdict(evs, _web_test_id(k)) in (FAIL, BLOCKED)]
-    failed = [last_report(evs, _web_test_id(k)) for k in bad if last_verdict(evs, _web_test_id(k)) == FAIL]
-    if failed:
-        yield [fix_step(a, tasks, FIX_WEB_STEP, failed, "the browser check failed.", FIX_WEB_STEP, f"{WEBTEST_STEP} FAILED")]
-    for k in bad:
-        yield [_web_test_step(a, cfg, ", ".join(batches[k]), _web_test_id(k, True), {PASS}, prev=last_report(evs, _web_test_id(k)))]
-    for k, ids in enumerate(_ui_batches(a, cfg, added, fallback=False) if added else []):
-        yield [_web_test_step(a, cfg, ", ".join(ids), _web_test_id(k, fix=True), {PASS})]
-    yield [_serve_stop_step(a, f"{WEBTEST_STEP}-stop")]
-
-
-def _stage_head(a, cfg):
-    """-> the commit the stage's work branch points at, "" when git cannot say."""
-    try:
-        return gitx.out(a.dir, "rev-parse", _wb(a, cfg))
-    except (RuntimeError, OSError):
-        return ""
-
-
-def _with_head(a, cfg, st):
-    """STEP with the stage head it is about to run on (logged on its dispatch event)."""
-    return {**st, "head": _stage_head(a, cfg)}
-
-
-def _recorded_head(evs, sid) -> str:
-    """The stage head the first dispatch of step SID recorded ('' when none)."""
-    return next((e["head"] for e in history(evs, sid) if e["ev"] == EV_DISPATCH and e.get("head")), "")
-
-
-def _head_moved(a, cfg, evs, sid):
-    """True when the dispatch of step SID recorded a stage head and the branch is on another commit now."""
-    rec = _recorded_head(evs, sid)
-    return bool(rec) and bool(_stage_head(a, cfg)) and rec != _stage_head(a, cfg)
-
-
-def _ran_on_current_head(a, cfg, evs, sid) -> bool:
-    """True when step SID was dispatched on the stage head the branch is on now."""
-    rec = _recorded_head(evs, sid)
-    return bool(rec) and rec == _stage_head(a, cfg)
-
-
-def _preflight_head(a):
-    """-> the sha of the preflight marker of this stage's feature folder ('' when none): the base a red test is compared with.
-    Read here, not via branches/graph: importing them makes an import cycle (graph -> phases -> branches -> graph)."""
-    name = str(getattr(a, "feature", None) or getattr(a, "stage", ""))  # the name graph._name gives
-    try:
-        with open(os.path.join(a.dir, WORK_DIR, name.split("/phases/")[0], PREFLIGHT_MARKER), encoding="utf-8") as f:
-            return str(json.load(f).get("head", ""))
-    except (OSError, ValueError, AttributeError):
-        return ""
-
-
-def _triage_step(a, report, base_head):
-    """Script after a failed final-test: rerun the failing test files alone; then on the preflight head (steps_finaltest.py)."""
-    cmd = f"{tool_cmd('pipeline/steps_finaltest.py')} --dir {shlex.quote(a.dir)} --stage {a.stage} --report {shlex.quote(report)}"
-    cmd += f" --base-head {shlex.quote(base_head)}" if base_head else ""
-    return step(
-        FINALTEST_TRIAGE_STEP,
-        "script",
-        None,
-        cmd,
-        {DONE, FAIL, BLOCKED},
-        None,
-        "final-test FAILED: rerun its failing test files alone, then on the preflight head (by script)",
-    )
-
-
-def _test_phases(a, cfg, flags, tasks, evs):
-    """Final verification, each with one bounded fix round when it comes back FAIL. A failed run is triaged first: flaky -> no fix; PRE_EXISTING_RED -> the lead."""
-    ids = ", ".join(t["id"] for t in tasks)
-    yield [
-        _with_head(a, cfg, _final_test_step(a, cfg, ids, "final-test", {DONE, FAIL}, {PASS, FAIL}))
-    ]  # a red result is not a stop: one bounded fix round first, then the lead
-    latest = "final-test"
-    if last_verdict(evs, latest) == "FAIL" and _head_moved(a, cfg, evs, latest):  # the report is old: judge the code as it is now before planning fixes
-        latest = FINAL_TEST_RERUN_STEP
-        yield [_with_head(a, cfg, _final_test_step(a, cfg, ids, latest, {DONE, FAIL}, {PASS, FAIL}))]
-    if latest == FINAL_TEST_RERUN_STEP and last_verdict(evs, latest) is not None and not _ran_on_current_head(a, cfg, evs, latest):
-        latest = "final-test"  # a rerun on an older head says nothing about the code now: the failed run decides again
-    if last_verdict(evs, latest) == "FAIL":
-        yield [_triage_step(a, last_report(evs, latest), _preflight_head(a))]
-        triage = last_verdict(evs, FINALTEST_TRIAGE_STEP)
-        if triage is None:  # the triage has not run yet: the driver runs it, then asks again with its verdict
-            return
-        if triage == BLOCKED:  # red on the preflight head too: not the stage's doing; the triage report names it
-            return
-        if triage != DONE:  # FAIL (red on the stage head only): the fix plan; DONE is flaky, no fix
-            yield [
-                fix_step(
-                    a,
-                    tasks,
-                    "fix-plan-test",
-                    [last_report(evs, latest)],
-                    "the final verification (full test suite and checks) failed.",
-                    "fix-plan-test",
-                    "final-test FAILED",
-                )
-            ]
-            yield [_final_test_step(a, cfg, ids, "final-test-2", {DONE}, {PASS})]  # after the fix tasks have run
-    if flags["ui"]:  # after final-test: the browser check needs the rebuilt WASM, and a failed suite makes it pointless
-        yield from _web_test_phases(a, cfg, tasks, evs)
 
 
 def _docs_links_note(a) -> str:
