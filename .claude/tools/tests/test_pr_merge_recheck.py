@@ -8,7 +8,7 @@ import unittest
 import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_findings, pr_ops
+from pipeline import pr_base, pr_checks, pr_findings, pr_ops
 
 CFG = {"ci_available": True}
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,8 +30,9 @@ class MergeRecheckTest(unittest.TestCase):
         self.enter(mock.patch.object(pr_base, "_run", side_effect=self.fake_run))
         self.enter(mock.patch.object(pr_base, "_merge_title", return_value="title"))
         self.enter(mock.patch.object(pr_ops, "_has_origin", return_value=True))
-        self.enter(mock.patch.object(pr_ops, "_pr_checks", return_value=GREEN))
-        self.enter(mock.patch.object(pr_ops, "_failing", return_value=["ci"]))
+        self.enter(mock.patch.object(pr_checks, "_has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_checks, "_pr_checks", return_value=GREEN))
+        self.enter(mock.patch.object(pr_checks, "_failing", return_value=["ci"]))
         self.enter(mock.patch.object(pr_findings, "pr_alerts", return_value={"new": [], "old": []}))
 
     def enter(self, patcher):
@@ -61,7 +62,7 @@ class MergeRecheckTest(unittest.TestCase):
         self.assertEqual(args[args.index("--match-head-commit") + 1], HEAD)
 
     def test_red_checks_at_merge_block_without_merge(self):
-        with mock.patch.object(pr_ops, "_pr_checks", return_value=RED), self.assertRaises(pr_base.Blocked):
+        with mock.patch.object(pr_checks, "_pr_checks", return_value=RED), self.assertRaises(pr_base.Blocked):
             self.merge()
         self.assertEqual(self.merges(), [])
 
@@ -77,13 +78,13 @@ class MergeRecheckTest(unittest.TestCase):
     def test_ci_off_skips_checks_and_alerts(self):
         with (
             mock.patch.object(pr_findings, "pr_alerts", side_effect=AssertionError("must not be called")),
-            mock.patch.object(pr_ops, "_pr_checks", side_effect=AssertionError("must not be called")),
+            mock.patch.object(pr_checks, "_pr_checks", side_effect=AssertionError("must not be called")),
         ):
             self.merge({"ci_available": False})
         self.assertEqual(len(self.merges()), 1)
 
     def test_no_force_merge_or_admin_option(self):
-        for path in (os.path.join(TOOLS, "pr_steps.py"), os.path.join(TOOLS, "pipeline", "pr_ops.py")):
+        for path in (os.path.join(TOOLS, "pr_steps.py"), *(os.path.join(TOOLS, "pipeline", m) for m in ("pr_ops.py", "pr_checks.py", "pr_land.py"))):
             with open(path, encoding="utf-8") as f:
                 text = f.read()
             self.assertNotIn("--force-merge", text, path)
