@@ -50,10 +50,10 @@ class DevShSyncTest(unittest.TestCase):
         }
         self.env.pop("FAKE_UV_DRIFT", None)
         self.env.pop("FAKE_UV_FAIL", None)
+        self.env.pop("UV_BIN", None)  # the gate sets UV_BIN to a real uv; dev.sh must use the fake on PATH
 
     def dev(self, *args, drift=False, fail=False):
-        env = dict(os.environ)
-        env.update(self.env)
+        env = dict(self.env)
         if drift:
             env["FAKE_UV_DRIFT"] = "1"
         if fail:

@@ -26,6 +26,7 @@ class DevSyncGuardTest(unittest.TestCase):
             f.write(FAKE_UV)
         os.chmod(os.path.join(self.bin, "uv"), 0o755)
         self.env = {**os.environ, "PATH": self.bin + os.pathsep + os.environ.get("PATH", ""), "FAKE_UV_LOG": self.uv_log}
+        self.env.pop("UV_BIN", None)  # the gate sets UV_BIN to a real uv; dev.sh must use the fake on PATH
 
     def sync(self):
         return subprocess.run(
