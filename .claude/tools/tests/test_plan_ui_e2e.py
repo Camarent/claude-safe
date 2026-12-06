@@ -54,6 +54,12 @@ class UiE2eTest(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertTrue(out[0].startswith(E2E_PREFIX))
 
+    def test_e2e_done_only_in_an_audit_fix_task_is_an_error(self):
+        self.stage("ui", f"Audit-fix: yes\n{E2E_DONE}")
+        out = self.e2e()
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith(E2E_PREFIX))
+
     def test_e2e_done_in_an_earlier_wave_satisfies_the_stage(self):
         self.stage("ui", DECOY_DONE, first_done=E2E_DONE)
         self.assertEqual(self.e2e(), [])
