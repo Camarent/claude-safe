@@ -1,8 +1,10 @@
 """Verdict parsing: a bare final status word counts, merger BLOCKED and NEED are valid, the retry note names the words, merger.md matches ROLES."""
 
+import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -27,6 +29,7 @@ from pipeline.configuration import (
     REVIEWER,
     ROLES,
 )
+from pipeline.configuration.verdicts import NO_REPORT_REASON
 from pipeline.util import read_jsonl
 from test_task_gates import TASK, _SeqBase, dev, done, ev
 
@@ -83,6 +86,55 @@ class RetryNote(unittest.TestCase):
         self.assertTrue(cli_orch._auto_retry(log, [], d, "no clear verdict"))
         retry = [e for e in read_jsonl(log) if e["ev"] == "retry"][0]
         self.assertIn("DONE|ESCALATE|BLOCKED", retry["note"])
+
+
+def _git(cwd, *args):
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+class DevRetryCommits(unittest.TestCase):
+    """A dev that wrote no report: its retry note lists the commits its job branch already holds."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        repo = os.path.join(self.tmp, "repo")
+        os.mkdir(repo)
+        _git(repo, "init", "-q")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+        base = _git(repo, "rev-parse", "HEAD")
+        _git(repo, "checkout", "-q", "-b", "job/stg-task-1")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "feat: first")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "fix: second")
+        a_dir = os.path.join(self.tmp, "proj")
+        os.makedirs(os.path.join(a_dir, ".wt", "stg"))
+        with open(os.path.join(a_dir, ".wt", "stg", "manifest.json"), "w", encoding="utf-8") as fh:
+            json.dump({"task-1": {"branch": "job/stg-task-1", "base": base, "root": repo, "repos": {}}}, fh)
+        os.makedirs(os.path.join(a_dir, ".work", "stg"))
+        self.log = os.path.join(a_dir, ".work", "stg", "orch.jsonl")
+        self.d = {"id": "a2", "task": "task-1", "role": DEV, "agent": "dev"}
+
+    def test_dev_no_report_retry_lists_job_commits(self):
+        self.assertTrue(cli_orch._auto_retry(self.log, [], self.d, NO_REPORT_REASON))
+        note = [e for e in read_jsonl(self.log) if e["ev"] == "retry"][0]["note"]
+        self.assertIn("feat: first", note)
+        self.assertIn("fix: second", note)
+        self.assertIn("do only what is left", note)
+
+    def test_no_commits_gives_the_old_note(self):
+        self.assertEqual(verdicts.missing_note(DEV, NO_REPORT_REASON, []), verdicts.missing_note(DEV, NO_REPORT_REASON))
+        self.assertNotIn("commits", verdicts.missing_note(DEV, NO_REPORT_REASON, []))
+
+    def test_other_roles_and_reasons_keep_their_note(self):
+        commits = ["abc1234 feat: first"]
+        self.assertEqual(verdicts.missing_note("tester", NO_REPORT_REASON, commits), verdicts.missing_note("tester", NO_REPORT_REASON))
+        self.assertEqual(verdicts.missing_note(DEV, "no clear verdict", commits), verdicts.missing_note(DEV, "no clear verdict"))
 
 
 class WebTesterUnverifiedTest(unittest.TestCase):
