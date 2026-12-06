@@ -8,6 +8,7 @@ from . import pr_mode
 from .briefs import UNVERIFIED_RULE, tail
 from .configuration import (
     BLOCKED,
+    CLEANUP_STEP,
     DONE,
     FAIL,
     MODEL_HAIKU,
@@ -138,7 +139,7 @@ def _cleanup_step(c):
                 a,
                 c.cfg,
                 step(
-                    "cleanup",
+                    CLEANUP_STEP,
                     "ops",
                     MODEL_HAIKU,
                     f"Stage {S}: runs last, after publish. First run `{tool_cmd('wt.py')} clean --stage {S} --dir {os.path.abspath(a.dir)}` (removes leftover job worktrees and branches; skip when pipeline.json has no `worktrees`). In {os.path.abspath(a.dir)}/.work/{S}/ delete the finished plan and task files: task-*.md (including task-N-list.md and any other task-*-*.md), reports/report-a*.md except your own reports/report-{{rid}}.md and every report whose first line is a BLOCKED, FAIL or ESCALATE verdict (the retro reads them), leads/ (all files), and scratch lists the tasks created. KEEP TASKS.md (the stage index), orch.jsonl and every other file. Delete nothing outside .work/{S}/ and never touch another stage's folder. "
@@ -148,6 +149,6 @@ def _cleanup_step(c):
                     None,
                     "after publish: remove finished task and plan files (a failure is only a warning)",
                 ),
-                "cleanup",
+                CLEANUP_STEP,
             )
         ]

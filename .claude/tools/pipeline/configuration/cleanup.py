@@ -11,3 +11,4 @@ CLEANUP_PTEST_MIN_AGE_S = 3600  # cleanup.py: a ptest scratch dir touched within
 CLEANUP_WORK_DIR = ".work"  # the project's work folder: <dir>/.work/<stage>/ holds the stage's files and its test scratch dirs
 CLEANUP_SCRATCH_SUB = "tmp"  # <dir>/.work/<stage>/tmp/: where the ptest scratch dirs of a stage are kept
 CLEANUP_HEADS_REF = "refs/heads/"  # git ref namespace of local branches: the job branches and the checked-out ones of `git worktree list`
+CLEANUP_STEP = "cleanup"  # step id of the post-publish cleanup (phases_publish._cleanup_step): the stage's last script step, it deletes the task files

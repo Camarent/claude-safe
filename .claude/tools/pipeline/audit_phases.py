@@ -18,6 +18,7 @@ from .configuration import (
     AUDITOR_START_MODEL,
     BLOCKED,
     CLEAN,
+    CLEANUP_STEP,
     DOCS_WRITES,
     DONE,
     ESCALATE,
@@ -126,7 +127,6 @@ def last_report(evs, sid) -> str:
     return next((e["file"] for e in reversed(history(evs, sid)) if e["ev"] == EV_REPORT), "")
 
 
-CLEANUP_STEP = "cleanup"  # the step id of the post-publish cleanup (phases_publish._cleanup_step)
 FIX_CITE_NOTE = (
     " Tasks and docs that move code cite it by symbol, never by file:line: a line cite goes stale when the code moves (a stale line cite failed pr-ready)."
 )

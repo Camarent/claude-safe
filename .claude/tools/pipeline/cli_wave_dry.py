@@ -8,12 +8,12 @@ import tempfile
 from . import driver, entry, limits
 from .briefs import ENV_DRY_NO_CCN
 from .configuration import CLEAN, DONE, EV_DISPATCH, EXIT_LIMIT, PASS, TOOLS_DIR, WAVE_STEP_CAP, WAVE_UNLIMITED, WORK_DIR
+from .configuration import CLEANUP_STEP as CLEANUP_STEP
 from .ctx import Ctx
 from .run import Run
 from .util import read_jsonl, work_path, write_text
 
 STUB_VERDICT = {"reviewer": PASS, "tester": PASS, "web-tester": PASS, "sec-auditor": CLEAN, "arch-auditor": CLEAN, "ux-reviewer": CLEAN}
-CLEANUP_STEP = "cleanup"  # the stage's last script step: it deletes the task files, so a stage with tasks and no DONE cleanup is not settled
 
 
 def _dry_copy(a):
