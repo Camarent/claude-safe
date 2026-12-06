@@ -152,6 +152,19 @@ class UiE2eFindingTest(unittest.TestCase):
         phases = self.first_steps(tasks, evs)
         self.assertTrue(all(p[0]["id"] != "audit-ui-e2e" for p in phases))
 
+    def test_audit_after_cleanup_does_not_refail_e2e_stage(self):
+        """Repro of the false fail: cleanup deletes task-*.md after publish; a later decide re-runs the check on the missing files. The check ran before cleanup, so it stays decided."""
+        self.tasks(E2E_DONE)
+        for tid in ("task-1", "task-2"):
+            os.remove(os.path.join(self.d, ".work", "f", tid + ".md"))
+        tasks = [
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        evs = [{"ev": EV_REPORT, "task": "cleanup", "role": "ops", "verdict": "DONE"}]
+        phases = self.first_steps(tasks, evs)
+        self.assertTrue(all(p[0]["id"] != "audit-ui-e2e" for p in phases))
+
     def test_arch_audit_emits_fail_step_and_stops(self):
         phases = self.first_steps(self.tasks(DECOY_DONE))
         self.assertEqual(len(phases), 1)

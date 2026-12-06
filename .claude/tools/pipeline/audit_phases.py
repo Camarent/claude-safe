@@ -126,6 +126,7 @@ def last_report(evs, sid) -> str:
     return next((e["file"] for e in reversed(history(evs, sid)) if e["ev"] == EV_REPORT), "")
 
 
+CLEANUP_STEP = "cleanup"  # the step id of the post-publish cleanup (phases_publish._cleanup_step)
 FIX_CITE_NOTE = (
     " Tasks and docs that move code cite it by symbol, never by file:line: a line cite goes stale when the code moves (a stale line cite failed pr-ready)."
 )
@@ -454,7 +455,9 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     """Tool scripts, the audits (sec, ux and arch in one batch) and, when some said FIXES, the fix round and the re-audits."""
     audit_dir = audit_dir_of(a, cfg)
     audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
-    finding = ui_e2e_finding(a, flags, tasks, skip_ids=fix_task_ids(evs, tasks))
+    # cleanup (runs after publish) deletes the task files the e2e check reads: once it ran, the check was decided before it
+    cleaned = last_verdict(evs, CLEANUP_STEP) is not None
+    finding = None if cleaned else ui_e2e_finding(a, flags, tasks, skip_ids=fix_task_ids(evs, tasks))
     if finding:  # the arch audit fails the stage: no audits run on a ui stage without an e2e task
         yield [
             step(
