@@ -27,7 +27,7 @@ GATES_KEY = "gates"
 MERGE_GATES_KEY = "gates_merge"  # gates that run only at the merge gate, the red-base preflight and the final test, never in a task's job worktree
 REGISTRY_FILES_KEY = "registry_files"  # pipeline.json: [{"path", "when"}]: a task whose text matches the regex `when` must list `path` in its Predicted paths (a registry file many tasks append to)
 FINAL_GATES_KEY = "gates_final"  # gates that run only in the final test (.claude/tools/audit/final_check.py): once per stage, never in a task, at a wave merge or in the preflight
-GATE_USAGE_KEY = "gate_usage"  # pipeline.json: {script: {"paths": bool, "tiers": [names]}}: whether a gate script takes file paths and which tier names it takes (plan_testcmd.check_gate_usage)
+GATE_USAGE_KEY = "gate_usage"  # pipeline.json: {script: {"paths": bool, "tiers": [names], "path_flags": [flags]}}: whether a gate script takes file paths, which tier names it takes, and which flags a path may follow (plan_testcmd.check_gate_usage)
 FINDINGS_FIX_ROUNDS_KEY = "findings_fix_rounds"  # most fix rounds one pr-ready FAIL on new PR alerts may start before the task is BLOCKED (PROJECT_DEFAULTS)
 
 
@@ -70,7 +70,7 @@ def final_gates_of(cfg) -> list[dict]:
 
 
 def gate_usage_of(cfg) -> dict:
-    """-> the `gate_usage` map of cfg ({script: {"paths", "tiers"}}); {} when absent. ConfigError when it is not an object or an entry is not one."""
+    """-> the `gate_usage` map of cfg ({script: {"paths", "tiers", "path_flags"}}); {} when absent. ConfigError when it is not an object or an entry is not one."""
     raw = cfg.get(GATE_USAGE_KEY)
     if raw is None:
         return {}
@@ -79,9 +79,16 @@ def gate_usage_of(cfg) -> dict:
     for name, rule in raw.items():
         if "paths" in rule and not isinstance(rule["paths"], bool):
             raise ConfigError(f"pipeline.json: `{GATE_USAGE_KEY}` entry `{name}`: `paths` must be a bool")
-        if "tiers" in rule and not (isinstance(rule["tiers"], list) and all(isinstance(t, str) for t in rule["tiers"])):
+        if "tiers" in rule and not _list_of_strings(rule["tiers"]):
             raise ConfigError(f"pipeline.json: `{GATE_USAGE_KEY}` entry `{name}`: `tiers` must be a list of strings")
+        if "path_flags" in rule and not _list_of_strings(rule["path_flags"]):
+            raise ConfigError(f"pipeline.json: `{GATE_USAGE_KEY}` entry `{name}`: `path_flags` must be a list of strings")
     return raw
+
+
+def _list_of_strings(value) -> bool:
+    """True when VALUE is a list whose items are all strings."""
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
 def all_gates_of(cfg) -> list[dict]:

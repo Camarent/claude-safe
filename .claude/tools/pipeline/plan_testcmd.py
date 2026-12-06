@@ -286,6 +286,11 @@ def _gate_usage_problems(tid, part, usage) -> list[str]:
         tiers = rule.get("tiers") or []
         if tiers and not any(a in tiers for a in args):
             probs.append(f"{GATE_USAGE_PREFIX} {tid}: Test runs {script} without a tier it takes ({', '.join(tiers)}): name one")
+        flags = rule.get("path_flags")
+        if flags is not None and any(_takes_path(a) and prev not in flags for prev, a in zip(words[at:-1], args, strict=True)):
+            probs.append(
+                f"{GATE_USAGE_PREFIX} {tid}: Test passes a file path to {script} that no path flag introduces ({', '.join(flags)}): put each path right after one of them"
+            )
     return probs
 
 
