@@ -3,6 +3,24 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.3] - 2026-12-06
+
+### Added
+
+- reject trailing # comment on a Test line
+
+### Fixed
+
+- explicit strict zip in gate path-flag check
+- ui e2e check ignores audit-fix tasks
+- audit-ui-e2e skips re-check after cleanup removed task files
+- Predicted paths limit 8 for a task
+
+### Changed
+
+- single CLEANUP_STEP in configuration
+- document the five plan, retry and ui e2e fixes
+
 ## [0.4.2] - 2026-12-04
 
 ### Added

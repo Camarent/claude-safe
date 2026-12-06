@@ -113,6 +113,7 @@ from .plan_testcmd import (
     check_qrun_operator,
     check_test_ban,
     check_test_chain,
+    check_test_comment,
     check_timing_guard,
     check_unittest_path,
 )
@@ -163,6 +164,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_required_checks(d, e["id"], repo, _workspace(d))
         + check_qrun_operator(d, e["id"])
         + check_test_chain(d, e["id"])
+        + check_test_comment(d, e["id"])
         + check_unittest_path(d, e["id"])
         + check_cov_test(d, e["id"])
         + check_timing_guard(d, e["id"], repo)

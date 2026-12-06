@@ -15,6 +15,7 @@ SCRIPT = "scripts/gate.sh"  # gate script with a gate_usage entry
 OTHER = "scripts/other.sh"  # script with no gate_usage entry: never checked
 USAGE = {SCRIPT: {"paths": False}}
 TIERS = {SCRIPT: {"paths": True, "tiers": ["fast", "full"]}}
+FLAGGED = {SCRIPT: {"path_flags": ["--py"]}}  # a path is allowed only right after --py
 
 
 class T(unittest.TestCase):
@@ -94,3 +95,21 @@ class T(unittest.TestCase):
     def test_script_allowing_paths_given_a_path_passes(self):
         allowed = {SCRIPT: {"paths": True}}
         self.assertEqual(self.check(allowed, f"Test: {SCRIPT} tests/test_x.py"), [])
+
+    def test_path_after_a_flag_that_takes_no_path_is_an_error(self):
+        got = self.check(FLAGGED, f"Test: {SCRIPT} --browser tests/browser/x.py")
+        self.assertEqual(len(got), 1, got)
+        self.assertTrue(got[0].startswith(GATE_USAGE_PREFIX), got[0])
+
+    def test_path_after_a_path_flag_passes(self):
+        self.assertEqual(self.check(FLAGGED, f"Test: {SCRIPT} --py tests/test_x.py"), [])
+
+    def test_path_with_no_flag_before_it_is_an_error(self):
+        got = self.check(FLAGGED, f"Test: {SCRIPT} tests/test_x.py")
+        self.assertEqual(len(got), 1, got)
+        self.assertTrue(got[0].startswith(GATE_USAGE_PREFIX), got[0])
+
+    def test_path_flags_not_a_list_of_strings_is_a_config_error(self):
+        for bad in ("--py", ["--py", 1]):
+            with self.subTest(bad=bad), self.assertRaises(ConfigError):
+                gate_usage_of({"gate_usage": {SCRIPT: {"path_flags": bad}}})

@@ -32,12 +32,14 @@ class T(unittest.TestCase):
         return "Predicted paths: " + ", ".join(f"src/f{i}.py" for i in range(n)) + "\n"
 
     def test_size_fail_only(self):
-        self.task("task-1.md", self.paths(15))
+        self.task("task-1.md", self.paths(7))
         self.assertEqual(plan_rules.check_task_size(self.d, T1), [])
-        self.task("task-1.md", self.paths(16))  # no size warning any more
+        self.task("task-1.md", self.paths(8))  # at the fail cap: still no problem
         self.assertEqual(plan_rules.check_task_size(self.d, T1), [])
-        self.task("task-1.md", self.paths(25))  # at the fail cap: still no problem
-        self.assertEqual(plan_rules.check_task_size(self.d, T1), [])
+        self.task("task-1.md", self.paths(9))
+        got = plan_rules.check_task_size(self.d, T1)
+        self.assertIn("split by seam", got[0])
+        self.assertEqual(plan_check.errors_of(got), got)  # fails the check
         self.task("task-1.md", self.paths(26))
         got = plan_rules.check_task_size(self.d, T1)
         self.assertIn("split by seam", got[0])
@@ -170,10 +172,10 @@ class T(unittest.TestCase):
     def test_size_counts_unique_and_dir_weight(self):
         self.task("task-1.md", "Predicted paths: " + ", ".join(["a.py"] * 30) + "\n")
         self.assertEqual(plan_rules.check_task_size(self.d, T1), [])
-        self.task("task-1.md", "Predicted paths: src/, lib/*.py, a.py\n")  # 5 + 5 + 1
+        self.task("task-1.md", "Predicted paths: src/, a.py\n")  # 5 + 1
         self.assertEqual(plan_rules.check_task_size(self.d, T1), [])
-        self.task("task-1.md", "Predicted paths: a/, b/, c/, d.py\n")  # 16: no size warning
-        self.assertEqual(plan_rules.check_task_size(self.d, T1), [])
+        self.task("task-1.md", "Predicted paths: a/, b/, d.py\n")  # 5 + 5 + 1 = 11 > 8: fails
+        self.assertEqual(len(plan_rules.check_task_size(self.d, T1)), 1)
 
     def test_quoted_paths_with_commas(self):
         from pipeline.plan_files import paths_in

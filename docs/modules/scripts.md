@@ -63,6 +63,9 @@ They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
 - Task Type survives cleanup: [plan_files.py](../../.claude/tools/pipeline/plan_files.py) (`task_type_of`) reads the task file's `Type:` while the file exists, else the type field of the task's TASKS.md row. A row with no type behaves as `code`.
 - [host_agents.py](../../scripts/host_agents.py) imports [cmdindex.py](../../.claude/tools/pipeline/cmdindex.py); the wrappers must exist (`gen-bin`), or it stops with an error.
 - Sync guard: `--apply` writes only when this checkout is on the main branch. A named REF is synced from its own commit, so `--apply --ref REF` is allowed from any branch.
+- Test line parse: `ptest` reads the test words of a `Test:` line past wrapper words such as `cs-qrun --`, and the plan check rejects a trailing ` #` comment on that line (`check_test_comment` in [plan_testcmd.py](../../.claude/tools/pipeline/plan_testcmd.py)), since the gate would pass it as an argument.
+- Gate usage: a `gate_usage` entry in `pipeline.json` may list `path_flags`; `check_gate_usage` fails a Test line that passes a file path to that gate without one of those flags before it. The setting is described in [project.py](../../.claude/tools/pipeline/configuration/project.py).
+- Retry text: a BLOCKED step's suggested `orch.py retry --step` carries `--note` only for an agent step (dev or reviewer); a merge or script step has no note. See `docs/ARCHITECTURE.md` under "Pipeline".
 
 ## Error handling policy
 An `except` that swallows an error needs one of three things:

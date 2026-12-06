@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases
-from pipeline.configuration import EV_DISPATCH, EV_REPORT
+from pipeline.configuration import CLEANUP_STEP, EV_DISPATCH, EV_REPORT
 from tests.support.tmpdirs import tracked_mkdtemp
 
 E2E_DONE = "Done: an end-to-end flow runs in a browser against the running server and passes"
@@ -149,6 +149,19 @@ class UiE2eFindingTest(unittest.TestCase):
             {"ev": EV_REPORT, "task": "fix-plan-1", "role": "architect", "verdict": "DONE"},
             {"ev": EV_DISPATCH, "task": "task-3", "role": "dev"},
         ]
+        phases = self.first_steps(tasks, evs)
+        self.assertTrue(all(p[0]["id"] != "audit-ui-e2e" for p in phases))
+
+    def test_audit_after_cleanup_does_not_refail_e2e_stage(self):
+        """Repro of the false fail: cleanup deletes task-*.md after publish; a later decide re-runs the check on the missing files. The check ran before cleanup, so it stays decided."""
+        self.tasks(E2E_DONE)
+        for tid in ("task-1", "task-2"):
+            os.remove(os.path.join(self.d, ".work", "f", tid + ".md"))
+        tasks = [
+            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
+            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
+        ]
+        evs = [{"ev": EV_REPORT, "task": CLEANUP_STEP, "role": "ops", "verdict": "DONE"}]
         phases = self.first_steps(tasks, evs)
         self.assertTrue(all(p[0]["id"] != "audit-ui-e2e" for p in phases))
 

@@ -220,6 +220,7 @@ from .plan_testcmd import check_grep_case as check_grep_case
 from .plan_testcmd import check_qrun_operator as check_qrun_operator
 from .plan_testcmd import check_test_ban as check_test_ban
 from .plan_testcmd import check_test_chain as check_test_chain
+from .plan_testcmd import check_test_comment as check_test_comment
 from .plan_testcmd import check_timing_guard as check_timing_guard
 from .plan_testcmd import check_unittest_path as check_unittest_path
 from .plan_testroot import check_vitest_root as check_vitest_root

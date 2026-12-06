@@ -292,3 +292,14 @@ Reason: the pr-ready and merge steps decided from the local run alone; a red CI 
 ## Tool modules under 500 lines (later-batch-12)
 
 Reason: the architecture audit flagged `steps.py` (should-fix S1) and `retro_numbers.py` (should-fix S2) as oversized and skipped them in earlier batches. Both are split now, and the audit S1 and S2 are closed. Each split moved code unchanged; the old module re-exports its names. The new modules are listed in `docs/ARCHITECTURE.md` under "Split tool modules".
+
+## Five pipeline fixes: plan checks, retry hint, ui e2e audit (later-batch-13, task-7)
+
+Reason: five fixes changed plan checks and the retry text, and the docs did not name them. Each is in `docs/ARCHITECTURE.md` under "Pipeline".
+
+- Predicted limit 8: a task with more than 8 predicted files fails `cs-plan check`, down from 25. Reason: a smaller task is reviewed and retried on a smaller diff.
+- Test comment check: a `Test:` line ending with a trailing ` #` comment fails the plan (`test-comment:`). Reason: the gate reads the comment as an argument and the dev ends BLOCKED.
+- Gate path_flags: a `gate_usage` entry may list `path_flags`; a path passed to that gate must follow one of them. Reason: a path that no flag introduces reaches the gate as a bad argument.
+- ui e2e plan check ignores audit-fix tasks: a fix task never counts as the e2e task (`skip_fix` in `has_e2e_task`). Reason: the e2e task is the one the plan names, not a fix made later.
+- e2e audit fix cause: the audit skips the e2e re-check after the `cleanup` step ran, because cleanup deletes the task files the check reads. Reason: the check cannot run on deleted files, and it was already decided before cleanup.
+- BLOCKED retry hint: an agent step's suggested `orch.py retry --step` carries a `--note` text; a merge or script step does not. Reason: a note only helps an agent step.

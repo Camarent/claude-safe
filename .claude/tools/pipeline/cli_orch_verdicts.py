@@ -3,10 +3,24 @@
 import os
 import re
 
+from . import gitx, worktree
 from .cli_retry import WHY_MAX
 from .configuration import EV_RETRY, METRICS_LOG
+from .configuration.verdicts import DEV, NO_REPORT_REASON
 from .util import append_event, append_jsonl, now
 from .verdicts import ROLES, is_unclear, missing_note, verdict
+
+
+def _job_commits(log, d) -> list[str]:
+    """One-line commits the dev's job branch holds past its base: a dev that wrote no report may have committed work already. [] for other roles or when no job worktree is live."""
+    if d["role"] != DEV:
+        return []
+    stage_dir = os.path.dirname(log)
+    info = worktree.live_job(os.path.dirname(os.path.dirname(stage_dir)), os.path.basename(stage_dir), d["task"])
+    if not info:
+        return []
+    text = gitx.try_text(info["root"], "log", "--format=%h %s", f"{info['base']}..{info['branch']}")
+    return [ln for ln in text.splitlines() if ln.strip()]
 
 
 def _report_verdict(d, text, report_id=""):
@@ -46,6 +60,7 @@ def _auto_retry(log, evs, d, reason):
         or any(e["ev"] == EV_RETRY and e.get("auto") and e.get("task") == d["task"] and e.get("role") == d["role"] for e in evs)
     ):
         return False
+    commits = _job_commits(log, d) if reason == NO_REPORT_REASON else []
     append_event(
         log,
         {
@@ -53,7 +68,7 @@ def _auto_retry(log, evs, d, reason):
             "task": d["task"],
             "auto": True,
             "role": d["role"],
-            "note": missing_note(d["role"], reason),
+            "note": missing_note(d["role"], reason, commits),
             **({"from": "review"} if d["role"] == "reviewer" else {}),
         },
     )

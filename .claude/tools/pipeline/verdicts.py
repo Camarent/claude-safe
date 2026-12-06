@@ -19,7 +19,7 @@ from .configuration import (
     UX_REVIEWER,
     WEB_TESTER,
 )
-from .configuration.verdicts import FINDING_SKIP_PATTERN, STUB_REASON
+from .configuration.verdicts import DEV_COMMITS_NOTE, FINDING_SKIP_PATTERN, NO_REPORT_REASON, STUB_REASON
 
 __all__ = ["AUDITORS"]  # re-exported for the other modules; the other imports above are used here
 
@@ -59,7 +59,7 @@ def _final_word(text):
     return m.group(1) if m else None
 
 
-UNCLEAR_REASONS = ("no clear verdict", "no report file written", STUB_REASON)  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
+UNCLEAR_REASONS = ("no clear verdict", NO_REPORT_REASON, STUB_REASON)  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
 KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way
 FINDING_SKIP_RE = re.compile(FINDING_SKIP_PATTERN, re.I)
 
@@ -69,12 +69,15 @@ def is_unclear(reason) -> bool:
     return reason in UNCLEAR_REASONS or KILLED_RC in (reason or "")
 
 
-def missing_note(role, reason) -> str:
-    """The retry prompt for an unclear report: names the missing line and the words the role may answer with."""
+def missing_note(role, reason, commits=()) -> str:
+    """The retry prompt for an unclear report: names the missing line and the words the role may answer with. A dev that wrote no report also gets the commits its job branch holds."""
     allowed, _ = ROLES[role]
     words = "|".join(allowed)
-    if reason == "no report file written":
-        return f"the previous run wrote no report file: write it, its first line `VERDICT: {words}`"
+    if reason == NO_REPORT_REASON:
+        note = f"the previous run wrote no report file: write it, its first line `VERDICT: {words}`"
+        if role == DEV and commits:
+            note += DEV_COMMITS_NOTE.format(commits="; ".join(commits))
+        return note
     if reason == STUB_REASON:
         return "the previous FAIL report had no finding: list each finding as file:line, scenario, severity"
     return f"the previous report had no `VERDICT:` line: put `VERDICT: {words}` on its own line in the report (the first line, as the brief says); no other word counts"

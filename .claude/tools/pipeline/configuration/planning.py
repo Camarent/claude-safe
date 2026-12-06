@@ -6,7 +6,7 @@ from .paths import QRUN_WRAPPER
 
 NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage that has Plan.md and no TASKS.md: the command that plans its phases instead
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
-TASK_FILES_FAIL = 25  # above this plan_check fails: split the task by seam
+TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam
 RESEARCH_ROWS_PREFIX = (
     "research-rows:"  # warning prefix of brieflint._research_rows_problems: a Type: research brief whose Done says 'one row per X' with a turn cap this low
 )
@@ -190,6 +190,10 @@ QRUN_OP_RE = r"\bcs-qrun\s+--\s+(\S+)"  # the first word after `cs-qrun --` in a
 CHAIN_PREFIX = "test-chain:"  # error prefix of plan_testcmd.check_test_chain: a Test: line chains commands and one part is neither cs-qrun nor read-only
 CHAIN_OPS = ("&&", "||", ";")  # the separators that chain the commands of a Test: line (plan_testcmd.check_test_chain)
 CHAIN_SPLIT_RE = r"""'[^']*'|"[^"]*"|&&|\|\||;"""  # quoted text matches first, so a separator inside quotes is not a chain (plan_testcmd._chain_parts)
+TEST_COMMENT_PREFIX = (
+    "test-comment:"  # error prefix of plan_testcmd.check_test_comment: a Test: line ends with a trailing ` #` comment the gate reads as an argument
+)
+TEST_COMMENT_RE = r"""'[^']*'|"[^"]*"|(\s#)"""  # quoted text matches first; group 1 is an unquoted whitespace-then-# (plan_testcmd.check_test_comment)
 UNITTEST_PATH_PREFIX = (
     "unittest-path:"  # error prefix of plan_testcmd.check_unittest_path: a Test: line runs `python3 -m unittest <file>.py`, which skips the project runner
 )

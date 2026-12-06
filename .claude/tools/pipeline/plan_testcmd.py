@@ -24,6 +24,8 @@ from .configuration import (
     QRUN_OPS,
     TEST_BAN_KEY,
     TEST_BAN_PREFIX,
+    TEST_COMMENT_PREFIX,
+    TEST_COMMENT_RE,
     TESTCMD_HINT_KEY,
     TESTCMD_WARN_PREFIX,
     TESTRUNNER_PREFIX,
@@ -200,6 +202,16 @@ def check_unittest_path(d, tid) -> list[str]:
     return []
 
 
+def check_test_comment(d, tid) -> list[str]:
+    """`test-comment:` error for one task: a `Test:` line ends with a trailing ` #` comment outside quotes. The gate reads the comment as an argument and the dev ends BLOCKED; the error names the line. Quoted `#` (`"a #b"`, `foo#bar`) is no comment."""
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        if any(hit[1] for hit in re.finditer(TEST_COMMENT_RE, value.replace("`", " "))):
+            return [
+                f"{TEST_COMMENT_PREFIX} {tid}: Test line `{value.strip()}` has a trailing `#` comment: the gate passes it as an argument and the dev ends BLOCKED: remove the comment"
+            ]
+    return []
+
+
 def check_cov_test(d, tid) -> list[str]:
     """`cov-test:` error for one task: the task text outside its Test: lines asks for a coverage flag (`--cov`, `--cov-xml`), but no Test: line runs `scripts/dev.sh pytest`, the only runner that takes them."""
     text = read_text(os.path.join(d, tid + ".md"))
@@ -274,6 +286,11 @@ def _gate_usage_problems(tid, part, usage) -> list[str]:
         tiers = rule.get("tiers") or []
         if tiers and not any(a in tiers for a in args):
             probs.append(f"{GATE_USAGE_PREFIX} {tid}: Test runs {script} without a tier it takes ({', '.join(tiers)}): name one")
+        flags = rule.get("path_flags")
+        if flags is not None and any(_takes_path(a) and prev not in flags for prev, a in zip(words[at:-1], args, strict=True)):
+            probs.append(
+                f"{GATE_USAGE_PREFIX} {tid}: Test passes a file path to {script} that no path flag introduces ({', '.join(flags)}): put each path right after one of them"
+            )
     return probs
 
 
