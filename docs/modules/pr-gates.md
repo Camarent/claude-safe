@@ -24,6 +24,7 @@ Every check run of the PR head must be green, and every alert the PR adds must b
 - The bounded round is counted in `pr-ready` steps, so a FAIL with a brief starts at most `findings_fix_rounds` fix rounds before `--final` blocks.
 - `checks_optional` names check runs only. A red required check always blocks.
 - The merge is pinned to one sha: the checks and alerts are read for that sha, and the merge names that sha with `--match-head-commit`.
+- Gate usage and the trailing-comment check on a `Test:` line run at plan time, before any PR exists. They are not PR gates; see [scripts.md](scripts.md) (Invariants, "Gate usage").
 
 ## Depends on / used by
 - Depends on: the `gh` CLI and the GitHub REST and alerts APIs, [pr_base.py](../../.claude/tools/pipeline/pr_base.py), the `checks_optional` and `findings_fix_rounds` settings ([defaults.py](../../.claude/tools/pipeline/configuration/defaults.py)).
