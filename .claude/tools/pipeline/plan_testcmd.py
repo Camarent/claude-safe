@@ -24,6 +24,8 @@ from .configuration import (
     QRUN_OPS,
     TEST_BAN_KEY,
     TEST_BAN_PREFIX,
+    TEST_COMMENT_PREFIX,
+    TEST_COMMENT_RE,
     TESTCMD_HINT_KEY,
     TESTCMD_WARN_PREFIX,
     TESTRUNNER_PREFIX,
@@ -197,6 +199,16 @@ def check_unittest_path(d, tid) -> list[str]:
         if hit:
             use = UNITTEST_PATH_USE.format(name=os.path.basename(hit[1]))
             return [f"{UNITTEST_PATH_PREFIX} {tid}: Test runs `python3 -m unittest {hit[1]}`, outside the project runner: use {use}"]
+    return []
+
+
+def check_test_comment(d, tid) -> list[str]:
+    """`test-comment:` error for one task: a `Test:` line ends with a trailing ` #` comment outside quotes. The gate reads the comment as an argument and the dev ends BLOCKED; the error names the line. Quoted `#` (`"a #b"`, `foo#bar`) is no comment."""
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        if any(hit[1] for hit in re.finditer(TEST_COMMENT_RE, value.replace("`", " "))):
+            return [
+                f"{TEST_COMMENT_PREFIX} {tid}: Test line `{value.strip()}` has a trailing `#` comment: the gate passes it as an argument and the dev ends BLOCKED: remove the comment"
+            ]
     return []
 
 

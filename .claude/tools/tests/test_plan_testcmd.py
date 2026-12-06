@@ -137,6 +137,27 @@ class T(unittest.TestCase):
         self.task("Test: cs-qrun -- ! grep x f && cs-qrun -- ! grep y g")
         self.assertEqual(len(plan_testcmd.check_qrun_operator(self.d, TID)), 1)
 
+    def test_trailing_hash_comment_on_test_line_is_an_error(self):
+        for line in ("Test: grep -q x f # note", "Test: `cs-qrun -- scripts/dev.sh test x.py # note`"):
+            self.task(line)
+            got = plan_testcmd.check_test_comment(self.d, TID)
+            self.assertEqual(len(got), 1, line)
+            self.assertTrue(got[0].startswith("test-comment:"), got[0])
+            self.assertEqual(plan_check.errors_of(got), got)
+        self.task("Test: grep -q x f # note")
+        self.assertEqual(len(plan_testcmd.check_test_comment(self.d, TID)), 1)
+
+    def test_hash_inside_quotes_or_word_is_no_comment(self):
+        for line in ('Test: grep -q "a #b" f', "Test: grep -q foo#bar f", "Test: grep -q '# x' f", 'Test: grep -q "x # y" f'):
+            self.task(line)
+            self.assertEqual(plan_testcmd.check_test_comment(self.d, TID), [], line)
+
+    def test_wired_into_task_file_problems(self):
+        self.task("Test: grep -q x f # note")
+        e = {"id": TID, "depends": [], "wave": 1}
+        probs = plan_check._task_file_problems(self.d, e, [e], self.d, [], None, set())
+        self.assertTrue(any("test-comment:" in p for p in probs), probs)
+
     def test_bare_pytest_is_an_error_even_with_other_bans(self):
         self.cfg(test_command_hint="make test", test_ban=[{"pattern": "^nomatch$", "use": "x"}])
         self.task("Test: pytest tests/x.py")
