@@ -7,15 +7,15 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import test_pr_steps as tps
 from pipeline import phases, pr_ops
 from pipeline.configuration import project
 from tests.support.gitrepo import git
+from tests.support.pr_steps import Base
 
 FLAGS = {"push": True, "index": False, "release": False, "ui": False, "live": False, "test": True}
 
 
-class LandedTest(tps.Base):
+class LandedTest(Base):
     def setUp(self):
         super().setUp()
         git(self.d, "add", "-A")
