@@ -52,6 +52,7 @@ dev = [
     "mypy",
     "pytest",
     "pytest-cov",
+    "pytest-xdist",
     "coverage",
     "vulture",
     "bandit",
