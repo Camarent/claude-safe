@@ -100,4 +100,7 @@ class WiringTest(unittest.TestCase):
         self.assertEqual(plan_problem.Problem.parse(probs[0]).level, plan_problem.ERROR)
 
     def test_plan_check_wires_the_rule(self):
-        self.assertIs(plan_check.check_wiring, plan_wiring.check_wiring)
+        self.router()
+        self.task(MOUNT, "# T2\nPredicted paths: extension/src/other.ts\nDone: C1: npm test passes\n")
+        probs = plan_check.check_wiring(self.d, self.ents())
+        self.assertEqual(plan_problem.Problem.parse(probs[0]).level, plan_problem.ERROR)

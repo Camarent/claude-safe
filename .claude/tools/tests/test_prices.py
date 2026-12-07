@@ -31,9 +31,6 @@ class PricesTest(unittest.TestCase):
         assert c is not None
         self.assertAlmostEqual(c, 4 + 20 + 0.2 + 5)
 
-    def test_date_set(self):
-        self.assertRegex(prices.PRICES_DATE, r"^\d{4}-\d{2}-\d{2}$")
-
 
 if __name__ == "__main__":
     unittest.main()

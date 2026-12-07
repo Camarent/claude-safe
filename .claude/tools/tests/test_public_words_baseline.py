@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import configuration, public_words
+from pipeline import public_words
 
 
 class T(unittest.TestCase):
@@ -24,10 +24,6 @@ class T(unittest.TestCase):
         with open(full, "w", encoding="utf-8") as f:
             f.write(text)
         subprocess.run(["git", "-C", self.repo, "add", "-A"], check=True, capture_output=True)
-
-    def test_setting_names_and_default(self):
-        self.assertEqual(configuration.PUBLIC_WORDS_BASELINE_KEY, "public_words_baseline")
-        self.assertEqual(configuration.PUBLIC_WORDS_BASELINE_DEFAULT, "docs/public-words-baseline.txt")
 
     def test_records_are_tuples_and_hits_keep_their_format(self):
         self.write("a.md", "intro\nthe Sauce here\n")

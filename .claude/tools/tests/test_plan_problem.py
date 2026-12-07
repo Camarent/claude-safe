@@ -60,9 +60,9 @@ class ProblemTest(unittest.TestCase):
         self.assertEqual(plan_check.errors_of(probs), ["ci-drift: b", "zzz-new: c"])
 
     def test_testcmd_is_an_error_and_ignored_done_is_registered(self):
-        self.assertEqual(KIND_LEVELS["testcmd"], ERROR)
-        self.assertEqual(KIND_LEVELS["ignored-done"], ERROR)
-        self.assertEqual(KIND_LEVELS["research-hint"], WARN)
+        self.assertEqual(Problem.parse("testcmd: x").level, ERROR)
+        self.assertEqual(Problem.parse("ignored-done: x").level, ERROR)
+        self.assertEqual(Problem.parse("research-hint: x").level, WARN)
 
 
 class KindRegistryTest(unittest.TestCase):
