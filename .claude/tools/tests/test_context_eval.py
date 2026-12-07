@@ -15,7 +15,7 @@ class Pure(unittest.TestCase):
         self.assertEqual(ce.overlap(["a", "b"], ["b", "c"]), 1 / 3)
         self.assertEqual(ce.overlap([], []), 1.0)
 
-    def test_spread(self):
+    def test_spread_is_min_and_max_and_zero_for_empty(self):
         self.assertEqual(ce.spread([20, 22, 21]), (20, 22))
         self.assertEqual(ce.spread([]), (0, 0))
 

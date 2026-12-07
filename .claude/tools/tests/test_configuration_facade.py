@@ -71,10 +71,10 @@ class ConfigurationFacadeTest(unittest.TestCase):
         c = importlib.import_module("pipeline.configuration")
         self.assertEqual([n for n in KEY_NAMES if not hasattr(c, n)], [])
 
-    def test_default_flags_hold_bash_entries(self):
+    def test_default_flags_hold_every_bash_allow_entry(self):
         c = importlib.import_module("pipeline.configuration")
-        self.assertIn("'Bash(", c.DEFAULT_FLAGS)
         self.assertTrue(c.BASH_ALLOW)
+        self.assertEqual([e for e in c.BASH_ALLOW if e not in c.DEFAULT_FLAGS], [])
 
     def test_home_is_the_pipeline_folder(self):
         c = importlib.import_module("pipeline.configuration")

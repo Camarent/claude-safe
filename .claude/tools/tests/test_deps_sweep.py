@@ -158,9 +158,6 @@ class NoChecksTokenTest(GhScratch):
         c = pr_ops._pr_checks(self.d, {}, "stage/x", 5)
         self.assertEqual(c.returncode, 0)
 
-    def test_pr_checks_plain_green_via_runs(self):
-        self.assertEqual(pr_ops._pr_checks(self.d, {}, "stage/x").returncode, 0)
-
     def test_failing_names_via_runs(self):
         Path(self.root, "bin", "gh").write_text(FAKE_GH_NO_CHECKS.replace('sha-ok"}', 'sha-red"}'), encoding="utf-8")
         self.assertEqual(pr_ops._failing(self.d, {}, "stage/x"), ["ci"])
