@@ -24,7 +24,8 @@ class PlanModelFlagTest(unittest.TestCase):
         d = tracked_mkdtemp()
         self.addCleanup(__import__("shutil").rmtree, d, ignore_errors=True)
         pf = os.path.join(d, "p")
-        open(pf, "w").write("goal")
+        with open(pf, "w", encoding="utf-8") as fh:
+            fh.write("goal")
         a = argparse.Namespace(dir=d, feature="f", prompt_file=pf, dry_run=False, model="opus")
         seen = []
         with (
