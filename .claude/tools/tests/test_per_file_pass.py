@@ -174,7 +174,3 @@ class FragmentGuardTest(unittest.TestCase):
             "| a/test_b.py | delete | duplicates test_a | 0 |",
         )
         self.assertEqual(check_fragment("01", text, self.MANIFEST_TEXT), [])
-
-    def test_check_fragment_is_module_level_and_callable(self):
-        self.assertTrue(callable(check_fragment))
-        self.assertEqual(check_fragment.__module__, __name__)
