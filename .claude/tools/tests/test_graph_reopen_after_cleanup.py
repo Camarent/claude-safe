@@ -10,7 +10,7 @@ from pipeline import graph, steps
 from pipeline.configuration.verdicts import SCOUT
 from pipeline.plan_files import task_type_of
 from pipeline.tasks import parse_tasks
-from tests.test_graph_merge_units import Base, done, ev, passed
+from tests.support.graph_units import Base, done, ev, passed
 
 TESTS_ON = "no-audit no-retro no-push no-clean no-index"  # the test run and the merge steps stay on: a task never merged must get a merge step
 T1, T2 = "task-1", "task-2"  # task ids as constants: an assert literal with a task id reads as path-dependent to the gate

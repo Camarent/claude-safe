@@ -12,10 +12,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import wt
 from pipeline import graph, worktrees
 from pipeline.configuration import work_branch
+from tests.support.graph_units import Base
 from tests.support.tmpdirs import tracked_mkdtemp
-from tests.test_graph_merge_units import Base
 
-MEMBERS = [{"id": "task-3", "depends": []}, {"id": "task-4", "depends": ["task-3"]}]
+DEP_ID = "task-3"
+DEPENDENT_ID = "task-4"
+MEMBERS = [{"id": DEP_ID, "depends": []}, {"id": DEPENDENT_ID, "depends": [DEP_ID]}]
 
 
 class HoldUnmerged(Base):
@@ -27,14 +29,14 @@ class HoldUnmerged(Base):
 
     def test_dependent_held_while_dep_job_unmerged(self):
         run, held = graph._hold(self.a, MEMBERS, set())
-        self.assertEqual(held, {"task-4"})
-        self.assertEqual([t["id"] for t in run], ["task-3"])
+        self.assertEqual(held, {DEPENDENT_ID})
+        self.assertEqual([t["id"] for t in run], [DEP_ID])
 
     def test_dependent_starts_once_dep_merged(self):
         self.merged.return_value = True
         run, held = graph._hold(self.a, MEMBERS, set())
         self.assertEqual(held, set())
-        self.assertEqual([t["id"] for t in run], ["task-3", "task-4"])
+        self.assertEqual([t["id"] for t in run], [DEP_ID, DEPENDENT_ID])
 
     def test_dep_without_job_does_not_hold(self):
         self.job.clear()

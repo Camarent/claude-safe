@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import graph
-from tests.test_graph_merge_units import NOFLAGS, TASKS, Base, done, passed
+from tests.support.graph_units import NOFLAGS, TASKS, Base, done, passed
 
 EARLIER = (
     "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-9 | z | dev | 1 | wave W1, haiku |\n\n## Graph\nwave 1: task-9\nflags: no-test\n"
