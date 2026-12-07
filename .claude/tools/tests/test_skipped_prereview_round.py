@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps
 from pipeline.configuration import SKIPPED
 from pipeline.steps_history import _failed_rounds
-from test_task_gates import TASK, _SeqBase, dev, done, ev
+from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
 PREREVIEW_WHY = "local pre-review (lp review); FAIL goes back to the dev"
 

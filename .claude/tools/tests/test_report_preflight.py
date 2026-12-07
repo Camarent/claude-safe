@@ -15,7 +15,7 @@ from pipeline import report_preflight, steps, steps_review
 from pipeline.configuration import DONE, FAIL, WORK_DIR
 from pipeline.steps_history import _failed_rounds
 from pipeline.util import work_path
-from test_task_gates import _SeqBase, dev, ev
+from tests.support.task_gates import _SeqBase, dev, ev
 
 PREFLIGHT_WHY = report_preflight.PREFLIGHT_WHY
 PREREVIEW_WHY = "local pre-review (lp review); FAIL goes back to the dev"

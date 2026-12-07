@@ -21,7 +21,7 @@ from pipeline.configuration import (
     MODEL_OPUS,
     MODEL_SONNET,
 )
-from test_task_gates import TASK, _SeqBase, dev, done, ev
+from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
 
 def dispatch(sid, role, model=MODEL_HAIKU, why=None):
@@ -212,19 +212,19 @@ class RouteTest(_SeqBase):
 class ExactFixRoundTest(_SeqBase):
     """A reviewer FAIL past the Haiku rework limit: one Sonnet extra round when its report holds an EXACT-FIX line, else BLOCKED to the lead."""
 
-    def fail(self, i, text):
+    def rfail(self, i, text):
         path = os.path.join(self.d, f"{i}.md")
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
         return report(i, "reviewer", FAIL, path)
 
-    def nxt(self, mine):
+    def nxt(self, mine, task=TASK):
         self.a.orch_events = mine
-        s = steps._TaskState(self.a, TASK, mine)
-        return steps._after_reviewer(self.a, TASK, mine, "a9", s, mine[-1])
+        s = steps._TaskState(self.a, task, mine)
+        return steps._after_reviewer(self.a, task, mine, "a9", s, mine[-1])
 
     def two_fails(self, second):
-        return [dev("d1"), done("d1"), rev("r1"), self.fail("r1", "first\n"), dev("d2"), done("d2"), rev("r2"), self.fail("r2", second)]
+        return [dev("d1"), done("d1"), rev("r1"), self.rfail("r1", "first\n"), dev("d2"), done("d2"), rev("r2"), self.rfail("r2", second)]
 
     def test_exact_fix_fail_past_the_limit_gets_one_sonnet_round(self):
         r = self.nxt(self.two_fails("second\nEXACT-FIX: a.py:3 x = 1\n"))
@@ -238,14 +238,12 @@ class ExactFixRoundTest(_SeqBase):
 
     def test_second_exact_fix_fail_after_the_extra_round_goes_to_the_lead(self):
         extra = dispatch("d3", "dev", MODEL_SONNET, why=EXTRA_ROUND_WHY)
-        mine = [*self.two_fails("second\nEXACT-FIX: a.py:3 x = 1\n"), extra, done("d3"), rev("r3"), self.fail("r3", "third\nEXACT-FIX: a.py:4 y = 2\n")]
+        mine = [*self.two_fails("second\nEXACT-FIX: a.py:3 x = 1\n"), extra, done("d3"), rev("r3"), self.rfail("r3", "third\nEXACT-FIX: a.py:4 y = 2\n")]
         self.assertEqual(self.nxt(mine)["action"], "ask_main")
 
 
 class ReplayTest(_SeqBase):
     """Every Sonnet or Opus dev/reviewer dispatch in a log carries its E1 why; the E1 events each dispatch Sonnet."""
-
-    nxt = RouteTest.nxt
 
     def assert_e1_why(self, mine, task=TASK):
         r = self.nxt(mine, task)
