@@ -29,27 +29,33 @@ class WriteBriefTest(unittest.TestCase):
         self.src = os.path.join(self.dir, "app.py")
         with open(self.src, "w", encoding="utf-8") as f:
             f.write(SOURCE)
-        self.path = pr_findings_brief.write_brief(self.dir, "pr-findings", _alerts(self.src), 2)
-        with open(self.path, encoding="utf-8") as f:
-            self.text = f.read()
+
+    def _write(self):
+        """-> (path, text) of the brief write_brief writes for the two alerts; each test calls the code itself."""
+        path = pr_findings_brief.write_brief(self.dir, "pr-findings", _alerts(self.src), 2)
+        with open(path, encoding="utf-8") as f:
+            return path, f.read()
 
     def test_path_and_header(self):
-        self.assertEqual(self.path, os.path.join(self.dir, WORK_DIR, "pr-findings", "reports", "pr-findings-2.md"))
-        self.assertTrue(os.path.isfile(self.path))
-        self.assertIn("real new findings of this PR", self.text.splitlines()[2])
-        self.assertIn("must be fixed by a task", self.text.splitlines()[2])
+        path, text = self._write()
+        self.assertEqual(path, os.path.join(self.dir, WORK_DIR, "pr-findings", "reports", "pr-findings-2.md"))
+        self.assertTrue(os.path.isfile(path))
+        self.assertIn("real new findings of this PR", text.splitlines()[2])
+        self.assertIn("must be fixed by a task", text.splitlines()[2])
 
     def test_block_holds_rule_severity_path_symbol_message_and_help(self):
-        self.assertIn("## py/sql (error)", self.text)
-        self.assertIn(f"- path: {self.src}:10", self.text)
-        self.assertIn("- symbol: put", self.text)
-        self.assertIn("- message: tainted query", self.text)
-        self.assertIn("- rule help: Avoid SQL built from input", self.text)
+        _, text = self._write()
+        self.assertIn("## py/sql (error)", text)
+        self.assertIn(f"- path: {self.src}:10", text)
+        self.assertIn("- symbol: put", text)
+        self.assertIn("- message: tainted query", text)
+        self.assertIn("- rule help: Avoid SQL built from input", text)
 
     def test_second_alert_without_line_or_python_source_is_unknown(self):
-        self.assertIn("## CVE-1 (high)", self.text)
-        self.assertIn("- path: requirements.txt\n- symbol: unknown", self.text)
-        self.assertIn("- rule help: Upgrade the lib", self.text)
+        _, text = self._write()
+        self.assertIn("## CVE-1 (high)", text)
+        self.assertIn("- path: requirements.txt\n- symbol: unknown", text)
+        self.assertIn("- rule help: Upgrade the lib", text)
 
     def test_symbol_of_a_top_level_def(self):
         self.assertEqual(pr_findings_brief._enclosing_symbol(self.dir, "app.py", 4), "first")

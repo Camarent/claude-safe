@@ -23,9 +23,6 @@ class AgentTuningFlagsTest(unittest.TestCase):
         self.addCleanup(env.stop)
         os.environ.pop(ENV_CLAUDE_FLAGS, None)  # the default flags, not a WAVE_CLAUDE_FLAGS override
 
-    def test_setting_holds_the_three_flags(self):
-        self.assertEqual(AGENT_TUNING_FLAGS, EXPECTED_FLAGS)
-
     def test_tuned_agents_get_all_three_flags(self):
         for agent in TUNED_AGENTS:
             args = claude.claude_args(agent, None, None, "p", dir=self.d)
@@ -51,8 +48,12 @@ class AgentTuningFlagsTest(unittest.TestCase):
         self.assertIn("acceptEdits", args)
 
     def test_flag_names_come_from_configuration(self):
-        self.assertIs(claude.AGENT_TUNING_FLAGS, AGENT_TUNING_FLAGS)
-        self.assertIs(claude.TUNING_EXEMPT_AGENTS, TUNING_EXEMPT_AGENTS)
+        args = claude.claude_args("dev", None, None, "p", dir=self.d)
+        for flag in AGENT_TUNING_FLAGS:
+            self.assertIn(flag, args)
+        for agent in TUNING_EXEMPT_AGENTS:
+            exempt_args = claude.claude_args(agent, None, None, "p", dir=self.d)
+            self.assertFalse(set(AGENT_TUNING_FLAGS) & set(exempt_args), agent)
 
     def test_every_allow_pattern_follows_an_allowedtools_flag(self):
         """A word after another flag would become the prompt; every Bash(...) pattern must sit in an --allowedTools list."""

@@ -184,7 +184,10 @@ ARCHITECT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path
 
 
 class ArchitectBriefRules(unittest.TestCase):
-    """architect.md carries the brief rules: each phrase must be present in that agent file, not in architect/*.md."""
+    """architect.md carries the brief rules: each phrase must be present in that agent file, not in architect/*.md.
+
+    Kept as rule-text checks: the agent prompt is the artifact under test and has no code path to call.
+    """
 
     def setUp(self):
         with open(ARCHITECT, encoding="utf-8") as f:

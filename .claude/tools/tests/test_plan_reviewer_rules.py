@@ -1,4 +1,8 @@
-"""plan-reviewer.md rules: GAP for uncited symbols and for external-signal Done lines; front matter kept."""
+"""plan-reviewer.md rules: GAP for uncited symbols and for external-signal Done lines; front matter kept.
+
+The agent prompt has no code under test: its rule text is the artifact, so these tests check the rule text
+(kept as rule-text checks: each phrase is a rule the reviewer must keep).
+"""
 
 import os
 import sys
