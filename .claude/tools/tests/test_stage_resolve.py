@@ -16,7 +16,8 @@ class StageResolveTest(unittest.TestCase):
         self.root = os.path.realpath(tracked_mkdtemp())
         for rel in (".work/s", ".work/feat/phases/01-a", "repo/.git"):
             os.makedirs(os.path.join(self.root, rel))
-        open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8").write("{}")
+        with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}")
         self.nested = os.path.join(self.root, "repo")
 
     def test_ops_steps_strict(self):
