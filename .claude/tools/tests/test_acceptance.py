@@ -1,7 +1,6 @@
 """Acceptance step: checklist parsing and plan_check rules, run() in a throwaway git repo with a fake runner, worktree cleanup, step order."""
 
 import os
-import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -12,29 +11,9 @@ from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, PASS_WITH_MANUAL
 from pipeline.plan_files import acceptance_items
 from pipeline.plan_rules import acceptance_problems
 from pipeline.verdicts import verdict
+from tests.support.acceptance import PLAN, make_repo, worktrees
 from tests.support.gitrepo import git
 from tests.support.project import dry_run, make_project
-from tests.support.tmpdirs import tracked_mkdtemp
-
-PLAN = "# Plan: f\n\n## Acceptance checklist\n- cmd: `true` (exit 0)\n- cmd: false\n- eyes: looks right\n\n## Phases\n"
-
-
-def make_repo(plan):
-    d = tracked_mkdtemp(prefix="accept-repo-")
-    git(d, "init", "-q")
-    with open(os.path.join(d, "f.txt"), "w") as f:
-        f.write("x")
-    git(d, "add", "f.txt")
-    git(d, "commit", "-qm", "init")
-    git(d, "branch", work_branch({}, "f"))
-    os.makedirs(os.path.join(d, ".work", "f"))
-    with open(os.path.join(d, ".work", "f", "Plan.md"), "w") as f:
-        f.write(plan)
-    return d
-
-
-def worktrees(d):
-    return subprocess.run(["git", "-C", d, "worktree", "list"], check=True, capture_output=True, text=True).stdout.strip().splitlines()
 
 
 class RulesTest(unittest.TestCase):

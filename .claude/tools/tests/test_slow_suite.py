@@ -12,8 +12,8 @@ import acceptance_step
 from pipeline import acceptance
 from pipeline.configuration import ACCEPTANCE_CMD_TIMEOUT_S, ACCEPTANCE_FILE, BLOCKED, FAIL, SLOW_SUITE_FILE
 from pipeline.slow_suite import REASON, is_timeout, record
+from tests.support.acceptance import make_repo, worktrees
 from tests.support.tmpdirs import tracked_mkdtemp
-from tests.test_acceptance import make_repo, worktrees
 
 PLAN_SLOW = "# Plan: f\n\n## Acceptance checklist\n- cmd: `slow`\n- cmd: `true`\n\n## Phases\n"
 PLAN_SLOW_FAIL = "# Plan: f\n\n## Acceptance checklist\n- cmd: `slow`\n- cmd: `false`\n\n## Phases\n"
