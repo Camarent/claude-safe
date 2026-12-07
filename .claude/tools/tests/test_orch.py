@@ -3,15 +3,12 @@ import json
 import os
 import shutil
 import subprocess
-from pathlib import Path
-
-os.environ.setdefault("ORCH_NO_INDEX", "1")  # tests must not start background indexers
 import sys
 import unittest
 from contextlib import redirect_stdout
+from pathlib import Path
 from unittest import mock
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs, cli_orch, graph_merge_steps, phases, steps, tasks, triggers, verdicts
 from pipeline.util import read_jsonl
@@ -43,6 +40,9 @@ flags: no-merge no-test no-audit no-retro
 
 class OrchTest(unittest.TestCase):
     def setUp(self):
+        env = mock.patch.dict(os.environ, {"ORCH_NO_INDEX": "1", "PIPELINE_NO_LEADS": "1"})  # tests must not start background indexers
+        env.start()
+        self.addCleanup(env.stop)
         self.d = tracked_mkdtemp()
         os.makedirs(f"{self.d}/.work/s/reports")
         Path(f"{self.d}/.work/s/TASKS.md").write_text(TASKS, encoding="utf-8")
@@ -50,8 +50,14 @@ class OrchTest(unittest.TestCase):
 
     def run_cmd(self, *args):
         out = io.StringIO()
-        with redirect_stdout(out):
-            cli_orch.main([*[*args, "--stage", "s", "--dir", self.d][:1], "--stage", "s", "--dir", self.d, *list(args[1:])])
+        # retry/skip refuse to run from a job worktree (cwd under a .wt dir): run them from the test's main dir
+        old = os.getcwd()
+        os.chdir(self.d)
+        try:
+            with redirect_stdout(out):
+                cli_orch.main([*[*args, "--stage", "s", "--dir", self.d][:1], "--stage", "s", "--dir", self.d, *list(args[1:])])
+        finally:
+            os.chdir(old)
         return json.loads(out.getvalue())
 
     def nxt(self):
@@ -360,12 +366,10 @@ class LeadRequestTest(OrchTest):
         self.agents = tracked_mkdtemp()
         for n, m in (("dev", "haiku"), ("researcher", "sonnet"), ("publisher", "haiku"), ("architect", "opus")):
             Path(f"{self.agents}/{n}.md").write_text(f"---\nname: {n}\ndescription: {n} agent\nmodel: {m}\n---\nbody\n", encoding="utf-8")
-        os.environ["ORCH_AGENTS_DIR"] = self.agents
+        env = mock.patch.dict(os.environ, {"ORCH_AGENTS_DIR": self.agents})
+        env.start()
+        self.addCleanup(env.stop)
         os.makedirs(f"{self.d}/.work/s/requests")
-
-    def tearDown(self):
-        for k in ("ORCH_AGENTS_DIR", "ORCH_MAX_OPUS", "ORCH_GATED"):
-            os.environ.pop(k, None)
 
     def request(self, name, **kw):
         Path(f"{self.d}/.work/s/brief-{name}.md").write_text("do the thing", encoding="utf-8")
@@ -422,7 +426,9 @@ class LeadRequestTest(OrchTest):
         self.assertEqual(self.nxt()["action"], "ask_main")
 
     def test_opus_budget(self):
-        os.environ["ORCH_MAX_OPUS"] = "0"
+        env = mock.patch.dict(os.environ, {"ORCH_MAX_OPUS": "0"})
+        env.start()
+        self.addCleanup(env.stop)
         self.request("01-arch", agent="architect", model=None)  # agent default is opus
         self.assertEqual(self.nxt()["agent"], "dev")
         self.assertTrue(any("opus" in e["why"] for e in self.events() if e["ev"] == "reject"))

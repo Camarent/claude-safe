@@ -79,8 +79,11 @@ class ContextHaikuTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["model"], CONTEXT_FALLBACK_MODEL)
 
-    def test_fill_model_is_haiku(self):
-        self.assertEqual(CONTEXT_FALLBACK_MODEL, limits.MODEL_HAIKU)
+    def test_fill_session_runs_on_haiku(self):
+        with self._local_model():
+            plan_run.code_context(self.a, GOAL)
+        args, _ = self.calls[0]
+        self.assertEqual(args[args.index("--model") + 1], limits.MODEL_HAIKU)
 
     def test_failed_session_leaves_file_out_and_run_goes_on(self):
         self.error = RuntimeError("claude down")

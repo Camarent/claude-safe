@@ -8,6 +8,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any, cast
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import brieflint
@@ -31,7 +32,11 @@ def res(text, cost=0.1):
 class PlanTest(unittest.TestCase):
     def setUp(self):
         isolate_cwd(self)
-        os.environ["PLAN_NO_CONTEXT"] = "1"  # tests must not call the real lp (slow, environment-dependent)
+        env = mock.patch.dict(
+            os.environ, {"PLAN_NO_CONTEXT": "1"}
+        )  # tests must not call the real lp (slow, environment-dependent); restored, so no later test sees it
+        env.start()
+        self.addCleanup(env.stop)
         self.d = tracked_mkdtemp()
         subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)  # plan_check.check_git_paths wants Predicted paths inside a git repo
         for f in ("a/x.js", "src/core/a.js"):  # anchors in the sample tasks must point at real files (plan_check.check_refs)
