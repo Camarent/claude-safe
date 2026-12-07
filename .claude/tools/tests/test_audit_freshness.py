@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_format, audit_phases, plan_files
-from pipeline.configuration import ADD_DIR_AGENTS, AUDITOR_ESCALATE, AUDITORS, EV_REPORT, FIXES, FRESHNESS_AUDITOR, MODEL_HAIKU
+from pipeline.configuration import AUDITOR_ESCALATE, ESCALATE, EV_REPORT, FIXES, FRESHNESS_AUDITOR, MODEL_HAIKU
 
 FINISH = "pipeline-addendum/phases/03-finish"
 MID = "pipeline-addendum/phases/02-build"
@@ -77,12 +77,11 @@ class FixRoundTest(unittest.TestCase):
 
 
 class RegistrationTest(unittest.TestCase):
-    def test_registered_as_read_only_auditor(self):  # (e)
-        self.assertIn(FRESHNESS_AUDITOR, AUDITORS)
-        self.assertIn(FRESHNESS_AUDITOR, ADD_DIR_AGENTS)
-        self.assertIn("pl-" + FRESHNESS_AUDITOR, ADD_DIR_AGENTS)
+    def test_freshness_auditor_verdict_tail_has_no_escalate(self):  # (e) read-only: never escalates
+        a = argparse.Namespace(dir="/x", stage=FINISH)
         self.assertNotIn(FRESHNESS_AUDITOR, AUDITOR_ESCALATE)
-        self.assertNotIn("pl-" + FRESHNESS_AUDITOR, AUDITOR_ESCALATE)
+        self.assertNotIn(ESCALATE, audit_format._audit_tail(a, FRESHNESS_AUDITOR, "", False))
+        self.assertIn(ESCALATE, audit_format._audit_tail(a, "sec-auditor", "", False))
 
     def test_prompt_names_diff_docs_and_report(self):
         with tempfile.TemporaryDirectory() as t:

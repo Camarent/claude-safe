@@ -14,9 +14,12 @@ BASH_MD = os.path.join(os.path.dirname(ROOT), "practices", "bash.md")
 
 
 class JqNoteTest(unittest.TestCase):
-    def test_bash_note_mentions_jq(self):
+    def test_bash_note_points_at_the_jq_recipes(self):
+        # the note's pointer must resolve to the practices file that holds the jq section
         self.assertIn("`jq`", briefs.BASH_NOTE)
         self.assertIn("practices/bash.md", briefs.BASH_NOTE)
+        with open(BASH_MD, encoding="utf-8") as f:
+            self.assertIn("## JSON with jq", f.read())
 
     def test_recipes_use_plain_tools_only(self):
         with open(BASH_MD, encoding="utf-8") as f:

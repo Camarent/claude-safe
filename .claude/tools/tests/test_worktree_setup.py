@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import worktree, worktree_setup
-from pipeline.configuration import PROJECT_DEFAULTS
+from pipeline.configuration import project
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -25,8 +25,10 @@ class RunSetupTest(unittest.TestCase):
         return worktree._run_setup("/a", "stage", "task-1", self.root, cfg)
 
     def test_defaults_are_off(self):
-        self.assertEqual(PROJECT_DEFAULTS["worktree_setup"], [])
-        self.assertGreater(PROJECT_DEFAULTS["worktree_setup_timeout"], 0)
+        # a project with no pipeline.json loads the defaults; they run no setup commands
+        cfg = project(self.root)
+        self.assertEqual(cfg["worktree_setup"], [])
+        self.assertGreater(cfg["worktree_setup_timeout"], 0)
 
     def test_config_without_the_keys_is_fine(self):
         worktree._run_setup("/a", "stage", "task-1", self.root, {})
@@ -59,10 +61,11 @@ class RunSetupTest(unittest.TestCase):
         self.remove.assert_called_once()
 
     def test_new_defaults_are_empty(self):
-        self.assertEqual(PROJECT_DEFAULTS["worktree_requirements"], [])
-        self.assertEqual(PROJECT_DEFAULTS["test_roots"], [])
-        self.assertEqual(PROJECT_DEFAULTS["test_wrap"], [])
-        self.assertEqual(PROJECT_DEFAULTS["roadmap_file"], "")
+        cfg = project(self.root)
+        self.assertEqual(cfg["worktree_requirements"], [])
+        self.assertEqual(cfg["test_roots"], [])
+        self.assertEqual(cfg["test_wrap"], [])
+        self.assertEqual(cfg["roadmap_file"], "")
 
 
 class RequirementsInstallTest(unittest.TestCase):

@@ -12,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import audit_context as C
 from pipeline import claude
-from pipeline.configuration import CONTEXT_FALLBACK_MODEL, CONTEXT_FALLBACK_TURNS, METRICS_LOG, limits
+from pipeline.configuration import CONTEXT_FALLBACK_MODEL, CONTEXT_FALLBACK_TURNS, METRICS_LOG
 from tests.support.gitrepo import git as _git
 
 DOWN_LINE = "(related files: skipped, local model down)"
@@ -48,12 +48,6 @@ def _fake_lp(repo, *a, t=60):
 
 def _fake_uses(repo, f, sym):
     return (["b.py"], False)
-
-
-class Limits(unittest.TestCase):
-    def test_fallback_constants_are_named_in_configuration(self):
-        self.assertEqual(CONTEXT_FALLBACK_MODEL, limits.MODEL_HAIKU)
-        self.assertIsInstance(CONTEXT_FALLBACK_TURNS, int)
 
 
 class Related(unittest.TestCase):

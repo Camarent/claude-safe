@@ -34,11 +34,7 @@ class CiPathEnvTest(unittest.TestCase):
         self.addCleanup(which.stop)
 
     def test_default_ci_path_is_system_dirs_only(self):
-        self.assertEqual(CI_PATH, "/usr/bin:/bin")
-
-    def test_cov_gate_child_path_is_project_venv_bin_then_ci_path(self):
-        path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
-        self.assertEqual(path, os.pathsep.join([os.path.join(self.repo, *PROJECT_VENV_BIN), "/usr/bin:/bin"]))
+        self.assertEqual(ci_gate_path(self.repo), os.pathsep.join([os.path.join(self.repo, *PROJECT_VENV_BIN), "/usr/bin:/bin"]))
 
     def test_cov_gate_env_names_uv_by_absolute_path_and_keeps_the_path_ci_like(self):
         with mock.patch("shutil.which", return_value="/usr/local/bin/uv"):

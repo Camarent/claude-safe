@@ -7,7 +7,6 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import graph_merge_fix
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -45,6 +44,9 @@ class ModifyDeleteSuperset(unittest.TestCase):
         patch = mock.patch.object(graph_merge_fix, "_repo_roots", return_value=(set(), [self.root]))
         patch.start()
         self.addCleanup(patch.stop)
+        env = mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"})
+        env.start()
+        self.addCleanup(env.stop)
 
     def holds(self):
         return graph_merge_fix._stage_holds_jobs(SimpleNamespace(), only={JOB})
@@ -70,8 +72,9 @@ class ModifyDeleteSuperset(unittest.TestCase):
         self.assertFalse(graph_merge_fix._stage_holds_jobs(SimpleNamespace(), only={"rename"}))
 
     def test_superset_rule_names_modify_delete_case(self):
-        # C3: the prompt the merger reads names the modify/delete case
-        self.assertIn("modify/delete", graph_merge_fix.SUPERSET_RULE)
+        # C3: the merge-fix prompt the merger reads names the modify/delete case
+        prompt = graph_merge_fix._merge_fix_prompt(SimpleNamespace(dir=self.root, stage="stage"), "wave-1", {})
+        self.assertIn("modify/delete", prompt)
 
 
 if __name__ == "__main__":

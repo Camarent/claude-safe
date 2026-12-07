@@ -69,9 +69,11 @@ class MutationTimeoutTest(unittest.TestCase):
     def test_dev_session_has_no_gate_kind(self):
         self.assertNotIn(ENV_GATE_KIND, self.run_one("dev")["env"])
 
-    def test_mutation_limit_is_below_the_full_gate_limit(self):
-        self.assertGreater(MUTATION_GATE_TIMEOUT_S, 0)
-        self.assertLess(MUTATION_GATE_TIMEOUT_S, GATE_TIMEOUT_S)
+    def test_mutation_timeout_is_above_zero_and_below_the_gate_limit(self):
+        with unittest.mock.patch.dict(os.environ, {ENV_GATE_KIND: GATE_KIND_MUTATION}):
+            limit = qrun._timeout()
+        self.assertGreater(limit, 0)
+        self.assertLess(limit, GATE_TIMEOUT_S)
 
     def test_qrun_timeout_picks_mutation_limit_only_for_mutation_kind(self):
         env = {"ORCH_SCRIPT_TIMEOUT": str(GATE_TIMEOUT_S * 3)}
