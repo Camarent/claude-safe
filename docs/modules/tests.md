@@ -12,8 +12,9 @@ The test suite for the pipeline code in `.claude/tools/`. `scripts/dev.sh test`/
 - `.claude/tools/tests/conftest.py:51` `pytest_configure` - sets the session scratch `TMPDIR`, the git-quiet env (`gc.auto=0`, `maintenance.auto=false`) and the suite env (`PIPELINE_NO_LEADS`, `LOCALDEV_HOME`); all restored in `pytest_unconfigure` (conftest.py:64). Nothing is set at import time.
 - `.claude/tools/tests/conftest.py:78` `_scratch_tmpdir` (autouse fixture) - each test gets its own dir under the per-xdist-worker session dir, removed on teardown even when the test fails; the session dir is removed in `pytest_sessionfinish` (conftest.py:88).
 - `.claude/tools/tests/test_suite_hygiene.py:95` `scan_tree` / `:70` `scan_source`; `SuiteHygieneTest.test_tree_has_no_offenders` (test_suite_hygiene.py:104) fails the suite on import-time `os.environ` writes, imports of other `test_*` modules, or listing the shared temp dir (`/tmp`, `tempfile.gettempdir()`).
-- `.claude/tools/tests/support/` - the only place for shared test helpers, imported as `tests.support.*`: `task_gates.py` (`ev`, `dev`, `done`, `gate`, `gate_rep`, `_SeqBase`), `pr_steps.py` (`Base`), `gitrepo.py` (`git`, gitrepo.py:6), `tmpdirs.py` (`tracked_mkdtemp`, tmpdirs.py:28 - temp dirs removed when the calling test ends; `SHORT_SOCK_BASE`, tmpdirs.py:10), plus `acceptance.py`, `gate_record.py`, `gates_merge.py`, `graph_units.py`, `no_fix_webtest.py`, `release_generic.py`, `orch_harness.py`, `timing.py` and others.
+- `.claude/tools/tests/support/` - the only place for shared test helpers, imported as `tests.support.*`: `task_gates.py` (`ev`, `dev`, `done`, `gate`, `gate_rep`, `_SeqBase`), `pr_steps.py` (`Base`), `gitrepo.py` (`git`, gitrepo.py:6), `tmpdirs.py` (`tracked_mkdtemp`, tmpdirs.py:28 - temp dirs removed when the calling test ends; `SHORT_SOCK_BASE`, tmpdirs.py:10), plus `acceptance.py`, `binaries.py` (`requires_binary` skip decorator, binaries.py:13), `fake_lsp.py` (stdlib fake LSP server), `feature_driver.py` (wave.py feature scenarios), `gate_record.py`, `gates_merge.py`, `graph_units.py`, `no_fix_webtest.py`, `project.py` (synthetic project fixtures), `release_generic.py`, `report_tasks.py`, `orch_harness.py`, `timing.py` and others.
 - `.claude/tools/tests/isolated.py:12` `isolate_cwd(case)` - runs a test in a fresh empty temp dir as cwd with the hook-guard check mocked, so tests never read the caller's repo state.
+- `.claude/tools/tests/test_per_file_pass.py:49` `check_fragment` - per-file pass guard: validates one `docs/inventory/test-pass/batch-NN.md` fragment against the frozen manifest (`:10` `MANIFEST` = `docs/inventory/test-pass/batches.md`, `:13` `BATCH_COUNT = 17`, `:12` `VERDICTS` = keep/change/merge/delete); `ManifestTest`/`FragmentSetTest`/`FragmentGuardTest` (test_per_file_pass.py:86,101,117) fail the suite on a missing fragment or an undecided, unknown-verdict, duplicate or out-of-batch row. The aggregated verdicts land in [decisions.md](../decisions.md).
 - `docs/inventory/test-baseline.md` - baseline measurements of this suite before the isolation changes (5941 tests collected in 660 files).
 
 ## Key files
@@ -21,6 +22,8 @@ The test suite for the pipeline code in `.claude/tools/`. `scripts/dev.sh test`/
 - `.claude/tools/tests/test_suite_hygiene.py` - AST hygiene guard over every `test_*.py` in the tree.
 - `.claude/tools/tests/support/` - shared helpers; cross-test imports of `test_*` modules are forbidden.
 - `.claude/tools/tests/isolated.py` - cwd isolation helper.
+- `.claude/tools/tests/test_per_file_pass.py` - guard of the frozen per-file manifest and the 17 batch fragments.
+- `docs/inventory/test-pass/` - frozen test-file manifest (`batches.md`, 658 files in 17 batches) and the per-batch verdict fragments; aggregated in `docs/decisions.md`.
 - `.claude/tools/tests/fixtures/`, `.claude/tools/tests/integration/` - static fixtures and the opt-in real-project tests.
 
 ## Invariants and gotchas
