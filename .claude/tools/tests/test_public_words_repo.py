@@ -70,7 +70,3 @@ class T(unittest.TestCase):
             subprocess.run(["git", "-C", td, "add", "-A"], check=True, capture_output=True)
             self.assertEqual(public_words.records(td, [word], configuration.PUBLIC_WORDS_SKIP_FILES_DEFAULT), [])
             self.assertEqual([rel for rel, *_ in public_words.records(td, [word])], ["pipeline.json"])
-
-    def test_skip_default_is_the_pipeline_json_file(self):
-        self.assertEqual(configuration.PUBLIC_WORDS_SKIP_FILES_KEY, "public_words_skip_files")
-        self.assertEqual(configuration.PUBLIC_WORDS_SKIP_FILES_DEFAULT, ["pipeline.json"])

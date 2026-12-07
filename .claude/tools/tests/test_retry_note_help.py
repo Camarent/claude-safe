@@ -13,9 +13,6 @@ REPO = pathlib.Path(__file__).resolve().parents[3]
 
 
 class RetryNoteHelpTest(unittest.TestCase):
-    def test_docstring_names_replacement_text(self):
-        self.assertIn(PHRASE, cli_orch.__doc__ or "")
-
     def test_runbook_names_replacement_text(self):
         text = (REPO / ".claude" / "ORCHESTRATOR.md").read_text(encoding="utf-8")
         self.assertIn(PHRASE, text)

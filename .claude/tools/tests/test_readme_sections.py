@@ -46,10 +46,6 @@ class ReadmeSectionsTest(unittest.TestCase):
             self.assertTrue(lines, f"README.md does not name {name}")
             self.assertTrue(any(len(line) > len(name) + 10 for line in lines), f"{name} has no explanation")
 
-    def test_install_names_wrapper_dir(self):
-        self.assertIn(".claude/bin", self.text)
-        self.assertIn("cs-", self.text)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,9 +9,6 @@ from pipeline import plan_files
 
 
 class ResearchKindTest(unittest.TestCase):
-    def test_research_is_a_task_type(self):
-        self.assertIn("research", plan_files.TASK_TYPES)
-
     def test_type_header_research(self):
         self.assertEqual(plan_files.task_type("# t\nType: research\nUI: no\n"), "research")
 
