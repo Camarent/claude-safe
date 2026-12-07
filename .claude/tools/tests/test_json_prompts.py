@@ -14,10 +14,10 @@ REVIEW_TAIL = prompts.REVIEW_FINDINGS_ANSWER
 
 
 class JsonPromptTest(unittest.TestCase):
-    def test_gate_prompt(self):
+    def test_gate_prompt_ends_with_json_answer_tail(self):
         self.assertTrue(escalation_gate.build_prompt("Goal: x", "f").endswith("Be strict. " + TAIL))
 
-    def test_review_rules(self):
+    def test_review_rules_end_with_json_answer_tail(self):
         self.assertTrue(local.RULES.endswith(" " + REVIEW_TAIL))
 
     def test_translate_prompt(self):
