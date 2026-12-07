@@ -2,10 +2,9 @@
 from its package and stays under LINE_LIMIT lines. The table lists the modules those tests checked, relative to the tools dir."""
 
 import importlib
-import unittest
 import os
 import sys
-
+import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
