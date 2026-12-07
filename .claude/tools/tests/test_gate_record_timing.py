@@ -12,7 +12,7 @@ from audit import final_check
 from pipeline import gate_record as G
 from pipeline import gate_timing as T
 from pipeline.configuration import GATE_KIND_FULL, GATE_KIND_MERGE, GATE_KIND_TASK
-from test_gate_record import make_repo
+from tests.support.gate_record import make_repo
 
 LIMITS = {"unit": 120, "merge": 300, "full": 540}
 
@@ -37,7 +37,11 @@ class TestWarn(unittest.TestCase):
 
 class TestFullKind(unittest.TestCase):
     def test_full_kind_is_level_full(self):
-        self.assertEqual(T.LEVEL_OF_KIND[GATE_KIND_FULL], "full")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "metrics.jsonl")
+            final_check.log_gate_cmds(path, GATE_KIND_FULL, [("scripts/dev.sh cov", 0, 1.0, "")], {})
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(json.loads(f.readline())["level"], "full")
 
     def test_full_run_warns_against_full_limit(self):
         self.assertEqual(T.warn(T.LEVEL_OF_KIND[GATE_KIND_FULL], 600, LIMITS), "gate time: full gate run 600s over the 540s limit (gate_time_warn_s.full)")

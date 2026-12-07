@@ -12,24 +12,13 @@ TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
 from pipeline import gate_record as G
 from pipeline.configuration import GATE_KIND_FLAKE
+from tests.support.gate_record import make_repo
 
 IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
 
 
 def git(cwd, *args):
     return subprocess.run(["git", *IDENT, "-C", cwd, *args], capture_output=True, text=True, check=True).stdout
-
-
-def make_repo(root, files):
-    """git init in a new dir root with files committed (one commit) -> root."""
-    os.makedirs(root)
-    git(root, "init", "-q")
-    for name, text in files.items():
-        with open(os.path.join(root, name), "w", encoding="utf-8") as f:
-            f.write(text)
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "base")
-    return root
 
 
 class TestTreeHash(unittest.TestCase):
