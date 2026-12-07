@@ -3,6 +3,19 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.4] - 2026-12-07
+
+### Added
+
+- vibe failure cause (kind, error, seconds) on the rerun claude row and the provider_fallback event; retro causes line
+- vibe rows carry the kill cap, the stop reason and the refused-call count
+
+### Fixed
+
+- vibe time cap 900 s sat below the 1500 s route limit and killed runs that would have kept partial work: now 1800 s
+- the driver's merge and full gates were killed at the agent tool cap (540 s): they now use the script limit
+- CI runs the cheap checks (dead, sec, ccn) before the coverage run, so a lint failure shows in minutes
+
 ## [0.4.3] - 2026-12-06
 
 ### Added

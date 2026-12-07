@@ -107,7 +107,13 @@ def fallback_lines(feature_dir, cwd):
     failed = collections.Counter(str(r.get("provider") or "?") for r in events if r.get("ev") == EV_PROVIDER_FALLBACK)
     if failed:
         out.append("provider fallback failed: " + ", ".join(f"{p} {n}" for p, n in sorted(failed.items())))
-    return out
+    return out + _fallback_causes(events)
+
+
+def _fallback_causes(events) -> list[str]:
+    """-> [`provider fallback causes: kind n, ...`] from the `kind` of the provider_fallback EVENTS (most common first), [] when none carries one."""
+    kinds = collections.Counter(str(r.get("kind")) for r in events if r.get("ev") == EV_PROVIDER_FALLBACK and r.get("kind"))
+    return ["provider fallback causes: " + ", ".join(f"{k} {n}" for k, n in kinds.most_common())] if kinds else []
 
 
 def lsp_health_line(usage_path=None):

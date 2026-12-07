@@ -344,6 +344,13 @@ SESS_FALLBACK_COST = "fallback_cost"  # cost of a fallback model run
 SESS_LP_CALLS = "lp_calls"  # local `lp` search calls in the session
 SESS_SEARCH_CALLS = "search_calls"  # search calls of any tool in the session
 SESS_TASK_TYPE = "task_type"  # task kind of the session
+SESS_VIBE_FAILURE_KIND = "vibe_failure_kind"  # why the vibe run that this claude row reran failed (provider_vibe.failure_kind)
+SESS_VIBE_FAILURE_ERROR = "vibe_failure_error"  # first chars of that failure's error text
+VIBE_ERROR_KEEP = 300  # chars of a vibe failure error kept in a metrics row or event
+SESS_VIBE_FAILURE_SECONDS = "vibe_failure_seconds"  # wall seconds the failed vibe run took
+SESS_VIBE_CAP_S = "vibe_cap_s"  # the kill cap the vibe run ran under (vibe session rows)
+SESS_VIBE_STOPPED = "vibe_stopped"  # stopped reason of a vibe run that was not a clean failure (time_limit)
+SESS_DENIAL_COUNT = "denial_count"  # every refused tool call of a vibe run (the `denied` list keeps only the first five)
 # Haiku context fill (no local model): model and turn cap, read from env HAIKU_CONTEXT_MODEL / HAIKU_CONTEXT_TURNS
 HAIKU_CONTEXT_MODEL = os.environ.get("HAIKU_CONTEXT_MODEL", MODEL_HAIKU)  # model of the prepared-context fill when no local model is available
 HAIKU_CONTEXT_TURNS = int(os.environ.get("HAIKU_CONTEXT_TURNS", 6))  # turn cap of that fill; its failure leaves the context part out

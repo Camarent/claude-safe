@@ -81,4 +81,9 @@ def session(
         "fallback": "vibe-failed",
         "failed_provider": row["provider"],
         "vibe_failed_cost": res.get("cost_usd", 0) or 0,  # the failed vibe attempt's cost: the claude row that reran it carries it
+        "vibe_failure_kind": res.get(
+            "failure_kind", ""
+        ),  # why it failed (provider_vibe.failure_kind), its error text and wall seconds: the claude row carries them too
+        "vibe_failure_error": str(res.get("error") or ""),
+        "vibe_failure_seconds": res.get("seconds", 0),
     }

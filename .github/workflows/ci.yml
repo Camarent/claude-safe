@@ -30,6 +30,9 @@ jobs:
           curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C "$HOME/.local/bin" gitleaks
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: scripts/dev.sh check
+      - run: test -z "$(scripts/dev.sh dead)"
+      - run: scripts/dev.sh sec
+      - run: scripts/dev.sh ccn
       - run: scripts/dev.sh links
       - run: scripts/dev.sh cov --cov-xml coverage.xml
       - name: Upload coverage reports to Codecov
@@ -38,9 +41,6 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
-      - run: test -z "$(scripts/dev.sh dead)"
-      - run: scripts/dev.sh sec
-      - run: scripts/dev.sh ccn
 
   secrets:
     runs-on: ubuntu-latest

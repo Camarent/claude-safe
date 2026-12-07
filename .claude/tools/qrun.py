@@ -19,6 +19,8 @@ from pipeline import gate_record
 from pipeline.configuration import (
     ENV_GATE_KIND,
     ENV_QRUN_NO_RECORD,
+    GATE_KIND_FULL,
+    GATE_KIND_MERGE,
     GATE_KIND_MUTATION,
     GATE_TIMEOUT_S,
     MUTATION_GATE_TIMEOUT_S,
@@ -183,8 +185,14 @@ def _parallelize(cmd, cwd):
 
 
 def _timeout():
-    """Seconds one run may take: env ORCH_SCRIPT_TIMEOUT (same name as the pipeline script steps), default SCRIPT_TIMEOUT_S, never above GATE_TIMEOUT_S (below the agent tool timeout), or MUTATION_GATE_TIMEOUT_S in a reviewer mutation check (ENV_GATE_KIND)."""
-    limit = MUTATION_GATE_TIMEOUT_S if os.environ.get(ENV_GATE_KIND) == GATE_KIND_MUTATION else GATE_TIMEOUT_S
+    """Seconds one run may take: env ORCH_SCRIPT_TIMEOUT (same name as the pipeline script steps), default SCRIPT_TIMEOUT_S, never above GATE_TIMEOUT_S (below the agent tool timeout) unless the driver runs it as a merge or full gate (ENV_GATE_KIND: the script limit alone), or MUTATION_GATE_TIMEOUT_S in a reviewer mutation check (ENV_GATE_KIND)."""
+    kind = os.environ.get(ENV_GATE_KIND)
+    if kind in (
+        GATE_KIND_MERGE,
+        GATE_KIND_FULL,
+    ):  # the driver's own merge and full gates (merge_wave, final_check set the kind): no agent tool call waits on them, so the agent cap does not apply
+        return script_timeout()
+    limit = MUTATION_GATE_TIMEOUT_S if kind == GATE_KIND_MUTATION else GATE_TIMEOUT_S
     return min(script_timeout(), limit)
 
 

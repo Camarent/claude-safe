@@ -9,12 +9,20 @@ from .configuration import (
     EV_DISPATCH,
     FAIL,
     SESS_CAP_HIT,
+    SESS_DENIAL_COUNT,
     SESS_ESCALATION_REASON,
     SESS_FALLBACK_COST,
     SESS_LP_CALLS,
     SESS_SEARCH_CALLS,
     SESS_TASK_TYPE,
     SESS_TURN_CAP,
+    SESS_VIBE_CAP_S,
+    SESS_VIBE_FAILURE_ERROR,
+    SESS_VIBE_FAILURE_KIND,
+    SESS_VIBE_FAILURE_SECONDS,
+    SESS_VIBE_STOPPED,
+    VIBE_ERROR_KEEP,
+    VIBE_PROVIDER,
 )
 from .util import append_jsonl, now, read_jsonl
 
@@ -83,10 +91,27 @@ def _add_session_fields(rec, u) -> None:
         rec[SESS_CAP_HIT] = True  # the run ended at its turn cap (claude result subtype error_max_turns); absent otherwise
     if u.get("vibe_failed_cost") is not None:
         rec[SESS_FALLBACK_COST] = float(u["vibe_failed_cost"])  # cost of the failed vibe attempt, on the claude row that reran it
+    _add_vibe_fields(rec, u)
     if u.get("escalate_reason"):
         rec[SESS_ESCALATION_REASON] = str(u["escalate_reason"])  # first line after ESCALATE of the report; absent unless the verdict is ESCALATE
     if u.get("task_type"):
         rec[SESS_TASK_TYPE] = str(u["task_type"])  # the Type: header of the task file; absent when the file or the header is missing
+
+
+def _add_vibe_fields(rec, u) -> None:
+    """Add the vibe metrics: on the claude row that reran a failed vibe run, why that run failed (kind, error text, seconds); on a vibe row, its kill cap, its stop reason and its refused-call count.
+    Each field is absent when its source is empty, so old readers and claude rows are unchanged."""
+    if u.get("vibe_failure_kind"):
+        rec[SESS_VIBE_FAILURE_KIND] = str(u["vibe_failure_kind"])
+        rec[SESS_VIBE_FAILURE_ERROR] = str(u.get("vibe_failure_error") or "")[:VIBE_ERROR_KEEP]
+        rec[SESS_VIBE_FAILURE_SECONDS] = float(u.get("vibe_failure_seconds") or 0)
+    if u.get("provider") == VIBE_PROVIDER:
+        if u.get("cap_s"):
+            rec[SESS_VIBE_CAP_S] = float(u["cap_s"])
+        if u.get("stopped"):
+            rec[SESS_VIBE_STOPPED] = str(u["stopped"])
+        if u.get("denial_count"):
+            rec[SESS_DENIAL_COUNT] = int(u["denial_count"])
 
 
 def event(c, name, **fields) -> None:
