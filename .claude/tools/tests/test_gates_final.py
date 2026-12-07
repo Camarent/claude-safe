@@ -12,7 +12,7 @@ import merge_wave
 from audit import final_check, taskgates
 from pipeline import phases, plan_check
 from pipeline.configuration import FINAL_GATES_KEY, MERGE_GATES_KEY, ConfigError, all_gates_of, final_gates_of, gates_of, project
-from tests.test_gates_merge import Base
+from tests.support.gates_merge import Base
 
 
 class FinalBase(Base):

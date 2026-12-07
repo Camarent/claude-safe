@@ -1,51 +1,21 @@
 """Dev `NO FIX:` marker (one owner decision, no ladder) and `Type: webtest` tasks (the web-tester runs them, the Test lines check its report)."""
 
-import json
 import os
 import sys
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
 from pipeline import plan_check, plan_files, plan_rules, steps, steps_phase
-from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.no_fix_webtest import TASK, _Base
 
-TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
 WT_HEAD = "abc1234def5678" + "0" * 26  # the stage branch HEAD the web-tester reports carry
 
 
 def ev(kind, **kw):
     return {"ev": kind, "task": "task-1", **kw}
-
-
-class _Base(unittest.TestCase):
-    def setUp(self):
-        env = mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"})
-        env.start()
-        self.addCleanup(env.stop)
-        self.d = tracked_mkdtemp()
-        Path(self.d, ".work", "s").mkdir(parents=True)
-        self.a = SimpleNamespace(stage="s", dir=self.d)
-        self.cfg()
-
-    def cfg(self, **kw):
-        base = {"worktrees": True, "gate": False, "testrun": True, "qualityrun": False, "prereview": False, "gates": []}
-        Path(self.d, "pipeline.json").write_text(json.dumps({**base, **kw}), encoding="utf-8")
-
-    def task_file(self, text):
-        Path(self.d, ".work", "s", "task-1.md").write_text(text, encoding="utf-8")
-
-    def report(self, name, text):
-        f = Path(self.d, name)
-        f.write_text(text, encoding="utf-8")
-        return str(f)
-
-    def nxt(self, mine):
-        self.a.orch_events = mine
-        return steps.next_step(self.a, TASK, mine, "a9")
 
 
 class NoFixTest(_Base):

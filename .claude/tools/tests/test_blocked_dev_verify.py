@@ -5,10 +5,9 @@ import sys
 import unittest
 from unittest import mock
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps, steps_verify
-from tests.test_no_fix_webtest import _Base
+from tests.support.no_fix_webtest import _Base
 
 TID = "task-1"  # task id; asserts use this name, not the literal (path-dependent check)
 TASK = {"id": TID, "owner_sonnet": False, "review_sonnet": False}
