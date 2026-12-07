@@ -55,6 +55,7 @@ class KillStaleSessionsTest(unittest.TestCase):
 
     def spawn_session(self):
         """A real sleeping child in its own process group, as a session of the dead driver."""
+        # killed by the cleanup; the sleep never ends
         p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
         self.addCleanup(_reap, p)
         return p

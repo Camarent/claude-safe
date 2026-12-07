@@ -83,6 +83,7 @@ class Run(unittest.TestCase):
         rc, out = x.run(["/nonexistent/definitely-not-here"])
         self.assertEqual(rc, 127)
         self.assertTrue(out)
+        # killed by timeout; the sleep never ends
         rc, _ = x.run([sys.executable, "-c", "import time; time.sleep(5)"], 0.2)
         self.assertEqual(rc, 127)
 

@@ -43,6 +43,7 @@ class UxRunTest(unittest.TestCase):
         return d
 
     def test_build_timeout_is_a_fail_verdict(self):
+        # killed by timeout; the sleep never ends
         d = self._project("build: python3 -c 'import time; time.sleep(30)'\nurl: http://127.0.0.1:1/")
         out = io.StringIO()
         with mock.patch.object(ux_run, "BUILD_TIMEOUT_S", 0.5), redirect_stdout(out):

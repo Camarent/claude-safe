@@ -67,6 +67,7 @@ class DriverLockMerge(unittest.TestCase):
         self.assertEqual(wt.merge(self.t, "s", T1), {".": "nothing"})
 
     def test_live_holder_blocks_merge_and_names_its_pid(self):
+        # killed by the cleanup; the sleep never ends
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
         self.addCleanup(_reap, child)
         self.write_holder(child.pid)

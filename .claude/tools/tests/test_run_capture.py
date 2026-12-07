@@ -24,6 +24,7 @@ class RunCaptureTest(unittest.TestCase):
     def test_run_rc_swallows_missing_binary_bad_cwd_and_timeout(self):
         self.assertEqual(lpcall.run_rc(["no-such-binary-xyz"], self.d), (None, ""))
         self.assertEqual(lpcall.run_rc([PY, "-c", "pass"], os.path.join(self.d, "gone")), (None, ""))
+        # killed by timeout; the sleep never ends
         self.assertEqual(lpcall.run_rc([PY, "-c", "import time; time.sleep(5)"], self.d, t=0.2), (None, ""))
 
     def test_sh_stdout_only_on_exit_zero(self):
@@ -41,6 +42,7 @@ class RunCaptureTest(unittest.TestCase):
         with self.assertRaises(OSError):
             localdev.sh(["no-such-binary-xyz"], self.d)
         with self.assertRaises(subprocess.TimeoutExpired):
+            # killed by timeout; the sleep never ends
             localdev.sh([PY, "-c", "import time; time.sleep(5)"], self.d, timeout=0.2)
 
 
