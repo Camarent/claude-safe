@@ -18,6 +18,7 @@ DB_VALUE = "not-a-real-secret"
 TEST_ENV_VAR = "REVIEWER_ENV_TEST_ROOT"
 
 
+# Not a doc pin: this checks the driver's env behaviour, not doc text, so it has no rule sentence to pin and is kept unchanged.
 class ReviewerEnvTest(unittest.TestCase):
     def setUp(self):
         self.workspace = tempfile.TemporaryDirectory()
