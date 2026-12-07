@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import metrics
-from pipeline.configuration import METRICS_LOG, WORK_DIR
+from pipeline.configuration import METRICS_LOG, ORCH_LOG, WORK_DIR
 from pipeline.ctx import Ctx
 from pipeline.util import read_jsonl
 from retro import agent_cost, feature_retro
@@ -135,6 +135,37 @@ class FeatureRetroFallbackTest(unittest.TestCase):
         self.write_metrics([session("claude", "dev", "haiku", 1.0)])
         self.assertEqual(feature_retro.fallback_lines(self.feature, self.d), [])
         self.assertNotIn("provider fallback", feature_retro.render("F", {}, (), feature_retro.fallback_lines(self.feature, self.d)))
+
+
+class VibeFailureMetricsTest(unittest.TestCase):
+    def test_claude_row_that_reran_a_failed_vibe_run_carries_the_cause(self):
+        from pipeline import metrics
+
+        rec: dict = {}
+        metrics._add_session_fields(
+            rec, {"vibe_failed_cost": 0.5, "vibe_failure_kind": "cap_timeout", "vibe_failure_error": "vibe timed out", "vibe_failure_seconds": 900.2}
+        )
+        self.assertEqual((rec["vibe_failure_kind"], rec["vibe_failure_error"], rec["vibe_failure_seconds"]), ("cap_timeout", "vibe timed out", 900.2))
+
+    def test_vibe_row_carries_cap_stop_and_denial_count_and_claude_row_does_not(self):
+        from pipeline import metrics
+
+        rec: dict = {}
+        metrics._add_session_fields(rec, {"provider": "vibe", "cap_s": 1800, "stopped": "time_limit", "denial_count": 7})
+        self.assertEqual((rec["vibe_cap_s"], rec["vibe_stopped"], rec["denial_count"]), (1800.0, "time_limit", 7))
+        rec = {}
+        metrics._add_session_fields(rec, {"provider": "claude", "cap_s": 1800, "denial_count": 7})
+        self.assertEqual(rec, {})
+
+    def test_retro_names_the_failure_causes(self):
+        d = tracked_mkdtemp()
+        phase = os.path.join(d, WORK_DIR, "F", "phases", "p1")
+        os.makedirs(phase)
+        with open(os.path.join(phase, ORCH_LOG), "w", encoding="utf-8") as f:
+            for k in ("cap_timeout", "cap_timeout", "config"):
+                f.write(json.dumps({"ev": "provider_fallback", "provider": "vibe", "kind": k}) + "\n")
+        lines = feature_retro.fallback_lines(os.path.join(d, WORK_DIR, "F"), d)
+        self.assertIn("provider fallback causes: cap_timeout 2, config 1", lines)
 
 
 if __name__ == "__main__":

@@ -207,7 +207,7 @@ class VibeTests(unittest.TestCase):
 
     def test_result_keys_are_claude_usage_plus_vibe_fields(self):
         res = self.run_mode("ok")
-        expected = set(claude.usage({}).keys()) | {"provider", "model", "lp_calls", "clean_failure"}
+        expected = set(claude.usage({}).keys()) | {"provider", "model", "lp_calls", "clean_failure", "failure_kind", "denial_count", "cap_s"}
         self.assertEqual(set(res.keys()), expected)
         self.assertEqual(res["provider"], "vibe")
         self.assertEqual(res["model"], MISTRAL_LARGE)
@@ -383,6 +383,32 @@ class VibeTests(unittest.TestCase):
         self.assertTrue(res["clean_failure"])
         self.assertIn("vibe config", res["error"])
         self.assertFalse(os.path.exists(self.log))
+
+
+class FailureKindTests(unittest.TestCase):
+    def test_each_error_text_has_one_kind(self):
+        from pipeline.configuration import VIBE_BLOCKED_MARK, VIBE_TURN_CAP_MARK
+
+        cases = {
+            "vibe timed out": "cap_timeout",
+            "vibe config: boom": "config",
+            "vibe did not start: x": "no_start",
+            "vibe transient failure after 2 retries: 429": "transient",
+            "vibe wrote no export": "no_export",
+            "vibe report has no VERDICT line: stub": "no_verdict",
+            "BLOCKED: diff touched x": "diff_violation",
+            f"{VIBE_BLOCKED_MARK}: 5 refused": "blocked",
+            f"{VIBE_TURN_CAP_MARK} (the turn cap)": "turn_cap",
+            "vibe rc=1": "crash",
+            "": "",
+        }
+        for text, kind in cases.items():
+            self.assertEqual(pv.failure_kind(text), kind, text)
+
+    def test_default_cap_is_above_every_route_time_limit(self):
+        from pipeline.configuration import PROVIDER_ROUTES
+
+        self.assertGreater(tool_setting("VIBE_TIME_CAP_S"), max(r[7] for r in PROVIDER_ROUTES))
 
 
 class RemoveHomeTests(unittest.TestCase):

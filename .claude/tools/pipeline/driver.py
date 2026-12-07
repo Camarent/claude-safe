@@ -41,6 +41,7 @@ from .configuration import (
     SCRIPT_OUTPUT_MAX,
     TOOLS_DIR,
     VERDICT_PREFIX,
+    VIBE_ERROR_KEEP,
     WORK_DIR,
     WORKTREE_CWD_AGENTS,
     project,
@@ -221,9 +222,20 @@ def safe_run_one(c, d) -> tuple[dict, dict, dict]:
 
 
 def _count_fallback(c, d, role, u) -> None:
-    """A clean failure of a non-claude provider that reran on claude (usage `failed_provider`): one provider_fallback event (provider, role, dispatch) in the stage's orch.jsonl."""
+    """A clean failure of a non-claude provider that reran on claude (usage `failed_provider`): one provider_fallback event (provider, role, dispatch, kind, error, seconds of the failed run) in the stage's orch.jsonl."""
     if u.get("failed_provider"):
-        util.append_event(util.paths(c)[1], {"ev": EV_PROVIDER_FALLBACK, "provider": u["failed_provider"], "role": role, "dispatch": d["id"]})
+        util.append_event(
+            util.paths(c)[1],
+            {
+                "ev": EV_PROVIDER_FALLBACK,
+                "provider": u["failed_provider"],
+                "role": role,
+                "dispatch": d["id"],
+                "kind": u.get("vibe_failure_kind", ""),
+                "error": str(u.get("vibe_failure_error") or "")[:VIBE_ERROR_KEEP],
+                "seconds": u.get("vibe_failure_seconds", 0),
+            },
+        )
 
 
 def _dev_session(c, d, f, args) -> dict:

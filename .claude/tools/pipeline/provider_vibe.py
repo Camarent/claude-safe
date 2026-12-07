@@ -35,6 +35,18 @@ LP_CALL_RE = re.compile(r"^\s*lp\s+(?:nav|find)\b")
 VERDICT_LINE_RE = re.compile(
     r"^\s*\**VERDICT\**\s*:", re.M
 )  # a report line that names its verdict (plain or bold markdown); a stub such as `REPORT a182` has none
+FAIL_KIND_PREFIXES = (  # (error text prefix, failure kind): the first match names why a clean failure failed; see failure_kind
+    (VIBE_BLOCKED_MARK, "blocked"),
+    (VIBE_TURN_CAP_MARK, "turn_cap"),
+    ("vibe config:", "config"),
+    ("vibe timed out", "cap_timeout"),
+    ("vibe did not start", "no_start"),
+    ("vibe transient failure", "transient"),
+    ("vibe wrote no export", "no_export"),
+    ("vibe report has no VERDICT line", "no_verdict"),
+    ("BLOCKED:", "diff_violation"),
+)
+FAIL_KIND_OTHER = "crash"  # a non-zero exit with stderr text that no prefix names
 SLOTS = threading.BoundedSemaphore(tool_setting("VIBE_MAX_PARALLEL"))  # vibe runs at once, process-wide
 ERROR_MAX = 300  # chars of a vibe stderr kept in the error text
 
@@ -189,6 +201,14 @@ def _is_transient(res):
     return res["rc"] not in (None, 0, TIME_LIMIT_EXIT) and bool(TRANSIENT_RE.search(res["err"]))
 
 
+def failure_kind(error) -> str:
+    """-> the failure kind of a vibe run's ERROR text: the FAIL_KIND_PREFIXES name that it starts with, FAIL_KIND_OTHER for any other text, '' for no error."""
+    text = str(error or "")
+    if not text:
+        return ""
+    return next((kind for prefix, kind in FAIL_KIND_PREFIXES if text.startswith(prefix)), FAIL_KIND_OTHER)
+
+
 def _result(route, export, seconds, error, clean, stopped, shape):
     """-> the usage dict of a vibe run (SHAPE: the claude.usage of the caller, see run), plus provider, model, lp_calls and clean_failure; error and stopped are text."""
     usage = export.get("usage") if isinstance(export.get("usage"), dict) else {}
@@ -221,6 +241,8 @@ def _result(route, export, seconds, error, clean, stopped, shape):
         model=route["model"],
         lp_calls=sum(1 for c in calls if LP_CALL_RE.search(str(c.get("command", "")))),
         clean_failure=clean,
+        failure_kind=failure_kind(error),
+        denial_count=len(claude_res["permission_denials"]),
     )
     return out
 
@@ -338,6 +360,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     attempt = functools.partial(_run_once, cmd, route, prompt, cwd, env=env, agent_tools=agent_tools, home=home, read_dirs=read_dirs)
     try:
         res = _with_retries(attempt, retries, backoff, sleep, cap, clock)
-        return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, (env_extra or {}).get(ENV_REPORT_FILE, ""))
+        out = _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, (env_extra or {}).get(ENV_REPORT_FILE, ""))
+        return {**out, "cap_s": cap}  # the kill cap of the run: a metrics field, to compare with its seconds
     finally:
         _remove_home(session_home)

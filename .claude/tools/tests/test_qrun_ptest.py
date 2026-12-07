@@ -87,6 +87,16 @@ class TestGateTimeout(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ORCH_SCRIPT_TIMEOUT": str(AGENT_TOOL_TIMEOUT_S * 3)}):
             self.assertEqual(qrun._timeout(), GATE_TIMEOUT_S)
 
+    def test_driver_merge_and_full_gates_keep_the_script_limit_above_the_agent_cap(self):
+        from pipeline.configuration import AGENT_TOOL_TIMEOUT_S, GATE_KIND_FULL, GATE_KIND_MERGE, GATE_KIND_TASK
+
+        long_s = AGENT_TOOL_TIMEOUT_S * 3
+        for kind in (GATE_KIND_MERGE, GATE_KIND_FULL):
+            with mock.patch.dict(os.environ, {"ORCH_SCRIPT_TIMEOUT": str(long_s), "PIPELINE_GATE_KIND": kind}):
+                self.assertEqual(qrun._timeout(), long_s)
+        with mock.patch.dict(os.environ, {"ORCH_SCRIPT_TIMEOUT": str(long_s), "PIPELINE_GATE_KIND": GATE_KIND_TASK}):
+            self.assertLess(qrun._timeout(), AGENT_TOOL_TIMEOUT_S)
+
     def test_short_limit_wins_and_a_backgrounded_wait_counts(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"ORCH_SCRIPT_TIMEOUT": "1"}):
             out, rc = qrun._run(["bash", "-c", "sleep 30 & wait"], os.path.join(d, "log"))

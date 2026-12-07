@@ -107,6 +107,9 @@ def fallback_lines(feature_dir, cwd):
     failed = collections.Counter(str(r.get("provider") or "?") for r in events if r.get("ev") == EV_PROVIDER_FALLBACK)
     if failed:
         out.append("provider fallback failed: " + ", ".join(f"{p} {n}" for p, n in sorted(failed.items())))
+    kinds = collections.Counter(str(r.get("kind")) for r in events if r.get("ev") == EV_PROVIDER_FALLBACK and r.get("kind"))
+    if kinds:
+        out.append("provider fallback causes: " + ", ".join(f"{k} {n}" for k, n in kinds.most_common()))
     return out
 
 
