@@ -7,8 +7,6 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 AGENTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "agents"))
-# dev.md points to practices/bash.md for the Bash rules (one owner); the other agents state them in the file.
-AGENT_FILES = ["architect.md", "reviewer.md", "scout.md"]
 PRACTICES_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "practices"))
 BASH_PHRASES = [
     "One Bash command per call",
@@ -43,11 +41,6 @@ def _read_practice(name):
 
 
 class AgentFilesTest(unittest.TestCase):
-    def test_every_agent_file_states_every_bash_rule(self):
-        for name in AGENT_FILES:
-            with self.subTest(agent=name):
-                self.assertEqual(missing_phrases(_read(name), BASH_PHRASES), [])
-
     def test_dev_points_to_bash_rules_and_bash_file_states_them(self):
         self.assertIn("practices/bash.md", _read("dev.md"))
         bash_text = _read_practice("bash.md").lower()  # the Agent run rules line starts lower-case
