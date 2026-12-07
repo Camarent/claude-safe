@@ -2,6 +2,8 @@
 
 import hashlib
 import os
+
+# Deleted test_plan_testrun_prefix.py: it diffed the shared /tmp listing; owner decision (isolation).
 import subprocess
 import sys
 import tempfile
@@ -12,10 +14,9 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import prereview
 from pipeline import steps_review
-from pipeline.configuration import PLAN_TESTRUN_TMP_PREFIX
 from pipeline.util import read_jsonl
 from tests.support.orch_harness import OrchHarness
-from tests.support.tmpdirs import new_tmp_leaks, tracked_mkdtemp
+from tests.support.tmpdirs import tracked_mkdtemp
 
 
 class RealDefaultsTest(unittest.TestCase):
@@ -61,14 +62,11 @@ class RealDefaultsTest(unittest.TestCase):
             self.assertIn("skipped (rc 3)", prereview.run("s", "job-one", self.d)[1])
 
     def test_temp_files_are_removed(self):
-        before = set(os.listdir(tempfile.gettempdir()))
-        fd, plan_file = tempfile.mkstemp(prefix=PLAN_TESTRUN_TMP_PREFIX, suffix=".md")  # a new plan-testrun temp file: must be skipped, not reported
-        os.close(fd)
-        self.addCleanup(os.remove, plan_file)
-        with self.fake_lp(0, "ok\n"):
+        own = tracked_mkdtemp()  # this test's temp dir: nothing else writes here, so the listing is ours alone
+        before = set(os.listdir(own))
+        with mock.patch.object(tempfile, "tempdir", own), self.fake_lp(0, "ok\n"):
             prereview.run("s", "job-one", self.d)
-        self.assertTrue(os.path.exists(plan_file))
-        self.assertEqual(new_tmp_leaks(before, (".diff", ".md"), PLAN_TESTRUN_TMP_PREFIX), set())
+        self.assertEqual(set(os.listdir(own)), before)  # the diff and brief temp files are removed after the review
 
 
 class DecideTest(unittest.TestCase):
