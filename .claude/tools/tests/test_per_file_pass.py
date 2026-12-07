@@ -1,6 +1,8 @@
 """Per-file test pass guard: the frozen test-file manifest and the batch fragment format."""
 
 import re
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -67,6 +69,20 @@ def check_fragment(batch_no: str, text: str, manifest_text: str) -> list[str]:
     return problems
 
 
+def fragment_problems(fragment_dir: Path, manifest_text: str) -> list[str]:
+    """Return the problems of the fragment set: a missing batch file, or a batch file failing check_fragment."""
+    problems: list[str] = []
+    for number in range(1, BATCH_COUNT + 1):
+        batch_no = f"{number:02d}"
+        fragment = fragment_dir / f"batch-{batch_no}.md"
+        if not fragment.is_file():
+            problems.append(f"batch {batch_no}: fragment missing")
+            continue
+        for problem in check_fragment(batch_no, fragment.read_text(encoding="utf-8"), manifest_text):
+            problems.append(f"batch {batch_no}: {problem}")
+    return problems
+
+
 class ManifestTest(unittest.TestCase):
     def test_manifest_has_17_batches_undecided_free(self):
         batches = _manifest_batches(MANIFEST.read_text(encoding="utf-8"))
@@ -80,6 +96,22 @@ class ManifestTest(unittest.TestCase):
             batch_no = fragment.stem.split("-")[1]
             with self.subTest(fragment=fragment.name):
                 self.assertEqual(check_fragment(batch_no, fragment.read_text(encoding="utf-8"), manifest_text), [])
+
+
+class FragmentSetTest(unittest.TestCase):
+    def test_all_fragments_present(self):
+        manifest_text = MANIFEST.read_text(encoding="utf-8")
+        self.assertEqual(fragment_problems(FRAGMENT_DIR, manifest_text), [])
+
+    def test_decoy_missing_fragment_is_flagged(self):
+        manifest_text = MANIFEST.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as scratch:
+            copy_dir = Path(scratch)
+            for fragment in FRAGMENT_DIR.glob("batch-*.md"):
+                if fragment.name != "batch-05.md":
+                    shutil.copy(fragment, copy_dir / fragment.name)
+            problems = fragment_problems(copy_dir, manifest_text)
+        self.assertEqual(problems, ["batch 05: fragment missing"])
 
 
 class FragmentGuardTest(unittest.TestCase):
