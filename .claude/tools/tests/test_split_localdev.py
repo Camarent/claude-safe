@@ -1,6 +1,6 @@
 """Characterization of the localdev.py split: every name localdev.py defined before the split stays importable from
 localmodel.localdev, the moved prompt and pack groups keep their behaviour on small fixtures, and localdev.py loses at
-least 250 lines while every localmodel/localdev*.py module stays under 500 lines."""
+least 250 lines while the line limit is checked in test_split_modules.py."""
 
 import os
 import sys
@@ -13,7 +13,6 @@ from localmodel import localdev
 from pipeline.configuration import tool_cmd
 
 LOCALMODEL = os.path.join(TOOLS, "localmodel")
-LINE_LIMIT = 500
 LINES_BEFORE_SPLIT = 741
 MIN_LINES_MOVED = 250
 
@@ -110,12 +109,6 @@ class LineLimitTest(unittest.TestCase):
     def test_localdev_loses_at_least_the_moved_lines(self):
         n = len(Path(LOCALMODEL, "localdev.py").read_text(encoding="utf-8").splitlines())
         self.assertLessEqual(n, LINES_BEFORE_SPLIT - MIN_LINES_MOVED)
-
-    def test_split_modules_under_limit(self):
-        for name in ("localdev.py", "localdev_prompt.py", "localdev_pack.py"):
-            with self.subTest(name=name):
-                n = len(Path(LOCALMODEL, name).read_text(encoding="utf-8").splitlines())
-                self.assertLess(n, LINE_LIMIT)
 
 
 if __name__ == "__main__":

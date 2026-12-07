@@ -101,11 +101,6 @@ INDEX_NAMES = [
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _lines(mod):
-    with open(mod.__file__, encoding="utf-8") as fh:
-        return len(fh.read().splitlines())
-
-
 class SplitNamesTest(unittest.TestCase):
     def test_every_old_name_importable_from_ask_code(self):
         missing = [n for n in PUBLIC_NAMES if not hasattr(ask_code, n)]
@@ -121,10 +116,6 @@ class SplitNamesTest(unittest.TestCase):
 
 
 class SizeTest(unittest.TestCase):
-    def test_both_modules_under_500_lines(self):
-        self.assertLess(_lines(ask_code), 500)
-        self.assertLess(_lines(ask_index), 500)
-
     def test_no_new_module_over_500_lines(self):
         for name in os.listdir(os.path.join(TOOLS, "search")):
             if name.endswith(".py"):

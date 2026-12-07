@@ -2,7 +2,7 @@
 
 The tool implementations of the explorer loop (_lp, _repo_rel, _Final, _NAV_ARGS, _tool_bash, _tool_git, _tool_read, _tool_out, run_tool) moved to localmodel.agent_files_rules. agent_files re-exports every name it had, so callers and tests keep working.
 
-Pins: every current name importable from agent_files; the moved functions are defined in agent_files_rules and re-exported by identity; both files stay under 500 lines.
+Pins: every current name importable from agent_files; the moved functions are defined in agent_files_rules and re-exported by identity; the line limit is checked in test_split_modules.py.
 """
 
 import os
@@ -63,13 +63,6 @@ NAMES = (
     "swallowed",
     "short_flag",
 )
-HERE = os.path.dirname(os.path.abspath(__file__))
-LOCALMODEL = os.path.join(os.path.dirname(HERE), "localmodel")
-
-
-def _lines(name: str) -> int:
-    with open(os.path.join(LOCALMODEL, name), encoding="utf-8") as fh:
-        return sum(1 for _ in fh)
 
 
 class AgentFilesSplitTest(unittest.TestCase):
@@ -85,10 +78,6 @@ class AgentFilesSplitTest(unittest.TestCase):
         for name in GROUP:
             with self.subTest(name=name):
                 self.assertIs(getattr(af, name), getattr(rules, name))
-
-    def test_both_files_under_500_lines(self):
-        self.assertLess(_lines("agent_files.py"), 500)
-        self.assertLess(_lines("agent_files_rules.py"), 500)
 
 
 if __name__ == "__main__":

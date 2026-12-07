@@ -94,7 +94,7 @@ def _module_name(rel: str) -> str:
 
 @pytest.mark.parametrize("rel", SPLIT_MODULES)
 def test_split_module_imports_and_stays_under_limit(rel: str) -> None:
+    importlib.import_module(_module_name(rel))
     with open(os.path.join(TOOLS, rel), encoding="utf-8") as fh:
         lines = fh.read().count("\n")
     assert lines < LINE_LIMIT, f"{rel} has {lines} lines, limit is {LINE_LIMIT}"
-    importlib.import_module(_module_name(rel))

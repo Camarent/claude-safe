@@ -1,7 +1,7 @@
 """Characterization of the cli_orch.py split: every name cli_orch.py defined before the split stays importable from pipeline.cli_orch,
 and the moved retry-check group (_checks_green, _job_has_commits, _blocked_dev_is_green, _reset_fix_chain, _lint_retry_note,
 _checks_for_verify, _verify_or_green, _retry_prepare: the block from _checks_green to _retry_prepare) keeps its behaviour on small
-fixtures and lives in pipeline/cli_orch_cmds.py; both files stay under 500 lines."""
+fixtures and lives in pipeline/cli_orch_cmds.py; the line limit is checked in test_split_modules.py."""
 
 import argparse
 import importlib
@@ -14,9 +14,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch
-
-PIPELINE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline")
-LINE_LIMIT = 500
 
 # names cli_orch.py defined (defs, consts) before the split, pinned as they were
 HEAD_DEFINED = [
@@ -107,14 +104,6 @@ class CliOrchMovedGroupBehaviour(unittest.TestCase):
         with mock.patch.object(cmds, "_job_has_commits", return_value=False), mock.patch.object(cmds, "_checks_green") as green:
             self.assertIsNone(cmds._checks_for_verify(argparse.Namespace(dir=".", stage="s", step="task-1")))
         green.assert_not_called()
-
-
-class CliOrchSplitSize(unittest.TestCase):
-    def test_cli_orch_and_cmds_under_limit(self):
-        for name in ("cli_orch.py", "cli_orch_cmds.py"):
-            with self.subTest(name=name), open(os.path.join(PIPELINE, name), encoding="utf-8") as f:
-                lines = sum(1 for _ in f)
-            self.assertLess(lines, LINE_LIMIT, name)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Characterization of the claude.py split: every name claude.py defined before the split stays importable from pipeline.claude,
 the process-tracking group (LIVE, STOPPING, track, untrack, PGID_LOCK, pgid_record, pgid_forget, kill_group, kill_all, kill_on_signal)
 lives in pipeline.claude_proc and is re-exported as the same objects, claude_args / report_done / pgid_record / pgid_forget keep their
-behaviour on small fixtures, and both pipeline/claude*.py modules stay under 500 lines."""
+behaviour on small fixtures, and the line limit is checked in test_split_modules.py."""
 
 import importlib
 import os
@@ -11,9 +11,6 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude
-
-PIPELINE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline")
-LINE_LIMIT = 500
 
 # names claude.py defined (defs, classes, assigns) before the split, pinned as they were
 HEAD_DEFINED = [
@@ -138,14 +135,6 @@ class ClaudeSplitBehaviour(unittest.TestCase):
                 self.assertEqual(f.read(), "202\n")
             claude.pgid_forget(path, 202)
             self.assertFalse(os.path.exists(path))
-
-
-class ClaudeSplitSize(unittest.TestCase):
-    def test_claude_and_claude_proc_under_limit(self):
-        for name in ("claude.py", "claude_proc.py"):
-            with self.subTest(name=name), open(os.path.join(PIPELINE, name), encoding="utf-8") as f:
-                lines = sum(1 for _ in f)
-            self.assertLess(lines, LINE_LIMIT, name)
 
 
 if __name__ == "__main__":

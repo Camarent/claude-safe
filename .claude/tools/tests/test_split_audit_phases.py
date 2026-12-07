@@ -1,4 +1,4 @@
-"""pipeline.audit_phases split: every name stays importable from audit_phases, the moved web and UI group is the same object in audit_web_phases, the phases re-exports are not copies, and each module stays under 500 lines."""
+"""pipeline.audit_phases split: every name stays importable from audit_phases, the moved web and UI group is the same object in audit_web_phases, the phases re-exports are not copies, and the line limit is checked in test_split_modules.py."""
 
 import os
 import sys
@@ -6,9 +6,6 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases, audit_web_phases, phases, phases_test
-
-PKG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline")
-MAX_LINES = 500
 
 # every name audit_phases exposed before the split (callers and tests import or patch these)
 NAMES = (
@@ -75,10 +72,3 @@ class ReExportTest(unittest.TestCase):
         self.assertTrue(callable(phases._docs_links_note))
         self.assertFalse(hasattr(audit_phases, "_web_test_id"))
         self.assertFalse(hasattr(audit_phases, "_docs_links_note"))
-
-
-class ModuleSizeTest(unittest.TestCase):
-    def test_audit_modules_under_limit(self):
-        for mod in ("audit_phases.py", "audit_web_phases.py"):
-            with self.subTest(module=mod), open(os.path.join(PKG, mod), encoding="utf-8") as fh:
-                self.assertLess(len(fh.read().splitlines()), MAX_LINES)
