@@ -341,10 +341,6 @@ class GeneratedDeleteTest(unittest.TestCase):
         self.assertIn("docs/INDEX.md", got[0])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class PhaseDependsTest(unittest.TestCase):
     def test_unknown_or_later_depends_is_a_problem(self):
         from pipeline.plan_check import _phase_link_problems
@@ -387,3 +383,7 @@ class SkipGateTest(unittest.TestCase):
     def test_negative_sentence_with_skip_gate_word_still_warns_only_on_the_call(self):
         self.assertEqual(self.check("Done: no skip-gate word here\n"), [])
         self.assertEqual(len(self.check("Done: skip-gate word, but pytest.skip( is used\n")), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

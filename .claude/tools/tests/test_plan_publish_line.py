@@ -14,7 +14,7 @@ from pipeline.plan_run import publish_problems
 REQUEST = "Goal: tap checkboxes.\nPUBLISH: https://claude.ai/artifact/abc\n"
 
 
-class PublishLine(unittest.TestCase):
+class _PublishFixture(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="synthetic-publish-")
         self.addCleanup(shutil.rmtree, self.d, True)
@@ -26,6 +26,8 @@ class PublishLine(unittest.TestCase):
         with open(os.path.join(self.fdir, TASKS_FILE), "w", encoding="utf-8") as f:
             f.write(text)
 
+
+class PublishLine(_PublishFixture):
     def test_missing_line_is_a_problem(self):
         self.write_tasks("# Stage\n\nflags: ui\n")
         probs = publish_problems(self.a, REQUEST)
@@ -60,7 +62,7 @@ class PublishLine(unittest.TestCase):
         self.assertEqual(len(publish_problems(self.a, "PUBLISH: https://claude.ai/artifact/abcd\n")), 1)
 
 
-class RequestCopyAndAppend(PublishLine):
+class RequestCopyAndAppend(_PublishFixture):
     def test_check_uses_request_copy(self):
         from pipeline.configuration import REQUEST_FILE
         from pipeline.plan_check import request_problems
