@@ -18,6 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from search import lsp
+from tests.support.lsp_settle import short_settle
 from tests.support.tmpdirs import tracked_mkdtemp
 
 # Minimal LSP server: answers a fixed set of requests; BAD in a file's text yields an error diagnostic, PULL a pulled warning.
@@ -54,14 +55,17 @@ while True:
     elif method == "initialize":
         send({"jsonrpc": "2.0", "id": 900, "method": "workspace/configuration", "params": {"items": [{"section": "python"}, {"section": "python.analysis"}, {"section": "x"}]}})
         send({"jsonrpc": "2.0", "id": rid, "result": {"capabilities": {}}})
-    elif method == "textDocument/didOpen":
-        d = p["textDocument"]
-        texts[d["uri"]] = d["text"]
+    elif method in ("textDocument/didOpen", "textDocument/didChange"):  # both publish: an edit re-checks the new text
+        if method == "textDocument/didOpen":
+            u, text = p["textDocument"]["uri"], p["textDocument"]["text"]
+        else:
+            u, text = p["textDocument"]["uri"], p["contentChanges"][-1]["text"]
+        texts[u] = text
         diags = []
-        if "BAD" in d["text"]:
+        if "BAD" in text:
             diags = [{"range": rng(2, 3), "severity": 1, "message": "bad thing\nsecond line"}, {"range": rng(0, 0), "severity": 2, "message": "prefix line warning"}]
         if os.environ.get("FAKE_SILENT") != "1":
-            send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": d["uri"], "diagnostics": diags}})
+            send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": u, "diagnostics": diags}})
     elif method == "textDocument/diagnostic":
         u = p["textDocument"]["uri"]
         if "PULL" in texts.get(u, ""):
@@ -446,7 +450,7 @@ class RobustnessTests(Base):
         c.p, c.n, c.diags, c.busy, c.buf = p, 0, {}, set(), b""
         t0 = time.time()
         with self.assertRaises(TimeoutError):
-            c.req("textDocument/hover", {}, 1)
+            c.req("textDocument/hover", {}, 0.2)  # the silent server never answers: the 0.2 s request deadline fires
         self.assertLess(time.time() - t0, 10)
 
     def test_failed_initialize_terminates_server(self):
@@ -503,11 +507,12 @@ class ReusedClientTests(Base):
     def test_diag_after_edit_reports_fresh_result(self):
         f = self.write("a.py", "x = 1\n# BAD\n")
         c, _ = self.client("py")
-        _rc, out1 = self.run_op("diag", ["diag", f], f, "py", c)
-        self.assertIn("error: bad thing", out1)
-        Path(f).write_text("y = 22\n", encoding="utf-8")
-        _rc, out2 = self.run_op("diag", ["diag", f], f, "py", c)
-        self.assertNotIn("bad thing", out2)
+        with short_settle():
+            _rc, out1 = self.run_op("diag", ["diag", f], f, "py", c)
+            self.assertIn("error: bad thing", out1)
+            Path(f).write_text("y = 22\n", encoding="utf-8")
+            _rc, out2 = self.run_op("diag", ["diag", f], f, "py", c)
+        self.assertIn("(no diagnostics)", out2)  # the edit was sent and the fresh, clean result came back
 
     def test_root_of_fallback_is_the_given_cwd(self):
         with tempfile.TemporaryDirectory() as d:

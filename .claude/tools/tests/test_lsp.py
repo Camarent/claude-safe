@@ -9,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from search import lsp
+from tests.support.lsp_settle import short_settle
 from tests.support.tmpdirs import tracked_mkdtemp
 
 LSP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "search", "lsp.py")
@@ -73,7 +74,8 @@ class DiagTest(unittest.TestCase):
 
     def test_rust_error_found(self):
         files = {"Cargo.toml": '[package]\nname="t"\nversion="0.1.0"\nedition="2021"\n', "src/main.rs": 'fn main(){ let x: i32 = ERR "a"; }\n'}
-        rc, out = diag_fake("rs", "src/main.rs", files)
+        with short_settle():
+            rc, out = diag_fake("rs", "src/main.rs", files)
         self.assertEqual(rc, 0)
         self.assertIn("error", out)
         self.assertNotIn("(no diagnostics)", out)
@@ -124,13 +126,13 @@ class DiagTest(unittest.TestCase):
 class PollTests(unittest.TestCase):
     def test_returns_early_when_enough(self):
         n = []
-        r = lsp.poll(lambda: n.append(1) or ([1] if len(n) >= 3 else []), bool, 5)
+        r = lsp.poll(lambda: n.append(1) or ([1] if len(n) >= 3 else []), bool, 5, interval=0.01)  # 10 ms between polls, not the 0.25 s default
         self.assertEqual((r, len(n)), ([1], 3))
 
     def test_gives_up_at_deadline(self):
         t = lsp.time.time()
-        self.assertEqual(lsp.poll(lambda: [], bool, 0.6), [])
-        self.assertLess(lsp.time.time() - t, 1.5)
+        self.assertEqual(lsp.poll(lambda: [], bool, 0.1, interval=0.01), [])  # 0.1 s budget
+        self.assertLess(lsp.time.time() - t, 1.0)
 
 
 if __name__ == "__main__":

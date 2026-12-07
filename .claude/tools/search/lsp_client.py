@@ -270,7 +270,7 @@ class Client:
             return "refresh"
         return None
 
-    def settle(self, secs, target=None):  # pump messages until diagnostics for `target` arrive (or secs pass)
+    def settle(self, secs, target=None, quiet_secs=2.0):  # pump messages until diagnostics for `target` arrive (or secs pass); quiet_secs: silence that ends it
         end = time.time() + secs
         quiet = None
         while time.time() < end:
@@ -280,9 +280,9 @@ class Client:
                 continue
             kind = self._handle(self.read(), target)
             if kind == "set":
-                quiet = time.time() + 2.0  # later (semantic) pass may follow the syntactic one
+                quiet = time.time() + quiet_secs  # later (semantic) pass may follow the syntactic one
             elif kind == "refresh" and quiet:
-                quiet = time.time() + 2.0
+                quiet = time.time() + quiet_secs
         return target in self.diags
 
     def close(self):
