@@ -2,10 +2,10 @@
 from its package and stays under LINE_LIMIT lines. The table lists the modules those tests checked, relative to the tools dir."""
 
 import importlib
+import unittest
 import os
 import sys
 
-import pytest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
@@ -92,9 +92,11 @@ def _module_name(rel: str) -> str:
     return rel[: -len(".py")].replace("/", ".")
 
 
-@pytest.mark.parametrize("rel", SPLIT_MODULES)
-def test_split_module_imports_and_stays_under_limit(rel: str) -> None:
-    importlib.import_module(_module_name(rel))
-    with open(os.path.join(TOOLS, rel), encoding="utf-8") as fh:
-        lines = fh.read().count("\n")
-    assert lines < LINE_LIMIT, f"{rel} has {lines} lines, limit is {LINE_LIMIT}"
+class SplitModulesTest(unittest.TestCase):
+    def test_split_modules_import_and_stay_under_limit(self) -> None:
+        for rel in SPLIT_MODULES:
+            with self.subTest(module=rel):
+                importlib.import_module(_module_name(rel))
+                with open(os.path.join(TOOLS, rel), encoding="utf-8") as fh:
+                    lines = fh.read().count("\n")
+                self.assertLess(lines, LINE_LIMIT, f"{rel} has {lines} lines, limit is {LINE_LIMIT}")
