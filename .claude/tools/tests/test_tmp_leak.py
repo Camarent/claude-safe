@@ -42,6 +42,25 @@ class Tracked(unittest.TestCase):
 """
 
 
+FAILING = """
+import shutil
+import tempfile
+import unittest
+
+
+class Failing(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+
+    def test_fails(self):
+        raise AssertionError("synthetic failure")
+"""
+FAILING_NAME = "test_failing_synthetic.py"
+PTEST = os.path.join(TOOLS, "ptest.py")
+SYSTEM_TMP = "/tmp"
+
+
 def leftovers(pattern, cwd):
     """Run unittest discovery of files matching `pattern` under cwd (as ptest.py does) with a fresh TMPDIR; -> names left in that TMPDIR."""
     scratch = tempfile.mkdtemp()
@@ -79,6 +98,42 @@ class TmpLeakTest(unittest.TestCase):
         for name in SAMPLE_FILES:
             with self.subTest(name):
                 self.assertEqual(found[name], [])
+
+    def failing_file(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        with open(os.path.join(d, FAILING_NAME), "w", encoding="utf-8") as f:
+            f.write(FAILING)
+        return d
+
+    def run_ptest_on_failing(self, extra):
+        d = self.failing_file()
+        before = sorted(os.listdir(SYSTEM_TMP))
+        proc = subprocess.run([sys.executable, "-I", PTEST, "--dir", d, *extra, FAILING_NAME], cwd=d, capture_output=True, text=True, check=False)
+        after = sorted(os.listdir(SYSTEM_TMP))
+        return proc.returncode, before, after
+
+    def test_failing_file_leaves_tmp_unchanged(self):
+        code, before, after = self.run_ptest_on_failing([])
+        self.assertEqual(code, 1)
+        self.assertEqual(before, after)
+
+    def test_failing_file_shuffled_leaves_tmp_unchanged(self):
+        code, before, after = self.run_ptest_on_failing(["--shuffle=1"])
+        self.assertEqual(code, 1)
+        self.assertEqual(before, after)
+
+    def test_failing_file_leaves_no_scratch(self):
+        # the failing test's setUp dir must be removed by its own cleanup: the child TMPDIR stays empty
+        d = self.failing_file()
+        scratch = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        env = dict(os.environ, TMPDIR=scratch)
+        proc = subprocess.run(
+            [sys.executable, "-I", "-m", "unittest", "discover", "-s", ".", "-p", FAILING_NAME], cwd=d, env=env, capture_output=True, check=False
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(os.listdir(scratch), [])
 
 
 if __name__ == "__main__":
