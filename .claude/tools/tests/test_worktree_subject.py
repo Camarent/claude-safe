@@ -18,7 +18,9 @@ class SubjectTest(unittest.TestCase):
     def test_predicted_suffix_needs_a_directory_part(self):
         self.assertFalse(worktree._predicted("sub/x.py", ["x.py"], ""))
         self.assertTrue(worktree._predicted("sub/x.py", ["sub/x.py"], ""))
-        self.assertTrue(worktree._predicted("x.py", ["pkg/x.py"], "pkg") or worktree._predicted("x.py", ["x.py"], ""))
+        self.assertTrue(worktree._predicted("x.py", ["pkg/x.py"], "pkg"))
+        self.assertTrue(worktree._predicted("x.py", ["x.py"], ""))
+        self.assertTrue(worktree._predicted("x.py", ["sub/x.py"], "pkg/sub"))  # only the suffix rule matches this
         self.assertTrue(worktree._predicted("lib/x.py", ["lib/x.py"], "pkg"))
 
     def test_absolute_predicted_matches_relative_edit(self):
