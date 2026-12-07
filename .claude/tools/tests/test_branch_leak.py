@@ -27,10 +27,11 @@ class NoGitScenarioKeepsRealCheckout(unittest.TestCase):
     def test_feature_driver_inside_checkout_leaves_branch_state(self):
         # the temp dirs of the driver tests sit in the real checkout; before the fix their plan-init switched it to stage/F
         # under .work/ (git-ignored): the driver's dirty-checkout guard passes there, so a leak is not masked by it
-        ignored = os.path.join(main_dir(), ".work")
-        if not os.access(main_dir(), os.W_OK):  # the image suite mounts the checkout read-only: it cannot leak a branch there
-            self.skipTest("checkout is read-only")
-        os.makedirs(ignored, exist_ok=True)
+        # the image suite mounts the checkout read-only: no .work/ there, so the temp dir goes to a tracked temp dir in system tmp
+        # instead; the branch check still runs and a leak is impossible in a read-only checkout
+        ignored = os.path.join(main_dir(), ".work") if os.access(main_dir(), os.W_OK) else None
+        if ignored:
+            os.makedirs(ignored, exist_ok=True)
         inside = tracked_tmpdir(dir=ignored)
         before = ptest.main_branch_state()
         self.addCleanup(self.restore, before[0])

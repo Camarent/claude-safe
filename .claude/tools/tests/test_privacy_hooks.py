@@ -1,7 +1,6 @@
 """git/hooks pre-commit + commit-msg read privacy.blocklist from git config; no config -> notice and pass."""
 
 import os
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -11,7 +10,6 @@ HOOKS = Path(__file__).resolve().parents[2] / "git" / "hooks"
 NOTICE = "no privacy.blocklist configured, check skipped"
 
 
-@unittest.skipUnless(shutil.which("sh") and shutil.which("git"), "needs sh and git")
 class PrivacyHooks(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

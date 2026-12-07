@@ -1,11 +1,14 @@
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests.support.binaries import FAKE_JQ, FAKE_RSYNC, install_fake
 from tests.support.tmpdirs import tracked_mkdtemp
 
 REPO = Path(__file__).resolve().parents[3]
@@ -17,13 +20,29 @@ def snapshot(root):
     return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
 
 
-@unittest.skipIf(os.geteuid() == 0, "script refuses root")
-@unittest.skipUnless(all(shutil.which(t) for t in ("rsync", "jq", "sudo")), "needs rsync, jq and sudo")
 class InstallClaudeConfigTest(unittest.TestCase):
-    """The claude-config install against a scratch checkout and a scratch HOME: reruns carry updates over."""
+    """The claude-config install against a scratch checkout and a scratch HOME: reruns carry updates over.
+
+    The script refuses root (`id -u`), so setUp puts an `id` shim first on PATH that reports uid 1000 and
+    delegates every other call to the real `id`. rsync and jq are fakes from support/binaries.py (install_fake), so the
+    class needs only git and sh on PATH."""
 
     def setUp(self):
         root = Path(tracked_mkdtemp())
+        shim_dir = root / "idshim"
+        shim_dir.mkdir()
+        real_id = shutil.which("id")
+        if real_id is None:
+            self.fail("the id binary is needed for the uid shim")
+        (shim_dir / "id").write_text(f'#!/bin/sh\nif [ "$1" = -u ]; then echo 1000; else exec {shlex.quote(real_id)} "$@"; fi\n', encoding="utf-8")
+        (shim_dir / "id").chmod(0o755)
+        self.fakes = root / "fakes"
+        self.fakes.mkdir()
+        install_fake(self.fakes, "rsync", FAKE_RSYNC)
+        install_fake(self.fakes, "jq", FAKE_JQ)
+        patcher = mock.patch.dict(os.environ, {"PATH": f"{shim_dir}{os.pathsep}{self.fakes}{os.pathsep}{os.environ['PATH']}"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.src = root / "checkout" / ".claude"
         self.home = root / "home"
         (self.src / "tools").mkdir(parents=True)
@@ -75,7 +94,7 @@ class InstallClaudeConfigTest(unittest.TestCase):
         shim = self.home.parent / "shim"
         shim.mkdir()
         log = self.home.parent / "rsync-args.log"
-        real = shutil.which("rsync")
+        real = self.fakes / "rsync"
         (shim / "rsync").write_text(f'#!/bin/sh\necho "$*" >>"{log}"\nexec {real} "$@"\n', encoding="utf-8")
         (shim / "rsync").chmod(0o755)
         (self.src / "bin" / "cs-x").write_text("#!/bin/sh\n# v2\n", encoding="utf-8")
