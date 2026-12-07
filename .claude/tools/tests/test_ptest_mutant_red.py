@@ -1,9 +1,9 @@
 """ptest on a mutated module: a test file that checks the module goes red (exit 1) when the module is broken, green when it is intact."""
 
 import contextlib
-import importlib.util
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -53,16 +53,24 @@ class PtestMutantRedTest(unittest.TestCase):
                 os.utime(module, (stamp, stamp))
                 self.assertEqual(ptest.main(args), 1)
 
-    @unittest.skipUnless(importlib.util.find_spec("coverage"), "coverage is not installed for this interpreter")
-    def test_coverage_run_is_green(self):
-        # --cov wraps the run in `python -m coverage run`; the fresh-pycache option must stay in front of it
+    def test_coverage_run_puts_fresh_pycache_before_coverage(self):
+        # --cov wraps the run in `python -m coverage run`; the fresh-pycache option must stay in front of it.
+        # The child is faked (no coverage package needed): only the command line ptest builds is checked.
+        ran = []
+
+        def fake_run(cmd, **_kwargs):
+            ran.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cov_dir:
-            for name, body in (("mutant_mod.py", MODULE), ("test_mutant_mod.py", TEST)):
-                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
-                    f.write(body)
             ptest.cov_rc(cov_dir)
-            _, rc, _, _, tail, _ = ptest.run_file(d, "test_mutant_mod.py", cov_dir)
-        self.assertEqual(rc, 0, tail)
+            with mock.patch.object(ptest.subprocess, "run", side_effect=fake_run):
+                _, rc, _, _, _, _ = ptest.run_file(d, "test_mutant_mod.py", cov_dir)
+        self.assertEqual(rc, 0)
+        cmd = ran[0]
+        self.assertEqual(cmd[2], "-X", cmd)
+        self.assertTrue(cmd[3].startswith("pycache_prefix="), cmd)
+        self.assertLess(cmd.index("-X"), cmd.index("coverage"), cmd)
 
     def test_intact_module_is_green(self):
         rc, out = self.run_on(MODULE)

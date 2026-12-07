@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -15,9 +16,52 @@ from pipeline.configuration import ENV_QRUN_NO_RECORD
 from tests.support.tmpdirs import tracked_mkdtemp
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
-NODE_OK = "require('node:test').test('a',()=>{});"
-NODE_BAD = "const t=require('node:test');t.test('good',()=>{});t.test('badone',()=>{require('assert').strictEqual(1,2)});"
-NODE_SKIP = "const t=require('node:test');t.test('a',()=>{});t.test('s',{skip:true},()=>{});"
+NODE_OK_OUT = """TAP version 13
+ok 1 - a
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5
+"""
+NODE_BAD_OUT = """TAP version 13
+ok 1 - good
+not ok 2 - badone
+  ---
+  duration_ms: 1.2
+  failureType: 'testCodeFailure'
+  error: 'Expected values to be strictly equal:\\n\\n1 !== 2\\n'
+  code: 'ERR_ASSERTION'
+  stack: |-
+    TestContext.<anonymous> (a.test.js:1:50)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9
+"""
+NODE_SKIP_OUT = """TAP version 13
+ok 1 - a
+ok 2 - s # SKIP
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 4
+"""
 CARGO_FIX = """running 2 tests
 test bad ... FAILED
 test ok ... ok
@@ -67,16 +111,33 @@ class T(unittest.TestCase):
         )
         return r.returncode, r.stdout
 
-    @unittest.skipUnless(shutil.which("node"), "container only: node not installed")
+    def fake_tool(self, name, out_text, rc, argv=None):
+        """Put a NAME first on PATH that prints OUT_TEXT and exits RC. With ARGV, it exits 2 unless its arguments are exactly ARGV."""
+        bin_dir = os.path.join(self.d, "bin")
+        os.makedirs(bin_dir, exist_ok=True)
+        out_file = self.w(f"{name}.out", out_text)
+        guard = f'[ "$*" = {shlex.quote(argv)} ] || {{ echo "argv: $*" >&2; exit 2; }}\n' if argv is not None else ""
+        exe = Path(bin_dir) / name
+        exe.write_text(f"#!/bin/sh\n{guard}cat {shlex.quote(out_file)}\nexit {rc}\n", encoding="utf-8")
+        exe.chmod(0o755)
+        patcher = mock.patch.dict(os.environ, {"PATH": bin_dir + os.pathsep + os.environ.get("PATH", "")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def fake_node(self, tap, rc):
+        """Put a `node` on PATH that prints the TAP text TAP and exits RC: the node --test output qrun parses, no node needed."""
+        self.fake_tool("node", tap, rc)
+
     def test_node_pass(self):
-        rc, out = self.run_q("node", "--test", self.w("a.test.js", NODE_OK))
+        self.fake_node(NODE_OK_OUT, 0)
+        rc, out = self.run_q("node", "--test", "a.test.js")
         self.assertEqual(rc, 0)
         self.assertTrue(out.startswith("OK node: 1 pass, 0 fail, 0 todo, 0 skipped"), out)
         self.assertEqual(len(out.splitlines()), 1)
 
-    @unittest.skipUnless(shutil.which("node"), "container only: node not installed")
     def test_node_fail(self):
-        rc, out = self.run_q("node", "--test", self.w("a.test.js", NODE_BAD))
+        self.fake_node(NODE_BAD_OUT, 1)
+        rc, out = self.run_q("node", "--test", "a.test.js")
         self.assertEqual(rc, 1)
         self.assertIn("FAIL exit 1", out)
         self.assertIn("badone", out)
@@ -86,17 +147,17 @@ class T(unittest.TestCase):
         self.assertNotIn("good (", out)
         self.assertTrue(out.splitlines()[-1].startswith("node: 1 pass, 1 fail"))
 
-    @unittest.skipUnless(shutil.which("node"), "container only: node not installed")
     def test_node_skip(self):
-        rc, out = self.run_q("node", "--test", self.w("a.test.js", NODE_SKIP))
+        self.fake_node(NODE_SKIP_OUT, 0)
+        rc, out = self.run_q("node", "--test", "a.test.js")
         self.assertEqual(rc, 3)
         self.assertIn("SKIPPED/EMPTY", out)
 
-    @unittest.skipUnless(shutil.which("node"), "container only: node not installed")
     def test_node_empty(self):
-        rc, out = self.run_q("node", "--test", self.w("a.test.js", "// none"))
-        self.assertIn("OK" if rc == 0 else "SKIPPED/EMPTY", out)
-        self.assertIn(rc, (0, 3))
+        self.fake_node("TAP version 13\n1..0\n# tests 0\n# suites 0\n# pass 0\n# fail 0\n# skipped 0\n# todo 0\n", 0)
+        rc, out = self.run_q("node", "--test", "a.test.js")
+        self.assertEqual(rc, 3)
+        self.assertIn("SKIPPED/EMPTY", out)
 
     def test_cargo_fixture_fail(self):
         f = self.w("fix.txt", CARGO_FIX)
@@ -107,6 +168,20 @@ class T(unittest.TestCase):
         self.assertIn("left: 1", out)
         self.assertIn("test result: FAILED", out)
         self.assertIn("    bad", out)
+
+    def test_cargo_test_fail_through_cargo(self):  # the cargo invocation path: fake cargo, exact argv checked
+        self.fake_tool("cargo", CARGO_FIX, 101, "test --offline")
+        rc, out = self.run_q("cargo", "test", "--offline")
+        self.assertEqual(rc, 101)
+        self.assertIn("---- bad stdout ----", out)
+        self.assertIn("src/lib.rs:2:18", out)
+        self.assertIn("test result: FAILED", out)
+
+    def test_cargo_test_pass_through_cargo(self):
+        self.fake_tool("cargo", "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured\n", 0, "test --offline")
+        rc, out = self.run_q("cargo", "test", "--offline")
+        self.assertEqual(rc, 0)
+        self.assertIn("OK cargo: 1 passed", out)
 
     def test_cargo_fixture_pass(self):
         f = self.w("fix.txt", "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured\n")
@@ -140,20 +215,6 @@ class T(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("AssertionError: boom", out)
         self.assertNotIn("ruff:", out)
-
-    @unittest.skipUnless(shutil.which("cargo"), "no cargo")
-    def test_cargo_real(self):
-        subprocess.run(["cargo", "init", "--lib", "--offline", "-q", "--name", "q"], cwd=self.d, capture_output=True, timeout=60, check=False)
-        lib = os.path.join(self.d, "src", "lib.rs")
-        Path(lib).write_text("#[test] fn ok(){}\n#[test] fn bad(){assert_eq!(1,2);}\n", encoding="utf-8")
-        rc, out = self.run_q("cargo", "test", "--offline")
-        self.assertEqual(rc, 101)
-        self.assertIn("---- bad stdout ----", out)
-        self.assertIn("src/lib.rs:2", out)
-        Path(lib).write_text("#[test] fn ok(){}\n", encoding="utf-8")
-        rc, out = self.run_q("cargo", "test", "--offline")
-        self.assertEqual(rc, 0)
-        self.assertIn("OK cargo: 1 passed", out)
 
     def test_bash_fail(self):
         s = self.w("s.sh", 'echo ctx line\necho "FAIL: thing"\necho fine\nexit 1\n')
