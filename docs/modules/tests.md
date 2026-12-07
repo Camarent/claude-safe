@@ -1,0 +1,34 @@
+---
+paths: [.claude/tools/tests/]
+summary: unit tests of the pipeline tools under .claude/tools, run by scripts/dev.sh through ptest.py
+---
+# tests
+
+## Purpose
+The test suite for the pipeline code in `.claude/tools/`. `scripts/dev.sh test`/`cov` run it in parallel through [ptest.py](../../.claude/tools/ptest.py) (one test file per process); `scripts/dev.sh pytest` runs it serially; `scripts/dev.sh itest` runs the opt-in `integration/` tests against a real project (`PIPELINE_PROJECT_DIR`).
+
+## Public surface
+- `.claude/tools/ptest.py:133` `unmatched_patterns` - a run whose test pattern matches no file fails, so a renamed or deleted test file cannot pass silently.
+- `.claude/tools/tests/conftest.py:51` `pytest_configure` - sets the session scratch `TMPDIR`, the git-quiet env (`gc.auto=0`, `maintenance.auto=false`) and the suite env (`PIPELINE_NO_LEADS`, `LOCALDEV_HOME`); all restored in `pytest_unconfigure` (conftest.py:64). Nothing is set at import time.
+- `.claude/tools/tests/conftest.py:78` `_scratch_tmpdir` (autouse fixture) - each test gets its own dir under the per-xdist-worker session dir, removed on teardown even when the test fails; the session dir is removed in `pytest_sessionfinish` (conftest.py:88).
+- `.claude/tools/tests/test_suite_hygiene.py:95` `scan_tree` / `:70` `scan_source`; `SuiteHygieneTest.test_tree_has_no_offenders` (test_suite_hygiene.py:104) fails the suite on import-time `os.environ` writes, imports of other `test_*` modules, or listing the shared temp dir (`/tmp`, `tempfile.gettempdir()`).
+- `.claude/tools/tests/support/` - the only place for shared test helpers, imported as `tests.support.*`: `task_gates.py` (`ev`, `dev`, `done`, `gate`, `gate_rep`, `_SeqBase`), `pr_steps.py` (`Base`), `gitrepo.py` (`git`, gitrepo.py:6), `tmpdirs.py` (`tracked_mkdtemp`, tmpdirs.py:28 - temp dirs removed when the calling test ends; `SHORT_SOCK_BASE`, tmpdirs.py:10), plus `acceptance.py`, `gate_record.py`, `gates_merge.py`, `graph_units.py`, `no_fix_webtest.py`, `release_generic.py`, `orch_harness.py`, `timing.py` and others.
+- `.claude/tools/tests/isolated.py:12` `isolate_cwd(case)` - runs a test in a fresh empty temp dir as cwd with the hook-guard check mocked, so tests never read the caller's repo state.
+- `docs/inventory/test-baseline.md` - baseline measurements of this suite before the isolation changes (5941 tests collected in 660 files).
+
+## Key files
+- `.claude/tools/tests/conftest.py` - session/worker/test scratch TMPDIR and suite env, all set in hooks, never at import time.
+- `.claude/tools/tests/test_suite_hygiene.py` - AST hygiene guard over every `test_*.py` in the tree.
+- `.claude/tools/tests/support/` - shared helpers; cross-test imports of `test_*` modules are forbidden.
+- `.claude/tools/tests/isolated.py` - cwd isolation helper.
+- `.claude/tools/tests/fixtures/`, `.claude/tools/tests/integration/` - static fixtures and the opt-in real-project tests.
+
+## Invariants and gotchas
+- No `os.environ` writes at test-module import time (conftest owns the env); enforced by test_suite_hygiene.py.
+- Test files never import other `test_*` modules; shared code goes in `tests/support/`.
+- Tests never list the shared temp dir (`/tmp`, `tempfile.gettempdir()`); each test's `TMPDIR` is its own scratch dir, cleaned on teardown. Temp dirs created outside it must go through `support/tmpdirs.py` (`tracked_mkdtemp`), because AF_UNIX socket paths break past 108 bytes under a deep worktree TMPDIR (`SHORT_SOCK_BASE`).
+- ptest runs one file per process and fails on unmatched patterns; a broken module under test makes the run red.
+
+## Depends on / used by
+- Depends on: the code under test in `.claude/tools/`, [ptest.py](../../.claude/tools/ptest.py), pytest and pytest-xdist, `scripts/dev.sh`.
+- Used by: `scripts/dev.sh test|pytest|cov|itest`, [scripts/pr-gate.sh](../../scripts/pr-gate.sh), [scripts/image_test.sh](../../scripts/image_test.sh); listed in [ARCHITECTURE.md](../ARCHITECTURE.md) under "Build and test commands".

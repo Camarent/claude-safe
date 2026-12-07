@@ -9,6 +9,7 @@ The repo builds the base image and optional toolchain layers, provides host-side
 - [profiles](modules/profiles.md) - optional toolchain layers (`profiles/*.Dockerfile`) stacked on the base image.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
+- [tests](modules/tests.md) - unit tests of the pipeline tools in `.claude/tools/tests/`, run through ptest.py with per-test scratch TMPDIR and a suite hygiene guard.
 
 ## Split tool modules
 Each module below was split out of a larger one under `.claude/tools/`. The module it came from re-exports its names where its callers need them.
@@ -91,7 +92,7 @@ The pipeline drives a planned stage. It checks the plan, dispatches one dev agen
 - Container suite: `scripts/image_test.sh [IMAGE]`.
 - Pre-PR gate: `scripts/pr-gate.sh`.
 - Setup: `scripts/dev.sh sync` needs `uv` and a system Python 3.11+.
-- Tests of the pipeline live in `.claude/tools/tests/`.
+- Tests of the pipeline live in `.claude/tools/tests/` - see [tests](modules/tests.md).
 - Test runner guard: [ptest.py](../.claude/tools/ptest.py) (`unmatched_patterns`) fails the run when a test pattern matches no file, so a missing named test file cannot pass silently. A run from a job worktree imports that worktree's own pipeline code. A test of a broken module makes the run red.
 
 ## Shared state
