@@ -67,6 +67,8 @@ OPEN_PR = {
     "gh pr view b --json state": view("state", "OPEN"),
     "gh pr view b --json isDraft": view("isDraft", False),
     "gh pr view b --json headRefOid": view("headRefOid", "sha-b"),
+    "gh pr view b --json number": view("number", 7),
+    "gh pr view b --json baseRefName": view("baseRefName", "master"),
     "gh repo view": R(0, json.dumps({"nameWithOwner": "o/r"})),
     "gh api": R(0, json.dumps({"check_runs": []})),
 }
@@ -157,7 +159,9 @@ class StatusRollupOnlyInSweep(unittest.TestCase):
 
     def test_sweep_itself_still_asks_for_the_field(self):
         src = (PIPELINE_DIR / "pr_land.py").read_text(encoding="utf-8")
-        self.assertTrue(_field_lists_outside(src, "nothing_named_this"), "the scan must see the field in _sweep")
+        everywhere = _field_lists_outside(src, "nothing_named_this")
+        outside_sweep = _field_lists_outside(src, ALLOWED_FUNC)
+        self.assertTrue(set(everywhere) - set(outside_sweep), "the scan must see the field inside _sweep")
 
     def test_mutation_second_call_with_the_field_is_caught(self):
         src = (PIPELINE_DIR / "pr_ops.py").read_text(encoding="utf-8")
