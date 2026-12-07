@@ -45,7 +45,7 @@ if mode == "crash":
     sys.stderr.write("boom\\n")
     sys.exit(2)
 if mode == "hang":
-    time.sleep(10)
+    time.sleep(10)  # exists only to be killed by the time cap: nothing waits for it to end
 if mode == "concurrent":
     with open({conc!r}, "a", encoding="utf-8") as f:
         f.write("+\\n")
@@ -295,7 +295,7 @@ class VibeTests(unittest.TestCase):
         self.assertEqual(self.sleeps, [])
 
     def test_a_run_past_the_time_cap_is_stopped_and_reruns_on_claude(self):
-        with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "1"}):
+        with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "0.3"}):
             res = self.run_mode("hang")
         self.assertTrue(res["clean_failure"])
         self.assertIn("timed out", res["error"])

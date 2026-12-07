@@ -27,12 +27,24 @@ class RunScriptTest(unittest.TestCase):
     def test_timeout_kills_grandchildren_too(self):  # review audit M3
         with tempfile.TemporaryDirectory() as td:
             pidf = os.path.join(td, "pid")
+            # the 60 s sleeps exist only to be killed by the timeout: nothing waits for them to end
+            # the grandchild gets its own stdout/stderr so it does not hold the script's pipe: communicate() returns at the kill, and only a live grandchild can fail the alive check below
             with open(os.path.join(td, "gc.py"), "w", encoding="utf-8") as f:
-                f.write(f"import subprocess, sys, time\np = subprocess.Popen(['sleep', '60'])\nopen({pidf!r}, 'w').write(str(p.pid))\ntime.sleep(60)\n")
+                f.write(
+                    f"import subprocess, sys, time\np = subprocess.Popen(['sleep', '60'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\nopen({pidf!r}, 'w').write(str(p.pid))\ntime.sleep(60)\n"
+                )
             with mock.patch.object(driver, "SCRIPT_PREFIX", f"python3 -I {td}/"):
-                r = driver.run_script(f"{driver.SCRIPT_PREFIX}gc.py", td, timeout=2)
+                r = driver.run_script(f"{driver.SCRIPT_PREFIX}gc.py", td, timeout=0.5)
             self.assertIn("timed out", r["result"])
-            pid = int(open(pidf, encoding="utf-8").read())
+            end_pid = time.monotonic() + 5  # the script may be killed before it writes the pidf under CI load: wait for the pid with a deadline
+            pid_text = ""
+            while not pid_text and time.monotonic() < end_pid:
+                if os.path.exists(pidf):
+                    pid_text = open(pidf, encoding="utf-8").read()
+                if not pid_text:
+                    time.sleep(0.02)
+            self.assertTrue(pid_text, "grandchild never wrote its pid")
+            pid = int(pid_text)
             self.addCleanup(lambda: os.path.exists(f"/proc/{pid}") and os.kill(pid, 9))
             end = time.monotonic() + 10  # SIGKILL lands a moment after run_script returns: wait until the grandchild is gone or a zombie
             alive = True

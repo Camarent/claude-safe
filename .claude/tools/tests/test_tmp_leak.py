@@ -7,9 +7,15 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SAMPLE_FILES = ["test_ledger.py", "test_wt.py", "test_commit.py", "test_util_jsonl.py"]  # mkdtemp in setUp, in the test, TemporaryDirectory
+SAMPLE_FILES = [
+    "test_ledger.py",
+    "test_cmd_guard.py",
+    "test_commit.py",
+    "test_util_jsonl.py",
+]  # mkdtemp in setUp, in the test, TemporaryDirectory (test_wt.py alone takes 3 s: too slow for a sample)
 DECOY = """
 import tempfile
 import unittest
@@ -67,9 +73,12 @@ class TmpLeakTest(unittest.TestCase):
         self.assertEqual(leftovers("tracked_ok.py", cwd=os.path.join(d, "tests")), [])
 
     def test_sample_of_suite_leaves_nothing(self):
+        # the sample files are independent (own TMPDIR each): run their child processes side by side
+        with ThreadPoolExecutor(len(SAMPLE_FILES)) as pool:
+            found = dict(zip(SAMPLE_FILES, pool.map(lambda name: leftovers(name, cwd=os.path.join(TOOLS, "tests")), SAMPLE_FILES), strict=True))
         for name in SAMPLE_FILES:
             with self.subTest(name):
-                self.assertEqual(leftovers(name, cwd=os.path.join(TOOLS, "tests")), [])
+                self.assertEqual(found[name], [])
 
 
 if __name__ == "__main__":

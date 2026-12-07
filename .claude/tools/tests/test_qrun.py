@@ -247,8 +247,9 @@ class T(unittest.TestCase):
 
     def test_timeout_kills_a_reparented_grandchild(self):  # review3 fixes (3)
         pidfile = os.path.join(self.d, "pid")
+        # the sleeps exist only to be killed by the timeout: nothing waits for them to end
         script = self.w("dd.sh", f"(sleep 300 & echo $! > {pidfile})\necho started\nsleep 300\n")
-        with mock.patch.dict(os.environ, {"ORCH_SCRIPT_TIMEOUT": "2"}):
+        with mock.patch.dict(os.environ, {"ORCH_SCRIPT_TIMEOUT": "0.5"}):
             rc, out = self.run_q("bash", script)
         pid = int(Path(pidfile).read_text(encoding="utf-8"))
 
@@ -262,10 +263,9 @@ class T(unittest.TestCase):
             except OSError:
                 return False
 
-        for _ in range(50):  # init reaps the killed process a moment after qrun exits
-            if not alive():
-                break
-            time.sleep(0.1)
+        deadline = time.monotonic() + 5  # init reaps the killed process a moment after qrun exits: poll to a deadline
+        while alive() and time.monotonic() < deadline:
+            time.sleep(0.01)
         if alive():
             os.kill(pid, signal.SIGKILL)
         self.assertFalse(alive() and "grandchild survived")

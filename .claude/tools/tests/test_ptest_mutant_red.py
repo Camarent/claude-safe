@@ -21,7 +21,10 @@ class PtestMutantRedTest(unittest.TestCase):
     def setUp(self):
         logs = tempfile.TemporaryDirectory()  # failing-file logs go to a temp dir, never into the checkout
         self.addCleanup(logs.cleanup)
-        patcher = mock.patch.dict(os.environ, {ptest.ENV_LOG_DIR: logs.name})
+        # ptest.main snapshots the whole home dir (home guard) before and after each run: a temp HOME keeps that walk small
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {ptest.ENV_LOG_DIR: logs.name, "HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
 
