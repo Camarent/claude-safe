@@ -1,10 +1,8 @@
 """explore_context: an empty answer is treated as a failure (fallback runs); a cut-off loop is labelled PARTIAL. No lp, no model."""
 
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from unittest import mock
 
@@ -12,12 +10,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "localmodel"))
 from localmodel import explore as ex
 from localmodel import plan_context as pc
+from tests.support.tmpdirs import tracked_mkdtemp
 
 
 class ExploreContextTest(unittest.TestCase):
     def run_ctx(self, files, ended):
-        root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        root = tracked_mkdtemp()
         got = [(os.path.basename(root), p, "why", "code") for p in files] if files is not None else None
         with open(os.path.join(root, "a.py"), "w") as f:
             f.write("x = 1\n")
@@ -44,11 +42,9 @@ class ExploreContextTest(unittest.TestCase):
         self.assertNotIn("PARTIAL", out)
 
     def test_explore_log_is_written_when_a_path_is_set(self):
-        logdir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, logdir, ignore_errors=True)
+        logdir = tracked_mkdtemp()
         path = os.path.join(logdir, "x.md.explore.log")
-        root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        root = tracked_mkdtemp()
 
         def fake(repos, text, log=None, leads=""):
             log.append("turn 1: find {} -> 3 chars: 'abc'")
@@ -66,8 +62,7 @@ class ExploreContextTest(unittest.TestCase):
         self.assertIn("stats: ", body)
 
     def test_seed_leads_from_find_and_log(self):
-        root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        root = tracked_mkdtemp()
         for args in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]):
             subprocess.run(["git", "-C", root, *args], check=True, capture_output=True)
         for n in ("a.py", "b.py", "c.py"):
@@ -84,8 +79,7 @@ class ExploreContextTest(unittest.TestCase):
             self.assertEqual(pc.seed_leads({"r": root}, "nothing named"), "")
 
     def _repo(self):
-        root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        root = tracked_mkdtemp()
         for args in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]):
             subprocess.run(["git", "-C", root, *args], check=True, capture_output=True)
         for n in ("a.py", "b.py"):

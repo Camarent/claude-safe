@@ -1,15 +1,14 @@
 """Docs fix by script: a repeated docs-only one-line finding is applied once, only when its old text occurs exactly once; anything else is left to the review round."""
 
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch, steps, steps_docfix
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, FAIL
+from tests.support.tmpdirs import tracked_mkdtemp
 
 LINE = "- `docs/guide.md`: `Run the old command.` -> `Run the new command.`"
 
@@ -30,8 +29,7 @@ class PairParsing(unittest.TestCase):
 
 class ApplyOnce(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.root, True)
+        self.root = tracked_mkdtemp()
         os.makedirs(os.path.join(self.root, "docs"))
 
     def write(self, text):
@@ -70,8 +68,7 @@ class ApplyOnce(unittest.TestCase):
 
 class ScriptCommits(unittest.TestCase):
     def test_main_applies_and_commits_in_the_worktree(self):
-        root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root, True)
+        root = tracked_mkdtemp()
         env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "PATH": os.environ.get("PATH", "")}
         git = ["git", "-C", root]
         subprocess.run([*git, "init", "-q"], check=True, env=env)
@@ -91,8 +88,7 @@ class ScriptCommits(unittest.TestCase):
 
 class DispatchGlue(unittest.TestCase):
     def fail_event(self, i, text):
-        d = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, d, True)
+        d = tracked_mkdtemp()
         f = os.path.join(d, f"report-{i}.md")
         with open(f, "w", encoding="utf-8") as fh:
             fh.write(text)
@@ -118,8 +114,7 @@ class DispatchGlue(unittest.TestCase):
 
 class AuditorFirstPassRetry(unittest.TestCase):
     def test_auditor_blocked_without_verdict_is_retried_once(self):
-        tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, tmp, True)
+        tmp = tracked_mkdtemp()
         log = os.path.join(tmp, "orch.jsonl")
         d = {"id": "audit-sec-1", "task": "audit-sec", "role": "sec-auditor", "agent": "sec-auditor"}
         self.assertTrue(cli_orch._auto_retry(log, [], d, "no clear verdict"))

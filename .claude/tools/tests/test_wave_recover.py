@@ -13,6 +13,13 @@ from pipeline.ctx import Ctx
 from pipeline.util import append_event
 
 
+def _reap(child):
+    """Kill a still-running child and wait for it, so a failing test leaves no process or zombie."""
+    if child.poll() is None:
+        child.kill()
+    child.wait()
+
+
 class RecoverUnreportedTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="wave-recover-")
@@ -50,7 +57,7 @@ class KillStaleSessionsTest(unittest.TestCase):
     def spawn_session(self):
         """A real sleeping child in its own process group, as a session of the dead driver."""
         p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
-        self.addCleanup(lambda: p.poll() is None and p.kill())
+        self.addCleanup(_reap, p)
         return p
 
     def test_recover_kills_the_live_group_listed_in_the_pgid_file(self):

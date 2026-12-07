@@ -4,13 +4,13 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
 from pipeline import cmdindex as C
 from pipeline.configuration import HOME
+from tests.support.tmpdirs import tracked_mkdtemp
 
 HELP_TIMEOUT = 30
 INDEX = C.load()
@@ -48,8 +48,7 @@ class TestIndex(unittest.TestCase):
 
 class TestWrappers(unittest.TestCase):
     def setUp(self):
-        self.cwd = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.cwd, True)
+        self.cwd = tracked_mkdtemp()
 
     def test_each_container_wrapper_runs_target(self):
         for key, entry in C.commands(INDEX, "container").items():
@@ -61,8 +60,7 @@ class TestWrappers(unittest.TestCase):
             self.assertNotEqual(r.returncode, 127, key)
 
     def test_missing_target_exits_2(self):
-        home = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, home, True)
+        home = tracked_mkdtemp()
         shutil.copy(os.path.join(HOME, C.INDEX_NAME), home)
         self.assertEqual(C.gen_bin(home) != [], True)
         r = run_wrapper(os.path.join(home, C.BIN_DIRS["container"], "cs-qrun"), self.cwd, "--help")
@@ -70,16 +68,14 @@ class TestWrappers(unittest.TestCase):
         self.assertIn("target missing", r.stderr)
 
     def test_check_detects_deleted_wrapper(self):
-        home = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, home, True)
+        home = tracked_mkdtemp()
         shutil.copy(os.path.join(HOME, C.INDEX_NAME), home)
         C.gen_bin(home)
         os.remove(os.path.join(home, C.BIN_DIRS["container"], "cs-wave"))
         self.assertEqual(len(C.gen_bin(home, check=True)), 1)
 
     def test_args_pass_through(self):
-        home = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, home, True)
+        home = tracked_mkdtemp()
         shutil.copy(os.path.join(HOME, C.INDEX_NAME), home)
         os.makedirs(os.path.join(home, "tools"))
         with open(os.path.join(home, "tools", "qrun.py"), "w", encoding="utf-8") as f:
@@ -101,8 +97,7 @@ class TestSwap(unittest.TestCase):
 
 class TestCheckPath(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = tracked_mkdtemp()
         self.bin = os.path.join(self.tmp, "bin")
         os.makedirs(self.bin)
         self.write("paths.json", '{"prefix": "cs-", "roots": {}, "commands": {"a": {"script": "a.py"}, "b": {"script": "b.py"}}}')
@@ -149,8 +144,7 @@ class TestRootExpand(unittest.TestCase):
     def test_host_value_expands_tilde_and_env(self):
         from unittest import mock
 
-        fake_home = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, fake_home, True)
+        fake_home = tracked_mkdtemp()
         index = {"roots": {"ws": {"container": "/workspace", "host": "~/workspace"}, "ev": {"host": "$HOME/other"}}}
         with mock.patch.dict(os.environ, {"HOME": fake_home}):
             self.assertEqual(C.root(index, "ws", "host"), os.path.join(fake_home, "workspace"))
