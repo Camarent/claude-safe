@@ -16,6 +16,7 @@ CASES = (
     ("ssh://git@host.example:2222/o/r.git", ("host.example", "o/r")),
     ("git@gitlab.com:o/r.git", ("gitlab.com", "o/r")),
     ("git@gitlab.com:o/r", ("gitlab.com", "o/r")),
+    ("git@GitLab.com:o/r.git", ("gitlab.com", "o/r")),
     ("gitlab.com:o/r.git", ("gitlab.com", "o/r")),
     ("https://github.com/o", ("", "")),
     ("https://github.com/a/b/c", ("", "")),
@@ -26,7 +27,7 @@ CASES = (
 
 
 class ParseRemoteTest(unittest.TestCase):
-    def test_table(self):
+    def test_parse_remote_reads_host_and_repo_or_returns_empty(self):
         for url, want in CASES:
             with self.subTest(url=url):
                 self.assertEqual(pr_mode.parse_remote(url), want)
