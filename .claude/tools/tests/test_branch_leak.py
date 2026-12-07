@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ptest
-from tests import test_feature
+from tests.support import feature_driver
 from tests.support.tmpdirs import tracked_tmpdir
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,7 +36,7 @@ class NoGitScenarioKeepsRealCheckout(unittest.TestCase):
         before = ptest.main_branch_state()
         self.addCleanup(self.restore, before[0])
         with mock.patch.object(tempfile, "tempdir", inside.name):
-            suite = unittest.defaultTestLoader.loadTestsFromTestCase(test_feature.FeatureDriver)
+            suite = unittest.defaultTestLoader.loadTestsFromTestCase(feature_driver.FeatureDriver)
             result = unittest.TestResult()
             suite.run(result)
         self.assertEqual(ptest.main_branch_state(), before)

@@ -18,7 +18,7 @@ sys.path.insert(0, TOOLS)
 from pipeline import cli_orch, graph, graph_merge_fix, graph_merge_steps
 from pipeline.configuration import DONE
 from pipeline.steps import history
-from tests import test_graph_merge_units as gmu
+from tests.support import graph_units as gmu
 
 IDS = ("merge-w2", "fix-gate-w2", "merge-w2-g1", "fix-gate-w2-2", "merge-w2-g2")
 

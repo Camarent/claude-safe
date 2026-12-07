@@ -5,7 +5,6 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_wave
 from pipeline.configuration import EV_DISPATCH, PGID_FILE_NAME, STALE_RERUN_MAX

@@ -24,6 +24,13 @@ _GIT_QUIET = {
     "GIT_CONFIG_VALUE_1": "false",
 }
 
+# Suite-wide env, set once per session in pytest_configure (not at test-module import time).
+# PIPELINE_NO_LEADS: skip the first code search in pipeline runs; LOCALDEV_HOME: local model data dir.
+_SUITE_ENV = {
+    "PIPELINE_NO_LEADS": "1",
+    "LOCALDEV_HOME": str(Path(__file__).resolve().parents[1] / "localmodel" / "data"),
+}
+
 _session_dir: Path | None = None
 _saved_env: dict[str, str | None] = {}
 _saved_tempdir: str | None = None
@@ -45,12 +52,13 @@ def pytest_configure(config: pytest.Config) -> None:
     del config  # pytest hook signature; unused here
     global _session_dir, _saved_tempdir
     _session_dir = Path(tempfile.mkdtemp(prefix=f"pytest-scratch-{_worker_id()}-"))
-    _saved_env.update({key: os.environ.get(key) for key in ("TMPDIR", *_GIT_QUIET)})
+    _saved_env.update({key: os.environ.get(key) for key in ("TMPDIR", *_GIT_QUIET, *_SUITE_ENV)})
     _saved_tempdir = tempfile.tempdir
     os.environ["TMPDIR"] = str(_session_dir)
     tempfile.tempdir = str(_session_dir)
     if "GIT_CONFIG_COUNT" not in os.environ:
         os.environ.update(_GIT_QUIET)
+    os.environ.update(_SUITE_ENV)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:

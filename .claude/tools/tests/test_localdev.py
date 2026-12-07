@@ -9,7 +9,6 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ["LOCALDEV_HOME"] = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "localmodel", "data")
 from localmodel import localdev
 from tests.support.tmpdirs import tracked_mkdtemp
 

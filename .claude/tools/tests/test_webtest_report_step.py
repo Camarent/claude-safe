@@ -9,7 +9,6 @@ import unittest.mock
 from pathlib import Path
 from types import SimpleNamespace
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, PASS, WEB_TESTER
