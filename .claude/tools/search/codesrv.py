@@ -25,6 +25,7 @@ from pipeline.configuration import CODESRV_REQUEST_LIMIT_S
 
 SOCK = os.environ.get("CODESRV_SOCK", f"/tmp/codesrv-{os.getuid()}.sock")  # noqa: S108  # per-uid path in a single-user container  # nosec  # per-uid path in a single-user container
 IDLE = int(os.environ.get("CODESRV_IDLE", "1800"))
+ACCEPT_POLL_S = min(5, max(IDLE, 0.1))  # idle exit is checked once per accept timeout: a short CODESRV_IDLE needs a short poll
 FILES = (
     "ask_code.py",
     "codesrv.py",
@@ -181,7 +182,7 @@ def main():
         signal.signal(signal.SIGTERM, _on_signal)
         signal.signal(signal.SIGINT, _on_signal)
     srv.listen(16)
-    srv.settimeout(5)
+    srv.settimeout(ACCEPT_POLL_S)
     from search import ask_code
 
     threading.Thread(
