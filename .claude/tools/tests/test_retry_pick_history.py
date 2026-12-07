@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.steps_history import history
-from test_task_gates import TASK, _SeqBase, dev, done, ev
+from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
 
 def refresh():

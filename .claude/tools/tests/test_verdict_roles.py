@@ -31,7 +31,7 @@ from pipeline.configuration import (
 )
 from pipeline.configuration.verdicts import NO_REPORT_REASON
 from pipeline.util import read_jsonl
-from test_task_gates import TASK, _SeqBase, dev, done, ev
+from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
 
 def rev_dispatch(i):
