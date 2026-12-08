@@ -290,6 +290,7 @@ def one_call(prompt, fallback=None):
     except (
         OSError,
         http.client.HTTPException,
+        ValueError,
     ):  # KEEP: the local model down (no connection, bad answer) is answered by the fallback, not by a crash; other errors raise
         fb = fallback if fallback is not None else _haiku_fallback(os.getcwd())
         j = askmodel.jsonobj(fb(prompt))  # jsonobj gives {} when the fallback answer has no JSON object
