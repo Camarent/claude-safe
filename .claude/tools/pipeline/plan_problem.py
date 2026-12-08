@@ -60,6 +60,7 @@ KIND_LEVELS = {
     "regex-anchor": ERROR,  # a Test/Done grep regex over many paths with no anchor and no -F (plan_regex_clause)
     "testroot": ERROR,  # a Test: path repeats the root of its test runner (plan_testroot)
     "outputs": ERROR,
+    "outputs-abs": ERROR,  # a report or research task's Outputs:/Test: names an absolute main-checkout path (plan_outputs.check_abs_main_paths)
     "research": ERROR,
     "pins": ERROR,
     "testcmd": ERROR,  # a bare pytest Test line where the project names its test command (was a warning)

@@ -5,6 +5,7 @@ import re
 
 from . import gitx, task_text
 from .configuration import (
+    ABS_PATH_PREFIX,
     IGNORED_DONE_EXT_RE,
     IGNORED_DONE_FIELDS,
     IGNORED_DONE_PREFIX,
@@ -60,6 +61,19 @@ def check_worktree_paths(d, tid, repo) -> list[str]:
             probs.append(
                 f"{WORKTREE_PATH_PREFIX} {tid}: path `{p}` resolves to `{full}`, outside the job worktree `{root}`: a task writes only inside its worktree, so the file is never committed there"
             )
+    return probs
+
+
+def check_abs_main_paths(d, tid, repo) -> list[str]:
+    """`outputs-abs:` errors: an `Outputs:` path or a `Test:` token of task TID is absolute and under the repo REPO (the main checkout). A report or research task names paths relative to its worktree; an absolute main-checkout path is never committed there."""
+    text = read_text(os.path.join(d, tid + ".md"))
+    root = os.path.normpath(repo)
+    test_toks = [t.strip(IGNORED_DONE_TRIM) for line in task_text.field(text, "Test") for t in line.split()]
+    probs = []
+    for p in dict.fromkeys(_outputs_in(text) + test_toks):
+        full = os.path.normpath(p)
+        if os.path.isabs(full) and (full == root or full.startswith(root + os.sep)):
+            probs.append(f"{ABS_PATH_PREFIX} {tid}: path `{p}` is an absolute main-checkout path under `{root}`: the path must be relative to the worktree")
     return probs
 
 
