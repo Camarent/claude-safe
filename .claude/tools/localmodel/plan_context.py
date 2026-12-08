@@ -24,9 +24,12 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.
 from codenames import hit_file
 from pipeline import gitx
 from pipeline import phase_context as _phase
-from pipeline.configuration import WORK_DIR
+from pipeline.configuration import LOCAL_MODEL_DOWN_MARKER, WORK_DIR
+from pipeline.context_fallback import context_fallback
+from pipeline.ctx import Ctx
 from pipeline.phase_context import _plan_rows, _read
 from pipeline.plan_files import PATH_FILE
+from pipeline.run import Run
 from pipeline.stage_recall import (
     all_recall,
     context_paths,
@@ -331,16 +334,17 @@ def _model_digest(repo, roots, text, cfg):
         try:
             named = model_files(root, text, cfg)
         except Exception as e:  # noqa: BLE001  # KEEP: Strata or index trouble of any type never fails the planner
-            lines.append(f"(local model down: {str(e)[:80]})")
+            lines.append(f"({LOCAL_MODEL_DOWN_MARKER}: {str(e)[:80]})")
             continue
         got = digest(root, with_tests(root, with_docs(root, named)))
         if got and len(roots) > 1:
             lines.append(_repo_header(root, repo))
         lines += got
-    return lines or ["(local model down: no files named)"]
+    return lines or [f"({LOCAL_MODEL_DOWN_MARKER}: no files named)"]
 
 
-def _phase_digest(repo, text, cfg):
+def _phase_digest(repo, text, cfg, fallback=None):
+    """Lines of the phase file digest. When the section digest also reports the local model down, FALLBACK(text) (the metered Haiku fill) answers instead; "" from it keeps the down lines."""
     roots = pick_roots(repo, text, cfg)
     if cfg.get("mode", "explore") == "explore":
         t = time.time()
@@ -355,11 +359,15 @@ def _phase_digest(repo, text, cfg):
     t = time.time()
     lines = _model_digest(repo, roots, text, cfg)
     print(f"plan_context: section digest {time.time() - t:.0f}s", file=sys.stderr, flush=True)
+    if fallback is not None and any(ln.startswith(DEGRADED_MARKERS) for ln in lines):
+        filled = fallback(text)
+        if filled:
+            return filled.splitlines()
     return lines
 
 
 PHASE_CACHE = "plan-context.cache.json"  # in the phase folder: the key and the text of the last build
-DEGRADED_MARKERS = ("(local model down",)  # lines _phase_digest writes when the model failed: such a build is never cached
+DEGRADED_MARKERS = (f"({LOCAL_MODEL_DOWN_MARKER}",)  # lines _phase_digest writes when the model failed: such a build is never cached
 
 
 def _phase_key(repo, phase):
@@ -368,8 +376,8 @@ def _phase_key(repo, phase):
     return {"goal": hashlib.sha256(json.dumps(phase, sort_keys=True).encode()).hexdigest(), "head": head}
 
 
-def phase_context(repo, feature_dir, phase, cfg=None):
-    """pipeline.phase_context.phase_context with the local-model file digest. Cached by (goal hash, git HEAD): a retry or an escalation of the same phase reuses the text."""
+def phase_context(repo, feature_dir, phase, cfg=None, fallback=None):
+    """pipeline.phase_context.phase_context with the local-model file digest. FALLBACK(text) is the Haiku fill used when the local model is down. Cached by (goal hash, git HEAD): a retry or an escalation of the same phase reuses the text."""
     cache = os.path.join(feature_dir, "phases", phase["dir"], PHASE_CACHE)
     key = _phase_key(repo, phase)
     try:
@@ -379,7 +387,7 @@ def phase_context(repo, feature_dir, phase, cfg=None):
             return saved["text"]
     except (OSError, ValueError, AttributeError):
         pass  # no cache or a damaged one: build again
-    text = _phase.phase_context(repo, feature_dir, phase, cfg, lambda *a: _phase_digest(*a))
+    text = _phase.phase_context(repo, feature_dir, phase, cfg, lambda r, t, k: _phase_digest(r, t, k, fallback=fallback))
     if any(m in text for m in DEGRADED_MARKERS):  # the local model was down: the pack is poor, so a retry must build again
         return text
     os.makedirs(os.path.dirname(cache), exist_ok=True)
@@ -423,14 +431,23 @@ def main(argv=None):
         if row is None:
             print(f"plan_context phase: no phase {a.phase} in {fdir}/Plan.md")
             return 2
-        body = phase_context(a.repo, fdir, row, ctx_config(a.workspace))
+        c = Ctx(Run(stage=a.feature, dir=getattr(a, "dir", None) or a.workspace or "."))
+        body = phase_context(a.repo, fdir, row, ctx_config(a.workspace), fallback=lambda t: context_fallback(a, c, a.repo, t))
         a.out = a.out or os.path.join(fdir, "phases", a.phase, "plan-context.md")
     elif a.cmd == "goal":
         with open(a.text_file, encoding="utf-8", errors="replace") as fh:
             goal_text = fh.read()
         body = goal_context(a.repo, goal_text, ctx_config(a.workspace) if a.workspace else None, a.out + ".explore.log")
     else:
-        body = stage_context(a.repo, a.stage_dir, a.base, a.head, ctx_config(a.workspace) if a.workspace else None)
+        c = Ctx(Run(stage=os.path.basename(os.path.normpath(a.stage_dir.rstrip("/"))), dir=a.workspace or "."))
+        body = stage_context(
+            a.repo,
+            a.stage_dir,
+            a.base,
+            a.head,
+            ctx_config(a.workspace) if a.workspace else None,
+            fallback=lambda t: context_fallback(a, c, a.repo, t),
+        )
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     Path(a.out).write_text(body, encoding="utf-8")
     print(("VERDICT: DONE\n" if getattr(a, "verdict", False) else "") + f"plan_context {a.cmd}: {len(body.splitlines())} lines -> {a.out}")

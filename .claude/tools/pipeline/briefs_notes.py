@@ -150,7 +150,7 @@ def lead_note_line(note, report_file) -> str:
     """The line in front of a lead-retry brief. With an existing report the agent gets its path (the findings stay there, not pasted) and the first line of the note."""
     if not report_file:
         return f"Lead note (read first): {note}"
-    return f"Lead note (read first): the findings of the last try are in {report_file}; read that file, they are not pasted here. {note.splitlines()[0][:LEAD_NOTE_CHARS]}"
+    return f"Lead note (read first): the findings of the last try are in {report_file}; read that file, they are not pasted here. {note[:LEAD_NOTE_CHARS]}"
 
 
 def rework_note(rework_file, main_dirt=False) -> str:

@@ -209,6 +209,11 @@ TOOLCMD_SKIP_DIR = "tests"  # tool folder the tool_cmd scan skips: a test that r
 TOOLCMD_TEST_RE = r"(?:^|/)test_[\w.-]*\.py$"  # a Predicted path or Test: word that names a test file (plan_toolcmd.check_toolcmd)
 TIMING_GUARD_PREFIX = "timing-guard:"  # error prefix of plan_testcmd.check_timing_guard: a Test: line names a test file with opt-in timing guards (TIMING_TESTS skips them by default)
 TIMING_GUARD_RE = r"\btiming_sensitive\b|\bTIMING_TESTS\b"  # the opt-in skip marks of a test file (plan_testcmd.check_timing_guard)
+ISOLATED_PYTEST_PREFIX = "isolated-pytest:"  # error prefix of plan_testcmd.check_isolated_pytest: a Test: line runs python -I -m pytest
+ISOLATED_PYTEST_RE = (
+    r"\bpython3?\s+-I\s+(?:-\S+\s+)*-m\s+pytest\b"  # python -I -m pytest: -I drops PYTHONPATH and the venv (plan_testcmd.check_isolated_pytest)
+)
+ISOLATED_PYTEST_USE = "scripts/dev.sh pytest"  # the runner the isolated-pytest error names (plan_testcmd.check_isolated_pytest)
 GREP_CASE_PREFIX = (
     "grep-case:"  # warning prefix of plan_testcmd.check_grep_case: a Test: `grep -q` without -i reads an Outputs file a model wrote, whose case may differ
 )
@@ -230,6 +235,7 @@ TEST_ROOT_PREFIX = "testroot:"  # error prefix of plan_testroot.check_vitest_roo
 OUTPUT_PATH_PREFIX = "outputs:"  # error prefix of plan_outputs.check_output_paths: a code task's Predicted path is scratch output under the work folder or git-ignored (never committed)
 IGNORED_DONE_PREFIX = "ignored-done:"  # error prefix of plan_outputs.check_output_paths: a path-like token on a Done/Goal/Test line is git-ignored
 WORKTREE_PATH_PREFIX = "worktree:"  # error prefix of plan_outputs.check_worktree_paths: an Outputs:/Predicted paths: entry resolves outside the job worktree
+ABS_PATH_PREFIX = "outputs-abs:"  # error prefix of plan_outputs.check_abs_main_paths: a report or research task's Outputs:/Test: names an absolute path under the main checkout
 IGNORED_DONE_FIELDS = ("Done", "Goal", "Test")  # the task fields whose path-like tokens plan_outputs scans
 IGNORED_DONE_EXT_RE = r"\.[A-Za-z0-9]{1,8}$"  # a token with a file extension is a path (a token with a slash is one too)
 IGNORED_DONE_URL = "://"  # a token with this mark is a URL, never a path

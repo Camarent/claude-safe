@@ -1,4 +1,4 @@
-"""Integration test on a REAL project's pipeline settings. Opt in with PIPELINE_PROJECT_DIR=<project root> (scripts/dev.sh itest).
+"""Integration test on a REAL project's pipeline settings. Runs by default on the repo root (the folder holding pipeline.json); PIPELINE_PROJECT_DIR=<project root> points it elsewhere (scripts/dev.sh itest).
 
 Read-only for the project: only pipeline.json and the audit file are copied into a temp dir, then the stage walker runs there."""
 
@@ -14,12 +14,19 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from pipeline import configuration
 from tests.support.project import TABLE, dry_run, roles
 
-PROJECT = os.environ.get("PIPELINE_PROJECT_DIR", "")
+
+def _repo_root() -> str:
+    """The nearest folder above this file that holds pipeline.json; falls back to this file's folder so setUpClass reports the miss."""
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        if (folder / "pipeline.json").is_file():
+            return str(folder)
+    return str(here)
 
 
-@unittest.skipUnless(
-    PROJECT and os.path.isfile(os.path.join(PROJECT, "pipeline.json")), "integration: set PIPELINE_PROJECT_DIR to a project with pipeline.json"
-)
+PROJECT = os.environ.get("PIPELINE_PROJECT_DIR") or _repo_root()
+
+
 class RealProjectTest(unittest.TestCase):
     src: dict
 
@@ -27,7 +34,7 @@ class RealProjectTest(unittest.TestCase):
     def setUpClass(cls):
         cls.src = json.loads(Path(os.path.join(PROJECT, "pipeline.json")).read_text(encoding="utf-8"))
         if "full_test" in cls.src and "gates" not in cls.src:
-            raise unittest.SkipTest("project pipeline.json still uses `full_test`; migrate it to `gates`")
+            raise AssertionError("project pipeline.json still uses `full_test`; migrate it to `gates`")
 
     def copy_project(self, flags="no-retro"):
         d = tempfile.mkdtemp(prefix="real-project-copy-")
@@ -58,8 +65,7 @@ class RealProjectTest(unittest.TestCase):
             self.assertTrue(any("prereview.py" in s[3] for s in steps if s[1] == "script"))
 
     def test_gates_and_each_become_the_script_check(self):
-        if "gates" not in self.src:
-            self.skipTest("project has no gates")
+        self.assertIn("gates", self.src, "project pipeline.json has no gates")
         _, steps, _ = dry_run(self.copy_project())
         self.assertTrue(any("final_check.py" in s[3] for s in steps if s[1] == "script"))
 

@@ -38,6 +38,10 @@ Read only when starting pipeline work (planning or running stages). Agents and o
 
 **Skip and retry notes:** `orch.py skip --step X --note "why"` and `orch.py retry --step X --note "what I changed"`. A retry note names the file, the line and the replacement text; an intent-only note is ignored by the dev. The retry lint (`pipeline/retry_note.py`) refuses a note with no `path[:line]`: `retry --note "edit <path>:<line> <what to change>"`.
 
+**NEVER SKIP WITHOUT LOG:** every `orch.py skip`, and every red base, red test or warning left unfixed, gets a `.notes/later.md` entry in the same pass: step, reason, evidence (command and output line) and the proper treatment (fix stage or task).
+
+**Red base:** a flaky or failing test the stage did not touch is fixed through a small stage: `cs-plan run`, then `/run-feature <name>`, so review, gates and retro run. The lead never hand-builds and hand-merges a fix PR, and never skips the red step. While the base is red, plan the fixing stage with `cs-plan run --known-red TEST_ID` (repeatable), which names each known red test so the red-base preflight lets the stage start.
+
 **Main-dirt BLOCKED:** a dev or anyone who wrote into the main checkout ends the step BLOCKED with a `MAIN-DIRT:` note; the driver never deletes or reverts. The lead finds the writer, clears or commits the files, then retries. Details: `practices/orch-pipeline.md` "MAIN-DIRT". Guard-ignored globs: `main_guard_ignore_globs` in `pipeline.json`.
 
 Local-model (Strata) steps are optional: preflight sets `STRATA=0` when it is down and they skip; see `practices/localdev.md`. Planner and audit context: `practices/planner-context.md`; open pipeline items: `practices/pipeline-backlog.md`.

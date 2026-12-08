@@ -16,6 +16,7 @@ can call this at once without piling onto the GPU. `nav` never touches the model
 Exit codes: 0 ok, 1 IDK / FAIL verdict, 2 usage, 3 server problem."""
 
 import contextlib
+import http.client
 import json
 import os
 import signal
@@ -267,18 +268,39 @@ def too_big(text):
     return f"skipped: input ~{n} est. tokens > budget {PREREVIEW_INPUT_TOKENS}: not reviewed" if n > PREREVIEW_INPUT_TOKENS else None
 
 
-def one_call(prompt):
-    """ONE model call over the whole `prompt`; prints PASS or FAIL + one `why  | where quote` line per finding. -> exit code."""
+LP_FALLBACK_TAG = "lp-local-fallback"  # session tag and metrics id of the Haiku answer when the local model is down
+
+
+def _haiku_fallback(repo):
+    """The Haiku fallback of the lp local-model calls: one metered headless session over the prompt, one metrics row."""
+    from types import SimpleNamespace
+
+    from haiku import haiku_fn
+
+    a = SimpleNamespace(stage=os.environ.get("LP_STAGE", "lp"), session=None)
+    return haiku_fn(a, repo, LP_FALLBACK_TAG)
+
+
+def one_call(prompt, fallback=None):
+    """ONE model call over the whole `prompt`; prints PASS or FAIL + one `why  | where quote` line per finding. -> exit code. The local model down falls back to FALLBACK(prompt) -> answer text (default: one metered Haiku session)."""
     from localmodel import askmodel
 
-    j = askmodel.jsonobj(askmodel.llm(prompt, LOCAL_ANSWER_TOKENS, think=True))
+    try:
+        j = askmodel.jsonobj(askmodel.llm(prompt, LOCAL_ANSWER_TOKENS, think=True))
+    except (
+        OSError,
+        http.client.HTTPException,
+        ValueError,
+    ):  # KEEP: the local model down (no connection, bad answer) is answered by the fallback, not by a crash; other errors raise
+        fb = fallback if fallback is not None else _haiku_fallback(os.getcwd())
+        j = askmodel.jsonobj(fb(prompt))  # jsonobj gives {} when the fallback answer has no JSON object
     v = j.get("verdict", "?")
     lines = findings_lines(j, PREREVIEW_FINDINGS_MAX) if v != "PASS" else []
     print(f"{v}  {j.get('reason', '')}" + "".join("\n" + ln for ln in lines))
     return 0 if v == "PASS" else 1
 
 
-def cmd_review(a):
+def cmd_review(a, fallback=None):
     brief = Path(opt(a, "--brief") or sys.exit("review needs --brief")).read_text(encoding="utf-8")
     diff = Path(opt(a, "--diff") or sys.exit("review needs --diff")).read_text(encoding="utf-8")
     tests = Path(opt(a, "--tests")).read_text(encoding="utf-8") if "--tests" in a else "(not provided)"
@@ -286,7 +308,7 @@ def cmd_review(a):
     if msg := too_big(prompt):
         print(msg)
         return REVIEW_SKIP_RC
-    return one_call(prompt)
+    return one_call(prompt, fallback=fallback)
 
 
 FILES_RULES = (

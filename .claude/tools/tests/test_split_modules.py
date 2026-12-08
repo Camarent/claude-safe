@@ -16,6 +16,7 @@ SPLIT_MODULES = [
     "localmodel/agent_files.py",
     "localmodel/agent_files_rules.py",
     "pipeline/audit_phases.py",
+    "pipeline/audit_sec.py",
     "pipeline/audit_web_phases.py",
     "pipeline/briefs.py",
     "pipeline/briefs_leads.py",

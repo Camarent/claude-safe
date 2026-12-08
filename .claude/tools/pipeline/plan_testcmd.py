@@ -18,6 +18,9 @@ from .configuration import (
     GREP_CASE_OPTS,
     GREP_CASE_PREFIX,
     GREP_QUIET_OPTS,
+    ISOLATED_PYTEST_PREFIX,
+    ISOLATED_PYTEST_RE,
+    ISOLATED_PYTEST_USE,
     QRUN_CHAIN_READ_ONLY,
     QRUN_OP_PREFIX,
     QRUN_OP_RE,
@@ -239,6 +242,14 @@ def check_timing_guard(d, tid, repo) -> list[str]:
                         f"{TIMING_GUARD_PREFIX} {tid}: Test names {rel}, which holds opt-in timing tests (skipped unless TIMING_TESTS is set): name a test file that runs by default"
                     )
     return probs
+
+
+def check_isolated_pytest(d, tid) -> list[str]:
+    """`isolated-pytest:` error for one task: a `Test:` part runs `python -I -m pytest`. `-I` drops PYTHONPATH and the venv, so the run breaks or tests the wrong install; the error names the runner to use."""
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        if re.search(ISOLATED_PYTEST_RE, value.replace("`", " ")):
+            return [f"{ISOLATED_PYTEST_PREFIX} {tid}: Test runs `python3 -I -m pytest`: -I drops PYTHONPATH and the venv: use {ISOLATED_PYTEST_USE}"]
+    return []
 
 
 def _grep_flag(opts, names) -> bool:

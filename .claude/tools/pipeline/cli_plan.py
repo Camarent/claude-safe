@@ -393,6 +393,14 @@ def build() -> argparse.ArgumentParser:
     sub.choices["run"].add_argument("--dry-run", action="store_true")
     sub.choices["run"].add_argument("--model", choices=[MODEL_SONNET, MODEL_OPUS], default=MODEL_SONNET)
     sub.choices["run"].add_argument("--allow-dirty", action="store_true")
+    sub.choices["run"].add_argument(
+        "--known-red",
+        dest="known_red",
+        action="append",
+        default=[],
+        metavar="TEST_ID",
+        help="a test id that may fail on the base: a red base whose FAILED lines all match a given id (or start with it) is let through; each id is logged to .notes/later.md",
+    )
     return ap
 
 

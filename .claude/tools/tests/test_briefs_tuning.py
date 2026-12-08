@@ -132,8 +132,25 @@ class BuiltBriefTest(unittest.TestCase):
         line = briefs.lead_note_line("redo it\nlong pasted findings", briefs.last_report_file(evs, "task-1"))
         self.assertIn(rep, line)
         self.assertIn("redo it", line)
-        self.assertNotIn("long pasted findings", line)
+        self.assertIn("long pasted findings", line)
         self.assertNotIn("REPORT-BODY-MARK", line)
+
+    def test_lead_retry_note_with_report_keeps_every_line_of_the_note(self):
+        rep = os.path.join(self.d, "report-a2.md")
+        with open(rep, "w", encoding="utf-8") as f:
+            f.write("REPORT-BODY-MARK\n")
+        note = "fix a.py:3 to X\nalso fix b.py:9"
+        line = briefs.lead_note_line(note, rep)
+        self.assertIn("fix a.py:3 to X", line)
+        self.assertIn("also fix b.py:9", line)
+        self.assertTrue(line.endswith(note))
+
+    def test_lead_retry_note_with_report_keeps_a_500_char_note_whole(self):
+        rep = os.path.join(self.d, "report-a3.md")
+        with open(rep, "w", encoding="utf-8") as f:
+            f.write("REPORT-BODY-MARK\n")
+        note = "x" * 500
+        self.assertTrue(briefs.lead_note_line(note, rep).endswith(note))
 
     def test_lead_retry_note_without_a_report_keeps_the_note(self):
         evs = [{"ev": "report", "id": "a1", "task": "task-1", "role": "dev", "verdict": "FAIL", "file": os.path.join(self.d, "gone.md")}]

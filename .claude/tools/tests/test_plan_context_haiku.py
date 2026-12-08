@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context
-from pipeline import claude, plan_run
+from pipeline import claude, context_fallback, plan_run
 from pipeline.configuration import CONTEXT_FALLBACK_MODEL, CONTEXT_FALLBACK_TURNS, PLAN_CONTEXT_FILE, WORK_DIR, limits
 from pipeline.ctx import Ctx
 from pipeline.run import Run
@@ -75,7 +75,7 @@ class ContextHaikuTest(unittest.TestCase):
         self.assertEqual(args[args.index("--model") + 1], CONTEXT_FALLBACK_MODEL)
         self.assertEqual(args[args.index("--max-turns") + 1], str(CONTEXT_FALLBACK_TURNS))
         self.assertEqual(cwd, self.d)
-        rows = [e for e in read_jsonl(self.metrics) if e.get("ev") == "session" and e.get("id") == plan_run.CONTEXT_FALLBACK_TAG]
+        rows = [e for e in read_jsonl(self.metrics) if e.get("ev") == "session" and e.get("id") == context_fallback.CONTEXT_FALLBACK_TAG]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["model"], CONTEXT_FALLBACK_MODEL)
 
@@ -128,7 +128,7 @@ class ContextHaikuTest(unittest.TestCase):
         prompt = next(x for x in args if "REQUEST:" in x)
         self.assertIn("src/app.py", prompt)
         self.assertIn("run_step", prompt)
-        self.assertLessEqual(len(prompt), plan_run.CONTEXT_FALLBACK_CHARS)
+        self.assertLessEqual(len(prompt), context_fallback.CONTEXT_FALLBACK_CHARS)
 
 
 if __name__ == "__main__":

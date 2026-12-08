@@ -2,11 +2,17 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
+from datetime import UTC, datetime
 
 from . import gitx, worktree
 from .configuration import (
+    KNOWN_RED_FAILED_RE,
+    KNOWN_RED_LINE,
+    KNOWN_RED_NOTE,
+    LATER_NOTES_PATH,
     MISSING_BINARIES_KEY,
     MISSING_BINARY_MARK,
     ORCH_LOG,
@@ -21,6 +27,7 @@ from .configuration import (
     repo_dir,
     test_env,
 )
+from .util import read_text, write_text
 
 
 def dirty_block(a) -> str:
@@ -76,7 +83,39 @@ def _run_preflight(a, cfg, repo, folder, head):
             with open(marker, "w", encoding="utf-8") as f:
                 json.dump({"head": head}, f)
         return ""
+    ids = _known_red_ids(bad, getattr(a, "known_red", ()))
+    if ids:
+        _log_known_red(a, ids)
+        return ""
     return _red_base_message(bad, names, cfg)
+
+
+def _known_red_ids(bad, known):
+    """-> the FAILED test ids of the failed gates BAD when every gate names one and every id equals an id in KNOWN or starts with one followed by "::" (a file path in KNOWN matches its tests); None otherwise (a crash, a timeout or an unknown id keeps the base red)."""
+    from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
+
+    if not known:
+        return None
+    ids = []
+    for _c, rc, _secs, text in bad:
+        if rc in final_check.WARN_BAD_RC:  # a timeout or a cannot-run gate is never known-red, even when it printed a FAILED line
+            return None
+        found = re.findall(KNOWN_RED_FAILED_RE, text, re.M)
+        if not found or not all(any(i == k or i.startswith(k + "::") for k in known) for i in found):
+            return None
+        ids.extend(found)
+    return ids
+
+
+def _log_known_red(a, ids):
+    """Known-red run: one stderr line names the ids and the later-notes file, and one later-notes bullet is appended (fix stage). The preflight marker is not written by the caller."""
+    ids_text = ", ".join(ids)
+    print(KNOWN_RED_LINE.format(ids=ids_text, log=LATER_NOTES_PATH), file=sys.stderr, flush=True)
+    evidence = " | ".join(f"FAILED {i}" for i in ids)
+    note = KNOWN_RED_NOTE.format(date=datetime.now(UTC).date().isoformat(), stage=getattr(a, "stage", ""), ids=ids_text, evidence=evidence)
+    path = os.path.join(a.dir, LATER_NOTES_PATH)
+    old = read_text(path)
+    write_text(path, (old if not old or old.endswith("\n") else old + "\n") + note + "\n")
 
 
 def _red_base_message(bad, names, cfg):

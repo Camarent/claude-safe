@@ -10,7 +10,7 @@ import index_step
 import qrun
 from audit import audit_run, final_check
 from pipeline import util
-from pipeline.configuration import GATE_TIMEOUT_S
+from pipeline.configuration import ENV_GATE_KIND, GATE_TIMEOUT_S
 
 ENV = "ORCH_SCRIPT_TIMEOUT"
 DEFAULTS = [(qrun, float(GATE_TIMEOUT_S)), (audit_run, 1800.0), (final_check, 1800.0), (index_step, 900.0)]
@@ -20,6 +20,7 @@ class ScriptTimeoutTest(unittest.TestCase):
     def test_default_when_unset(self):
         with mock.patch.dict(os.environ):
             os.environ.pop(ENV, None)
+            os.environ.pop(ENV_GATE_KIND, None)
             for mod, default in DEFAULTS:
                 self.assertEqual(mod._timeout(), default, mod.__name__)
 
@@ -30,6 +31,7 @@ class ScriptTimeoutTest(unittest.TestCase):
 
     def test_garbage_gives_default_for_the_three_that_always_did(self):
         with mock.patch.dict(os.environ, {ENV: "soon"}):
+            os.environ.pop(ENV_GATE_KIND, None)
             for mod, default in (DEFAULTS[0], DEFAULTS[2]):
                 self.assertEqual(mod._timeout(), default, mod.__name__)
 

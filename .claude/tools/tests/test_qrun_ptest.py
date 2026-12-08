@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import qrun
+from pipeline.configuration import ENV_GATE_KIND
 from tests.support.tmpdirs import tracked_tmpdir
 
 
@@ -85,6 +86,7 @@ class TestGateTimeout(unittest.TestCase):
         self.assertLess(GATE_TIMEOUT_S, AGENT_TOOL_TIMEOUT_S)
         self.assertLess(testrun.TIMEOUT_S, AGENT_TOOL_TIMEOUT_S)
         with mock.patch.dict(os.environ, {"ORCH_SCRIPT_TIMEOUT": str(AGENT_TOOL_TIMEOUT_S * 3)}):
+            os.environ.pop(ENV_GATE_KIND, None)
             self.assertEqual(qrun._timeout(), GATE_TIMEOUT_S)
 
     def test_driver_merge_and_full_gates_keep_the_script_limit_above_the_agent_cap(self):

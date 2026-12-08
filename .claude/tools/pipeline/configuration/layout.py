@@ -42,6 +42,7 @@ PHASES_DIR, REPORTS_DIR, AUDITS_DIR, BASE_FILE = (
 CARRIED_SECTION = "Carried from earlier phases"  # TASKS.md heading of a phase after the first: each earlier item is a task line or a `not needed: reason` line
 CARRIED_NOT_NEEDED = "not needed:"
 LATER_NOTES_PATH = ".notes/later.md"  # the later-notes file in the workspace root (git-ignored): its bullets naming a stage's paths need a Carried line
+SKIP_REMINDER = "reminder: log this skip in {later}: step {step}, reason, evidence, treatment"  # stderr line after `orch.py skip`: the lead writes the skip into the later-notes file
 DEVIATION_TAG, DOCS_STALE_TAG = "DEVIATION", "DOCS-STALE"  # line starts in reports and audits that the next phase must read
 DIGEST_LINES_CAP = 40  # open-item lines (FAIL, DEVIATION, DOCS-STALE, open FIXES) kept in a phase digest
 DIGEST_TASKS_CAP = 60  # earlier task lines kept in a phase digest
@@ -58,3 +59,6 @@ MISSING_BINARY_MARK = "must be installed"  # a failing gate line with this text 
 MISSING_BINARIES_KEY = "missing_binaries"  # the PROJECT_DEFAULTS key above
 RED_BASE_MISSING_LINE = "missing binaries: {names} (install them, then rerun)"  # red-base message line naming the missing binaries
 RED_BASE_LAST_LINE = "blocked: base is red: {gate}; fix the base first"  # the last line of the red-base message
+KNOWN_RED_FAILED_RE = r"^FAILED (\S+)"  # a pytest short-summary line; group 1 = the failed test id
+KNOWN_RED_LINE = "preflight: known-red only, passing for this run: {ids} (logged in {log})"  # stderr line when every red test id is a known one
+KNOWN_RED_NOTE = "- {date} red-base preflight ({stage}) known-red: {ids}; reason: base red on known test ids; evidence: {evidence}; treatment: fix stage for these ids"  # a later-notes bullet for a known-red run

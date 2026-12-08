@@ -3,6 +3,7 @@
 import json
 
 from pipeline import pr_base
+from pipeline.configuration import CI_RUNS_LIMIT
 from pipeline.configuration.pr_gates import CHECK_RED_CONCLUSIONS, CHECK_RUNS_PER_PAGE
 
 
@@ -58,6 +59,37 @@ def check_runs(repo: str, sha: str, run=pr_base._run) -> list[dict]:
                 }
             )
     return rows
+
+
+def _run_list(r, sha: str) -> list:
+    """-> the rows of a `gh run list --json` result of commit SHA; CiReadError when the call failed or gave no JSON list."""
+    if r.returncode:
+        raise CiReadError(f"gh run list failed for {sha}: {(r.stderr or r.stdout).strip()[-200:]}")
+    try:
+        rows = json.loads(r.stdout or "[]")
+    except ValueError:
+        raise CiReadError(f"gh run list gave no JSON for {sha}") from None
+    if not isinstance(rows, list):
+        raise CiReadError(f"gh run list gave no run list for {sha}")
+    return rows
+
+
+def _is_success(x: dict) -> bool:
+    """-> True when the workflow run X is COMPLETED with conclusion SUCCESS."""
+    return (x.get("status") or "").upper() == "COMPLETED" and (x.get("conclusion") or "").upper() == "SUCCESS"
+
+
+def settled_by_runs(repo: str, sha: str, run=pr_base._run) -> set[str]:
+    """-> the names of the workflow runs of commit SHA whose every run is COMPLETED with conclusion SUCCESS. Raises CiReadError when `gh run list` fails or gives no JSON: a failed read never reads as settled."""
+    if not sha:
+        raise CiReadError("the head commit of the PR is unknown: workflow runs cannot be read")
+    rows = _run_list(run(["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion"], repo), sha)
+    all_success: dict[str, bool] = {}
+    for x in rows:
+        if isinstance(x, dict):
+            name = x.get("name") or ""
+            all_success[name] = all_success.get(name, True) and _is_success(x)
+    return {name for name, ok in all_success.items() if ok}
 
 
 def red(runs: list[dict], optional=()) -> list[str]:

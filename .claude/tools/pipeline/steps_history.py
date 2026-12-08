@@ -2,7 +2,7 @@
 
 import re
 
-from .configuration import DONE, ESCALATE, EV_DISPATCH, EV_REPORT, EV_RETRY, EV_RETRY_REFRESH, EXTRA_ROUND_WHY, FAIL, MODEL_SONNET, PLAN_ERROR
+from .configuration import BLOCKED, DONE, ESCALATE, EV_DISPATCH, EV_REPORT, EV_RETRY, EV_RETRY_REFRESH, EXTRA_ROUND_WHY, FAIL, MODEL_SONNET, PLAN_ERROR
 from .entry import name_of_stage
 from .util import read_text
 
@@ -21,9 +21,16 @@ def _without_script_dispatch(mine, i):
     return [e for e in mine[:i] if e.get("id") != mine[i].get("id")]
 
 
-def _without_reviewer(mine, i):
-    """Keep the dev events, drop the reviewer's."""
-    return [e for e in mine[:i] if e["ev"] != EV_RETRY and e.get("role") != "reviewer"]
+def without_reviewer(mine: list[dict], i: int) -> list[dict]:
+    """Keep the dev events before retry marker `mine[i]`, drop the reviewer's; a dev BLOCKED report reads as DONE, the reviewer reruns on the dev's existing result."""
+    return [_dev_blocked_as_done(e) for e in mine[:i] if e["ev"] != EV_RETRY and e.get("role") != "reviewer"]
+
+
+def _dev_blocked_as_done(e):
+    """-> the event with a dev BLOCKED report turned DONE, any other event unchanged."""
+    if e["ev"] == EV_REPORT and e.get("role") == "dev" and e["verdict"] == BLOCKED:
+        return {**e, "verdict": DONE}
+    return e
 
 
 def _failed_review_rounds(mine, i):
@@ -37,7 +44,7 @@ def _retry_survivors(mine, i):
     if marker.get("from") == "script":
         return _without_script_dispatch(mine, i)
     if marker.get("from") == "review":
-        return _without_reviewer(mine, i)
+        return without_reviewer(mine, i)
     if marker.get("auto"):  # an unclear dev report: the review rounds it was asked to fix survive
         return _failed_review_rounds(mine, i)
     return []

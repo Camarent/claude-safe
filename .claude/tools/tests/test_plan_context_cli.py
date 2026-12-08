@@ -31,7 +31,7 @@ class Cli(unittest.TestCase):
             rc = pc.main(["stage", d, "--stage-dir", d, "--base", "B", "--head", "H", "--out", out, "--workspace", d, "--verdict"])
         self.assertEqual(rc, 0)
         cc.assert_called_once_with(d)
-        sc.assert_called_once_with(d, d, "B", "H", cfg)
+        sc.assert_called_once_with(d, d, "B", "H", cfg, fallback=mock.ANY)  # the CLI wires the Haiku fallback of the stage context
         self.assertTrue(buf.getvalue().startswith("VERDICT: DONE\n"))
         with open(out, encoding="utf-8") as fh:
             self.assertEqual(fh.read(), "a\nb\n")

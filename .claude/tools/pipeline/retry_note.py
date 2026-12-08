@@ -1,4 +1,4 @@
-"""Lint of the note a `retry --note` gives the dev: the note must name the file and line to change (`path[:line]`), and a path outside the task's Predicted paths, or one its Done/Test lines forbid, is a warning."""
+"""Lint of the note a `retry --note` gives the dev: the note must name the file and line to change (`path[:line]`), and a path outside the task's Predicted paths, or one its Done/Test lines forbid, is refused."""
 
 import os
 import re
@@ -86,24 +86,28 @@ def stale_plan_gap(task_path, gap_report) -> list[str]:
     return [f"orch: warning: the dev reported PLAN GAP ({gap_report}) and {task_path} is not changed since: edit the task file to close the gap, then retry"]
 
 
-def lint(note, task_text_value, task_path="", gap_report="") -> list[str]:
-    """-> messages for the retry NOTE given the task file text TASK_TEXT (file TASK_PATH) and the PLAN GAP report GAP_REPORT: the refusal (no path token, one message) or advisory warnings."""
+def refusal(note, task_text_value, task_path="") -> str:
+    """-> the refusal message for the retry NOTE given the task file text TASK_TEXT (file TASK_PATH), or "" when the note may go to the dev: it names no path[:line], or a path its Done/Test lines forbid, or a path outside the task's Predicted paths. The task file itself is no edit target and never refuses."""
     if refused(note):
-        return [f"orch: retry note refused: it names no file (path[:line]). Allowed form: {ALLOWED_FORM}"]
-    out = stale_plan_gap(task_path, gap_report)
-    paths = list(dict.fromkeys(_paths(note)))
-    if task_path and all(_same(p, task_path) for p in paths):
-        return [
-            *out,
-            f"orch: warning: retry note names only the task file {task_path}, which the dev cannot see: not self-contained; name the file and line the dev must change",
-        ]
+        return f"orch: retry note refused: it names no file (path[:line]). Allowed form: {ALLOWED_FORM}"
     predicted = _predicted(task_text_value)
     forbidden = _forbidden(task_text_value)
-    for p in paths:
+    for p in dict.fromkeys(_paths(note)):
         if task_path and _same(p, task_path):
-            continue  # the task file itself: the dev cannot see it, it is no edit target
+            continue
         if any(_same(p, f) for f in forbidden):
-            out.append(f"orch: warning: retry note names {p}, which the task's Done/Test lines forbid")
-        elif predicted and not any(_same(p, q) for q in predicted):
-            out.append(f"orch: warning: retry note names {p}, outside the task's Predicted paths")
+            return f"orch: retry note refused: it names {p}, which the task's Done/Test lines forbid"
+        if predicted and not any(_same(p, q) for q in predicted):
+            return f"orch: retry note refused: it names {p}, outside the task's Predicted paths"
+    return ""
+
+
+def lint(note, task_text_value, task_path="", gap_report="") -> list[str]:
+    """-> advisory warnings for the retry NOTE given the task file text TASK_TEXT (file TASK_PATH) and the PLAN GAP report GAP_REPORT: a stale PLAN GAP, or a note that names only the task file. A refused note is reported by refusal, not here."""
+    out = stale_plan_gap(task_path, gap_report)
+    paths = list(dict.fromkeys(_paths(note)))
+    if task_path and paths and all(_same(p, task_path) for p in paths):
+        out.append(
+            f"orch: warning: retry note names only the task file {task_path}, which the dev cannot see: not self-contained; name the file and line the dev must change"
+        )
     return out

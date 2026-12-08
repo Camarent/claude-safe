@@ -13,7 +13,10 @@ from .configuration import (
     LOCAL_FIND_TIMEOUT_S,
     WORK_DIR,
 )
+from .context_fallback import context_fallback
+from .ctx import Ctx
 from .plan_files import paths_in
+from .run import Run
 from .util import TOOLS, run_py, swallowed, work_path, write_text
 
 
@@ -148,15 +151,15 @@ def _drop_stale_leads(cache, stamp, digest):
                 os.remove(stale)
 
 
-def _search_leads(d, text):
-    """Output of `local.py find` on TEXT (first 300 chars, 1500 kept) plus extra leads; empty when the search fails."""
+def _search_leads(d, text, fallback=None):
+    """Output of `local.py find` on TEXT (first 300 chars, 1500 kept) plus extra leads; empty when the search fails. When the local search itself raises (model down) and FALLBACK is given, FALLBACK(text) (one metered Haiku session) answers instead."""
     try:
         q = " ".join(text.split())[:300]
         r = run_py("search/local.py", "find", q, cwd=d, timeout=LOCAL_FIND_TIMEOUT_S)
         out = r.stdout.strip()[:1500] if r.returncode == 0 else ""
-    except Exception as ex:  # noqa: BLE001  # KEEP: best-effort local.py find; swallowed() logs it and the leads go on without it
+    except Exception as ex:  # noqa: BLE001  # KEEP: the local model down falls back to one metered Haiku session; any other failure leaves the leads without it
         swallowed("steps.leads_for", ex)
-        out = ""
+        out = fallback(text) if fallback is not None else ""
     return (out + extra_leads(d, text)).strip()
 
 
@@ -172,7 +175,11 @@ def leads_for(a, key, text) -> str:
     if os.path.exists(cache):
         out = Path(cache).read_text(encoding="utf-8").strip()
     else:
-        out = _search_leads(d, text)
+        out = _search_leads(
+            d,
+            text,
+            fallback=lambda t: context_fallback(a, Ctx(Run(stage=a.stage, dir=d, session=getattr(a, "session", None))), d, t),
+        )
         if out:  # an empty result (search failed, model down) is not cached: the next call searches again
             write_text(cache, out)
             write_text(stamp, digest)

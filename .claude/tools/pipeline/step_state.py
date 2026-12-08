@@ -25,6 +25,7 @@ from .configuration import (
     TASK_STATE_FAILED,
     TASK_STATE_OPEN,
 )
+from .steps_history import without_reviewer
 
 
 class TaskStep(NamedTuple):
@@ -38,8 +39,10 @@ class TaskStep(NamedTuple):
 
 
 def _after_reset(mine: list[dict]) -> list[dict]:
-    """-> the events after the task's last retry or skip."""
+    """-> the events after the task's last retry or skip; a `retry --from review` keeps the dev's events (a BLOCKED one reads as DONE), as the driver does."""
     i = max([k for k, e in enumerate(mine) if e["ev"] in (EV_RETRY, EV_SKIP)], default=-1)
+    if i >= 0 and mine[i]["ev"] == EV_RETRY and mine[i].get("from") == "review":
+        return without_reviewer(mine, i) + mine[i + 1 :]
     return mine[i + 1 :]
 
 

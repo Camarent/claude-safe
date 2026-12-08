@@ -62,7 +62,7 @@ class ImportCycleTest(unittest.TestCase):
 
 # lazy, try-guarded entry points that need the model part (goal and phase digests); everything else must work with Strata down
 # steps.py still imports with_docs/with_tests from plan_context (R10 owns steps.py: switch it to search.leads_docs, then drop it here)
-MODEL_ENTRY = {"plan_run.py", "cli_feature.py"}
+MODEL_ENTRY = {"plan_run.py", "cli_feature.py", "context_fallback.py"}  # context_fallback: the Haiku fill reads plan_context.REQUEST_PATH_RE
 
 
 def _imports_plan_context(path):
