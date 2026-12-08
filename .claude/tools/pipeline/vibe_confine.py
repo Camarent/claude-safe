@@ -88,6 +88,7 @@ BELOW_SHELL_RE = re.compile(
     r"[|(){}`]|(?<![&<>])&(?![&>])"
 )  # a pipe, group, subshell or background job, read from unquoted_text: a cd before it may not reach the next command (a `||` has a pipe too); `&&`, `>&` and `<&` are not background jobs
 REPORT_ARG = "report="  # the pre-tool hook's named argument carrying the report path: `report=<path>` (not a positional slot)
+READ_ARG = "read="  # the pre-tool hook's named argument carrying the project work dir: `read=<dir>`, a read root for recursive reads only (writes stay denied)
 PIPELINE_READ_DIRS = (
     PRACTICES_DIR,
     TOOLS_DIR,
@@ -140,8 +141,8 @@ def _grep_tree_inside(operands, recursive, roots, cwd) -> bool:
     return all(_operand_inside(op, roots, cwd) for op in operands)
 
 
-def _recursive_reason(argv, worktree, cwd) -> str:
-    """'' when ARGV is no recursive search, or a grep -r that reads only paths inside WORKTREE or the read-only PIPELINE_READ_DIRS, relative to CWD (the directory the shell runs it in; None when the shell may be
+def _recursive_reason(argv, worktree, cwd, read="") -> str:
+    """'' when ARGV is no recursive search, or a grep -r that reads only paths inside WORKTREE, the read-only PIPELINE_READ_DIRS or the project work dir READ (when named), relative to CWD (the directory the shell runs it in; None when the shell may be
     elsewhere), and no link followed. Else the deny text for a recursive
     search (`grep -r` outside the worktree, `grep -R`, `ls -R`): Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"),
     and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
@@ -150,7 +151,8 @@ def _recursive_reason(argv, worktree, cwd) -> str:
     name = os.path.basename(argv[0])
     if name in RECURSIVE_GREPS:
         operands, recursive = _grep_parts(argv)
-        if not recursive or (cwd is not None and _grep_tree_inside(operands, recursive, (worktree, *PIPELINE_READ_DIRS), cwd)):
+        roots = (worktree, *PIPELINE_READ_DIRS, *([read] if read else []))
+        if not recursive or (cwd is not None and _grep_tree_inside(operands, recursive, roots, cwd)):
             return ""
     elif name == "ls":
         opts = []
@@ -245,7 +247,7 @@ def _redirect_reason(cmd, worktree, scratch) -> str:
     return ""
 
 
-def _bash_reason(cmd, worktree, scratch) -> str:
+def _bash_reason(cmd, worktree, scratch, read="") -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
     segs = segments_of(cmd)
     why = env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd)
@@ -255,10 +257,10 @@ def _bash_reason(cmd, worktree, scratch) -> str:
         argv = argv_of(seg)
         body = shell_c_body(argv)
         if body is not None:
-            why = _bash_reason(body, worktree, scratch)
+            why = _bash_reason(body, worktree, scratch, read)
             if why:
                 return why
-        why = _cd_reason(argv, cwd, worktree) or git_reason(argv) or _recursive_reason(argv, worktree, cwd)
+        why = _cd_reason(argv, cwd, worktree) or git_reason(argv) or _recursive_reason(argv, worktree, cwd, read)
         if why:
             return why
         head = shlex.join(argv)
@@ -267,8 +269,9 @@ def _bash_reason(cmd, worktree, scratch) -> str:
     return _redirect_reason(cmd, worktree, scratch)
 
 
-def check(data, worktree, scratch, report="") -> str:
-    """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason. REPORT: the one report path the brief names (or '')."""
+def check(data, worktree, scratch, report="", read="") -> str:
+    """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason. REPORT: the one report path the brief names (or '').
+    READ: the project work dir a recursive read may reach (or ''); it is a read root only, no write is allowed there."""
     tool = data.get("tool_name")
     args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool in WRITE_TOOLS:
@@ -280,7 +283,7 @@ def check(data, worktree, scratch, report="") -> str:
         cmd = args.get("command")
         if not isinstance(cmd, str):
             return "bash call has no usable command string; the call is denied. Pass the command as a string."
-        return _bash_reason(cmd, worktree, scratch)
+        return _bash_reason(cmd, worktree, scratch, read)
     return ""
 
 
@@ -384,6 +387,12 @@ def _report_arg(argv) -> str:
     return os.path.abspath(named[0]) if named and named[0] else ""
 
 
+def _read_arg(argv) -> str:
+    """The absolute project work dir named by `read=<dir>` in ARGV[4:], or '' when none is named."""
+    named = [a[len(READ_ARG) :] for a in argv[4:] if a.startswith(READ_ARG)]
+    return os.path.abspath(named[0]) if named and named[0] else ""
+
+
 def _side_hook(mode, argv, state) -> None:
     """`notify` logs an approval request as blocked; `pre-llm` prints the stop deny once LIMIT calls were blocked. Both fail open."""
     try:
@@ -416,7 +425,7 @@ def hook_main(argv) -> int:
     try:
         data = _json_in()
         rewritten, data = _rewritten(data, os.path.abspath(worktree))
-        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), _report_arg(argv))
+        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), _report_arg(argv), _read_arg(argv))
         _record_call(data, state)
     except (ValueError, OSError) as err:
         why = f"hook input cannot be checked ({err}); the call is denied."

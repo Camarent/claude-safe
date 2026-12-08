@@ -116,6 +116,20 @@ class ConfineTest(unittest.TestCase):
         self.assertEqual(by_type["notification"]["match"], "approval_requested")
         self.assertIn("pre_llm", by_type)
 
+    def test_pre_tool_hook_carries_the_work_dir_read_root(self):
+        """The project work dir reaches the pre_tool hook as the named argument read=<dir>, so a recursive read may reach it."""
+        work = tracked_mkdtemp(prefix="work-")
+        wt, scratch = _job()
+        path = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch, read=work)
+        with open(os.path.join(os.path.dirname(path), vg.VIBE_HOOKS_NAME), "rb") as f:
+            hooks = tomllib.load(f)["hooks"]
+        guard = next(h for h in hooks if h["type"] == "pre_tool")["command"]
+        self.assertIn(f"read={work}", shlex.split(guard), guard)
+        plain = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch)
+        with open(os.path.join(os.path.dirname(plain), vg.VIBE_HOOKS_NAME), "rb") as f:
+            no_read = next(h for h in tomllib.load(f)["hooks"] if h["type"] == "pre_tool")["command"]
+        self.assertFalse(any(t.startswith("read=") for t in shlex.split(no_read)), no_read)
+
     def test_each_session_gets_its_own_home(self):
         """The job scratch dir is shared by parallel sessions: one config path per stage let them overwrite each other's worktree path."""
         wt, scratch = _job()
@@ -1043,6 +1057,47 @@ class RewriteRecursiveGrepTest(unittest.TestCase):
         answer, _ = self._hook("grep -rn needle docs/a.md > /etc/out.txt")
         self.assertEqual(answer["decision"], "deny")
         self.assertIn("outside the job worktree", answer["reason"])
+
+
+class ProjectWorkReadTest(unittest.TestCase):
+    """A plan-fix session reads the project work dir (the sibling stages' task files) with a recursive grep; the project source and writes there stay denied."""
+
+    def setUp(self):
+        self.wt, self.scratch = _job()
+        self.proj = tracked_mkdtemp(prefix="proj-")
+        self.work = os.path.join(self.proj, ".work")
+        os.makedirs(os.path.join(self.work, "stage-b"))
+        os.makedirs(os.path.join(self.proj, "src"))
+        with open(os.path.join(self.work, "stage-b", "task-1.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        with open(os.path.join(self.proj, "src", "app.py"), "w", encoding="utf-8") as f:
+            f.write("needle = 1\n")
+
+    def _reason(self, command, read=None):
+        read = self.work if read is None else read
+        return vg.check({"tool_name": "file_system.bash", "tool_input": {"command": command}}, self.wt, self.scratch, read=read)
+
+    def test_recursive_grep_of_a_sibling_stage_task_glob_is_allowed_with_the_work_dir_as_read_root(self):
+        cmd = f"grep -rh needle {self.work}/stage-b/task-*.md"
+        self.assertEqual(self._reason(cmd), "", cmd)
+        self.assertNotEqual(self._reason(cmd, read=""), "", "no read root named: the work dir is outside the worktree")
+
+    def test_project_source_and_a_dotdot_escape_out_of_the_work_dir_are_denied(self):
+        for cmd in (
+            f"grep -rn needle {self.proj}/src",
+            f"grep -rn needle {self.work}/../src",
+            f"grep -rn needle {self.work}/../src/app.py {self.work}",
+        ):
+            self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_a_write_under_the_work_dir_stays_denied(self):
+        target = os.path.join(self.work, "stage-b", "task-1.md")
+        for data in (
+            {"tool_name": "file_system.write_file", "tool_input": {"path": target}},
+            {"tool_name": "file_system.edit", "tool_input": {"path": target}},
+        ):
+            self.assertNotEqual(vg.check(data, self.wt, self.scratch, read=self.work), "", data)
+        self.assertNotEqual(self._reason(f"echo x > {target}"), "", "a shell redirect into the work dir")
 
 
 class DiffCheckTest(unittest.TestCase):

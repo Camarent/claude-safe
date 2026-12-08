@@ -23,7 +23,7 @@ import threading
 import time
 
 from . import vibe_confine, vibe_guard
-from .configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, VIBE_BLOCKED_MARK, VIBE_PROVIDER, VIBE_STOP_NOTICE, VIBE_TURN_CAP_MARK, tool_setting
+from .configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, VIBE_BLOCKED_MARK, VIBE_PROVIDER, VIBE_STOP_NOTICE, VIBE_TURN_CAP_MARK, WORK_DIR, tool_setting
 from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
 
@@ -347,9 +347,16 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     sleep, clock: the wait between retries and the clock the time cap counts by (injected by tests). The job scratch dir comes from env_extra (ENV_SCRATCH_DIR, set per job by the driver), else from the process environment."""
     cmd = tuple(vibe_cmd) if vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
     home = os.path.expanduser("~")
+    work = next((d for d in read_dirs if os.path.basename(os.path.normpath(d)) == WORK_DIR), "")  # the project work dir: a read root for recursive reads only
     try:
         config = vibe_guard.confine(
-            cwd, home, (env_extra or {}).get(ENV_SCRATCH_DIR), tool_setting("VIBE_MAX_DENIALS"), VIBE_BLOCKED_MARK, (env_extra or {}).get(ENV_REPORT_FILE, "")
+            cwd,
+            home,
+            (env_extra or {}).get(ENV_SCRATCH_DIR),
+            tool_setting("VIBE_MAX_DENIALS"),
+            VIBE_BLOCKED_MARK,
+            (env_extra or {}).get(ENV_REPORT_FILE, ""),
+            work,
         )
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
