@@ -150,17 +150,17 @@ class PostgresFlagTest(unittest.TestCase):
             self.fail("the daemonized child must be killed when qrun exits")
 
     def test_start_and_run_share_one_deadline(self):
-        # the start takes ~0.8 s of the 1 s budget: the run gets only the rest, so the whole call ends near 1 s, not 0.8 s + 1 s
-        slow_start = "import sys, time\ntime.sleep(0.8)\nprint('postgresql://fake/slow')\n"
+        # the start takes ~1.6 s of the 2 s budget: the run gets only the rest, so the whole call ends near 2 s, not 1.6 s + 2 s (a 2 s budget keeps a loaded host's process start inside the margin)
+        slow_start = "import sys, time\ntime.sleep(1.6)\nprint('postgresql://fake/slow')\n"
         Path(self.script).write_text(slow_start, encoding="utf-8")
         t0 = time.monotonic()
-        with unittest.mock.patch.object(qrun, "_timeout", return_value=1.0):
+        with unittest.mock.patch.object(qrun, "_timeout", return_value=2.0):
             # killed by timeout; the sleep never ends
             rc, _, _ = self.run_q([sys.executable, "-c", "import time; time.sleep(60)"])
         elapsed = time.monotonic() - t0
         self.assertNotEqual(rc, 0)
-        # shared budget ~1.0 s; split budgets would take ~1.8 s: bound at the midpoint
-        self.assertLess(elapsed, 1.4, f"start and run must share one budget, took {elapsed:.2f} s")
+        # shared budget ~2.0 s; split budgets would take ~3.6 s: bound at the midpoint
+        self.assertLess(elapsed, 2.8, f"start and run must share one budget, took {elapsed:.2f} s")
 
     def test_start_command_failure_is_exit_2(self):
         self.write_cfg(qrun_pg_var="PGURL_TEST", qrun_pg_start=[sys.executable, "-c", "import sys; sys.exit(3)"])
