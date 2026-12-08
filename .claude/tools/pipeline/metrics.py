@@ -20,6 +20,7 @@ from .configuration import (
     SESS_VIBE_FAILURE_ERROR,
     SESS_VIBE_FAILURE_KIND,
     SESS_VIBE_FAILURE_SECONDS,
+    SESS_VIBE_REFUSED,
     SESS_VIBE_STOPPED,
     VIBE_ERROR_KEEP,
     VIBE_PROVIDER,
@@ -105,6 +106,8 @@ def _add_vibe_fields(rec, u) -> None:
         rec[SESS_VIBE_FAILURE_KIND] = str(u["vibe_failure_kind"])
         rec[SESS_VIBE_FAILURE_ERROR] = str(u.get("vibe_failure_error") or "")[:VIBE_ERROR_KEEP]
         rec[SESS_VIBE_FAILURE_SECONDS] = float(u.get("vibe_failure_seconds") or 0)
+        if u.get("vibe_refused"):
+            rec[SESS_VIBE_REFUSED] = list(u["vibe_refused"])  # every refused call in full: {tool, command, why}; absent when none
     if u.get("provider") == VIBE_PROVIDER:
         if u.get("cap_s"):
             rec[SESS_VIBE_CAP_S] = float(u["cap_s"])

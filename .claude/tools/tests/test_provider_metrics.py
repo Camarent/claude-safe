@@ -147,6 +147,24 @@ class VibeFailureMetricsTest(unittest.TestCase):
         )
         self.assertEqual((rec["vibe_failure_kind"], rec["vibe_failure_error"], rec["vibe_failure_seconds"]), ("cap_timeout", "vibe timed out", 900.2))
 
+    def test_claude_row_keeps_every_refused_call_in_full_from_the_blocked_log(self):
+        from pipeline import metrics, vibe_confine
+        from pipeline.configuration import SESS_VIBE_REFUSED
+
+        state = tracked_mkdtemp(prefix="state-")
+        long_command = "cat " + "x" * 600
+        with open(os.path.join(state, vibe_confine.BLOCKED_LOG), "w", encoding="utf-8") as f:
+            for i in range(5):
+                f.write(json.dumps({"tool": "file_system.bash", "command": f"{long_command}{i}", "why": "w" * 500}) + "\n")
+        rec: dict = {}
+        metrics._add_session_fields(
+            rec,
+            {"vibe_failed_cost": 0.5, "vibe_failure_kind": "blocked", "vibe_failure_error": "BLOCKED", "vibe_refused": vibe_confine.refused_calls(state)},
+        )
+        self.assertEqual(len(rec[SESS_VIBE_REFUSED]), 5)
+        self.assertEqual(rec[SESS_VIBE_REFUSED][4]["command"], f"{long_command}4")
+        self.assertEqual(rec[SESS_VIBE_REFUSED][4]["why"], "w" * 500)
+
     def test_vibe_row_carries_cap_stop_and_denial_count_and_claude_row_does_not(self):
         from pipeline import metrics
 

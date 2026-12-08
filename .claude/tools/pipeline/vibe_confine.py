@@ -10,7 +10,7 @@ import re
 import shlex
 import sys
 
-from .configuration import PRACTICES_DIR, TOOLS_DIR, test_runners
+from .configuration import PRACTICES_DIR, TOOLS_DIR, VIBE_LOG_TEXT_MAX, test_runners
 from .vibe_confine_rules import (
     CD_JOINERS,
     CD_SEGMENT_RE,
@@ -74,7 +74,6 @@ CALLS_LOG = "vibe-calls.jsonl"  # the pre_tool calls of one session, one JSON li
 BLOCKED_LOG = "vibe-blocked.jsonl"  # the calls that waited for an approval, one JSON line each
 GLOB_OR_BRACE_RE = re.compile(r"[*?\[{]")  # a shell pattern or brace list the guard does not expand: its operand is not checked as a literal path
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
-COMMAND_LOG_MAX = 200  # characters of a command kept in the logs
 REDIRECT_RE = re.compile(
     r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
 )  # `>|` noclobber, `>&file` and `&>` redirect forms too; a quoted target keeps its spaces and is unquoted by _redirect_path
@@ -285,7 +284,7 @@ def _record_call(data, state) -> None:
     """Log the pre_tool call: the approval notice that follows names only the tool, so the command is read from here."""
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     cmd = tool_input.get("command") or tool_input.get("path") or tool_input.get("file_path") or ""
-    _append(os.path.join(state, CALLS_LOG), {"tool": data.get("tool_name"), "command": str(cmd)[:COMMAND_LOG_MAX]})
+    _append(os.path.join(state, CALLS_LOG), {"tool": data.get("tool_name"), "command": str(cmd)[:VIBE_LOG_TEXT_MAX]})
 
 
 def _record_blocked(data, state) -> None:
@@ -299,7 +298,7 @@ def _record_blocked(data, state) -> None:
         {
             "tool": data.get("tool_name") or last.get("tool"),
             "command": last.get("command", ""),
-            "why": str(data.get("message") or data.get("reason") or "needs an approval")[:COMMAND_LOG_MAX],
+            "why": str(data.get("message") or data.get("reason") or "needs an approval")[:VIBE_LOG_TEXT_MAX],
         },
     )
 
@@ -309,9 +308,17 @@ def _log_blocked(state, tool, why) -> None:
     try:
         calls = _rows(os.path.join(state, CALLS_LOG))
         last = calls[-1] if calls else {}
-        _append(os.path.join(state, BLOCKED_LOG), {"tool": last.get("tool") or tool, "command": last.get("command", ""), "why": str(why)[:COMMAND_LOG_MAX]})
+        _append(os.path.join(state, BLOCKED_LOG), {"tool": last.get("tool") or tool, "command": last.get("command", ""), "why": str(why)[:VIBE_LOG_TEXT_MAX]})
     except OSError:
         pass
+
+
+def refused_calls(state) -> list[dict]:
+    """-> every refused call logged in the state dir STATE as {tool, command, why}, in full (the log keeps each text up to VIBE_LOG_TEXT_MAX); [] when none."""
+    return [
+        {"tool": str(row.get("tool") or ""), "command": str(row.get("command") or ""), "why": str(row.get("why") or "")}
+        for row in _rows(os.path.join(state, BLOCKED_LOG))
+    ]
 
 
 def stop_reason(state, limit, mark) -> str:

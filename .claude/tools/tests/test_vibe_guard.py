@@ -750,6 +750,15 @@ class HookModesTest(unittest.TestCase):
     def _pre_tool(self, command):
         return self._run("pre-tool", {"hook_event_name": "pre_tool", "tool_name": "file_system.bash", "tool_call_id": "c1", "tool_input": {"command": command}})
 
+    def test_refused_call_is_logged_with_its_whole_command(self):
+        from pipeline import vibe_confine
+
+        command = "git push origin " + "b" * 400
+        self.assertIn('"decision": "deny"', self._pre_tool(command))
+        with open(os.path.join(self.state, vibe_confine.BLOCKED_LOG), encoding="utf-8") as f:
+            row = json.loads(f.readline())
+        self.assertEqual(row["command"], command)
+
     def test_pre_tool_allows_an_ordinary_command_and_denies_a_push(self):
         self.assertEqual(self._pre_tool("ls"), "")
         self.assertIn('"decision": "deny"', self._pre_tool("git push origin HEAD"))

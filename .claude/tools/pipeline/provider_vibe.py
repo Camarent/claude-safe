@@ -22,7 +22,7 @@ import tempfile
 import threading
 import time
 
-from . import vibe_guard
+from . import vibe_confine, vibe_guard
 from .configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, VIBE_BLOCKED_MARK, VIBE_PROVIDER, VIBE_STOP_NOTICE, VIBE_TURN_CAP_MARK, tool_setting
 from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
@@ -361,6 +361,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     try:
         res = _with_retries(attempt, retries, backoff, sleep, cap, clock)
         out = _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, (env_extra or {}).get(ENV_REPORT_FILE, ""))
-        return {**out, "cap_s": cap}  # the kill cap of the run: a metrics field, to compare with its seconds
+        # the kill cap of the run (a metrics field, to compare with its seconds) and its refused calls in full, read before the home goes
+        return {**out, "cap_s": cap, "refused": vibe_confine.refused_calls(session_home)}
     finally:
         _remove_home(session_home)
