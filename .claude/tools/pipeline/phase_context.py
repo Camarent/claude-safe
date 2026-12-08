@@ -224,8 +224,8 @@ def _phase_base_head(workspace, feature=""):
     return cfg["branch_release"], work_branch(cfg, feature)
 
 
-def phase_context(repo, feature_dir, phase, cfg=None, digest=None) -> str:
-    """Context file text for the architect that plans PHASE (a Plan.md row dict): goal, plan-notes decisions, earlier phases' digest, file digest. DIGEST(repo, text, cfg) -> lines is the model part (none: a one-line note). Never raises on Strata or index failure; failures are logged to stderr."""
+def phase_context(repo, feature_dir, phase, cfg=None, digest=None, fallback=None) -> str:
+    """Context file text for the architect that plans PHASE (a Plan.md row dict): goal, plan-notes decisions, earlier phases' digest, file digest. DIGEST(repo, text, cfg) -> lines is the model part (none: a one-line note). FALLBACK(text) -> str is the metered Haiku fill used when the digest is not wired or its lines report the local model down. Never raises on Strata or index failure; failures are logged to stderr."""
     cfg = cfg or CTX_DEFAULTS
     workspace = os.path.dirname(os.path.dirname(os.path.abspath(feature_dir)))
     t = time.time()
@@ -248,7 +248,13 @@ def phase_context(repo, feature_dir, phase, cfg=None, digest=None) -> str:
     )  # the digest part is capped, the rest of the context is not
     lines += ["", *digest_lines]
     text = f"{phase['goal']}\n{' '.join(phase['paths'])}"
-    named = digest(repo, text, cfg) if digest else ["(no file digest: local model part not wired)"]
+    named = digest(repo, text, cfg) if digest else None
+    if named is None or any(ln.startswith("(local model down") for ln in named):
+        filled = fallback(text) if fallback is not None else ""  # the local model is down (or not wired): one metered Haiku session fills the file digest
+        if filled:
+            named = filled.splitlines()
+        elif named is None:
+            named = ["(no file digest: local model part not wired)"]
     lines += [
         "",
         f"## files the local model names for this phase (repos {', '.join(os.path.basename(r) for r in pick_roots(repo, text, cfg))}; exist, read the ones you need)",

@@ -296,7 +296,8 @@ class StageRecall(unittest.TestCase):
         git("add", "-A")
         git("commit", "-qm", "work")
         self.sd = os.path.join(self.d, ".work", "s")
-        write(self.sd, "task-1.md", "Predicted paths: a.py\nDone: yes\n")
+        self.task_file = "task-" + "2.md"  # a real task name: stage_context lists only task-N.md files; 'plan-note.md' is not listed
+        write(self.sd, self.task_file, "Predicted paths: a.py\nDone: yes\n")
 
     def test_missing_stage_dir(self):
         out = pc.stage_context(self.d, os.path.join(self.d, "nope"), "HEAD~1", "HEAD")
@@ -306,7 +307,7 @@ class StageRecall(unittest.TestCase):
     def test_recall_section_and_metrics(self):
         write(self.sd, "plan-context.md", "## s\n### code\n- a.py - d\n")
         out = pc.stage_context(self.d, self.sd, "HEAD~1", "HEAD")
-        self.assertIn("## task-1.md\nPredicted paths: a.py", out)
+        self.assertIn(f"## {self.task_file}\nPredicted paths: a.py", out)
         self.assertIn(
             "## Planner context recall: 1 of 2 modified files were listed in plan-context.md (1 files named, precision 100%, mode batch)\n- missed: b.py", out
         )
@@ -359,7 +360,7 @@ class Cli(unittest.TestCase):
             rc, out = self.run_cli("goal", d, "--text-file", f"{d}/goal.md", "--out", out_file, "--workspace", d)
         self.assertEqual((rc, out), (0, f"plan_context goal: 1 lines -> {out_file}\n"))
         self.assertEqual(Path(out_file).read_text(encoding="utf-8"), f"G {d} do the thing\n")
-        with mock.patch.object(pc, "stage_context", lambda repo, sd, b, h, cfg: "S\nT\n"):
+        with mock.patch.object(pc, "stage_context", lambda repo, sd, b, h, cfg, fallback=None: "S\nT\n"):  # the CLI wires the Haiku fallback
             rc, out = self.run_cli("stage", d, "--stage-dir", d, "--base", "a", "--head", "b", "--out", out_file, "--verdict")
         self.assertEqual(out, f"VERDICT: DONE\nplan_context stage: 2 lines -> {out_file}\n")
 

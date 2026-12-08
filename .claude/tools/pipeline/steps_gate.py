@@ -116,10 +116,28 @@ def _gate_script(a, task, mine, rid):
 GATE_VERDICT_RE = re.compile(r"^judge FAIL(?: \[(\w+)\])?: ?(.*)$")
 
 
-def _gate_veto(a, task, f, rep):
-    line = [*read_text(rep["file"]).split("\n", 2), "", ""][1]
+GATE_FALLBACK_TAG = "gate-veto-fallback"  # session tag and metrics id of the Haiku answer when the judge report marks the local model down
+
+
+def _haiku_veto(a):
+    """The Haiku fallback of the veto: one metered headless session over the judge report, one metrics row."""
+    from .context_fallback import haiku_answer
+    from .ctx import Ctx
+    from .run import Run
+
+    c = Ctx(Run(stage=a.stage, dir=getattr(a, "dir", "."), session=getattr(a, "session", None)))
+    return lambda prompt: haiku_answer(a, c, getattr(a, "dir", "."), prompt, tag=GATE_FALLBACK_TAG)
+
+
+def _gate_veto(a, task, f, rep, haiku=None):
+    text = read_text(rep["file"])
+    line = [*text.split("\n", 2), "", ""][1]
     m = GATE_VERDICT_RE.match(line)
     kind, why = (m[1] or "", m[2]) if m else ("", line)
+    if "local model down" in text:  # the judge FAILed with the local model down: one metered Haiku session confirms the veto reason
+        filled = (haiku if haiku is not None else _haiku_veto(a))(f"Escalation gate FAIL report:\n{text[:2000]}")
+        if filled:
+            why = filled[:300]
     what = (
         f"plan error: {why.removeprefix('plan error:').strip()[:300]}; the brief must change"
         if kind == GATE_PLAN_ERROR

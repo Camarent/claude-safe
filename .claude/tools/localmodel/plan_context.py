@@ -25,8 +25,11 @@ from codenames import hit_file
 from pipeline import gitx
 from pipeline import phase_context as _phase
 from pipeline.configuration import WORK_DIR
+from pipeline.context_fallback import context_fallback
+from pipeline.ctx import Ctx
 from pipeline.phase_context import _plan_rows, _read
 from pipeline.plan_files import PATH_FILE
+from pipeline.run import Run
 from pipeline.stage_recall import (
     all_recall,
     context_paths,
@@ -428,14 +431,23 @@ def main(argv=None):
         if row is None:
             print(f"plan_context phase: no phase {a.phase} in {fdir}/Plan.md")
             return 2
-        body = phase_context(a.repo, fdir, row, ctx_config(a.workspace))
+        c = Ctx(Run(stage=a.feature, dir=getattr(a, "dir", None) or a.workspace or "."))
+        body = phase_context(a.repo, fdir, row, ctx_config(a.workspace), fallback=lambda t: context_fallback(a, c, a.repo, t))
         a.out = a.out or os.path.join(fdir, "phases", a.phase, "plan-context.md")
     elif a.cmd == "goal":
         with open(a.text_file, encoding="utf-8", errors="replace") as fh:
             goal_text = fh.read()
         body = goal_context(a.repo, goal_text, ctx_config(a.workspace) if a.workspace else None, a.out + ".explore.log")
     else:
-        body = stage_context(a.repo, a.stage_dir, a.base, a.head, ctx_config(a.workspace) if a.workspace else None)
+        c = Ctx(Run(stage=os.path.basename(os.path.normpath(a.stage_dir.rstrip("/"))), dir=a.workspace or "."))
+        body = stage_context(
+            a.repo,
+            a.stage_dir,
+            a.base,
+            a.head,
+            ctx_config(a.workspace) if a.workspace else None,
+            fallback=lambda t: context_fallback(a, c, a.repo, t),
+        )
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     Path(a.out).write_text(body, encoding="utf-8")
     print(("VERDICT: DONE\n" if getattr(a, "verdict", False) else "") + f"plan_context {a.cmd}: {len(body.splitlines())} lines -> {a.out}")

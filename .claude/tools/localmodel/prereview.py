@@ -16,7 +16,11 @@ import sys
 import tempfile
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
+from pipeline import claude, metrics
+from pipeline import session as session_mod
 from pipeline.configuration import (
+    CONTEXT_FALLBACK_MODEL,
+    CONTEXT_FALLBACK_TURNS,
     DIFF_SHA_LEN,
     DONE,
     FAIL,
@@ -28,7 +32,9 @@ from pipeline.configuration import (
     SKIPPED,
     WORK_DIR,
 )
+from pipeline.ctx import Ctx
 from pipeline.plan_files import paths_in, task_type
+from pipeline.run import Run
 from pipeline.util import est_tokens, swallowed
 from pipeline.worktrees import deliverable_texts, files_sha, uncommitted_diff
 from search.leadparts import definitions, uses_of
@@ -36,6 +42,12 @@ from search.lpcall import added_ranges, git_text, lp, lp_rc
 
 QUOTE_RE = re.compile(r"([\w./-]+\.\w+):\d+")  # a cited `file:line`
 CUT_MARK = "[... cut at"  # worktree.diff marks a diff it had to cut
+HAIKU_REVIEW_TAG = "prereview-fallback"  # session tag and metrics id of the Haiku pre-review when the local model is down
+HAIKU_REVIEW_CHARS = 60000  # size cap of the Haiku pre-review prompt
+HAIKU_REVIEW_ASK = (
+    "The local review model is down. Review the DIFF against the BRIEF. First line: PASS, or FAIL. "
+    "On FAIL, one line per finding: why | file:line quote copied from the diff. Reply with that only."
+)
 
 
 def quote_in_diff(out, diff):
@@ -177,8 +189,24 @@ def file_mode(brief_text, paths, d, review):
     return v, note + ("\ndiff-sha: " + files_sha(texts) if v == FAIL else "")
 
 
-def run(stage, task, d, git=git_text, review=lp_rc, context=usage_context):
-    """-> (verdict word, note). `git(args, cwd)` -> stdout, `review(repo, *lp_args)` -> (rc, out) and `context(d, paths)` -> str are injectable for tests."""
+def haiku_review(c, d, brief_text, diff):
+    """-> (verdict word, note) from one headless Haiku session over the brief and the diff; None when the session fails. Its usage is one metrics row."""
+    prompt = f"{HAIKU_REVIEW_ASK}\n\nBRIEF:\n{brief_text}\n\nDIFF:\n{diff}"[:HAIKU_REVIEW_CHARS]
+    args = claude.claude_args(None, CONTEXT_FALLBACK_MODEL, None, prompt, dir=d, max_turns=CONTEXT_FALLBACK_TURNS)
+    u = session_mod.session_of(c)(args, d)
+    metrics.session_line(c, HAIKU_REVIEW_TAG, "review", CONTEXT_FALLBACK_MODEL, u, task=HAIKU_REVIEW_TAG)
+    out = (u.get("result") or "").strip()
+    if u.get("error") or not out:
+        return None
+    if out.startswith(FAIL):
+        return verified_fail(out, diff)
+    if out.startswith("PASS"):
+        return DONE, "Haiku pre-review PASS (local model down): " + out[:REASON_CUT]
+    return None
+
+
+def run(stage, task, d, git=git_text, review=lp_rc, context=usage_context, haiku=None):
+    """-> (verdict word, note). `git(args, cwd)` -> stdout, `review(repo, *lp_args)` -> (rc, out) and `context(d, paths)` -> str are injectable for tests. `haiku(brief_text, diff)` -> (verdict word, note) or None: the Haiku pre-review used when the local review cannot answer."""
     brief = os.path.join(d, WORK_DIR, stage, f"{task}.md")
     try:
         with open(brief, encoding="utf-8", errors="replace") as fh:
@@ -207,6 +235,8 @@ def run(stage, task, d, git=git_text, review=lp_rc, context=usage_context):
     try:
         rc, out = review(d, "review", "--brief", b.name, "--diff", f.name, t=PREREVIEW_LP_TIMEOUT_S)
         v, note = decide(rc, out, diff=diff)
+        if v == SKIPPED and not out.lstrip().startswith("skipped") and haiku is not None and (filled := haiku(brief_text, diff)):
+            v, note = filled  # the local review could not answer: the Haiku pre-review does, not the paid reviewer
         if v == FAIL:  # the driver rebuilds the same diff (job or uncommitted) and compares: an unchanged one skips the next pre-review
             note += "\ndiff-sha: " + hashlib.sha256(diff.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN]
         return v, note
@@ -221,7 +251,7 @@ def main(argv=None):
     ap.add_argument("--task", required=True)
     ap.add_argument("--dir", default=".")
     a = ap.parse_args(argv)
-    v, note = run(a.stage, a.task, a.dir)
+    v, note = run(a.stage, a.task, a.dir, haiku=lambda brief, diff: haiku_review(Ctx(Run(stage=a.stage, dir=a.dir)), a.dir, brief, diff))
     print(f"VERDICT: {v}\n{note}")
     return 0
 
