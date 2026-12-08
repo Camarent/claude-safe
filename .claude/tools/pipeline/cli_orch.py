@@ -78,8 +78,10 @@ from .configuration import (
     EV_RETRY,
     FAIL,
     FIXES,
+    LATER_NOTES_PATH,
     PASS,
     REVIEWER,
+    SKIP_REMINDER,
     WORK_DIR,
     tool_cmd,
 )
@@ -350,6 +352,8 @@ def cmd_reset(a) -> None:
     last = (read_jsonl(log) or [{}])[-1]
     if (last.get("ev"), last.get("task")) != (a.cmd, a.step):  # a silent miss made the driver report the old BLOCKED again
         sys.exit(f"orch: {a.cmd} for {a.step} was not written to {log}")
+    if a.cmd == "skip":
+        print(SKIP_REMINDER.format(later=LATER_NOTES_PATH, step=a.step), file=sys.stderr)
     jprint(
         {
             "recorded": a.cmd,
