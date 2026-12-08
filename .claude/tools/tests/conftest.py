@@ -9,11 +9,13 @@ Each worker gets a session dir (named with the worker id); each test gets its ow
 
 import os
 import shutil
+import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from tests.support.child_leak import live_children
 
 # No background `git maintenance` / gc in test repos (same as ptest.py QUIET_GIT).
 _GIT_QUIET = {
@@ -85,7 +87,18 @@ def _scratch_tmpdir(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
         shutil.rmtree(test_dir, ignore_errors=True)
 
 
+def _is_xdist_controller(config: pytest.Config) -> bool:
+    return bool(getattr(config.option, "numprocesses", None)) and not hasattr(config, "workerinput")
+
+
 def pytest_sessionfinish(session, exitstatus):
-    del session, exitstatus  # pytest hook signature; unused here
+    del exitstatus  # pytest hook signature; unused here
     if _session_dir is not None:
         shutil.rmtree(_session_dir, ignore_errors=True)
+    if _is_xdist_controller(session.config):
+        return  # its children are the xdist workers; each worker checks its own
+    leaked = live_children()
+    if leaked:
+        lines = "\n".join(f"  pid {pid}: {cmd[:120]}" for pid, cmd in leaked)
+        sys.stderr.write(f"\nleaked child processes at session end (a test started them and did not stop them):\n{lines}\n")
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED

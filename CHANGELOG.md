@@ -7,6 +7,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- pytest session guard: a session that ends with a live child process started by a test fails, and names the process (`conftest.py`, `tests/support/child_leak.py`)
 - ptest `--shuffle[=SEED]`: random file order, the seed printed first; the selected set does not change; seeds 11 and 22 ran in 69.7 s and 69.1 s with 0 failed (stability doc, section 2)
 - `scripts/dev.sh covx`: coverage run under pytest-xdist, opt-in (`cov` stays the default; xdist is not adopted for `cov`); 135 s wall, 94.64% coverage (xdist trial)
 

@@ -51,6 +51,7 @@ class ScratchIsolationTest(unittest.TestCase):
             inner_tmp.mkdir()
             env = {k: v for k, v in __import__("os").environ.items() if k != "PYTEST_XDIST_WORKER"}
             env["TMPDIR"] = str(inner_tmp)
+            env["PYTHONPATH"] = str(_HERE.parent)  # the copied conftest imports tests.support
             result = subprocess.run(
                 [*_pytest_command(), "-q", "-p", "no:cacheprovider", "test_fails.py"],
                 cwd=tmp_path,
