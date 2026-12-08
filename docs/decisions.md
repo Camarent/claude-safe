@@ -342,3 +342,22 @@ Changed files (path - verdict - reason):
 - .claude/tools/tests/test_worktree_subject.py - change - test_predicted_suffix_needs_a_directory_part had an OR assert: the suffix clause M9 survived; split into three asserts, one matching only through the suffix rule; M9 now killed, reverted
 
 NEED rows: none. No fragment row carries a NEED: entry, so no open cross-batch work is listed.
+
+## Test suite speed and stability (test-pass, phase 03-speed-ci-score)
+
+Before/after, from docs/inventory/stability-after-phase-3.md (section 5) and docs/inventory/test-baseline-after-phase-2.md. The before column had 4 cwd-caused red files; the after column has 0 failed in every run.
+
+| Measure | Before (after phase 2) | After phase 3 |
+|---|---|---|
+| Tests collected | 5906 in 656 files | 5917 in 656 files |
+| Test wall, `scripts/dev.sh test` (ptest) | 69.4 s | 65.1 / 68.7 / 70.2 s (3 runs); shuffled 69.7 / 69.1 s |
+| Cov wall, `scripts/dev.sh cov` (ptest) | 110.6 s | 121.43 s, exit 0 |
+| Slowest-list sum (`--durations=60`, serial) | 109.97 s over 60 entries | 52.35 s over 60 entries |
+
+Cov wall rose from 110.6 s to 121.43 s: it is under the 150 s phase limit, but it is not faster. Only the test wall and the slowest-list sum dropped.
+
+xdist verdict (from docs/inventory/xdist-trial.md): xdist is not adopted for `cov`. `covx` stays an opt-in command. Of the three conditions (covx under 150 s, green, coverage not lower than cov) only the first holds (135 s < 150 s). The xdist runs are not green (21 failed vs 4 under ptest cov), and covx coverage 94.64% is lower than cov 95%.
+
+Score after phase 3 (from docs/inventory/test-score.md): Speed B, Isolation and cleanup B, Determinism A, Assertion strength B, Duplication B, Naming B, Guard coverage of risky seams C.
+
+Sync: after the master merge, `~/.claude` is synced from master with `scripts/sync-claude-config.sh` (phase 04).

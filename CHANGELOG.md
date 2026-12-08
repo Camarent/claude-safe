@@ -3,6 +3,18 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.5] - 2026-12-08
+
+### Added
+
+- ptest `--shuffle[=SEED]`: random file order, the seed printed first; the selected set does not change; seeds 11 and 22 ran in 69.7 s and 69.1 s with 0 failed (stability doc, section 2)
+- `scripts/dev.sh covx`: coverage run under pytest-xdist, opt-in (`cov` stays the default; xdist is not adopted for `cov`); 135 s wall, 94.64% coverage (xdist trial)
+
+### Changed
+
+- slowest 60 tests now sum to 52.35 s (was 109.97 s); `scripts/dev.sh test` runs in 65.1 to 70.2 s over three runs (was 69.4 s)
+- fixed sleeps in test bodies replaced by events and deadlines; poll loops on other processes remain
+
 ## [0.4.4] - 2026-12-07
 
 ### Added

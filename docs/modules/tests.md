@@ -15,6 +15,7 @@ The test suite for the pipeline code in `.claude/tools/`. `scripts/dev.sh test`/
 - `.claude/tools/tests/support/` - the only place for shared test helpers, imported as `tests.support.*`: `task_gates.py` (`ev`, `dev`, `done`, `gate`, `gate_rep`, `_SeqBase`), `pr_steps.py` (`Base`), `gitrepo.py` (`git`, gitrepo.py:6), `tmpdirs.py` (`tracked_mkdtemp`, tmpdirs.py:28 - temp dirs removed when the calling test ends; `SHORT_SOCK_BASE`, tmpdirs.py:10), plus `acceptance.py`, `binaries.py` (`requires_binary` skip decorator, binaries.py:13), `fake_lsp.py` (stdlib fake LSP server), `feature_driver.py` (wave.py feature scenarios), `gate_record.py`, `gates_merge.py`, `graph_units.py`, `no_fix_webtest.py`, `project.py` (synthetic project fixtures), `release_generic.py`, `report_tasks.py`, `orch_harness.py`, `timing.py` and others.
 - `.claude/tools/tests/isolated.py:12` `isolate_cwd(case)` - runs a test in a fresh empty temp dir as cwd with the hook-guard check mocked, so tests never read the caller's repo state.
 - `.claude/tools/tests/test_per_file_pass.py:49` `check_fragment` - per-file pass guard: validates one `docs/inventory/test-pass/batch-NN.md` fragment against the frozen manifest (`:10` `MANIFEST` = `docs/inventory/test-pass/batches.md`, `:13` `BATCH_COUNT = 17`, `:12` `VERDICTS` = keep/change/merge/delete); `ManifestTest`/`FragmentSetTest`/`FragmentGuardTest` (test_per_file_pass.py:86,101,117) fail the suite on a missing fragment or an undecided, unknown-verdict, duplicate or out-of-batch row. The aggregated verdicts land in [decisions.md](../decisions.md).
+- `.claude/tools/ptest.py` `shuffle_seed` and `select_files` - `--shuffle[=SEED]` runs the files in a random order; the seed is printed first and a bare `--shuffle` draws one. The seed sets the order only, never the selected set (`test_ptest_shuffle.py`).
 - `docs/inventory/test-baseline.md` - baseline measurements of this suite before the isolation changes (5941 tests collected in 660 files).
 
 ## Key files
@@ -24,6 +25,7 @@ The test suite for the pipeline code in `.claude/tools/`. `scripts/dev.sh test`/
 - `.claude/tools/tests/isolated.py` - cwd isolation helper.
 - `.claude/tools/tests/test_per_file_pass.py` - guard of the frozen per-file manifest and the 17 batch fragments.
 - `docs/inventory/test-pass/` - frozen test-file manifest (`batches.md`, 658 files in 17 batches) and the per-batch verdict fragments; aggregated in `docs/decisions.md`.
+- `.claude/tools/tests/test_ptest_shuffle.py` - guard of the ptest `--shuffle` option: the seed sets the file order, the selected set stays the same.
 - `.claude/tools/tests/fixtures/`, `.claude/tools/tests/integration/` - static fixtures and the opt-in real-project tests.
 
 ## Invariants and gotchas
