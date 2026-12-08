@@ -58,7 +58,6 @@ class Failing(unittest.TestCase):
 """
 FAILING_NAME = "test_failing_synthetic.py"
 PTEST = os.path.join(TOOLS, "ptest.py")
-SYSTEM_TMP = "/tmp"
 
 
 def leftovers(pattern, cwd):
@@ -107,21 +106,23 @@ class TmpLeakTest(unittest.TestCase):
         return d
 
     def run_ptest_on_failing(self, extra):
+        """Run ptest on a failing file with its own TMPDIR (never the shared /tmp, other processes write there); -> (exit code, names left in that TMPDIR)."""
         d = self.failing_file()
-        before = sorted(os.listdir(SYSTEM_TMP))
-        proc = subprocess.run([sys.executable, "-I", PTEST, "--dir", d, *extra, FAILING_NAME], cwd=d, capture_output=True, text=True, check=False)
-        after = sorted(os.listdir(SYSTEM_TMP))
-        return proc.returncode, before, after
+        scratch = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        env = dict(os.environ, TMPDIR=scratch)
+        proc = subprocess.run([sys.executable, "-I", PTEST, "--dir", d, *extra, FAILING_NAME], cwd=d, env=env, capture_output=True, text=True, check=False)
+        return proc.returncode, sorted(os.listdir(scratch))
 
     def test_failing_file_leaves_tmp_unchanged(self):
-        code, before, after = self.run_ptest_on_failing([])
+        code, left = self.run_ptest_on_failing([])
         self.assertEqual(code, 1)
-        self.assertEqual(before, after)
+        self.assertEqual(left, [])
 
     def test_failing_file_shuffled_leaves_tmp_unchanged(self):
-        code, before, after = self.run_ptest_on_failing(["--shuffle=1"])
+        code, left = self.run_ptest_on_failing(["--shuffle=1"])
         self.assertEqual(code, 1)
-        self.assertEqual(before, after)
+        self.assertEqual(left, [])
 
     def test_failing_file_leaves_no_scratch(self):
         # the failing test's setUp dir must be removed by its own cleanup: the child TMPDIR stays empty
