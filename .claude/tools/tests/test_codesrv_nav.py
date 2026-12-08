@@ -16,6 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from search import codesrv, lsp_client, lsp_pool
+from tests.support.sockwait import connect_when_ready
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -168,18 +169,8 @@ class SubprocessServerTests(unittest.TestCase):
         self.proc.wait(10)
 
     def nav(self):
-        deadline = time.monotonic() + 30
-        while True:  # the socket file appears at bind(), before listen(): retry until the server accepts
-            c = socket.socket(socket.AF_UNIX)
-            c.settimeout(30)
-            try:
-                c.connect(self.sock)
-                break
-            except (ConnectionRefusedError, FileNotFoundError):
-                c.close()
-                if time.monotonic() > deadline:
-                    raise
-                time.sleep(0.05)  # retries connect until the runner's listen(): the server is in another process
+        c = connect_when_ready(self.sock)  # the socket file appears at bind(), before listen(): retried until the server accepts
+        c.settimeout(30)
         req = {"argv": ["hover", "a.py", "1"], "ver": codesrv.version(), "kind": "nav", "cwd": self.root}
         c.sendall(json.dumps(req).encode() + b"\n")
         buf = b""

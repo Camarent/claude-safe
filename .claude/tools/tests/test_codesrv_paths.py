@@ -14,6 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from search import ask_code, ask_index, codesrv
+from tests.support.sockwait import connect_when_ready
 
 
 def _restore(saved):
@@ -133,9 +134,8 @@ class ServerTests(unittest.TestCase):
             os.unlink(self.sock)
 
     def ask(self, payload):
-        c = socket.socket(socket.AF_UNIX)
+        c = connect_when_ready(self.sock)
         c.settimeout(30)
-        c.connect(self.sock)
         c.sendall(payload)
         buf = b""
         while not buf.endswith(b"\n"):
