@@ -99,14 +99,19 @@ CD_NAMES = ("cd", "pushd", "popd")  # the shell words that move the shell's dire
 def _write_reason(path, worktree, scratch, report="") -> str:
     """'' when PATH may be written: inside the worktree or the scratch dir, or exactly the REPORT file (the one report path the brief names, '' for none); else the deny text. A `~` or `$` left after expansion is denied: the guard cannot resolve it."""
     expanded = os.path.expandvars(os.path.expanduser(path))
+    example = f"`{worktree}/file.md`, a literal path under the worktree."
     if expanded.startswith("~") or "$" in expanded:
-        return f"write {path} has a `~` or `$` the guard cannot resolve; the target is denied. Write to a literal path inside the worktree."
+        return _retryable(
+            f"write {path} has a `~` or `$` the guard cannot resolve; the target is denied. Write to a literal path inside the worktree.", example
+        )
     real = os.path.join(worktree, expanded) if not os.path.isabs(expanded) else expanded
     if _under(real, worktree) or _under(real, scratch):
         return ""
     if report and os.path.realpath(real) == os.path.realpath(report):
         return ""
-    return f"write {path} is outside the job worktree {worktree} and scratch {scratch}; the practices folder is read-only. Write inside the worktree."
+    return _retryable(
+        f"write {path} is outside the job worktree {worktree} and scratch {scratch}; the practices folder is read-only. Write inside the worktree.", example
+    )
 
 
 def _redirect_path(raw) -> str:
@@ -204,37 +209,54 @@ def _cd_reason(argv, cwd, worktree) -> str:
     if name not in CD_NAMES:
         return ""
     if name != "cd":
-        return f"`{name}` moves the shell in a way the guard does not follow. Move with `cd DIR` to a plain path under the worktree {worktree}."
+        return _retryable(
+            f"`{name}` moves the shell in a way the guard does not follow. Move with `cd DIR` to a plain path under the worktree {worktree}.", CD_EXAMPLE
+        )
     targets = [w for w in argv[1:] if not REDIRECT_WORD_RE.match(w)]
     target = targets[0] if len(targets) == 1 else None
     if target is None or target == "-" or "~" in target or "$" in target or GLOB_OR_BRACE_RE.search(target):
-        return f"`cd` target cannot be resolved by the guard, so the shell may leave the job worktree {worktree}. Move with `cd DIR` to a plain path under the worktree."
+        return _retryable(
+            f"`cd` target cannot be resolved by the guard, so the shell may leave the job worktree {worktree}. Move with `cd DIR` to a plain path under the worktree.",
+            CD_EXAMPLE,
+        )
     if os.path.isabs(target):
         path = target
     elif cwd is None:
-        return f"`cd {target}` runs after a pipe, group or `||`, where the guard cannot tell the directory. Use an absolute path under the worktree {worktree}."
+        return _retryable(
+            f"`cd {target}` runs after a pipe, group or `||`, where the guard cannot tell the directory. Use an absolute path under the worktree {worktree}.",
+            CD_EXAMPLE,
+        )
     else:
         path = os.path.join(cwd, target)
     if _under(path, worktree):
         return ""
-    return f"`cd {target}` leaves the job worktree {worktree}. Work inside the worktree; name files there with relative paths."
+    return _retryable(f"`cd {target}` leaves the job worktree {worktree}. Work inside the worktree; name files there with relative paths.", CD_EXAMPLE)
 
 
 RECURSIVE_ALLOWED_FORM = "name the files with Vibe's grep tool or bash, or a glob such as `DIR/*.md`, inside the worktree, the pipeline read dirs or the project work dir; no -r elsewhere"
 
 
+RETRY_MARK = "Do not retry it in another form. "
+CD_EXAMPLE = "`cd DIR && ls`, with DIR a plain path under the worktree."
+
+
+def _retryable(refusal, example) -> str:
+    """-> REFUSAL (the refusal and the allowed form), then RETRY_MARK, then EXAMPLE. Every repeatable deny text is built here, so _again_reason keeps only the text before the mark on a repeat."""
+    return f"{refusal} {RETRY_MARK}Example: {example}"
+
+
 def _recursive_deny(name) -> str:
-    """-> the deny text for a recursive search by the command NAME (`grep`, `ls`): the approval a headless run cannot give, and the way out."""
-    return (
-        f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. "
-        f"Allowed: {RECURSIVE_ALLOWED_FORM}. Do not retry it in another form. "
-        "Example: `ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md`."
+    """-> the deny text for a recursive search by the command NAME (`grep`, `ls`): the approval a headless run cannot give, and the way out. The text before RETRY_MARK is the one-line form."""
+    return _retryable(
+        f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Allowed: {RECURSIVE_ALLOWED_FORM}.",
+        "`ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md`.",
     )
 
 
 def _again_reason(why) -> str:
-    """-> the one-line deny for a call refused again with the same WHY: its first two sentences, the refusal and the allowed form (the example is not repeated)."""
-    return ". ".join(why.split(". ")[:2]).rstrip(".") + "."
+    """-> the one-line deny for a call refused again with the same WHY: the text before RETRY_MARK (the refusal and the allowed form, the example is not repeated). A deny text without the mark is returned whole: a path in it may hold '. '."""
+    short, found, _ = why.partition(RETRY_MARK)
+    return short.rstrip() if found else why
 
 
 def _brace_read_reason(cmd) -> str:
@@ -252,7 +274,10 @@ def _redirect_reason(cmd, worktree, scratch) -> str:
         if target == DEV_NULL:
             continue
         if _write_reason(target, worktree, scratch):
-            return f"shell redirect to {target} is outside the job worktree {worktree} and scratch {scratch}. Redirect inside the worktree."
+            return _retryable(
+                f"shell redirect to {target} is outside the job worktree {worktree} and scratch {scratch}. Redirect inside the worktree.",
+                f"`printf x > {worktree}/file.md`, a path inside the worktree.",
+            )
     return ""
 
 

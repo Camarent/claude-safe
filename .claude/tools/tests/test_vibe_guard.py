@@ -901,6 +901,34 @@ class HookModesTest(unittest.TestCase):
         other = json.loads(self._pre_tool("git push origin HEAD"))["reason"]
         self.assertNotIn("recursive option", other, "a different refusal keeps its own text")
 
+    def test_every_repeatable_deny_text_has_a_one_line_short_form_with_the_allowed_form(self):
+        wt, scratch = "/work/wt", "/work/scratch"
+        cases = (
+            (vc._recursive_deny("grep"), vc.RECURSIVE_ALLOWED_FORM),
+            (vc._recursive_deny("ls"), vc.RECURSIVE_ALLOWED_FORM),
+            (vc._brace_read_reason("grep -rh x docs/{../..,x}"), vc.RECURSIVE_ALLOWED_FORM),
+            (vc._cd_reason(["cd", "/etc"], None, wt), "Work inside the worktree"),
+            (vc._redirect_reason("echo x > /etc/x", wt, scratch), "Redirect inside the worktree."),
+            (vc._write_reason("/etc/x.md", wt, scratch), "Write inside the worktree."),
+        )
+        for full, allowed in cases:
+            self.assertTrue(full, "the case must produce a deny text")
+            short = vc._again_reason(full)
+            self.assertNotIn("\n", short)
+            self.assertLess(len(short), len(full))
+            self.assertIn(allowed, short)
+            self.assertNotIn("Example:", short)
+
+    def test_a_dot_space_in_the_refused_path_does_not_change_the_repeat(self):
+        write = {"hook_event_name": "pre_tool", "tool_name": "file_system.write_file", "tool_call_id": "c2", "tool_input": {"path": "/etc/a. b.md"}}
+        first = json.loads(self._run("pre-tool", write))["reason"]
+        second = json.loads(self._run("pre-tool", write))["reason"]
+        self.assertIn("/etc/a. b.md", first)
+        self.assertIn("/etc/a. b.md", second, "the short form keeps the whole refused path")
+        self.assertEqual(second, vc._again_reason(first), "the repeat is the text before the retry mark")
+        self.assertNotIn("Example:", second)
+        self.assertEqual(vc._again_reason("refused `/x/a. b.md`. Use the worktree."), "refused `/x/a. b.md`. Use the worktree.")
+
     def test_pre_tool_fails_closed_on_bad_input(self):
         out = self._run("pre-tool", None)
         self.assertIn('"decision": "deny"', out)
