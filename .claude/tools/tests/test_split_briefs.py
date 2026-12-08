@@ -62,7 +62,7 @@ class MovedHelpers(unittest.TestCase):
         out = briefs.lead_note_line("fix the import\nsecond line", "r/report.md")
         self.assertIn("r/report.md", out)
         self.assertIn("fix the import", out)
-        self.assertNotIn("second line", out)
+        self.assertIn("second line", out)
 
     def test_rework_note_without_file_is_empty(self):
         self.assertEqual(briefs.rework_note(None), "")
