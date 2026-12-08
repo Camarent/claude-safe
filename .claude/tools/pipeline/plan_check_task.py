@@ -169,7 +169,9 @@ def check_test_globs(d, tid, repo) -> list[str]:
         todo += deps.get(dep, [])
     probs = []
     for cmd in tests:
-        for tok in cmd.replace("`", " ").split():
+        # a `$(...)` substitution runs a helper (`$(scripts/dev/pg.sh env)`): its words are not test paths
+        for word in re.sub(r"\$\([^)]*\)", " ", cmd.replace("`", " ")).split():
+            tok = word.strip("'\"")  # a quoted path (`bash -c '... tests/x.py'`) names the same file
             if tok.startswith(("-", "/")) or "/" not in tok or not re.search(r"[*?]|\.\w+$", tok):
                 continue  # an option, an absolute tool path, a bare word or a directory
             if not glob.glob(os.path.join(repo, tok)) and not any(fnmatch.fnmatch(x, tok) for x in made):
