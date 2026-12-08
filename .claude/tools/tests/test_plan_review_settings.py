@@ -1,24 +1,9 @@
-"""Named plan-review settings and the plan-reviewer agent file: names, values and report format."""
+"""The plan-reviewer agent file: front matter and report format."""
 
 import os
-import sys
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import configuration as cfg  # import after the sys.path insert above
-
 AGENT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "agents", "plan-reviewer.md")
-
-
-class PlanReviewSettingsTest(unittest.TestCase):
-    def test_values(self):
-        self.assertEqual(cfg.PLAN_REVIEW_ROUNDS, 1)
-        self.assertEqual(cfg.PLAN_REVIEW_SMALL_MAX_TASKS, 7)
-        self.assertEqual(cfg.PLAN_EXTRA_TASKS_ALLOWED, 10)
-        self.assertEqual(cfg.PLAN_REVIEW_MODEL_LIGHT, cfg.MODEL_HAIKU)
-        self.assertEqual(cfg.PLAN_REVIEW_MODEL_HEAVY, cfg.MODEL_SONNET)
-        self.assertEqual(cfg.PLAN_REVIEW_MODEL_LIGHT, "haiku")
-        self.assertEqual(cfg.PLAN_REVIEW_MODEL_HEAVY, "sonnet")
 
 
 class PlanReviewerAgentTest(unittest.TestCase):

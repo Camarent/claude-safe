@@ -12,7 +12,7 @@ import merge_wave
 from audit import final_check, taskgates
 from pipeline import phases, plan_check
 from pipeline.configuration import FINAL_GATES_KEY, MERGE_GATES_KEY, ConfigError, all_gates_of, final_gates_of, gates_of, project
-from tests.test_gates_merge import Base
+from tests.support.gates_merge import Base
 
 
 class FinalBase(Base):
@@ -94,14 +94,10 @@ class WhereTheyRunTest(FinalBase):
         self.assertIn("VERDICT: FAIL", text)
         self.assertIn("gate heavy: FAILED", text)
 
-    def test_the_preflight_does_not_run_it(self):
-        from pipeline import branches
-
-        a = argparse.Namespace(stage="s", dir=self.t, feature=None, dry_run=False)
+    def test_the_merge_commands_skip_the_final_gates(self):
         cfg = project(self.t)
-        cmds = final_check.commands(cfg, self.m, merge=True)  # what branches._run_preflight asks for
+        cmds = final_check.commands(cfg, self.m, merge=True)  # the commands the wave merge runs
         self.assertNotIn(self.cfg[FINAL_GATES_KEY][0]["cmd"], cmds)
-        self.assertTrue(hasattr(branches, "_run_preflight") and a)
 
 
 class PlanCheckTest(FinalBase):

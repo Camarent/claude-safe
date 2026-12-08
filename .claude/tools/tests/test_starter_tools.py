@@ -13,7 +13,8 @@ from tests.support.tmpdirs import tracked_mkdtemp
 def repo_with(*files):
     d = tracked_mkdtemp()
     for f in files:
-        open(os.path.join(d, f), "w").close()
+        with open(os.path.join(d, f), "w", encoding="utf-8"):
+            pass
     return d
 
 
@@ -28,7 +29,8 @@ class StarterTest(unittest.TestCase):
 
     def test_draft_loads_with_audit_run_and_every_parser_exists(self):
         d = repo_with("pyproject.toml", "Cargo.toml", "package.json", "CMakeLists.txt")
-        open(os.path.join(d, "AUDIT.md"), "w").write(starter_tools.draft(d))
+        with open(os.path.join(d, "AUDIT.md"), "w", encoding="utf-8") as fh:
+            fh.write(starter_tools.draft(d))
         tools = audit_run.load_tools(d)
         self.assertGreaterEqual(len(tools), 10)
         for name, _cwd, cmd, parser in tools:
@@ -42,7 +44,8 @@ class StarterTest(unittest.TestCase):
 
     def load(self, text):
         d = repo_with()
-        open(os.path.join(d, "AUDIT.md"), "w").write(text)
+        with open(os.path.join(d, "AUDIT.md"), "w", encoding="utf-8") as fh:
+            fh.write(text)
         return audit_run.load_tools(d)
 
     def test_note_proposes_a_block_only_when_none_exists(self):
@@ -50,7 +53,8 @@ class StarterTest(unittest.TestCase):
         note = extra_tools.audit_tools_note(os.path.join(d, "AUDIT.md"))
         self.assertIn("no audit-tools block", note)
         self.assertIn("cargo-audit", note)
-        open(os.path.join(d, "AUDIT.md"), "w").write(starter_tools.draft(d))
+        with open(os.path.join(d, "AUDIT.md"), "w", encoding="utf-8") as fh:
+            fh.write(starter_tools.draft(d))
         self.assertEqual(extra_tools.audit_tools_note(os.path.join(d, "AUDIT.md")), "")
         self.assertNotIn("```audit-tools", extra_tools.audit_tools_note(os.path.join(repo_with("README.md"), "AUDIT.md")))
 

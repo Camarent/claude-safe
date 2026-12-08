@@ -10,7 +10,6 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, cli_wave, driver
 from tests.isolated import isolate_cwd

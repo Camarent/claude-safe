@@ -1,4 +1,4 @@
-"""scripts/pipeline_auto.py: auto permission mode for cs-wave, same flags as BASE_FLAGS except the mode; no literal flag or env name in the script."""
+"""scripts/pipeline_auto.py: auto permission mode for cs-wave, same flags as the base set except the permission mode; no literal flag or env name in the script."""
 
 import os
 import sys
@@ -11,8 +11,6 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import pipeline_auto
 from pipeline.configuration import (
-    BASE_FLAGS,
-    DEFAULT_FLAGS,
     ENV_CLAUDE_FLAGS,
     NO_TERMINAL_NOTE,
     PERMISSION_MODE_AUTO,
@@ -29,16 +27,16 @@ class AutoFlagsTests(unittest.TestCase):
         self.assertIn(f"{PERMISSION_MODE_FLAG} {PERMISSION_MODE_AUTO}", flags)
         self.assertNotIn(PERMISSION_MODE_DEFAULT, flags)
 
-    def test_only_the_mode_differs_from_base(self):
-        base_rest = DEFAULT_FLAGS.replace(f"{PERMISSION_MODE_FLAG} {PERMISSION_MODE_DEFAULT}", "", 1)
-        auto_rest = pipeline_auto.auto_flags().replace(f"{PERMISSION_MODE_FLAG} {PERMISSION_MODE_AUTO}", "", 1)
-        self.assertEqual(base_rest, auto_rest)
+    def test_only_the_mode_changes_the_flag_prefix(self):
+        flags = pipeline_auto.auto_flags()
+        self.assertTrue(flags.startswith("--permission-mode auto --disable-slash-commands --strict-mcp-config "))
+        self.assertNotIn("acceptEdits", flags)
+        self.assertEqual(flags.count("--permission-mode"), 1)
 
-    def test_allowlist_survives(self):
-        self.assertGreater(len(DEFAULT_FLAGS), len(BASE_FLAGS))
-        tail = DEFAULT_FLAGS[len(BASE_FLAGS) :]
-        self.assertTrue(tail)
-        self.assertIn(tail, pipeline_auto.auto_flags())
+    def test_allowlist_entries_survive_the_mode_switch(self):
+        flags = pipeline_auto.auto_flags()
+        self.assertIn("'Bash(cs-qrun *)'", flags)
+        self.assertIn("'Bash(git *)'", flags)
 
     def test_base_without_default_mode_fails(self):
         with self.assertRaises(ValueError):

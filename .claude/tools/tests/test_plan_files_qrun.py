@@ -27,7 +27,7 @@ class WithQrunTest(unittest.TestCase):
         cmd = f"{QRUN_WRAPPER}ner -- ls"
         self.assertEqual(plan_files.with_qrun(cmd), plan_files.QRUN + cmd)
 
-    def test_render_task_and_set_task_field_do_not_double_wrap(self):
+    def test_set_task_field_does_not_double_wrap_a_wrapped_test(self):
         wrapped = f"{QRUN_WRAPPER} -- python3 -m pytest tests"
         txt = plan_files.set_task_field("Test: x\n", "task-1", "test", wrapped)
         self.assertEqual(txt, f"Test: {wrapped}\n")

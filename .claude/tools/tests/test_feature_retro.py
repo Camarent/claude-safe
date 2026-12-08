@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gate_record
 from pipeline.configuration import EV_GATE_CMD, GATE_KIND_TASK, METRICS_LOG, WORK_DIR
 from retro import feature_retro
-from test_gate_record import make_repo
+from tests.support.gate_record import make_repo
 
 
 class FeatureRetroTest(unittest.TestCase):

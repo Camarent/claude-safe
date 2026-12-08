@@ -39,9 +39,6 @@ class SourceFilesDotDirs(unittest.TestCase):
         for gone in (".cache", ".wt", ".ruff_cache"):
             self.assertFalse(any(f.startswith(gone + os.sep) for f in found), gone)
 
-    def test_keep_dot_dirs_constant(self):
-        self.assertEqual(ask_code.KEEP_DOT_DIRS, {".github", ".notes", ".githooks"})
-
 
 if __name__ == "__main__":
     unittest.main()

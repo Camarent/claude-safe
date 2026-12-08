@@ -10,8 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import test_pr_steps as tps
 from pipeline import pr_base, pr_mode, pr_ops
+from tests.support import pr_steps as ps
 from tests.support.gitrepo import git
 
 
@@ -26,7 +26,7 @@ def seed(path):
 class LocalMergeTest(unittest.TestCase):
     def setUp(self):
         ident = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "t"), ("EMAIL", "t@t"))}
-        p = unittest.mock.patch.dict(os.environ, ident)
+        p = unittest.mock.patch.dict(os.environ, {**ident, "PIPELINE_NO_LEADS": "1", "ORCH_NO_INDEX": "1"})
         p.start()
         self.addCleanup(p.stop)
         self.d = tempfile.mkdtemp()
@@ -175,7 +175,7 @@ class LocalMergeTest(unittest.TestCase):
         self.assertTrue(Path(sub, "n").exists())
 
 
-class GraphTest(tps.FlowTest):
+class GraphTest(ps.FlowTest):
     def test_step_in_graph_for_local_repo(self):
         seen, r = self.sequence()
         self.assertIn("local-merge", seen)

@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import acceptance
 from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, PASS_WITH_MANUAL
-from tests.test_acceptance import make_repo
+from tests.support.acceptance import make_repo
 
 PLAN = "# Plan: f\n\n## Acceptance checklist\n- cmd: `true` (exit 0)\n- eyes: button is blue\n- eyes: menu opens\n\n## Phases\n"
 PASS_ALL = "MANUAL 1: PASS - button.css:4\nMANUAL 2: PASS - menu.js:12\n"

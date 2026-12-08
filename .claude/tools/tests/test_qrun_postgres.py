@@ -26,6 +26,35 @@ print("postgresql://fake/instance")
 CMD_READS_URL = [sys.executable, "-c", "import os; print('URL=' + os.environ['PGURL_TEST'])"]
 
 
+def _gone(pid):
+    """True when pid no longer runs: no such process, or a zombie (killed, not yet reaped by its parent)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] == "Z"
+    except FileNotFoundError:
+        return True
+
+
+def _reaped_within(pid, seconds):
+    """True when pid is gone within seconds. A child of this process is reaped with waitpid; a grandchild (qrun's child, reparented to qrun) is checked by _gone, since this process cannot wait for it."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            if os.waitpid(pid, os.WNOHANG)[0] == pid:
+                return True
+        except ChildProcessError:
+            if _gone(pid):
+                return True
+        time.sleep(0.01)
+    return False
+
+
 class PostgresFlagTest(unittest.TestCase):
     def setUp(self):
         self.d = os.path.realpath(tracked_mkdtemp())
@@ -64,6 +93,7 @@ class PostgresFlagTest(unittest.TestCase):
 
     def test_instance_removed_when_command_times_out(self):
         with unittest.mock.patch.object(qrun, "_timeout", return_value=2.0):
+            # killed by timeout; the sleep never ends
             rc, _, _ = self.run_q([sys.executable, "-c", "import time; time.sleep(60)"])
         self.assertNotEqual(rc, 0)
         self.assertFalse(os.path.exists(Path(self.d, "inst").read_text(encoding="utf-8")), "instance dir must be removed on command timeout")
@@ -85,9 +115,9 @@ class PostgresFlagTest(unittest.TestCase):
             "import os, subprocess, sys, time\n"
             "inst = os.environ['QRUN_PG_DIR']\n"
             "open(os.path.join(sys.argv[1], 'inst'), 'w').write(inst)\n"
-            "c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            "c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"  # killed by timeout; the sleep never ends
             "open(os.path.join(sys.argv[1], 'pid'), 'w').write(str(c.pid))\n"
-            "time.sleep(60)\n"
+            "time.sleep(60)\n"  # killed by timeout; the sleep never ends
         )
         Path(self.script).write_text(hang, encoding="utf-8")
         with unittest.mock.patch.object(qrun, "_timeout", return_value=1.0):
@@ -96,16 +126,7 @@ class PostgresFlagTest(unittest.TestCase):
         self.assertIn("timeout", err)
         self.assertFalse(os.path.exists(Path(self.d, "inst").read_text(encoding="utf-8")), "instance dir must be removed on timeout")
         pid = int(Path(self.d, "pid").read_text(encoding="utf-8"))
-        for _ in range(50):
-            try:
-                os.kill(pid, 0)
-                # the test process is the subreaper here: a killed child stays a zombie until reaped
-                if os.waitpid(pid, os.WNOHANG)[0] == pid:
-                    break
-            except (ProcessLookupError, ChildProcessError):
-                break
-            time.sleep(0.1)
-        else:
+        if not _reaped_within(pid, 5):
             os.kill(pid, 9)
             self.fail("the start command's child must be killed on timeout")
 
@@ -124,27 +145,21 @@ class PostgresFlagTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("ALIVE", Path(self.log).read_text(encoding="utf-8"))
         pid = int(Path(pid_file).read_text(encoding="utf-8"))
-        for _ in range(50):
-            try:
-                # the test process is the subreaper here: a killed orphan stays a zombie until reaped
-                if os.waitpid(pid, os.WNOHANG)[0] == pid:
-                    break
-            except ChildProcessError:
-                break
-            time.sleep(0.1)
-        else:
+        if not _reaped_within(pid, 5):
             os.kill(pid, 9)
             self.fail("the daemonized child must be killed when qrun exits")
 
     def test_start_and_run_share_one_deadline(self):
-        # the start takes ~1 s of the 2 s budget: the run gets only the rest, so the whole call ends near 2 s, not 1 s + 2 s
-        slow_start = "import sys, time\ntime.sleep(1.0)\nprint('postgresql://fake/slow')\n"
+        # the start takes ~1.6 s of the 2 s budget: the run gets only the rest, so the whole call ends near 2 s, not 1.6 s + 2 s (a 2 s budget keeps a loaded host's process start inside the margin)
+        slow_start = "import sys, time\ntime.sleep(1.6)\nprint('postgresql://fake/slow')\n"
         Path(self.script).write_text(slow_start, encoding="utf-8")
         t0 = time.monotonic()
         with unittest.mock.patch.object(qrun, "_timeout", return_value=2.0):
+            # killed by timeout; the sleep never ends
             rc, _, _ = self.run_q([sys.executable, "-c", "import time; time.sleep(60)"])
         elapsed = time.monotonic() - t0
         self.assertNotEqual(rc, 0)
+        # shared budget ~2.0 s; split budgets would take ~3.6 s: bound at the midpoint
         self.assertLess(elapsed, 2.8, f"start and run must share one budget, took {elapsed:.2f} s")
 
     def test_start_command_failure_is_exit_2(self):

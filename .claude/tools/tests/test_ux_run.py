@@ -23,7 +23,10 @@ class UxRunTest(unittest.TestCase):
     def test_no_block_fails_clearly(self):
         d = tracked_mkdtemp()
         os.makedirs(f"{d}/.work/s")
-        self.assertEqual(ux_run.main(["--stage", "s", "--dir", d]), 1)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(ux_run.main(["--stage", "s", "--dir", d]), 1)
+        self.assertTrue(out.getvalue().startswith("VERDICT: FAIL"), out.getvalue())
 
     def test_any_http_answer_means_reachable(self):
         err = urllib.error.HTTPError("http://h:1/", 404, "nf", email.message.Message(), None)
@@ -40,6 +43,7 @@ class UxRunTest(unittest.TestCase):
         return d
 
     def test_build_timeout_is_a_fail_verdict(self):
+        # killed by timeout; the sleep never ends
         d = self._project("build: python3 -c 'import time; time.sleep(30)'\nurl: http://127.0.0.1:1/")
         out = io.StringIO()
         with mock.patch.object(ux_run, "BUILD_TIMEOUT_S", 0.5), redirect_stdout(out):
@@ -142,10 +146,6 @@ class UxRunTest(unittest.TestCase):
         cmd = run.call_args[0][0]
         self.assertEqual(cmd[cmd.index("--steps") + 1], f"{d}/workspace/course-a/flows.json")
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_flows_path_outside_the_repo_fails(self):
         import json
 
@@ -156,3 +156,7 @@ if __name__ == "__main__":
         with mock.patch.object(ux_run, "up", return_value=True), redirect_stdout(out):
             self.assertEqual(ux_run.main(["--stage", "s", "--dir", d]), 1)
         self.assertIn("inside the repo", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
@@ -18,6 +19,14 @@ MUTATION = "\nraise SystemExit('mutated pipeline: this tree is the one ptest imp
 
 
 class NoMatchTest(unittest.TestCase):
+    def setUp(self):
+        # ptest.main snapshots the whole home dir (home guard) before and after each run: a temp HOME keeps that walk small
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def run_main(self, patterns):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "test_a.py"), "w", encoding="utf-8") as f:
@@ -43,6 +52,14 @@ class NoMatchTest(unittest.TestCase):
 
 
 class ImportTreeTest(unittest.TestCase):
+    def setUp(self):
+        # the child ptest inherits HOME: a temp home keeps its home guard walk small
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def make_tree(self, mutated):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

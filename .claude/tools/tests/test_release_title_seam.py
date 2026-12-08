@@ -3,7 +3,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_base, pr_release
-from test_release_generic import GenericCase
+from tests.support.release_generic import GenericCase
 
 
 class FallbackTitle(GenericCase):

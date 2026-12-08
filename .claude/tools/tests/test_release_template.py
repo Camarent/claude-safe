@@ -55,17 +55,12 @@ class ReleaseWorkflowWaitTest(unittest.TestCase):
 
 
 class ReleaseTemplateTest(unittest.TestCase):
+    # Deleted test_no_pull_request_trigger and test_only_github_token_secret (assert-only): template_problems (test_template_passes_all_checks) covers both checks.
     def setUp(self):
         self.text = TEMPLATE_PATH.read_text(encoding="utf-8")
 
     def test_template_passes_all_checks(self):
         self.assertEqual(template_problems(self.text), [])
-
-    def test_no_pull_request_trigger(self):
-        self.assertNotRegex(self.text, r"^\s*pull_request\s*:")
-
-    def test_only_github_token_secret(self):
-        self.assertEqual(set(re.findall(r"secrets\.([A-Za-z0-9_]+)", self.text)), ALLOWED_SECRETS)
 
     def test_helper_reports_missing_permission_line(self):
         without_permission = self.text.replace("permissions:\n  contents: write\n", "")

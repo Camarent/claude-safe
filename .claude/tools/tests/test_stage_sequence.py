@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tests.support.project import dry_run, make_project, roles
+from tests.support.report_tasks import two_task_project
 
 BASE = ["dev", "script", "script", "reviewer", "merger"]  # scripts = the task Test lines, then the advisory quality run, after dev DONE
 AUDITS = ["sec-auditor", "arch-auditor"]
@@ -54,15 +55,11 @@ class StageSequenceTest(unittest.TestCase):
 
 class ReportTypeSequenceTest(unittest.TestCase):
     def test_report_task_skips_quality_run_and_keeps_haiku_reviewer(self):
-        from tests.test_report_tasks import two_task_project
-
         _, steps, _ = dry_run(two_task_project())
         self.assertEqual([s[2] for s in steps if s[1] == "reviewer"], ["haiku", "haiku"])  # no E1 event: both reviewers stay on Haiku
         self.assertEqual(sum("qualityrun.py" in s[3] for s in steps), 1)  # the code task only
 
     def test_report_task_gets_a_prereview_before_its_sonnet_reviewer(self):
-        from tests.test_report_tasks import two_task_project
-
         _, steps, _ = dry_run(two_task_project(config={"prereview": True}))
         pre = [i for i, s in enumerate(steps) if "prereview.py" in s[3]]
         self.assertEqual(len(pre), 2)  # one per task

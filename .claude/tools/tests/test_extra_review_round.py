@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps
 from pipeline.configuration import EXTRA_ROUND_WHY, MODEL_HAIKU, MODEL_SONNET
-from test_task_gates import TASK, _SeqBase, dev, done, ev
+from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
 
 def rev_dispatch(i):

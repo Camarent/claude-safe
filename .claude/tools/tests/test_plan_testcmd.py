@@ -39,7 +39,7 @@ class T(unittest.TestCase):
         self.assertTrue(got and got[0].startswith("testcmd:") and "make test" in got[0])
         self.assertEqual(plan_check.errors_of(got), got)
 
-    def test_python_dash_m_pytest_warns(self):
+    def test_python_dash_m_pytest_is_one_problem(self):
         self.cfg(test_command_hint="make test")
         self.task("Test: `python3 -m pytest -q tests/x.py`")
         self.assertEqual(len(self.check()), 1)

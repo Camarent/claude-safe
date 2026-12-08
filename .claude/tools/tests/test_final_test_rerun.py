@@ -5,7 +5,6 @@ import sys
 import unittest
 from types import SimpleNamespace
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import phases
 from pipeline.configuration import FINAL_TEST_RERUN_STEP

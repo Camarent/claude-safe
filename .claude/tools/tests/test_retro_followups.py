@@ -12,7 +12,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import scans
 from localmodel import agent_files as af
 from localmodel import plan_context as pc
-from pipeline import configuration as cfg
 from pipeline import phase_context as _phase
 from pipeline import stage_recall as sr
 from pipeline.cli_orch import _report_why
@@ -58,9 +57,19 @@ class LeadWindow(unittest.TestCase):
 
 
 class ExploreCap(unittest.TestCase):
-    def test_explore_turn_cap_is_a_configuration_constant_of_eight(self):
-        self.assertEqual(cfg.EXPLORE_MAX_TURNS, 8)
-        self.assertEqual(af.MAX_TURNS, cfg.EXPLORE_MAX_TURNS)
+    def test_explore_turn_cap_is_shared_with_the_agent(self):
+        # A model that asks for a tool on every turn: the loop offers tools on 8 turns, then forces an answer.
+        offered = []
+
+        def post(msgs, tools=True):
+            offered.append(tools)
+            if not tools:
+                return {"content": [{"type": "text", "text": '{"files": []}'}]}
+            return {"content": [{"type": "tool_use", "id": f"t{len(offered)}", "name": "find", "input": {"repo": "r", "query": "q"}}]}
+
+        af.agent_files({"r": tracked_mkdtemp()}, "req", post=post, run=lambda r, n, a: "x")
+        self.assertEqual(offered.count(True), 8)
+        self.assertEqual(af.STATS["ended"], "cap")
 
 
 class ContextPathsTests(unittest.TestCase):

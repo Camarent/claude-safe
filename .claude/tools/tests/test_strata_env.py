@@ -54,7 +54,8 @@ class StrataEnvTests(unittest.TestCase):
     def test_preflight_waits_while_phase_says_loading(self):
         with tempfile.TemporaryDirectory() as d:
             ph = os.path.join(d, "phase")
-            open(ph, "w").write("loading model\n")
+            with open(ph, "w", encoding="utf-8") as fh:
+                fh.write("loading model\n")
             env = {"STRATA_PHASE_FILE": ph, "STRATA_LOAD_WAIT": "30"}
             ups = iter([False, False, True])  # up on the third probe
             with (
@@ -81,7 +82,8 @@ class StrataEnvTests(unittest.TestCase):
     def test_preflight_gives_up_when_not_loading(self):
         with tempfile.TemporaryDirectory() as d:
             ph = os.path.join(d, "phase")
-            open(ph, "w").write("ready\n")
+            with open(ph, "w", encoding="utf-8") as fh:
+                fh.write("ready\n")
             with mock.patch.dict(os.environ, {"STRATA_PHASE_FILE": ph}), mock.patch.object(strata, "strata_up", return_value=False):
                 os.environ.pop("STRATA", None)
                 os.environ.pop("STRATA_URL", None)

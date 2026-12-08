@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | lockcheck | check | fmt [FILE...] | fix | test | pytest | covserial | itest (needs PIPELINE_PROJECT_DIR) | cov | dead | sec | ccn | links | gate [--ext|--pytest] | clean
+#   scripts/dev.sh sync | lockcheck | check | fmt [FILE...] | fix | test | pytest | cov | covx | covserial | itest (needs PIPELINE_PROJECT_DIR) | dead | sec | ccn | links | gate [--ext|--pytest] | clean
 #   gate: --ext runs check, dead, sec, ccn; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
 set -euo pipefail
 
@@ -39,6 +39,7 @@ case "${1:-}" in
   itest) [ -n "${PIPELINE_PROJECT_DIR:-}" ] || { echo "itest needs PIPELINE_PROJECT_DIR=<project dir with pipeline.json>" >&2; exit 2; }
          PIPELINE_PROJECT_DIR="$PIPELINE_PROJECT_DIR" run pytest -q .claude/tools/tests/integration "${@:2}" ;;   # opt-in: real project settings, read-only
   cov)   ORCH_AGENTS_DIR="$root/.claude/agents" run python .claude/tools/ptest.py --cov "${@:2}" ;;   # parallel coverage (one file per process, data combined)
+  covx)  ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q -n auto --cov --cov-report=term-missing:skip-covered "${@:2}" ;;   # trial: xdist parallel pytest with coverage combined (opt-in; cov stays on ptest)
   covserial) ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q --cov --cov-report=term-missing:skip-covered "${@:2}" ;;
   dead)  run vulture .claude/tools scripts --min-confidence 80 ;;
   sec)   run bandit -q -r .claude/tools scripts -x .claude/tools/tests -s B404,B603,B606,B607 ;;   # B404/B603/B606/B607: the tools drive git, node, lp by design; B604/B608 are reviewed with an inline nosec + reason

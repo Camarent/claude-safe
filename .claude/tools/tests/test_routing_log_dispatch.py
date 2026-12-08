@@ -12,7 +12,7 @@ from pipeline import steps, steps_dispatch
 from pipeline.configuration import ARCHITECT, EV_DISPATCH, MODEL_HAIKU, MODEL_SONNET
 from pipeline.e1 import model_for
 from pipeline.routing_log import UNLOGGED_WHY, unlogged_routes
-from test_task_gates import TASK, _SeqBase, dev, ev, gate, gate_rep
+from tests.support.task_gates import TASK, _SeqBase, dev, ev, gate, gate_rep
 
 
 def rep(verdict, role="dev", i="a1", file="d.md"):

@@ -1,6 +1,7 @@
 """Stdlib fake LSP server for document-sync tests: stores text+version per uri, answers hover with 'v<version>:<first line>'.
 
 Extra notifications for tests: fake/publish {uri, version, message} sends one diagnostic; fake/flood {n} sends n bulky ones.
+With FAKE_DIAG set, didOpen/didChange publish one error per line that holds ERR (diagnostic plumbing tests, no real tool).
 Exits on stdin EOF or `exit`; ignores didChange with a version not above the stored one.
 """
 
@@ -39,6 +40,24 @@ def publish(uri, version, message):
     )
 
 
+def publish_marked(uri, version, text):
+    """FAKE_DIAG mode: one error per line holding the marker ERR; the message is the text after it. Clean text sends an empty list."""
+    diags = []
+    for i, line in enumerate(text.split("\n")):
+        if "ERR" in line:
+            col = line.index("ERR")
+            rng = {"start": {"line": i, "character": col}, "end": {"line": i, "character": col + 3}}
+            diags.append({"range": rng, "severity": 1, "message": line.split("ERR", 1)[1].strip() or "marked error"})
+    send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "version": version, "diagnostics": diags}})
+
+
+def push(uri, version, text):
+    if os.environ.get("FAKE_DIAG"):
+        publish_marked(uri, version, text)
+    else:
+        publish(uri, version, f"d{version}")
+
+
 docs: dict[str, list] = {}  # uri -> [version, text]
 
 
@@ -53,12 +72,12 @@ def handle(m):
     elif method == "textDocument/didOpen":
         d = p["textDocument"]
         docs[d["uri"]] = [d["version"], d["text"]]
-        publish(d["uri"], d["version"], f"d{d['version']}")
+        push(d["uri"], d["version"], d["text"])
     elif method == "textDocument/didChange":
         d = p["textDocument"]
         if d["uri"] in docs and d["version"] > docs[d["uri"]][0]:
             docs[d["uri"]] = [d["version"], p["contentChanges"][-1]["text"]]
-            publish(d["uri"], d["version"], f"d{d['version']}")
+            push(d["uri"], d["version"], docs[d["uri"]][1])
     elif method == "textDocument/didClose":
         docs.pop(p["textDocument"]["uri"], None)
     elif method == "textDocument/hover" and os.environ.get("FAKE_SILENT"):

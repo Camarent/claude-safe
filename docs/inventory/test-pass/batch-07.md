@@ -1,0 +1,43 @@
+# batch 07
+
+| path | verdict | reason | tests-checked |
+|---|---|---|---|
+| .claude/tools/tests/test_localdev_paths.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_localmodel_evals.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_localq.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_lp_errors.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_lp_share_known_file.py | keep | three tests assert classify results for known-file, folder and lp find | mutation classify Grep known-file branch disabled caught by test_grep_in_one_file_is_not_counted; reverted |
+| .claude/tools/tests/test_lp_usage.py | keep | one-line-per-call and never-raises both assert on usage_log output; setUp env popped in tearDown | mutation usage_log q[:200]->[:201] caught by test_one_valid_line_per_call_even_on_failure; reverted |
+| .claude/tools/tests/test_lp_wiring.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_lsp.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_lsp_offline.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_lsp_pool.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_lsp_sync.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_main_restore.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_maincheck.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_maincheck_revert.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_maincheck_writer.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_maindirt_autoclear.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_manual_review.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_manual_wave_asks.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_master_merged_local.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_max_tasks.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_merge_dedup.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_merge_final_units.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_merge_fix_ancestor.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_merge_fix_rounds.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_merge_wave.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_metrics_lines.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_metrics_session_fields.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_model_guard.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_nested_repo_single_source.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_nested_stage_branch.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_nit_tier.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_no_fix_webtest.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_no_line_cites.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_no_literal_paths.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_no_namespace.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_no_raw_git.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_no_tracked_memory.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_ops_preflight.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |
+| .claude/tools/tests/test_ops_steps.py | keep | names match asserts; no env or temp leak; no test without an assert | ast scan: every test asserts, no unrestored os.environ write; no weak test, no mutation needed |

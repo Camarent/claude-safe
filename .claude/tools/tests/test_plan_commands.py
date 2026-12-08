@@ -8,7 +8,7 @@ import unittest
 import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import configuration, plan_commands, public_words
+from pipeline import plan_commands, public_words
 
 
 class T(unittest.TestCase):
@@ -167,10 +167,6 @@ class PublicWords(unittest.TestCase):
         os.makedirs(os.path.dirname(full), exist_ok=True)
         with open(full, "w", encoding="utf-8") as f:
             f.write(text)
-
-    def test_setting_default_is_empty_list(self):
-        self.assertEqual(configuration.PUBLIC_FORBIDDEN_WORDS_DEFAULT, [])
-        self.assertEqual(configuration.PUBLIC_FORBIDDEN_WORDS_KEY, "public_forbidden_words")
 
     def test_hit_names_file_and_line(self):
         got = public_words.hits(self.repo, ["sauce"])

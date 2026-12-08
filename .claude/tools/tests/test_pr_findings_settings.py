@@ -1,38 +1,29 @@
-"""pr-ready findings settings: the PROJECT_DEFAULTS keys checks_optional and findings_fix_rounds, and the check-run and code-scanning constants of pr_gates."""
+"""pr-ready check-run behaviour that the checks_optional setting and the not-passed conclusions control: red() names the failed runs, and an optional name is never red."""
 
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.pr_checkruns import red
 
-from pipeline.configuration import PROJECT_DEFAULTS
-from pipeline.configuration.pr_gates import (
-    ALERTS_OFF_STATUS,
-    ALERTS_PER_PAGE,
-    CHECK_RED_CONCLUSIONS,
-    CHECK_RUNS_PER_PAGE,
-)
+
+def _run(name, conclusion, status="COMPLETED"):
+    return {"name": name, "status": status, "conclusion": conclusion}
 
 
 class FindingsSettingsTest(unittest.TestCase):
-    def test_checks_optional_defaults_to_empty_list(self):
-        self.assertEqual(PROJECT_DEFAULTS["checks_optional"], [])
+    def test_failure_cancelled_timed_out_startup_and_action_required_are_red(self):
+        runs = [_run(c, c) for c in ("FAILURE", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")]
+        self.assertEqual(red(runs), ["FAILURE", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"])
 
-    def test_findings_fix_rounds_defaults_to_two(self):
-        self.assertEqual(PROJECT_DEFAULTS["findings_fix_rounds"], 2)
+    def test_success_skipped_and_neutral_are_not_red(self):
+        runs = [_run("a", "SUCCESS"), _run("b", "SKIPPED"), _run("c", "NEUTRAL")]
+        self.assertEqual(red(runs), [])
 
-    def test_check_red_conclusions_are_the_not_passed_ones(self):
-        self.assertEqual(
-            CHECK_RED_CONCLUSIONS,
-            ("FAILURE", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"),
-        )
-        self.assertNotIn("SUCCESS", CHECK_RED_CONCLUSIONS)
-
-    def test_page_sizes_and_alerts_off_statuses(self):
-        self.assertEqual(CHECK_RUNS_PER_PAGE, 100)
-        self.assertEqual(ALERTS_PER_PAGE, 100)
-        self.assertEqual(ALERTS_OFF_STATUS, (403, 404))
+    def test_name_in_checks_optional_is_not_red(self):
+        runs = [_run("CodeQL", "FAILURE"), _run("build", "FAILURE")]
+        self.assertEqual(red(runs, optional=["CodeQL"]), ["build"])
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Split of pipeline/cli_plan.py: every name the old module had is still importable from it; the batch group (_batch_args, _snapshot, _restore, cmd_batch) and the edit-task dependency helpers (_check_new_paths .. _after_depends) live in pipeline/cli_plan_batch.py; both modules stay under 500 lines; pins: _batch_args parses one entry and rejects a bad one, _snapshot and _restore round-trip a stage dir, and build() keeps its subcommand list."""
+"""Split of pipeline/cli_plan.py: every name the old module had is still importable from it; the batch group (_batch_args, _snapshot, _restore, cmd_batch) and the edit-task dependency helpers (_check_new_paths .. _after_depends) live in pipeline/cli_plan_batch.py; the line limit is checked in test_split_modules.py; pins: _batch_args parses one entry and rejects a bad one, _snapshot and _restore round-trip a stage dir, and build() keeps its subcommand list."""
 
 import argparse
 import os
@@ -11,8 +11,6 @@ sys.path.insert(0, TOOLS)
 from pipeline import cli_plan, cli_plan_batch
 from pipeline import plan_files as pf
 from tests.support.tmpdirs import tracked_mkdtemp
-
-PKG = os.path.join(TOOLS, "pipeline")
 
 # Every name the module defined before the split (cmd_batch and the edit helpers are reached through cli_plan).
 NAMES_BEFORE_SPLIT = [
@@ -73,11 +71,6 @@ class SplitCliPlanTest(unittest.TestCase):
         for name in MOVED_TO_BATCH:
             with self.subTest(name=name):
                 self.assertIs(getattr(cli_plan, name), getattr(cli_plan_batch, name))
-
-    def test_both_modules_stay_under_500_lines(self):
-        for name in ("cli_plan.py", "cli_plan_batch.py"):
-            with self.subTest(module=name), open(os.path.join(PKG, name), encoding="utf-8") as fh:
-                self.assertLess(sum(1 for _ in fh), 500)
 
 
 class BatchBehaviourTest(unittest.TestCase):

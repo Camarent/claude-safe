@@ -162,12 +162,6 @@ class ProbeTest(unittest.TestCase):
         problems, _ = self.run_probe(guards=guards)
         self.assertEqual(problems, [("guard not on PATH: cs-write-guard", preflight.GUARD_INSTALL_FIX)])
 
-    def test_guard_commands_name_every_settings_hook_guard(self):
-        self.assertEqual(
-            preflight.GUARD_COMMANDS,
-            ("cs-cmd-guard", "cs-review-guard", "cs-write-guard", "cs-model-guard"),
-        )
-
     def test_guard_on_path_is_not_a_problem(self):
         bare = os.path.join(self._tmp.name, "bare")
         bin_dir = os.path.join(self._tmp.name, "path-bin")

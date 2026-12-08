@@ -1,6 +1,7 @@
 """ptest: run the pipeline unit tests one file per process, in parallel.
 
-Usage: python3 -I ptest.py [--jobs N] [--dir TESTS_DIR] [--cov] [--cov-xml PATH] [PATTERN ...]
+Usage: python3 -I ptest.py [--jobs N] [--dir TESTS_DIR] [--cov] [--cov-xml PATH] [--shuffle[=SEED]] [PATTERN ...]
+--shuffle[=SEED] runs the files in a random order: the given SEED, or a drawn one when no value is given; the seed is printed first. Same seed, same order.
 --cov measures coverage per test file (data files in a scratch dir), combines them and prints the report with the pyproject floor (fail_under).
 --cov-xml PATH also writes the combined coverage as XML to PATH (implies --cov); the XML is written before the scratch dir is removed.
 PATTERN is a test file glob (default test_*.py). Prints the slowest files, then the failing ones with their last line.
@@ -10,6 +11,7 @@ import argparse
 import fnmatch
 import hashlib
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -24,10 +26,12 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import gitx
 from pipeline.configuration import DEFAULT_WORKSPACE, HOME_GUARD_IGNORE_KEY, HOME_GUARD_PATHS_KEY, JOB_BRANCH_PREFIX, MERGE_ONLY_TESTS_KEY, project
+from pipeline.session_procs import kill_members, session_members
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
 TAIL_LINES = 30  # output lines shown under a FAIL line
 ENV_LOG_DIR = "PTEST_LOG_DIR"  # env: folder for the last failing output of each failing file (point it at the session scratchpad)
+SHUFFLE_DRAW = "draw"  # --shuffle given without a value: draw a seed
 LOG_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".work", "ptest"
 )  # default when the env is unset: inside the repo's ignored .work/
@@ -87,15 +91,20 @@ def run_file(tests_dir, name, cov_dir=None):
         if cov_dir:
             # an inherited COVERAGE_FILE (qrun sets one per command) overrides the rc data_file: pin it to the cov dir
             env["COVERAGE_FILE"] = os.path.join(cov_dir, ".coverage")
-        p = subprocess.run(
-            cmd,
-            cwd=tests_dir,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            check=False,
-            env=env,
-        )
+        # its own session: a process the file started and left alive (even an orphan) stays in it and is found afterwards.
+        # Output goes to files, not pipes: a leaked child holding a pipe would keep the read open until it ends.
+        out_path, err_path = os.path.join(scratch, "stdout"), os.path.join(scratch, "stderr")
+        with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
+            proc = subprocess.Popen(cmd, cwd=tests_dir, stdout=out_f, stderr=err_f, env=env, start_new_session=True)
+            returncode = proc.wait()
+        leaked = session_members(proc.pid)
+        kill_members(leaked)
+        out = Path(out_path).read_text(encoding="utf-8", errors="replace")
+        err = Path(err_path).read_text(encoding="utf-8", errors="replace")
+        if leaked:
+            listing = "\n".join(f"  pid {pid}: {c[:120]}" for pid, c in leaked)
+            err += f"\nleaked child processes after the file ended (killed):\n{listing}\n"
+        p = subprocess.CompletedProcess(cmd, returncode or (1 if leaked else 0), out, err)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     tail = (p.stderr.strip().splitlines() or [""])[-1]
@@ -120,13 +129,24 @@ def merge_only_tests():
     return project(DEFAULT_WORKSPACE)[MERGE_ONLY_TESTS_KEY]
 
 
-def select_files(tests_dir, patterns, merge_only=()):
+def shuffle_seed(value):
+    """-> the --shuffle seed: None when off, a drawn seed for a bare --shuffle, else the given integer. Raises ValueError on a non-integer."""
+    if value is None:
+        return None
+    if value == SHUFFLE_DRAW:
+        return random.randrange(1, 2**31)  # noqa: S311  # test order only, not security  # nosec B311  # test order only, not security
+    return int(value)
+
+
+def select_files(tests_dir, patterns, merge_only=(), seed=None):
     """Test file names matching the patterns, largest first: they tend to be the slowest, so the longest job starts early instead of last.
-    A merge-only file is left out unless a pattern names it exactly."""
+    A merge-only file is left out unless a pattern names it exactly. A seed permutes that order (same seed, same order); the set does not change."""
     # A pattern given as a repo path (.claude/tools/tests/test_x.py) selects by its file name: the tests dir is flat.
     named = {Path(pat).name for pat in patterns}
     names = sorted({f.name for pat in patterns for f in Path(tests_dir).glob(Path(pat).name) if f.name not in merge_only or f.name in named})
     names.sort(key=lambda n: -os.path.getsize(os.path.join(tests_dir, n)))
+    if seed is not None:
+        random.Random(seed).shuffle(names)  # noqa: S311  # test order only, not security  # nosec B311  # test order only, not security
     return names
 
 
@@ -319,16 +339,41 @@ def skips_fail_run(skipped):
     return True
 
 
-def main(argv=None):
+def build_parser():
+    """-> the argument parser of the ptest command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=min(32, os.cpu_count() or 4))
     ap.add_argument("--dir", default=os.path.join(HERE, "tests"))
     ap.add_argument("--cov", action="store_true", help="measure coverage (parallel data files, combined, reported against pyproject fail_under)")
     ap.add_argument("--cov-xml", metavar="PATH", help="also write the combined coverage as XML to PATH (implies --cov)")
+    ap.add_argument(
+        "--shuffle",
+        nargs="?",
+        const=SHUFFLE_DRAW,
+        default=None,
+        metavar="SEED",
+        help="run the files in a random order: SEED, or a drawn seed when none is given (printed first)",
+    )
     ap.add_argument("patterns", nargs="*")
+    return ap
+
+
+def parse_seed(ap, value):
+    """-> the --shuffle seed for value (see shuffle_seed); a non-integer exits through ap.error."""
+    try:
+        return shuffle_seed(value)
+    except ValueError as err:
+        ap.error(f"--shuffle needs an integer seed, got {value!r}: {err}")
+
+
+def main(argv=None):
+    ap = build_parser()
     a = ap.parse_args(argv)
+    seed = parse_seed(ap, a.shuffle)
+    if seed is not None:
+        print(f"ptest: shuffle seed {seed}")
     patterns = a.patterns or ["test_*.py"]
-    names = select_files(a.dir, patterns, merge_only_tests())
+    names = select_files(a.dir, patterns, merge_only_tests(), seed)
     missing = unmatched_patterns(a.dir, patterns)
     if missing or not names:
         print(f"ptest: no test files match: {' '.join(missing or a.patterns)}")
@@ -352,7 +397,7 @@ def main(argv=None):
     home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore())))
     skip_failed = skips_fail_run(skipped)
     cov_rc_failed = report_cov(cov_dir, a.cov_xml) if cov_dir else 0
-    return 1 if bad or skip_failed or cov_rc_failed or branch_moved or home_moved else 0
+    return int(any((bad, skip_failed, cov_rc_failed, branch_moved, home_moved)))
 
 
 if __name__ == "__main__":

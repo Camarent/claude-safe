@@ -34,7 +34,7 @@ class RepoNullTest(unittest.TestCase):
 
         def fake_goal_context(repo, goal, cfg, explore_log=None):
             seen["repo"] = repo
-            return ""
+            return "plan context\n"  # non-empty: an empty text would start the real lp fallback
 
         import localmodel.plan_context as pc
 

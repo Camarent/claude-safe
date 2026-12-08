@@ -1,7 +1,6 @@
 """ptest on a mutated module: a test file that checks the module goes red (exit 1) when the module is broken, green when it is intact."""
 
 import contextlib
-import importlib.util
 import io
 import os
 import sys
@@ -21,7 +20,10 @@ class PtestMutantRedTest(unittest.TestCase):
     def setUp(self):
         logs = tempfile.TemporaryDirectory()  # failing-file logs go to a temp dir, never into the checkout
         self.addCleanup(logs.cleanup)
-        patcher = mock.patch.dict(os.environ, {ptest.ENV_LOG_DIR: logs.name})
+        # ptest.main snapshots the whole home dir (home guard) before and after each run: a temp HOME keeps that walk small
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {ptest.ENV_LOG_DIR: logs.name, "HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -53,16 +55,29 @@ class PtestMutantRedTest(unittest.TestCase):
                 os.utime(module, (stamp, stamp))
                 self.assertEqual(ptest.main(args), 1)
 
-    @unittest.skipUnless(importlib.util.find_spec("coverage"), "coverage is not installed for this interpreter")
-    def test_coverage_run_is_green(self):
-        # --cov wraps the run in `python -m coverage run`; the fresh-pycache option must stay in front of it
+    def test_coverage_run_puts_fresh_pycache_before_coverage(self):
+        # --cov wraps the run in `python -m coverage run`; the fresh-pycache option must stay in front of it.
+        # The child is faked (no coverage package needed): only the command line ptest builds is checked.
+        ran = []
+
+        class FakePopen:
+            pid = 2**31 - 2  # no session has this id: nothing is found as leaked
+
+            def __init__(self, cmd, **_kwargs):
+                ran.append(cmd)
+
+            def wait(self):
+                return 0
+
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cov_dir:
-            for name, body in (("mutant_mod.py", MODULE), ("test_mutant_mod.py", TEST)):
-                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
-                    f.write(body)
             ptest.cov_rc(cov_dir)
-            _, rc, _, _, tail, _ = ptest.run_file(d, "test_mutant_mod.py", cov_dir)
-        self.assertEqual(rc, 0, tail)
+            with mock.patch.object(ptest.subprocess, "Popen", FakePopen):
+                _, rc, _, _, _, _ = ptest.run_file(d, "test_mutant_mod.py", cov_dir)
+        self.assertEqual(rc, 0)
+        cmd = ran[0]
+        self.assertEqual(cmd[2], "-X", cmd)
+        self.assertTrue(cmd[3].startswith("pycache_prefix="), cmd)
+        self.assertLess(cmd.index("-X"), cmd.index("coverage"), cmd)
 
     def test_intact_module_is_green(self):
         rc, out = self.run_on(MODULE)

@@ -9,8 +9,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_feature, cli_wave
-
-os.environ["PIPELINE_NO_LEADS"] = "1"  # no first code search (local.py find) in the driver runs
 from pipeline import plan_files as pf
 from pipeline.configuration import PLAN_EXTRA_TASKS_ALLOWED, PLAN_REVIEW_GAPS_FILE, PLAN_REVIEW_MODEL_HEAVY, PLAN_REVIEW_MODEL_LIGHT, PLAN_REVIEW_REPORT_FILE
 from tests.isolated import isolate_cwd
@@ -27,6 +25,9 @@ def phases(*dirs):
 class PlanReviewFeature(unittest.TestCase):
     def setUp(self):
         isolate_cwd(self)
+        env = mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"})  # no first code search (local.py find) in the driver runs
+        env.start()
+        self.addCleanup(env.stop)
         self.d = tracked_mkdtemp()
         self.a = cli_wave.argparse.Namespace(feature="F", dir=self.d)
         self.folder = os.path.join(self.d, ".work", "F", "phases", "02-b")

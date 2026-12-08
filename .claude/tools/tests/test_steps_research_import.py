@@ -4,19 +4,43 @@ import ast
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps, steps_research
+from pipeline.configuration import DONE, EV_REPORT, EV_SKIP, SKIPPED
+from tests.support.tmpdirs import tracked_mkdtemp
 
 _RESEARCH_SOURCE = steps_research.__file__
 
 
 class ResearchImportTest(unittest.TestCase):
-    def test_is_research_is_the_same_object_in_both_modules(self):
-        self.assertIs(steps.is_research, steps_research.is_research)
+    def setUp(self):
+        self.root = tracked_mkdtemp()
+        os.makedirs(os.path.join(self.root, ".work", "s"))
 
-    def test_next_research_is_the_same_object_in_both_modules(self):
-        self.assertIs(steps._next_research, steps_research._next_research)
+    def write_task(self, tid, header):
+        with open(os.path.join(self.root, ".work", "s", tid + ".md"), "w", encoding="utf-8") as fh:
+            fh.write(header)
+
+    def test_steps_is_research_answers_from_the_task_file(self):
+        # called through the steps re-export: the task file header decides
+        self.write_task("task-1", "Type: research\n")
+        self.write_task("task-2", "Type: dev\n")
+        a = SimpleNamespace(dir=self.root, stage="s")
+        self.assertTrue(steps.is_research(a, {"id": "task-1"}))
+        self.assertFalse(steps.is_research(a, {"id": "task-2"}))
+
+    def test_next_research_through_steps_stops_after_a_done_step(self):
+        # the re-exported _next_research: a finished step with no follow-up returns None (no dispatch, no ask)
+        a = SimpleNamespace(dir=self.root, stage="s")
+        mine = [{"ev": EV_REPORT, "id": "dev-1", "role": "dev", "verdict": DONE}]
+        self.assertIsNone(steps._next_research(a, {"id": "task-1"}, mine, "rid", None, None))
+
+    def test_next_research_through_steps_is_quiet_after_a_skip(self):
+        a = SimpleNamespace(dir=self.root, stage="s")
+        mine = [{"ev": EV_SKIP, "id": "skip-1", "role": "lead", "verdict": SKIPPED}]
+        self.assertIsNone(steps._next_research(a, {"id": "task-1"}, mine, "rid", None, None))
 
     def test_steps_research_does_not_import_steps(self):
         # Parse the source: a `from .steps import x` binds no `steps` name, so an

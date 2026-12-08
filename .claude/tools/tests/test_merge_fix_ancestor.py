@@ -6,11 +6,10 @@ import sys
 import unittest
 from pathlib import Path
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import graph, graph_merge_fix, graph_merge_steps
 from pipeline.configuration import DONE, FAIL, MERGE_CONFLICT_MARK, MERGE_RED_MARK
-from tests import test_graph_merge_units as gmu
+from tests.support import graph_units as gmu
 
 TASKS = """| task | what | owner | price | review |
 |---|---|---|---|---|

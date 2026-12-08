@@ -7,7 +7,6 @@ import sys
 import unittest
 from types import SimpleNamespace
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gate_record, phases, pr_ops, steps_finaltest
 from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, PRE_EXISTING_RED

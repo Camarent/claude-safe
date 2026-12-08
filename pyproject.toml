@@ -1,6 +1,6 @@
 [project]
 name = "claude-safe-pipeline"
-version = "0.4.4"
+version = "0.4.5"
 description = "Agent pipeline tools. Stdlib only at runtime; the dev group holds the checks."
 license = "MIT"
 authors = [{ name = "Camarent" }]
@@ -52,6 +52,7 @@ dev = [
     "mypy",
     "pytest",
     "pytest-cov",
+    "pytest-xdist",
     "coverage",
     "vulture",
     "bandit",

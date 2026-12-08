@@ -100,7 +100,7 @@ class BriefRulesTest(unittest.TestCase):
 
     def test_dev_brief_forbids_citing_line_numbers(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
-        self.assertIn(briefs.DEV_CITE_NOTE.strip(), prompt)
+        self.assertIn("Never cite line numbers of a file this task splits or moves code out of: cite the symbol.", prompt)
 
     def test_dev_brief_names_affected_py_for_changed_modules(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nAffected tests: test_a.py\nTest: true\n")
@@ -117,35 +117,35 @@ class BriefRulesTest(unittest.TestCase):
 
     def test_lizard_task_brief_has_lizard_note(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: lower lizard CCN of parse\nTest: true\n")
-        self.assertIn(briefs.LIZARD_NOTE.strip(), prompt)
+        self.assertIn("do not raise a limit", prompt)
 
     def test_audit_md_task_brief_has_lizard_note(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: tidy\nDone: C1: AUDIT.md row is green\nTest: true\n")
-        self.assertIn(briefs.LIZARD_NOTE.strip(), prompt)
+        self.assertIn("do not raise a limit", prompt)
 
     def test_rework_mentioning_lizard_brief_has_lizard_note(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: tidy\nTest: true\n", rework_text="- lizard gate red on parse\n")
-        self.assertIn(briefs.LIZARD_NOTE.strip(), prompt)
+        self.assertIn("do not raise a limit", prompt)
 
     def test_non_lizard_task_brief_has_no_lizard_note(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
-        self.assertNotIn(briefs.LIZARD_NOTE.strip(), prompt)
+        self.assertNotIn("do not raise a limit", prompt)
 
     def test_ci_drift_task_brief_has_ci_drift_note(self):
         prompt = self._dev_prompt("Predicted paths: pipeline.json\nGoal: fix ci_drift_ignore entry\nTest: true\n")
-        self.assertIn(briefs.CI_DRIFT_NOTE.strip(), prompt)
+        self.assertIn("one entry as the pr-ready message hints, never a gate.", prompt)
 
     def test_non_ci_drift_task_brief_has_no_ci_drift_note(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
-        self.assertNotIn(briefs.CI_DRIFT_NOTE.strip(), prompt)
+        self.assertNotIn("one entry as the pr-ready message hints, never a gate.", prompt)
 
     def test_public_words_task_brief_has_public_words_note(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: clear public-words hits\nTest: true\n")
-        self.assertIn(briefs.PUBLIC_WORDS_NOTE.strip(), prompt)
+        self.assertIn("fix only new hits.", prompt)
 
     def test_non_public_words_task_brief_has_no_public_words_note(self):
         prompt = self._dev_prompt("Predicted paths: x.py\nGoal: rename foo\nTest: true\n")
-        self.assertNotIn(briefs.PUBLIC_WORDS_NOTE.strip(), prompt)
+        self.assertNotIn("fix only new hits.", prompt)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,9 @@ BASH_PHRASES = [
 ]
 ARCHITECT_GREP_RULE = "Grep every symbol, file and test filter a task names"
 ROLES_WITH_BASH_RULES = ["dev", "reviewer", "architect"]
+# dev.md points to practices/bash.md for the Bash rules (one owner); the other agents state them in the file.
+AGENT_FILES = ["architect.md", "reviewer.md", "scout.md"]
+AGENT_BASH_PHRASES = [*BASH_PHRASES, "Model set on every Agent call"]
 AGENTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "agents")
 
 
@@ -47,12 +50,17 @@ class BriefShellRulesTest(unittest.TestCase):
     def _prompt(self, role):
         return briefs.prompt_for(_Run("s", self.root), {"id": TASK_ID}, role, None, "x1")
 
-    def test_each_role_brief_states_every_bash_rule(self):
+    def test_each_role_brief_and_agent_file_states_every_bash_rule(self):
         for role in ROLES_WITH_BASH_RULES:
             with self.subTest(role=role):
                 prompt = self._prompt(role)
                 for phrase in BASH_PHRASES:
                     self.assertIn(phrase, prompt)
+        for name in AGENT_FILES:
+            with self.subTest(agent=name):
+                with open(os.path.join(AGENTS_DIR, name), encoding="utf-8") as f:
+                    text = f.read()
+                self.assertEqual([p for p in AGENT_BASH_PHRASES if p not in text], [])
 
     def test_architect_agent_file_greps_every_name_a_task_uses(self):
         with open(os.path.join(AGENTS_DIR, "architect.md"), encoding="utf-8") as f:

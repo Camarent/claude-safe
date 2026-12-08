@@ -1,4 +1,4 @@
-"""The briefs split (leads and notes groups): every name the old briefs module had stays importable from it, the moved helpers keep their behaviour, and no module of the split is 500 lines or more."""
+"""The briefs split (leads and notes groups): every name the old briefs module had stays importable from it, the moved helpers keep their behaviour, and the line limit is checked in test_split_modules.py."""
 
 import os
 import sys
@@ -9,9 +9,6 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from pipeline import briefs
 from pipeline.configuration import LEAD_SLICE_CHARS, LEAD_SLICE_CHARS_WITH_PATTERN
-
-PIPELINE = os.path.join(TOOLS, "pipeline")
-SPLIT_MODULES = ("briefs.py", "briefs_leads.py", "briefs_notes.py")
 
 PUBLIC_AND_PRIVATE_NAMES = (
     "BASH_NOTE NAV tail UNVERIFIED_RULE serve_dir webtest_build_note head_note ux_flows_note webtest_prompt research_prompt "
@@ -82,13 +79,6 @@ class MovedHelpers(unittest.TestCase):
     def test_rework_note_names_a_missing_file(self):
         out = briefs.rework_note("/nonexistent/rework-missing.md")
         self.assertIn("/nonexistent/rework-missing.md", out)
-
-
-class LineCap(unittest.TestCase):
-    def test_each_split_module_is_under_500_lines(self):
-        for name in SPLIT_MODULES:
-            with self.subTest(module=name), open(os.path.join(PIPELINE, name), encoding="utf-8") as fh:
-                self.assertLess(sum(1 for _ in fh), 500)
 
 
 if __name__ == "__main__":

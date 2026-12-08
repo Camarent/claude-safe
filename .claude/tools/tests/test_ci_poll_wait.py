@@ -113,7 +113,7 @@ class QueuedWithoutStart(unittest.TestCase):
         self.assertEqual(sum(self.clock.sleeps), QUEUED_NO_START_S)
         self.assertLess(QUEUED_NO_START_S, CHECKS_TIMEOUT_S)
 
-    def test_pause_before_the_second_queued_read_does_not_block_early(self):
+    def test_pause_before_the_second_queued_read_still_raises_blocked(self):
         self.clock = FakeClock(jump=3600)
         table = {"gh run list": runs(("queued", ""))}
         with self.assertRaisesRegex(pr_ops.Blocked, "ci of b is QUEUED with no start time"):
@@ -128,7 +128,7 @@ class QueuedWithoutStart(unittest.TestCase):
 
 
 class ReadyWait(unittest.TestCase):
-    """The pr-ready path (_pr_checks with a limit) follows the same pause and QUEUED rules as the merge path."""
+    """The pr-ready path (_pr_checks with a limit, via ci_wait): same pause rule, and a run QUEUED with no start time blocks early."""
 
     def wait(self, table, clock, limit=1800):
         run = Runner({**OPEN_PR, **table})
@@ -140,12 +140,6 @@ class ReadyWait(unittest.TestCase):
         done = R(0, json.dumps([{"name": "ci", "status": "completed", "conclusion": "success", "startedAt": "2026-12-02T10:00:00Z"}]))
         got = self.wait({"gh run list": [pending, pending, done]}, FakeClock(jump=3600))
         self.assertEqual(got.returncode, 0)
-
-    def test_queued_run_with_no_start_time_blocks_early(self):
-        clock = FakeClock()
-        with self.assertRaisesRegex(pr_ops.Blocked, "ci of b is QUEUED with no start time"):
-            self.wait({"gh run list": runs(("queued", ""))}, clock)
-        self.assertEqual(sum(clock.sleeps), QUEUED_NO_START_S)
 
 
 if __name__ == "__main__":

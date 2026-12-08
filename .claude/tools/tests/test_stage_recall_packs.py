@@ -50,7 +50,7 @@ class ContextFiles(unittest.TestCase):
             ],
         )
 
-    def test_none(self):
+    def test_no_context_files_gives_empty_list(self):
         self.assertEqual(sr.find_context_files(tracked_mkdtemp()), [])
 
 

@@ -1,13 +1,11 @@
-"""Runbook practices: the driver runbook and the lead rules exist and ship with the installer."""
+"""Runbook practices: the practices dir ships with the installer."""
 
 import os
 import re
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-PRACTICES = os.path.join(REPO, ".claude", "practices")
 INSTALLER = os.path.join(REPO, "scripts", "install-claude-config.sh")
-RUNBOOK_FILES = ("driver-runbook.md", "lead-rules.md")
 
 
 def installer_skip_list():
@@ -20,11 +18,7 @@ def installer_skip_list():
 
 
 class RunbookPractices(unittest.TestCase):
-    def test_both_practices_files_exist(self):
-        for name in RUNBOOK_FILES:
-            with self.subTest(name=name):
-                self.assertTrue(os.path.isfile(os.path.join(PRACTICES, name)))
-
+    # test_both_practices_files_exist deleted: it checked only that the files exist, no rule text, so it guarded nothing a doc rule needs.
     def test_practices_dir_is_not_skipped_by_installer(self):
         # the installer syncs each top-level ~/.claude item; .claude/practices ships unless its name is in the skip list
         self.assertNotIn("practices", installer_skip_list())

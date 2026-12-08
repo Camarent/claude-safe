@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "localmodel"))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -213,7 +214,9 @@ class Categories(unittest.TestCase):
             for n in ("a.py", "t.py"):
                 with open(os.path.join(d, n), "w") as fh:
                     fh.write("x")
-            text = "\n".join(pc._explore_one(d, ["a.py", "t.py"], [("a.py", "does a", "code"), ("t.py", "tests a", "tests")]))
+            # the outline runs the real `lp nav outline` (seconds per file); this test checks only the why-line grouping
+            with mock.patch.object(pc, "outline_lines", return_value=[]):
+                text = "\n".join(pc._explore_one(d, ["a.py", "t.py"], [("a.py", "does a", "code"), ("t.py", "tests a", "tests")]))
             self.assertLess(text.index("### code"), text.index("- a.py: does a"))
             self.assertLess(text.index("- a.py: does a"), text.index("### tests"))
             self.assertLess(text.index("### tests"), text.index("- t.py: tests a"))

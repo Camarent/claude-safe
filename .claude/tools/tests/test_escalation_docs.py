@@ -90,10 +90,6 @@ class EscalationDocsTest(unittest.TestCase):
             with self.subTest(doc=rel):
                 self.assertEqual(missing_phrases(_read(rel)), [])
 
-    def test_constants_match_the_phrases(self):
-        self.assertEqual(TRIES, "two")  # E1(a) names two Haiku tries: HAIKU_REWORK_TRIES 1 plus the first try
-        self.assertEqual((PASS, FAIL, ESCALATE), ("PASS", "FAIL", "ESCALATE"))  # E2 names the verdicts of configuration.verdicts
-
     def test_mutated_copy_is_reported(self):
         # an in-memory copy with one phrase altered: the checker names that rule and no other
         text = _read(DOCS[0])

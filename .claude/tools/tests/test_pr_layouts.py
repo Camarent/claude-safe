@@ -6,7 +6,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import phases, pr_ops, tasks
-from test_pr_steps import Base, git
+from tests.support.gitrepo import git
+from tests.support.pr_steps import Base
 
 
 class A:
@@ -35,7 +36,7 @@ class NestedTest(Base):
     def setUp(self):
         super().setUp()
         for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_COMMITTER_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_EMAIL", "t@t")):
-            os.environ[k] = v  # Base.tearDown restores os.environ
+            os.environ[k] = v  # Base.setUp's patch.dict restores os.environ
         self.add_origin()
         self.n = os.path.join(self.d, "course")
         os.makedirs(self.n)

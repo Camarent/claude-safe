@@ -70,6 +70,8 @@ class PhaseContext(unittest.TestCase):
         with (
             mock.patch.object(ph, "ensure_index", return_value=[]),
             mock.patch("localmodel.explore.explore", return_value=[(os.path.basename(self.d), "src/a.py", "owns the glue", "code")]),
+            mock.patch.object(pc, "outline_lines", return_value=[]),  # each real call runs lp: seconds
+            mock.patch.object(pc, "symbol_lines", return_value=[]),
         ):
             t = pc.phase_context(self.d, self.fdir, self.rows[1], pc.CTX_DEFAULTS)
         self.assertIn("src/a.py", t)
@@ -106,7 +108,7 @@ class PhaseContext(unittest.TestCase):
         many = "".join(f"- [ ] task-{i} Title number {i} - owner: dev - review: wave W1, haiku\n" for i in range(1, 61))
         Path(self.fdir, "phases", "01-a", "TASKS.md").write_text(many)
         t = self.build()
-        self.assertIn("task-60: Title number 60", t)
+        self.assertIn("Title number 60", t)
         self.assertGreater(60, ph.STAT_CAP)
 
     def test_big_notes_up_to_the_cap_are_kept_whole(self):

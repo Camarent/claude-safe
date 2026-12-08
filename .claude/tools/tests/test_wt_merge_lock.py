@@ -21,6 +21,13 @@ def sh(*cmd):
     subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *cmd], check=True, capture_output=True)
 
 
+def _reap(child):
+    """Kill a still-running child and wait for it, so a failing test leaves no process or zombie."""
+    if child.poll() is None:
+        child.kill()
+    child.wait()
+
+
 class DriverLockMerge(unittest.TestCase):
     def setUp(self):
         ident = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "t"), ("EMAIL", "t@t"))}
@@ -60,8 +67,9 @@ class DriverLockMerge(unittest.TestCase):
         self.assertEqual(wt.merge(self.t, "s", T1), {".": "nothing"})
 
     def test_live_holder_blocks_merge_and_names_its_pid(self):
+        # killed by the cleanup; the sleep never ends
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
-        self.addCleanup(lambda: (child.kill(), child.wait()))
+        self.addCleanup(_reap, child)
         self.write_holder(child.pid)
         with self.assertRaises(worktree.Blocked) as ctx:
             wt.merge(self.t, "s", T1)

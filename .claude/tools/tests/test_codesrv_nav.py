@@ -40,7 +40,7 @@ def gone_within(pid, secs):
     while time.time() < end:
         if not alive(pid):
             return True
-        time.sleep(0.05)
+        time.sleep(0.05)  # polls a language server pid: it is another process, so no Event can signal its exit
     return not alive(pid)
 
 
@@ -159,7 +159,7 @@ class SubprocessServerTests(unittest.TestCase):
         self.addCleanup(self.reap)
         end = time.time() + 30
         while not os.path.exists(self.sock) and time.time() < end:
-            time.sleep(0.05)
+            time.sleep(0.05)  # polls for the socket file the runner binds in its own process: no Event crosses that boundary
         self.assertTrue(os.path.exists(self.sock))
 
     def reap(self):
@@ -179,7 +179,7 @@ class SubprocessServerTests(unittest.TestCase):
                 c.close()
                 if time.monotonic() > deadline:
                     raise
-                time.sleep(0.05)
+                time.sleep(0.05)  # retries connect until the runner's listen(): the server is in another process
         req = {"argv": ["hover", "a.py", "1"], "ver": codesrv.version(), "kind": "nav", "cwd": self.root}
         c.sendall(json.dumps(req).encode() + b"\n")
         buf = b""

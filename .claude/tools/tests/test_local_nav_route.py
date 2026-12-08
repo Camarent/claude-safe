@@ -132,9 +132,6 @@ class NavRoute(unittest.TestCase):
         dc.assert_not_called()
         self.assertEqual(sc.call_count, 2)
 
-    def test_timeout_margin(self):
-        self.assertGreater(local.NAV_WAIT_S + local.NAV_REPLY_MARGIN_S, local.NAV_WAIT_S)
-
     def test_env_sock_and_lock(self):
         code = "from search import local; print(local.SOCK); print(local.LOCK)"
         env = {**os.environ, "CODESRV_SOCK": "/x/y.sock"}

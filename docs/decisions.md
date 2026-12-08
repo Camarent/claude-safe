@@ -303,3 +303,64 @@ Reason: five fixes changed plan checks and the retry text, and the docs did not 
 - ui e2e plan check ignores audit-fix tasks: a fix task never counts as the e2e task (`skip_fix` in `has_e2e_task`). Reason: the e2e task is the one the plan names, not a fix made later.
 - e2e audit fix cause: the audit skips the e2e re-check after the `cleanup` step ran, because cleanup deletes the task files the check reads. Reason: the check cannot run on deleted files, and it was already decided before cleanup.
 - BLOCKED retry hint: an agent step's suggested `orch.py retry --step` carries a `--note` text; a merge or script step does not. Reason: a note only helps an agent step.
+
+## Per-file test pass (test-pass, phase 02-per-file-pass)
+
+Verdicts over the 17 fragments docs/inventory/test-pass/batch-NN.md (658 test files, the frozen manifest): keep 629, change 29, merge 0, delete 0.
+
+Count command: grep -h -o '| \(keep\|change\|merge\|delete\) |' docs/inventory/test-pass/batch-*.md | sort | uniq -c
+
+Changed files (path - verdict - reason):
+- .claude/tools/tests/test_configuration_facade.py - change - facade key names and defaults; test_default_flags_hold_bash_entries was weak (mutation dropping BASH_ALLOW from the flag string passed it), now test_default_flags_hold_every_bash_allow_entry; the mutation fails it
+- .claude/tools/tests/test_context_eval.py - change - recall, overlap and spread; test_spread renamed to test_spread_is_min_and_max_and_zero_for_empty (name was vague); mutation of spread (min to max) made it fail
+- .claude/tools/tests/test_gates_final.py - change - removed hasattr assert that pinned nothing about the preflight and the unused branches import; preflight test now asserts the commands it asks for
+- .claude/tools/tests/test_graph_merge_units.py - change - file read in full (674 lines): five duplicate graph_merge_fix job_info patches in setUp and test bodies removed; test_script_done_skips_the_fix_and_refreshes_index_once renamed to dispatches_the_next_wave (index refresh was not asserted); prompt pins are the dispatch contract
+- .claude/tools/tests/test_json_prompts.py - change - two test names did not state the claim; renamed to *_ends_with_json_answer_tail
+- .claude/tools/tests/test_parse_remote.py - change - rename test_table to name the claim; add mixed-case scp case so host lowercasing is pinned
+- .claude/tools/tests/test_plan_check_names.py - change - name claims complete list; asserts check unique and count 192 only: rename to match asserts
+- .claude/tools/tests/test_plan_files_qrun.py - change - renamed test whose name claimed two functions but asserted one (name not true)
+- .claude/tools/tests/test_plan_model_flag.py - change - open() without close replaced with a with-block so the file handle is closed (tempdir cleanup was already addCleanup)
+- .claude/tools/tests/test_plan_publish_line.py - change - split PublishLine base so RequestCopyAndAppend no longer re-runs 6 inherited tests
+- .claude/tools/tests/test_plan_rules.py - change - 34 tests pin size caps, gate mentions, untracked/nested-repo git checks, done_when, acceptance globs, release flag, generated delete, skip-gate; moved misplaced __main__ block to file end so it runs every class
+- .claude/tools/tests/test_plan_testcmd.py - change - 19 tests assert bare-pytest, testban, qrun-op and test-comment errors and levels; renamed test_python_dash_m_pytest_warns to _is_one_problem (it is an error-level problem, name was false)
+- .claude/tools/tests/test_pr_poll_log.py - change - field-scan sweep check looked up a nonexistent function, so it passed with the field anywhere; now asserts the field is inside _sweep; stale OPEN_PR fixture gets number and baseRefName
+- .claude/tools/tests/test_retry_note_help.py - change - source-pin test matched the module docstring, not the help text; now checks the help= line that carries the phrase
+- .claude/tools/tests/test_split_agent_files.py - change - removed test_both_files_under_500_lines: duplicate of test_split_modules line limit; removed _lines helper and HERE/LOCALMODEL constants it used
+- .claude/tools/tests/test_split_ask_code.py - change - removed test_both_modules_under_500_lines: duplicate of test_split_modules line limit; removed its _lines use; test_no_new_module_over_500_lines kept (checks every search/ module)
+- .claude/tools/tests/test_split_audit_phases.py - change - removed ModuleSizeTest: duplicate of test_split_modules line limit; removed PKG and MAX_LINES
+- .claude/tools/tests/test_split_briefs.py - change - removed LineCap: duplicate of test_split_modules line limit; removed PIPELINE and SPLIT_MODULES
+- .claude/tools/tests/test_split_claude.py - change - removed ClaudeSplitSize: duplicate of test_split_modules line limit; removed LINE_LIMIT
+- .claude/tools/tests/test_split_cli_orch.py - change - removed CliOrchSplitSize: duplicate of test_split_modules line limit; removed LINE_LIMIT
+- .claude/tools/tests/test_split_cli_plan.py - change - removed test_both_modules_stay_under_500_lines: duplicate of test_split_modules line limit; removed PKG
+- .claude/tools/tests/test_split_cli_wave.py - change - removed SizeTest: duplicate of test_split_modules line limit; removed TOUCHED and _line_count
+- .claude/tools/tests/test_split_localdev.py - change - removed test_split_modules_under_limit: duplicate of test_split_modules line limit; removed LINE_LIMIT; test_localdev_loses_at_least_the_moved_lines kept
+- .claude/tools/tests/test_stage_recall_packs.py - change - test_none named nothing; renamed to test_no_context_files_gives_empty_list, rest keep (tracked_mkdtemp)
+- .claude/tools/tests/test_stage_resolve.py - change - setUp left pipeline.json handle open; now with-block write; resolver pins keep
+- .claude/tools/tests/test_starter_tools.py - change - file handles left open by repo_with, draft and load; now with-blocks; detect and parser pins keep
+- .claude/tools/tests/test_strata_env.py - change - phase files written with open().write leaking handles; now with-blocks; probe and preflight pins keep
+- .claude/tools/tests/test_ux_run.py - change - no-block test now also asserts the VERDICT: FAIL output, not only exit code; mutation: verdict prefix removed, test red
+- .claude/tools/tests/test_worktree_subject.py - change - test_predicted_suffix_needs_a_directory_part had an OR assert: the suffix clause M9 survived; split into three asserts, one matching only through the suffix rule; M9 now killed, reverted
+
+NEED rows: none. No fragment row carries a NEED: entry, so no open cross-batch work is listed.
+
+## Test suite speed and stability (test-pass, phase 03-speed-ci-score)
+
+Before/after, from docs/inventory/stability-after-phase-3.md (section 5) and docs/inventory/test-baseline-after-phase-2.md. The before column had 4 cwd-caused red files; the after column has 0 failed in every run.
+
+| Measure | Before (after phase 2) | After phase 3 |
+|---|---|---|
+| Tests collected | 5906 in 656 files | 5917 in 656 files |
+| Test wall, `scripts/dev.sh test` (ptest) | 69.4 s | 65.1 / 68.7 / 70.2 s (3 runs); shuffled 69.7 / 69.1 s |
+| Cov wall, `scripts/dev.sh cov` (ptest) | 110.6 s | 121.43 s, exit 0 |
+| Slowest-list sum (`--durations=60`, serial) | 109.97 s over 60 entries | 52.35 s over 60 entries |
+| Skipped tests (pytest `-rs`; ptest shows 10, the 3 integration tests are not in it) | 13 | 13 (all opt-in by env var; zero is a later-batch task) |
+
+Cov wall rose from 110.6 s to 121.43 s: it is under the 150 s phase limit, but it is not faster. Only the test wall and the slowest-list sum dropped.
+
+xdist verdict (from docs/inventory/xdist-trial.md): xdist is not adopted for `cov`. `covx` stays an opt-in command. Of the three conditions (covx under 150 s, green, coverage not lower than cov) only the first holds (135 s < 150 s). The xdist runs are not green (21 failed vs 4 under ptest cov), and covx coverage 94.64% is lower than cov 95%.
+
+Score after phase 3 (from docs/inventory/test-score.md): Speed B, Isolation and cleanup B, Determinism A, Assertion strength B, Duplication B, Naming B, Guard coverage of risky seams C.
+
+Guard coverage C was a fix task of the score: `conftest.py` `pytest_sessionfinish` now fails a pytest session that ends with a live child process (helper `tests/support/child_leak.py`, test `test_child_leak.py`; xdist: each worker checks itself). The full pytest suite, serial and `-n auto`, stays green with it. A fresh read-only agent regraded the dimension B-: the guard worked only under pytest. The CI path `scripts/dev.sh test` (`ptest.py`) now has its own guard: each file runs in its own session, `pipeline/session_procs.py` lists survivors after it ends, kills them and fails the file (`test_session_procs.py`). The full ptest run stays green (658 files, 0 failed). The dimension was not graded again after this second fix.
+
+Sync: after the master merge, `~/.claude` is synced from master with `scripts/sync-claude-config.sh` (phase 04).

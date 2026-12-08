@@ -1,4 +1,4 @@
-"""Split of pipeline/cli_wave.py: every name of the old module still importable from it, each moved name is the same object in its new module, the touched modules stay under 500 lines, and the moved helpers keep their behaviour on fixtures."""
+"""Split of pipeline/cli_wave.py: every name of the old module still importable from it, each moved name is the same object in its new module, the line limit is checked in test_split_modules.py, and the moved helpers keep their behaviour on fixtures."""
 
 import importlib
 import os
@@ -131,13 +131,6 @@ OWNERS = {
     ],
 }
 
-TOUCHED = ["cli_wave.py"] + [f"{mod}.py" for mod in OWNERS]
-
-
-def _line_count(path):
-    with open(path, encoding="utf-8") as fh:
-        return sum(1 for _ in fh)
-
 
 class ReExportTest(unittest.TestCase):
     def test_every_old_name_importable_from_cli_wave(self):
@@ -152,15 +145,6 @@ class ReExportTest(unittest.TestCase):
             for name in names:
                 with self.subTest(name=name):
                     self.assertIs(getattr(cli_wave, name), getattr(owner, name))
-
-
-class SizeTest(unittest.TestCase):
-    def test_touched_modules_under_500_lines(self):
-        for rel in TOUCHED:
-            path = os.path.join(PKG, rel)
-            with self.subTest(module=rel):
-                self.assertTrue(os.path.isfile(path), f"{rel} does not exist")
-                self.assertLess(_line_count(path), 500)
 
 
 class BehaviourPins(unittest.TestCase):

@@ -21,7 +21,7 @@ real_req = Client.req
 def short_req(self, method, params, wait=60):
     if method != "textDocument/hover":  # keep the initialize handshake at its normal wait under load
         return real_req(self, method, params, wait)
-    return real_req(self, method, params, min(wait, 0.5))
+    return real_req(self, method, params, min(wait, 0.1))  # a silent server times out at 0.1 s; two tries (retry + fallback) stay under 1 s
 
 
 def wait_dead(pid, within=10):
@@ -91,8 +91,8 @@ class NavTests(PoolBase):
 
 
 class ConcurrencyTests(PoolBase):
-    def run_threads(self, calls, target=0):
-        """Run CALLS in threads and -> the peak number inside `_once` at once. TARGET > 0: every call is held until TARGET calls are inside (an Event, exact, no sleep). TARGET 0: a short hold gives overlapping calls time to show up (used to prove SERIALISATION: if the pool works the peak is 1 whatever the timing)."""
+    def run_threads(self, calls, target, rendezvous: float = 10):
+        """Run CALLS in threads and -> the peak number inside `_once` at once. Each call is held until TARGET calls are inside (an Event, exact) or RENDEZVOUS seconds pass. A run with no overlap ends after RENDEZVOUS per call, so a serialising pool gives peak 1 and a no-lock pool forces overlap to peak 2 (threads wait for each other, no timing luck)."""
         seen = {"now": 0, "max": 0}
         lock = threading.Lock()
         reached = threading.Event()
@@ -102,12 +102,9 @@ class ConcurrencyTests(PoolBase):
             with lock:
                 seen["now"] += 1
                 seen["max"] = max(seen["max"], seen["now"])
-                if target and seen["now"] >= target:
+                if seen["now"] >= target:
                     reached.set()
-            if target:
-                reached.wait(10)
-            else:
-                time.sleep(0.3)
+            reached.wait(rendezvous)
             try:
                 return real_once(*a)
             finally:
@@ -123,14 +120,30 @@ class ConcurrencyTests(PoolBase):
         return seen["max"]
 
     def test_same_key_serialises(self):
-        self.assertEqual(self.run_threads([self.hover] * 3), 1)
+        # the pool must hold the key's entry lock while _once runs: a try-acquire from inside _once fails only then. A no-lock pool leaves the lock free and the check records it; no timing involved
+        free = []
+        real_once = self.pool._once
+
+        def once(key, e, argv, f):
+            if e.lock.acquire(blocking=False):
+                e.lock.release()
+                free.append(key)
+            return real_once(key, e, argv, f)
+
+        self.pool._once = once
+        ts = [threading.Thread(target=self.hover) for _ in range(3)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(30)
+        self.assertEqual(free, [])
 
     def test_different_keys_run_in_parallel(self):
         other = tracked_mkdtemp()
         Path(other, "pyproject.toml").write_text("")
         g = os.path.join(other, "b.py")
         Path(g).write_text("x\n")
-        peak = self.run_threads([self.hover, lambda: self.hover(g, ("py", other))], target=2)
+        peak = self.run_threads([self.hover, lambda: self.hover(g, ("py", other))], target=2)  # default rendezvous: both must be inside
         self.assertEqual(peak, 2)
 
     def test_many_threads_all_answer(self):
@@ -232,9 +245,8 @@ class LifecycleTests(PoolBase):
         os.environ["LSP_POOL_IDLE"] = "0"
         self.pool.interval = 0.05
         self.hover()
-        for _ in range(100):
-            if not self.pool.pids():
-                break
+        end = time.monotonic() + 10  # deadline: the janitor runs every 0.05 s, so this poll ends in well under a second
+        while self.pool.pids() and time.monotonic() < end:
             time.sleep(0.05)
         self.assertEqual(self.pool.pids(), [])
 

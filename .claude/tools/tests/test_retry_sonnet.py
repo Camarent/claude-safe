@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps
-from test_task_gates import TASK, _SeqBase, dev, ev
+from tests.support.task_gates import TASK, _SeqBase, dev, ev
 
 
 class PlanGapReTest(unittest.TestCase):

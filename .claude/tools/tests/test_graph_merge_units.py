@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -12,25 +13,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, graph_merge_fix, graph_merge_steps, pr_mode
+from pipeline import graph, graph_merge_fix, graph_merge_steps
 from pipeline.configuration import DONE, MERGE_CONFLICT_MARK, MERGE_RED_MARK
+from pipeline.tasks import parse_tasks
 from pipeline.util import paths, read_jsonl
-from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.graph_units import NOFLAGS, Base, done, ev, passed
 
-TASKS = """| task | what | owner | price | review |
-|---|---|---|---|---|
-| task-1 | a | dev | 1 | wave W1, haiku |
-| task-2 | b | dev | 1 | wave W2, haiku |
-
-## Graph
-wave 1: task-1
-wave 2: task-2
-flags: {flags}
-PRE-APPROVED: master merge
-"""
-NOFLAGS = "no-test no-audit no-retro no-push no-clean"
 # task ids as constants: a job worktree path holds its task name, so asserts read exact argument tokens, never a substring of the prompt
 T1, T2, T3, T4 = "task-1", "task-2", "task-3", "task-4"
 
@@ -41,64 +30,12 @@ def tasks_arg(prompt):
     return args[args.index("--tasks") + 1].split(",")
 
 
-def ev(kind, task, **kw):
-    return {"ev": kind, "task": task, **kw}
-
-
-def done(task, i, role="dev", verdict="DONE", file="f.md"):
-    return [ev("dispatch", task, id=i, agent=role, role=role, model="haiku"), ev("report", task, id=i, role=role, verdict=verdict, file=file)]
-
-
-def passed(task, i):
-    return done(task, i) + done(task, i + "r", "reviewer", "PASS")
-
-
-class Base(unittest.TestCase):
-    def setUp(self):
-        self.d = tracked_mkdtemp()
-        self.w = Path(self.d, ".work", "s")
-        self.w.mkdir(parents=True)
-        self.a = SimpleNamespace(stage="s", dir=self.d)
-        for name, val in (
-            ("has_origin", True),
-            ("pr_active", False),
-            ("gh_down", False),
-            ("direct_flow", True),
-            ("sweep_active", False),
-        ):  # legacy flow: an origin, no PR; tests never call gh
-            pa = mock.patch.object(pr_mode, name, return_value=val)
-            pa.start()
-            self.addCleanup(pa.stop)
-        self.evs = []
-        self.cfg()
-
-    def cfg(self, **kw):
-        Path(self.d, "pipeline.json").write_text(
-            json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True, **kw}),
-            encoding="utf-8",
-        )
-
-    def tasks(self, flags=NOFLAGS):
-        (self.w / "TASKS.md").write_text(TASKS.format(flags=flags), encoding="utf-8")
-
-    def log(self, *events):
-        self.evs.extend(events)
-        (self.w / "orch.jsonl").write_text("".join(json.dumps(e) + "\n" for e in self.evs), encoding="utf-8")
-
-    def patch(self, *a, **kw):
-        p = mock.patch.object(*a, **kw)
-        m = p.start()
-        self.addCleanup(p.stop)
-        return m
-
-
 class ScriptMerge(Base):
     def setUp(self):
         super().setUp()
         self.patch(graph_merge_steps, "_has_job_branches", return_value=True)
         self.patch(graph, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
         self.patch(graph_merge_steps, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
-        self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})  # the superset check reads it here
         self.patch(graph, "_unmerged_done", return_value=[])  # the merge ladder is under test here, not the done-but-unmerged check (LateMerge covers it)
         self.patch(graph_merge_steps, "run_index", return_value=0)
@@ -273,12 +210,25 @@ class ScriptMerge(Base):
         d = self.one()
         self.assertEqual((d["task"], d["agent"]), ("merge-w1-2", "script"))
 
-    def test_script_done_skips_the_fix_and_refreshes_index_once(self):
+    def test_script_done_skips_the_fix_and_dispatches_the_next_wave(self):
         self.tasks()
-        self.log(*passed("task-1", "a1"), *done("merge-w1", "a3", "script", "DONE"))
+        rep = self.w / "m1.md"
+        rep.write_text("VERDICT: DONE\n", encoding="utf-8")
+        self.log(*passed("task-1", "a1"), *done("merge-w1", "a3", "script", "DONE", str(rep)))
+        self.patch(graph_merge_fix, "_already_merged", return_value=False)  # a DONE must not reach the merger path
         r = graph.decide(self.a)
-        self.assertEqual(r["dispatches"][0]["task"], T2)
-        self.assertEqual(sum(1 for e in self.evs if e["task"] == "merge-fix-w1"), 0)
+        self.assertEqual([d["task"] for d in r["dispatches"]], [T2])
+
+    def test_script_merge_done_returns_none_without_fix(self):
+        # direct call: decide() returns early on a DONE merge, so the script route's own DONE guard is only seen here
+        self.tasks()
+        rep = self.w / "m1.md"
+        rep.write_text("VERDICT: DONE\n", encoding="utf-8")
+        self.log(*passed("task-1", "a1"), *done("merge-w1", "a3", "script", "DONE", str(rep)))
+        self.patch(graph_merge_fix, "_already_merged", return_value=False)
+        evs = read_jsonl(paths(self.a)[1])
+        members = [{"id": T1}]
+        self.assertIsNone(graph_merge_steps._script_merge(self.a, evs, members, 1, 0, []))
 
     def test_script_blocked_asks_lead(self):
         self.tasks()
@@ -396,7 +346,6 @@ PRE-APPROVED: master merge
         (self.w / "TASKS.md").write_text(text, encoding="utf-8")
         self.patch(graph, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_steps, "job_info", return_value={"branch": "b", "repos": {}})
-        self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})  # the superset check reads it here
         self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"))
         r = graph.decide(self.a)
@@ -426,7 +375,6 @@ flags: no-test no-audit no-retro no-push no-clean no-index
         (self.w / "TASKS.md").write_text(text, encoding="utf-8")
         self.patch(graph, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_steps, "job_info", return_value={"branch": "b", "repos": {}})
-        self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})  # the superset check reads it here
         self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"), *done("merge-w1-p1", "a5", "script", "FAIL"))
         d = graph.decide(self.a)["dispatches"][0]
@@ -535,9 +483,6 @@ class LateMerge(Base):
         self.patch(
             graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: None if tid in self.gone else {"branch": "job/t", "repos": {"main": "/p"}}
         )
-        self.patch(
-            graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: None if tid in self.gone else {"branch": "job/t", "repos": {"main": "/p"}}
-        )  # the superset check reads it here
         self.patch(graph.worktree, "empty_job", return_value=False)
         self.patch(graph_merge_steps, "run_index", return_value=0)
         (self.w / "TASKS.md").write_text(LATE_TASKS, encoding="utf-8")
@@ -623,9 +568,6 @@ class LateTaskBeforeNextWave(Base):
             graph_merge_steps,
             "job_info",
             side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None,
-        )
-        self.patch(
-            graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None
         )
         self.patch(
             graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None
@@ -715,6 +657,21 @@ class LateTaskBeforeNextWave(Base):
         self.assertEqual(r["action"], "ask_main")
         self.assertIn("still have an unmerged worktree branch", r["message"])
         self.assertIn(T3, r["message"])
+
+
+class TasksFixture(Base):
+    """The shared TASKS fixture: the parse_tasks waves match both the table rows' `wave WN` review cells and the Graph lines."""
+
+    def test_table_rows_and_graph_agree_with_parse_tasks(self):
+        self.tasks()
+        md = self.w / "TASKS.md"
+        parsed = {t["id"]: t["wave"] for t in parse_tasks(str(md))}
+        self.assertEqual(parsed, {T1: 1, T2: 2})
+        text = md.read_text(encoding="utf-8")
+        rows = {m[0]: int(m[1]) for m in re.findall(r"^\|\s*(task-\d+)\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*wave W(\d+)", text, re.M)}
+        self.assertEqual(rows, parsed)
+        graph = {t: int(w) for w, ids in re.findall(r"^wave\s*(\d+):\s*([^|\n]+)$", text, re.M) for t in re.findall(r"(?:task|ops)-\d+", ids)}
+        self.assertEqual(graph, parsed)
 
 
 if __name__ == "__main__":

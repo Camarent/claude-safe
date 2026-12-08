@@ -5,32 +5,12 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.configuration import (
-    ENV_GUARD_ALLOW,
-    ENV_GUARD_JOB,
-    ENV_GUARD_LOG,
-    ENV_GUARD_MAIN,
-    ENV_GUARD_WORKTREE,
-    GUARD_LOG_FILE,
-    GUARD_TOOLS,
-    MAIN_DIRT_REWORK_NOTE,
-    MAIN_WRITE_NOTE,
-    WORKTREE_CWD_AGENTS,
-)
+from pipeline.configuration import MAIN_DIRT_REWORK_NOTE, MAIN_WRITE_NOTE
 
-
-class GuardConstants(unittest.TestCase):
-    def test_env_names_are_distinct_strings(self):
-        names = [ENV_GUARD_WORKTREE, ENV_GUARD_MAIN, ENV_GUARD_ALLOW, ENV_GUARD_JOB, ENV_GUARD_LOG]
-        self.assertEqual(len(set(names)), len(names))
-        self.assertTrue(all(n.startswith("PIPELINE_GUARD_") for n in names))
-
-    def test_log_file_and_tools(self):
-        self.assertEqual(GUARD_LOG_FILE, "write-guard.jsonl")
-        self.assertEqual(GUARD_TOOLS, ("Write", "Edit", "MultiEdit", "NotebookEdit"))
-
-    def test_only_dev_roles_get_worktree_cwd(self):
-        self.assertEqual(WORKTREE_CWD_AGENTS, ("dev", "pl-dev"))
+# Deleted (assert-only, no call into the code under test, so they tested nothing):
+# - GuardConstants.test_env_names_are_distinct_strings: compared the ENV_GUARD_* constants with each other.
+# - test_log_file_and_tools: compared GUARD_LOG_FILE and GUARD_TOOLS with their own literals.
+# - test_only_dev_roles_get_worktree_cwd: compared WORKTREE_CWD_AGENTS with its own literal tuple.
 
 
 class NoteWording(unittest.TestCase):

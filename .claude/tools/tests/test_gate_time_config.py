@@ -15,14 +15,13 @@ from pipeline.configuration import (
     GATE_TIME_WARN_KEY,
     MERGE_ONLY_TESTS_DEFAULT,
     MERGE_ONLY_TESTS_KEY,
-    PROJECT_DEFAULTS,
     project,
 )
+from pipeline.configuration.project import final_gates_of, gates_of, merge_gates_of
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(os.path.dirname(TOOLS))
-PIPELINE_JSON = os.path.join(REPO, "pipeline.json")
 # literals the gate settings must not carry in the dev gate code: their values come from configuration
 DEV_GATE_LITERALS = ("test_lsp_e2e.py", "scripts/dev.sh cov", "scripts/dev.sh gate")
 
@@ -37,13 +36,14 @@ def settings_of(pipeline):
 
 class TestDefaults(unittest.TestCase):
     def test_gate_time_warn_default_per_kind(self):
-        self.assertEqual(PROJECT_DEFAULTS[GATE_TIME_WARN_KEY], {"unit": 120, "merge": 300, "full": 540})
-        self.assertEqual(GATE_TIME_WARN_DEFAULT, {"unit": 120, "merge": 300, "full": 540})
+        cfg = project(tracked_mkdtemp())
+        self.assertEqual(cfg[GATE_TIME_WARN_KEY], {"unit": 120, "merge": 300, "full": 540})
 
     def test_merge_only_and_dev_gate_defaults(self):
-        self.assertEqual(MERGE_ONLY_TESTS_DEFAULT, [])
-        self.assertEqual(DEV_GATE_FULL_CMDS_DEFAULT, ["scripts/dev.sh cov", "scripts/dev.sh gate"])
-        self.assertEqual(DEV_GATE_REPEAT_MAX_DEFAULT, 1)
+        cfg = project(tracked_mkdtemp())
+        self.assertEqual(cfg[MERGE_ONLY_TESTS_KEY], [])
+        self.assertEqual(cfg[DEV_GATE_FULL_CMDS_KEY], ["scripts/dev.sh cov", "scripts/dev.sh gate"])
+        self.assertEqual(cfg[DEV_GATE_REPEAT_MAX_KEY], 1)
 
     def test_empty_workspace_gets_the_defaults(self):
         cfg = project(tracked_mkdtemp())
@@ -67,15 +67,14 @@ class TestOverrides(unittest.TestCase):
 
 class TestRepoGates(unittest.TestCase):
     def setUp(self):
-        with open(PIPELINE_JSON, encoding="utf-8") as f:
-            self.repo = json.load(f)
+        self.cfg = project(REPO)
 
     def test_gates_keeps_its_four_unit_gates(self):
-        self.assertEqual([g["name"] for g in self.repo["gates"]], ["check", "dead", "sec", "ccn"])
+        self.assertEqual([g["name"] for g in gates_of(self.cfg)], ["check", "dead", "sec", "ccn"])
 
     def test_gates_final_is_cov_and_links(self):
         self.assertEqual(
-            self.repo["gates_final"],
+            final_gates_of(self.cfg),
             [
                 {"name": "cov", "cmd": "scripts/dev.sh cov --cov-xml coverage.xml"},
                 {"name": "links", "cmd": "scripts/dev.sh links"},
@@ -83,7 +82,7 @@ class TestRepoGates(unittest.TestCase):
         )
 
     def test_gates_merge_is_empty(self):
-        self.assertEqual(self.repo["gates_merge"], [])
+        self.assertEqual(merge_gates_of(self.cfg), [])
 
 
 class TestNoDevGateLiterals(unittest.TestCase):

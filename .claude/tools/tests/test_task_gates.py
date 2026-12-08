@@ -11,52 +11,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-os.environ["PIPELINE_NO_LEADS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import taskgates
 from pipeline import briefs, steps, steps_gate
-
-TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
-GATE_WHY = "task gates: full gate set in the job worktree; FAIL goes back to the dev"
-
-
-def ev(kind, **kw):
-    return {"ev": kind, "task": "task-1", **kw}
-
-
-def dev(i, model="haiku", free=False):
-    return ev("dispatch", id=i, agent="dev", role="dev", model=model, why=None, free=free)
-
-
-def done(i):
-    return ev("report", id=i, role="dev", verdict="DONE", file="d.md")
-
-
-def gate(i):
-    return ev("dispatch", id=i, agent="script", role="script", model=None, why=GATE_WHY)
-
-
-def gate_rep(i, verdict, file="g.md"):
-    return ev("report", id=i, role="script", verdict=verdict, file=file)
-
-
-class _SeqBase(unittest.TestCase):
-    def setUp(self):
-        self.d = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.d, True)
-        self.a = SimpleNamespace(stage="s", dir=self.d)
-        self.cfg()
-
-    def cfg(self, **kw):
-        base = {"worktrees": True, "gate": False, "testrun": False, "qualityrun": False, "prereview": True, "gates": [{"name": "lint", "cmd": "true"}]}
-        Path(self.d, "pipeline.json").write_text(json.dumps({**base, **kw}), encoding="utf-8")
-
-    def nxt(self, mine, task=TASK):
-        self.a.orch_events = mine
-        return steps.next_step(self.a, task, mine, "a9")
-
-    def who(self, r):
-        return (r["action"], r.get("role"), r.get("model"))
+from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, gate, gate_rep
 
 
 class GateSequenceTest(_SeqBase):

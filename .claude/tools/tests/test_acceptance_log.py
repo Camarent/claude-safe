@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import acceptance
 from pipeline.configuration import ACCEPTANCE_TMP_PREFIX, DONE, FAIL, REPORTS_DIR, WORK_DIR
-from tests.test_acceptance import PLAN, make_repo, worktrees
+from tests.support.acceptance import PLAN, make_repo, worktrees
 
 REPORTS = os.path.join(WORK_DIR, "f", REPORTS_DIR)  # relative to the workspace made by make_repo
 

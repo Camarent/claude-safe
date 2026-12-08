@@ -13,16 +13,15 @@ REPO = pathlib.Path(__file__).resolve().parents[3]
 
 
 class RetryNoteHelpTest(unittest.TestCase):
-    def test_docstring_names_replacement_text(self):
-        self.assertIn(PHRASE, cli_orch.__doc__ or "")
-
     def test_runbook_names_replacement_text(self):
         text = (REPO / ".claude" / "ORCHESTRATOR.md").read_text(encoding="utf-8")
         self.assertIn(PHRASE, text)
 
     def test_note_help_names_replacement_text(self):
         source = pathlib.Path(cli_orch.__file__).read_text(encoding="utf-8")
-        self.assertIn(PHRASE, source)
+        retry_help = [line for line in source.splitlines() if "help=" in line and "for retry:" in line]
+        self.assertEqual(len(retry_help), 1)
+        self.assertIn(PHRASE, retry_help[0])
 
 
 if __name__ == "__main__":

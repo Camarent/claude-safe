@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps
 from pipeline.configuration import MODEL_HAIKU, MODEL_SONNET
-from test_task_gates import TASK, _SeqBase, dev, ev
+from tests.support.task_gates import TASK, _SeqBase, dev, ev
 
 
 def rep(verdict, role="dev", i="a1"):
