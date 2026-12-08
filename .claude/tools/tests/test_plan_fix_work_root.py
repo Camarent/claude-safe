@@ -17,9 +17,10 @@ class PlanFixWorkRoot(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
-        self.seen = []
+        self.seen: list[list[str]] = []
 
         def fake_session(args, *_ignored, **_kw):
+            del _ignored, _kw  # the session signature of the real runner; the fake records only the args
             self.seen.append(list(args))
             return {"error": False, "result": "VERDICT: DONE", "seconds": 0, "cost_usd": 0}
 
