@@ -379,6 +379,7 @@ CLAUDE_RC_PREFIX = "wave: claude rc="  # result of a claude run that exited non-
 SESSION_END_STOPPED = "driver stopped"  # session_end reason: the driver stopped while the session ran
 SESSION_END_WALL_CAP = "wall cap"  # session_end reason: the session hit its wall-clock cap
 SESSION_END_TURN_CAP = "turn cap {}"  # session_end reason: the session hit its turn cap (the cap value fills the braces)
+SESSION_END_UNKNOWN = "unknown"  # session_end reason as cmd_next names it when the stage log has no session_end event for the dispatch
 SESSION_END_EXIT_CODE = "exit code {}"  # session_end reason: claude exited non-zero (the exit code fills the braces)
 LEAD_EV = "lead"  # metrics.jsonl event of one lead session of a stage (not a "session" row, so session totals stay the agents' sum)
 LEAD_AGENT_EV = "lead-agent"  # metrics.jsonl event of one agent a lead session spawned (subagents/ log) inside the stage window
