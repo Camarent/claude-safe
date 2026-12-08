@@ -4,6 +4,7 @@
 - _bash_reason and _write_reason: the rules check applies; the git rules and the shell-word split (segments_of, argv_of) live in vibe_git.
 """
 
+import glob
 import json
 import os
 import re
@@ -74,6 +75,8 @@ CALLS_LOG = "vibe-calls.jsonl"  # the pre_tool calls of one session, one JSON li
 BLOCKED_LOG = "vibe-blocked.jsonl"  # the calls that waited for an approval, one JSON line each
 GLOB_OR_BRACE_RE = re.compile(r"[*?\[{]")  # a shell pattern or brace list the guard does not expand: its operand is not checked as a literal path
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
+BRACE_LIST_RE = re.compile(r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")  # a brace list bash expands (`{a,b}`, `{a..b}`)
+RECURSIVE_READ_CMD_RE = re.compile(r"(?:^|[\s;&|(])(grep|ls)\b[^;&|]*\s(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive|--dereference-recursive)\b")
 REDIRECT_RE = re.compile(
     r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
 )  # `>|` noclobber, `>&file` and `&>` redirect forms too; a quoted target keeps its spaces and is unquoted by _redirect_path
@@ -114,11 +117,16 @@ def _redirect_path(raw) -> str:
 
 
 def _operand_inside(op, roots, cwd=None) -> bool:
-    """True when the path operand OP, relative to CWD (the worktree when None), resolves (links resolved) inside one of ROOTS. A stdin `-`, or a `~`, `$`, glob (`*?[`) or brace (`{`) the guard cannot expand, is not provably inside:
-    the shell expands it after the guard looks, so `*/..` can reach a link's target."""
-    if op == "-" or "~" in op or "$" in op or GLOB_OR_BRACE_RE.search(op):
+    """True when the path operand OP, relative to CWD (the worktree when None), resolves (links resolved) inside one of ROOTS. A stdin `-`, or a `~`, `$` or brace (`{`) the guard cannot expand, is not provably inside:
+    the shell expands it after the guard looks, so `*/..` can reach a link's target. A glob (`*?[`) is expanded here: it is inside when it matches at least one path and every match resolves inside one of ROOTS."""
+    if op == "-" or "~" in op or "$" in op or "{" in op:
         return False
     base = roots[0] if cwd is None else cwd
+    if GLOB_OR_BRACE_RE.search(op):
+        # escape the base only: a root holding `[`, `*` or `?` must match itself, the operand stays a glob
+        pattern = op if os.path.isabs(op) else os.path.join(glob.escape(base), op)
+        matches = glob.glob(pattern)
+        return bool(matches) and all(any(_under(match, root) for root in roots) for match in matches)
     path = op if os.path.isabs(op) else os.path.join(base, op)
     return any(_under(path, root) for root in roots)
 
@@ -154,10 +162,7 @@ def _recursive_reason(argv, worktree, cwd) -> str:
             return ""
     else:
         return ""
-    return (
-        f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Do not retry it in another form. "
-        "Name the files instead, with Vibe's grep tool or bash: `ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md` (a glob such as `DIR/*.md` works)."
-    )
+    return _recursive_deny(name)
 
 
 def _cd_dir(seg, cur, worktree):
@@ -213,10 +218,37 @@ def _cd_reason(argv, cwd, worktree) -> str:
     return f"`cd {target}` leaves the job worktree {worktree}. Work inside the worktree; name files there with relative paths."
 
 
+def _recursive_deny(name) -> str:
+    """-> the deny text for a recursive search by the command NAME (`grep`, `ls`): the approval a headless run cannot give, and the way out."""
+    return (
+        f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Do not retry it in another form. "
+        "Name the files instead, with Vibe's grep tool or bash: `ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md` (a glob such as `DIR/*.md` works)."
+    )
+
+
+def _brace_read_reason(cmd) -> str:
+    """'' when CMD has no brace list in a recursive `grep` or `ls`; else the deny text. The segment split cuts a brace list at its commas, so `grep -rh x docs/{../..,x}` passes with only `docs/` checked; the raw command is checked here."""
+    match = RECURSIVE_READ_CMD_RE.search(cmd)
+    if match and BRACE_LIST_RE.search(cmd):
+        return _recursive_deny(match.group(1))
+    return ""
+
+
+def _redirect_reason(cmd, worktree, scratch) -> str:
+    """'' when every shell redirect in CMD writes inside the worktree or scratch (or to /dev/null); else the deny text of the first one that does not."""
+    for m in REDIRECT_RE.finditer(cmd):
+        target = _redirect_path(m.group(1))
+        if target == DEV_NULL:
+            continue
+        if _write_reason(target, worktree, scratch):
+            return f"shell redirect to {target} is outside the job worktree {worktree} and scratch {scratch}. Redirect inside the worktree."
+    return ""
+
+
 def _bash_reason(cmd, worktree, scratch) -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
     segs = segments_of(cmd)
-    why = env_config_reason(cmd, is_git_call(cmd))
+    why = env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd)
     if why:
         return why
     for seg, cwd in zip(segs, _segment_cwds(cmd, segs, worktree), strict=True):
@@ -232,13 +264,7 @@ def _bash_reason(cmd, worktree, scratch) -> str:
         head = shlex.join(argv)
         if argv and not QRUN_HEAD_RE.match(head) and any(re.match(r, head) for r in test_runners()):
             return f"test run `{head}` is not wrapped in cs-qrun. Run it as `cs-qrun -- {head}`."
-    for m in REDIRECT_RE.finditer(cmd):
-        target = _redirect_path(m.group(1))
-        if target == DEV_NULL:
-            continue
-        if _write_reason(target, worktree, scratch):
-            return f"shell redirect to {target} is outside the job worktree {worktree} and scratch {scratch}. Redirect inside the worktree."
-    return ""
+    return _redirect_reason(cmd, worktree, scratch)
 
 
 def check(data, worktree, scratch, report="") -> str:

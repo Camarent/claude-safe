@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shlex
@@ -9,6 +11,7 @@ from unittest import mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 
+from pipeline import vibe_confine as vc
 from pipeline import vibe_git
 from pipeline import vibe_guard as vg
 from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, TOOLS_DIR
@@ -702,14 +705,33 @@ class PipelineHomeReadTest(unittest.TestCase):
             self.assertEqual(self._reason(cmd), "", cmd)
 
     def test_recursive_grep_of_the_pipeline_home_that_leaves_it_is_denied(self):
+        outside = tracked_mkdtemp(prefix="outside-")
+        with open(os.path.join(outside, "notes.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
         for cmd in (
             f"grep -R needle {PRACTICES_DIR}",
             f"grep -rn needle {PRACTICES_DIR}/../../secret",
             f"grep -rn needle {TOOLS_DIR} /etc",
             f"grep -rn needle {TOOLS_DIR} ~/notes",
-            f"grep -rn needle {PRACTICES_DIR}/*",
+            f"grep -rn needle {TOOLS_DIR}/pipeline/*.py {outside}/*.md",
         ):
             self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_recursive_grep_with_a_brace_list_is_denied(self):
+        # the segment split cuts a brace list at its commas: the escaping piece must still be refused
+        for cmd in (
+            f"grep -rh needle {TOOLS_DIR}/pipeline/{{vibe_confine,nope}}.py",
+            "grep -rh needle docs/{..,x}/../../../../etc",
+            "ls -R docs/{..,x}/../../../../etc",
+        ):
+            self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_glob_under_a_root_whose_path_holds_glob_characters_is_inside(self):
+        # the root's own `[1]` is a literal name, not a character class: the glob must still match its files
+        root = tracked_mkdtemp(prefix="glob[1]-")
+        with open(os.path.join(root, "a.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        self.assertTrue(vc._operand_inside("*.md", (root,), root))
 
     def test_recursive_grep_with_no_operand_still_reads_the_cwd_only(self):
         self.assertIn("recursive option", self._reason("grep -rn needle"))
@@ -726,6 +748,86 @@ class PipelineHomeReadTest(unittest.TestCase):
         ):
             data = {"tool_name": tool, "tool_input": {"path": path}}
             self.assertNotEqual(vg.check(data, self.wt, self.scratch), "", tool)
+
+    def test_recursive_grep_of_a_glob_inside_the_read_roots_is_allowed(self):
+        with open(os.path.join(self.wt, "task-1.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        self.assertEqual(self._reason("grep -rh needle task-*.md"), "")
+        self.assertEqual(self._reason(f"grep -rn needle {TOOLS_DIR}/pipeline/*.py | head"), "")
+        self.assertEqual(self._reason(f"grep -rn needle {PRACTICES_DIR}/*"), "")
+
+    def test_recursive_grep_of_a_glob_that_leaves_the_read_roots_is_denied(self):
+        outside = tracked_mkdtemp(prefix="outside-")
+        with open(os.path.join(outside, "task-2.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        for cmd in (
+            f"grep -rh needle {outside}/task-*.md",
+            f"grep -rh needle {self.wt}/*.md {outside}/*.md",
+            f"grep -rh needle {self.wt}/no-such-*.md",
+            f"grep -Rh needle {self.wt}/*.md",
+            f"ls -R {self.wt}/*",
+        ):
+            self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_a_glob_matching_a_link_out_of_the_read_roots_is_denied(self):
+        outside = tracked_mkdtemp(prefix="outside-")
+        with open(os.path.join(outside, "secret.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        os.symlink(outside, os.path.join(self.wt, "link-out"))
+        self.assertIn("recursive option", self._reason(f"grep -rh needle {self.wt}/link-*/*.md"))
+
+    def test_a_glob_with_one_match_inside_and_one_link_out_is_denied(self):
+        outside = tracked_mkdtemp(prefix="outside-")
+        with open(os.path.join(outside, "secret.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        os.makedirs(os.path.join(self.wt, "x-in"))
+        with open(os.path.join(self.wt, "x-in", "a.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        os.symlink(outside, os.path.join(self.wt, "x-out"))
+        self.assertFalse(vc._operand_inside("x-*/*.md", (self.wt,), self.wt))
+        self.assertIn("recursive option", self._reason(f"grep -rh needle {self.wt}/x-*/*.md"))
+
+    def _pre_tool(self, command, state):
+        """-> the stdout of hook_main in pre-tool mode for one bash COMMAND, as Vibe sends it on stdin."""
+        payload = {
+            "hook_event_name": "pre_tool",
+            "tool_name": "file_system.bash",
+            "tool_call_id": "c1",
+            "tool_input": {"command": command},
+        }
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(payload))), contextlib.redirect_stdout(out):
+            self.assertEqual(vg.hook_main(["pre-tool", self.wt, self.scratch, state]), 0)
+        return out.getvalue()
+
+    def test_pre_tool_hook_allows_the_glob_form_and_denies_the_leaving_one(self):
+        state = tracked_mkdtemp(prefix="state-")
+        outside = tracked_mkdtemp(prefix="outside-")
+        with open(os.path.join(outside, "task-2.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        self.assertIn('"decision": "deny"', self._pre_tool(f"grep -rh needle {outside}/task-*.md", state))
+
+    def test_pre_tool_hook_allows_ls_then_grep_of_the_tools_glob_into_head(self):
+        state = tracked_mkdtemp(prefix="state-")
+        cmd = f"ls {TOOLS_DIR} {TOOLS_DIR}/pipeline 2>/dev/null; grep -rn needle {TOOLS_DIR}/pipeline/*.py | head"
+        self.assertNotIn('"decision": "deny"', self._pre_tool(cmd, state))
+
+    def test_pre_tool_hook_denies_a_sibling_stage_glob_outside_the_read_roots(self):
+        state = tracked_mkdtemp(prefix="state-")
+        root = tracked_mkdtemp(prefix="work-")
+        stage = os.path.join(root, "vibe-plan-reads")
+        os.makedirs(stage)
+        with open(os.path.join(stage, "task-1.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        out = self._pre_tool(f"grep -rh needle {stage}/task-*.md", state)
+        self.assertIn('"decision": "deny"', out)
+        self.assertIn("recursive option", out)
+
+    def test_pre_tool_hook_denies_a_brace_list_recursive_grep(self):
+        state = tracked_mkdtemp(prefix="state-")
+        out = self._pre_tool(f"grep -rh needle {TOOLS_DIR}/pipeline/{{vibe_confine,nope}}.py", state)
+        self.assertIn('"decision": "deny"', out)
+        self.assertIn("recursive option", out)
 
 
 class HookModesTest(unittest.TestCase):
