@@ -72,14 +72,16 @@ def _reset_fix_chain(log, a):
 
 
 def _lint_retry_note(a, log) -> None:
-    """retry --note: refuse a note that names no path[:line]; print a warning for a path outside the task's scope, or a retry that repeats a PLAN GAP the task file did not close. Runs before any write."""
+    """retry --note: refuse a note that names no path[:line] or a path outside the task's Predicted paths or forbidden by its Done/Test lines; print a warning for a retry that repeats a PLAN GAP the task file did not close. Runs before any write."""
     if len(a.note) > RETRY_NOTE_MAX:
         sys.exit(f"note too long: {len(a.note)} chars, the limit is {RETRY_NOTE_MAX}; put the long value in a file and name the file in the note")
     path = os.path.join(a.dir, WORK_DIR, a.stage, f"{a.step}.md")
     has_task = os.path.isfile(path)
-    msgs = retry_note.lint(a.note, read_text(path) if has_task else "", path if has_task else "", _plan_gap_report(a, log))
-    if retry_note.refused(a.note):
-        sys.exit(msgs[0])
+    task_text = read_text(path) if has_task else ""
+    refusal = retry_note.refusal(a.note, task_text, path if has_task else "")
+    if refusal:
+        sys.exit(refusal)
+    msgs = retry_note.lint(a.note, task_text, path if has_task else "", _plan_gap_report(a, log))
     for m in msgs:
         print(m, file=sys.stderr)
 
