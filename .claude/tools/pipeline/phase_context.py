@@ -22,6 +22,7 @@ from pipeline.configuration import (
     DOCS_STALE_TAG,
     FAIL,
     FIXES,
+    LOCAL_MODEL_DOWN_MARKER,
     PHASES_DIR,
     PLAN_FILE,
     REPORTS_DIR,
@@ -249,7 +250,7 @@ def phase_context(repo, feature_dir, phase, cfg=None, digest=None, fallback=None
     lines += ["", *digest_lines]
     text = f"{phase['goal']}\n{' '.join(phase['paths'])}"
     named = digest(repo, text, cfg) if digest else None
-    if named is None or any(ln.startswith("(local model down") for ln in named):
+    if named is None or any(ln.startswith(f"({LOCAL_MODEL_DOWN_MARKER}") for ln in named):
         filled = fallback(text) if fallback is not None else ""  # the local model is down (or not wired): one metered Haiku session fills the file digest
         if filled:
             named = filled.splitlines()

@@ -8,10 +8,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import escalation_gate, plan_context
-from pipeline import steps_gate
+from pipeline import phase_context, stage_recall, steps_gate
 from pipeline.configuration import LOCAL_MODEL_DOWN_MARKER
 
 
@@ -68,6 +69,47 @@ class GateVetoMarkerTest(unittest.TestCase):
         r = steps_gate._gate_veto(a, {"id": "task-1"}, {"file": self.fail_file}, {"file": str(rep)}, haiku=lambda p: calls.append(p) or "haiku veto reason")
         self.assertEqual(calls, [])
         self.assertIn("brief broken", r["message"])
+
+    def _model_down_digest(self):
+        """The file-digest lines as plan_context._model_digest writes them when model_files raises OSError (the local model is down)."""
+        with mock.patch.object(plan_context, "model_files", side_effect=OSError("local model down")):
+            return plan_context._model_digest(self.d, [self.d], "goal\npath", {})
+
+    def test_phase_context_reader_falls_back_on_the_real_model_down_digest(self):
+        """pipeline.phase_context.phase_context sees the real model-down digest line and calls the Haiku fallback once."""
+        down = self._model_down_digest()
+        self.assertTrue(any(ln.startswith(f"({LOCAL_MODEL_DOWN_MARKER}") for ln in down))
+        calls: list[str] = []
+
+        def fallback(text):
+            calls.append(text)
+            return "haiku file digest"
+
+        phase = {"dir": "phase-1", "goal": "goal", "paths": ["path"], "done_when": "done"}
+        text = phase_context.phase_context(self.d, os.path.join(self.d, ".work", "s"), phase, {}, digest=lambda r, t, k: down, fallback=fallback)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("haiku file digest", text)
+
+    def test_stage_context_reader_falls_back_on_the_real_model_down_digest(self):
+        """pipeline.stage_recall.stage_context sees the model-down line in a plan-context file and calls the Haiku fallback once."""
+        down = self._model_down_digest()
+        cf = Path(self.d, "plan-context.md")
+        cf.write_text("\n".join(down) + "\n", encoding="utf-8")
+        calls: list[str] = []
+
+        def fallback(text):
+            calls.append(text)
+            return "haiku recall"
+
+        with (
+            mock.patch.object(stage_recall, "changed_files", return_value=[]),
+            mock.patch.object(stage_recall, "_stage_tasks", return_value=[]),
+            mock.patch.object(stage_recall, "find_context_files", return_value=[str(cf)]),
+            mock.patch.object(stage_recall, "_recall_lines", return_value=[]),
+        ):
+            text = stage_recall.stage_context(self.d, self.d, "base", "head", {}, fallback=fallback)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("haiku recall", text)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ from search.ctx_config import CTX_DEFAULTS, pick_roots
 from search.lpcall import changed_files, git_text
 
 from . import gitx
-from .configuration import METRICS_LOG
+from .configuration import LOCAL_MODEL_DOWN_MARKER, METRICS_LOG
 from .plan_files import paths_in
 from .util import swallowed
 
@@ -230,7 +230,7 @@ def stage_context(repo, stage_dir, base, head, cfg=None, fallback=None) -> str:
     cfs = find_context_files(stage_dir)
     if cfs:
         lines += _recall_lines(repo, stage_dir, base, head, cfg, cfs)
-        if fallback is not None and any("(local model down" in _cf_text(cf) for cf in cfs):
+        if fallback is not None and any(f"({LOCAL_MODEL_DOWN_MARKER}" in _cf_text(cf) for cf in cfs):
             filled = fallback(f"stage context of {os.path.basename(os.path.normpath(stage_dir))}: plan vs changes ({base}..{head})")
             if filled:
                 lines += ["", "## Haiku fallback (the local model was down; unverified leads)", *filled.splitlines()]
