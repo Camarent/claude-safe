@@ -106,7 +106,7 @@ class RetryPickConflictTest(unittest.TestCase):
         line = next(x for x in reason.split("\n") if x.startswith("then retry: "))
         argv = shlex.split(line.removeprefix("then retry: "))
         self.assertEqual(argv[:2], ["orch.py", "retry"])
-        with unittest.mock.patch.object(cli_orch, "cmd_reset") as reset:
+        with unittest.mock.patch.object(cli_orch, "cmd_reset") as reset, unittest.mock.patch.object(cli_orch, "_refuse_in_job_worktree"):  # the guard reads the real cwd
             cli_orch.main(argv[1:])  # the real retry parser: an argparse error would raise SystemExit here
         a = reset.call_args.args[0]
         self.assertEqual((a.name, a.step), ("s", "pick-step"))

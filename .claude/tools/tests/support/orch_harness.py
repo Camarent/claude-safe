@@ -36,6 +36,9 @@ class OrchHarness(unittest.TestCase):
             pa = mock.patch.object(pr_mode, name, return_value=val)
             pa.start()
             self.addCleanup(pa.stop)
+        guard = mock.patch.object(cli_orch, "_refuse_in_job_worktree")  # the refusal reads the real cwd: a run from a job worktree must not change these tests (test_cli_orch_wt_guard.py covers it)
+        guard.start()
+        self.addCleanup(guard.stop)
         self.config()
 
     def config(self, **kw):
