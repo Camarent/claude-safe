@@ -220,12 +220,21 @@ def _cd_reason(argv, cwd, worktree) -> str:
     return f"`cd {target}` leaves the job worktree {worktree}. Work inside the worktree; name files there with relative paths."
 
 
+RECURSIVE_ALLOWED_FORM = "name the files with Vibe's grep tool or bash, or a glob such as `DIR/*.md`, inside the worktree, the pipeline read dirs or the project work dir; no -r elsewhere"
+
+
 def _recursive_deny(name) -> str:
     """-> the deny text for a recursive search by the command NAME (`grep`, `ls`): the approval a headless run cannot give, and the way out."""
     return (
-        f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Do not retry it in another form. "
-        "Name the files instead, with Vibe's grep tool or bash: `ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md` (a glob such as `DIR/*.md` works)."
+        f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. "
+        f"Allowed: {RECURSIVE_ALLOWED_FORM}. Do not retry it in another form. "
+        "Example: `ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md`."
     )
+
+
+def _again_reason(why) -> str:
+    """-> the one-line deny for a call refused again with the same WHY: its first two sentences, the refusal and the allowed form (the example is not repeated)."""
+    return ". ".join(why.split(". ")[:2]).rstrip(".") + "."
 
 
 def _brace_read_reason(cmd) -> str:
@@ -342,6 +351,12 @@ def _log_blocked(state, tool, why) -> None:
         pass
 
 
+def _refused_before(state, why) -> bool:
+    """True when the state dir STATE's log already holds a refusal with the same WHY (compared as logged, up to VIBE_LOG_TEXT_MAX)."""
+    text = str(why)[:VIBE_LOG_TEXT_MAX]
+    return any(row.get("why") == text for row in _rows(os.path.join(state, BLOCKED_LOG)))
+
+
 def refused_calls(state) -> list[dict]:
     """-> every refused call logged in the state dir STATE as {tool, command, why}, in full (the log keeps each text up to VIBE_LOG_TEXT_MAX); [] when none."""
     return [
@@ -430,8 +445,9 @@ def hook_main(argv) -> int:
     except (ValueError, OSError) as err:
         why = f"hook input cannot be checked ({err}); the call is denied."
     if why:
+        again = _refused_before(state, why)
         _log_blocked(state, "refused by the guard", why)
-        print(json.dumps({"decision": "deny", "reason": why}))
+        print(json.dumps({"decision": "deny", "reason": _again_reason(why) if again else why}))
     elif rewritten:
         print(json.dumps({"decision": "allow", "hook_specific_output": {"tool_input": data["tool_input"]}}))
     return 0

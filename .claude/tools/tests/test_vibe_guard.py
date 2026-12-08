@@ -500,7 +500,7 @@ class RecursiveSearchTest(unittest.TestCase):
         ):
             why = self._reason(cmd)
             self.assertIn("recursive option", why, cmd)
-            self.assertIn("Name the files", why, cmd)
+            self.assertIn("name the files", why, cmd)
             self.assertIn("grep tool", why, cmd)
 
     def test_recursive_grep_after_a_cd_or_through_a_link_is_denied(self):
@@ -889,6 +889,18 @@ class HookModesTest(unittest.TestCase):
         self.assertIn(mark, stop)
         self.assertIn("git push origin b0", stop)
 
+    def test_a_repeated_refusal_says_the_allowed_form_once_in_one_line(self):
+        first = json.loads(self._pre_tool("grep -rn x /etc"))["reason"]
+        second = json.loads(self._pre_tool("grep -rn x /etc"))["reason"]
+        self.assertIn("Example:", first, "the first refusal keeps the full text")
+        self.assertNotIn("\n", second)
+        self.assertNotIn("Example:", second, "the repeat does not repeat the example")
+        self.assertIn("recursive option", second)
+        self.assertEqual(second.count("Allowed:"), 1)
+        self.assertNotIn("Allowed:", first.split("Allowed:", 1)[1], "the full text states the allowed form once")
+        other = json.loads(self._pre_tool("git push origin HEAD"))["reason"]
+        self.assertNotIn("recursive option", other, "a different refusal keeps its own text")
+
     def test_pre_tool_fails_closed_on_bad_input(self):
         out = self._run("pre-tool", None)
         self.assertIn('"decision": "deny"', out)
@@ -1089,6 +1101,19 @@ class ProjectWorkReadTest(unittest.TestCase):
             f"grep -rn needle {self.work}/../src/app.py {self.work}",
         ):
             self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_each_refused_recursive_read_names_the_allowed_form_in_one_line(self):
+        for cmd in (
+            f"ls {self.proj}/src ; grep -rh needle {self.proj}/src/*.py",
+            f"grep -rh needle {self.proj}/other/stage-b/task-*.md",
+            f"grep -R needle {self.proj}/src",
+            f"ls -R {self.proj}/src",
+        ):
+            reason = self._reason(cmd)
+            self.assertIn("recursive option", reason, cmd)
+            self.assertIn("Allowed: name the files with Vibe's grep tool or bash, or a glob", reason, cmd)
+            self.assertIn("the pipeline read dirs or the project work dir; no -r elsewhere", reason, cmd)
+            self.assertNotIn("\n", reason, cmd)
 
     def test_a_write_under_the_work_dir_stays_denied(self):
         target = os.path.join(self.work, "stage-b", "task-1.md")
