@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import vibe_prompt
+from pipeline import provider_vibe, vibe_prompt
 from pipeline.configuration import VIBE_CLAUDE_ONLY_TOOLS
 from pipeline.util import split_fence
 
@@ -204,6 +204,17 @@ class SessionInputsTest(unittest.TestCase):
         args = ["-p", "--agent", "fixture", "--add-dir", self.tmp.name, "--add-dir", work, "--", "t"]
         _, _, read_dirs = vibe_prompt.session_inputs(args, self.tmp.name)
         self.assertEqual(read_dirs, [work])
+
+    def test_the_work_root_of_a_session_is_its_work_dir_from_add_dir(self):
+        work = os.path.join(self.tmp.name, ".work")
+        args = ["-p", "--agent", "fixture", "--add-dir", self.tmp.name, "--add-dir", work, "--", "t"]
+        _, _, read_dirs = vibe_prompt.session_inputs(args, self.tmp.name)
+        self.assertEqual(provider_vibe._work_root(read_dirs), work)
+
+    def test_the_work_root_is_empty_when_no_add_dir_is_a_work_dir(self):
+        args = ["-p", "--agent", "fixture", "--add-dir", self.tmp.name, "--", "t"]
+        _, _, read_dirs = vibe_prompt.session_inputs(args, self.tmp.name)
+        self.assertEqual(provider_vibe._work_root(read_dirs), "")
 
     def test_the_notes_dir_next_to_work_is_a_read_dir_when_it_exists(self):
         work = os.path.join(self.tmp.name, ".work")

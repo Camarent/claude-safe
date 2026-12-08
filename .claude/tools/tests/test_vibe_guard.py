@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shlex
@@ -9,6 +11,7 @@ from unittest import mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 
+from pipeline import vibe_confine as vc
 from pipeline import vibe_git
 from pipeline import vibe_guard as vg
 from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, TOOLS_DIR
@@ -112,6 +115,20 @@ class ConfineTest(unittest.TestCase):
         self.assertTrue(by_type["pre_tool"].get("strict"), "a failing guard blocks the call")
         self.assertEqual(by_type["notification"]["match"], "approval_requested")
         self.assertIn("pre_llm", by_type)
+
+    def test_pre_tool_hook_carries_the_work_dir_read_root(self):
+        """The project work dir reaches the pre_tool hook as the named argument read=<dir>, so a recursive read may reach it."""
+        work = tracked_mkdtemp(prefix="work-")
+        wt, scratch = _job()
+        path = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch, read=work)
+        with open(os.path.join(os.path.dirname(path), vg.VIBE_HOOKS_NAME), "rb") as f:
+            hooks = tomllib.load(f)["hooks"]
+        guard = next(h for h in hooks if h["type"] == "pre_tool")["command"]
+        self.assertIn(f"read={work}", shlex.split(guard), guard)
+        plain = vg.confine(wt, tracked_mkdtemp(prefix="home-"), scratch)
+        with open(os.path.join(os.path.dirname(plain), vg.VIBE_HOOKS_NAME), "rb") as f:
+            no_read = next(h for h in tomllib.load(f)["hooks"] if h["type"] == "pre_tool")["command"]
+        self.assertFalse(any(t.startswith("read=") for t in shlex.split(no_read)), no_read)
 
     def test_each_session_gets_its_own_home(self):
         """The job scratch dir is shared by parallel sessions: one config path per stage let them overwrite each other's worktree path."""
@@ -483,7 +500,7 @@ class RecursiveSearchTest(unittest.TestCase):
         ):
             why = self._reason(cmd)
             self.assertIn("recursive option", why, cmd)
-            self.assertIn("Name the files", why, cmd)
+            self.assertIn("name the files", why, cmd)
             self.assertIn("grep tool", why, cmd)
 
     def test_recursive_grep_after_a_cd_or_through_a_link_is_denied(self):
@@ -702,14 +719,33 @@ class PipelineHomeReadTest(unittest.TestCase):
             self.assertEqual(self._reason(cmd), "", cmd)
 
     def test_recursive_grep_of_the_pipeline_home_that_leaves_it_is_denied(self):
+        outside = tracked_mkdtemp(prefix="outside-")
+        with open(os.path.join(outside, "notes.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
         for cmd in (
             f"grep -R needle {PRACTICES_DIR}",
             f"grep -rn needle {PRACTICES_DIR}/../../secret",
             f"grep -rn needle {TOOLS_DIR} /etc",
             f"grep -rn needle {TOOLS_DIR} ~/notes",
-            f"grep -rn needle {PRACTICES_DIR}/*",
+            f"grep -rn needle {TOOLS_DIR}/pipeline/*.py {outside}/*.md",
         ):
             self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_recursive_grep_with_a_brace_list_is_denied(self):
+        # the segment split cuts a brace list at its commas: the escaping piece must still be refused
+        for cmd in (
+            f"grep -rh needle {TOOLS_DIR}/pipeline/{{vibe_confine,nope}}.py",
+            "grep -rh needle docs/{..,x}/../../../../etc",
+            "ls -R docs/{..,x}/../../../../etc",
+        ):
+            self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_glob_under_a_root_whose_path_holds_glob_characters_is_inside(self):
+        # the root's own `[1]` is a literal name, not a character class: the glob must still match its files
+        root = tracked_mkdtemp(prefix="glob[1]-")
+        with open(os.path.join(root, "a.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        self.assertTrue(vc._operand_inside("*.md", (root,), root))
 
     def test_recursive_grep_with_no_operand_still_reads_the_cwd_only(self):
         self.assertIn("recursive option", self._reason("grep -rn needle"))
@@ -726,6 +762,86 @@ class PipelineHomeReadTest(unittest.TestCase):
         ):
             data = {"tool_name": tool, "tool_input": {"path": path}}
             self.assertNotEqual(vg.check(data, self.wt, self.scratch), "", tool)
+
+    def test_recursive_grep_of_a_glob_inside_the_read_roots_is_allowed(self):
+        with open(os.path.join(self.wt, "task-1.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        self.assertEqual(self._reason("grep -rh needle task-*.md"), "")
+        self.assertEqual(self._reason(f"grep -rn needle {TOOLS_DIR}/pipeline/*.py | head"), "")
+        self.assertEqual(self._reason(f"grep -rn needle {PRACTICES_DIR}/*"), "")
+
+    def test_recursive_grep_of_a_glob_that_leaves_the_read_roots_is_denied(self):
+        outside = tracked_mkdtemp(prefix="outside-")
+        with open(os.path.join(outside, "task-2.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        for cmd in (
+            f"grep -rh needle {outside}/task-*.md",
+            f"grep -rh needle {self.wt}/*.md {outside}/*.md",
+            f"grep -rh needle {self.wt}/no-such-*.md",
+            f"grep -Rh needle {self.wt}/*.md",
+            f"ls -R {self.wt}/*",
+        ):
+            self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_a_glob_matching_a_link_out_of_the_read_roots_is_denied(self):
+        outside = tracked_mkdtemp(prefix="outside-")
+        with open(os.path.join(outside, "secret.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        os.symlink(outside, os.path.join(self.wt, "link-out"))
+        self.assertIn("recursive option", self._reason(f"grep -rh needle {self.wt}/link-*/*.md"))
+
+    def test_a_glob_with_one_match_inside_and_one_link_out_is_denied(self):
+        outside = tracked_mkdtemp(prefix="outside-")
+        with open(os.path.join(outside, "secret.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        os.makedirs(os.path.join(self.wt, "x-in"))
+        with open(os.path.join(self.wt, "x-in", "a.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        os.symlink(outside, os.path.join(self.wt, "x-out"))
+        self.assertFalse(vc._operand_inside("x-*/*.md", (self.wt,), self.wt))
+        self.assertIn("recursive option", self._reason(f"grep -rh needle {self.wt}/x-*/*.md"))
+
+    def _pre_tool(self, command, state):
+        """-> the stdout of hook_main in pre-tool mode for one bash COMMAND, as Vibe sends it on stdin."""
+        payload = {
+            "hook_event_name": "pre_tool",
+            "tool_name": "file_system.bash",
+            "tool_call_id": "c1",
+            "tool_input": {"command": command},
+        }
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(payload))), contextlib.redirect_stdout(out):
+            self.assertEqual(vg.hook_main(["pre-tool", self.wt, self.scratch, state]), 0)
+        return out.getvalue()
+
+    def test_pre_tool_hook_allows_the_glob_form_and_denies_the_leaving_one(self):
+        state = tracked_mkdtemp(prefix="state-")
+        outside = tracked_mkdtemp(prefix="outside-")
+        with open(os.path.join(outside, "task-2.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        self.assertIn('"decision": "deny"', self._pre_tool(f"grep -rh needle {outside}/task-*.md", state))
+
+    def test_pre_tool_hook_allows_ls_then_grep_of_the_tools_glob_into_head(self):
+        state = tracked_mkdtemp(prefix="state-")
+        cmd = f"ls {TOOLS_DIR} {TOOLS_DIR}/pipeline 2>/dev/null; grep -rn needle {TOOLS_DIR}/pipeline/*.py | head"
+        self.assertNotIn('"decision": "deny"', self._pre_tool(cmd, state))
+
+    def test_pre_tool_hook_denies_a_sibling_stage_glob_outside_the_read_roots(self):
+        state = tracked_mkdtemp(prefix="state-")
+        root = tracked_mkdtemp(prefix="work-")
+        stage = os.path.join(root, "vibe-plan-reads")
+        os.makedirs(stage)
+        with open(os.path.join(stage, "task-1.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        out = self._pre_tool(f"grep -rh needle {stage}/task-*.md", state)
+        self.assertIn('"decision": "deny"', out)
+        self.assertIn("recursive option", out)
+
+    def test_pre_tool_hook_denies_a_brace_list_recursive_grep(self):
+        state = tracked_mkdtemp(prefix="state-")
+        out = self._pre_tool(f"grep -rh needle {TOOLS_DIR}/pipeline/{{vibe_confine,nope}}.py", state)
+        self.assertIn('"decision": "deny"', out)
+        self.assertIn("recursive option", out)
 
 
 class HookModesTest(unittest.TestCase):
@@ -750,6 +866,15 @@ class HookModesTest(unittest.TestCase):
     def _pre_tool(self, command):
         return self._run("pre-tool", {"hook_event_name": "pre_tool", "tool_name": "file_system.bash", "tool_call_id": "c1", "tool_input": {"command": command}})
 
+    def test_refused_call_is_logged_with_its_whole_command(self):
+        from pipeline import vibe_confine
+
+        command = "git push origin " + "b" * 400
+        self.assertIn('"decision": "deny"', self._pre_tool(command))
+        with open(os.path.join(self.state, vibe_confine.BLOCKED_LOG), encoding="utf-8") as f:
+            row = json.loads(f.readline())
+        self.assertEqual(row["command"], command)
+
     def test_pre_tool_allows_an_ordinary_command_and_denies_a_push(self):
         self.assertEqual(self._pre_tool("ls"), "")
         self.assertIn('"decision": "deny"', self._pre_tool("git push origin HEAD"))
@@ -763,6 +888,65 @@ class HookModesTest(unittest.TestCase):
         stop = self._run("pre-llm", None, "3", mark)
         self.assertIn(mark, stop)
         self.assertIn("git push origin b0", stop)
+
+    def test_a_repeated_refusal_says_the_allowed_form_once_in_one_line(self):
+        first = json.loads(self._pre_tool("grep -rn x /etc"))["reason"]
+        second = json.loads(self._pre_tool("grep -rn x /etc"))["reason"]
+        self.assertIn("Example:", first, "the first refusal keeps the full text")
+        self.assertNotIn("\n", second)
+        self.assertNotIn("Example:", second, "the repeat does not repeat the example")
+        self.assertIn("recursive option", second)
+        self.assertEqual(second.count("Allowed:"), 1)
+        self.assertNotIn("Allowed:", first.split("Allowed:", 1)[1], "the full text states the allowed form once")
+        other = json.loads(self._pre_tool("git push origin HEAD"))["reason"]
+        self.assertNotIn("recursive option", other, "a different refusal keeps its own text")
+
+    def _assert_short_repeat(self, payload):
+        first = json.loads(self._run("pre-tool", payload))["reason"]
+        second = json.loads(self._run("pre-tool", payload))["reason"]
+        self.assertIn(vc.RETRY_MARK, first, "the first refusal keeps the example")
+        self.assertEqual(second, first.partition(vc.RETRY_MARK)[0].rstrip(), "the repeat is the text before the retry mark")
+        self.assertLess(len(second), len(first))
+        self.assertNotIn("Example:", second)
+
+    def test_unwrapped_test_run_repeat_is_short(self):
+        self._assert_short_repeat(
+            {"hook_event_name": "pre_tool", "tool_name": "file_system.bash", "tool_call_id": "c3", "tool_input": {"command": "pytest tests"}}
+        )
+
+    def test_write_without_path_key_repeat_is_short(self):
+        self._assert_short_repeat({"hook_event_name": "pre_tool", "tool_name": "file_system.write_file", "tool_call_id": "c4", "tool_input": {"content": "x"}})
+
+    def test_bash_without_command_string_repeat_is_short(self):
+        self._assert_short_repeat({"hook_event_name": "pre_tool", "tool_name": "file_system.bash", "tool_call_id": "c5", "tool_input": {"command": 3}})
+
+    def test_every_repeatable_deny_text_has_a_one_line_short_form_with_the_allowed_form(self):
+        wt, scratch = "/work/wt", "/work/scratch"
+        cases = (
+            (vc._recursive_deny("grep"), vc.RECURSIVE_ALLOWED_FORM),
+            (vc._recursive_deny("ls"), vc.RECURSIVE_ALLOWED_FORM),
+            (vc._brace_read_reason("grep -rh x docs/{../..,x}"), vc.RECURSIVE_ALLOWED_FORM),
+            (vc._cd_reason(["cd", "/etc"], None, wt), "Work inside the worktree"),
+            (vc._redirect_reason("echo x > /etc/x", wt, scratch), "Redirect inside the worktree."),
+            (vc._write_reason("/etc/x.md", wt, scratch), "Write inside the worktree."),
+        )
+        for full, allowed in cases:
+            self.assertTrue(full, "the case must produce a deny text")
+            short = vc._again_reason(full)
+            self.assertNotIn("\n", short)
+            self.assertLess(len(short), len(full))
+            self.assertIn(allowed, short)
+            self.assertNotIn("Example:", short)
+
+    def test_a_dot_space_in_the_refused_path_does_not_change_the_repeat(self):
+        write = {"hook_event_name": "pre_tool", "tool_name": "file_system.write_file", "tool_call_id": "c2", "tool_input": {"path": "/etc/a. b.md"}}
+        first = json.loads(self._run("pre-tool", write))["reason"]
+        second = json.loads(self._run("pre-tool", write))["reason"]
+        self.assertIn("/etc/a. b.md", first)
+        self.assertIn("/etc/a. b.md", second, "the short form keeps the whole refused path")
+        self.assertEqual(second, vc._again_reason(first), "the repeat is the text before the retry mark")
+        self.assertNotIn("Example:", second)
+        self.assertEqual(vc._again_reason("refused `/x/a. b.md`. Use the worktree."), "refused `/x/a. b.md`. Use the worktree.")
 
     def test_pre_tool_fails_closed_on_bad_input(self):
         out = self._run("pre-tool", None)
@@ -932,6 +1116,60 @@ class RewriteRecursiveGrepTest(unittest.TestCase):
         answer, _ = self._hook("grep -rn needle docs/a.md > /etc/out.txt")
         self.assertEqual(answer["decision"], "deny")
         self.assertIn("outside the job worktree", answer["reason"])
+
+
+class ProjectWorkReadTest(unittest.TestCase):
+    """A plan-fix session reads the project work dir (the sibling stages' task files) with a recursive grep; the project source and writes there stay denied."""
+
+    def setUp(self):
+        self.wt, self.scratch = _job()
+        self.proj = tracked_mkdtemp(prefix="proj-")
+        self.work = os.path.join(self.proj, ".work")
+        os.makedirs(os.path.join(self.work, "stage-b"))
+        os.makedirs(os.path.join(self.proj, "src"))
+        with open(os.path.join(self.work, "stage-b", "task-1.md"), "w", encoding="utf-8") as f:
+            f.write("needle\n")
+        with open(os.path.join(self.proj, "src", "app.py"), "w", encoding="utf-8") as f:
+            f.write("needle = 1\n")
+
+    def _reason(self, command, read=None):
+        read = self.work if read is None else read
+        return vg.check({"tool_name": "file_system.bash", "tool_input": {"command": command}}, self.wt, self.scratch, read=read)
+
+    def test_recursive_grep_of_a_sibling_stage_task_glob_is_allowed_with_the_work_dir_as_read_root(self):
+        cmd = f"grep -rh needle {self.work}/stage-b/task-*.md"
+        self.assertEqual(self._reason(cmd), "", cmd)
+        self.assertNotEqual(self._reason(cmd, read=""), "", "no read root named: the work dir is outside the worktree")
+
+    def test_project_source_and_a_dotdot_escape_out_of_the_work_dir_are_denied(self):
+        for cmd in (
+            f"grep -rn needle {self.proj}/src",
+            f"grep -rn needle {self.work}/../src",
+            f"grep -rn needle {self.work}/../src/app.py {self.work}",
+        ):
+            self.assertIn("recursive option", self._reason(cmd), cmd)
+
+    def test_each_refused_recursive_read_names_the_allowed_form_in_one_line(self):
+        for cmd in (
+            f"ls {self.proj}/src ; grep -rh needle {self.proj}/src/*.py",
+            f"grep -rh needle {self.proj}/other/stage-b/task-*.md",
+            f"grep -R needle {self.proj}/src",
+            f"ls -R {self.proj}/src",
+        ):
+            reason = self._reason(cmd)
+            self.assertIn("recursive option", reason, cmd)
+            self.assertIn("Allowed: name the files with Vibe's grep tool or bash, or a glob", reason, cmd)
+            self.assertIn("the pipeline read dirs or the project work dir; no -r elsewhere", reason, cmd)
+            self.assertNotIn("\n", reason, cmd)
+
+    def test_a_write_under_the_work_dir_stays_denied(self):
+        target = os.path.join(self.work, "stage-b", "task-1.md")
+        for data in (
+            {"tool_name": "file_system.write_file", "tool_input": {"path": target}},
+            {"tool_name": "file_system.edit", "tool_input": {"path": target}},
+        ):
+            self.assertNotEqual(vg.check(data, self.wt, self.scratch, read=self.work), "", data)
+        self.assertNotEqual(self._reason(f"echo x > {target}"), "", "a shell redirect into the work dir")
 
 
 class DiffCheckTest(unittest.TestCase):

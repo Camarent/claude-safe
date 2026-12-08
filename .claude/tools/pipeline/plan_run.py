@@ -83,7 +83,12 @@ def verdict_of(text) -> str:
 
 def session(a, c, model, prompt, tag) -> str:
     step(c, tag, "start", model=model)
-    u = session_mod.session_of(a)(claude.claude_args("architect", model, EFFORT[model], prompt), a.dir, role=PLAN_FIX if tag == PLAN_FIX else None)
+    work_dirs = (
+        (os.path.dirname(feature_dir(a)),) if tag == PLAN_FIX else ()
+    )  # plan-fix reads the project's other stages' task files: its `.work` is a read root
+    u = session_mod.session_of(a)(
+        claude.claude_args("architect", model, EFFORT[model], prompt, add_dirs=work_dirs), a.dir, role=PLAN_FIX if tag == PLAN_FIX else None
+    )
     v = "ERROR" if u["error"] else verdict_of(u["result"])
     metrics.session_line(c, tag, "architect", model, u, verdict=v)
     write_text(os.path.join(feature_dir(a), "plan-last.md"), (u["result"] or "")[-2000:])

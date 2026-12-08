@@ -86,4 +86,5 @@ def session(
         ),  # why it failed (provider_vibe.failure_kind), its error text and wall seconds: the claude row carries them too
         "vibe_failure_error": str(res.get("error") or ""),
         "vibe_failure_seconds": res.get("seconds", 0),
+        "vibe_refused": res.get("refused", []),  # every refused call of the failed run, in full
     }

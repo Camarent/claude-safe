@@ -22,8 +22,8 @@ import tempfile
 import threading
 import time
 
-from . import vibe_guard
-from .configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, VIBE_BLOCKED_MARK, VIBE_PROVIDER, VIBE_STOP_NOTICE, VIBE_TURN_CAP_MARK, tool_setting
+from . import vibe_confine, vibe_guard
+from .configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, VIBE_BLOCKED_MARK, VIBE_PROVIDER, VIBE_STOP_NOTICE, VIBE_TURN_CAP_MARK, WORK_DIR, tool_setting
 from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
 
@@ -49,6 +49,11 @@ FAIL_KIND_PREFIXES = (  # (error text prefix, failure kind): the first match nam
 FAIL_KIND_OTHER = "crash"  # a non-zero exit with stderr text that no prefix names
 SLOTS = threading.BoundedSemaphore(tool_setting("VIBE_MAX_PARALLEL"))  # vibe runs at once, process-wide
 ERROR_MAX = 300  # chars of a vibe stderr kept in the error text
+
+
+def _work_root(read_dirs):
+    """The project work dir among READ_DIRS (a read root for recursive reads only), or "" when none is one."""
+    return next((d for d in read_dirs if os.path.basename(os.path.normpath(d)) == WORK_DIR), "")
 
 
 def _cost_usd(model, usage):
@@ -349,7 +354,13 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     home = os.path.expanduser("~")
     try:
         config = vibe_guard.confine(
-            cwd, home, (env_extra or {}).get(ENV_SCRATCH_DIR), tool_setting("VIBE_MAX_DENIALS"), VIBE_BLOCKED_MARK, (env_extra or {}).get(ENV_REPORT_FILE, "")
+            cwd,
+            home,
+            (env_extra or {}).get(ENV_SCRATCH_DIR),
+            tool_setting("VIBE_MAX_DENIALS"),
+            VIBE_BLOCKED_MARK,
+            (env_extra or {}).get(ENV_REPORT_FILE, ""),
+            _work_root(read_dirs),
         )
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
@@ -361,6 +372,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     try:
         res = _with_retries(attempt, retries, backoff, sleep, cap, clock)
         out = _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, (env_extra or {}).get(ENV_REPORT_FILE, ""))
-        return {**out, "cap_s": cap}  # the kill cap of the run: a metrics field, to compare with its seconds
+        # the kill cap of the run (a metrics field, to compare with its seconds) and its refused calls in full, read before the home goes
+        return {**out, "cap_s": cap, "refused": vibe_confine.refused_calls(session_home)}
     finally:
         _remove_home(session_home)

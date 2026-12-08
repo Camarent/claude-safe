@@ -4,13 +4,14 @@ function and the entry scripts (the composition root) are the only place that bu
 import ast
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import claude, providers, routed_session
+from pipeline import claude, provider_vibe, providers, routed_session
 from pipeline import session as session_mod
 from pipeline.run import Run
 
@@ -124,6 +125,33 @@ class SessionOf(unittest.TestCase):
         for name in ("wave.py", "plan.py"):
             with open(os.path.join(TOOLS, name), encoding="utf-8") as f:
                 self.assertIn("session=routed_session.session", f.read(), name)
+
+
+class VibeRunReadDirs(unittest.TestCase):
+    """_vibe_run hands the `.work` read dir of the claude args to provider_vibe.run as its read_dirs."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cwd = tmp.name
+        self.work = os.path.join(self.cwd, ".work")
+        os.mkdir(self.work)
+        run = mock.patch.object(provider_vibe, "run", autospec=True, return_value=CLAIMED_VIBE)
+        self.mock_run = run.start()
+        self.addCleanup(run.stop)
+
+    def test_the_work_add_dir_reaches_provider_vibe_as_the_work_root(self):
+        args = ["-p", "--add-dir", self.work, "--", "PROMPT"]
+        routed_session._vibe_run(VIBE_ROW, args, self.cwd, 900, None, None)
+        read_dirs = self.mock_run.call_args.kwargs["read_dirs"]
+        self.assertIn(self.work, read_dirs)
+        self.assertEqual(provider_vibe._work_root(read_dirs), self.work)
+
+    def test_args_without_a_work_add_dir_leave_no_work_root(self):
+        args = ["-p", "--add-dir", self.cwd, "--", "PROMPT"]
+        routed_session._vibe_run(VIBE_ROW, args, self.cwd, 900, None, None)
+        read_dirs = self.mock_run.call_args.kwargs["read_dirs"]
+        self.assertEqual(provider_vibe._work_root(read_dirs), "")
 
 
 if __name__ == "__main__":

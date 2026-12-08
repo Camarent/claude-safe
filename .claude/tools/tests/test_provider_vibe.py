@@ -207,7 +207,7 @@ class VibeTests(unittest.TestCase):
 
     def test_result_keys_are_claude_usage_plus_vibe_fields(self):
         res = self.run_mode("ok")
-        expected = set(claude.usage({}).keys()) | {"provider", "model", "lp_calls", "clean_failure", "failure_kind", "denial_count", "cap_s"}
+        expected = set(claude.usage({}).keys()) | {"provider", "model", "lp_calls", "clean_failure", "failure_kind", "denial_count", "cap_s", "refused"}
         self.assertEqual(set(res.keys()), expected)
         self.assertEqual(res["provider"], "vibe")
         self.assertEqual(res["model"], MISTRAL_LARGE)
@@ -215,6 +215,7 @@ class VibeTests(unittest.TestCase):
         self.assertEqual(res["cache_read"], 200)
         self.assertEqual(res["output"], 100)
         self.assertFalse(res["clean_failure"])
+        self.assertEqual(res["refused"], [])
 
     def test_lp_calls_counts_lp_nav_and_find(self):
         res = self.run_mode("lp")
