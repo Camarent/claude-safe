@@ -51,6 +51,11 @@ SLOTS = threading.BoundedSemaphore(tool_setting("VIBE_MAX_PARALLEL"))  # vibe ru
 ERROR_MAX = 300  # chars of a vibe stderr kept in the error text
 
 
+def _work_root(read_dirs):
+    """The project work dir among READ_DIRS (a read root for recursive reads only), or "" when none is one."""
+    return next((d for d in read_dirs if os.path.basename(os.path.normpath(d)) == WORK_DIR), "")
+
+
 def _cost_usd(model, usage):
     """Price from token counts with PROVIDER_PRICES rows (model, input, cached, output per 1M tokens); an unpriced model costs 0.0."""
     price = next((row[1:] for row in tool_setting("PROVIDER_PRICES") if row[0] == model), None)
@@ -347,7 +352,6 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     sleep, clock: the wait between retries and the clock the time cap counts by (injected by tests). The job scratch dir comes from env_extra (ENV_SCRATCH_DIR, set per job by the driver), else from the process environment."""
     cmd = tuple(vibe_cmd) if vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
     home = os.path.expanduser("~")
-    work = next((d for d in read_dirs if os.path.basename(os.path.normpath(d)) == WORK_DIR), "")  # the project work dir: a read root for recursive reads only
     try:
         config = vibe_guard.confine(
             cwd,
@@ -356,7 +360,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
             tool_setting("VIBE_MAX_DENIALS"),
             VIBE_BLOCKED_MARK,
             (env_extra or {}).get(ENV_REPORT_FILE, ""),
-            work,
+            _work_root(read_dirs),
         )
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
