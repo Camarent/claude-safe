@@ -50,7 +50,18 @@ from .cli_plan_batch import (
 from .cli_plan_batch import (
     _snapshot as _snapshot,
 )
-from .configuration import AFFECTED_SOURCE_ROOT, BLOCKED_FILE, EXIT_BLOCKED, MODEL_HAIKU, MODEL_OPUS, MODEL_SONNET, project
+from .configuration import (
+    AFFECTED_SOURCE_ROOT,
+    BLOCKED_FILE,
+    EXIT_BLOCKED,
+    MODEL_HAIKU,
+    MODEL_OPUS,
+    MODEL_SONNET,
+    OLD_RUN_DIR,
+    OLD_RUN_NAME_FORMAT,
+    REPORTS_DIR,
+    project,
+)
 from .plan_amend import amend_phase
 from .plan_run import run
 from .util import default_dir, jprint, read_text, write_text
@@ -313,12 +324,30 @@ def _blocked(a, msg):
     return EXIT_BLOCKED
 
 
+def _move_stale_reports(a) -> None:
+    """Move the entries of the feature's reports dir into a new old-run folder; nothing is deleted. A missing or empty dir does nothing."""
+    reports = os.path.join(pf.feature_dir(a), REPORTS_DIR)
+    if not os.path.isdir(reports) or not os.listdir(reports):
+        return
+    old = os.path.join(pf.feature_dir(a), OLD_RUN_DIR)
+    n = 2
+    while os.path.exists(old):
+        old = os.path.join(pf.feature_dir(a), OLD_RUN_NAME_FORMAT.format(base=OLD_RUN_DIR, n=n))
+        n += 1
+    dest = os.path.join(old, REPORTS_DIR)
+    os.makedirs(dest)
+    for name in os.listdir(reports):
+        os.replace(os.path.join(reports, name), os.path.join(dest, name))
+
+
 def cmd_run(a) -> int:
     _preflight_model()
     if msg := dirty_block(a):
         return _blocked(a, msg)
     if msg := red_base_block(a):
         return _blocked(a, msg)
+    if not a.dry_run:
+        _move_stale_reports(a)
     return run(a)
 
 
