@@ -3,6 +3,41 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.6] - 2026-12-08
+
+### Added
+
+- real-project integration tests run by default on repo root
+
+### Fixed
+
+- known-red id matches on :: or end boundary
+- one_call falls back on JSON decode errors too
+- haiku_review logs its Haiku usage as category review
+- phase_context and stage_recall read LOCAL_MODEL_DOWN_MARKER, not literal text
+- prereview uses the PASS constant; ci poll test scripts two run-list reads per poll
+- one_call parses fallback answer without a bare except
+- sort step_state imports for ruff I001
+- sort imports in plan_check_stage and plan_testcmd for ruff I001
+- lead retry note keeps every line up to the limit
+- phase context fallback passes mypy and typed test join
+- split settled_by_runs run-list parsing to clear CCN gate
+- cs-plan check skips $(...) substitutions in Test paths
+- known-red preflight never passes a timeout or cannot-run gate
+- cs-plan check rejects main-checkout Outputs/Test path in report and research tasks
+- report-only stage gets one audit fix round
+
+### Changed
+
+- fallback audit rows match code; haiku.py declared pipeline-side
+- note the haiku_review metrics category deviation until task-23 adds kind
+- one haiku_fn factory, neutral haiku module, shared LOCAL_MODEL_DOWN_MARKER for the gate veto
+- move sec audit trigger helpers to audit_sec
+- skip log, red-base stage and no hand-merge rules
+- architect red-base rule and worktree-relative reader paths
+- point fallback audit at context_fallback symbol
+- move Haiku plan-context fill into context_fallback
+
 ## [0.4.5] - 2026-12-08
 
 ### Added
