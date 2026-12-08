@@ -24,12 +24,14 @@ from .configuration import (
     ESCALATE,
     EV_REPORT,
     EV_SKIP,
+    FIX_ROUNDS_MAX,
     FIXES,
     FRESHNESS_AUDITOR,
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
     PLAN_CONTEXT_FILE,
+    REPORT_ONLY_FIX_ROUNDS,
     REQUEST_FILE,
     SEC_AUDIT_CONTENT,
     SEC_AUDIT_PATHS,
@@ -451,6 +453,15 @@ def _small_fix(tasks, flags) -> bool:
     return not any(t["owner_sonnet"] or t["review_sonnet"] for t in top) and flags["effort"] != "high"
 
 
+def _fix_rounds(a, tasks) -> int:
+    """Fix rounds the audits of this stage get: REPORT_ONLY_FIX_ROUNDS when every task is `Type: report` (a file deliverable), else FIX_ROUNDS_MAX."""
+    return (
+        REPORT_ONLY_FIX_ROUNDS
+        if bool(tasks) and all(plan_files.task_type_of(getattr(a, "dir", "."), a.stage, t.get("id", "")) == "report" for t in tasks)
+        else FIX_ROUNDS_MAX
+    )
+
+
 def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     """Tool scripts, the audits (sec, ux and arch in one batch) and, when some said FIXES, the fix round and the re-audits."""
     audit_dir = audit_dir_of(a, cfg)
@@ -488,5 +499,5 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     if bad:
         yield from _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad)
         bad2 = [(k, ag) for k, ag in bad if last_verdict(evs, k + "-2") == "FIXES"]
-        if bad2:  # second and last fix round; a FIXES from the -3 audits is not accepted: back to the lead
+        if bad2 and _fix_rounds(a, tasks) >= 2:  # second fix round, the last one of a code stage; a FIXES from the -3 audits is not accepted: back to the lead
             yield from _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad2, 2)

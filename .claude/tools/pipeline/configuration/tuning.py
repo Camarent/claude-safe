@@ -35,3 +35,5 @@ EVENT_LINE_FORMAT = (
 TASK_STATE_DONE, TASK_STATE_FAILED, TASK_STATE_OPEN = "done", "failed", "open"  # per-task states of the step state summary
 FOLLOW_INTERVAL_S = 2  # seconds `cs-wave status --follow` waits between two polls of the stage log
 FOLLOW_IDLE_POLLS = 3  # polls in a row with no running step after which `cs-wave status --follow` ends with the stage
+FIX_ROUNDS_MAX = 2  # fix rounds of the audits of a code stage (the second one goes to the lead when its audits still say FIXES)
+REPORT_ONLY_FIX_ROUNDS = 1  # fix rounds of the audits of a stage whose tasks are all `Type: report`: a report has no code to fix twice
