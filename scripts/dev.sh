@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | lockcheck | check | fmt [FILE...] | fix | test | pytest | cov | covx | covserial | itest (needs PIPELINE_PROJECT_DIR) | dead | sec | ccn | links | gate [--ext|--pytest] | clean
+#   scripts/dev.sh sync | lockcheck | check | fmt [FILE...] | fix | test | pytest | cov | covx | covserial | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | gate [--ext|--pytest] | clean
 #   gate: --ext runs check, dead, sec, ccn; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
 set -euo pipefail
 
@@ -36,8 +36,7 @@ case "${1:-}" in
   fix)   run ruff format . ; run ruff check --fix --unfixable F401 . ;;   # format first (check exits 1 while findings remain); F401 stays manual: some "unused" imports are re-exports
   test|ptest)  ORCH_AGENTS_DIR="$root/.claude/agents" run python .claude/tools/ptest.py "${@:2}" ;;   # parallel, one file per process (patterns optional); ptest is the alias the task Test lines use
   pytest) ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q "${@:2}" ;;   # serial runner, for -k / single tests
-  itest) [ -n "${PIPELINE_PROJECT_DIR:-}" ] || { echo "itest needs PIPELINE_PROJECT_DIR=<project dir with pipeline.json>" >&2; exit 2; }
-         PIPELINE_PROJECT_DIR="$PIPELINE_PROJECT_DIR" run pytest -q .claude/tools/tests/integration "${@:2}" ;;   # opt-in: real project settings, read-only
+  itest) PIPELINE_PROJECT_DIR="${PIPELINE_PROJECT_DIR:-$root}" run pytest -q .claude/tools/tests/integration "${@:2}" ;;   # real project settings, read-only; default: this repo root (set PIPELINE_PROJECT_DIR to point elsewhere)
   cov)   ORCH_AGENTS_DIR="$root/.claude/agents" run python .claude/tools/ptest.py --cov "${@:2}" ;;   # parallel coverage (one file per process, data combined)
   covx)  ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q -n auto --cov --cov-report=term-missing:skip-covered "${@:2}" ;;   # trial: xdist parallel pytest with coverage combined (opt-in; cov stays on ptest)
   covserial) ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q --cov --cov-report=term-missing:skip-covered "${@:2}" ;;
