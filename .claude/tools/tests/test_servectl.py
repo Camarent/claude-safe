@@ -16,7 +16,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cmd_guard
 import servectl
 from pipeline.configuration import DEFAULT_FLAGS, SERVE_WRAPPER
-from tests.support.timing import timing_sensitive
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TTL = 2  # seconds: the server must be gone within TTL plus a margin
@@ -42,7 +41,6 @@ def field(text, name):
     return next(line.split(" ", 1)[1] for line in text.splitlines() if line.startswith(name + " "))
 
 
-@timing_sensitive
 class ServectlTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -106,11 +104,10 @@ class ServectlTest(unittest.TestCase):
     def test_ttl_ends_server(self):
         pid, port = self.serve(ttl=TTL)
         self.assertTrue(servectl.group_live(pid))
-        end = time.monotonic() + GONE_WITHIN_S
-        while servectl.group_live(pid) and time.monotonic() < end:
-            for p in self.procs:
-                p.poll()  # reap the supervisor: a zombie keeps its group 'live'
-            time.sleep(0.2)
+        # the supervisor is the last Popen of start: it exits once the TTL has ended the server group.
+        # wait on that exit (no poll loop); GONE_WITHIN_S bounds it, a real process cannot take a fake clock.
+        supervisor = self.procs[-1]
+        supervisor.wait(timeout=GONE_WITHIN_S)
         self.assertFalse(servectl.group_live(pid), "server still alive after its TTL")
         self.assertFalse(servectl.port_open(port))
 

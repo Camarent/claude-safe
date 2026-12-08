@@ -14,7 +14,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from search import ask_code, ask_index, codesrv
-from tests.support.timing import timing_sensitive
 
 
 def _restore(saved):
@@ -95,12 +94,12 @@ class HandleTests(unittest.TestCase):
 
 
 def wait_for_path(path, within=30):
+    """Wait for the socket file of an in-thread server. No event exists to wait on (bind happens inside codesrv.main), so poll: 0.02 s steps, bounded by `within`; a missing file then fails the caller's next assert."""
     end = time.monotonic() + within
     while not os.path.exists(path) and time.monotonic() < end:
         time.sleep(0.02)
 
 
-@timing_sensitive
 class ServerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -184,7 +183,6 @@ if __name__ == "__main__":
     unittest.main()
 
 
-@timing_sensitive
 class StuckServerTests(unittest.TestCase):
     """A server that never replies: daemon_call times out, kills it, and returns None (caller runs in-process)."""
 
