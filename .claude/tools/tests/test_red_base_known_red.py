@@ -80,6 +80,26 @@ class RedBaseKnownRedTest(unittest.TestCase):
         self.assertIn("gate unit: FAILED", msg)
         self.assertFalse(os.path.exists(os.path.join(self.d, LATER_NOTES_PATH)))
 
+    def test_known_id_does_not_match_longer_sibling_name(self):
+        self.a.known_red = ["tests/test_a.py::T"]
+        self.set_gates([("unit", "echo 'FAILED tests/test_a.py::TX - x' >&2; exit 1")])
+        msg, _err = self.run_block()
+        self.assertIn("gate unit: FAILED", msg)
+        self.assertFalse(os.path.exists(os.path.join(self.d, LATER_NOTES_PATH)))
+
+    def test_known_id_matches_nested_and_equal_ids(self):
+        self.a.known_red = ["tests/test_a.py::T"]
+        self.set_gates([("unit", "echo 'FAILED tests/test_a.py::T::test_m - x' >&2; echo 'FAILED tests/test_a.py::T - y' >&2; exit 1")])
+        msg, _err = self.run_block()
+        self.assertEqual(msg, "")
+        self.assertIn("FAILED tests/test_a.py::T::test_m", self.later())
+
+    def test_known_file_path_matches_every_test_in_file(self):
+        self.a.known_red = ["tests/test_a.py"]
+        self.set_gates([("unit", "echo 'FAILED tests/test_a.py::TX - x' >&2; exit 1")])
+        msg, _err = self.run_block()
+        self.assertEqual(msg, "")
+
     def test_known_red_with_green_gate_passes_and_writes_no_marker(self):
         self.set_gates([("green", "true"), ("unit", FAILED_KNOWN)])
         msg, _err = self.run_block()

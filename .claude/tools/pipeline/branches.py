@@ -91,7 +91,7 @@ def _run_preflight(a, cfg, repo, folder, head):
 
 
 def _known_red_ids(bad, known):
-    """-> the FAILED test ids of the failed gates BAD when every gate names one and every id equals or starts with an id in KNOWN; None otherwise (a crash, a timeout or an unknown id keeps the base red)."""
+    """-> the FAILED test ids of the failed gates BAD when every gate names one and every id equals an id in KNOWN or starts with one followed by "::" (a file path in KNOWN matches its tests); None otherwise (a crash, a timeout or an unknown id keeps the base red)."""
     from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
 
     if not known:
@@ -101,7 +101,7 @@ def _known_red_ids(bad, known):
         if rc in final_check.WARN_BAD_RC:  # a timeout or a cannot-run gate is never known-red, even when it printed a FAILED line
             return None
         found = re.findall(KNOWN_RED_FAILED_RE, text, re.M)
-        if not found or not all(any(i.startswith(k) for k in known) for i in found):
+        if not found or not all(any(i == k or i.startswith(k + "::") for k in known) for i in found):
             return None
         ids.extend(found)
     return ids
