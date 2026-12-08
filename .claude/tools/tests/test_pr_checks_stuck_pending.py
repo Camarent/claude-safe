@@ -96,8 +96,8 @@ class StuckPendingCheck(unittest.TestCase):
                 {"name": "build", "status": "completed", "conclusion": "success"}, {"name": "build", "status": "in_progress", "conclusion": None}
             )
         }
-        with mock.patch.object(pr_base, "_run", fake(table)):
-            self.assertEqual(pr_checkruns.settled_by_runs(".", "sha"), set())
+        # `run` is a default argument bound at import: patching pr_base._run would not reach it, and the real gh would run
+        self.assertEqual(pr_checkruns.settled_by_runs(".", "sha", run=fake(table)), set())
 
 
 if __name__ == "__main__":
