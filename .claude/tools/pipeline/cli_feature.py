@@ -39,6 +39,7 @@ from .configuration import (
     work_branch,
 )
 from .configuration.verdicts import PLAN_REVIEWER
+from .context_fallback import context_fallback
 from .ctx import Ctx
 from .plan_rules import manual_tag
 from .plan_run import PLAN_FIX
@@ -99,7 +100,8 @@ def phase_ctx(a, phase) -> None:
         cfg = ctx_config(a.dir)
         proj = project(a.dir)
         repo = repo_dir(a.dir, proj)
-        text = plan_context.phase_context(repo, pf.feature_dir(a), phase, cfg)
+        c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
+        text = plan_context.phase_context(repo, pf.feature_dir(a), phase, cfg, lambda t: context_fallback(a, c, repo, t))
         out = ctx_path(a, phase)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         write_text(out, text)

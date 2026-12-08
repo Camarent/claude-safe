@@ -340,7 +340,8 @@ def _model_digest(repo, roots, text, cfg):
     return lines or ["(local model down: no files named)"]
 
 
-def _phase_digest(repo, text, cfg):
+def _phase_digest(repo, text, cfg, fallback=None):
+    """Lines of the phase file digest. When the section digest also reports the local model down, FALLBACK(text) (the metered Haiku fill) answers instead; "" from it keeps the down lines."""
     roots = pick_roots(repo, text, cfg)
     if cfg.get("mode", "explore") == "explore":
         t = time.time()
@@ -355,6 +356,10 @@ def _phase_digest(repo, text, cfg):
     t = time.time()
     lines = _model_digest(repo, roots, text, cfg)
     print(f"plan_context: section digest {time.time() - t:.0f}s", file=sys.stderr, flush=True)
+    if fallback is not None and any(ln.startswith(DEGRADED_MARKERS) for ln in lines):
+        filled = fallback(text)
+        if filled:
+            return filled.splitlines()
     return lines
 
 
@@ -368,8 +373,8 @@ def _phase_key(repo, phase):
     return {"goal": hashlib.sha256(json.dumps(phase, sort_keys=True).encode()).hexdigest(), "head": head}
 
 
-def phase_context(repo, feature_dir, phase, cfg=None):
-    """pipeline.phase_context.phase_context with the local-model file digest. Cached by (goal hash, git HEAD): a retry or an escalation of the same phase reuses the text."""
+def phase_context(repo, feature_dir, phase, cfg=None, fallback=None):
+    """pipeline.phase_context.phase_context with the local-model file digest. FALLBACK(text) is the Haiku fill used when the local model is down. Cached by (goal hash, git HEAD): a retry or an escalation of the same phase reuses the text."""
     cache = os.path.join(feature_dir, "phases", phase["dir"], PHASE_CACHE)
     key = _phase_key(repo, phase)
     try:
@@ -379,7 +384,7 @@ def phase_context(repo, feature_dir, phase, cfg=None):
             return saved["text"]
     except (OSError, ValueError, AttributeError):
         pass  # no cache or a damaged one: build again
-    text = _phase.phase_context(repo, feature_dir, phase, cfg, lambda *a: _phase_digest(*a))
+    text = _phase.phase_context(repo, feature_dir, phase, cfg, lambda r, t, k: _phase_digest(r, t, k, fallback=fallback))
     if any(m in text for m in DEGRADED_MARKERS):  # the local model was down: the pack is poor, so a retry must build again
         return text
     os.makedirs(os.path.dirname(cache), exist_ok=True)
