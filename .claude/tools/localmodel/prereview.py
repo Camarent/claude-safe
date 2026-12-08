@@ -24,6 +24,7 @@ from pipeline.configuration import (
     DIFF_SHA_LEN,
     DONE,
     FAIL,
+    PASS,
     PREREVIEW_DIFF_CHARS,
     PREREVIEW_INPUT_TOKENS,
     PREREVIEW_LP_TIMEOUT_S,
@@ -200,7 +201,7 @@ def haiku_review(c, d, brief_text, diff):
         return None
     if out.startswith(FAIL):
         return verified_fail(out, diff)
-    if out.startswith("PASS"):
+    if out.startswith(PASS):
         return DONE, "Haiku pre-review PASS (local model down): " + out[:REASON_CUT]
     return None
 
