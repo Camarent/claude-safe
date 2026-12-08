@@ -64,7 +64,7 @@ class ScratchIsolationTest(unittest.TestCase):
             self.assertIn("1 failed, 1 passed", result.stdout)
             seen = Path((tmp_path / "seen.txt").read_text())
             self.assertEqual(seen.parent.parent.parent, inner_tmp)  # test dir / worker dir / session dir
-            self.assertTrue(seen.parent.parent.name.startswith("pytest-scratch-main"))
+            self.assertTrue(seen.parent.parent.name.startswith("ps-main"))
             self.assertFalse(seen.exists(), "per-test TMPDIR must be removed after a failing test")
             self.assertEqual(list(inner_tmp.iterdir()), [], "session dir must be removed at session end")
 

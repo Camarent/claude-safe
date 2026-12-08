@@ -43,7 +43,7 @@ def _worker_id() -> str:
 def _worker_dir() -> Path:
     if _session_dir is None:
         raise RuntimeError("scratch session dir not set: pytest_configure did not run")
-    path = _session_dir / f"worker-{_worker_id()}"
+    path = _session_dir / f"w-{_worker_id()}"
     path.mkdir(exist_ok=True)
     return path
 
@@ -51,7 +51,7 @@ def _worker_dir() -> Path:
 def pytest_configure(config: pytest.Config) -> None:
     del config  # pytest hook signature; unused here
     global _session_dir, _saved_tempdir
-    _session_dir = Path(tempfile.mkdtemp(prefix=f"pytest-scratch-{_worker_id()}-"))
+    _session_dir = Path(tempfile.mkdtemp(prefix=f"ps-{_worker_id()}-"))
     _saved_env.update({key: os.environ.get(key) for key in ("TMPDIR", *_GIT_QUIET, *_SUITE_ENV)})
     _saved_tempdir = tempfile.tempdir
     os.environ["TMPDIR"] = str(_session_dir)
@@ -76,7 +76,7 @@ def pytest_unconfigure(config: pytest.Config) -> None:
 
 @pytest.fixture(autouse=True)
 def _scratch_tmpdir(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
-    test_dir = Path(tempfile.mkdtemp(prefix="test-", dir=_worker_dir()))
+    test_dir = Path(tempfile.mkdtemp(prefix="t-", dir=_worker_dir()))
     monkeypatch.setenv("TMPDIR", str(test_dir))
     monkeypatch.setattr(tempfile, "tempdir", str(test_dir))
     try:
