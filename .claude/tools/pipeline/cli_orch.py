@@ -76,11 +76,13 @@ from .configuration import (
     ESCALATE,
     EV_DISPATCH,
     EV_RETRY,
+    EV_SESSION_END,
     FAIL,
     FIXES,
     LATER_NOTES_PATH,
     PASS,
     REVIEWER,
+    SESSION_END_UNKNOWN,
     SKIP_REMINDER,
     WORK_DIR,
     tool_cmd,
@@ -211,13 +213,19 @@ def _log_ask(log, evs, message):
     append_event(log, {"ev": "ask", "message": message})
 
 
+def _session_end_note(evs, dispatch_id) -> str:
+    """-> the suffix naming why the session of an unreported dispatch ended (its last session_end event), or that the reason is unknown."""
+    ends = [e for e in evs if e["ev"] == EV_SESSION_END and e.get("id") == dispatch_id]
+    return f"; session ended: {ends[-1]['reason'] if ends else SESSION_END_UNKNOWN}"
+
+
 def cmd_next(a) -> None:
     warm_index(a)
     w, log = paths(a)
     evs = read_jsonl(log)
     pending = unreported(evs)
     if pending:
-        msg = f"dispatch {pending[0]} was never reported; run `orch.py report --id {pending[0]}`"
+        msg = f"dispatch {pending[0]} was never reported; run `orch.py report --id {pending[0]}`{_session_end_note(evs, pending[0])}"
         _log_ask(log, evs, msg)
         jprint({"action": "ask_main", "message": msg})
         return

@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shlex
 import subprocess
 import time
@@ -17,6 +18,7 @@ from .configuration import (
     AUDIT_ESCALATE_SUFFIX,
     AUDITORS,
     BLOCKED,
+    CLAUDE_RC_PREFIX,
     ENV_AGENT_KIND,
     ENV_GATE_KIND,
     ENV_GUARD_ALLOW,
@@ -30,6 +32,7 @@ from .configuration import (
     ESCALATE,
     EV_DISPATCH,
     EV_PROVIDER_FALLBACK,
+    EV_SESSION_END,
     GATE_KIND_MUTATION,
     GUARD_LOG_FILE,
     PGID_FILE_NAME,
@@ -39,6 +42,11 @@ from .configuration import (
     SCRATCH_DIR,
     SCRATCH_ENV,
     SCRIPT_OUTPUT_MAX,
+    SESSION_END_EXIT_CODE,
+    SESSION_END_STOPPED,
+    SESSION_END_TURN_CAP,
+    SESSION_END_WALL_CAP,
+    SESSION_TIMEOUT_RESULT,
     TOOLS_DIR,
     VERDICT_PREFIX,
     VIBE_ERROR_KEEP,
@@ -221,6 +229,26 @@ def safe_run_one(c, d) -> tuple[dict, dict, dict]:
         return d, u, orch("report", c.stage, c.dir, "--id", d["id"])
 
 
+def session_end_reason(u) -> str:
+    """-> why a dispatch's session ended with no report, from its usage U: the driver stop, the wall cap, the turn cap, the claude exit code; else the first line of its result."""
+    if u.get("stopped"):
+        return SESSION_END_STOPPED
+    result = u.get("result") or ""
+    if result == SESSION_TIMEOUT_RESULT:
+        return SESSION_END_WALL_CAP
+    if u.get("cap_hit"):
+        return SESSION_END_TURN_CAP.format(u.get("turn_cap", 0))
+    rc = re.match(re.escape(CLAUDE_RC_PREFIX) + r"(-?\d+)", result)
+    if rc:
+        return SESSION_END_EXIT_CODE.format(rc.group(1))
+    return result.splitlines()[0] if result else "no result"
+
+
+def _session_end(c, d, u) -> None:
+    """One session_end event in the stage's orch.jsonl: the dispatch id and the reason its session ended with no report."""
+    util.append_event(c.log, {"ev": EV_SESSION_END, "id": d["id"], "reason": session_end_reason(u)})
+
+
 def _count_fallback(c, d, role, u) -> None:
     """A clean failure of a non-claude provider that reran on claude (usage `failed_provider`): one provider_fallback event (provider, role, dispatch, kind, error, seconds of the failed run) in the stage's orch.jsonl."""
     if u.get("failed_provider"):
@@ -299,8 +327,11 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
         else:
             u, reset_failed = _review_session(c, d, f, args)
     if u.get("stopped"):  # the driver is stopping: the session has no answer, so the report is not written
+        _session_end(c, d, u)
         return d, u, {}
     if not read_text(f).strip():
+        if u.get("error"):  # a failed session that wrote no report: log why it ended
+            _session_end(c, d, u)
         write_text(f, u["result"])
     elif reset_failed:  # the reviewer already wrote a report: the failed reset still decides the verdict, its text stays below
         write_text(f, u["result"] + "\n\n" + read_text(f))

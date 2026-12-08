@@ -45,6 +45,7 @@ from .configuration import (
     ARTIFACT_AGENTS,
     ARTIFACT_ALLOW_FLAGS,
     ARTIFACT_ON,
+    CLAUDE_RC_PREFIX,
     DEFAULT_FLAGS,
     DEFAULT_WORKSPACE,
     DENIED_CMD_MAX,
@@ -62,6 +63,7 @@ from .configuration import (
     REPORT_GRACE_S,
     SCRATCH_ADD_AGENTS,
     SCRATCH_ADD_DIR,
+    SESSION_TIMEOUT_RESULT,
     SESSION_TIMEOUT_S,
     TUNING_EXEMPT_AGENTS,
     ConfigError,
@@ -240,13 +242,13 @@ def _session_result(p, out, err, closed, timed_out) -> dict[str, Any]:
     if claude_proc.STOPPING:  # killed by the stop signal: no answer, no report
         return {"stopped": True, "is_error": True, "result": "wave: driver stopped, session killed"}
     if timed_out:
-        return {"is_error": True, "result": "wave: session timeout"}
+        return {"is_error": True, "result": SESSION_TIMEOUT_RESULT}
     try:
         return json.loads(out)
     except ValueError:
         if closed:
             return {"is_error": False, "result": "wave: report written, hung session closed"}
-        return {"is_error": True, "result": f"wave: claude rc={p.returncode}: {(err or out)[:300]}"}
+        return {"is_error": True, "result": f"{CLAUDE_RC_PREFIX}{p.returncode}: {(err or out)[:300]}"}
 
 
 def _transcript_tool_uses(path, c) -> None:

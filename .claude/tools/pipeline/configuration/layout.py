@@ -39,6 +39,8 @@ PHASES_DIR, REPORTS_DIR, AUDITS_DIR, BASE_FILE = (
     "audits",
     "base.txt",
 )  # feature folder layout; BASE_FILE = work branch head at a phase start
+OLD_RUN_DIR = "old-run"  # feature folder: cs-plan run moves the reports of an earlier run of the same feature name into <this>/reports
+OLD_RUN_NAME_FORMAT = "{base}-{n}"  # the name of a further old-run folder once <OLD_RUN_DIR> exists: n = 2, 3, ...
 CARRIED_SECTION = "Carried from earlier phases"  # TASKS.md heading of a phase after the first: each earlier item is a task line or a `not needed: reason` line
 CARRIED_NOT_NEEDED = "not needed:"
 LATER_NOTES_PATH = ".notes/later.md"  # the later-notes file in the workspace root (git-ignored): its bullets naming a stage's paths need a Carried line

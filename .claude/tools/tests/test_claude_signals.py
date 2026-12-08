@@ -76,7 +76,7 @@ class StoppedSessionTest(FakeClaude):
 class StoppedDispatchTest(unittest.TestCase):
     def test_stopped_dispatch_writes_no_report(self):
         stage = tracked_mkdtemp()
-        c = types.SimpleNamespace(w=stage, dir=stage, stage="s", tasks=dict)
+        c = types.SimpleNamespace(w=stage, dir=stage, stage="s", tasks=dict, log=os.path.join(stage, "orch.jsonl"))
         d = {"id": "a1", "agent": "dev", "model": "m", "prompt": "p", "effort": None}
         seen = {}
 
