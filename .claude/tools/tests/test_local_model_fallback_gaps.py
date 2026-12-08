@@ -205,6 +205,14 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         c = self._ctx(raising)
         self.assertIsNone(prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n"))
 
+    def test_haiku_review_metrics_row_is_category_review(self):
+        """The Haiku pre-review logs its usage row under category review, not context (kind is the third argument of metrics.session_line)."""
+        c = self._ctx(_session("PASS", []))
+        with mock.patch.object(metrics, "session_line") as line:
+            prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n")
+        self.assertEqual(line.call_count, 1)
+        self.assertEqual(line.call_args.args[2], "review")
+
     def test_gate_veto_down_uses_haiku(self):
         """pipeline/steps_gate.py _gate_veto gap: the judge FAIL report marks the local model down, one metered Haiku session writes the veto reason."""
         calls: list[list[str]] = []

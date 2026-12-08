@@ -190,8 +190,7 @@ def file_mode(brief_text, paths, d, review):
 def haiku_review(c, d, brief_text, diff):
     """-> (verdict word, note) from one headless Haiku session over the brief and the diff; None when the session fails. Its usage is one metrics row (haiku_answer)."""
     prompt = f"{HAIKU_REVIEW_ASK}\n\nBRIEF:\n{brief_text}\n\nDIFF:\n{diff}"
-    # Deviation, recorded: haiku_answer logs the metrics category "context", not "review", until task-23 adds a kind parameter; then pass "review" here.
-    out = haiku_answer(c, c, d, prompt, tag=HAIKU_REVIEW_TAG, max_chars=HAIKU_REVIEW_CHARS)
+    out = haiku_answer(c, c, d, prompt, tag=HAIKU_REVIEW_TAG, max_chars=HAIKU_REVIEW_CHARS, kind="review")
     if not out:
         return None
     if out.startswith(FAIL):
