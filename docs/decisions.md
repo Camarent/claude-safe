@@ -353,6 +353,7 @@ Before/after, from docs/inventory/stability-after-phase-3.md (section 5) and doc
 | Test wall, `scripts/dev.sh test` (ptest) | 69.4 s | 65.1 / 68.7 / 70.2 s (3 runs); shuffled 69.7 / 69.1 s |
 | Cov wall, `scripts/dev.sh cov` (ptest) | 110.6 s | 121.43 s, exit 0 |
 | Slowest-list sum (`--durations=60`, serial) | 109.97 s over 60 entries | 52.35 s over 60 entries |
+| Skipped tests (pytest `-rs`; ptest shows 10, the 3 integration tests are not in it) | 13 | 13 (all opt-in by env var; zero is a later-batch task) |
 
 Cov wall rose from 110.6 s to 121.43 s: it is under the 150 s phase limit, but it is not faster. Only the test wall and the slowest-list sum dropped.
 
