@@ -163,6 +163,48 @@ class LocalModelFallbackGapTest(unittest.TestCase):
             v, _ = prereview.run(stage, task, self.d, review=lambda _repo, *_a, t=None: (2, "lp: model gone"), context=lambda _d, _paths: "")
         self.assertEqual(v, prereview.SKIPPED)
 
+    def test_haiku_review_fail_with_quote_in_diff_is_fail(self):
+        """A Haiku FAIL whose quoted line stands on a +/- line of the diff keeps the FAIL verdict."""
+        diff = "diff --git a/src/x.py b/src/x.py\n--- a/src/x.py\n+++ b/src/x.py\n+x = 1\n"
+        c = self._ctx(_session("FAIL\nlost the value | src/x.py:4 x = 1", []))
+        v, note = prereview.haiku_review(c, self.d, "# t1\n", diff)
+        self.assertEqual(v, prereview.FAIL)
+        self.assertIn("src/x.py:4", note)
+
+    def test_haiku_review_fail_without_quote_passes_on(self):
+        """A Haiku FAIL with no file:line quote is a guess: verified_fail passes it on as DONE."""
+        c = self._ctx(_session("FAIL\nsomething looks off", []))
+        v, note = prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n")
+        self.assertEqual(v, prereview.DONE)
+        self.assertIn("unclear, passed on", note)
+
+    def test_haiku_review_empty_result_gives_none(self):
+        """An empty Haiku answer gives None: the caller falls through to the paid reviewer."""
+        c = self._ctx(_session("   ", []))
+        self.assertIsNone(prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n"))
+
+    def test_haiku_review_session_error_gives_none(self):
+        """A session that reports an error gives None and still writes its metrics row."""
+        calls: list[list[str]] = []
+
+        def failing(args, repo):
+            calls.append(args)
+            return _usage(error="rate limited")
+
+        c = self._ctx(failing)
+        self.assertIsNone(prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n"))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(_metric_rows(c)), 1)
+
+    def test_haiku_review_session_raise_gives_none(self):
+        """A session that raises gives None: haiku_answer logs it and the caller runs on."""
+
+        def raising(args, repo):
+            raise RuntimeError("session crashed")
+
+        c = self._ctx(raising)
+        self.assertIsNone(prereview.haiku_review(c, self.d, "# t1\n", "+x = 1\n"))
+
     def test_gate_veto_down_uses_haiku(self):
         """pipeline/steps_gate.py _gate_veto gap: the judge FAIL report marks the local model down, one metered Haiku session writes the veto reason."""
         calls: list[list[str]] = []

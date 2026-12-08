@@ -16,11 +16,7 @@ import sys
 import tempfile
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from pipeline import claude, metrics
-from pipeline import session as session_mod
 from pipeline.configuration import (
-    CONTEXT_FALLBACK_MODEL,
-    CONTEXT_FALLBACK_TURNS,
     DIFF_SHA_LEN,
     DONE,
     FAIL,
@@ -33,6 +29,7 @@ from pipeline.configuration import (
     SKIPPED,
     WORK_DIR,
 )
+from pipeline.context_fallback import haiku_answer
 from pipeline.ctx import Ctx
 from pipeline.plan_files import paths_in, task_type
 from pipeline.run import Run
@@ -191,13 +188,11 @@ def file_mode(brief_text, paths, d, review):
 
 
 def haiku_review(c, d, brief_text, diff):
-    """-> (verdict word, note) from one headless Haiku session over the brief and the diff; None when the session fails. Its usage is one metrics row."""
-    prompt = f"{HAIKU_REVIEW_ASK}\n\nBRIEF:\n{brief_text}\n\nDIFF:\n{diff}"[:HAIKU_REVIEW_CHARS]
-    args = claude.claude_args(None, CONTEXT_FALLBACK_MODEL, None, prompt, dir=d, max_turns=CONTEXT_FALLBACK_TURNS)
-    u = session_mod.session_of(c)(args, d)
-    metrics.session_line(c, HAIKU_REVIEW_TAG, "review", CONTEXT_FALLBACK_MODEL, u, task=HAIKU_REVIEW_TAG)
-    out = (u.get("result") or "").strip()
-    if u.get("error") or not out:
+    """-> (verdict word, note) from one headless Haiku session over the brief and the diff; None when the session fails. Its usage is one metrics row (haiku_answer)."""
+    prompt = f"{HAIKU_REVIEW_ASK}\n\nBRIEF:\n{brief_text}\n\nDIFF:\n{diff}"
+    # Deviation, recorded: haiku_answer logs the metrics category "context", not "review", until task-23 adds a kind parameter; then pass "review" here.
+    out = haiku_answer(c, c, d, prompt, tag=HAIKU_REVIEW_TAG, max_chars=HAIKU_REVIEW_CHARS)
+    if not out:
         return None
     if out.startswith(FAIL):
         return verified_fail(out, diff)
