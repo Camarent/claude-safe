@@ -10,6 +10,7 @@ from .configuration import (
     EV_REPORT,
     FAIL,
     GATE_PLAN_ERROR,
+    LOCAL_MODEL_DOWN_MARKER,
     MODEL_SONNET,
     PHASES_DIR,
     PLAN_NOTES_FILE,
@@ -121,12 +122,9 @@ GATE_FALLBACK_TAG = "gate-veto-fallback"  # session tag and metrics id of the Ha
 
 def _haiku_veto(a):
     """The Haiku fallback of the veto: one metered headless session over the judge report, one metrics row."""
-    from .context_fallback import haiku_answer
-    from .ctx import Ctx
-    from .run import Run
+    from haiku import haiku_fn
 
-    c = Ctx(Run(stage=a.stage, dir=getattr(a, "dir", "."), session=getattr(a, "session", None)))
-    return lambda prompt: haiku_answer(a, c, getattr(a, "dir", "."), prompt, tag=GATE_FALLBACK_TAG)
+    return haiku_fn(a, getattr(a, "dir", "."), GATE_FALLBACK_TAG)
 
 
 def _gate_veto(a, task, f, rep, haiku=None):
@@ -134,7 +132,7 @@ def _gate_veto(a, task, f, rep, haiku=None):
     line = [*text.split("\n", 2), "", ""][1]
     m = GATE_VERDICT_RE.match(line)
     kind, why = (m[1] or "", m[2]) if m else ("", line)
-    if "local model down" in text:  # the judge FAILed with the local model down: one metered Haiku session confirms the veto reason
+    if LOCAL_MODEL_DOWN_MARKER in text:  # the judge report marks the local model down: one metered Haiku session confirms the veto reason
         filled = (haiku if haiku is not None else _haiku_veto(a))(f"Escalation gate FAIL report:\n{text[:2000]}")
         if filled:
             why = filled[:300]

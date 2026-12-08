@@ -25,6 +25,7 @@ from pipeline.configuration import (
     GATE_PLAN_ERROR,
     GATE_RULES_CHARS,
     GATE_TASK_CHARS,
+    LOCAL_MODEL_DOWN_MARKER,
     PASS,
     WORK_DIR,
 )
@@ -151,7 +152,7 @@ def run(stage, task_id, d, failure_files, llm=None, notes_file="", rules_file=""
     v, reason, kind, shown, veto = verdict_of(j, newest)
     out = FAIL if veto else DONE
     if not v:
-        text = "gate skipped: local model unreachable or no usable answer"
+        text = f"gate skipped: {LOCAL_MODEL_DOWN_MARKER} (unreachable or no usable answer)"
     else:
         text = (
             f"judge {v}"

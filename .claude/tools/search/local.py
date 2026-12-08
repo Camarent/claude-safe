@@ -275,13 +275,10 @@ def _haiku_fallback(repo):
     """The Haiku fallback of the lp local-model calls: one metered headless session over the prompt, one metrics row."""
     from types import SimpleNamespace
 
-    from pipeline.context_fallback import haiku_answer
-    from pipeline.ctx import Ctx
-    from pipeline.run import Run
+    from haiku import haiku_fn
 
-    c = Ctx(Run(stage=os.environ.get("LP_STAGE", "lp"), dir=repo))
-    a = SimpleNamespace(session=None)
-    return lambda prompt: haiku_answer(a, c, repo, prompt, tag=LP_FALLBACK_TAG)
+    a = SimpleNamespace(stage=os.environ.get("LP_STAGE", "lp"), session=None)
+    return haiku_fn(a, repo, LP_FALLBACK_TAG)
 
 
 def one_call(prompt, fallback=None):

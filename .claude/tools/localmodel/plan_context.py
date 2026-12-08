@@ -24,7 +24,7 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.
 from codenames import hit_file
 from pipeline import gitx
 from pipeline import phase_context as _phase
-from pipeline.configuration import WORK_DIR
+from pipeline.configuration import LOCAL_MODEL_DOWN_MARKER, WORK_DIR
 from pipeline.context_fallback import context_fallback
 from pipeline.ctx import Ctx
 from pipeline.phase_context import _plan_rows, _read
@@ -334,13 +334,13 @@ def _model_digest(repo, roots, text, cfg):
         try:
             named = model_files(root, text, cfg)
         except Exception as e:  # noqa: BLE001  # KEEP: Strata or index trouble of any type never fails the planner
-            lines.append(f"(local model down: {str(e)[:80]})")
+            lines.append(f"({LOCAL_MODEL_DOWN_MARKER}: {str(e)[:80]})")
             continue
         got = digest(root, with_tests(root, with_docs(root, named)))
         if got and len(roots) > 1:
             lines.append(_repo_header(root, repo))
         lines += got
-    return lines or ["(local model down: no files named)"]
+    return lines or [f"({LOCAL_MODEL_DOWN_MARKER}: no files named)"]
 
 
 def _phase_digest(repo, text, cfg, fallback=None):
@@ -367,7 +367,7 @@ def _phase_digest(repo, text, cfg, fallback=None):
 
 
 PHASE_CACHE = "plan-context.cache.json"  # in the phase folder: the key and the text of the last build
-DEGRADED_MARKERS = ("(local model down",)  # lines _phase_digest writes when the model failed: such a build is never cached
+DEGRADED_MARKERS = (f"({LOCAL_MODEL_DOWN_MARKER}",)  # lines _phase_digest writes when the model failed: such a build is never cached
 
 
 def _phase_key(repo, phase):
