@@ -299,7 +299,9 @@ def _bash_reason(cmd, worktree, scratch, read="") -> str:
             return why
         head = shlex.join(argv)
         if argv and not QRUN_HEAD_RE.match(head) and any(re.match(r, head) for r in test_runners()):
-            return f"test run `{head}` is not wrapped in cs-qrun. Run it as `cs-qrun -- {head}`."
+            return _retryable(
+                f"test run `{head}` is not wrapped in cs-qrun. Run it as `cs-qrun -- {head}`.", f"`cs-qrun -- {head}`, the same command after `cs-qrun --`."
+            )
     return _redirect_reason(cmd, worktree, scratch)
 
 
@@ -311,12 +313,18 @@ def check(data, worktree, scratch, report="", read="") -> str:
     if tool in WRITE_TOOLS:
         p = next((args[k] for k in PATH_KEYS if isinstance(args.get(k), str) and args.get(k)), "")
         if not p:
-            return f"{tool} call has no usable path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass the target path."
+            return _retryable(
+                f"{tool} call has no usable path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass the target path.",
+                f"`{tool}` with `{PATH_KEYS[0]}` set to `{worktree}/file.md`.",
+            )
         return _write_reason(p, worktree, scratch, report)
     if tool in BASH_TOOLS:
         cmd = args.get("command")
         if not isinstance(cmd, str):
-            return "bash call has no usable command string; the call is denied. Pass the command as a string."
+            return _retryable(
+                "bash call has no usable command string; the call is denied. Pass the command as a string.",
+                "`command` set to a string such as `ls DIR`.",
+            )
         return _bash_reason(cmd, worktree, scratch, read)
     return ""
 

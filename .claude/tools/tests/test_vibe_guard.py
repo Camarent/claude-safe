@@ -901,6 +901,25 @@ class HookModesTest(unittest.TestCase):
         other = json.loads(self._pre_tool("git push origin HEAD"))["reason"]
         self.assertNotIn("recursive option", other, "a different refusal keeps its own text")
 
+    def _assert_short_repeat(self, payload):
+        first = json.loads(self._run("pre-tool", payload))["reason"]
+        second = json.loads(self._run("pre-tool", payload))["reason"]
+        self.assertIn(vc.RETRY_MARK, first, "the first refusal keeps the example")
+        self.assertEqual(second, first.partition(vc.RETRY_MARK)[0].rstrip(), "the repeat is the text before the retry mark")
+        self.assertLess(len(second), len(first))
+        self.assertNotIn("Example:", second)
+
+    def test_unwrapped_test_run_repeat_is_short(self):
+        self._assert_short_repeat(
+            {"hook_event_name": "pre_tool", "tool_name": "file_system.bash", "tool_call_id": "c3", "tool_input": {"command": "pytest tests"}}
+        )
+
+    def test_write_without_path_key_repeat_is_short(self):
+        self._assert_short_repeat({"hook_event_name": "pre_tool", "tool_name": "file_system.write_file", "tool_call_id": "c4", "tool_input": {"content": "x"}})
+
+    def test_bash_without_command_string_repeat_is_short(self):
+        self._assert_short_repeat({"hook_event_name": "pre_tool", "tool_name": "file_system.bash", "tool_call_id": "c5", "tool_input": {"command": 3}})
+
     def test_every_repeatable_deny_text_has_a_one_line_short_form_with_the_allowed_form(self):
         wt, scratch = "/work/wt", "/work/scratch"
         cases = (
