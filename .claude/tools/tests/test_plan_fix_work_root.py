@@ -37,6 +37,10 @@ class PlanFixWorkRoot(unittest.TestCase):
         args = self.run_session(plan_run.PLAN_FIX)
         self.assertIn(os.path.join(self.d, WORK_DIR), self.read_dirs(args))
 
+    def test_claude_args_carry_the_work_dir_as_add_dir(self):
+        args = self.run_session(plan_run.PLAN_FIX)
+        self.assertEqual(args[args.index(os.path.join(self.d, WORK_DIR)) - 1], "--add-dir")
+
     def test_plain_plan_session_has_no_work_read_root(self):
         args = self.run_session("plan")
         self.assertNotIn(os.path.join(self.d, WORK_DIR), self.read_dirs(args))
