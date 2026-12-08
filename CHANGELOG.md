@@ -3,6 +3,23 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.7] - 2026-12-08
+
+### Fixed
+
+- plan-fix session gets the project .work dir as a vibe read root
+- short repeat form for three unwrapped deny texts
+- short retry form for every repeatable deny text
+- state the allowed form once on a repeated recursive refusal
+- project work dir as a read root of the recursive-read check
+- format VIBE_LOG_TEXT_MAX comment spacing for ruff format
+
+### Changed
+
+- pin the work read root of plan-fix sessions in _work_root
+- name vibe guard read root, refused metrics, repeat deny, glob operands
+- brace-list recursive grep deny case through the pre-tool hook; mutation check denied
+
 ## [0.4.6] - 2026-12-08
 
 ### Added
