@@ -4,7 +4,7 @@
 
 - `pytest-xdist` (dev group in `pyproject.toml`, locked in `uv.lock` 3.8.0). Licence: MIT (`License-Expression: MIT` in the installed package metadata). Justification: runs the pytest suite in parallel workers for the opt-in `scripts/dev.sh covx` case; no runtime code depends on it.
 - `execnet` 2.1.2 (transitive dependency of `pytest-xdist`, locked in `uv.lock`). Licence: MIT (`License-Expression: MIT` in the installed package metadata).
-- Lockcheck: `UV_PROJECT_ENVIRONMENT=/home/cam/claude-safe/.venv scripts/dev.sh lockcheck` exits 0 (`rc=0`).
+- Lockcheck: `scripts/dev.sh lockcheck (with UV_PROJECT_ENVIRONMENT set to the main checkout's .venv)` exits 0 (`rc=0`).
 
 ## Command under trial
 
