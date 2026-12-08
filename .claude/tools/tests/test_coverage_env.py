@@ -1,7 +1,6 @@
 """A qrun command writes its coverage data into its own TMPDIR, never into the cwd or the main checkout."""
 
 import os
-import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -28,12 +27,17 @@ class PtestCovEnvTest(unittest.TestCase):
         # qrun exports COVERAGE_FILE for its own per-command scratch; a ptest --cov child must still write its data into the ptest cov dir
         seen = {}
 
-        def fake_run(cmd, **kwargs):
-            seen.update(kwargs["env"])
-            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        class FakePopen:
+            pid = 2**31 - 2  # no session has this id: nothing is found as leaked
+
+            def __init__(self, cmd, **kwargs):
+                seen.update(kwargs["env"])
+
+            def wait(self):
+                return 0
 
         cov_dir = tracked_tmpdir().name
-        with mock.patch.dict(os.environ, {"COVERAGE_FILE": "/decoy/.coverage"}), mock.patch.object(ptest.subprocess, "run", fake_run):
+        with mock.patch.dict(os.environ, {"COVERAGE_FILE": "/decoy/.coverage"}), mock.patch.object(ptest.subprocess, "Popen", FakePopen):
             _, rc, _, _, _, _ = ptest.run_file(cov_dir, "test_ok.py", cov_dir)
         self.assertEqual(rc, 0)
         self.assertEqual(seen["COVERAGE_FILE"], os.path.join(cov_dir, ".coverage"))

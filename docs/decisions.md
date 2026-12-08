@@ -360,6 +360,6 @@ xdist verdict (from docs/inventory/xdist-trial.md): xdist is not adopted for `co
 
 Score after phase 3 (from docs/inventory/test-score.md): Speed B, Isolation and cleanup B, Determinism A, Assertion strength B, Duplication B, Naming B, Guard coverage of risky seams C.
 
-Guard coverage C was a fix task of the score: `conftest.py` `pytest_sessionfinish` now fails a pytest session that ends with a live child process (helper `tests/support/child_leak.py`, test `test_child_leak.py`; xdist: each worker checks itself). The full pytest suite, serial and `-n auto`, stays green with it. The grade was not recomputed after the fix.
+Guard coverage C was a fix task of the score: `conftest.py` `pytest_sessionfinish` now fails a pytest session that ends with a live child process (helper `tests/support/child_leak.py`, test `test_child_leak.py`; xdist: each worker checks itself). The full pytest suite, serial and `-n auto`, stays green with it. A fresh read-only agent regraded the dimension B-: the guard worked only under pytest. The CI path `scripts/dev.sh test` (`ptest.py`) now has its own guard: each file runs in its own session, `pipeline/session_procs.py` lists survivors after it ends, kills them and fails the file (`test_session_procs.py`). The full ptest run stays green (658 files, 0 failed). The dimension was not graded again after this second fix.
 
 Sync: after the master merge, `~/.claude` is synced from master with `scripts/sync-claude-config.sh` (phase 04).

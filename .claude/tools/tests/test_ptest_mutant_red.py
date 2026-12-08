@@ -3,7 +3,6 @@
 import contextlib
 import io
 import os
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -61,13 +60,18 @@ class PtestMutantRedTest(unittest.TestCase):
         # The child is faked (no coverage package needed): only the command line ptest builds is checked.
         ran = []
 
-        def fake_run(cmd, **_kwargs):
-            ran.append(cmd)
-            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        class FakePopen:
+            pid = 2**31 - 2  # no session has this id: nothing is found as leaked
+
+            def __init__(self, cmd, **_kwargs):
+                ran.append(cmd)
+
+            def wait(self):
+                return 0
 
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cov_dir:
             ptest.cov_rc(cov_dir)
-            with mock.patch.object(ptest.subprocess, "run", side_effect=fake_run):
+            with mock.patch.object(ptest.subprocess, "Popen", FakePopen):
                 _, rc, _, _, _, _ = ptest.run_file(d, "test_mutant_mod.py", cov_dir)
         self.assertEqual(rc, 0)
         cmd = ran[0]

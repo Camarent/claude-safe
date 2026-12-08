@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import gitx
 from pipeline.configuration import DEFAULT_WORKSPACE, HOME_GUARD_IGNORE_KEY, HOME_GUARD_PATHS_KEY, JOB_BRANCH_PREFIX, MERGE_ONLY_TESTS_KEY, project
+from pipeline.session_procs import kill_members, session_members
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
 TAIL_LINES = 30  # output lines shown under a FAIL line
@@ -90,15 +91,20 @@ def run_file(tests_dir, name, cov_dir=None):
         if cov_dir:
             # an inherited COVERAGE_FILE (qrun sets one per command) overrides the rc data_file: pin it to the cov dir
             env["COVERAGE_FILE"] = os.path.join(cov_dir, ".coverage")
-        p = subprocess.run(
-            cmd,
-            cwd=tests_dir,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            check=False,
-            env=env,
-        )
+        # its own session: a process the file started and left alive (even an orphan) stays in it and is found afterwards.
+        # Output goes to files, not pipes: a leaked child holding a pipe would keep the read open until it ends.
+        out_path, err_path = os.path.join(scratch, "stdout"), os.path.join(scratch, "stderr")
+        with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
+            proc = subprocess.Popen(cmd, cwd=tests_dir, stdout=out_f, stderr=err_f, env=env, start_new_session=True)
+            returncode = proc.wait()
+        leaked = session_members(proc.pid)
+        kill_members(leaked)
+        out = Path(out_path).read_text(encoding="utf-8", errors="replace")
+        err = Path(err_path).read_text(encoding="utf-8", errors="replace")
+        if leaked:
+            listing = "\n".join(f"  pid {pid}: {c[:120]}" for pid, c in leaked)
+            err += f"\nleaked child processes after the file ended (killed):\n{listing}\n"
+        p = subprocess.CompletedProcess(cmd, returncode or (1 if leaked else 0), out, err)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     tail = (p.stderr.strip().splitlines() or [""])[-1]
