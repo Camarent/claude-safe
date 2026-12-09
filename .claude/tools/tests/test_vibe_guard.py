@@ -613,7 +613,7 @@ class RecursiveSearchTest(unittest.TestCase):
             "cd kata && grep -rn needle worker 2>/dev/null",
         ):
             self.assertEqual(self._reason(cmd), "", cmd)
-        self.assertNotEqual(self._reason("cd kata && grep -rn needle worker 2>&1 | head -3"), "")
+        self.assertEqual(self._reason("cd kata && grep -rn needle worker 2>&1 | head -3"), "", "the grep before the pipe keeps the cd directory")
 
     def test_a_cd_then_a_recursive_grep_that_leaves_the_worktree_or_the_cd_is_denied(self):
         os.makedirs(os.path.join(self.wt, "kata", "worker"))
