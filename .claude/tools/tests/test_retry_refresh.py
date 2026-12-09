@@ -69,8 +69,8 @@ class RefreshTest(unittest.TestCase):
         worktree.refresh(self.t, "s", "task-1")  # not blocked: kept
         self.assertTrue(os.path.isfile(f"{root}/junk"))
         res = worktree.refresh(self.t, "s", "task-1", discard=True)
-        self.assertEqual(len(res["discarded"]), 2)
-        self.assertEqual(sh(root, "status", "--porcelain"), "")
+        self.assertEqual(len(res["discarded"]), 1)  # the tracked edit only: the untracked junk is the dev's file and stays
+        self.assertEqual(sh(root, "status", "--porcelain"), "?? junk")
 
     def test_retry_refreshes_before_dev(self):
         root = self.info["root"]
