@@ -63,7 +63,7 @@ Phase gate: a UI phase that has no owner step or real-data run is not done. Its 
 - Row-level sharing: in `Predicted paths:` a line-based data file (.jsonl, .tsv, .csv, .ndjson) may carry `(rows)` (the task edits only the rows or id ranges its text names) or `(mass)` (most or all rows change). Two tasks share a wave on a file only if it is line-based and both say `(rows)`. `(mass)` and unannotated entries never share: make one depend on the other.
 - Task sizing: a hand edit over many rows is split into id-range tasks of about 60 rows each, one wave, each `(rows)`. `size:` warning (never fails) when a non-script, non-report task names 100+ rows, items, cards, prompts, answers, findings, sentences, ids, entries or questions.
 - Prevent big shared data files: when a plan creates or restructures data, prefer several small files (per topic, unit or id range) over one growing file, where the loader reads a directory or glob. Do not impose it when the loader needs one file or the file is generated.
-- Registry files (ids, lock, registry, edited, list names): tasks do not edit them; each task adds its own fragment file (`tests/<registry>/<task-id>.js|json`) that the registry's glob reads.
+- Registry files (ids, lock, registry, edited, list names): each task adds only its own fragment file (`tests/<registry>/<task-id>.js|json`), which the registry's glob reads.
 - Per-wave sharing: the `shared:` warning covers registry and data files too and never fails; see `orch-pipeline.md`.
 - Affected tests: a path in `Affected tests:` must be a repo file, a bare name found under the repo, or a Predicted path of the task (`check_affected_missing`, `plan_check_task.py`). `cs-plan edit-task --affected` sets it.
 

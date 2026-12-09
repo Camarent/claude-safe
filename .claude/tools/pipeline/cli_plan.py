@@ -389,7 +389,6 @@ def build() -> argparse.ArgumentParser:
         model=MODEL_HAIKU,
         wave=None,
         depends="",
-        do_not_touch="",
         pattern="",
         affected="",
         turns=25,
