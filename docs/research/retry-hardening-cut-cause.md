@@ -1,6 +1,6 @@
 # Why a dev session is cut with reason "driver stopped"
 
-Scope: dev sessions that end after 10 to 15 minutes with the session_end reason `driver stopped` and no report. Sources: the `session_end` events of the stage logs in the kata checkout (`/home/cam/workspace/kata/.work/<stage>/orch.jsonl`), the `session` events of `metrics.jsonl`, and the pipeline code.
+Scope: dev sessions that end after 10 to 15 minutes with the session_end reason `driver stopped` and no report. Sources: the `session_end` events of the stage logs of the kata checkout (`<kata>/.work/<stage>/orch.jsonl`), the `session` events of `metrics.jsonl`, and the pipeline code.
 
 ## Finding 1: the reason means a stop signal reached the driver
 
