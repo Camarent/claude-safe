@@ -36,7 +36,7 @@ from .plan_files import paths_in
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
 from .steps_dispatch import _disp, _disp_reviewer, _no_commit_ask, _tries, is_report, prereview_on, task_gates_on
 from .steps_docfix import DOCFIX_WHY, repeated_pair
-from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, hint, script_ids
+from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, _spec_conflict, hint, script_ids
 from .util import paths, read_text, work_path, write_text
 from .verdicts import finding_lines, is_nit_only_fail
 from .worktrees import deliverable_texts, files_sha, job_diff, uncommitted_diff
@@ -56,7 +56,8 @@ def _extra_round(a, task, mine, rid, disp):
     return d
 
 
-def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
+def _reviewer_verdict_action(a, task, mine, rid, last, disp):
+    """The action for a reviewer ESCALATE (E4 ask to the lead, E1(c) Sonnet reviewer) or a SPEC-CONFLICT line (ask to the lead); None otherwise."""
     if last["verdict"] == ESCALATE and _reviewer_reports(mine, ESCALATE) > 1:  # E4: a second reviewer ESCALATE blocks to the lead
         return {
             "action": "ask_main",
@@ -64,6 +65,17 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
         }
     if last["verdict"] == ESCALATE:  # E1(c): a reviewer ESCALATE sends the task to the Sonnet reviewer (e1.model_for)
         return disp(a, task, rid, "reviewer", mine=mine)
+    if (spec := _spec_conflict(last)) is not None:  # SPEC-CONFLICT: the Done line contradicts the plan; the lead amends the task file, no round
+        return {
+            "action": "ask_main",
+            "message": f"{task['id']}: reviewer SPEC-CONFLICT, the Done line contradicts the plan: {spec}; findings {last['file']}" + hint(a, task["id"]),
+        }
+    return None
+
+
+def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
+    if (act := _reviewer_verdict_action(a, task, mine, rid, last, disp)) is not None:
+        return act
     if (why := _plan_error(last)) is not None:
         return _plan_fix(a, task, mine, rid, last, why)
     if last["verdict"] in (FAIL, ESCALATE):

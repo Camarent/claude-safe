@@ -2,7 +2,20 @@
 
 import re
 
-from .configuration import BLOCKED, DONE, ESCALATE, EV_DISPATCH, EV_REPORT, EV_RETRY, EV_RETRY_REFRESH, EXTRA_ROUND_WHY, FAIL, MODEL_SONNET, PLAN_ERROR
+from .configuration import (
+    BLOCKED,
+    DONE,
+    ESCALATE,
+    EV_DISPATCH,
+    EV_REPORT,
+    EV_RETRY,
+    EV_RETRY_REFRESH,
+    EXTRA_ROUND_WHY,
+    FAIL,
+    MODEL_SONNET,
+    PLAN_ERROR,
+    SPEC_CONFLICT,
+)
 from .entry import name_of_stage
 from .util import read_text
 
@@ -99,15 +112,26 @@ def _plan_error(e):
     return (m.group(1)[:300] or "no detail given") if m else None
 
 
+SPEC_CONFLICT_RE = re.compile(rf"^\s*{SPEC_CONFLICT}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the Done line contradicts the plan; the lead is asked
+
+
+def _spec_conflict(e):
+    """-> the reviewer's `SPEC-CONFLICT:` text when report event E is a reviewer FAIL that carries one, else None."""
+    if e["ev"] != EV_REPORT or e.get("role") != "reviewer" or e["verdict"] != FAIL:
+        return None
+    m = SPEC_CONFLICT_RE.search(read_text(e["file"]))
+    return (m.group(1)[:300] or "no detail given") if m else None
+
+
 def _failed_review_reports(mine):
-    """Failed review reports, oldest first: every reviewer FAIL (a PLAN-ERROR is no dev round), plus an ESCALATE from a Sonnet reviewer (nobody stronger is left, so it counts as a FAIL)."""
+    """Failed review reports, oldest first: every reviewer FAIL (a PLAN-ERROR or SPEC-CONFLICT is no dev round), plus an ESCALATE from a Sonnet reviewer (nobody stronger is left, so it counts as a FAIL)."""
     sonnet_ids = {e["id"] for e in mine if e["ev"] == EV_DISPATCH and e["role"] == "reviewer" and e["model"] == MODEL_SONNET}
     return [
         e
         for e in mine
         if e["ev"] == EV_REPORT
         and e["role"] == "reviewer"
-        and ((e["verdict"] == FAIL and _plan_error(e) is None) or (e["verdict"] == ESCALATE and e["id"] in sonnet_ids))
+        and ((e["verdict"] == FAIL and _plan_error(e) is None and _spec_conflict(e) is None) or (e["verdict"] == ESCALATE and e["id"] in sonnet_ids))
     ]
 
 

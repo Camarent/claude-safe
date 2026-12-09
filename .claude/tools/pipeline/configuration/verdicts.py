@@ -7,6 +7,7 @@ NEED = "NEED"  # merger status line `NEED: <what>`: a denied commit or missing b
 CLEAN, FIXES = "CLEAN", "FIXES"  # auditors
 LANDED, MISSING = "LANDED", "MISSING"  # architect checking a fix
 PLAN_ERROR = "PLAN-ERROR"  # reviewer report line `PLAN-ERROR: <what to fix in which task file>`: the task file (a Done-line symbol or path) is wrong, not the dev; the architect fixes it, no dev retry
+SPEC_CONFLICT = "SPEC-CONFLICT"  # reviewer report line `SPEC-CONFLICT: <Done line text and the plan or code path it contradicts>`: the lead amends the task file (ask_main), no dev round, no failed round
 # reviewer report line `EXACT-FIX: <file>:<line> <replacement text>`: a one-line exact fix; a FAIL past the Haiku rework limit with it gets one Sonnet dev round, without it BLOCKED
 EXACT_FIX_LINE = r"^\s*EXACT-FIX:\s*(\S+):(\d+)\s+(\S.*?)\s*$"
 SKIPPED = "SKIPPED"  # script step that did not do its work (local pre-review skipped): never a pass

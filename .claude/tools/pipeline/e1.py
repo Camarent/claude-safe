@@ -22,6 +22,7 @@ from .configuration import (
     MODEL_HAIKU,
     MODEL_SONNET,
     PLAN_ERROR,
+    SPEC_CONFLICT,
 )
 from .providers import claude_row, route
 from .util import read_text
@@ -33,6 +34,7 @@ E1_WHY = {
     "d": "E1(d): fix-gate fix failed (BLOCKED or red re-merge); Sonnet fix",
 }
 PLAN_ERROR_RE = re.compile(rf"^\s*{PLAN_ERROR}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the task file is wrong, not the dev
+SPEC_CONFLICT_RE = re.compile(rf"^\s*{SPEC_CONFLICT}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the Done line contradicts the plan; the lead is asked
 EXACT_FIX_RE = re.compile(EXACT_FIX_LINE, re.MULTILINE)
 
 
@@ -55,15 +57,20 @@ def _is_plan_error(report):
     return bool(PLAN_ERROR_RE.search(read_text(report.get("file") or "")))
 
 
+def _is_spec_conflict(report):
+    """True when reviewer FAIL report REPORT carries a `SPEC-CONFLICT:` line (the lead is asked, no dev round)."""
+    return bool(SPEC_CONFLICT_RE.search(read_text(report.get("file") or "")))
+
+
 def _failed_review_rounds(mine):
-    """Reviewer FAILs that are no PLAN-ERROR, plus ESCALATEs of Sonnet reviewers (nobody stronger is left)."""
+    """Reviewer FAILs that are no PLAN-ERROR or SPEC-CONFLICT, plus ESCALATEs of Sonnet reviewers (nobody stronger is left)."""
     sonnet = _sonnet_ids(mine, "reviewer")
     return sum(
         1
         for e in mine
         if e["ev"] == EV_REPORT
         and e["role"] == "reviewer"
-        and ((e["verdict"] == FAIL and not _is_plan_error(e)) or (e["verdict"] == ESCALATE and e["id"] in sonnet))
+        and ((e["verdict"] == FAIL and not _is_plan_error(e) and not _is_spec_conflict(e)) or (e["verdict"] == ESCALATE and e["id"] in sonnet))
     )
 
 
