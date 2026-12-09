@@ -58,7 +58,7 @@ class InsertBefore(unittest.TestCase):
 
     def test_renumbers_later_tasks_files_depends_and_graph(self):
         self.chain()
-        rc, out, _ = self.before(2, "n/new.py")
+        rc, out, _ = self.before(2, "a/x.py")  # overlaps task-1: holds the new task in wave 2
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, []), T3: (3, [T1, T2]), T4: (4, [T3])})
         self.assertIn(f"# {T3}: Do 2", (self.w / f"{T3}.md").read_text(encoding="utf-8"))
@@ -89,7 +89,7 @@ class InsertBefore(unittest.TestCase):
     def test_started_target_gets_the_first_idle_wave_and_lists_started_tasks(self):
         self.chain()
         self.log({"ev": "dispatch", "task": "task-1", "id": "a1"}, {"ev": "dispatch", "task": "task-2", "id": "a2"})
-        rc, out, _ = self.before(2, "n/new.py")
+        rc, out, _ = self.before(2, "b/y.py")  # overlaps task-2: holds the new task in wave 3
         self.assertEqual(rc, 0, out)
         self.assertIn(f"first wave with no started task; started before it: {T1}, {T2}", out)
         self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, [T1]), T3: (3, [T2]), T4: (3, [])})
@@ -104,7 +104,7 @@ class InsertBefore(unittest.TestCase):
     def test_a_started_step_that_is_not_a_task_does_not_break_the_note(self):
         self.chain()
         self.log({"ev": "skip", "task": "final-test"}, {"ev": "dispatch", "task": "task-1", "id": "a1"}, {"ev": "dispatch", "task": "task-2", "id": "a2"})
-        rc, out, err = self.before(2, "n/new.py")
+        rc, out, err = self.before(2, "b/y.py")  # overlaps task-2: holds the new task in wave 3
         self.assertEqual(rc, 0, err)
         self.assertIn(f"started before it: {T1}, {T2}", out)
         self.assertNotIn("final-test", out)
@@ -156,7 +156,7 @@ class InsertBefore(unittest.TestCase):
         ]
         self.log(*done)
         self.assertEqual([x["task"] for x in graph.decide(a)["dispatches"]], [T2])
-        self.assertEqual(self.before(2, "n/new.py")[0], 0)  # waves are running: task-2 has not started
+        self.assertEqual(self.before(2, "a/x.py")[0], 0)  # overlaps task-1: holds the new task in wave 2; waves are running, task-2 has not started
         with mock.patch.object(graph_merge_steps, "run_index", return_value=0):
             self.assertEqual([x["task"] for x in graph.decide(a)["dispatches"]], [T2])
             self.assertIn("New", (self.w / f"{T2}.md").read_text(encoding="utf-8"))
