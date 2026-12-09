@@ -1,4 +1,4 @@
-"""plan.py check, per-task part: the Test: line and the Done: paths. A grep pattern in a Test: line that holds an unescaped bracket class is an error (grep reads `[...]` as a regex class, so the check runs a different text than it reads); a Done: line that names a path-looking file the task does not list under Predicted paths is a report-only flag."""
+"""plan.py check, per-task part: the Test: line and the Done: paths. A grep pattern in a Test: line that holds an unescaped bracket class is an error (grep reads `[...]` as a regex class, so the check runs a different text than it reads); a Done: line that names a path-looking file the task does not list under Predicted paths is an error."""
 
 import os
 import re
@@ -78,7 +78,7 @@ def _done_paths(text) -> set[str]:
 
 
 def check_test_lines(d, tid, repo) -> list[str]:
-    """Problems in the Test: lines and Done: paths of task TID (in folder D). `test-line:` entries are errors; `done-path:` entries are report-only flags. REPO is the repo the task runs in."""
+    """Problems in the Test: lines and Done: paths of task TID (in folder D). `test-line:` and `done-path:` entries are errors. REPO is the repo the task runs in."""
     del repo  # kept for the check_test_lines(d, tid, repo) signature; no check reads it yet
     text = read_text(os.path.join(d, tid + ".md"))
     probs = []
