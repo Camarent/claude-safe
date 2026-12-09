@@ -51,3 +51,7 @@ GATE_SMOKE_ARGV = (
     "-c",
     "import {module}",
 )  # command that runs the import smoke in the gate env (the uv venv scripts/dev.sh uses); {repo} and {module} are filled in
+VIBE_NO_VERDICT_RETRIES = 1  # re-runs on vibe of a session whose report file has no VERDICT line, before the role falls back to claude
+VIBE_NO_VERDICT_NOTE = (
+    "Your report file has no VERDICT line. Finish the report and end it with its VERDICT line, then answer."  # text added to the prompt of that re-run
+)

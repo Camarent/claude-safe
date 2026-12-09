@@ -23,7 +23,18 @@ import threading
 import time
 
 from . import vibe_confine, vibe_guard
-from .configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, VIBE_BLOCKED_MARK, VIBE_PROVIDER, VIBE_STOP_NOTICE, VIBE_TURN_CAP_MARK, WORK_DIR, tool_setting
+from .configuration import (
+    ENV_REPORT_FILE,
+    ENV_SCRATCH_DIR,
+    VIBE_BLOCKED_MARK,
+    VIBE_NO_VERDICT_NOTE,
+    VIBE_NO_VERDICT_RETRIES,
+    VIBE_PROVIDER,
+    VIBE_STOP_NOTICE,
+    VIBE_TURN_CAP_MARK,
+    WORK_DIR,
+    tool_setting,
+)
 from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
 
@@ -368,10 +379,24 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     env = {**_vibe_env(), VIBE_HOME_ENV: session_home, **(env_extra or {})}
     retries, backoff = tool_setting("VIBE_RETRIES"), tool_setting("VIBE_BACKOFF_S")
     cap = min(timeout, tool_setting("VIBE_TIME_CAP_S"))  # the time cap spans all attempts and backoffs: a run past it is killed (a timeout reruns on claude)
-    attempt = functools.partial(_run_once, cmd, route, prompt, cwd, env=env, agent_tools=agent_tools, home=home, read_dirs=read_dirs)
+    report_path = (env_extra or {}).get(ENV_REPORT_FILE, "")
+
+    def attempt_for(text):
+        return functools.partial(_run_once, cmd, route, text, cwd, env=env, agent_tools=agent_tools, home=home, read_dirs=read_dirs)
+
     try:
-        res = _with_retries(attempt, retries, backoff, sleep, cap, clock)
-        out = _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, (env_extra or {}).get(ENV_REPORT_FILE, ""))
+        res = _with_retries(attempt_for(prompt), retries, backoff, sleep, cap, clock)
+        spent = res["seconds"]
+        out = _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, report_path)
+        # a session that ends with no VERDICT line in its report gets a re-run on vibe with a note, within the time cap left; a second miss falls back
+        for _ in range(VIBE_NO_VERDICT_RETRIES):
+            left = cap - spent
+            if failure_kind(out["error"]) != "no_verdict" or left <= 0:
+                break
+            rerun = _with_retries(attempt_for(f"{prompt}\n\n{VIBE_NO_VERDICT_NOTE}"), retries, backoff, sleep, left, clock)
+            spent += rerun["seconds"]
+            res = {**rerun, "seconds": spent}
+            out = _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, report_path)
         # the kill cap of the run (a metrics field, to compare with its seconds) and its refused calls in full, read before the home goes
         return {**out, "cap_s": cap, "refused": vibe_confine.refused_calls(session_home)}
     finally:
