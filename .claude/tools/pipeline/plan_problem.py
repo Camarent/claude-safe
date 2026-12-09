@@ -23,6 +23,7 @@ KIND_LEVELS = {
     "repos": WARN,
     "ux-flows": WARN,
     "parallel": WARN,
+    "hub-chain": WARN,  # a chain of tasks linked only by one shared hub file (plan_hub_chain)
     "tests-use": WARN,
     "neg": WARN,
     "skip-gate": WARN,
