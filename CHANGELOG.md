@@ -3,6 +3,25 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-09
+
+### Added
+
+- cut wave and task dispatches once the stage landed
+- add pure readiness selection and landing settings
+- add late-wave check for tasks placed after their need
+
+### Fixed
+
+- register late-wave kind as error in KIND_LEVELS
+- merge-off worktree task holds its dependent until its job is merged
+- sort plan_check_stage imports for hub-chain check
+
+### Changed
+
+- readiness dispatch, landing cutoff, pr-ready push order
+- fix hub-chain rule to match cs-plan check
+
 ## [0.4.8] - 2026-12-09
 
 ### Added
