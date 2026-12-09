@@ -420,3 +420,7 @@ STALE_RETRY_STEP = "final-test"  # the step a stale failing report is rerun by
 # gate report tails (audit/gate_tail.py): a FAIL or FAILED word marks a failing test line; coverage tool warnings are noise in a report
 GATE_FAIL_RE = r"\bFAIL(?:ED)?\b"
 GATE_WARN_RES = (r"isn't a coverage data file", r"no such table: coverage_schema")
+
+# plan check network need (plan_check_network): a Type: code task whose Done or Test matches this needs a registry or docs-site lookup
+NETWORK_TRIGGER_RE = r"\bnpm view\b|\bpip index\b|\b(?:curl|wget)\b.*https?://"  # a fetch of a URL, or a package registry query
+NETWORK_NEED_PREFIX = "network-need:"  # error prefix of plan_check_network
