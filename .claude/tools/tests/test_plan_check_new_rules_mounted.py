@@ -50,7 +50,6 @@ class NewRulesMountedTest(unittest.TestCase):
         self.assertTrue(any(p.startswith("docs-link:") and "task-1:" in p for p in probs), probs)
         self.assertTrue(any(p.startswith("test-line:") and "task-2:" in p for p in probs), probs)
         self.assertTrue(any("ops-N" in p and "task-3:" in p for p in probs), probs)
-        self.assertTrue(any(p.startswith("forbidden-paths:") and "task-4:" in p for p in probs), probs)
         self.assertTrue(any(p.startswith("network-need:") and "task-5:" in p for p in probs), probs)
 
 

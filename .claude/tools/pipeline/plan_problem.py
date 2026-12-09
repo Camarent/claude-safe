@@ -72,7 +72,6 @@ KIND_LEVELS = {
     "cite-short": ERROR,  # planned: task-7
     "docs-link": ERROR,  # plan_check_doc_links
     "done-path": ERROR,  # plan_check_test_lines
-    "forbidden-paths": ERROR,  # plan_check_forbidden
     "test-line": ERROR,  # plan_check_test_lines
     "carried-notes": ERROR,
     "wiring": ERROR,  # a new module under a wiring dir with no mount (plan_wiring)

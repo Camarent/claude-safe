@@ -22,7 +22,6 @@ from .configuration import (
     tool_setting,
 )
 from .plan_check_doc_links import check_doc_links
-from .plan_check_forbidden import check_all_forbidden
 from .plan_check_network import check_network_need
 from .plan_check_ops_record import check_ops_record
 from .plan_check_task_rules import (  # the affected-pin group; re-exported, plan_check imports it from here
@@ -489,11 +488,5 @@ def check_refs(d, tid, repo) -> list[str]:
 
 
 def check_new_rules(d, tid, repo) -> list[str]:
-    """Problems of one task from the plan-check rules added by the pipeline-hardening stage: docs links, Test grep brackets, lead-only ops records, all-forbidden paths, network need."""
-    return (
-        check_doc_links(d, tid, repo)
-        + check_test_lines(d, tid, repo)
-        + check_ops_record(d, tid, repo)
-        + check_all_forbidden(d, tid, repo)
-        + check_network_need(d, tid, repo)
-    )
+    """Problems of one task from the plan-check rules added by the pipeline-hardening stage: docs links, Test grep brackets, lead-only ops records, network need."""
+    return check_doc_links(d, tid, repo) + check_test_lines(d, tid, repo) + check_ops_record(d, tid, repo) + check_network_need(d, tid, repo)

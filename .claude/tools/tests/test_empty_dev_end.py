@@ -1,4 +1,4 @@
-"""retry --note refuses a path outside the task's Predicted paths or forbidden by its Done/Test lines (C1); a dev that ends with no report file is closed as BLOCKED with the no-report reason (C2, pinned)."""
+"""retry --note accepts a path outside the task's Predicted paths (the scope is soft); a dev that ends with no report file is closed as BLOCKED with the no-report reason (pinned)."""
 
 import argparse
 import os
@@ -17,17 +17,15 @@ Test: cs-qrun -- scripts/dev.sh ptest .claude/tools/tests/test_empty_dev_end.py
 """
 
 
-class OutOfScopeNoteRefusedTest(unittest.TestCase):
-    def test_path_outside_predicted_paths_is_refused(self):
-        msg = retry_note.refusal("edit .claude/tools/pipeline/driver.py:10 replace X", TASK)
-        self.assertIn("outside the task's Predicted paths", msg)
+class OutOfScopeNoteAcceptedTest(unittest.TestCase):
+    def test_path_outside_predicted_paths_is_accepted(self):
+        self.assertEqual(retry_note.refusal("edit .claude/tools/pipeline/driver.py:10 replace X", TASK), "")
 
     def test_path_outside_predicted_paths_is_not_a_warning(self):
         self.assertEqual(retry_note.lint("edit .claude/tools/pipeline/driver.py:10 replace X", TASK), [])
 
-    def test_path_forbidden_by_done_line_is_refused(self):
-        msg = retry_note.refusal("edit scripts/release.sh:3 replace X", TASK)
-        self.assertIn("forbid", msg)
+    def test_path_named_negated_in_done_line_is_accepted(self):
+        self.assertEqual(retry_note.refusal("edit scripts/release.sh:3 replace X", TASK), "")
 
     def test_predicted_path_is_accepted(self):
         self.assertEqual(retry_note.refusal("edit .claude/tools/pipeline/cli_orch.py:523 replace X", TASK), "")
@@ -36,16 +34,14 @@ class OutOfScopeNoteRefusedTest(unittest.TestCase):
         task = os.path.join("/work", cli_orch.WORK_DIR, "s", "demo-step.md")
         self.assertEqual(retry_note.refusal(f"edit {cli_orch.WORK_DIR}/s/demo-step.md again", TASK, task), "")
 
-    def test_cli_exits_on_out_of_scope_note(self):
+    def test_cli_accepts_out_of_scope_note(self):
         with tempfile.TemporaryDirectory() as d:
             folder = os.path.join(d, cli_orch.WORK_DIR, "s")
             os.makedirs(folder)
             with open(os.path.join(folder, "task-9.md"), "w", encoding="utf-8") as f:
                 f.write(TASK)
             a = argparse.Namespace(cmd="retry", stage="s", dir=d, step="task-9", note="edit .claude/tools/pipeline/driver.py:10 replace X")
-            with self.assertRaises(SystemExit) as cm:
-                cli_orch._lint_retry_note(a, os.path.join(d, "orch.jsonl"))
-            self.assertIn("outside the task's Predicted paths", str(cm.exception.code))
+            self.assertIsNone(cli_orch._lint_retry_note(a, os.path.join(d, "orch.jsonl")))  # no SystemExit: the note goes through
 
 
 class DevEndWithoutReportTest(unittest.TestCase):
