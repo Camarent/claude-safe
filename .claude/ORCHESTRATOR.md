@@ -71,7 +71,8 @@ Local-model (Strata) steps are optional: preflight sets `STRATA=0` when it is do
 
 ## Graph, not queue
 - The planner writes `## Graph` in TASKS.md: dependencies, waves of parallel tasks, and a review unit per task: `review: wave <Wn>`. No model is written in the mark: the driver starts every reviewer on Haiku and escalates only by E1(c), its own ESCALATE, and a Sonnet reviewer stays Sonnet. The lead follows the waves, never regroups.
-- After every merge and every idle moment, check the Graph and launch ALL tasks whose dependencies are merged and whose files do not overlap running ones. Log any skipped task with the reason in TASKS.md.
+- The driver starts a task once every task it depends on is merged and its Predicted paths are free of running tasks. The wave label is the review and merge unit, not a start barrier: a wave merges once all its tasks passed review. Starts are capped by the `max_parallel_tasks` project setting (pipeline.json). An already-merged wave gets an auto skip event in `orch.jsonl`. After every merge and every idle moment, check the Graph. Log any skipped task with the reason in TASKS.md.
+- After a landing step (`local-merge` or `master-merged`) nothing of the waves runs: the lead gets an ask.
 - Adding a task mid-stage: `cs-plan task --stage S --before N --title T --paths P --test CMD --done TEXT [--depends M]`. It inserts the task ahead of task-N, moves N and its dependents to later waves, and runs `cs-plan check`. Started tasks (a dispatch or skip event in `orch.jsonl`) are never renumbered or made to wait; the command refuses when a started task would have to wait. A prerequisite goes in the `Depends:` line (`cs-plan edit-task --id N --depends M`). The counters and the next `cs-wave` read TASKS.md fresh: no restart.
 - Branches: one flow for every repo, `practices/branches.md`.
 
