@@ -74,6 +74,7 @@ from .configuration import (
     STAGE_LOCK,
     STALE_RERUN_MAX,
     TASKS_FILE,
+    UNREPORTED_RERUN_NOTE,
     project,
     repo_path,
     work_branch,
@@ -151,7 +152,7 @@ def recover_unreported(c) -> int:
                 "role": e.get("role", ""),
                 "stale": True,
                 "id": e["id"],
-                "note": "the driver stopped while this was running: one automatic re-run",
+                "note": UNREPORTED_RERUN_NOTE,
                 **RERUN_FROM.get(e.get("role"), {}),
             },
         )

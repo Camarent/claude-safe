@@ -73,6 +73,7 @@ RERUN_FROM = {  # role -> the history() rule of its automatic re-run (cli_wave.r
     REVIEWER: {"from": "review"},
     SCRIPT: {"from": "script"},
 }
+UNREPORTED_RERUN_NOTE = "the driver stopped while this was running: one automatic re-run"  # canned note of the automatic re-run of a dispatch that ended with no report (cli_wave.recover_unreported)
 REAUDIT_OLDER_HEADING = (
     "## Older tracked files (not blocking)"  # re-audit report section: findings in files the fix commits did not touch; never blocks (audit_phases.older_split)
 )
