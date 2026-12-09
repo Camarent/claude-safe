@@ -15,6 +15,7 @@ from .configuration import (
     EV_REPORT,
     EV_SKIP,
     FAIL,
+    LANDING_STEPS,
     MODEL_HAIKU,
     STARTED_EVENTS,
     TASKS_FILE,
@@ -348,6 +349,21 @@ def _run_waves(a, evs, tasks, flags, n):
     return r
 
 
+def _landing_cut(a, evs, r):
+    """Once a LANDING_STEPS step is satisfied the stage is on master: a wave or task dispatch is not run against it. -> ask_main naming the held steps, else r unchanged."""
+    landed = next((s for s in LANDING_STEPS if _step_satisfied(evs, s)), None)
+    if landed is None or not r or r.get("action") != "dispatch":
+        return r
+    ids = ", ".join(d["task"] for d in r["dispatches"])
+    return ask_all(
+        [
+            {
+                "message": f"stage {a.stage} already landed (step {landed} is done): not running {ids}, the stage branch is on master. Skip each with `{tool_cmd('orch.py')} skip {a.stage} --step <id>`."
+            }
+        ]
+    )
+
+
 def _final_tasks(tm, tasks):
     """The real tasks the tests and audits look at: manual steps are done; a finish phase adds the tasks of all phases before it."""
     tasks = [t for t in tasks if not t.get("manual")]
@@ -424,17 +440,17 @@ def decide(a) -> dict:
         return problem
     flags = parse_flags(tm)
     n = sum(1 for e in evs if e["ev"] == EV_DISPATCH)
-    r = _sweep_phase(a, evs, n) or _run_waves(a, evs, tasks, flags, n)
+    r = _sweep_phase(a, evs, n) or _landing_cut(a, evs, _run_waves(a, evs, tasks, flags, n))
     if r:
         return r
     tasks = _final_tasks(tm, tasks)
     if not tasks:
         return {"action": "done", "message": "no tasks"}
     if flags["merge"] and not is_finish_phase(tm):
-        r = _late_merge(a, evs, tasks, n) or _unmerged_ask(a, evs, tasks)  # the ask stays the last fallback
+        r = _landing_cut(a, evs, _late_merge(a, evs, tasks, n) or _unmerged_ask(a, evs, tasks))  # the ask stays the last fallback
         if r:
             return r
-    r = _unsettled_action(a, evs, tasks, n)  # no final step while a task is still open
+    r = _landing_cut(a, evs, _unsettled_action(a, evs, tasks, n))  # no final step while a task is still open
     if r:
         return r
     r = _closing_phases(a, flags, tasks, evs, n)
