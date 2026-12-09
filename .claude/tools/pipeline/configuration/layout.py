@@ -44,6 +44,8 @@ SCOPE_STEP_ID = "scope-list"  # the id of the scope-list step (scope_list.py): t
 SCOPE_REPORT_NAME = "scope-{task}.md"  # the scope-list report of one task, written into the stage's REPORTS_DIR
 SCOPE_EMPTY_NOTE = "Scope list: the job changed no file outside the Predicted paths."  # the scope report's text when no file is outside them
 SCOPE_ERROR_NOTE = "Scope list could not run: {error}"  # the scope report's text when the job's changed files cannot be read (no git, no job)
+SCOPE_WHY = "scope list: the files the job changed outside the Predicted paths, by script; the reviewer judges them, never a FAIL by itself"  # the why word of the scope-list dispatch (script_ids matches it)
+SCOPE_REVIEW_NOTE = " Scope list: {path} names the files the job changed outside its Predicted paths. A listed file is no FAIL by itself: judge it against the done criteria."  # reviewer brief: the scope report of the task
 OLD_RUN_DIR = "old-run"  # feature folder: cs-plan run moves the reports of an earlier run of the same feature name into <this>/reports
 OLD_RUN_NAME_FORMAT = "{base}-{n}"  # the name of a further old-run folder once <OLD_RUN_DIR> exists: n = 2, 3, ...
 CARRIED_SECTION = "Carried from earlier phases"  # TASKS.md heading of a phase after the first: each earlier item is a task line or a `not needed: reason` line

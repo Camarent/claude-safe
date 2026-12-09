@@ -26,6 +26,7 @@ from .configuration import (
     PASS,
     PREREVIEW_DIFF_CHARS,
     PREREVIEW_FREE_ROUNDS,
+    SCOPE_WHY,
     WORK_DIR,
     gates_of,
     project,
@@ -217,8 +218,30 @@ def _quality_or_review(a, task, mine, rid, s):
 
 
 def _to_review(a, task, mine, rid):
-    """The report preflight (script, when the task has a Done line), then the local pre-review and the paid reviewer."""
-    return _preflight_script(a, task, mine, rid) or _prereview_or_review(a, task, mine, rid)
+    """The report preflight (script, when the task has a Done line), then the scope list, the local pre-review and the paid reviewer."""
+    return _preflight_script(a, task, mine, rid) or _scope_or_review(a, task, mine, rid)
+
+
+def _scope_or_review(a, task, mine, rid):
+    """The scope-list script once per dev DONE, then the local pre-review (if on) and the paid reviewer."""
+    return _scope_script(a, task, mine, rid) or _prereview_or_review(a, task, mine, rid)
+
+
+def _scope_script(a, task, mine, rid):
+    """The scope-list dispatch: the files the job changed outside the Predicted paths, into the stage's reports folder. Its verdict is always DONE,
+    so it never sends the task back. None when no dev DONE yet or the scope list already ran after the last dev DONE (a dev DONE that a
+    preflight FAIL sent back never reaches it)."""
+    last_done = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE), default=-1)
+    if last_done < 0 or script_ids(mine[last_done + 1 :], SCOPE_WHY):
+        return None
+    return _script(task, rid, SCOPE_WHY, f"{tool_cmd('pipeline/scope_list.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}")
+
+
+def _after_gate(a, task, mine, rid, last):
+    """After the scope list (any verdict, it never sends the task back): the local pre-review and the reviewer. None for every other report."""
+    if last["id"] in script_ids(mine, SCOPE_WHY):
+        return _prereview_or_review(a, task, mine, rid)
+    return None
 
 
 def _preflight_script(a, task, mine, rid):

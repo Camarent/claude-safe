@@ -178,6 +178,7 @@ from .steps_research import (
 )
 from .steps_review import DIFF_SHA_RE as DIFF_SHA_RE
 from .steps_review import GATES_LINE as GATES_LINE
+from .steps_review import _after_gate as _after_gate
 
 # moved names, re-exported here (`X as X`) for the callers of pipeline.steps
 from .steps_review import (
@@ -199,6 +200,7 @@ from .steps_review import _preflight_script as _preflight_script
 from .steps_review import _prereview_done as _prereview_done
 from .steps_review import _prereview_or_review as _prereview_or_review
 from .steps_review import _quality_or_review as _quality_or_review
+from .steps_review import _scope_or_review as _scope_or_review
 from .steps_review import (
     _script as _script,
 )
@@ -325,7 +327,7 @@ def _script_followup(a, task, mine, rid, s, last):
     ):  # FAIL -> the dev reworks, a free round (no review round); otherwise on to the pre-review and the reviewer
         if last["verdict"] == FAIL:
             return _disp(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
-        return _prereview_or_review(a, task, mine, rid)
+        return _scope_or_review(a, task, mine, rid)
     if last["id"] in script_ids(
         mine, "escalation gate"
     ):  # the gate only guards the step before it: plan that step again without the gate events (`_gate` then reads the verdict)
@@ -358,7 +360,7 @@ def _docfix_done(a, task, mine, rid, s, last):
 
 
 def _after_script(a, task, mine, rid, s, last):
-    followup = _script_followup(a, task, mine, rid, s, last)
+    followup = _script_followup(a, task, mine, rid, s, last) or _after_gate(a, task, mine, rid, last)
     if followup is not None:
         return followup
     if last["id"] in s.test_ids:  # the test run: BLOCKED -> lead; FAIL -> dev ladder like an ESCALATE; DONE -> pre-review / reviewer
