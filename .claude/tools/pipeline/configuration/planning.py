@@ -90,6 +90,15 @@ SHARED_MIN = 3  # a file listed by this many tasks of one stage: `shared-file:` 
 SHARED_WAVE_MIN = 2  # a file listed by this many tasks of one wave: `shared:` warning (plan_check); other waves do not count
 REGISTRY_WORDS = frozenset(("ids", "lock", "registry", "edited", "list"))  # whole name tokens that mark an append-only registry file
 TEST_NAME_RE = r"(?i)(?:^|[._-])(?:tests?|spec)(?:[._-]|$)"  # a test file name is never a registry
+OPS_DOCS_PREFIX = "docs/"  # the tracked docs dir a lead-only ops record would land in (plan_check_ops_record)
+OPS_RECORD_WORDS = (
+    "observed",
+    "observation",
+    "manual check",
+    "by hand",
+    "spot check",
+    "lead ran",
+)  # title or Goal words that mark a lead's manual observation (plan_check_ops_record)
 TEST_ENV_WORDS = (
     "chrome",
     "chromium",
