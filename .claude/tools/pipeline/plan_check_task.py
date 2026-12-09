@@ -21,6 +21,10 @@ from .configuration import (
     repo_dir,
     tool_setting,
 )
+from .plan_check_doc_links import check_doc_links
+from .plan_check_forbidden import check_all_forbidden
+from .plan_check_network import check_network_need
+from .plan_check_ops_record import check_ops_record
 from .plan_check_task_rules import (  # the affected-pin group; re-exported, plan_check imports it from here
     AFFECTED_PIN_CAP as AFFECTED_PIN_CAP,
 )
@@ -53,6 +57,7 @@ from .plan_check_task_rules import (
 from .plan_check_task_rules import (
     check_affected_pins as check_affected_pins,
 )
+from .plan_check_test_lines import check_test_lines
 from .plan_commands import command_findings
 from .plan_files import (
     PATH_DIRS,
@@ -481,3 +486,14 @@ def check_refs(d, tid, repo) -> list[str]:
         if int(line) > n:
             probs.append(f"{tid}: anchor {f}:{line}: file has only {n} lines")
     return probs
+
+
+def check_new_rules(d, tid, repo) -> list[str]:
+    """Problems of one task from the plan-check rules added by the pipeline-hardening stage: docs links, Test grep brackets, lead-only ops records, all-forbidden paths, network need."""
+    return (
+        check_doc_links(d, tid, repo)
+        + check_test_lines(d, tid, repo)
+        + check_ops_record(d, tid, repo)
+        + check_all_forbidden(d, tid, repo)
+        + check_network_need(d, tid, repo)
+    )
