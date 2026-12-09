@@ -109,7 +109,7 @@ Wave sharing (`plan_check._overlap_problems`, `plan_files.wave_conflict`): tasks
 
 Cite existence (`plan_check.check_cite_exists`): error `cite-missing:` for a `path:line` cite or backticked file in a task Goal/Done/Pattern line that is neither in the tree nor a Predicted path of the task or of a task it depends on. A cite whose backticked symbol is not near the cited line names the real line.
 Plan lint (`plan_lint.py`, constants in `configuration/planning.py`): errors `shared-file:`, `test-env:` (live-Chrome test reads a git-ignored path), `ux-vars:` (ui stage, ux block placeholder, no `UX-VARS:`). `errors_of` drops warning prefixes only; the architect sees them through `plan.py check`.
-`next` returns every task of the first unfinished Graph wave as one `dispatches` list (`wave N: task-a, task-b`). A task with no wave is its own wave, after the planned ones. The planner keeps a wave's tasks path-disjoint. The next wave starts when every task of the current one is PASS. `cs-wave --dry-run` writes dispatch events.
+`next` returns every task of the first unfinished Graph wave as one `dispatches` list (`wave N: task-a, task-b`). A task with no wave is its own wave, after the planned ones. The planner keeps a wave's tasks path-disjoint. Starts follow readiness (`graph_ready`): a task starts once its depends are merged and its Predicted paths are free, capped by `max_parallel_tasks`; the wave is the review and merge unit. `cs-wave --dry-run` writes dispatch events.
 
 ## Guardrails (env overrides)
 ORCH_MAX_DISPATCH (example value 40; unset: the task-based formula in `pipeline/limits.py` `heavy_limit`: a fixed part from the stage flags plus a per-task share, Sonnet-owned and Haiku-owned tasks weighted differently) | ORCH_MAX_OPUS=3 | ORCH_GATED=publisher (outward-facing agents need the owner via the main session).
@@ -135,6 +135,7 @@ Only the full skill text saves tokens; a compact paragraph did not. ON for all a
 - `pr_checks_timeout` (seconds, default 1800): how long the PR merge step waits for pending checks before BLOCKED.
 - `limit_recheck_s` (tool setting, seconds, default 900; env `CS_LIMIT_RECHECK_S`): a usage-limit wait runs in slices of this length, and the session re-reads the clock after each slice.
 - `script_timeout_s` (tool setting, seconds, default 1800; env `CS_SCRIPT_TIMEOUT_S`): kill limit for one no-model script step; env `ORCH_SCRIPT_TIMEOUT` still wins.
+- `max_parallel_tasks` (pipeline.json, default 6): how many tasks the driver runs at once; a task starts only when its depends are merged and its Predicted paths are free.
 - `acceptance_timing_flag` (pipeline.json, default none): a flag appended to the project test command in the acceptance lines; timing output goes to the stage reports folder.
 - `pipeline_install_check` (pipeline.json, default none): a command run after each phase merge; failure blocks the stage.
 - `ci_available` (pipeline.json, default `true`): `false` where no CI runs; `pr-ready` and `master-merged` then skip CI waits and merge on green local gates, and say so.

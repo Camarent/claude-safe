@@ -69,8 +69,21 @@ def _merge_wave(a, evs, members, wave, n):
     if not _has_job_branches(a):
         return None
     sid = f"merge-w{wave}"
-    # skipped (for good), or every job branch already in the work branch: nothing to dispatch
-    if _step_satisfied(evs, sid) or (not history(evs, sid) and _already_merged(a, members)):
+    # skipped (for good): nothing to dispatch
+    if _step_satisfied(evs, sid):
+        return None
+    # every job branch already in the work branch (live git check) and no step history: record it durably, so a later pass
+    # never depends on git again (a squash merge and branch cleanup make the same check answer "not merged")
+    if not history(evs, sid) and _already_merged(a, members):
+        append_event(
+            paths(a)[1],
+            {
+                "ev": EV_SKIP,
+                "task": sid,
+                "note": "every job branch of the wave already ancestor of the work branch (live git check): merged, nothing to dispatch",
+                "auto": True,
+            },
+        )
         return None
     parts = _wave_parts(a, evs, members)
     if project(a.dir).get("worktrees"):

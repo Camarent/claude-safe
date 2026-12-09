@@ -35,24 +35,24 @@ from .configuration import (
 )
 from .configuration.pr_gates import COV_GATE_NAME, ENV_OUTPUT_RE, LOCK_CHECK_ARGS, LOCK_DRIFT_MSG, PR_GATE_TIMEOUT_S, PR_GATES_STEP  # noqa: F401 re-export: importers and tests name it through pr_ops
 from .pr_base import TITLE_RE, Blocked, _git, _landed, _merge_title, _run, _view  # noqa: F401 re-export: importers and tests name it through pr_ops
-from .pr_checkruns import CiReadError  # re-exported: the gate and the tests name it from pr_ops
+from .pr_checkruns import CiReadError  # noqa: F401 re-export: the gate and the tests name it from pr_ops
 from .pr_checks import (
     CI_OFF_NOTE,
     HEAD_BEHIND_TEXT,
-    CiRed,
+    CiRed,  # noqa: F401 re-export: importers and tests name it through pr_ops
     FindingsFound,
     _checks_gate,  # noqa: F401 re-export: importers and tests name it through pr_ops
     _checks_wait,  # noqa: F401 re-export: importers and tests name it through pr_ops
     _ci_failed,  # noqa: F401 re-export: importers and tests name it through pr_ops
     _ci_runs,  # noqa: F401 re-export: importers and tests name it through pr_ops
-    _failing,
-    _findings_gate,
+    _failing,  # noqa: F401 re-export: importers and tests name it through pr_ops
+    _findings_gate,  # noqa: F401 re-export: importers and tests name it through pr_ops
     _gate_kw,  # noqa: F401 re-export: importers and tests name it through pr_ops
-    _gates_gate,
+    _gates_gate,  # noqa: F401 re-export: importers and tests name it through pr_ops
     _has_origin,
     _head_recheck,
     _head_runs,  # noqa: F401 re-export: importers and tests name it through pr_ops
-    _pr_checks,
+    _pr_checks,  # noqa: F401 re-export: importers and tests name it through pr_ops
     _red_ci_line,  # noqa: F401 re-export: importers and tests name it through pr_ops
     _red_entry,  # noqa: F401 re-export: importers and tests name it through pr_ops
     _red_gate,  # noqa: F401 re-export: importers and tests name it through pr_ops
@@ -86,6 +86,7 @@ from .pr_land import (
     _to_release_branch,  # noqa: F401 re-export: importers and tests name it through pr_ops
     _wt_clean,  # noqa: F401 re-export: importers and tests name it through pr_ops
 )
+from .pr_ready import ready_text
 from .pr_release import (
     _PIN,
     _SEMVER,
@@ -273,6 +274,7 @@ def lock_drift_note(repo, runner=None) -> str:
 
 
 def _ready(repo, cfg, br, a_dir=None, stage=None):
+    """Mark the PR of BR ready (the fresh body goes on first) -> note. The CI wait is pr_ready.ready_text's."""
     if a_dir is not None:  # the fresh body goes on before the PR is marked ready
         _refresh_body(a_dir, repo, cfg, stage, br)
     r = pr_base._run(["gh", "pr", "ready", br], repo)
@@ -281,22 +283,7 @@ def _ready(repo, cfg, br, a_dir=None, stage=None):
         if pr_base._view(repo, br, "isDraft") is not False:
             raise Blocked(f"gh pr ready failed and the PR of {br} is still a draft: {(r.stderr or r.stdout).strip()[-200:]}")
         note = "already ready"
-    note += lock_drift_note(repo)
-    if ci_off(cfg):  # the local gates of _gates_gate are the only gates here: no CI wait
-        return f"{note}; {CI_OFF_NOTE}"
-    limit = int(checks_timeout(cfg))
-    try:
-        c = _pr_checks(repo, cfg, br, limit)
-    except CiReadError:
-        raise
-    except Blocked:
-        raise Blocked(f"checks of {br} not finished after {limit}s; still running: {_failing(repo, cfg, br) or 'see the PR'}") from None
-    if c.returncode:
-        if "no checks reported" in (c.stdout + c.stderr):
-            return f"{note}; no checks configured"
-        names = _failing(repo, cfg, br)
-        raise CiRed(f"CI red on {br}: {', '.join(names) or (c.stdout + c.stderr).strip()[-300:]}")
-    return f"{note}; checks green"
+    return note + lock_drift_note(repo)
 
 
 def _idle(repo, cfg, br):
@@ -439,19 +426,22 @@ def _pr_step(what, a_dir, repo, cfg, stage, br, final=False, rnd=1):
         return _merge_step(a_dir, repo, cfg, stage, br)
     if what == "merge" and _idle(repo, cfg, br):  # stage work only in nested repos: no PR to merge
         return f"{br} adds nothing to the main repo release branch" + _nested_unlanded(repo, cfg, br, "; ")
-    gates = _gates_gate(repo, cfg, br) if what == "ready" else ""  # red gates block before anything is pushed
-    _pushed(repo, br)
+    _pushed(repo, br)  # the push goes first: the local gates of pr-ready run beside the CI wait, after it
     if what == "merge":
         return _merge_step(a_dir, repo, cfg, stage, br)
     if what == "ready":
-        opened = _open_and_note(a_dir, repo, cfg, stage, br)
-        try:
-            ready = _ready(repo, cfg, br, a_dir, stage)
-        except CiRed as red:  # red CI: the alerts still decide FAIL (new ones, brief) before the CI block
-            _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)
-            raise red
-        text = gates + "; " + opened + "; " + ready
-        return f"{text}; {findings}" if (findings := _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)) else text
+        ready = ready_text(
+            a_dir,
+            repo,
+            cfg,
+            stage,
+            br,
+            final,
+            rnd,
+            open_and_note=lambda: _open_and_note(a_dir, repo, cfg, stage, br),
+            mark_ready=lambda: _ready(repo, cfg, br, a_dir, stage),
+        )
+        return f"pushed {br}; {ready}"
     return _open_pr(a_dir, repo, cfg, stage, br)
 
 

@@ -15,6 +15,7 @@ from .configuration import (
     EV_REPORT,
     EV_SKIP,
     FAIL,
+    LANDING_STEPS,
     MODEL_HAIKU,
     STARTED_EVENTS,
     TASKS_FILE,
@@ -24,6 +25,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .graph_batch import dispatch_batch, merge_waves, open_manual
 from .graph_merge_fix import (
     _name,
 )
@@ -328,24 +330,77 @@ def _sweep_phase(a, evs, n):
     return run_phase(a, evs, [sweep], n)
 
 
-def _run_waves(a, evs, tasks, flags, n):
-    """Every wave in order. -> action dict or None; the lead hears all asks of the waves at once."""
-    dep_mode = any(t.get("depends") for t in tasks)  # without `Depends:` lines the old rule: a stuck task stops the stage
-    open_ids: set = set()  # dependency mode: a blocked task is open, independent tasks still run, its dependents wait
-    held: set = set()
-    asks: list = []
+def _job_gone_ids(a, evs, tasks) -> set:
+    """Worktree mode: started tasks whose job branch is gone (merged and removed by the merge script)."""
+    if not project(a.dir).get("worktrees"):
+        return set()
+    started = {e.get("task") for e in evs if e.get("ev") in STARTED_EVENTS}
+    return {t["id"] for t in tasks if t["id"] in started and not job_info(a, t["id"], create=False)}
+
+
+def _partial_merges(a, evs, tasks, flags, gate, n) -> dict | None:
+    """A wave with a stuck member: its finished members still merge, waves from an open manual step on are not reached."""
     for wave in sorted({t["wave"] for t in tasks}):
-        res = _run_wave(a, evs, tasks, flags, wave, n, open_ids if dep_mode else None)
-        if res.action:
-            return res.action
-        open_ids |= res.opened
-        held |= res.held
-        asks += res.asks
-    if not asks:
-        return None
+        if gate is not None and wave >= gate or not flags["merge"]:
+            break
+        finished = [t for t in tasks if t["wave"] == wave and not t.get("manual") and not next_step(a, t, history(evs, t["id"]), "x")]
+        r = _partial_merge(a, evs, finished, wave, n) if finished else None
+        if r:
+            return r
+    return None
+
+
+def _asks_action(a, evs, tasks, flags, batch, asks, n) -> dict:
+    """Blocked tasks and open manual steps: partial merges first, then the asks for the lead."""
+    gate = min((t["wave"] for t in open_manual(evs, tasks)), default=None)
+    r = _partial_merges(a, evs, tasks, flags, gate, n)
+    if r:
+        return r
     r = ask_all(asks)
-    r["message"] += f"\n(held back by them, not started: {', '.join(sorted(held))})" if held else ""
+    r["message"] += f"\n(held back by them, not started: {', '.join(sorted(batch.held))})" if batch.held else ""
     return r
+
+
+def _run_waves(a, evs, tasks, flags, n) -> dict | None:
+    """Without `Depends:` lines: every wave in order. With them: by readiness (graph_batch), a merge first. -> action dict or None."""
+    if not any(t.get("depends") for t in tasks):  # the old rule: a stuck task stops the stage
+        for wave in sorted({t["wave"] for t in tasks}):
+            res = _run_wave(a, evs, tasks, flags, wave, n)
+            if res.action:
+                return res.action
+        return None
+    gone = _job_gone_ids(a, evs, tasks)
+    for wave in merge_waves(a, evs, tasks, flags, gone):  # the lowest mergeable wave first: its merge runs alone
+        r = _merge_tail(a, evs, [t for t in tasks if t["wave"] == wave and not t.get("manual")], flags, wave, n)
+        if r:
+            return r
+    batch = dispatch_batch(a, evs, tasks, flags, n, gone)
+    if batch.dispatches:
+        return {"action": "dispatch", "dispatches": batch.dispatches}
+    asks = batch.asks + [
+        {"message": f"manual step {t['id']}: {t['manual']}. Do it, then run `orch.py skip --step {t['id']}` (stage {a.stage}); the wave waits for it."}
+        for t in open_manual(evs, tasks)
+    ]
+    if asks:
+        return _asks_action(a, evs, tasks, flags, batch, asks, n)
+    if batch.done:
+        return None
+    return ask_all([{"message": f"stage {a.stage}: no task can start and a wave merge is open: see orch.jsonl"}])
+
+
+def _landing_cut(a, evs, r):
+    """Once a LANDING_STEPS step is satisfied the stage is on master: a wave or task dispatch is not run against it. -> ask_main naming the held steps, else r unchanged."""
+    landed = next((s for s in LANDING_STEPS if _step_satisfied(evs, s)), None)
+    if landed is None or not r or r.get("action") != "dispatch":
+        return r
+    ids = ", ".join(d["task"] for d in r["dispatches"])
+    return ask_all(
+        [
+            {
+                "message": f"stage {a.stage} already landed (step {landed} is done): not running {ids}, the stage branch is on master. Skip each with `{tool_cmd('orch.py')} skip {a.stage} --step <id>`."
+            }
+        ]
+    )
 
 
 def _final_tasks(tm, tasks):
@@ -424,17 +479,17 @@ def decide(a) -> dict:
         return problem
     flags = parse_flags(tm)
     n = sum(1 for e in evs if e["ev"] == EV_DISPATCH)
-    r = _sweep_phase(a, evs, n) or _run_waves(a, evs, tasks, flags, n)
+    r = _sweep_phase(a, evs, n) or _landing_cut(a, evs, _run_waves(a, evs, tasks, flags, n))
     if r:
         return r
     tasks = _final_tasks(tm, tasks)
     if not tasks:
         return {"action": "done", "message": "no tasks"}
     if flags["merge"] and not is_finish_phase(tm):
-        r = _late_merge(a, evs, tasks, n) or _unmerged_ask(a, evs, tasks)  # the ask stays the last fallback
+        r = _landing_cut(a, evs, _late_merge(a, evs, tasks, n) or _unmerged_ask(a, evs, tasks))  # the ask stays the last fallback
         if r:
             return r
-    r = _unsettled_action(a, evs, tasks, n)  # no final step while a task is still open
+    r = _landing_cut(a, evs, _unsettled_action(a, evs, tasks, n))  # no final step while a task is still open
     if r:
         return r
     r = _closing_phases(a, flags, tasks, evs, n)

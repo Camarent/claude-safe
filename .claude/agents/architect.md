@@ -75,6 +75,7 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - `## Graph` in TASKS.md: `wave 1: task-1, task-2 | wave 2: task-3`. Disjoint predicted paths (incl. generated files, lockfiles) run in parallel; two tasks listing the same Predicted file never share a wave: the later one `--depends` on the earlier (`cs-plan check` fails otherwise). Cross-task edits of one generated file need one owner task.
 - Registry files (i18n catalogs, schemas, snapshots, index lists): never let several tasks append; either ONE owner task adds all entries (later tasks read the file, not list it) or each task adds its own new per-feature file the registry loads (`cs-plan check` warns `shared:` at 3+).
 - Order by real code dependencies only. A BLOCKED dependency blocks only its dependents.
+- Shared hub file (package export file, shared test helper, registry list): do not chain sibling tasks through it; one final task makes the hub edit. Rules: `practices/planning.md` "Hub files and wave placement".
 - Task size: at most 8 predicted files (`cs-plan check` fails above). Split by seam.
 - Name each protected insert-only gate or validator (pipeline.json `protected_gates`, AUDIT.md `protected gate <name>: <globs>`, `gates`) a task touches, with its new behaviour (`gate:` warning otherwise).
 - A `Test:` never uses `grep -c` (use `! grep -q`); a `jq` path must exist in the named file. A phase `done_when` file comes from a Predicted path or an `ops-N` step.

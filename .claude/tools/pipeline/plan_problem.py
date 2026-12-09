@@ -23,6 +23,7 @@ KIND_LEVELS = {
     "repos": WARN,
     "ux-flows": WARN,
     "parallel": WARN,
+    "hub-chain": WARN,  # a chain of tasks linked only by one shared hub file (plan_hub_chain)
     "tests-use": WARN,
     "neg": WARN,
     "skip-gate": WARN,
@@ -41,6 +42,7 @@ KIND_LEVELS = {
     "ci-drift": ERROR,
     "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size
     "shared-file": ERROR,
+    "late-wave": ERROR,  # a task placed in a later wave than one of its dependencies (plan_late_wave)
     "test-env": ERROR,
     "ux-vars": ERROR,
     "dryrun": ERROR,

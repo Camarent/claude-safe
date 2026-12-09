@@ -44,6 +44,7 @@ from .configuration import (
     DONE,
     FAIL,
     FINDINGS_FIX_ROUNDS_KEY,
+    LANDING_STEPS,
     MODEL_HAIKU,
     PASS_WITH_MANUAL,
     PLAN_FILE,
@@ -361,8 +362,8 @@ def _local_merge(c):
     if c.last_phase and pr_mode.local_merge_active(a) and (pr_mode.direct_flow(a) or _has_nested(a)) and _needs_merge_pause(c.flags, c.pub):
         yield [
             c.script(
-                "local-merge",
-                "local-merge",
+                LANDING_STEPS[0],
+                LANDING_STEPS[0],
                 "before the release: squash the stage branch into the release branch in each local-only repo (conflict or dirty tree = BLOCKED)",
             )
         ]
@@ -373,7 +374,7 @@ def _master_merged(c):
     if c.last_phase and pr_mode.pr_active(a):
         yield [
             c.script(
-                "master-merged",
+                LANDING_STEPS[1],
                 "merge",
                 "squash-merge the green PR into the release branch (draft, red, pending or conflicting = BLOCKED: the lead merges by hand and skips this step)",
             )
@@ -381,7 +382,7 @@ def _master_merged(c):
     elif c.last_phase and pr_mode.local_merge_active(a) and pr_mode.direct_flow(a):
         yield [
             c.script(
-                "master-merged",
+                LANDING_STEPS[1],
                 "landed",
                 "no PR flow: local-merge already squashed the stage branch; confirm it is in the release branch (not landed = BLOCKED: merge by hand and skip this step)",
             )
@@ -389,7 +390,7 @@ def _master_merged(c):
     elif not c.pre or pr_mode.gh_down(a):  # a lead must merge by hand when gh is down, pre-approved or not
         yield [
             {
-                **step("master-merged", "lead", None, _release_message(a, c.cfg, c.name), {DONE}),
+                **step(LANDING_STEPS[1], "lead", None, _release_message(a, c.cfg, c.name), {DONE}),
                 "pause": True,
             }
         ]

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import cli_wave, driver, graph
+from pipeline import cli_wave, driver, graph, graph_batch
 from pipeline.configuration import SCRIPT_OUTPUT_MAX
 
 
@@ -92,20 +92,30 @@ class BlockedTaskRun(unittest.TestCase):
             if t["id"] not in self.done
         ]
 
+    def _next_step(self, _a, t, _h, step_id):
+        # t1 is blocked from the start; a finished task has no step left; any other task dispatches
+        if t["id"] == "t1":
+            return {"action": "ask_main", "message": "t1 BLOCKED: boom"}
+        if t["id"] in self.done:
+            return None
+        return {"action": "dispatch", "task": t["id"], "id": step_id}
+
     def _run_until_settled(self, flags=None):
         # the driver's loop: a dispatch runs (here: marks done), then the run is asked again; an ask ends it
+        evs: list = []
         for _ in range(10):
             with (
                 mock.patch.object(graph, "_wave_steps", side_effect=self._steps),
-                mock.patch.object(graph, "next_step", side_effect=lambda _a, t, _h, _x: t["id"] not in self.done),
-                mock.patch.object(graph, "_unmerged_deps", return_value=False),
+                mock.patch.object(graph, "next_step", side_effect=self._next_step),
+                mock.patch.object(graph_batch, "next_step", side_effect=self._next_step),
             ):
-                r = graph._run_waves(self.a, [], self.tasks, flags or {"merge": False}, 0)
+                r = graph._run_waves(self.a, evs, self.tasks, flags or {"merge": False}, 0)
             if r is None or r["action"] != "dispatch":
                 return r or {}
             for d in r["dispatches"]:
                 self.dispatched.append(d["task"])
                 self.done.add(d["task"])
+                evs.append({"ev": "dispatch", "task": d["task"], "id": d["id"], "agent": "dev", "role": "dev", "model": "haiku", "why": None})
         self.fail("run did not settle")
 
     def test_independent_tasks_run_before_exit_with_the_block(self):

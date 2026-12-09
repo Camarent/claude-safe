@@ -69,7 +69,8 @@ class EditTaskDepends(unittest.TestCase):
         subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)
         Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
         self.p("stage-init", "--stage", "s", "--goal", "g", "--flags", "no-merge no-test no-audit no-retro no-index no-push no-clean")
-        for n, wave, paths in ((1, 1, "a/x.py"), (2, 2, "b/y.py"), (3, 2, "c/z.py")):
+        # task-3 shares a/x.py with task-1, so its earliest wave is 2 and the setUp layout is valid (no late-wave)
+        for n, wave, paths in ((1, 1, "a/x.py"), (2, 2, "b/y.py"), (3, 2, "a/x.py")):
             self.p("task", "--stage", "s", "--id", str(n), "--title", f"T{n}", "--paths", paths, "--test", "t", "--done", "ok", "--wave", str(wave))
 
     def p(self, *argv):

@@ -116,10 +116,11 @@ class MergeWaitsForCi(unittest.TestCase):
             self.merge(table)
         self.assertEqual(self.clock.sleeps, [])
 
-    def test_ready_blocks_on_failed_run_list(self):
+    def test_ready_does_not_list_runs(self):
         run = scripted({**OPEN_PR, "gh run list": R(1, "", "HTTP 503"), "gh pr ready": R(0)})
-        with mock.patch.object(pr_base, "_run", run), self.assertRaisesRegex(pr_ops.Blocked, "gh run list failed"):
-            pr_ops._ready(self.d, {}, "b")
+        with mock.patch.object(pr_base, "_run", run):
+            self.assertEqual(pr_ops._ready(self.d, {}, "b"), "marked ready")  # the CI wait is pr_ready.ready_text's
+        self.assertFalse([c for c in run.calls if c.startswith("gh run list")])
 
     def test_pending_checks_past_the_timeout_block(self):
         table = {"gh pr view b --json mergeable": view("mergeable", "MERGEABLE"), "gh run list": PENDING_RUNS}

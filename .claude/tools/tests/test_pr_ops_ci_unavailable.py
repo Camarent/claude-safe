@@ -10,7 +10,7 @@ import unittest.mock as mock
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_ops
+from pipeline import pr_base, pr_ops, pr_ready
 from tests.support.gitrepo import git
 
 CFG = {
@@ -78,7 +78,7 @@ class CiUnavailableReady(unittest.TestCase):
         run = Scripted({**OPEN_PR, "gh run list": R(1, "", "must not be called")})
         with mock.patch.object(pr_base, "_run", run):
             note = pr_ops._ready(self.tmp.name, OFF, "b")
-        self.assertEqual(note, "marked ready; CI unavailable by setting: merged on green local gates")
+        self.assertEqual(note, "marked ready")  # the CI sentence is added by pr_ready.ready_text
         self.assertFalse([c for c in run.calls if c.startswith("gh run list")])
 
     def test_red_local_gate_still_blocks_before_ready(self):
@@ -92,7 +92,7 @@ class CiUnavailableReady(unittest.TestCase):
         run = Scripted(dict(OPEN_PR))
         with (
             mock.patch.object(pr_ops, "_no_push_note", return_value=""),
-            mock.patch.object(pr_ops, "_gates_gate", return_value="gates"),
+            mock.patch.object(pr_ready, "_gates_gate", return_value="gates"),  # ready_text runs the gates
             mock.patch.object(pr_ops, "_pushed"),
             mock.patch.object(pr_ops, "_open_pr", return_value="opened"),
             mock.patch.object(pr_ops, "web_note", return_value=""),
@@ -104,12 +104,12 @@ class CiUnavailableReady(unittest.TestCase):
         body.assert_called_once_with(self.tmp.name, "b", "CI unavailable by setting: merged on green local gates")
         self.assertTrue(text.endswith("marked ready; CI unavailable by setting: merged on green local gates"))
 
-    def test_default_ready_keeps_the_ci_wait(self):
+    def test_default_ready_leaves_the_ci_wait_to_ready_text(self):
         run = Scripted({**OPEN_PR, "gh run list": R(0, json.dumps([{"name": "ci", "status": "completed", "conclusion": "success"}]))})
         with mock.patch.object(pr_base, "_run", run):
             note = pr_ops._ready(self.tmp.name, CFG, "b")
-        self.assertEqual(note, "marked ready; checks green")
-        self.assertTrue([c for c in run.calls if c.startswith("gh run list")])
+        self.assertEqual(note, "marked ready")
+        self.assertFalse([c for c in run.calls if c.startswith("gh run list")])
 
 
 class CiUnavailableMerge(unittest.TestCase):
