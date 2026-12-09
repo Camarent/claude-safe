@@ -428,6 +428,11 @@ def main(argv=None) -> None:
                 help="for retry: name the file, the line and the replacement text; an intent-only note is ignored by the dev",
             )
             if name == "retry":
+                p.add_argument(
+                    "--note-file",
+                    default="",
+                    help="for retry: a file under the stage notes folder (RETRY_NOTE_DIR) that holds the long note; its text is read for the path lint and the dev gets the file path",
+                )
                 p.add_argument("--from", dest="from_step", default="", choices=["", "review"])
                 p.add_argument("--addendum", default="")
                 p.add_argument(

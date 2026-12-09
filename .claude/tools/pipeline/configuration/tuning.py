@@ -9,7 +9,10 @@ LEAD_SLICE_CHARS = 6000  # chars of code slices a brief carries under the code l
 LEAD_SLICE_CHARS_WITH_PATTERN = 3000  # chars of a brief the lead reads when a pattern file is named
 ESCALATE_DRAFT_CHARS = 4000  # chars of each Sonnet draft file (Plan.md, TASKS.md) the Opus plan rerun is handed
 HAIKU_REWORK_TRIES = 1  # rework rounds a Haiku dev gets before the task escalates
-RETRY_NOTE_MAX = 500  # chars of a retry --note; a longer note is refused before any write (the long value goes in a file the note names)
+RETRY_NOTE_MAX = (
+    500  # chars of a retry --note; a longer note is refused before any write (the long value goes in a file under RETRY_NOTE_DIR, named by retry --note-file)
+)
+RETRY_NOTE_DIR = ".work/{stage}/notes"  # folder of the stage's retry note files; retry --note-file accepts only a file under it
 LEAD_NOTE_CHARS = RETRY_NOTE_MAX  # chars of a lead retry note kept in the brief: the whole accepted note, never cut
 GATE_OUTPUT_CHARS = 1500  # chars of the driver test-run output (the tail) the reviewer brief carries
 REVIEW_DOCS_MAX_TURNS = 12  # `--max-turns` of a docs review session

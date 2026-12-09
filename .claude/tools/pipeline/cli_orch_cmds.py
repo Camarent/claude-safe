@@ -7,7 +7,7 @@ import sys
 from . import gitx, retry_note, verify_retry, worktree
 from .cli_orch_retry import _apply_addendum, _plan_gap_report, _unmerged_prereqs
 from .cli_retry import WHY_MAX, _next_retry_id, _refresh_job
-from .configuration import BLOCKED, EV_REPORT, RETRY_NOTE_MAX, WORK_DIR, project, test_env
+from .configuration import BLOCKED, EV_REPORT, RETRY_NOTE_DIR, RETRY_NOTE_MAX, WORK_DIR, project, test_env
 from .steps_verify import blocked_for_checks
 from .util import append_event, jprint, paths, read_jsonl, read_text, work_path, write_text
 
@@ -71,17 +71,35 @@ def _reset_fix_chain(log, a):
         append_event(log, {"ev": "retry", "task": sid, "note": f"retry of {a.step}"})
 
 
+def _note_file_text(a) -> str:
+    """retry --note-file: -> the text of the file under the stage notes folder; sets a.note to a short line that names the file (the dev reads the file). Exits when the file is missing or lies outside the folder."""
+    if a.note:
+        sys.exit("orch: retry refused: give either --note or --note-file, not both")
+    folder = RETRY_NOTE_DIR.format(stage=a.stage)
+    notes = os.path.realpath(os.path.join(a.dir, folder))
+    f = os.path.realpath(os.path.join(a.dir, a.note_file))
+    if os.path.commonpath([notes, f]) != notes or not os.path.isfile(f):
+        sys.exit(f"orch: retry --note-file refused: {a.note_file} is not a file under {folder}")
+    a.note = f"read the retry note in {os.path.relpath(f, a.dir)}"
+    return read_text(f)
+
+
 def _lint_retry_note(a, log) -> None:
-    """retry --note: refuse a note that names no path[:line]; print a warning for a retry that repeats a PLAN GAP the task file did not close. Runs before any write."""
-    if len(a.note) > RETRY_NOTE_MAX:
-        sys.exit(f"note too long: {len(a.note)} chars, the limit is {RETRY_NOTE_MAX}; put the long value in a file and name the file in the note")
+    """retry --note / --note-file: refuse a note that names no path[:line] (a note file counts with its text); print a warning for a retry that repeats a PLAN GAP the task file did not close. Runs before any write."""
+    body = a.note  # the text the path lint reads: the note, or the file text (never the pointer line)
+    if getattr(a, "note_file", ""):
+        body = _note_file_text(a)  # sets a.note to the pointer line
+    elif len(a.note) > RETRY_NOTE_MAX:
+        sys.exit(
+            f"note too long: {len(a.note)} chars, the limit is {RETRY_NOTE_MAX}; put the long value in a file under {RETRY_NOTE_DIR.format(stage=a.stage)} and pass it with --note-file"
+        )
     path = os.path.join(a.dir, WORK_DIR, a.stage, f"{a.step}.md")
     has_task = os.path.isfile(path)
     task_text = read_text(path) if has_task else ""
-    refusal = retry_note.refusal(a.note, task_text, path if has_task else "")
+    refusal = retry_note.refusal(body, task_text, path if has_task else "")
     if refusal:
         sys.exit(refusal)
-    msgs = retry_note.lint(a.note, task_text, path if has_task else "", _plan_gap_report(a, log))
+    msgs = retry_note.lint(body, task_text, path if has_task else "", _plan_gap_report(a, log))
     for m in msgs:
         print(m, file=sys.stderr)
 
@@ -101,7 +119,7 @@ def _verify_or_green(a, log):
 
 def _retry_prepare(a, log) -> tuple[bool, list]:
     """retry checks before any write -> (done: step was verified or green, no event needed; unmerged prereq warnings)."""
-    if getattr(a, "note", ""):  # a refused note changes nothing: lint before any write
+    if getattr(a, "note", "") or getattr(a, "note_file", ""):  # a refused note changes nothing: lint before any write
         _lint_retry_note(a, log)
     if getattr(a, "addendum", ""):  # before any other write: a refused script step changes nothing
         _apply_addendum(a)

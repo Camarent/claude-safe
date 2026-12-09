@@ -23,7 +23,7 @@ class RetryNoteLimit(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.t, True)
-        os.makedirs(f"{self.t}/.work/s")
+        os.makedirs(f"{self.t}/.work/s/notes")
         with open(f"{self.t}/.work/s/task-1.md", "w", encoding="utf-8") as f:
             f.write("Test: true\n")
         with open(f"{self.t}/.work/s/orch.jsonl", "w", encoding="utf-8") as f:
@@ -33,8 +33,8 @@ class RetryNoteLimit(unittest.TestCase):
         with open(f"{self.t}/.work/s/orch.jsonl", encoding="utf-8") as f:
             return f.read()
 
-    def retry(self, note):
-        a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step="task-1", note=note, from_step="", addendum="")
+    def retry(self, note, note_file=""):
+        a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step="task-1", note=note, note_file=note_file, from_step="", addendum="")
         with (
             mock.patch.object(cli_orch_cmds, "_refresh_job"),
             mock.patch.object(cli_orch, "_reset_fix_chain"),
@@ -60,6 +60,43 @@ class RetryNoteLimit(unittest.TestCase):
         with self.assertRaises(SystemExit) as cm:
             self.retry(note)
         self.assertTrue(str(cm.exception.code).startswith("note too long"))
+        self.assertEqual(self.log_text(), before)
+
+    def write_note_file(self, name, text):
+        with open(f"{self.t}/.work/s/notes/{name}", "w", encoding="utf-8") as f:
+            f.write(text)
+        return f".work/s/notes/{name}"
+
+    def test_note_file_of_600_chars_is_accepted(self):
+        text = NOTE_HEAD + "x" * (600 - len(NOTE_HEAD))
+        self.assertEqual(len(text), 600)
+        rel = self.write_note_file("long.md", text)
+        self.retry("", note_file=rel)
+        self.assertIn('"ev": "retry"', self.log_text())
+        self.assertIn(rel, self.log_text())
+
+    def test_note_file_outside_notes_folder_is_refused_and_nothing_appended(self):
+        before = self.log_text()
+        with open(f"{self.t}/.work/s/outside.md", "w", encoding="utf-8") as f:
+            f.write(NOTE_HEAD)
+        with self.assertRaises(SystemExit) as cm:
+            self.retry("", note_file=".work/s/outside.md")
+        self.assertTrue(str(cm.exception.code).startswith("orch: retry --note-file refused"))
+        self.assertEqual(self.log_text(), before)
+
+    def test_missing_note_file_is_refused_and_nothing_appended(self):
+        before = self.log_text()
+        with self.assertRaises(SystemExit) as cm:
+            self.retry("", note_file=".work/s/notes/missing.md")
+        self.assertTrue(str(cm.exception.code).startswith("orch: retry --note-file refused"))
+        self.assertEqual(self.log_text(), before)
+
+    def test_note_file_without_repo_path_is_refused_and_nothing_appended(self):
+        before = self.log_text()
+        rel = self.write_note_file("prose.md", "x" * 600)
+        with self.assertRaises(SystemExit) as cm:
+            self.retry("", note_file=rel)
+        self.assertTrue(str(cm.exception.code).startswith("orch: retry note refused"))
         self.assertEqual(self.log_text(), before)
 
 
