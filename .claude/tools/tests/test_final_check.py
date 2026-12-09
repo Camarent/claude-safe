@@ -124,8 +124,9 @@ class FinalCheckTest(unittest.TestCase):
 
 class FinalStepChoice(OrchHarness):
     def run_to_final(self):
-        self.answer(self.next(), "VERDICT: DONE")
-        self.answer(self.next(), "VERDICT: PASS")  # dev, reviewer
+        self.answer(self.next(), "VERDICT: DONE")  # dev
+        self.answer(self.next(), "VERDICT: DONE")  # scope list (script, its verdict is always DONE)
+        self.answer(self.next(), "VERDICT: PASS")  # reviewer
         for _ in range(4):
             d = self.next()
             if d["agent"] == "tester" or "final_check.py" in d["prompt"]:

@@ -183,7 +183,11 @@ class ReviewResetTest(unittest.TestCase):
             open(f"{self.job}/f", "w").write("d")
             done = {"ev": "report", "role": "dev", "verdict": "DONE", "id": "a0", "file": "x"}
             disp = {"ev": "dispatch", "role": "dev", "model": "haiku", "id": "a0"}
-            mine = [dict(disp, id=f"a{i}") for i in range(steps.MAX_TRIES)] + [done]
+            scope = [
+                {"ev": "dispatch", "role": "script", "id": "a0s", "why": steps_review.SCOPE_WHY},  # the scope list runs after each dev DONE
+                {"ev": "report", "role": "script", "verdict": "DONE", "id": "a0s", "file": "y"},
+            ]
+            mine = [dict(disp, id=f"a{i}") for i in range(steps.MAX_TRIES)] + [done] + scope
             with (
                 unittest.mock.patch.object(steps_review, "prereview_on", return_value=False),
                 unittest.mock.patch.object(steps, "testrun_on", return_value=False),

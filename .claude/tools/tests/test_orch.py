@@ -67,6 +67,13 @@ class OrchTest(unittest.TestCase):
             return {"action": "dispatch", **r["dispatches"][0]}
         return r
 
+    def nxt_past_scope(self):
+        """The scope-list script runs after each dev DONE: answer it (its verdict is always DONE), then return the next dispatch."""
+        r = self.nxt()
+        self.assertEqual(r.get("agent"), "script", r)
+        self.rep(r["id"], "VERDICT: DONE")
+        return self.nxt()
+
     def nxt_all(self):
         return self.run_cmd("next")
 
@@ -118,7 +125,7 @@ class OrchTest(unittest.TestCase):
         self.assertEqual((a["agent"], a["model"]), ("dev", "haiku"))
         self.assertIn(f"{TASK1}.md", a["prompt"])
         self.rep(a["id"], "task-1 changed, tests pass")
-        a = self.nxt()
+        a = self.nxt_past_scope()
         self.assertEqual((a["agent"], a["model"]), ("reviewer", "haiku"))
         self.rep(a["id"], "ESCALATE: logic needs judgment")  # reviewer asks for a stronger one
         a = self.nxt()
@@ -182,7 +189,7 @@ class OrchTest(unittest.TestCase):
         self.assertIn("REPORT a1", a["prompt"])
         Path(f"{self.d}/.work/s/reports/report-a1.md").write_text("changed, tests pass", encoding="utf-8")
         self.assertEqual(self.run_cmd("report", "--id", "a1")["verdict"], "DONE")  # no --text
-        b = self.nxt()
+        b = self.nxt_past_scope()
         self.assertEqual(b["agent"], "reviewer")
         self.assertEqual(self.run_cmd("report", "--id", b["id"])["verdict"], "FAIL")  # agent wrote no file -> safe verdict
 
@@ -276,14 +283,14 @@ class OrchTest(unittest.TestCase):
         self.assertEqual([(r["ev"], r["id"], r["reason"]) for r in rows if r["ev"] == "auto_retry"], [("auto_retry", a["id"], "no clear verdict")])
         b = self.nxt()
         self.rep(b["id"], "all green, tests pass")
-        r = self.nxt()
+        r = self.nxt_past_scope()
         self.assertEqual(r["agent"], "reviewer")
         self.assertTrue(self.rep(r["id"], "dunno").get("retry"))
 
     def test_dev_auto_retry_keeps_reviewer_fail_rounds(self):
         a = self.nxt()
         self.rep(a["id"], "VERDICT: DONE")
-        r = self.nxt()
+        r = self.nxt_past_scope()
         self.assertEqual(r["agent"], "reviewer")
         self.rep(r["id"], "VERDICT: FAIL\n- wrong: a.py:1 off-by-one")  # a FAIL without a finding line would be retried first
         d = self.nxt()
@@ -486,6 +493,15 @@ class ParallelTest(unittest.TestCase):
         Path(f"{self.d}/.work/s/reports/report-{i}.md").write_text(text, encoding="utf-8")
         self.go("report", "--id", i)
 
+    def past_scope(self, r):
+        """The scope-list script runs after each dev DONE: answer every script dispatch (its verdict is always DONE), return the next dispatch set."""
+        self.assertEqual(r["dispatches"][0]["agent"], "script", r)
+        while r["dispatches"] and all(x["agent"] == "script" for x in r["dispatches"]):
+            for x in r["dispatches"]:
+                self.finish(x["id"], "VERDICT: DONE")
+            r = self.go("next")
+        return r
+
     def test_wave_dispatches_together_and_next_wave_waits(self):
         r = self.go("next")
         self.assertEqual([(x["id"], x["agent"]) for x in r["dispatches"]], [("a1", "dev"), ("a2", "dev")])
@@ -493,21 +509,23 @@ class ParallelTest(unittest.TestCase):
         self.assertIn("report-a2.md", r["dispatches"][1]["prompt"])
         self.finish("a1", "VERDICT: DONE")
         self.finish("a2", "VERDICT: DONE")
-        r = self.go("next")  # both reviewed in parallel
+        r = self.past_scope(self.go("next"))  # both reviewed in parallel
         self.assertEqual([x["agent"] for x in r["dispatches"]], ["reviewer", "reviewer"])
-        self.finish("a3", "VERDICT: PASS")
-        self.finish("a4", "VERDICT: FAIL\nwrong: x")
+        self.finish("a5", "VERDICT: PASS")
+        self.finish("a6", "VERDICT: FAIL\nwrong: x")
         r = self.go("next")  # task-2 reworked; task-3 (wave 2) must wait
         self.assertEqual([x["agent"] for x in r["dispatches"]], ["dev"])
         self.assertIn(f"{TASK2}.md", r["dispatches"][0]["prompt"])
-        self.assertEqual(r["dispatches"][0]["id"], "a5")  # ids stay unique when task-1 already passed
+        self.assertEqual(r["dispatches"][0]["id"], "a7")  # ids stay unique when task-1 already passed
         self.assertEqual(r["dispatches"][0]["model"], "haiku")  # one FAIL: the rework dev is Haiku, the reviewer stays Haiku
-        self.finish("a5", "VERDICT: DONE")
-        r = self.go("next")
+        self.finish("a7", "VERDICT: DONE")
+        r = self.past_scope(self.go("next"))
         self.assertEqual(
             (r["dispatches"][0]["agent"], r["dispatches"][0]["model"]), ("reviewer", "haiku")
         )  # the reviewer moves up only by itself, not because the dev did
-        self.finish("a6", "VERDICT: FAIL\nwrong: y\nEXACT-FIX: x.py:1 y = 2")  # an exact fix is the gate for the extra round (e1.is_exact_fix)
+        self.finish(
+            r["dispatches"][0]["id"], "VERDICT: FAIL\nwrong: y\nEXACT-FIX: x.py:1 y = 2"
+        )  # an exact fix is the gate for the extra round (e1.is_exact_fix)
         r = self.go("next")  # second FAIL: one extra dev round with the verbatim findings
         self.assertEqual([x["agent"] for x in r["dispatches"]], ["dev"])
         self.assertIn(f"reviews-all-{TASK2}", r["dispatches"][0]["prompt"])
