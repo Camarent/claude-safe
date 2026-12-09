@@ -10,7 +10,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tests.support.project import dry_run, make_project, roles
 from tests.support.report_tasks import two_task_project
 
-BASE = ["dev", "script", "script", "reviewer", "merger"]  # scripts = the task Test lines, then the advisory quality run, after dev DONE
+BASE = [
+    "dev",
+    "script",
+    "script",
+    "script",
+    "reviewer",
+    "merger",
+]  # scripts = the task Test lines, then the advisory quality run, after dev DONE; the scope-list script runs before the reviewer
 AUDITS = ["sec-auditor", "arch-auditor"]
 
 
@@ -19,7 +26,7 @@ class StageSequenceTest(unittest.TestCase):
         rc, steps, last = dry_run(make_project("no-retro"))
         self.assertEqual(rc, 0)
         r = roles(steps)
-        self.assertEqual(r[:5], BASE)
+        self.assertEqual(r[:6], BASE)
         self.assertIn("tester", r)
         self.assertEqual(r[-2:], AUDITS)
         self.assertIn("merge", last)  # the master merge is the lead's call
