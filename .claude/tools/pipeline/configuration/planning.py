@@ -7,6 +7,9 @@ from .paths import QRUN_WRAPPER
 NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage that has Plan.md and no TASKS.md: the command that plans its phases instead
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
 TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam
+AFFECTED_RUN_MAX = (
+    40  # a dev brief tells the dev to run up to this many Affected tests in one cs-qrun call; a longer list runs its first N then, the rest at the gate
+)
 RESEARCH_ROWS_PREFIX = (
     "research-rows:"  # warning prefix of brieflint._research_rows_problems: a Type: research brief whose Done says 'one row per X' with a turn cap this low
 )

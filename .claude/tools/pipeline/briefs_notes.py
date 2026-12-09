@@ -8,6 +8,7 @@ from pathlib import Path
 from . import maincheck
 from .briefs_leads import PATTERN_RE
 from .configuration import (
+    AFFECTED_RUN_MAX,
     CLAUDE_FILE,
     DB_START_PREFIX,
     DEV_FORMAT_CMD_KEY,
@@ -18,6 +19,7 @@ from .configuration import (
     GUIDELINES_NOTE,
     LEAD_NOTE_CHARS,
     MAIN_DIRT_REWORK_NOTE,
+    QRUN_WRAPPER,
     driver_gates_on,
     gates_of,
     project,
@@ -110,8 +112,12 @@ def dev_format_note(a) -> str:
 
 AFFECTED_DEV = (
     " Affected tests (hint, may be incomplete): {named}. Check them first; update them if the new behavior is intended."
+    " {run}"
     " After the Test line passes, run the tests that import each changed module (`{affected} <changed paths>`) and fix the ones your change breaks."
 )
+
+AFFECTED_RUN_ALL = " Run every Affected test in one {wrapper} command with your Test line's runner: {files}."
+AFFECTED_RUN_FIRST = " Run the first {cap} Affected tests in one {wrapper} command with your Test line's runner: {files}. The other {rest} run at the gate."
 
 
 AFFECTED_REVIEW = (
@@ -129,7 +135,16 @@ def lead_note(task_file) -> str:
 def affected_note(task_file, text) -> str:
     """Brief sentence for a task file with an `Affected tests:` line, else ''. TEXT is the sentence template."""
     named = task_affected_tests(Path(task_file).read_text(encoding="utf-8", errors="replace")) if os.path.isfile(task_file) else ""
-    return text.format(named=named, affected=tool_cmd("pipeline/affected.py")) if named else ""
+    if not named:
+        return ""
+    files = [f.strip() for f in named.split(",") if f.strip()]
+    if len(files) <= AFFECTED_RUN_MAX:
+        run = AFFECTED_RUN_ALL.format(wrapper=QRUN_WRAPPER, files=" ".join(files))
+    else:
+        run = AFFECTED_RUN_FIRST.format(
+            wrapper=QRUN_WRAPPER, cap=AFFECTED_RUN_MAX, rest=len(files) - AFFECTED_RUN_MAX, files=" ".join(files[:AFFECTED_RUN_MAX])
+        )
+    return text.format(named=named, run=run, affected=tool_cmd("pipeline/affected.py"))
 
 
 def guidelines_note(task_file, ws) -> str:
@@ -238,7 +253,7 @@ def _mentions(paths, words) -> bool:
     return any(any(w in read_text(p) for w in words) for p in paths if p and os.path.isfile(p))
 
 
-DOCS_EDIT_NOTE = " No docs task in this stage: name the docs your change makes stale (README, docs/) in your report; do not edit them."
+DOCS_EDIT_NOTE = " No docs task in this stage: name the docs your change makes stale (README, docs/) in your report."
 
 
 DOCS_READ_ONLY_NAMES = {"CLAUDE.md"}  # files every task reads as context
