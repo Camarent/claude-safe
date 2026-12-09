@@ -57,7 +57,9 @@ class RunTest(Base):
         self.assertEqual(len(creates), 1)  # the second run reused the open PR
         self.assertIn("--draft --base master", creates[0])
         order = [x for x in c if x.startswith(("pr create", "pr ready", "run list"))]
-        self.assertTrue(order[0].startswith("pr create") and order[1].startswith("pr ready") and order[2].startswith("run list"))
+        self.assertTrue(
+            order[0].startswith("pr create") and order[1].startswith("run list") and order[-1].startswith("pr ready")
+        )  # the CI read runs beside the gates, ready only after them
         self.assertFalse([x for x in c if x.startswith("pr checks")])
         self.assertIn("stage/x", git(self.d, "ls-remote", "--heads", "origin"))
 

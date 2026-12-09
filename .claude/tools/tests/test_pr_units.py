@@ -2,7 +2,6 @@
 
 import contextlib
 import io
-import itertools
 import json
 import os
 import shutil
@@ -16,7 +15,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pr_steps
-from pipeline import pr_base, pr_mode, pr_ops, pr_wait
+from pipeline import pr_base, pr_mode, pr_ops
 
 _GIT_ROUTE: Any
 
@@ -183,12 +182,12 @@ class PrStepsHelpers(unittest.TestCase):
         green = json.dumps([{"name": "ci", "status": "completed", "conclusion": "success"}])
         ok = {"gh pr ready": R(0), "gh run list": R(0, green), **head}
         with mock.patch.object(pr_base, "_run", fake(ok)):
-            self.assertEqual(pr_ops._ready(".", cfg, "b"), "marked ready; checks green")
+            self.assertEqual(pr_ops._ready(".", cfg, "b"), "marked ready")  # the CI wait is pr_ready's, see test_pr_ready_parallel
         with (
             mock.patch.object(pr_base, "_run", fake({**ok, "gh pr ready": R(1, "", "x")})),
             mock.patch.object(pr_base, "_view", side_effect=lambda r, b, f: "sha" if f == "headRefOid" else False),
         ):
-            self.assertEqual(pr_ops._ready(".", cfg, "b"), "already ready; checks green")
+            self.assertEqual(pr_ops._ready(".", cfg, "b"), "already ready")
         with (
             mock.patch.object(pr_base, "_run", fake({**ok, "gh pr ready": R(1, "", "cannot")})),
             mock.patch.object(pr_base, "_view", return_value=True),
@@ -198,23 +197,8 @@ class PrStepsHelpers(unittest.TestCase):
         bare = tempfile.mkdtemp()  # no .github/workflows here: an empty run list means no checks configured, not a wait
         self.addCleanup(shutil.rmtree, bare, ignore_errors=True)
         with mock.patch.object(pr_base, "_run", fake({**ok, "gh run list": R(0, "[]")})):
-            self.assertEqual(pr_ops._ready(bare, cfg, "b"), "marked ready; no checks configured")
-        red = json.dumps([{"name": "lint", "status": "completed", "conclusion": "failure"}])
-        with (
-            mock.patch.object(pr_base, "_run", fake({**ok, "gh run list": R(0, red)})),
-            self.assertRaisesRegex(pr_ops.Blocked, "CI red on b: lint"),
-        ):
-            pr_ops._ready(".", cfg, "b")
-
-        # the workflow runs stay pending: the clock jumps 3 s per read, so the 5 s limit passes without a real sleep
-        pending = json.dumps([{"name": "ci", "status": "in_progress", "conclusion": ""}])
-        clock = SimpleNamespace(monotonic=itertools.count(0, 3).__next__, sleep=lambda s: None)
-        with (
-            mock.patch.object(pr_wait, "time", clock),
-            mock.patch.object(pr_base, "_run", fake({**head, "gh run list": R(0, pending)})),
-            self.assertRaisesRegex(pr_ops.Blocked, "not finished after 5s"),
-        ):
-            pr_ops._ready(".", cfg, "b")
+            self.assertEqual(pr_ops._ready(bare, cfg, "b"), "marked ready")
+        # the red CI and the pending checks are judged in pr_ready, after the gates: test_pr_ready_findings, test_pr_ready_parallel
 
     def test_lockcheck_drift_puts_warning_in_pr_ready_note(self):
         repo = tempfile.mkdtemp()  # a repo with the dev script: pr-ready runs its lockcheck here

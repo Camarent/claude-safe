@@ -9,7 +9,7 @@ import unittest.mock as mock
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_checkruns, pr_checks, pr_findings, pr_ops
+from pipeline import pr_base, pr_checkruns, pr_checks, pr_findings, pr_ops, pr_ready
 from pipeline.configuration import FAIL
 
 CFG = {"ci_available": True}
@@ -123,7 +123,6 @@ class ReadyStepTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         for name, value in (
             ("_no_push_note", ""),
-            ("_gates_gate", "gates"),
             ("_pushed", None),
             ("_open_pr", "opened"),
             ("_ready", "ready"),
@@ -138,9 +137,16 @@ class ReadyStepTest(unittest.TestCase):
             mock.patch.object(pr_ops, "_has_origin", return_value=True),
             mock.patch.object(pr_checks, "_has_origin", return_value=True),
             mock.patch.object(pr_base, "_view", side_effect=lambda _repo, _br, field: VIEW[field]),
+            mock.patch.object(pr_ready, "_gates_gate", return_value="gates"),
+            mock.patch.object(pr_ready, "_pr_checks", return_value=R(0)),
+            mock.patch.object(pr_ready, "_failing", return_value=["CodeQL"]),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
+
+    def red_ci(self):
+        """Patch: the checks of the draft PR read red (the CI wait sees one failed run)."""
+        return mock.patch.object(pr_ready, "_pr_checks", return_value=R(1, "CodeQL failed"))
 
     def step(self, found, final=False):
         with mock.patch.object(pr_findings, "pr_alerts", return_value=found):
@@ -154,24 +160,24 @@ class ReadyStepTest(unittest.TestCase):
         self.assertTrue(self.step({"new": [], "old": []}).endswith("no new findings; old: none"))
 
     def test_red_ci_with_new_alert_is_found_not_blocked(self):
-        with mock.patch.object(pr_ops, "_ready", side_effect=pr_ops.CiRed("CI red on b: CodeQL")), self.assertRaises(pr_ops.FindingsFound) as cm:
+        with self.red_ci(), self.assertRaises(pr_ops.FindingsFound) as cm:
             self.step({"new": [alert()], "old": []})
         self.assertIn("brief: ", str(cm.exception))
 
     def test_red_ci_without_new_alert_stays_ci_red(self):
-        with mock.patch.object(pr_ops, "_ready", side_effect=pr_ops.CiRed("CI red on b: CodeQL")), self.assertRaises(pr_ops.CiRed) as cm:
+        with self.red_ci(), self.assertRaises(pr_ops.CiRed) as cm:
             self.step({"new": [], "old": []})
         self.assertIn("CI red on b: CodeQL", str(cm.exception))
 
     def test_red_ci_final_with_new_alert_is_blocked_with_alert_text(self):
-        with mock.patch.object(pr_ops, "_ready", side_effect=pr_ops.CiRed("CI red on b: CodeQL")), self.assertRaises(pr_base.Blocked) as cm:
+        with self.red_ci(), self.assertRaises(pr_base.Blocked) as cm:
             self.step({"new": [alert()], "old": []}, final=True)
         self.assertNotIsInstance(cm.exception, pr_ops.FindingsFound)
         self.assertIn("https://github.com/o/r/security/code-scanning/1", str(cm.exception))
 
     def test_still_running_checks_do_not_run_the_findings_gate(self):
         with (
-            mock.patch.object(pr_ops, "_ready", side_effect=pr_base.Blocked("checks still running")),
+            mock.patch.object(pr_ready, "_pr_checks", side_effect=pr_base.Blocked("checks still running")),
             mock.patch.object(pr_findings, "pr_alerts", side_effect=AssertionError("must not be called")),
             self.assertRaises(pr_base.Blocked) as cm,
         ):
@@ -180,15 +186,15 @@ class ReadyStepTest(unittest.TestCase):
 
     def test_unreadable_check_runs_do_not_run_the_findings_gate(self):
         with (
-            mock.patch.object(pr_ops, "_ready", side_effect=pr_checkruns.CiReadError("gh api failed")),
+            mock.patch.object(pr_ready, "_pr_checks", side_effect=pr_checkruns.CiReadError("gh api failed")),
             mock.patch.object(pr_findings, "pr_alerts", side_effect=AssertionError("must not be called")),
             self.assertRaises(pr_checkruns.CiReadError),
         ):
             pr_ops._pr_step("ready", self.tmp.name, self.tmp.name, CFG, "s", "b")
 
 
-class ReadyRedCheckRunTest(unittest.TestCase):
-    """The real _ready reads a failed CodeQL check run next to green workflow runs (pr_base._run mocked by a table)."""
+class MarkReadyTest(unittest.TestCase):
+    """_ready only marks the PR ready: the CI read is the ready flow's, so a red check run does not stop it here."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -200,21 +206,18 @@ class ReadyRedCheckRunTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_red_codeql_check_run_is_ci_red(self):
-        with self.assertRaises(pr_ops.CiRed) as cm:
-            pr_ops._ready(self.tmp.name, CFG, "b")
-        self.assertIn("CodeQL", str(cm.exception))
+    def test_mark_ready_does_not_read_the_checks(self):
+        self.assertEqual(pr_ops._ready(self.tmp.name, CFG, "b"), "marked ready")
 
 
 class ReadyStepRedCheckRunTest(unittest.TestCase):
-    """The ready step with the real _ready: a red CodeQL check run with a new alert is FindingsFound, without one CiRed."""
+    """The ready step with the real CI read: a red CodeQL check run with a new alert is FindingsFound, without one CiRed."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         for name, value in (
             ("_no_push_note", ""),
-            ("_gates_gate", "gates"),
             ("_pushed", None),
             ("_open_pr", "opened"),
             ("web_note", ""),
@@ -222,6 +225,9 @@ class ReadyStepRedCheckRunTest(unittest.TestCase):
             ("append_body", None),
         ):
             self.enter(mock.patch.object(pr_ops, name, return_value=value))
+        self.enter(mock.patch.object(pr_ready, "_gates_gate", return_value="gates"))
+        self.enter(mock.patch.object(pr_ops, "_has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_checks, "_has_origin", return_value=True))
         self.enter(mock.patch.object(pr_ops, "_has_origin", return_value=True))
         self.enter(mock.patch.object(pr_checks, "_has_origin", return_value=True))
         self.enter(mock.patch.object(pr_base, "_run", fake(RED_TABLE)))
