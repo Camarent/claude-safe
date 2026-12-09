@@ -6,7 +6,7 @@ import re
 from . import gitx, worktree
 from .cli_retry import WHY_MAX
 from .configuration import EV_RETRY, METRICS_LOG
-from .configuration.verdicts import DEV, NO_REPORT_REASON
+from .configuration.verdicts import DEV, NO_REPORT_REASON, WIP_SUBJECT
 from .util import append_event, append_jsonl, now
 from .verdicts import ROLES, is_unclear, missing_note, verdict
 
@@ -21,6 +21,21 @@ def _job_commits(log, d) -> list[str]:
         return []
     text = gitx.try_text(info["root"], "log", "--format=%h %s", f"{info['base']}..{info['branch']}")
     return [ln for ln in text.splitlines() if ln.strip()]
+
+
+def wip_commit(a_dir, stage, d) -> str:
+    """WIP commit of a dev dispatch that ended with no report: every change in its live job worktree (tracked and untracked files) goes onto the job branch under the WIP subject, so a cut loses nothing. -> the subject, or "" when nothing was committed (not a dev, no live job worktree, a clean tree, or git refused)."""
+    if d.get("role") != DEV:
+        return ""
+    info = worktree.live_job(a_dir, stage, d["task"])
+    if not info or not gitx.try_text(info["root"], "status", "--porcelain").strip():
+        return ""
+    added = gitx.try_run(info["root"], "add", "-A")
+    if not added or added.returncode:
+        return ""
+    subject = WIP_SUBJECT.format(task=d["task"])
+    done = gitx.try_run(info["root"], "commit", "-q", "-m", subject)
+    return subject if done and done.returncode == 0 else ""
 
 
 def _report_verdict(d, text, report_id=""):

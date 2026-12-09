@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import claude, metrics, slow_suite, util
 from . import session as session_mod
 from .audit_phases import save_audit_reply
+from .cli_orch_verdicts import wip_commit
 from .configuration import (
     ACCEPTANCE_STEP,
     AUDIT_ESCALATE_SUFFIX,
@@ -328,8 +329,10 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
             u, reset_failed = _review_session(c, d, f, args)
     if u.get("stopped"):  # the driver is stopping: the session has no answer, so the report is not written
         _session_end(c, d, u)
+        wip_commit(c.dir, c.stage, d)  # a cut keeps the worktree's work: WIP commit on the job branch
         return d, u, {}
-    if not read_text(f).strip():
+    if not read_text(f).strip():  # the session ended with no report: its work in progress goes to the job branch before the next try
+        wip_commit(c.dir, c.stage, d)
         if u.get("error"):  # a failed session that wrote no report: log why it ended
             _session_end(c, d, u)
         write_text(f, u["result"])
