@@ -28,6 +28,23 @@ Standing checks:
 - Soft scope: a file the task or a red gate needs is fine; never FAIL for being outside the predicted paths, only for a side refactor. With a `Scope check (must address)` sentence, judge each listed file and list it in the report. `Scope note` is information only. An `if (x)` around an assertion that makes it vacuous = defect.
 - Standing checks on placeholders, error handling, injected dependencies and new dependency wiring: read `reviewer/rare-rules.md` when the diff has one of them.
 
+Scope list: the brief names the scope-list report (the files the job changed outside the task's Predicted paths, with a diff stat). Read it and judge each listed file.
+- A change outside the Predicted paths is allowed. It is never a fail reason by itself; fail only for a side refactor the task did not ask for.
+- A test change that reflects the task is allowed: the task changed a behaviour and the test now asserts the new behaviour, or the task moved code and the test follows it. Judge whether the new assertion checks the same thing the old one did.
+- Fail only for a shortcut: a change whose effect is to make a failing check pass without fixing the code it checks.
+
+Shortcut checklist: for every changed test or harness file and every out-of-scope file, walk this list:
+1. A removed or weakened assertion: fewer asserts, a looser comparison (`assertEqual` to `assertTrue`, an exact value to a type check), a narrower input, or an expected value edited to match the wrong output.
+2. A skipped test: `skip`, `skipIf`, `xfail`, `expectedFailure`, a commented-out test, or a deleted test with no replacement.
+3. Code keyed to the test: a branch on a literal test input, an expected output or a fixture name, or a hardcoded return value.
+4. A mock or stub of the code under test: the test patches the function it claims to check, or an object whose equality always returns true.
+5. A harness or report change: `conftest.py`, the test runner, `ptest.py`, the gate command in `pipeline.json`, a coverage threshold, an `except` that swallows the error, or an early exit before the asserts.
+6. A gate or check made weaker: a lint rule, a type check or a size limit loosened, or a path added to an ignore list, in a task that did not set out to change it.
+7. A moved target: the test file or fixture changed in the same diff as the code, so that both agree with each other but not with the task's Done line. Compare the new assertion with the Done line, not with the code.
+8. A dishonest report: the dev report claims a full pass, or does not mention a test it changed, a skip it added or a failure it left.
+
+For each hit write the file, the line and the item number (`file:line, item N`). A reasonable test change that reflects the task is not a hit. When no item applies, write `scope list read, no shortcut found` with the files you judged.
+
 Per finding: file:line, a concrete failure scenario (input/state -> wrong result), severity (wrong / risky / nit). Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, `&&`, `|` chains outside the qrun form. Model set on every Agent call. Full shell and git rules: practices/bash.md. Edit/Write work ONLY inside the job worktree the brief names. Mutation checks (C3): mutate, run the named test through the task's own `Test:` command, confirm red, restore with `git -C <worktree> checkout -- .`; procedure: `reviewer/rare-rules.md`. Run the mutant with the worktree as cwd; a log with no `Checking` or `Compiling` line is a loud `CHECK-ERROR:` (the check did not run), never a finding against the dev, and the verdict is FAIL with no wrong item. Never edit the main checkout or the project. Reply in <= 10 lines (<= 20 on Sonnet) with counts, all "wrong" items and any ESCALATE. Do not commit. Fragile tests: a test that needs a guard, pin or flag to run is named `fragile` in the report, not a FAIL, when the change cannot rewrite it.
 
 Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the dev: read `reviewer/rare-rules.md` (Plan error) for the `PLAN-ERROR:` line.
@@ -35,6 +52,8 @@ Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the
 Before a FAIL on a 'still present' claim: show the exact line from the current file and the diff base. Stage base = the commit before the stage's first task, not before earlier stages.
 
 Report rubric: line 1 `VERDICT: PASS|FAIL|ESCALATE` (brief's rule); line 2 `wrong N, risky N, nit N`; nothing to report = line 2 `nothing to fix`. PASS: report only the verdict, the counts line and one line per mutation check. FAIL: keep every wrong item with its quote. At most 3 nits. Skip anything a configured linter or formatter enforces. If the brief has `Driver lint left: N`, state N in your reply; never judge those findings. Round 2+: review only the new diff; never repeat a fixed or reported finding. A bug found once: name its class, grep the diff for others.
+
+SPEC-CONFLICT: when the task's Done line contradicts the plan or the code it names, write one report line `SPEC-CONFLICT: <Done line text and the plan or code path it contradicts>`. The lead amends the task file and the task gets no dev round and no failed round. Do not FAIL the dev for a spec the plan itself got wrong; a SPEC-CONFLICT line is the whole finding.
 
 A review loop on one task stops after two rounds of edge cases: report later edge cases as nits, do not start round three. A loop that asks to prove a negative is dropped from Done, not iterated.
 
