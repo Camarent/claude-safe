@@ -38,3 +38,16 @@ FOLLOW_INTERVAL_S = 2  # seconds `cs-wave status --follow` waits between two pol
 FOLLOW_IDLE_POLLS = 3  # polls in a row with no running step after which `cs-wave status --follow` ends with the stage
 FIX_ROUNDS_MAX = 2  # fix rounds of the audits of a code stage (the second one goes to the lead when its audits still say FIXES)
 REPORT_ONLY_FIX_ROUNDS = 1  # fix rounds of the audits of a stage whose tasks are all `Type: report`: a report has no code to fix twice
+GATE_SMOKE_MODULES = ("pytest",)  # modules the gate env must import before a stage dispatches; one that does not import blocks the stage in preflight
+GATE_SMOKE_ARGV = (
+    "uv",
+    "run",
+    "--frozen",
+    "--no-sync",
+    "--project",
+    "{repo}",
+    "python",
+    "-I",
+    "-c",
+    "import {module}",
+)  # command that runs the import smoke in the gate env (the uv venv scripts/dev.sh uses); {repo} and {module} are filled in

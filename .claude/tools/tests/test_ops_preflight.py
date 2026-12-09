@@ -32,6 +32,9 @@ TASKS = f"""# Stage: s
 class OpsPreflightTest(unittest.TestCase):
     def setUp(self):
         isolate_cwd(self)
+        smoke = mock.patch.object(cli_wave, "GATE_SMOKE_MODULES", ())  # no real gate-env (uv) import in these ops-flow tests
+        smoke.start()
+        self.addCleanup(smoke.stop)
         self.d = tracked_mkdtemp()
         self.w = f"{self.d}/.work/s"
         os.makedirs(self.w)
@@ -75,6 +78,9 @@ class OpsPreflightTest(unittest.TestCase):
 class OpsPreflightRunTest(unittest.TestCase):
     def setUp(self):
         isolate_cwd(self)
+        smoke = mock.patch.object(cli_wave, "GATE_SMOKE_MODULES", ())  # no real gate-env (uv) import in these ops-flow tests
+        smoke.start()
+        self.addCleanup(smoke.stop)
         self.d = tracked_mkdtemp()
         self.w = f"{self.d}/.work/s"
         os.makedirs(self.w)

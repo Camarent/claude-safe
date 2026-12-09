@@ -12,6 +12,7 @@ import subprocess
 from collections.abc import Callable, Mapping, Sequence
 
 from .configuration import (
+    GATE_SMOKE_ARGV,
     GIT_TIMEOUT_S,
     GUARD_COMMANDS,
     GUARD_INSTALL_FIX,
@@ -96,11 +97,47 @@ def _probe_need(kind, value, repo, runner, which):
     return _scope_problem(value, runner, which)
 
 
+def _smoke_problem(module, repo, runner):
+    """Gate-env import smoke for one module -> None when it imports, else a problem tuple naming the module."""
+    argv = [part.format(repo=repo, module=module) for part in GATE_SMOKE_ARGV]
+    rc, _ = runner(argv)
+    if rc == 0:
+        return None
+    return (f"gate module not importable: {module}", f"install {module} into the gate env (uv sync in {repo})")
+
+
 def _guard_problem(name, which):
     """Hook guard name -> None when it is on PATH (the hook's own `command -v` checks PATH only), else a problem tuple."""
     if which(name) is not None:
         return None
     return (f"guard not on PATH: {name}", GUARD_INSTALL_FIX)
+
+
+def _stage_needs(stage_dir: str) -> list[tuple[str, str]]:
+    """Needs of every task-*.md in stage_dir, each (kind, value) once, in first-seen order."""
+    needs: list[tuple[str, str]] = []
+    for path in sorted(glob.glob(os.path.join(stage_dir, TASK_GLOB))):
+        with open(path, encoding="utf-8") as fh:
+            needs.extend(needs_lines(fh.read()))
+    return list(dict.fromkeys(needs))
+
+
+def _probe_all(
+    needs: Sequence[tuple[str, str]],
+    repo: str,
+    runner: Callable[[Sequence[str]], tuple[int | None, str]],
+    which: Callable[[str], str | None],
+    env: Mapping[str, str],
+    smoke: Sequence[str],
+) -> list[tuple[str, str]]:
+    """Every probe -> [(message, fix)]: needs, hook guards, gate-env import smoke of each `smoke` module, scratch TMPDIR."""
+    problems = [p for p in (_probe_need(k, v, repo, runner, which) for k, v in needs) if p]
+    problems += [p for p in (_guard_problem(g, which) for g in GUARD_COMMANDS) if p]
+    problems += [p for p in (_smoke_problem(m, repo, runner) for m in smoke) if p]
+    tmp = _tmp_problem(env)
+    if tmp:
+        problems.append(tmp)
+    return problems
 
 
 def run(
@@ -109,20 +146,12 @@ def run(
     runner: Callable[[Sequence[str]], tuple[int | None, str]] = _default_runner,
     which: Callable[[str], str | None] = shutil.which,
     env: Mapping[str, str] | None = None,
+    smoke: Sequence[str] = (),
 ) -> list[tuple[str, str]]:
-    """Probe the stage's needs and the scratch TMPDIR -> [(message, fix)]; writes all of them to stage_dir/BLOCKED.md.
-    Needs come from every task-*.md in stage_dir, each probed once. No problems: no file written."""
+    """Probe the stage's needs, the gate-env import smoke of each `smoke` module and the scratch TMPDIR -> [(message, fix)];
+    writes all of them to stage_dir/BLOCKED.md. Needs come from every task-*.md in stage_dir, each probed once. No problems: no file written."""
     env = os.environ if env is None else env
-    texts = []
-    for path in sorted(glob.glob(os.path.join(stage_dir, TASK_GLOB))):
-        with open(path, encoding="utf-8") as fh:
-            texts.append(fh.read())
-    needs = list(dict.fromkeys(n for text in texts for n in needs_lines(text)))
-    problems = [p for p in (_probe_need(k, v, repo, runner, which) for k, v in needs) if p]
-    problems += [p for p in (_guard_problem(g, which) for g in GUARD_COMMANDS) if p]
-    tmp = _tmp_problem(env)
-    if tmp:
-        problems.append(tmp)
+    problems = _probe_all(_stage_needs(stage_dir), repo, runner, which, env, smoke)
     if problems:
         body = "".join(f"- {msg}\n  fix: {fix}\n" for msg, fix in problems)
         write_blocked(stage_dir, "# Env preflight: blocked\n\n" + body)
