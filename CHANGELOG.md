@@ -3,6 +3,34 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.8] - 2026-12-09
+
+### Added
+
+- reject a task whose predicted paths are all forbidden
+- WIP commit of a dev dispatch that ended with no report
+- error on a code task whose Done or Test needs network
+- plan check rejects a lead-only ops record in docs
+
+### Fixed
+
+- done-path and test-line docstrings say error, not report-only
+- sort mounted rule imports for ruff I001
+- a dispatch with no report gets one canned re-run
+- sort provider_vibe config imports for ruff I001
+- match docs links with a leading dot-slash
+- combine nested with statements in test_wave_preflight.py (SIM117)
+- retry note lint allows a non-forbidden path when all predicted paths are forbidden
+- one regex for bracket grep, fix flag values and escaped backslash
+- retry refresh moves colliding untracked files aside before rebase
+
+### Changed
+
+- drop absolute home path from cut-cause scope
+- describe refresh keep, wip_commit, plan-check, env preflight in module doc
+- mark vibe session tail not recoverable
+- note why dev sessions are cut as driver stopped
+
 ## [0.4.7] - 2026-12-08
 
 ### Fixed

@@ -391,12 +391,29 @@ def _review_base(a, task):
 NO_CHECKOUT_NOTE = (
     " A retry after BLOCKED starts from a clean worktree: do not build on files an earlier try left, redo the task from the committed state."
     " Never run `git checkout --`, `git restore` or `git reset`."
+    " Do not rewrite or revert a commit the lead made: build on it."
 )
 
 # dev brief: a file outside the predicted paths is allowed when a red gate or the Test line needs it
 DEV_SCOPE_NOTE = (
     " Predicted paths are a hint, not a limit: when a red gate or your Test line needs another file, edit it and keep it;"
     " never revert a correct fix to fit the scope. The driver records extra files by script."
+)
+
+
+# dev brief: commit each passing part at once, so a session cut by time keeps its work
+def commit_early_note(a, task) -> str:
+    """Dev brief: commit each part that passes its Test line at once, so a session cut by time keeps its work."""
+    return (
+        " Commit early: when a part of the task passes its Test line, commit it at once with"
+        f' `{tool_cmd("wt.py")} commit --stage {a.stage} --task {task["id"]} --subject "<type>(<area>): <what>" --dir {os.path.abspath(getattr(a, "dir", "."))}`'
+        " (type feat|fix|test|docs|refactor|chore; one line), so a session cut by time keeps its work."
+    )
+
+
+# reviewer brief: a doc edit forced by a named gate is in scope, not a finding
+REVIEW_DOC_FORCED_NOTE = (
+    " A doc edit forced by a named gate (a link-check test on a deleted module) is in scope: do not fail it for a file missing from the predicted paths."
 )
 
 
@@ -431,6 +448,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             rework_note(rework_file, _main_dirt_report(rework_file))
             + NO_CHECKOUT_NOTE
             + DEV_SCOPE_NOTE
+            + commit_early_note(a, task)
             + HEADLESS_GREP_NOTE
             + WORKTREE_NOTE
             + pattern_header_note(os.path.abspath(getattr(a, "dir", ".")), t)
@@ -448,7 +466,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             + guidelines_note(t, ws)
         )
         return f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/TASKS.md).{extra} Mark nothing yourself. {_where(a, task)}{out}"
-    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{scope_note(a, task['id'])}{review_note(a, task['id'])}{out}"
+    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{scope_note(a, task['id'])}{review_note(a, task['id'])}{out}"
 
 
 def plan_fix_prompt(a, task, rid, why, report) -> str:

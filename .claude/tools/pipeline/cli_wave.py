@@ -65,6 +65,7 @@ from .configuration import (
     EXIT_BLOCKED,
     EXIT_LIMIT,
     FOLLOW_INTERVAL_S,
+    GATE_SMOKE_MODULES,
     NO_TASKS_HINT,
     PGID_FILE_NAME,
     PLAN_FILE,
@@ -73,6 +74,7 @@ from .configuration import (
     STAGE_LOCK,
     STALE_RERUN_MAX,
     TASKS_FILE,
+    UNREPORTED_RERUN_NOTE,
     project,
     repo_path,
     work_branch,
@@ -150,7 +152,7 @@ def recover_unreported(c) -> int:
                 "role": e.get("role", ""),
                 "stale": True,
                 "id": e["id"],
-                "note": "the driver stopped while this was running: one automatic re-run",
+                "note": UNREPORTED_RERUN_NOTE,
                 **RERUN_FROM.get(e.get("role"), {}),
             },
         )
@@ -312,9 +314,9 @@ def _run_preflights(a, c):
 
 
 def _env_preflight(a, c):
-    """-> the (message, fix) env problems of the stage's task files; preflight.run writes them to BLOCKED.md. A probe that raises is logged and the run goes on."""
+    """-> the (message, fix) env problems of the stage's task files and the gate-env import smoke; preflight.run writes them to BLOCKED.md. A probe that raises is logged and the run goes on."""
     try:
-        return env_preflight.run(repo_path(a.dir), c.w)
+        return env_preflight.run(repo_path(a.dir), c.w, smoke=GATE_SMOKE_MODULES)
     except Exception as ex:  # noqa: BLE001  # KEEP: a probe that raises is logged and the wave goes on; swallowed() logs it
         swallowed("cli_wave.env_preflight", ex)
         return []

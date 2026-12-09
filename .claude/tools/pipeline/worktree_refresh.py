@@ -6,8 +6,8 @@ import os
 import subprocess
 
 from . import gitx
-from .configuration import DOC_PATHS, DOCS_WAVE_DIR, GIT_LONG_TIMEOUT_S, PICK_BACKUP_REF
-from .worktree_base import LINK, _base_branch, _job_worktrees, git, layout, live_job
+from .configuration import DOC_PATHS, DOCS_WAVE_DIR, GIT_LONG_TIMEOUT_S, PICK_BACKUP_REF, UNTRACKED_BACKUP_SUFFIX
+from .worktree_base import _base_branch, _job_worktrees, git, layout, live_job
 from .worktree_merge import empty_job, is_merged, mark_merged
 
 
@@ -48,6 +48,7 @@ def refresh(a_dir, stage, task, discard=False) -> dict[str, list]:
             git(path, "rev-list", "--count", "--cherry-pick", "--right-only", f"{base}...HEAD", check=False) == "0"
         ):
             continue
+        _set_aside_colliding(path, base)
         _rebase_job(path, rel, base, info["branch"])
         res["rebased"].append(rel)
     return res
@@ -79,6 +80,7 @@ def pick_commits(a_dir, stage, task, shas) -> dict[str, list]:
     ref = f"{PICK_BACKUP_REF}/{old}"
     git(path, "update-ref", ref, old)  # the old tip survives the reset below
     _skip_dirty(path, rel, True, res)  # uncommitted leftovers of the dead dev go (logged)
+    _set_aside_colliding(path, base)  # the dev's untracked files that base adds would block the reset and the picks
     git(path, "reset", "--hard", "-q", base)
     for sha in full:
         r = gitx.run(path, "cherry-pick", sha, timeout=GIT_LONG_TIMEOUT_S)
@@ -95,16 +97,32 @@ def pick_commits(a_dir, stage, task, shas) -> dict[str, list]:
 
 
 def _skip_dirty(path, rel, discard, res) -> bool:
-    """True when the job worktree has uncommitted work to keep (a live dev: a rebase would fail on it). `discard`: drop that work first and record it in res["discarded"]."""
+    """True when the job worktree has uncommitted work to keep (a live dev: a rebase would fail on it). `discard`: reset the tracked edits and record them in res["discarded"]. Untracked files (the dev's new files, the LINK symlinks) stay: a retry keeps them."""
     dirty = git(path, "status", "--porcelain", check=False)
     if not dirty:
         return False
     if not discard:
         return True
     git(path, "reset", "--hard", "-q")
-    git(path, "clean", "-fdq", *[f"--exclude=/{n}" for n in LINK])  # the symlinks create() made stay
-    res["discarded"] += [f"{rel}: {ln.strip()}" for ln in dirty.splitlines()]
+    res["discarded"] += [f"{rel}: {ln.strip()}" for ln in dirty.splitlines() if not ln.startswith("??")]
     return False
+
+
+def _set_aside_colliding(path, base) -> list[str]:
+    """Rename the dev's untracked files that `base` adds (same path) to `<path><UNTRACKED_BACKUP_SUFFIX>` (a numbered name when that is taken): the dev's file is kept, and the rebase or reset does not refuse on it. -> the renamed paths."""
+    added = git(path, "diff", "--name-only", "--diff-filter=A", "HEAD", base, check=False).split()
+    moved = []
+    for rel_file in added:
+        src = os.path.join(path, rel_file)
+        if not os.path.lexists(src) or os.path.isdir(src):
+            continue
+        dst, n = src + UNTRACKED_BACKUP_SUFFIX, 1
+        while os.path.lexists(dst):
+            n += 1
+            dst = f"{src}{UNTRACKED_BACKUP_SUFFIX}-{n}"
+        os.rename(src, dst)
+        moved.append(os.path.relpath(dst, path))
+    return moved
 
 
 def _rebase_job(path, rel, base, branch) -> None:

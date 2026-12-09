@@ -24,6 +24,9 @@ NO_NEEDS = "Goal: x\nDone: ok\n"
 class WavePreflightTest(unittest.TestCase):
     def setUp(self):
         isolate_cwd(self)
+        smoke = mock.patch.object(cli_wave, "GATE_SMOKE_MODULES", ())  # no real gate-env (uv) import in these wave-flow tests
+        smoke.start()
+        self.addCleanup(smoke.stop)
         self.d = tracked_mkdtemp()
         self.w = f"{self.d}/.work/s"
         os.makedirs(self.w)
@@ -83,6 +86,34 @@ class WavePreflightTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("swallowed in cli_wave.env_preflight: RuntimeError: probe broke", err.getvalue())
 
+    def test_driver_smoke_runs_gate_env_and_a_failing_import_blocks_before_the_loop(self):
+        # the setUp patch is undone here: the driver must pass its real GATE_SMOKE_MODULES to the env probe
+        self.write_task(NO_NEEDS)
+        self.script = [{"action": "done", "message": "ok"}]
+        real_run, seen = pf.run, []
+
+        def failing_runner(argv):
+            seen.append(list(argv))
+            return 1, "ModuleNotFoundError"
+
+        def run_with_failing_runner(*args, **kw):
+            kw["runner"] = failing_runner
+            return real_run(*args, **kw)
+
+        with (
+            mock.patch.object(cli_wave, "GATE_SMOKE_MODULES", ("pytest",)),
+            mock.patch.object(pf, "run", side_effect=run_with_failing_runner),
+            mock.patch.object(cli_wave, "run_loop", side_effect=AssertionError("loop ran")) as loop,
+        ):
+            rc, out = self.run_w()
+        self.assertEqual(rc, 4)
+        self.assertTrue(seen, "the driver never ran the gate-env smoke")
+        self.assertIn("import pytest", seen[0])
+        self.assertIn("gate module not importable: pytest", out)
+        self.assertIn("gate module not importable: pytest", Path(self.w, pf.BLOCKED_FILE).read_text(encoding="utf-8"))
+        loop.assert_not_called()
+        self.assertEqual(self.claude, [])
+
 
 LAUNCHER = "python3 -I scripts/pipeline_auto.py"
 AUTO_FLAG = f"{PERMISSION_MODE_FLAG} {PERMISSION_MODE_AUTO}"
@@ -119,10 +150,9 @@ class LauncherGuardTest(unittest.TestCase):
     def test_cli_bare_run_exits_2_with_the_launcher_on_stderr(self):
         Path(self.d, "pipeline.json").write_text(json.dumps({"launcher": LAUNCHER}), encoding="utf-8")
         err = io.StringIO()
-        with mock.patch.dict(os.environ), mock.patch.object(cli_wave, "run_loop", side_effect=AssertionError("loop ran")):
+        with mock.patch.dict(os.environ), mock.patch.object(cli_wave, "run_loop", side_effect=AssertionError("loop ran")), mock.patch("sys.stderr", err):
             os.environ.pop(ENV_CLAUDE_FLAGS, None)
-            with mock.patch("sys.stderr", err):
-                rc = cli_wave.main(["run", "--stage", "s", "--dir", self.d])
+            rc = cli_wave.main(["run", "--stage", "s", "--dir", self.d])
         self.assertEqual(rc, 2)
         self.assertIn(LAUNCHER, err.getvalue())
 

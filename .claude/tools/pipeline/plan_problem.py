@@ -68,6 +68,10 @@ KIND_LEVELS = {
     "testrunner": ERROR,  # a bare pytest Test line with no `uv run` and no test command named (any probe result)
     "ignored-done": ERROR,  # planned: task-5
     "cite-short": ERROR,  # planned: task-7
+    "docs-link": ERROR,  # plan_check_doc_links
+    "done-path": ERROR,  # plan_check_test_lines
+    "forbidden-paths": ERROR,  # plan_check_forbidden
+    "test-line": ERROR,  # plan_check_test_lines
     "carried-notes": ERROR,
     "wiring": ERROR,  # a new module under a wiring dir with no mount (plan_wiring)
     "tool-block": ERROR,  # a Test/Done names a JS tool whose smoke probe fails (plan_toolblock)

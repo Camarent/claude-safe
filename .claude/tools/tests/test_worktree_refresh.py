@@ -81,19 +81,21 @@ class RefreshTest(unittest.TestCase):
             f.write("dev work\n")
         worktree.refresh(self.d, "s", "t", discard=True)
         self.assertTrue(os.path.islink(link))
-        self.assertFalse(os.path.exists(os.path.join(self.wt, "dirty.txt")))
+        self.assertTrue(os.path.isfile(os.path.join(self.wt, "dirty.txt")))
 
-    def test_retry_discards_dirty_leftovers_and_keeps_commits(self):  # the dev is dead (last report DONE): leftovers go, its commit stays
+    def test_retry_discards_dirty_leftovers_and_keeps_commits(self):  # the dev is dead (last report DONE): tracked leftovers go, its commit stays
         with open(os.path.join(self.wt, "e.txt"), "w", encoding="utf-8") as f:
             f.write("committed\n")
         _git(self.wt, "add", "-A")
         _git(self.wt, "commit", "-q", "-m", "job work")
+        with open(os.path.join(self.wt, "e.txt"), "w", encoding="utf-8") as f:
+            f.write("leftover\n")
         with open(os.path.join(self.wt, "dirty.txt"), "w", encoding="utf-8") as f:
             f.write("leftover\n")
         res = worktree.refresh(self.d, "s", "t", discard=True)
-        self.assertEqual(gitx.out(self.wt, "status", "--porcelain").strip(), "")
-        self.assertFalse(os.path.exists(os.path.join(self.wt, "dirty.txt")))
-        self.assertEqual(res["discarded"], ["repo: ?? dirty.txt"])
+        self.assertEqual(gitx.out(self.wt, "status", "--porcelain").strip(), "?? dirty.txt")
+        self.assertTrue(os.path.isfile(os.path.join(self.wt, "dirty.txt")))
+        self.assertEqual(res["discarded"], ["repo: M e.txt"])
         # the rebase onto the moved base rewrites the hash; the commit subject and its file must survive
         self.assertEqual(gitx.out(self.wt, "log", "-1", "--format=%s").strip(), "job work")
         self.assertTrue(os.path.isfile(os.path.join(self.wt, "e.txt")))

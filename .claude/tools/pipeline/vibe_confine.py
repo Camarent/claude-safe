@@ -40,6 +40,7 @@ from .vibe_git import (
     is_git_call,
     segments_of,
     shell_c_body,
+    split_with_separators,
     unquoted_text,
 )
 
@@ -85,8 +86,9 @@ SHELL_DIR_RE = re.compile(
     r"(?:^|[\s;&|(){}])(?:cd|pushd|popd)(?=[\s;&|(){}]|$)"
 )  # a word that moves the shell: a recursive grep after it may read outside the worktree
 BELOW_SHELL_RE = re.compile(
-    r"[|(){}`]|(?<![&<>])&(?![&>])"
-)  # a pipe, group, subshell or background job, read from unquoted_text: a cd before it may not reach the next command (a `||` has a pipe too); `&&`, `>&` and `<&` are not background jobs
+    r"[(){}`]|(?<![&<>])&(?![&>])"
+)  # a group, subshell or background job, read from unquoted_text: a cd inside it may not reach the next command; `&&`, `>&` and `<&` are not background jobs. A pipe or `||` is checked per cd in _segment_cwds
+PIPE_OPS = ("|", "||")  # the operators that run the cd beside them in a pipeline or as a fallback: the shell dir may not carry on past them
 REPORT_ARG = "report="  # the pre-tool hook's named argument carrying the report path: `report=<path>` (not a positional slot)
 READ_ARG = "read="  # the pre-tool hook's named argument carrying the project work dir: `read=<dir>`, a read root for recursive reads only (writes stay denied)
 PIPELINE_READ_DIRS = (
@@ -189,13 +191,23 @@ def _cd_dir(seg, cur, worktree):
 
 def _segment_cwds(cmd, segs, worktree) -> list:
     """-> for each of SEGS the directory the shell runs it in: WORKTREE, or the directory inside it that a leading `cd` before it moved the shell to. None when the shell may run
-    it elsewhere: a cd, pushd or popd that is not a plain `cd DIR` under WORKTREE, or a cd in a command with a pipe, subshell, group, background job or `||` (the cd may not persist)."""
+    it elsewhere: a cd, pushd or popd that is not a plain `cd DIR` under WORKTREE, a cd in a command with a subshell, group or background job, a cd beside a pipe or `||`
+    (the cd may not persist to the next command), or a segment after a pipe or `||`. A `cd DIR && grep ... | head` keeps the directory for the grep before the pipe."""
     if SHELL_DIR_RE.search(cmd) is not None and BELOW_SHELL_RE.search(unquoted_text(cmd)):
         return [None] * len(segs)
+    parts = split_with_separators(cmd)
     cwds, cur = [], worktree
-    for seg in segs:
+    for k in range(0, len(parts), 2):
+        seg = parts[k].strip()
+        if not seg:
+            continue
+        is_cd = SHELL_DIR_RE.search(seg) is not None
+        left = parts[k - 1] if k else ""
+        right = parts[k + 1] if k + 1 < len(parts) else ""
+        if left in PIPE_OPS or (is_cd and right in PIPE_OPS):
+            cur = None
         cwds.append(cur)
-        if SHELL_DIR_RE.search(seg) is not None:
+        if is_cd:
             cur = _cd_dir(seg, cur, worktree)
     return cwds
 

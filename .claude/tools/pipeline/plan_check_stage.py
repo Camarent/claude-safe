@@ -47,6 +47,9 @@ from .plan_check_task import (
     check_git_paths as check_git_paths,
 )
 from .plan_check_task import (
+    check_new_rules as check_new_rules,
+)
+from .plan_check_task import (
     check_refs as check_refs,
 )
 from .plan_check_task import (
@@ -147,6 +150,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_toolcmd(d, e["id"], repo)
         + check_affected_missing(d, e["id"], repo)
         + check_affected_pins(d, e["id"], repo)
+        + check_new_rules(d, e["id"], repo)
         + check_exists(d, e["id"], repo)
         + check_cite_exists(d, e["id"], repo, ents)
         + ptest_selector_problems(d, e["id"], repo)

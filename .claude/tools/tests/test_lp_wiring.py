@@ -146,7 +146,8 @@ class WaveWarnTest(unittest.TestCase):
         with (
             mock.patch.dict(os.environ, {}, clear=False),
             mock.patch("search.strata.strata_up", return_value=False),
-            mock.patch.object(preflight, "_guard_problem", return_value=None),  # a host without the guards on PATH must not block this run
+            mock.patch.object(preflight, "_guard_problem", return_value=None),
+            mock.patch.object(cli_wave, "_env_preflight", return_value=[]),  # gate smoke runs in a temp dir; only the model warning is under test
             mock.patch.object(cli_wave, "run_loop", return_value=0),
             redirect_stdout(out),
         ):

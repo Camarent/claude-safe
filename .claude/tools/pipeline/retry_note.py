@@ -90,15 +90,18 @@ def refusal(note, task_text_value, task_path="") -> str:
     """-> the refusal message for the retry NOTE given the task file text TASK_TEXT (file TASK_PATH), or "" when the note may go to the dev: it names no path[:line], or a path its Done/Test lines forbid, or a path outside the task's Predicted paths. The task file itself is no edit target and never refuses."""
     if refused(note):
         return f"orch: retry note refused: it names no file (path[:line]). Allowed form: {ALLOWED_FORM}"
-    predicted = _predicted(task_text_value)
     forbidden = _forbidden(task_text_value)
+    # the paths the retry may touch: Predicted paths minus the ones a Done/Test line forbids
+    allowed = [q for q in _predicted(task_text_value) if not any(_same(q, f) for f in forbidden)]
     for p in dict.fromkeys(_paths(note)):
         if task_path and _same(p, task_path):
             continue
         if any(_same(p, f) for f in forbidden):
             return f"orch: retry note refused: it names {p}, which the task's Done/Test lines forbid"
-        if predicted and not any(_same(p, q) for q in predicted):
-            return f"orch: retry note refused: it names {p}, outside the task's Predicted paths"
+        if allowed and not any(_same(p, q) for q in allowed):
+            return (
+                f"orch: retry note refused: it names {p}, outside the task's Predicted paths; name a path the task may touch for the retry, not a forbidden one"
+            )
     return ""
 
 

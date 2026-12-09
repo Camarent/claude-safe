@@ -30,6 +30,9 @@ def res(text="VERDICT: DONE", cost=0.5):
 class WaveTest(unittest.TestCase):
     def setUp(self):
         isolate_cwd(self)
+        smoke = mock.patch.object(cli_wave, "GATE_SMOKE_MODULES", ())  # no real gate-env (uv) import in these wave-flow tests
+        smoke.start()
+        self.addCleanup(smoke.stop)
         self.d = tracked_mkdtemp()
         self.w = f"{self.d}/.work/s"
         os.makedirs(self.w)
