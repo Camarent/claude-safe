@@ -76,6 +76,7 @@ from .plan_docs_counts import check_docs_counts
 from .plan_files import read_entries, task_paths, tasks_path
 from .plan_gatemode import check_gate_modes
 from .plan_kinds import check_kinds
+from .plan_late_wave import late_wave_problems
 from .plan_lint import shared_file_errors, test_env_errors, ux_vars_errors
 from .plan_marker_select import check_empty_marker
 from .plan_needs import check_needs
@@ -237,8 +238,8 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += publish_recipe_problems(d)
     return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
-    ) + parallel_candidates(d, ents) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(
+    ) + parallel_candidates(d, ents) + late_wave_problems(d, ents) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(
+        d, ents, repo
+    ) + registry_problems(d, ents) + check_research_hint(d, ents) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(
         d, ents
-    ) + check_research_hint(d, ents) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(
-        d, ents
-    )
+    ) + ui_flag_problems(d, ents)
