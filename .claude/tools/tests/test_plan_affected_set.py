@@ -1,0 +1,67 @@
+"""plan_affected_set: the `Affected tests:` line of a task must list every test file that imports a module of its Predicted paths (the list affected.py prints)."""
+
+import os
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import plan_affected_set, plan_check
+from tests.support.tmpdirs import tracked_mkdtemp
+
+TID = "task-1"
+PREDICTED = ".claude/tools/pipeline/plan_widget.py"
+IMPORTER = "from pipeline import plan_widget\n"
+PLAIN = "def test_plain():\n    assert True\n"
+
+
+class AffectedSetTest(unittest.TestCase):
+    def setUp(self):
+        self.repo = tracked_mkdtemp()
+        self.d = tracked_mkdtemp()
+        self.tests = Path(self.repo, ".claude", "tools", "tests")
+        self.tests.mkdir(parents=True)
+        # 31 test files; the first 7 import the predicted module, the rest do not
+        self.importers = [f"test_widget_{i:02d}.py" for i in range(7)]
+        for name in self.importers:
+            Path(self.tests, name).write_text(IMPORTER + PLAIN, encoding="utf-8")
+        for i in range(7, 31):
+            Path(self.tests, f"test_other_{i:02d}.py").write_text(PLAIN, encoding="utf-8")
+
+    def task(self, affected):
+        text = f"Predicted paths: {PREDICTED}\nAffected tests: {affected}\n"
+        Path(self.d, TID + ".md").write_text(text, encoding="utf-8")
+        return plan_affected_set.check_affected_set(self.d, TID, self.repo)
+
+    def test_expected_tests_lists_the_seven_importers(self):
+        self.assertEqual(plan_affected_set.expected_tests(self.repo, [PREDICTED]), self.importers)
+
+    def test_short_list_warns_and_names_each_missing_file(self):
+        probs = self.task(",".join(self.importers[:4]))
+        self.assertEqual(len(probs), 1)
+        for name in self.importers[4:]:
+            self.assertIn(name, probs[0])
+        for name in self.importers[:4]:
+            self.assertNotIn(name, probs[0])
+
+    def test_equal_list_is_clean(self):
+        self.assertEqual(plan_affected_set.expected_tests(self.repo, [PREDICTED]), self.importers)
+        self.assertEqual(self.task(",".join(self.importers)), [])
+
+    def test_bare_or_full_names_both_count_as_listed(self):
+        names = [f"tests/{n}" for n in self.importers]
+        self.assertEqual(self.task(",".join(names)), [])
+
+    def test_task_without_code_path_gives_nothing(self):
+        Path(self.d, TID + ".md").write_text("Predicted paths: docs/notes.md\nAffected tests: none\n", encoding="utf-8")
+        self.assertEqual(plan_affected_set.check_affected_set(self.d, TID, self.repo), [])
+
+    def test_check_runs_through_the_plan_check_facade_as_a_warning(self):
+        self.task(",".join(self.importers[:4]))
+        probs = plan_check.check_affected_set(self.d, TID, self.repo)
+        self.assertEqual(len(probs), 1)
+        self.assertEqual(plan_check.errors_of(probs), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

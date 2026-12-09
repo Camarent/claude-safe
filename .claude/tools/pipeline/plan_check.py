@@ -55,6 +55,7 @@ from .configuration import repo_dir as repo_dir
 from .configuration import ui_paths as ui_paths
 from .configuration.release import release_enabled as release_enabled
 from .no_line_cites import check_no_line_cites as check_no_line_cites
+from .plan_affected_set import check_affected_set as check_affected_set
 from .plan_check_feature import BUMP_PHASE as BUMP_PHASE
 from .plan_check_feature import GATE_RE as GATE_RE
 from .plan_check_feature import MAX_COMBINED as MAX_COMBINED
