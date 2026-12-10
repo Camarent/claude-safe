@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import gitx
 from pipeline.configuration import DEFAULT_WORKSPACE, HOME_GUARD_IGNORE_KEY, HOME_GUARD_PATHS_KEY, JOB_BRANCH_PREFIX, MERGE_ONLY_TESTS_KEY, project
+from pipeline.configuration.pipeline_src import pipeline_src_dir
 from pipeline.session_procs import kill_members, session_members
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
@@ -181,11 +182,12 @@ def main_checkout():
 
 
 def main_claude_status():
-    """`git status --porcelain` lines under .claude/ in the main checkout (the one owning the shared .git, also when run from a worktree); empty set when git is unavailable."""
+    """`git status --porcelain` lines under the pipeline source dir in the main checkout (the one owning the shared .git, also when run from a worktree); empty set when git is unavailable."""
     main_dir = main_checkout()
     if not main_dir:  # no git (release container): nothing to compare, never fail the run
         return set()
-    return set(gitx.try_text(main_dir, "status", "--porcelain", "--", ".claude").splitlines())
+    src = pipeline_src_dir(Path(main_dir)).name
+    return set(gitx.try_text(main_dir, "status", "--porcelain", "--", src).splitlines())
 
 
 def warn_new_claude_changes(before, after):

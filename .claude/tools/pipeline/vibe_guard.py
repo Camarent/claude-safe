@@ -15,9 +15,11 @@ import shlex
 import sys
 import tempfile
 import threading
+from pathlib import Path
 
 from . import gitx
 from .configuration import ENV_SCRATCH_DIR, tool_setting
+from .configuration.pipeline_src import pipeline_src_dir
 from .util import split_fence
 from .vibe_confine import PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, _under, check, hook_main
 
@@ -40,7 +42,6 @@ VIBE_KEY_FILE = ".env"  # where Vibe keeps the API key in its home; the job home
 VIBE_HOME_DIR = ".vibe"  # the user's Vibe home: the job config never goes there
 REPORT_RE = re.compile(r"^report-.*\.md$")
 VERDICT_START = "VERDICT:"
-CLAUDE_DIR = ".claude"
 
 
 def enabled_tools(agent_tools) -> list[str]:
@@ -215,6 +216,7 @@ def diff_check(worktree, base, allowed_paths, allow_claude=False) -> list[str]:
     """-> the violations of the job diff (empty when clean): paths outside ALLOWED_PATHS, .claude/ paths unless ALLOW_CLAUDE, git-ignored paths, `..` or a symlink out of the worktree, a report without VERDICT:.
     Caller contract: git-ignored files are violations, and the untracked list keeps them, so the caller must remove test caches (`__pycache__`, `*.pyc`) from the worktree before this check, or every job that ran a test fails."""
     root = os.path.abspath(worktree)
+    src = pipeline_src_dir(Path(root)).name  # the pipeline source dir of the worktree (agent-pipeline or the legacy .claude)
     bad = []
     try:
         changed = _changed(root, base)
@@ -229,8 +231,8 @@ def diff_check(worktree, base, allowed_paths, allow_claude=False) -> list[str]:
         real = os.path.join(root, p)
         if os.path.islink(real) and not _under(os.path.realpath(real), root):
             bad.append(f"symlink: {p} points outside the worktree")
-        if not allow_claude and (p == CLAUDE_DIR or p.startswith(CLAUDE_DIR + "/")):
-            bad.append(f"claude: {p} is under .claude/ and was not allowed")
+        if not allow_claude and (p == src or p.startswith(src + "/")):
+            bad.append(f"claude: {p} is under {src}/ and was not allowed")
         if p in ignored:
             bad.append(f"ignored: {p} is git-ignored")
         if not _allowed(p, allowed_paths):
