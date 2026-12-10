@@ -178,6 +178,10 @@ RUFF_VERDICT_LABEL = "VERDICT: "  # line prefix of the check verdict ruff_baseli
 RUFF_VERDICT_FAIL = "FAIL"  # verdict word when a rule has a new or gone hit
 RUFF_VERDICT_DONE = "DONE"  # verdict word when every rule matches its baseline
 RUFF_WROTE_LABEL = "wrote"  # first word of the line --write prints after rewriting the rule files
+RUFF_CONFIG_FLAG = "--config"  # ruff flag: one inline lint option as key=value, applied to the run
+RUFF_RULE_CONFIG = {  # rule code -> the inline options its ruff run passes when the rule is selected (ruff_baseline.py)
+    "PLR0913": ("lint.pylint.max-args=8",),  # too-many-arguments at 8 parameters (ruff default 5)
+}
 NO_LIT_RULE = "no_pipeline_literals"  # rule code of the no_pipeline_literals gate: its baseline file is <RUFF_BASELINE_DIR>/<rule><RUFF_BASELINE_EXT>
 NO_LIT_SCAN = ".claude/tools/pipeline"  # repo-relative tree the no_pipeline_literals gate scans
 NO_LIT_SKIP_DIRS = ("configuration", "tests", "__pycache__")  # folder names the scan skips: the settings home holds the literals on purpose

@@ -29,6 +29,7 @@ from pipeline.configuration import (
     RUFF_BASELINE_RULES_KEY,
     RUFF_BASELINE_SCAN,
     RUFF_BASELINE_TABLE,
+    RUFF_CONFIG_FLAG,
     RUFF_EXCLUDE_FLAG,
     RUFF_FORMAT_FLAG,
     RUFF_FORMAT_JSON,
@@ -36,6 +37,7 @@ from pipeline.configuration import (
     RUFF_MODULE_SYMBOL,
     RUFF_NO_CACHE_FLAG,
     RUFF_PYPROJECT,
+    RUFF_RULE_CONFIG,
     RUFF_RUN_FLAG,
     RUFF_SELECT_FLAG,
     RUFF_SUBCOMMAND,
@@ -90,6 +92,15 @@ def _symbol(tree: ast.AST | None, row: int) -> str:
     return best.name if best else RUFF_MODULE_SYMBOL
 
 
+def _config_args(prefixes):
+    """-> the ruff --config flag pairs of every RUFF_RULE_CONFIG rule that a selected PREFIX covers."""
+    args = []
+    for rule, options in RUFF_RULE_CONFIG.items():
+        if any(rule.startswith(p) for p in prefixes):
+            args += [arg for opt in options for arg in (RUFF_CONFIG_FLAG, opt)]
+    return args
+
+
 def _ruff_items(repo, scan, prefixes):
     """-> the ruff JSON hits of the rules PREFIXES under SCAN, run from REPO with the current interpreter and no cache, tests excluded."""
     cmd = [
@@ -104,6 +115,7 @@ def _ruff_items(repo, scan, prefixes):
         RUFF_BASELINE_EXCLUDE,
         RUFF_SELECT_FLAG,
         ",".join(prefixes),
+        *_config_args(prefixes),
         scan,
     ]
     proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, check=False)
