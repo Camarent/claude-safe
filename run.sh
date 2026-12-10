@@ -238,9 +238,93 @@ if [[ ${#profiles[@]} -gt 0 ]]; then
     imageName="$chainImage"
 fi
 
+# Legacy migration: older runs kept the container home's untracked state (credentials,
+# home json, backups, projects) inside the checkout's pipeline source dir. Once per state
+# dir, that state is copied into the state dir (cp -an: never overwrites) and the originals
+# move to a legacy-home dir under $HOME/.config/claude-safe. The marker is written last,
+# so an interrupted run reruns safely.
+legacyMarker="$stateDir/.migrated-from-repo"
+credentialsName=".credentials.json"
+rulesAndSettings=(CLAUDE.md settings.json)
+pipelineRel="${pipelineSrcDir#"$scriptDir"/}"
+
+# Top-level names under pipelineSrcDir that git tracks; the install item list when git cannot answer.
+legacyTrackedNames() {
+    local path trackedPaths
+    if ! trackedPaths="$(git -C "$scriptDir" ls-files -- "$pipelineRel" 2>/dev/null)"; then
+        printf '%s\n' "${installItems[@]}"
+        return 0
+    fi
+    while IFS= read -r path; do
+        path="${path#"$pipelineRel"/}"
+        printf '%s\n' "${path%%/*}"
+    done <<< "$trackedPaths"
+}
+
+# Target dir in the state dir for a legacy item: the home json sits at the home root, the rest under .claude.
+legacyTargetDir() {
+    if [[ "$1" == "$(basename "$homeJson")" ]]; then
+        printf '%s\n' "$stateDir"
+    else
+        printf '%s\n' "$stateDir/.claude"
+    fi
+}
+
+# Runs inside `migrateLegacyHome || ...`, where set -e is off: every step that can fail returns 1 explicitly.
+migrateLegacyHome() {
+    local name tracked stamp legacyDir target known
+    local -a trackedNames=() untracked=()
+    if [[ -f "$legacyMarker" ]]; then
+        if [[ -e "$pipelineSrcDir/$credentialsName" ]]; then
+            echo "claude-safe: $credentialsName reappeared in $pipelineSrcDir after migration; left unchanged, move it into $stateDir/.claude by hand" >&2
+        fi
+        return 0
+    fi
+    [[ -d "$pipelineSrcDir" ]] || return 0
+    mapfile -t trackedNames < <(legacyTrackedNames)
+    while IFS= read -r name; do
+        known=false
+        for tracked in "${trackedNames[@]}"; do
+            if [[ "$tracked" == "$name" ]]; then
+                known=true
+            fi
+        done
+        if [[ "$known" == false ]]; then
+            untracked+=("$name")
+        fi
+    done < <(ls -A "$pipelineSrcDir")
+    if (( ${#untracked[@]} == 0 )); then
+        return 0
+    fi
+    stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+    legacyDir="$HOME/.config/claude-safe/legacy-home-$stamp"
+    mkdir -p "$legacyDir" || return 1
+    for name in "${untracked[@]}"; do
+        target="$(legacyTargetDir "$name")"
+        cp -an "$pipelineSrcDir/$name" "$target/" || return 1
+    done
+    for name in "${rulesAndSettings[@]}"; do
+        known=false
+        for tracked in "${untracked[@]}"; do
+            if [[ "$tracked" == "$name" ]]; then
+                known=true
+            fi
+        done
+        if [[ -e "$pipelineSrcDir/$name" && "$known" == false ]]; then
+            cp -an "$pipelineSrcDir/$name" "$stateDir/.claude/" || return 1
+        fi
+    done
+    for name in "${untracked[@]}"; do
+        mv "$pipelineSrcDir/$name" "$legacyDir/" || return 1
+    done
+    echo "claude-safe: legacy home moved out of $pipelineSrcDir to $legacyDir"
+    printf '%s\n' "$stamp" > "$legacyMarker" || return 1
+}
+
 # Ensure the container home exists; Claude keeps its own .claude dir inside it
 mkdir -p "$stateDir/.claude"
 homeJson="$stateDir/.claude.json"
+migrateLegacyHome || { echo "claude-safe: legacy home migration failed; no marker written, fix the cause and rerun" >&2; exit 1; }
 
 # Persist the browser profile across runs: cookies, logins and dismissed consent
 # banners survive --rm, so sites see a returning visitor rather than a fresh one.

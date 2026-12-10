@@ -51,15 +51,17 @@ class RunHomeTest(unittest.TestCase):
             f.write("#!/usr/bin/env bash\nexit 1\n")
         os.chmod(fake_gh, 0o755)
 
-    def run_script(self):
-        """Run the copied run.sh with the fake docker; returns the docker argv."""
+    def run_result(self):
+        """Run the copied run.sh with the fake docker; returns the CompletedProcess."""
         env = {
             "PATH": self.bin + os.pathsep + os.environ.get("PATH", ""),
             "HOME": self.home,
             "FAKE_ARGV": self.argv_file,
             "CLAUDE_SAFE_HOME": self.state,
+            # Keep git from finding the repo above the temp dir: the pipeline source is then untracked.
+            "GIT_CEILING_DIRECTORIES": os.path.dirname(self.tmp.name),
         }
-        result = subprocess.run(
+        return subprocess.run(
             [shutil.which("bash") or "bash", self.script],
             check=False,
             cwd=self.work,
@@ -69,9 +71,47 @@ class RunHomeTest(unittest.TestCase):
             text=True,
             timeout=60,
         )
+
+    def run_script(self):
+        """Run the copied run.sh with the fake docker; returns the docker argv."""
+        result = self.run_result()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         with open(self.argv_file, encoding="utf-8") as f:
             return f.read().splitlines()
+
+    def legacy_dirs(self):
+        base = os.path.join(self.home, ".config", "claude-safe")
+        if not os.path.isdir(base):
+            return []
+        return [os.path.join(base, n) for n in os.listdir(base) if n.startswith("legacy-home-")]
+
+    def seed_legacy(self):
+        """Untracked legacy state in the pipeline source dir; CLAUDE.md is an install item (tracked fallback)."""
+        files = {
+            ".credentials.json": '{"token": "old"}',
+            ".claude.json": '{"theme": "light"}',
+            "settings.json": '{"model": "x"}',
+            "CLAUDE.md": "# rules\n",
+            os.path.join("backups", "old.json"): '{"theme": "dark"}',
+        }
+        for rel, content in files.items():
+            path = os.path.join(self.pipeline, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+        return files
+
+    def read(self, path):
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def legacy_copy(self, rel):
+        """Where a legacy file is now: the state dir or the legacy dir."""
+        for root in [self.state, *self.legacy_dirs()]:
+            for candidate in (os.path.join(root, ".claude", rel), os.path.join(root, rel)):
+                if os.path.exists(candidate):
+                    return candidate
+        return None
 
     @staticmethod
     def mounts(argv):
@@ -133,6 +173,74 @@ class RunHomeTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(creds))
         with open(creds, encoding="utf-8") as f:
             self.assertEqual(f.read(), "{}")
+
+    def test_migration_twice_leaves_one_copy(self):
+        self.seed_legacy()
+        self.run_script()
+        self.run_script()
+        creds = os.path.join(self.state, ".claude", CREDENTIALS)
+        self.assertEqual(self.read(creds), '{"token": "old"}')
+        self.assertEqual(len(self.legacy_dirs()), 1)
+        self.assertTrue(os.path.isfile(os.path.join(self.state, ".migrated-from-repo")))
+
+    def test_migration_does_not_overwrite_state_credentials(self):
+        creds_dir = os.path.join(self.state, ".claude")
+        os.makedirs(creds_dir)
+        with open(os.path.join(creds_dir, CREDENTIALS), "w", encoding="utf-8") as f:
+            f.write('{"token": "new"}')
+        self.seed_legacy()
+        self.run_script()
+        self.assertEqual(self.read(os.path.join(creds_dir, CREDENTIALS)), '{"token": "new"}')
+        (legacy,) = self.legacy_dirs()
+        self.assertEqual(self.read(os.path.join(legacy, CREDENTIALS)), '{"token": "old"}')
+
+    def test_legacy_dir_holds_moved_items_and_source_has_none(self):
+        self.seed_legacy()
+        self.run_script()
+        (legacy,) = self.legacy_dirs()
+        for name in (CREDENTIALS, ".claude.json", os.path.join("backups", "old.json")):
+            self.assertTrue(os.path.isfile(os.path.join(legacy, name)), name)
+            self.assertFalse(os.path.exists(os.path.join(self.pipeline, name)), name)
+        self.assertFalse(os.path.exists(os.path.join(self.pipeline, "settings.json")))
+        self.assertFalse(os.path.exists(os.path.join(self.pipeline, CREDENTIALS)))
+
+    def test_migration_deletes_nothing(self):
+        files = self.seed_legacy()
+        self.run_script()
+        for rel, content in files.items():
+            copy = self.legacy_copy(rel)
+            self.assertIsNotNone(copy, rel)
+            self.assertEqual(self.read(copy), content, rel)
+
+    def test_failed_move_leaves_no_marker(self):
+        self.seed_legacy()
+        # A file where the legacy parent dir belongs: the legacy dir cannot be created.
+        os.makedirs(os.path.join(self.home, ".config"))
+        with open(os.path.join(self.home, ".config", "claude-safe"), "w", encoding="utf-8") as f:
+            f.write("blocker")
+        result = self.run_result()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.state, ".migrated-from-repo")))
+        self.assertTrue(os.path.isfile(os.path.join(self.pipeline, CREDENTIALS)))
+
+    def test_credentials_reappearing_after_marker_warns_and_changes_nothing(self):
+        self.seed_legacy()
+        self.run_script()
+        self.seed_legacy()
+        result = self.run_result()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(CREDENTIALS, result.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(self.pipeline, CREDENTIALS)))
+        self.assertEqual(len(self.legacy_dirs()), 1)
+
+    def test_git_tracked_settings_stay_in_source_and_are_copied(self):
+        subprocess.run(["git", "init", "-q", self.tmp.name], check=True)
+        self.seed_legacy()
+        subprocess.run(["git", "-C", self.tmp.name, "add", os.path.join(".claude", "settings.json")], check=True)
+        self.run_script()
+        self.assertTrue(os.path.isfile(os.path.join(self.pipeline, "settings.json")))
+        self.assertEqual(self.read(os.path.join(self.state, ".claude", "settings.json")), '{"model": "x"}')
+        self.assertFalse(os.path.exists(os.path.join(self.pipeline, CREDENTIALS)))
 
 
 if __name__ == "__main__":
