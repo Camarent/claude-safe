@@ -26,7 +26,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Each call is its own Bash call, never in a shell script (headless sessions cannot approve `bash /tmp/x.sh`).
 - Run `cs-plan check` (runs brieflint on every task file) before handback.
 - `--flags`: `ui docs no-merge no-test no-audit no-retro no-publish audit-low audit-high` (`audit-high` needs `high-because:`; meaning: `/root/.claude/practices/planning.md` "Risk and audit effort").
-- `stage-init --pr-title "<type>(<area>): <what>"`: public-quality PR title, not the stage name.
+- `stage-init --pr-title "<type>(<area>): <what>"`: public-quality PR title, not the stage name. The type is `fix` unless the brief names `release: minor` or `release: major`; every pipeline stage is a patch release.
 - Plan line: `- task-N title - review: wave Wn[ - depends: ...]`, plain list item, no checkbox, no model, no `owner:`. The driver starts every task on Haiku and escalates only after a real failed try (dev `ESCALATE:`: Haiku retry, then Sonnet, then lead; reviewer `ESCALATE:`: second Haiku reviewer, then Sonnet; red review: dev on Sonnet).
 - Re-reviews check only earlier findings; no review after PASS with nits (nits go to a final cleanup list).
 - `task-N.md`: one concern, small enough for a cheap developer. Goal; exact files/functions; `Pattern:` (see Pattern rule); `Predicted paths:` (a prediction, not a limit; dev reports extras under `Extra files:`; also list every existing test that asserts the behaviour the task changes); test command and tests to add (incl. one mutation check, run through the task's own `Test:`); `Done when:`; `turns: N`; reply format (3 lines).
