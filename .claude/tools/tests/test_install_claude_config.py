@@ -43,7 +43,8 @@ class InstallClaudeConfigTest(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"PATH": f"{shim_dir}{os.pathsep}{self.fakes}{os.pathsep}{os.environ['PATH']}"})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.src = root / "checkout" / ".claude"
+        self.checkout = root / "checkout"
+        self.src = self.checkout / ".claude"
         self.home = root / "home"
         (self.src / "tools").mkdir(parents=True)
         (self.src / "bin").mkdir()
@@ -79,6 +80,23 @@ class InstallClaudeConfigTest(unittest.TestCase):
         (self.src / "tools" / "b.py").write_text("new\n", encoding="utf-8")
         self.assertIn("done claude-config", self.sync().stdout)
         self.assertEqual((self.dst / "tools" / "b.py").read_text(encoding="utf-8"), "new\n")
+
+    def test_agent_pipeline_dir_is_the_source_when_present(self):
+        pipeline = self.checkout / "agent-pipeline"
+        self.src.rename(pipeline)
+        self.sync()
+        self.assertEqual((self.dst / "tools" / "a.py").read_text(encoding="utf-8"), "v1\n")
+
+    def test_claude_dir_is_the_source_without_agent_pipeline(self):
+        self.sync()
+        self.assertEqual((self.dst / "tools" / "a.py").read_text(encoding="utf-8"), "v1\n")
+
+    def test_agent_pipeline_wins_when_both_dirs_exist(self):
+        pipeline = self.checkout / "agent-pipeline" / "tools"
+        pipeline.mkdir(parents=True)
+        (pipeline / "a.py").write_text("pipeline\n", encoding="utf-8")
+        self.sync()
+        self.assertEqual((self.dst / "tools" / "a.py").read_text(encoding="utf-8"), "pipeline\n")
 
     def test_local_edit_of_a_managed_file_is_replaced_but_saved(self):
         self.sync()

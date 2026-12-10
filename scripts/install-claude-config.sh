@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install ~/.claude from the .claude/ dir of this checkout: the claude-config step, on its own.
+# Install ~/.claude from the pipeline dir of this checkout (agent-pipeline/, else .claude/): the claude-config step, on its own.
 # Running it is the whole step; it has no other provision steps.
 # Rerunnable: a run that finds nothing to change prints "skip claude-config: already done".
 #   scripts/install-claude-config.sh
@@ -9,13 +9,18 @@ set -euo pipefail
 say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 2; }
 
-# claude-config: source is the .claude/ dir of this checkout, the one place the pipeline is changed. Every run
+# claude-config: source is the pipeline dir of this checkout, the one place the pipeline is changed. Every run
 # re-syncs it: a file that differs from the checkout is replaced (the old copy goes to
 # ~/.claude/.provision-backup/<UTC time>/), so a pipeline update reaches the VM by rerunning this step.
 # Nothing is deleted: files that exist only on the VM (credentials, own skills, memory) stay, and so does a
 # file the checkout removed or renamed (delete those by hand). settings.json is merged with existing keys
 # winning. Copies keep /root/.claude paths on purpose: paths.json maps them per host.
-SRC_CLAUDE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.claude"
+# The pipeline dir of this checkout: PIPELINE_SRC_DIR when it exists, else LEGACY_SRC_DIR (same names as pick_src_dir
+# in sync-claude-config.sh).
+PIPELINE_SRC_DIR=agent-pipeline
+LEGACY_SRC_DIR=.claude
+CHECKOUT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SRC_CLAUDE="$CHECKOUT/$(if [ -d "$CHECKOUT/$PIPELINE_SRC_DIR" ]; then echo "$PIPELINE_SRC_DIR"; else echo "$LEGACY_SRC_DIR"; fi)"
 CLAUDE_CONFIG_SKIP=(.work logs parked projects bin-host settings.json)
 CLAUDE_CONFIG_EXCLUDE=(--exclude=__pycache__ --exclude='*.pyc')
 CLAUDE_CONFIG_BACKUP_DIR=".provision-backup"
