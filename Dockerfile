@@ -183,7 +183,7 @@ RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 # is in the mounted .claude, so tool updates need no rebuild).
 RUN printf '#!/bin/sh\nexec python3 -I /root/.claude/tools/search/local.py "$@"\n' > /usr/local/bin/lp && chmod 755 /usr/local/bin/lp
 
-# The cs-* wrappers (paths.json) live in the mounted agent-pipeline/bin; only that folder is on the container PATH, never bin-host.
+# The cs-* wrappers (paths.json) live in the mounted ~/.claude/bin; only that folder is on the container PATH, never bin-host.
 ENV PATH=/root/.claude/bin:$PATH
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

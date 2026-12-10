@@ -250,6 +250,7 @@ fi
 # so an interrupted run reruns safely.
 legacyMarker="$stateDir/.migrated-from-repo"
 credentialsName=".credentials.json"
+settingsName="settings.json"
 rulesAndSettings=(CLAUDE.md settings.json)
 pipelineRel="${legacySrcDir#"$scriptDir"/}"
 
@@ -326,10 +327,30 @@ migrateLegacyHome() {
     printf '%s\n' "$stamp" > "$legacyMarker" || return 1
 }
 
+# Seeds the container's settings.json from the pipeline template when the state dir has none,
+# so the cs-cmd-guard hooks are on. A file already there is never changed: without the guard
+# hook it only gets a warning. Runs after the legacy migration, so a legacy file wins.
+seedSettingsFromTemplate() {
+    local homeSettings="$stateDir/.claude/$settingsName"
+    local template="$pipelineSrcDir/$settingsName"
+    if [[ -e "$homeSettings" || -L "$homeSettings" ]]; then
+        if ! grep -q "cs-cmd-guard" "$homeSettings"; then
+            echo "claude-safe: $homeSettings has no cs-cmd-guard hook, so the guard hooks are missing; compare with the template $template and add them by hand (left unchanged)" >&2
+        fi
+        return 0
+    fi
+    if [[ ! -f "$template" ]]; then
+        echo "claude-safe: no $settingsName template at $template; the container home gets no guard hooks" >&2
+        return 0
+    fi
+    cp "$template" "$homeSettings" || return 1
+}
+
 # Ensure the container home exists; Claude keeps its own .claude dir inside it
 mkdir -p "$stateDir/.claude"
 homeJson="$stateDir/.claude.json"
 migrateLegacyHome || { echo "claude-safe: legacy home migration failed; no marker written, fix the cause and rerun" >&2; exit 1; }
+seedSettingsFromTemplate || { echo "claude-safe: copying the settings.json template into $stateDir/.claude failed; fix the cause and rerun" >&2; exit 1; }
 
 # Persist the browser profile across runs: cookies, logins and dismissed consent
 # banners survive --rm, so sites see a returning visitor rather than a fresh one.

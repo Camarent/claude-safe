@@ -13,6 +13,8 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(TOOLS))
 RUN_SH = os.path.join(ROOT, "run.sh")
 CREDENTIALS = ".credentials.json"
+SETTINGS = "settings.json"
+TEMPLATE = '{"hooks": {"PreToolUse": [{"command": "cs-cmd-guard"}]}}\n'
 
 # Fake docker: `info` and `images` succeed (the image counts as built), `ps` prints nothing,
 # `run` records its argv and exits 0.
@@ -185,6 +187,49 @@ class RunHomeTest(unittest.TestCase):
         self.assertEqual(self.read(creds), '{"token": "old"}')
         self.assertEqual(len(self.legacy_dirs()), 1)
         self.assertTrue(os.path.isfile(os.path.join(self.state, ".migrated-from-repo")))
+
+    def template_settings(self):
+        """Write the settings.json template into the pipeline source dir; returns its path."""
+        path = os.path.join(self.source, SETTINGS)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(TEMPLATE)
+        return path
+
+    def test_empty_state_dir_gets_template_settings(self):
+        self.template_settings()
+        self.run_script()
+        self.assertEqual(self.read(os.path.join(self.state, ".claude", SETTINGS)), TEMPLATE)
+
+    def test_state_settings_without_guard_stays_unchanged_and_warns(self):
+        template = self.template_settings()
+        target = os.path.join(self.state, ".claude", SETTINGS)
+        os.makedirs(os.path.dirname(target))
+        with open(target, "w", encoding="utf-8") as f:
+            f.write('{"model": "mine"}')
+        result = self.run_result()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.read(target), '{"model": "mine"}')
+        self.assertIn(target, result.stderr)
+        self.assertIn(template, result.stderr)
+
+    def test_legacy_settings_wins_over_template(self):
+        self.template_settings()
+        self.seed_legacy()
+        self.run_script()
+        self.assertEqual(self.read(os.path.join(self.state, ".claude", SETTINGS)), '{"model": "x"}')
+
+    def test_missing_template_warns_and_run_goes_on(self):
+        result = self.run_result()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(SETTINGS, result.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.state, ".claude", SETTINGS)))
+
+    def test_dockerfile_cs_wrapper_comment_names_container_path(self):
+        with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
+            lines = [line for line in f if "cs-* wrappers" in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("~/.claude/bin", lines[0])
+        self.assertNotIn("agent-pipeline", lines[0])
 
     def test_migration_does_not_overwrite_state_credentials(self):
         creds_dir = os.path.join(self.state, ".claude")
