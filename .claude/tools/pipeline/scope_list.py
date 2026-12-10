@@ -23,6 +23,7 @@ from pipeline.configuration import (
     work_branch,
 )
 from pipeline.plan_files import paths_in
+from pipeline.run import Run
 from pipeline.scopeguard import _changed
 from pipeline.util import read_text
 from pipeline.worktree import _base_branch, _parts, _predicted, git
@@ -60,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     d = os.path.abspath(a.dir)
     predicted = paths_in(read_text(os.path.join(d, WORK_DIR, a.stage, f"{a.task}.md")))
     try:
-        body = _body(argparse.Namespace(dir=d, stage=a.stage), a.task, predicted)
+        body = _body(Run(dir=d, stage=a.stage), a.task, predicted)
     except (RuntimeError, OSError) as e:
         body = SCOPE_ERROR_NOTE.format(error=e)
     report = os.path.join(d, WORK_DIR, a.stage, REPORTS_DIR, SCOPE_REPORT_NAME.format(task=a.task))

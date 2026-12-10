@@ -31,6 +31,8 @@ from pipeline import (
 )
 from pipeline.configuration import (
     ADD_REPO_CMD,
+    AFFECTED_RUN_MAX,
+    AFFECTED_TEST_CMD_KEY,
     BLOCKED,
     CITE_DIFF_MAX_CHARS,
     DONE,
@@ -52,7 +54,7 @@ from pipeline.configuration import (
     work_branch,
 )
 from pipeline.plan_check import LEAD_MARK, is_lead_verified
-from pipeline.plan_files import task_type_of
+from pipeline.plan_files import task_affected_tests, task_type_of
 from pipeline.util import read_text
 
 TIMEOUT_S = GATE_TIMEOUT_S
@@ -187,6 +189,17 @@ def _red_verdict(cwd, c, p):
     return FAIL, f"`{c}` exited {p.returncode}:\n{out}"
 
 
+def _affected_cmd(text, d):
+    """-> (command, note): the project's `affected_test_cmd` with {files} set to the first AFFECTED_RUN_MAX files of the task's `Affected tests:` line, and a note when the rest is left to the final test. ("", "") when the setting or the line is missing."""
+    template = project(d).get(AFFECTED_TEST_CMD_KEY)
+    files = [f.strip() for f in task_affected_tests(text).split(",") if f.strip()]
+    if not template or not files:
+        return "", ""
+    run, rest = files[:AFFECTED_RUN_MAX], len(files) - AFFECTED_RUN_MAX
+    note = f"{rest} Affected test file(s) over the cap of {AFFECTED_RUN_MAX} not run here; the final test runs them" if rest > 0 else ""
+    return template.replace("{files}", " ".join(shlex.quote(f) for f in run)), note
+
+
 def _run_line(cwd, c, runner, slots):
     """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. The command runs inside one of the `slots` gate slots (gate_slots.held), so parallel drivers share the cap."""
     try:
@@ -246,12 +259,19 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
         red = _run_line(cwd, c, runner, slots)
         if red:
             return red
+    affected, affected_note = _affected_cmd(text, d)
+    if affected:
+        red = _run_line(cwd, affected, runner, slots)
+        if red:
+            return red
     lead_notes = _run_lead(cwd, leads, runner)  # a red lead-verified line is a note, never a BLOCKED or FAIL of the dev
     fail, skips = _diff_findings(cwd, d, stage, task, diff_fn)
     if fail:
         return FAIL, fail
     dev_warns = dev_gate_audit.warn_task(d, stage, task)  # warnings only: the DONE verdict stands
-    return DONE, "\n".join([f"{len(cmds)} Test line(s) green in {cwd}", *gate_notes, *skipped, *lead_notes, *skips, *dev_warns])
+    return DONE, "\n".join(
+        [f"{len(cmds)} Test line(s) green in {cwd}", *gate_notes, *skipped, *([affected_note] if affected_note else []), *lead_notes, *skips, *dev_warns]
+    )
 
 
 def _diff_findings(cwd, d, stage, task, diff_fn):

@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps, steps_dispatch
 from pipeline.configuration import ARCHITECT, EV_DISPATCH, MODEL_HAIKU, MODEL_SONNET
+from pipeline.configuration.layout import SCOPE_WHY
 from pipeline.e1 import model_for
 from pipeline.routing_log import UNLOGGED_WHY, unlogged_routes
 from tests.support.task_gates import TASK, _SeqBase, dev, ev, gate, gate_rep
@@ -33,6 +34,11 @@ def assert_routes_logged(test, r):
     if r["model"] == MODEL_SONNET:
         test.assertNotEqual(r.get("why"), UNLOGGED_WHY, r)
         test.assertTrue(r.get("why"), r)
+
+
+def scope(rid):
+    """The scope-list script dispatch (always DONE) that follows the task gates."""
+    return ev("dispatch", id=rid, agent="script", role="script", model=None, why=SCOPE_WHY)
 
 
 class UnloggedGuardTest(_SeqBase):
@@ -97,7 +103,9 @@ class EveryDispatchPathTest(_SeqBase):
     def test_dirty_rework_path(self):
         self.cfg(prereview=False)  # no local pre-review script in front of the reviewer: the dirty check is next
         with mock.patch.object(steps_dispatch, "job_dirty", return_value=["x.py"]):
-            r = step_of(self, [dev("a1"), rep("DONE"), gate("a2"), gate_rep("a2", "DONE")])  # the task gates are green first
+            r = step_of(
+                self, [dev("a1"), rep("DONE"), gate("a2"), gate_rep("a2", "DONE"), scope("a3"), gate_rep("a3", "DONE")]
+            )  # the task gates, then the scope list, are green first
         self.assertEqual((r["action"], r["role"], r["model"]), ("dispatch", "dev", MODEL_HAIKU))
         self.assertNotIn("why", r)
         assert_routes_logged(self, r)
