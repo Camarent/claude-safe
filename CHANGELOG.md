@@ -3,6 +3,25 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.2] - 2026-12-10
+
+### Added
+
+- fixer run metrics row and feature retro fixer line
+- add fixer agent file with size cap and content test
+
+### Fixed
+
+- sort fixer_hook imports, zip strict in fixer test
+- sort fixer_hook test imports for ruff I001
+- exit 1 with message on invalid later line
+- format fixer max_runs default comment spacing
+
+### Changed
+
+- module doc, architecture row, orchestrator and changelog entries for the fixer
+- research note on session, metrics, retro, asks and agent hooks
+
 ## [Unreleased]
 
 ### Added
