@@ -3,6 +3,24 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- auto-fixer pause hook: a driver blocked with open asks gets one fixer session, then relaunches; fix reports in `fixes/`, one later.md line per cause, `fixer_run` metrics row; off with `--no-fixer` or `fixer.enabled` false
+- CI lint and JavaScript gates: shellcheck, hadolint, gitleaks checksum, node UX test, JavaScript CCN check
+- secret ignore lines for agent-pipeline secret files in `.gitignore`
+
+### Changed
+
+- front door docs rewrite: README opens with the container tool, agent-pipeline README with five-minute guide and glossary, architecture map, contributing test table and change steps
+
+### Fixed
+
+- path gate skips a test's own fixture step id
+- `host_agents --home` default follows `PIPELINE_SRC_DIR`
+- a Test line runs each `&&` part as its own command
+
 ## [0.6.2] - 2026-12-10
 
 ### Added
@@ -21,12 +39,6 @@ All notable changes to this project are listed here. The format follows
 
 - module doc, architecture row, orchestrator and changelog entries for the fixer
 - research note on session, metrics, retro, asks and agent hooks
-
-## [Unreleased]
-
-### Added
-
-- auto-fixer pause hook: a driver blocked with open asks gets one fixer session, then relaunches; fix reports in `fixes/`, one later.md line per cause, `fixer_run` metrics row; off with `--no-fixer` or `fixer.enabled` false
 
 ## [0.6.1] - 2026-12-10
 
