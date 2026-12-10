@@ -99,6 +99,8 @@ GATE_SLOTS_DEFAULT = 3  # the `gate_slots` default: gate commands running at onc
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
 GATE_SLOT_DIR = "cs-gate-slots"  # the folder under the system temp dir that holds the slot files of gate_slots.py
 PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines of each red pr-ready gate run the Blocked text names
+FIXER_ENABLED_DEFAULT = True  # the `fixer` setting's `enabled` default: the fixer session runs on a paused driver's open asks
+FIXER_MAX_RUNS_DEFAULT = 2  # the `fixer` setting's `max_runs` default: fixer sessions per open ask before the lead is asked
 PROJECT_DEFAULTS: dict = {
     "auditor_max_turns": AUDITOR_MAX_TURNS,  # see above
     "auditor_escalate_max_turns": AUDITOR_ESCALATE_MAX_TURNS,  # see above
@@ -178,6 +180,10 @@ PROJECT_DEFAULTS: dict = {
     "findings_fix_rounds": 2,  # most fix rounds one pr-ready FAIL on code-scanning findings may start before the task is BLOCKED
     "home_guard_paths": HOME_GUARD_PATHS_DEFAULT,  # paths below $HOME that ptest hashes before and after a run (a changed one fails the run); a missing path hashes as absent
     "home_guard_ignore": HOME_GUARD_IGNORE_DEFAULT,  # globs of home files ptest leaves out of the home hash (session-written state)
+    "fixer": {
+        "enabled": FIXER_ENABLED_DEFAULT,
+        "max_runs": FIXER_MAX_RUNS_DEFAULT,
+    },  # {"enabled": bool, "max_runs": int}: the fixer pause hook; enabled false = the driver exits blocked as before; max_runs = fixer sessions per open ask
 }
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
 GATE_BASE_CHECK_KEY = "gate_base_check"  # the PROJECT_DEFAULTS key above

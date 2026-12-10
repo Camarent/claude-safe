@@ -58,6 +58,11 @@ DIGEST_TASKS_CAP = 60  # earlier task lines kept in a phase digest
 DIGEST_STAT_CAP = 40  # `git diff --stat` lines kept per repo in a phase digest
 DIGEST_CHARS_CAP = 12000  # hard cap of the whole digest text in a phase context
 METRICS_LOG = "metrics.jsonl"  # a stage's session metrics inside WORK_DIR
+EV_FIXER_RUN = "fixer_run"  # metrics.jsonl event: one fixer session run on a paused driver's open ask
+FIXES_DIR = "fixes"  # the fixer's report folder inside a stage's WORK_DIR
+FIX_REPORT_NAME = "fix-{ask_id}.md"  # the fix report of one open ask, written into FIXES_DIR
+FIX_STATUSES = ("fixed", "partial", "needs-lead")  # the status words of a fix report header: what the fixer did with the ask
+FIX_CAUSES = ("plan", "code", "pipeline", "environment", "flaky", "reviewer", "other")  # the cause words of a fix report header
 ORCH_LOG = "orch.jsonl"  # a feature's or stage's event log inside WORK_DIR: its presence means the run has work (a resume)
 ADDENDUM_HEADING = "## ADDENDUM {when}"  # heading of the block `retry --addendum` appends to a task file; {when} = ADDENDUM_TIME_FORMAT
 ADDENDUM_TIME_FORMAT = "%Y-%m-%d %H:%M UTC"  # the {when} stamp of an addendum heading (UTC)
