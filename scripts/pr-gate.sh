@@ -14,7 +14,6 @@ fail() { printf 'PR GATE BLOCKED: %s\n' "$1" >&2; exit 1; }
 
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || fail "uncommitted changes"
 
-uvdir="${DEV_UV_DIR:-$root/.uv}"
 {
   logs="$(mktemp -d)"
   tracked="$(mktemp -d)"; trap 'rm -rf "$tracked" "$logs"' EXIT

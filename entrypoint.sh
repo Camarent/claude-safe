@@ -119,7 +119,7 @@ if [[ "$(id -u)" == "0" ]]; then
     # Vetted apt rows (EXTRA-TOOLS.md, ACCEPT, pinned) are installed here, the only place with root.
     # A row accepted mid-session is installed at the next container start.
     [[ -r /root/.claude/tools/xtools.py ]] && python3 -I /root/.claude/tools/xtools.py check --install --kinds apt >/tmp/xtools-apt.log 2>&1
-    mkdir -p -m 1777 /tmp/.X11-unix
+    install -d -m 1777 /tmp/.X11-unix
     mkdir -p /opt/jstools /data
     # Hand over what an earlier root session left behind (host files become the host user's again).
     # Only root-owned entries are touched; -xdev keeps this to one filesystem per mount.
@@ -132,7 +132,7 @@ if [[ "$(id -u)" == "0" ]]; then
     if [[ "${CLAUDE_SAFE_FIREWALL:-0}" == "1" ]]; then
         firewall_start
         # The session drops net admin and raw sockets, so it cannot reprogram the rules it runs under.
-        privArgs+=(--bounding-set=-net_admin,-net_raw)
+        privArgs+=("--bounding-set=-net_admin,-net_raw")
         proxyUrl="http://127.0.0.1:$FIREWALL_PROXY_PORT"
         sessionEnv+=("HTTPS_PROXY=$proxyUrl" "HTTP_PROXY=$proxyUrl" "NO_PROXY=localhost,127.0.0.1,::1")
     fi

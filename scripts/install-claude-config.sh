@@ -85,7 +85,8 @@ step_claude_config() {
   if ! grep -qF "install-claude-config: local-bin" "$HOME/.profile" 2>/dev/null; then
     printf '%s\n' 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH" ;; esac  # install-claude-config: local-bin' >>"$HOME/.profile"
   fi
-  local backup="$dst/$CLAUDE_CONFIG_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
+  local backup
+  backup="$dst/$CLAUDE_CONFIG_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
   say "replaced files, if any, go to $backup"
   for n in $(claude_config_items); do
     claude_config_save_replaced "$n" "$backup"
