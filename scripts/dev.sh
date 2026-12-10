@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | lockcheck | check | fmt [FILE...] | fix | test | pytest | cov | covx | covserial | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | ruffbase [ARGS] | lintrule RULES | gate [--ext|--pytest] | clean
-#   gate: --ext runs check, dead, sec, ccn, ruffbase; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
+#   scripts/dev.sh sync | lockcheck | check | fmt [FILE...] | fix | test | pytest | cov | covx | covserial | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | ruffbase [ARGS] | nolit [ARGS] | lintrule RULES | gate [--ext|--pytest] | clean
+#   gate: --ext runs check, dead, sec, ccn, ruffbase, nolit; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,13 +41,14 @@ case "${1:-}" in
   covx)  ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q -n auto --cov --cov-report=term-missing:skip-covered "${@:2}" ;;   # trial: xdist parallel pytest with coverage combined (opt-in; cov stays on ptest)
   covserial) ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q --cov --cov-report=term-missing:skip-covered "${@:2}" ;;
   ruffbase) run python3 -I .claude/tools/ruff_baseline.py --check "${@:2}" ;;   # ruff rules vs their per-rule baseline files; extra ARGS e.g. --rules N (--check is fixed here; use the script directly for --write or --dry-run)
+  nolit) run python3 -I .claude/tools/no_pipeline_literals.py --check "${@:2}" ;;   # pipeline literals (branch names, work-file names, workspace path, bare timeouts) vs the baseline; --write or --dry-run via the script
   lintrule) run ruff check --no-cache --extend-exclude tests --select "${2:?usage: scripts/dev.sh lintrule RULES}" .claude/tools ;;   # one ruff run over the tools tree, tests excluded
   dead)  run vulture .claude/tools scripts --min-confidence 80 ;;
   sec)   run bandit -q -r .claude/tools scripts -x .claude/tools/tests -s B404,B603,B606,B607 ;;   # B404/B603/B606/B607: the tools drive git, node, lp by design; B604/B608 are reviewed with an inline nosec + reason
   links) run python3 -I .claude/tools/docs_links.py docs README.md ;;   # relative links and #anchors in the docs (stdlib; lychee trial fell back here, see docs_links.py)
   ccn)   ccn_check "${@:2}" ;;   # complexity limit: fails (exit 1) and lists every function over CCN 15; every function is under it since 2026-11-09, so there is no baseline
   gate)  case "${2:-}" in   # the recursion uses the absolute path: the script cd's to its root
-           --ext)    "$root/scripts/dev.sh" check && "$root/scripts/dev.sh" dead && "$root/scripts/dev.sh" sec && "$root/scripts/dev.sh" ccn && "$root/scripts/dev.sh" ruffbase ;;
+           --ext)    "$root/scripts/dev.sh" check && "$root/scripts/dev.sh" dead && "$root/scripts/dev.sh" sec && "$root/scripts/dev.sh" ccn && "$root/scripts/dev.sh" ruffbase && "$root/scripts/dev.sh" nolit ;;
            --pytest) "$root/scripts/dev.sh" test ;;
            "")       "$root/scripts/dev.sh" gate --ext && "$root/scripts/dev.sh" gate --pytest ;;
            *)        echo "usage: scripts/dev.sh gate [--ext|--pytest]" >&2; exit 2 ;;

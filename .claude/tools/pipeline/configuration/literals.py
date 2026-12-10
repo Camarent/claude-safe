@@ -9,6 +9,7 @@ import sys
 from typing import Any
 
 from .errors import ConfigError
+from .layout import PLAN_FILE, TASKS_FILE
 from .limits import LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
 from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
@@ -177,6 +178,18 @@ RUFF_VERDICT_LABEL = "VERDICT: "  # line prefix of the check verdict ruff_baseli
 RUFF_VERDICT_FAIL = "FAIL"  # verdict word when a rule has a new or gone hit
 RUFF_VERDICT_DONE = "DONE"  # verdict word when every rule matches its baseline
 RUFF_WROTE_LABEL = "wrote"  # first word of the line --write prints after rewriting the rule files
+NO_LIT_RULE = "no_pipeline_literals"  # rule code of the no_pipeline_literals gate: its baseline file is <RUFF_BASELINE_DIR>/<rule><RUFF_BASELINE_EXT>
+NO_LIT_SCAN = ".claude/tools/pipeline"  # repo-relative tree the no_pipeline_literals gate scans
+NO_LIT_SKIP_DIRS = ("configuration", "tests", "__pycache__")  # folder names the scan skips: the settings home holds the literals on purpose
+NO_LIT_PATTERNS = (
+    "master",
+    "stage/",
+    "/workspace",
+    TASKS_FILE,
+    PLAN_FILE,
+)  # substrings a string constant must not hold; overridable: pipeline.json `tool_settings.no_literal_patterns`
+NO_LIT_NUMBER_KEYWORD = "timeout"  # keyword whose bare number literal is a hit (a timeout= argument)
+NO_LIT_NUMBER_CALL = "sleep"  # call whose bare first number argument is a hit (time.sleep(2))
 
 # name -> (default, pipeline.json key, parser, env override allowed)
 _SETTINGS = {
@@ -212,6 +225,7 @@ _SETTINGS = {
     "VIBE_MAX_DENIALS": (VIBE_MAX_DENIALS, "vibe_max_denials", _retries, True),
     "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", names, False),
     "VIBE_TOOL_MAP": (VIBE_TOOL_MAP, "vibe_tool_map", _string_pairs, False),
+    "NO_LIT_PATTERNS": (NO_LIT_PATTERNS, "no_literal_patterns", names, False),
 }
 
 
