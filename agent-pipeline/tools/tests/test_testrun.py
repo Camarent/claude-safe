@@ -208,6 +208,38 @@ class TestRun(unittest.TestCase):
         self.assertIn(warn, note.splitlines())
 
 
+class TestChainedLine(unittest.TestCase):
+    """A `Test:` line runs with no shell: the driver runs each `&&` part as its own command."""
+
+    def _run(self, line, red=()):
+        calls = []
+
+        def runner(argv, **_kw):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 1 if argv[0] in red else 0, "", "")
+
+        verdict, note = testrun.run("s", "t1", box(line), runner=runner, scan=lambda cwd, d, stage: [])
+        return verdict, note, calls
+
+    def test_each_and_part_runs_as_its_own_command(self):
+        verdict, _note, calls = self._run("Test: `a one && b two`\n")
+        self.assertEqual((verdict, calls), ("DONE", [["a", "one"], ["b", "two"]]))
+
+    def test_red_part_stops_the_chain_and_is_named(self):
+        verdict, note, calls = self._run("Test: a one && b two\n", red=("a",))
+        self.assertEqual((verdict, calls), ("FAIL", [["a", "one"]]))
+        self.assertIn("`a one` exited 1", note)
+
+    def test_quoted_and_stays_one_command(self):
+        _verdict, _note, calls = self._run("Test: sh -c 'a && b'\n")
+        self.assertEqual(calls, [["sh", "-c", "a && b"]])
+
+    def test_red_part_stops_a_lead_verified_chain(self):
+        _verdict, note, calls = self._run("Test: a && b # lead-verified\n", red=("a",))
+        self.assertEqual(calls, [["a"]])
+        self.assertIn("FAIL lead-verified `a` exited 1", note)
+
+
 class WorkdirRepo(unittest.TestCase):
     def test_repo_folder_when_worktrees_off(self):
         with tempfile.TemporaryDirectory() as d:

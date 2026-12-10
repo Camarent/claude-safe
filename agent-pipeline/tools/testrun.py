@@ -36,6 +36,8 @@ from pipeline.configuration import (
     AFFECTED_SKIP_FILE,
     AFFECTED_TEST_CMD_KEY,
     BLOCKED,
+    CHAIN_AND,
+    CHAIN_SPLIT_RE,
     CITE_DIFF_MAX_CHARS,
     DONE,
     EMPTY_TEST_DEFAULT,
@@ -79,6 +81,13 @@ def test_lines(text):
 def lead_lines(text):
     """The commands of the lead-verified `Test:` lines, marker and its `#` comment removed: the driver runs them after the dev reports DONE."""
     return [re.sub(rf"(\s+#)?\s+{LEAD_MARK}\s*$", "", c).strip() for c in _test_cmds(text, lead=True)]
+
+
+def and_parts(cmd):
+    """-> the commands of CMD cut at each `&&` outside quotes, in order; blank ones dropped. A Test line runs with no shell, so the caller runs them one by one and stops at the first red one."""
+    cuts = [m for m in re.finditer(CHAIN_SPLIT_RE, cmd) if m[0] == CHAIN_AND]
+    parts = (cmd[a:b].strip() for a, b in zip([0, *(m.end() for m in cuts)], [*(m.start() for m in cuts), len(cmd)], strict=True))
+    return [p for p in parts if p]
 
 
 def workdir(d, stage, task):
@@ -148,16 +157,18 @@ def _passed(cwd, c, tree):
 def _run_lead(cwd, cmds, runner):
     """Run the lead-verified Test lines in cwd, every time (no green-tree skip). -> FAIL note lines for the red ones; the dev verdict is not changed."""
     notes = []
-    for c in cmds:
-        try:
-            p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT_S)
-        except (OSError, ValueError, subprocess.TimeoutExpired) as e:
-            notes.append(f"FAIL lead-verified `{c}` could not run: {e}")
-            continue
-        if p.returncode != 0:
-            full = (p.stdout + p.stderr).strip()
-            out = "\n".join(full.splitlines()[-TAIL_LINES:])
-            notes.append(f"FAIL lead-verified `{c}` exited {p.returncode}:\n{out}")
+    for line in cmds:
+        for c in and_parts(line):
+            try:
+                p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT_S)
+            except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+                notes.append(f"FAIL lead-verified `{c}` could not run: {e}")
+                break
+            if p.returncode != 0:
+                full = (p.stdout + p.stderr).strip()
+                out = "\n".join(full.splitlines()[-TAIL_LINES:])
+                notes.append(f"FAIL lead-verified `{c}` exited {p.returncode}:\n{out}")
+                break
     return notes
 
 
@@ -273,7 +284,7 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
         return FAIL, "\n".join(["secret or path gate: findings in the task diff", *findings])
     tree = _tree(cwd)  # taken once, before any line runs: each line is keyed on the tree the dev left
     skipped = []
-    for c in cmds:
+    for c in (part for line in cmds for part in and_parts(line)):
         hit = _passed(cwd, c, tree) if tree else None
         if hit:
             skipped.append(f"skipped {c}: {gate_record.skip_note(cwd, hit)}")
