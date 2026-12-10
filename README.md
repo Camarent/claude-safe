@@ -127,12 +127,9 @@ mapped to your host uid/gid (`HOME` stays `/root`, owned by that user). Files cr
 mounted folders belong to you on the host. Chrome runs with `--no-sandbox` because the
 container does not allow user namespaces.
 
-Dev reports: `cmd_report` takes a dev's report from the dev's job worktree (its `reports/report-<id>.md` file) when the main report has no `VERDICT:` line. Chosen over an absolute report path plus a guard allowlist: the guard (maincheck) blames any write to the main checkout, and a dev may still write a relative path, so the fallback covers both. A main report that has a VERDICT line is never overwritten.
-
 ### Risks
 
 The container runs as root with network access. Host tokens are not forwarded by default: pass `--with-gh-token` to forward the host's GH_TOKEN (or GITHUB_TOKEN), and `--with-cloudflare-token` to forward CLOUDFLARE_API_TOKEN. Each flag forwards only its own token, for the session only.
-The privileged cluster mode no longer exists.
 
 ## Safety
 
@@ -193,27 +190,6 @@ Deferred (decided, not done):
 ### Pipeline hardening notes
 
 Decisions of the pipeline-hardening stage, one section per problem: `docs/decisions.md`.
-
-- Sync `~/.claude` from one ref: `scripts/sync-claude-config.sh [REF]` (REF defaults to HEAD). It is a dry run by default: it lists the `~/.claude` files that would be overwritten and writes nothing. `scripts/sync-claude-config.sh --apply [REF]` writes them; replaced files are saved in `~/.claude/.provision-backup/<UTC time>/`. It refuses while a wave driver runs, works in a detached worktree, and never passes `host_agents.py --apply`.
-- Retry without a new dev run: `orch.py retry --verify` runs the task's Test lines and Done checks on the existing job commit and writes the report. Red records nothing.
-- Cleanup step (finish phase): removes merged or gone job worktrees and run temp dirs. Preview with `python3 -I .claude/tools/pipeline/cleanup.py --dry-run`; it changes nothing.
-- Public-words baseline: the pipeline.json key `public_words_baseline` (default `docs/public-words-baseline.txt`, repo-relative) lists accepted public-words hits, one per line. A hit key is `file TAB word TAB line text stripped`, with no line number, so the key stays the same when lines above the hit move. Blank lines and `#` lines are ignored; a missing file is an empty baseline. A key listed once covers every identical line. The generator is `.claude/tools/public_words_baseline.py`: `--write` rewrites the file from the current hits, `--dry-run` prints how many lines would change, `--check` exits 1 when a hit is not in the baseline, `--words a,b` overrides the configured words.
-- Job retry with picks: `orch.py retry --pick <sha>...` rebuilds the job branch from the stage tip and cherry-picks the listed own commits; the old tip is kept under `refs/orch-pick-backup/`.
-- Plan gaps: `cs-plan run` exits 3 when the plan is valid but plan-review gaps remain; the `GAPS:` block is its last output and goes to `GAPS.md`.
-- Dev audit wrapper: `cs-devtools <tool> [PATH...]` runs one audit-tools tool over paths in the current worktree.
-- Report preflight: a dev report is checked against the task's `Done:` line before review; a FAIL goes back to the dev with no review round.
-- Docs gate: a `Docs gate: off` line in TASKS.md turns the docs impact check off for that stage.
-- Public-words gate: on a public repo, a hit whose key is not in the baseline fails the gate. The output prints `file:line: word` and `add to <baseline>: <key line>` for each new hit; add that key line to the baseline file. A baseline entry with no hit is reported as `stale: <key>` and does not fail the gate.
-- PR check runs and findings: pr-ready reads every check run of the PR head and fails closed on a read error. A red run blocks. The pipeline.json key `checks_optional` (default `[]`) lists check-run names whose red result does not block. Edit it in pipeline.json or `pipeline.local.json`.
-- PR findings fix round: a new code-scanning, Dependabot or secret-scanning alert of the PR is a FAIL with a brief, and the pipeline runs one fix-plan round for it. The key `findings_fix_rounds` (default `2`) sets how many rounds run; the round after the last one is BLOCKED. Dependabot and secret alerts count as new when GitHub created them after the PR.
-- Merge re-check: the merge pins the checked head sha (`--match-head-commit`). A head that moves after the check is refused by GitHub; no step forces the merge.
-- Retry keeps the dev's files: `refresh` (`worktree_refresh.py`) keeps the untracked files of the job worktree. A file that would collide with the rebase is moved aside, never deleted.
-- Cut dev session: a dispatch that ends with no report is committed first. `wip_commit` (`cli_orch_verdicts.py`) puts every tracked and untracked change of the live job worktree on the job branch under a WIP subject, so a cut loses nothing. `_auto_retry` then runs the agent once more: only the first unclear verdict of a role gets this retry.
-- Commit early: the dev brief tells the dev to commit each part that passes its Test line at once (`commit_early_note`, `briefs.py`).
-- Plan-check rules (`plan_check_task.py`): a bracket grep in a Test line is refused; a file named in Done that is not in the predicted paths is flagged in the plan-check report (report only, not an error) (`check_test_lines` in `plan_check_test_lines.py`, helpers `_test_line_errors` and `_done_paths`); docs that link a removed module must list that doc in the predicted paths (`_removed`, `plan_check_doc_links.py`); a lead-only ops record in public docs is refused (`check_ops_record`); a task whose predicted paths are all forbidden is refused (`check_all_forbidden`, `forbidden-paths:`); a dev task that needs a registry or docs-site fetch goes to research or the lead (`check_network_need`, `network-need:`).
-- Vibe confinement: writes outside the worktree and touches of the repo root stay refused (`_write_reason` in `vibe_confine.py`; the command rewrites are `rewrite_command` in `vibe_confine_rules.py`).
-- Vibe session with no VERDICT: `_with_retries` (`provider_vibe.py`) re-runs it once on vibe with a short note; the count is `VIBE_NO_VERDICT_RETRIES`, then the role falls back to claude.
-- Gate-env preflight: before a stage dispatches, `_env_preflight` (`cli_wave.py`) imports the `GATE_SMOKE_MODULES` in the gate env. A module that does not import writes a problem to `BLOCKED.md` and blocks the stage.
 
 ### Setting up a new machine
 
