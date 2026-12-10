@@ -1,6 +1,7 @@
 """Per-project setting defaults (PROJECT_DEFAULTS), the security audit path and word lists and the auditor remit table."""
 
 from .limits import PREREVIEW_SKIP_REVIEWER
+from .pipeline_src import PIPELINE_SRC_DIR
 from .planning import GENERATED_MARKER_RE
 from .public import PUBLIC_ROOT_CLAUDE_DIR
 
@@ -200,7 +201,7 @@ AFFECTED_TEST_CMD_KEY = "affected_test_cmd"  # the PROJECT_DEFAULTS key above: t
 DEV_FORMAT_CMD_KEY = "dev_format_cmd"  # the PROJECT_DEFAULTS key above: the formatter the dev brief names for changed files
 DOCS_LINKS_CMD_KEY = "docs_links_cmd"  # the PROJECT_DEFAULTS key above: the links command the final-docs brief names
 DOCS_LINKS_FALLBACK = (
-    "agent-pipeline/tools/docs_links.py"  # stdlib link checker (python3 -I, FILE args): named by prepare-repo when docs_links_cmd is not runnable
+    f"{PIPELINE_SRC_DIR}/tools/docs_links.py"  # stdlib link checker (python3 -I, FILE args): named by prepare-repo when docs_links_cmd is not runnable
 )
 GATE_SLOTS_KEY = "gate_slots"  # the PROJECT_DEFAULTS key above: gate commands running at once on this host
 PR_GATE_TAIL_LINES_KEY = "pr_gate_tail_lines"  # the PROJECT_DEFAULTS key above: tail lines a red pr-ready gate names

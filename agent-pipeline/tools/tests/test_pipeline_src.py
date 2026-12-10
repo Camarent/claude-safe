@@ -11,6 +11,8 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+from pipeline import plan_ptest
+from pipeline.configuration import defaults, literals, planning
 from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR, REPO_REL_MOVED_RE, pipeline_src_dir
 from repo_layout import pipeline_src, repo_root
 
@@ -78,6 +80,36 @@ class RepoRootTest(unittest.TestCase):
 
     def test_pipeline_src_of_this_checkout_holds_tools(self):
         self.assertTrue((pipeline_src(__file__) / "tools").is_dir())
+
+
+QUOTED_SRC_NAME = '"' + PIPELINE_SRC_DIR  # built here: this file is tracked, so the name is not written whole
+PATH_SOURCES = (
+    Path(HERE).parent / "pipeline" / "configuration" / "literals.py",
+    Path(HERE).parent / "pipeline" / "configuration" / "planning.py",
+    Path(HERE).parent / "pipeline" / "configuration" / "defaults.py",
+    Path(HERE).parent / "pipeline" / "plan_ptest.py",
+)
+
+
+class PipelineSrcPathsTest(unittest.TestCase):
+    def test_path_sources_hold_no_quoted_src_dir_name(self):
+        for source in PATH_SOURCES:
+            with self.subTest(source=source.name):
+                self.assertNotIn(QUOTED_SRC_NAME, source.read_text(encoding="utf-8"))
+
+    def test_path_constants_start_with_src_dir(self):
+        prefix = PIPELINE_SRC_DIR + "/"
+        constants = (
+            literals.RUFF_BASELINE_SCAN,
+            literals.NO_LIT_SCAN,
+            planning.AFFECTED_SOURCE_ROOT,
+            defaults.DOCS_LINKS_FALLBACK,
+            plan_ptest.PTEST_DIR,
+        )
+        for value in constants:
+            with self.subTest(value=value):
+                self.assertTrue(value.startswith(prefix))
+        self.assertIn(prefix + "practices/", planning.HAND_DOC_DIRS)
 
 
 class MovedItemPatternTest(unittest.TestCase):

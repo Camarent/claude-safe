@@ -11,6 +11,7 @@ from typing import Any
 from .errors import ConfigError
 from .layout import PLAN_FILE, TASKS_FILE
 from .limits import LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
+from .pipeline_src import PIPELINE_SRC_DIR
 from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
 from .provider_literals import _provider_fallback, _providers, names, provider_routes
@@ -159,7 +160,7 @@ GUARD_INSTALL_FIX = "install the guard wrappers and put them on PATH"  # fix lin
 
 RUFF_BASELINE_DIR = ".ruff-baseline"  # repo-relative folder: one baseline file per rule code (ruff_baseline.py)
 RUFF_BASELINE_EXT = ".txt"  # suffix of a rule's baseline file: <RUFF_BASELINE_DIR>/<rule code><RUFF_BASELINE_EXT>
-RUFF_BASELINE_SCAN = "agent-pipeline/tools"  # repo-relative tree ruff scans for the baselined rules
+RUFF_BASELINE_SCAN = f"{PIPELINE_SRC_DIR}/tools"  # repo-relative tree ruff scans for the baselined rules
 RUFF_BASELINE_EXCLUDE = "tests"  # ruff exclude name: test folders are not gated
 RUFF_PYPROJECT = "pyproject.toml"  # the project file that holds the rule list
 RUFF_TOOL_TABLE = "tool"  # pyproject.toml top-level table of the tool settings
@@ -183,7 +184,7 @@ RUFF_RULE_CONFIG = {  # rule code -> the inline options its ruff run passes when
     "PLR0913": ("lint.pylint.max-args=8",),  # too-many-arguments at 8 parameters (ruff default 5)
 }
 NO_LIT_RULE = "no_pipeline_literals"  # rule code of the no_pipeline_literals gate: its baseline file is <RUFF_BASELINE_DIR>/<rule><RUFF_BASELINE_EXT>
-NO_LIT_SCAN = "agent-pipeline/tools/pipeline"  # repo-relative tree the no_pipeline_literals gate scans
+NO_LIT_SCAN = f"{PIPELINE_SRC_DIR}/tools/pipeline"  # repo-relative tree the no_pipeline_literals gate scans
 NO_LIT_SKIP_DIRS = ("configuration", "tests", "__pycache__")  # folder names the scan skips: the settings home holds the literals on purpose
 NO_LIT_PATTERNS = (
     "master",

@@ -3,6 +3,7 @@
 from .layout import WORK_DIR
 from .limits import EV_DISPATCH, EV_SKIP
 from .paths import QRUN_WRAPPER
+from .pipeline_src import PIPELINE_SRC_DIR
 
 NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage that has Plan.md and no TASKS.md: the command that plans its phases instead
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
@@ -281,7 +282,7 @@ DOCS_COUNT_RE = (
 DOCS_COUNT_MSG = (
     "describe the behaviour instead and cite code by symbol; do not write counts or line numbers into a hand-written doc"  # tail of the docs-count error line
 )
-HAND_DOC_DIRS = ("docs/", "agent-pipeline/practices/")  # a hand-written doc is a .md path under one of these folders (plan_docs_counts)
+HAND_DOC_DIRS = ("docs/", f"{PIPELINE_SRC_DIR}/practices/")  # a hand-written doc is a .md path under one of these folders (plan_docs_counts)
 HAND_DOC_NAMES = ("ORCHESTRATOR.md",)  # a hand-written doc by file name (plan_docs_counts)
 TESTCMD_WARN_PREFIX = "testcmd:"  # prefix of plan_testcmd.check_bare_test_runner, an error since the M25 retro (the name stays: plan_check re-exports it)
 TESTRUNNER_PREFIX = "testrunner:"  # prefix of plan_testcmd.check_bare_test_runner when no test command is named and a Test line runs bare pytest with no `uv run` (any probe result)
@@ -317,9 +318,7 @@ AFFECTED_CODE_EXTS = (
     ".rs",
 )  # only code files and code tests are matched by name (data, docs and styles are named by far too many tests)
 AFFECTED_TEST_DIRS = {"test", "tests"}  # a file under a directory of this name is a test file
-AFFECTED_SOURCE_ROOT = (
-    "agent-pipeline/tools"  # import root of the pipeline package: a planned path maps to its dotted module under it; its `tests` dir is scanned for importers
-)
+AFFECTED_SOURCE_ROOT = f"{PIPELINE_SRC_DIR}/tools"  # import root of the pipeline package: a planned path maps to its dotted module under it; its `tests` dir is scanned for importers
 AFFECTED_SHOWN = 5  # tests named in one `affected:` line
 NEG_WARN_PREFIX = "neg:"  # warning prefix of that rule; plan_check.errors_of never fails on it
 SKIP_GATE_RE = r"pytest\.mark\.skipif|pytest\.skip\("  # a task file that skips a test: cs-qrun exits 3 on it (plan_rules.check_skip_gate)
