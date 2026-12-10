@@ -168,5 +168,63 @@ class RunFirewallTest(unittest.TestCase):
         self.assertIn(NPM_HOST, hosts)
 
 
+ENTRYPOINT = os.path.join(ROOT, "entrypoint.sh")
+PRINT_RESOLVER = "10.0.0.53"
+PRINT_ALLOW = "# comment\napi.anthropic.com  # trailing\n*.example.com\n\n"
+
+
+def run_firewall_print(test, allow_text):
+    """Run entrypoint.sh in print mode on a temp allowlist and resolv file; return the printed lines."""
+    tmp = tempfile.mkdtemp()
+    test.addCleanup(shutil.rmtree, tmp, True)
+    allow = os.path.join(tmp, "allow.txt")
+    resolv = os.path.join(tmp, "resolv.conf")
+    with open(allow, "w", encoding="utf-8") as f:
+        f.write(allow_text)
+    with open(resolv, "w", encoding="utf-8") as f:
+        f.write(f"nameserver {PRINT_RESOLVER}\n")
+    env = dict(os.environ, CLAUDE_SAFE_FIREWALL_PRINT="1", CLAUDE_SAFE_RESOLV_CONF=resolv)
+    done = subprocess.run(["bash", ENTRYPOINT, allow], env=env, capture_output=True, text=True, check=False)
+    test.assertEqual(done.returncode, 0, done.stderr)
+    return done.stdout.splitlines()
+
+
+def filter_regexes(lines):
+    start = lines.index("# filter")
+    return lines[start + 1 : lines.index("# iptables")]
+
+
+class EntrypointFirewallPrintTest(unittest.TestCase):
+    def test_filter_denies_by_default(self):
+        lines = run_firewall_print(self, PRINT_ALLOW)
+        self.assertIn("FilterDefaultDeny Yes", lines)
+        self.assertIn('Filter "/etc/tinyproxy/filter"', lines)
+
+    def test_listed_host_matches_and_unlisted_host_does_not(self):
+        regexes = filter_regexes(run_firewall_print(self, PRINT_ALLOW))
+        matches = [rx for rx in regexes if re.search(rx, "api.anthropic.com")]
+        self.assertTrue(matches, regexes)
+        self.assertFalse([rx for rx in regexes if re.search(rx, "api-anthropic.com.evil.net")], regexes)
+        self.assertFalse([rx for rx in regexes if re.search(rx, "apiXanthropicXcom")], regexes)
+
+    def test_wildcard_host_matches_subdomains_only(self):
+        regexes = filter_regexes(run_firewall_print(self, PRINT_ALLOW))
+        self.assertTrue([rx for rx in regexes if re.search(rx, "a.b.example.com")], regexes)
+        self.assertFalse([rx for rx in regexes if re.search(rx, "example.com.evil.net")], regexes)
+
+    def test_rules_end_in_drop_and_proxy_uid_is_allowed(self):
+        lines = run_firewall_print(self, PRINT_ALLOW)
+        rules = lines[lines.index("# iptables") + 1 :]
+        self.assertEqual(rules[-1], "iptables -A OUTPUT -j DROP")
+        self.assertIn("iptables -A OUTPUT -m owner --uid-owner tinyproxy -j ACCEPT", rules)
+        self.assertIn(f"iptables -A OUTPUT -p udp -d {PRINT_RESOLVER} --dport 53 -j ACCEPT", rules)
+
+    def test_setpriv_line_has_bounding_set_and_session_exec(self):
+        with open(ENTRYPOINT, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("--bounding-set=-net_admin,-net_raw", text)
+        self.assertIn('exec setpriv "${privArgs[@]}" env "${sessionEnv[@]}" "$0" "$@"', text)
+
+
 if __name__ == "__main__":
     unittest.main()
