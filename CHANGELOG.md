@@ -7,12 +7,17 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- public image: opt-in `--firewall` limits outbound network to an allowlist of hosts; off by default
+- public image: a public-words gate in the check command, with the cleared internal paths listed
 - auto-fixer pause hook: a driver blocked with open asks gets one fixer session, then relaunches; fix reports in `fixes/`, one later.md line per cause, `fixer_run` metrics row; off with `--no-fixer` or `fixer.enabled` false
 - CI lint and JavaScript gates: shellcheck, hadolint, gitleaks checksum, node UX test, JavaScript CCN check
 - secret ignore lines for agent-pipeline secret files in `.gitignore`
 
 ### Changed
 
+- public image: the container home, including credentials, now lives outside the checkout (`CLAUDE_SAFE_HOME`, default `~/.config/claude-safe/home`); older in-repo state is migrated once
+- public image: pipeline mounts in the container are read-only
+- public image: the pipeline source moved from `.claude/` to `agent-pipeline/`; the installed `~/.claude` layout is unchanged
 - front door docs rewrite: README opens with the container tool, agent-pipeline README with five-minute guide and glossary, architecture map, contributing test table and change steps
 
 ### Fixed
