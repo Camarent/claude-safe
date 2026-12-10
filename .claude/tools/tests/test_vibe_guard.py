@@ -526,13 +526,13 @@ class RecursiveSearchTest(unittest.TestCase):
         self.assertEqual(self._reason("grep -- -r docs/a.md"), "")
 
     def test_a_quoted_pipe_in_a_recursive_grep_is_one_segment(self):
-        """Kata review-fixes: `grep -rn "a\\|b"` over absolute worktree paths was split at the `|` inside the quotes and refused."""
+        """Project-x review-fixes: `grep -rn "a\\|b"` over absolute worktree paths was split at the `|` inside the quotes and refused."""
         wt = self.wt
         for cmd in (
-            f'grep -rn "worker\\|tests" {wt}/kata',
-            f"grep -rn 'worker\\|tests' {wt}/kata",
-            f"grep -rn 'worker|tests' {wt}/kata",
-            f'grep -rn "worker|tests" {wt}/kata',
+            f'grep -rn "worker\\|tests" {wt}/project-x',
+            f"grep -rn 'worker\\|tests' {wt}/project-x",
+            f"grep -rn 'worker|tests' {wt}/project-x",
+            f'grep -rn "worker|tests" {wt}/project-x',
         ):
             self.assertEqual(vibe_git.segments_of(cmd), [cmd], cmd)
             self.assertEqual(self._reason(cmd), "", cmd)
@@ -592,41 +592,41 @@ class RecursiveSearchTest(unittest.TestCase):
         self.assertEqual(vibe_git.segments_of("echo '#' | git push x"), ["echo '#'", "git push x"])
 
     def test_a_cd_into_a_worktree_dir_then_a_recursive_grep_of_its_dirs_is_allowed(self):
-        """Kata review-fixes: `cd <worktree>/kata && grep -rn PATTERN worker/ tests/` was refused for any cd; the operands resolve against the cd target."""
-        os.makedirs(os.path.join(self.wt, "kata", "worker"))
-        os.makedirs(os.path.join(self.wt, "kata", "tests"))
+        """Project-x review-fixes: `cd <worktree>/project-x && grep -rn PATTERN worker/ tests/` was refused for any cd; the operands resolve against the cd target."""
+        os.makedirs(os.path.join(self.wt, "project-x", "worker"))
+        os.makedirs(os.path.join(self.wt, "project-x", "tests"))
         for cmd in (
-            f"cd {self.wt}/kata && grep -rn needle worker/ tests/",
-            "cd kata && grep -rn needle worker tests",
-            "cd kata && grep -rn needle ..",
-            "cd kata && grep -rn needle worker",
+            f"cd {self.wt}/project-x && grep -rn needle worker/ tests/",
+            "cd project-x && grep -rn needle worker tests",
+            "cd project-x && grep -rn needle ..",
+            "cd project-x && grep -rn needle worker",
         ):
             self.assertEqual(self._reason(cmd), "", cmd)
 
     def test_a_cd_then_a_recursive_grep_with_quoted_metacharacters_or_an_fd_dup_is_allowed(self):
         """A metacharacter inside quotes is a literal, and `2>&1` is an fd dup, not a background job: neither stops the cd from reaching the grep."""
-        os.makedirs(os.path.join(self.wt, "kata", "worker"))
+        os.makedirs(os.path.join(self.wt, "project-x", "worker"))
         for cmd in (
-            "cd kata && grep -rn needle worker 2>&1",
-            'cd kata && grep -rn "a\\|b" worker',
-            'cd kata && grep -rn "foo(" worker',
-            "cd kata && grep -rn needle worker 2>/dev/null",
+            "cd project-x && grep -rn needle worker 2>&1",
+            'cd project-x && grep -rn "a\\|b" worker',
+            'cd project-x && grep -rn "foo(" worker',
+            "cd project-x && grep -rn needle worker 2>/dev/null",
         ):
             self.assertEqual(self._reason(cmd), "", cmd)
-        self.assertEqual(self._reason("cd kata && grep -rn needle worker 2>&1 | head -3"), "", "the grep before the pipe keeps the cd directory")
+        self.assertEqual(self._reason("cd project-x && grep -rn needle worker 2>&1 | head -3"), "", "the grep before the pipe keeps the cd directory")
 
     def test_a_cd_then_a_recursive_grep_that_leaves_the_worktree_or_the_cd_is_denied(self):
-        os.makedirs(os.path.join(self.wt, "kata", "worker"))
+        os.makedirs(os.path.join(self.wt, "project-x", "worker"))
         for cmd in (  # a cd out is refused by the cd rule (CdTest), so this pins only that the call is denied
-            "cd kata && grep -rn needle ../../secret",
-            "cd kata && grep -rn needle /etc",
+            "cd project-x && grep -rn needle ../../secret",
+            "cd project-x && grep -rn needle /etc",
             "cd /etc && grep -rn needle .",
             "cd nope && grep -rn needle .",
-            "cd kata || grep -rn needle worker",
-            "cd kata && grep -R needle worker",
-            "(cd kata; grep -rn needle ..)",
-            "cd kata && cat a | grep -rn needle worker",
-            "cd kata && grep -rn needle $HOME",
+            "cd project-x || grep -rn needle worker",
+            "cd project-x && grep -R needle worker",
+            "(cd project-x; grep -rn needle ..)",
+            "cd project-x && cat a | grep -rn needle worker",
+            "cd project-x && grep -rn needle $HOME",
         ):
             self.assertNotEqual(self._reason(cmd), "", cmd)
 
@@ -642,7 +642,7 @@ class CdTest(unittest.TestCase):
     def setUp(self):
         self.wt, self.scratch = _job()
         self.outside = tracked_mkdtemp(prefix="outside-")
-        os.makedirs(os.path.join(self.wt, "kata", "worker"))
+        os.makedirs(os.path.join(self.wt, "project-x", "worker"))
 
     def _reason(self, command):
         return vg.check({"tool_name": "file_system.bash", "tool_input": {"command": command}}, self.wt, self.scratch)
@@ -650,12 +650,12 @@ class CdTest(unittest.TestCase):
     def test_cd_inside_the_worktree_is_allowed(self):
         for cmd in (
             f"cd {self.wt}",
-            f"cd {self.wt}/kata && ls",
-            "cd kata && ls worker",
-            "cd kata/worker && ls",
-            "cd kata/.. && ls",
-            "cd kata; cat ../kata/worker/a.md",
-            "cd kata 2>/dev/null && ls",
+            f"cd {self.wt}/project-x && ls",
+            "cd project-x && ls worker",
+            "cd project-x/worker && ls",
+            "cd project-x/.. && ls",
+            "cd project-x; cat ../project-x/worker/a.md",
+            "cd project-x 2>/dev/null && ls",
         ):
             self.assertEqual(self._reason(cmd), "", cmd)
 
@@ -664,14 +664,14 @@ class CdTest(unittest.TestCase):
             "cd /etc && ls",
             "cd /etc",
             "cd .. && ls",
-            "cd kata/../.. && ls",
+            "cd project-x/../.. && ls",
             f"cd {self.outside} && ls",
             "cd ~ && ls",
             "cd $HOME && ls",
             "cd && ls",
             "cd - && ls",
             "cd */.. && ls",
-            "cd kata && cd .. && cd .. && ls",
+            "cd project-x && cd .. && cd .. && ls",
             "(cd /etc; ls)",
         ):
             why = self._reason(cmd)
@@ -683,13 +683,13 @@ class CdTest(unittest.TestCase):
         self.assertIn("leaves the job worktree", self._reason("cd link/../link && ls"), "cd link/../link && ls")
 
     def test_cd_after_a_pipe_or_needs_an_absolute_path_under_the_worktree(self):
-        for cmd in ("cd kata || ls", "cd kata | cat", "cd nope || ls"):
+        for cmd in ("cd project-x || ls", "cd project-x | cat", "cd nope || ls"):
             self.assertIn("worktree", self._reason(cmd), cmd)
-        self.assertEqual(self._reason(f"cd {self.wt}/kata || ls"), "", "absolute target inside the worktree stays allowed")
+        self.assertEqual(self._reason(f"cd {self.wt}/project-x || ls"), "", "absolute target inside the worktree stays allowed")
         self.assertIn("worktree", self._reason(f"cd {self.outside} || ls"))
 
     def test_pushd_and_popd_are_denied(self):
-        self.assertIn("worktree", self._reason("pushd kata && ls"))
+        self.assertIn("worktree", self._reason("pushd project-x && ls"))
         self.assertIn("worktree", self._reason("popd"))
 
     def test_a_cd_word_inside_a_pattern_is_not_a_cd(self):
@@ -697,7 +697,7 @@ class CdTest(unittest.TestCase):
         self.assertEqual(self._reason("echo cd /etc"), "")
 
     def test_cd_and_recursive_grep_inside_the_worktree_still_allowed(self):
-        self.assertEqual(self._reason("cd kata && grep -rn needle worker/"), "")
+        self.assertEqual(self._reason("cd project-x && grep -rn needle worker/"), "")
 
 
 class PipelineHomeReadTest(unittest.TestCase):

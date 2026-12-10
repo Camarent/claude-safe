@@ -24,19 +24,19 @@ class DevGrepAfterCdTest(unittest.TestCase):
 
     def setUp(self):
         self.wt, self.scratch = _job()
-        self.kata = os.path.join(self.wt, "kata")
-        os.makedirs(os.path.join(self.kata, "worker"))
-        os.makedirs(os.path.join(self.kata, "core"))
+        self.project_x = os.path.join(self.wt, "project-x")
+        os.makedirs(os.path.join(self.project_x, "worker"))
+        os.makedirs(os.path.join(self.project_x, "core"))
 
     def _reason(self, command):
         return vg.check({"tool_name": "file_system.bash", "tool_input": {"command": command}}, self.wt, self.scratch)
 
     def test_a249_symbol_search_in_the_worktree_is_allowed(self):
-        cmd = f'cd {self.kata} && grep -rn "KATA_TARGETS\\|build_router\\|\\[targets\\]" worker/ --include=* | head -20'
+        cmd = f'cd {self.project_x} && grep -rn "KATA_TARGETS\\|build_router\\|\\[targets\\]" worker/ --include=* | head -20'
         self.assertEqual(self._reason(cmd), "", cmd)
 
     def test_a266_error_search_in_the_worktree_is_allowed(self):
-        cmd = f'cd {self.kata} && grep -rn "model_error" core/ worker/ 2>/dev/null | grep -v ".venv" | head -20'
+        cmd = f'cd {self.project_x} && grep -rn "model_error" core/ worker/ 2>/dev/null | grep -v ".venv" | head -20'
         self.assertEqual(self._reason(cmd), "", cmd)
 
     def test_decoy_cd_to_the_repo_root_is_refused(self):
@@ -46,11 +46,11 @@ class DevGrepAfterCdTest(unittest.TestCase):
 
     def test_decoy_recursive_operand_outside_the_worktree_is_refused(self):
         outside = tracked_mkdtemp(prefix="outside-")
-        cmd = f'cd {self.kata} && grep -rn "model_error" {outside} | head -20'
+        cmd = f'cd {self.project_x} && grep -rn "model_error" {outside} | head -20'
         self.assertIn("recursive", self._reason(cmd), cmd)
 
     def test_decoy_relative_operand_climbing_out_is_refused(self):
-        cmd = f'cd {self.kata} && grep -rn "model_error" ../../.. | head -20'
+        cmd = f'cd {self.project_x} && grep -rn "model_error" ../../.. | head -20'
         self.assertIn("recursive", self._reason(cmd), cmd)
 
     def test_decoy_cd_out_then_recursive_grep_is_refused(self):
@@ -58,7 +58,7 @@ class DevGrepAfterCdTest(unittest.TestCase):
         self.assertIn("worktree", self._reason(cmd), cmd)
 
     def test_decoy_cd_in_a_pipe_makes_the_grep_directory_unknown(self):
-        cmd = f'cd {self.kata} | cat && grep -rn "model_error" core/'
+        cmd = f'cd {self.project_x} | cat && grep -rn "model_error" core/'
         self.assertIn("recursive", self._reason(cmd), cmd)
 
 

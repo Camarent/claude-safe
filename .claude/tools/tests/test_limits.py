@@ -109,4 +109,4 @@ class GateMode(unittest.TestCase):
 
     def test_gate_mode_module_names_no_project(self):
         with open(gate_mode.__file__, encoding="utf-8") as f:
-            self.assertNotIn("kata", f.read())
+            self.assertNotIn("project-x", f.read())

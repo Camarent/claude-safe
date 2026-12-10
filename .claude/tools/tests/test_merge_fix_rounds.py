@@ -99,7 +99,7 @@ class MergeFixRounds(gmu.Base):
         self.log(*gmu.done(step_id, event_id, "merger", "DONE", self.report(f"{step_id}.md", "VERDICT: DONE\nRESOLVED: docs/x.md: both: merged both sides\n")))
 
     def test_second_round_after_a_failed_remerge_ends_done(self):
-        """C1/C3, the kata shape: FAIL, fix, FAIL again, second fix, DONE. Round 2 is merge-fix-w1-2 with re-merge merge-w1-2-2, the step ids stay unique and the wave ends DONE."""
+        """C1/C3, the project-x shape: FAIL, fix, FAIL again, second fix, DONE. Round 2 is merge-fix-w1-2 with re-merge merge-w1-2-2, the step ids stay unique and the wave ends DONE."""
         self.start_with_first_round()
         self.re_merge_fails("merge-w1-2", "a5")
         self.assertEqual(self.decide()["dispatches"][0]["task"], "merge-fix-w1-2")

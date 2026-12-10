@@ -144,7 +144,7 @@ class VibeTests(unittest.TestCase):
         self.assertIn("without a final answer", res["error"])
 
     def test_a_stub_report_file_is_a_clean_failure_that_reruns_on_claude(self):
-        # live kata a182: the vibe report file was only `REPORT a182`; it ended BLOCKED "no clear verdict" and waited for the generic retry
+        # live project-x a182: the vibe report file was only `REPORT a182`; it ended BLOCKED "no clear verdict" and waited for the generic retry
         report = os.path.join(self.tmp, "reports", "report-a182.md")
         res = self.run_mode("stub", env_extra={ENV_REPORT_FILE: report})
         self.assertTrue(res["clean_failure"], res)

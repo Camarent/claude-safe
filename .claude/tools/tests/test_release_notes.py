@@ -124,7 +124,7 @@ class StartTagTest(ReleaseNotesCase):
         self.assertTrue(self.create_line().endswith("--notes-start-tag release-0.1.0"), self.create_line())
 
     def test_release_script_project_keeps_notes_without_a_start_tag(self):
-        """kata releases through release_script: its generated notes stay as they were."""
+        """project-x releases through release_script: its generated notes stay as they were."""
         self.git("tag", "v0.1.0", "master")
         cfg = {**self.cfg, "release_script": "scripts/release/bump_version.sh"}
         self.assertIsNone(pr_release._previous_tag(self.d, cfg, "v0.1.5", "0.1.5"))

@@ -83,7 +83,7 @@ class _Stop(Exception):
 
 
 class EntryWorkBranchTest(unittest.TestCase):
-    """The kata driver entries (cli_wave._run_guards, cli_feature._feature) reach the real ensure_work_branch: the stage branch exists after them."""
+    """The project-x driver entries (cli_wave._run_guards, cli_feature._feature) reach the real ensure_work_branch: the stage branch exists after them."""
 
     def setUp(self):
         self.d = tracked_mkdtemp()
