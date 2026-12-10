@@ -18,6 +18,7 @@ HOST_PATTERN = re.compile(r"^(\*\.)?[a-z0-9.-]+$")
 ALLOW_MOUNT_SUFFIX = ":/etc/claude-safe/firewall-allow.txt:ro"
 ANTHROPIC_API_HOST = "api.anthropic.com"
 NPM_HOST = "registry.npmjs.org"
+IPV6_OFF = "net.ipv6.conf.all.disable_ipv6=1"
 
 # Fake docker: `info` and `images` succeed (the image counts as built), `run` records its argv and
 # copies the allowlist mount source (removed by run.sh's EXIT trap) to FAKE_ALLOW, then exits 0.
@@ -106,6 +107,7 @@ class RunFirewallTest(unittest.TestCase):
         self.assertNotIn("NET_ADMIN", argv)
         self.assertNotIn("--cap-add", argv)
         self.assertFalse(self.has_pair(argv, "-e", "CLAUDE_SAFE_FIREWALL=1"))
+        self.assertFalse(self.has_pair(argv, "--sysctl", IPV6_OFF))
         self.assertFalse(self.has_allow_mount(argv))
         self.assertEqual(allow, [])
 
@@ -114,6 +116,10 @@ class RunFirewallTest(unittest.TestCase):
         self.assertTrue(self.has_pair(argv, "--cap-add", "NET_ADMIN"))
         self.assertTrue(self.has_pair(argv, "-e", "CLAUDE_SAFE_FIREWALL=1"))
         self.assertTrue(self.has_allow_mount(argv))
+
+    def test_firewall_flag_disables_ipv6_in_container(self):
+        argv, _ = self.run_script("--firewall")
+        self.assertTrue(self.has_pair(argv, "--sysctl", IPV6_OFF))
 
     def test_firewall_flag_mounts_read_only_merged_list(self):
         _, allow = self.run_script("--firewall")
@@ -126,13 +132,15 @@ class RunFirewallTest(unittest.TestCase):
         # the session name carries the pid and time: compare everything else
         default_argv = self.without_session_name(default_argv)
         firewall_argv = self.without_session_name(firewall_argv)
-        # the firewall block is one contiguous run of six argv items: --cap-add NET_ADMIN -e FLAG -v MOUNT
+        # the firewall block is one contiguous run of eight argv items: --cap-add NET_ADMIN -e FLAG -v MOUNT --sysctl IPV6_OFF
         start = firewall_argv.index("--cap-add")
         self.assertEqual(firewall_argv[start + 1], "NET_ADMIN")
         self.assertEqual(firewall_argv[start + 2], "-e")
         self.assertEqual(firewall_argv[start + 3], "CLAUDE_SAFE_FIREWALL=1")
         self.assertEqual(firewall_argv[start + 4], "-v")
-        self.assertEqual(firewall_argv[:start] + firewall_argv[start + 6 :], default_argv)
+        self.assertEqual(firewall_argv[start + 6], "--sysctl")
+        self.assertEqual(firewall_argv[start + 7], IPV6_OFF)
+        self.assertEqual(firewall_argv[:start] + firewall_argv[start + 8 :], default_argv)
 
     def test_user_file_entries_appear_in_merged_list(self):
         conf = os.path.join(self.home, ".config", "claude-safe")

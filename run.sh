@@ -492,7 +492,8 @@ if [[ "$firewallOn" == true ]]; then
     chmod 0644 "$firewallList"
     # Tracked lines first, then user lines; comments, blanks and surrounding spaces dropped; duplicates removed.
     awk '{ sub(/#.*/, ""); gsub(/^[ \t\r]+|[ \t\r]+$/, ""); if ($0 != "" && !seen[$0]++) print }' "${firewallSources[@]}" > "$firewallList"
-    firewallArgs=(--cap-add NET_ADMIN -e CLAUDE_SAFE_FIREWALL=1 -v "$firewallList:/etc/claude-safe/firewall-allow.txt:ro")
+    # The rules are IPv4 only: disable IPv6 in the container so a direct IPv6 connection cannot bypass the allowlist.
+    firewallArgs=(--cap-add NET_ADMIN -e CLAUDE_SAFE_FIREWALL=1 -v "$firewallList:/etc/claude-safe/firewall-allow.txt:ro" --sysctl net.ipv6.conf.all.disable_ipv6=1)
 fi
 
 # Per-mode mounts.
