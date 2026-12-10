@@ -71,10 +71,62 @@ CODECOV_ACTION = "codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a
 CODECOV_GUARD = "github.event.pull_request.head.repo.fork != true"
 
 
-def ci_steps():
+def ci_steps(job="checks"):
     with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
         workflow = yaml.safe_load(f)
-    return workflow["jobs"]["checks"]["steps"]
+    return workflow["jobs"][job]["steps"]
+
+
+def dockerfile_arg(name):
+    with open(os.path.join(REPO, "Dockerfile"), encoding="utf-8") as f:
+        match = re.search(rf"^ARG {name}=(\S+)$", f.read(), re.MULTILINE)
+    return match.group(1) if match else None
+
+
+HADOLINT_SHA256 = "56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55010"
+
+
+def step_running(job, text):
+    return next(step for step in ci_steps(job) if text in step.get("run", ""))
+
+
+class CiLintStepsTest(unittest.TestCase):
+    def test_shellcheck_step_lints_the_runner_scripts(self):
+        runs = [step.get("run", "") for step in ci_steps()]
+        self.assertIn("shellcheck --severity=warning run.sh entrypoint.sh scripts/*.sh", runs)
+
+    def test_hadolint_step_pins_release_and_checks_sha_before_run(self):
+        run = step_running("checks", "hadolint --failure-threshold error Dockerfile")["run"]
+        self.assertIn("releases/download/v2.12.0/hadolint-Linux-x86_64", run)
+        self.assertIn(HADOLINT_SHA256, run)
+        self.assertLess(run.index("sha256sum -c"), run.index("hadolint --failure-threshold error Dockerfile"))
+
+    def test_node_step_runs_ux_shots_with_websocket_flag(self):
+        step = step_running("checks", "node --test agent-pipeline/tools/test_ux_shots.js")
+        self.assertEqual(step["env"]["NODE_OPTIONS"], "--experimental-websocket")
+
+
+class DownloadChecksumTest(unittest.TestCase):
+    def test_every_curl_step_checks_sha256_before_extracting(self):
+        for job in ("checks", "secrets"):
+            for step in ci_steps(job):
+                run = step.get("run", "")
+                if not re.search(r"^\s*curl\b", run, re.MULTILINE):
+                    continue
+                with self.subTest(job=job, step=step.get("name", run[:40])):
+                    self.assertIn("sha256sum -c", run)
+                    if "tar -x" in run:
+                        self.assertLess(run.index("sha256sum -c"), run.index("tar -x"))
+
+    def test_gitleaks_version_and_sha_match_dockerfile(self):
+        version = dockerfile_arg("GITLEAKS_VERSION")
+        sha = dockerfile_arg("GITLEAKS_SHA256_X64")
+        self.assertTrue(version and sha, "Dockerfile has no gitleaks ARGs")
+        for job in ("checks", "secrets"):
+            env = next(step["env"] for step in ci_steps(job) if "GITLEAKS_VERSION" in step.get("env", {}))
+            with self.subTest(job=job):
+                self.assertEqual(env["GITLEAKS_VERSION"], version)
+                self.assertEqual(env["GITLEAKS_SHA256_X64"], sha)
 
 
 class CodecovUploadTest(unittest.TestCase):

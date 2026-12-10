@@ -13,7 +13,11 @@
     "mkdir -p",
     "./gitleaks detect",
     "rc=0",
-    "exit $rc"
+    "exit $rc",
+    "shellcheck --severity=warning",
+    "hadolint --failure-threshold",
+    "node --test",
+    "tar -xzf"
   ],
   "public_words_baseline": "docs/public-words-baseline.txt",
   "acceptance_prep": [
