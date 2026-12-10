@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.configuration import EXIT_BLOCKED, EXIT_OK, FIX_FIXED, FIX_NEEDS_LEAD, FIX_REPORT_NAME, FIXES_DIR
+from pipeline.configuration import EXIT_BLOCKED, EXIT_OK, FIX_FIXED, FIX_NEEDS_LEAD, FIX_PARTIAL, FIX_REPORT_NAME, FIXES_DIR
 from pipeline.fixer_hook import FixerSettings, report_path, supervise
 
 ON = FixerSettings(enabled=True, max_runs=2)
@@ -87,9 +87,15 @@ class FixerHookTest(unittest.TestCase):
         self.assertEqual((recorded_stage, asks, status), (self.stage, ["a1"], FIX_FIXED))
         self.assertLessEqual(start, end)
 
-    def test_same_ask_returns_after_fixer_run_stops_loop(self):
-        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED], [["a1"], ["a1"]])
-        self.assertEqual(stub.supervise(), EXIT_BLOCKED)
+    def test_partial_same_ask_reruns_fixer_up_to_max_runs(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED, EXIT_BLOCKED], [["a1"], ["a1"], ["a1"]], status=FIX_PARTIAL)
+        self.assertEqual(stub.supervise(FixerSettings(enabled=True, max_runs=2)), EXIT_BLOCKED)
+        self.assertEqual(stub.calls.count("fixer"), 2)
+        self.assertEqual(stub.calls.count("driver"), 3)
+
+    def test_partial_same_ask_stops_after_one_run_when_max_runs_one(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED], [["a1"], ["a1"]], status=FIX_PARTIAL)
+        self.assertEqual(stub.supervise(FixerSettings(enabled=True, max_runs=1)), EXIT_BLOCKED)
         self.assertEqual(stub.calls.count("fixer"), 1)
         self.assertEqual(stub.calls.count("driver"), 2)
 

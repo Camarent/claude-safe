@@ -74,10 +74,10 @@ class PauseLoopTests(unittest.TestCase):
         self.assertEqual(h.calls, ["driver", "fixer", "driver"])
         self.assertEqual(h.records, [(["a"], FIX_FIXED)])
 
-    def test_same_ask_returning_stops(self):
-        h = Harness(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED], ["a"])
+    def test_same_ask_returning_stops_at_max_runs(self):
+        h = Harness(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED, EXIT_BLOCKED], ["a"])
         self.assertEqual(h.supervise(), EXIT_BLOCKED)
-        self.assertEqual(h.calls, ["driver", "fixer", "driver"])
+        self.assertEqual(h.calls, ["driver", "fixer", "driver", "fixer", "driver"])
 
     def test_no_report_counts_failed(self):
         h = Harness(self.stage, [EXIT_BLOCKED], ["a"], write_reports=False)
@@ -135,7 +135,9 @@ class MainHookTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_hook_runs_wave_as_child_and_returns_its_code(self):
+        on = FixerSettings(enabled=True, max_runs=2)
         with (
+            mock.patch("pipeline_auto.fixer_hook.fixer_settings", return_value=on),
             mock.patch("os.execve") as execve,
             mock.patch("subprocess.run", return_value=mock.Mock(returncode=EXIT_OK)) as run,
         ):

@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
 from pipeline import session as session_mod
-from pipeline.cli_wave_ask import _ask_entries
+from pipeline.cli_wave_ask import open_asks
 from pipeline.configuration import (
     BLOCKED_FILE,
     EXIT_BLOCKED,
@@ -83,19 +83,16 @@ def supervise(
 ) -> int:
     """Run the driver; on a block with open asks run one fixer session and relaunch the driver. Returns the last exit code.
 
-    The loop stops and returns the blocked code when an ask returns after a fixer run, when a run ends needs-lead or failed,
-    or when an ask has used max_runs fixer runs. The asks left open then go to the lead with their reports.
+    The loop stops and returns the blocked code when the driver exits with another code or the stage has no open asks,
+    when an ask has used max_runs fixer runs, or when a run ends needs-lead or failed. The asks left open then go to the lead with their reports.
     """
     runs: dict[str, int] = {}
-    fixed: set[str] = set()
     while True:
         code = run_driver()
         if code != EXIT_BLOCKED or not settings.enabled:
             return code
         asks = list(read_asks(stage))
         if not asks:
-            return code
-        if any(ask in fixed for ask in asks):
             return code
         if any(runs.get(ask, 0) >= settings.max_runs for ask in asks):
             return code
@@ -106,7 +103,6 @@ def supervise(
         record(stage, asks, start, time.time(), status)
         for ask in asks:
             runs[ask] = runs.get(ask, 0) + 1
-            fixed.add(ask)
         if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
             return code
 
@@ -118,7 +114,7 @@ def read_open_asks(stage: str) -> list[str]:
             msg = fh.read()
     except OSError:
         return []
-    return list(dict.fromkeys(step for step, _cause, _line, _count in _ask_entries(msg) if step))
+    return list(dict.fromkeys(step for step, _cause, _line, _count in open_asks(msg) if step))
 
 
 def run_fixer(stage: str, asks: list[str], reports: list[str]) -> None:
