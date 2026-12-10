@@ -13,12 +13,18 @@ It does not defend against:
 
 - Anything you mount. A mounted folder is writable by Claude, and the container
   cannot protect its contents.
-- Network access. The container can reach the network, so anything sent out of it
-  can leave the machine.
+- Network access without `--firewall`. The container can reach the network, so
+  anything sent out of it can leave the machine. With `--firewall`, the container
+  stops direct egress from the session user to hosts not in the tracked allowlist
+  or the user allowlist file. It does not stop DNS tunnelling or an allowed host
+  used as a relay. Tools that ignore the proxy env fail rather than leak.
 - A compromised image or base layer. Review what you build and pull.
 - Kernel or Docker escapes. The container is a strong boundary, not a hardened VM.
 
 ## Credentials
+
+The container home is the host state dir CLAUDE_SAFE_HOME (default
+~/.config/claude-safe/home), outside the mounted project.
 
 Only the tokens you pass into the container enter it. Do not mount your home
 directory or your SSH keys. Prefer short-lived tokens with the smallest scope that
