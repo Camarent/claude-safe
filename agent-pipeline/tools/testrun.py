@@ -283,15 +283,9 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
     if findings:
         return FAIL, "\n".join(["secret or path gate: findings in the task diff", *findings])
     tree = _tree(cwd)  # taken once, before any line runs: each line is keyed on the tree the dev left
-    skipped = []
-    for c in (part for line in cmds for part in and_parts(line)):
-        hit = _passed(cwd, c, tree) if tree else None
-        if hit:
-            skipped.append(f"skipped {c}: {gate_record.skip_note(cwd, hit)}")
-            continue
-        red = _run_line(cwd, c, runner, slots)
-        if red:
-            return red
+    red, skipped = _run_cmds(cwd, cmds, tree, runner, slots)
+    if red:
+        return red
     affected, affected_note = _affected_cmd(text, d, cwd)
     if affected:
         red = _run_line(cwd, affected, runner, slots)
@@ -305,6 +299,20 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
     return DONE, "\n".join(
         [f"{len(cmds)} Test line(s) green in {cwd}", *gate_notes, *skipped, *([affected_note] if affected_note else []), *lead_notes, *skips, *dev_warns]
     )
+
+
+def _run_cmds(cwd, cmds, tree, runner, slots):
+    """-> (red verdict or None, skip notes). Each Test line part runs unless it already passed on the same `tree`; the first red part returns at once."""
+    skipped = []
+    for c in (part for line in cmds for part in and_parts(line)):
+        hit = _passed(cwd, c, tree) if tree else None
+        if hit:
+            skipped.append(f"skipped {c}: {gate_record.skip_note(cwd, hit)}")
+            continue
+        red = _run_line(cwd, c, runner, slots)
+        if red:
+            return red, skipped
+    return None, skipped
 
 
 def _diff_findings(cwd, d, stage, task, diff_fn):
