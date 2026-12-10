@@ -63,7 +63,17 @@
     "entrypoint.sh",
     "run.sh"
   ],
-  "public_internal_paths": [],
+  "public_internal_paths": [
+    ".notes/",
+    "docs/inventory/part-",
+    "docs/inventory/stability-after-phase-3",
+    "docs/inventory/test-baseline",
+    "docs/inventory/test-score",
+    "docs/inventory/xdist-trial",
+    "docs/trials/bakeoff-result",
+    "docs/trials/mistral-trial",
+    "docs/trials/usage-audit"
+  ],
   "release": {
     "version_files": [
       {

@@ -66,6 +66,20 @@ class T(unittest.TestCase):
             found = public_words.records(td, [word])
         self.assertEqual([(rel, n, w) for rel, n, w, _text in found], [("notes.txt", 1, word)])
 
+    def test_c6_tracked_files_have_no_private_name_or_internal_path(self):
+        # Under the real pipeline.json the rule scan of every tracked file must give no private-name
+        # and no internal-path record: those carry an empty text, so the baseline can never hold them.
+        data = _load_pipeline()
+        skip = data.get(configuration.PUBLIC_WORDS_SKIP_FILES_KEY, configuration.PUBLIC_WORDS_SKIP_FILES_DEFAULT)
+        found = public_words.rule_records(
+            REPO,
+            data.get(configuration.PUBLIC_ROOT_ALLOWED_FILES_KEY, configuration.PUBLIC_ROOT_ALLOWED_FILES_DEFAULT),
+            data.get(configuration.PUBLIC_NAME_HASHES_KEY, configuration.PUBLIC_NAME_HASHES_DEFAULT),
+            data.get(configuration.PUBLIC_INTERNAL_PATHS_KEY, configuration.PUBLIC_INTERNAL_PATHS_DEFAULT),
+            skip,
+        )
+        self.assertEqual([rec for rec in found if rec[2] in ("private-name", "internal-path")], [])
+
     def test_c5_skip_list_excludes_the_word_list_file(self):
         word = "ka" + "ta"
         with tempfile.TemporaryDirectory() as td:
