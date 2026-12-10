@@ -8,7 +8,7 @@ summary: unit tests of the pipeline tools under agent-pipeline/tools, run by scr
 The test suite for the pipeline code in `agent-pipeline/tools/`. `scripts/dev.sh test`/`cov` run it in parallel through [ptest.py](../../agent-pipeline/tools/ptest.py) (one test file per process); `scripts/dev.sh pytest` runs it serially; `scripts/dev.sh itest` runs the opt-in `integration/` tests against a real project (`PIPELINE_PROJECT_DIR`).
 
 ## Public surface
-- `agent-pipeline/tools/ptest.py:153` `unmatched_patterns` - a run whose test pattern matches no file fails, so a renamed or deleted test file cannot pass silently.
+- `agent-pipeline/tools/ptest.py:154` `unmatched_patterns` - a run whose test pattern matches no file fails, so a renamed or deleted test file cannot pass silently.
 - `agent-pipeline/tools/tests/conftest.py:53` `pytest_configure` - sets the session scratch `TMPDIR`, the git-quiet env (`gc.auto=0`, `maintenance.auto=false`) and the suite env (`PIPELINE_NO_LEADS`, `LOCALDEV_HOME`); all restored in `pytest_unconfigure` (conftest.py:66). Nothing is set at import time.
 - `agent-pipeline/tools/tests/conftest.py:80` `_scratch_tmpdir` (autouse fixture) - each test gets its own dir under the per-xdist-worker session dir, removed on teardown even when the test fails; the session dir is removed in `pytest_sessionfinish` (conftest.py:94).
 - `agent-pipeline/tools/tests/test_suite_hygiene.py:95` `scan_tree` / `:70` `scan_source`; `SuiteHygieneTest.test_tree_has_no_offenders` (test_suite_hygiene.py:104) fails the suite on import-time `os.environ` writes, imports of other `test_*` modules, or listing the shared temp dir (`/tmp`, `tempfile.gettempdir()`).
