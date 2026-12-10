@@ -29,9 +29,11 @@ class DecisionsDocTest(unittest.TestCase):
         self.assertNotIn(7, reasons(text))
 
     def test_readme_mentions_notes(self):
-        text = README.read_text()
-        for needle in ("sync-claude-config.sh", "retry --verify", "leanup"):
-            self.assertIn(needle, text)
+        readme = README.read_text()
+        decisions = DECISIONS.read_text()
+        for needle in ("sync-claude-config.sh", "docs/decisions.md"):
+            self.assertIn(needle, readme)
+        self.assertIn("retry --verify", decisions)
 
 
 if __name__ == "__main__":
