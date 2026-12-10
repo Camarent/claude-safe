@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agent-pipeline", "tools"))
 from pipeline import cmdindex  # the sys.path line above must run first
+from pipeline.configuration import PIPELINE_SRC_DIR
 from pipeline.util import split_fence
 
 DROP_TOOLS = ("mcp__chrome-devtools__", "Artifact", "WebFetch")  # not available in a host session
@@ -115,7 +116,7 @@ def render(text, home, prefix, index=None):
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--home", default=os.path.join(os.path.dirname(here), "agent-pipeline"), help="pipeline home written into the agent text")
+    ap.add_argument("--home", default=os.path.join(os.path.dirname(here), PIPELINE_SRC_DIR), help="pipeline home written into the agent text")
     ap.add_argument("--out", default=os.path.expanduser("~/.claude/agents"))
     ap.add_argument("--prefix", default="pl-")
     ap.add_argument("--apply", action="store_true")
