@@ -168,6 +168,8 @@ Read this before you run the pipeline unattended.
   then runs as the `node` user. It has network access.
 - Mounts: the folders you mount are read-write, including `./agent-pipeline` when you mount the
   project. A session can change pipeline files there.
+  If you mount this checkout itself, the next start runs its `entrypoint.sh` and tools as root,
+  and you run its `run.sh` on the host. Review the changes before you start it again.
 - Tokens: the session gets no host token by default. `--with-gh-token` forwards `GH_TOKEN`
   or `GITHUB_TOKEN`; `--with-cloudflare-token` forwards `CLOUDFLARE_API_TOKEN`. A forwarded
   token can be read and used by anything in the session, including auto mode. Pass a flag
