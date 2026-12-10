@@ -8,15 +8,51 @@ Run `scripts/dev.sh sync` once. It installs the Python environment the tools nee
 
 ## Checks
 
-Run the checks before you open a pull request:
+Run `scripts/dev.sh check` first. It runs lint, the format check, the type check and the public-words gate.
 
-- `scripts/dev.sh check` for lint and the main checks.
+Then run the checks that match your change before you open a pull request:
+
 - `scripts/dev.sh cov` for coverage.
 - `scripts/dev.sh dead` for dead code.
 - `scripts/dev.sh sec` for security scans.
 - `scripts/dev.sh ccn` for complexity.
 
 Run a single test file with `scripts/dev.sh test <file>`.
+
+## Test entry points
+
+Each command runs one part of the suite. Pick the row for the step you are on.
+
+| Command | What it runs | When |
+| --- | --- | --- |
+| `scripts/dev.sh check` | ruff lint and format check, mypy, the public-words gate | First, and before every pull request |
+| `scripts/dev.sh test [FILE...]` | the unit suite, one file per process; all files, or the given ones | While you work; the whole suite before a pull request |
+| `scripts/dev.sh pytest <file>` | the unit suite on one process, for `-k` and single tests | When you debug one test |
+| `scripts/dev.sh cov` | the unit suite with coverage | Before a pull request, for the coverage report |
+| `scripts/dev.sh itest` | the integration tests against the real project settings, read-only | When your change touches a real seam (settings, files, processes) |
+| `scripts/dev.sh dead` | dead-code scan (vulture) | Before a pull request |
+| `scripts/dev.sh sec` | security scan (bandit) | Before a pull request |
+| `scripts/dev.sh ccn` | complexity gate: fails on any function over the limit | Before a pull request |
+| `scripts/dev.sh links` | relative links and anchors in the docs | When you change docs |
+| `scripts/dev.sh gate` | the host gates in order: check, dead, sec, ccn, ruffbase, nolit, then the unit suite | Once, to check the whole tree |
+| `scripts/image_test.sh [IMAGE]` | the pipeline suite inside the container image, with the folder mounted read-only | Before a pull request, when you change the container or its tools |
+| `scripts/image_test.sh --firewall-case [IMAGE]` | the firewall proxy filter, with two stub hosts (one allowed, one refused) | When you change the firewall |
+| `scripts/pr-gate.sh` | every check on the current branch, host and container, then a verdict | Last, before you open a pull request |
+| `node --test agent-pipeline/tools/test_ux_shots.js` | the node tests of the UX shots helper | When you change the UX shots helper |
+
+`scripts/pr-gate.sh` needs Docker and the `claude-safe:rust` image (or `GATE_IMAGE`). It refuses to run with uncommitted changes. It never merges and never pushes.
+
+## Opening a change
+
+1. Branch from `master` and commit as described in Branches and commits.
+2. Run the checks in the Checks section and the Test entry points table that match your change.
+3. Run `scripts/dev.sh check`, then `scripts/pr-gate.sh`. Fix what fails before you push.
+4. Push the branch and open a pull request. Fill in the pull request template: the Summary and the Checks.
+5. The `ci` workflow runs three jobs on the pull request:
+   - `checks`: lint, dead code, security, complexity, links, shellcheck, hadolint, the UX shots node test and coverage.
+   - `secrets`: gitleaks over the full history.
+   - `privacy`: the personal-address blocklist.
+6. When CI is green, land the pull request with a squash merge, so `master` keeps one commit per change.
 
 ## Branches and commits
 
