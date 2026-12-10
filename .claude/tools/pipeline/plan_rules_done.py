@@ -118,9 +118,11 @@ def done_when_problems(phase, repo, produced, lead_text) -> list[str]:
             continue
         msg = f"{phase['dir']}: done_when needs {tok}, but no Predicted path produces it and no lead step names it: add the path to a task or an ops step"
         probs.append(msg if "/" in tok else "done: " + msg)
-    for w in glob_words(cmd):
-        if not glob_hits(repo, w, [*produced, *phase["paths"], *written]):
-            probs.append(f"{phase['dir']}: done_when glob `{w}` matches no file and no Predicted path or lead step produces one: check the name")
+    probs.extend(
+        f"{phase['dir']}: done_when glob `{w}` matches no file and no Predicted path or lead step produces one: check the name"
+        for w in glob_words(cmd)
+        if not glob_hits(repo, w, [*produced, *phase["paths"], *written])
+    )
     return probs
 
 

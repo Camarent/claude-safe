@@ -79,7 +79,7 @@ def _parse(path):
         return None
 
 
-def _symbol(tree, row):
+def _symbol(tree: ast.AST | None, row: int) -> str:
     """-> the name of the innermost function or class of TREE that holds line ROW, else RUFF_MODULE_SYMBOL."""
     best: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | None = None
     for node in ast.walk(tree) if tree is not None else ():

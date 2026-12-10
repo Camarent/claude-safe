@@ -43,10 +43,7 @@ def result_text(block):
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        parts = []
-        for part in content:
-            if isinstance(part, dict) and isinstance(part.get("text"), str):
-                parts.append(part["text"])
+        parts = [part["text"] for part in content if isinstance(part, dict) and isinstance(part.get("text"), str)]
         return "\n".join(parts)
     return ""
 
@@ -199,16 +196,13 @@ def _unlimited_section(results, top_n):
     unlimited = [r for r in results if r["tool"] == "Bash" and r["chars"] > BIG_BASH_CHARS and not LIMITER_RE.search(r["cmd"] or "")]
     if not unlimited:
         out.append("   none")
-    for r in sorted(unlimited, key=lambda r: -r["chars"])[:top_n]:
-        out.append(f"   {r['desc'][:80]:<80} {fmt_int(r['chars'])}")
+    out.extend(f"   {r['desc'][:80]:<80} {fmt_int(r['chars'])}" for r in sorted(unlimited, key=lambda r: -r["chars"])[:top_n])
     return out
 
 
 def _growth_section(turns):
     out = ["6. Top 5 turns by context growth (vs previous turn)"]
-    growth = []
-    for i in range(1, len(turns)):
-        growth.append((turns[i]["ctx"] - turns[i - 1]["ctx"], i, turns[i - 1]["preceding"]))
+    growth = [(turns[i]["ctx"] - turns[i - 1]["ctx"], i, turns[i - 1]["preceding"]) for i in range(1, len(turns))]
     growth.sort(key=lambda g: -g[0])
     if not growth:
         out.append("   none")

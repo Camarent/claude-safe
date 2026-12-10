@@ -68,10 +68,12 @@ def commands(cfg, repo, merge=False, final=False):
 
 def _each_cmds(cfg, repo):
     """-> [(expanded `each` command, group or None)] in config order."""
-    out = []
+    out: list[tuple] = []
     for e in each_of(cfg):
-        for hit in sorted(glob.glob(os.path.join(repo, e["glob"]))):
-            out.append((e["cmd"].replace("{dir}", shlex.quote(os.path.relpath(os.path.dirname(hit), repo))), e.get(GATE_PARALLEL_KEY)))
+        out.extend(
+            (e["cmd"].replace("{dir}", shlex.quote(os.path.relpath(os.path.dirname(hit), repo))), e.get(GATE_PARALLEL_KEY))
+            for hit in sorted(glob.glob(os.path.join(repo, e["glob"])))
+        )
     return out
 
 

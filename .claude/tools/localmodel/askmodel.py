@@ -87,16 +87,15 @@ def judge(root, question, cands):
     def norm(t):
         return re.sub(r"\s+", " ", t).strip()
 
-    keep = []
-    for r in j.get("relevant", []):
-        if (
-            isinstance(r, dict)
-            and isinstance(r.get("n"), int)
-            and 0 <= r["n"] < len(cands)
-            and norm(str(r.get("evidence", "")))
-            and norm(str(r["evidence"])) in norm(snippet(root, cands[r["n"]]))
-        ):
-            keep.append(r["n"])
+    keep = [
+        r["n"]
+        for r in j.get("relevant", [])
+        if isinstance(r, dict)
+        and isinstance(r.get("n"), int)
+        and 0 <= r["n"] < len(cands)
+        and norm(str(r.get("evidence", "")))
+        and norm(str(r["evidence"])) in norm(snippet(root, cands[r["n"]]))
+    ]
     return keep
 
 

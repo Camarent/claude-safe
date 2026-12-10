@@ -21,13 +21,13 @@ def hub_chain_warnings(d, ents) -> list[str]:
             adj = by_hub.setdefault(hub, {})
             adj.setdefault(dep, set()).add(e["id"])
             adj.setdefault(e["id"], set()).add(dep)
-    out = []
+    out: list[str] = []
     for hub in sorted(by_hub):
-        for chain in _components(by_hub[hub]):
-            if len(chain) >= MIN_CHAIN:
-                out.append(
-                    f"{HUB_CHAIN_PREFIX}{', '.join(chain)} are chained by depends only through {hub}: move that one edit into a final task so the others run in parallel"
-                )
+        out.extend(
+            f"{HUB_CHAIN_PREFIX}{', '.join(chain)} are chained by depends only through {hub}: move that one edit into a final task so the others run in parallel"
+            for chain in _components(by_hub[hub])
+            if len(chain) >= MIN_CHAIN
+        )
     return out
 
 

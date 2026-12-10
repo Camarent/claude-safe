@@ -82,9 +82,7 @@ def block_rows(pvc_text, block_paths):
         return lines[:1]
     wanted = set(block_paths)
     keep = [lines[0]]
-    for x in lines[1:]:
-        if any(tok.strip(":-,`*()") in wanted for tok in x.split()):
-            keep.append(x)
+    keep.extend(x for x in lines[1:] if any(tok.strip(":-,`*()") in wanted for tok in x.split()))
     return keep
 
 

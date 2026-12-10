@@ -56,7 +56,7 @@ def kill_group(p) -> None:
 
 def kill_all() -> None:
     """Kill the process group of every live session or script step (driver stop)."""
-    for p in list(LIVE):
+    for p in tuple(LIVE):  # snapshot: session threads untrack() from LIVE while the stop handler iterates
         kill_group(p)
 
 

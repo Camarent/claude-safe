@@ -170,8 +170,8 @@ def cargo_excerpts(lines):
     return out
 
 
-def generic_excerpts(lines):
-    out: list = []
+def generic_excerpts(lines: list[str]) -> list[str]:
+    out: list[str] = []
     for i, line in enumerate(lines):
         if FAILWORD.search(line):
             if i > 0 and lines[i - 1].rstrip() and lines[i - 1] not in out[-1:]:

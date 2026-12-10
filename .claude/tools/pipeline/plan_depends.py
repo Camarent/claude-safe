@@ -44,13 +44,15 @@ def _closure_problems(d, e, universe) -> list[str]:
         return []
     used = _used_paths(read_text(f))
     closure = _transitive_deps(universe, e["id"])
-    probs = []
+    probs: list[str] = []
     for other in universe:
         of = os.path.join(d, other["id"] + ".md")
         if other["id"] == e["id"] or other["id"] in closure or not os.path.isfile(of):
             continue
-        for p in sorted(used & set(paths_in(read_text(of)))):
-            probs.append(f"{e['id']}: reads {p}, which {other['id']} produces, but {other['id']} is not in {e['id']}'s depends closure: add it to Depends")
+        probs.extend(
+            f"{e['id']}: reads {p}, which {other['id']} produces, but {other['id']} is not in {e['id']}'s depends closure: add it to Depends"
+            for p in sorted(used & set(paths_in(read_text(of))))
+        )
     return probs
 
 

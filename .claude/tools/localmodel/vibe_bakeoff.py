@@ -166,11 +166,11 @@ def bakeoff(doc_text, repo, vibe_cmd=None, slow_s=None, timeout=None):
 
 def table(results):
     lines = ["model | case | gate | verdict | tokens | cost_usd | seconds | steps | denied | failed | files | cause"]
-    for r in results:
-        lines.append(
-            f"{r['model']} | {r['case']} | {'pass' if r['gate_pass'] else 'fail'} | {r['reviewer_verdict']} | {r['tokens']} | "
-            f"{r['cost_usd']} | {r['seconds']} | {r['steps']} | {r['denied']} | {r['failed']} | {len(r['files_read'])} | {r['cause'] or '-'}"
-        )
+    lines.extend(
+        f"{r['model']} | {r['case']} | {'pass' if r['gate_pass'] else 'fail'} | {r['reviewer_verdict']} | {r['tokens']} | "
+        f"{r['cost_usd']} | {r['seconds']} | {r['steps']} | {r['denied']} | {r['failed']} | {len(r['files_read'])} | {r['cause'] or '-'}"
+        for r in results
+    )
     return "\n".join(lines)
 
 
