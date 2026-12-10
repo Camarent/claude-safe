@@ -111,7 +111,7 @@ Rust lives in `/opt/rustup` + `/opt/cargo`; pin wasm-pack with
 `--build-arg WASM_PACK_VERSION=x.y.z`. Chrome and Node are in the base, so
 `wasm-pack test --headless --chrome` works with the `rust` profile.
 
-Extra tools beyond the image are listed, vetted and pinned in `.claude/EXTRA-TOOLS.md`.
+Extra tools beyond the image are listed, vetted and pinned in `agent-pipeline/EXTRA-TOOLS.md`.
 When you bump a baked-in tool there, bump its `ARG` in the Dockerfile too.
 
 ## Sandbox
@@ -155,24 +155,24 @@ Read this before you run the pipeline unattended.
 - Sync: `scripts/sync-claude-config.sh` is a dry run by default. It lists what it would
   overwrite in `~/.claude`. Add `--apply` only after you read the list.
 - Images: the base image pins its Node base by digest (`FROM ...@sha256:`). Extra tools are
-  pinned in `.claude/EXTRA-TOOLS.md`.
+  pinned in `agent-pipeline/EXTRA-TOOLS.md`.
 
 ## Pipeline
 
-`.claude/` holds the pipeline: agents (`.claude/agents`), practices
-(`.claude/practices`), tools (`.claude/tools`) and the `cs-*` wrappers
-(`.claude/bin`). The package has no runtime dependencies: it is stdlib Python
+`.claude/` holds the pipeline: agents (`agent-pipeline/agents`), practices
+(`agent-pipeline/practices`), tools (`agent-pipeline/tools`) and the `cs-*` wrappers
+(`agent-pipeline/bin`). The package has no runtime dependencies: it is stdlib Python
 behind shell wrappers, and the package metadata in `pyproject.toml` is for
 reference, not for installing.
 
-Install: put `.claude/bin` on your PATH. Each `cs-<tool>` wrapper runs one tool
-from `.claude/tools`; a wrapper whose target is missing prints the path and exits 2.
+Install: put `agent-pipeline/bin` on your PATH. Each `cs-<tool>` wrapper runs one tool
+from `agent-pipeline/tools`; a wrapper whose target is missing prints the path and exits 2.
 
 Invented names, in plain words:
 
-- `cs-*` wrappers: the command-line entry points, one per tool, in `.claude/bin`.
-- `codenames.py`: a helper in `.claude/tools` that pulls identifiers and file paths out of `lp` hit lines.
-- retro (`.claude/tools/retro`): the modules that record what a run cost and what it taught (`cs-retro`, `cs-ledger`, `cs-lead-cost`, `cs-agent-cost`).
+- `cs-*` wrappers: the command-line entry points, one per tool, in `agent-pipeline/bin`.
+- `codenames.py`: a helper in `agent-pipeline/tools` that pulls identifiers and file paths out of `lp` hit lines.
+- retro (`agent-pipeline/tools/retro`): the modules that record what a run cost and what it taught (`cs-retro`, `cs-ledger`, `cs-lead-cost`, `cs-agent-cost`).
 - strata: the local model the pipeline asks for cheap reads (summaries, related files). When it is down, the step is skipped and logged, not failed.
 
 ### Development workflow
@@ -196,16 +196,16 @@ Decisions of the pipeline-hardening stage, one section per problem: `docs/decisi
 1. Clone the repo, then `scripts/dev.sh sync` (needs `uv` and a system Python 3.11+).
 2. Docker host: `./run.sh --rebuild`.
 3. Install `.claude` into `~/.claude` with `scripts/sync-claude-config.sh --apply` (run it without `--apply` first to see what would be overwritten).
-4. Per-machine values stay out of git: host paths come from `~` or `$HOME` in `.claude/paths.json`, tokens from the
+4. Per-machine values stay out of git: host paths come from `~` or `$HOME` in `agent-pipeline/paths.json`, tokens from the
    environment or an untracked `~/.config/secrets.env` (`chmod 600`), never from the repo.
-5. Privacy blocklist: copy `.claude/git/privacy.gitconfig.example` to `.claude/git/privacy.gitconfig` (untracked) and set
+5. Privacy blocklist: copy `agent-pipeline/git/privacy.gitconfig.example` to `agent-pipeline/git/privacy.gitconfig` (untracked) and set
    your own regex; optionally add the same regex as repo secret `PRIVACY_BLOCKLIST` for the CI `privacy` job.
 
 ### Browser checks: chrome-devtools MCP on the host
 
 `web-tester` and `ux-reviewer` drive Chrome through the `chrome-devtools` MCP server. The MCP server runs as root, and Chrome must not run as root, so the server starts Chrome through a wrapper that switches to the unprivileged `browser` user.
 
-1. Create the `browser` user, then the wrapper `/usr/local/bin/chrome-nonroot`. Its text comes from `wrapper_text` in `.claude/tools/pipeline/extra_tools.py`: it runs `runuser -u browser -- env HOME=<home> ... google-chrome` with `"$@"`.
+1. Create the `browser` user, then the wrapper `/usr/local/bin/chrome-nonroot`. Its text comes from `wrapper_text` in `agent-pipeline/tools/pipeline/extra_tools.py`: it runs `runuser -u browser -- env HOME=<home> ... google-chrome` with `"$@"`.
 2. Register the server with the wrapper as Chrome binary and `--no-sandbox`:
    `claude mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --executablePath /usr/local/bin/chrome-nonroot --no-sandbox`
 3. Check with `claude mcp list`: the `chrome-devtools:` line says `Connected` and contains `--no-sandbox` and `chrome-nonroot`. `browser_ok()` in `extra_tools.py` reads that same line.

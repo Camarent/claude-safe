@@ -1,0 +1,336 @@
+"""Plan and task rules: task size caps, per-file task phrases, dry-run fields and extension lists."""
+
+from .layout import WORK_DIR
+from .limits import EV_DISPATCH, EV_SKIP
+from .paths import QRUN_WRAPPER
+
+NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage that has Plan.md and no TASKS.md: the command that plans its phases instead
+STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
+TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam
+AFFECTED_RUN_MAX = 100  # a dev brief tells the dev to run up to this many Affected tests in one cs-qrun call; a longer list runs its first N then, the rest at the gate; testrun.py runs the same first N after the Test lines
+AFFECTED_SKIP_FILE = "conftest.py"  # a test support file, never a test: the Affected run must not hand it to the test runner
+AFFECTED_SKIP_DIRS = frozenset({".git", ".wt", ".venv", ".uv", "node_modules"})  # trees the Affected run does not search for a bare test file name
+RESEARCH_ROWS_PREFIX = (
+    "research-rows:"  # warning prefix of brieflint._research_rows_problems: a Type: research brief whose Done says 'one row per X' with a turn cap this low
+)
+RESEARCH_TYPE_RE = r"(?im)^\W*type:\s*research\b"  # the brief line that makes a task a research task (brieflint._research_rows_problems)
+RESEARCH_ROWS_DONE_RE = r"(?im)^\W*done(?: when)?\s*:[^\n]*\bone row per\b"  # a Done line that asks one table row per item (brieflint._research_rows_problems)
+RESEARCH_ROWS_TURN_CAP = 25  # a research brief with one-row-per Done and turns at or below this gets the research-rows warning
+JQ_FILE_MAX_BYTES = 1_000_000  # brieflint reads a json file for its jq key check only up to this size
+GIT_ENTRY = ".git"  # a dir holding this entry (dir or file) is a git repo root: graph_merge_steps._has_job_branches
+PER_FILE_PHRASES = (  # heuristic: a task whose Goal/Done text matches one of these regexes decides something file by file (plan_rules.per_file_problems)
+    r"(?i)\bfor (?:each|every) (?:[\w./*-]+ ){0,2}(?:file|module|page|entry|record)s?\b",
+    r"(?i)\b(?:decide|decision)s? (?:\w+ )?per[- ](?:file|module|page|entry)\b",
+    r"(?i)\bper[- ]file\b",
+    r"(?i)\beach (?:\w+ )?file in\b",
+    r"(?i)\b(?:every|all) files? (?:in|under|of|matching)\b",
+)
+PER_FILE_CHECK_PHRASES = (
+    "undecided",
+    "every file",
+    "each file",
+    "all files",
+    "for f in",
+    "xargs",
+    "find ",
+)  # a `Test:` line holding one of these counts as a per-file machine check
+OUTPUTS_FIELD = "Outputs"  # task line `Outputs: a, b`: one expected file or count per input of a per-file task
+TOOL_FIELD = "Tool"  # task line `Tool: path args`: a script the task runs over data
+DRYRUN_FIELD = "Dry run"  # task line `Dry run: <cmd>  # expect > N changes`
+DRYRUN_FLAGS = ("--dry-run", "--dry", "--check", "--preview")  # a script Predicted path used with one of these needs a `Dry run:` line
+SCRIPT_EXTS = (".js", ".mjs", ".cjs", ".py", ".sh")
+DRYRUN_COUNT_RE = r"(?i)\b(\d+)\s+(?:changes?|changed|updates?|updated|records?|files?|matches|matched|rewrites?|rewritten)\b"  # first hit in the dry-run output is the effect count
+DRYRUN_TIMEOUT_S = 120  # one `Dry run:` command in the temp worktree
+DRYRUN_SHELL = ("sh", "-c")
+TASK_DIR_WEIGHT = 5  # a Predicted directory or glob entry counts as this many files for the size cap
+DONE_WHEN_EXTS = frozenset(  # a bare name (no `/`) in `done_when` is taken as a file only with one of these extensions
+    (
+        "py",
+        "js",
+        "mjs",
+        "cjs",
+        "ts",
+        "tsx",
+        "jsx",
+        "json",
+        "md",
+        "txt",
+        "yaml",
+        "yml",
+        "toml",
+        "sh",
+        "rs",
+        "go",
+        "html",
+        "css",
+        "csv",
+        "log",
+        "xml",
+        "ini",
+        "cfg",
+        "lock",
+        "sql",
+    )
+)
+CMD_WRAPPERS = (
+    QRUN_WRAPPER,
+    "qrun.py",
+    "python3",
+    "python",
+    "node",
+    "bash",
+    "sh",
+)  # command words put before the real executable of a done_when / Test / gate command; plan_commands strips them (matched by basename)
+CMD_WRAPPER_OPTS = ("--", "-I", "-u", "-B")  # option words right after a wrapper (`cs-qrun --`, `python3 -I`); also stripped
+CMD_OUTPUT_OPTS = ("-o", "--out", "--output")  # the word after one of these is an output file the command makes, not a checked path
+CMD_BUILD_DIRS = ("target", "dist", "build", "out", "node_modules", ".uv")  # first path part of a file a build makes: never flagged as missing
+CMD_SUGGEST_DEPTH = 3  # a bare argument may name a directory at most this many path parts deep (`did you mean`)
+CMD_REF_TOOLS = ("git", "gh")  # version-control and forge CLIs: their arguments are refs, revisions or ids, never files; only the executable is checked
+CMD_REF_MARKERS = ("..", "~", "^", "@{")  # an argument holding one of these is a revision (`HEAD~1`, `master..dev`, `HEAD^{tree}`), never a path
+CMD_REF_PREFIX = "refs/"  # an argument starting with this is a full ref name (`refs/tags/v0.1.0`), never a path
+
+SHARED_MIN = 3  # a file listed by this many tasks of one stage: `shared-file:` error for a data or registry file (plan_lint)
+SHARED_WAVE_MIN = 2  # a file listed by this many tasks of one wave: `shared:` warning (plan_check); other waves do not count
+REGISTRY_WORDS = frozenset(("ids", "lock", "registry", "edited", "list"))  # whole name tokens that mark an append-only registry file
+TEST_NAME_RE = r"(?i)(?:^|[._-])(?:tests?|spec)(?:[._-]|$)"  # a test file name is never a registry
+OPS_DOCS_PREFIX = "docs/"  # the tracked docs dir a lead-only ops record would land in (plan_check_ops_record)
+OPS_RECORD_WORDS = (
+    "observed",
+    "observation",
+    "manual check",
+    "by hand",
+    "spot check",
+    "lead ran",
+)  # title or Goal words that mark a lead's manual observation (plan_check_ops_record)
+TEST_ENV_WORDS = (
+    "chrome",
+    "chromium",
+    "puppeteer",
+    "playwright",
+    "--remote-debugging",
+    "headless",
+)  # a Test:/Done command with one of these needs a live browser
+TEST_ENV_MAX_FILES = 5  # test files scanned per task for gitignored paths
+TEST_ENV_MAX_BYTES = 200_000  # bytes read per scanned test file
+# dirs the plan check never walks for test files: VCS, build and cache output, job worktrees (.wt), virtualenvs (.venv, .uv)
+PLAN_TEST_SCAN_SKIP_DIRS = frozenset({".git", "node_modules", "target", WORK_DIR, "dist", "__pycache__", ".wt", ".venv", ".uv"})
+
+NEG_GREP_RE = (
+    r"(?:!\s*(?:\w+\s+)?grep\b|\bgrep\s+-\w*[Lv]\w*\b)"  # a negative grep in a Done/Test line: `! grep`, `grep -L`, `grep -vq` (plan_rules.check_negative_tag)
+)
+MARKUP_TAGS = (
+    "script",
+    "style",
+    "div",
+    "span",
+    "a",
+    "img",
+    "link",
+    "meta",
+    "iframe",
+    "form",
+    "input",
+    "button",
+    "table",
+    "body",
+    "head",
+    "html",
+    "svg",
+    "canvas",
+    "video",
+    "audio",
+    "section",
+    "nav",
+    "ul",
+    "li",
+    "p",
+)  # tags whose bare ban the `neg:` warning names (a generic `<word` is also code: `Vec<String`)
+BARE_TAG_RE = (
+    r"<(?:" + "|".join(MARKUP_TAGS) + r")\\?[\"']"
+)  # a markup tag fragment that ends at the closing quote, escaped or not: `"<script"`, `\"<div\"` (no attribute, no `>`)
+WEBTEST_WARN_PREFIX = "webtest:"  # warning prefix of plan_rules.check_webtest_type; plan_check.errors_of never fails on it
+PREREQ_WARN_PREFIX = "prereq:"  # warning prefix of plan_rules.check_unlisted_prereq; plan_check.errors_of never fails on it
+DOCS_WAVE_PREFIX = "docs-wave:"  # error prefix of plan_rules.check_docs_wave (a docs task beside an undepended code task of its wave)
+DOCS_WAVE_DIR = "docs/"  # a Predicted path under this folder is a docs path (plan_rules.check_docs_wave)
+AFFECTED_WARN_PREFIX = "tests-use:"  # warning prefix of plan_rules.check_affected_tests; plan_check.errors_of never fails on it
+SCOPE_ALLOW_ALL = (
+    "tests",
+    "docs",
+    "notes",
+)  # pipeline.json `scope_allow`: kinds of file outside the predicted paths that are no finding (tests: a test file whose path holds a predicted file's stem; docs: under `docs_dir` or a .md file; notes: under SCOPE_NOTES_DIR)
+SCOPE_NOTES_DIR = ".notes"  # folder of project notes (kind `notes` of `scope_allow`)
+SCOPE_STEM_MIN = 3  # a predicted file's name stem shorter than this ties no test file to it
+SCOPE_TEST_RE = r"(?i)(?:^|[/._-])(?:tests?|spec)(?:[/._-]|$)"  # a test path
+SCOPE_HINT_NOTE = " Predicted paths are a planning hint: a file outside them is never a FAIL by itself."  # reviewer brief, every review
+HEADLESS_GREP_NOTE = " Refused in headless runs: recursive search in bash (`grep -r`, `grep -rn`; name the files, or use the Grep tool for those)."  # dev brief, every dev run: same wording as vibe_prompt TOOL_NOTES 'Refused in bash'
+TEST_BAN_KEY = "test_ban"  # pipeline.json: list of {"pattern": regex, "use": text}; a task `Test:` command part matching a pattern is an error naming `use` (plan_testcmd.check_test_ban)
+TEST_BAN_PREFIX = "testban:"  # error prefix of plan_testcmd.check_test_ban
+TEST_WRAP_KEY = "test_wrap"  # pipeline.json: list of {"match": regex, "require": text, "use": wrapper}; a task `Test:` line matching `match` must contain `require` (plan_testwrap.check_test_wrap)
+TEST_WRAP_PREFIX = "testwrap:"  # error prefix of plan_testwrap.check_test_wrap
+REQUIRED_CHECKS_KEY = (
+    "required_checks"  # pipeline.json: list of CI check names the project requires; absent or empty = off (plan_required_checks.check_required_checks)
+)
+REQUIRED_CHECKS_WARN_PREFIX = "required-checks:"  # warning prefix of plan_required_checks.check_required_checks; plan_check.errors_of never fails on it
+CI_WORKFLOW_RE = r"^\.github/workflows/[^/]+\.ya?ml$"  # a Predicted path matching this is a CI workflow file (plan_required_checks)
+CI_MATRIX_RE = r"(?i)\bmatrix\b"  # a task text with this word changes a matrix value of a CI workflow (plan_required_checks)
+CI_JOBS_KEY_RE = r"^jobs:\s*$"  # the top-level `jobs:` key of a CI workflow (plan_required_checks)
+CI_JOB_ID_RE = r"^  ([A-Za-z0-9_.-]+):\s*$"  # a job id key under `jobs:` (two-space indent) (plan_required_checks)
+CI_JOB_NAME_RE = r"^    name:\s*['\"]?(.*?)['\"]?\s*$"  # a job's display name key (four-space indent) (plan_required_checks)
+CI_JOB_MATRIX_RE = r"^\s+matrix:\s*$"  # a job block with this line holds a matrix (plan_required_checks)
+OPENAPI_PIN_KEY = "openapi_pin"  # pipeline.json: {"test": pin test file, "marker": text of the regenerating task}; absent or empty = off (project.openapi_pin)
+OPENAPI_PIN_PREFIX = "openapi-pin:"  # error prefix of plan_openapi_pin.check_openapi_pin
+OPENAPI_PIN_ROUTE_RE = r"(?i)\broutes?\b"  # a task file matching this adds an API route (plan_openapi_pin)
+OPENAPI_PIN_DESELECT_RE = r"--deselect[=\s]+\S+"  # a Test: part with this deselect no longer runs the pin (plan_openapi_pin)
+GATE_MODE_PREFIX = (
+    "gatemode:"  # error prefix of plan_gatemode.check_gate_modes: a final gate runs a script in its full mode though the script header lists modes
+)
+QRUN_OP_PREFIX = "qrun-op:"  # error prefix of plan_testcmd.check_qrun_operator
+QRUN_OPS = ("!", "&&", "||", "|", ";")  # a word right after `cs-qrun --` that is a shell operator: cs-qrun runs a program, not a shell (exit 127)
+QRUN_OP_RE = r"\bcs-qrun\s+--\s+(\S+)"  # the first word after `cs-qrun --` in a Test: line (plan_testcmd.check_qrun_operator)
+CHAIN_PREFIX = "test-chain:"  # error prefix of plan_testcmd.check_test_chain: a Test: line chains commands and one part is neither cs-qrun nor read-only
+CHAIN_OPS = ("&&", "||", ";")  # the separators that chain the commands of a Test: line (plan_testcmd.check_test_chain)
+CHAIN_SPLIT_RE = r"""'[^']*'|"[^"]*"|&&|\|\||;"""  # quoted text matches first, so a separator inside quotes is not a chain (plan_testcmd._chain_parts)
+TEST_COMMENT_PREFIX = (
+    "test-comment:"  # error prefix of plan_testcmd.check_test_comment: a Test: line ends with a trailing ` #` comment the gate reads as an argument
+)
+TEST_COMMENT_RE = r"""'[^']*'|"[^"]*"|(\s#)"""  # quoted text matches first; group 1 is an unquoted whitespace-then-# (plan_testcmd.check_test_comment)
+UNITTEST_PATH_PREFIX = (
+    "unittest-path:"  # error prefix of plan_testcmd.check_unittest_path: a Test: line runs `python3 -m unittest <file>.py`, which skips the project runner
+)
+UNITTEST_PATH_RE = r"\bunittest\s+(?:-\S+\s+)*(\S+\.py)(?=\s|$)"  # the test file a `-m unittest` Test: part names (plan_testcmd.check_unittest_path)
+UNITTEST_PATH_USE = "the project runner: scripts/dev.sh ptest {name}"  # the runner the unittest-path error names; {name} is the test file basename (plan_testcmd.check_unittest_path)
+COV_TEST_PREFIX = "cov-test:"  # error prefix of plan_testcmd.check_cov_test: the task text asks for --cov but no Test: line runs scripts/dev.sh pytest
+COV_TEST_RE = r"--cov(?:-xml)?\b"  # a coverage flag in the task text outside its Test: lines (plan_testcmd.check_cov_test)
+COV_TEST_RUNNER_RE = r"\bscripts/dev\.sh\s+pytest\b"  # a Test: part that runs the project pytest wrapper, the only runner that takes the coverage flags (plan_testcmd.check_cov_test)
+TOOLCMD_PREFIX = "toolcmd:"  # warning prefix of plan_toolcmd.check_toolcmd: a task changes a pipeline module that tool_cmd runs as a script, and no test of the task runs it so
+TOOLCMD_SUBDIR = "pipeline/"  # the tools subfolder whose modules tool sources run through tool_cmd("pipeline/<name>.py") (plan_toolcmd)
+TOOLCMD_RE = r"""\btool_cmd\(\s*["']pipeline/([\w.-]+\.py)["']\s*\)"""  # the module names a tool source passes to tool_cmd (plan_toolcmd.tool_cmd_modules)
+TOOLCMD_SKIP_DIR = "tests"  # tool folder the tool_cmd scan skips: a test that runs a module is a test, not a caller of it
+TOOLCMD_TEST_RE = r"(?:^|/)test_[\w.-]*\.py$"  # a Predicted path or Test: word that names a test file (plan_toolcmd.check_toolcmd)
+TIMING_GUARD_PREFIX = "timing-guard:"  # error prefix of plan_testcmd.check_timing_guard: a Test: line names a test file with opt-in timing guards (TIMING_TESTS skips them by default)
+TIMING_GUARD_RE = r"\btiming_sensitive\b|\bTIMING_TESTS\b"  # the opt-in skip marks of a test file (plan_testcmd.check_timing_guard)
+ISOLATED_PYTEST_PREFIX = "isolated-pytest:"  # error prefix of plan_testcmd.check_isolated_pytest: a Test: line runs python -I -m pytest
+ISOLATED_PYTEST_RE = (
+    r"\bpython3?\s+-I\s+(?:-\S+\s+)*-m\s+pytest\b"  # python -I -m pytest: -I drops PYTHONPATH and the venv (plan_testcmd.check_isolated_pytest)
+)
+ISOLATED_PYTEST_USE = "scripts/dev.sh pytest"  # the runner the isolated-pytest error names (plan_testcmd.check_isolated_pytest)
+GREP_CASE_PREFIX = (
+    "grep-case:"  # warning prefix of plan_testcmd.check_grep_case: a Test: `grep -q` without -i reads an Outputs file a model wrote, whose case may differ
+)
+GATE_USAGE_PREFIX = (
+    "gate-usage:"  # error prefix of plan_testcmd.check_gate_usage: a Test: line passes a file path to a gate script that takes none, or names no tier it takes
+)
+GREP_QUIET_OPTS = ("q", "--quiet", "--silent")  # grep options that make the exit code the only output (plan_testcmd.check_grep_case)
+GREP_CASE_OPTS = ("i", "--ignore-case")  # grep options that match regardless of case (plan_testcmd.check_grep_case)
+REGEX_ANCHOR_PREFIX = "regex-anchor:"  # error prefix of plan_regex_clause.check_regex_clause: a Test/Done grep regex over many paths has no anchor and no -F
+REGEX_CLAUSE_RE = r"(?m)^(?:Test|Done):\s*(.*)$"  # the Test: and Done: lines whose grep commands plan_regex_clause scans
+REGEX_ANCHOR_RE = r"\^|\\[b<>]|[\w./-]+\.\w+:\d+"  # a grep pattern is anchored by ^, a word boundary (\b, \<, \>) or a full path:line
+REGEX_GREP_RECURSIVE_LONG = ("--recursive", "--dereference-recursive")  # grep options that search a whole tree
+REGEX_GREP_RECURSIVE_LETTERS = "rR"  # short grep options (one dash, grouped allowed) that search a whole tree
+REGEX_GREP_FIXED_LONG = "--fixed-strings"  # grep option: the pattern is text, not a regex
+REGEX_GREP_FIXED_LETTER = "F"  # short grep option (one dash, grouped allowed): the pattern is text, not a regex
+REGEX_GREP_VALUE_OPTS = ("-A", "-B", "-C", "-m")  # grep options whose value is the next word, not a path or pattern
+TEST_ROOTS_KEY = "test_roots"  # pipeline.json: list of {"runner", "root"}: a test runner runs inside its root, so a Test: path must not repeat the root (plan_testroot.check_vitest_root)
+TEST_ROOT_PREFIX = "testroot:"  # error prefix of plan_testroot.check_vitest_root
+OUTPUT_PATH_PREFIX = "outputs:"  # error prefix of plan_outputs.check_output_paths: a code task's Predicted path is scratch output under the work folder or git-ignored (never committed)
+IGNORED_DONE_PREFIX = "ignored-done:"  # error prefix of plan_outputs.check_output_paths: a path-like token on a Done/Goal/Test line is git-ignored
+WORKTREE_PATH_PREFIX = "worktree:"  # error prefix of plan_outputs.check_worktree_paths: an Outputs:/Predicted paths: entry resolves outside the job worktree
+ABS_PATH_PREFIX = "outputs-abs:"  # error prefix of plan_outputs.check_abs_main_paths: a report or research task's Outputs:/Test: names an absolute path under the main checkout
+IGNORED_DONE_FIELDS = ("Done", "Goal", "Test")  # the task fields whose path-like tokens plan_outputs scans
+IGNORED_DONE_EXT_RE = r"\.[A-Za-z0-9]{1,8}$"  # a token with a file extension is a path (a token with a slash is one too)
+IGNORED_DONE_URL = "://"  # a token with this mark is a URL, never a path
+IGNORED_DONE_TRIM = "`'\"()[]<>,;:."  # punctuation stripped from both ends of a token before the path test
+RESEARCH_PREFIX = "research:"  # error prefix of plan_research.check_research: a research task has one tracked Outputs: path and a later task that depends on it names that path
+RESEARCH_HINT_PREFIX = "research-hint:"  # warning prefix of plan_research_hint.check_research_hint: a Goal/Done with a trigger word and no research dependency
+RESEARCH_WEB_PREFIX = "research-web:"  # error prefix of plan_research.check_research: a research task's Goal names a web source (scout has no web access: an ops step runs the researcher agent)
+RESEARCH_WEB_RE = r"://|\bon the web\b|\bonline\b|\bupstream (docs|source|project)\b"  # a research Goal with one of these marks needs web access (plan_research.check_research)
+RESEARCH_TEST_USE = (
+    "a dev task (Type: code) that writes that file and runs its own Test: line"  # the fix the research Test: error names (plan_research.check_research)
+)
+NEEDS_PREFIX = "plan-gap:"  # error prefix of plan_needs.check_needs: a `Needs: <path> :: <literal>` line whose repo file is missing or lacks the literal, and no dependency creates it
+NEEDS_SEP = "::"  # separates the repo path from the literal on a `Needs:` line
+WIRING_DIRS_KEY = "wiring_dirs"  # pipeline.json key: list of source dirs; a new module under one needs a mount (plan_wiring.check_wiring); absent = no check
+WIRING_PREFIX = "wiring:"  # error prefix of plan_wiring.check_wiring: a new module under a wiring dir has no tracked mount point in its task and no dependent `Mounts:` header
+REACH_PREFIX = "reach:"  # warning prefix of plan_wiring.check_wiring: a task with a `Mounts:` header has no Done line naming an entry proof
+MOUNTS_FIELD = "Mounts"  # task header field: `Mounts: task-N` names the new-module task this task mounts
+REACH_PROOF_RE = r"\b(?:entry|bundle|built|cli|route|e2e)s?\b"  # a Done line naming one of these proves the mount is reached (not only a harness, mock or fake)
+E2E_PREFIX = "e2e:"  # error prefix of plan_check.ui_e2e_problems: a `flags: ui` stage where no task in any wave has a Done line naming an end-to-end flow
+E2E_DONE_RE = r"(?is)(?=.*\b(?:e2e|end-to-end)\b)(?=.*\b(?:server|browser)\b)"  # a Done line naming an end-to-end flow against a real server or browser (not only mock or unit tests)
+UI_FLAG_PREFIX = "ui-flag:"  # error prefix of plan_check.ui_flag_problems: a task's `UI:` line disagrees with its Predicted paths (is_ui_path) or its title
+TOOLBLOCK_PREFIX = (
+    "tool-block:"  # error prefix of plan_toolblock.check_toolblock: a Test/Done names a JS tool whose smoke probe fails and the task has no ops-N dependency
+)
+KNIP_PROD_PREFIX = "knip-prod:"  # error prefix of plan_toolblock.check_toolblock: a Test/Done runs knip --production while the knip config has no entry key
+QUOTE_MISSING_PREFIX = (
+    "quote-missing:"  # error prefix of plan_quotes.check_quotes: a quoted message in a Done line is in no tracked file and the task text does not create it
+)
+QUOTE_WORDS = ("warning", "message", "text", "prints")  # the Done words that introduce a quoted message (plan_quotes)
+QUOTE_MIN_LEN = 12  # a quoted string shorter than this is not checked (plan_quotes)
+TOOLBLOCK_TOOLS = ("madge", "knip", "eslint")  # JS tools whose Test/Done use plan_toolblock probes (a word match, not a file name)
+KNIP_PROD_CMD = "knip --production"  # the Test/Done text that marks a knip production run (plan_toolblock)
+OPS_DEP_PREFIX = "ops-"  # task-id prefix of a manual ops row: a task that depends on one is exempt from tool-block (plan_toolblock)
+PINS_PREFIX = "pins:"  # error prefix of plan_pins.check_pinned_tests: a task edits a data or setting file that a test pins, and does not list that test
+PIN_DATA_EXTS = (".json", ".txt", ".csv", ".toml", ".yaml", ".yml")  # a Predicted path with one of these ends is a data file a test may pin
+PIN_DATA_DIR = "configuration"  # a Predicted path under a folder of this name is a setting file (plan_pins)
+PIN_PY_WORDS = ("word list", "default")  # a .py Predicted path is data when its name and one of these words are in the task text (plan_pins)
+DOCS_COUNT_PREFIX = "docs-count:"  # warning prefix of the docs-count rule (a task that writes a count or line number into docs)
+DOCS_COUNT_RE = (
+    r"(?i)line numbers?|path:line|count of|number of (files|lines|tests|functions|symbols)|\bN lines"  # a docs line that pins a count or a line number
+)
+DOCS_COUNT_MSG = (
+    "describe the behaviour instead and cite code by symbol; do not write counts or line numbers into a hand-written doc"  # tail of the docs-count error line
+)
+HAND_DOC_DIRS = ("docs/", "agent-pipeline/practices/")  # a hand-written doc is a .md path under one of these folders (plan_docs_counts)
+HAND_DOC_NAMES = ("ORCHESTRATOR.md",)  # a hand-written doc by file name (plan_docs_counts)
+TESTCMD_WARN_PREFIX = "testcmd:"  # prefix of plan_testcmd.check_bare_test_runner, an error since the M25 retro (the name stays: plan_check re-exports it)
+TESTRUNNER_PREFIX = "testrunner:"  # prefix of plan_testcmd.check_bare_test_runner when no test command is named and a Test line runs bare pytest with no `uv run` (any probe result)
+TESTRUNNER_PROBE = ("python3", "-c", "import pytest")  # argv of the probe: exit 0 means pytest imports here
+TESTRUNNER_PROBE_TIMEOUT_S = 30  # seconds the probe may run before it counts as a failure
+TESTRUNNER_WORKING_FORM = "uv run --with pytest python -m pytest"  # the runner the `testrunner:` error names
+MARKER_EMPTY_PREFIX = "marker-empty:"  # prefix of plan_marker_select.check_empty_marker: a `-m EXPR` Test: part selects no test
+MARKER_COLLECT_ARGV = (
+    "python3",
+    "-m",
+    "pytest",
+    "--collect-only",
+    "-q",
+)  # argv that lists the tests of a Test: part, run in the workspace (the probe's interpreter)
+MARKER_COLLECT_TIMEOUT_S = 120  # seconds the collect run may take before the check reports it cannot collect
+MARKER_NO_PYTEST_RE = r"No module named pytest\s*$"  # stderr tail of a collect run whose interpreter has no pytest; the part is skipped (plan_marker_select)
+MARKER_EMPTY_EXIT = 5  # pytest exit code when no test was collected; any other non-zero exit is a collect failure
+MARKER_OPT = "-m"  # the pytest option whose next token is the marker expression (plan_marker_select)
+MARKER_PYTEST_WORDS = ("pytest", "py.test")  # the command word that starts a pytest call (plan_marker_select)
+MARKER_PYTEST_PATH_SUFFIXES = ("/pytest", "/py.test")  # a pytest command given by full path, `/usr/bin/pytest` (plan_marker_select)
+MARKER_NODE_SEP = "::"  # the pytest node-id separator: `tests/a.py::test_x` (plan_marker_select)
+MARKER_TEST_FILE_SUFFIX = ".py"  # a Test: line word ending with this names a test file (plan_marker_select)
+TESTCMD_HINT_KEY = "test_command_hint"  # pipeline.json: the project's real test command (what a `Test:` line should run instead of bare pytest); when unset a `gates` command that runs pytest through a wrapper is used
+BARE_RUNNER_RE = r"^(?:pytest|py\.test|(?:python[\d.]*)(?:\s+-\w+)*\s+-m\s+pytest)(?:\s|$)"  # a command that starts pytest with no wrapper
+AFFECTED_MIN_STEM = 4  # a file name stem shorter than this (`io`, `app`) matches too much to say which tests use it
+AFFECTED_MAX_TESTS = 10  # more tests than this mention one name: it is too common to say which assert the old behaviour, no warning
+AFFECTED_CODE_EXTS = (
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".py",
+    ".rs",
+)  # only code files and code tests are matched by name (data, docs and styles are named by far too many tests)
+AFFECTED_TEST_DIRS = {"test", "tests"}  # a file under a directory of this name is a test file
+AFFECTED_SOURCE_ROOT = (
+    "agent-pipeline/tools"  # import root of the pipeline package: a planned path maps to its dotted module under it; its `tests` dir is scanned for importers
+)
+AFFECTED_SHOWN = 5  # tests named in one `affected:` line
+NEG_WARN_PREFIX = "neg:"  # warning prefix of that rule; plan_check.errors_of never fails on it
+SKIP_GATE_RE = r"pytest\.mark\.skipif|pytest\.skip\("  # a task file that skips a test: cs-qrun exits 3 on it (plan_rules.check_skip_gate)
+SKIP_GATE_WARN_PREFIX = "skip-gate:"  # warning prefix of that rule; plan_check.errors_of never fails on it
+SKIP_GATE_MSG = "cs-qrun exits 3 on a skipped test; use a registered marker the conftest deselects when its precondition is missing"
+GENERATED_MARKER_KEY = "generated_marker"  # pipeline.json: regex; a tracked file whose first GENERATED_HEAD_LINES lines match it is a generated file
+GENERATED_MARKER_RE = r"(?i)generated by|do not edit"  # default of `generated_marker`
+GENERATED_HEAD_LINES = 5  # lines at the top of a file searched for the generated marker
+GENERATED_WARN_PREFIX = "generated:"  # warning prefix of plan_rules.check_generated_paths; plan_check.errors_of never fails on it
+NEW_TEST_GLOB = "test_*.py"  # name of a new test file a task creates (plan_rules.check_new_test_run)
+NEW_TEST_RUN_PREFIX = "test-run:"  # error prefix of plan_rules.check_new_test_run: the new test file no Test line runs
+PYTEST_NAME = "pytest"  # a Test: command token with this basename is a pytest run (plan_collect.collect_problems)
+PYTEST_COLLECT_FLAG = "--collect-only"  # appended to a pytest Test: command: it lists the tests without running them
+PYTEST_NO_TESTS_EXIT = 5  # pytest exit code when no test was collected (plan_collect.collect_problems: a zero-test selector)
+PYTEST_COLLECT_TIMEOUT_S = 120  # one `--collect-only` run of a pytest Test: command

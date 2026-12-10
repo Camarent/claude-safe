@@ -1,0 +1,8 @@
+agent-pipeline/tools/pipeline/cli_plan.py
+agent-pipeline/tools/pipeline/cmdindex.py
+agent-pipeline/tools/pipeline/commit_subject.py
+agent-pipeline/tools/pipeline/ctx.py
+agent-pipeline/tools/pipeline/e1.py
+agent-pipeline/tools/pipeline/gate_paths.py
+agent-pipeline/tools/pipeline/gate_secrets.py
+agent-pipeline/tools/pipeline/generated.py

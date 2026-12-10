@@ -1,0 +1,8 @@
+agent-pipeline/tools/pipeline/progress.py
+agent-pipeline/tools/pipeline/public_words.py
+agent-pipeline/tools/pipeline/requests.py
+agent-pipeline/tools/pipeline/scopeguard.py
+agent-pipeline/tools/pipeline/scratch.py
+agent-pipeline/tools/pipeline/serve_rule.py
+agent-pipeline/tools/pipeline/shellwords.py
+agent-pipeline/tools/pipeline/stage_recall.py

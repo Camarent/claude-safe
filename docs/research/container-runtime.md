@@ -45,7 +45,7 @@ The container home is `/root` (HOME stays `/root`, owned by the `node` user afte
 | `/root/.claude/plugins/` | `claude plugin marketplace add` and `install` of ponytail; entrypoint disables it unless `PONYTAIL=1` | yes |
 | `/root/.claude/settings.json` (plugin enable flag) | `claude plugin disable` or `enable` | yes |
 
-### Pipeline tools (`.claude/tools`, `.claude/bin`)
+### Pipeline tools (`agent-pipeline/tools`, `agent-pipeline/bin`)
 
 | Path | Writer | Keep in state dir |
 | --- | --- | --- |

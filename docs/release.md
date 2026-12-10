@@ -50,7 +50,7 @@ Both files must hold the version, one match each. `types` is not set, so the def
 3. Nothing lands and the release head is already tagged: the step reports no release. An existing tag on the same commit is reused; a tag on another commit blocks the step. An existing GitHub release is reported, not created again.
 
 ## Tag workflow template
-`.claude/skills/prepare-repo/release-tag.yml` is a tag-triggered build workflow. The pipeline creates the release; the workflow only attaches files to it with `gh release upload --clobber`.
+`agent-pipeline/skills/prepare-repo/release-tag.yml` is a tag-triggered build workflow. The pipeline creates the release; the workflow only attaches files to it with `gh release upload --clobber`.
 - Copy it to `.github/workflows/<name>.yml`, replace the BUILD step, and set `extra_workflow` to that file name.
 - Its tag filter must equal `tag_pattern` (the template uses `v*.*.*`).
 - `_release` stops with a `Blocked` error when `extra_workflow` is not a tracked file at the landed commit.

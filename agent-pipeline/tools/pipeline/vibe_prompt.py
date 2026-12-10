@@ -1,0 +1,78 @@
+"""vibe_prompt: the prompt a Mistral Vibe run gets for one role: the lp navigation lines first, then the agent file's role rules without the
+Claude-only tool lines, the guideline digest for the changed paths and a stop rule. The repo's own context files (AGENTS.md and the like)
+are never read or passed; the session args carry the prompt and nothing else."""
+
+import os
+import re
+
+from . import guidelines, vibe_guard
+from .configuration import ADD_DIR_FLAG, DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, GUIDELINES_DIR, SCOPE_NOTES_DIR, VIBE_CLAUDE_ONLY_TOOLS, WORK_DIR
+from .util import split_fence
+
+# the agent-file lines that teach lp navigation (kept, moved to the top of the prompt)
+LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")
+CLAUDE_ONLY = re.compile(r"\b(" + "|".join(VIBE_CLAUDE_ONLY_TOOLS) + r")\b")
+SENTENCE_END = re.compile(r"(?<=\.) ")
+TOOL_NOTES = (
+    "Tools in this run (Mistral Vibe, headless: a call that needs an approval is refused, nothing asks you):\n"
+    "- Read a file with the read_file tool or `cat FILE`. Search a folder or the whole tree with the grep tool (it is recursive); in bash use `grep PATTERN FILE...`. List with `ls DIR` or `find DIR -name PATTERN` (no -exec). Pipes such as `| head -20` and `2>/dev/null` work.\n"
+    "- Refused in bash: `grep -r` over a path outside the worktree or in a command with a `cd`, `grep -R` (it follows links), `ls -R`, `sh -c`, `xargs`, brace expansion `{a,b}`, and `git push`. "
+    "Allowed forms: name the files (`grep needle docs/a.md docs/b.md`, a glob like `docs/*.md` works), or give a path inside the worktree (`grep -rn needle docs`). Use the grep tool for any search too. "
+    "A leading `cd` to the worktree is dropped only when the command is rewritten; do not `cd` elsewhere, since a `cd` to another directory is kept; absolute paths inside the worktree work too. Do not retry a refused call in another form: find the files first, "
+    "for example `find docs -name '*.md'`.\n"
+    "- The `.work/` folder is readable file by file with paths as the assignment gives them. You cannot write there: do not write the report file. Your final answer is your report: "
+    "start it with the VERDICT line the brief asks for, the driver saves it.\n"
+    "- Two refused calls in a row mean you are blocked: stop and reply `BLOCKED: <what you need>`."
+)
+STOP_RULE = (
+    "Stop rule: fix the bug, run the Test line once. When it passes, commit the work with `python3 -I agent-pipeline/tools/wt.py commit` if the assignment asks for a commit, "
+    "give the report as your final answer, and stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
+)
+
+
+def _drop_claude_sentences(line):
+    """-> the line without its Claude-only sentences; the other sentences of the line stay."""
+    return " ".join(sentence for sentence in SENTENCE_END.split(line) if not CLAUDE_ONLY.search(sentence))
+
+
+def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELINES_DIR):
+    """-> (prompt, session args) for one vibe run. The frontmatter is not sent; `repo` only names the repo the paths belong to."""
+    _, body = split_fence(agent_text)
+    lp_lines = [line for line in body.split("\n") if LP_LINE.match(line)]
+    rules = [_drop_claude_sentences(line) for line in body.split("\n") if not LP_LINE.match(line)]
+    rules = [line for line in rules if line.strip()]
+    digest = guidelines.digest(repo, changed_paths, guidelines_dir)
+    sections = [
+        "\n".join(lp_lines),
+        "Role rules:\n" + "\n".join(rules).strip(),
+        "Guidelines for the changed files:\n" + "\n".join(digest),
+        TOOL_NOTES,
+        STOP_RULE,
+        "Assignment:\n" + task_prompt.strip(),
+    ]
+    prompt = "\n\n".join(section for section in sections if section.strip())
+    return prompt, ["-p", prompt]
+
+
+def _flag_values(args, flag):
+    """-> the value after each FLAG in the claude session ARGS."""
+    return [args[i + 1] for i, a in enumerate(args[:-1]) if a == flag]
+
+
+def session_inputs(args, repo, changed_paths=()):
+    """-> (prompt, agent tools, read dirs) of the vibe run for the claude session ARGS (claude.claude_args: `--agent NAME`, `--add-dir D`, the task prompt last).
+    The prompt is render() of the agent file and the task prompt; the tools are the agent file's frontmatter tools; the read dirs are the `.work` dirs the
+    session may read (its task file and the stage reports) and the `.notes` dir next to each, the only add-dir the vibe run takes besides the practices folder: the project root stays out.
+    An agent without a file (or no agent) runs on the task prompt alone with no tool list."""
+    task_prompt = args[-1]
+    agents = _flag_values(args, "--agent")
+    agent_file = os.path.join(os.environ.get(ENV_AGENTS_DIR, DEFAULT_AGENTS_DIR), agents[0] + ".md") if agents else ""
+    read_dirs = [d for d in _flag_values(args, ADD_DIR_FLAG) if os.path.basename(os.path.normpath(d)) == WORK_DIR]
+    notes_dirs = [os.path.join(os.path.dirname(os.path.normpath(d)), SCOPE_NOTES_DIR) for d in read_dirs]  # the project notes sit next to `.work`
+    read_dirs += [d for d in notes_dirs if os.path.isdir(d)]
+    if not agent_file or not os.path.isfile(agent_file):
+        return task_prompt, (), read_dirs
+    with open(agent_file, encoding="utf-8") as f:
+        agent_text = f.read()
+    prompt, _ = render(agent_text, task_prompt, repo, changed_paths)
+    return prompt, vibe_guard.frontmatter_tools(agent_file), read_dirs

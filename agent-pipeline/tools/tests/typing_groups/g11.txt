@@ -1,0 +1,6 @@
+agent-pipeline/tools/pipeline/stagedir.py
+agent-pipeline/tools/pipeline/starter_tools.py
+agent-pipeline/tools/pipeline/tasks.py
+agent-pipeline/tools/pipeline/triggers.py
+agent-pipeline/tools/pipeline/util.py
+agent-pipeline/tools/pipeline/verdicts.py

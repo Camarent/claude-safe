@@ -4,7 +4,9 @@ set -euo pipefail
 imageName="claude-safe"
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 dockerfilePath="$scriptDir"
-pipelineSrcDir="$scriptDir/.claude"
+pipelineSrcDir="$scriptDir/agent-pipeline"
+# The pre-move source dir: the legacy migration below reads the old untracked state from it.
+legacySrcDir="$scriptDir/.claude"
 # Top-level items of pipelineSrcDir mounted read-only into the container home.
 installItems=(agents bin commands git practices skills tools CLAUDE.md EXTRA-TOOLS.md ORCHESTRATOR.md paths.json)
 # Container home lives outside the checkout: the state dir is mounted at /root.
@@ -249,9 +251,9 @@ fi
 legacyMarker="$stateDir/.migrated-from-repo"
 credentialsName=".credentials.json"
 rulesAndSettings=(CLAUDE.md settings.json)
-pipelineRel="${pipelineSrcDir#"$scriptDir"/}"
+pipelineRel="${legacySrcDir#"$scriptDir"/}"
 
-# Top-level names under pipelineSrcDir that git tracks; the install item list when git cannot answer.
+# Top-level names under legacySrcDir that git tracks; the install item list when git cannot answer.
 legacyTrackedNames() {
     local path trackedPaths
     if ! trackedPaths="$(git -C "$scriptDir" ls-files -- "$pipelineRel" 2>/dev/null)"; then
@@ -278,12 +280,12 @@ migrateLegacyHome() {
     local name tracked stamp legacyDir target known
     local -a trackedNames=() untracked=()
     if [[ -f "$legacyMarker" ]]; then
-        if [[ -e "$pipelineSrcDir/$credentialsName" ]]; then
-            echo "claude-safe: $credentialsName reappeared in $pipelineSrcDir after migration; left unchanged, move it into $stateDir/.claude by hand" >&2
+        if [[ -e "$legacySrcDir/$credentialsName" ]]; then
+            echo "claude-safe: $credentialsName reappeared in $legacySrcDir after migration; left unchanged, move it into $stateDir/.claude by hand" >&2
         fi
         return 0
     fi
-    [[ -d "$pipelineSrcDir" ]] || return 0
+    [[ -d "$legacySrcDir" ]] || return 0
     mapfile -t trackedNames < <(legacyTrackedNames)
     while IFS= read -r name; do
         known=false
@@ -295,7 +297,7 @@ migrateLegacyHome() {
         if [[ "$known" == false ]]; then
             untracked+=("$name")
         fi
-    done < <(ls -A "$pipelineSrcDir")
+    done < <(ls -A "$legacySrcDir")
     if (( ${#untracked[@]} == 0 )); then
         return 0
     fi
@@ -304,7 +306,7 @@ migrateLegacyHome() {
     mkdir -p "$legacyDir" || return 1
     for name in "${untracked[@]}"; do
         target="$(legacyTargetDir "$name")"
-        cp -an "$pipelineSrcDir/$name" "$target/" || return 1
+        cp -an "$legacySrcDir/$name" "$target/" || return 1
     done
     for name in "${rulesAndSettings[@]}"; do
         known=false
@@ -313,14 +315,14 @@ migrateLegacyHome() {
                 known=true
             fi
         done
-        if [[ -e "$pipelineSrcDir/$name" && "$known" == false ]]; then
-            cp -an "$pipelineSrcDir/$name" "$stateDir/.claude/" || return 1
+        if [[ -e "$legacySrcDir/$name" && "$known" == false ]]; then
+            cp -an "$legacySrcDir/$name" "$stateDir/.claude/" || return 1
         fi
     done
     for name in "${untracked[@]}"; do
-        mv "$pipelineSrcDir/$name" "$legacyDir/" || return 1
+        mv "$legacySrcDir/$name" "$legacyDir/" || return 1
     done
-    echo "claude-safe: legacy home moved out of $pipelineSrcDir to $legacyDir"
+    echo "claude-safe: legacy home moved out of $legacySrcDir to $legacyDir"
     printf '%s\n' "$stamp" > "$legacyMarker" || return 1
 }
 

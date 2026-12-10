@@ -1,6 +1,6 @@
 # Local-model fallback audit
 
-Every call site that uses the local model, and whether it falls back to one metered Haiku session when the local model is down. Files are under `.claude/tools`. `metered` means the call spends paid tokens; the local model itself is free.
+Every call site that uses the local model, and whether it falls back to one metered Haiku session when the local model is down. Files are under `agent-pipeline/tools`. `metered` means the call spends paid tokens; the local model itself is free.
 
 Reference fallback: `pipeline/context_fallback.py` `context_fallback` (one headless Haiku session over the lp outlines and symbol definitions of the request, one `metrics.session_line` row).
 

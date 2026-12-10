@@ -1,0 +1,7 @@
+agent-pipeline/tools/pipeline/configuration/flags.py
+agent-pipeline/tools/pipeline/configuration/gitbranch.py
+agent-pipeline/tools/pipeline/configuration/literals.py
+agent-pipeline/tools/pipeline/configuration/paths.py
+agent-pipeline/tools/pipeline/configuration/project.py
+agent-pipeline/tools/pipeline/configuration/publish.py
+agent-pipeline/tools/pipeline/gate_record.py
