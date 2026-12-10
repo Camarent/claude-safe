@@ -4,7 +4,20 @@ import collections
 import os
 import time
 
-from .configuration import EV_DISPATCH, EV_REPORT, EV_SKIP, EVENT_LINE_FORMAT, PLAN_FILE, TASKS_FILE, VIBE_PROVIDER
+from .configuration import (
+    EV_DISPATCH,
+    EV_FIXER_RUN,
+    EV_REPORT,
+    EV_SESSION,
+    EV_SKIP,
+    EVENT_LINE_FORMAT,
+    METRICS_LOG,
+    PHASES_DIR,
+    PLAN_FILE,
+    STATUS_FEATURE_COST_FORMAT,
+    TASKS_FILE,
+    VIBE_PROVIDER,
+)
 from .plan_files import parse_phase_rows
 from .steps import history
 from .tasks import parse_tasks
@@ -15,7 +28,7 @@ def position(tasks_md) -> str:
     """`p2/3 02-api` for a stage folder `.work/<feature>/phases/NN-name`, else the folder name."""
     folder = os.path.dirname(os.path.abspath(tasks_md))
     parent = os.path.dirname(folder)
-    if os.path.basename(parent) == "phases":
+    if os.path.basename(parent) == PHASES_DIR:
         names = [p["dir"] for p in parse_phase_rows(read_text(os.path.join(os.path.dirname(parent), PLAN_FILE)))]
         if os.path.basename(folder) in names:
             return f"p{names.index(os.path.basename(folder)) + 1}/{len(names)} {os.path.basename(folder)}"
@@ -41,8 +54,25 @@ def _other_provider_part(c) -> str:
     return f" · {other} {VIBE_PROVIDER} calls" if other else ""
 
 
+def _feature_logs(stage_dir) -> list[str]:
+    """The metrics logs of the feature a stage folder belongs to: the feature's own log, then each phase's log. Just the stage's log when it is not a phase."""
+    parent = os.path.dirname(stage_dir)
+    if os.path.basename(parent) != PHASES_DIR:
+        return [os.path.join(stage_dir, METRICS_LOG)]
+    phases = [os.path.join(parent, name, METRICS_LOG) for name in sorted(os.listdir(parent))] if os.path.isdir(parent) else []
+    return [os.path.join(os.path.dirname(parent), METRICS_LOG), *phases]
+
+
+def feature_cost(c) -> tuple[float, float]:
+    """-> (feature USD, fixer USD): the session and fixer_run rows of every log of the feature of stage c, each row read once."""
+    rows = [r for path in _feature_logs(c.w) for r in read_jsonl(path)]
+    fixer = sum(r.get("cost_usd") or 0 for r in rows if r.get("ev") == EV_FIXER_RUN)
+    sessions = sum(r.get("cost_usd") or 0 for r in rows if r.get("ev") == EV_SESSION)
+    return sessions + fixer, fixer
+
+
 def status_line(c, ds) -> str:
-    """`[p2/3 02-api] wave 1/2 · tasks 2/5 done · dev×2 reviewer · 14 model calls · $0.42` (steps outside the task waves show their id)."""
+    """`[p2/3 02-api] wave 1/2 · tasks 2/5 done · dev×2 reviewer · 14 model calls · $0.42 · feature $1.10 (fixer $0.20, 18%)` (steps outside the task waves show their id)."""
     tm = os.path.join(c.w, TASKS_FILE)
     tasks = {t["id"]: t for t in parse_tasks(tm)}
     evs = read_jsonl(c.log)
@@ -53,7 +83,12 @@ def status_line(c, ds) -> str:
     )
     where = _where(c.tasks(), tasks, ds)
     who = " ".join(f"{k}×{n}" if n > 1 else k for k, n in collections.Counter(d["agent"] for d in ds).items())
-    return f"[{position(tm)}] {where} · tasks {done}/{len(tasks)} done · {who} · planned {c.disp}{'/' + str(c.limit) if c.limit else ''} Sonnet/Opus calls{_other_provider_part(c)} · ${c.cost:.2f}"
+    total, fixer = feature_cost(c)
+    share = f"{fixer / total if total else 0:.0%}"
+    return (
+        f"[{position(tm)}] {where} · tasks {done}/{len(tasks)} done · {who} · planned {c.disp}{'/' + str(c.limit) if c.limit else ''} Sonnet/Opus calls"
+        f"{_other_provider_part(c)} · ${c.cost:.2f}{STATUS_FEATURE_COST_FORMAT.format(total=total, fixer=fixer, share=share)}"
+    )
 
 
 def event_line(e) -> str:

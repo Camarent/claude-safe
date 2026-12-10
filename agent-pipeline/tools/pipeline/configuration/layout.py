@@ -66,6 +66,7 @@ DIGEST_STAT_CAP = 40  # `git diff --stat` lines kept per repo in a phase digest
 DIGEST_CHARS_CAP = 12000  # hard cap of the whole digest text in a phase context
 METRICS_LOG = "metrics.jsonl"  # a stage's session metrics inside WORK_DIR
 EV_FIXER_RUN = "fixer_run"  # metrics.jsonl event: one fixer session run on a paused driver's open ask
+USAGE_TOKEN_KEYS = ("input", "output", "cache_read", "cache_write")  # claude usage keys that count as tokens (claude.usage)
 FIXES_DIR = "fixes"  # the fixer's report folder inside a stage's WORK_DIR
 FIX_REPORT_NAME = "fix-{ask_id}.md"  # the fix report of one open ask, written into FIXES_DIR
 FIX_FIXED = "fixed"  # fix report status: the thing that blocked the driver now passes

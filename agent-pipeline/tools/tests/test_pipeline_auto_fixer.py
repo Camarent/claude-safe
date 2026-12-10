@@ -59,7 +59,7 @@ class Harness:
     def read_asks(self, stage):
         return list(self.asks)
 
-    def record(self, stage, asks, start, end, status):
+    def record(self, stage, asks, start, end, status, usage=None):
         self.records.append((list(asks), status))
 
     def supervise(self, settings=ON):

@@ -30,6 +30,9 @@ STATUS_LINE_DONE = "{task} done"  # wave status line of a finished task (reviewe
 STATUS_LINE_OPEN = "{task} open"  # wave status line of a task with no dispatch or report since its last retry
 STATUS_LINE_PASSED = "passed {passed}/{total}"  # wave status line counting the finished tasks over all tasks
 STATUS_LINE_RUNNING_LIST = "running: {running}"  # wave status line naming the steps that run now, comma-joined
+STATUS_FEATURE_COST_FORMAT = (
+    " · feature ${total:.2f} (fixer ${fixer:.2f}, {share})"  # progress status line suffix: the feature's total USD, the fixer's USD and its share of the total
+)
 ROUND_WORD = "round"  # word before the reviewer round number in a status line
 STATUS_NEXT_RETRY = "dev retrying"  # next action shown after a reviewer FAIL of the current round
 STEP_LABEL_REVIEW = "review"  # step name of the reviewer role in a status line

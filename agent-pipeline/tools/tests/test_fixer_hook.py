@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import (
     BLOCKED_FILE,
+    EV_FIXER_RUN,
     EXIT_BLOCKED,
     EXIT_OK,
     FIX_FIXED,
@@ -17,10 +18,12 @@ from pipeline.configuration import (
     FIX_REPORT_NAME,
     FIXER_FALLBACK_ASK,
     FIXES_DIR,
+    METRICS_LOG,
     ORCH_LOG,
     TASKS_FILE,
 )
-from pipeline.fixer_hook import FixerSettings, read_open_asks, report_path, supervise
+from pipeline.fixer_hook import FixerSettings, read_open_asks, record_to_stage, report_path, supervise
+from pipeline.util import read_jsonl
 
 ON = FixerSettings(enabled=True, max_runs=2)
 
@@ -32,8 +35,9 @@ def _header(ask_id, status):
 class Stub:
     """Scripted driver exit codes and open asks; a fixer that writes one report per ask with the given status."""
 
-    def __init__(self, stage, driver_codes, asks_per_pause, status=FIX_FIXED, write_reports=True):
+    def __init__(self, stage, driver_codes, asks_per_pause, status=FIX_FIXED, write_reports=True, usage=None):
         self.stage = stage
+        self.usage = usage  # the usage dict the fixer session returns; None: the stub reports no usage
         self.driver_codes = list(driver_codes)
         self.asks_per_pause = list(asks_per_pause)
         self.status = status
@@ -64,12 +68,13 @@ class Stub:
                 with open(report_path(stage, ask), "w", encoding="utf-8") as fh:
                     fh.write(_header(ask, self.status))
         self.active = None
+        return self.usage
 
     def read_asks(self, stage):
         self.calls.append("asks")
         return self.asks_per_pause.pop(0) if self.asks_per_pause else []
 
-    def record(self, stage, asks, start, end, status):
+    def record(self, stage, asks, start, end, status, usage=None):
         self.calls.append("record")
         self.records.append((stage, list(asks), start, end, status))
 
@@ -99,6 +104,14 @@ class FixerHookTest(unittest.TestCase):
         recorded_stage, asks, start, end, status = stub.records[0]
         self.assertEqual((recorded_stage, asks, status), (self.stage, ["a1"], FIX_FIXED))
         self.assertLessEqual(start, end)
+
+    def test_fixer_row_carries_session_tokens_and_cost(self):
+        usage = {"input": 10, "output": 5, "cache_read": 3, "cache_write": 2, "cost_usd": 0.5}
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_OK], [["a1"]], usage=usage)
+        supervise(self.stage, stub.run_driver, stub.run_fixer, stub.read_asks, ON, record_to_stage)
+        rows = [r for r in read_jsonl(os.path.join(self.stage, METRICS_LOG)) if r["ev"] == EV_FIXER_RUN]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["tokens"], rows[0]["cost_usd"]), (20, 0.5))
 
     def test_partial_same_ask_reruns_fixer_up_to_max_runs(self):
         stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED, EXIT_BLOCKED], [["a1"], ["a1"], ["a1"]], status=FIX_PARTIAL)

@@ -11,8 +11,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_wave, cli_wave_status, progress
+from pipeline import cli_wave, cli_wave_status, fixer_hook, progress
+from pipeline.configuration import EV_FIXER_RUN, EV_SESSION, EXIT_BLOCKED, EXIT_OK, FIXES_DIR, METRICS_LOG
 from pipeline.ctx import Ctx
+from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -46,12 +48,58 @@ class StatusLine(unittest.TestCase):
         c.disp = 7
         c.cost = 0.4
         line = progress.status_line(c, [{"id": "a2", "agent": "dev"}, {"id": "a3", "agent": "dev"}])
-        self.assertEqual(line, "[p2/3 02-b] wave 2/2 · tasks 1/5 done · dev×2 · planned 7 Sonnet/Opus calls · $0.40")
+        self.assertEqual(line, "[p2/3 02-b] wave 2/2 · tasks 1/5 done · dev×2 · planned 7 Sonnet/Opus calls · $0.40 · feature $0.00 (fixer $0.00, 0%)")
         self.assertIn("final-test", progress.status_line(c, [{"id": "a4", "agent": "script"}]))  # a stage-end step shows its id
         plain = os.path.join(d, ".work", "plain")
         os.makedirs(plain)
         open(os.path.join(plain, "TASKS.md"), "w").close()
         self.assertTrue(progress.status_line(Ctx(SimpleNamespace(stage="plain", dir=d)), []).startswith("[plain]"))  # an ordinary stage: just its name
+
+
+class FeatureCostInStatusLine(unittest.TestCase):
+    def test_feature_total_counts_each_phase_planning_and_fixer_row_once(self):
+        d = tracked_mkdtemp()
+        feat = os.path.join(d, ".work", "F")
+        stage = os.path.join(feat, "phases", "02-b")
+        os.makedirs(stage)
+        os.makedirs(os.path.join(feat, "phases", "01-a"))
+        open(os.path.join(stage, "TASKS.md"), "w").close()
+        with open(os.path.join(feat, "metrics.jsonl"), "w") as f:  # planning sessions sit in the feature's own log
+            f.write(json.dumps({"ev": "session", "id": "s", "agent": "dev", "model": "m", "cost_usd": 0.2}) + "\n")
+        with open(os.path.join(feat, "phases", "01-a", "metrics.jsonl"), "w") as f:
+            f.write(json.dumps({"ev": "session", "id": "s", "agent": "dev", "model": "m", "cost_usd": 0.3}) + "\n")
+        with open(os.path.join(stage, "metrics.jsonl"), "w") as f:
+            f.write(json.dumps({"ev": "session", "id": "s", "agent": "dev", "model": "m", "cost_usd": 0.4}) + "\n")
+            f.write(json.dumps({"ev": "fixer_run", "cost_usd": 0.1}) + "\n")
+        c = Ctx(SimpleNamespace(stage="F/phases/02-b", dir=d))
+        self.assertTrue(progress.status_line(c, []).endswith("· $0.40 · feature $1.00 (fixer $0.10, 10%)"))
+
+    def test_fixer_run_from_supervise_shows_same_cost_in_row_and_line(self):
+        d = tracked_mkdtemp()
+        feat = os.path.join(d, ".work", "F")
+        stage = os.path.join(feat, "phases", "02-b")
+        os.makedirs(stage)
+        open(os.path.join(stage, "TASKS.md"), "w").close()
+        with open(os.path.join(stage, METRICS_LOG), "w") as f:
+            f.write(json.dumps({"ev": EV_SESSION, "id": "s", "agent": "dev", "model": "m", "cost_usd": 0.4}) + "\n")
+        codes = [EXIT_BLOCKED, EXIT_OK]
+        os.makedirs(os.path.join(stage, FIXES_DIR))
+        with open(fixer_hook.report_path(stage, "a1"), "w", encoding="utf-8") as fh:
+            fh.write("ask id: a1\nstep: s1\ncause: code\nstatus: fixed\nproof command: pytest\n\nbody\n")
+        usage = {"input": 10, "output": 5, "cache_read": 3, "cache_write": 2, "cost_usd": 0.5}
+        fixer_hook.supervise(
+            stage,
+            lambda: codes.pop(0),
+            lambda stage_dir, asks, reports: usage,
+            lambda stage_dir: ["a1"],
+            fixer_hook.FixerSettings(enabled=True, max_runs=1),
+            fixer_hook.record_to_stage,
+        )
+        rows = [r for r in read_jsonl(os.path.join(stage, METRICS_LOG)) if r["ev"] == EV_FIXER_RUN]
+        self.assertEqual(rows[0]["cost_usd"], 0.5)
+        self.assertEqual(rows[0]["tokens"], 20)
+        c = Ctx(SimpleNamespace(stage="F/phases/02-b", dir=d))
+        self.assertTrue(progress.status_line(c, []).endswith("· feature $0.90 (fixer $0.50, 56%)"))
 
 
 class EventLine(unittest.TestCase):

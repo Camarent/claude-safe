@@ -31,6 +31,7 @@ from pipeline.configuration import (
     RUN_MODE,
     STAGE_OPT,
     TASKS_FILE,
+    USAGE_TOKEN_KEYS,
     WORK_DIR,
     project,
 )
@@ -39,9 +40,9 @@ from pipeline.tasks import parse_tasks
 from pipeline.util import read_jsonl
 
 RunDriver = Callable[[], int]
-RunFixer = Callable[[str, list[str], list[str]], None]
+RunFixer = Callable[[str, list[str], list[str]], dict | None]  # returns the session usage dict, None when none is reported
 ReadAsks = Callable[[str], Sequence[str]]
-Record = Callable[[str, list[str], float, float, str], None]
+Record = Callable[[str, list[str], float, float, str, dict | None], None]  # the last arg: the fixer session usage (RunFixer)
 
 
 class FixerSettings(NamedTuple):
@@ -103,9 +104,9 @@ def supervise(
             return code
         reports = [report_path(stage, ask) for ask in asks]
         start = time.time()
-        run_fixer(stage, asks, reports)
+        usage = run_fixer(stage, asks, reports)
         status = _run_status(reports)
-        record(stage, asks, start, time.time(), status)
+        record(stage, asks, start, time.time(), status, usage)
         for ask in asks:
             runs[ask] = runs.get(ask, 0) + 1
         if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
@@ -136,16 +137,18 @@ def read_open_asks(stage: str) -> list[str]:
     return steps or [FIXER_FALLBACK_ASK]
 
 
-def run_fixer(stage: str, asks: list[str], reports: list[str]) -> None:
-    """Run one fixer session in the working directory on the open asks; the agent writes one fix report per ask (see report_path)."""
+def run_fixer(stage: str, asks: list[str], reports: list[str]) -> dict:
+    """Run one fixer session in the working directory on the open asks; the agent writes one fix report per ask (see report_path). -> the session usage dict."""
     cwd = os.getcwd()
     prompt = FIXER_PROMPT.format(asks=", ".join(asks), reports=", ".join(reports))
-    session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None)
+    return session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None)
 
 
-def record_to_stage(stage: str, asks: list[str], start: float, end: float, status: str) -> None:
-    """Write one fixer_run metrics row for the run on ASKS to the stage's metrics log."""
-    fixer_metrics.record_run(stage, ask_ids=asks, start=start, end=end, status=status)
+def record_to_stage(stage: str, asks: list[str], start: float, end: float, status: str, usage: dict | None) -> None:
+    """Write one fixer_run metrics row for the run on ASKS to the stage's metrics log; tokens and cost come from USAGE (null when None)."""
+    tokens = None if usage is None else sum(usage.get(k, 0) for k in USAGE_TOKEN_KEYS)
+    cost = None if usage is None else usage.get("cost_usd")
+    fixer_metrics.record_run(stage, ask_ids=asks, start=start, end=end, status=status, tokens=tokens, cost_usd=cost)
 
 
 def stage_of(args) -> str | None:
