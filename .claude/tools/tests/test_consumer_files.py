@@ -2,11 +2,17 @@
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+from repo_layout import pipeline_src
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-CLAUDE = os.path.join(REPO, ".claude")
+CLAUDE = str(pipeline_src(__file__))
 # Copied from scripts/install-claude-config.sh (CLAUDE_CONFIG_SKIP): these top-level items are not synced.
 CLAUDE_CONFIG_SKIP = (".work", "logs", "parked", "projects", "bin-host", "settings.json")
 # Dirs the installer syncs whole: each must hold at least one tracked file.

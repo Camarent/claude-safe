@@ -2,10 +2,16 @@
 
 import os
 import subprocess
+import sys
 import unittest
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+from repo_layout import pipeline_src
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-TOOLS = os.path.join(REPO, ".claude", "tools")
+TOOLS = os.path.join(str(pipeline_src(__file__)), "tools")
 # Probe path under .claude/tools: ruff takes the pyproject from here; the file itself is never written.
 PROBE = os.path.join(TOOLS, "_lint_probe.py")
 BLANKET_NOQA = "PGH004"
