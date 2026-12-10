@@ -15,11 +15,10 @@ import shlex
 import sys
 import tempfile
 import threading
-from pathlib import Path
 
 from . import gitx
 from .configuration import ENV_SCRATCH_DIR, tool_setting
-from .configuration.pipeline_src import pipeline_src_dir
+from .configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from .util import split_fence
 from .vibe_confine import PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, _under, check, hook_main
 
@@ -212,31 +211,41 @@ def _changed(worktree, base) -> list[str]:
     return sorted({p for p in diff + untracked if p})
 
 
+def _claude_folder(p) -> str | None:
+    """-> the protected folder (PIPELINE_SRC_DIR or LEGACY_PIPELINE_SRC_DIR) that holds P, None when none does: both names stay protected, whatever folders the worktree holds."""
+    return next((s for s in (PIPELINE_SRC_DIR, LEGACY_PIPELINE_SRC_DIR) if p == s or p.startswith(s + "/")), None)
+
+
+def _path_bad(root, p, ignored, allowed_paths, allow_claude) -> list[str]:
+    """-> the violations of one changed path P of the worktree ROOT (empty when clean)."""
+    if ".." in p.split("/"):
+        return [f"dotdot: {p} has `..` and leaves the worktree"]
+    real = os.path.join(root, p)
+    bad = []
+    if os.path.islink(real) and not _under(os.path.realpath(real), root):
+        bad.append(f"symlink: {p} points outside the worktree")
+    folder = _claude_folder(p)
+    if not allow_claude and folder is not None:
+        bad.append(f"claude: {p} is under {folder}/ and was not allowed")
+    if p in ignored:
+        bad.append(f"ignored: {p} is git-ignored")
+    if not _allowed(p, allowed_paths):
+        bad.append(f"outside: {p} is not in the allowed set")
+    if _is_report(p) and os.path.isfile(real) and not report_verdict_ok(real):
+        bad.append(f"report: {p} first line does not start with {VERDICT_START}")
+    return bad
+
+
 def diff_check(worktree, base, allowed_paths, allow_claude=False) -> list[str]:
-    """-> the violations of the job diff (empty when clean): paths outside ALLOWED_PATHS, .claude/ paths unless ALLOW_CLAUDE, git-ignored paths, `..` or a symlink out of the worktree, a report without VERDICT:.
+    """-> the violations of the job diff (empty when clean): paths outside ALLOWED_PATHS, agent-pipeline/ or .claude/ paths unless ALLOW_CLAUDE, git-ignored paths, `..` or a symlink out of the worktree, a report without VERDICT:.
     Caller contract: git-ignored files are violations, and the untracked list keeps them, so the caller must remove test caches (`__pycache__`, `*.pyc`) from the worktree before this check, or every job that ran a test fails."""
     root = os.path.abspath(worktree)
-    src = pipeline_src_dir(Path(root)).name  # the pipeline source dir of the worktree (agent-pipeline or the legacy .claude)
-    bad = []
     try:
         changed = _changed(root, base)
     except RuntimeError as err:
-        bad.append(f"base: {base} cannot be diffed: {err}")
-        return bad
+        return [f"base: {base} cannot be diffed: {err}"]
     ignored = set(gitx.ignored(root, changed))
+    bad = []
     for p in changed:
-        if ".." in p.split("/"):
-            bad.append(f"dotdot: {p} has `..` and leaves the worktree")
-            continue
-        real = os.path.join(root, p)
-        if os.path.islink(real) and not _under(os.path.realpath(real), root):
-            bad.append(f"symlink: {p} points outside the worktree")
-        if not allow_claude and (p == src or p.startswith(src + "/")):
-            bad.append(f"claude: {p} is under {src}/ and was not allowed")
-        if p in ignored:
-            bad.append(f"ignored: {p} is git-ignored")
-        if not _allowed(p, allowed_paths):
-            bad.append(f"outside: {p} is not in the allowed set")
-        if _is_report(p) and os.path.isfile(real) and not report_verdict_ok(real):
-            bad.append(f"report: {p} first line does not start with {VERDICT_START}")
+        bad.extend(_path_bad(root, p, ignored, allowed_paths, allow_claude))
     return bad

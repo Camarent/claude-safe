@@ -33,6 +33,13 @@ class MainCheckoutGitTest(unittest.TestCase):
             f.write("x = 1\n")
         self.assertEqual(ptest.main_claude_status(), {"?? .claude/"})
 
+    def test_claude_status_lists_both_pipeline_dirs(self):
+        for folder in ("agent-pipeline", ".claude"):
+            os.makedirs(os.path.join(self.repo, folder))
+            with open(os.path.join(self.repo, folder, "x.py"), "w", encoding="utf-8") as f:
+                f.write("x = 1\n")
+        self.assertEqual(ptest.main_claude_status(), {"?? .claude/", "?? agent-pipeline/"})
+
     def test_branch_state_reads_through_gitx(self):
         git(self.repo, "branch", "stage/a")
         git(self.repo, "branch", "job/retro-m25/x")
@@ -43,7 +50,7 @@ class MainCheckoutGitTest(unittest.TestCase):
     def test_claude_status_uses_gitx_try_text(self):
         with mock.patch.object(gitx, "try_text", return_value=" M .claude/a.md\n") as spy:
             self.assertEqual(ptest.main_claude_status(), {" M .claude/a.md"})
-        self.assertEqual(spy.call_args.args[1:], ("status", "--porcelain", "--", ".claude"))
+        self.assertEqual(spy.call_args.args[1:], ("status", "--porcelain", "--", "agent-pipeline", ".claude"))
 
     def test_no_git_gives_empty_state(self):
         with mock.patch.object(gitx.subprocess, "run", side_effect=FileNotFoundError("git")):

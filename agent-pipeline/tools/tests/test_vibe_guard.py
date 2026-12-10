@@ -1195,6 +1195,19 @@ class DiffCheckTest(unittest.TestCase):
         self.assertTrue(any(b.startswith("claude: .claude/x.md") for b in bad), bad)
         self.assertEqual(vg.diff_check(d, "HEAD", [".claude/x.md"], allow_claude=True), [])
 
+    def test_both_pipeline_dirs_are_claude_paths(self):
+        # a new-layout repo holds agent-pipeline/ and may still hold a .claude/ dir: both stay protected
+        d = _repo()
+        for folder in ("agent-pipeline", ".claude"):
+            os.makedirs(os.path.join(d, folder))
+            with open(os.path.join(d, folder, "x.md"), "w", encoding="utf-8") as f:
+                f.write("x\n")
+        paths = ["agent-pipeline/x.md", ".claude/x.md"]
+        bad = vg.diff_check(d, "HEAD", paths)
+        self.assertTrue(any(b.startswith("claude: agent-pipeline/x.md is under agent-pipeline/") for b in bad), bad)
+        self.assertTrue(any(b.startswith("claude: .claude/x.md is under .claude/") for b in bad), bad)
+        self.assertEqual(vg.diff_check(d, "HEAD", paths, allow_claude=True), [])
+
     def test_ignored_path(self):
         d = _repo()
         with open(os.path.join(d, "ign.log"), "w", encoding="utf-8") as f:

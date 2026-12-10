@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import gitx
 from pipeline.configuration import DEFAULT_WORKSPACE, HOME_GUARD_IGNORE_KEY, HOME_GUARD_PATHS_KEY, JOB_BRANCH_PREFIX, MERGE_ONLY_TESTS_KEY, project
-from pipeline.configuration.pipeline_src import pipeline_src_dir
+from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from pipeline.session_procs import kill_members, session_members
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
@@ -182,19 +182,20 @@ def main_checkout():
 
 
 def main_claude_status():
-    """`git status --porcelain` lines under the pipeline source dir in the main checkout (the one owning the shared .git, also when run from a worktree); empty set when git is unavailable."""
+    """`git status --porcelain` lines under the pipeline source dirs (agent-pipeline/ and the legacy .claude/) in the main checkout (the one owning the shared .git, also when run from a worktree); empty set when git is unavailable."""
     main_dir = main_checkout()
     if not main_dir:  # no git (release container): nothing to compare, never fail the run
         return set()
-    src = pipeline_src_dir(Path(main_dir)).name
-    return set(gitx.try_text(main_dir, "status", "--porcelain", "--", src).splitlines())
+    return set(gitx.try_text(main_dir, "status", "--porcelain", "--", PIPELINE_SRC_DIR, LEGACY_PIPELINE_SRC_DIR).splitlines())
 
 
 def warn_new_claude_changes(before, after):
-    """Warn (never fail) about main-checkout .claude/ changes that appeared during the run: a dev agent wrote outside its worktree. -> the new lines."""
+    """Warn (never fail) about main-checkout agent-pipeline/ or .claude/ changes that appeared during the run: a dev agent wrote outside its worktree. -> the new lines."""
     new = sorted(after - before)
     if new:
-        print("ptest: WARNING: uncommitted .claude/ changes appeared in the main checkout during this run (a dev wrote outside its worktree?):")
+        print(
+            "ptest: WARNING: uncommitted agent-pipeline/ or .claude/ changes appeared in the main checkout during this run (a dev wrote outside its worktree?):"
+        )
         for line in new[:20]:
             print(f"  {line}")
     return new
