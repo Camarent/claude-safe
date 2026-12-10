@@ -111,6 +111,7 @@ from .plan_rules import (
     per_file_problems,
     protected_gates,
 )
+from .plan_rules_done import feat_title_problems
 from .plan_testcmd import (
     check_bare_test_runner,
     check_cov_test,
@@ -239,6 +240,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
         probs += _task_file_problems(d, e, ents, repo, gates, git, produced, rows)
         probs += check_needs(d, e["id"], repo)
     probs += publish_recipe_problems(d)
+    probs += feat_title_problems(d, read_text(tasks_path(d)))
     return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
     ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + late_wave_problems(d, ents) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(
