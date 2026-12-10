@@ -234,10 +234,10 @@ Reason: a usage-limit wait must not hang the driver on one long sleep, and its t
 
 ## Cite verify (retro-m25, cite-verify)
 
-Source: `<workspace>/project-x/.work/m25-ui-impl/orch.jsonl` (1598 lines; some lines are plain strings, so jq prints benign `Cannot index string` errors for them). Filter used (report events of the three tasks whose `why` mentions cite, or whose verdict is BLOCKED):
+Source: `<workspace>/<project>/.work/m25-ui-impl/orch.jsonl` (1598 lines; some lines are plain strings, so jq prints benign `Cannot index string` errors for them). Filter used (report events of the three tasks whose `why` mentions cite, or whose verdict is BLOCKED):
 
 ```
-jq -c 'select(type=="object" and .ev=="report" and (.task=="task-25" or .task=="task-36" or .task=="docs-cite-final") and ((.why//"")|test("cite";"i") or .verdict=="BLOCKED")) | {id,task,role,verdict}' <workspace>/project-x/.work/m25-ui-impl/orch.jsonl
+jq -c 'select(type=="object" and .ev=="report" and (.task=="task-25" or .task=="task-36" or .task=="docs-cite-final") and ((.why//"")|test("cite";"i") or .verdict=="BLOCKED")) | {id,task,role,verdict}' <workspace>/<project>/.work/m25-ui-impl/orch.jsonl
 ```
 
 - docs-cite-final: 1 cite-related event (a532 script FAIL: cite to the missing file `docs/modules/extension.md` (its line 23 was cited) does not hold; retry a533 DONE). 0 BLOCKED. Verdict: cite failure, not zero; the 0-BLOCKED row holds.
@@ -264,7 +264,7 @@ Reason: the fixes of the followup stage, each named by its behaviour and code fi
 - Override order: the project settings are the defaults (`.claude/tools/pipeline/configuration/defaults.py`), then `pipeline.json`, then `pipeline.local.json` in the workspace, then the `PIPELINE_OVERRIDES` env JSON last. A later layer wins. Mechanism: `project()` in `.claude/tools/pipeline/configuration/project.py`. Reason: a machine-local value must override the shared file without a commit, and a one-off run must override both.
 - Gate cap: the host-wide gate limit is the `gate_slots` setting (`.claude/tools/pipeline/gate_slots.py`), not a wave-width option. Reason: the cap must hold across every driver on the host, and a wave width is per stage, so it cannot bound the gate runs of two stages at once.
 - Audit result: the efficiency audit result is kept in `.claude/tools/retro/efficiency-audit.txt`. Reason: the audit numbers are a recorded result, so a later retro reads the same file instead of a re-run.
-- Verify (owner or lead step, not run by this stage): run one gate-on cleanup stage in the project-x repo, and one stage that uses the new plan checks, both without a hand-made block. Pass means neither stage needs a manual block to reach its gates. Until this step passes, the followup is verified only by its tests.
+- Verify (owner or lead step, not run by this stage): run one gate-on cleanup stage in a consumer repo, and one stage that uses the new plan checks, both without a hand-made block. Pass means neither stage needs a manual block to reach its gates. Until this step passes, the followup is verified only by its tests.
 
 ## Stage retro-m25-followup2: docs of the changed behaviours
 
@@ -403,6 +403,14 @@ Decisions held by the internal files before they were cleared. Readers per file:
 - test-baseline-after-phase-2: re-measure after phases 1-2: 5906 tests in 656 files, 4 cwd-caused red files; the "before" column of the test-pass speed section.
 - test-score: grades after phase 3: Speed B, Isolation and cleanup B, Determinism A, Assertion strength B, Duplication B, Naming B, Guard coverage of risky seams C; the grades are in the test-pass speed section.
 - xdist-trial: xdist not adopted for `cov`; `covx` stays opt-in (135 s, 21 failed vs 4 under ptest cov, coverage 94.64% vs 95%).
+- trials/mistral-trial: Large 4 kept for dev tier 2, final-docs, plan review and fix-plan, and as usage-limit fallback; not used where Haiku works (about seven times Haiku cost on an easy task).
+- trials/mistral-trial: setup fixes kept as recorded: Bash permission `always`; include_project_context false; hook deny for calls outside the job; read-only `--add-dir` for the practices folder; stop rule in the brief; `lp` named in the brief.
+- trials/bakeoff-result: Large 4 only (owner decision 2026-12-01); run 1 gate pass, 45 steps at the cap, about $0.163; run 2 gate pass (102 tests), 33 steps, about $0.104; no run recorded for the other candidates.
+- trials/usage-audit: architect (Sonnet, $5.703) and the arch and sec auditor first pass stay on Claude; E1 ladder dev, E1 reviewer, merger fix and Opus reruns are fallback only; plan-reviewer, final-docs and fix-plan default to Haiku.
+- research/auto-fixer-hooks: the fixer hooks into the run path at `session` and `run_claude`; the fixer event and the retro Fixer runs section are planned, not wired; `scripts/pipeline_auto.py` has no exit-4 branch.
+- research/mistral-refusals: the refused recursive grep calls are the intended `_recursive_reason` rule (rule kept); the `cs-plan check --stage` failure comes from `resolve_stage` under the default `--dir`: fix the caller, do not widen `vibe_confine` or the worktree reach.
+- research/retry-hardening-cut-cause: no confirmed pipeline defect; the driver gets an external stop signal, sender unknown; `kill_on_signal` should log the signal number, sender pid and time before it kills the groups.
+- research/retry-hardening-vibe-refusals: refused dev calls were a `cd` out of the job worktree (`_cd_reason`) and a `cd` before a pipe with a recursive grep (`_recursive_reason`); dev needs in-worktree search with relative operands; keep the full refused-call text per dispatch.
 
 Result lines:
 
@@ -418,3 +426,6 @@ Result lines:
 - inventory/test-baseline-after-phase-2: cleared - reader none in code; doc link only, now text in the test-pass section.
 - inventory/test-score: cleared - reader none in code; doc link only, now text in the test-pass section.
 - inventory/xdist-trial: cleared - reader none in code; doc link only, now text in the test-pass section.
+- trials: kept mistral-research (vibe_bakeoff `DEFAULT_DOC` reads it) and mistral-routing (test_providers_router `TRIAL_DOC` reads it); cleared mistral-trial, bakeoff-result and usage-audit - reader none in code. `.claude/practices/providers.md` still names mistral-trial as the report place (final-docs step).
+- research: kept internal-readers (linked from this section); cleared auto-fixer-hooks, mistral-refusals, retry-hardening-cut-cause and retry-hardening-vibe-refusals - reader none in code (the vibe-refusals file is cited in a test docstring only); the four files stay untracked under `.notes/research/`.
+- AUDIT.md: kept - read by the pipeline audit tools and the briefs; no private text found, nothing stripped.
