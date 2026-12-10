@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import tempfile
+import unittest
 
 REQUIRED_SECTIONS = (
     "Files",
@@ -194,6 +195,25 @@ def main(argv):
                 return 1
     print(f"OK {report}: valid; mutants rejected")
     return 0
+
+
+class SelftestTest(unittest.TestCase):
+    """Runs the mutant self-check under unittest so the ptest runner counts it."""
+
+    def setUp(self):
+        root = find_root()
+        if root is None:
+            self.fail("no repo root (.git) above this script")
+        self.root = root
+        with open(os.path.join(root, REPORT_REL), encoding="utf-8") as fh:
+            self.text = fh.read()
+
+    def test_every_mutant_is_rejected(self):
+        mutant_list = mutants(self.text)
+        self.assertTrue(mutant_list)
+        for label, mutant in mutant_list:
+            with self.subTest(mutant=label):
+                self.assertTrue(validate(mutant, self.root), f"mutant not rejected: {label}")
 
 
 if __name__ == "__main__":
