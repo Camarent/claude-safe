@@ -101,8 +101,10 @@ fi
 # non-root `node` user, remapped to the host uid/gid so files in the mounts are never root-owned.
 # The session's HOME stays /root (every tool and rule refers to /root/.claude); it is owned by node, not by root.
 if [[ "$(id -u)" == "0" ]]; then
-    # Root tools (npm install, claude --version, xtools.py, firewall_start) run under a fresh HOME, so nothing
-    # the session wrote to its persistent home (npm user config, npm cache, local bin) reaches a root process.
+    # Root tools (npm install, claude --version, xtools.py, firewall_start) run under a fresh HOME. The xtools
+    # script, its table and the PATH folder /root/.claude/bin are read-only mounts from the checkout (run.sh
+    # installItems), so the session cannot change them through its home; a session that mounts the checkout
+    # itself as workspace can (README Safety).
     rootHome="$(mktemp -d)" || { echo "cannot create a root HOME with mktemp -d" >&2; exit 1; }
     export HOME="$rootHome"
     hostUid="${HOST_UID:-1000}"; hostGid="${HOST_GID:-1000}"

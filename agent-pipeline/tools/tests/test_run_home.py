@@ -12,6 +12,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(TOOLS))
 RUN_SH = os.path.join(ROOT, "run.sh")
+ENTRYPOINT = os.path.join(ROOT, "entrypoint.sh")
+# Install items that root start-up runs from: the xtools script, its tool folder, its apt table.
+ROOT_TOOL_ITEMS = ("tools", "bin", "EXTRA-TOOLS.md")
 CREDENTIALS = ".credentials.json"
 SETTINGS = "settings.json"
 TEMPLATE = '{"hooks": {"PreToolUse": [{"command": "cs-cmd-guard"}]}}\n'
@@ -289,6 +292,55 @@ class RunHomeTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.pipeline, "settings.json")))
         self.assertEqual(self.read(os.path.join(self.state, ".claude", "settings.json")), '{"model": "x"}')
         self.assertFalse(os.path.exists(os.path.join(self.pipeline, CREDENTIALS)))
+
+    def create_root_tool_items(self):
+        """Create the three root tool items in the pipeline source dir, as the checkout has them."""
+        for item in ROOT_TOOL_ITEMS:
+            path = os.path.join(self.source, item)
+            if item.endswith(".md"):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("| tool | kind |\n")
+            else:
+                os.makedirs(path)
+
+    def assert_root_tool_items_read_only(self, argv):
+        """Each root tool item is mounted from the source dir at /root/.claude/ with :ro, and no such mount lacks it."""
+        mounts = self.mounts(argv)
+        for item in ROOT_TOOL_ITEMS:
+            self.assertIn(f"{self.source}/{item}:/root/.claude/{item}:ro", mounts)
+        for m in mounts:
+            _, _, rest = m.partition(":")
+            dst, _, opts = rest.partition(":")
+            if any(dst == f"/root/.claude/{item}" for item in ROOT_TOOL_ITEMS):
+                self.assertEqual(opts, "ro", m)
+
+    def test_root_tool_items_mounted_read_only(self):
+        self.create_root_tool_items()
+        argv = self.run_script()
+        self.assert_root_tool_items_read_only(argv)
+
+    def test_entrypoint_root_xtools_runs_from_read_only_tools_mount(self):
+        with open(ENTRYPOINT, encoding="utf-8") as f:
+            text = f.read()
+        line = next(ln for ln in text.splitlines() if "xtools.py check --install" in ln)
+        script = line.split("python3 -I ", 1)[1].split()[0]
+        self.assertTrue(script.startswith("/root/.claude/tools/"), script)
+        rel = script[len("/root/.claude/") :]
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "agent-pipeline", rel)), rel)
+        for item in ROOT_TOOL_ITEMS:
+            self.assertTrue(os.path.exists(os.path.join(ROOT, "agent-pipeline", item)), item)
+
+    def test_mount_without_ro_fails_root_tool_boundary_check(self):
+        old = "/root/.claude/$item:ro"
+        with open(self.script, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count(old), 1)
+        with open(self.script, "w", encoding="utf-8") as f:
+            f.write(text.replace(old, "/root/.claude/$item"))
+        self.create_root_tool_items()
+        argv = self.run_script()
+        with self.assertRaises(AssertionError):
+            self.assert_root_tool_items_read_only(argv)
 
 
 if __name__ == "__main__":

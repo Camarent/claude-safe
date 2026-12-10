@@ -26,7 +26,7 @@ All notable changes to this project are listed here. The format follows
 - `host_agents --home` default follows `PIPELINE_SRC_DIR`
 - a Test line runs each `&&` part as its own command
 - public image: `--firewall` now installs iptables; existing users must run with `--rebuild`
-- public image: start-up commands run as root no longer read the persistent home
+- public image: start-up commands run as root use a fresh HOME, and the pipeline tools they run are mounted read-only
 - public image: `--firewall` disables IPv6 in the container
 
 ## [0.6.2] - 2026-12-10
