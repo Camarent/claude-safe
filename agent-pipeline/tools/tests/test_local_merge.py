@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_mode, pr_ops
+from pipeline import pr_mode, pr_ops
 from tests.support import pr_steps as ps
 from tests.support.gitrepo import git
 
@@ -70,13 +70,10 @@ class LocalMergeTest(unittest.TestCase):
 
     def test_failed_commit_leaves_the_tree_on_the_original_branch(self):
         git(self.d, "switch", "-q", "stage/f")
-        bad = SimpleNamespace(returncode=1, stdout="", stderr="hook said no")
-        real = pr_base._run
-
-        def fake(args, cwd, timeout=120):
-            return bad if any("commit.py" in x for x in args) else real(args, cwd, timeout)
-
-        with unittest.mock.patch.object(pr_base, "_run", fake), self.assertRaises(pr_ops.Blocked):
+        hook = Path(self.d, ".git", "hooks", "pre-commit")
+        hook.write_text("#!/bin/sh\necho hook said no >&2\nexit 1\n")
+        hook.chmod(0o755)
+        with self.assertRaises(pr_ops.Blocked):
             pr_ops._local_merge_repo(self.d, {}, "stage/f", "f", self.d)
         self.assertEqual(git(self.d, "branch", "--show-current"), "stage/f")
 

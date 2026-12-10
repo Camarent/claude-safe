@@ -35,6 +35,16 @@ def trailer(workspace=None):
     return val if isinstance(val, str) and val.strip() else DEFAULT_TRAILER
 
 
+def message(subject, body="", workspace=None):
+    """-> the commit message: SUBJECT, BODY and the trailer of WORKSPACE. Raises ValueError on a bad subject."""
+    if "\n" in subject or not subject_ok(subject):
+        raise ValueError('bad subject: need one line `type(area): what` (or `Revert "..."` / `Reapply "..."`), type in ' + "|".join(TYPES))
+    msg = subject + "\n\n"
+    if body.strip():
+        msg += body.strip() + "\n\n"
+    return msg + trailer(workspace)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--subject", required=True)
@@ -42,13 +52,11 @@ def main(argv=None):
     ap.add_argument("--dir", default=".")
     ap.add_argument("--workspace", default=None, help="folder holding pipeline.json (default: the workspace mount)")
     a = ap.parse_args(argv)
-    if "\n" in a.subject or not subject_ok(a.subject):
-        print('bad subject: need one line `type(area): what` (or `Revert "..."` / `Reapply "..."`), type in ' + "|".join(TYPES), file=sys.stderr)
+    try:
+        msg = message(a.subject, a.body, a.workspace)
+    except ValueError as e:
+        print(e, file=sys.stderr)
         return 2
-    msg = a.subject + "\n\n"
-    if a.body.strip():
-        msg += a.body.strip() + "\n\n"
-    msg += trailer(a.workspace)
     r = subprocess.run(["git", "-C", a.dir, "commit", "-m", msg], check=False)
     return r.returncode
 

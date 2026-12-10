@@ -2,7 +2,10 @@
 
 import json
 import os
+import subprocess
 import sys
+
+import commit  # tools-dir module, loaded with this one: before any land step replaces the files
 
 from . import cleanup, pr_base, pr_mode, worktree
 from .configuration import (
@@ -124,27 +127,19 @@ def _clean_repo(a, repo, cfg, br, main):
 
 
 def _squash_commit(repo, name, br, a_dir):
-    """Commit the staged squash through commit.py -> (completed process, subject)."""
+    """Commit the staged squash with the commit.py message rules -> (completed process, subject).
+
+    In process, git only: the squash may have replaced the tool files of the running session."""
     subject = f"chore({name.split('/phases/')[0].split('/')[-1]}): squash stage branch {br}"  # area has no slash
     sf = os.path.join(a_dir, WORK_DIR, name, "SUBJECT")
     if os.path.isfile(sf):
         with open(sf, encoding="utf-8") as f:
             subject = next((x.strip() for x in f if x.strip()), "") or subject
-    c = pr_base._run(
-        [
-            sys.executable,
-            "-I",
-            os.path.join(TOOLS, "commit.py"),
-            "--subject",
-            subject,
-            "--dir",
-            repo,
-            "--workspace",
-            a_dir,
-        ],
-        repo,
-    )
-    return c, subject
+    try:
+        msg = commit.message(subject, workspace=a_dir)
+    except ValueError as e:
+        return subprocess.CompletedProcess([], 2, "", str(e)), subject
+    return pr_base._git(repo, "commit", "-m", msg), subject
 
 
 def _back(repo, was, rel):
