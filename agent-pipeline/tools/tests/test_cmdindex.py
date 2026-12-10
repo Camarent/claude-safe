@@ -87,8 +87,9 @@ class TestWrappers(unittest.TestCase):
 
 class TestSwap(unittest.TestCase):
     def test_container_roots_map_to_host(self):
-        text, n = C.swap("see /root/.claude/practices/x.md and /workspace/y", "host", INDEX, "/h/.claude")
-        self.assertEqual(text, f"see /h/agent-pipeline/practices/x.md and {os.path.expanduser(INDEX['roots']['projects_dir']['host'])}/y")
+        home = "/h/.claude"
+        text, n = C.swap("see /root/.claude/practices/x.md and /workspace/y", "host", INDEX, home)
+        self.assertEqual(text, f"see {home}/practices/x.md and {os.path.expanduser(INDEX['roots']['projects_dir']['host'])}/y")
         self.assertEqual(n, 2)
 
     def test_container_side_is_identity(self):

@@ -33,8 +33,9 @@ class TestRender(unittest.TestCase):
 
     def test_only_container_home_is_rewritten(self):
         body = "read /root/.claude/tools and /workspace/proj\n"
-        text, rep = H.render("---\nname: a\n---\n" + body, "/srv/u/.claude", "pl-")
-        self.assertIn("/srv/u/agent-pipeline/tools", text)
+        home = "/srv/u/.claude"
+        text, rep = H.render("---\nname: a\n---\n" + body, home, "pl-")
+        self.assertIn(home + "/tools", text)
         self.assertIn("/workspace/proj", text)
         self.assertEqual(rep["paths"], 1)
 

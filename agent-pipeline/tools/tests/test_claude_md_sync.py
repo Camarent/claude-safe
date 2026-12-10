@@ -4,12 +4,17 @@ and the installer does not exclude the rule files. The owner's CLAUDE.md is not 
 import glob
 import os
 import re
+import sys
 import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
-CLAUDE_DIR = os.path.join(REPO, ".claude")
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
+from repo_layout import pipeline_src, repo_root
+
+REPO = str(repo_root(__file__))
+CLAUDE_DIR = str(pipeline_src(__file__))
 INSTALLER = os.path.join(REPO, "scripts", "install-claude-config.sh")
 
 MIN_LEN = 80
@@ -95,7 +100,9 @@ class ClaudeMdSync(unittest.TestCase):
 
     def test_no_duplicate_rule_line_orchestrator_vs_practices(self):
         orch = os.path.join(CLAUDE_DIR, "ORCHESTRATOR.md")
-        for practice in sorted(glob.glob(os.path.join(CLAUDE_DIR, "practices", "*.md"))):
+        practices = sorted(glob.glob(os.path.join(CLAUDE_DIR, "practices", "*.md")))
+        self.assertTrue(practices, "no practices/*.md found under the pipeline source dir")
+        for practice in practices:
             dups = [line for line in duplicate_rule_lines([orch, practice]) if line not in ALLOWED and not line.startswith(ESCALATION_PREFIXES)]
             self.assertFalse(dups, f"{os.path.basename(practice)}:\n" + "\n".join(dups))
 
