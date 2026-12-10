@@ -11,7 +11,11 @@ a test that pins a file by name (an ast or text scan) is affected by that file e
 
 import ast
 import os
+import re
 import sys
+
+# The basename of a test file; mirrors planning.AFFECTED_TEST_NAME_RE (this script runs without the pipeline package).
+AFFECTED_TEST_NAME_RE = re.compile(r"(?:test_[^/]+|[^/]+_test|[^/]+\.(?:test|spec))\.\w+")
 
 
 def module_name(path, root) -> str:
@@ -38,7 +42,7 @@ def imported_names(source) -> set[str]:
 
 
 def importers(paths, tests_dir, root) -> list[str]:
-    """-> sorted test files under tests_dir (relative to it) that import a module of any planned path or name a planned file."""
+    """-> sorted test files under tests_dir (relative to it) that import a module of any planned path or name a planned file. Helpers and conftest.py are never listed: only names AFFECTED_TEST_NAME_RE matches."""
     wanted = {m for m in (module_name(p, root) for p in paths) if m}
     file_names = {os.path.basename(p) for p in paths if p.endswith(".py")}
     if not wanted and not file_names:
@@ -46,7 +50,7 @@ def importers(paths, tests_dir, root) -> list[str]:
     found = []
     for dirpath, _, files in os.walk(tests_dir):
         for name in files:
-            if not name.endswith(".py"):
+            if not name.endswith(".py") or not AFFECTED_TEST_NAME_RE.fullmatch(name):
                 continue
             full = os.path.join(dirpath, name)
             with open(full, encoding="utf-8") as fh:

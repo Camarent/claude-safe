@@ -46,10 +46,32 @@ class AffectedMissingTest(unittest.TestCase):
         self.assertEqual(len(probs), 1)
         self.assertIn("test_gone.py", probs[0])
 
-    def test_none_and_prose_give_no_error(self):
-        self.assertEqual(self.task("none (no test imports it)"), [])
+    def test_none_gives_no_error(self):
         self.assertEqual(self.task("none"), [])
 
+    def test_none_with_prose_is_one_error(self):
+        probs = self.task("none (no test imports it)")
+        self.assertEqual(len(probs), 1)
+        self.assertIn("none (no test imports it)", probs[0])
+
+    def test_prose_around_a_path_is_one_error(self):
+        probs = self.task("see tests/test_engine.py")
+        self.assertEqual(len(probs), 1)
+        self.assertIn("tests/test_engine.py", probs[0])
+
+    def test_conftest_is_one_error(self):
+        Path(self.repo, "tests", "conftest.py").write_text("x = 1\n", encoding="utf-8")
+        probs = self.task("tests/conftest.py")
+        self.assertEqual(len(probs), 1)
+        self.assertIn("conftest.py", probs[0])
+
+    def test_existing_non_test_module_is_one_error(self):
+        Path(self.repo, "src").mkdir()
+        Path(self.repo, "src", "engine.py").write_text("x = 1\n", encoding="utf-8")
+        probs = self.task("src/engine.py", predicted="src/other.py")
+        self.assertEqual(len(probs), 1)
+        self.assertIn("src/engine.py", probs[0])
+
     def test_missing_path_is_reported_once_per_path(self):
-        probs = self.task("tests/a_missing.py, tests/b_missing.py")
+        probs = self.task("tests/test_a_missing.py, tests/test_b_missing.py")
         self.assertEqual(len(probs), 2)

@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import affected
+from pipeline.configuration import planning
 from pipeline.configuration.paths import tool_cmd
 
 
@@ -40,6 +41,15 @@ class NameScanTest(unittest.TestCase):
     def test_decoy_naming_other_file_is_not_listed(self):
         got = affected.importers([self.planned("pipeline/plan_check.py")], self.tests, self.root)
         self.assertNotIn("test_decoy.py", got)
+
+    def test_helper_and_conftest_naming_planned_file_are_not_listed(self):
+        self.put("tests/helper_pins.py", "PINNED = 'plan_check.py'\n")
+        self.put("tests/conftest.py", "import pipeline.plan_check\n")
+        got = affected.importers([self.planned("pipeline/plan_check.py")], self.tests, self.root)
+        self.assertEqual(got, ["test_pins_name.py"])
+
+    def test_script_name_pattern_matches_planning_config(self):
+        self.assertEqual(affected.AFFECTED_TEST_NAME_RE.pattern, planning.AFFECTED_TEST_NAME_RE)
 
     def test_script_run_lists_name_pinning_test(self):
         # The CLI resolves its tree from its own location, so run a copy placed in the fixture tree.

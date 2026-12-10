@@ -12,6 +12,7 @@ from pathlib import Path
 from . import gitx, task_text
 from .cite_check import _bare_hits, _cite_msg, _resolve_bare, cites, named_msg
 from .configuration import (
+    AFFECTED_TEST_NAME_RE,
     CITE_BACKTICK_FILE_RE,
     CITE_PATTERN_SYMBOL_RE,
     CITE_SYMBOL_BEFORE_RE,
@@ -196,15 +197,20 @@ def _basename_in_repo(repo, name) -> bool:
 
 
 def check_affected_missing(d, tid, repo) -> list[str]:
-    """Problems for one task file: an `Affected tests:` path that is not a file in the repo and not under the task's Predicted paths (a Predicted path is created by the task, so it is no miss). A bare name (no `/`, as affected.py prints it) counts as found when a file of that name exists under the repo. A word without a file extension (`none`, prose) is not a path and gives nothing."""
+    """Problems for one task file. Each comma item of an `Affected tests:` line, backticks and outer spaces removed, is empty or `none` (accepted), or else must be one path whose basename is a test file name (AFFECTED_TEST_NAME_RE), and that path must be a file in the repo or under the task's Predicted paths (a Predicted path is created by the task, so it is no miss). A bare name (no `/`, as affected.py prints it) counts as found when a file of that name exists under the repo."""
     text = read_text(os.path.join(d, tid + ".md"))
     predicted = [p.rstrip("/") for p in paths_in(text)]
     probs = []
     for item in task_affected_tests(text).split(","):
-        words = item.replace("`", " ").split()
-        if not words or not AFFECTED_PATH_RE.fullmatch(words[0]):
+        tok = item.replace("`", " ").strip()
+        if tok in ("", "none"):
             continue
-        tok = words[0]
+        if len(tok.split()) != 1 or not AFFECTED_PATH_RE.fullmatch(tok):
+            probs.append(f"{tid}: Affected tests entry {tok!r} is not one test file path (write one path, or none)")
+            continue
+        if not re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(tok)):
+            probs.append(f"{tid}: Affected tests path {tok} is not a test file (test_*, *_test, *.test or *.spec with an extension)")
+            continue
         if any(tok == p or tok.startswith(p + "/") for p in predicted):
             continue
         if "/" not in tok and _basename_in_repo(repo, tok):
