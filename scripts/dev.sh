@@ -42,7 +42,7 @@ case "${1:-}" in
   covserial) ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q --cov --cov-report=term-missing:skip-covered "${@:2}" ;;
   ruffbase) run python3 -I .claude/tools/ruff_baseline.py --check "${@:2}" ;;   # ruff rules vs their per-rule baseline files; extra ARGS e.g. --rules N (--check is fixed here; use the script directly for --write or --dry-run)
   nolit) run python3 -I .claude/tools/no_pipeline_literals.py --check "${@:2}" ;;   # pipeline literals (branch names, work-file names, workspace path, bare timeouts) vs the baseline; --write or --dry-run via the script
-  lintrule) run ruff check --no-cache --extend-exclude tests --select "${2:?usage: scripts/dev.sh lintrule RULES}" .claude/tools ;;   # one ruff run over the tools tree, tests excluded
+  lintrule) run ruff check --no-cache --extend-exclude tests --config "lint.mccabe.max-complexity=15" --select "${2:?usage: scripts/dev.sh lintrule RULES}" .claude/tools ;;   # one ruff run over the tools tree, tests excluded; max-complexity 15 = the ccn gate (ruff's default 10 would flag functions the gate allows)
   dead)  run vulture .claude/tools scripts --min-confidence 80 ;;
   sec)   run bandit -q -r .claude/tools scripts -x .claude/tools/tests -s B404,B603,B606,B607 ;;   # B404/B603/B606/B607: the tools drive git, node, lp by design; B604/B608 are reviewed with an inline nosec + reason
   links) run python3 -I .claude/tools/docs_links.py docs README.md ;;   # relative links and #anchors in the docs (stdlib; lychee trial fell back here, see docs_links.py)
