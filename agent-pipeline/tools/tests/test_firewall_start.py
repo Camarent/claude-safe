@@ -118,7 +118,7 @@ class FirewallStartTest(unittest.TestCase):
             f"FIREWALL_RESOLV_CONF={self.resolv}\n"
         )
         script = self.head + overrides + "firewall_start\n"
-        env = {"PATH": self.bin_dir, "FAKE_LOG": self.log, "FAKE_IPTABLES_EXIT": str(iptables_exit)}
+        env = {"HOME": self.workdir, "PATH": self.bin_dir, "FAKE_LOG": self.log, "FAKE_IPTABLES_EXIT": str(iptables_exit)}
         return subprocess.run([self.bash, "-c", script], env=env, capture_output=True, text=True, timeout=60, check=False)
 
     def iptables_lines(self):
