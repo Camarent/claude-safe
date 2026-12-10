@@ -27,6 +27,7 @@ _SUBMODULES = (
     "limits",
     "literals",
     "paths",
+    "pipeline_src",
     "planning",
     "project",
     "provider_literals",
