@@ -1,10 +1,9 @@
-"""CLAUDE.md is one rule file: the installed copy matches the source, the caveman include resolves,
-and no 80+ char rule line is duplicated across agent files or across ORCHESTRATOR.md and practices."""
+"""No 80+ char rule line is duplicated across agent files or across ORCHESTRATOR.md and practices,
+and the installer does not exclude the rule files. The owner's CLAUDE.md is not tracked, so no check reads it."""
 
 import glob
 import os
 import re
-import subprocess
 import tempfile
 import unittest
 
@@ -14,7 +13,6 @@ CLAUDE_DIR = os.path.join(REPO, ".claude")
 INSTALLER = os.path.join(REPO, "scripts", "install-claude-config.sh")
 
 MIN_LEN = 80
-INSTALL_TIMEOUT = 120  # seconds: one installer run into a temp HOME
 CAVEMAN_BLOCK = re.compile(r"<!-- caveman:begin -->.*?<!-- caveman:end -->", re.S)
 EXCLUDE_LINE = re.compile(r"^CLAUDE_CONFIG_EXCLUDE=\((.*)\)\s*$", re.M)
 
@@ -82,33 +80,12 @@ def exclude_tokens(installer_text):
 
 
 class ClaudeMdSync(unittest.TestCase):
-    def test_caveman_include_resolves(self):
-        text = read(os.path.join(CLAUDE_DIR, "CLAUDE.md"))
-        includes = re.findall(r"^@(\S+)\s*$", text, re.M)
-        self.assertTrue(includes, "no @include line in .claude/CLAUDE.md")
-        for inc in includes:
-            self.assertTrue(
-                os.path.isfile(os.path.join(CLAUDE_DIR, inc)),
-                f"@{inc} does not resolve relative to .claude/",
-            )
-
     def test_installer_does_not_exclude_rule_files(self):
         tokens = exclude_tokens(read(INSTALLER))
         self.assertTrue(tokens, "CLAUDE_CONFIG_EXCLUDE line not found in installer")
         for name in ("CLAUDE.md", "ORCHESTRATOR.md", "agents", "skills"):
             hits = [t for t in tokens if name in t]
             self.assertFalse(hits, f"installer excludes {name}: {hits}")
-
-    def test_installed_claude_md_matches_source(self):
-        # the installer runs against a temp HOME: the real ~/.claude/CLAUDE.md is never read or written by this test
-        with tempfile.TemporaryDirectory() as home:
-            env = {**os.environ, "HOME": home}
-            proc = subprocess.run(["bash", INSTALLER], env=env, capture_output=True, text=True, timeout=INSTALL_TIMEOUT, check=False)
-            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            installed = os.path.join(home, ".claude", "CLAUDE.md")
-            self.assertTrue(installed.startswith(home + os.sep), f"{installed} is outside the temp HOME {home}")
-            self.assertTrue(os.path.isfile(installed), f"installer did not copy CLAUDE.md into {home}")
-            self.assertEqual(read(installed), read(os.path.join(CLAUDE_DIR, "CLAUDE.md")))
 
     def test_no_duplicate_rule_line_across_agents(self):
         paths = sorted(glob.glob(os.path.join(CLAUDE_DIR, "agents", "*.md")))

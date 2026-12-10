@@ -194,6 +194,22 @@ class SyncRulesAndBackupTest(unittest.TestCase):
         self.assertEqual((self.claude / "CLAUDE.md").read_text(), "rules\n")
         self.assertEqual(self._backups(), [])
 
+    def test_owner_rules_file_absent_from_ref_is_kept_and_not_listed_stale(self):
+        # the owner's CLAUDE.md is not tracked: the ref has no such file, yet the manifest of an earlier sync lists it
+        self._ref_has(["agents/keep.md"], "v1")
+        self.claude.mkdir(parents=True, exist_ok=True)
+        (self.claude / "CLAUDE.md").write_text("owner rules\n")
+        (self.claude / "agents").mkdir(parents=True, exist_ok=True)
+        (self.claude / "agents" / "keep.md").write_text("keep\n")
+        (self.claude / ".provision-manifest").write_text("CLAUDE.md\nagents/keep.md\n", encoding="utf-8")
+        res = self._run("--list-stale")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(res.stdout.strip(), "none: no stale file")
+        res = self._run("--apply")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual((self.claude / "CLAUDE.md").read_text(), "owner rules\n")
+        self.assertEqual(self._backups(), [])
+
     def test_ref_with_agent_pipeline_dir_installs_from_it(self):
         self._commit_files(["agent-pipeline/tools/x.py", "agent-pipeline/settings.json"], "v1")
         self.assertEqual(self._run("--apply").returncode, 0)
