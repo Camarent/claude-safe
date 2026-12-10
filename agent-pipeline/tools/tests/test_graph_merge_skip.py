@@ -25,6 +25,18 @@ PRE-APPROVED: master merge
 """
 
 
+TASKS_WITH_DEPENDS = """## Tasks
+- task-1 a - review: wave W1
+- task-2 b - review: wave W2 - depends: task-1
+
+## Graph
+wave 1: task-1
+wave 2: task-2
+flags: no-test no-audit no-retro no-push no-clean no-index
+PRE-APPROVED: master merge
+"""
+
+
 def ev(kind, task, **kw):
     return {"ev": kind, "task": task, **kw}
 
@@ -92,6 +104,39 @@ class SkippedMerge(Base):
         self.log(*passed("task-1", "a1"))
         d = self.first()
         self.assertEqual((d["task"], d["agent"]), ("merge-w1", "script"))
+
+
+class WaveClosedByRemerge(Base):
+    """Dependency mode, every job branch gone: wave 1's first merge FAILed and a later step of its ladder ended DONE."""
+
+    def decided(self, report_text, *ladder):
+        (self.w / "TASKS.md").write_text(TASKS_WITH_DEPENDS, encoding="utf-8")
+        self.patch(graph, "job_info", return_value=None)
+        report = self.w / "m1.md"
+        report.write_text(report_text, encoding="utf-8")
+        self.evs = []
+        self.log(*passed("task-1", "a1"), *done("merge-w1", "a2", "script", "FAIL", str(report)), *ladder)
+        self.log(*passed("task-2", "a8"), *done("merge-w2", "a9", "script"))
+        return json.dumps(graph.decide(self.a))
+
+    def test_remerge_done_closes_the_wave(self):
+        red = graph_merge_fix.MERGE_RED_MARK
+        gate_fix = done("fix-gate-w1", "a3")
+        second_gate_fix = done("merge-w1-g1", "a4", "script", "FAIL", str(self.w / "m1.md")) + done("fix-gate-w1-2", "a5")
+        ladders = {
+            "merge-w1-g1": (red, gate_fix + done("merge-w1-g1", "a4", "script")),
+            "merge-w1-g2": (red, gate_fix + second_gate_fix + done("merge-w1-g2", "a6", "script")),
+            "merge-w1-2": ("conflict", done("merge-fix-w1", "a3", "merger") + done("merge-w1-2", "a4", "script")),
+        }
+        for sid, (report_text, ladder) in ladders.items():
+            with self.subTest(sid):
+                self.assertNotIn("no task can start", self.decided(report_text, *ladder))
+
+    def test_failed_remerge_partial_or_late_merge_does_not_close_the_wave(self):
+        for sid, verdict in (("merge-w1-g1", "FAIL"), ("merge-w1-p1", "DONE"), ("merge-w1-late", "DONE")):
+            with self.subTest(sid):
+                evs = done("merge-w1", "a1", "script", "FAIL") + done(sid, "a2", "script", verdict)
+                self.assertFalse(graph_merge_steps._ladder_done(evs, 1))
 
 
 class AlreadyMerged(Base):

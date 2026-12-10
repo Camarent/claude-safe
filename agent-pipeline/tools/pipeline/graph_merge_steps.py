@@ -185,9 +185,9 @@ def _late_batches(evs, wave):
     return out
 
 
-def _late_ladder_done(evs, wave, tag):
-    """True when the ladder of a late batch ended: its script step, the re-merge after a merger fix (-2) or after a fix-gate dev (-g<i>) is DONE (or skipped)."""
-    pat = re.compile(rf"merge-w{wave}{tag}(?:-2|-g\d+)?")
+def _ladder_done(evs, wave, tag=""):
+    """True when a merge ladder ended: its first step, a re-merge after a merger fix (-2) or one after a fix-gate dev (-g<i>) is DONE (or skipped). TAG "" is the wave merge, `-late<k>` a late batch; partial merges (-p<k>) never count."""
+    pat = re.compile(rf"merge-w{wave}{tag}(?:-2|-g\d+)*")
     return any(_step_satisfied(evs, sid) for sid in {e["task"] for e in evs if e.get("task") and pat.fullmatch(str(e["task"]))})
 
 
@@ -200,7 +200,7 @@ def _tried(evs, batches, task):
 def _late_batch(evs, wave, lost):
     """-> (step suffix, task ids) of the late merge to run for the done-but-unmerged tasks LOST of a wave, or (None, []) when every one of them was tried already (the lead's ask is next). A batch whose ladder is still running continues under its own ids; otherwise the tasks no batch has tried since their last DONE form a new batch: `-late` the first time, `-late<k>` later, so a task finished or retried after an earlier batch gets a merge step of its own."""
     batches = _late_batches(evs, wave)
-    if batches and not _late_ladder_done(evs, wave, batches[-1][1]):
+    if batches and not _ladder_done(evs, wave, batches[-1][1]):
         mine = [t for t in lost if _tried(evs, batches[-1:], t)]
         if mine:
             return batches[-1][1], mine
