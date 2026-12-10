@@ -4,7 +4,11 @@ set -euo pipefail
 imageName="claude-safe"
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 dockerfilePath="$scriptDir"
-claudeDockerDir="$scriptDir/.claude"
+pipelineSrcDir="$scriptDir/.claude"
+# Top-level items of pipelineSrcDir mounted read-only into the container home.
+installItems=(agents bin commands git practices skills tools CLAUDE.md EXTRA-TOOLS.md ORCHESTRATOR.md paths.json)
+# Container home lives outside the checkout: the state dir is mounted at /root.
+stateDir="${CLAUDE_SAFE_HOME:-$HOME/.config/claude-safe/home}"
 browserProfileDir="$scriptDir/browser-profile"
 
 # Add folders you always trust here, e.g. "~/projects"
@@ -234,8 +238,9 @@ if [[ ${#profiles[@]} -gt 0 ]]; then
     imageName="$chainImage"
 fi
 
-# Ensure container's own .claude dir exists — Claude manages everything inside it
-mkdir -p "$claudeDockerDir"
+# Ensure the container home exists; Claude keeps its own .claude dir inside it
+mkdir -p "$stateDir/.claude"
+homeJson="$stateDir/.claude.json"
 
 # Persist the browser profile across runs: cookies, logins and dismissed consent
 # banners survive --rm, so sites see a returning visitor rather than a fresh one.
@@ -244,14 +249,14 @@ mkdir -p "$claudeDockerDir"
 mkdir -p "$browserProfileDir"
 
 # Restore .claude.json from latest backup if missing (Claude stores auth/theme state here)
-if [[ ! -f "$claudeDockerDir/.claude.json" ]]; then
-    latestBackup="$(ls -t "$claudeDockerDir/backups" 2>/dev/null | head -n1 || true)"
+if [[ ! -f "$homeJson" ]]; then
+    latestBackup="$(ls -t "$stateDir/.claude/backups" 2>/dev/null | head -n1 || true)"
     if [[ -n "$latestBackup" ]]; then
-        cp "$claudeDockerDir/backups/$latestBackup" "$claudeDockerDir/.claude.json"
+        cp "$stateDir/.claude/backups/$latestBackup" "$homeJson"
     else
         # No backup either — seed an empty file so the bind mount below
         # attaches a file, not a directory.
-        echo '{}' > "$claudeDockerDir/.claude.json"
+        echo '{}' > "$homeJson"
     fi
 fi
 
@@ -363,7 +368,16 @@ fi
 
 # Per-mode mounts.
 shmSize="1g"
-homeArgs=(-v "$claudeDockerDir:/root/.claude" -v "$claudeDockerDir/.claude.json:/root/.claude.json")
+# The state dir is the container home; the pipeline source items are mounted
+# read-only over it, so the container cannot write into the checkout.
+homeArgs=(-v "$stateDir:/root")
+homeJsonArgs=(-v "$homeJson:/root/.claude.json")
+for item in "${installItems[@]}"; do
+    if [[ -e "$pipelineSrcDir/$item" ]]; then
+        homeArgs+=(-v "$pipelineSrcDir/$item:/root/.claude/$item:ro")
+    fi
+done
+homeArgs+=("${homeJsonArgs[@]}")
 echo -e "\033[32mStarting sandboxed Claude...\033[0m"
 
 ttyArgs=(-i)
