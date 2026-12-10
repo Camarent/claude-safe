@@ -115,6 +115,23 @@ class TestPathDependentTests(unittest.TestCase):
         found = self.commit_then_scan("helper.py", 'def f(self):\n    self.assertIn("task-3", out)\n')
         self.assertEqual(found, [])
 
+    def test_assert_on_fixture_step_id_is_not_flagged(self):
+        text = 'IDS = ["task-1"]\n\ndef test_x(self):\n    self.assertIn("task-1", out)\n'
+        found = self.commit_then_scan("test_paths.py", text)
+        self.assertEqual(found, [])
+
+    def test_assert_on_task_id_missing_from_fixture_is_flagged(self):
+        text = 'IDS = ["task-1"]\n\ndef test_x(self):\n    self.assertIn("task-3", out)\n'
+        found = self.commit_then_scan("test_paths.py", text)
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith("test_paths.py:4:"), found)
+
+    def test_assert_on_job_path_with_same_fixture_text_is_flagged(self):
+        text = 'PATH = "/job/task-3/claude-safe"\n\ndef test_x(self):\n    self.assertIn("/job/task-3/claude-safe", out)\n'
+        found = self.commit_then_scan("test_paths.py", text)
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith("test_paths.py:4:"), found)
+
 
 if __name__ == "__main__":
     unittest.main()

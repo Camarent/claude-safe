@@ -40,6 +40,20 @@ def _asserts(tree):
             yield node
 
 
+def _fixture_strings(tree):
+    """String constants of the module outside every assert node: the test's own data (fixture step ids, paths)."""
+    in_assert = {id(n) for node in _asserts(tree) for n in ast.walk(node)}
+    return [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in in_assert]
+
+
+def _is_fixture_step_id(match, fixture):
+    """True when a `task-N` match also occurs in a fixture string as the whole id (task-1 is not task-10); `/job/` never counts."""
+    if not match.startswith("task-"):
+        return False
+    pattern = re.compile(re.escape(match) + r"(?!\d)")
+    return any(pattern.search(s) for s in fixture)
+
+
 def _file_findings(path, name):
     """`name:line: ...` for each assert in the file at path whose string literal matches PATH_DEPENDENT; unreadable file -> []."""
     try:
@@ -47,11 +61,12 @@ def _file_findings(path, name):
             tree = ast.parse(f.read(), filename=name)
     except (OSError, SyntaxError, ValueError):
         return []
+    fixture = _fixture_strings(tree)
     out = []
     for node in _asserts(tree):
         for lineno, text in _literals(node):
             m = PATH_DEPENDENT.search(text)
-            if m:
+            if m and not _is_fixture_step_id(m.group(0), fixture):
                 out.append(f"{name}:{node.lineno}: assert on path-dependent text {m.group(0)!r} (line {lineno}); use a relative or fixed value")
                 break
     return out
