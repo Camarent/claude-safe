@@ -2,11 +2,14 @@
 
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import review_guard_rules
 from pipeline import acceptance
-from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, PASS_WITH_MANUAL
+from pipeline.configuration import ACCEPTANCE_FILE, DONE, ENV_SCRATCH_DIR, FAIL, PASS_WITH_MANUAL
 from tests.support.acceptance import make_repo
 
 PLAN = "# Plan: f\n\n## Acceptance checklist\n- cmd: `true` (exit 0)\n- eyes: button is blue\n- eyes: menu opens\n\n## Phases\n"
@@ -31,6 +34,14 @@ class BriefAndParseTest(unittest.TestCase):
         self.assertEqual(acceptance.manual_verdicts("MANUAL 2: FAIL - no\n", 2), ["UNKNOWN", "FAIL"])
         self.assertEqual(acceptance.manual_verdicts("MANUAL 1: PASS\nMANUAL 1: FAIL\n", 1), ["PASS"])
         self.assertEqual(acceptance.manual_verdicts("looks fine to me", 1), ["UNKNOWN"])
+
+
+class ReviewFileTest(unittest.TestCase):
+    def test_review_guard_lets_the_reviewer_write_the_review_file(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: ""}):
+            path = acceptance.review_file(d, "f/phases/05-finish")
+            why = review_guard_rules.file_verdict("Write", {"file_path": path}, review_guard_rules.NO_WORKTREE)
+        self.assertEqual(why, "")
 
 
 class ReviewerRunTest(unittest.TestCase):

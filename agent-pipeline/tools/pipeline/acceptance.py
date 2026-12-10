@@ -103,12 +103,17 @@ def manual_verdicts(reply, n) -> list[str]:
     return [found.get(i, UNKNOWN) for i in range(1, n + 1)]
 
 
+def review_file(workspace, stage) -> str:
+    """-> the file the acceptance reviewer writes its verdict lines to; in the stage reports folder, where review_guard lets a reviewer write."""
+    return os.path.join(workspace, WORK_DIR, stage, REPORTS_DIR, ACCEPTANCE_REVIEW_FILE)
+
+
 def claude_reviewer(workspace, stage) -> Callable[[str], str]:
-    """-> reviewer(brief) -> reply text: runs the reviewer agent in WORKSPACE; it writes its verdict lines to .work/<stage>/manual-review.md, which is the reply."""
+    """-> reviewer(brief) -> reply text: runs the reviewer agent in WORKSPACE; it writes its verdict lines to review_file, which is the reply."""
     from . import claude
     from . import session as session_mod
 
-    path = os.path.join(workspace, WORK_DIR, stage, ACCEPTANCE_REVIEW_FILE)
+    path = review_file(workspace, stage)
 
     def reviewer(brief) -> str:
         write_text(path, "")
