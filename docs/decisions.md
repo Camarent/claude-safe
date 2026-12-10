@@ -345,7 +345,7 @@ NEED rows: none. No fragment row carries a NEED: entry, so no open cross-batch w
 
 ## Test suite speed and stability (test-pass, phase 03-speed-ci-score)
 
-Before/after, from docs/inventory/stability-after-phase-3.md (section 5) and docs/inventory/test-baseline-after-phase-2.md. The before column had 4 cwd-caused red files; the after column has 0 failed in every run.
+Before/after, from the cleared files stability-after-phase-3 (section 5) and test-baseline-after-phase-2 (see Internal file groups (public-image)). The before column had 4 cwd-caused red files; the after column has 0 failed in every run.
 
 | Measure | Before (after phase 2) | After phase 3 |
 |---|---|---|
@@ -357,9 +357,9 @@ Before/after, from docs/inventory/stability-after-phase-3.md (section 5) and doc
 
 Cov wall rose from 110.6 s to 121.43 s: it is under the 150 s phase limit, but it is not faster. Only the test wall and the slowest-list sum dropped.
 
-xdist verdict (from docs/inventory/xdist-trial.md): xdist is not adopted for `cov`. `covx` stays an opt-in command. Of the three conditions (covx under 150 s, green, coverage not lower than cov) only the first holds (135 s < 150 s). The xdist runs are not green (21 failed vs 4 under ptest cov), and covx coverage 94.64% is lower than cov 95%.
+xdist verdict (from the cleared file xdist-trial): xdist is not adopted for `cov`. `covx` stays an opt-in command. Of the three conditions (covx under 150 s, green, coverage not lower than cov) only the first holds (135 s < 150 s). The xdist runs are not green (21 failed vs 4 under ptest cov), and covx coverage 94.64% is lower than cov 95%.
 
-Score after phase 3 (from docs/inventory/test-score.md): Speed B, Isolation and cleanup B, Determinism A, Assertion strength B, Duplication B, Naming B, Guard coverage of risky seams C.
+Score after phase 3 (from the cleared file test-score): Speed B, Isolation and cleanup B, Determinism A, Assertion strength B, Duplication B, Naming B, Guard coverage of risky seams C.
 
 Guard coverage C was a fix task of the score: `conftest.py` `pytest_sessionfinish` now fails a pytest session that ends with a live child process (helper `tests/support/child_leak.py`, test `test_child_leak.py`; xdist: each worker checks itself). The full pytest suite, serial and `-n auto`, stays green with it. A fresh read-only agent regraded the dimension B-: the guard worked only under pytest. The CI path `scripts/dev.sh test` (`ptest.py`) now has its own guard: each file runs in its own session, `pipeline/session_procs.py` lists survivors after it ends, kills them and fails the file (`test_session_procs.py`). The full ptest run stays green (658 files, 0 failed). The dimension was not graded again after this second fix.
 
@@ -388,3 +388,33 @@ Ruff rules left off, with the reason:
 Gates: `ruff_baseline` fails on a ruff hit that is not in its baseline folder `.ruff-baseline/`. `no_pipeline_literals` fails on a literal (branch name, path, timeout) in pipeline code that is not in `.ruff-baseline/no_pipeline_literals.txt`. Each baseline only shrinks: a fixed hit leaves the file, and no hit is added.
 
 PR title type: the architect chooses `fix` by default. A stage PR title with type `feat` cuts a minor release, so `feat` needs the brief to name `release: minor` or `release: major`. `cs-plan check` warns on a `feat` title without that line.
+
+## Internal file groups (public-image)
+
+Decisions held by the internal files before they were cleared. Readers per file: docs/research/internal-readers.md (task-1). Each line keeps the verdict the file gave; the file itself is gone from the tree.
+
+- part-agents: loader table for the `.claude/agents/*.md` files (bytes, loader, trigger per file); the agent files are the source, read at dispatch.
+- part-findings: review of the agent and practice files: 7 duplicate clusters (3 identical blocks: caveman block, E1-E4 ladder, plan-check rules), dead refs none verified missing, 5 doc-vs-doc contradictions (e.g. BLOCKED rules in the dev agent; master-only rule in pipeline-dev); no code check.
+- part-practices: loader table for 32 practice files, 0 bodies read; files over 15000 bytes: orch-pipeline.md, planning.md, pipeline-dev.md; no runtime loader found for docs.md, localdev.md, orch-pipeline.md, plan-review.md, providers.md.
+- part-prepare: prepare-repo gap candidates a-m: present 3, partial 4 (b, c, f, h), not needed 3, missing 3 (g, k, m); 2 extra missing; no prepare-related incident note.
+- part-rest: loader table for 16 skill, command and CLAUDE/ORCHESTRATOR files; none partial.
+- stability-after-phase-3: rerun after phase 3: 0 red in every suite run; cov 121.43 s, exit 0; cs-qrun exits 3 whenever a run has skipped tests, even when pytest exits 0.
+- test-baseline: first measurement, before the isolation changes: 5941 tests collected in 660 files; superseded by the after-phase-2 measurement.
+- test-baseline-after-phase-2: re-measure after phases 1-2: 5906 tests in 656 files, 4 cwd-caused red files; the "before" column of the test-pass speed section.
+- test-score: grades after phase 3: Speed B, Isolation and cleanup B, Determinism A, Assertion strength B, Duplication B, Naming B, Guard coverage of risky seams C; the grades are in the test-pass speed section.
+- xdist-trial: xdist not adopted for `cov`; `covx` stays opt-in (135 s, 21 failed vs 4 under ptest cov, coverage 94.64% vs 95%).
+
+Result lines:
+
+- inventory/test-pass: kept - test_per_file_pass.py `check_fragment` reads `batches.md` and every fragment.
+- inventory/planner-rules-inventory: kept - validate_inventory.py `validate_path` reads it (fixed path).
+- inventory/part-agents: cleared - reader none.
+- inventory/part-findings: cleared - reader none.
+- inventory/part-practices: cleared - reader none.
+- inventory/part-prepare: cleared - reader none.
+- inventory/part-rest: cleared - reader none.
+- inventory/stability-after-phase-3: cleared - reader none in code; doc link only, now text in the test-pass section.
+- inventory/test-baseline: cleared - reader none in code; doc link only, the link in docs/modules/tests.md is removed.
+- inventory/test-baseline-after-phase-2: cleared - reader none in code; doc link only, now text in the test-pass section.
+- inventory/test-score: cleared - reader none in code; doc link only, now text in the test-pass section.
+- inventory/xdist-trial: cleared - reader none in code; doc link only, now text in the test-pass section.

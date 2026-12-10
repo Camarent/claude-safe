@@ -16,7 +16,6 @@ The test suite for the pipeline code in `.claude/tools/`. `scripts/dev.sh test`/
 - `.claude/tools/tests/isolated.py:12` `isolate_cwd(case)` - runs a test in a fresh empty temp dir as cwd with the hook-guard check mocked, so tests never read the caller's repo state.
 - `.claude/tools/tests/test_per_file_pass.py:49` `check_fragment` - per-file pass guard: validates one `docs/inventory/test-pass/batch-NN.md` fragment against the frozen manifest (`:10` `MANIFEST` = `docs/inventory/test-pass/batches.md`, `:13` `BATCH_COUNT = 17`, `:12` `VERDICTS` = keep/change/merge/delete); `ManifestTest`/`FragmentSetTest`/`FragmentGuardTest` (test_per_file_pass.py:86,101,117) fail the suite on a missing fragment or an undecided, unknown-verdict, duplicate or out-of-batch row. The aggregated verdicts land in [decisions.md](../decisions.md).
 - `.claude/tools/ptest.py` `shuffle_seed` and `select_files` - `--shuffle[=SEED]` runs the files in a random order; the seed is printed first and a bare `--shuffle` draws one. The seed sets the order only, never the selected set (`test_ptest_shuffle.py`).
-- `docs/inventory/test-baseline.md` - baseline measurements of this suite before the isolation changes (5941 tests collected in 660 files).
 
 ## Key files
 - `.claude/tools/tests/conftest.py` - session/worker/test scratch TMPDIR and suite env, all set in hooks, never at import time.
