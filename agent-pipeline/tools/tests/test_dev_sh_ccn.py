@@ -13,6 +13,8 @@ DEV_SH = os.path.join(ROOT, "scripts", "dev.sh")
 
 # CCN 13: one function with 12 if-statements (1 + 12 decision points)
 CCN13 = "def busy(x):\n" + "".join(f"    if x == {i}:\n        return {i}\n" for i in range(12)) + "    return -1\n"
+# CCN 13 in JavaScript: one function with 12 if-statements (1 + 12 decision points)
+CCN13_JS = "function busy(x) {\n" + "".join(f"  if (x === {i}) {{ return {i}; }}\n" for i in range(12)) + "  return -1;\n}\n"
 
 
 class CcnArgsTest(unittest.TestCase):
@@ -30,6 +32,15 @@ class CcnArgsTest(unittest.TestCase):
 
     def test_limit_12_fails_ccn13(self):
         r = self._ccn("-C", "12", self.tmp)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("busy", r.stdout)
+
+    def test_js_over_limit_fails(self):
+        # the .js file is over CCN 12 only when lizard reads JavaScript (-l javascript in ccn_check)
+        js_dir = tracked_mkdtemp()
+        with open(os.path.join(js_dir, "busy.js"), "w", encoding="utf-8") as f:
+            f.write(CCN13_JS)
+        r = self._ccn("-C", "12", js_dir)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("busy", r.stdout)
 

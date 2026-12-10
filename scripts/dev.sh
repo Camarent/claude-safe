@@ -22,7 +22,7 @@ ccn_check() {
   local limit=15 paths=()
   if [ "${1:-}" = -C ]; then limit="${2:?usage: scripts/dev.sh ccn [-C N] [PATH...]}"; shift 2; fi
   if [ $# -eq 0 ]; then paths=(agent-pipeline/tools); else paths=("$@"); fi
-  run lizard "${paths[@]}" -l python -C "$limit" -x "*/tests/*" -w
+  run lizard "${paths[@]}" -l python -l javascript -C "$limit" -x "*/tests/*" -w
 }
 
 case "${1:-}" in

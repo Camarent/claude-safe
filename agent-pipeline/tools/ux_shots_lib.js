@@ -14,27 +14,31 @@ function analyzeSource(mobile) {
   const all = [...document.body.querySelectorAll('*')].filter(visible);
   const iw = window.innerWidth;
 
-  if (document.documentElement.scrollWidth > iw) {
-    let widest = null, w = 0;
-    for (const e of all) { const r = e.getBoundingClientRect(); if (r.right > iw && r.right > w) { w = r.right; widest = e; } }
-    add('overflow-x', widest, `scrollWidth ${document.documentElement.scrollWidth} > innerWidth ${iw}`, 'error');
-  }
-  for (const e of all) {
-    const p = e.parentElement, r = e.getBoundingClientRect();
-    if (!p || p === document.body || getComputedStyle(e).position === 'fixed') continue;
-    const pr = p.getBoundingClientRect(), ps = getComputedStyle(p);
-    if (ps.display === 'contents' || pr.width === 0) continue;
-    if (r.right > pr.right + 1 || r.left < pr.left - 1) {
-      const clipped = ps.overflowX !== 'visible';
-      add('clipped', e, `${clipped ? 'clipped by' : 'overflows'} parent ${sel(p)} by ${Math.round(Math.max(r.right - pr.right, pr.left - r.left))}px`);
+  const checkOverflowX = () => {
+    if (document.documentElement.scrollWidth > iw) {
+      let widest = null, w = 0;
+      for (const e of all) { const r = e.getBoundingClientRect(); if (r.right > iw && r.right > w) { w = r.right; widest = e; } }
+      add('overflow-x', widest, `scrollWidth ${document.documentElement.scrollWidth} > innerWidth ${iw}`, 'error');
     }
-  }
-  if (mobile) {
+  };
+  const checkClipped = () => {
+    for (const e of all) {
+      const p = e.parentElement, r = e.getBoundingClientRect();
+      if (!p || p === document.body || getComputedStyle(e).position === 'fixed') continue;
+      const pr = p.getBoundingClientRect(), ps = getComputedStyle(p);
+      if (ps.display === 'contents' || pr.width === 0) continue;
+      if (r.right > pr.right + 1 || r.left < pr.left - 1) {
+        const clipped = ps.overflowX !== 'visible';
+        add('clipped', e, `${clipped ? 'clipped by' : 'overflows'} parent ${sel(p)} by ${Math.round(Math.max(r.right - pr.right, pr.left - r.left))}px`);
+      }
+    }
+  };
+  const checkTapTargets = () => {
     for (const e of all.filter((x) => x.matches('a[href],button,input,select,textarea,[role=button],[onclick]'))) {
       const r = e.getBoundingClientRect();
       if (r.width < 44 || r.height < 44) add('tap-target', e, `${Math.round(r.width)}x${Math.round(r.height)} < 44x44`);
     }
-  }
+  };
   const rgba = (s) => { const m = s.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
   const lum = ({ r, g, b }) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   const mix = (f, b) => ({ r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a), a: 1 });
@@ -50,17 +54,24 @@ function analyzeSource(mobile) {
     for (const l of layers.reverse()) base = mix(l, base);
     return base;
   };
-  for (const e of all) {
-    const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-    if (!own) continue;
-    const s = getComputedStyle(e), bg = bgOf(e);
-    if (!bg) { add('contrast-unknown', e, 'background is image/gradient', 'info'); continue; }
-    const fg = mix(rgba(s.color), bg);
-    const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
-    const ratio = (a + 0.05) / (b + 0.05);
-    const px = parseFloat(s.fontSize), large = px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700);
-    if (ratio < (large ? 3 : 4.5)) add('contrast', e, `ratio ${ratio.toFixed(2)} < ${large ? 3 : 4.5}`);
-  }
+  const checkContrast = () => {
+    for (const e of all) {
+      const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (!own) continue;
+      const s = getComputedStyle(e), bg = bgOf(e);
+      if (!bg) { add('contrast-unknown', e, 'background is image/gradient', 'info'); continue; }
+      const fg = mix(rgba(s.color), bg);
+      const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+      const ratio = (a + 0.05) / (b + 0.05);
+      const px = parseFloat(s.fontSize), large = px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700);
+      if (ratio < (large ? 3 : 4.5)) add('contrast', e, `ratio ${ratio.toFixed(2)} < ${large ? 3 : 4.5}`);
+    }
+  };
+
+  checkOverflowX();
+  checkClipped();
+  if (mobile) checkTapTargets();
+  checkContrast();
   const vm = document.querySelector('meta[name=viewport]');
   if (!vm) add('viewport-meta', null, 'missing viewport meta');
   return { meta: { title: document.title, viewport: vm ? vm.content : null }, findings: F };
