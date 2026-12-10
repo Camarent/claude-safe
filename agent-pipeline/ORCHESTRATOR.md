@@ -30,7 +30,7 @@ Read only when starting pipeline work (planning or running stages). Agents and o
 
 **Wakeup prompt:** a few lines: the stage and task to check, then "read `agent-pipeline/practices/driver-runbook.md` and the project's own notes for the steps". Never copy runbook text into the prompt.
 
-**Webtest stale check:** the webtest report carries `HEAD: <sha>`; `webtest_report.stale` (`pipeline/webtest_report.py`) BLOCKs when it is stale or missing. Rerun webtest on the current HEAD.
+**Webtest stale check:** the webtest report carries `HEAD: <sha>`; `webtest_report.stale` (`pipeline/webtest_report.py`) BLOCKs when it is stale or missing. Commits that change docs files only (`GATE_SKIP_PATHS`) do not make it stale. Otherwise rerun webtest on the current HEAD.
 
 **Orphan check (audit):** `pipeline/plan_wiring_orphans.py` lists new source files under `wiring_dirs` that no tracked file imports, in `.work/<stage>/audits/orphans.md`. It only warns; an orphan means a task missed its mount.
 

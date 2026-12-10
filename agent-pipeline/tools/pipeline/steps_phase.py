@@ -1,6 +1,7 @@
 """The parallel phase steps and the web-tester flow: the step dicts, the ops script step, run_phase, last_verdict, and the `Type: webtest`
 task steps. Moved out of steps.py; steps.py re-exports the names. This module never imports pipeline.steps."""
 
+import fnmatch
 import os
 
 from . import gitx, webtest_report
@@ -10,6 +11,7 @@ from .configuration import (
     EV_DISPATCH,
     EV_REPORT,
     EV_SKIP,
+    GATE_SKIP_PATHS,
     PASS,
     SKIPPED,
     WEB_TESTER,
@@ -31,11 +33,22 @@ def _branch_head(a) -> str:
     return gitx.try_text(os.path.abspath(getattr(a, "dir", ".")), "rev-parse", "HEAD").strip()
 
 
+def _only_docs_since(a, sha: str | None, head: str) -> bool:
+    """True when the report commit SHA and the branch HEAD differ in docs files only (GATE_SKIP_PATHS). False when SHA is no commit id, git cannot compare, or no file differs."""
+    if not sha or not webtest_report.SHA_RE.fullmatch(sha):
+        return False
+    out = gitx.try_text(os.path.abspath(getattr(a, "dir", ".")), "diff", "--name-only", "--no-renames", "-z", sha, head)
+    names = [n for n in out.split("\0") if n]
+    return bool(names) and all(any(fnmatch.fnmatch(n, g) for g in GATE_SKIP_PATHS) for n in names)
+
+
 def _stale_web_report(a, rep) -> str | None:
-    """-> the reason the web-tester report REP is stale (no HEAD line, or a HEAD other than the branch HEAD), or None when it is for the branch HEAD. The dry walk has no HEAD line and no git checkout: None there."""
+    """-> the reason the web-tester report REP is stale (no HEAD line, or a HEAD that differs from the branch HEAD in more than docs files), or None when the report still holds. The dry walk has no HEAD line and no git checkout: None there."""
     if os.environ.get(ENV_DRY_NO_CCN):
         return None  # the dry-run stub report carries no HEAD line; the scratch dir is no git repo
-    return webtest_report.stale(read_text(rep["file"]), _branch_head(a))
+    text, head = read_text(rep["file"]), _branch_head(a)
+    why = webtest_report.stale(text, head)
+    return None if why and _only_docs_since(a, webtest_report.head_line(text), head) else why
 
 
 def _next_webtest(a, task, mine, rid):

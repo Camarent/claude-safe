@@ -89,6 +89,28 @@ class WebtestReportStepTest(unittest.TestCase):
         self.assertEqual(r["action"], "ask_main")
         self.assertTrue(r["message"].startswith(f"stale webtest: report HEAD {OLD_SHA}"), r["message"])
 
+    def final_gate_after_commit(self, *names):
+        """The final-webtest gate on a report of the first commit, after a later commit that adds NAMES."""
+        f = self.report(f"HEAD: {self.head}")
+        for name in names:
+            Path(self.d, name).write_text("y\n", encoding="utf-8")
+        _git(self.d, "add", *names)
+        _git(self.d, "commit", "-q", "-m", "later")
+        step = {"id": "final-webtest", "agent": WEB_TESTER, "ok": {PASS}}
+        evs = [
+            {"ev": EV_DISPATCH, "id": "a1", "task": "final-webtest", "agent": WEB_TESTER, "t": 1},
+            {"ev": EV_REPORT, "id": "a1", "task": "final-webtest", "role": WEB_TESTER, "verdict": PASS, "file": f, "t": 2},
+        ]
+        return steps.run_phase(self.a, evs, [step], 1)
+
+    def test_docs_only_commit_after_the_report_is_not_stale(self):
+        self.assertIsNone(self.final_gate_after_commit("notes.md"))
+
+    def test_code_commit_beside_docs_is_stale(self):
+        r = self.final_gate_after_commit("notes.md", "app.js")
+        assert r is not None  # the test asserts a step came back; narrows the Optional for the lines below
+        self.assertTrue(r["message"].startswith(f"stale webtest: report HEAD {self.head}"), r["message"])
+
     def test_final_webtest_gate_passes_matching_head(self):
         f = self.report(f"HEAD: {self.head}")
         step = {"id": "final-webtest", "agent": WEB_TESTER, "ok": {PASS}}
