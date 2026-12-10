@@ -8,8 +8,9 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, briefs_leads, plan_run
+from pipeline import briefs, briefs_leads, briefs_notes, plan_run
 from pipeline.configuration import (
+    AFFECTED_RUN_MAX,
     ENV_NO_LEADS,
     ESCALATE_DRAFT_CHARS,
     LEAD_SLICE_CHARS,
@@ -228,6 +229,30 @@ class EscalationNoteTest(unittest.TestCase):
             f.write("y" * (ESCALATE_DRAFT_CHARS * 2))
         note = plan_run.escalation_note(self.a)
         self.assertLess(note.count("y"), ESCALATE_DRAFT_CHARS * 2)
+
+
+class AffectedRunCapTest(unittest.TestCase):
+    def _note(self, names):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = os.path.join(tmp.name, "task-1.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"Predicted paths: x.py\nAffected tests: {','.join(names)}\nTest: true\n")
+        return briefs_notes.affected_note(path, briefs_notes.AFFECTED_DEV)
+
+    def test_under_cap_runs_every_affected_test(self):
+        names = [f"test_{i}.py" for i in range(AFFECTED_RUN_MAX)]
+        note = self._note(names)
+        self.assertIn("Run every Affected test in one cs-qrun command", note)
+        self.assertIn(" ".join(names), note)
+
+    def test_over_cap_runs_first_n_and_defers_the_rest(self):
+        names = [f"test_{i}.py" for i in range(AFFECTED_RUN_MAX + 2)]
+        note = self._note(names)
+        self.assertIn(f"Run the first {AFFECTED_RUN_MAX} Affected tests", note)
+        self.assertIn("The other 2 run at the gate.", note)
+        self.assertIn(" ".join(names[:AFFECTED_RUN_MAX]), note)
+        self.assertNotIn(" ".join(names), note)
 
 
 if __name__ == "__main__":

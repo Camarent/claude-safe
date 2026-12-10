@@ -61,6 +61,6 @@ class AgentInstructionTest(unittest.TestCase):
         with open(os.path.join(agents, name), encoding="utf-8") as fh:
             return fh.read()
 
-    def test_architect_and_reviewer_name_the_affected_cli(self):
-        for name in ("architect.md", "plan-reviewer.md"):
-            self.assertIn("affected.py", self.read_agent(name), name)
+    def test_architect_names_the_affected_cli_and_reviewer_leaves_it_to_the_plan_check(self):
+        self.assertIn("affected.py", self.read_agent("architect.md"))
+        self.assertNotIn("affected.py", self.read_agent("plan-reviewer.md"))

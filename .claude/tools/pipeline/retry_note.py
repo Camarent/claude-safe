@@ -1,9 +1,7 @@
-"""Lint of the note a `retry --note` gives the dev: the note must name the file and line to change (`path[:line]`), and a path outside the task's Predicted paths, or one its Done/Test lines forbid, is refused."""
+"""Lint of the note a `retry --note` gives the dev: the note must name the file and line to change (`path[:line]`); a note that names no path is refused. The paths it names are not checked against the task's Predicted paths (the scope is soft)."""
 
 import os
 import re
-
-from . import task_text
 
 # a path token: optional folders, then either a name with an extension and an optional `:line`,
 # or an extensionless name (`Makefile:12`, `scripts/dev:3`) that must carry a `:line` (so `10:30` is no path),
@@ -40,7 +38,6 @@ KNOWN_EXT = frozenset(
     ]
 )
 KNOWN_DOTFILES = frozenset([".gitignore", ".gitattributes", ".editorconfig", ".coveragerc", ".dockerignore", ".npmrc", ".nvmrc"])
-NEGATION_RE = re.compile(r"\b(?:not|never|forbid\w*|must not|do not|don't)\b", re.I)
 ALLOWED_FORM = 'retry --note "edit <path>:<line> <what to change>"'
 
 
@@ -59,21 +56,6 @@ def _same(a, b) -> bool:
     return a == b or a.endswith("/" + b) or b.endswith("/" + a)
 
 
-def _predicted(task) -> list[str]:
-    """-> the Predicted paths of the task file text TASK."""
-    return [p for line in task_text.field(task, "Predicted paths") for p in _paths(line)]
-
-
-def _forbidden(task) -> list[str]:
-    """-> the path tokens that a Done or Test line names in a negated clause (`do not edit X`)."""
-    out = []
-    for line in task_text.lines(task, "Done", "Test"):
-        for clause in re.split(r";|\.\s", line[1]):  # a dot inside a path (`cli_orch.py`) does not end the clause
-            if NEGATION_RE.search(clause):
-                out += _paths(clause)
-    return out
-
-
 def refused(note) -> bool:
     """True when NOTE names no path[:line]: the retry is refused."""
     return not _paths(note)
@@ -86,26 +68,14 @@ def stale_plan_gap(task_path, gap_report) -> list[str]:
     return [f"orch: warning: the dev reported PLAN GAP ({gap_report}) and {task_path} is not changed since: edit the task file to close the gap, then retry"]
 
 
-def refusal(note, task_text_value, task_path="") -> str:
-    """-> the refusal message for the retry NOTE given the task file text TASK_TEXT (file TASK_PATH), or "" when the note may go to the dev: it names no path[:line], or a path its Done/Test lines forbid, or a path outside the task's Predicted paths. The task file itself is no edit target and never refuses."""
+def refusal(note, _task_text_value, task_path="") -> str:
+    """-> the refusal message for the retry NOTE, or "" when the note may go to the dev: it names at least one path[:line]. Any path it names is accepted, inside or outside the Predicted paths (the scope is soft)."""
     if refused(note):
         return f"orch: retry note refused: it names no file (path[:line]). Allowed form: {ALLOWED_FORM}"
-    forbidden = _forbidden(task_text_value)
-    # the paths the retry may touch: Predicted paths minus the ones a Done/Test line forbids
-    allowed = [q for q in _predicted(task_text_value) if not any(_same(q, f) for f in forbidden)]
-    for p in dict.fromkeys(_paths(note)):
-        if task_path and _same(p, task_path):
-            continue
-        if any(_same(p, f) for f in forbidden):
-            return f"orch: retry note refused: it names {p}, which the task's Done/Test lines forbid"
-        if allowed and not any(_same(p, q) for q in allowed):
-            return (
-                f"orch: retry note refused: it names {p}, outside the task's Predicted paths; name a path the task may touch for the retry, not a forbidden one"
-            )
     return ""
 
 
-def lint(note, task_text_value, task_path="", gap_report="") -> list[str]:
+def lint(note, _task_text_value, task_path="", gap_report="") -> list[str]:
     """-> advisory warnings for the retry NOTE given the task file text TASK_TEXT (file TASK_PATH) and the PLAN GAP report GAP_REPORT: a stale PLAN GAP, or a note that names only the task file. A refused note is reported by refusal, not here."""
     out = stale_plan_gap(task_path, gap_report)
     paths = list(dict.fromkeys(_paths(note)))

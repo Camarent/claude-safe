@@ -20,6 +20,13 @@ class AgentScopeRule(unittest.TestCase):
         text = read("reviewer.md")
         self.assertIn("never FAIL for being outside the predicted paths", text)
 
+    def test_architect_states_soft_scope_not_ban(self):
+        text = read("architect.md")
+        self.assertIn("Predicted paths are a recommendation (soft scope), not a fence", text)
+        self.assertIn("a task never lists a do-not-touch path", text)
+        for phrase in ("do not touch", "never touch", "must not touch"):
+            self.assertNotIn(phrase, text.lower(), phrase)
+
     def test_no_minimal_in_scope_rules(self):
         for name in ("dev.md", "reviewer.md"):
             self.assertNotIn("minimal", read(name).lower(), name)

@@ -6,6 +6,7 @@ import os
 
 from .configuration import project
 from .no_line_cites import check_no_line_cites
+from .plan_affected_set import check_affected_set
 from .plan_check_notes import _carried_problems, _limit_problems
 from .plan_check_publish import (
     _listings,
@@ -151,6 +152,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_test_globs(d, e["id"], repo)
         + check_toolcmd(d, e["id"], repo)
         + check_affected_missing(d, e["id"], repo)
+        + check_affected_set(d, e["id"], repo)
         + check_affected_pins(d, e["id"], repo)
         + check_new_rules(d, e["id"], repo)
         + check_exists(d, e["id"], repo)

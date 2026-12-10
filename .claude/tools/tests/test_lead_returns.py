@@ -23,6 +23,7 @@ class LeadReturns(OrchHarness):
 
     def to_merge(self):
         self.answer(self.next(), "VERDICT: DONE")
+        self.answer(self.next(), "VERDICT: DONE")  # the scope-list script, always DONE
         self.answer(self.next(), "VERDICT: PASS")
         m = self.next()
         self.assertEqual(m["agent"], "merger")
@@ -33,7 +34,7 @@ class LeadReturns(OrchHarness):
         self.answer(self.to_merge(), "VERDICT: FAIL\nconflict in a.py")
         fix = self.next()
         self.assertEqual((fix["agent"], fix["model"]), ("merger", "sonnet"))
-        self.assertIn("report-a3", fix["prompt"])
+        self.assertIn("report-a4", fix["prompt"])
         self.answer(fix, "VERDICT: DONE")
         m2 = self.next()
         self.assertEqual(m2["agent"], "merger")
@@ -72,6 +73,7 @@ class LeadReturns(OrchHarness):
     def test_a_dead_reviewer_rerun_does_not_restart_the_dev(self):
         self.flags("no-test no-audit no-retro no-index no-clean no-push no-live no-release")
         self.answer(self.next(), "VERDICT: DONE")  # dev finished
+        self.answer(self.next(), "VERDICT: DONE")  # the scope-list script, always DONE
         rev = self.next()
         self.assertEqual(rev["agent"], "reviewer")
         self.assertEqual(self.go("next")["action"], "ask_main")  # reviewer dispatched, never reported: driver died

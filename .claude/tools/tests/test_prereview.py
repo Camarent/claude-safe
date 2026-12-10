@@ -173,6 +173,12 @@ class RoutingTest(OrchHarness):
 
     def dev_done(self):
         self.answer(self.next(), "VERDICT: DONE")
+        self.scope_done()
+
+    def scope_done(self):  # the scope-list step runs after every dev DONE, before the gate: its script answers DONE
+        s = self.next()
+        self.assertIn("scope_list.py", s["prompt"])
+        self.answer(s, "VERDICT: DONE")
 
     def test_gate_fail_goes_to_dev_then_reviewer(self):
         self.config(prereview=True)
@@ -185,6 +191,7 @@ class RoutingTest(OrchHarness):
         self.assertEqual(d["agent"], "dev")
         self.assertIn("report-" + g["id"], d["prompt"])
         self.answer(d, "VERDICT: DONE")
+        self.scope_done()
         g2 = self.next()
         self.assertEqual(g2["agent"], "script")  # the gate runs again after the rework
         self.assertIn("prereview.py", g2["prompt"])
@@ -204,6 +211,9 @@ class RoutingTest(OrchHarness):
                 return
             if n["agent"] == "dev":
                 models.append(n["model"])
+            if "scope_list.py" in n.get("prompt", ""):
+                self.answer(n, "VERDICT: DONE")
+                continue
             self.answer(n, "VERDICT: FAIL\nFAIL again a.py:1" if n["agent"] == "script" else "VERDICT: DONE")
         self.fail("the gate kept the task away from the paid reviewer")
 
@@ -214,6 +224,7 @@ class RoutingTest(OrchHarness):
         sha = hashlib.sha256(b"same").hexdigest()[:16]
         self.answer(g, f"VERDICT: FAIL\nFAIL x a.py:1\ndiff-sha: {sha}")
         self.answer(self.next(), "VERDICT: DONE")
+        self.scope_done()
         with mock.patch.object(steps_review, "job_diff", return_value="same"):
             self.assertEqual(self.next()["agent"], "reviewer")
 

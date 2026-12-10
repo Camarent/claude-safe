@@ -33,6 +33,7 @@ KIND_LEVELS = {
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
     "e2e": ERROR,  # a ui stage where no task in any wave has an end-to-end Done against a real server or browser (plan_check.ui_e2e_problems)
+    "affected-set": WARN,  # a task's Affected tests: line lacks an importer of its Predicted paths (plan_affected_set)
     "affected-pin": WARN,  # a test file pins an Outputs path or a new name that no Test/Affected line runs (plan_check_task)
     "toolcmd": WARN,  # a task changes a tool_cmd pipeline module with no test of its own that runs it (plan_toolcmd)
     # errors
@@ -72,7 +73,6 @@ KIND_LEVELS = {
     "cite-short": ERROR,  # planned: task-7
     "docs-link": ERROR,  # plan_check_doc_links
     "done-path": ERROR,  # plan_check_test_lines
-    "forbidden-paths": ERROR,  # plan_check_forbidden
     "test-line": ERROR,  # plan_check_test_lines
     "carried-notes": ERROR,
     "wiring": ERROR,  # a new module under a wiring dir with no mount (plan_wiring)

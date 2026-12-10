@@ -60,6 +60,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Grep every symbol, file and test filter a task names: `lp nav def` or a literal grep. A missing name is a plan gap to report, never a guess.
 - A `Done:` for a goal driven by an external signal (CI log, audit finding, user report) states what code must change, not only that the signal clears.
 - Predicted paths are a recommendation (soft scope), not a fence: the dev may edit another file a test or gate needs and names it under `Extra files:`.
+- The architect states what a task must do (Goal, Done, Test), not which files to avoid: a task never lists a do-not-touch path.
 - Check notes: `cite-missing:` (a cited file is not in the tree and no dependency lists it) and `testban:` (a banned `Test:` command) are fixed before `cs-plan check` is OK.
 - `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `pins:`: a task editing a pinned data or setting file lists the pinning test. `docs-count:`: no machine counts or line numbers in hand-written docs.
 - Audit-fix task (a refactor answering an audit finding): its Test includes the import-cycle and facade-guard tests and the importers of its Predicted paths (`python3 -I .claude/tools/pipeline/affected.py <predicted paths>`). Never split claude.py by a lazy re-export: move the call sites instead.

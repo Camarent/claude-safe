@@ -23,7 +23,7 @@ import argparse
 import os
 import sys
 
-from . import affected, cli_plan_batch, plan_check, plan_dryrun, plan_insert, plan_testrun, pr_mode
+from . import cli_plan_batch, plan_check, plan_dryrun, plan_insert, plan_testrun, pr_mode
 from . import plan_files as pf
 from .branches import dirty_block, red_base_block
 from .cli_plan_batch import (  # the batch and edit-task helpers moved here; re-exported
@@ -51,7 +51,6 @@ from .cli_plan_batch import (
     _snapshot as _snapshot,
 )
 from .configuration import (
-    AFFECTED_SOURCE_ROOT,
     BLOCKED_FILE,
     EXIT_BLOCKED,
     MODEL_HAIKU,
@@ -62,6 +61,7 @@ from .configuration import (
     REPORTS_DIR,
     project,
 )
+from .plan_affected_set import expected_tests
 from .plan_amend import amend_phase
 from .plan_run import run
 from .util import default_dir, jprint, read_text, write_text
@@ -203,8 +203,7 @@ def _affected_value(a, paths) -> str:
     """The `Affected tests:` value: --affected when given; else the test files that import the predicted paths (affected.importers over the repo's AFFECTED_SOURCE_ROOT)."""
     if a.affected:
         return a.affected
-    root = os.path.join(a.dir, AFFECTED_SOURCE_ROOT)
-    return ",".join(affected.importers([os.path.join(a.dir, p) for p in paths], os.path.join(root, "tests"), root))
+    return ",".join(expected_tests(a.dir, paths))
 
 
 def _check_room(d, ents):
@@ -389,7 +388,6 @@ def build() -> argparse.ArgumentParser:
         model=MODEL_HAIKU,
         wave=None,
         depends="",
-        do_not_touch="",
         pattern="",
         affected="",
         turns=25,

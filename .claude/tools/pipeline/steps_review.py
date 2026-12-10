@@ -26,6 +26,7 @@ from .configuration import (
     PASS,
     PREREVIEW_DIFF_CHARS,
     PREREVIEW_FREE_ROUNDS,
+    SCOPE_WHY,
     WORK_DIR,
     gates_of,
     project,
@@ -36,7 +37,7 @@ from .plan_files import paths_in
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
 from .steps_dispatch import _disp, _disp_reviewer, _no_commit_ask, _tries, is_report, prereview_on, task_gates_on
 from .steps_docfix import DOCFIX_WHY, repeated_pair
-from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, hint, script_ids
+from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, _spec_conflict, hint, script_ids
 from .util import paths, read_text, work_path, write_text
 from .verdicts import finding_lines, is_nit_only_fail
 from .worktrees import deliverable_texts, files_sha, job_diff, uncommitted_diff
@@ -56,7 +57,8 @@ def _extra_round(a, task, mine, rid, disp):
     return d
 
 
-def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
+def _reviewer_verdict_action(a, task, mine, rid, last, disp):
+    """The action for a reviewer ESCALATE (E4 ask to the lead, E1(c) Sonnet reviewer) or a SPEC-CONFLICT line (ask to the lead); None otherwise."""
     if last["verdict"] == ESCALATE and _reviewer_reports(mine, ESCALATE) > 1:  # E4: a second reviewer ESCALATE blocks to the lead
         return {
             "action": "ask_main",
@@ -64,6 +66,17 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
         }
     if last["verdict"] == ESCALATE:  # E1(c): a reviewer ESCALATE sends the task to the Sonnet reviewer (e1.model_for)
         return disp(a, task, rid, "reviewer", mine=mine)
+    if (spec := _spec_conflict(last)) is not None:  # SPEC-CONFLICT: the Done line contradicts the plan; the lead amends the task file, no round
+        return {
+            "action": "ask_main",
+            "message": f"{task['id']}: reviewer SPEC-CONFLICT, the Done line contradicts the plan: {spec}; findings {last['file']}" + hint(a, task["id"]),
+        }
+    return None
+
+
+def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
+    if (act := _reviewer_verdict_action(a, task, mine, rid, last, disp)) is not None:
+        return act
     if (why := _plan_error(last)) is not None:
         return _plan_fix(a, task, mine, rid, last, why)
     if last["verdict"] in (FAIL, ESCALATE):
@@ -205,8 +218,30 @@ def _quality_or_review(a, task, mine, rid, s):
 
 
 def _to_review(a, task, mine, rid):
-    """The report preflight (script, when the task has a Done line), then the local pre-review and the paid reviewer."""
-    return _preflight_script(a, task, mine, rid) or _prereview_or_review(a, task, mine, rid)
+    """The report preflight (script, when the task has a Done line), then the scope list, the local pre-review and the paid reviewer."""
+    return _preflight_script(a, task, mine, rid) or _scope_or_review(a, task, mine, rid)
+
+
+def _scope_or_review(a, task, mine, rid):
+    """The scope-list script once per dev DONE, then the local pre-review (if on) and the paid reviewer."""
+    return _scope_script(a, task, mine, rid) or _prereview_or_review(a, task, mine, rid)
+
+
+def _scope_script(a, task, mine, rid):
+    """The scope-list dispatch: the files the job changed outside the Predicted paths, into the stage's reports folder. Its verdict is always DONE,
+    so it never sends the task back. None when no dev DONE yet or the scope list already ran after the last dev DONE (a dev DONE that a
+    preflight FAIL sent back never reaches it)."""
+    last_done = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE), default=-1)
+    if last_done < 0 or script_ids(mine[last_done + 1 :], SCOPE_WHY):
+        return None
+    return _script(task, rid, SCOPE_WHY, f"{tool_cmd('pipeline/scope_list.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}")
+
+
+def _after_gate(a, task, mine, rid, last):
+    """After the scope list (any verdict, it never sends the task back): the local pre-review and the reviewer. None for every other report."""
+    if last["id"] in script_ids(mine, SCOPE_WHY):
+        return _prereview_or_review(a, task, mine, rid)
+    return None
 
 
 def _preflight_script(a, task, mine, rid):

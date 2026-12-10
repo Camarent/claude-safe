@@ -20,8 +20,8 @@ class RetryNoteHelpTest(unittest.TestCase):
     def test_note_help_names_replacement_text(self):
         source = pathlib.Path(cli_orch.__file__).read_text(encoding="utf-8")
         retry_help = [line for line in source.splitlines() if "help=" in line and "for retry:" in line]
-        self.assertEqual(len(retry_help), 1)
-        self.assertIn(PHRASE, retry_help[0])
+        self.assertTrue(retry_help)
+        self.assertTrue(any(PHRASE in line for line in retry_help))  # the --note help; --note-file has its own
 
 
 if __name__ == "__main__":

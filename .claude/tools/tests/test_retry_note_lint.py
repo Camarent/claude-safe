@@ -1,4 +1,4 @@
-"""retry --note lint: a note must name a path[:line]; a path outside the task's Predicted paths, or one its Done/Test lines forbid, is refused."""
+"""retry --note lint: a note must name a path[:line]; a path outside the task's Predicted paths is accepted (the scope is soft)."""
 
 import argparse
 import contextlib
@@ -34,11 +34,11 @@ class RetryNoteLintTest(unittest.TestCase):
     def test_extensionless_path_with_line_is_a_path(self):
         for note in ("edit Makefile:12 add the target", "edit scripts/dev:3 replace X"):
             self.assertFalse(retry_note.refused(note), note)
-        self.assertIn("outside the task's Predicted paths", retry_note.refusal("edit scripts/dev:3 replace X", TASK))
+        self.assertEqual(retry_note.refusal("edit scripts/dev:3 replace X", TASK), "")
 
     def test_dotfile_without_extension_is_a_path(self):
         self.assertFalse(retry_note.refused("edit .gitignore:3 add the line"))
-        self.assertIn("outside the task's Predicted paths", retry_note.refusal("edit .gitignore add the line", TASK))
+        self.assertEqual(retry_note.refusal("edit .gitignore add the line", TASK), "")
 
     def test_time_like_token_is_not_a_path(self):
         self.assertTrue(retry_note.refused("retry at 10:30 with more time"))
@@ -47,13 +47,11 @@ class RetryNoteLintTest(unittest.TestCase):
         self.assertFalse(retry_note.refused(PASSING))
         self.assertEqual(retry_note.lint(PASSING, TASK), [])
 
-    def test_path_outside_predicted_paths_refuses(self):
-        msg = retry_note.refusal("edit .claude/tools/pipeline/driver.py:10 replace X", TASK)
-        self.assertIn("outside the task's Predicted paths", msg)
+    def test_path_outside_predicted_paths_is_accepted(self):
+        self.assertEqual(retry_note.refusal("edit .claude/tools/pipeline/driver.py:10 replace X", TASK), "")
 
-    def test_path_forbidden_by_done_line_refuses(self):
-        msg = retry_note.refusal("edit scripts/release.sh:3 replace X", TASK)
-        self.assertIn("forbid", msg)
+    def test_path_named_negated_in_done_line_is_accepted(self):
+        self.assertEqual(retry_note.refusal("edit scripts/release.sh:3 replace X", TASK), "")
 
     def test_no_other_file_clause_does_not_forbid_the_named_file(self):
         task = TASK.replace("cli_orch.py only;", "cli_orch.py, no other file;")
@@ -71,13 +69,14 @@ class RetryNoteLintTest(unittest.TestCase):
                 cli_orch._lint_retry_note(a, os.path.join(d, "orch.jsonl"))
             self.assertIn("path[:line]", str(cm.exception.code))
 
-    def test_cli_refuses_out_of_scope_note(self):
+    def test_cli_accepts_out_of_scope_note(self):
         with tempfile.TemporaryDirectory() as d:
             self._write_task(d)
             a = argparse.Namespace(cmd="retry", stage="s", dir=d, step="task-9", note="edit scripts/release.sh:3 replace X")
-            with self.assertRaises(SystemExit) as cm:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
                 cli_orch._lint_retry_note(a, os.path.join(d, "orch.jsonl"))
-            self.assertIn("refused", str(cm.exception.code))
+            self.assertEqual(err.getvalue(), "")
 
     def test_cli_prints_warning_and_goes_on(self):
         with tempfile.TemporaryDirectory() as d:

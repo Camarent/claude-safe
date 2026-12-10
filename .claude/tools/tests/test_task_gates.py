@@ -14,7 +14,13 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import taskgates
 from pipeline import briefs, steps, steps_gate
+from pipeline.configuration.layout import SCOPE_WHY
 from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, gate, gate_rep
+
+
+def scope(rid):
+    """The scope-list script dispatch (always DONE) that follows the gates."""
+    return ev("dispatch", id=rid, agent="script", role="script", model=None, why=SCOPE_WHY)
 
 
 class GateSequenceTest(_SeqBase):
@@ -31,7 +37,7 @@ class GateSequenceTest(_SeqBase):
 
     def test_no_gate_step_without_gates_or_worktrees_or_after_escalate(self):
         self.cfg(gates=[])  # no gates and no each: nothing to run
-        self.assertEqual(self.nxt([dev("a1"), done("a1")])["why"], "local pre-review (lp review); FAIL goes back to the dev")
+        self.assertEqual(self.nxt([dev("a1"), done("a1")])["why"], SCOPE_WHY)  # the scope list comes first, then the pre-review
         self.cfg(worktrees=False)  # no job worktree: the dev runs the gates itself
         self.assertNotEqual(self.nxt([dev("a1"), done("a1")]).get("why"), GATE_WHY)
         self.cfg()
@@ -39,7 +45,7 @@ class GateSequenceTest(_SeqBase):
         self.assertEqual(self.who(self.nxt([dev("a1"), esc])), ("dispatch", "dev", "sonnet"))  # E1(b)
 
     def test_green_gates_go_to_prereview_then_reviewer(self):
-        mine = [dev("a1"), done("a1"), gate("a2"), gate_rep("a2", "DONE")]
+        mine = [dev("a1"), done("a1"), gate("a2"), gate_rep("a2", "DONE"), scope("a3"), gate_rep("a3", "DONE")]
         self.assertIn("prereview.py", self.nxt(mine)["prompt"])
         self.cfg(prereview=False)
         self.assertEqual(self.who(self.nxt(mine)), ("dispatch", "reviewer", "haiku"))
@@ -90,7 +96,7 @@ class GateSequenceTest(_SeqBase):
         rep.write_text("VERDICT: DONE\n", encoding="utf-8")
         e = ev("report", id="a1", role="dev", verdict="DONE", file=str(rep))
         self.cfg(prereview=False)
-        r = self.nxt([dev("a1"), e, gate("a2"), gate_rep("a2", "DONE")])
+        r = self.nxt([dev("a1"), e, gate("a2"), gate_rep("a2", "DONE"), scope("a3"), gate_rep("a3", "DONE")])
         self.assertEqual(r["agent"], "reviewer")
 
 

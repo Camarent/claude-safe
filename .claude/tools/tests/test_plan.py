@@ -145,7 +145,7 @@ class PlanTest(unittest.TestCase):
 
     def test_generated_task_passes_brieflint(self):
         self.stage()
-        self.task(1, "a/x.js", do_not_touch="c/", turns=30)
+        self.task(1, "a/x.js", turns=30)
         txt = Path(f"{self.d}/.work/s/task-1.md").read_text(encoding="utf-8")
         self.assertEqual(brieflint.lint(txt), [])
         self.assertIn("turns <= 30", txt)

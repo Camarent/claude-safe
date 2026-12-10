@@ -7,6 +7,7 @@ from .paths import QRUN_WRAPPER
 NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage that has Plan.md and no TASKS.md: the command that plans its phases instead
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
 TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam
+AFFECTED_RUN_MAX = 100  # a dev brief tells the dev to run up to this many Affected tests in one cs-qrun call; a longer list runs its first N then, the rest at the gate; testrun.py runs the same first N after the Test lines
 RESEARCH_ROWS_PREFIX = (
     "research-rows:"  # warning prefix of brieflint._research_rows_problems: a Type: research brief whose Done says 'one row per X' with a turn cap this low
 )
@@ -150,11 +151,6 @@ PREREQ_WARN_PREFIX = "prereq:"  # warning prefix of plan_rules.check_unlisted_pr
 DOCS_WAVE_PREFIX = "docs-wave:"  # error prefix of plan_rules.check_docs_wave (a docs task beside an undepended code task of its wave)
 DOCS_WAVE_DIR = "docs/"  # a Predicted path under this folder is a docs path (plan_rules.check_docs_wave)
 AFFECTED_WARN_PREFIX = "tests-use:"  # warning prefix of plan_rules.check_affected_tests; plan_check.errors_of never fails on it
-SCOPE_MODES = (
-    "off",
-    "warn",
-    "strict",
-)  # pipeline.json `scope_guard`: off = no check; warn = the reviewer is told of files outside the predicted paths; strict = the reviewer must fail the task unless its text justifies each one
 SCOPE_ALLOW_ALL = (
     "tests",
     "docs",
@@ -163,15 +159,8 @@ SCOPE_ALLOW_ALL = (
 SCOPE_NOTES_DIR = ".notes"  # folder of project notes (kind `notes` of `scope_allow`)
 SCOPE_STEM_MIN = 3  # a predicted file's name stem shorter than this ties no test file to it
 SCOPE_TEST_RE = r"(?i)(?:^|[/._-])(?:tests?|spec)(?:[/._-]|$)"  # a test path
-SCOPE_SHOWN = 12  # files named in the scope note
-SCOPE_STRICT_NOTE = (
-    " Scope check: the job changed files outside the task's predicted paths and the task text does not name them: {files}. "
-    "Predicted paths are a hint: a file outside them is never a FAIL by itself. Judge each file: FAIL only for a side refactor; "
-    "a file the task or a red gate needs is fine. Name every such file in your report."
-)
 SCOPE_HINT_NOTE = " Predicted paths are a planning hint: a file outside them is never a FAIL by itself."  # reviewer brief, every review
 HEADLESS_GREP_NOTE = " Refused in headless runs: recursive search in bash (`grep -r`, `grep -rn`; name the files, or use the Grep tool for those)."  # dev brief, every dev run: same wording as vibe_prompt TOOL_NOTES 'Refused in bash'
-SCOPE_WARN_NOTE = " Scope note: the job changed files outside the task's predicted paths and the task text does not name them: {files}. Name them in your report; this alone is not a FAIL."
 TEST_BAN_KEY = "test_ban"  # pipeline.json: list of {"pattern": regex, "use": text}; a task `Test:` command part matching a pattern is an error naming `use` (plan_testcmd.check_test_ban)
 TEST_BAN_PREFIX = "testban:"  # error prefix of plan_testcmd.check_test_ban
 TEST_WRAP_KEY = "test_wrap"  # pipeline.json: list of {"match": regex, "require": text, "use": wrapper}; a task `Test:` line matching `match` must contain `require` (plan_testwrap.check_test_wrap)

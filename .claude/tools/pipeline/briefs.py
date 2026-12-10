@@ -189,8 +189,11 @@ from .configuration import (
     PRE_EXISTING_RED,
     QRUN_CHAIN_READ_ONLY,
     QRUN_WRAPPER,
+    REPORTS_DIR,
     REVIEW_DOCS_MAX_TURNS,
     SCOPE_HINT_NOTE,
+    SCOPE_REPORT_NAME,
+    SCOPE_REVIEW_NOTE,
     SCRATCH_DIR,
     SERVE_DIR_NAME,
     TASKS_FILE,
@@ -199,7 +202,6 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
-from .scopeguard import scope_note
 from .util import TOOLS, read_text, swallowed
 from .ux_flows import flows_rel, variables
 from .verdicts import ROLES
@@ -433,6 +435,12 @@ def dev_notes(task_file, rework_file) -> str:
     )
 
 
+def scope_review_note(a, task_id) -> str:
+    """Reviewer brief sentence naming the task's scope-list report in the stage's reports folder (the files changed outside the Predicted paths)."""
+    path = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, REPORTS_DIR, SCOPE_REPORT_NAME.format(task=task_id))
+    return SCOPE_REVIEW_NOTE.format(path=path)
+
+
 def prompt_for(a, task, role, rework_file, rid) -> str:
     ws = os.path.abspath(getattr(a, "dir", "."))
     t = os.path.join(ws, WORK_DIR, a.stage, f"{task['id']}.md")
@@ -466,7 +474,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             + guidelines_note(t, ws)
         )
         return f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/TASKS.md).{extra} Mark nothing yourself. {_where(a, task)}{out}"
-    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{scope_note(a, task['id'])}{review_note(a, task['id'])}{out}"
+    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{scope_review_note(a, task['id'])}{review_note(a, task['id'])}{out}"
 
 
 def plan_fix_prompt(a, task, rid, why, report) -> str:

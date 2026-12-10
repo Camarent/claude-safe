@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import report_preflight, steps, steps_review
-from pipeline.configuration import DONE, FAIL, WORK_DIR
+from pipeline.configuration import DONE, FAIL, SCOPE_WHY, WORK_DIR
 from pipeline.steps_history import _failed_rounds
 from pipeline.util import work_path
 from tests.support.task_gates import _SeqBase, dev, ev
@@ -149,13 +149,21 @@ class PreflightStepTest(_SeqBase):
             r = self.nxt(self.dev_done())
         self.assertIn("--changed .claude/tools/tests/test_a.py", r["prompt"])
 
-    def test_preflight_done_goes_on_to_the_pre_review(self):
+    def scope(self):
+        """The scope-list dispatch and its DONE report, as the driver logs them after the preflight."""
+        return [
+            ev("dispatch", id="sc", agent="script", role="script", model=None, why=SCOPE_WHY),
+            ev("report", id="sc", role="script", verdict=DONE, file=str(self.rep)),
+        ]
+
+    def test_preflight_done_goes_on_to_the_scope_list_then_the_pre_review(self):
         mine = [*self.dev_done(), self.preflight("p1"), self.preflight_report("p1", DONE)]
-        self.assertEqual(self.nxt(mine)["why"], PREREVIEW_WHY)
+        self.assertEqual(self.nxt(mine)["why"], SCOPE_WHY)
+        self.assertEqual(self.nxt([*mine, *self.scope()])["why"], PREREVIEW_WHY)
 
     def test_no_done_line_in_the_brief_means_no_preflight(self):
         Path(self.brief).write_text("Title only\n", encoding="utf-8")
-        self.assertEqual(self.nxt(self.dev_done())["why"], PREREVIEW_WHY)
+        self.assertEqual(self.nxt(self.dev_done())["why"], SCOPE_WHY)
 
     def test_preflight_fails_are_capped_then_the_preflight_is_skipped(self):
         mine = self.dev_done()
@@ -166,7 +174,8 @@ class PreflightStepTest(_SeqBase):
                 dev(f"e{i}", free=True),
                 ev("report", id=f"e{i}", role="dev", verdict=DONE, file=str(self.rep)),
             ]
-        self.assertEqual(self.nxt(mine)["why"], PREREVIEW_WHY)
+        self.assertEqual(self.nxt(mine)["why"], SCOPE_WHY)
+        self.assertEqual(self.nxt([*mine, *self.scope()])["why"], PREREVIEW_WHY)
 
 
 class BareCiteNotCheckedTest(unittest.TestCase):

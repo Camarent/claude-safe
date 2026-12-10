@@ -15,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import graph, graph_merge_steps, steps, steps_dispatch, worktree
-from pipeline.configuration import EXTRA_ROUND_WHY
+from pipeline.configuration import EXTRA_ROUND_WHY, SCOPE_WHY
 
 TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
 TASK1 = "task-1"  # task ids held as data, so asserts name them through the constant
@@ -56,6 +56,13 @@ class NextStepTest(unittest.TestCase):
     def who(self, r):
         return (r["action"], r.get("role"), r.get("model"))
 
+    def scope(self):
+        """The scope-list dispatch and its DONE report: the driver logs them after every dev DONE, before the pre-review and the reviewer."""
+        return [
+            ev("dispatch", id="sc", agent="script", role="script", model=None, why=SCOPE_WHY),
+            ev("report", id="sc", role="script", verdict="DONE", file="sc.md"),
+        ]
+
     def test_missing_gates_line_is_rework_not_pass(self):
         self.cfg(gates=[{"name": "lint", "cmd": "true"}])
         rep = Path(self.d, "d.md")
@@ -64,7 +71,7 @@ class NextStepTest(unittest.TestCase):
         self.assertEqual(self.who(r), ("dispatch", "dev", "haiku"))
         self.assertIn("Gates:", Path(r["prompt"].split("fix the findings in ")[1].split(" first")[0]).read_text(encoding="utf-8"))
         rep.write_text("VERDICT: DONE\nGates: lint RAN ok\n", encoding="utf-8")
-        r = self.nxt([dispatch("a1", "dev"), dev_rep("a1", "DONE", str(rep))])
+        r = self.nxt([dispatch("a1", "dev"), dev_rep("a1", "DONE", str(rep)), *self.scope()])
         self.assertEqual(r["agent"], "reviewer")
 
     def test_dev_brief_names_gates(self):
@@ -88,7 +95,7 @@ class NextStepTest(unittest.TestCase):
         )
 
     def test_dev_done_goes_to_reviewer_or_prereview(self):
-        mine = [dispatch("a1", "dev"), dev_rep("a1", "DONE")]
+        mine = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), *self.scope()]
         self.assertEqual(self.who(self.nxt(mine)), ("dispatch", "reviewer", "haiku"))
         self.assertEqual(self.who(self.nxt(mine, {**TASK, "review_sonnet": True})), ("dispatch", "reviewer", "haiku"))  # the flag picks no model any more
         self.cfg(prereview=True)
@@ -105,6 +112,7 @@ class NextStepTest(unittest.TestCase):
             dev_rep("a1", "DONE"),
             ev("dispatch", id="a2", agent="script", role="script", model=None, why="test run (x)"),
             ev("report", id="a2", role="script", verdict="DONE", file="t.md"),
+            *self.scope(),
         ]
         with mock.patch.object(steps, "job_diff", return_value=extra), mock.patch.object(steps_dispatch, "job_dirty", return_value=[]):
             r = self.nxt(green)
@@ -121,6 +129,7 @@ class NextStepTest(unittest.TestCase):
             dev_rep("a1", "DONE"),
             dispatch("a2", "script", model=None, why="test run (x)"),
             ev("report", id="a2", role="script", verdict="DONE", file="t.md"),
+            *self.scope(),
         ]
         self.assertEqual(self.who(self.nxt(green)), ("dispatch", "reviewer", "haiku"))
         t1, t2 = os.path.join(self.d, "t.md"), os.path.join(self.d, "t2.md")
@@ -186,20 +195,21 @@ class NextStepTest(unittest.TestCase):
         q = dispatch("a2", "script", model=None, why="quality run (x)")
         base = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), q]
         clean = ev("report", id="a2", role="script", verdict="DONE", file="q.md")
-        self.assertEqual(self.who(self.nxt([*base, clean])), ("dispatch", "reviewer", "haiku"))
+        self.assertEqual(self.who(self.nxt([*base, clean])), ("dispatch", "script", None))  # the scope list, then the reviewer
+        self.assertEqual(self.who(self.nxt([*base, clean, *self.scope()])), ("dispatch", "reviewer", "haiku"))
         fail = ev("report", id="a2", role="script", verdict="FAIL", file="q.md")
         r = self.nxt([*base, fail])
         self.assertEqual(self.who(r), ("dispatch", "dev", "haiku"))
         self.assertIn("Rework: fix the findings in q.md first.", r["prompt"])
-        after = [*base, fail, dispatch("a3", "dev"), dev_rep("a3", "DONE")]
+        after = [*base, fail, dispatch("a3", "dev"), dev_rep("a3", "DONE"), *self.scope()]
         self.assertEqual(self.who(self.nxt(after)), ("dispatch", "reviewer", "haiku"))  # one extra round, no second quality run
         self.cfg(qualityrun=False)
-        self.assertEqual(self.who(self.nxt([dispatch("a1", "dev"), dev_rep("a1", "DONE")])), ("dispatch", "reviewer", "haiku"))
+        self.assertEqual(self.who(self.nxt([dispatch("a1", "dev"), dev_rep("a1", "DONE"), *self.scope()])), ("dispatch", "reviewer", "haiku"))
 
     def test_prereview_result_decides(self):
         self.cfg(prereview=True)
         pre = dispatch("a2", "script", why="local pre-review (lp review)")
-        base = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), pre]
+        base = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), *self.scope(), pre]
         fail = ev("report", id="a2", role="script", verdict="FAIL", file="pre.md")
         r = self.nxt([*base, fail])
         self.assertEqual(self.who(r), ("dispatch", "dev", "haiku"))
@@ -213,7 +223,7 @@ class NextStepTest(unittest.TestCase):
         self.cfg(prereview=True)
         pre = dispatch("a2", "script", why="local pre-review (lp review)")
         skip = ev("report", id="a2", role="script", verdict="SKIPPED", file="pre.md", reason="diff too big")
-        mine = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), pre, skip]
+        mine = [dispatch("a1", "dev"), dev_rep("a1", "DONE"), *self.scope(), pre, skip]
         self.assertEqual(self.who(self.nxt(mine)), ("dispatch", "reviewer", "haiku"))  # default: the paid reviewer reviews
         self.cfg(prereview=True, prereview_skip="ask_main")
         r = self.nxt(mine)
@@ -225,7 +235,7 @@ class NextStepTest(unittest.TestCase):
 
     def test_dirty_rework_forbids_checkout(self):
         with mock.patch.object(steps_dispatch, "job_dirty", return_value=["a.py"]):
-            r = self.nxt([dispatch("a1", "dev"), dev_rep("a1", "DONE")])
+            r = self.nxt([dispatch("a1", "dev"), dev_rep("a1", "DONE"), *self.scope()])
         text = Path(r["prompt"].split("Rework: fix the findings in ")[1].split(" first")[0]).read_text(encoding="utf-8")
         self.assertIn("NEVER run `git checkout --`", text)
         self.assertNotIn("discard them", text)
