@@ -3,6 +3,29 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.0] - 2026-12-10
+
+### Added
+
+- reviewer scope list, SPEC-CONFLICT line and 8-item shortcut checklist
+- retry --note-file reads a long note from the stage notes folder
+
+### Fixed
+
+- green final test; run Affected tests in testrun, cap 100
+- take cs-qrun wrapper name from QRUN_WRAPPER in Affected run notes
+- sort cli_plan imports for ruff I001
+- drop unused FAIL import and sort steps imports for ruff
+- scope_list main and sorted test imports
+- split reviewer ask into a helper, merge config imports
+- mark retry note task-text param unused so dead gate passes
+
+### Changed
+
+- soft scope decision and pipeline-steps scope list, SPEC-CONFLICT, note file
+- retire scopeguard strict and warn notes and scope_guard setting
+- rewrite registry rule as positive fragment rule
+
 ## [0.5.0] - 2026-12-09
 
 ### Added
