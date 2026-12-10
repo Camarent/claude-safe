@@ -134,6 +134,17 @@ class SyncRulesAndBackupTest(unittest.TestCase):
         self._git("add", "-A")
         self._git("commit", "-q", "--allow-empty", "-m", message)
 
+    def _commit_files(self, files, message):
+        for name in files:
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{name}\n")
+        self._git("add", "-A")
+        self._git("commit", "-q", "--allow-empty", "-m", message)
+
+    def _manifest(self):
+        return (self.claude / ".provision-manifest").read_text(encoding="utf-8").splitlines()
+
     def _run(self, *args):
         return subprocess.run(
             ["bash", str(self.repo / "scripts" / "sync-claude-config.sh"), *args],
@@ -182,3 +193,20 @@ class SyncRulesAndBackupTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertEqual((self.claude / "CLAUDE.md").read_text(), "rules\n")
         self.assertEqual(self._backups(), [])
+
+    def test_ref_with_agent_pipeline_dir_installs_from_it(self):
+        self._commit_files(["agent-pipeline/tools/x.py", "agent-pipeline/settings.json"], "v1")
+        self.assertEqual(self._run("--apply").returncode, 0)
+        manifest = self._manifest()
+        self.assertIn("tools/x.py", manifest)
+        self.assertNotIn("settings.json", manifest)  # CLAUDE_SKIP_TOP: settings.json is merged by the install step, never copied
+
+    def test_ref_with_only_legacy_claude_dir_installs_from_it(self):
+        self._commit_files([".claude/tools/x.py", ".claude/settings.json"], "v1")
+        self.assertEqual(self._run("--apply").returncode, 0)
+        self.assertEqual(self._manifest(), ["tools/x.py"])
+
+    def test_ref_with_both_dirs_installs_from_agent_pipeline_only(self):
+        self._commit_files(["agent-pipeline/tools/x.py", ".claude/CLAUDE.md"], "v1")  # .claude/CLAUDE.md: post-move leftover
+        self.assertEqual(self._run("--apply").returncode, 0)
+        self.assertEqual(self._manifest(), ["tools/x.py"])
