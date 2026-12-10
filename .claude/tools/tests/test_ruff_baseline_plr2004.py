@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 BASELINE = os.path.join(ROOT, ".ruff-baseline", "PLR2004.txt")
 RULE = "PLR2004"
 FIELD_SEP = "\t"
-FIELD_COUNT = 3
+FIELD_COUNT = 4
 SEEDED_SOURCE = "def f(x):\n    return x == 42\n"
 
 
@@ -46,7 +46,7 @@ class RuffBaselinePlr2004Test(unittest.TestCase):
     def test_baseline_file_exists(self):
         self.assertTrue(os.path.isfile(BASELINE), BASELINE)
 
-    def test_every_key_line_has_three_fields_for_plr2004(self):
+    def test_every_key_line_has_four_fields_for_plr2004(self):
         with open(BASELINE, encoding="utf-8") as fh:
             lines = key_lines(fh.read())
         self.assertTrue(lines, "baseline has no keys")
@@ -54,7 +54,7 @@ class RuffBaselinePlr2004Test(unittest.TestCase):
 
     def test_field_check_rejects_another_rule(self):
         # mutation check: a key naming another rule must be caught by the field test
-        self.assertEqual(bad_field_lines([f"PLR0913{FIELD_SEP}a.py{FIELD_SEP}f"]), [f"PLR0913{FIELD_SEP}a.py{FIELD_SEP}f"])
+        self.assertEqual(bad_field_lines([f"PLR0913{FIELD_SEP}a.py{FIELD_SEP}f{FIELD_SEP}1"]), [f"PLR0913{FIELD_SEP}a.py{FIELD_SEP}f{FIELD_SEP}1"])
 
     def test_seeded_magic_comparison_is_reported(self):
         self.assertIn(RULE, ruff_codes(SEEDED_SOURCE))

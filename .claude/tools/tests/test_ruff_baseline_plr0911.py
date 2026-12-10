@@ -45,8 +45,9 @@ class BaselineFileTest(unittest.TestCase):
         self.assertTrue(keys, "the PLR0911 baseline lists no hits")
         for key in keys:
             fields = key.split(TAB)
-            self.assertEqual(len(fields), 3, f"not rule TAB path TAB symbol: {key!r}")
-            rule, path, symbol = fields
+            self.assertEqual(len(fields), 4, f"not rule TAB path TAB symbol TAB count: {key!r}")
+            rule, path, symbol, count = fields
+            self.assertTrue(count.isdigit(), f"count is not a number: {key!r}")
             self.assertEqual(rule, RULE)
             self.assertTrue(path.endswith(".py"), f"not a Python path: {path!r}")
             self.assertTrue(os.path.isfile(os.path.join(REPO, path)), f"baseline path gone: {path!r}")
