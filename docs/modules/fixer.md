@@ -9,7 +9,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 
 ## Pause hook (trigger and loop)
 - `supervise` (`pipeline/fixer_hook.py`) runs the driver through `run_driver`. It runs the fixer only when the driver exits with `EXIT_BLOCKED` and `FixerSettings.enabled` is true. The driver and the fixer never run at the same time: `supervise` is sequential.
-- Open asks come from `read_open_asks`, which reads the stage's ask entries (`_ask_entries` in `pipeline/cli_wave_ask.py`). No open ask means the blocked code is returned as before.
+- Open asks come from `read_open_asks`. It parses the stage's BLOCKED.md with `open_asks` (`pipeline/cli_wave_ask.py`) and keeps the step of each ask whose step the stage knows (the TASKS.md task ids and the steps named in orch.jsonl), each step once, in order. An ask with no known step is dropped; when none is left, it gives `FIXER_FALLBACK_ASK`, so the fixer still runs once. No BLOCKED.md, or a blank one, means no open ask and the blocked code is returned as before.
 - `run_fixer` starts one fixer session for all open asks of the stage. Its prompt is `FIXER_PROMPT`; each ask gets a report path from `report_path`.
 - After the session, `_run_status` reads the headers of the reports and sets one run status. `record` writes the metrics event (see below). Then `supervise` relaunches the driver.
 - Loop stops, and the blocked code goes to the lead, when:

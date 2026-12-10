@@ -1,6 +1,6 @@
 ## Docs
 
-Start with `README.md`. The entry points are `docs/decisions.md` (decisions of the pipeline-hardening stage) and `docs/ARCHITECTURE.md` (architecture and module map); per-module contracts live in `docs/modules/`. The pipeline lives in `.claude/` (tools, agents, practices).
+Start with `README.md`. The entry points are `docs/decisions.md` (decisions of the pipeline-hardening stage) and `docs/ARCHITECTURE.md` (architecture and module map); per-module contracts live in `docs/modules/`. The pipeline lives in `agent-pipeline/` (tools, agents, practices).
 
 ## Checks and tests
 

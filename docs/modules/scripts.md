@@ -6,7 +6,7 @@ summary: host-side shell and Python helpers: dev checks, pre-PR gate, config ins
 
 ## Purpose
 Host-side tools for the repo itself. Run from a checkout, never inside the container.
-They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
+They check code, gate a branch before PR, and copy `agent-pipeline/` into `~/.claude`.
 
 ## Public surface
 - `scripts/dev.sh` subcommands: `sync`, `check` (ruff, format, mypy, then the `public` gate), `public`, `fmt`, `fix`, `test` (alias `ptest`), `pytest`, `itest` (needs `PIPELINE_PROJECT_DIR`), `cov`, `covx` (opt-in trial: xdist parallel `pytest -n auto --cov`, coverage combined; `cov` stays on ptest.py, scripts/dev.sh:41), `covserial`, `dead`, `sec`, `ccn` (the default limit is 15; `-C N` and paths override it, and the default paths are `agent-pipeline/tools`), `links` (relative links and anchors in the docs), `clean`, `gate [--ext|--pytest]` (`--ext` runs check, dead, sec and ccn; `--pytest` runs the unit suite; no flag runs both). Gate run times are checked against the `gate_time_warn_s` setting; merge-only test files come from `merge_only_tests`.
@@ -22,7 +22,7 @@ They check code, gate a branch before PR, and copy `.claude/` into `~/.claude`.
 - [dev.sh](../../scripts/dev.sh) - dev checks. All tool caches live in `./.uv`, or in `DEV_UV_DIR`.
 - [pr-gate.sh](../../scripts/pr-gate.sh) - refuses on uncommitted tracked changes. Never merges or pushes.
 - [host_agents.py](../../scripts/host_agents.py) - renders `agent-pipeline/agents/*.md` for the host: `lp` lines become Grep and Glob, `cs-*` names become wrapper paths.
-- [install-claude-config.sh](../../scripts/install-claude-config.sh) - installs `~/.claude` from this checkout's `.claude/`. Rerunnable; it prints `skip claude-config: already done` when nothing changes.
+- [install-claude-config.sh](../../scripts/install-claude-config.sh) - installs `~/.claude` from this checkout's `agent-pipeline/` (the legacy `.claude/` when that is absent). Rerunnable; it prints `skip claude-config: already done` when nothing changes.
 - [sync-claude-config.sh](../../scripts/sync-claude-config.sh) - runs the install from a detached worktree of a git ref.
 - [pipeline_auto.py](../../scripts/pipeline_auto.py) - starts a planned stage or feature in auto permission mode. It imports `pipeline.configuration` from `agent-pipeline/tools`.
 - [ptest.py](../../agent-pipeline/tools/ptest.py) - the test runner for both `scripts/dev.sh` and `scripts/image_test.sh`. It imports the `pipeline` package from its own `agent-pipeline/tools`, so a job worktree runs its own pipeline code.

@@ -12,7 +12,7 @@ Read only when starting pipeline work (planning or running stages). Agents and o
 
 **Opus re-run:** `cs-plan run` starts the architect on Sonnet. After its ESCALATE verdict it reruns the architect once on Opus with the handoff in `.work/<feature>/ESCALATE.md`. The lead picks Opus only by `cs-plan run --model opus`; never on a guess. Opus is for contracts, data formats, migrations, save/progress and scheduling (`agents/architect.md`).
 
-**Permission mode (claude-safe stages):** run them through `python3 -I scripts/pipeline_auto.py run <name>` (or `feature --feature F`), which starts the driver in auto permission mode. The default `acceptEdits` mode blocks edits under `.claude/`. The lead never widens the allowlist: a blocked edit is a stop for the owner. Details: `practices/lead-rules.md` item 3.
+**Permission mode (claude-safe stages):** run them through `python3 -I scripts/pipeline_auto.py run <name>` (or `feature --feature F`), which starts the driver in auto permission mode. The default `acceptEdits` mode blocks a task's test command with another prefix in headless sessions. The lead never widens the allowlist: a blocked edit is a stop for the owner. Details: `practices/lead-rules.md` item 3.
 
 **Driver runs in background:** start `cs-wave run <name>` with `run_in_background`, never in the foreground or as `( ... &)`; start it as `python3 -I -u ...`, never piped through tail, head, grep or cut: a pipe hides the live output the owner sees in the terminal bottom line until the driver exits. The lead reads the result afterwards from the task output file. Do not call `cs-wave status` or read the output file unless asked or the driver exits BLOCKED. Planning prints nothing for minutes; that is normal.
 

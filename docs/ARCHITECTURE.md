@@ -2,7 +2,7 @@
 
 ## What it is
 claude-safe runs Claude Code in a throwaway Docker container. Only the folder you mount is reachable from the host ([README.md](../README.md)).
-The repo builds the base image and optional toolchain layers, provides host-side dev and release scripts, and carries the pipeline under `.claude/` (agents, tools, practices). The decisions of past stages are in [decisions.md](decisions.md).
+The repo builds the base image and optional toolchain layers, provides host-side dev and release scripts, and carries the pipeline under `agent-pipeline/` (agents, tools, practices). The decisions of past stages are in [decisions.md](decisions.md).
 
 ## Modules
 - [scripts](modules/scripts.md) - host-side dev checks, pre-PR gate, config install and sync, agent rendering.
@@ -60,7 +60,7 @@ Each module below was split out of a larger one under `agent-pipeline/tools/`. T
 2. [run.sh](../run.sh) builds the profile chain, each layer on the image before it, and starts the container. Each result is cached under the profile names.
 3. Inside the container, [entrypoint.sh](../entrypoint.sh) is the entry point.
 4. On the host, `scripts/dev.sh` runs lint, format, mypy and the test suite through [ptest.py](../agent-pipeline/tools/ptest.py). [image_test.sh](../scripts/image_test.sh) runs the same suite in the image. [pr-gate.sh](../scripts/pr-gate.sh) runs both plus gitleaks as the pre-PR gate.
-5. [sync-claude-config.sh](../scripts/sync-claude-config.sh) copies `.claude/` into `~/.claude` through [install-claude-config.sh](../scripts/install-claude-config.sh). It is a dry run unless `--apply` is given. `--compare` writes nothing and is the check the driver runs after a phase merge.
+5. [sync-claude-config.sh](../scripts/sync-claude-config.sh) copies `agent-pipeline/` into `~/.claude` through [install-claude-config.sh](../scripts/install-claude-config.sh). It is a dry run unless `--apply` is given. `--compare` writes nothing and is the check the driver runs after a phase merge.
 6. [host_agents.py](../scripts/host_agents.py) renders `agent-pipeline/agents/*.md` for the host. It is a dry run unless `--apply` is given.
 
 ## Entry points

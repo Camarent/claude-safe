@@ -5,7 +5,7 @@
 Claude Code in a throwaway Docker container. Nothing on the host is reachable
 except the folder you explicitly mount.
 
-It also holds an agent pipeline (`.claude/`) that plans and runs coding tasks
+It also holds an agent pipeline (`agent-pipeline/`) that plans and runs coding tasks
 with Claude Code, one task per job, each job in its own git worktree. The
 pipeline is optional: the container works without it.
 
@@ -142,11 +142,11 @@ Read this before you run the pipeline unattended.
   default flags and then runs `cs-wave`. Use it only on a stage you have read.
   This repo sets `launcher` in `pipeline.json`, so a bare `cs-wave run` (without the auto
   flags) is refused with exit 2 and names the launcher to use instead.
-  claude-safe stages need it: the default `acceptEdits` mode blocks edits under `.claude/`.
+  claude-safe stages need it: the default `acceptEdits` mode lets edits through but blocks a task's test command with another prefix in headless sessions.
   The lead never widens the allowlist to get past a prompt.
 - Container: it starts as root only for the setup steps (see Users and ownership above),
   then runs as the `node` user. It has network access.
-- Mounts: the folders you mount are read-write, including `./.claude` when you mount the
+- Mounts: the folders you mount are read-write, including `./agent-pipeline` when you mount the
   project. A session can change pipeline files there.
 - Tokens: the session gets no host token by default. `--with-gh-token` forwards `GH_TOKEN`
   or `GITHUB_TOKEN`; `--with-cloudflare-token` forwards `CLOUDFLARE_API_TOKEN`. A forwarded
@@ -159,7 +159,7 @@ Read this before you run the pipeline unattended.
 
 ## Pipeline
 
-`.claude/` holds the pipeline: agents (`agent-pipeline/agents`), practices
+`agent-pipeline/` holds the pipeline: agents (`agent-pipeline/agents`), practices
 (`agent-pipeline/practices`), tools (`agent-pipeline/tools`) and the `cs-*` wrappers
 (`agent-pipeline/bin`). The package has no runtime dependencies: it is stdlib Python
 behind shell wrappers, and the package metadata in `pyproject.toml` is for
@@ -195,7 +195,7 @@ Decisions of the pipeline-hardening stage, one section per problem: `docs/decisi
 
 1. Clone the repo, then `scripts/dev.sh sync` (needs `uv` and a system Python 3.11+).
 2. Docker host: `./run.sh --rebuild`.
-3. Install `.claude` into `~/.claude` with `scripts/sync-claude-config.sh --apply` (run it without `--apply` first to see what would be overwritten).
+3. Install `agent-pipeline` into `~/.claude` with `scripts/sync-claude-config.sh --apply` (run it without `--apply` first to see what would be overwritten).
 4. Per-machine values stay out of git: host paths come from `~` or `$HOME` in `agent-pipeline/paths.json`, tokens from the
    environment or an untracked `~/.config/secrets.env` (`chmod 600`), never from the repo.
 5. Privacy blocklist: copy `agent-pipeline/git/privacy.gitconfig.example` to `agent-pipeline/git/privacy.gitconfig` (untracked) and set
