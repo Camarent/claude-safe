@@ -3,3 +3,5 @@
 .claude/EXTRA-TOOLS.md	root-path	Install location: outside every project tree (`uv tool install`, `cargo install --locked`, release binaries in PATH). Python tool bins: /root/.local/bin (not on PATH: call by full path). Rust tool bins: /opt/cargo/bin.
 .claude/git/install.sh	root-path	ln -sf /root/.claude/git/gitconfig /root/.gitconfig
 .claude/skills/google-reviews/SKILL.md	root-path	`/root/.cache/chrome-devtools-mcp/chrome-profile` would need a Google sign-in
+docs/research/container-runtime.md	root-path	| `/root/.cache/chrome-devtools-mcp/chrome-profile/` | Chrome via chrome-devtools-mcp; entrypoint creates it and removes the `Singleton*` locks; `run.sh` bind-mounts a host browser profile here | yes |
+docs/research/container-runtime.md	root-path	| `/root/.config/snip/` | `snip init` unpacks its filter library on every start (entrypoint comment) | no |
