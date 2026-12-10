@@ -99,8 +99,12 @@ fi
 
 # Root phase: only what needs root (claude update, X socket dir, ownership). Then re-exec as the
 # non-root `node` user, remapped to the host uid/gid so files in the mounts are never root-owned.
-# HOME stays /root (every tool and rule refers to /root/.claude); it is owned by node, not by root.
+# The session's HOME stays /root (every tool and rule refers to /root/.claude); it is owned by node, not by root.
 if [[ "$(id -u)" == "0" ]]; then
+    # Root tools (npm install, claude --version, xtools.py, firewall_start) run under a fresh HOME, so nothing
+    # the session wrote to its persistent home (npm user config, npm cache, local bin) reaches a root process.
+    rootHome="$(mktemp -d)" || { echo "cannot create a root HOME with mktemp -d" >&2; exit 1; }
+    export HOME="$rootHome"
     hostUid="${HOST_UID:-1000}"; hostGid="${HOST_GID:-1000}"
     echo -e "\033[36mChecking for Claude Code updates...\033[0m"
     if npm install -g @anthropic-ai/claude-code@latest --silent >/tmp/claude-update.log 2>&1; then
