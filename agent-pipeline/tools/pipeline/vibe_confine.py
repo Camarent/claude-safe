@@ -33,6 +33,7 @@ from .vibe_confine_rules import (
     _without_recursion,
     rewrite_command,
 )
+from .vibe_deny import CD_EXAMPLE, RECURSIVE_ALLOWED_FORM, RETRY_MARK, _recursive_deny, _retryable
 from .vibe_git import (
     argv_of,
     env_config_reason,
@@ -65,6 +66,11 @@ __all__ = [  # the re-exports: callers reach the rewrite rules through vibe_conf
     "_same_words",
     "_cd_to_cwd",
     "rewrite_command",
+    "CD_EXAMPLE",  # the deny-text names: vibe_deny.py, re-exported for the refusal tests
+    "RECURSIVE_ALLOWED_FORM",
+    "RETRY_MARK",
+    "_recursive_deny",
+    "_retryable",
 ]
 
 WRITE_TOOLS = ("file_system.write_file", "file_system.edit")  # Vibe tools that write a file (the tool_input path key is PATH_KEYS)
@@ -172,7 +178,7 @@ def _recursive_reason(argv, worktree, cwd, read="") -> str:
             return ""
     else:
         return ""
-    return _recursive_deny(name)
+    return _recursive_deny(name, worktree)
 
 
 def _cd_dir(seg, cur, worktree):
@@ -243,26 +249,9 @@ def _cd_reason(argv, cwd, worktree) -> str:
         path = os.path.join(cwd, target)
     if _under(path, worktree):
         return ""
-    return _retryable(f"`cd {target}` leaves the job worktree {worktree}. Work inside the worktree; name files there with relative paths.", CD_EXAMPLE)
-
-
-RECURSIVE_ALLOWED_FORM = "name the files with Vibe's grep tool or bash, or a glob such as `DIR/*.md`, inside the worktree, the pipeline read dirs or the project work dir; no -r elsewhere"
-
-
-RETRY_MARK = "Do not retry it in another form. "
-CD_EXAMPLE = "`cd DIR && ls`, with DIR a plain path under the worktree."
-
-
-def _retryable(refusal, example) -> str:
-    """-> REFUSAL (the refusal and the allowed form), then RETRY_MARK, then EXAMPLE. Every repeatable deny text is built here, so _again_reason keeps only the text before the mark on a repeat."""
-    return f"{refusal} {RETRY_MARK}Example: {example}"
-
-
-def _recursive_deny(name) -> str:
-    """-> the deny text for a recursive search by the command NAME (`grep`, `ls`): the approval a headless run cannot give, and the way out. The text before RETRY_MARK is the one-line form."""
     return _retryable(
-        f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Allowed: {RECURSIVE_ALLOWED_FORM}.",
-        "`ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md`.",
+        f"`cd {target}` leaves the job worktree {worktree}. Work inside the worktree; name files there with relative paths.",
+        f"`ls {worktree}`, the worktree as an absolute path, with no cd.",
     )
 
 

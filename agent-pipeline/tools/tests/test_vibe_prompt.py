@@ -11,8 +11,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pipeline import provider_vibe, vibe_prompt
-from pipeline.configuration import VIBE_CLAUDE_ONLY_TOOLS
+from pipeline import provider_vibe, report_preflight, vibe_prompt
+from pipeline.configuration import MUTATION_LINE, TOOL_ENV_PREFIX, VIBE_CLAUDE_ONLY_TOOLS
 from pipeline.util import split_fence
 from repo_layout import pipeline_src
 
@@ -75,35 +75,35 @@ class RenderTest(unittest.TestCase):
     def test_prompt_states_what_the_headless_shell_refuses(self):
         """A live final-docs session spent its turns on recursive greps Vibe refuses in a headless run: the prompt says so first."""
         prompt, _ = self.render()
-        self.assertIn(vibe_prompt.TOOL_NOTES, prompt)
+        self.assertIn(vibe_prompt.tool_notes(), prompt)
         for refused in ("grep -r", "ls -R", "sh -c", "xargs", "git push"):
-            self.assertIn(refused, vibe_prompt.TOOL_NOTES)
-        self.assertNotIn("cd DIR && ...", vibe_prompt.TOOL_NOTES, "a leading cd is dropped, not refused")
+            self.assertIn(refused, vibe_prompt.tool_notes())
+        self.assertNotIn("cd DIR && ...", vibe_prompt.tool_notes(), "a leading cd is dropped, not refused")
         self.assertNotIn(
             "`cd DIR && cmd` runs as `cmd`",
-            vibe_prompt.TOOL_NOTES,
+            vibe_prompt.tool_notes(),
             "the cd is dropped only when the command is rewritten: the old unconditional claim must not return",
         )
         self.assertIn(
             "dropped only when the command is rewritten; do not `cd` elsewhere, since a `cd` to another directory is kept",
-            vibe_prompt.TOOL_NOTES,
+            vibe_prompt.tool_notes(),
         )
-        self.assertIn("absolute paths inside the worktree work", vibe_prompt.TOOL_NOTES)
+        self.assertIn("absolute paths inside the worktree work", vibe_prompt.tool_notes())
         self.assertIn(
             "Allowed forms: name the files",
-            vibe_prompt.TOOL_NOTES,
+            vibe_prompt.tool_notes(),
             "the prompt names the allowed forms: named files, or a path inside the worktree",
         )
-        self.assertIn("give a path inside the worktree (`grep -rn needle docs`)", vibe_prompt.TOOL_NOTES)
-        self.assertLess(prompt.index(vibe_prompt.TOOL_NOTES), prompt.index("Assignment:"))
+        self.assertIn("give a path inside the worktree (`grep -rn needle docs`)", vibe_prompt.tool_notes())
+        self.assertLess(prompt.index(vibe_prompt.tool_notes()), prompt.index("Assignment:"))
         self.assertIn(
             "Your final answer is your report",
-            vibe_prompt.TOOL_NOTES,
+            vibe_prompt.tool_notes(),
             "a live dev wrote its report with `cat >` to .work/, which a job session may not write: the answer is the report",
         )
         self.assertIn(
             "You may write there, with the write_file or edit tool, only the files the assignment's Outputs line names",
-            vibe_prompt.TOOL_NOTES,
+            vibe_prompt.tool_notes(),
             "the prompt names the allowed .work/ files (the task's Outputs), not a flat ban",
         )
 
@@ -143,6 +143,29 @@ class RenderTest(unittest.TestCase):
                 self.assertLess(prompt.index("lp nav"), prompt.index("grep"))
                 self.assertIn("Stop rule:", prompt)
                 self.assertIn(os.path.join(self.gdir, "python.md"), prompt)
+
+    def test_the_refusal_cap_in_the_prompt_is_the_configured_one(self):
+        """The prompt states the cap the run really stops at (VIBE_MAX_DENIALS, here overridden by env) and no other refusal count."""
+        with mock.patch.dict(os.environ, {TOOL_ENV_PREFIX + "VIBE_MAX_DENIALS": "7"}):
+            prompt, _ = self.render()
+        self.assertIn("cap of 7 refused calls", prompt)
+        self.assertNotIn("Two refused calls", prompt)
+        self.assertIn("stops with a BLOCKED answer", prompt)
+
+    def test_the_prompt_asks_for_the_mutation_line_only_when_the_done_line_asks_it(self):
+        """A Done line that asks a mutation gets the configured mutation line in the final answer; one that does not, no such line."""
+        asked = "Assignment text.\nDone: the fix is in; name the mutation.\n"
+        prompt, _ = vibe_prompt.render(FIXTURE_AGENT, asked, self.repo, ["pipeline/a.py"], self.gdir)
+        self.assertIn(MUTATION_LINE, prompt)
+        self.assertIn("in your final answer", prompt)
+        plain = "Assignment text.\nDone: the fix is in.\n"
+        prompt, _ = vibe_prompt.render(FIXTURE_AGENT, plain, self.repo, ["pipeline/a.py"], self.gdir)
+        self.assertNotIn(MUTATION_LINE, prompt)
+
+    def test_the_mutation_line_is_the_one_the_report_gate_accepts(self):
+        """The prompt line and the report preflight read one format: the line filled in passes the gate."""
+        filled = MUTATION_LINE.replace("<what was changed, or none>", "changed x")
+        self.assertIsNotNone(report_preflight.MUTATION_NAMED.search(filled))
 
     def test_no_claude_only_tool_named(self):
         prompt, _ = self.render()

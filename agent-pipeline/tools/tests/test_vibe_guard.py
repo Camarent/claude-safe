@@ -574,6 +574,13 @@ class RecursiveSearchTest(unittest.TestCase):
         ):
             self.assertEqual(self._reason(cmd), "", cmd)
 
+    def test_recursive_grep_over_the_main_checkout_names_the_worktree_command(self):
+        """A grep -r aimed at the main checkout is the common block: the refusal names the allowed command inside the worktree, and still denies the read."""
+        main = tracked_mkdtemp(prefix="main-")
+        reason = self._reason(f"grep -rn needle {main}/docs")
+        self.assertTrue(reason, "the read outside the worktree stays denied")
+        self.assertIn(f"`grep -n needle {self.wt}/README.md`", reason)
+
     def test_recursive_grep_outside_the_worktree_is_denied_with_the_way_out(self):
         for cmd in (
             "grep -rn needle /etc",
@@ -748,6 +755,11 @@ class CdTest(unittest.TestCase):
             "cd project-x 2>/dev/null && ls",
         ):
             self.assertEqual(self._reason(cmd), "", cmd)
+
+    def test_cd_to_the_main_checkout_names_the_worktree_command(self):
+        """A cd out to the main checkout is refused with one concrete command inside the worktree."""
+        main = tracked_mkdtemp(prefix="main-")
+        self.assertIn(f"`ls {self.wt}`", self._reason(f"cd {main} && ls"))
 
     def test_cd_outside_the_worktree_is_denied(self):
         for cmd in (

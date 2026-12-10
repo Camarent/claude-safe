@@ -6,24 +6,50 @@ import os
 import re
 
 from . import guidelines, vibe_guard
-from .configuration import ADD_DIR_FLAG, DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, GUIDELINES_DIR, SCOPE_NOTES_DIR, VIBE_CLAUDE_ONLY_TOOLS, WORK_DIR
+from .configuration import (
+    ADD_DIR_FLAG,
+    DEFAULT_AGENTS_DIR,
+    ENV_AGENTS_DIR,
+    GUIDELINES_DIR,
+    MUTATION_LABEL,
+    MUTATION_LINE,
+    SCOPE_NOTES_DIR,
+    VIBE_CLAUDE_ONLY_TOOLS,
+    WORK_DIR,
+    tool_setting,
+)
+from .report_preflight import done_line
 from .util import split_fence
 
 # the agent-file lines that teach lp navigation (kept, moved to the top of the prompt)
 LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")
 CLAUDE_ONLY = re.compile(r"\b(" + "|".join(VIBE_CLAUDE_ONLY_TOOLS) + r")\b")
 SENTENCE_END = re.compile(r"(?<=\.) ")
-TOOL_NOTES = (
-    "Tools in this run (Mistral Vibe, headless: a call that needs an approval is refused, nothing asks you):\n"
-    "- Read a file with the read_file tool or `cat FILE`. Search a folder or the whole tree with the grep tool (it is recursive); in bash use `grep PATTERN FILE...`. List with `ls DIR` or `find DIR -name PATTERN` (no -exec). Pipes such as `| head -20` and `2>/dev/null` work.\n"
-    "- Refused in bash: `grep -r` over a path outside the worktree or in a command with a `cd`, `grep -R` (it follows links), `ls -R`, `sh -c`, `xargs`, brace expansion `{a,b}`, and `git push`. "
-    "Allowed forms: name the files (`grep needle docs/a.md docs/b.md`, a glob like `docs/*.md` works), or give a path inside the worktree (`grep -rn needle docs`). Use the grep tool for any search too. "
-    "A leading `cd` to the worktree is dropped only when the command is rewritten; do not `cd` elsewhere, since a `cd` to another directory is kept; absolute paths inside the worktree work too. Do not retry a refused call in another form: find the files first, "
-    "for example `find docs -name '*.md'`.\n"
-    "- The `.work/` folder is readable file by file with paths as the assignment gives them. You may write there, with the write_file or edit tool, only the files the assignment's Outputs line names; any other write there is refused, so do not write the report file. Your final answer is your report: "
-    "start it with the VERDICT line the brief asks for, the driver saves it.\n"
-    "- Two refused calls in a row mean you are blocked: stop and reply `BLOCKED: <what you need>`."
-)
+MUTATION_ASKED = re.compile(rf"\b{MUTATION_LABEL}\b", re.I)  # the Done line asks for the mutation report line
+
+
+def _cap_line() -> str:
+    """-> the refusal-cap bullet of the tool notes, with the cap the run really uses (VIBE_MAX_DENIALS; 0 = no cap)."""
+    cap = tool_setting("VIBE_MAX_DENIALS")
+    if not cap:
+        return "- No cap on refused calls in this run. When a refusal cannot be re-formed, stop and reply `BLOCKED: <what you need>`."
+    return f"- The run stops with a BLOCKED answer at the cap of {cap} refused calls. When a refusal cannot be re-formed, stop and reply `BLOCKED: <what you need>`."
+
+
+def tool_notes() -> str:
+    """-> the tool notes of a vibe run; the refusal cap is read from the configuration on each call."""
+    return (
+        "Tools in this run (Mistral Vibe, headless: a call that needs an approval is refused, nothing asks you):\n"
+        "- Read a file with the read_file tool or `cat FILE`. Search a folder or the whole tree with the grep tool (it is recursive); in bash use `grep PATTERN FILE...`. List with `ls DIR` or `find DIR -name PATTERN` (no -exec). Pipes such as `| head -20` and `2>/dev/null` work.\n"
+        "- Refused in bash: `grep -r` over a path outside the worktree or in a command with a `cd`, `grep -R` (it follows links), `ls -R`, `sh -c`, `xargs`, brace expansion `{a,b}`, and `git push`. "
+        "Allowed forms: name the files (`grep needle docs/a.md docs/b.md`, a glob like `docs/*.md` works), or give a path inside the worktree (`grep -rn needle docs`). Use the grep tool for any search too. "
+        "A leading `cd` to the worktree is dropped only when the command is rewritten; do not `cd` elsewhere, since a `cd` to another directory is kept; absolute paths inside the worktree work too. Do not retry a refused call in another form: find the files first, "
+        "for example `find docs -name '*.md'`.\n"
+        "- The `.work/` folder is readable file by file with paths as the assignment gives them. You may write there, with the write_file or edit tool, only the files the assignment's Outputs line names; any other write there is refused, so do not write the report file. Your final answer is your report: "
+        "start it with the VERDICT line the brief asks for, the driver saves it.\n" + _cap_line()
+    )
+
+
 STOP_RULE = (
     "Stop rule: fix the bug, run the Test line once. When it passes, commit the work with `python3 -I agent-pipeline/tools/wt.py commit` if the assignment asks for a commit, "
     "give the report as your final answer, and stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
@@ -33,6 +59,13 @@ STOP_RULE = (
 def _drop_claude_sentences(line):
     """-> the line without its Claude-only sentences; the other sentences of the line stay."""
     return " ".join(sentence for sentence in SENTENCE_END.split(line) if not CLAUDE_ONLY.search(sentence))
+
+
+def report_lines(task_prompt) -> str:
+    """-> the report line the task's Done line asks for (the mutation line, in the configured format), or '' when the Done line asks none."""
+    if MUTATION_ASKED.search(done_line(task_prompt)):
+        return f"Report line: the Done line asks a mutation. Put this line in your final answer, with your own text in place of the placeholder: `{MUTATION_LINE}`."
+    return ""
 
 
 def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELINES_DIR):
@@ -46,7 +79,8 @@ def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELIN
         "\n".join(lp_lines),
         "Role rules:\n" + "\n".join(rules).strip(),
         "Guidelines for the changed files:\n" + "\n".join(digest),
-        TOOL_NOTES,
+        tool_notes(),
+        report_lines(task_prompt),
         STOP_RULE,
         "Assignment:\n" + task_prompt.strip(),
     ]
