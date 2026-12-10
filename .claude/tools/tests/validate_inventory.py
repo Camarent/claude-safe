@@ -15,6 +15,10 @@ import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.configuration.pipeline_src import pipeline_src_dir
 
 REQUIRED_SECTIONS = (
     "Files",
@@ -86,7 +90,7 @@ def walk_md(root):
     """Repo-relative, slash-separated paths of every .md under the MD_DIRS of .claude/."""
     found = []
     for sub in MD_DIRS:
-        base = os.path.join(root, ".claude", sub)
+        base = os.path.join(pipeline_src_dir(Path(root)), sub)
         for dirpath, _, files in os.walk(base):
             for name in files:
                 if name.endswith(".md"):

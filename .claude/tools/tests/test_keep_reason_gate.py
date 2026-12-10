@@ -3,8 +3,10 @@
 import os
 import unittest
 
+from repo_layout import pipeline_src
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-SCAN_ROOTS = [os.path.join(REPO, ".claude", "tools"), os.path.join(REPO, "scripts")]
+SCAN_ROOTS = [os.path.join(str(pipeline_src(__file__)), "tools"), os.path.join(REPO, "scripts")]
 SELF = os.path.abspath(__file__)
 SUPPRESSION = "noqa: BLE001"
 KEEP_MARK = "# KEEP: "

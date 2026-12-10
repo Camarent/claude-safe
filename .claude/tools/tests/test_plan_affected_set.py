@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_affected_set, plan_check
+from pipeline.configuration.pipeline_src import pipeline_src_dir
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TID = "task-1"
@@ -19,7 +20,7 @@ class AffectedSetTest(unittest.TestCase):
     def setUp(self):
         self.repo = tracked_mkdtemp()
         self.d = tracked_mkdtemp()
-        self.tests = Path(self.repo, ".claude", "tools", "tests")
+        self.tests = pipeline_src_dir(Path(self.repo)) / "tools" / "tests"
         self.tests.mkdir(parents=True)
         # 31 test files; the first 7 import the predicted module, the rest do not
         self.importers = [f"test_widget_{i:02d}.py" for i in range(7)]

@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from repo_layout import pipeline_src
+
 REPO = Path(__file__).resolve().parents[3]
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
@@ -49,7 +51,7 @@ class SyncCompareTests(unittest.TestCase):
         home.mkdir()
         for name in ("sync-claude-config.sh", "install-claude-config.sh", "host_agents.py"):
             shutil.copy(REPO / "scripts" / name, repo / "scripts" / name)
-        shutil.copytree(REPO / ".claude", repo / ".claude", ignore=COPY_IGNORE)
+        shutil.copytree(pipeline_src(__file__), repo / pipeline_src(__file__).name, ignore=COPY_IGNORE)
         _git(repo, "init", "-q", "-b", "master")
         _git(repo, "add", "-A")
         _git(repo, "commit", "-q", "-m", "copy of the pipeline")
@@ -87,7 +89,7 @@ class SyncCompareTests(unittest.TestCase):
 
     def test_code_on_stage_branch_is_compared_to_master_not_blocking(self):
         self._git("checkout", "-q", "-b", "stage/feature")
-        tool = self.repo / ".claude" / "tools" / "pipeline" / "cmdindex.py"
+        tool = self.repo / pipeline_src(__file__).name / "tools" / "pipeline" / "cmdindex.py"
         tool.write_text(tool.read_text() + "\n# stage change, not on master\n")
         self._git("commit", "-q", "-am", "stage change")
         res = self._run("--compare", "stage/feature")
@@ -96,7 +98,7 @@ class SyncCompareTests(unittest.TestCase):
 
     def test_agent_on_stage_branch_still_blocks(self):
         self._git("checkout", "-q", "-b", "stage/feature")
-        agent = self.repo / ".claude" / "agents" / "dev.md"
+        agent = self.repo / pipeline_src(__file__).name / "agents" / "dev.md"
         agent.write_text(agent.read_text() + "\nstage agent change\n")
         self._git("commit", "-q", "-am", "stage agent change")
         res = self._run("--compare", "stage/feature")
@@ -105,7 +107,7 @@ class SyncCompareTests(unittest.TestCase):
 
     def test_practice_on_stage_branch_still_blocks(self):
         self._git("checkout", "-q", "-b", "stage/feature")
-        practice = self.repo / ".claude" / "practices" / "bash.md"
+        practice = self.repo / pipeline_src(__file__).name / "practices" / "bash.md"
         practice.write_text(practice.read_text() + "\nstage practice change\n")
         self._git("commit", "-q", "-am", "stage practice change")
         res = self._run("--compare", "stage/feature")

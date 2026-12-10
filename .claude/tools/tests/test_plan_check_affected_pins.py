@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check
+from pipeline.configuration.pipeline_src import pipeline_src_dir
 from pipeline.plan_problem import WARN, Problem
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -18,7 +19,7 @@ class AffectedPinsTest(unittest.TestCase):
     def setUp(self):
         self.repo = tracked_mkdtemp()
         self.d = tracked_mkdtemp()
-        tests = Path(self.repo, ".claude", "tools", "tests")
+        tests = pipeline_src_dir(Path(self.repo)) / "tools" / "tests"
         tests.mkdir(parents=True)
         (tests / DECOY).write_text("# pins src/widget_out.py\nfrom pipeline import widget_out\n", encoding="utf-8")
 

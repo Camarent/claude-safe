@@ -7,14 +7,14 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch
+from repo_layout import pipeline_src
 
 PHRASE = "replacement text"
-REPO = pathlib.Path(__file__).resolve().parents[3]
 
 
 class RetryNoteHelpTest(unittest.TestCase):
     def test_runbook_names_replacement_text(self):
-        text = (REPO / ".claude" / "ORCHESTRATOR.md").read_text(encoding="utf-8")
+        text = (pipeline_src(__file__) / "ORCHESTRATOR.md").read_text(encoding="utf-8")
         self.assertIn(PHRASE, text)
 
     def test_note_help_names_replacement_text(self):

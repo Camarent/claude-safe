@@ -6,9 +6,11 @@ import shutil
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check, plan_ptest, plan_testroot
+from pipeline.configuration.pipeline_src import pipeline_src_dir
 
 
 class PtestSelectorTest(unittest.TestCase):
@@ -17,7 +19,7 @@ class PtestSelectorTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.repo, True)
         self.d = os.path.join(self.repo, ".work", "s")
         os.makedirs(self.d)
-        tests = os.path.join(self.repo, ".claude", "tools", "tests")
+        tests = os.path.join(pipeline_src_dir(Path(self.repo)), "tools", "tests")
         os.makedirs(tests)
         open(os.path.join(tests, "test_real.py"), "w", encoding="utf-8").close()
         with open(os.path.join(tests, "golden_plan.json"), "w", encoding="utf-8") as f:
