@@ -1,6 +1,7 @@
 """scripts/pipeline_auto.py: auto permission mode for cs-wave, same flags as the base set except the permission mode; no literal flag or env name in the script."""
 
 import os
+import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -155,6 +156,14 @@ class MainTests(unittest.TestCase):
         path, argv, _env = execve.call_args.args
         self.assertEqual(path, pipeline_auto.CS_WAVE)
         self.assertEqual(argv, [pipeline_auto.CS_WAVE, "feature", "--feature", "F"])
+
+
+class ColdStartTests(unittest.TestCase):
+    def test_script_imports_the_pipeline_on_its_own(self):
+        # a fresh isolated interpreter: the sys.path inserts of this test file cannot hide a wrong tools folder in the script
+        done = subprocess.run([sys.executable, "-I", "-B", SCRIPT_SOURCE, "nope"], capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("first argument must be one of", done.stderr)
 
 
 class NoLiteralsTests(unittest.TestCase):
