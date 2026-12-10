@@ -77,7 +77,7 @@ class PlanTests(unittest.TestCase):
 class MainTests(unittest.TestCase):
     def test_main_execs_cs_wave_with_auto_env(self):
         with mock.patch("os.execve") as execve:
-            pipeline_auto.main(["run", "--stage", "S"], {})
+            pipeline_auto.main(["run", "--stage", "S", "--no-fixer"], {})
         execve.assert_called_once()
         path, argv, env = execve.call_args.args
         self.assertEqual(path, pipeline_auto.CS_WAVE)
@@ -102,7 +102,7 @@ class MainTests(unittest.TestCase):
             mock.patch("sys.stderr", stderr),
             mock.patch("os.execve", side_effect=lambda *a: calls.append("execve")) as execve,
         ):
-            pipeline_auto.main(["run", "--stage", "S"], {})
+            pipeline_auto.main(["run", "--stage", "S", "--no-fixer"], {})
         stderr.write.assert_called_once_with(NO_TERMINAL_NOTE)
         self.assertIn("run_in_background", NO_TERMINAL_NOTE)
         execve.assert_called_once()
@@ -120,7 +120,7 @@ class MainTests(unittest.TestCase):
                 mock.patch("sys.stderr", stderr),
                 mock.patch("os.execve") as execve,
             ):
-                pipeline_auto.main(["run", "--stage", "S"], {})
+                pipeline_auto.main(["run", "--stage", "S", "--no-fixer"], {})
             execve.assert_called_once()
 
     def test_tty_prints_nothing(self):
@@ -133,7 +133,7 @@ class MainTests(unittest.TestCase):
             mock.patch("sys.stderr", stderr),
             mock.patch("os.execve"),
         ):
-            pipeline_auto.main(["run", "--stage", "S"], {})
+            pipeline_auto.main(["run", "--stage", "S", "--no-fixer"], {})
         stderr.write.assert_not_called()
 
     def test_exec_args_unchanged_with_no_tty(self):
@@ -146,7 +146,7 @@ class MainTests(unittest.TestCase):
             mock.patch("sys.stderr"),
             mock.patch("os.execve") as execve,
         ):
-            pipeline_auto.main(["feature", "--feature", "F"], {})
+            pipeline_auto.main(["feature", "--feature", "F", "--no-fixer"], {})
         path, argv, _env = execve.call_args.args
         self.assertEqual(path, pipeline_auto.CS_WAVE)
         self.assertEqual(argv, [pipeline_auto.CS_WAVE, "feature", "--feature", "F"])

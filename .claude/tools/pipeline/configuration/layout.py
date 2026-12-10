@@ -67,6 +67,11 @@ FIX_NEEDS_LEAD = "needs-lead"  # fix report status: the fixer cannot fix it and 
 FIX_RUN_FAILED = "failed"  # run status of a fixer run that left no valid report for one ask (not a header word)
 FIX_STATUSES = (FIX_FIXED, FIX_PARTIAL, FIX_NEEDS_LEAD)  # the status words of a fix report header: what the fixer did with the ask
 FIX_CAUSES = ("plan", "code", "pipeline", "environment", "flaky", "reviewer", "other")  # the cause words of a fix report header
+NO_FIXER_FLAG = "--no-fixer"  # pipeline_auto option: run the wave with the fixer pause hook off (stripped before the wave args)
+FIXER_PROMPT = "Open asks of this stage, each blocked the driver: {asks}. Fix each one. Write one fix report per ask at these paths, header first: {reports}"  # the fixer session's prompt; {asks} and {reports} are comma-joined lists
+RUN_MODE = "run"  # first word of a wave call that names a stage: `run NAME` or `run --stage S`
+STAGE_OPT = "--stage"  # wave option naming the stage of a `run` call
+FEATURE_OPT = "--feature"  # wave option naming the feature of a `feature` call
 ORCH_LOG = "orch.jsonl"  # a feature's or stage's event log inside WORK_DIR: its presence means the run has work (a resume)
 ADDENDUM_HEADING = "## ADDENDUM {when}"  # heading of the block `retry --addendum` appends to a task file; {when} = ADDENDUM_TIME_FORMAT
 ADDENDUM_TIME_FORMAT = "%Y-%m-%d %H:%M UTC"  # the {when} stamp of an addendum heading (UTC)

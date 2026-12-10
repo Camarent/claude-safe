@@ -185,6 +185,9 @@ PROJECT_DEFAULTS: dict = {
         "max_runs": FIXER_MAX_RUNS_DEFAULT,
     },  # {"enabled": bool, "max_runs": int}: the fixer pause hook; enabled false = the driver exits blocked as before; max_runs = fixer sessions per open ask
 }
+FIXER_KEY = "fixer"  # the PROJECT_DEFAULTS key above
+FIXER_ENABLED_KEY = "enabled"  # the `fixer` setting's key: false switches the pause hook off
+FIXER_MAX_RUNS_KEY = "max_runs"  # the `fixer` setting's key: fixer sessions per open ask
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
 GATE_BASE_CHECK_KEY = "gate_base_check"  # the PROJECT_DEFAULTS key above
 GATE_COLLISION_RERUNS_KEY = "gate_collision_reruns"  # the PROJECT_DEFAULTS key above

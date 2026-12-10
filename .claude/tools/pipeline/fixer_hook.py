@@ -8,14 +8,28 @@ import time
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
+from pipeline import claude, fixer_metrics
+from pipeline import session as session_mod
+from pipeline.cli_wave_ask import _ask_entries
 from pipeline.configuration import (
+    BLOCKED_FILE,
     EXIT_BLOCKED,
+    FEATURE_OPT,
     FIX_FIXED,
     FIX_NEEDS_LEAD,
     FIX_PARTIAL,
     FIX_REPORT_NAME,
     FIX_RUN_FAILED,
+    FIXER,
+    FIXER_ENABLED_KEY,
+    FIXER_KEY,
+    FIXER_MAX_RUNS_KEY,
+    FIXER_PROMPT,
     FIXES_DIR,
+    RUN_MODE,
+    STAGE_OPT,
+    WORK_DIR,
+    project,
 )
 from pipeline.fixer_report import FixHeader, parse_header
 
@@ -95,3 +109,46 @@ def supervise(
             fixed.add(ask)
         if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
             return code
+
+
+def read_open_asks(stage: str) -> list[str]:
+    """The open asks of a paused stage: the step of each ask line of its BLOCKED.md, in order, each once. [] when there is no BLOCKED.md."""
+    try:
+        with open(os.path.join(stage, BLOCKED_FILE), encoding="utf-8") as fh:
+            msg = fh.read()
+    except OSError:
+        return []
+    return list(dict.fromkeys(step for step, _cause, _line, _count in _ask_entries(msg) if step))
+
+
+def run_fixer(stage: str, asks: list[str], reports: list[str]) -> None:
+    """Run one fixer session in the working directory on the open asks; the agent writes one fix report per ask (see report_path)."""
+    cwd = os.getcwd()
+    prompt = FIXER_PROMPT.format(asks=", ".join(asks), reports=", ".join(reports))
+    session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None)
+
+
+def record_to_stage(stage: str, asks: list[str], start: float, end: float, status: str) -> None:
+    """Write one fixer_run metrics row for the run on ASKS to the stage's metrics log."""
+    fixer_metrics.record_run(stage, ask_ids=asks, start=start, end=end, status=status)
+
+
+def stage_of(args) -> str | None:
+    """The stage or feature name the wave args name: `run NAME`, `run --stage S` or `feature --feature F`. None when none is named."""
+    for opt in (STAGE_OPT, FEATURE_OPT):
+        if opt in args and args.index(opt) + 1 < len(args):
+            return args[args.index(opt) + 1]
+    if len(args) > 1 and args[0] == RUN_MODE and not args[1].startswith("-"):
+        return args[1]
+    return None
+
+
+def stage_dir_of(name: str) -> str:
+    """The state folder of a stage or feature name, relative to the working directory."""
+    return os.path.join(WORK_DIR, name)
+
+
+def fixer_settings(workspace: str, enabled_by_flag: bool) -> FixerSettings:
+    """The `fixer` project setting of WORKSPACE; ENABLED_BY_FLAG False (the --no-fixer option) switches the hook off whatever the setting says."""
+    cfg = project(workspace)[FIXER_KEY]
+    return FixerSettings(enabled=enabled_by_flag and bool(cfg[FIXER_ENABLED_KEY]), max_runs=int(cfg[FIXER_MAX_RUNS_KEY]))
