@@ -93,7 +93,7 @@ The pipeline drives a planned stage. It checks the plan, dispatches one dev agen
 
 ## Build and test commands
 - Build images: `./run.sh --rebuild`.
-- Checks: `scripts/dev.sh check` (ruff, format, mypy); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`, `ccn`; `scripts/dev.sh links` (relative links and anchors in the docs).
+- Checks: `scripts/dev.sh check` (ruff, format, mypy, public-words gate); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`, `ccn`; `scripts/dev.sh links` (relative links and anchors in the docs).
 - Container suite: `scripts/image_test.sh [IMAGE]`.
 - Pre-PR gate: `scripts/pr-gate.sh`.
 - Setup: `scripts/dev.sh sync` needs `uv` and a system Python 3.11+.
