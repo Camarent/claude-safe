@@ -111,16 +111,16 @@ stale_claude_files() {
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     case "$(basename "$f")" in pl-*) continue ;; esac
+    case "$f" in CLAUDE.md) continue ;; esac # the root rules file of the pipeline source: the ref ships it, never pruned
     if grep -qxF "$f" <<<"$current"; then continue; fi
     if [ -e "$HOME/.claude/$f" ]; then echo "$f"; fi
   done <"$manifest"
 }
-# prune_stale TREE: move the stale files into ~/.claude/.provision-backup/<UTC time>/ (kept, never deleted).
+# prune_stale TREE DST: move the stale files into DST (kept, never deleted); DST is the provision backup dir of this run.
 prune_stale() {
-  local stale f dst
+  local stale f dst="$2"
   stale="$(stale_claude_files "$1")"
   [ -n "$stale" ] || return 0
-  dst="$HOME/.claude/$PROVISION_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     mkdir -p "$(dirname "$dst/$f")"
@@ -193,9 +193,11 @@ fi
 say "syncing ~/.claude from $ref ($commit)"
 
 if [ "$apply" = 1 ]; then
+  backup_dir="$HOME/.claude/$PROVISION_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
+  say "provision backup base: $backup_dir (made only when a file is moved or replaced)"
   bash "$tree/scripts/install-claude-config.sh"
   prune_pycache
-  prune_stale "$tree"
+  prune_stale "$tree" "$backup_dir"
   write_manifest "$tree"
 else
   bash "$tree/scripts/install-claude-config.sh" --dry-run
