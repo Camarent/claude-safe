@@ -234,6 +234,12 @@ class TestChainedLine(unittest.TestCase):
         _verdict, _note, calls = self._run("Test: sh -c 'a && b'\n")
         self.assertEqual(calls, [["sh", "-c", "a && b"]])
 
+    def test_escaped_quote_or_operator_does_not_cut_the_line(self):
+        for line in (r'cs-qrun -- bash -c "echo \"a && b\""', r"a \&& b"):
+            with self.subTest(line=line):
+                self.assertEqual(testrun.and_parts(line), [line])
+        self.assertEqual(testrun.and_parts("a && b"), ["a", "b"])
+
     def test_red_part_stops_a_lead_verified_chain(self):
         _verdict, note, calls = self._run("Test: a && b # lead-verified\n", red=("a",))
         self.assertEqual(calls, [["a"]])

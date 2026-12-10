@@ -117,9 +117,39 @@ class T(unittest.TestCase):
             self.task(line)
             self.assertEqual(len(plan_testcmd.check_test_chain(self.d, TID)), 1, line)
 
-    def test_escaped_quote_pins_current_split(self):
-        # the split does not honour `\"`: the quote pair closes at the escaped quote, so the `&&` inside the quotes counts as a chain
+    def test_escaped_quote_does_not_end_the_quoted_text(self):
+        # `\"` inside double quotes stays in the quoted text: the `&&` and `|` inside it are not a chain or a bare operator
         self.task('Test: cs-qrun -- bash -c "echo \\"a && b\\""')
-        got = plan_testcmd.check_test_chain(self.d, TID)
-        self.assertEqual(len(got), 1)
-        self.assertIn('`b\\""`', got[0])
+        self.assertEqual(plan_testcmd.check_test_chain(self.d, TID), [])
+
+    def test_bare_operator_outside_quotes_is_one_problem(self):
+        # each operator testrun cannot run gives one problem, with or without cs-qrun on the line
+        for line in (
+            "Test: cs-qrun -- a | grep b",
+            "Test: python3 -I x.py | grep y",
+            "Test: python3 -I x.py || ls",
+            "Test: python3 -I x.py; ls",
+            "Test: python3 -I x.py & ls",
+            "Test: python3 -I x.py < in",
+            "Test: python3 -I x.py > out",
+            "Test: ! python3 -I x.py",
+            "Test: cs-qrun -- a && ! ls",
+        ):
+            self.task(line)
+            got = plan_testcmd.check_test_chain(self.d, TID)
+            self.assertEqual(len(got), 1, line)
+            self.assertTrue(got[0].startswith("test-chain:"), got[0])
+            self.assertIn("bash -c", got[0])
+
+    def test_bare_operator_decoys_give_none(self):
+        # quoted operators, escaped `\;` and `&&` between cs-qrun parts are not bare operators
+        for line in (
+            "Test: cs-qrun -- bash -c 'a | b; ! c > d'",
+            'Test: cs-qrun -- scripts/dev.sh pytest -k "a | b"',
+            r"Test: find . -name x -exec rm {} \;",
+            "Test: cs-qrun -- a && cs-qrun -- b",
+            r'Test: cs-qrun -- bash -c "grep -q \"a|b\" f"',
+            r'Test: cs-qrun -- python3 -I -c "t=open(\"agent-pipeline/practices/orch-pipeline.md\").read();assert \"orch.py behaviors\" not in t"',
+        ):
+            self.task(line)
+            self.assertEqual(plan_testcmd.check_test_chain(self.d, TID), [], line)

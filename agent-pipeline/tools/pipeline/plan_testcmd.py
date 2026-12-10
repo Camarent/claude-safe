@@ -7,10 +7,10 @@ import subprocess
 
 from . import task_text
 from .configuration import (
+    BARE_OP_SCAN_RE,
     BARE_RUNNER_RE,
-    CHAIN_OPS,
+    CHAIN_AND,
     CHAIN_PREFIX,
-    CHAIN_SPLIT_RE,
     COV_TEST_PREFIX,
     COV_TEST_RE,
     COV_TEST_RUNNER_RE,
@@ -148,24 +148,42 @@ def check_qrun_operator(d, tid) -> list[str]:
     return []
 
 
-def _chain_parts(text) -> list[tuple[str, str]]:
-    """-> (separator before, part) pairs of TEXT split at `&&`, `||` and `;` outside quotes: a quoted `bash -c 'a && b'` stays one part. The first pair has separator ""."""
-    parts, op, last = [], "", 0
-    for hit in re.finditer(CHAIN_SPLIT_RE, text):
-        if hit[0] in CHAIN_OPS:
-            parts.append((op, text[last : hit.start()]))
-            op, last = hit[0], hit.end()
-    parts.append((op, text[last:]))
+def _chain_parts(text) -> list[str]:
+    """-> the parts of TEXT split at `&&` outside quotes and not backslash-escaped: a quoted `bash -c 'a && b'` stays one part. Scanned with BARE_OP_SCAN_RE, the same tokens `_bare_part` reads. A `||` or `;` never gets here: `_bare_part` rejects it first."""
+    parts, last = [], 0
+    for hit in re.finditer(BARE_OP_SCAN_RE, text):
+        if hit[0] == CHAIN_AND:
+            parts.append(text[last : hit.start()])
+            last = hit.end()
+    parts.append(text[last:])
     return parts
+
+
+def _bare_part(value) -> str | None:
+    """-> the part of VALUE that holds a shell operator testrun cannot run (`||`, `|`, `;`, `&`, `<`, `>`) or starts with the word `!`, else None. Parts split at `&&`, `||`, `|`, `;`, `&` outside quotes and not backslash-escaped; testrun runs each part without a shell."""
+    text = value.replace("`", " ")
+    pieces, start, bad = [], 0, False
+    for hit in re.finditer(BARE_OP_SCAN_RE, text):
+        tok = hit[0]
+        if tok[0] in "'\"\\":  # quoted text or an escaped character
+            continue
+        if tok in ("<", ">"):
+            bad = True
+            continue
+        pieces.append((text[start : hit.start()], bad or tok != CHAIN_AND))
+        start, bad = hit.end(), False
+    pieces.append((text[start:], bad))
+    for part, is_bad in pieces:
+        if is_bad or part.split()[:1] == ["!"]:
+            return part.strip()
+    return None
 
 
 def _bad_link(parts) -> str | None:
     """-> the first part of PARTS (from `_chain_parts`) that the qrun hook denies, else None.
-    After a cs-qrun part only `&&` may follow, and each later part is another cs-qrun call (no substitution) or a read-only command (no redirect, no substitution)."""
+    Each later part after a cs-qrun part is another cs-qrun call (no substitution) or a read-only command (no redirect, no substitution)."""
     seen_qrun = False
-    for op, part in parts:
-        if seen_qrun and op != "&&":
-            return part
+    for part in parts:
         if not part.strip():
             continue
         text = command_head(part)  # an empty head (`FOO=1`, `env`) is not skipped: the hook denies it
@@ -181,9 +199,15 @@ def _bad_link(parts) -> str | None:
 
 
 def check_test_chain(d, tid) -> list[str]:
-    """`test-chain:` errors for one task: a `Test:` line chains commands with `&&`, `||` or `;` and the chain breaks the qrun hook rule (configuration QRUN_CHAIN_READ_ONLY, pipeline/qrun_chain.py): after cs-qrun only `&&`, and each later part is cs-qrun or a plain read-only command. The error names the first bad part of each line."""
+    """`test-chain:` errors for one task, at most one per `Test:` line. A shell operator testrun cannot run (`_bare_part`) gives that error. Otherwise a `&&` chain gets one when a part breaks the qrun hook rule (`_bad_link`)."""
     probs = []
     for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        bare = _bare_part(value)
+        if bare is not None:
+            probs.append(
+                f"{CHAIN_PREFIX} {tid}: Test has `{bare}`, a shell operator or `!` testrun cannot run (it runs each part without a shell): wrap the line as cs-qrun -- bash -c '...'"
+            )
+            continue
         parts = _chain_parts(value.replace("`", " "))
         if len(parts) < 2:
             continue

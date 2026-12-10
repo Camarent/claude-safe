@@ -191,8 +191,16 @@ QRUN_OPS = ("!", "&&", "||", "|", ";")  # a word right after `cs-qrun --` that i
 QRUN_OP_RE = r"\bcs-qrun\s+--\s+(\S+)"  # the first word after `cs-qrun --` in a Test: line (plan_testcmd.check_qrun_operator)
 CHAIN_PREFIX = "test-chain:"  # error prefix of plan_testcmd.check_test_chain: a Test: line chains commands and one part is neither cs-qrun nor read-only
 CHAIN_AND = "&&"  # the one chain separator the driver runs itself (testrun.and_parts): each part is its own command
-CHAIN_OPS = (CHAIN_AND, "||", ";")  # the separators that chain the commands of a Test: line (plan_testcmd.check_test_chain)
-CHAIN_SPLIT_RE = r"""'[^']*'|"[^"]*"|&&|\|\||;"""  # quoted text matches first, so a separator inside quotes is not a chain (plan_testcmd._chain_parts)
+SHELL_ESCAPE_RE = r"\\."  # a backslash and the char it escapes, outside quotes (one token for both chain and bare scans)
+SHELL_QUOTE_RE = (
+    r"'[^']*'|" + r'"(?:\\.|[^"\\])*"'
+)  # quoted text: single quotes have no escape; in double quotes a backslash escapes the next char, so `\"` does not end the text
+CHAIN_SPLIT_RE = (
+    SHELL_ESCAPE_RE + "|" + SHELL_QUOTE_RE + r"|&&|\|\||;"
+)  # quoted and escaped text match first, so a separator inside them is not a chain (testrun.and_parts)
+BARE_OP_SCAN_RE = (
+    SHELL_ESCAPE_RE + "|" + SHELL_QUOTE_RE + r"|&&|\|\||[|;&<>]"
+)  # token scan of a Test: value: an escaped char or quoted text is skipped; `&&` only splits parts, the other operators are bad (plan_testcmd._bare_part)
 TEST_COMMENT_PREFIX = (
     "test-comment:"  # error prefix of plan_testcmd.check_test_comment: a Test: line ends with a trailing ` #` comment the gate reads as an argument
 )
