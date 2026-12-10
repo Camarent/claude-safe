@@ -55,6 +55,10 @@ class TestLinesTest(unittest.TestCase):
     def test_done_path_predicted_is_clean(self):
         self.assertEqual(self.task(PREDICTED + "Done: src/widget.py and tests/test_widget.py pass.\n"), [])
 
+    def test_done_dot_folder_path_keeps_its_leading_dot(self):
+        probs = self.task("Predicted paths: .claude/agents/a.md\nDone: .claude/agents/a.md gains a line, and .claude/other.md stays.\n")
+        self.assertEqual(probs, [f"done-path: {TID}: Done names .claude/other.md but Predicted paths does not list it"])
+
     def test_done_version_or_prose_is_not_a_path(self):
         self.assertEqual(self.task(PREDICTED + "Done: runs on Python 3.10, e.g. with no new dependency.\n"), [])
 

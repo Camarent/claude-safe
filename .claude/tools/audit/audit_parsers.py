@@ -95,8 +95,7 @@ def knip(out, err):
         for kind, items in it.items():
             if kind == "file" or not isinstance(items, list):
                 continue
-            for x in items:
-                res.append(F(it.get("file"), x.get("line", 0), "unused-" + kind, "warning", "{} {}".format(kind, x.get("name", ""))))
+            res.extend(F(it.get("file"), x.get("line", 0), "unused-" + kind, "warning", "{} {}".format(kind, x.get("name", ""))) for x in items)
     return res, ""
 
 
@@ -115,10 +114,12 @@ def madge(out, err):
 
 
 def eslint(out, err):
-    res = []
+    res: list[dict] = []
     for f in json_doc(out):
-        for m in f.get("messages", []):
-            res.append(F(f.get("filePath"), m.get("line"), m.get("ruleId") or "parse", "error" if m.get("severity") == 2 else "warning", m.get("message")))
+        res.extend(
+            F(f.get("filePath"), m.get("line"), m.get("ruleId") or "parse", "error" if m.get("severity") == 2 else "warning", m.get("message"))
+            for m in f.get("messages", [])
+        )
     return res, ""
 
 

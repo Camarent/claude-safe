@@ -355,7 +355,7 @@ SESS_VIBE_STOPPED = "vibe_stopped"  # stopped reason of a vibe run that was not 
 SESS_DENIAL_COUNT = "denial_count"  # every refused tool call of a vibe run (the `denied` list keeps only the first five)
 # Haiku context fill (no local model): model and turn cap, read from env HAIKU_CONTEXT_MODEL / HAIKU_CONTEXT_TURNS
 HAIKU_CONTEXT_MODEL = os.environ.get("HAIKU_CONTEXT_MODEL", MODEL_HAIKU)  # model of the prepared-context fill when no local model is available
-HAIKU_CONTEXT_TURNS = int(os.environ.get("HAIKU_CONTEXT_TURNS", 6))  # turn cap of that fill; its failure leaves the context part out
+HAIKU_CONTEXT_TURNS = int(os.environ.get("HAIKU_CONTEXT_TURNS", "6"))  # turn cap of that fill; its failure leaves the context part out
 CONTEXT_FALLBACK_MODEL = MODEL_HAIKU  # audit context "Related, unchanged" when the local model is down: one headless session on this model
 CONTEXT_FALLBACK_TURNS = 6  # turn cap of that session; its failure leaves the section at the RELATED_DOWN line
 GATE_KIND_TASK, GATE_KIND_MERGE, GATE_KIND_FULL = (
@@ -394,8 +394,8 @@ LIMIT_RECHECK_S = 900  # a usage-limit wait runs in slices of this many seconds;
 LIMIT_WAIT_MAX_S = 8 * 3600  # total waiting per session; beyond this the limit notice stays the result (the run then stops as before)
 LIMIT_PROBE_TIMEOUT_S = 120  # the probe of a usage-limit wait (claude.limit_probe): one short claude run that must answer within this many seconds (tool setting limit_probe_timeout_s)
 LIMIT_PROBE_PROMPT = "Reply with the word ok."  # the probe's prompt: a one-turn claude run without tools (tool setting limit_probe_prompt)
-QRUN_LOG_MAX_AGE_S = int(os.environ.get("QRUN_LOG_MAX_AGE_S", 7 * 24 * 3600))  # qrun-*.log older than this may be pruned by the next qrun run ...
-QRUN_LOG_MIN_KEEP = int(os.environ.get("QRUN_LOG_MIN_KEEP", 20))  # ... but only while at least this many newer logs remain (a minimum, no cap)
+QRUN_LOG_MAX_AGE_S = int(os.environ.get("QRUN_LOG_MAX_AGE_S", str(7 * 24 * 3600)))  # qrun-*.log older than this may be pruned by the next qrun run ...
+QRUN_LOG_MIN_KEEP = int(os.environ.get("QRUN_LOG_MIN_KEEP", "20"))  # ... but only while at least this many newer logs remain (a minimum, no cap)
 QRUN_LOG_MAX_COUNT = 100  # at most this many qrun-*.log files stay in the temp dir, fresh or not (a cap, not a floor)
 RETRO_ASK_CAUSE_CHARS = 60  # feature_retro: chars of an ask_main message (task id and file paths removed) that name its cause when stops are counted
 QRUN_ENV = {
@@ -404,7 +404,9 @@ QRUN_ENV = {
 QRUN_TMP_PREFIX = "qrun-tmp-"  # each qrun command gets its own TMPDIR with this prefix, removed when the command ends (parallel tasks share /tmp; a project temp-leak guard would blame one task for the other's dirs)
 # dir the qrun TMPDIR is created in when it exists and is writable; a long parent TMPDIR would break AF_UNIX socket paths (sockets need short paths)
 QRUN_TMP_BASE = os.environ.get("QRUN_TMP_BASE", "/tmp")  # noqa: S108  # only the parent of a private mkdtemp dir  # nosec B108 - only the parent of a private mkdtemp dir
-QRUN_TMP_MAX_PATH = int(os.environ.get("QRUN_TMP_MAX_PATH", 60))  # bytes: a qrun TMPDIR path longer than this is not used; the tempfile default is used instead
+QRUN_TMP_MAX_PATH = int(
+    os.environ.get("QRUN_TMP_MAX_PATH", "60")
+)  # bytes: a qrun TMPDIR path longer than this is not used; the tempfile default is used instead
 GITHUB_HOSTS = ("github.com",)  # PR-flow hosts (pr_mode.py); `github_hosts` in pipeline.json overrides, [] = check off
 GIT_MIN_VERSION = (2, 38)  # `git merge-tree --write-tree` (pipeline/pr_ops.py `_landed`) needs it
 PUSH_ERR_HEAD = 200  # chars from the start of a failed push's output kept in the Blocked message (pipeline/pr_ops.py) ...

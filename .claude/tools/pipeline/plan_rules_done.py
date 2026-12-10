@@ -14,6 +14,10 @@ from .configuration import (
     CMD_REF_PREFIX,
     DEFAULT_WORKSPACE,
     DONE_WHEN_EXTS,
+    PR_TITLE_LINE_RE,
+    RELEASE_BRIEF_LINE_RE,
+    RELEASE_DEFAULT_TYPES,
+    REQUEST_FILE,
     TOOLS_DIR,
     WORK_DIR,
 )
@@ -114,9 +118,11 @@ def done_when_problems(phase, repo, produced, lead_text) -> list[str]:
             continue
         msg = f"{phase['dir']}: done_when needs {tok}, but no Predicted path produces it and no lead step names it: add the path to a task or an ops step"
         probs.append(msg if "/" in tok else "done: " + msg)
-    for w in glob_words(cmd):
-        if not glob_hits(repo, w, [*produced, *phase["paths"], *written]):
-            probs.append(f"{phase['dir']}: done_when glob `{w}` matches no file and no Predicted path or lead step produces one: check the name")
+    probs.extend(
+        f"{phase['dir']}: done_when glob `{w}` matches no file and no Predicted path or lead step produces one: check the name"
+        for w in glob_words(cmd)
+        if not glob_hits(repo, w, [*produced, *phase["paths"], *written])
+    )
     return probs
 
 
@@ -262,3 +268,16 @@ def release_flag_problems(tasks_mds) -> list[str]:
             f"release: `no-release` is set only in {', '.join(on)}, not in the final phase; the release flag is read from the final phase alone: set it there too, or drop it"
         ]
     return []
+
+
+def feat_title_problems(stage_dir, tasks_text) -> list[str]:
+    """`release:` warning (never fails) when the `pr-title:` of a stage TASKS.md has a type whose RELEASE_DEFAULT_TYPES level is minor, and the request copy in stage_dir names no `release: minor` or `release: major` line (a missing copy names none)."""
+    m = PR_TITLE_LINE_RE.search(tasks_text)
+    if not m or RELEASE_DEFAULT_TYPES.get(m["type"]) != "minor":
+        return []
+    request = os.path.join(stage_dir, REQUEST_FILE)
+    if RELEASE_BRIEF_LINE_RE.search(read_text(request) if os.path.isfile(request) else ""):
+        return []
+    return [
+        f"release: pr-title `{m['type']}` cuts a minor release, but the request names no `release:` level: add `release: minor` or `release: major` to {REQUEST_FILE}, or use a fix title"
+    ]

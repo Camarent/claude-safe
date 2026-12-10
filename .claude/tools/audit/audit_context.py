@@ -82,9 +82,7 @@ def block_rows(pvc_text, block_paths):
         return lines[:1]
     wanted = set(block_paths)
     keep = [lines[0]]
-    for x in lines[1:]:
-        if any(tok.strip(":-,`*()") in wanted for tok in x.split()):
-            keep.append(x)
+    keep.extend(x for x in lines[1:] if any(tok.strip(":-,`*()") in wanted for tok in x.split()))
     return keep
 
 
@@ -180,7 +178,7 @@ def _fallback_related(repo, changed, syms, run=None, meter=lambda u: None):
     try:
         from pipeline import claude
 
-        args = claude.claude_args(None, CONTEXT_FALLBACK_MODEL, None, _fallback_prompt(repo, changed, syms), dir=repo, max_turns=CONTEXT_FALLBACK_TURNS)
+        args = claude.claude_args(None, CONTEXT_FALLBACK_MODEL, None, _fallback_prompt(repo, changed, syms), run_dir=repo, max_turns=CONTEXT_FALLBACK_TURNS)
         u = (run or _run_session)(args, repo)
         meter(u)
         if u.get("error"):

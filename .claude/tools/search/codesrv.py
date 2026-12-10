@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import traceback
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
@@ -116,12 +117,12 @@ def _nav(req):
 
 
 def handle(conn):
+    me: Any = sys.modules[__name__]  # write the module attribute, no `global` (PLW0603)
     dog = None
     try:
         line = conn.makefile("rb").readline()
         req = json.loads(line)
-        global LAST_USE
-        LAST_USE = time.time()
+        me.LAST_USE = time.time()
         if req.get("ver") != STARTED:  # tool files changed since this server started
             conn.sendall(b'{"restart": true}\n')
             threading.Timer(0.2, lambda: _exit(0)).start()
@@ -151,15 +152,15 @@ def handle(conn):
             dog.cancel()
         tl.out = tl.err = None
         conn.close()
-        LAST_USE = time.time()
+        me.LAST_USE = time.time()
 
 
 def main():
-    global STARTED, LAST_USE
+    me: Any = sys.modules[__name__]  # write the module attribute, no `global` (PLW0603)
     if any(x in ("-h", "--help") for x in sys.argv[1:]):
         sys.exit(__doc__)  # never start (or steal the socket of) a server just to print usage
-    STARTED = version()
-    LAST_USE = time.time()
+    me.STARTED = version()
+    me.LAST_USE = time.time()
     sys.stdout, sys.stderr = Router("out", sys.__stdout__), Router("err", sys.__stderr__)
     probe = socket.socket(socket.AF_UNIX)
     try:

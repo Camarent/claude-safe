@@ -92,6 +92,9 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 ## Acceptance checklist
 Plan.md `## Acceptance checklist`: one `- cmd: <one shell command> (expected result)` or `- eyes: <item>` line per end-state item. `cs-plan check` rejects a line with another tag, and a cmd with `cd`, `&&`, an env prefix or an absolute main-checkout path. After the final test the `acceptance` step runs each cmd through qrun from a fresh worktree of the stage branch, writes `.work/<stage>/acceptance.md` and lists `eyes:` lines as MANUAL for the lead. A failed cmd stops before `master-merged`. Auditors read the file and never run it.
 
+## Stage PR title
+The stage PR title type is `fix` unless the brief names `release: minor` or `release: major`; every pipeline stage is a patch release.
+
 ## Carried from earlier phases
 A phase after the first starts from what the earlier phases left, not from the goal alone. Its TASKS.md has a `## Carried from earlier phases` section: each item carried from the earlier reports (FAIL, DEVIATION, DOCS-STALE lines), audits (FIXES still open) and earlier tasks is either a task of this phase or a `- not needed: reason` line. A DEVIATION (a file changed outside its predicted paths) is either owned by a task here or named as accepted. `cs-plan check` fails a later phase without the section, or with a bullet that is neither.
 

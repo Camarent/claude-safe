@@ -97,7 +97,7 @@ class ClaudeSplitNames(unittest.TestCase):
 class ClaudeSplitBehaviour(unittest.TestCase):
     def test_claude_args_keeps_flags_and_prompt_last(self):
         with tempfile.TemporaryDirectory() as d:
-            args = claude.claude_args("dev", "haiku", "low", "PROMPT", dir=d)
+            args = claude.claude_args("dev", "haiku", "low", "PROMPT", run_dir=d)
         self.assertEqual(args[:1], ["-p"])
         self.assertEqual(args[args.index("--agent") + 1], "dev")
         self.assertEqual(args[args.index("--model") + 1], "haiku")
@@ -107,7 +107,7 @@ class ClaudeSplitBehaviour(unittest.TestCase):
 
     def test_claude_args_max_turns_only_when_positive(self):
         with tempfile.TemporaryDirectory() as d:
-            args = claude.claude_args("dev", None, None, "P", dir=d, max_turns=7)
+            args = claude.claude_args("dev", None, None, "P", run_dir=d, max_turns=7)
         self.assertEqual(args[args.index("--max-turns") + 1], "7")
         self.assertNotIn("--model", args)
 

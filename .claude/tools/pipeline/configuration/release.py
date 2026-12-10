@@ -28,6 +28,8 @@ RELEASE_MAJOR_MARK = "!"  # a conventional title with this after the type (`feat
 RELEASE_BREAKING_NOTE = "BREAKING CHANGE"  # a title containing this = major
 RELEASE_DEFAULT_COUNT = 1  # matches a version file must hold when `count` is not given
 RELEASE_WORKFLOW_DIR = ".github/workflows"  # where `extra_workflow` names a file (prepare_checks.release_problems checks it)
+PR_TITLE_LINE_RE = re.compile(r"(?im)^pr-title:\s*(?P<type>[a-z]+)")  # the `pr-title:` line of a stage TASKS.md; group `type` = the commit type
+RELEASE_BRIEF_LINE_RE = re.compile(r"(?im)^\s*release:\s*(?:minor|major)\b")  # a request copy line that names the bump level of the stage
 
 # `type(scope)!: description`: the type is lowercase letters, the scope and the `!` are optional, the description is not empty.
 _CONVENTIONAL_TITLE_RE = re.compile(r"^(?P<type>[a-z]+)(?:\([^()]*\))?(?P<major>!)?: \S")

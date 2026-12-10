@@ -20,28 +20,28 @@ class RunDirTest(unittest.TestCase):
         self.assertEqual(claude.project_allow(self.d), ["--allowedTools", "Bash(x validate *)"])
 
     def test_claude_args_uses_run_dir_for_allow(self):
-        args = claude.claude_args("dev", None, None, "p", dir=self.d)
+        args = claude.claude_args("dev", None, None, "p", run_dir=self.d)
         self.assertIn("Bash(x validate *)", args)
 
     def test_ops_rm_pattern_uses_run_dir(self):
-        args = claude.claude_args("ops", None, None, "p", dir=self.d)
+        args = claude.claude_args("ops", None, None, "p", run_dir=self.d)
         self.assertIn(f"Bash(rm {self.d}/.work/*)", args)
         self.assertNotIn(f"Bash(rm {os.getcwd()}/.work/*)", args)
 
     def test_scratch_script_allow_for_stage_and_phase_dirs(self):
         stage, phase = f"{self.d}/.work/s/tmp", f"{self.d}/.work/feat/phases/03-x/tmp"
         for scratch in (stage, phase):
-            args = claude.claude_args("dev", None, None, "p", dir=self.d, scratch=scratch)
+            args = claude.claude_args("dev", None, None, "p", run_dir=self.d, scratch=scratch)
             self.assertIn(f"Bash(python3 -I {scratch}/*)", args)
             self.assertIn("--allowedTools", args)
-        args = claude.claude_args("dev", None, None, "p", dir=self.d, scratch=stage)
+        args = claude.claude_args("dev", None, None, "p", run_dir=self.d, scratch=stage)
         self.assertNotIn(f"Bash(python3 -I {phase}/*)", args)  # no other dir
         self.assertEqual(claude.scratch_allow(None), ())
 
     def test_bash_allow_override_drops_scratch_allow(self):
         with open(os.path.join(self.d, "pipeline.json"), "w", encoding="utf-8") as f:
             json.dump({"bash_allow": ["ls *"]}, f)
-        args = claude.claude_args("dev", None, None, "p", dir=self.d, scratch=f"{self.d}/.work/s/tmp")
+        args = claude.claude_args("dev", None, None, "p", run_dir=self.d, scratch=f"{self.d}/.work/s/tmp")
         self.assertFalse(any("python3 -I" in a and ".work" in a for a in args))
 
 

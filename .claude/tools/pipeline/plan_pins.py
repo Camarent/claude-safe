@@ -61,14 +61,14 @@ def check_pinned_tests(d, tid, repo) -> list[str]:
     goal = _goal_lines(text)
     pins = [p for p in paths if not _is_test_path(p) and _is_pinnable(p, goal)]
     rels = ["", *nested_repos(repo)]
-    out = []
+    out: list[str] = []
     for p in pins:
         pinners = _referencing_tests(repo, rels, os.path.basename(p))
         if len(pinners) > AFFECTED_MAX_TESTS:
             continue
-        for t in pinners:
-            if t not in paths:
-                out.append(
-                    f"{PINS_PREFIX} {tid}: {t} pins {p} (a data or setting file) but the task does not list {t} under Predicted paths: add it, so the dev runs the test that pins the file"
-                )
+        out.extend(
+            f"{PINS_PREFIX} {tid}: {t} pins {p} (a data or setting file) but the task does not list {t} under Predicted paths: add it, so the dev runs the test that pins the file"
+            for t in pinners
+            if t not in paths
+        )
     return out

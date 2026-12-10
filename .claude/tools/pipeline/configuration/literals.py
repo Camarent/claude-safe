@@ -9,6 +9,7 @@ import sys
 from typing import Any
 
 from .errors import ConfigError
+from .layout import PLAN_FILE, TASKS_FILE
 from .limits import LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
 from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
@@ -156,6 +157,44 @@ GUARD_COMMANDS = (
 )  # hook guards settings.json runs; each must be on PATH (preflight.py, the hook's command -v)
 GUARD_INSTALL_FIX = "install the guard wrappers and put them on PATH"  # fix line for a missing guard (preflight.py, settings.json hook messages)
 
+RUFF_BASELINE_DIR = ".ruff-baseline"  # repo-relative folder: one baseline file per rule code (ruff_baseline.py)
+RUFF_BASELINE_EXT = ".txt"  # suffix of a rule's baseline file: <RUFF_BASELINE_DIR>/<rule code><RUFF_BASELINE_EXT>
+RUFF_BASELINE_SCAN = ".claude/tools"  # repo-relative tree ruff scans for the baselined rules
+RUFF_BASELINE_EXCLUDE = "tests"  # ruff exclude name: test folders are not gated
+RUFF_PYPROJECT = "pyproject.toml"  # the project file that holds the rule list
+RUFF_TOOL_TABLE = "tool"  # pyproject.toml top-level table of the tool settings
+RUFF_BASELINE_TABLE = "ruff_baseline"  # pyproject.toml [tool.ruff_baseline]: the rules the gate checks
+RUFF_BASELINE_RULES_KEY = "rules"  # key of that table: rule codes or family prefixes (N matches N801, N802, ...)
+RUFF_MODULE_SYMBOL = "<module>"  # symbol of a hit outside every function and class
+RUFF_RUN_FLAG = "-m"  # interpreter flag: run a module (the ruff package of the current interpreter)
+RUFF_MODULE = "ruff"  # module name run by RUFF_RUN_FLAG
+RUFF_SUBCOMMAND = "check"  # ruff subcommand that lints and reports hits
+RUFF_FORMAT_FLAG = "--output-format"  # ruff flag that picks the report format
+RUFF_FORMAT_JSON = "json"  # report format ruff_baseline.py parses
+RUFF_NO_CACHE_FLAG = "--no-cache"  # ruff flag: no cache read or write, so a run always reflects the tree
+RUFF_EXCLUDE_FLAG = "--extend-exclude"  # ruff flag: skip the folder named by RUFF_BASELINE_EXCLUDE
+RUFF_SELECT_FLAG = "--select"  # ruff flag: the rule codes or prefixes to report
+RUFF_VERDICT_LABEL = "VERDICT: "  # line prefix of the check verdict ruff_baseline.py prints
+RUFF_VERDICT_FAIL = "FAIL"  # verdict word when a rule has a new or gone hit
+RUFF_VERDICT_DONE = "DONE"  # verdict word when every rule matches its baseline
+RUFF_WROTE_LABEL = "wrote"  # first word of the line --write prints after rewriting the rule files
+RUFF_CONFIG_FLAG = "--config"  # ruff flag: one inline lint option as key=value, applied to the run
+RUFF_RULE_CONFIG = {  # rule code -> the inline options its ruff run passes when the rule is selected (ruff_baseline.py)
+    "PLR0913": ("lint.pylint.max-args=8",),  # too-many-arguments at 8 parameters (ruff default 5)
+}
+NO_LIT_RULE = "no_pipeline_literals"  # rule code of the no_pipeline_literals gate: its baseline file is <RUFF_BASELINE_DIR>/<rule><RUFF_BASELINE_EXT>
+NO_LIT_SCAN = ".claude/tools/pipeline"  # repo-relative tree the no_pipeline_literals gate scans
+NO_LIT_SKIP_DIRS = ("configuration", "tests", "__pycache__")  # folder names the scan skips: the settings home holds the literals on purpose
+NO_LIT_PATTERNS = (
+    "master",
+    "stage/",
+    "/workspace",
+    TASKS_FILE,
+    PLAN_FILE,
+)  # substrings a string constant must not hold; overridable: pipeline.json `tool_settings.no_literal_patterns`
+NO_LIT_NUMBER_KEYWORD = "timeout"  # keyword whose bare number literal is a hit (a timeout= argument)
+NO_LIT_NUMBER_CALL = "sleep"  # call whose bare first number argument is a hit (time.sleep(2))
+
 # name -> (default, pipeline.json key, parser, env override allowed)
 _SETTINGS = {
     "LSP_RUN_TIMEOUT_S": (LSP_RUN_TIMEOUT_S, "lsp_run_timeout_s", _positive, True),
@@ -190,6 +229,7 @@ _SETTINGS = {
     "VIBE_MAX_DENIALS": (VIBE_MAX_DENIALS, "vibe_max_denials", _retries, True),
     "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", names, False),
     "VIBE_TOOL_MAP": (VIBE_TOOL_MAP, "vibe_tool_map", _string_pairs, False),
+    "NO_LIT_PATTERNS": (NO_LIT_PATTERNS, "no_literal_patterns", names, False),
 }
 
 

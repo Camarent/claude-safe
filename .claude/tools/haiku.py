@@ -14,7 +14,7 @@ CONTEXT_CHARS = 6000  # size cap of one Haiku answer's prompt
 def haiku_answer(a, c, repo, prompt, tag=CONTEXT_TAG, max_chars=CONTEXT_CHARS, kind="context") -> str:
     """-> the result text of ONE headless Haiku session over PROMPT (capped at MAX_CHARS); "" when the session fails. Its usage is one metrics row of category KIND."""
     try:
-        args = claude.claude_args(None, CONTEXT_FALLBACK_MODEL, None, prompt[:max_chars], dir=repo, max_turns=CONTEXT_FALLBACK_TURNS)
+        args = claude.claude_args(None, CONTEXT_FALLBACK_MODEL, None, prompt[:max_chars], run_dir=repo, max_turns=CONTEXT_FALLBACK_TURNS)
         u = session_mod.session_of(a)(args, repo)
         metrics.session_line(c, tag, kind, CONTEXT_FALLBACK_MODEL, u, task=tag)
         if u.get("error") or not (u.get("result") or "").strip():

@@ -28,12 +28,12 @@ def prec(r):
 
 def recall_lines(metrics_path):
     """One retro line per `context-recall` event, good or bad: how many of the modified files the planner context named (the trend, not only the alarm). [] when none."""
-    out = []
-    for r in _json_lines(metrics_path) if metrics_path and os.path.exists(metrics_path) else []:
-        if r.get("ev") == "context-recall" and r.get("total"):
-            out.append(
-                f"plan-context recall: {r['hits']} of {r['total']} modified files named ({r['hits'] / r['total']:.0%}, goal >= {CTX_RECALL_MIN:.0%}){prec(r)}; missed: {', '.join(r.get('missed') or [])[:160] or 'none'}"
-            )
+    out: list[str] = []
+    out.extend(
+        f"plan-context recall: {r['hits']} of {r['total']} modified files named ({r['hits'] / r['total']:.0%}, goal >= {CTX_RECALL_MIN:.0%}){prec(r)}; missed: {', '.join(r.get('missed') or [])[:160] or 'none'}"
+        for r in (_json_lines(metrics_path) if metrics_path and os.path.exists(metrics_path) else [])
+        if r.get("ev") == "context-recall" and r.get("total")
+    )
     return out
 
 

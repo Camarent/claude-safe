@@ -131,13 +131,12 @@ def check_task_size(d, tid) -> list[str]:
 
 def protected_gates(workspace, cfg) -> list[tuple[str, list[str]]]:
     """-> [(name, [glob])] from pipeline.json `protected_gates` ([{name, paths}]) and `protected gate <name>: <globs>` lines of the audit file."""
-    out = []
-    for g in cfg.get("protected_gates") or []:
-        if isinstance(g, dict) and g.get("name") and g.get("paths"):
-            out.append((str(g["name"]), [str(x) for x in g["paths"]]))
+    out = [(str(g["name"]), [str(x) for x in g["paths"]]) for g in cfg.get("protected_gates") or [] if isinstance(g, dict) and g.get("name") and g.get("paths")]
     audit = os.path.join(workspace, str(cfg.get("audit_file") or "AUDIT.md"))
-    for m in PROTECTED_AUDIT_RE.finditer(read_text(audit) if os.path.exists(audit) else ""):
-        out.append((m[1].strip(), [x.strip("`>| ") for x in m[2].split("|")[0].replace("**", "").split(",") if x.strip("`>| ")]))
+    out.extend(
+        (m[1].strip(), [x.strip("`>| ") for x in m[2].split("|")[0].replace("**", "").split(",") if x.strip("`>| ")])
+        for m in PROTECTED_AUDIT_RE.finditer(read_text(audit) if os.path.exists(audit) else "")
+    )
     return out
 
 
@@ -171,7 +170,7 @@ def _repo_state(repo, paths):
         tracked = set(gitx.run(repo, "ls-files", "-z").stdout.split("\0"))
         ignored = set()
         if paths:
-            r = gitx.run(repo, "check-ignore", "--stdin", "-z", input="\0".join(paths) + "\0")
+            r = gitx.run(repo, "check-ignore", "--stdin", "-z", stdin_text="\0".join(paths) + "\0")
             ignored = set(r.stdout.split("\0"))
     except (OSError, subprocess.TimeoutExpired):
         return None

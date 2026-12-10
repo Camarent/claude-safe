@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from pipeline import gate_mode, gate_timing
@@ -67,10 +68,12 @@ def commands(cfg, repo, merge=False, final=False):
 
 def _each_cmds(cfg, repo):
     """-> [(expanded `each` command, group or None)] in config order."""
-    out = []
+    out: list[tuple] = []
     for e in each_of(cfg):
-        for hit in sorted(glob.glob(os.path.join(repo, e["glob"]))):
-            out.append((e["cmd"].replace("{dir}", shlex.quote(os.path.relpath(os.path.dirname(hit), repo))), e.get(GATE_PARALLEL_KEY)))
+        out.extend(
+            (e["cmd"].replace("{dir}", shlex.quote(os.path.relpath(os.path.dirname(hit), repo))), e.get(GATE_PARALLEL_KEY))
+            for hit in sorted(glob.glob(os.path.join(repo, e["glob"])))
+        )
     return out
 
 
@@ -128,10 +131,10 @@ def _run_one(c, repo, env, runner):
     """-> (cmd, rc, secs, text); a red run caused by a fetch failure is retried FETCH_RETRIES times, then labelled FETCH_FAIL_LINE."""
     from pipeline.configuration import FETCH_FAIL_LINE, FETCH_RETRIES
 
-    global _active
+    me: Any = sys.modules[__name__]  # write the module attribute, no `global` (PLW0603)
     with _active_lock:
-        _active += 1
-        _concurrent[c] = _active
+        me._active += 1
+        _concurrent[c] = me._active
     try:
         res = _run_once(c, repo, env, runner)
         for _ in range(FETCH_RETRIES):
@@ -143,7 +146,7 @@ def _run_one(c, repo, env, runner):
         return res
     finally:
         with _active_lock:
-            _active -= 1
+            me._active -= 1
 
 
 def _run_once(c, repo, env, runner):

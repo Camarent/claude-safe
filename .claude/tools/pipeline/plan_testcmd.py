@@ -233,14 +233,14 @@ def _test_files(line) -> list[str]:
 
 def check_timing_guard(d, tid, repo) -> list[str]:
     """`timing-guard:` error for one task: a test file its `Test:` line names carries opt-in timing guards (`timing_sensitive`, TIMING_TESTS). Those tests are skipped unless TIMING_TESTS is set, so the gate would pass without running them."""
-    probs = []
+    probs: list[str] = []
     for value in test_values(read_text(os.path.join(d, tid + ".md"))):
         for name in _test_files(value):
-            for rel in glob_matches(repo, name):
-                if re.search(TIMING_GUARD_RE, read_text(os.path.join(repo, rel))):
-                    probs.append(
-                        f"{TIMING_GUARD_PREFIX} {tid}: Test names {rel}, which holds opt-in timing tests (skipped unless TIMING_TESTS is set): name a test file that runs by default"
-                    )
+            probs.extend(
+                f"{TIMING_GUARD_PREFIX} {tid}: Test names {rel}, which holds opt-in timing tests (skipped unless TIMING_TESTS is set): name a test file that runs by default"
+                for rel in glob_matches(repo, name)
+                if re.search(TIMING_GUARD_RE, read_text(os.path.join(repo, rel)))
+            )
     return probs
 
 
@@ -324,12 +324,12 @@ def check_grep_case(d, tid) -> list[str]:
     if not values:
         return []
     outs = task_outputs(text)
-    probs = []
+    probs: list[str] = []
     for value in values:
         for part in split_commands(value.replace("`", " "), amp=False, newline=False):
-            for name in _grep_quiet_files(part):
-                if name in outs:
-                    probs.append(
-                        f"{GREP_CASE_PREFIX} {tid}: Test greps {name} with grep -q and no -i: the file is model-written, so its case may differ from the pattern: add -i (grep -qi)"
-                    )
+            probs.extend(
+                f"{GREP_CASE_PREFIX} {tid}: Test greps {name} with grep -q and no -i: the file is model-written, so its case may differ from the pattern: add -i (grep -qi)"
+                for name in _grep_quiet_files(part)
+                if name in outs
+            )
     return probs

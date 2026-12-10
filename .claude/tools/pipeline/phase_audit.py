@@ -11,14 +11,14 @@ from .tasks import parse_tasks
 DEFAULT_EVERY = 25  # tasks without an audit before a middle phase is audited anyway (`audit_every_tasks` in pipeline.json)
 
 
-def audit_due(stage_folder, n_tasks, every=DEFAULT_EVERY, dir=".") -> bool:
+def audit_due(stage_folder, n_tasks, every=DEFAULT_EVERY, run_dir=".") -> bool:
     """True for an ordinary stage and for the last phase. A middle phase: True when its tasks plus the tasks of earlier phases since the last audited phase reach `every`."""
     folder = os.path.abspath(stage_folder)
     parent = os.path.dirname(folder)
     if os.path.basename(parent) != "phases":
         return True
     feature = os.path.dirname(parent)
-    phases = read_phases(Run(dir=dir, feature=os.path.basename(feature)))
+    phases = read_phases(Run(dir=run_dir, feature=os.path.basename(feature)))
     names = [p["dir"] for p in phases]
     cur = os.path.basename(folder)
     if cur not in names or names[-1] == cur:

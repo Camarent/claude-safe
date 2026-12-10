@@ -49,12 +49,14 @@ def check_doc_links(d, tid, repo) -> list[str]:
     if not removed:
         return []
     predicted = set(paths_in(text))
-    probs = []
+    probs: list[str] = []
     for doc in _docs(repo):
         if doc in predicted:
             continue
         doc_text = read_text(os.path.join(repo, doc))
-        for path in sorted(removed):
-            if _links(path, doc_text):
-                probs.append(f"docs-link: {tid}: {doc} links {path}, which this task deletes or renames; list {doc} in Predicted paths")
+        probs.extend(
+            f"docs-link: {tid}: {doc} links {path}, which this task deletes or renames; list {doc} in Predicted paths"
+            for path in sorted(removed)
+            if _links(path, doc_text)
+        )
     return probs

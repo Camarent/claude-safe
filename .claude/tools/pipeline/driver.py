@@ -63,9 +63,9 @@ from .util import read_jsonl, read_text, run_py, work_path, write_text
 from .worktrees import job_info, review_begin, review_reset, review_root
 
 
-def orch(cmd, stage, dir, *extra) -> dict:
+def orch(cmd, stage, run_dir, *extra) -> dict:
     """Run orch.py, -> its parsed json line."""
-    r = run_py("orch.py", cmd, "--stage", stage, "--dir", dir, *extra)
+    r = run_py("orch.py", cmd, "--stage", stage, "--dir", run_dir, *extra)
     lines = [line for line in r.stdout.splitlines() if line.strip()]
     if r.returncode or not lines:
         return {"action": "ask_main", "message": f"orch {cmd} failed: {(r.stderr or r.stdout).strip()[-200:]}"}
@@ -75,7 +75,7 @@ def orch(cmd, stage, dir, *extra) -> dict:
         return {"action": "ask_main", "message": f"orch {cmd} gave no JSON: {lines[-1][:200]}"}
 
 
-def orch_inproc(cmd, stage, dir, *extra) -> dict:
+def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
     """Same result as `orch`, but calls cli_orch.main in this process (no 100 ms interpreter start per call). Used by the dry run, which makes dozens of calls."""
     from . import cli_orch
 
@@ -83,7 +83,7 @@ def orch_inproc(cmd, stage, dir, *extra) -> dict:
     code = 0
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
-            cli_orch.main([cmd, "--stage", stage, "--dir", dir, *extra])
+            cli_orch.main([cmd, "--stage", stage, "--dir", run_dir, *extra])
         except SystemExit as e:
             code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
             if isinstance(e.code, str):
@@ -321,7 +321,7 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
             (os.path.join(c.dir, WORK_DIR),) if d["agent"] in WORKTREE_CWD_AGENTS else ()
         )  # dev reads the stage reports and scratch under the project .work
         args = claude.claude_args(
-            d["agent"], d["model"], d.get("effort"), d["prompt"], dir=c.dir, max_turns=turns, scratch=scratch_env(c)[ENV_SCRATCH_DIR], add_dirs=dev_dirs
+            d["agent"], d["model"], d.get("effort"), d["prompt"], run_dir=c.dir, max_turns=turns, scratch=scratch_env(c)[ENV_SCRATCH_DIR], add_dirs=dev_dirs
         )
         if d["agent"] != REVIEWER:  # dev runs in its job worktree with the write guard env; the read-only roles keep the project dir
             u = _dev_session(c, d, f, args)

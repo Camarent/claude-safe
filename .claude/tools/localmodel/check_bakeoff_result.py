@@ -33,14 +33,21 @@ def table_rows(text: str) -> tuple[list[str], list[list[str]]]:
     return [], []
 
 
+def row_problems(n: int, header: list[str], row: list[str]) -> list[str]:
+    """Return the problems of one body row whose cell count matches the header."""
+    cells = dict(zip(header, row, strict=True))
+    problems = [f"row {n}: empty cell in column {col}" for col in REQUIRED_COLUMNS if not cells[col]]
+    if cells["model"] != MODEL:
+        problems.append(f"row {n}: model must be {MODEL}, got {cells['model']!r}")
+    return problems
+
+
 def check(text: str) -> list[str]:
     problems: list[str] = []
     header, rows = table_rows(text)
     if not header:
         return ["no results table found"]
-    for col in REQUIRED_COLUMNS:
-        if col not in header:
-            problems.append(f"missing required column: {col}")
+    problems.extend(f"missing required column: {col}" for col in REQUIRED_COLUMNS if col not in header)
     if problems:
         return problems
     if not rows:
@@ -49,17 +56,10 @@ def check(text: str) -> list[str]:
         if len(row) != len(header):
             problems.append(f"row {n}: {len(row)} cells, header has {len(header)}")
             continue
-        cells = dict(zip(header, row, strict=True))
-        for col in REQUIRED_COLUMNS:
-            if not cells[col]:
-                problems.append(f"row {n}: empty cell in column {col}")
-        if cells["model"] != MODEL:
-            problems.append(f"row {n}: model must be {MODEL}, got {cells['model']!r}")
+        problems.extend(row_problems(n, header, row))
     if NO_CALL_LINE not in text:
         problems.append(f"missing statement: {NO_CALL_LINE!r}")
-    for claim in LIVE_CLAIMS:
-        if claim in text and claim != NO_CALL_LINE:
-            problems.append(f"report claims a live run: {claim!r}")
+    problems.extend(f"report claims a live run: {claim!r}" for claim in LIVE_CLAIMS if claim in text and claim != NO_CALL_LINE)
     return problems
 
 

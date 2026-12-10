@@ -1,4 +1,5 @@
 # reviewer.md: 9992 (was 14277) because planner-rules task-2 moved rules out of reviewer.md while the caveman paragraph, the path:line format and the escalation and denial rules stay in the main file; the cap is the size plus 3 percent, rounded up to 50 bytes.
 # reviewer.md: 10518 because the later-batch-2 task-8 rules add the mutation CHECK-ERROR line and the fragile-test rule; the cap is the size plus 3 percent, rounded up to 50 bytes.
 # reviewer.md: 13226 because review-scope task-8 adds the scope text, the SPEC-CONFLICT line and the 8-item shortcut checklist; the cap is the size plus 3 percent, rounded up to 50 bytes.
-13650
+# reviewer.md: 13777 bytes because the clean-code areas entry (magic literals, shortcut comments, comment quality, naming and function shape) is added; the cap is the size plus 3 percent, rounded up to 50 bytes.
+14200

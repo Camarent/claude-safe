@@ -31,7 +31,7 @@ from pipeline.ux_flows import flows_file, flows_rel, path_problem, sub, variable
 from pipeline.ux_flows import read as read_flows
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BUILD_TIMEOUT_S = float(os.environ.get("ORCH_SCRIPT_TIMEOUT", 900))
+BUILD_TIMEOUT_S = float(os.environ.get("ORCH_SCRIPT_TIMEOUT", "900"))
 
 
 def block(text):

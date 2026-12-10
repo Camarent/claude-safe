@@ -368,3 +368,23 @@ Sync: after the master merge, `~/.claude` is synced from master with `scripts/sy
 ## Soft scope for Predicted paths (review-scope, task-11)
 
 Predicted paths are a soft scope: the planner's expected file set, not a limit. No check bans a path: the retry note check, the plan check and the scope guard refuse nothing by path. A dev that needs a file outside the list edits it and the change stays. The `scope-list` step (`scope_list.py`) runs once per dev DONE before the reviewer and writes the files the job changed outside Predicted paths, with their diff stat, into the stage's reports folder; it never fails a task. The reviewer judges each listed file and fails only a shortcut, never a location. A reviewer report line `SPEC-CONFLICT:` says that the Done line contradicts the plan or the code path the plan needs: it raises an ask to the lead, not a failed round, and the lead amends the task file. The affected-set check of `cs-plan check` compares each task's `Affected tests:` line with the `affected.py` output for its Predicted paths and warns with the missing test files. A retry note keeps the form `edit <path>:<line> <what to change>`; a long note goes into a file under the stage notes folder, given to `retry --note-file`, and the dev gets the file path.
+
+## Clean-code tools (clean-code-tools stage, owner decision)
+
+The project's own linters do the measuring; the pipeline only asks. The auditor and reviewer agents read the linter config and the gate output, and report whether each rule is enabled or missing. No rule is forced on a project: a project that leaves a rule off names it, and the report shows it as off.
+
+Ruff rules left off, with the reason:
+
+- ARG (unused arguments): noise on callbacks and handlers whose signature a framework fixes.
+- FBT (boolean positional arguments): noise; a keyword-only flag reads well and the code keeps it.
+- T20 (print calls): the CLI tools print their output on purpose.
+- TRY (exception style): noise; the code keeps its explicit handling, and the review checks it.
+- PTH (pathlib over os.path): churn without a bug fixed; not worth a sweep.
+- D (docstrings): noise; names carry the meaning, and the docs step writes the prose.
+- ANN (annotations): covered by mypy and the dev check (strict typing, disallow_untyped_defs).
+- E501 (line length): the formatter wraps lines; the rule repeats its work.
+- PLC (import cycles and similar pylint checks): covered by mypy and the dev check.
+
+Gates: `ruff_baseline` fails on a ruff hit that is not in its baseline folder `.ruff-baseline/`. `no_pipeline_literals` fails on a literal (branch name, path, timeout) in pipeline code that is not in `.ruff-baseline/no_pipeline_literals.txt`. Each baseline only shrinks: a fixed hit leaves the file, and no hit is added.
+
+PR title type: the architect chooses `fix` by default. A stage PR title with type `feat` cuts a minor release, so `feat` needs the brief to name `release: minor` or `release: major`. `cs-plan check` warns on a `feat` title without that line.

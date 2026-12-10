@@ -125,9 +125,7 @@ def _phase_link_problems(p, earlier):
         ov = overlap(p["paths"], q["paths"])
         if ov and not phases_ordered([*earlier, p], p["dir"], q["dir"]):
             probs.append(f"{p['dir']} and {q['dir']} share paths: {ov[0]} / {ov[1]}")
-    for dep in p["depends"]:
-        if not any(dep in (q["dir"], q["dir"][3:]) for q in earlier):
-            probs.append(f"{p['dir']}: depends on unknown or later phase {dep}")
+    probs.extend(f"{p['dir']}: depends on unknown or later phase {dep}" for dep in p["depends"] if not any(dep in (q["dir"], q["dir"][3:]) for q in earlier))
     return probs
 
 

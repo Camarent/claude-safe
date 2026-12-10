@@ -29,11 +29,17 @@ Check (file:line or tool output for every finding)
 7. Stack best practices: error handling, panics on user data, determinism, compatibility of public formats (ids, lock files, schema versions, storage keys).
 8. Tests: do they pin behaviour or mirror the implementation; gaps at risky seams. Run the coverage tools from `AUDIT.md` (`/root/.claude/practices/coverage.md`): line and branch coverage per module, lowest files, risky seams (scheduling, migrations, parsers, WASM boundary), change vs `.audits/LATEST.md`, changed-line coverage in `delta`. Untested critical code: plan as "add guarding test first". A percent is a signal only; judge assertions, spot-check mutations. Read tests marked `fragile` more closely.
 9. Does a test inject a dependency production never provides (a false green)? Name the production path that supplies it.
+10. Clean-code areas (at most 10 findings per run; each point gives findings with file and line, or `none`):
+   a. Magic literals: a bare number, string, path, timeout or limit in logic that a named constant or setting should hold; the project's own rule decides what is allowed (a pipeline repo has its no-literals rule in its project instructions).
+   b. Shortcut comments: every shortcut comment, and every TODO, FIXME or HACK, with no upgrade trigger; the base guideline requires `shortcut: <the limit>, <when to upgrade>`; find them with the git grep the base guideline names.
+   c. Comment quality: a comment that tells the history of the change (previously, used to, now) instead of the contract (units, fallback, ordering), and commented-out code; added lines only, never an old comment the task did not touch.
+   d. Naming and function shape: a name that does not say what the thing does, a function that does several things, a long parameter list.
 
 Remit: your Check items and the brief's Acceptance items only. Raise nothing outside it.
 
 Output
 - FULL report: measurements (tool, command, key numbers), the tables, findings ranked blocker / should-fix / nit, and a REFACTORING PLAN: ordered items (scope, target structure, size S/M/L, risk, behaviour-preserving test to add first), grouped so architect can cut each into a small task.
+- Linter rules: one line per Check item 10 point (magic literals, shortcut comments, comment quality, naming and function shape): the project's linter has a rule for it, enabled or not; a missing rule is a suggestion for the project only, the pipeline never forces a rule. Name the missing linter rule and its enabled state.
 - Reply to the lead: summary only, <= 20 lines, never a retyped report: verdict per area (OK / CONCERN / WRONG), top 5 "do first", counts of oversized files, clones, dead items, TOOL-MISSING list, report path. Add `DOCS-STALE: <doc> - <what is wrong>` lines for doc-vs-code contradictions.
 - On a re-run, report in the main section only findings in files the fix commits touched; findings in other files go in a separate non-blocking section, the Older findings section headed exactly `## Older tracked files (not blocking)`.
 - Cite config and doc files by symbol or heading, never `file:line`; code files keep `file:line`.

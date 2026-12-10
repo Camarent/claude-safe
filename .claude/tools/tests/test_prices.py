@@ -27,7 +27,7 @@ class PricesTest(unittest.TestCase):
         self.assertIsNone(prices.cost("gpt-x", 5))
 
     def test_cost(self):
-        c = prices.cost("claude-opus-5-5", input=1_000_000, output=1_000_000, cache_read=1_000_000, cache_write=1_000_000)
+        c = prices.cost("claude-opus-5-5", input_tokens=1_000_000, output=1_000_000, cache_read=1_000_000, cache_write=1_000_000)
         assert c is not None
         self.assertAlmostEqual(c, 4 + 20 + 0.2 + 5)
 

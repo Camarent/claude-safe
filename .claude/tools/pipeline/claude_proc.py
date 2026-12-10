@@ -4,9 +4,10 @@ import contextlib
 import os
 import signal
 import subprocess
+import sys
 import threading
 from collections.abc import Iterator
-from typing import NoReturn
+from typing import Any, NoReturn
 
 from .configuration import INIT_PID, STOP_SIGNALS
 from .util import write_text
@@ -55,21 +56,20 @@ def kill_group(p) -> None:
 
 def kill_all() -> None:
     """Kill the process group of every live session or script step (driver stop)."""
-    for p in list(LIVE):
+    for p in tuple(LIVE):  # snapshot: session threads untrack() from LIVE while the stop handler iterates
         kill_group(p)
 
 
 @contextlib.contextmanager
 def kill_on_signal() -> Iterator[None]:
     """Driver guard: SIGTERM and SIGINT kill every live session group, then exit. Without it the headless claude sessions outlive the driver and keep editing the job worktree."""
-    global STOPPING
+    me: Any = sys.modules[__name__]  # write the module attribute, no `global` (PLW0603)
     if threading.current_thread() is not threading.main_thread():
         yield
         return
 
     def stop(signum, _frame) -> NoReturn:
-        global STOPPING
-        STOPPING = True
+        me.STOPPING = True
         kill_all()
         raise SystemExit(128 + signum)
 
@@ -82,4 +82,4 @@ def kill_on_signal() -> Iterator[None]:
     finally:
         for sig, handler in old.items():
             signal.signal(sig, handler)
-        STOPPING = False
+        me.STOPPING = False

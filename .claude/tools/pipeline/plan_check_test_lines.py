@@ -71,7 +71,7 @@ def _done_paths(text) -> set[str]:
     words = set()
     for _, value in task_text.lines(text, "Done"):
         for raw in value.split():
-            word = raw.strip("`'\"(),;:.")
+            word = raw.strip("`'\"(),;:").rstrip(".")  # a leading dot stays: `.claude/x.md` is a path
             if _is_path_word(word):
                 words.add(word)
     return words
