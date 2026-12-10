@@ -7,9 +7,14 @@ install-claude-config.sh and host_agents.py are stubbed; HOME is a temp dir that
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
+from pipeline.configuration.pipeline_src import pipeline_src_dir
 
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "scripts" / "sync-claude-config.sh"
@@ -50,7 +55,7 @@ class SyncPycacheTests(unittest.TestCase):
 
     def _ref_has(self, files, message):
         # replace the checkout's .claude/ with exactly these files and commit it
-        claude_src = self.repo / ".claude"
+        claude_src = pipeline_src_dir(self.repo)
         shutil.rmtree(claude_src, ignore_errors=True)
         for name in files:
             path = claude_src / name

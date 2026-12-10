@@ -10,12 +10,13 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pipeline import provider_vibe, vibe_prompt
 from pipeline.configuration import VIBE_CLAUDE_ONLY_TOOLS
 from pipeline.util import split_fence
+from repo_layout import pipeline_src
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-AGENTS_DIR = os.path.join(REPO_ROOT, ".claude", "agents")
+AGENTS_DIR = os.path.join(str(pipeline_src()), "agents")
 CLAUDE_WORD = re.compile(r"\b(" + "|".join(VIBE_CLAUDE_ONLY_TOOLS) + r")\b")
 
 FIXTURE_AGENT = """---

@@ -4,17 +4,20 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from repo_layout import pipeline_src
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+PIPELINE_SRC = str(pipeline_src())
 LAUNCH_DOCS = (
-    os.path.join(REPO, ".claude", "practices", "lead-rules.md"),
+    os.path.join(PIPELINE_SRC, "practices", "lead-rules.md"),
     os.path.join(REPO, "docs", "modules", "scripts.md"),
 )
 DRIVER_DOCS = (
-    os.path.join(REPO, ".claude", "practices", "lead-rules.md"),
-    os.path.join(REPO, ".claude", "practices", "driver-runbook.md"),
-    os.path.join(REPO, ".claude", "ORCHESTRATOR.md"),
-    os.path.join(REPO, ".claude", "commands", "run-feature.md"),
+    os.path.join(PIPELINE_SRC, "practices", "lead-rules.md"),
+    os.path.join(PIPELINE_SRC, "practices", "driver-runbook.md"),
+    os.path.join(PIPELINE_SRC, "ORCHESTRATOR.md"),
+    os.path.join(PIPELINE_SRC, "commands", "run-feature.md"),
 )
 # A driver command, then a single pipe (not `||`) on the same line, then a filter.
 PIPED_DRIVER = re.compile(r"(cs-wave run|cs-plan run|pipeline_auto\.py)[^|\n]*(?<!\|)\|(?!\|)\s*(tail|head|grep|cut)\b")

@@ -5,8 +5,10 @@ import sys
 import tempfile
 import unittest
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, ".claude", "tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from repo_layout import pipeline_src
+
+sys.path.insert(0, str(pipeline_src() / "tools"))
 
 from audit import swallow_scan
 
