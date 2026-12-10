@@ -3,6 +3,31 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.1] - 2026-12-10
+
+### Added
+
+- baseline PLR0913 at max-args 8
+- no_pipeline_literals gate with baseline, wired into dev.sh
+- shared baseline comparison module
+
+### Fixed
+
+- count hits per key so a second hit in a baselined symbol fails
+- narrow RET503 to pipeline_auto.py and test baselined prefixes
+- type sys.modules self-reference as Any for mypy attr-defined
+- architect picks fix PR type unless brief names a release level
+- check magic literals, shortcut comments and naming in audits and review
+- plan check keeps the leading dot of a .claude path in a Done line
+
+### Changed
+
+- record clean-code tools decisions
+- merge clean-code-tools task-13 lintrule complexity config
+- merge clean-code-tools task-12 ruff and mypy fixes
+- rename builtin-shadowing parameters; add ruff rule A test
+- move ruff flags and verdict text to literals; drop unused loop names
+
 ## [0.6.0] - 2026-12-10
 
 ### Added
