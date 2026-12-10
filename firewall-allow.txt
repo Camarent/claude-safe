@@ -1,0 +1,33 @@
+# Hosts the container may reach when run with --firewall. One host per line.
+# A leading *. matches the domain and all its subdomains. Comments (#) and blank lines are ignored.
+# Merged with ~/.config/claude-safe/firewall-allow.txt (tracked lines first).
+
+# Anthropic API and Claude Code login
+api.anthropic.com
+claude.ai
+console.anthropic.com
+
+# npm registry (installs and the Claude Code update check)
+registry.npmjs.org
+
+# PyPI (uv tools, fastembed)
+pypi.org
+files.pythonhosted.org
+
+# Rust crates (cargo install, rust profile)
+index.crates.io
+static.crates.io
+
+# GitHub (release tarballs, advisory databases, gh)
+github.com
+objects.githubusercontent.com
+cli.github.com
+
+# Toolchains and apt (base image, profiles)
+static.rust-lang.org
+dl.google.com
+deb.debian.org
+security.debian.org
+
+# Model download (fastembed, build time)
+huggingface.co

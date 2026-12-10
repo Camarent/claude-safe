@@ -39,6 +39,7 @@ gpuOn=false
 noSecrets=false
 withGhToken=false
 withCloudflareToken=false
+firewallOn=false
 claudeArgs=()
 compactWindow=""
 runCmd=""
@@ -46,7 +47,7 @@ publishPorts=()
 usage() {
     local f p desc
     cat <<HELP
-Usage: claude-safe [--here] [--with PROFILES] [--rebuild] [--compact N] [--no-snip] [--ponytail] [--no-secrets] [--with-gh-token] [--with-cloudflare-token] [--help] [-- CLAUDE_ARGS...]
+Usage: claude-safe [--here] [--with PROFILES] [--rebuild] [--compact N] [--no-snip] [--ponytail] [--no-secrets] [--with-gh-token] [--with-cloudflare-token] [--firewall] [--help] [-- CLAUDE_ARGS...]
 
   --here           mount the current folder (default: empty scratch dir)
   --cmd STRING     run STRING with bash instead of the agent TUI 
@@ -54,6 +55,7 @@ Usage: claude-safe [--here] [--with PROFILES] [--rebuild] [--compact N] [--no-sn
   --with-gh-token  forward the host's GH_TOKEN (or GITHUB_TOKEN, or 'gh auth token') and git name/email into the session; off by default, on if ~/.config/claude-safe/forward-gh exists
   --with-cloudflare-token
                    forward the host's CLOUDFLARE_API_TOKEN into the session; off by default
+  --firewall       restrict outbound network to the hosts in firewall-allow.txt (plus ~/.config/claude-safe/firewall-allow.txt); off by default
   --                everything after is passed to claude (e.g. -- -p "prompt");
                    without a terminal the container runs non-interactively
   --with a,b       add toolchain profiles on top of the base image, plus the run features below
@@ -102,6 +104,7 @@ while [[ $# -gt 0 ]]; do
         --no-secrets) noSecrets=true; shift ;;
         --with-gh-token) withGhToken=true; shift ;;
         --with-cloudflare-token) withCloudflareToken=true; shift ;;
+        --firewall) firewallOn=true; shift ;;
         --) shift; claudeArgs=("$@"); break ;;
         *)
             echo -e "\033[31mUnknown argument '$1'.\033[0m"; usage; exit 1
@@ -450,6 +453,25 @@ if [[ "$gpuOn" == true ]]; then
     gpuArgs=(--gpus all)
 fi
 
+# --firewall: egress filter for this session. The hosts are the tracked firewall-allow.txt
+# plus the user's ~/.config/claude-safe/firewall-allow.txt, merged into a temp file that is
+# mounted read-only and removed on exit. NET_ADMIN lets the entrypoint program iptables.
+firewallArgs=()
+if [[ "$firewallOn" == true ]]; then
+    firewallTracked="$scriptDir/firewall-allow.txt"
+    firewallUserFile="$HOME/.config/claude-safe/firewall-allow.txt"
+    firewallSources=("$firewallTracked")
+    if [[ -f "$firewallUserFile" ]]; then
+        firewallSources+=("$firewallUserFile")
+    fi
+    firewallList="$(mktemp)"
+    trap 'rm -f "$firewallList"' EXIT
+    chmod 0644 "$firewallList"
+    # Tracked lines first, then user lines; comments, blanks and surrounding spaces dropped; duplicates removed.
+    awk '{ sub(/#.*/, ""); gsub(/^[ \t\r]+|[ \t\r]+$/, ""); if ($0 != "" && !seen[$0]++) print }' "${firewallSources[@]}" > "$firewallList"
+    firewallArgs=(--cap-add NET_ADMIN -e CLAUDE_SAFE_FIREWALL=1 -v "$firewallList:/etc/claude-safe/firewall-allow.txt:ro")
+fi
+
 # Per-mode mounts.
 shmSize="1g"
 # The state dir is the container home; the pipeline source items are mounted
@@ -483,6 +505,7 @@ docker run "${ttyArgs[@]}" --rm --init \
     "${ponytailArgs[@]}" \
     "${compactArgs[@]}" \
     "${gpuArgs[@]}" \
+    "${firewallArgs[@]}" \
     "${publishPorts[@]}" \
     "${homeArgs[@]}" \
     "${browserProfileArgs[@]}" \
