@@ -120,7 +120,6 @@ def _nit_pass(a, task, mine, rid, last, log):
             "file": last["file"],
         },
     )
-    return None
 
 
 def _plan_fix(a, task, mine, rid, last, why):
