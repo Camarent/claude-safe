@@ -11,9 +11,12 @@ import testrun
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
-def box(task_text, cmd=None):
+def box(task_text, cmd=None, files=("test_a.py", "test_b.py")):
     d = tracked_mkdtemp()
     os.makedirs(f"{d}/.work/s")
+    for name in files:
+        with open(f"{d}/{name}", "w") as f:
+            f.write("x = 1\n")
     with open(f"{d}/.work/s/t1.md", "w") as f:
         f.write("# t\n" + task_text)
     if cmd:
@@ -51,9 +54,25 @@ class AffectedRun(unittest.TestCase):
 
     def test_files_over_the_cap_are_left_to_the_final_test(self):
         names = ",".join(f"test_{i}.py" for i in range(testrun.AFFECTED_RUN_MAX + 3))
-        v, note, calls = run(box(f"Test: true\nAffected tests: {names}\n", "ptest {files}"))
+        v, note, calls = run(box(f"Test: true\nAffected tests: {names}\n", "ptest {files}", [f"test_{i}.py" for i in range(testrun.AFFECTED_RUN_MAX + 3)]))
         self.assertEqual((v, len(calls[1]) - 1), ("DONE", testrun.AFFECTED_RUN_MAX))
         self.assertIn("3 Affected test file(s) over the cap", note)
+
+    def test_prose_conftest_and_missing_entries_are_not_run(self):
+        line = "Affected tests: test_a.py (the gate test),conftest.py,test_gone.py,tests that read docs: test_b.py"
+        v, note, calls = run(box(f"Test: true\n{line}\n", "ptest {files}", ["test_a.py", "conftest.py"]))
+        self.assertEqual((v, calls[1]), ("DONE", ["ptest", "test_a.py"]))
+        self.assertIn("3 Affected entry(ies) not run", note)
+
+    def test_a_bare_name_resolves_to_its_path_in_the_tree(self):
+        d = box("Test: true\nAffected tests: test_deep.py\n", "ptest {files}", [])
+        os.makedirs(f"{d}/pkg/tests")
+        with open(f"{d}/pkg/tests/test_deep.py", "w") as f:
+            f.write("x = 1\n")
+        self.assertEqual(run(d)[2][1], ["ptest", "pkg/tests/test_deep.py"])
+
+    def test_only_unrunnable_entries_run_nothing_extra(self):
+        self.assertEqual(run(box("Test: true\nAffected tests: conftest.py\n", "ptest {files}", ["conftest.py"]))[2], [["true"]])
 
 
 if __name__ == "__main__":

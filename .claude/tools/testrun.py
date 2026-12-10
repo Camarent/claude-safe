@@ -32,6 +32,8 @@ from pipeline import (
 from pipeline.configuration import (
     ADD_REPO_CMD,
     AFFECTED_RUN_MAX,
+    AFFECTED_SKIP_DIRS,
+    AFFECTED_SKIP_FILE,
     AFFECTED_TEST_CMD_KEY,
     BLOCKED,
     CITE_DIFF_MAX_CHARS,
@@ -189,15 +191,35 @@ def _red_verdict(cwd, c, p):
     return FAIL, f"`{c}` exited {p.returncode}:\n{out}"
 
 
-def _affected_cmd(text, d):
-    """-> (command, note): the project's `affected_test_cmd` with {files} set to the first AFFECTED_RUN_MAX files of the task's `Affected tests:` line, and a note when the rest is left to the final test. ("", "") when the setting or the line is missing."""
+def _affected_file(cwd, item):
+    """-> the repo path of one `Affected tests:` entry in CWD, or "" when it is no test file to run: prose after the path is dropped, `conftest.py` and a path that is not a file are skipped, a bare name is looked up under the tree."""
+    words = item.replace("`", " ").split()
+    name = words[0] if words else ""
+    if not name.endswith(".py") or os.path.basename(name) == AFFECTED_SKIP_FILE:
+        return ""
+    if os.path.isfile(os.path.join(cwd, name)):
+        return name
+    if "/" in name:
+        return ""
+    for root, dirs, files in os.walk(cwd):
+        dirs[:] = [x for x in dirs if x not in AFFECTED_SKIP_DIRS]
+        if name in files:
+            return os.path.relpath(os.path.join(root, name), cwd)
+    return ""
+
+
+def _affected_cmd(text, d, cwd="."):
+    """-> (command, note): the project's `affected_test_cmd` with {files} set to the first AFFECTED_RUN_MAX runnable files of the task's `Affected tests:` line (see _affected_file), and a note when entries are left out: over the cap, or not a test file."""
     template = project(d).get(AFFECTED_TEST_CMD_KEY)
-    files = [f.strip() for f in task_affected_tests(text).split(",") if f.strip()]
+    items = [f.strip() for f in task_affected_tests(text).split(",") if f.strip()]
+    files = [f for f in (_affected_file(cwd, i) for i in items) if f]
     if not template or not files:
         return "", ""
     run, rest = files[:AFFECTED_RUN_MAX], len(files) - AFFECTED_RUN_MAX
-    note = f"{rest} Affected test file(s) over the cap of {AFFECTED_RUN_MAX} not run here; the final test runs them" if rest > 0 else ""
-    return template.replace("{files}", " ".join(shlex.quote(f) for f in run)), note
+    notes = [f"{rest} Affected test file(s) over the cap of {AFFECTED_RUN_MAX} not run here; the final test runs them"] if rest > 0 else []
+    if len(files) < len(items):
+        notes.append(f"{len(items) - len(files)} Affected entry(ies) not run: no such test file in the job tree, or conftest.py")
+    return template.replace("{files}", " ".join(shlex.quote(f) for f in run)), "; ".join(notes)
 
 
 def _run_line(cwd, c, runner, slots):
@@ -259,7 +281,7 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
         red = _run_line(cwd, c, runner, slots)
         if red:
             return red
-    affected, affected_note = _affected_cmd(text, d)
+    affected, affected_note = _affected_cmd(text, d, cwd)
     if affected:
         red = _run_line(cwd, affected, runner, slots)
         if red:
