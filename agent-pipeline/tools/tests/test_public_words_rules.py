@@ -10,8 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import public_words
 from tests.support.gitrepo import git
 
-SECRET = "sauce"
-SECRET_HASH = hashlib.sha256(SECRET.encode("utf-8")).hexdigest()
+PRIVATE_NAME = "sauce"
+PRIVATE_NAME_HASH = hashlib.sha256(PRIVATE_NAME.encode("utf-8")).hexdigest()
 HOME_PATH = "/" + "home/alice/app"  # split: this file is tracked, so the repo scan would find the home prefix written whole
 
 
@@ -56,20 +56,20 @@ class PublicWordsRulesTest(unittest.TestCase):
         self.assertEqual(self._words(self._rules(root_allowed=["README.md"])), [("README.md", "home-path")])
 
     def test_listed_name_hit_is_a_private_name_record(self):
-        self._write("README.md", f"The {SECRET} recipe\n")
-        records = self._rules(name_hashes=[SECRET_HASH])
+        self._write("README.md", f"The {PRIVATE_NAME} recipe\n")
+        records = self._rules(name_hashes=[PRIVATE_NAME_HASH])
         self.assertEqual(self._words(records), [("README.md", "private-name")])
 
     def test_listed_name_inside_longer_token_does_not_hit(self):
-        self._write("README.md", f"the {SECRET}s and x{SECRET}x\n")
-        self.assertEqual(self._words(self._rules(name_hashes=[SECRET_HASH])), [])
+        self._write("README.md", f"the {PRIVATE_NAME}s and x{PRIVATE_NAME}x\n")
+        self.assertEqual(self._words(self._rules(name_hashes=[PRIVATE_NAME_HASH])), [])
 
     def test_private_name_record_never_carries_the_name(self):
-        self._write("README.md", f"The {SECRET} recipe\n")
-        records = self._rules(name_hashes=[SECRET_HASH])
+        self._write("README.md", f"The {PRIVATE_NAME} recipe\n")
+        records = self._rules(name_hashes=[PRIVATE_NAME_HASH])
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0][3], "")
-        self.assertNotIn(SECRET, "".join(str(field) for field in records[0]))
+        self.assertNotIn(PRIVATE_NAME, "".join(str(field) for field in records[0]))
 
     def test_tracked_file_under_internal_path_is_a_record(self):
         self._write("internal/plan.md", "nothing private here\n")
