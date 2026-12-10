@@ -74,6 +74,16 @@ class AffectedRun(unittest.TestCase):
     def test_only_unrunnable_entries_run_nothing_extra(self):
         self.assertEqual(run(box("Test: true\nAffected tests: conftest.py\n", "ptest {files}", ["conftest.py"]))[2], [["true"]])
 
+    def test_only_unrunnable_entries_say_so_in_the_note(self):
+        v, note, calls = run(box("Test: true\nAffected tests: conftest.py\n", "ptest {files}", ["conftest.py"]))
+        self.assertEqual((v, calls), ("DONE", [["true"]]))
+        self.assertIn("1 Affected entry(ies) not run", note)
+
+    def test_none_gives_no_note(self):
+        v, note, calls = run(box("Test: true\nAffected tests: none\n", "ptest {files}"))
+        self.assertEqual((v, calls), ("DONE", [["true"]]))
+        self.assertNotIn("Affected entry", note)
+
 
 if __name__ == "__main__":
     unittest.main()

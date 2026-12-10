@@ -219,17 +219,24 @@ def _affected_file(cwd, item):
     return ""
 
 
+def _not_run_note(n):
+    """-> the note for N `Affected tests:` entries that are no runnable test file."""
+    return f"{n} Affected entry(ies) not run: no such test file in the job tree, or conftest.py"
+
+
 def _affected_cmd(text, d, cwd="."):
-    """-> (command, note): the project's `affected_test_cmd` with {files} set to the first AFFECTED_RUN_MAX runnable files of the task's `Affected tests:` line (see _affected_file), and a note when entries are left out: over the cap, or not a test file."""
+    """-> (command, note): the project's `affected_test_cmd` with {files} set to the first AFFECTED_RUN_MAX runnable files of the task's `Affected tests:` line (see _affected_file), and a note when entries are left out: over the cap, or not a test file. No runnable file at all gives no command and the not-run note."""
     template = project(d).get(AFFECTED_TEST_CMD_KEY)
     items = [f.strip() for f in task_affected_tests(text).split(",") if f.strip()]
-    files = [f for f in (_affected_file(cwd, i) for i in items) if f]
-    if not template or not files:
+    if not template or not items:
         return "", ""
+    files = [f for f in (_affected_file(cwd, i) for i in items) if f]
+    if not files:
+        return "", _not_run_note(len(items))
     run, rest = files[:AFFECTED_RUN_MAX], len(files) - AFFECTED_RUN_MAX
     notes = [f"{rest} Affected test file(s) over the cap of {AFFECTED_RUN_MAX} not run here; the final test runs them"] if rest > 0 else []
     if len(files) < len(items):
-        notes.append(f"{len(items) - len(files)} Affected entry(ies) not run: no such test file in the job tree, or conftest.py")
+        notes.append(_not_run_note(len(items) - len(files)))
     return template.replace("{files}", " ".join(shlex.quote(f) for f in run)), "; ".join(notes)
 
 
