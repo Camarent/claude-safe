@@ -429,3 +429,9 @@ Result lines:
 - trials: kept mistral-research (vibe_bakeoff `DEFAULT_DOC` reads it) and mistral-routing (test_providers_router `TRIAL_DOC` reads it); cleared mistral-trial, bakeoff-result and usage-audit - reader none in code. `agent-pipeline/practices/providers.md` still names mistral-trial as the report place (final-docs step).
 - research: kept internal-readers (linked from this section); cleared auto-fixer-hooks, mistral-refusals, retry-hardening-cut-cause and retry-hardening-vibe-refusals - reader none in code (the vibe-refusals file is cited in a test docstring only); the four files stay untracked under `.notes/research/`.
 - AUDIT.md: kept - read by the pipeline audit tools and the briefs; no private text found, nothing stripped.
+
+## sys.path inserts and the JS gate (front-door, task-12)
+
+The tools run as scripts by path through the cs-* launchers, with no install step, so no packaging is done. The `sys.path` inserts stay, and so does the blanket E402 ignore: a module-level import after an insert is the normal shape of these scripts.
+
+JS gate: lizard runs through `scripts/dev.sh ccn`, and `node --test` runs in CI. No npm dependency is added. Shell and Dockerfile lint thresholds: shellcheck warning, hadolint error.
