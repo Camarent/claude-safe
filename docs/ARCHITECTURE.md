@@ -9,6 +9,7 @@ The repo builds the base image and optional toolchain layers, provides host-side
 - [profiles](modules/profiles.md) - optional toolchain layers (`profiles/*.Dockerfile`) stacked on the base image.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
+- [fixer](modules/fixer.md) - auto-fixer pause hook: one fixer session clears a driver block with open asks, then the driver relaunches; fix reports, later.md line, metrics.
 - [haiku.py](../.claude/tools/haiku.py) - Haiku fallback of the local-model call sites: a pipeline-side module (it imports `pipeline.*`); `search/local.py` lazy-imports its `haiku_fn` for the default fallback.
 - [tests](modules/tests.md) - unit tests of the pipeline tools in `.claude/tools/tests/`, run through ptest.py with per-test scratch TMPDIR and a suite hygiene guard.
 

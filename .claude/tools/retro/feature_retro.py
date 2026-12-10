@@ -9,7 +9,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from pipeline import dev_gate_audit, gate_timing
+from pipeline import dev_gate_audit, fixer_metrics, gate_timing
 from pipeline.configuration import (
     EV_GATE_CMD,
     EV_PROVIDER_FALLBACK,
@@ -123,6 +123,14 @@ def lsp_health_line(usage_path=None):
     return [f"language server: {len(bad)} nav calls failed or fell back"] if bad else []
 
 
+def fixer_line(feature_dir):
+    """-> the fixer summary line (fixer_metrics.summary_line) over the fixer_run rows of every phase's metrics log."""
+    rows = []
+    for ph in phase_dirs(feature_dir):
+        rows += read_jsonl(os.path.join(feature_dir, "phases", ph, METRICS_LOG), quiet=True, errors="replace")
+    return fixer_metrics.summary_line(rows)
+
+
 def _signal_phases(data):
     """-> {signal name: [phase, ...]} for every signal tripped in data."""
     names: dict = {}
@@ -191,6 +199,7 @@ def main(argv=None):
         gate_lines(a.feature_dir, a.dir) + lsp_health_line(),
         fallback_lines(a.feature_dir, a.dir),
     )
+    text += "\n## Fixer runs (script)\n- " + fixer_line(a.feature_dir) + "\n"
     lead = lead_cost.feature_lines(a.feature_dir, a.lead_log or [os.path.join(HOME, "projects")])
     if lead:
         text += "\n## Lead cost of the whole feature (script, USD from prices.py)\n" + "\n".join(lead) + "\n"

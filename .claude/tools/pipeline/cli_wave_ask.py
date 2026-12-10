@@ -16,7 +16,7 @@ ASK_FINDINGS_LINES = 30  # report lines shown for such an ask (the findings and 
 ASK_ESCAPE_CATEGORIES = ("Cc", "Cf")  # unicode categories shown escaped in an error tail: control (Cc) and format, zero-width and bidi (Cf)
 
 
-def _ask_entries(msg):
+def open_asks(msg):
     """-> [(step, cause, first raw line, count)] per repeated identical ask (same step and cause, paths ignored), in order."""
     seen: dict[tuple[str, str], list] = {}
     for line in (x.strip() for x in msg.splitlines()):
@@ -30,6 +30,9 @@ def _ask_entries(msg):
         else:
             seen[key] = [step, cause, line, 1]
     return [tuple(e) for e in seen.values()]
+
+
+_ask_entries = open_asks  # the name cli_wave imports
 
 
 def _escape_nonprintable(text):
@@ -58,7 +61,7 @@ def _retry_role(step, cause):
 def _ask_text(a, msg):
     """Each ask with its cause, error tail and suggested command; a repeated identical ask is one entry with a count."""
     out = []
-    for step, cause, line, count in _ask_entries(msg):
+    for step, cause, line, count in open_asks(msg):
         head = f"{step}: {cause}" if step else cause
         out.append(f"{head} (x{count})" if count > 1 else head)
         out.append("  " + _ask_tail(line))
