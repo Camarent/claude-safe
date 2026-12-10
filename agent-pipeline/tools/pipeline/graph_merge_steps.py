@@ -8,7 +8,21 @@ import sys
 
 from . import gitx
 from .audit_phases import last_report
-from .configuration import DONE, EV_DISPATCH, EV_REPORT, EV_SKIP, FAIL, INDEX_TIMEOUT_S, MERGE_RED_MARK, MODEL_HAIKU, MODEL_SONNET, project, tool_cmd
+from .configuration import (
+    DONE,
+    EV_DISPATCH,
+    EV_REPORT,
+    EV_SKIP,
+    FAIL,
+    INDEX_TIMEOUT_S,
+    MERGE_RED_MARK,
+    MERGE_REPEAT_SUFFIX,
+    MERGE_STEP_PREFIX,
+    MODEL_HAIKU,
+    MODEL_SONNET,
+    project,
+    tool_cmd,
+)
 from .graph_merge_fix import (
     _already_merged,
     _fix_gate,
@@ -186,8 +200,8 @@ def _late_batches(evs, wave):
 
 
 def _ladder_done(evs, wave, tag=""):
-    """True when a merge ladder ended: its first step, a re-merge after a merger fix (-2) or one after a fix-gate dev (-g<i>) is DONE (or skipped). TAG "" is the wave merge, `-late<k>` a late batch; partial merges (-p<k>) never count."""
-    pat = re.compile(rf"merge-w{wave}{tag}(?:-2|-g\d+)*")
+    """True when a merge ladder ended: its first step, or any re-merge after a merger fix (-<k>) or a fix-gate dev (-g<k>), is DONE (or skipped). TAG "" is the wave merge, `-late<k>` a late batch; partial merges (-p<k>) never count."""
+    pat = re.compile(rf"{MERGE_STEP_PREFIX}{wave}{tag}{MERGE_REPEAT_SUFFIX}")
     return any(_step_satisfied(evs, sid) for sid in {e["task"] for e in evs if e.get("task") and pat.fullmatch(str(e["task"]))})
 
 

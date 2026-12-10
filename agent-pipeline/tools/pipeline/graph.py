@@ -30,6 +30,7 @@ from .graph_merge_fix import (
     _name,
 )
 from .graph_merge_steps import (
+    _ladder_done,
     _late_batch,
     _late_failed,
     _merge_cmd,
@@ -319,7 +320,7 @@ def _unmerged_done(a, evs, tasks, prune=True):
 def unmerged_done_ids(a, evs, tasks) -> list:
     """Done tasks whose job branch is not merged into the stage branch although their wave's merge step already ran (`wave.py status` lists them; before that merge a done task is simply waiting for it). Read-only: unlike the driver's own check it never removes an empty job's worktree."""
     wave = {t["id"]: t["wave"] for t in tasks}
-    return [t for t in _unmerged_done(a, evs, tasks, prune=False) if _step_satisfied(evs, f"merge-w{wave.get(t)}")]
+    return [t for t in _unmerged_done(a, evs, tasks, prune=False) if _ladder_done(evs, wave.get(t))]
 
 
 def _sweep_phase(a, evs, n):
