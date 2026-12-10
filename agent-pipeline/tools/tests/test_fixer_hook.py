@@ -1,13 +1,26 @@
 """Pause hook of the auto-fixer: the supervise loop with stub driver, fixer, ask reader and recorder."""
 
+import json
 import os
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.configuration import EXIT_BLOCKED, EXIT_OK, FIX_FIXED, FIX_NEEDS_LEAD, FIX_PARTIAL, FIX_REPORT_NAME, FIXES_DIR
-from pipeline.fixer_hook import FixerSettings, report_path, supervise
+from pipeline.configuration import (
+    BLOCKED_FILE,
+    EXIT_BLOCKED,
+    EXIT_OK,
+    FIX_FIXED,
+    FIX_NEEDS_LEAD,
+    FIX_PARTIAL,
+    FIX_REPORT_NAME,
+    FIXER_FALLBACK_ASK,
+    FIXES_DIR,
+    ORCH_LOG,
+    TASKS_FILE,
+)
+from pipeline.fixer_hook import FixerSettings, read_open_asks, report_path, supervise
 
 ON = FixerSettings(enabled=True, max_runs=2)
 
@@ -137,6 +150,41 @@ class FixerHookTest(unittest.TestCase):
         self.assertFalse(stub.overlap)
         self.assertEqual(stub.calls.count("fixer"), 2)
         self.assertEqual(stub.calls[:5], ["driver", "asks", "fixer", "record", "driver"])
+
+
+class ReadOpenAsksTest(unittest.TestCase):
+    STEP = "task-1"  # fixture data of this test's own stage, not a path of the checkout
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.stage = tmp.name
+
+    def _write(self, name, text):
+        with open(os.path.join(self.stage, name), "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def test_status_words_of_blocked_md_are_not_asks(self):
+        self._write(TASKS_FILE, f"- {self.STEP} first step\n")
+        self._write(BLOCKED_FILE, f"VERDICT: FAIL\nERROR: boom\nsuggested: retry it\nnote: x\nptest: y\n{self.STEP}: review failed\n")
+        self.assertEqual(read_open_asks(self.stage), [self.STEP])
+
+    def test_step_named_in_orch_log_is_an_ask(self):
+        self._write(BLOCKED_FILE, "merge-w1: FAIL no conflict\nnote: skip\n")
+        self._write(ORCH_LOG, json.dumps({"ev": "dispatch", "task": "merge-w1"}) + "\n")
+        self.assertEqual(read_open_asks(self.stage), ["merge-w1"])
+
+    def test_text_without_known_step_gives_fallback_ask(self):
+        self._write(TASKS_FILE, f"- {self.STEP} first step\n")
+        self._write(BLOCKED_FILE, "dispatch a119 was never reported; retry it\n")
+        self.assertEqual(read_open_asks(self.stage), [FIXER_FALLBACK_ASK])
+
+    def test_no_blocked_file_gives_no_asks(self):
+        self.assertEqual(read_open_asks(self.stage), [])
+
+    def test_blank_blocked_file_gives_no_asks(self):
+        self._write(BLOCKED_FILE, "\n  \n")
+        self.assertEqual(read_open_asks(self.stage), [])
 
 
 if __name__ == "__main__":

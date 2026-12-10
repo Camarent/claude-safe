@@ -68,6 +68,7 @@ FIX_RUN_FAILED = "failed"  # run status of a fixer run that left no valid report
 FIX_STATUSES = (FIX_FIXED, FIX_PARTIAL, FIX_NEEDS_LEAD)  # the status words of a fix report header: what the fixer did with the ask
 FIX_CAUSES = ("plan", "code", "pipeline", "environment", "flaky", "reviewer", "other")  # the cause words of a fix report header
 NO_FIXER_FLAG = "--no-fixer"  # pipeline_auto option: run the wave with the fixer pause hook off (stripped before the wave args)
+FIXER_FALLBACK_ASK = "blocked"  # the one ask id a fixer run gets when BLOCKED.md has text but names no step the stage knows
 FIXER_PROMPT = "Open asks of this stage, each blocked the driver: {asks}. Fix each one. Write one fix report per ask at these paths, header first: {reports}"  # the fixer session's prompt; {asks} and {reports} are comma-joined lists
 RUN_MODE = "run"  # first word of a wave call that names a stage: `run NAME` or `run --stage S`
 STAGE_OPT = "--stage"  # wave option naming the stage of a `run` call

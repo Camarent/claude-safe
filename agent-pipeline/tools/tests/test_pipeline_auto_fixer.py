@@ -8,6 +8,7 @@ from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from repo_layout import pipeline_src
 
 sys.path.insert(0, str(pipeline_src() / "tools"))
@@ -15,7 +16,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import pipeline_auto
 from pipeline import fixer_hook
-from pipeline.configuration import BLOCKED_FILE, EXIT_BLOCKED, EXIT_OK, FIX_FIXED, FIXER, FIXER_KEY, STAGE_OPT
+from pipeline.configuration import BLOCKED_FILE, EXIT_BLOCKED, EXIT_OK, FIX_FIXED, FIXER, FIXER_KEY, ORCH_LOG, STAGE_OPT
 from pipeline.fixer_hook import FixerSettings
 
 ON = FixerSettings(enabled=True, max_runs=2)
@@ -107,6 +108,8 @@ class ReadAsksTests(unittest.TestCase):
     def test_steps_of_blocked_lines_each_once(self):
         with open(os.path.join(self.stage, BLOCKED_FILE), "w", encoding="utf-8") as fh:
             fh.write("merge-w1: FAIL no conflict\nmerge-w1: other cause\nreview-b: review failed\n")
+        with open(os.path.join(self.stage, ORCH_LOG), "w", encoding="utf-8") as fh:
+            fh.write('{"ev": "dispatch", "task": "merge-w1"}\n{"ev": "dispatch", "task": "review-b"}\n')
         self.assertEqual(fixer_hook.read_open_asks(self.stage), ["merge-w1", "review-b"])
 
     def test_no_blocked_file_no_asks(self):
