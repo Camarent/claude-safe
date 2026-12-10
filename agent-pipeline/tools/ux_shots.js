@@ -17,6 +17,9 @@ const net = require('node:net');
 const { analyzeSource, summarize } = require('./ux_shots_lib.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// How long to wait for Chrome's debug port. The first start on a cold CI runner takes more than 10 s.
+const CHROME_START_MS = Number(process.env.UX_SHOTS_CHROME_START_MS) || 30000;
+const CHROME_POLL_MS = 100;
 
 function parseArgs(argv) {
   const a = { viewports: 'desktop=1280x800,phone=390x844', themes: 'light,dark' };
@@ -79,12 +82,12 @@ async function launchChrome(extDir) {
   fs.chmodSync(dir, 0o777);
   const proc = spawn(exe, chromeArgs(port, dir, extDir), { stdio: 'ignore', detached: true });
   proc.on('error', () => {});
-  for (let i = 0; i < 100; i++) {
+  for (const end = Date.now() + CHROME_START_MS; Date.now() < end;) {
     try {
       const r = await fetch(`http://127.0.0.1:${port}/json/version`);
       if (r.ok) return { proc, port, dir };
     } catch {}
-    await sleep(100);
+    await sleep(CHROME_POLL_MS);
   }
   try { process.kill(-proc.pid, 'SIGKILL'); } catch {}
   fs.rmSync(dir, { recursive: true, force: true });
