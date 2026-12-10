@@ -212,6 +212,9 @@ Script steps, task gates, quality run, preflights and the `pipeline.json` keys t
 - Merging a task branch by hand: `wt.py merge --stage S --task T` or `merge_wave.py --tasks T`. Never `git merge --no-edit job/...`: the commit guard refuses its job-named message and leaves the merge staged.
 - `cs-wave` and `orch.py` print `lead context high: Nk tokens, ...` to stderr past 150k tokens (`pipeline/lead_context.py`). Hand off and start the next phase fresh.
 
+## Auto-fixer pause
+When the driver exits blocked with open asks, `pipeline/fixer_hook.py` runs one fixer session (`.claude/agents/fixer.md`) and relaunches the driver. The fixer writes one fix report per ask in `fixes/` (header: ask id, step, cause, status, proof) and one `later.md` line per cause. The lead gets the asks back only on `needs-lead`, a failed run, an ask that blocks again, or `max_runs` used up. Off by `--no-fixer` or project key `fixer.enabled` false. Details: `docs/modules/fixer.md`.
+
 ## Tools layout
 Layout: see `practices/pipeline-dev.md` (Layout). Each moved tool keeps a thin shim at its old path, so agent files, briefs, `lp` and permission allowlists keep working; `tests/test_entry_shims.py` covers the shims.
 - Task with no change: `taskgates.py` does not run the gates when every repo of the job worktree is still at its base commit with nothing changed (a read-only audit: its output is outside the repo). The merge gate still runs the real code.

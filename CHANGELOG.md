@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- auto-fixer pause hook: a driver blocked with open asks gets one fixer session, then relaunches; fix reports in `fixes/`, one later.md line per cause, `fixer_run` metrics row; off with `--no-fixer` or `fixer.enabled` false
+
 ## [0.6.1] - 2026-12-10
 
 ### Added
