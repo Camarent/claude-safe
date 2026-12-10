@@ -1,14 +1,26 @@
 """A vibe run that ends 'vibe blocked' with no rerun on claude (the usage-limit fallback) leaves an ESCALATE report, so the driver retries and does not ask the lead."""
 
+import json
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import provider_vibe, providers, routed_session
+from pipeline import driver, provider_vibe, providers, routed_session, vibe_confine
 from pipeline import session as session_mod
-from pipeline.configuration import CLAUDE_PROVIDER, VIBE_BLOCKED_MARK, VIBE_TURN_CAP_MARK
+from pipeline.configuration import (
+    CLAUDE_PROVIDER,
+    ENV_SCRATCH_DIR,
+    EV_PROVIDER_FALLBACK,
+    VIBE_BLOCKED_MARK,
+    VIBE_LOG_TEXT_MAX,
+    VIBE_REFUSAL_LOG,
+    VIBE_TURN_CAP_MARK,
+    WORK_DIR,
+)
+from tests.support.tmpdirs import tracked_mkdtemp
 
 ROW = {"role": "dev", "tier": 2, "provider": "vibe", "model": "m"}
 BLOCKED = {"provider": "vibe", "clean_failure": True, "error": VIBE_BLOCKED_MARK + ": approvals", "result": VIBE_BLOCKED_MARK + ": approvals", "stopped": ""}
@@ -50,6 +62,60 @@ class BlockedReport(unittest.TestCase):
         res = self._limit_run(bad)
         self.assertEqual(res["result"], "")
         self.assertEqual(res["error"], "vibe config: boom")
+
+
+class RefusalLogKept(unittest.TestCase):
+    def test_every_refused_call_of_a_failed_vibe_run_is_kept_in_the_stage_folder_after_the_run_home_is_gone(self):
+        # a stubbed blocked vibe run writes its refusals into its session home and answers 'vibe blocked'; the real run removes the home,
+        # then the driver keeps every refusal in the stage folder, in full, tagged with the dispatch
+        stage = tracked_mkdtemp(prefix="stage-")
+        os.makedirs(os.path.join(stage, WORK_DIR, "s"))
+        cwd = tracked_mkdtemp(prefix="cwd-")
+        scratch = os.path.join(tracked_mkdtemp(prefix="scratch-"), "scratch")
+        env = mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: scratch}, clear=False)
+        env.start()
+        self.addCleanup(env.stop)
+        long_command = "cat " + "x" * (VIBE_LOG_TEXT_MAX - 10)
+        homes = []
+
+        def blocked_vibe(argv, **kw):
+            # the fake vibe: writes the five refusals into its VIBE_HOME and the blocked answer into its output dir
+            homes.append(kw["env"][provider_vibe.VIBE_HOME_ENV])
+            outdir = argv[argv.index("--output-dir") + 1]
+            with open(os.path.join(kw["env"][provider_vibe.VIBE_HOME_ENV], vibe_confine.BLOCKED_LOG), "w", encoding="utf-8") as f:
+                for i in range(5):
+                    f.write(json.dumps({"tool": "file_system.bash", "command": f"{long_command}{i}", "why": "refused: " + "w" * 500}) + "\n")
+            export = {
+                "usage": {"input_tokens": 1000, "cached_tokens": 200, "output_tokens": 100},
+                "steps": 4,
+                "result": VIBE_BLOCKED_MARK + ": 5 tool calls needed an approval",
+                "tool_calls": [],
+            }
+            with open(os.path.join(outdir, "export.json"), "w", encoding="utf-8") as f:
+                json.dump(export, f)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        row = {**ROW, "max_turns": 40, "max_price": 0.5, "time_limit": 900}
+        claude_session = mock.patch.object(session_mod, "session", return_value={"provider": CLAUDE_PROVIDER})
+        route = mock.patch.object(providers, "route", return_value=row)
+        run = mock.patch.object(provider_vibe.subprocess, "run", side_effect=blocked_vibe)
+        for p in (claude_session, route, run):
+            p.start()
+            self.addCleanup(p.stop)
+        usage = routed_session.session(["-p"], cwd, role="dev", tier=2)
+        self.assertFalse(os.path.exists(homes[0]), "the real run must remove its session home")
+        c = SimpleNamespace(dir=stage, stage="s")
+        driver._count_fallback(c, {"id": "t-1"}, "dev", usage)
+        kept_path = os.path.join(stage, WORK_DIR, "s", VIBE_REFUSAL_LOG)
+        with open(kept_path, encoding="utf-8") as f:
+            kept = [json.loads(line) for line in f if line.strip()]
+        self.assertEqual(len(kept), 5)
+        self.assertEqual(kept[4]["command"], f"{long_command}4")
+        self.assertEqual(kept[4]["why"], "refused: " + "w" * 500)
+        self.assertEqual({row["dispatch"] for row in kept}, {"t-1"})
+        with open(os.path.join(stage, WORK_DIR, "s", "orch.jsonl"), encoding="utf-8") as f:
+            event = [json.loads(line) for line in f if EV_PROVIDER_FALLBACK in line][0]
+        self.assertEqual(event["refused_log"], kept_path)
 
 
 if __name__ == "__main__":

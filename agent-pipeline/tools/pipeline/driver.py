@@ -52,6 +52,7 @@ from .configuration import (
     TOOLS_DIR,
     VERDICT_PREFIX,
     VIBE_ERROR_KEEP,
+    VIBE_REFUSAL_LOG,
     WORK_DIR,
     WORKTREE_CWD_AGENTS,
     project,
@@ -272,8 +273,18 @@ def _session_end(c, d, u) -> None:
     util.append_event(c.log, {"ev": EV_SESSION_END, "id": d["id"], "reason": session_end_reason(u)})
 
 
+def _keep_refusals(c, d, role, refused) -> str:
+    """Append every refused call of a failed vibe run to the stage folder's VIBE_REFUSAL_LOG, one JSON line per call with its dispatch and role (in full: the run's home that held the logs is gone). -> that log's path, '' when no call was refused."""
+    if not refused:
+        return ""
+    path = os.path.join(util.paths(c)[0], VIBE_REFUSAL_LOG)
+    for call in refused:
+        util.append_jsonl(path, {**call, "dispatch": d["id"], "role": role})
+    return path
+
+
 def _count_fallback(c, d, role, u) -> None:
-    """A clean failure of a non-claude provider that reran on claude (usage `failed_provider`): one provider_fallback event (provider, role, dispatch, kind, error, seconds of the failed run) in the stage's orch.jsonl."""
+    """A clean failure of a non-claude provider that reran on claude (usage `failed_provider`): one provider_fallback event (provider, role, dispatch, kind, error, seconds of the failed run, refused_log: where its refused calls are kept) in the stage's orch.jsonl."""
     if u.get("failed_provider"):
         util.append_event(
             util.paths(c)[1],
@@ -285,6 +296,7 @@ def _count_fallback(c, d, role, u) -> None:
                 "kind": u.get("vibe_failure_kind", ""),
                 "error": str(u.get("vibe_failure_error") or "")[:VIBE_ERROR_KEEP],
                 "seconds": u.get("vibe_failure_seconds", 0),
+                "refused_log": _keep_refusals(c, d, role, u.get("vibe_refused") or []),
             },
         )
 

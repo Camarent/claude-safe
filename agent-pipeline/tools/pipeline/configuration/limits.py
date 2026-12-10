@@ -349,6 +349,7 @@ SESS_VIBE_FAILURE_ERROR = "vibe_failure_error"  # first chars of that failure's 
 VIBE_ERROR_KEEP = 300  # chars of a vibe failure error kept in a metrics row or event
 SESS_VIBE_REFUSED = "vibe_refused"  # every refused call of the failed vibe run as {tool, command, why}, in full (no VIBE_ERROR_KEEP cut)
 VIBE_LOG_TEXT_MAX = 4000  # chars of a command or refusal reason kept in the vibe logs: a safety cap far above any real command
+VIBE_REFUSAL_LOG = "vibe-refusals.jsonl"  # the refused calls of the failed vibe runs of a stage, one JSON line per call with its dispatch id; in the stage folder, kept after the run's home is removed (driver._count_fallback)
 SESS_VIBE_FAILURE_SECONDS = "vibe_failure_seconds"  # wall seconds the failed vibe run took
 SESS_VIBE_CAP_S = "vibe_cap_s"  # the kill cap the vibe run ran under (vibe session rows)
 SESS_VIBE_STOPPED = "vibe_stopped"  # stopped reason of a vibe run that was not a clean failure (time_limit)
