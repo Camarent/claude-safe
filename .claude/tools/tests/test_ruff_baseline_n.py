@@ -11,18 +11,18 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 BASELINE_DIR = os.path.join(REPO, ".ruff-baseline")
-FIELDS = 3
+FIELDS = 4
 CAMEL_NAME_SNIPPET = "def BadName():\n    return 1\n"
 
 
 def _malformed_lines(text, rule):
-    """-> the key lines of TEXT (baseline of RULE) that are not rule TAB path TAB symbol with the rule code."""
+    """-> the key lines of TEXT (baseline of RULE) that are not rule TAB path TAB symbol TAB n with the rule code and a digit count."""
     bad = []
     for line in text.splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         parts = line.split("\t")
-        if len(parts) != FIELDS or parts[0] != rule or not all(parts[1:]):
+        if len(parts) != FIELDS or parts[0] != rule or not all(parts[1:3]) or not parts[3].isdigit():
             bad.append(line)
     return bad
 

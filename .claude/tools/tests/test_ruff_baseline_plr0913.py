@@ -52,10 +52,11 @@ class RuffBaselinePlr0913Test(unittest.TestCase):
         self.assertTrue(rows)
         for row in rows:
             fields = row.split("\t")
-            self.assertEqual(len(fields), 3, row)
+            self.assertEqual(len(fields), 4, row)
             self.assertEqual(fields[0], RULE, row)
             self.assertTrue(fields[1].endswith(".py"), row)
             self.assertTrue(fields[2], row)
+            self.assertTrue(fields[3].isdigit(), row)
 
 
 if __name__ == "__main__":

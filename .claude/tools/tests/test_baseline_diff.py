@@ -1,4 +1,4 @@
-"""baseline_diff: a new hit fails, a gone hit fails, equal sets pass; the baseline file reads and writes through one format."""
+"""baseline_diff: a key with more hits than its count fails, fewer hits fail too, equal counts pass; the baseline file reads and writes `key TAB n` lines."""
 
 import os
 import sys
@@ -13,19 +13,29 @@ KEY_B = baseline_diff.hit_line("ruff-PLR2004", "b/y.py", "g")
 
 
 class CompareTest(unittest.TestCase):
-    def test_equal_sets_pass(self):
-        new, gone = baseline_diff.compare({KEY_A, KEY_B}, {KEY_A, KEY_B})
+    def test_equal_counts_pass(self):
+        new, gone = baseline_diff.compare([KEY_A, KEY_B], {KEY_A: 1, KEY_B: 1})
         self.assertEqual((new, gone), ([], []))
 
     def test_one_new_hit_fails(self):
-        new, gone = baseline_diff.compare({KEY_A, KEY_B}, {KEY_A})
+        new, gone = baseline_diff.compare([KEY_A, KEY_B], {KEY_A: 1})
         self.assertEqual(new, [KEY_B])
         self.assertEqual(gone, [])
 
     def test_one_gone_hit_fails(self):
-        new, gone = baseline_diff.compare({KEY_A}, {KEY_A, KEY_B})
+        new, gone = baseline_diff.compare([KEY_A], {KEY_A: 1, KEY_B: 1})
         self.assertEqual(new, [])
         self.assertEqual(gone, [KEY_B])
+
+    def test_second_hit_of_a_baselined_key_is_new(self):
+        new, gone = baseline_diff.compare([KEY_A, KEY_A], {KEY_A: 1})
+        self.assertEqual(new, [KEY_A])
+        self.assertEqual(gone, [])
+
+    def test_lower_hit_count_than_baseline_is_gone(self):
+        new, gone = baseline_diff.compare([KEY_A], {KEY_A: 2})
+        self.assertEqual(new, [])
+        self.assertEqual(gone, [KEY_A])
 
     def test_report_names_new_and_gone_hits(self):
         lines = baseline_diff.report([KEY_B], [KEY_A], "rule")
@@ -42,18 +52,25 @@ class FileTest(unittest.TestCase):
 
     def test_header_and_blank_lines_are_ignored(self):
         with open(self.path, "w", encoding="utf-8") as fh:
-            fh.write("# header\n\n" + KEY_A + "\n# note\n\n")
-        self.assertEqual(baseline_diff.read(self.path), {KEY_A})
+            fh.write("# header\n\n" + KEY_A + "\t1\n# note\n\n")
+        self.assertEqual(baseline_diff.read(self.path), {KEY_A: 1})
+
+    def test_line_without_count_raises(self):
+        with open(self.path, "w", encoding="utf-8") as fh:
+            fh.write(KEY_A + "\n")
+        with self.assertRaises(ValueError):
+            baseline_diff.read(self.path)
 
     def test_missing_file_reads_empty(self):
-        self.assertEqual(baseline_diff.read(self.path), set())
+        self.assertEqual(baseline_diff.read(self.path), {})
 
-    def test_write_then_read_round_trips(self):
+    def test_write_then_read_round_trips_counts(self):
         baseline_diff.write(self.path, [KEY_B, KEY_A, KEY_A], "generated\nby test")
-        self.assertEqual(baseline_diff.read(self.path), {KEY_A, KEY_B})
+        self.assertEqual(baseline_diff.read(self.path), {KEY_A: 2, KEY_B: 1})
         with open(self.path, encoding="utf-8") as fh:
             self.assertEqual(fh.readline(), "# generated\n")
             self.assertEqual(fh.readline(), "# by test\n")
+            self.assertEqual(fh.readline(), KEY_A + "\t2\n")
 
 
 if __name__ == "__main__":
