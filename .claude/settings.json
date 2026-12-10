@@ -3,7 +3,7 @@
   "autoMode": {
     "allow": [
       "$defaults",
-      "Local `git add` and `git commit` in /workspace repos are pre-authorized by the owner (finished, tested stages). The commit must use the configured Camarent noreply identity and the global privacy hooks; never bypass them. Pushing is NOT authorized."
+      "Local `git add` and `git commit` in /workspace repos are pre-authorized by the user (finished, tested stages). The commit must use the configured Camarent noreply identity and the global privacy hooks; never bypass them. Pushing is NOT authorized."
     ],
     "environment": [
       "### Org-wide",
@@ -28,7 +28,7 @@
       "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment",
       "### User-specific",
       "**Primary use of Claude Code**: software development",
-      "**Trusted repo**: /workspace (the project working directory; repos below it may have git remotes, pushing stays the owner's step)",
+      "**Trusted repo**: /workspace (the project working directory; repos below it may have git remotes, pushing stays the user's step)",
       "**Org-specific CLIs**: None configured"
     ]
   },
