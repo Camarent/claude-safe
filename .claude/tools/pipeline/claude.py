@@ -110,8 +110,8 @@ def scratch_allow_args(scratch, d=None) -> list[str]:
     return ["--allowedTools", *(f"Bash({a})" for a in allow)] if allow else []
 
 
-def claude_args(agent, model, effort, prompt, dir=None, max_turns=None, scratch=None, add_dirs=()) -> list[str]:
-    """Args for `claude -p`. dir: the run dir whose pipeline.json and .work/ apply (default: the cwd). max_turns: `--max-turns` when > 0. scratch: the stage scratch dir whose script files the agent may run (see scratch_allow). add_dirs: extra dirs the session may read, each as ADD_DIR_FLAG."""
+def claude_args(agent, model, effort, prompt, run_dir=None, max_turns=None, scratch=None, add_dirs=()) -> list[str]:
+    """Args for `claude -p`. run_dir: the run dir whose pipeline.json and .work/ apply (default: the cwd). max_turns: `--max-turns` when > 0. scratch: the stage scratch dir whose script files the agent may run (see scratch_allow). add_dirs: extra dirs the session may read, each as ADD_DIR_FLAG."""
     return [
         "-p",
         *(["--agent", agent] if agent else []),
@@ -122,9 +122,9 @@ def claude_args(agent, model, effort, prompt, dir=None, max_turns=None, scratch=
         "json",
         *flags(agent),
         *(x for d in add_dirs for x in (ADD_DIR_FLAG, d)),
-        *((ops_flags(dir) if dir else OPS_FLAGS) if agent == "ops" else []),
-        *project_allow(dir),
-        *scratch_allow_args(scratch, dir),
+        *((ops_flags(run_dir) if run_dir else OPS_FLAGS) if agent == "ops" else []),
+        *project_allow(run_dir),
+        *scratch_allow_args(scratch, run_dir),
         "--",
         prompt,
     ]

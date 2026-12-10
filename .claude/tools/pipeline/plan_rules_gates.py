@@ -171,7 +171,7 @@ def _repo_state(repo, paths):
         tracked = set(gitx.run(repo, "ls-files", "-z").stdout.split("\0"))
         ignored = set()
         if paths:
-            r = gitx.run(repo, "check-ignore", "--stdin", "-z", input="\0".join(paths) + "\0")
+            r = gitx.run(repo, "check-ignore", "--stdin", "-z", stdin_text="\0".join(paths) + "\0")
             ignored = set(r.stdout.split("\0"))
     except (OSError, subprocess.TimeoutExpired):
         return None

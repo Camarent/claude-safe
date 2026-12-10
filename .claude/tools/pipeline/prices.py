@@ -25,9 +25,9 @@ def lookup(model: str | None) -> dict[str, float] | None:
     return None
 
 
-def cost(model: str | None, input: float = 0, output: float = 0, cache_read: float = 0, cache_write: float = 0) -> float | None:
+def cost(model: str | None, input_tokens: float = 0, output: float = 0, cache_read: float = 0, cache_write: float = 0) -> float | None:
     """-> USD from the price table, or None when the model has no row (the caller falls back and must say so)."""
     p = lookup(model)
     if p is None:
         return None
-    return (input * p["input"] + output * p["output"] + cache_read * p["cache_read"] + cache_write * p["cache_write"]) / 1e6
+    return (input_tokens * p["input"] + output * p["output"] + cache_read * p["cache_read"] + cache_write * p["cache_write"]) / 1e6

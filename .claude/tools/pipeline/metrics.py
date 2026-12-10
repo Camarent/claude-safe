@@ -28,7 +28,7 @@ from .configuration import (
 from .util import append_jsonl, now, read_jsonl
 
 
-def session_line(c, id, agent, model, u, verdict="", task="", reason="") -> dict:
+def session_line(c, session_id, agent, model, u, verdict="", task="", reason="") -> dict:
     """Record one session; `u` is a claude.usage() dict; an optional u["tools"] ({name: calls}) is stored as-is.
     A dispatch without a model runs on the agent file's default: that name is recorded, not null."""
     if not model and agent != "script":
@@ -40,7 +40,7 @@ def session_line(c, id, agent, model, u, verdict="", task="", reason="") -> dict
         "ts": now(),
         "stage": c.stage,
         "wave": c.wave,
-        "id": id,
+        "id": session_id,
         "task": task,
         "agent": agent,
         "model": model,

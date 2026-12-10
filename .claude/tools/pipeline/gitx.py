@@ -7,10 +7,17 @@ import subprocess
 from .configuration import GIT_SAFE_DIR_ARGS, GIT_TIMEOUT_S
 
 
-def run(repo, *args, timeout=GIT_TIMEOUT_S, input=None, env=None) -> subprocess.CompletedProcess:
-    """git -C repo args -> CompletedProcess (INPUT goes to stdin, ENV replaces the environment when given; text, never raises on a non-zero exit; a timeout raises subprocess.TimeoutExpired)."""
+def run(repo, *args, timeout=GIT_TIMEOUT_S, stdin_text=None, env=None) -> subprocess.CompletedProcess:
+    """git -C repo args -> CompletedProcess (STDIN_TEXT goes to stdin, ENV replaces the environment when given; text, never raises on a non-zero exit; a timeout raises subprocess.TimeoutExpired)."""
     return subprocess.run(
-        ["git", *GIT_SAFE_DIR_ARGS, "-C", repo, *args], capture_output=True, text=True, errors="replace", timeout=timeout, check=False, input=input, env=env
+        ["git", *GIT_SAFE_DIR_ARGS, "-C", repo, *args],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=timeout,
+        check=False,
+        input=stdin_text,
+        env=env,
     )
 
 

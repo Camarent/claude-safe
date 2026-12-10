@@ -38,7 +38,7 @@ class GitxTest(unittest.TestCase):
     def test_run_input_reaches_stdin(self):
         with open(os.path.join(self.d, ".gitignore"), "w") as f:
             f.write("skip.txt\n")
-        r = gitx.run(self.d, "check-ignore", "-z", "--stdin", input="skip.txt\0keep.txt\0")
+        r = gitx.run(self.d, "check-ignore", "-z", "--stdin", stdin_text="skip.txt\0keep.txt\0")
         self.assertEqual(r.stdout, "skip.txt\0")
 
     def test_ignored_reports_only_ignored_untracked_paths(self):

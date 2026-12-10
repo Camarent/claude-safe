@@ -180,7 +180,7 @@ def _fallback_related(repo, changed, syms, run=None, meter=lambda u: None):
     try:
         from pipeline import claude
 
-        args = claude.claude_args(None, CONTEXT_FALLBACK_MODEL, None, _fallback_prompt(repo, changed, syms), dir=repo, max_turns=CONTEXT_FALLBACK_TURNS)
+        args = claude.claude_args(None, CONTEXT_FALLBACK_MODEL, None, _fallback_prompt(repo, changed, syms), run_dir=repo, max_turns=CONTEXT_FALLBACK_TURNS)
         u = (run or _run_session)(args, repo)
         meter(u)
         if u.get("error"):
