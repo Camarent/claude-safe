@@ -18,6 +18,7 @@ from pipeline.configuration import (
     ENV_GUARD_LOG,
     ENV_GUARD_MAIN,
     ENV_GUARD_WORKTREE,
+    ENV_OUTPUT_FILES,
     GUARD_LOG_FILE,
     REPORTS_DIR,
     SCRATCH_ADD_DIR,
@@ -110,6 +111,37 @@ class TestSessionCwd(unittest.TestCase):
         pairs = [(argv[i], argv[i + 1]) for i in range(len(argv) - 1) if argv[i] == ADD_DIR_FLAG]
         self.assertIn((ADD_DIR_FLAG, os.path.join(self.root, WORK_DIR)), pairs)
         self.assertIn((ADD_DIR_FLAG, SCRATCH_ADD_DIR), pairs)
+
+    def _task_file(self, text):
+        """Write the task file of the dev dispatch (task-1.md in the stage folder) with TEXT."""
+        os.makedirs(self.c.w, exist_ok=True)
+        with open(os.path.join(self.c.w, "task-1.md"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_output_env_keeps_only_work_folder_outputs(self):
+        self._task_file("Outputs: .work/s/notes.md, .work/s/../../escape.md, .work/s/../t/x.md, /etc/hosts, docs/a.md\n")
+        env = driver.output_env(self.c, self.dev)
+        self.assertEqual(env, {ENV_OUTPUT_FILES: os.path.join(self.root, WORK_DIR, "s", "notes.md")})
+
+    def test_output_env_resolves_a_symlinked_work_folder(self):
+        self._task_file("Outputs: .work/s/notes.md\n")
+        elsewhere = tempfile.TemporaryDirectory()
+        self.addCleanup(elsewhere.cleanup)
+        work = os.path.join(self.root, WORK_DIR)
+        target = os.path.join(os.path.realpath(elsewhere.name), WORK_DIR)
+        os.rename(work, target)
+        os.symlink(target, work)
+        env = driver.output_env(self.c, self.dev)
+        self.assertEqual(env, {ENV_OUTPUT_FILES: os.path.join(target, "s", "notes.md")})
+
+    def test_output_env_empty_without_an_outputs_line(self):
+        self._task_file("Predicted paths: docs/a.md\n")
+        self.assertEqual(driver.output_env(self.c, self.dev), {})
+
+    def test_dev_popen_env_carries_the_output_files(self):
+        self._task_file("Outputs: .work/s/notes.md\n")
+        _, kw = self._run_popen(self.dev)
+        self.assertEqual(kw["env"][ENV_OUTPUT_FILES], os.path.join(self.root, WORK_DIR, "s", "notes.md"))
 
     def test_dev_env_has_guard(self):
         _, kw = self._run_popen(self.dev)

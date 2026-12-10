@@ -26,6 +26,7 @@ _SUBMODULES = (
     "layout",
     "limits",
     "literals",
+    "outputs",
     "paths",
     "pipeline_src",
     "planning",

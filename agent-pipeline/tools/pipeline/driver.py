@@ -27,6 +27,7 @@ from .configuration import (
     ENV_GUARD_LOG,
     ENV_GUARD_MAIN,
     ENV_GUARD_WORKTREE,
+    ENV_OUTPUT_FILES,
     ENV_REPORT_FILE,
     ENV_REVIEW_DIR,
     ENV_SCRATCH_DIR,
@@ -56,6 +57,7 @@ from .configuration import (
     project,
     test_env,
 )
+from .plan_files import task_outputs
 from .pr_ops import checks_timeout
 from .providers import route_of
 from .steps import escalate_reason, task_type_field
@@ -218,6 +220,26 @@ def guard_env(c, d) -> dict[str, str]:
     }
 
 
+def output_env(c, d) -> dict[str, str]:
+    """-> ENV_OUTPUT_FILES for dev dispatch D: the work-folder files its task's Outputs line names, as os.pathsep list (absolute, under the main checkout's WORK_DIR,
+    with the symlinks on the way to WORK_DIR resolved and those below it kept, so the guard refuses them). Only those files may be written outside the worktree; a '..' path or one outside WORK_DIR is left out. {} when the task names none."""
+    tid = dispatch_task(c, d)
+    if not tid:
+        return {}
+    main_work = os.path.join(os.path.abspath(c.dir), WORK_DIR)
+    paths = []
+    for p in task_outputs(read_text(os.path.join(c.w, f"{tid}.md"))):
+        if ".." in p.split("/"):
+            continue
+        path = os.path.normpath(p if os.path.isabs(p) else os.path.join(os.path.abspath(c.dir), p))
+        if not path.startswith(main_work + os.sep):
+            continue
+        path = os.path.join(os.path.realpath(main_work), os.path.relpath(path, main_work))
+        if path not in paths:
+            paths.append(path)
+    return {ENV_OUTPUT_FILES: os.pathsep.join(paths)} if paths else {}
+
+
 def safe_run_one(c, d) -> tuple[dict, dict, dict]:
     """run_one for the wave pool: an exception becomes a BLOCKED result and the report is still recorded, so one crashing dispatch does not abort the wave."""
     try:
@@ -274,7 +296,7 @@ def _dev_session(c, d, f, args) -> dict:
         args,
         session_cwd(c, d),
         done_file=f,
-        env_extra={**scratch_env(c), ENV_AGENT_KIND: d["agent"], ENV_REPORT_FILE: os.path.abspath(f), **guard_env(c, d)},
+        env_extra={**scratch_env(c), ENV_AGENT_KIND: d["agent"], ENV_REPORT_FILE: os.path.abspath(f), **guard_env(c, d), **output_env(c, d)},
         pgid_file=os.path.join(c.w, PGID_FILE_NAME),
         role=role,
         tier=tier,

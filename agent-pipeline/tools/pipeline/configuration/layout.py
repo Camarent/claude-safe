@@ -5,6 +5,13 @@ SCRATCH_DIR = "tmp"  # the stage's scratchpad under WORK_DIR/<stage>: briefs nam
 TASKS_FILE = "TASKS.md"  # a stage's task list inside WORK_DIR
 PLAN_CONTEXT_FILE = "plan-context.md"  # the code leads a phase architect was given (written by cli_feature / plan_context)
 PLAN_FILE = "Plan.md"  # a feature's plan inside WORK_DIR
+TASK_FILE_RE = r"^task-.*\.md$"  # a stage's task file inside WORK_DIR (task-N.md): never a vibe output, even when listed
+VERDICT_FILE_RE = r"^report-.*\.md$"  # a verdict file (report-<id>.md): the driver reads its VERDICT line; never a vibe output, even when listed (the dev's own report goes by ENV_REPORT_FILE)
+AUDIT_FILE_RE = r"^audit-.*\.md$"  # an audit verdict file (audit-<kind>.md) the driver reads: never a vibe output, even when listed
+SCOPE_FILE_RE = r"^scope-.*\.md$"  # a scope-list report (scope-<task>.md, SCOPE_REPORT_NAME) the driver writes: never a vibe output, even when listed
+TASKGATES_FILE_RE = r"^taskgates-.*\.(md|sha)$"  # a task gate report (taskgates-all-<task>-<id>.md) or green marker (taskgates-<task>.sha) the driver writes: never a vibe output, even when listed
+CHAIN_FILE = "chain.md"  # the stage's dispatch chain summary inside WORK_DIR, written by orch.py
+FEATURE_HANDOFF_FILE = "ESCALATE.md"  # the planner's handoff to the stronger model, inside the feature's WORK_DIR folder
 PUBLISH_RE = r"^\s*PUBLISH\s*:\s*\S"  # the line naming artifact URLs to republish: in the request and in TASKS.md (driver republish step, plan check)
 PUBLISH_LINE_RE = r"^\s*PUBLISH\s*:(.*)$"  # group 1 = the text after `PUBLISH:` (the URLs), matched per line
 PUBLISH_KEY = "publish"  # the PROJECT_DEFAULTS key: {artifact_url: {"cwd", "build", "page", "files"}} (publish_entries)

@@ -24,6 +24,7 @@ import time
 
 from . import vibe_confine, vibe_guard
 from .configuration import (
+    ENV_OUTPUT_FILES,
     ENV_REPORT_FILE,
     ENV_SCRATCH_DIR,
     VIBE_BLOCKED_MARK,
@@ -372,6 +373,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
             VIBE_BLOCKED_MARK,
             (env_extra or {}).get(ENV_REPORT_FILE, ""),
             _work_root(read_dirs),
+            [p for p in (env_extra or {}).get(ENV_OUTPUT_FILES, "").split(os.pathsep) if p],
         )
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)

@@ -24,6 +24,7 @@ class DevOutsidePredictedPaths(unittest.TestCase):
             mock.patch.object(driver, "session_cwd", return_value=w),
             mock.patch.object(driver, "scratch_env", return_value={ENV_SCRATCH_DIR: w}),
             mock.patch.object(driver, "guard_env", return_value={}),
+            mock.patch.object(driver, "output_env", return_value={}),
             mock.patch.object(claude, "claude_args", return_value=[]),
             mock.patch.object(session_mod, "session", return_value=done) as sess,
             mock.patch.object(driver, "orch", return_value={"verdict": "DONE"}) as rep,

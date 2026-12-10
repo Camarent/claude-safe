@@ -12,6 +12,7 @@ from .configuration import (
     ENV_NO_CONTEXT,
     ESCALATE_DRAFT_CHARS,
     EXIT_LIMIT,
+    FEATURE_HANDOFF_FILE,
     GAPS_FILE,
     MODEL_OPUS,
     MODEL_SONNET,
@@ -305,9 +306,9 @@ def _architect_session(a, c, model, goal, extra):
     v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus" if model == MODEL_OPUS else "plan")
     if v == "ESCALATE" and model == MODEL_SONNET:
         model = MODEL_OPUS
-        hand = os.path.join(feature_dir(a), "ESCALATE.md")
+        hand = os.path.join(feature_dir(a), FEATURE_HANDOFF_FILE)
         if os.path.exists(hand):
-            extra += f"Sonnet escalated this request to you and left a handoff: read .work/{a.feature}/ESCALATE.md first, trust its facts, and do not repeat its exploration.\n"
+            extra += f"Sonnet escalated this request to you and left a handoff: read .work/{a.feature}/{FEATURE_HANDOFF_FILE} first, trust its facts, and do not repeat its exploration.\n"
         extra += escalation_note(a)
         v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus")
     return model, v

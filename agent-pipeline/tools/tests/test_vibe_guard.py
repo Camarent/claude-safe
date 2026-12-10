@@ -14,7 +14,7 @@ sys.path.insert(0, TOOLS)
 from pipeline import vibe_confine as vc
 from pipeline import vibe_git
 from pipeline import vibe_guard as vg
-from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, TOOLS_DIR
+from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, TOOLS_DIR, WORK_DIR
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -239,6 +239,96 @@ class CheckTest(unittest.TestCase):
         sibling = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(reports, "report-a95.md")}}
         self.assertNotEqual(vg.check(sibling, self.wt, self.scratch, report), "")
         self.assertNotEqual(vg.check(write, self.wt, self.scratch), "")  # no report path given: denied
+
+    def test_listed_output_write_allowed_unlisted_refused(self):
+        """A work-folder file the task's Outputs line names may be written outside the worktree; another file in the same dir, and the same file with no outputs given, are denied."""
+        outdir = tracked_mkdtemp(prefix="outputs-")
+        listed = os.path.join(outdir, "notes.md")
+        write = {"tool_name": "file_system.write_file", "tool_input": {"path": listed}}
+        self.assertEqual(vg.check(write, self.wt, self.scratch, "", "", (listed,)), "")
+        sibling = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(outdir, "other.md")}}
+        self.assertNotEqual(vg.check(sibling, self.wt, self.scratch, "", "", (listed,)), "")
+        self.assertNotEqual(vg.check(write, self.wt, self.scratch), "")  # no outputs given: denied
+
+    def test_listed_output_escape_and_symlink_refused(self):
+        """A '..' spelling or a symlink on the way to a listed output resolves elsewhere: the write is denied even though the output is listed."""
+        outdir = tracked_mkdtemp(prefix="outputs-")
+        elsewhere = tracked_mkdtemp(prefix="elsewhere-")
+        listed = os.path.join(outdir, "notes.md")
+        dotdot = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(outdir, "sub", "..", "notes.md")}}
+        self.assertNotEqual(vg.check(dotdot, self.wt, self.scratch, "", "", (listed,)), "")
+        link = os.path.join(outdir, "link")
+        os.symlink(elsewhere, link)
+        via_link = os.path.join(link, "notes.md")
+        self.assertNotEqual(vg.check({"tool_name": "file_system.write_file", "tool_input": {"path": via_link}}, self.wt, self.scratch, "", "", (via_link,)), "")
+        self.assertNotEqual(
+            vg.check(
+                {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(elsewhere, "notes.md")}}, self.wt, self.scratch, "", "", (listed,)
+            ),
+            "",
+        )
+        plan = os.path.join(outdir, "Plan.md")
+        alias = os.path.join(self.wt, "x.md")
+        os.symlink(plan, alias)
+        self.assertNotEqual(vg.check({"tool_name": "file_system.write_file", "tool_input": {"path": alias}}, self.wt, self.scratch, "", "", (plan,)), "")
+
+    def test_protected_output_refused_even_when_listed(self):
+        """Plan, task, driver-state and verdict files stay refused when a task's Outputs line lists them."""
+        outdir = tracked_mkdtemp(prefix="outputs-")
+        for name in ("Plan.md", "TASKS.md", "task-13.md", "orch.jsonl", "report-a1.md"):
+            path = os.path.join(outdir, name)
+            write = {"tool_name": "file_system.write_file", "tool_input": {"path": path}}
+            self.assertNotEqual(vg.check(write, self.wt, self.scratch, "", "", (path,)), "", name)
+
+    def test_driver_state_and_other_verdict_files_refused_even_when_listed(self):
+        """Driver state (wave.pgid, base.txt), a plan review, an audit, a scope and a task gate report are protected by name or pattern: listed, still refused."""
+        outdir = tracked_mkdtemp(prefix="outputs-")
+        for name in (
+            "wave.pgid",
+            "base.txt",
+            "plan-review.md",
+            "acceptance.md",
+            "audit-sec.md",
+            "scope-task-1.md",
+            "taskgates-all-task-1-r1.md",
+            "taskgates-task-1.sha",
+            "feature.lock",
+            "chain.md",
+            "ESCALATE.md",
+            "plan-notes.md",
+        ):
+            with self.subTest(name=name):
+                path = os.path.join(outdir, name)
+                write = {"tool_name": "file_system.write_file", "tool_input": {"path": path}}
+                self.assertNotEqual(vg.check(write, self.wt, self.scratch, "", "", (path,)), "")
+
+    def test_relative_spelling_of_a_listed_output_refused_with_its_absolute_path(self):
+        """A listed output spelled relative to the worktree (`.work/<stage>/notes.md`) would land in the worktree: refused, the absolute path named. Other worktree paths stay allowed."""
+        outdir = tracked_mkdtemp(prefix="outputs-")
+        listed = os.path.join(outdir, WORK_DIR, "s", "notes.md")
+        spelled = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(WORK_DIR, "s", "notes.md")}}
+        why = vg.check(spelled, self.wt, self.scratch, "", "", (listed,))
+        self.assertIn(listed, why)
+        other = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join("docs", "a.md")}}
+        self.assertEqual(vg.check(other, self.wt, self.scratch, "", "", (listed,)), "")
+
+    def test_hook_main_output_arg_allows_listed_file(self):
+        """Argv with output=<path>: the listed file's write is allowed through the pre-tool hook, and a file not listed is denied."""
+        import io
+
+        outdir = tracked_mkdtemp(prefix="outputs-")
+        listed = os.path.join(outdir, "notes.md")
+        argv = ["pre-tool", self.wt, self.scratch, self.scratch, f"output={listed}"]
+        write = {"tool_name": "file_system.write_file", "tool_input": {"path": listed}}
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(write))), mock.patch("sys.stdout", out):
+            self.assertEqual(vg.hook_main(argv), 0)
+        self.assertEqual(out.getvalue(), "")
+        other = {"tool_name": "file_system.write_file", "tool_input": {"path": os.path.join(outdir, "other.md")}}
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(other))), mock.patch("sys.stdout", out):
+            self.assertEqual(vg.hook_main(argv), 0)
+        self.assertIn("deny", out.getvalue())
 
     def test_shell_redirect_outside_denied(self):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "echo hi > out.txt 2>&1"}})

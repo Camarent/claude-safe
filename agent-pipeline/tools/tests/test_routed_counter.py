@@ -83,7 +83,7 @@ class CountFallbackTest(unittest.TestCase):
 
 class DevSessionCountsFallback(unittest.TestCase):
     """driver._dev_session wires the counter into the real dev session: the injected session's usage names the failed provider, and one
-    provider_fallback event lands in the stage orch.jsonl. Only the workspace helpers (cwd, scratch, guard env) are faked."""
+    provider_fallback event lands in the stage orch.jsonl. Only the workspace helpers (cwd, scratch, guard env, output env) are faked."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -92,7 +92,7 @@ class DevSessionCountsFallback(unittest.TestCase):
         self.c = SimpleNamespace(dir=self.dir, stage="S", w=self.dir)
         self.log = os.path.join(self.dir, WORK_DIR, "S", ORCH_LOG)
         self.d = {"id": "d-1", "agent": "dev", "model": "haiku"}
-        for name, fake in (("session_cwd", lambda c, d: c.dir), ("scratch_env", lambda c: {}), ("guard_env", lambda c, d: {})):
+        for name, fake in (("session_cwd", lambda c, d: c.dir), ("scratch_env", lambda c: {}), ("guard_env", lambda c, d: {}), ("output_env", lambda c, d: {})):
             self.enterContext(mock.patch.object(driver, name, fake))
 
     def events(self):

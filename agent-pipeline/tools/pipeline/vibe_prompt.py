@@ -20,7 +20,7 @@ TOOL_NOTES = (
     "Allowed forms: name the files (`grep needle docs/a.md docs/b.md`, a glob like `docs/*.md` works), or give a path inside the worktree (`grep -rn needle docs`). Use the grep tool for any search too. "
     "A leading `cd` to the worktree is dropped only when the command is rewritten; do not `cd` elsewhere, since a `cd` to another directory is kept; absolute paths inside the worktree work too. Do not retry a refused call in another form: find the files first, "
     "for example `find docs -name '*.md'`.\n"
-    "- The `.work/` folder is readable file by file with paths as the assignment gives them. You cannot write there: do not write the report file. Your final answer is your report: "
+    "- The `.work/` folder is readable file by file with paths as the assignment gives them. You may write there, with the write_file or edit tool, only the files the assignment's Outputs line names; any other write there is refused, so do not write the report file. Your final answer is your report: "
     "start it with the VERDICT line the brief asks for, the driver saves it.\n"
     "- Two refused calls in a row mean you are blocked: stop and reply `BLOCKED: <what you need>`."
 )

@@ -70,6 +70,7 @@ from .cli_orch_verdicts import _auto_retry, _report_verdict, _report_why
 from .cli_retry import WHY_MAX, _target_stage, cmd_sync_stage
 from .configuration import (
     AUDITORS,
+    CHAIN_FILE,
     CLEAN,
     CLEANUP_WT_DIR,
     ENV_NO_INDEX,
@@ -238,7 +239,7 @@ def cmd_next(a) -> None:
     elif act["action"] == "ask_main":
         _log_ask(log, evs, act["message"][:80])
     elif act["action"] == "done":
-        write_text(os.path.join(paths(a)[0], "chain.md"), chain_text(evs))
+        write_text(os.path.join(paths(a)[0], CHAIN_FILE), chain_text(evs))
         act["message"] += _retro_suffix(a)
     jprint(act)
 
@@ -251,7 +252,7 @@ def cmd_leads(a) -> None:
 def cmd_chain(a) -> None:
     w, log = paths(a)
     text = chain_text(read_jsonl(log))
-    write_text(os.path.join(w, "chain.md"), text)
+    write_text(os.path.join(w, CHAIN_FILE), text)
     print(text, end="")
 
 

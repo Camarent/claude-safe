@@ -43,6 +43,7 @@ from .vibe_git import (
     split_with_separators,
     unquoted_text,
 )
+from .vibe_outputs import output_allowed, outputs_arg, spelled_refusal
 
 __all__ = [  # the re-exports: callers reach the rewrite rules through vibe_confine
     "RECURSIVE_GREPS",
@@ -98,8 +99,8 @@ PIPELINE_READ_DIRS = (
 CD_NAMES = ("cd", "pushd", "popd")  # the shell words that move the shell's directory
 
 
-def _write_reason(path, worktree, scratch, report="") -> str:
-    """'' when PATH may be written: inside the worktree or the scratch dir, or exactly the REPORT file (the one report path the brief names, '' for none); else the deny text. A `~` or `$` left after expansion is denied: the guard cannot resolve it."""
+def _write_reason(path, worktree, scratch, report="", outputs=()) -> str:
+    """'' when PATH may be written: inside the worktree or the scratch dir, or exactly the REPORT file (the one report path the brief names, '' for none), or a listed output (vibe_outputs; a relative spelling of one is refused with its absolute path); else the deny text. A `~` or `$` left after expansion is denied: the guard cannot resolve it."""
     expanded = os.path.expandvars(os.path.expanduser(path))
     example = f"`{worktree}/file.md`, a literal path under the worktree."
     if expanded.startswith("~") or "$" in expanded:
@@ -108,8 +109,8 @@ def _write_reason(path, worktree, scratch, report="") -> str:
         )
     real = os.path.join(worktree, expanded) if not os.path.isabs(expanded) else expanded
     if _under(real, worktree) or _under(real, scratch):
-        return ""
-    if report and os.path.realpath(real) == os.path.realpath(report):
+        return _retryable(named, example) if (named := spelled_refusal(path, expanded, outputs)) else ""
+    if (report and os.path.realpath(real) == os.path.realpath(report)) or output_allowed(expanded, real, outputs):
         return ""
     return _retryable(
         f"write {path} is outside the job worktree {worktree} and scratch {scratch}; the practices folder is read-only. Write inside the worktree.", example
@@ -317,9 +318,9 @@ def _bash_reason(cmd, worktree, scratch, read="") -> str:
     return _redirect_reason(cmd, worktree, scratch)
 
 
-def check(data, worktree, scratch, report="", read="") -> str:
+def check(data, worktree, scratch, report="", read="", outputs=()) -> str:
     """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason. REPORT: the one report path the brief names (or '').
-    READ: the project work dir a recursive read may reach (or ''); it is a read root only, no write is allowed there."""
+    READ: the project work dir a recursive read may reach (or ''); it is a read root only, no write is allowed there. OUTPUTS: the listed Outputs files (vibe_outputs)."""
     tool = data.get("tool_name")
     args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool in WRITE_TOOLS:
@@ -329,7 +330,7 @@ def check(data, worktree, scratch, report="", read="") -> str:
                 f"{tool} call has no usable path key ({'/'.join(PATH_KEYS)}); the call is denied. Pass the target path.",
                 f"`{tool}` with `{PATH_KEYS[0]}` set to `{worktree}/file.md`.",
             )
-        return _write_reason(p, worktree, scratch, report)
+        return _write_reason(p, worktree, scratch, report, outputs)
     if tool in BASH_TOOLS:
         cmd = args.get("command")
         if not isinstance(cmd, str):
@@ -485,7 +486,7 @@ def hook_main(argv) -> int:
     try:
         data = _json_in()
         rewritten, data = _rewritten(data, os.path.abspath(worktree))
-        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), _report_arg(argv), _read_arg(argv))
+        why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), _report_arg(argv), _read_arg(argv), outputs_arg(argv))
         _record_call(data, state)
     except (ValueError, OSError) as err:
         why = f"hook input cannot be checked ({err}); the call is denied."

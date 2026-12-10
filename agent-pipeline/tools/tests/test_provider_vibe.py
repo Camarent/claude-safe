@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, vibe_guard
 from pipeline import provider_vibe as pv
-from pipeline.configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, TOOLS_DIR, tool_setting
+from pipeline.configuration import ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, TOOLS_DIR, tool_setting
 from tests.support.tmpdirs import tracked_mkdtemp
 
 KEY = "sk-test-FAKEKEY-123"
@@ -130,6 +130,24 @@ class VibeTests(unittest.TestCase):
         with mock.patch.object(vibe_guard, "confine", side_effect=spy):
             self.run_mode("ok", env_extra={ENV_REPORT_FILE: report})
         self.assertEqual(seen, [report])
+
+    def test_the_output_files_of_the_session_reach_the_pre_tool_hook_as_output_args(self):
+        # a dev run whose task lists work-folder Outputs: each listed path must be an output= argument of the pre_tool hook in the session's hooks.toml
+        outs = [os.path.join(self.tmp, "work", "notes.md"), os.path.join(self.tmp, "work", "other.md")]
+        hooks = []
+        real = vibe_guard.confine
+
+        def spy(worktree, home, scratch=None, *rest):
+            config = real(worktree, home, scratch, *rest)
+            with open(os.path.join(os.path.dirname(config), vibe_guard.VIBE_HOOKS_NAME), encoding="utf-8") as f:
+                hooks.append(f.read())
+            return config
+
+        with mock.patch.object(vibe_guard, "confine", side_effect=spy):
+            self.run_mode("ok", env_extra={ENV_OUTPUT_FILES: os.pathsep.join(outs)})
+        self.assertEqual(len(hooks), 1)
+        for out in outs:
+            self.assertIn(f"output={out}", hooks[0])
 
     def test_read_dirs_are_added_read_only_beside_the_practices_folder(self):
         work = os.path.join(self.tmp, ".work")

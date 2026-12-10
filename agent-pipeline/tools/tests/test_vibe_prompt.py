@@ -101,6 +101,11 @@ class RenderTest(unittest.TestCase):
             vibe_prompt.TOOL_NOTES,
             "a live dev wrote its report with `cat >` to .work/, which a job session may not write: the answer is the report",
         )
+        self.assertIn(
+            "You may write there, with the write_file or edit tool, only the files the assignment's Outputs line names",
+            vibe_prompt.TOOL_NOTES,
+            "the prompt names the allowed .work/ files (the task's Outputs), not a flat ban",
+        )
 
     def test_role_rules_and_stop_rule_present(self):
         prompt, _ = self.render()
