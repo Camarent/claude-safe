@@ -14,19 +14,37 @@ without touching the rest of their machine.
 
 ## Requirements
 
-- Docker (the host runs the images; `run.sh` needs it).
+- Docker (the host runs the images; `claude-safe` needs it).
 - bash and git.
 - An Anthropic account to log in to Claude Code.
 - Disk: enough for the Docker image layers. The size is not measured here; check
-  with `docker system df` after `./run.sh --rebuild`.
+  with `docker system df` after `claude-safe --rebuild`.
 
 ## Quick start
 
-    git clone https://github.com/Camarent/claude-safe
-    cd claude-safe
-    ./run.sh            # mount scratch/ only
-    ./run.sh --here     # mount $PWD
-    ./run.sh --rebuild  # rebuild base + all profile images first
+One install path. Clone into your home folder, then add an alias that points at the
+clone's `run.sh`. Use an alias, not a symlink: `run.sh` finds its files from its own path.
+
+    git clone https://github.com/Camarent/claude-safe ~/claude-safe
+    echo "alias claude-safe='$HOME/claude-safe/run.sh'" >> ~/.bashrc
+    source ~/.bashrc
+
+The first run builds the image, which takes a few minutes. All later examples use `claude-safe`.
+
+    claude-safe                  # mount an empty scratch folder (default)
+    claude-safe --here           # mount the folder you run it from
+    claude-safe --rebuild        # rebuild the base image and all profile images first
+
+Options (`claude-safe --help` lists them all):
+
+| option | what it does |
+|---|---|
+| `--cmd STRING` | run STRING with bash instead of the agent TUI |
+| `--with a,b` | add toolchain profiles (see Profiles below) |
+| `--with gpu` | pass all NVIDIA GPUs into the container (needs nvidia-container-toolkit) |
+| `--publish PORT` | publish container port PORT on 127.0.0.1 only; repeatable |
+| `--ponytail` | enable the ponytail plugin (minimal-code bias); off by default |
+| `--firewall` | restrict outbound network to the hosts in `firewall-allow.txt`; off by default |
 
 Log in to your Anthropic account when Claude Code asks on first run.
 
@@ -80,7 +98,7 @@ Two things to know:
 - **A clean `git status` comes back empty** rather than "nothing to commit". The
   filter has no `on_empty` case for it, so silence means clean.
 
-`./run.sh --no-snip` takes it out of the loop entirely.
+`claude-safe --no-snip` takes it out of the loop entirely.
 
 Scope: the container browses from your host's IP with a fresh profile. It is not a
 way around hard bot walls — if a site refuses it, open that page in your own Chrome.
@@ -95,11 +113,13 @@ gitleaks, claude-code. Heavier toolchains are separate layers in `profiles/`
 
 | profile | contents |
 |---|---|
-| `cpp`    | g++, clang, clangd, clang-tidy, cppcheck, cmake, make, bear |
-| `rust`   | gcc, rustup (stable), clippy, rust-analyzer, `wasm32-unknown-unknown`, wasm-pack, cargo-audit, cargo-deny, cargo-machete, cargo-llvm-cov, ruff |
+| `cpp`    | g++, clang, clangd (language server), clang-tidy, cppcheck, cmake, make, ninja, bear (compile_commands.json) |
+| `rust`   | rustup (stable), clippy, rust-analyzer, wasm32 target, wasm-pack, cargo-audit, cargo-deny, cargo-machete, cargo-llvm-cov, cargo-bloat, ruff, gcc |
+| `gpu`    | feature, no image: pass all NVIDIA GPUs into the container (needs nvidia-container-toolkit) |
 
     claude-safe --with rust
     claude-safe --here --with rust,cpp
+    claude-safe --with gpu
 
 Each combination is built once and cached as `claude-safe:<profiles>` (sorted, e.g.
 `claude-safe:cpp-rust`); shared prefix layers are reused. `--rebuild` rebuilds the
@@ -116,7 +136,7 @@ When you bump a baked-in tool there, bump its `ARG` in the Dockerfile too.
 
 ## Sandbox
 
-Modes: `./run.sh` mounts only `scratch/`; `--here` mounts the folder you run it
+Modes: `claude-safe` mounts only `scratch/`; `--here` mounts the folder you run it
 from; `--rebuild` rebuilds the images. Mounts are read-write. Network access is on.
 
 ### Users and ownership
@@ -137,7 +157,7 @@ Read this before you run the pipeline unattended.
 
 - Default mode: tool calls outside the allowlist ask for permission.
 - Auto mode (opt-in): `python3 -I scripts/pipeline_auto.py feature --feature F` or
-  `python3 -I scripts/pipeline_auto.py run --stage S` starts a stage in auto permission mode.
+  `python3 -I scripts/pipeline_auto.py run <name>` starts a stage in auto permission mode.
   Claude decides each action; the allowlist prompt is gone. The script keeps the other
   default flags and then runs `cs-wave`. Use it only on a stage you have read.
   This repo sets `launcher` in `pipeline.json`, so a bare `cs-wave run` (without the auto
@@ -159,14 +179,9 @@ Read this before you run the pipeline unattended.
 
 ## Pipeline
 
-`agent-pipeline/` holds the pipeline: agents (`agent-pipeline/agents`), practices
-(`agent-pipeline/practices`), tools (`agent-pipeline/tools`) and the `cs-*` wrappers
-(`agent-pipeline/bin`). The package has no runtime dependencies: it is stdlib Python
-behind shell wrappers, and the package metadata in `pyproject.toml` is for
-reference, not for installing.
-
-Install: put `agent-pipeline/bin` on your PATH. Each `cs-<tool>` wrapper runs one tool
-from `agent-pipeline/tools`; a wrapper whose target is missing prints the path and exits 2.
+The pipeline in `agent-pipeline/` plans and runs coding tasks with Claude Code. It is
+optional. Start with [agent-pipeline/README.md](agent-pipeline/README.md) for the five-minute
+guide. Run a planned stage with `python3 -I scripts/pipeline_auto.py run <name>` (auto mode, see Safety).
 
 Invented names, in plain words:
 
@@ -194,7 +209,7 @@ Decisions of the pipeline-hardening stage, one section per problem: `docs/decisi
 ### Setting up a new machine
 
 1. Clone the repo, then `scripts/dev.sh sync` (needs `uv` and a system Python 3.11+).
-2. Docker host: `./run.sh --rebuild`.
+2. Docker host: `claude-safe --rebuild`.
 3. Install `agent-pipeline` into `~/.claude` with `scripts/sync-claude-config.sh --apply` (run it without `--apply` first to see what would be overwritten).
 4. Per-machine values stay out of git: host paths come from `~` or `$HOME` in `agent-pipeline/paths.json`, tokens from the
    environment or an untracked `~/.config/secrets.env` (`chmod 600`), never from the repo.
