@@ -47,3 +47,8 @@ __pycache__/
 .notes/
 
 agent-pipeline/git/privacy.gitconfig
+
+# stray secret files under the pipeline source dir: never tracked
+agent-pipeline/.credentials.json
+agent-pipeline/settings.local.json
+agent-pipeline/.env*
