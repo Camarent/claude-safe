@@ -7,9 +7,14 @@ import sys
 import tomllib
 import unittest
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-TOOLS = os.path.join(REPO, ".claude", "tools")
-BIN = os.path.join(REPO, ".claude", "bin")
+TESTS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(TESTS))
+sys.path.insert(0, TESTS)
+from repo_layout import pipeline_src, repo_root
+
+REPO = repo_root(__file__)
+TOOLS = os.path.join(pipeline_src(__file__), "tools")
+BIN = os.path.join(pipeline_src(__file__), "bin")
 TARGET_RE = re.compile(r'^target="\$here/\.\./tools/(.+)"$', re.MULTILINE)
 MAIN_RE = re.compile(r"^def main\(", re.MULTILINE)
 

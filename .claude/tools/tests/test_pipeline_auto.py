@@ -5,8 +5,13 @@ import sys
 import unittest
 from unittest import mock
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, ".claude", "tools"))
+TESTS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(TESTS))
+sys.path.insert(0, TESTS)
+from repo_layout import pipeline_src, repo_root
+
+ROOT = repo_root(__file__)
+sys.path.insert(0, os.path.join(pipeline_src(__file__), "tools"))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import pipeline_auto

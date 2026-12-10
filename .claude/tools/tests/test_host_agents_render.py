@@ -7,7 +7,12 @@ import sys
 import tempfile
 import unittest
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+TESTS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(TESTS))
+sys.path.insert(0, TESTS)
+from repo_layout import pipeline_src, repo_root
+
+ROOT = repo_root(__file__)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import host_agents as H
 
@@ -88,7 +93,7 @@ class TestRenderRealAgents(unittest.TestCase):
     """Every real agent renders for the host with the repo's .claude as home (no doubled paths, no container forms)."""
 
     def setUp(self):
-        self.home = os.path.join(ROOT, ".claude")
+        self.home = str(pipeline_src(__file__))
         self.index = H.cmdindex.load(self.home)
         self.projects = H.cmdindex.root(self.index, "projects_dir", "host", self.home)
         src = os.path.join(self.home, "agents")

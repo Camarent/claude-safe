@@ -4,16 +4,20 @@ import os
 import sys
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TESTS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(TESTS))
+sys.path.insert(0, TESTS)
 from pipeline.configuration import HAIKU_REWORK_TRIES
 from pipeline.configuration.verdicts import ESCALATE, FAIL, PASS
+from repo_layout import pipeline_src, repo_root
 
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+REPO = repo_root(__file__)
+PIPE_REL = os.path.relpath(pipeline_src(__file__), REPO)  # the pipeline source dir, repo-relative
 DOCS = [
-    os.path.join(".claude", "ORCHESTRATOR.md"),
-    os.path.join(".claude", "practices", "orch-pipeline.md"),
-    os.path.join(".claude", "agents", "dev.md"),
-    os.path.join(".claude", "agents", "reviewer.md"),
+    os.path.join(PIPE_REL, "ORCHESTRATOR.md"),
+    os.path.join(PIPE_REL, "practices", "orch-pipeline.md"),
+    os.path.join(PIPE_REL, "agents", "dev.md"),
+    os.path.join(PIPE_REL, "agents", "reviewer.md"),
 ]
 WORDS = {1: "one", 2: "two", 3: "three"}  # the count of Haiku tries, spelled as the docs write it
 TRIES = WORDS[1 + HAIKU_REWORK_TRIES]  # one Haiku try, then the rework try: two Haiku tries in all
@@ -43,7 +47,7 @@ PHRASES = {
 
 
 AGENT_DOCS = [
-    os.path.join(".claude", "practices", "bash.md"),  # dev.md and reviewer.md point here: the denial forms live in one place
+    os.path.join(PIPE_REL, "practices", "bash.md"),  # dev.md and reviewer.md point here: the denial forms live in one place
 ]
 DENIAL_PHRASES = (
     "cwd is the job worktree; run plain `git <args>`, never `cd` before git.",
@@ -73,15 +77,15 @@ class DenialFormsDocsTest(unittest.TestCase):
                     self.assertIn(phrase, text)
 
     def test_reviewer_doc_points_to_bash_rules(self):
-        self.assertIn(os.path.join("practices", "bash.md"), _read(os.path.join(".claude", "agents", "reviewer.md")))
+        self.assertIn(os.path.join("practices", "bash.md"), _read(os.path.join(PIPE_REL, "agents", "reviewer.md")))
 
     def test_dev_doc_points_at_the_bash_denials(self):
-        text = _read(os.path.join(".claude", "agents", "dev.md"))
+        text = _read(os.path.join(PIPE_REL, "agents", "dev.md"))
         self.assertIn(os.path.join("practices", "bash.md"), text)
         self.assertNotIn("Denied command forms", text)
 
     def test_reviewer_doc_has_no_review_ccn_route(self):
-        self.assertNotIn("review_ccn", _read(os.path.join(".claude", "agents", "reviewer.md")))
+        self.assertNotIn("review_ccn", _read(os.path.join(PIPE_REL, "agents", "reviewer.md")))
 
 
 class EscalationDocsTest(unittest.TestCase):
@@ -99,7 +103,7 @@ class EscalationDocsTest(unittest.TestCase):
         self.assertEqual(missing_phrases(mutated), ["E1"])
 
 
-ORCHESTRATOR = os.path.join(".claude", "ORCHESTRATOR.md")
+ORCHESTRATOR = os.path.join(PIPE_REL, "ORCHESTRATOR.md")
 DECISIONS = os.path.join("docs", "decisions.md")
 MODEL_LOG_LINE = "The driver (`pipeline/e1.py` `model_for`) logs each Sonnet dev or reviewer dispatch as `E1(a|b|c|d)`."
 REMOVED_ROUTE_WORDS = ("review_ccn", "15 predicted", "escalates by the ccn gate")
@@ -121,7 +125,7 @@ class ModelRouteDocsTest(unittest.TestCase):
         self.assertIn("escalates only by E1(c), its own ESCALATE, and a Sonnet reviewer stays Sonnet.", _read(ORCHESTRATOR))
 
     def test_no_doc_keeps_the_removed_ccn_or_extra_round_route(self):
-        for rel in (ORCHESTRATOR, os.path.join(".claude", "practices", "orch-pipeline.md"), DECISIONS):
+        for rel in (ORCHESTRATOR, os.path.join(PIPE_REL, "practices", "orch-pipeline.md"), DECISIONS):
             text = _read(rel)
             for word in REMOVED_ROUTE_WORDS:
                 with self.subTest(doc=rel, word=word):
