@@ -2,7 +2,11 @@
 
 The root is the first ancestor that holds every marker file. The walk never counts levels, so a test file keeps working when it moves."""
 
+import sys
 from pathlib import Path
+
+# A test file run alone through ptest has no tools dir on sys.path: put it there before importing pipeline.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pipeline.configuration.pipeline_src import pipeline_src_dir
 

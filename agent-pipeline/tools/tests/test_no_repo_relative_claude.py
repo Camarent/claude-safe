@@ -5,9 +5,13 @@ Decoy units check that scan_text ignores home-prefixed forms and reports the rep
 """
 
 import subprocess
+import sys
 import unittest
 from collections.abc import Iterable
 from pathlib import Path
+
+# Run alone through ptest, the tools dir (parent of tests/) is not on sys.path: put it there before importing pipeline.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, REPO_REL_MOVED_RE
 from tests.repo_layout import repo_root
