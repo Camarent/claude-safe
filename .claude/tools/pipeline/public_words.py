@@ -1,12 +1,23 @@
 """Public-words scan: which git-tracked text lines contain a forbidden word (case-insensitive, whole text, not regex)."""
 
+import hashlib
 import os
 import re
 
 from . import gitx
-from .configuration import GIT_QUICK_TIMEOUT_S, GIT_SAFE_ENV, PUBLIC_BINARY_SNIFF_BYTES, release_branch
+from .configuration import (
+    GIT_QUICK_TIMEOUT_S,
+    GIT_SAFE_ENV,
+    PUBLIC_BINARY_SNIFF_BYTES,
+    PUBLIC_HOME_PREFIX,
+    PUBLIC_ROOT_CLAUDE_DIR,
+    PUBLIC_ROOT_HOME_PREFIX,
+    release_branch,
+)
 
 _HIT = "{file}:{line}: {word}"  # one hit line: path, 1-based line number, the word found
+_NAME_TOKEN = re.compile(r"[a-z0-9_-]+")  # a private-name candidate: a run of lowercase letters, digits, _ and -
+_ROOT_OUTSIDE_CLAUDE = re.compile(re.escape(PUBLIC_ROOT_HOME_PREFIX) + r"(?!" + re.escape(PUBLIC_ROOT_CLAUDE_DIR) + r")")  # a root-home path not into .claude
 
 
 class ScanError(Exception):
@@ -72,24 +83,68 @@ def records(repo, words, skip=()) -> list[tuple[str, int, str, str]]:
     needles = [w.strip() for w in words if w and w.strip()]
     if not needles:
         return []
+    found = []
+    for rel, lines in _scan_files(repo, skip):
+        found.extend(_hits(rel, lines, needles))
+    return found
+
+
+def rule_records(repo, root_allowed_files, name_hashes, internal_paths, skip=()) -> list[tuple[str, int, str, str]]:
+    """-> [(file, line, word, text), ...] for the rule hits of every tracked file of `repo` not in `skip`. Words: 'home-path' (a line holds PUBLIC_HOME_PREFIX), 'root-path' (a line holds PUBLIC_ROOT_HOME_PREFIX not followed by PUBLIC_ROOT_CLAUDE_DIR, unless the file is in `root_allowed_files`), 'private-name' (a lowercased token of [a-z0-9_-]+ hashes with sha256 to a digest in `name_hashes`), 'internal-path' (a tracked file under a prefix of `internal_paths`, line 0). Private-name and internal-path records carry text '' so no baseline key holds the name or the path. Raises ScanError as records() does."""
+    allowed = set(root_allowed_files)
+    hashed = set(name_hashes)
+    prefixes = tuple(p for p in internal_paths if p)
+    found = []
+    for rel in _tracked_files(repo):
+        if rel in skip:
+            continue
+        if rel.startswith(prefixes):
+            found.append((rel, 0, "internal-path", ""))
+        lines = _text_lines_of(repo, rel)
+        if lines is not None:
+            found.extend(_rule_hits(rel, lines, allowed, hashed))
+    return found
+
+
+def _tracked_files(repo) -> list[str]:
+    """-> the git-tracked paths of `repo`, names kept raw. Raises ScanError when git cannot list them."""
     # -z: NUL-separated, names kept raw (git would quote non-ASCII names and the open() would fail)
     listed = gitx.try_run(repo, "ls-files", "-z", timeout=GIT_QUICK_TIMEOUT_S, env={**os.environ, **GIT_SAFE_ENV})
     if listed is None or listed.returncode != 0:
         raise ScanError("scan failed: git could not list the tracked files")
-    found = []
-    for rel in filter(None, listed.stdout.split("\0")):
-        if rel in skip:
+    return list(filter(None, listed.stdout.split("\0")))
+
+
+def _scan_files(repo, skip):
+    """Yield (file, lines) for each tracked text file of `repo` not in `skip`. A tracked symlink names a target outside the repo: it is not repo text, so it is not yielded."""
+    for rel in _tracked_files(repo):
+        if rel in skip or os.path.islink(os.path.join(repo, rel)):
             continue
-        # a tracked symlink names a target outside the repo: it is not repo text, so it is not scanned
-        if os.path.islink(os.path.join(repo, rel)):
-            continue
-        lines = _text_lines(repo, rel)
+        lines = _text_lines_of(repo, rel)
         if lines is not None:
-            found.extend(_hits(rel, lines, needles))
-    return found
+            yield rel, lines
 
 
-def _text_lines(repo, rel) -> list[str] | None:
+def _rule_hits(rel, lines, allowed, hashed) -> list[tuple[str, int, str, str]]:
+    """-> (file, line, word, text) for the content rules that hit a line of `rel`. `allowed` lifts the root-path rule; `hashed` is the set of private-name digests."""
+    root_ok = rel in allowed
+    out = []
+    for n, text in enumerate(lines, 1):
+        if PUBLIC_HOME_PREFIX in text:
+            out.append((rel, n, "home-path", text))
+        if not root_ok and _ROOT_OUTSIDE_CLAUDE.search(text):
+            out.append((rel, n, "root-path", text))
+        if hashed and _has_hashed_token(text, hashed):
+            out.append((rel, n, "private-name", ""))
+    return out
+
+
+def _has_hashed_token(text, hashed) -> bool:
+    """True when a lowercased token of `text` hashes (sha256 hex of its UTF-8 bytes) to a digest in `hashed`. A token inside a longer token is not a token of its own."""
+    return any(hashlib.sha256(tok.encode("utf-8")).hexdigest() in hashed for tok in _NAME_TOKEN.findall(text.lower()))
+
+
+def _text_lines_of(repo, rel) -> list[str] | None:
     """The lines of a tracked file, or None for a binary file (NUL byte in the first PUBLIC_BINARY_SNIFF_BYTES). Raises ScanError when it cannot be read."""
     try:
         with open(os.path.join(repo, rel), "rb") as f:
