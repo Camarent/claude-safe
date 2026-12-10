@@ -40,11 +40,15 @@ class PublicWordsRulesTest(unittest.TestCase):
         self.assertEqual(self._words(self._rules()), [])
 
     def test_root_home_path_outside_claude_fails(self):
-        self._write("README.md", "Config lives in /root/projects/app\n")
+        self._write(
+            "README.md", "Config lives in /" + "root/projects/app\n"
+        )  # split: this file is tracked, so the root-path scan would find the prefix written whole
         self.assertEqual(self._words(self._rules()), [("README.md", "root-path")])
 
     def test_root_home_path_outside_claude_passes_in_allowed_file(self):
-        self._write("NOTES.md", "Config lives in /root/projects/app\n")
+        self._write(
+            "NOTES.md", "Config lives in /" + "root/projects/app\n"
+        )  # split: this file is tracked, so the root-path scan would find the prefix written whole
         self.assertEqual(self._words(self._rules(root_allowed=["NOTES.md"])), [])
 
     def test_home_path_fails_everywhere(self):
@@ -82,7 +86,9 @@ class PublicWordsRulesTest(unittest.TestCase):
         self.assertEqual(self._rules(skip=("README.md",)), [])
 
     def test_no_config_leaves_only_the_fixed_path_rules(self):
-        self._write("README.md", f"{HOME_PATH} and /root/x and sauce\n")
+        self._write(
+            "README.md", f"{HOME_PATH} and /" + "root/x and sauce\n"
+        )  # split: this file is tracked, so the root-path scan would find the prefix written whole
         self.assertEqual(self._words(self._rules()), [("README.md", "home-path"), ("README.md", "root-path")])
 
 

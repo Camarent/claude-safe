@@ -19,5 +19,7 @@ PUBLIC_ROOT_ALLOWED_FILES_DEFAULT: list[str] = []  # the key when pipeline.json 
 PUBLIC_INTERNAL_PATHS_KEY = "public_internal_paths"  # pipeline.json key: repo-relative path prefixes whose tracked files are internal (not for the public repo)
 PUBLIC_INTERNAL_PATHS_DEFAULT: list[str] = []  # the key when pipeline.json does not set it: no internal path
 PUBLIC_HOME_PREFIX = "/" + "home/"  # a line holding this prefix is a home-path hit; split: this file is tracked, so the scan would find it written whole
-PUBLIC_ROOT_HOME_PREFIX = "/root/"  # a line holding this prefix, not followed by PUBLIC_ROOT_CLAUDE_DIR, is a root-path hit
+PUBLIC_ROOT_HOME_PREFIX = (
+    "/" + "root/"
+)  # a line holding this prefix, not followed by PUBLIC_ROOT_CLAUDE_DIR, is a root-path hit; split: this file is tracked, so the scan would find it written whole
 PUBLIC_ROOT_CLAUDE_DIR = ".claude"  # the one root-home directory that is allowed in every file

@@ -223,7 +223,7 @@ def _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have):
 
 
 def _write_changelog(repo, cfg, br, new) -> list[str]:
-    """-> [CHANGELOG.md] when a `## [NEW]` section was added from the commit titles since the release ref, else []. Generic mode only, and only when the repo has the file: a `release_script` project (kata) keeps its own entry."""
+    """-> [CHANGELOG.md] when a `## [NEW]` section was added from the commit titles since the release ref, else []. Generic mode only, and only when the repo has the file: a `release_script` project (the private-name project) keeps its own entry."""
     path = Path(repo, release_changelog.CHANGELOG_FILE)
     if not _is_generic(cfg) or not path.is_file():
         return []
@@ -281,7 +281,7 @@ def _previous_tag(repo, cfg, tag, ver):
     """-> the newest existing tag matching tag_pattern below VER, other than TAG, or None for the first release. Git's version:refname sort puts v0.10.0 after v0.9.0."""
     entries = release_entries(cfg) if _is_generic(cfg) else None
     if not entries:
-        return None  # a release_script project (kata) keeps its notes as they were
+        return None  # a release_script project (the private-name project) keeps its notes as they were
     head, _, tail = entries[RELEASE_TAG_PATTERN].partition(RELEASE_VERSION_PLACEHOLDER)
     shape = re.compile(re.escape(head) + "(" + _SEMVER + ")" + re.escape(tail))
     want = tuple(int(p) for p in ver.split("."))

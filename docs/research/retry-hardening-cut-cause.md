@@ -1,6 +1,6 @@
 # Why a dev session is cut with reason "driver stopped"
 
-Scope: dev sessions that end after 10 to 15 minutes with the session_end reason `driver stopped` and no report. Sources: the `session_end` events of the stage logs of the kata checkout (`<kata>/.work/<stage>/orch.jsonl`), the `session` events of `metrics.jsonl`, and the pipeline code.
+Scope: dev sessions that end after 10 to 15 minutes with the session_end reason `driver stopped` and no report. Sources: the `session_end` events of the stage logs of the project-x checkout (`<project-x>/.work/<stage>/orch.jsonl`), the `session` events of `metrics.jsonl`, and the pipeline code.
 
 ## Finding 1: the reason means a stop signal reached the driver
 
@@ -24,12 +24,12 @@ Scope: dev sessions that end after 10 to 15 minutes with the session_end reason 
 - relay-json `orch.jsonl`: 8 `session_end` events. Seven have reason `driver stopped` (a56, a57, a59, a60, a61, a62, a63). One is `VERDICT: BLOCKED` (a164).
 - relay-json `orch.jsonl` and `metrics.jsonl` contain no signal name, sender pid or exit code. No log line in the stage directory mentions `SIGTERM`, `SIGINT` or `SIGHUP` (the only matches are in patch files).
 - test-speed-2 `orch.jsonl` has no `session_end` events, so the ids quoted in the brief for that stage (a25, a29, a33, a154, a164) could not be checked here.
-- `driver stopped` appears in `orch.jsonl` of about 40 kata stages (141 matches in 43 files). The counts were not broken down by stage.
+- `driver stopped` appears in `orch.jsonl` of about 40 project-x stages (141 matches in 43 files). The counts were not broken down by stage.
 
 ## What the pipeline does with a signal
 
 - The pipeline sends no signal to the driver. `kill_group` and `kill_all` send `SIGKILL` only to the session groups the driver started, and sessions start in their own group (`start_new_session`).
-- Searched in the pipeline code, with no match outside tests: `os.kill`, `send_signal`, `terminate`, `alarm`, `pkill`, `killall`. The kata checkout has no `pkill` or `killall` in its scripts or source.
+- Searched in the pipeline code, with no match outside tests: `os.kill`, `send_signal`, `terminate`, `alarm`, `pkill`, `killall`. The project-x checkout has no `pkill` or `killall` in its scripts or source.
 - The driver therefore receives its stop signal from outside the pipeline code. The candidates, not proven: `SIGHUP` when the shell or tool session that started the run closes (only possible if the driver was started in a foreground shell), or a signal sent by a process outside the pipeline (for example a dev Bash command that kills by name). Neither can be confirmed from the logs.
 
 ## Verdict
@@ -44,5 +44,5 @@ A pipeline defect does exist in the diagnostics: `kill_on_signal` does not recor
 - `claude.py`: `_session_result` (the `stopped` result and the timeout result), `_wait`.
 - `driver.py`: `session_end_reason`, `_session_end`, the stop path around the wave pool.
 - `configuration/layout.py`: `EXIT_BLOCKED`. `configuration/tuning.py`: `STOP_SIGNALS`. `configuration/limits.py`: `SESSION_TIMEOUT_S`, `SESSION_END_STOPPED`.
-- Stage logs in kata: relay-json `orch.jsonl` and `metrics.jsonl`; test-speed-2 `orch.jsonl`; the `driver stopped` count across kata `.work`.
+- Stage logs in project-x: relay-json `orch.jsonl` and `metrics.jsonl`; test-speed-2 `orch.jsonl`; the `driver stopped` count across project-x `.work`.
 - Not checked: the session transcripts of the cut dev sessions, the driver's own process exit codes, the shell or tool session that started each run.

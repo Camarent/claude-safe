@@ -42,8 +42,13 @@ class T(unittest.TestCase):
             if word != os.sep + "home" + os.sep:
                 self.assertNotIn(word, words)
 
-    def test_c2_baseline_has_no_hit_line(self):
-        self.assertEqual(public_words.read_baseline(os.path.join(REPO, configuration.PUBLIC_WORDS_BASELINE_DEFAULT)), set())
+    def test_c2_baseline_holds_no_private_name(self):
+        # root-path and home-path hits are baselined; a private-name or internal-path hit has an empty
+        # text and is never a key, and no key line may hold the private name itself (split literal)
+        baseline = public_words.read_baseline(os.path.join(REPO, configuration.PUBLIC_WORDS_BASELINE_DEFAULT))
+        self.assertEqual({k for k in baseline if "private-name" in k or "internal-path" in k}, set())
+        for key in baseline:
+            self.assertNotIn("ka" + "ta", key)
 
     def test_c3_tracked_files_have_no_forbidden_word(self):
         data = _load_pipeline()

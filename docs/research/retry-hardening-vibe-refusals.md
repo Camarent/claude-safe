@@ -1,6 +1,6 @@
 # Vibe refusals for dev sessions (client-cloud phase 2)
 
-Source: the `provider_fallback` rows of the phase 02-server-cleanup `orch.jsonl` in the client-cloud kata checkout. The per-call refused-call log (`vibe-blocked.jsonl`, the state dir of a vibe session) is not kept for these dispatches, so the logged `error` text is the only record of the refused commands. That text is cut at about 400 characters, so only the first refused command of each dispatch is visible; the other refused calls of the same dispatch are unknown.
+Source: the `provider_fallback` rows of the phase 02-server-cleanup `orch.jsonl` in the client-cloud project-x checkout. The per-call refused-call log (`vibe-blocked.jsonl`, the state dir of a vibe session) is not kept for these dispatches, so the logged `error` text is the only record of the refused commands. That text is cut at about 400 characters, so only the first refused command of each dispatch is visible; the other refused calls of the same dispatch are unknown.
 
 Rules named below are in `vibe_confine.py` (`_cd_reason`, `_recursive_reason`, `_bash_reason`) and `vibe_confine_rules.py` (`RECURSIVE_GREPS`, `CD_SEGMENT_RE`).
 
@@ -8,10 +8,10 @@ Rules named below are in `vibe_confine.py` (`_cd_reason`, `_recursive_reason`, `
 
 | Dispatch | Task | Visible first refused command | Refusing rule (inferred; log names none) | Candidate rule (unverified) | Dev needs it |
 |---|---|---|---|---|---|
-| a155 | task-12 | `cd <kata main checkout> && git -C . log --oneline -8 ...; git branch -a \| head; git log ...` | inferred: `_cd_reason`: the `cd` leaves the job worktree | none | No. The same git queries run in the worktree, which shares the refs. |
-| a249 | task-26 | `cd <worktree>/task-26/kata && grep -rn "KATA_TARGETS\|build_router\|\[targets\]" worker/ --include=* ...` | Not named: the logged text is cut before the refusing segment | `_recursive_reason` (a `cd` before a pipe makes the grep cwd unknown) | Yes: a symbol search inside the worktree. Allowed form: a recursive grep with relative operands and no `cd` before a pipe, or the Grep tool. |
-| a266 | task-26 | `cd <worktree>/task-26/kata && grep -rn "model_error" core/ worker/ 2>/dev/null \| grep -v ".venv" \| hea...` | Not named: the logged text is cut before the refusing segment | `_recursive_reason`, same as a249 | Yes: same as a249. |
-| a378 | final-docs | `cd <kata main checkout> && grep -rn '"links"...' tools/*.py tools/*.json scripts/ ... \| head -20; echo ===; head -50 script...` | inferred: `_cd_reason`: the `cd` leaves the job worktree. | none | No. The docs step reads files in the worktree only. |
+| a155 | task-12 | `cd <project-x main checkout> && git -C . log --oneline -8 ...; git branch -a \| head; git log ...` | inferred: `_cd_reason`: the `cd` leaves the job worktree | none | No. The same git queries run in the worktree, which shares the refs. |
+| a249 | task-26 | `cd <worktree>/task-26/project-x && grep -rn "KATA_TARGETS\|build_router\|\[targets\]" worker/ --include=* ...` | Not named: the logged text is cut before the refusing segment | `_recursive_reason` (a `cd` before a pipe makes the grep cwd unknown) | Yes: a symbol search inside the worktree. Allowed form: a recursive grep with relative operands and no `cd` before a pipe, or the Grep tool. |
+| a266 | task-26 | `cd <worktree>/task-26/project-x && grep -rn "model_error" core/ worker/ 2>/dev/null \| grep -v ".venv" \| hea...` | Not named: the logged text is cut before the refusing segment | `_recursive_reason`, same as a249 | Yes: same as a249. |
+| a378 | final-docs | `cd <project-x main checkout> && grep -rn '"links"...' tools/*.py tools/*.json scripts/ ... \| head -20; echo ===; head -50 script...` | inferred: `_cd_reason`: the `cd` leaves the job worktree. | none | No. The docs step reads files in the worktree only. |
 
 Claude fallback cost for these four: a155 $0.140, a249 $0.581, a266 $0.200, a378 $0.057 (sum $0.98, as the phase retro digest states).
 

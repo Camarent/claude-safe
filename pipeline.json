@@ -55,6 +55,15 @@
   "public_forbidden_words": [
     "/home/"
   ],
+  "public_name_hashes": [
+    "340859adf909e276437521f7b423d20d07287717ebce103ae59fc25e5cb4e9c7"
+  ],
+  "public_root_allowed_files": [
+    "Dockerfile",
+    "entrypoint.sh",
+    "run.sh"
+  ],
+  "public_internal_paths": [],
   "release": {
     "version_files": [
       {

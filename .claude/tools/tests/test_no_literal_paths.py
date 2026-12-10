@@ -13,9 +13,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CLAUDE = os.path.abspath(os.path.join(HERE, "..", ".."))  # .claude/
 SCOPE = ("agents", "commands", "skills")
 HOME_LITERAL = "/root/.claude/"
-TOOL_LITERAL = re.compile(r"/root/\.claude/(tools|bin)/")
+TOOL_LITERAL = re.compile("/" + r"root/\.claude/(tools|bin)/")  # split: this file is tracked, so the root-path scan would find the prefix written whole
 WORKSPACE_LITERAL = re.compile(r"/workspace(?![\w-])")
-HOME_PATH = re.compile(r"/root/\.claude/[A-Za-z0-9_./*-]+")
+HOME_PATH = re.compile("/" + r"root/\.claude/[A-Za-z0-9_./*-]+")  # split: this file is tracked, so the root-path scan would find the prefix written whole
 
 
 def scoped_files():

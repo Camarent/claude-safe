@@ -5,7 +5,7 @@ The release step bumps the version, tags the landed commit, pushes the tag and c
 ## Opt-in
 - No `release` section and no `release_script` = no release step. No version bump, no tag, no release.
 - `release_enabled` is true when either key is set.
-- `release_script` is the older hook for a project whose version logic is a script (kata keeps it). When both keys are set, `release_script` wins and the `release` section is not used. `release_problems` reports the clash so the lead removes one.
+- `release_script` is the older hook for a project whose version logic is a script (project-x keeps it). When both keys are set, `release_script` wins and the `release` section is not used. `release_problems` reports the clash so the lead removes one.
 
 ## The `release` section
 | key | default | meaning |

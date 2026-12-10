@@ -3,7 +3,7 @@
 
     python3 -I .claude/tools/public_words_baseline.py --write|--dry-run|--check [--dir D] [--words a,b]
 
---write    rewrite the baseline with one key per distinct hit, sorted, under a `#` header.
+--write    rewrite the baseline with one key per distinct hit, sorted, under a `#` header. Hits with an empty text (private-name, internal-path) are never written.
 --dry-run  print how many baseline lines would change; write nothing.
 --check    exit 1 when a hit is not in the baseline (the same rule as the public-words gate).
 --words    use these words instead of the configured public_forbidden_words setting.
@@ -20,6 +20,12 @@ from pipeline.configuration import (
     ENV_PUBLIC_FORBIDDEN_WORDS,
     PUBLIC_FORBIDDEN_WORDS_DEFAULT,
     PUBLIC_FORBIDDEN_WORDS_KEY,
+    PUBLIC_INTERNAL_PATHS_DEFAULT,
+    PUBLIC_INTERNAL_PATHS_KEY,
+    PUBLIC_NAME_HASHES_DEFAULT,
+    PUBLIC_NAME_HASHES_KEY,
+    PUBLIC_ROOT_ALLOWED_FILES_DEFAULT,
+    PUBLIC_ROOT_ALLOWED_FILES_KEY,
     PUBLIC_WORDS_BASELINE_DEFAULT,
     PUBLIC_WORDS_BASELINE_KEY,
     PUBLIC_WORDS_SKIP_FILES_DEFAULT,
@@ -44,8 +50,20 @@ def _words(d, override):
 
 
 def _keys(found):
-    """-> the sorted distinct hit keys of `found` (dedupe and sort: the file is stable across scans)."""
-    return sorted({public_words.hit_key(rel, w, text) for rel, _n, w, text in found})
+    """-> the sorted distinct hit keys of `found` (dedupe and sort: the file is stable across scans). A record with an empty text (private-name, internal-path) is never a key: it always fails --check."""
+    return sorted({public_words.hit_key(rel, w, text) for rel, _n, w, text in found if text})
+
+
+def _rule_found(d, repo, skip):
+    """-> the rule records of `repo` for the public_name_hashes, public_root_allowed_files and public_internal_paths settings."""
+    cfg = project(d)
+    return public_words.rule_records(
+        repo,
+        cfg.get(PUBLIC_ROOT_ALLOWED_FILES_KEY, PUBLIC_ROOT_ALLOWED_FILES_DEFAULT),
+        cfg.get(PUBLIC_NAME_HASHES_KEY, PUBLIC_NAME_HASHES_DEFAULT),
+        cfg.get(PUBLIC_INTERNAL_PATHS_KEY, PUBLIC_INTERNAL_PATHS_DEFAULT),
+        skip,
+    )
 
 
 def _content(keys):
@@ -64,10 +82,12 @@ def main(argv=None):
     a = ap.parse_args(argv)
     d = os.path.abspath(a.dir)
     repo = repo_dir(d, project(d))
-    path = os.path.join(repo, project(d).get(PUBLIC_WORDS_BASELINE_KEY, PUBLIC_WORDS_BASELINE_DEFAULT))
+    baseline_rel = project(d).get(PUBLIC_WORDS_BASELINE_KEY, PUBLIC_WORDS_BASELINE_DEFAULT)
+    path = os.path.join(repo, baseline_rel)
     try:
-        skip = project(d).get(PUBLIC_WORDS_SKIP_FILES_KEY, PUBLIC_WORDS_SKIP_FILES_DEFAULT)
-        found = public_words.records(repo, _words(d, a.words), skip)
+        # the baseline file is generated output, never scanned: its key lines would match themselves
+        skip = [*project(d).get(PUBLIC_WORDS_SKIP_FILES_KEY, PUBLIC_WORDS_SKIP_FILES_DEFAULT), baseline_rel]
+        found = public_words.records(repo, _words(d, a.words), skip) + _rule_found(d, repo, skip)
         baseline = public_words.read_baseline(path)
     except public_words.ScanError as e:
         print(str(e))

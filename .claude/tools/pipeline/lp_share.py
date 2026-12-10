@@ -15,7 +15,7 @@ from pipeline.shellwords import split_commands, strip_heredocs
 TOOL_RE = "(?:" + "|".join(rf"(?:^|[\s;|&(/]){re.escape(n)}" for n in SEARCH_TOOL_NAMES) + ")"  # local search tool by any of its names
 LOCAL_RE = re.compile(TOOL_RE + r"\s+(find|nav\s+(?:def|refs|symbols|outline))\b")
 GREP_WORD = {"grep", "egrep", "fgrep", "rg", "ugrep", "ag"}
-PIPELINE_RE = re.compile(r"/root/\.claude")
+PIPELINE_RE = re.compile("/" + r"root/\.claude")  # split: this file is tracked, so the root-path scan would find the prefix written whole
 LOCAL_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "search", "local.py")
 NONCODE_RE = re.compile(r"\.(md|json|jsonl|log|txt|csv)\b|\.work/|\.notes/|\.audits/|/tmp/|tool-results|/scratchpad|\.git/")
 
