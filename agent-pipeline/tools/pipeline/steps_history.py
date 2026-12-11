@@ -14,6 +14,7 @@ from .configuration import (
     FAIL,
     MODEL_SONNET,
     PLAN_ERROR,
+    RETRY_FROM_FLAG,
     SPEC_CONFLICT,
 )
 from .entry import name_of_stage
@@ -68,8 +69,9 @@ def _after_retry(mine, i):
     return [e for e in _retry_survivors(mine, i) + mine[i + 1 :] if e["ev"] != EV_RETRY_REFRESH]
 
 
-def hint(a, tid: str) -> str:
-    return f"; fix the cause, then `orch.py retry {name_of_stage(a.stage)} --step {tid}` (or `skip`)"
+def hint(a, tid: str, from_step: str = "") -> str:
+    step = f" {RETRY_FROM_FLAG} {from_step}" if from_step else ""
+    return f"; fix the cause, then `orch.py retry {name_of_stage(a.stage)} --step {tid}{step}` (or `skip`)"
 
 
 def script_ids(mine: list[dict], word: str) -> set[str]:

@@ -32,6 +32,7 @@ class OrchHarness(unittest.TestCase):
             ("pr_active", False),
             ("direct_flow", True),
             ("sweep_active", False),
+            ("gh_auth", None),  # the probe cannot run: a direct caller of gh_auth never starts a real `gh auth status`
         ):  # legacy flow: an origin, no PR; tests never call gh
             pa = mock.patch.object(pr_mode, name, return_value=val)
             pa.start()

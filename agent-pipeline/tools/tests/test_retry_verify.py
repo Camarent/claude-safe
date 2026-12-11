@@ -11,7 +11,9 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, cli_orch_cmds
+from pipeline import cli_orch, cli_orch_cmds, steps
+from pipeline.configuration import MAX_TRIES
+from pipeline.steps_dispatch import tries_ask
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -77,3 +79,53 @@ class RetryVerifyTest(unittest.TestCase):
         self.verify()
         ids = [e["id"] for e in self.log() if e["ev"] == "report"]
         self.assertEqual(ids, ["retry-1", "retry-2"])
+
+    def _log_lines(self, rows):
+        with open(f"{self.t}/.work/s/orch.jsonl", "a", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+
+    def _retry_report_text(self):
+        rep = [e for e in self.log() if e["ev"] == "report" and e["id"] == "retry-1"]
+        with open(rep[0]["file"], encoding="utf-8") as f:
+            return f.read()
+
+    def test_green_copies_mutation_line_of_last_dev_report(self):
+        rep = f"{self.t}/.work/s/report-dev-1.md"
+        with open(rep, "w", encoding="utf-8") as f:
+            f.write("VERDICT: DONE\nmutation: skip the rule, its test fails\n")
+        self._log_lines([{"ev": "report", "id": "dev-1", "task": "verify-step", "role": "dev", "verdict": "DONE", "file": rep}])
+        self.verify()
+        self.assertIn("mutation: skip the rule, its test fails\n", self._retry_report_text())
+
+    def test_green_without_dev_report_copies_no_mutation_line(self):
+        self.verify()
+        self.assertNotIn("mutation:", self._retry_report_text())
+
+    def test_used_up_reviewer_cap_refuses_and_names_retry_from_review(self):
+        self._log_lines([{"ev": "dispatch", "id": f"rev-{i}", "task": "verify-step", "role": "reviewer", "model": "sonnet"} for i in range(MAX_TRIES)])
+        before = self.log()
+        out = self.verify()
+        self.assertIn('"verified": false', out)
+        self.assertIn("--from review", out)
+        self.mock_checks.assert_not_called()
+        self.assertEqual(self.log(), before)
+        self.assertFalse(os.path.exists(f"{self.t}/.work/s/report-retry-1.md"))
+
+    def test_tries_ask_names_from_review_only_for_reviewer(self):
+        a = argparse.Namespace(stage="s", dir=self.t)
+        self.assertIn("--from review", tries_ask(a, "verify-step", "reviewer"))
+        self.assertNotIn("--from", tries_ask(a, "verify-step", "dev"))
+
+    def test_next_step_asks_for_used_up_reviewer_cap_from_review(self):
+        a = argparse.Namespace(stage="s", dir=self.t, orch_events=[])
+        task = {"id": "verify-step", "owner_sonnet": False, "review_sonnet": False}
+        mine = [
+            {"ev": "dispatch", "id": f"rev-{i}", "task": "verify-step", "role": "reviewer", "agent": "reviewer", "model": "sonnet"} for i in range(MAX_TRIES)
+        ]
+        reviewer_next = {"action": "dispatch", "agent": "reviewer", "role": "reviewer", "model": "sonnet", "why": None}
+        with unittest.mock.patch.object(steps, "_next_step", return_value=reviewer_next):
+            r = steps.next_step(a, task, mine, "a9")
+        assert r is not None  # a used-up cap always asks main; None would fail the lines below
+        self.assertEqual(r["action"], "ask_main", r)
+        self.assertIn("--from review", r["message"])
