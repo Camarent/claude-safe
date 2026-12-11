@@ -100,5 +100,38 @@ class StuckPendingCheck(unittest.TestCase):
         self.assertEqual(pr_checkruns.settled_by_runs(".", "sha", run=fake(table)), set())
 
 
+def head_at(sha):
+    """The `gh pr view --json headRefOid` answer: the PR head is SHA."""
+    return R(0, json.dumps({"headRefOid": sha}))
+
+
+class CancelledRuns(unittest.TestCase):
+    """A cancelled run is red on the current head; on a head the PR has left it is pending, and the new head decides."""
+
+    def pr_checks(self, head, table, sha=None):
+        full = {"gh pr view b --json headRefOid": head_at(head), "gh repo view": R(0, '{"nameWithOwner": "o/r"}'), **table}
+        with mock.patch.object(pr_base, "_run", fake(full)):
+            return pr_checks._pr_checks(".", {}, "b", sha=sha)
+
+    def test_cancelled_run_of_a_moved_head_is_pending(self):
+        table = {"gh run list --commit sha-old": runs({"name": "build", "status": "completed", "conclusion": "cancelled"}), "gh api": checks()}
+        c = self.pr_checks("sha-new", table, sha="sha-old")
+        self.assertEqual(c.returncode, GH_CHECKS_PENDING_RC)
+
+    def test_new_head_is_read_after_a_moved_head(self):
+        table = {
+            "gh run list --commit sha-old": runs({"name": "build", "status": "completed", "conclusion": "cancelled"}),
+            "gh run list --commit sha-new": runs({"name": "build", "status": "completed", "conclusion": "success"}),
+            "gh api": checks(),
+        }
+        c = self.pr_checks("sha-new", table)
+        self.assertEqual(c.returncode, 0)
+
+    def test_lone_cancelled_run_on_current_head_stays_red(self):
+        table = {"gh run list --commit sha-old": runs({"name": "build", "status": "completed", "conclusion": "cancelled"}), "gh api": checks()}
+        c = self.pr_checks("sha-old", table)
+        self.assertEqual(c.returncode, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

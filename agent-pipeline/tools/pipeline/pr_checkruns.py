@@ -4,7 +4,7 @@ import json
 
 from pipeline import pr_base
 from pipeline.configuration import CI_RUNS_LIMIT
-from pipeline.configuration.pr_gates import CHECK_RED_CONCLUSIONS, CHECK_RUNS_PER_PAGE
+from pipeline.configuration.pr_gates import CHECK_CANCELLED_CONCLUSION, CHECK_RED_CONCLUSIONS, CHECK_RUNS_PER_PAGE
 
 
 class CiReadError(pr_base.Blocked):
@@ -92,13 +92,24 @@ def settled_by_runs(repo: str, sha: str, run=pr_base._run) -> set[str]:
     return {name for name, ok in all_success.items() if ok}
 
 
+def _counted(runs: list[dict]) -> list[dict]:
+    """-> the runs that count for a merge: a cancelled run is left out when another run of its name is not cancelled, that run decides (a re-run that passed supersedes the cancelled one)."""
+    live = {x["name"] for x in runs if x["conclusion"] != CHECK_CANCELLED_CONCLUSION}
+    return [x for x in runs if not (x["conclusion"] == CHECK_CANCELLED_CONCLUSION and x["name"] in live)]
+
+
 def red(runs: list[dict], optional=()) -> list[str]:
-    """-> names of the runs whose conclusion is in CHECK_RED_CONCLUSIONS, or that are COMPLETED with no conclusion (fail closed), except the names in OPTIONAL."""
+    """-> names of the counted runs (`_counted`) whose conclusion is in CHECK_RED_CONCLUSIONS, or that are COMPLETED with no conclusion (fail closed), except the names in OPTIONAL."""
     return [
         x["name"]
-        for x in runs
+        for x in _counted(runs)
         if (x["conclusion"] in CHECK_RED_CONCLUSIONS or (x["status"] == "COMPLETED" and not x["conclusion"])) and x["name"] not in optional
     ]
+
+
+def cancelled(runs: list[dict]) -> list[str]:
+    """-> names of the counted runs (`_counted`) that are CANCELLED: a run of a head the PR has left is pending, not red (see _pr_checks)."""
+    return [x["name"] for x in _counted(runs) if x["conclusion"] == CHECK_CANCELLED_CONCLUSION]
 
 
 def pending(runs: list[dict], optional=()) -> list[str]:

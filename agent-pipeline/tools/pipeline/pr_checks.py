@@ -82,6 +82,11 @@ def _ci_failed(runs):
     return pr_checkruns.red(runs)
 
 
+def _left_head(repo, br, sha, runs) -> bool:
+    """-> True when the PR head has moved past SHA while a cancelled run of SHA counts: that run is pending, not red, and the next poll reads the new head."""
+    return bool(pr_checkruns.cancelled(runs)) and pr_base._view(repo, br, "headRefOid") != sha
+
+
 def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, sha=None):
     """Checks of BR -> CompletedProcess: rc 0 green, 1 red or "no checks reported", GH_CHECKS_PENDING_RC pending. Reads the workflow
     runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the head SHA, never `gh pr checks`; None reads the PR head.
@@ -92,7 +97,7 @@ def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, 
     runs = ci_wait(_head_runs, repo, cfg, br, limit, clock, sha) if limit else _head_runs(repo, cfg, sha)
     if queued_names is not None:
         queued_names.extend(queued_unstarted(runs))
-    pending = bool(pr_checkruns.pending(runs))
+    pending = bool(pr_checkruns.pending(runs)) or _left_head(repo, br, sha, runs)
     bad = _ci_failed(runs)
     rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
     return subprocess.CompletedProcess(["gh", "run", "list", "--commit", sha or ""], rc, out, "")
