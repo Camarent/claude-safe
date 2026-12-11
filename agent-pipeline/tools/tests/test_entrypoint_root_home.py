@@ -51,7 +51,7 @@ class EntrypointRootHomeTest(unittest.TestCase):
             handle.write(body)
         os.chmod(path, 0o755)
 
-    def _run(self, script_text, extra_stubs=None):
+    def _run(self, script_text, extra_stubs=None, extra_env=None):
         for name in ("id", "groupmod", "usermod", "mkdir", "find", "chown"):
             self._write_stub(name, ID_STUB if name == "id" else NOOP_STUB)
         self._write_stub("npm", LOGGING_STUB.format(name="npm", reply=""))
@@ -72,6 +72,7 @@ class EntrypointRootHomeTest(unittest.TestCase):
             "STUB_LOG_DIR": self.logs,
             "HOST_UID": "1000",
             "HOST_GID": "1000",
+            **(extra_env or {}),
         }
         return subprocess.run([BASH, script], env=env, capture_output=True, text=True, timeout=60, check=False)
 
@@ -112,6 +113,17 @@ class EntrypointRootHomeTest(unittest.TestCase):
         self._run(mutant)
         with self.assertRaises(AssertionError):
             self._assert_fresh_root_home()
+
+    def test_early_exit_in_root_phase_still_removes_the_root_home(self):
+        # firewall_start fails on a resolv file without a nameserver: the session never starts
+        resolv = os.path.join(self.work, "resolv.conf")
+        with open(resolv, "w", encoding="utf-8") as handle:
+            handle.write("# no nameserver\n")
+        result = self._run(self.script_text, extra_env={"CLAUDE_SAFE_FIREWALL": "1", "CLAUDE_SAFE_RESOLV_CONF": resolv})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("session not started", result.stderr)
+        npm_home = self._stub_log("npm")["HOME"]
+        self.assertFalse(os.path.exists(npm_home), "root HOME survived an early exit: " + npm_home)
 
     def test_mktemp_failure_stops_root_phase_before_any_root_tool(self):
         result = self._run(self.script_text, extra_stubs={"mktemp": MKTEMP_FAILS_STUB})
