@@ -14,8 +14,8 @@ from pipeline import pr_base, pr_checks, pr_ops, pr_ready
 REPO = "/nonexistent/stage-repo"
 BR = "stage/x"
 CFG: dict[str, object] = {}
-GREEN = subprocess.CompletedProcess(["gh"], 0, "", "")
-RED = subprocess.CompletedProcess(["gh"], 1, "job failed", "")
+GREEN = subprocess.CompletedProcess(["gh", "run", "list", "--commit", "sha-b"], 0, "", "")
+RED = subprocess.CompletedProcess(["gh", "run", "list", "--commit", "sha-b"], 1, "job failed", "")
 WAIT_S = 2  # bound of the overlap wait: only a serial run reaches it
 
 
@@ -49,7 +49,7 @@ class ReadyFlowCase(unittest.TestCase):
     def fake_checks(self, result):
         """A checks fake: records the CI wait start, waits for the gates to start (a serial run times out), then returns RESULT."""
 
-        def checks(repo, cfg, br, limit=None):
+        def checks(repo, cfg, br, limit=None, sha=None):
             self.order.append("checks")
             self.ci_started.set()
             self.ci_overlap_ok = self.gates_started.wait(WAIT_S)
@@ -89,7 +89,7 @@ class OverlapAndOrder(ReadyFlowCase):
         no_checks = subprocess.CompletedProcess(["gh"], 1, "no checks reported", "")
         checks_read = []
 
-        def checks(repo, cfg, br, limit=None):
+        def checks(repo, cfg, br, limit=None, sha=None):
             checks_read.append(self.order[:])
             self.ci_started.set()
             return no_checks if len(checks_read) == 1 else GREEN
@@ -110,7 +110,7 @@ class Outcomes(ReadyFlowCase):
         self.assertNotIn("ready", self.order)
 
     def test_green_gates_red_ci_blocks_after_marking_ready(self):
-        with self.assertRaisesRegex(pr_checks.CiRed, "CI red on stage/x: ci-job"):
+        with self.assertRaisesRegex(pr_checks.CiRed, "CI red on stage/x at sha-b: ci-job"):
             self.ready(checks=RED)
         self.assertEqual(self.order[-1], "ready")
         self.assertEqual(self.calls, ["findings"])
@@ -118,7 +118,7 @@ class Outcomes(ReadyFlowCase):
     def test_red_gate_and_red_ci_block_with_both_texts(self):
         with self.assertRaises(pr_base.Blocked) as caught:
             self.ready(checks=RED, gate_outcome=pr_base.Blocked("gate red"))
-        self.assertIn("CI red on stage/x: ci-job", str(caught.exception))
+        self.assertIn("CI red on stage/x at sha-b: ci-job", str(caught.exception))
         self.assertIn("gate red", str(caught.exception))
         self.assertNotIn("ready", self.order)
         self.assertEqual(self.calls, ["findings"])

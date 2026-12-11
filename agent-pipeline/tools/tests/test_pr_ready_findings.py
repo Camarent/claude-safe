@@ -13,12 +13,12 @@ from pipeline import pr_base, pr_checkruns, pr_checks, pr_findings, pr_ops, pr_r
 from pipeline.configuration import FAIL
 
 CFG = {"ci_available": True}
-VIEW = {"number": 7, "baseRefName": "master", "createdAt": "2026-01-01T00:00:00Z"}
+VIEW = {"number": 7, "baseRefName": "master", "createdAt": "2026-01-01T00:00:00Z", "headRefOid": "sha"}
 HEAD_VIEW = {**VIEW, "headRefOid": "sha", "isDraft": False}
 
 
 def R(rc=0, out="", err=""):
-    return SimpleNamespace(returncode=rc, stdout=out, stderr=err)
+    return SimpleNamespace(returncode=rc, stdout=out, stderr=err, args=["gh", "run", "list", "--commit", "sha"])
 
 
 def fake(table):
@@ -142,7 +142,7 @@ class ReadyStepTest(unittest.TestCase):
     def test_red_ci_without_new_alert_stays_ci_red(self):
         with self.red_ci(), self.assertRaises(pr_ops.CiRed) as cm:
             self.step({"new": [], "old": []})
-        self.assertIn("CI red on b: CodeQL", str(cm.exception))
+        self.assertIn("CI red on b at sha: CodeQL", str(cm.exception))
 
     def test_red_ci_final_with_new_alert_is_blocked_with_alert_text(self):
         with self.red_ci(), self.assertRaises(pr_base.Blocked) as cm:
