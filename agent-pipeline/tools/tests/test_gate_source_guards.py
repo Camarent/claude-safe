@@ -3,8 +3,10 @@
 import json
 import os
 import subprocess
+import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
 from pipeline.configuration import SOURCE_GUARD_TESTS_KEY
 from tests.support.tmpdirs import tracked_mkdtemp

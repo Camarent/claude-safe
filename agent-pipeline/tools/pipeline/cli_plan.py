@@ -278,6 +278,11 @@ def cmd_edit_task(a) -> int:
     return 0
 
 
+def edit_task_fields(stage, d, n, fields, values) -> int:
+    """The edit-task path for another command (orch retry --field/--value): task-N of STAGE in folder D gets the field/value pairs through cmd_edit_task."""
+    return cmd_edit_task(argparse.Namespace(stage=stage, dir=d, id=n, field=fields, value=values, depends=None))
+
+
 def _report_check(d, n, probs):
     """Print the check of folder D (n tasks, problems) and -> exit code 2 on an error."""
     probs = [*probs, *plan_check.request_problems(d), *plan_check.ci_drift_warnings(d)]

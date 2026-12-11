@@ -56,6 +56,22 @@ def _plan_gap_report(a, log) -> str:
     return report if report and PLAN_GAP_RE.search(read_text(report)) else ""
 
 
+def _apply_task_edit(a):
+    """retry --field/--value: edit the step's task file through cs-plan's edit-task (cli_plan.cmd_edit_task), before any check or reset. A mismatched pair, an unknown field or an unknown task exits non-zero and changes nothing."""
+    if not getattr(a, "field", None):
+        return
+    from . import cli_plan  # lazy: the plan modules are not needed by every retry
+    from .plan_files import PlanError
+
+    m = re.fullmatch(r"task-(\d+)", a.step)
+    if not m:
+        sys.exit(f"orch: retry --field refused: {a.step} is no task file (only task-N steps take --field/--value)")
+    try:
+        cli_plan.edit_task_fields(a.stage, a.dir, int(m.group(1)), a.field, a.value)
+    except PlanError as e:
+        sys.exit(f"orch: retry --field refused: {e}")
+
+
 def _apply_addendum(a):
     """retry --addendum: write the block to the task file, then fold the addendum into the note the dev reads first."""
     _write_addendum(a)

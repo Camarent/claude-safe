@@ -96,8 +96,6 @@ FINDING_SKIP_PATTERN = r"^\W*(?:VERDICT\s*:|REPORT\s+a\d+|wrong\W*\d+)"  # lines
 
 # BLOCKED retry hint (cli_wave._ask_text): an agent step's retry carries a note; a merge or script step takes none
 RETRY_NOTE_FLAG = ' --note "edit <path>:<line> to the replacement text"'  # appended to the suggested `orch.py retry --step <step>`
-RETRY_NOTE_RULE = (
-    "note: --note is required, it names a repo path (edit <path>:<line> ...); verdict words: {verdicts}"  # {verdicts}: the role's allowed verdicts
-)
+RETRY_NOTE_RULE = "note: --note names a repo path (edit <path>:<line> ...), or --field F --value V pairs edit a task-file line (as cs-plan edit-task); verdict words: {verdicts}"  # {verdicts}: the role's allowed verdicts
 NON_AGENT_STEP_PREFIXES = ("merge", "script")  # step-name prefixes the driver runs without an agent: no note
 REVIEW_STEP_PREFIX = "review"  # step-name prefix of a reviewer step
