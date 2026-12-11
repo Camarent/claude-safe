@@ -3,6 +3,7 @@ excluded) through a temp index, so the real index is never touched. `record` app
 <git common dir>/gate-runs.jsonl; `find_passed` looks up a green run of the same command on the same tree.
 Nothing here raises on a git or file error: a failure means "no record" (None)."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -49,6 +50,13 @@ def cmd_key(argv) -> list[str]:
     return args
 
 
+def env_key(env) -> str | None:
+    """The project's test_env setting (a dict) -> a digest that keys a record, or None when it is empty: a run with no test_env keeps the records of before."""
+    if not env:
+        return None
+    return hashlib.sha256(json.dumps(sorted(env.items())).encode("utf-8")).hexdigest()
+
+
 def _log_path(cwd):
     """<git common dir>/gate-runs.jsonl (shared by every worktree of the repo) -> path, or None outside a repo."""
     common = _git(cwd, "rev-parse", "--git-common-dir")
@@ -68,11 +76,12 @@ def skip_note(cwd, rec) -> str:
 _TREE_NOW = object()  # record(tree=...) default: hash the tree at the call
 
 
-def record(cwd, argv, rc, now=None, tree=_TREE_NOW, secs=None, level=None, kind=None) -> None:
+def record(cwd, argv, rc, now=None, tree=_TREE_NOW, secs=None, level=None, kind=None, env=None) -> None:
     """Append {run, cmd, tree, base, rc, ts, secs, level, kind} for this gate run; writes nothing when there is no tree or no log path.
     tree: the tree hash taken before the run (a test may write files during it); default: taken now.
     secs: measured wall seconds of the run (None when the caller did not measure); level: how the run was executed (e.g. parallel, serial);
-    kind: which gate the run belongs to (GATE_KIND_TASK, GATE_KIND_MERGE, ...; None when the caller does not say)."""
+    kind: which gate the run belongs to (GATE_KIND_TASK, GATE_KIND_MERGE, ...; None when the caller does not say);
+    env: the project's test_env setting the run had (see env_key)."""
     if tree is _TREE_NOW:
         tree = tree_hash(cwd)
     path = _log_path(cwd)
@@ -88,6 +97,7 @@ def record(cwd, argv, rc, now=None, tree=_TREE_NOW, secs=None, level=None, kind=
         "secs": secs,
         "level": level,
         "kind": kind,
+        "env": env_key(env),
     }
     try:
         with open(path, "a", encoding="utf-8") as f:
@@ -123,8 +133,8 @@ def flake_count(cwd) -> int:
     return sum(1 for rec in records(cwd) if rec.get("kind") == GATE_KIND_FLAKE)
 
 
-def find_passed(cwd, argv, tree=None, base=None) -> dict | None:
-    """Latest record with rc 0 for the same command on the same tree (and base, when given) -> dict, else None.
+def find_passed(cwd, argv, tree=None, base=None, env=None) -> dict | None:
+    """Latest record with rc 0 for the same command on the same tree (and base, when given) under the same test_env (env, see env_key) -> dict, else None.
     A flake record is never a pass: it is skipped even when its rc is 0."""
     try:
         tree = tree_hash(cwd) if tree is None else tree
@@ -135,7 +145,13 @@ def find_passed(cwd, argv, tree=None, base=None) -> dict | None:
         for rec in reversed(_entries(path)):
             if rec.get("kind") == GATE_KIND_FLAKE:
                 continue
-            if rec.get("rc") == PASSED_RC and rec.get("cmd") == key and rec.get("tree") == tree and (base is None or rec.get("base") == base):
+            if (
+                rec.get("rc") == PASSED_RC
+                and rec.get("cmd") == key
+                and rec.get("tree") == tree
+                and rec.get("env") == env_key(env)
+                and (base is None or rec.get("base") == base)
+            ):
                 return rec
     except (OSError, ValueError, TypeError):
         return None

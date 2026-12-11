@@ -225,6 +225,7 @@ DOCS_LINKS_FALLBACK = (
 )
 GATE_SLOTS_KEY = "gate_slots"  # the PROJECT_DEFAULTS key above: gate commands running at once on this host
 PR_GATE_TAIL_LINES_KEY = "pr_gate_tail_lines"  # the PROJECT_DEFAULTS key above: tail lines a red pr-ready gate names
+TEST_ENV_KEY = "test_env"  # the PROJECT_DEFAULTS key above: env vars the test commands need; the gate-run record keys on them
 LAUNCHER_KEY = "launcher"  # the PROJECT_DEFAULTS key above: the repo's launcher command (launcher_guard.py)
 PREFLIGHT_KEY = "preflight_gates"  # the PROJECT_DEFAULTS key above
 EMPTY_TEST_KEY = "empty_test_gate"  # the PROJECT_DEFAULTS key (empty_tests.py gate switch)

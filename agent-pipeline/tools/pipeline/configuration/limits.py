@@ -136,6 +136,7 @@ PATH_HINT = "put it on the driver's PATH (install it there, or `export PATH=<its
 PREREVIEW_SKIP_REVIEWER, PREREVIEW_SKIP_ASK = "reviewer", "ask_main"  # values of the `prereview_skip` setting
 ENV_PREREVIEW_SKIP = "PIPELINE_PREREVIEW_SKIP"  # env override of `prereview_skip`
 PREREVIEW_FREE_ROUNDS = 2  # pre-review FAILs per task that go back to the dev without costing a dev try; after that the paid reviewer runs
+CHANGELOG_DIFF_FLAG = "--unified=0"  # git diff flag of the PR body changelog read: changed lines only, no context lines
 GATE_FREE_ROUNDS = 2  # task gate runs per task that may go red and back to the dev without costing a dev try; the next red goes to one Sonnet dev run, a red after that to the lead
 HAIKU_DEV_TRIES = 2  # Haiku dev runs per task before the dev moves to Sonnet
 SESSION_TIMEOUT_S = 1800.0  # one headless session (env WAVE_TIMEOUT overrides)

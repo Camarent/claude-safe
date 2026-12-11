@@ -84,6 +84,12 @@ class TestRecord(unittest.TestCase):
         self.assertEqual(rec["cmd"], ["t"])
         self.assertEqual(rec["tree"], G.tree_hash(self.repo))
 
+    def test_green_run_under_other_test_env_not_found(self):
+        G.record(self.repo, ["t"], 0, env={"K": "a"})
+        self.assertIsNone(G.find_passed(self.repo, ["t"], env={"K": "b"}))
+        self.assertIsNone(G.find_passed(self.repo, ["t"]))
+        self.assertIsNotNone(G.find_passed(self.repo, ["t"], env={"K": "a"}))
+
     def test_other_command_or_tree_or_base_not_found(self):
         G.record(self.repo, ["t"], 0)
         self.assertIsNone(G.find_passed(self.repo, ["other"]))
@@ -102,7 +108,7 @@ class TestRecord(unittest.TestCase):
         self.assertEqual([r["rc"] for r in rows], [0, 2])
         self.assertEqual([r["ts"] for r in rows], [1.0, 2.0])
         self.assertEqual(len({r["run"] for r in rows}), 2)
-        self.assertEqual(set(rows[0]), {"run", "cmd", "tree", "base", "rc", "ts", "secs", "level", "kind"})
+        self.assertEqual(set(rows[0]), {"run", "cmd", "tree", "base", "rc", "ts", "secs", "level", "kind", "env"})
 
     def test_secs_and_level_written_and_optional(self):
         G.record(self.repo, ["t"], 0, now=1.0, secs=2.5, level="parallel")

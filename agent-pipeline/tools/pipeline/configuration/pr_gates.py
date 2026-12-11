@@ -41,6 +41,10 @@ CI_DRIFT_DEFAULT_IGNORE = ("install", "download", "unpack", "mkdir", "exit")
 CI_HINT_WORDS = 2
 # pr-ready: a red CI-only line whose output matches one of these is an environment problem (a variable not set), not a code failure.
 ENV_OUTPUT_RE = re.compile(r"ConfigError|no config path|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+ (?:is )?(?:not set|missing|required)\b")
+# pr_checks: a CI log tail line in a block text is quoted data, never an instruction: ANSI codes and control characters stripped, QUOTE_PREFIX in front.
+ANSI_CODE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")  # a colour or cursor escape sequence of a CI log
+CONTROL_CHAR = re.compile(r"[\x00-\x1f\x7f]")  # a control character of a CI log line
+QUOTE_PREFIX = "> "  # prefix of a quoted CI log line in a block text
 # pr-ready review threads (audit input only, never a gate): the GraphQL query `gh api graphql --paginate` runs for one PR.
 # The page holds the thread's first comment; gh follows pageInfo.endCursor itself.
 REVIEW_THREADS_QUERY = """query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {

@@ -15,10 +15,11 @@ from .configuration import (
     GIT_SAFE_ENV,
     PR_GATE_TAIL_LINES_DEFAULT,
     PR_GATE_TAIL_LINES_KEY,
+    TEST_ENV_KEY,
     all_gates_of,
     ci_gate_env,
 )
-from .configuration.pr_gates import CACHED_GREEN_NOTE, COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
+from .configuration.pr_gates import ANSI_CODE, CACHED_GREEN_NOTE, CONTROL_CHAR, COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP, QUOTE_PREFIX
 from .pr_base import (
     Blocked,
     _run,
@@ -110,12 +111,17 @@ def _failing(repo, cfg, br, sha=None):
     return _ci_failed(_head_runs(repo, cfg, sha))
 
 
+def _quoted(line) -> str:
+    """-> LINE as quoted CI output: ANSI codes and control characters removed, then QUOTE_PREFIX in front."""
+    return QUOTE_PREFIX + CONTROL_CHAR.sub("", ANSI_CODE.sub("", line))
+
+
 def _log_tail(out, n) -> str:
-    """-> the last N lines of the CI log OUT in log order, coverage warnings dropped; "" when N is 0 or less. Unlike `_tail`, no FAIL line is moved up: the end of the log is the failure's end."""
+    """-> the last N lines of the CI log OUT in log order, each quoted (`_quoted`), coverage warnings dropped; "" when N is 0 or less. Unlike `_tail`, no FAIL line is moved up: the end of the log is the failure's end."""
     if n <= 0:
         return ""
     kept = [line for line in out.rstrip().splitlines() if not _is_warning(line)]
-    return "\n".join(kept[-n:])
+    return "\n".join(_quoted(line) for line in kept[-n:])
 
 
 def _run_log_tail(repo, run, n) -> str:
@@ -192,12 +198,12 @@ def _red_ci_line(c, r) -> str:
     return f'`{c}` -> add `ci_drift_ignore` entry "{ignore_hint(c)}"'
 
 
-def _passed_gate(repo, c, tree):
-    """The green record of project gate command C on TREE (skip it), or None: no tree or a record error runs the gate as before. The key is the argv final-test records (`audit/final_check.py`): `sh -c` of C without its qrun prefix."""
+def _passed_gate(repo, c, tree, env=None):
+    """The green record of project gate command C on TREE under the test_env setting ENV (skip it), or None: no tree or a record error runs the gate as before. The key is the argv final-test records (`audit/final_check.py`): `sh -c` of C without its qrun prefix."""
     if tree is None:
         return None
     try:
-        return gate_record.find_passed(repo, ["sh", "-c", strip_qrun_prefix(c)], tree)
+        return gate_record.find_passed(repo, ["sh", "-c", strip_qrun_prefix(c)], tree, env=env)
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         return None
 
@@ -213,7 +219,7 @@ def _gates_gate(repo, cfg, br, runner=None):
     try:
         for g in gates:
             # re-hash per gate: an earlier gate may have written files, so the tree is the one this gate would run on.
-            hit = _passed_gate(repo, g["cmd"], gate_record.tree_hash(repo))
+            hit = _passed_gate(repo, g["cmd"], gate_record.tree_hash(repo), cfg.get(TEST_ENV_KEY) or {})
             if hit is not None:
                 skipped.append(CACHED_GREEN_NOTE.format(c=g["cmd"], how=gate_record.skip_note(repo, hit)))
                 continue

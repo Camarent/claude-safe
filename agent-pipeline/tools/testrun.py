@@ -55,6 +55,7 @@ from pipeline.configuration import (
     GIT_TIMEOUT_S,
     MARKER_NODE_SEP,
     REPO_PATH_SEP,
+    TEST_ENV_KEY,
     WORK_DIR,
     project,
     repo_dir,
@@ -154,10 +155,10 @@ def _tree(cwd):
         return None
 
 
-def _passed(cwd, c, tree):
-    """The green record of Test line c on this tree (skip it), or None: a record error runs the line as before."""
+def _passed(cwd, c, tree, env=None):
+    """The green record of Test line c on this tree under the test_env setting ENV (skip it), or None: a record error runs the line as before."""
     try:
-        return gate_record.find_passed(cwd, shlex.split(c), tree)
+        return gate_record.find_passed(cwd, shlex.split(c), tree, env=env)
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         return None
 
@@ -389,7 +390,8 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
     except OSError as e:
         return BLOCKED, f"task brief unreadable, Test lines not run: {e}"
     cmds, leads = test_lines(text), lead_lines(text)
-    slots = project(d).get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT)
+    cfg = project(d)
+    slots = cfg.get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT)
     outside = outside_writes(d, stage, task)
     if outside:
         return outside_verdict(outside)
@@ -405,7 +407,7 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
     if findings:
         return FAIL, "\n".join(["secret or path gate: findings in the task diff", *findings])
     tree = _tree(cwd)  # taken once, before any line runs: each line is keyed on the tree the dev left
-    red, skipped = _run_cmds(cwd, cmds, tree, runner, slots)
+    red, skipped = _run_cmds(cwd, cmds, tree, runner, slots, cfg.get(TEST_ENV_KEY) or {})
     if red:
         return red
     red, extra_notes = _extra_checks(cwd, d, stage, text, [*cmds, *leads], runner, slots)
@@ -429,11 +431,11 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
     )
 
 
-def _run_cmds(cwd, cmds, tree, runner, slots):
-    """-> (red verdict or None, skip notes). Each Test line part runs unless it already passed on the same `tree`; the first red part returns at once."""
+def _run_cmds(cwd, cmds, tree, runner, slots, env):
+    """-> (red verdict or None, skip notes). Each Test line part runs unless it already passed on the same `tree` under the test_env setting ENV; the first red part returns at once."""
     skipped = []
     for c in (part for line in cmds for part in and_parts(line)):
-        hit = _passed(cwd, c, tree) if tree else None
+        hit = _passed(cwd, c, tree, env) if tree else None
         if hit:
             skipped.append(CACHED_GREEN_NOTE.format(c=c, how=gate_record.skip_note(cwd, hit)))
             continue
