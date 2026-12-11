@@ -10,9 +10,10 @@ from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
 from pipeline import session as session_mod
-from pipeline.cli_wave_ask import open_asks
+from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
     BLOCKED_FILE,
+    BLOCKED_PHASE_HEADER,
     EXIT_BLOCKED,
     FEATURE_OPT,
     FIX_FIXED,
@@ -27,17 +28,14 @@ from pipeline.configuration import (
     FIXER_MAX_RUNS_KEY,
     FIXER_PROMPT,
     FIXES_DIR,
-    ORCH_LOG,
+    PHASES_DIR,
     RUN_MODE,
     STAGE_OPT,
-    TASKS_FILE,
     USAGE_TOKEN_KEYS,
     WORK_DIR,
     project,
 )
 from pipeline.fixer_report import FixHeader, parse_header
-from pipeline.tasks import parse_tasks
-from pipeline.util import read_jsonl
 
 RunDriver = Callable[[], int]
 RunFixer = Callable[[str, list[str], list[str]], dict | None]  # returns the session usage dict, None when none is reported
@@ -79,6 +77,27 @@ def _run_status(reports: Sequence[str]) -> str:
     return FIX_PARTIAL
 
 
+def blocked_dir(stage: str) -> str:
+    """The folder whose BLOCKED.md the fixer reads: the phase folder the feature block file of STAGE names, else STAGE.
+
+    The feature block file names a phase when its first line is BLOCKED_PHASE_HEADER for an existing phase folder under PHASES_DIR.
+    """
+    try:
+        with open(os.path.join(stage, BLOCKED_FILE), encoding="utf-8") as fh:
+            first = fh.readline().rstrip("\r\n")
+    except OSError:
+        return stage
+    phases = os.path.join(stage, PHASES_DIR)
+    try:
+        names = sorted(os.listdir(phases))
+    except OSError:
+        return stage
+    for name in names:
+        if first == BLOCKED_PHASE_HEADER.format(phase=name) and os.path.isdir(os.path.join(phases, name)):
+            return os.path.join(phases, name)
+    return stage
+
+
 def supervise(
     stage: str,
     run_driver: RunDriver,
@@ -92,32 +111,26 @@ def supervise(
     The loop stops and returns the blocked code when the driver exits with another code or the stage has no open asks,
     when an ask has used max_runs fixer runs, or when a run ends needs-lead or failed. The asks left open then go to the lead with their reports.
     """
-    runs: dict[str, int] = {}
+    runs: dict[tuple[str, str], int] = {}  # fixer runs per (block folder, ask id)
     while True:
         code = run_driver()
         if code != EXIT_BLOCKED or not settings.enabled:
             return code
-        asks = list(read_asks(stage))
+        folder = blocked_dir(stage)
+        asks = list(read_asks(folder))
         if not asks:
             return code
-        if any(runs.get(ask, 0) >= settings.max_runs for ask in asks):
+        if any(runs.get((folder, ask), 0) >= settings.max_runs for ask in asks):
             return code
-        reports = [report_path(stage, ask) for ask in asks]
+        reports = [report_path(folder, ask) for ask in asks]
         start = time.time()
-        usage = run_fixer(stage, asks, reports)
+        usage = run_fixer(folder, asks, reports)
         status = _run_status(reports)
-        record(stage, asks, start, time.time(), status, usage)
+        record(folder, asks, start, time.time(), status, usage)
         for ask in asks:
-            runs[ask] = runs.get(ask, 0) + 1
+            runs[(folder, ask)] = runs.get((folder, ask), 0) + 1
         if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
             return code
-
-
-def _known_steps(stage: str) -> set[str]:
-    """The step ids a stage knows: the task ids of its TASKS.md and every step named in its orch.jsonl."""
-    known = {row["id"] for row in parse_tasks(os.path.join(stage, TASKS_FILE))}
-    known.update(ev["task"] for ev in read_jsonl(os.path.join(stage, ORCH_LOG)) if isinstance(ev.get("task"), str))
-    return known
 
 
 def read_open_asks(stage: str) -> list[str]:
@@ -132,16 +145,19 @@ def read_open_asks(stage: str) -> list[str]:
         return []
     if not msg.strip():
         return []
-    known = _known_steps(stage)
-    steps = list(dict.fromkeys(step for step, _cause, _line, _count in open_asks(msg) if step in known))
+    known = known_steps(stage)
+    steps = list(dict.fromkeys(step for step, _cause, _line, _count in open_asks(msg, known) if step in known))
     return steps or [FIXER_FALLBACK_ASK]
 
 
-def run_fixer(stage: str, asks: list[str], reports: list[str]) -> dict:
-    """Run one fixer session in the working directory on the open asks; the agent writes one fix report per ask (see report_path). -> the session usage dict."""
-    cwd = os.getcwd()
-    prompt = FIXER_PROMPT.format(asks=", ".join(asks), reports=", ".join(reports))
-    return session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None)
+def run_fixer_in(cwd: str) -> RunFixer:
+    """The fixer runner of the working directory CWD: one session there on the open asks; the agent writes one fix report per ask (see report_path). -> the session usage dict."""
+
+    def run(stage: str, asks: list[str], reports: list[str]) -> dict | None:
+        prompt = FIXER_PROMPT.format(asks=", ".join(asks), reports=", ".join(reports))
+        return session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None)
+
+    return run
 
 
 def record_to_stage(stage: str, asks: list[str], start: float, end: float, status: str, usage: dict | None) -> None:

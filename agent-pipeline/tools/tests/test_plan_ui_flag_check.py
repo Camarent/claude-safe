@@ -19,10 +19,11 @@ class UiFlagCheckTest(unittest.TestCase):
     def setUp(self):
         self.d = tracked_mkdtemp()
 
-    def stage(self, ui_line, paths, title="build the page"):
-        """A one-task stage: task-1 with the given `UI:` line, Predicted paths and title."""
+    def stage(self, ui_line, paths, title="build the page", flags=""):
+        """A one-task stage: task-1 with the given `UI:` line, Predicted paths and title; FLAGS is the TASKS.md flags line."""
+        head = f"flags: {flags}\n\n" if flags else ""
         Path(self.d, "TASKS.md").write_text(
-            f"# Stage\n\n## Tasks\n- task-1 {title} - review: wave W1\n\n## Graph\nwave 1: task-1\n",
+            f"# Stage\n\n{head}## Tasks\n- task-1 {title} - review: wave W1\n\n## Graph\nwave 1: task-1\n",
             encoding="utf-8",
         )
         lines = [ui_line] if ui_line else []
@@ -74,6 +75,29 @@ class UiFlagCheckTest(unittest.TestCase):
     def test_title_word_ending_in_ui_is_not_the_ui_token(self):
         self.stage("UI: no", PLAIN_FILE, title="Build GUI: yes")
         self.assertFalse(plan_files.title_says_ui("Build GUI: yes"))
+        self.assertEqual(self.problems(), [])
+
+    def test_ui_flag_on_a_stage_with_no_ui_task_is_one_error_to_drop_the_flag(self):
+        self.stage("UI: no", PLAIN_FILE, flags="ui")
+        out = self.problems()
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith(UI_FLAG_PREFIX))
+        self.assertIn("drop the ui flag", out[0])
+
+    def test_ui_flag_on_a_stage_with_a_ui_task_passes(self):
+        self.stage("UI: yes", UI_FILE, flags="ui")
+        self.assertEqual(self.problems(), [])
+
+    def test_ui_flag_on_a_stage_whose_task_declares_ui_yes_passes(self):
+        self.stage("UI: yes", PLAIN_FILE, flags="ui")
+        self.assertEqual(self.problems(), [])
+
+    def test_ui_flag_on_a_stage_with_a_ui_title_passes(self):
+        self.stage("", PLAIN_FILE, title="final check UI: yes", flags="ui")
+        self.assertEqual(self.problems(), [])
+
+    def test_no_ui_flag_and_no_ui_task_is_not_an_error(self):
+        self.stage("UI: no", PLAIN_FILE)
         self.assertEqual(self.problems(), [])
 
     def test_check_stage_reports_the_ui_flag_error(self):

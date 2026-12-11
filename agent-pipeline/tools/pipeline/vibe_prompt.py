@@ -93,6 +93,11 @@ def _flag_values(args, flag):
     return [args[i + 1] for i, a in enumerate(args[:-1]) if a == flag]
 
 
+def work_dirs(dirs):
+    """-> the dirs among DIRS whose basename is the project work dir (WORK_DIR), in order: the one rule for which add-dir is a work dir."""
+    return [d for d in dirs if os.path.basename(os.path.normpath(d)) == WORK_DIR]
+
+
 def session_inputs(args, repo, changed_paths=()):
     """-> (prompt, agent tools, read dirs) of the vibe run for the claude session ARGS (claude.claude_args: `--agent NAME`, `--add-dir D`, the task prompt last).
     The prompt is render() of the agent file and the task prompt; the tools are the agent file's frontmatter tools; the read dirs are the `.work` dirs the
@@ -101,7 +106,7 @@ def session_inputs(args, repo, changed_paths=()):
     task_prompt = args[-1]
     agents = _flag_values(args, "--agent")
     agent_file = os.path.join(os.environ.get(ENV_AGENTS_DIR, DEFAULT_AGENTS_DIR), agents[0] + ".md") if agents else ""
-    read_dirs = [d for d in _flag_values(args, ADD_DIR_FLAG) if os.path.basename(os.path.normpath(d)) == WORK_DIR]
+    read_dirs = work_dirs(_flag_values(args, ADD_DIR_FLAG))
     notes_dirs = [os.path.join(os.path.dirname(os.path.normpath(d)), SCOPE_NOTES_DIR) for d in read_dirs]  # the project notes sit next to `.work`
     read_dirs += [d for d in notes_dirs if os.path.isdir(d)]
     if not agent_file or not os.path.isfile(agent_file):

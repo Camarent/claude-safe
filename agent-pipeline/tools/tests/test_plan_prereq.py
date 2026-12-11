@@ -91,13 +91,19 @@ class EditTaskDepends(unittest.TestCase):
         self.assertEqual(self.depends()[tid(2)], [tid(1)])
 
     def test_a_same_wave_dependency_moves_the_task_and_its_dependents_to_a_later_wave(self):
+        stage = os.path.join(self.d, ".work", "s")
+        # task-1 and task-3 share a/x.py in different waves with no depends: the wave-chain check reports it
+        before = plan_check.errors_of(plan_check.check_stage(stage)[1])
+        self.assertTrue(any(e.startswith("wave-chain:") for e in before), before)
         rc, err = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "3")  # task-3 sits in the same wave 2
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.depends()[tid(2)], [tid(3)])
-        waves = {e["id"]: e["wave"] for e in plan_files.read_entries(os.path.join(self.d, ".work", "s"))}
+        waves = {e["id"]: e["wave"] for e in plan_files.read_entries(stage)}
         self.assertEqual((waves[tid(3)], waves[tid(2)]), (2, 3))
         self.assertIn("Wave: W3", Path(self.d, ".work", "s", tid(2) + ".md").read_text(encoding="utf-8"))
-        self.assertEqual(plan_check.errors_of(plan_check.check_stage(os.path.join(self.d, ".work", "s"))[1]), [])
+        rc, err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "1")  # the chain that clears the wave-chain error
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(plan_check.errors_of(plan_check.check_stage(stage)[1]), [])
 
     def test_refuses_a_cycle_an_unknown_and_itself_and_a_started_task_that_would_have_to_move(self):
         for dep in ("99", "2"):

@@ -4,9 +4,9 @@ import json
 import os
 import subprocess
 
-from audit.gate_tail import gate_tail
+from audit.gate_tail import _is_warning, gate_tail
 
-from . import ci_clean, pr_base, pr_checkruns, pr_findings
+from . import ci_clean, gate_record, pr_base, pr_checkruns, pr_findings
 from .ci_drift import ci_commands, ignore_hint
 from .configuration import (
     CHECKS_TIMEOUT_S,
@@ -24,9 +24,10 @@ from .pr_base import (
     _run,
 )
 from .pr_checkruns import CiReadError  # re-exported: the gate and the tests name it from pr_ops
-from .pr_findings_brief import remember_seen, seen_keys, write_brief
+from .pr_findings_brief import write_brief
 from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, poll, queued_unstarted
 from .steps_finaltest import record_flake, rerun_cmd, test_files
+from .util import strip_qrun_prefix
 
 
 def checks_timeout(cfg) -> float:
@@ -40,11 +41,11 @@ def _has_origin(repo):
 
 
 def _ci_runs(repo, sha):
-    """-> [{name, status, conclusion, started}] (upper case, like a status rollup; started is the startedAt text, "" when none) of the workflow runs of one commit; [] when the commit has no runs.
+    """-> [{name, status, conclusion, started, id}] (upper case, like a status rollup; started is the startedAt text, "" when none; id is the run databaseId, None when none) of the workflow runs of one commit; [] when the commit has no runs.
     Raises CiReadError when the read fails (no sha, gh error, bad JSON). Reads Actions runs through `gh run list`; the check runs are read by pr_checkruns."""
     if not sha:
         raise CiReadError("the head commit of the PR is unknown: CI cannot be read")
-    r = pr_base._run(["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion,startedAt"], repo)
+    r = pr_base._run(["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion,startedAt,databaseId"], repo)
     if r.returncode:
         raise CiReadError(f"gh run list failed for {sha}: {(r.stderr or r.stdout).strip()[-200:]}")
     try:
@@ -59,6 +60,7 @@ def _ci_runs(repo, sha):
             "status": (x.get("status") or "").upper(),
             "conclusion": (x.get("conclusion") or "").upper(),
             "started": x.get("startedAt") or "",
+            "id": x.get("databaseId"),
         }
         for x in rows
         if isinstance(x, dict)
@@ -80,23 +82,59 @@ def _ci_failed(runs):
     return pr_checkruns.red(runs)
 
 
-def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock):
+def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, sha=None):
     """Checks of BR -> CompletedProcess: rc 0 green, 1 red or "no checks reported", GH_CHECKS_PENDING_RC pending. Reads the workflow
-    runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the PR head, never `gh pr checks`.
-    A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s. With `queued_names` (a list), the names of the runs QUEUED with no start time are appended to it."""
-    runs = ci_wait(_head_runs, repo, cfg, br, limit, clock) if limit else _head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid"))
+    runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the head SHA, never `gh pr checks`; None reads the PR head.
+    A failed read raises CiReadError, never "no checks reported". With `limit`, waits up to `limit` s. With `queued_names` (a list), the names of the runs QUEUED with no start time are appended to it.
+    The head sha read is the args of the answer, so a red text can name it."""
+    if sha is None:
+        sha = pr_base._view(repo, br, "headRefOid")
+    runs = ci_wait(_head_runs, repo, cfg, br, limit, clock, sha) if limit else _head_runs(repo, cfg, sha)
     if queued_names is not None:
         queued_names.extend(queued_unstarted(runs))
     pending = bool(pr_checkruns.pending(runs))
     bad = _ci_failed(runs)
     rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
-    # args label the answer only: the reads are `gh run list --commit <head sha>` and the check runs of the head (see _head_runs)
-    return subprocess.CompletedProcess(["gh", "run", "list", "--commit", "<head sha>"], rc, out, "")
+    return subprocess.CompletedProcess(["gh", "run", "list", "--commit", sha or ""], rc, out, "")
 
 
-def _failing(repo, cfg, br):
-    """-> the names of the red runs of the PR head (workflow and check runs, as _pr_checks reads them)."""
-    return _ci_failed(_head_runs(repo, cfg, pr_base._view(repo, br, "headRefOid")))
+def _failing(repo, cfg, br, sha=None):
+    """-> the names of the red runs of the head SHA (workflow and check runs, as _pr_checks reads them); None reads the PR head."""
+    if sha is None:
+        sha = pr_base._view(repo, br, "headRefOid")
+    return _ci_failed(_head_runs(repo, cfg, sha))
+
+
+def _log_tail(out, n) -> str:
+    """-> the last N lines of the CI log OUT in log order, coverage warnings dropped; "" when N is 0 or less. Unlike `_tail`, no FAIL line is moved up: the end of the log is the failure's end."""
+    if n <= 0:
+        return ""
+    kept = [line for line in out.rstrip().splitlines() if not _is_warning(line)]
+    return "\n".join(kept[-n:])
+
+
+def _run_log_tail(repo, run, n) -> str:
+    """-> the name of the red workflow run RUN and the last N lines of its `gh run view --log-failed`; a failed read is one note line, never an error."""
+    head = f"{run['name']} (run {run['id']})"
+    try:
+        r = pr_base._run(["gh", "run", "view", str(run["id"]), "--log-failed"], repo)
+    except Blocked as err:
+        return f"{head}: failed log unreadable: {err}"
+    if r.returncode:
+        return f"{head}: failed log unreadable: {(r.stderr or r.stdout).strip()[-200:]}"
+    return f"{head}, last {n} lines:\n{_log_tail(r.stdout or '', n)}"
+
+
+def red_log_tails(repo, cfg, sha) -> str:
+    """-> the log tail of each red workflow run of commit SHA (`_run_log_tail`, N = `pr_gate_tail_lines`), one block per run; "" when N is 0 or less, no workflow run is red, or the run list cannot be read (a check run has no log here)."""
+    n = cfg.get(PR_GATE_TAIL_LINES_KEY, PR_GATE_TAIL_LINES_DEFAULT)
+    if n <= 0:
+        return ""
+    try:
+        rows = _ci_runs(repo, sha)
+    except (CiReadError, Blocked):  # the red text stands without the tail
+        return ""
+    return "\n".join(_run_log_tail(repo, x, n) for x in rows if x["id"] is not None and pr_checkruns.red([x]))
 
 
 def _gate_kw(name, repo) -> dict:
@@ -149,16 +187,34 @@ def _red_ci_line(c, r) -> str:
     return f'`{c}` -> add `ci_drift_ignore` entry "{ignore_hint(c)}"'
 
 
+CACHED_GATE_NOTE = "skipped {c}: {how}"  # the note of a gate not run again: it passed on the identical tree, so it is not run again.
+
+
+def _passed_gate(repo, c, tree):
+    """The green record of project gate command C on TREE (skip it), or None: no tree or a record error runs the gate as before. The key is the argv final-test records (`audit/final_check.py`): `sh -c` of C without its qrun prefix."""
+    if tree is None:
+        return None
+    try:
+        return gate_record.find_passed(repo, ["sh", "-c", strip_qrun_prefix(c)], tree)
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return None
+
+
 def _gates_gate(repo, cfg, br, runner=None):
-    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO, before the push; a red gate runs once more: green on the retry is a flake and counts green, and so does a red gate whose failing test files pass alone; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `_run`."""
+    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO, before the push; a gate with a green record for the identical tree is skipped and named. A red gate runs once more: green on the retry is a flake and counts green, and so does a red gate whose failing test files pass alone; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `_run`."""
     run_cmd = runner or _run
     gates = all_gates_of(cfg)
     ci = ci_commands(repo, cfg)
     before = ci_clean.snapshot(repo)
     tail_n = cfg.get(PR_GATE_TAIL_LINES_KEY, PR_GATE_TAIL_LINES_DEFAULT)
-    red = []
+    red, skipped = [], []
     try:
         for g in gates:
+            # re-hash per gate: an earlier gate may have written files, so the tree is the one this gate would run on.
+            hit = _passed_gate(repo, g["cmd"], gate_record.tree_hash(repo))
+            if hit is not None:
+                skipped.append(CACHED_GATE_NOTE.format(c=g["cmd"], how=gate_record.skip_note(repo, hit)))
+                continue
             entry = _red_gate(repo, cfg, g, run_cmd, tail_n)
             if entry is not None:
                 red.append(entry)
@@ -170,7 +226,7 @@ def _gates_gate(repo, cfg, br, runner=None):
         ci_clean.remove_new(repo, before)
     if red:
         raise Blocked(f"{PR_GATES_STEP} red on {br}: {'; '.join(red)}; fix them, then run pr-ready again")
-    return f"{PR_GATES_STEP}: {len(gates) + len(ci)} command(s) green"
+    return "\n".join([f"{PR_GATES_STEP}: {len(gates) + len(ci)} command(s) green", *skipped])
 
 
 CI_OFF_NOTE = "CI unavailable by setting: merged on green local gates"
@@ -200,14 +256,13 @@ def _findings_gate(a_dir, repo, cfg, stage, br, final, rnd) -> str:
     if number is None:
         raise Blocked(f"cannot read the PR number of {br}: its alerts were not checked")
     # the final gate ignores the keys of earlier rounds: a review comment reported before and still open blocks the merge
-    found = pr_findings.pr_alerts(repo, number, base_ref, br, seen=() if final else seen_keys(a_dir, stage))
+    found = pr_findings.pr_alerts(repo, number, base_ref, br)
     new, old = found["new"], found["old"]
     if not new:
         return f"no new findings; old: {', '.join(pr_findings.alert_urls(old, repo)) or 'none'}"
     if final:
         raise Blocked(pr_findings.blocked_text(new, repo))
     path = write_brief(a_dir, stage, new, rnd)
-    remember_seen(a_dir, stage, new)  # a later round leaves these review comments out: they were reported in this round
     raise FindingsFound(f"{len(new)} new finding(s) on {br}; brief: {path}\n{pr_findings.blocked_text(new, repo)}")
 
 
@@ -227,8 +282,9 @@ def _checks_wait(repo, cfg, br, clock=SystemClock):
     if c is None:
         raise Blocked(f"checks of {br} still pending after the wait: merge by hand when green, then skip master-merged")
     if c.returncode and "no checks reported" not in (c.stdout + c.stderr):
-        names = _failing(repo, cfg, br)
-        raise Blocked(f"checks of {br} are not green ({', '.join(names) or 'pending'}): merge by hand when they are, then skip master-merged")
+        sha = c.args[-1]
+        names = _failing(repo, cfg, br, sha)
+        raise Blocked(f"checks of {br} at {sha} are not green ({', '.join(names) or 'pending'}): merge by hand when they are, then skip master-merged")
 
 
 def _checks_gate(repo, cfg, br, clock=SystemClock):

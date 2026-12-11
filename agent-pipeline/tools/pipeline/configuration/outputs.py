@@ -1,59 +1,60 @@
 """The files a vibe dev run may never write, even when its task's Outputs line lists them (vibe_outputs.protected_output): driver state, plan, task, verdict and report files."""
 
-from .env import GUARD_LOG_FILE
-from .layout import (
-    AUDIT_FILE_RE,
-    BASE_FILE,
-    BLOCKED_FILE,
-    CHAIN_FILE,
-    FEATURE_HANDOFF_FILE,
-    GAPS_FILE,
-    METRICS_LOG,
-    ORCH_LOG,
-    PLAN_CONTEXT_FILE,
-    PLAN_DONE_STATE_FILE,
-    PLAN_FILE,
-    PREFLIGHT_MARKER,
-    REQUEST_FILE,
-    SCOPE_FILE_RE,
-    TASK_FILE_RE,
-    TASKGATES_FILE_RE,
-    TASKS_FILE,
-    VERDICT_FILE_RE,
-)
-from .limits import ACCEPTANCE_FILE, ACCEPTANCE_REVIEW_FILE, PLAN_NOTES_FILE, PLAN_REVIEW_GAPS_FILE, PLAN_REVIEW_REPORT_FILE
-from .tuning import DENIAL_LOG_NAME, MERGE_RESIDUE_FILE, PGID_FILE_NAME
-from .verdicts import FEATURE_LOCK
+import importlib
+import pkgutil
 
-OUTPUT_PROTECTED_NAMES = (
-    PLAN_FILE,
-    REQUEST_FILE,
-    PLAN_CONTEXT_FILE,
-    TASKS_FILE,
-    PLAN_DONE_STATE_FILE,
-    ORCH_LOG,
-    METRICS_LOG,
-    PREFLIGHT_MARKER,
-    BLOCKED_FILE,
-    GAPS_FILE,
-    BASE_FILE,
-    PGID_FILE_NAME,
-    DENIAL_LOG_NAME,
-    MERGE_RESIDUE_FILE,
-    GUARD_LOG_FILE,
-    ACCEPTANCE_FILE,
-    ACCEPTANCE_REVIEW_FILE,
-    PLAN_REVIEW_REPORT_FILE,
-    PLAN_REVIEW_GAPS_FILE,
-    FEATURE_LOCK,
-    CHAIN_FILE,
-    FEATURE_HANDOFF_FILE,
-    PLAN_NOTES_FILE,
-)  # driver state, plan and review files a vibe run may not write by name, even when its task Outputs line names them
+from .layout import AUDIT_FILE_RE, SCOPE_FILE_RE, TASK_FILE_RE, TASKGATES_FILE_RE, VERDICT_FILE_RE
+
+STATE_NAME_SUFFIXES = ("_FILE", "_LOG", "_NAME", "_MARKER", "_LOCK")  # constant name endings that name a driver state file in a configuration module
+
+
+def _driver_state_file_names() -> dict[str, str]:
+    """-> {constant name: bare file name} for every uppercase constant of every configuration module whose name ends in STATE_NAME_SUFFIXES and whose
+    value is a bare file name (no slash, no space, no `{` template; template samples are covered by OUTPUT_PROTECTED_RES)."""
+    package = importlib.import_module(__package__)
+    return {
+        attr: value
+        for info in pkgutil.iter_modules(package.__path__)
+        for module in [importlib.import_module(f"{package.__name__}.{info.name}")]
+        for attr, value in vars(module).items()
+        if attr.isupper()
+        and attr.endswith(STATE_NAME_SUFFIXES)
+        and isinstance(value, str)
+        and value
+        and "/" not in value
+        and "{" not in value
+        and not any(char.isspace() for char in value)
+    }
+
+
+OUTPUT_EXEMPT_NAMES = (
+    ("ENV_REPORT_FILE", "env var name holding a path, not a file name"),
+    ("ENV_GUARD_LOG", "env var name holding a path, not a file name"),
+    ("ENV_LEAD_LOG", "env var name holding a path, not a file name"),
+    ("PROJECT_FILE", "pipeline.json: project settings the dev may edit in the repo"),
+    ("GITIGNORE_FILE", ".gitignore: tracked repo file the dev may edit"),
+    ("GITATTRIBUTES_FILE", ".gitattributes: tracked repo file the dev may edit"),
+    ("CLAUDE_FILE", "CLAUDE.md: project notes file the dev may edit"),
+    ("KNIP_CONFIG_FILE", "knip config: tracked repo file the dev may edit"),
+    ("FRONT_PKG_FILE", "package.json: tracked repo file the dev may edit"),
+    ("AFFECTED_SKIP_FILE", "conftest.py: test support file the dev may edit"),
+    ("SQUASH_MSG_FILE", "git's own file in the git dir, not a worktree path"),
+    ("COV_GATE_NAME", "gate name, not a file name"),
+    ("SERVE_DIR_NAME", "folder name, not a file name"),
+    ("DRIVER_CMD_NAME", "command name, not a file name"),
+    ("PYTEST_NAME", "test runner name, not a file name"),
+    ("RULES_FILE", "AGENTS.md: repo rules file the dev may edit"),
+)  # bare file name constants that are no driver state: name, one-line reason (the guard test checks each)
+
+OUTPUT_PROTECTED_NAMES = tuple(
+    sorted({value for name, value in _driver_state_file_names().items() if name not in {n for n, _ in OUTPUT_EXEMPT_NAMES}})
+)  # derived from the driver state file constants of the configuration package: a new state file is protected without a list entry
 OUTPUT_PROTECTED_RES = (
     TASK_FILE_RE,
     VERDICT_FILE_RE,
     AUDIT_FILE_RE,
     SCOPE_FILE_RE,
     TASKGATES_FILE_RE,
-)  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports
+    r"^acceptance-timings-.*\.log$",  # ACCEPTANCE_TIMINGS_LOG
+    r"^fix-.*\.md$",  # FIX_REPORT_NAME
+)  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, and the timing and fix report names

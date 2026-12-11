@@ -36,7 +36,7 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 
 ## Build and test commands
 - Build images: `./run.sh --rebuild`.
-- Checks: `scripts/dev.sh check` (ruff, format, mypy, public-words gate); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`; `scripts/dev.sh ccn` (complexity limit 15 over the Python and JavaScript of `agent-pipeline/tools`); `scripts/dev.sh links` (relative links and anchors in the docs).
+- Checks: `scripts/dev.sh check` (ruff, format, mypy, public-words gate, shellcheck and hadolint through `shlint`); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`; `scripts/dev.sh ccn` (complexity limit 15 over the Python and JavaScript of `agent-pipeline/tools`); `scripts/dev.sh links` (relative links and anchors in the docs).
 - CI (the `ci` workflow) runs check, dead, sec, ccn, links, the cov run, shellcheck over the runner scripts, hadolint over the Dockerfile, and the node test of the UX shots helper. Fetched binaries (hadolint, gitleaks) are checked against a pinned sha256 before they run.
 - Container suite: `scripts/image_test.sh [IMAGE]`.
 - Pre-PR gate: `scripts/pr-gate.sh`.

@@ -13,12 +13,23 @@ from pipeline import pr_base, pr_checkruns, pr_checks, pr_findings, pr_ops, pr_r
 from pipeline.configuration import FAIL
 
 CFG = {"ci_available": True}
-VIEW = {"number": 7, "baseRefName": "master", "createdAt": "2026-01-01T00:00:00Z"}
+VIEW = {"number": 7, "baseRefName": "master", "createdAt": "2026-01-01T00:00:00Z", "headRefOid": "sha"}
 HEAD_VIEW = {**VIEW, "headRefOid": "sha", "isDraft": False}
 
 
+_NO_LOG_TAILS = mock.patch.object(pr_ready, "red_log_tails", return_value="")  # the real read runs gh; test_pr_ci_log_tail covers it
+
+
+def setUpModule():
+    _NO_LOG_TAILS.start()
+
+
+def tearDownModule():
+    _NO_LOG_TAILS.stop()
+
+
 def R(rc=0, out="", err=""):
-    return SimpleNamespace(returncode=rc, stdout=out, stderr=err)
+    return SimpleNamespace(returncode=rc, stdout=out, stderr=err, args=["gh", "run", "list", "--commit", "sha"])
 
 
 def fake(table):
@@ -89,31 +100,6 @@ class FindingsGateTest(unittest.TestCase):
         self.enter(mock.patch.object(pr_findings, "pr_alerts", side_effect=AssertionError("must not be called")))
         self.assertEqual(pr_ops._findings_gate(self.tmp.name, self.tmp.name, {"ci_available": False}, "s", "b", False, 1), "")
 
-    def test_review_comment_reported_in_round_one_is_not_reported_in_round_two(self):
-        bot = pr_findings.Alert(kind="review-comment", number=31, rule="", severity="", path="a.py", line=3, message="bot says", help="", url="https://x/31")
-
-        def pr_alerts(repo, number, base, br, say=print, seen=()):
-            return {"new": [] if pr_findings._review_key(bot) in seen else [bot], "old": [], "diff": set()}
-
-        self.enter(mock.patch.object(pr_findings, "pr_alerts", side_effect=pr_alerts))
-        with self.assertRaises(pr_ops.FindingsFound):
-            pr_ops._findings_gate(self.tmp.name, self.tmp.name, CFG, "s", "b", False, 1)
-        self.assertEqual(pr_ops._findings_gate(self.tmp.name, self.tmp.name, CFG, "s", "b", False, 2), "no new findings; old: none")
-
-    def test_review_comment_reported_in_round_one_still_blocks_the_final_gate(self):
-        bot = pr_findings.Alert(kind="review-comment", number=31, rule="", severity="", path="a.py", line=3, message="bot says", help="", url="https://x/31")
-
-        def pr_alerts(repo, number, base, br, say=print, seen=()):
-            return {"new": [] if pr_findings._review_key(bot) in seen else [bot], "old": [], "diff": set()}
-
-        self.enter(mock.patch.object(pr_findings, "pr_alerts", side_effect=pr_alerts))
-        with self.assertRaises(pr_ops.FindingsFound):
-            pr_ops._findings_gate(self.tmp.name, self.tmp.name, CFG, "s", "b", False, 1)
-        with self.assertRaises(pr_base.Blocked) as cm:
-            pr_ops._findings_gate(self.tmp.name, self.tmp.name, CFG, "s", "b", True, 2)
-        self.assertNotIsInstance(cm.exception, pr_ops.FindingsFound)
-        self.assertIn("https://x/31", str(cm.exception))
-
 
 class ReadyStepTest(unittest.TestCase):
     """The ready step of _pr_step runs the findings gate after _ready."""
@@ -167,7 +153,7 @@ class ReadyStepTest(unittest.TestCase):
     def test_red_ci_without_new_alert_stays_ci_red(self):
         with self.red_ci(), self.assertRaises(pr_ops.CiRed) as cm:
             self.step({"new": [], "old": []})
-        self.assertIn("CI red on b: CodeQL", str(cm.exception))
+        self.assertIn("CI red on b at sha: CodeQL", str(cm.exception))
 
     def test_red_ci_final_with_new_alert_is_blocked_with_alert_text(self):
         with self.red_ci(), self.assertRaises(pr_base.Blocked) as cm:

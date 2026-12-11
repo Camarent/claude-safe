@@ -24,6 +24,7 @@ from pipeline import (
     gate_record,
     gate_secrets,
     gate_slots,
+    gate_source_guards,
     gitx,
     linkguard,
     maincheck,
@@ -59,6 +60,7 @@ from pipeline.configuration import (
 )
 from pipeline.plan_check import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
+from pipeline.plan_testcmd import bare_part
 from pipeline.util import read_text
 
 TIMEOUT_S = GATE_TIMEOUT_S
@@ -66,6 +68,9 @@ TAIL_LINES = 40
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 SCAN_NOTE_PREFIXES = ("secret scan error:", "gitleaks exit ")  # gate_secrets.scan_diff reports its own failures as lines of these forms: notes, never findings
 NO_DIFF_NOTE = "job-diff checks skipped: the job diff is unavailable"  # the skip note of every job-diff check when the diff cannot be read
+NO_TEST_NOTE = "test run skipped: the task has no Test line"  # the note of a task with no Test line: nothing ran
+CACHED_GREEN_NOTE = "skipped {c}: {how}"  # the note of a Test line not run again: it passed on the identical tree ({how}: the record)
+NOT_GREEN_SKIP_NOTES = (NO_TEST_NOTE, NO_DIFF_NOTE)  # skip notes that mean no green check: a task with no Test line, an unreadable job diff
 
 
 def _test_cmds(text, lead):
@@ -154,10 +159,23 @@ def _passed(cwd, c, tree):
         return None
 
 
+def _bare_note(c, kind):
+    """-> the FAIL note for a Test line C of KIND that holds a shell operator testrun cannot run: testrun runs no shell, so the line is never run."""
+    return f"FAIL {kind} `{c}` holds a shell operator testrun cannot run (no shell): wrap the shell part as cs-qrun -- bash -c '...'"
+
+
+def _bare_refusals(cmds):
+    """-> FAIL note lines for the dev's Test line commands CMDS that hold a shell operator (`bare_part`); those lines never run."""
+    return [_bare_note(c, "Test line") for c in cmds if bare_part(c)]
+
+
 def _run_lead(cwd, cmds, runner):
-    """Run the lead-verified Test lines in cwd, every time (no green-tree skip). -> FAIL note lines for the red ones; the dev verdict is not changed."""
+    """Run the lead-verified Test lines in cwd, every time (no green-tree skip). -> FAIL note lines for the red ones and for the lines with a bare shell operator (never run); the dev verdict is not changed."""
     notes = []
     for line in cmds:
+        if bare_part(line):
+            notes.append(_bare_note(line, "lead-verified"))
+            continue
         for c in and_parts(line):
             try:
                 p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT_S)
@@ -172,10 +190,21 @@ def _run_lead(cwd, cmds, runner):
     return notes
 
 
+def job_base(cwd, d, stage):
+    """The job base of the task diff in cwd: the merge-base of HEAD and the stage work branch, else HEAD~1."""
+    return (gitx.try_out(cwd, "merge-base", "HEAD", work_branch(project(d), stage)) or "").strip() or "HEAD~1"
+
+
 def gate_findings(cwd, d, stage):
-    """Secret scan and path-dependent asserts of the task diff in cwd, against the job base (merge-base of HEAD and the stage work branch, else HEAD~1) -> finding lines and scanner note lines."""
-    base = (gitx.try_out(cwd, "merge-base", "HEAD", work_branch(project(d), stage)) or "").strip() or "HEAD~1"
+    """Secret scan and path-dependent asserts of the task diff in cwd, against the job base -> finding lines and scanner note lines."""
+    base = job_base(cwd, d, stage)
     return gate_secrets.scan_diff(cwd, base, project(d)) + gate_paths.path_dependent_tests(cwd, base)
+
+
+def _guard_red(cwd, d, stage, runner, slots):
+    """-> (verdict, note) of the source guard run when it is red, else None. Nothing runs unless `source_guard_tests` lists a file that exists and the diff changes a test file."""
+    cmd = gate_source_guards.guard_cmd(project(d), cwd, job_base(cwd, d, stage))
+    return _run_line(cwd, cmd, runner, slots) if cmd else None
 
 
 def _gate(cwd, d, stage, scan):
@@ -188,15 +217,25 @@ def _gate(cwd, d, stage, scan):
     return [x for x in lines if not x.startswith(SCAN_NOTE_PREFIXES)], notes
 
 
+def _in_tree(cwd, top):
+    """True when the job tree under cwd holds a package folder or a module file named TOP. AFFECTED_SKIP_DIRS (.git, .wt, ...) are not searched."""
+    for _root, dirs, files in os.walk(cwd):
+        dirs[:] = [x for x in dirs if x not in AFFECTED_SKIP_DIRS]
+        if top in dirs or f"{top}.py" in files:
+            return True
+    return False
+
+
 def _red_verdict(cwd, c, p):
-    """-> (BLOCKED or FAIL, note) of a Test line C that exited non-zero in process P: a missing module or command is BLOCKED, the dev's own bad import or a red test is FAIL."""
+    """-> (BLOCKED or FAIL, note) of a Test line C that exited non-zero in process P: a missing third-party module or command is BLOCKED; a repo module missing from the import (in the job tree, or imported by the change), or a red test, is FAIL."""
     full = (p.stdout + p.stderr).strip()
     out = "\n".join(full.splitlines()[-TAIL_LINES:])
     missing = re.search(r"No module named '?([\w.]+)", full)
-    if missing and not _imported_by_changes(cwd, missing.group(1).split(".")[0]):
+    top = missing.group(1).split(".")[0] if missing else ""
+    if missing and not (_in_tree(cwd, top) or _imported_by_changes(cwd, top)):
         return BLOCKED, f"`{c}` cannot run (module {missing.group(1)} not installed):\n{out}"
-    if missing:  # the dev's own bad import: a red test
-        return FAIL, f"`{c}` exited {p.returncode}: the changed code imports {missing.group(1)}:\n{out}"
+    if missing:  # a repo module or the dev's own bad import: a red test
+        return FAIL, f"`{c}` exited {p.returncode}: repo-local or changed-code import {missing.group(1)} fails:\n{out}"
     if p.returncode in BLOCKED_EXIT or "command not found" in full:
         return BLOCKED, f"`{c}` cannot run (exit {p.returncode}; missing command):\n{out}"
     return FAIL, f"`{c}` exited {p.returncode}:\n{out}"
@@ -282,7 +321,10 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
     if outside:
         return outside_verdict(outside)
     if not cmds and not leads:
-        return DONE, "test run skipped: the task has no Test line"
+        return DONE, NO_TEST_NOTE
+    bare = _bare_refusals(cmds)
+    if bare:
+        return FAIL, "\n".join(bare)
     cwd = workdir(d, stage, task)
     if cwd is None:
         return BLOCKED, "no job worktree for this task: the Test lines would run on the main checkout, so they were not run"
@@ -298,6 +340,9 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
         red = _run_line(cwd, affected, runner, slots)
         if red:
             return red
+    red = _guard_red(cwd, d, stage, runner, slots)
+    if red:
+        return red
     lead_notes = _run_lead(cwd, leads, runner)  # a red lead-verified line is a note, never a BLOCKED or FAIL of the dev
     fail, skips = _diff_findings(cwd, d, stage, task, diff_fn)
     if fail:
@@ -314,7 +359,7 @@ def _run_cmds(cwd, cmds, tree, runner, slots):
     for c in (part for line in cmds for part in and_parts(line)):
         hit = _passed(cwd, c, tree) if tree else None
         if hit:
-            skipped.append(f"skipped {c}: {gate_record.skip_note(cwd, hit)}")
+            skipped.append(CACHED_GREEN_NOTE.format(c=c, how=gate_record.skip_note(cwd, hit)))
             continue
         red = _run_line(cwd, c, runner, slots)
         if red:

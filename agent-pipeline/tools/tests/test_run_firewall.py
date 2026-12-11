@@ -208,6 +208,11 @@ class EntrypointFirewallPrintTest(unittest.TestCase):
         self.assertIn("FilterDefaultDeny Yes", lines)
         self.assertIn('Filter "/etc/tinyproxy/filter"', lines)
 
+    def test_connect_tunnels_only_to_port_443(self):
+        lines = run_firewall_print(self, PRINT_ALLOW)
+        self.assertIn("ConnectPort 443", lines)
+        self.assertEqual([line for line in lines if line.startswith("ConnectPort ")], ["ConnectPort 443"])
+
     def test_listed_host_matches_and_unlisted_host_does_not(self):
         regexes = filter_regexes(run_firewall_print(self, PRINT_ALLOW))
         matches = [rx for rx in regexes if re.search(rx, "api.anthropic.com")]

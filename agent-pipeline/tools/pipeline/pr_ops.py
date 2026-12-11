@@ -62,7 +62,7 @@ from .pr_checks import (
     checks_timeout,
     ci_off,
 )
-from .pr_findings_brief import remember_seen, seen_keys, write_brief  # noqa: F401 re-export: importers and tests name it through pr_ops
+from .pr_findings_brief import write_brief  # noqa: F401 re-export: importers and tests name it through pr_ops
 from .pr_land import (
     _back,  # noqa: F401 re-export: importers and tests name it through pr_ops
     _clean_repo,  # noqa: F401 re-export: importers and tests name it through pr_ops

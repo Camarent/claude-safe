@@ -43,8 +43,9 @@ RUN mkdir -p -m 755 /etc/apt/keyrings \
 RUN apt-get update \
     && case "$(dpkg --print-architecture)" in \
         amd64) \
-            curl -fsSL https://dl.google.com/linux/linux_signing_key.pub \
-              | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg \
+            curl -fsSL -o /tmp/google-chrome.pub https://dl.google.com/linux/linux_signing_key.pub \
+            && gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg /tmp/google-chrome.pub \
+            && rm -f /tmp/google-chrome.pub \
             && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" \
               > /etc/apt/sources.list.d/google-chrome.list \
             && apt-get update \
@@ -69,7 +70,9 @@ ARG UV_VERSION=0.13.12
 ARG UV_INSTALLER_SHA256=51781aafe6950cc659f79873e1bdca55fbb9da6e0ef650bf98093a0f0aaaf453
 ENV UV_INSTALL_DIR=/usr/local/bin
 RUN curl -fsSL -o /tmp/uv-installer.sh "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-installer.sh" \
-    && echo "${UV_INSTALLER_SHA256}  /tmp/uv-installer.sh" | sha256sum -c - \
+    && echo "${UV_INSTALLER_SHA256}  /tmp/uv-installer.sh" > /tmp/uv-installer.sha256 \
+    && sha256sum -c /tmp/uv-installer.sha256 \
+    && rm -f /tmp/uv-installer.sha256 \
     && sh /tmp/uv-installer.sh \
     && rm -f /tmp/uv-installer.sh
 
@@ -89,7 +92,9 @@ RUN case "$(dpkg --print-architecture)" in \
     esac \
     && curl -fsSL -o /tmp/snip.tar.gz \
        "https://github.com/edouard-claude/snip/releases/download/v${SNIP_VERSION}/snip_${SNIP_VERSION}_linux_${snipArch}.tar.gz" \
-    && echo "${snipSha}  /tmp/snip.tar.gz" | sha256sum -c - \
+    && echo "${snipSha}  /tmp/snip.tar.gz" > /tmp/snip.sha256 \
+    && sha256sum -c /tmp/snip.sha256 \
+    && rm -f /tmp/snip.sha256 \
     && tar -xzf /tmp/snip.tar.gz -C /tmp \
     && install -m 755 /tmp/snip /usr/local/bin/snip \
     && rm -f /tmp/snip.tar.gz /tmp/snip
@@ -105,7 +110,9 @@ RUN case "$(dpkg --print-architecture)" in \
         *) echo "unsupported arch for gitleaks: $(dpkg --print-architecture)" >&2; exit 1 ;; \
     esac \
     && curl -fsSL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${gitleaksArch}.tar.gz" \
-    && echo "${gitleaksSha}  /tmp/gitleaks.tar.gz" | sha256sum -c - \
+    && echo "${gitleaksSha}  /tmp/gitleaks.tar.gz" > /tmp/gitleaks.sha256 \
+    && sha256sum -c /tmp/gitleaks.sha256 \
+    && rm -f /tmp/gitleaks.sha256 \
     && mkdir /tmp/gitleaks \
     && tar -xzf /tmp/gitleaks.tar.gz -C /tmp/gitleaks gitleaks \
     && install -m 755 /tmp/gitleaks/gitleaks /usr/local/bin/gitleaks \
@@ -132,8 +139,8 @@ RUN UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin sh -c '\
     && uv tool install "lizard${LIZARD_VERSION:+==$LIZARD_VERSION}" \
     && uv tool install "ruff${RUFF_VERSION:+==$RUFF_VERSION}" \
     && uv tool install "pytest${PYTEST_VERSION:+==$PYTEST_VERSION}" --with "pytest-cov${PYTEST_COV_VERSION:+==$PYTEST_COV_VERSION}"' \
-    && coverage --version | head -1 && pip-audit --version && bandit --version | head -1 \
-    && vulture --version && lizard --version && ruff --version && pytest --version && pytest --help | grep -q -- --cov && ctags --version | head -1
+    && coverage --version && pip-audit --version && bandit --version \
+    && vulture --version && lizard --version && ruff --version && pytest --version && pytest --help > /tmp/pytest-help.txt && grep -q -- --cov /tmp/pytest-help.txt && rm -f /tmp/pytest-help.txt && ctags --version
 
 # Language servers for code navigation (go to definition, find references, symbols).
 # JS/TS and Python live here so every profile has them; clangd is in profiles/cpp and
@@ -173,7 +180,7 @@ RUN UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin sh -c '\
     uv tool install "mypy==${MYPY_VERSION}" \
     && uv tool install "huggingface_hub[cli]==${HUGGINGFACE_HUB_VERSION}"' \
     && npm install -g "esbuild@${ESBUILD_VERSION}" "web-ext@${WEB_EXT_VERSION}" "@vscode/vsce@${VSCE_VERSION}" \
-    && mypy --version && (hf version || hf --help | head -1) && esbuild --version && web-ext --version && vsce --version
+    && mypy --version && (hf version || hf --help) && esbuild --version && web-ext --version && vsce --version
 
 # Claude Code CLI: pinned by version, never the moving latest tag; bump the ARG to update.
 ARG CLAUDE_CODE_VERSION=2.1.332

@@ -253,9 +253,14 @@ def safe_run_one(c, d) -> tuple[dict, dict, dict]:
         return d, u, orch("report", c.stage, c.dir, "--id", d["id"])
 
 
+def _driver_stopped(u) -> bool:
+    """-> True when the driver's stop cut the session of usage U. A vibe run that hit its own limit has the reason text in `stopped`: it ended, and is reported."""
+    return u.get("stopped") is True
+
+
 def session_end_reason(u) -> str:
     """-> why a dispatch's session ended with no report, from its usage U: the driver stop, the wall cap, the turn cap, the claude exit code; else the first line of its result."""
-    if u.get("stopped"):
+    if _driver_stopped(u):
         return SESSION_END_STOPPED
     result = u.get("result") or ""
     if result == SESSION_TIMEOUT_RESULT:
@@ -361,7 +366,7 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
             u = _dev_session(c, d, f, args)
         else:
             u, reset_failed = _review_session(c, d, f, args)
-    if u.get("stopped"):  # the driver is stopping: the session has no answer, so the report is not written
+    if _driver_stopped(u):  # the driver is stopping: the session has no answer, so the report is not written
         _session_end(c, d, u)
         wip_commit(c.dir, c.stage, d)  # a cut keeps the worktree's work: WIP commit on the job branch
         return d, u, {}

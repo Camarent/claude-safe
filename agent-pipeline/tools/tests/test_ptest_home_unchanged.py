@@ -71,6 +71,18 @@ class HomeUnchangedTest(unittest.TestCase):
         self.assertEqual(ptest.home_changed(before, ptest.home_snapshot(home, RELS, ignore)), [])
         self.assertIn(".claude/projects/s.jsonl", ptest.home_snapshot(home, RELS))
 
+    def test_default_ignore_leaves_out_bytecode_caches_only(self):
+        # another session running the installed tools rewrites their caches during a test run
+        home = self.make_home()
+        cache = os.path.join(home, ".claude", "tools", "retro", "__pycache__")
+        os.makedirs(cache)
+        before = ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())
+        for path in (os.path.join(cache, "ledger.cpython-314.pyc"), os.path.join(home, ".claude", "tools", "retro", "ledger.py")):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("x")
+        after = ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())
+        self.assertEqual(ptest.home_changed(before, after), [os.path.join(".claude", "tools", "retro", "ledger.py")])
+
     def test_main_exits_1_and_names_changed_home_path(self):
         home = self.make_home()
         changed = os.path.join(".claude", "settings.json")
@@ -114,6 +126,112 @@ class HomeUnchangedTest(unittest.TestCase):
         self.assertTrue(failed)
         self.assertIn(".profile", buf.getvalue())
         self.assertIn(".claude/x", buf.getvalue())
+
+
+LAUNCHER = os.path.join(".local", "bin", "claude")
+RELINKS = {LAUNCHER: ".local/share/claude/versions/*"}
+
+
+class HomeRelinkTest(unittest.TestCase):
+    """The updater may relink the claude launcher to another version; any other change under home still fails."""
+
+    def make_home(self, real_home):
+        for rel in (os.path.join(".claude", "sub"), os.path.join(".local", "bin"), os.path.join(".local", "share", "claude", "versions")):
+            os.makedirs(os.path.join(real_home, rel))
+        for rel in (os.path.join(".local", "share", "claude", "versions", "1.0"), os.path.join(".local", "share", "claude", "versions", "2.0")):
+            with open(os.path.join(real_home, rel), "w", encoding="utf-8") as f:
+                f.write("binary " + rel)
+        with open(os.path.join(real_home, ".local", "bin", "tool"), "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n")
+        os.symlink(os.path.join(real_home, ".local", "share", "claude", "versions", "1.0"), os.path.join(real_home, LAUNCHER))
+        return real_home
+
+    def make_tmp_home(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return self.make_home(tmp.name)
+
+    def relink(self, home, target):
+        link = os.path.join(home, LAUNCHER)
+        os.remove(link)
+        os.symlink(target, link)
+
+    def snap(self, home):
+        return ptest.home_snapshot(home, [".local/bin"], (), RELINKS)
+
+    def test_relink_into_versions_folder_passes(self):
+        home = self.make_tmp_home()
+        before = self.snap(home)
+        self.relink(home, os.path.join(home, ".local", "share", "claude", "versions", "2.0"))
+        self.assertEqual(ptest.home_changed(before, self.snap(home), RELINKS), [])
+
+    def test_relink_passes_under_a_symlinked_home(self):
+        real = self.make_tmp_home()
+        alias_parent = tempfile.TemporaryDirectory()
+        self.addCleanup(alias_parent.cleanup)
+        alias = os.path.join(alias_parent.name, "home-alias")
+        os.symlink(real, alias)
+        before = ptest.home_snapshot(alias, [".local/bin"], (), RELINKS)
+        self.relink(real, os.path.join(real, ".local", "share", "claude", "versions", "2.0"))
+        after = ptest.home_snapshot(alias, [".local/bin"], (), RELINKS)
+        self.assertEqual(ptest.home_changed(before, after, RELINKS), [])
+
+    def test_relink_outside_the_glob_is_named(self):
+        home = self.make_tmp_home()
+        before = self.snap(home)
+        other = os.path.join(home, ".local", "share", "other")
+        os.makedirs(other)
+        with open(os.path.join(other, "evil"), "w", encoding="utf-8") as f:
+            f.write("x")
+        self.relink(home, os.path.join(other, "evil"))
+        self.assertEqual(ptest.home_changed(before, self.snap(home), RELINKS), [LAUNCHER])
+
+    def test_launcher_replaced_by_regular_file_is_named(self):
+        home = self.make_tmp_home()
+        before = self.snap(home)
+        os.remove(os.path.join(home, LAUNCHER))
+        with open(os.path.join(home, LAUNCHER), "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n")
+        self.assertEqual(ptest.home_changed(before, self.snap(home), RELINKS), [LAUNCHER])
+
+    def test_launcher_removed_is_named(self):
+        home = self.make_tmp_home()
+        before = self.snap(home)
+        os.remove(os.path.join(home, LAUNCHER))
+        self.assertEqual(ptest.home_changed(before, self.snap(home), RELINKS), [LAUNCHER])
+
+    def test_other_bin_file_changed_is_named_during_a_relink(self):
+        home = self.make_tmp_home()
+        before = self.snap(home)
+        self.relink(home, os.path.join(home, ".local", "share", "claude", "versions", "2.0"))
+        with open(os.path.join(home, ".local", "bin", "tool"), "w", encoding="utf-8") as f:
+            f.write("changed")
+        self.assertEqual(ptest.home_changed(before, self.snap(home), RELINKS), [os.path.join(".local", "bin", "tool")])
+
+    def test_main_passes_when_only_the_launcher_relinks(self):
+        home = self.make_tmp_home()
+
+        def fake_run_all(tests_dir, names, cov_dir, jobs):
+            self.relink(home, os.path.join(home, ".local", "share", "claude", "versions", "2.0"))
+            return [], []
+
+        with (
+            mock.patch.dict(os.environ, {"HOME": home}),
+            mock.patch.object(ptest, "home_guard_paths", return_value=[".local/bin"]),
+            mock.patch.object(ptest, "home_guard_ignore", return_value=[]),
+            mock.patch.object(ptest, "home_guard_relink", return_value=RELINKS),
+            mock.patch.object(ptest, "run_all", fake_run_all),
+        ):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = ptest.main(["--dir", os.path.join(ptest.HERE, "tests"), "test_ptest_nomatch.py"])
+        self.assertNotIn("changed", buf.getvalue())
+        self.assertEqual(rc, 0)
+
+    def test_relink_setting_comes_from_the_project_setting(self):
+        project_setting = {".local/bin/other": ".local/share/other/*"}
+        with mock.patch.object(ptest, "project", return_value={ptest.HOME_GUARD_RELINK_KEY: project_setting}):
+            self.assertEqual(ptest.home_guard_relink(), project_setting)
 
 
 if __name__ == "__main__":

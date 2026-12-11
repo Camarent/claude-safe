@@ -194,9 +194,22 @@ def _uncovered_ui_warning(cfg, rel, produced, flows) -> list[str]:
     ]
 
 
+def _stage_has_ui_task(d, ents, cfg) -> bool:
+    """True when one task of the stage is a UI task: a Predicted path is_ui_path, a `UI: yes` line, or a title with `UI: yes`."""
+    for e in ents:
+        text = read_text(os.path.join(d, e["id"] + ".md"))
+        if declared_ui(text) == "yes" or title_says_ui(e["title"]):
+            return True
+        if any(is_ui_path(p, cfg) for p in task_paths(d, e["id"])):
+            return True
+    return False
+
+
 def ui_e2e_problems(d, ents) -> list[str]:
-    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task in any wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). [] for a stage without the ui flag or without tasks."""
+    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task in any wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). [] for a stage without the ui flag, without tasks, or without a UI task (ui_flag_problems reports that)."""
     if not ents or not parse_flags(tasks_path(d))["ui"]:
+        return []
+    if not _stage_has_ui_task(d, ents, project(_workspace(d))):
         return []
     if has_e2e_task(d, ents, skip_fix=True):
         return []
@@ -204,9 +217,13 @@ def ui_e2e_problems(d, ents) -> list[str]:
 
 
 def ui_flag_problems(d, ents) -> list[str]:
-    """-> one `ui-flag:` error per task whose `UI:` line disagrees with its Predicted paths or its title: `UI: no` while a Predicted path passes is_ui_path, or a title with `UI: yes` while the task file says `UI: no`. A task with no `UI:` line is not checked."""
+    """-> one `ui-flag:` error per task whose `UI:` line disagrees with its Predicted paths or its title: `UI: no` while a Predicted path passes is_ui_path, or a title with `UI: yes` while the task file says `UI: no`. A task with no `UI:` line is not checked. A stage with the `ui` flag and no UI task (_stage_has_ui_task) gets one error telling the planner to drop the flag."""
     cfg = project(_workspace(d))
     probs = []
+    if ents and parse_flags(tasks_path(d))["ui"] and not _stage_has_ui_task(d, ents, cfg):
+        probs.append(
+            f"{UI_FLAG_PREFIX} stage: the ui flag is set but no task has a UI Predicted path, a `UI: yes` line or a title with `UI: yes`: drop the ui flag from TASKS.md"
+        )
     for e in ents:
         declared = declared_ui(read_text(os.path.join(d, e["id"] + ".md")))
         ui_files = [p for p in task_paths(d, e["id"]) if is_ui_path(p, cfg)]

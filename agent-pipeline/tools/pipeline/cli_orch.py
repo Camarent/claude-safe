@@ -437,6 +437,10 @@ def main(argv=None) -> None:
                 p.add_argument("--from", dest="from_step", default="", choices=["", "review"])
                 p.add_argument("--addendum", default="")
                 p.add_argument(
+                    "--field", action="append", default=[], help="for retry: a task-file field to set (as cs-plan edit-task --field); pair each with --value"
+                )
+                p.add_argument("--value", action="append", default=[], help="for retry: the value of the --field before it")
+                p.add_argument(
                     "--pick",
                     nargs="+",
                     default=[],

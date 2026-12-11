@@ -34,7 +34,7 @@ class BlockedPhaseRunTest(unittest.TestCase):
     def test_blocked_phase_writes_feature_copy(self):
         out = io.StringIO()
         with (
-            mock.patch.object(cli_wave, "_ask_text", side_effect=lambda _a, msg: msg),
+            mock.patch.object(cli_wave, "_ask_text", side_effect=lambda _a, msg, _known: msg),
             mock.patch.object(cli_wave.metrics, "total_line"),
             contextlib.redirect_stdout(out),
         ):

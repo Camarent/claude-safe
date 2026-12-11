@@ -4,8 +4,9 @@ import os
 import re
 import unicodedata
 
-from .configuration import DEV, NON_AGENT_STEP_PREFIXES, RETRY_NOTE_FLAG, RETRY_NOTE_RULE, REVIEW_STEP_PREFIX, REVIEWER, ROLES, tool_cmd
-from .util import read_text
+from .configuration import DEV, NON_AGENT_STEP_PREFIXES, ORCH_LOG, RETRY_NOTE_FLAG, RETRY_NOTE_RULE, REVIEW_STEP_PREFIX, REVIEWER, ROLES, TASKS_FILE, tool_cmd
+from .tasks import parse_tasks
+from .util import read_jsonl, read_text
 
 ASK_STEP_RE = re.compile(r"^(?P<step>[\w.-]+): (?P<cause>.+)$")  # "merge-w1: FAIL but no conflict ..." -> step, cause
 ASK_PATH_RE = re.compile(r"\S+\.md\b")  # a report file named in the ask
@@ -16,20 +17,52 @@ ASK_FINDINGS_LINES = 30  # report lines shown for such an ask (the findings and 
 ASK_ESCAPE_CATEGORIES = ("Cc", "Cf")  # unicode categories shown escaped in an error tail: control (Cc) and format, zero-width and bidi (Cf)
 
 
-def open_asks(msg):
-    """-> [(step, cause, first raw line, count)] per repeated identical ask (same step and cause, paths ignored), in order."""
-    seen: dict[tuple[str, str], list] = {}
-    for line in (x.strip() for x in msg.splitlines()):
-        if not line:
+def known_steps(stage: str) -> set[str]:
+    """The step ids a stage knows: the task ids of its TASKS.md and every step named in its orch.jsonl. Empty for a stage with neither file."""
+    known = {row["id"] for row in parse_tasks(os.path.join(stage, TASKS_FILE))}
+    known.update(ev["task"] for ev in read_jsonl(os.path.join(stage, ORCH_LOG)) if isinstance(ev.get("task"), str))
+    return known
+
+
+def _is_detail(raw, known):
+    """True when a raw line belongs to the ask above: indented, or (with known steps) an unindented 'word: text' line whose word is no known step."""
+    if raw[:1].isspace():
+        return True
+    m = ASK_STEP_RE.match(raw)
+    return known is not None and m is not None and m["step"] not in known
+
+
+def _ask_groups(msg, known=None):
+    """-> [[step, cause, first raw line, count, details]] per repeated identical ask (same step and cause, paths ignored), in order.
+
+    details: the unindented detail lines of the ask (see _is_detail), in order, stripped; indented ones are dropped.
+    """
+    groups: dict[tuple[str, str], list] = {}
+    above = None  # key of the ask the next detail line belongs to
+    for raw in msg.splitlines():
+        if not raw.strip():
             continue
-        m = ASK_STEP_RE.match(line)
-        step, cause = (m["step"], m["cause"]) if m else ("", line)
+        if above is not None and _is_detail(raw, known):
+            if not raw[:1].isspace():
+                groups[above][4].append(raw.strip())
+            continue
+        m = ASK_STEP_RE.match(raw)
+        step, cause = (m["step"], m["cause"]) if m else ("", raw.strip())
         key = (step, ASK_PATH_RE.sub("<path>", cause))
-        if key in seen:
-            seen[key][3] += 1
+        if key in groups:
+            groups[key][3] += 1
         else:
-            seen[key] = [step, cause, line, 1]
-    return [tuple(e) for e in seen.values()]
+            groups[key] = [step, cause, raw.strip(), 1, []]
+        above = key
+    return list(groups.values())
+
+
+def open_asks(msg, known=None):
+    """-> [(step, cause, first raw line, count)] per repeated identical ask (same step and cause, paths ignored), in order.
+
+    known: the step ids of the stage (see known_steps); None: only indented lines are detail. An indented first line is an ask with no step.
+    """
+    return [tuple(g[:4]) for g in _ask_groups(msg, known)]
 
 
 _ask_entries = open_asks  # the name cli_wave imports
@@ -58,10 +91,10 @@ def _retry_role(step, cause):
     return REVIEWER if prefix == REVIEW_STEP_PREFIX or ASK_REVIEW_MARK in cause else DEV
 
 
-def _ask_text(a, msg):
-    """Each ask with its cause, error tail and suggested command; a repeated identical ask is one entry with a count."""
+def _ask_text(a, msg, known=None):
+    """Each ask with its cause, error tail and suggested command; a repeated identical ask is one entry with a count. known: see open_asks."""
     out = []
-    for step, cause, line, count in open_asks(msg):
+    for step, cause, line, count, details in _ask_groups(msg, known):
         head = f"{step}: {cause}" if step else cause
         out.append(f"{head} (x{count})" if count > 1 else head)
         out.append("  " + _ask_tail(line))
@@ -76,4 +109,5 @@ def _ask_text(a, msg):
         out.append(f"  suggested: {suggested}")
         if role:
             out.append("  " + RETRY_NOTE_RULE.format(verdicts="|".join(ROLES[role][0])))
+        out.extend("  " + x for x in details)
     return "\n".join(out)

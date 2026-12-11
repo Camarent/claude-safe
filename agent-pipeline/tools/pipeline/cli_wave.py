@@ -15,7 +15,7 @@ import sys
 import threading
 from pathlib import Path
 
-from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, pr_ops, progress
+from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, plan_start_gate, pr_ops, progress
 from . import preflight as env_preflight
 from .branches import dirty_block, ensure_work_branch, red_base_block
 
@@ -32,6 +32,7 @@ from .cli_wave_ask import _ask_tail as _ask_tail
 from .cli_wave_ask import _ask_text
 from .cli_wave_ask import _escape_nonprintable as _escape_nonprintable
 from .cli_wave_ask import _retry_role as _retry_role
+from .cli_wave_ask import known_steps as known_steps
 from .cli_wave_dry import CLEANUP_STEP, dry_walk
 from .cli_wave_dry import STUB_VERDICT as STUB_VERDICT
 from .cli_wave_dry import _dry_answer as _dry_answer
@@ -162,6 +163,7 @@ def recover_unreported(c) -> int:
 
 def cmd_run(a) -> int:
     a = Run.of(a)  # built once here; the whole run path (branches, Ctx, loop, limits) reads the frozen state
+    launcher_guard.announce(project(a.dir), a.stage, a.dry_run)  # the driver launch line; a dry run prints nothing
     if a.dry_run:
         return dry_walk(a)
     c = Ctx(a)
@@ -223,7 +225,10 @@ def _plan_only(c):
 
 
 def _run_locked(a, c):
-    """The stage run under the stage lock taken by cmd_run: guards, recovery, then the loop."""
+    """The stage run under the stage lock taken by cmd_run: start gate, guards, recovery, then the loop."""
+    if lines := plan_start_gate.start_block_lines(c.w):  # before any guard, branch switch or session
+        print("\n".join(lines))
+        return EXIT_BLOCKED
     if (code := _run_guards(a, c)) is not None:
         return code
     if (code := _run_preflights(a, c)) is not None:
@@ -405,7 +410,7 @@ def _blocked(a, c, r):
     if a.max_waves and c.mwave + 1 > a.max_waves:
         print(entry.limit_line(f"max-waves {a.max_waves}"))
         return EXIT_LIMIT
-    msg = _ask_text(a, r.get("message", ""))
+    msg = _ask_text(a, r.get("message", ""), known_steps(c.w))
     entry.write_blocked(c.w, msg + "\n")
     metrics.total_line(c)
     print(entry.blocked_line(c.w, msg))

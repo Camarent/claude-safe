@@ -9,7 +9,13 @@ TASK_FILE_RE = r"^task-.*\.md$"  # a stage's task file inside WORK_DIR (task-N.m
 VERDICT_FILE_RE = r"^report-.*\.md$"  # a verdict file (report-<id>.md): the driver reads its VERDICT line; never a vibe output, even when listed (the dev's own report goes by ENV_REPORT_FILE)
 AUDIT_FILE_RE = r"^audit-.*\.md$"  # an audit verdict file (audit-<kind>.md) the driver reads: never a vibe output, even when listed
 SCOPE_FILE_RE = r"^scope-.*\.md$"  # a scope-list report (scope-<task>.md, SCOPE_REPORT_NAME) the driver writes: never a vibe output, even when listed
-TASKGATES_FILE_RE = r"^taskgates-.*\.(md|sha)$"  # a task gate report (taskgates-all-<task>-<id>.md) or green marker (taskgates-<task>.sha) the driver writes: never a vibe output, even when listed
+TASKGATES_PREFIX = "taskgates-"  # the file name start of every task gate file: report and green marker
+TASKGATES_SHA_NAME = (
+    TASKGATES_PREFIX + "{task}.sha"
+)  # the green marker of a task (taskgates-<task>.sha) in its stage folder: the sha of the worktree the last green run tested
+TASKGATES_FILE_RE = (
+    "^" + TASKGATES_PREFIX + r".*\.(md|sha)$"
+)  # a task gate report (taskgates-all-<task>-<id>.md) or green marker (taskgates-<task>.sha) the driver writes: never a vibe output, even when listed
 CHAIN_FILE = "chain.md"  # the stage's dispatch chain summary inside WORK_DIR, written by orch.py
 FEATURE_HANDOFF_FILE = "ESCALATE.md"  # the planner's handoff to the stronger model, inside the feature's WORK_DIR folder
 PUBLISH_RE = r"^\s*PUBLISH\s*:\s*\S"  # the line naming artifact URLs to republish: in the request and in TASKS.md (driver republish step, plan check)
@@ -40,6 +46,7 @@ FETCH_RETRIES = 1  # extra runs of a gate whose red output is a fetch failure
 UNTRACKED_BACKUP_SUFFIX = ".dev-untracked"  # retry refresh: a dev's untracked file that base adds is renamed to <path><this>
 PICK_BACKUP_REF = "refs/orch-pick-backup"  # retry --pick: the job's old tip is kept as <this>/<sha> before the branch is rebuilt
 BLOCKED_FILE = "BLOCKED.md"  # written into a stage/feature folder when a run stops blocked
+BLOCKED_PHASE_HEADER = f"# Blocked in phase {{phase}}: see {{phase}}/{BLOCKED_FILE}"  # first line of the feature folder's BLOCKED.md copy of a phase block; {phase} = the phase folder name
 GAPS_FILE = "GAPS.md"  # written into the feature folder when a plan run ends with plan-review gaps left (its GAPS: block)
 PHASES_DIR, REPORTS_DIR, AUDITS_DIR, BASE_FILE = (
     "phases",

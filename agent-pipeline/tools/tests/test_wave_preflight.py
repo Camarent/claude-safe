@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, cli_wave, driver, launcher_guard
+from pipeline import claude, cli_wave, driver, launcher_guard, pr_mode, pr_ops
 from pipeline import preflight as pf
 from pipeline.configuration import ENV_CLAUDE_FLAGS, PERMISSION_MODE_AUTO, PERMISSION_MODE_DEFAULT, PERMISSION_MODE_FLAG
 from tests.isolated import isolate_cwd
@@ -27,6 +27,12 @@ class WavePreflightTest(unittest.TestCase):
         smoke = mock.patch.object(cli_wave, "GATE_SMOKE_MODULES", ())  # no real gate-env (uv) import in these wave-flow tests
         smoke.start()
         self.addCleanup(smoke.stop)
+        for gh_probe in (
+            mock.patch.object(pr_mode, "gh_auth", return_value=None),
+            mock.patch.object(pr_ops, "stage_pr_merged", return_value=False),
+        ):  # no real gh: its `gh send-telemetry` child outlives the run and the file
+            gh_probe.start()
+            self.addCleanup(gh_probe.stop)
         self.d = tracked_mkdtemp()
         self.w = f"{self.d}/.work/s"
         os.makedirs(self.w)

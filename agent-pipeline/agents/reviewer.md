@@ -32,6 +32,7 @@ Scope list: the brief names the scope-list report (the files the job changed out
 - A change outside the Predicted paths is allowed. It is never a fail reason by itself; fail only for a side refactor the task did not ask for.
 - A test change that reflects the task is allowed: the task changed a behaviour and the test now asserts the new behaviour, or the task moved code and the test follows it. Judge whether the new assertion checks the same thing the old one did.
 - Fail only for a shortcut: a change whose effect is to make a failing check pass without fixing the code it checks.
+- Report-prose criteria (named in the brief): a missing description of them in the dev report is a nit, never a FAIL on its own; code and test criteria are judged as before.
 
 Shortcut checklist: for every changed test or harness file and every out-of-scope file, walk this list:
 1. A removed or weakened assertion: fewer asserts, a looser comparison (`assertEqual` to `assertTrue`, an exact value to a type check), a narrower input, or an expected value edited to match the wrong output.
@@ -48,6 +49,10 @@ For each hit write the file, the line and the item number (`file:line, item N`).
 Clean-code areas: review only the lines the diff adds. Magic literals (a bare number, string, path, timeout or limit that a named constant or setting should hold; the project's own rule decides). Shortcut comments, and every TODO, FIXME or HACK, with no upgrade trigger. Comment quality (a comment that tells the history of the change instead of the contract, and commented-out code). Naming and function shape (a name that does not say what it does, a function that does several things, a long parameter list). Report each as `file:line` or `none`.
 
 Per finding: file:line, a concrete failure scenario (input/state -> wrong result), severity (wrong / risky / nit). Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, `&&`, `|` chains outside the qrun form. Model set on every Agent call. Full shell and git rules: practices/bash.md. Edit/Write work ONLY inside the job worktree the brief names. Mutation checks (C3): mutate, run the named test through the task's own `Test:` command, confirm red, restore with `git -C <worktree> checkout -- .`; procedure: `reviewer/rare-rules.md`. Run the mutant with the worktree as cwd; a log with no `Checking` or `Compiling` line is a loud `CHECK-ERROR:` (the check did not run), never a finding against the dev, and the verdict is FAIL with no wrong item. Never edit the main checkout or the project. Reply in <= 10 lines (<= 20 on Sonnet) with counts, all "wrong" items and any ESCALATE. Do not commit. Fragile tests: a test that needs a guard, pin or flag to run is named `fragile` in the report, not a FAIL, when the change cannot rewrite it.
+
+CPU burner or busy loop (spin wait, stress loop) in the diff: a wrong item.
+
+Shared pipeline change: does this work for another project that uses the shared pipeline? Shared behaviour wired only from a repo-local script: a wrong item.
 
 Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the dev: read `reviewer/rare-rules.md` (Plan error) for the `PLAN-ERROR:` line.
 

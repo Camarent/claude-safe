@@ -202,6 +202,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .plan_report_claims import dev_report_prose_note, review_report_prose_note
 from .util import TOOLS, read_text, swallowed
 from .ux_flows import flows_rel, variables
 from .verdicts import ROLES
@@ -472,9 +473,10 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             + affected_note(t, AFFECTED_DEV)
             + lead_note(t)
             + guidelines_note(t, ws)
+            + dev_report_prose_note(read_text(t))
         )
         return f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/TASKS.md).{extra} Mark nothing yourself. {_where(a, task)}{out}"
-    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{scope_review_note(a, task['id'])}{review_note(a, task['id'])}{out}"
+    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{scope_review_note(a, task['id'])}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{out}"
 
 
 def plan_fix_prompt(a, task, rid, why, report) -> str:

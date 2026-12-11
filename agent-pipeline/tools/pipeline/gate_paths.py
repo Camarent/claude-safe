@@ -6,12 +6,14 @@ import ast
 import os
 import re
 
+from .configuration import JOB_BRANCH_PREFIX
 from .gitx import try_run
 
 TEST_PREFIX = "test_"
 TEST_SUFFIX = ".py"
 ASSERT_METHODS = frozenset({"assertIn", "assertEqual", "assertNotIn", "assert"})
 PATH_DEPENDENT = re.compile(r"task-\d+|/job/")
+JOB_TASK_ID = re.compile(r"(task-\d+)(?:-\d+)?$")  # the job's own id at the end of a job branch name; the trailing -N is a retry suffix
 
 
 def _changed_tests(cwd, base):
@@ -54,8 +56,25 @@ def _is_fixture_step_id(match, fixture):
     return any(pattern.search(s) for s in fixture)
 
 
-def _file_findings(path, name):
-    """`name:line: ...` for each assert in the file at path whose string literal matches PATH_DEPENDENT; unreadable file -> []."""
+def _job_task_id(cwd):
+    """None when cwd is not on a job branch; else the job's own `task-N` (the branch tail, a retry suffix `-2` dropped), "" when none."""
+    r = try_run(cwd, "symbolic-ref", "--short", "-q", "HEAD")
+    if r is None or r.returncode != 0 or not r.stdout.startswith(JOB_BRANCH_PREFIX):
+        return None
+    m = JOB_TASK_ID.search(r.stdout.strip())
+    return m.group(1) if m else ""
+
+
+def _is_flagged(match, fixture, own_id):
+    """True when a PATH_DEPENDENT match is a finding. On a job branch (own_id is a str) only the job's own id and `/job/` count;
+    off a job branch (own_id None) every match that is no fixture step id counts."""
+    if own_id is None:
+        return not _is_fixture_step_id(match, fixture)
+    return match == "/job/" or (bool(own_id) and match == own_id)
+
+
+def _file_findings(path, name, own_id):
+    """`name:line: ...` for each assert in the file at path whose string literal holds a flagged PATH_DEPENDENT match (see _is_flagged); unreadable file -> []."""
     try:
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read(), filename=name)
@@ -65,16 +84,20 @@ def _file_findings(path, name):
     out = []
     for node in _asserts(tree):
         for lineno, text in _literals(node):
-            m = PATH_DEPENDENT.search(text)
-            if m and not _is_fixture_step_id(m.group(0), fixture):
-                out.append(f"{name}:{node.lineno}: assert on path-dependent text {m.group(0)!r} (line {lineno}); use a relative or fixed value")
+            m = next((m for m in PATH_DEPENDENT.finditer(text) if _is_flagged(m.group(0), fixture, own_id)), None)
+            if m:
+                out.append(
+                    f"{name}:{node.lineno}: assert on path-dependent text {m.group(0)!r} (line {lineno}); "
+                    "bind the value to a named constant, or use a relative or fixed value"
+                )
                 break
     return out
 
 
 def path_dependent_tests(cwd, base) -> list[str]:
     """Path-dependent asserts in the test files changed vs base in the repo cwd -> `path:line: ...` lines, [] when none."""
+    own_id = _job_task_id(cwd)
     findings = []
     for name in _changed_tests(cwd, base):
-        findings.extend(_file_findings(os.path.join(cwd, name), name))
+        findings.extend(_file_findings(os.path.join(cwd, name), name, own_id))
     return findings

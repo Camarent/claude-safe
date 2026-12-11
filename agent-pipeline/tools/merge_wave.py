@@ -23,6 +23,7 @@ from pipeline.configuration import (
     ENV_GATE_KIND,
     FAIL,
     GATE_KIND_MERGE,
+    GATE_NOT_START_MARK,
     MERGE_CONFLICT_MARK,
     MERGE_RED_MARK,
     METRICS_LOG,
@@ -108,6 +109,10 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
         lines.append(f"gate {gates.get(c, c)}: skipped, {gate_record.skip_note(repo, rec)}")
     _log_skipped(a_dir, stage, tasks, passed, gates)
     results = _gate_results(a_dir, stage, tasks, cfg, repo, [c for c in cmds if c not in passed], gates, runner, lines)
+    if final_check.not_started(results):  # a gate that could not start is an infrastructure block, not red tests
+        return BLOCKED, f"{GATE_NOT_START_MARK}: the merge gate did not run, fix the pipeline and relaunch\n" + "\n".join(lines) + "\n" + final_check.report(
+            results, gates
+        )
     if any(r[1] for r in results):
         lines += _drop_merged(
             a_dir, stage, tasks

@@ -12,7 +12,7 @@ from typing import Any
 
 from . import claude, provider_vibe, providers, vibe_prompt
 from . import session as session_mod
-from .configuration import CLAUDE_PROVIDER, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_TURN_CAP_MARK
+from .configuration import CLAUDE_PROVIDER, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_REPORT_ONLY_NOTE, VIBE_TURN_CAP_MARK
 
 
 def _route_row(role, tier):
@@ -76,8 +76,11 @@ def session(
     if not res.get("clean_failure"):
         return res
     print(f"wave: vibe run failed cleanly ({res.get('error')!r}); running the session again on claude", file=sys.stderr, flush=True)
+    claude_args = args
+    if res.get("report_only_range"):  # the vibe run committed work and still wrote no report: claude writes the report, with the same note
+        claude_args = [*args[:-1], f"{VIBE_REPORT_ONLY_NOTE.format(range=res['report_only_range'])}\n\n{args[-1]}"]
     return {
-        **session_mod.session(args, cwd, **claude_run),
+        **session_mod.session(claude_args, cwd, **claude_run),
         "fallback": "vibe-failed",
         "failed_provider": row["provider"],
         "vibe_failed_cost": res.get("cost_usd", 0) or 0,  # the failed vibe attempt's cost: the claude row that reran it carries it

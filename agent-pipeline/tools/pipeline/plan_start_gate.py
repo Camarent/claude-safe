@@ -1,0 +1,36 @@
+"""Start gate: `cs-wave run` refuses to start a stage whose plan check fails a start-blocking kind (START_BLOCKING_KINDS).
+
+Only the rules in START_RULES run here, not the whole check_stage: they read TASKS.md and the task files alone, so the gate works in a repo without any claude-safe files and only reads the stage files and git state through project() (no git commands of its own).
+"""
+
+import os
+
+from . import plan_check_publish
+from .configuration import START_BLOCKING_KINDS, START_DONE_WORDING
+from .plan_files import read_entries, tasks_path
+
+START_RULES = (plan_check_publish.ui_e2e_problems,)  # each rule: (stage folder, task entries) -> problem lines with a `kind:` prefix
+
+
+def _kind(problem: str) -> str:
+    """-> the kind of a plan check problem line: the word before its first colon."""
+    return problem.split(":", 1)[0]
+
+
+def start_blocking_problems(d) -> list[str]:
+    """-> the problem lines of stage folder D whose kind is in START_BLOCKING_KINDS. [] when D has no TASKS.md."""
+    if not os.path.exists(tasks_path(d)):
+        return []
+    ents = read_entries(d)
+    probs = [p for rule in START_RULES for p in rule(d, ents)]
+    return [p for p in probs if _kind(p) in START_BLOCKING_KINDS]
+
+
+def start_block_lines(d) -> list[str]:
+    """-> the lines to print when the stage folder D may not start: its start-blocking problems, then the Done wording each kind needs. [] when the stage may start."""
+    probs = start_blocking_problems(d)
+    if not probs:
+        return []
+    kinds = dict.fromkeys(_kind(p) for p in probs)
+    wording = [f"  a Done line must read: {START_DONE_WORDING[k]}" for k in kinds if k in START_DONE_WORDING]
+    return [f"plan check fails for stage folder {d}, the stage does not start", *(f"  {p}" for p in probs), *wording]

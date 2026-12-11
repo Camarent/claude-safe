@@ -983,8 +983,8 @@ class HookModesTest(unittest.TestCase):
 
     def test_every_refused_call_counts_toward_the_stop(self):
         mark = "vibe blocked"
-        for n in range(2):
-            self.assertIn('"decision": "deny"', self._pre_tool(f"git push origin b{n}"))
+        for command in ("git push origin b0", "git commit -m x"):  # two rules: a repeat of one rule stops earlier (VIBE_SAME_REFUSAL_STOP)
+            self.assertIn('"decision": "deny"', self._pre_tool(command))
             self.assertEqual(self._run("pre-llm", None, "3", mark), "", "below the limit")
         self.assertIn('"decision": "deny"', self._pre_tool("grep -rn x /etc"))
         stop = self._run("pre-llm", None, "3", mark)

@@ -69,8 +69,11 @@ class SecBriefTest(unittest.TestCase):
     def test_sec_brief_names_alert_file(self):
         self.assertIn(".work/s/audits/pr-alerts.md", self.prompt("sec-auditor"))
 
+    def test_arch_brief_names_alert_file(self):
+        self.assertIn(".work/s/audits/pr-alerts.md", self.prompt("arch-auditor"))
+
     def test_other_brief_does_not(self):
-        self.assertNotIn("pr-alerts.md", self.prompt("arch-auditor"))
+        self.assertNotIn("pr-alerts.md", self.prompt("ux-reviewer"))
 
 
 if __name__ == "__main__":

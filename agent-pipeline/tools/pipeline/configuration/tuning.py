@@ -20,6 +20,8 @@ DENIAL_LOG_NAME = "denials.log"  # file in the stage folder that collects permis
 PGID_FILE_NAME = "wave.pgid"  # file in the stage folder that holds the process group id of a running wave driver
 SQUASH_MSG_FILE = "SQUASH_MSG"  # file in the git dir that git writes on `merge --squash`; a leftover one means an interrupted squash
 STOP_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")  # signals that stop the wave driver: kill every live session group, then exit
+BACKGROUND_TIMEOUT_MS = 7200000  # ms: the harness maximum for a run_in_background command; the driver launch line and ORCHESTRATOR.md name it
+DRIVER_CMD_NAME = "cs-wave"  # the driver command the launch line names when the repo sets no launcher (launcher_guard.py)
 INIT_PID = 1  # a driver running as this pid (container init) does not take SIGHUP as a stop: the hangup stays optional
 MERGE_RESIDUE_FILE = "merge-residue.txt"  # file in the stage folder that lists merge leftovers a later merge must clean up
 DB_START_PREFIX = "db-start:"  # CLAUDE.md line prefix (`db-start: <cmd>`) that names the command a brief passes as its DB start line
@@ -61,3 +63,6 @@ VIBE_NO_VERDICT_RETRIES = 1  # re-runs on vibe of a session whose report file ha
 VIBE_NO_VERDICT_NOTE = (
     "Your report file has no VERDICT line. Finish the report and end it with its VERDICT line, then answer."  # text added to the prompt of that re-run
 )
+VIBE_REPORT_ONLY_NOTE = "The work is already committed ({range}). Change no code. Run the task's Test lines, write the report and end it with its VERDICT line, then answer."  # text put in front of the prompt when a no-verdict session committed work (HEAD moved): a report-only re-run on vibe, or the claude fallback of a re-run that still gave no report; {range} is the commit range
+VIBE_REPORT_ONLY_CAP_S = 600  # seconds the report-only re-run may take (within the time cap left); smaller than VIBE_TIME_CAP_S: it only writes the report
+VIBE_SAME_REFUSAL_STOP = 2  # refusals of one rule (the same refusal text, backticked spans and absolute paths replaced) after which a vibe run stops; the total cap VIBE_MAX_DENIALS still applies to all rules; 0 = no same-rule stop

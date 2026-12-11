@@ -2,6 +2,10 @@
   "audit_file": "AUDIT.md",
   "branch_release": "master",
   "affected_test_cmd": "scripts/dev.sh test {files}",
+  "source_guard_tests": [
+    "agent-pipeline/tools/tests/test_subprocess_env_home.py",
+    "agent-pipeline/tools/tests/test_configuration_facade_guard.py"
+  ],
   "dev_format_cmd": "scripts/dev.sh fmt",
   "final_files_cmd": "scripts/dev.sh test {files}",
   "launcher": "python3 -I scripts/pipeline_auto.py",

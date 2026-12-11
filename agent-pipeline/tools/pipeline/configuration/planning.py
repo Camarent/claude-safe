@@ -200,7 +200,7 @@ CHAIN_SPLIT_RE = (
 )  # quoted and escaped text match first, so a separator inside them is not a chain (testrun.and_parts)
 BARE_OP_SCAN_RE = (
     SHELL_ESCAPE_RE + "|" + SHELL_QUOTE_RE + r"|&&|\|\||[|;&<>]"
-)  # token scan of a Test: value: an escaped char or quoted text is skipped; `&&` only splits parts, the other operators are bad (plan_testcmd._bare_part)
+)  # token scan of a Test: value: an escaped char or quoted text is skipped; `&&` only splits parts, the other operators are bad (plan_testcmd.bare_part)
 TEST_COMMENT_PREFIX = (
     "test-comment:"  # error prefix of plan_testcmd.check_test_comment: a Test: line ends with a trailing ` #` comment the gate reads as an argument
 )
@@ -243,9 +243,44 @@ REGEX_GREP_FIXED_LETTER = "F"  # short grep option (one dash, grouped allowed): 
 REGEX_GREP_VALUE_OPTS = ("-A", "-B", "-C", "-m")  # grep options whose value is the next word, not a path or pattern
 TEST_ROOTS_KEY = "test_roots"  # pipeline.json: list of {"runner", "root"}: a test runner runs inside its root, so a Test: path must not repeat the root (plan_testroot.check_vitest_root)
 TEST_ROOT_PREFIX = "testroot:"  # error prefix of plan_testroot.check_vitest_root
+TEST_CONFIG_PREFIX = "test-config:"  # error prefix of plan_testroot.check_front_config: a front-end Test: line runs where its runner finds no config
+FRONT_CONFIG_GLOBS = {  # runner -> basename globs of its config file, matched in one folder (plan_testroot._holds_config)
+    "vitest": ("vitest.config.*", "vitest.workspace.*", "vite.config.*"),
+    "jest": ("jest.config.*",),
+}
+FRONT_RUNNERS = tuple(FRONT_CONFIG_GLOBS)  # front-end test runners a Test: line may run, directly, through npx or through a package script (plan_testroot)
+FRONT_PKG_CONFIG_KEYS = {"jest": "jest"}  # runner -> the package file key that holds its config (plan_testroot._holds_config)
+FRONT_WRAPPERS = ("cs-qrun", "npx", "npm", "pnpm", "yarn", "exec", "dlx", "node", "env", "cross-env")  # words that may stand before a runner and still run it
+FRONT_WRAPPER_VALUE_FLAGS = {  # wrapper -> its flags whose value is the next word; plan_testroot._command_words drops the flag and its value (`env -u NAME vitest`)
+    "env": ("-u", "--unset", "-C", "--chdir"),
+    "npx": ("-p", "--package"),
+    "node": ("-r", "--require", "--import", "--loader"),
+}
+FRONT_TIMEOUT_WORD = "timeout"  # the wrapper whose options and DURATION stand before the command (plan_testroot._timeout_end)
+FRONT_SHELLS = ("bash", "sh")  # shells whose `-c` string is a command: read like a package script (plan_testroot._shell_c_runner)
+FRONT_SHELL_FLAG = "-c"  # the shell flag whose next word is the command string
+FRONT_ASSIGN_RE = r"^\w+="  # an environment assignment before a command name
+FRONT_TEST_FILE_RE = r"\.(test|spec)\.[cm]?[jt]sx?$|(^|/)__tests__/"  # a Test: word that names a test file, not a redirect target or an option value
+FRONT_CONFIG_FLAG = "--config"  # the runner flag that names its config file; the hint of the test-config error
+FRONT_CONFIG_FLAGS = (
+    FRONT_CONFIG_FLAG,
+    "-c",
+    "--root",
+    "--rootDir",
+    "--dir",
+    "--prefix",
+)  # runner flags that pick the config or the folder: a Test: line with one is never test-config
+FRONT_ENV_PREFIXES = ("VITEST_", "JEST_")  # an environment assignment with one of these name prefixes picks the runner's folder (plan_testroot)
+FRONT_CD_WORD = "cd"  # a Test: line that changes folder first is not checked: its run folder is not the repo root (plan_testroot)
+FRONT_PKG_MANAGERS = ("npm", "pnpm", "yarn")  # a Test: line that runs one of these runs the package script it names (plan_testroot)
+FRONT_PKG_RUN_WORD = "run"  # the optional word between a package manager and its script name (`npm run test:web`)
+FRONT_PKG_FILE = "package.json"  # the repo-root package file whose `scripts` table plan_testroot reads
+FRONT_PKG_SCRIPTS_KEY = "scripts"  # the package.json key that maps a script name to its command text
 OUTPUT_PATH_PREFIX = "outputs:"  # error prefix of plan_outputs.check_output_paths: a code task's Predicted path is scratch output under the work folder or git-ignored (never committed)
 IGNORED_DONE_PREFIX = "ignored-done:"  # error prefix of plan_outputs.check_output_paths: a path-like token on a Done/Goal/Test line is git-ignored
 WORKTREE_PATH_PREFIX = "worktree:"  # error prefix of plan_outputs.check_worktree_paths: an Outputs:/Predicted paths: entry resolves outside the job worktree
+AFFECTED_ENTRY_PREFIX = "affected-entry:"  # error prefix of plan_entry_paths.check_affected_entries: an Affected tests: entry is not one test file path that exists or is a stage Predicted path
+REPORT_PATH_PREFIX = "report-path:"  # error prefix of plan_entry_paths.report_path_problems: a report task's Test line names its work-folder or git-ignored Outputs path by a relative path
 ABS_PATH_PREFIX = "outputs-abs:"  # error prefix of plan_outputs.check_abs_main_paths: a report or research task's Outputs:/Test: names an absolute path under the main checkout
 IGNORED_DONE_FIELDS = ("Done", "Goal", "Test")  # the task fields whose path-like tokens plan_outputs scans
 IGNORED_DONE_EXT_RE = r"\.[A-Za-z0-9]{1,8}$"  # a token with a file extension is a path (a token with a slash is one too)
@@ -267,6 +302,10 @@ MOUNTS_FIELD = "Mounts"  # task header field: `Mounts: task-N` names the new-mod
 REACH_PROOF_RE = r"\b(?:entry|bundle|built|cli|route|e2e)s?\b"  # a Done line naming one of these proves the mount is reached (not only a harness, mock or fake)
 E2E_PREFIX = "e2e:"  # error prefix of plan_check.ui_e2e_problems: a `flags: ui` stage where no task in any wave has a Done line naming an end-to-end flow
 E2E_DONE_RE = r"(?is)(?=.*\b(?:e2e|end-to-end)\b)(?=.*\b(?:server|browser)\b)"  # a Done line naming an end-to-end flow against a real server or browser (not only mock or unit tests)
+START_BLOCKING_KINDS = ("e2e",)  # plan check error kinds (the word before the colon) that stop cs-wave run from starting a stage (plan_start_gate)
+START_DONE_WORDING = {
+    "e2e": "Done: an end-to-end flow runs in a browser against the running server and passes"
+}  # the exact Done wording a task needs to clear each start-blocking kind
 UI_FLAG_PREFIX = "ui-flag:"  # error prefix of plan_check.ui_flag_problems: a task's `UI:` line disagrees with its Predicted paths (is_ui_path) or its title
 TOOLBLOCK_PREFIX = (
     "tool-block:"  # error prefix of plan_toolblock.check_toolblock: a Test/Done names a JS tool whose smoke probe fails and the task has no ops-N dependency
@@ -280,6 +319,17 @@ QUOTE_MIN_LEN = 12  # a quoted string shorter than this is not checked (plan_quo
 TOOLBLOCK_TOOLS = ("madge", "knip", "eslint")  # JS tools whose Test/Done use plan_toolblock probes (a word match, not a file name)
 KNIP_PROD_CMD = "knip --production"  # the Test/Done text that marks a knip production run (plan_toolblock)
 OPS_DEP_PREFIX = "ops-"  # task-id prefix of a manual ops row: a task that depends on one is exempt from tool-block (plan_toolblock)
+STRESS_PREFIX = "stress:"  # error prefix of plan_no_stress.stress_problems: a task's Done line asks for a run under artificial CPU stress
+STRESS_DONE_RE = r"(?i)\b(?:under (?:cpu |artificial )?load|artificial (?:cpu )?load|cpu burners?|busy loops?|stress-ng|while stressing)\b"  # a stress phrase in a Done line (plan_no_stress); a word boundary on each end
+STRESS_NEG_RE = r"(?i)\b(?:no|not|never|without|avoid|avoids|against|forbid|forbids|ban|bans|refuse|refuses|reject|rejects|prevent|prevents|block|blocks)\b"  # a forbidding word before a stress phrase: the Done line forbids the stress, so it is no request
+STRESS_NEG_WORDS = 4  # a forbidding word exempts a stress phrase when it is among this many words before the phrase (plan_no_stress)
+REPORT_PROSE_PREFIX = "report-prose:"  # warning prefix of plan_report_claims.report_claim_problems: a Done criterion that only the dev report can satisfy
+CRITERION_ID_RE = r"\b(C\d+):"  # a labelled Done criterion `Cn:` (plan_report_claims); group 1 is the id
+REPORT_PROSE_RE = r"(?i)\b(?:the\s+dev\s+report|the\s+report|dev\s+report)\s+(?:records?|describes?|names?|lists?)\b"  # a Done criterion whose subject is the dev report (plan_report_claims); a word boundary on each end
+UNVERIFIED_CLAIM_PREFIX = "unverified-claim:"  # warning prefix of plan_report_claims.report_claim_problems: a Done line that states a test fails before the fix
+UNVERIFIED_CLAIM_RE = (
+    r"(?i)\bfails?\s+before\s+(?:the\s+)?fix\b"  # a Done line claiming a test fails before the fix (plan_report_claims); a word boundary on each end
+)
 PINS_PREFIX = "pins:"  # error prefix of plan_pins.check_pinned_tests: a task edits a data or setting file that a test pins, and does not list that test
 PIN_DATA_EXTS = (".json", ".txt", ".csv", ".toml", ".yaml", ".yml")  # a Predicted path with one of these ends is a data file a test may pin
 PIN_DATA_DIR = "configuration"  # a Predicted path under a folder of this name is a setting file (plan_pins)

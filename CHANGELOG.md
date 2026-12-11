@@ -3,6 +3,72 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.4] - 2026-12-11
+
+### Added
+
+- plan check rejects a Done line that asks for artificial CPU stress
+- task gate runs listed source guard tests when a test file changes
+
+### Fixed
+
+- drop pipes from Dockerfile RUN steps flagged by DL4006
+- pass explicit check to subprocess.run in foreign-repo test
+- leave bytecode caches out of the home guard
+- report a vibe run that hit its own limit instead of reading it as a driver stop
+- leave the setting docs to the docs task; pin that an outside changelog path is not read
+- fetch the shellcheck tar.gz that the pin hashes; reword a comment read as a directive
+- wave preflight tests stub gh so no send-telemetry child leaks
+- CI red log tail keeps the last lines, not FAIL lines first
+- unused rc in quoted-thread test; the Test line and Affected tests green
+- read CI of the pushed head and name its sha in red texts
+- fixer launch resolves Popen at call time, absolute script path, named child marker value
+- remove root temp home, ConnectPort 443, refuse symlinked state .claude
+- shared agents ask whether a pipeline change works for another project
+- sort imports in test_fixer_hook.py for ruff I001
+- sort wave.py imports and annotate restart test dict (ruff I001, mypy)
+- sort test_pipeline_auto_fixer imports (ruff I001)
+- annotate cfg in test_gate_not_started.py for mypy var-annotated
+- exempt DRIVER_CMD_NAME from protected outputs
+- re-hash tree before each gate so an earlier gate's edits cannot skip a later one
+- sort imports in final_check, cli_wave and moved-tools test for ruff I001
+- briefs import block sorted for ruff I001
+- same-rule stop counts refusals only; approval notices never count
+- context fallback import block sorted for ruff I001
+- phase_context split for CCN 15; test PHASE dir typed for mypy
+- sort imports in cli_wave and fixer_hook for ruff I001
+- rename cached-pass note constant so the secret scan stops flagging it
+- busy-loop rule ignores comments and matches wait words only as commands
+- front-end config check reads the runner in command position, the jest package key and test file names
+- split report_path_problems under the CCN gate; order plan_check_stage imports
+- sort plan_check_stage imports (ruff I001)
+- agent rules for retro evidence, mutation checks, test root, end-to-end and CPU stress
+- testrun refuses bare shell operators and reads a repo-local import error as red
+- ptest home guard accepts the updater relink of the claude launcher
+- child-leak test installs the start recorder itself under unittest
+- path gate flags only the job's own task id on a job branch
+- plan check rejects the ui flag on a stage with no UI task
+
+### Changed
+
+- document changelog_file setting of the PR body
+- drop internal backlog sections from the later-clear record
+- document run.sh symlink refusal at the state dir .claude
+- record that the pipeline changes work without claude-safe files
+- cite the record's own commit for items 13 and 34; drop list entries absent from the notes
+- drop the pipeline-changed guard of the driver
+- cite alerts-reading commit ce3a9fa7; drop path:line cite in scripts.md
+- split check_front_config so its CCN is under the limit
+- findings gate reads alerts only; drop review-comment reads and seen-keys file
+- drop internal run data from gate-flow; document web_check_skip_paths
+- _no_verdict_reruns takes one plan_of closure
+- describe the stop signal line of kill_on_signal
+- drop absolute home path from gate-flow research
+- research gate flow of final-test and pr-ready
+- split no-verdict re-run out of _run_in to meet CCN 15
+- format vibe_git after the refusal change
+- module docs for the new plan checks, gates and guards
+
 ## [0.6.3] - 2026-12-10
 
 ### Added

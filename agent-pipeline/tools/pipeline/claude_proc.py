@@ -70,6 +70,7 @@ def kill_on_signal() -> Iterator[None]:
 
     def stop(signum, _frame) -> NoReturn:
         me.STOPPING = True
+        print(f"driver: stop signal {signal.Signals(signum).name}, killing live sessions", file=sys.stderr)
         kill_all()
         raise SystemExit(128 + signum)
 

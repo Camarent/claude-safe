@@ -22,7 +22,6 @@ from pipeline.configuration import (
     DOCS_STALE_TAG,
     FAIL,
     FIXES,
-    LOCAL_MODEL_DOWN_MARKER,
     PHASES_DIR,
     PLAN_FILE,
     REPORTS_DIR,
@@ -38,6 +37,7 @@ STAT_CAP = DIGEST_STAT_CAP  # lines of `git diff --stat` kept per repo in a phas
 VERDICT_RE = re.compile(r"VERDICT:\s*(\w+)")  # first line of a report or audit file
 AUDIT_VERSION_RE = re.compile(r"(-\d+|-opus)?\.md$")  # `audit-sec-2.md`, `audit-sec-opus.md` are rounds of `audit-sec.md`
 TAGGED_LINE_STARTS = (DEVIATION_TAG, DOCS_STALE_TAG)
+HAIKU_FILL_LINE = "(Haiku named these files: the local model was down)"  # first line of a file digest that a Haiku fill wrote; the heading then says Haiku
 
 
 def _notes_lines(text, phase):
@@ -225,8 +225,8 @@ def _phase_base_head(workspace, feature=""):
     return cfg["branch_release"], work_branch(cfg, feature)
 
 
-def phase_context(repo, feature_dir, phase, cfg=None, digest=None, fallback=None) -> str:
-    """Context file text for the architect that plans PHASE (a Plan.md row dict): goal, plan-notes decisions, earlier phases' digest, file digest. DIGEST(repo, text, cfg) -> lines is the model part (none: a one-line note). FALLBACK(text) -> str is the metered Haiku fill used when the digest is not wired or its lines report the local model down. Never raises on Strata or index failure; failures are logged to stderr."""
+def phase_context(repo, feature_dir, phase, cfg=None, digest=None) -> str:
+    """Context file text for the architect that plans PHASE (a Plan.md row dict): goal, plan-notes decisions, earlier phases' digest, file digest. DIGEST(repo, text, cfg) -> lines is the model part (none: a one-line note). The Haiku fill for a down model is the digest's own job (localmodel plan_context). Never raises on Strata or index failure; failures are logged to stderr."""
     cfg = cfg or CTX_DEFAULTS
     workspace = os.path.dirname(os.path.dirname(os.path.abspath(feature_dir)))
     t = time.time()
@@ -249,22 +249,28 @@ def phase_context(repo, feature_dir, phase, cfg=None, digest=None, fallback=None
     )  # the digest part is capped, the rest of the context is not
     lines += ["", *digest_lines]
     text = f"{phase['goal']}\n{' '.join(phase['paths'])}"
-    named = digest(repo, text, cfg) if digest else None
-    if named is None or any(ln.startswith(f"({LOCAL_MODEL_DOWN_MARKER}") for ln in named):
-        filled = fallback(text) if fallback is not None else ""  # the local model is down (or not wired): one metered Haiku session fills the file digest
-        if filled:
-            named = filled.splitlines()
-        elif named is None:
-            named = ["(no file digest: local model part not wired)"]
-    lines += [
-        "",
-        f"## files the local model names for this phase (repos {', '.join(os.path.basename(r) for r in pick_roots(repo, text, cfg))}; exist, read the ones you need)",
-        *named,
-    ]
+    named = _named_files(repo, text, cfg, digest)
+    lines += ["", _files_head(named, repo, text, cfg), *named]
     missing = predicted_missing(phase["paths"], named, repo)
     if missing:  # the plan names these files, the digest does not: the architect must see them too
         lines += ["", "## predicted paths the file digest does not name (exist; by the plan)", *[f"- {p}" for p in missing]]
     return "\n".join(lines) + "\n"
+
+
+def _named_files(repo, text, cfg, digest) -> list:
+    """-> the file digest lines for TEXT from the DIGEST part; a missing part gives a one-line note."""
+    named = digest(repo, text, cfg) if digest else None
+    if named is None:
+        return ["(no file digest: local model part not wired)"]
+    return named
+
+
+def _files_head(named, repo, text, cfg) -> str:
+    """-> the section heading for the file digest: it says Haiku named the files when the fill did, not the local model."""
+    repos = ", ".join(os.path.basename(r) for r in pick_roots(repo, text, cfg))
+    if named and named[0] == HAIKU_FILL_LINE:
+        return f"## files Haiku named for this phase (the local model was down; repos {repos}; exist, read the ones you need)"
+    return f"## files the local model names for this phase (repos {repos}; exist, read the ones you need)"
 
 
 def predicted_missing(paths, digest_lines, repo) -> list:

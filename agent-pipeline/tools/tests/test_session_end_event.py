@@ -55,6 +55,20 @@ class SessionEndEventTest(unittest.TestCase):
         events = self.session_end_events({"error": True, "result": "wave: claude rc=-9: killed"})
         self.assertEqual([e["reason"] for e in events], ["exit code -9"])
 
+    def test_vibe_limit_stop_is_reported_not_taken_for_a_driver_stop(self):
+        # a vibe run that hit its own limit carries the reason text in `stopped`; only True means the driver is stopping
+        calls = []
+        usage = {"provider": "vibe", "stopped": "time_limit", "error": "", "result": "partial"}
+        c = SimpleNamespace(dir=self.t, stage="s", w=self.w, log=self.log)
+        with (
+            unittest.mock.patch.object(driver, "_dev_session", lambda c, d, f, args: usage),
+            unittest.mock.patch.object(driver, "orch", lambda *a: calls.append(a) or {}),
+        ):
+            driver.run_one(c, dict(DISPATCH))
+        self.assertEqual([(a[0], a[-1]) for a in calls], [("report", "r1")])
+        with open(self.log, encoding="utf-8") as f:
+            self.assertNotIn(EV_SESSION_END, f.read())
+
     def test_session_without_error_logs_nothing(self):
         self.assertEqual(self.session_end_events({"error": False, "result": "done"}), [])
 

@@ -346,6 +346,12 @@ seedSettingsFromTemplate() {
     cp "$template" "$homeSettings" || return 1
 }
 
+# A symlinked .claude would send the migration and the settings seed into its target: refuse before any mkdir or cp.
+if [[ -L "$stateDir/.claude" ]]; then
+    echo "claude-safe: $stateDir/.claude is a symlink; refusing to write through it. Replace it with a real directory and rerun (the link target is left unchanged)" >&2
+    exit 1
+fi
+
 # Ensure the container home exists; Claude keeps its own .claude dir inside it
 mkdir -p "$stateDir/.claude"
 homeJson="$stateDir/.claude.json"

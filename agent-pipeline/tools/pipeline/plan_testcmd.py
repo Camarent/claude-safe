@@ -149,7 +149,7 @@ def check_qrun_operator(d, tid) -> list[str]:
 
 
 def _chain_parts(text) -> list[str]:
-    """-> the parts of TEXT split at `&&` outside quotes and not backslash-escaped: a quoted `bash -c 'a && b'` stays one part. Scanned with BARE_OP_SCAN_RE, the same tokens `_bare_part` reads. A `||` or `;` never gets here: `_bare_part` rejects it first."""
+    """-> the parts of TEXT split at `&&` outside quotes and not backslash-escaped: a quoted `bash -c 'a && b'` stays one part. Scanned with BARE_OP_SCAN_RE, the same tokens `bare_part` reads. A `||` or `;` never gets here: `bare_part` rejects it first."""
     parts, last = [], 0
     for hit in re.finditer(BARE_OP_SCAN_RE, text):
         if hit[0] == CHAIN_AND:
@@ -159,7 +159,7 @@ def _chain_parts(text) -> list[str]:
     return parts
 
 
-def _bare_part(value) -> str | None:
+def bare_part(value) -> str | None:
     """-> the part of VALUE that holds a shell operator testrun cannot run (`||`, `|`, `;`, `&`, `<`, `>`) or starts with the word `!`, else None. Parts split at `&&`, `||`, `|`, `;`, `&` outside quotes and not backslash-escaped; testrun runs each part without a shell."""
     text = value.replace("`", " ")
     pieces, start, bad = [], 0, False
@@ -199,10 +199,10 @@ def _bad_link(parts) -> str | None:
 
 
 def check_test_chain(d, tid) -> list[str]:
-    """`test-chain:` errors for one task, at most one per `Test:` line. A shell operator testrun cannot run (`_bare_part`) gives that error. Otherwise a `&&` chain gets one when a part breaks the qrun hook rule (`_bad_link`)."""
+    """`test-chain:` errors for one task, at most one per `Test:` line. A shell operator testrun cannot run (`bare_part`) gives that error. Otherwise a `&&` chain gets one when a part breaks the qrun hook rule (`_bad_link`)."""
     probs = []
     for value in test_values(read_text(os.path.join(d, tid + ".md"))):
-        bare = _bare_part(value)
+        bare = bare_part(value)
         if bare is not None:
             probs.append(
                 f"{CHAIN_PREFIX} {tid}: Test has `{bare}`, a shell operator or `!` testrun cannot run (it runs each part without a shell): wrap the line as cs-qrun -- bash -c '...'"

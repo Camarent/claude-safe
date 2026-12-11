@@ -40,6 +40,7 @@ __all__ = [  # the names moved to cmd_guard_rules.py: re-exported here so the en
     "sed_why",
     "_sed_bad",
     "servectl_why",
+    "busy_loop_why",
 ]
 
 IMPORT_FAILURE = ""  # set when the pipeline package does not import: verdict() then denies every command (fail closed)
@@ -51,6 +52,7 @@ try:
         _quiet_flag,
         _sed_bad,
         _sed_scripts,
+        busy_loop_why,
         parse,
         sed_why,
         servectl_why,
@@ -438,6 +440,7 @@ def verdict_rule(cmd):
         ("cd_git", lambda: cd_git_why(segs)),
         ("servectl", lambda: servectl_why(segs)),
         ("sed", lambda: sed_why(unquoted_segments(cmd, text))),
+        ("busy_loop", lambda: busy_loop_why(text)),
     ):
         reason = why()
         if reason:

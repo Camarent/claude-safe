@@ -1,22 +1,15 @@
-"""scripts/pipeline_auto.py under the fixer pause hook: stub wave runner and stub fixer; the --no-fixer option and the fixer project key switch the hook off."""
+"""pipeline/fixer_hook.py supervise under the pause hook: stub wave runner and stub fixer; the fixer settings (the --no-fixer option, the project key) switch the hook off."""
 
 import os
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from repo_layout import pipeline_src
 
-sys.path.insert(0, str(pipeline_src() / "tools"))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
-
-import pipeline_auto
 from pipeline import fixer_hook
-from pipeline.configuration import BLOCKED_FILE, EXIT_BLOCKED, EXIT_OK, FIX_FIXED, FIXER, FIXER_KEY, ORCH_LOG, STAGE_OPT
+from pipeline.configuration import BLOCKED_FILE, EXIT_BLOCKED, EXIT_OK, FIX_FIXED, FIXER_KEY, ORCH_LOG, STAGE_OPT
 from pipeline.fixer_hook import FixerSettings
 
 ON = FixerSettings(enabled=True, max_runs=2)
@@ -124,45 +117,7 @@ class StageOfTests(unittest.TestCase):
         self.assertIsNone(fixer_hook.stage_of(["run", "--other"]))
 
 
-class RunFixerTests(unittest.TestCase):
-    def test_session_runs_the_fixer_agent(self):
-        with mock.patch("pipeline.fixer_hook.session_mod.session") as session:
-            fixer_hook.run_fixer("S", ["a"], ["S/fixes/fix-a.md"])
-        args = session.call_args.args[0]
-        self.assertEqual(args[args.index("--agent") + 1], FIXER)
-        self.assertIn("S/fixes/fix-a.md", args[-1])
-
-
-class MainHookTests(unittest.TestCase):
-    def test_no_fixer_option_execs_and_never_runs_driver(self):
-        with mock.patch("os.execve") as execve, mock.patch("subprocess.run") as run:
-            pipeline_auto.main(["run", "NAME", "--no-fixer"], {})
-        execve.assert_called_once()
-        run.assert_not_called()
-
-    def test_hook_runs_wave_as_child_and_returns_its_code(self):
-        on = FixerSettings(enabled=True, max_runs=2)
-        with (
-            mock.patch("pipeline_auto.fixer_hook.fixer_settings", return_value=on),
-            mock.patch("os.execve") as execve,
-            mock.patch("subprocess.run", return_value=mock.Mock(returncode=EXIT_OK)) as run,
-        ):
-            code = pipeline_auto.main(["run", "NAME"], {})
-        execve.assert_not_called()
-        run.assert_called_once()
-        self.assertEqual(code, EXIT_OK)
-
-    def test_project_key_off_execs(self):
-        off = FixerSettings(enabled=False, max_runs=2)
-        with (
-            mock.patch("pipeline_auto.fixer_hook.fixer_settings", return_value=off),
-            mock.patch("os.execve") as execve,
-            mock.patch("subprocess.run") as run,
-        ):
-            pipeline_auto.main(["run", "NAME"], {})
-        execve.assert_called_once()
-        run.assert_not_called()
-
+class FixerSettingsTests(unittest.TestCase):
     def test_project_key_read_from_pipeline_json(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

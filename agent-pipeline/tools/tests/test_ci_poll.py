@@ -106,7 +106,7 @@ class MergeWaitsForCi(unittest.TestCase):
             "gh pr view b --json mergeable": view("mergeable", "MERGEABLE"),
             "gh run list": R(0, RED),
         }
-        with self.assertRaisesRegex(pr_ops.Blocked, "checks of b are not green \\(lint\\)"):
+        with self.assertRaisesRegex(pr_ops.Blocked, "checks of b at .+ are not green \\(lint\\)"):
             self.merge(table)
         self.assertEqual(self.clock.sleeps, [])
 

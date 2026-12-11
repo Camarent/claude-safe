@@ -62,29 +62,8 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         a = SimpleNamespace(session=session)
         return a, lambda t: context_fallback(a, c, self.d, t)
 
-    def test_pipeline_phase_context_falls_back_to_haiku(self):
-        """pipeline/phase_context.py phase_context gap: the digest reports the local model down, the Haiku fill replaces it."""
-        calls: list[list[str]] = []
-        session = _session(HAIKU_TEXT, calls)
-        c = self._ctx(session)
-        _a, fallback = self._haiku(c, session)
-        phase = {"dir": "phase-1", "goal": "goal text", "paths": [], "done_when": "done"}
-        fdir = os.path.join(self.d, ".work", "feat")
-        os.makedirs(fdir)
-        with (
-            mock.patch.object(pipeline_phase_context, "ensure_index"),
-            mock.patch.object(pipeline_phase_context, "pick_roots", return_value=[self.d]),
-            mock.patch.object(pipeline_phase_context, "phase_digest", return_value=[]),
-            mock.patch("search.leadparts.outline_lines", return_value=[]),
-            mock.patch("search.leadparts.symbol_lines", return_value=[]),
-        ):
-            text = pipeline_phase_context.phase_context(self.d, fdir, phase, {}, digest=lambda r, t, k: ["(local model down: gone)"], fallback=fallback)
-        self.assertIn(HAIKU_TEXT, text)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(len(_metric_rows(c)), 1)
-
-    def test_pipeline_phase_context_without_fallback_keeps_down_lines(self):
-        """Mutation check for the gap above: no fallback, no Haiku session, the down line stays."""
+    def test_pipeline_phase_context_keeps_down_lines(self):
+        """pipeline/phase_context.py phase_context takes no fallback: a down digest line stays in the text, no Haiku session runs. The Haiku fill is tested through localmodel plan_context (test_phase_context_haiku)."""
         calls: list[list[str]] = []
         phase = {"dir": "phase-1", "goal": "goal text", "paths": [], "done_when": "done"}
         fdir = os.path.join(self.d, ".work", "feat")

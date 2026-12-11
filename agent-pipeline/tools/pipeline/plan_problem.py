@@ -32,6 +32,9 @@ KIND_LEVELS = {
     "generated": WARN,
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
+    "stress": ERROR,  # a task's Done asks for a run under artificial CPU stress (plan_no_stress.stress_problems)
+    "report-prose": WARN,  # a Done criterion that only the dev report can satisfy (plan_report_claims.report_claim_problems)
+    "unverified-claim": WARN,  # a Done line that states a test fails before the fix, unverified (plan_report_claims.report_claim_problems)
     "e2e": ERROR,  # a ui stage where no task in any wave has an end-to-end Done against a real server or browser (plan_check.ui_e2e_problems)
     "affected-set": WARN,  # a task's Affected tests: line lacks an importer of its Predicted paths (plan_affected_set)
     "affected-pin": WARN,  # a test file pins an Outputs path or a new name that no Test/Affected line runs (plan_check_task)
@@ -44,6 +47,8 @@ KIND_LEVELS = {
     "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size
     "shared-file": ERROR,
     "late-wave": ERROR,  # a task placed in a later wave than one of its dependencies (plan_late_wave)
+    "wave-chain": ERROR,  # two tasks in different waves share a path and no depends chain orders them (plan_wave_chain)
+    "orphan-task": ERROR,  # a task-N.md file in the stage folder that TASKS.md does not list (plan_wave_chain)
     "test-env": ERROR,
     "ux-vars": ERROR,
     "dryrun": ERROR,
@@ -63,6 +68,7 @@ KIND_LEVELS = {
     "grep-case": WARN,  # a Test: grep -q without -i on one of the task's own Outputs files (plan_testcmd)
     "regex-anchor": ERROR,  # a Test/Done grep regex over many paths with no anchor and no -F (plan_regex_clause)
     "testroot": ERROR,  # a Test: path repeats the root of its test runner (plan_testroot)
+    "test-config": ERROR,  # a front-end Test: line runs where its runner finds no config and a folder above the test file holds one (plan_testroot)
     "outputs": ERROR,
     "outputs-abs": ERROR,  # a report or research task's Outputs:/Test: names an absolute main-checkout path (plan_outputs.check_abs_main_paths)
     "research": ERROR,
@@ -79,6 +85,8 @@ KIND_LEVELS = {
     "tool-block": ERROR,  # a Test/Done names a JS tool whose smoke probe fails (plan_toolblock)
     "knip-prod": ERROR,  # a Test/Done runs knip --production with no knip entry key (plan_toolblock)
     "quote-missing": ERROR,  # a Done quotes a message no tracked file has and the task does not create (plan_quotes)
+    "affected-entry": ERROR,  # an Affected tests: entry is not one test file path that exists or is a stage Predicted path (plan_entry_paths)
+    "report-path": ERROR,  # a report task's Test line names its work-folder or git-ignored Outputs path by a relative path (plan_entry_paths)
 }
 
 KIND_RE = re.compile(r"([a-z][a-z-]*):")  # a problem line starts with this token

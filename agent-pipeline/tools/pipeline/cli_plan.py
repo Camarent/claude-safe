@@ -23,7 +23,7 @@ import argparse
 import os
 import sys
 
-from . import cli_plan_batch, plan_check, plan_dryrun, plan_insert, plan_testrun, pr_mode
+from . import cli_plan_batch, launcher_guard, plan_check, plan_dryrun, plan_insert, plan_testrun, pr_mode
 from . import plan_files as pf
 from .branches import dirty_block, red_base_block
 from .cli_plan_batch import (  # the batch and edit-task helpers moved here; re-exported
@@ -278,6 +278,11 @@ def cmd_edit_task(a) -> int:
     return 0
 
 
+def edit_task_fields(stage, d, n, fields, values) -> int:
+    """The edit-task path for another command (orch retry --field/--value): task-N of STAGE in folder D gets the field/value pairs through cmd_edit_task."""
+    return cmd_edit_task(argparse.Namespace(stage=stage, dir=d, id=n, field=fields, value=values, depends=None))
+
+
 def _report_check(d, n, probs):
     """Print the check of folder D (n tasks, problems) and -> exit code 2 on an error."""
     probs = [*probs, *plan_check.request_problems(d), *plan_check.ci_drift_warnings(d)]
@@ -347,7 +352,10 @@ def cmd_run(a) -> int:
         return _blocked(a, msg)
     if not a.dry_run:
         _move_stale_reports(a)
-    return run(a)
+    rc = run(a)
+    if rc == 0:  # a valid plan: the next step is the driver run, so name its launch form
+        launcher_guard.announce(project(a.dir), a.feature, a.dry_run)
+    return rc
 
 
 def _preflight_model():

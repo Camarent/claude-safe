@@ -4,6 +4,9 @@ from .limits import PREREVIEW_SKIP_REVIEWER
 from .pipeline_src import PIPELINE_SRC_DIR
 from .planning import GENERATED_MARKER_RE
 from .public import PUBLIC_ROOT_CLAUDE_DIR
+from .tuning import GATE_SKIP_PATHS
+
+WEB_CHECK_SKIP_KEY = "web_check_skip_paths"  # the PROJECT_DEFAULTS key below: changed-file globs (list of strings) that a commit after the web check may touch and keep its report current; [] = none
 
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
@@ -92,8 +95,13 @@ HOME_GUARD_IGNORE_DEFAULT = [
     f"{PUBLIC_ROOT_CLAUDE_DIR}/paths.json",
     ".claude/.provision-backup",
     ".claude/.provision-manifest",
+    ".claude/*/__pycache__/*.pyc",  # bytecode caches: any process running the installed tools rebuilds them (a sync prunes them first)
 ]  # the `home_guard_ignore` default: fnmatch globs (relative to $HOME) of files the running Claude session itself writes (fnmatch `*` crosses `/`, so a folder glob covers its whole tree)
 HOME_GUARD_IGNORE_KEY = "home_guard_ignore"  # the PROJECT_DEFAULTS key below
+HOME_GUARD_RELINK_DEFAULT = {
+    ".local/bin/claude": ".local/share/claude/versions/*",
+}  # the `home_guard_relink` default: a launcher path below $HOME -> fnmatch glob (relative to $HOME) of the link targets an updater may relink it to; any other change to it still fails the run
+HOME_GUARD_RELINK_KEY = "home_guard_relink"  # the PROJECT_DEFAULTS key below
 HOME_GUARD_PATHS_KEY = "home_guard_paths"  # the PROJECT_DEFAULTS key above: paths below $HOME that ptest proves unchanged
 DEV_GATE_FULL_CMDS_DEFAULT = ["scripts/dev.sh cov", "scripts/dev.sh gate"]  # the `dev_gate_full_cmds` default: the dev gate's full commands
 DEV_GATE_REPEAT_MAX_DEFAULT = 1  # the `dev_gate_repeat_max` default: a red dev gate run repeats no more than this many times
@@ -122,6 +130,9 @@ PROJECT_DEFAULTS: dict = {
     "nested_repo_excludes": [],  # globs (repo-relative) written to every nested git repo's .git/info/exclude and .gitignore by prepare-repo, e.g. ["materials/", "sources/*/pages/"]; [] = none
     "nested_repo_dir_prefix": "",  # prefix (ends with "/") of the dirs that are nested repos a job worktree cannot hold, e.g. "workspace/"; a Predicted path or Test text naming one is a plan problem (only a lead step, `owner: ops`, may name it) and a task naming one without a git repo stops; "" = rule off
     "webtest_tools_available": True,  # false where headless sessions get no browser MCP tools: the final browser check is then recorded as `UNVERIFIED-WEB: skipped: no browser tools` (visible in its report, the retro digest and the PR body) and does not block the stage
+    WEB_CHECK_SKIP_KEY: list(
+        GATE_SKIP_PATHS
+    ),  # changed-file globs a commit after the web check may touch (docs only) and keep its report current; [] = any change makes it stale
     "webtest_requires_tools": ["mcp__chrome-devtools"],  # tool-name prefixes the browser check needs; [] = never skip it
     "webtest_build": None,  # optional build command: the web-tester runs it first on the stage branch checkout and serves only that fresh build, naming the commit in its report; None = brief unchanged
     "docs_dir": "docs",  # folder below the repo that prepare-repo names in a `## Docs` section of CLAUDE.md (written only when the folder exists)
@@ -145,6 +156,7 @@ PROJECT_DEFAULTS: dict = {
     "seed_build": [],  # repo-relative build outputs copied (mtime kept) from the main checkout into each new worktree, so tests work before the first build; [] = none
     "branch_work": "stage/{feature}",  # tasks are merged and tested here; {feature} = feature (or stage) name; a fixed name wins
     "branch_release": None,  # the lead merges work -> release; only release is pushed. None = detected per repo (release_branch); project() fills the main repo's
+    "changelog_file": "CHANGELOG.md",  # repo-relative changelog whose added lines the PR body lists as user-visible effects (pr_body.py)
     "test_env": {},  # env vars the test commands need, e.g. {"SOME_ROOT": "."}
     "pin_manifest": "Cargo.toml",  # manifest file name whose `path =` dependency pins version-bump rewrites to the new version when the target crate uses `version.workspace`; empty = off
     "release_script": None,  # repo-relative script run by version-bump and release: `current [REF]` prints X.Y.Z, `set OLD NEW ENTRY` edits the version files and prints them; None = no release steps
@@ -174,6 +186,7 @@ PROJECT_DEFAULTS: dict = {
     "dev_gate_full_cmds": DEV_GATE_FULL_CMDS_DEFAULT,  # commands the dev gate runs in full (dev_gate_audit); [] = none
     "dev_gate_repeat_max": DEV_GATE_REPEAT_MAX_DEFAULT,  # most times the dev gate repeats a red run; 1 = no repeat
     "affected_test_cmd": None,  # command that runs the task's `Affected tests:` files after its Test lines ({files} = the file names, space separated); None = the step does not run
+    "source_guard_tests": [],  # test files that scan the test tree (source guards); run through affected_test_cmd when the task diff changes a test file; [] = none
     "dev_format_cmd": None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step
     "pr_gate_tail_lines": PR_GATE_TAIL_LINES_DEFAULT,  # last lines of each output (first run, retry) a red pr-ready gate names in its Blocked text; 0 = no tail
     "gate_slots": GATE_SLOTS_DEFAULT,  # gate commands that may run at once across every driver on this host (gate_slots.py); 0 = no cap. Caps the load so a step's gate runs fit the 540 s budget
@@ -182,6 +195,7 @@ PROJECT_DEFAULTS: dict = {
     "findings_fix_rounds": 2,  # most fix rounds one pr-ready FAIL on code-scanning findings may start before the task is BLOCKED
     "home_guard_paths": HOME_GUARD_PATHS_DEFAULT,  # paths below $HOME that ptest hashes before and after a run (a changed one fails the run); a missing path hashes as absent
     "home_guard_ignore": HOME_GUARD_IGNORE_DEFAULT,  # globs of home files ptest leaves out of the home hash (session-written state)
+    "home_guard_relink": HOME_GUARD_RELINK_DEFAULT,  # launcher path below $HOME -> glob of link targets an updater may relink it to; a project setting replaces it
     "fixer": {
         "enabled": FIXER_ENABLED_DEFAULT,
         "max_runs": FIXER_MAX_RUNS_DEFAULT,
@@ -198,6 +212,7 @@ MERGE_ONLY_TESTS_KEY = "merge_only_tests"  # the PROJECT_DEFAULTS key above: tes
 DEV_GATE_FULL_CMDS_KEY = "dev_gate_full_cmds"  # the PROJECT_DEFAULTS key above: the dev gate's full commands
 DEV_GATE_REPEAT_MAX_KEY = "dev_gate_repeat_max"  # the PROJECT_DEFAULTS key above: most repeats of a red dev gate run
 AFFECTED_TEST_CMD_KEY = "affected_test_cmd"  # the PROJECT_DEFAULTS key above: the runner of the Affected tests (testrun.py)
+SOURCE_GUARD_TESTS_KEY = "source_guard_tests"  # the PROJECT_DEFAULTS key above: source guard test files (gate_source_guards.py)
 DEV_FORMAT_CMD_KEY = "dev_format_cmd"  # the PROJECT_DEFAULTS key above: the formatter the dev brief names for changed files
 DOCS_LINKS_CMD_KEY = "docs_links_cmd"  # the PROJECT_DEFAULTS key above: the links command the final-docs brief names
 DOCS_LINKS_FALLBACK = (

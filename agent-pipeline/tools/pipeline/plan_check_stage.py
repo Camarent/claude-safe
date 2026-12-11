@@ -30,9 +30,6 @@ from .plan_check_task import (
     _workspace as _workspace,
 )
 from .plan_check_task import (
-    check_affected_missing as check_affected_missing,
-)
-from .plan_check_task import (
     check_affected_pins as check_affected_pins,
 )
 from .plan_check_task import (
@@ -74,6 +71,7 @@ from .plan_check_task import (
 from .plan_collect import collect_problems
 from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
+from .plan_entry_paths import check_affected_entries, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
 from .plan_gatemode import check_gate_modes
 from .plan_hub_chain import hub_chain_warnings
@@ -82,6 +80,7 @@ from .plan_late_wave import late_wave_problems
 from .plan_lint import shared_file_errors, test_env_errors, ux_vars_errors
 from .plan_marker_select import check_empty_marker
 from .plan_needs import check_needs
+from .plan_no_stress import stress_problems
 from .plan_openapi_pin import check_openapi_pin
 from .plan_outputs import check_worktree_paths
 from .plan_parallel import parallel_candidates
@@ -89,6 +88,7 @@ from .plan_ptest import ptest_selector_problems
 from .plan_quotes import check_quotes
 from .plan_regex_clause import check_regex_clause
 from .plan_report import check_report_validator, check_type_inputs
+from .plan_report_claims import report_claim_problems
 from .plan_required_checks import check_required_checks
 from .plan_research_hint import check_research_hint
 from .plan_rules import (
@@ -125,10 +125,11 @@ from .plan_testcmd import (
     check_timing_guard,
     check_unittest_path,
 )
-from .plan_testroot import check_vitest_root
+from .plan_testroot import check_front_config, check_vitest_root
 from .plan_testwrap import check_test_wrap
 from .plan_toolblock import check_toolblock
 from .plan_toolcmd import check_toolcmd
+from .plan_wave_chain import orphan_problems, wave_chain_problems
 from .plan_wiring import check_wiring
 from .tasks import parse_tasks
 from .util import read_text
@@ -152,7 +153,8 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_test_refs(d, e["id"], repo)
         + check_test_globs(d, e["id"], repo)
         + check_toolcmd(d, e["id"], repo)
-        + check_affected_missing(d, e["id"], repo)
+        + check_affected_entries(d, e["id"], repo, [p for x in ents for p in task_paths(d, x["id"])])
+        + report_path_problems(d, e["id"], repo)
         + check_affected_set(d, e["id"], repo)
         + check_affected_pins(d, e["id"], repo)
         + check_new_rules(d, e["id"], repo)
@@ -183,6 +185,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_gate_usage(d, e["id"], _workspace(d))
         + check_regex_clause(d, e["id"], repo)
         + check_vitest_root(d, e["id"], _workspace(d))
+        + check_front_config(d, e["id"], repo)
         + check_kinds(d, e, ents, repo)
         + check_worktree_paths(d, e["id"], repo)
         + check_task_size(d, e["id"])
@@ -240,11 +243,13 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
         probs += _task_file_problems(d, e, ents, repo, gates, git, produced, rows)
         probs += check_needs(d, e["id"], repo)
     probs += publish_recipe_problems(d)
+    probs += stress_problems(d, ents)
+    probs += report_claim_problems(d, ents)
     probs += feat_title_problems(d, read_text(tasks_path(d)))
     return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
-    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + late_wave_problems(d, ents) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(
-        d, repo
-    ) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(d, ents) + check_wiring(d, ents) + check_toolblock(
+    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + late_wave_problems(d, ents) + wave_chain_problems(d, ents) + orphan_problems(
         d, ents
-    ) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(d, ents)
+    ) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(
+        d, ents
+    ) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(d, ents)

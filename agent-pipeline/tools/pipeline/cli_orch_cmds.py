@@ -5,7 +5,7 @@ import re
 import sys
 
 from . import gitx, retry_note, verify_retry, worktree
-from .cli_orch_retry import _apply_addendum, _plan_gap_report, _unmerged_prereqs
+from .cli_orch_retry import _apply_addendum, _apply_task_edit, _plan_gap_report, _unmerged_prereqs
 from .cli_retry import WHY_MAX, _next_retry_id, _refresh_job
 from .configuration import BLOCKED, EV_REPORT, RETRY_NOTE_DIR, RETRY_NOTE_MAX, WORK_DIR, project, test_env
 from .steps_verify import blocked_for_checks
@@ -19,7 +19,8 @@ def _checks_green(a):
 
     v, note = testrun.run(a.stage, a.step, os.path.abspath(a.dir))
     cwd = testrun.workdir(a.dir, a.stage, a.step)
-    if v != "DONE" or "skipped" in note or not cwd:
+    # a cached pass of the same tree (CACHED_GREEN_NOTE) still counts green; only the NOT_GREEN_SKIP_NOTES do not
+    if v != "DONE" or any(n in note for n in testrun.NOT_GREEN_SKIP_NOTES) or not cwd:
         return None
     cfg = project(a.dir)
     cmds = final_check.commands(cfg, cwd)
@@ -121,6 +122,7 @@ def _retry_prepare(a, log) -> tuple[bool, list]:
     """retry checks before any write -> (done: step was verified or green, no event needed; unmerged prereq warnings)."""
     if getattr(a, "note", "") or getattr(a, "note_file", ""):  # a refused note changes nothing: lint before any write
         _lint_retry_note(a, log)
+    _apply_task_edit(a)  # --field/--value: the task-file line edit, before any check or reset
     if getattr(a, "addendum", ""):  # before any other write: a refused script step changes nothing
         _apply_addendum(a)
     if _verify_or_green(a, log):

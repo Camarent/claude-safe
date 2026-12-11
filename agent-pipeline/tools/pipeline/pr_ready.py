@@ -7,7 +7,8 @@ from typing import Any
 
 from .pr_base import Blocked
 from .pr_checkruns import CiReadError
-from .pr_checks import CI_OFF_NOTE, CiRed, _failing, _findings_gate, _gates_gate, _pr_checks, checks_timeout, ci_off
+from .pr_checks import CI_OFF_NOTE, CiRed, _failing, _findings_gate, _gates_gate, _pr_checks, checks_timeout, ci_off, red_log_tails
+from .pr_wait import SystemClock, head_pushed
 
 CONCURRENT_STEPS = 2  # the local gates and the CI wait: one worker each
 
@@ -18,15 +19,16 @@ def _outcome(future: Future) -> tuple[Any, BaseException | None]:
     return (None, err) if err is not None else (future.result(), None)
 
 
-def _draft_checks(repo, cfg, br) -> CompletedProcess:
-    """-> the checks of the draft PR BR, waited for up to checks_timeout(cfg); raises Blocked naming the still running checks when the wait ends."""
+def _draft_checks(repo, cfg, br, clock=SystemClock) -> CompletedProcess:
+    """-> the checks of the draft PR BR, waited for up to checks_timeout(cfg), on the head the push reached (head_pushed); raises Blocked naming the still running checks when the wait ends."""
     limit = int(checks_timeout(cfg))
+    sha = head_pushed(repo, br, limit, clock)
     try:
-        return _pr_checks(repo, cfg, br, limit)
+        return _pr_checks(repo, cfg, br, limit, sha=sha)
     except CiReadError:
         raise
     except Blocked:
-        raise Blocked(f"checks of {br} not finished after {limit}s; still running: {_failing(repo, cfg, br) or 'see the PR'}") from None
+        raise Blocked(f"checks of {br} not finished after {limit}s; still running: {_failing(repo, cfg, br, sha) or 'see the PR'}") from None
 
 
 def _ci_part(open_and_note: Callable[[], str], repo, cfg, br):
@@ -42,8 +44,10 @@ def _red(repo, cfg, br, checks) -> CiRed | None:
     """-> the CiRed of CHECKS when they are red; 'no checks reported' is not red, a Blocked value is not judged here."""
     if isinstance(checks, Blocked) or checks.returncode == 0 or "no checks reported" in (checks.stdout + checks.stderr):
         return None
-    names = _failing(repo, cfg, br)
-    return CiRed(f"CI red on {br}: {', '.join(names) or (checks.stdout + checks.stderr).strip()[-300:]}")
+    sha = checks.args[-1]  # the head sha _pr_checks read
+    names = _failing(repo, cfg, br, sha)
+    logs = red_log_tails(repo, cfg, sha)
+    return CiRed(f"CI red on {br} at {sha}: {', '.join(names) or (checks.stdout + checks.stderr).strip()[-300:]}" + (f"\n{logs}" if logs else ""))
 
 
 def _ci_note(repo, cfg, br, checks) -> str:

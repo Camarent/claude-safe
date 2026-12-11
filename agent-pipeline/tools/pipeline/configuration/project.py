@@ -6,7 +6,7 @@ import os
 import re
 import sys
 
-from .defaults import PROJECT_DEFAULTS
+from .defaults import PROJECT_DEFAULTS, WEB_CHECK_SKIP_KEY
 from .env import ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
 from .errors import ConfigError
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
@@ -236,6 +236,7 @@ def _load_project(workspace, env_text=""):
     if "gates" in cfg:
         cfg["gates"] = gates_of(cfg)
     _check_gate_lists(cfg)
+    _check_web_check_skip(cfg)
     if REGISTRY_FILES_KEY in cfg:
         cfg[REGISTRY_FILES_KEY] = registry_files_of(cfg)
     each_of(cfg)
@@ -262,6 +263,12 @@ def registry_files_of(cfg) -> list[dict]:
             raise ConfigError(f"pipeline.json: `{REGISTRY_FILES_KEY}` entry `{path}`: `when` is not a valid regex ({err})") from err
         out.append({"path": path, "when": when})
     return out
+
+
+def _check_web_check_skip(cfg):
+    """Refuse a `web_check_skip_paths` (WEB_CHECK_SKIP_KEY) that is not a list of strings; the message names the key."""
+    if not _list_of_strings(cfg.get(WEB_CHECK_SKIP_KEY)):
+        raise ConfigError(f"pipeline.json: `{WEB_CHECK_SKIP_KEY}` must be a list of strings")
 
 
 def _check_gate_lists(cfg):

@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from . import plan_files as pf
-from .configuration import BLOCKED_FILE
+from .configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER
 from .run import Run
 
 PHASES_SEP = "/phases/"  # a phase stage is `<feature>/phases/<NN-name>`
@@ -28,7 +28,7 @@ def write_blocked(stage_dir, msg) -> None:
         return
     phase = os.path.basename(os.path.normpath(stage_dir))
     with open(os.path.join(feature, BLOCKED_FILE), "w", encoding="utf-8") as fh:
-        fh.write(f"# Blocked in phase {phase}: see {phase}/{BLOCKED_FILE}\n\n" + msg)
+        fh.write(BLOCKED_PHASE_HEADER.format(phase=phase) + "\n\n" + msg)
 
 
 def clear_blocked(stage_dir) -> None:
@@ -84,6 +84,7 @@ def add_run_flags(p) -> None:
         help="dry-run only: force the verdicts of one task's role, e.g. task-1:dev=BLOCKED or task-1:dev=ESCALATE,DONE",
     )
     p.add_argument("--allow-dirty", action="store_true")
+    p.add_argument("--no-fixer", action="store_true", help="run without the fixer: a block exits blocked as before")
 
 
 def resolve_open_phase(d, name) -> str:

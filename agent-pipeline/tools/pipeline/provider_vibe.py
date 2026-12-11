@@ -22,7 +22,7 @@ import tempfile
 import threading
 import time
 
-from . import vibe_confine, vibe_guard
+from . import gitx, vibe_confine, vibe_guard
 from .configuration import (
     ENV_OUTPUT_FILES,
     ENV_REPORT_FILE,
@@ -31,13 +31,15 @@ from .configuration import (
     VIBE_NO_VERDICT_NOTE,
     VIBE_NO_VERDICT_RETRIES,
     VIBE_PROVIDER,
+    VIBE_REPORT_ONLY_CAP_S,
+    VIBE_REPORT_ONLY_NOTE,
     VIBE_STOP_NOTICE,
     VIBE_TURN_CAP_MARK,
-    WORK_DIR,
     tool_setting,
 )
 from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
+from .vibe_prompt import work_dirs
 
 VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
 PROMPT_FILE_NAME = "prompt.txt"  # the prompt file of one run, inside its temp output dir
@@ -65,7 +67,7 @@ ERROR_MAX = 300  # chars of a vibe stderr kept in the error text
 
 def _work_root(read_dirs):
     """The project work dir among READ_DIRS (a read root for recursive reads only), or "" when none is one."""
-    return next((d for d in read_dirs if os.path.basename(os.path.normpath(d)) == WORK_DIR), "")
+    return next(iter(work_dirs(read_dirs)), "")
 
 
 def _cost_usd(model, usage):
@@ -304,6 +306,53 @@ def _report_text(path):
         return ""
 
 
+def _head(cwd) -> str:
+    """The commit HEAD of the repo at CWD; "" when CWD is no git repo (then no commit can count as made)."""
+    return gitx.try_text(cwd, "rev-parse", "HEAD").strip()
+
+
+def _rerun_plan(cwd, head_before, prompt, left):
+    """The re-run of a no-verdict session: (prompt, cap, range). HEAD moved since HEAD_BEFORE (the session committed work): the report-only note with the commit range in front and the shorter report-only cap; HEAD unchanged: the old no-verdict note and the cap left. range is "" when HEAD did not move."""
+    head_now = _head(cwd)
+    if head_now == head_before:
+        return f"{prompt}\n\n{VIBE_NO_VERDICT_NOTE}", left, ""
+    report_only_range = f"{head_before}..{head_now}"
+    return f"{VIBE_REPORT_ONLY_NOTE.format(range=report_only_range)}\n\n{prompt}", min(left, VIBE_REPORT_ONLY_CAP_S), report_only_range
+
+
+def _no_verdict_reruns(out, spent, cap, plan_of, rerun_of, outcome_of):
+    """Re-runs a session that ended with no VERDICT line on vibe, within the time cap left, up to VIBE_NO_VERDICT_RETRIES times. SPENT: the seconds the first attempt took.
+    plan_of(left) -> (prompt, cap, range) is the re-run plan (_rerun_plan with the caller's HEAD and prompt bound). rerun_of(text, cap) runs one attempt; outcome_of(res) builds the outcome. A re-run after a commit (HEAD moved) that still gives no report sets report_only_range on the outcome: the claude fallback gets the same note."""
+    report_only_range = ""
+    # a session that ends with no VERDICT line in its report gets a re-run on vibe, within the time cap left; a second miss falls back.
+    for _ in range(VIBE_NO_VERDICT_RETRIES):
+        left = cap - spent
+        if failure_kind(out["error"]) != "no_verdict" or left <= 0:
+            break
+        rerun_prompt, rerun_cap, range_now = plan_of(left)
+        report_only_range = range_now or report_only_range
+        rerun = rerun_of(rerun_prompt, rerun_cap)
+        spent += rerun["seconds"]
+        out = outcome_of({**rerun, "seconds": spent})
+    if report_only_range and failure_kind(out["error"]) == "no_verdict":
+        out = {**out, "report_only_range": report_only_range}
+    return out
+
+
+def _confine_for(cwd, home, env_extra, read_dirs):
+    """The confine config of one run (vibe_guard.confine): the private Vibe home file of the job, scratch dir, report and output paths from env_extra."""
+    return vibe_guard.confine(
+        cwd,
+        home,
+        (env_extra or {}).get(ENV_SCRATCH_DIR),
+        tool_setting("VIBE_MAX_DENIALS"),
+        VIBE_BLOCKED_MARK,
+        (env_extra or {}).get(ENV_REPORT_FILE, ""),
+        _work_root(read_dirs),
+        [p for p in (env_extra or {}).get(ENV_OUTPUT_FILES, "").split(os.pathsep) if p],
+    )
+
+
 def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, report_path=None):
     """Classify the last attempt RES -> the _result dict: transient, crash, no export, diff violation, time limit or success.
     report_path: the report file the run had to write; its VERDICT line decides. Without it the reply text decides."""
@@ -365,16 +414,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     cmd = tuple(vibe_cmd) if vibe_cmd is not None else tuple(tool_setting("VIBE_CMD").split())
     home = os.path.expanduser("~")
     try:
-        config = vibe_guard.confine(
-            cwd,
-            home,
-            (env_extra or {}).get(ENV_SCRATCH_DIR),
-            tool_setting("VIBE_MAX_DENIALS"),
-            VIBE_BLOCKED_MARK,
-            (env_extra or {}).get(ENV_REPORT_FILE, ""),
-            _work_root(read_dirs),
-            [p for p in (env_extra or {}).get(ENV_OUTPUT_FILES, "").split(os.pathsep) if p],
-        )
+        config = _confine_for(cwd, home, env_extra, read_dirs)
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
@@ -386,19 +426,17 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     def attempt_for(text):
         return functools.partial(_run_once, cmd, route, text, cwd, env=env, agent_tools=agent_tools, home=home, read_dirs=read_dirs)
 
+    def rerun_of(text, rerun_cap):
+        return _with_retries(attempt_for(text), retries, backoff, sleep, rerun_cap, clock)
+
+    def outcome_of(res):
+        return _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, report_path)
+
     try:
+        head_before = _head(cwd)
         res = _with_retries(attempt_for(prompt), retries, backoff, sleep, cap, clock)
-        spent = res["seconds"]
-        out = _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, report_path)
-        # a session that ends with no VERDICT line in its report gets a re-run on vibe with a note, within the time cap left; a second miss falls back
-        for _ in range(VIBE_NO_VERDICT_RETRIES):
-            left = cap - spent
-            if failure_kind(out["error"]) != "no_verdict" or left <= 0:
-                break
-            rerun = _with_retries(attempt_for(f"{prompt}\n\n{VIBE_NO_VERDICT_NOTE}"), retries, backoff, sleep, left, clock)
-            spent += rerun["seconds"]
-            res = {**rerun, "seconds": spent}
-            out = _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, report_path)
+        plan_of = functools.partial(_rerun_plan, cwd, head_before, prompt)
+        out = _no_verdict_reruns(outcome_of(res), res["seconds"], cap, plan_of, rerun_of, outcome_of)
         # the kill cap of the run (a metrics field, to compare with its seconds) and its refused calls in full, read before the home goes
         return {**out, "cap_s": cap, "refused": vibe_confine.refused_calls(session_home)}
     finally:

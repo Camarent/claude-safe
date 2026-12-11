@@ -1,6 +1,6 @@
 """`plan.py task --before N`: insert a task ahead of task-N in a stage that may already be running.
 
-A task counts as started when orch.jsonl has a dispatch or skip event for it (done or in flight). Started tasks keep their id and wave. When no task numbered N or higher has started, the later tasks are renumbered (new = task-N); otherwise the new task takes the next free id and only the dependency order changes. N gets a `depends` edge on the new task, N and its dependents move to later waves where needed, and a started task that would have to wait is refused.
+A task counts as started when orch.jsonl has a dispatch or skip event for it (done or in flight). Started tasks keep their id and wave. When no task numbered N or higher has started, the later tasks are renumbered (new = task-N); otherwise the new task takes the next free id and only the dependency order changes. N gets a `depends` edge on the new task, the new task gets one on each earlier-wave task whose Predicted paths conflict with its own (the wave-chain rule of plan check), N and its dependents move to later waves where needed, and a started task that would have to wait is refused.
 
 When N itself has started the new task cannot go ahead of it: it takes the next free id and the earliest wave in which no task has started (no edge on N), and the output lists the tasks that started before it.
 """
@@ -98,6 +98,18 @@ def _set_depends(d, e):
             write_text(f, new)
 
 
+def _chain_overlaps(ents, new, paths, old_paths):
+    """The wave-chain rule of plan check (pf.wave_conflict across waves needs a depends chain): add the new task's depends edge on each earlier-wave task whose paths conflict with it. Skips tasks the new one already reaches and tasks that reach the new one (the edge would close a cycle); same-wave overlaps stay an error (_check_overlap)."""
+    new_modes = pf.path_modes(f"{pf.TASK_FIELDS['paths']}{', '.join(paths)}")
+    by = {e["id"]: e for e in ents}
+    by[new["id"]] = new
+    for e in ents:
+        if e["wave"] >= new["wave"] or _reaches(by, new["id"], e["id"]) or _reaches(by, e["id"], new["id"]):
+            continue
+        if pf.wave_conflict(new_modes, old_paths[e["id"]]):
+            new["depends"] = [*new["depends"], e["id"]]
+
+
 def _check_overlap(ents, new, paths, old_paths):
     """The new task must not share paths with another task of its (final) wave: the rule of plan check (pf.wave_conflict, so a shared `(rows)` file is fine). PATHS = the new task's `--paths` items, OLD_PATHS = {id: path_modes}."""
     new_modes = pf.path_modes(f"{pf.TASK_FIELDS['paths']}{', '.join(paths)}")
@@ -150,6 +162,7 @@ def _plan(a, d, ents, before):
         "depends": [ren.get(x, x) for x in deps],
     }
     _shift_waves([*ents, new], started)
+    _chain_overlaps(ents, new, pf.csv(a.paths), old_paths)
     _check_overlap(ents, new, pf.csv(a.paths), old_paths)
     return new, ren, old_wave
 

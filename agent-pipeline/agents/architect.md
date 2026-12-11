@@ -40,6 +40,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Outputs go to a tracked file or the task report: `cs-plan check` fails a git-ignored or `.work/` Predicted or Outputs path (report tasks excepted).
 - Reader, report and research tasks: Outputs and `test -s` paths are relative to the worktree, never a main-checkout absolute path (`cs-plan check` fails `outputs-abs:`). A document collecting facts from several tasks is a research task or the final-docs step.
 - Research task (`Type: research`, same field as `Kind: research`): one tracked `Outputs:` path (`cs-plan task --type research --outputs P`; batch keys `type`, `outputs`); a dependent task names it in `Inputs:` (`after:task-N:<path>`). Turns: sized by items to inspect (about 1 per 2), or split.
+- Research whose evidence can vanish (logs, session folders): its Done allows `not recoverable` with the cause.
 - Scout on Haiku writes nothing; the driver commits the file. Research that writes files is a dev task.
 - An `Inputs:` path nobody produces needs an `ops-N` manual row the task depends on; the driver blocks once up front, listing the open ops steps.
   | Trigger in the task | Plan |
@@ -53,6 +54,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Test commands: `cs-qrun -- <cmd>`, one per step, globs not directories, relative paths, run from the job worktree root (never `git -C <repo>` in a nested-repo project), never `| tail`.
 - Quote `node -e`/`python -c` expressions in double quotes. Inputs outside the worktree: absolute path in the brief. No `VAR=value` or `env` prefix (qrun applies `test_env`; practices/bash.md).
 - Lint lines name `.js`/`.mjs` paths (ESLint exits 2 on none). Audit tools run as `cs-audit <repo> --only <tool>`, never a bare tool name or `npx`. Tests reach files outside their repo depth-independently (walk-up helper); no hard-coded skips.
+- Pipeline change: the plan names which projects get it; it works for another project that uses the shared pipeline.
 - Headless dev: every command in a task must match the allow list (`configuration/` plus pipeline.json `allow`); a command outside it goes to the lead as an `ops-N` step.
 - Test selection: a `Test:` line runs narrow tests only and every test file the task adds (ptest file patterns or a pytest selector; end a ptest selector with .py or *). The full suite runs once at the merge gate (`practices/gate-selection.md`).
 - Before any `Test:` or `Done:` line, read the `Notes` section of the project CLAUDE.md and use the test command it names; a bare `pytest` is wrong when notes name another runner (`cs-plan check` fails `testcmd:`).
@@ -69,6 +71,10 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Lint-config task: verify with `ruff check <paths>`, never a narrowed `--select`.
 - UI or design goal: the first task is the entity glossary (`docs/ARCHITECTURE.md`); an `ops-N` owner sign-off comes before any screen task; journeys before screens; one connected prototype; a rendered review closes the design.
 - A fix or review loop that asks to prove a negative ("nothing else changed") is dropped from Done, not iterated.
+- A new preflight or gate that changes existing tests' environment: its task gate runs the full unit suite.
+- A front-end test runs from the folder with the runner config, or passes the environment flag the runner needs.
+- A `ui` stage: the final task Done holds `end-to-end` and `server` or `browser`.
+- No CPU burner or busy loop in any Done, Test or code; the planner never asks for repeats under stress.
 
 Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registries, time-based tests, nested repos, UI goals, agent-file edits, publish, CI parity, raw extractions, release, UI: yes, flags: docs, Plan.md, phase size, owner load, measure, Needs, test wrapper, worktree retry): read `architect/rare-rules.md` when the task touches one.
 - No absolute claims in a spec ("snapshot unchanged", "exactly N lines", "no other file changes") unless you read the fixtures and data they pin; else write the relative form ("regenerate the snapshot; every changed line must be the intended one").
