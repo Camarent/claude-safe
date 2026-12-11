@@ -6,7 +6,7 @@ import shlex
 
 MOVED_LINE = "pipeline moved or changed under the running driver: relaunch"  # first BLOCKED line of a driver that found its TOOLS changed
 PY_SUFFIX = ".py"  # the files a fingerprint covers
-SKIP_DIRS = frozenset({"__pycache__"})  # bytecode caches change on every run: never fingerprinted
+SKIP_DIRS = frozenset({"__pycache__", "tests"})  # bytecode caches and the test folder are not pipeline code: never fingerprinted
 
 
 def _under(path, root) -> bool:

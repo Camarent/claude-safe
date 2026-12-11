@@ -49,6 +49,14 @@ class FingerprintTest(unittest.TestCase):
         _write(os.path.join(self.tools, "__pycache__", "a.cpython-313.pyc"), "junk")
         self.assertEqual(pm.changed(before, self.tools, self.repo), [])
 
+    def test_edited_test_file_is_not_fingerprinted(self):
+        _write(os.path.join(self.tools, "tests", "test_x.py"), "x = 1\n")
+        before = pm.fingerprint(self.tools, self.repo)
+        _write(os.path.join(self.tools, "tests", "test_x.py"), "x = 2\n")
+        self.assertEqual(pm.changed(before, self.tools, self.repo), [])
+        _write(os.path.join(self.tools, "pipeline", "b.py"), "y = 3\n")
+        self.assertEqual(pm.changed(before, self.tools, self.repo), [os.path.join("pipeline", "b.py")])
+
     def test_tools_outside_the_repo_is_never_watched(self):
         installed = tracked_mkdtemp()
         _write(os.path.join(installed, "a.py"), "x = 1\n")

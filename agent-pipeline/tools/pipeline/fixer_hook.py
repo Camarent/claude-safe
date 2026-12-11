@@ -27,6 +27,7 @@ from pipeline.configuration import (
     FIXER_MAX_RUNS_KEY,
     FIXER_PROMPT,
     FIXES_DIR,
+    MOVED_ASK,
     RUN_MODE,
     STAGE_OPT,
     USAGE_TOKEN_KEYS,
@@ -34,6 +35,7 @@ from pipeline.configuration import (
     project,
 )
 from pipeline.fixer_report import FixHeader, parse_header
+from pipeline.pipeline_moved import MOVED_LINE
 
 RunDriver = Callable[[], int]
 RunFixer = Callable[[str, list[str], list[str]], dict | None]  # returns the session usage dict, None when none is reported
@@ -98,6 +100,9 @@ def supervise(
             return code
         if any(runs.get(ask, 0) >= settings.max_runs for ask in asks):
             return code
+        if asks == [MOVED_ASK]:
+            runs[MOVED_ASK] = runs.get(MOVED_ASK, 0) + 1
+            continue  # a moved pipeline is relaunched as is: no fixer run, no fix report
         reports = [report_path(stage, ask) for ask in asks]
         start = time.time()
         usage = run_fixer(stage, asks, reports)
@@ -121,6 +126,8 @@ def read_open_asks(stage: str) -> list[str]:
         return []
     if not msg.strip():
         return []
+    if any(line.startswith(MOVED_LINE) for line in msg.splitlines()):
+        return [MOVED_ASK]
     known = known_steps(stage)
     steps = list(dict.fromkeys(step for step, _cause, _line, _count in open_asks(msg, known) if step in known))
     return steps or [FIXER_FALLBACK_ASK]
