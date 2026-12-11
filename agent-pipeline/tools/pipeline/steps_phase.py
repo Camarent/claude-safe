@@ -11,10 +11,11 @@ from .configuration import (
     EV_DISPATCH,
     EV_REPORT,
     EV_SKIP,
-    GATE_SKIP_PATHS,
     PASS,
     SKIPPED,
+    WEB_CHECK_SKIP_KEY,
     WEB_TESTER,
+    project,
     tool_cmd,
 )
 from .steps_dispatch import _disp, _task_type
@@ -34,12 +35,13 @@ def _branch_head(a) -> str:
 
 
 def _only_docs_since(a, sha: str | None, head: str) -> bool:
-    """True when the report commit SHA and the branch HEAD differ in docs files only (GATE_SKIP_PATHS). False when SHA is no commit id, git cannot compare, or no file differs."""
+    """True when the report commit SHA and the branch HEAD differ in files that all match the project's `web_check_skip_paths` globs (docs only by default). False when SHA is no commit id, git cannot compare, no file differs, or the setting is []."""
     if not sha or not webtest_report.SHA_RE.fullmatch(sha):
         return False
     out = gitx.try_text(os.path.abspath(getattr(a, "dir", ".")), "diff", "--name-only", "--no-renames", "-z", sha, head)
     names = [n for n in out.split("\0") if n]
-    return bool(names) and all(any(fnmatch.fnmatch(n, g) for g in GATE_SKIP_PATHS) for n in names)
+    skip = project(getattr(a, "dir", "."))[WEB_CHECK_SKIP_KEY]
+    return bool(names) and all(any(fnmatch.fnmatch(n, g) for g in skip) for n in names)
 
 
 def _stale_web_report(a, rep) -> str | None:

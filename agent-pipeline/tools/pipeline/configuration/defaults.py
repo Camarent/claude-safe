@@ -4,6 +4,9 @@ from .limits import PREREVIEW_SKIP_REVIEWER
 from .pipeline_src import PIPELINE_SRC_DIR
 from .planning import GENERATED_MARKER_RE
 from .public import PUBLIC_ROOT_CLAUDE_DIR
+from .tuning import GATE_SKIP_PATHS
+
+WEB_CHECK_SKIP_KEY = "web_check_skip_paths"  # the PROJECT_DEFAULTS key below: changed-file globs (list of strings) that a commit after the web check may touch and keep its report current; [] = none
 
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
@@ -126,6 +129,9 @@ PROJECT_DEFAULTS: dict = {
     "nested_repo_excludes": [],  # globs (repo-relative) written to every nested git repo's .git/info/exclude and .gitignore by prepare-repo, e.g. ["materials/", "sources/*/pages/"]; [] = none
     "nested_repo_dir_prefix": "",  # prefix (ends with "/") of the dirs that are nested repos a job worktree cannot hold, e.g. "workspace/"; a Predicted path or Test text naming one is a plan problem (only a lead step, `owner: ops`, may name it) and a task naming one without a git repo stops; "" = rule off
     "webtest_tools_available": True,  # false where headless sessions get no browser MCP tools: the final browser check is then recorded as `UNVERIFIED-WEB: skipped: no browser tools` (visible in its report, the retro digest and the PR body) and does not block the stage
+    WEB_CHECK_SKIP_KEY: list(
+        GATE_SKIP_PATHS
+    ),  # changed-file globs a commit after the web check may touch (docs only) and keep its report current; [] = any change makes it stale
     "webtest_requires_tools": ["mcp__chrome-devtools"],  # tool-name prefixes the browser check needs; [] = never skip it
     "webtest_build": None,  # optional build command: the web-tester runs it first on the stage branch checkout and serves only that fresh build, naming the commit in its report; None = brief unchanged
     "docs_dir": "docs",  # folder below the repo that prepare-repo names in a `## Docs` section of CLAUDE.md (written only when the folder exists)
