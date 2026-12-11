@@ -39,3 +39,19 @@ CI_DRIFT_DEFAULT_IGNORE = ("install", "download", "unpack", "mkdir", "exit")
 CI_HINT_WORDS = 2
 # pr-ready: a red CI-only line whose output matches one of these is an environment problem (a variable not set), not a code failure.
 ENV_OUTPUT_RE = re.compile(r"ConfigError|no config path|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+ (?:is )?(?:not set|missing|required)\b")
+# pr-ready review threads (audit input only, never a gate): the GraphQL query `gh api graphql --paginate` runs for one PR.
+# The page holds the thread's first comment; gh follows pageInfo.endCursor itself.
+REVIEW_THREADS_QUERY = """query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          isResolved isOutdated path line originalLine
+          comments(first: 1) { nodes { author { login } body url } }
+        }
+      }
+    }
+  }
+}"""
+REVIEW_THREAD_TEXT_CHARS = 120  # characters of the first comment's first line written into the alert file
