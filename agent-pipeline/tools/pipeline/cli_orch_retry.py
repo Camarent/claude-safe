@@ -59,6 +59,8 @@ def _plan_gap_report(a, log) -> str:
 def _apply_task_edit(a):
     """retry --field/--value: edit the step's task file through cs-plan's edit-task (cli_plan.cmd_edit_task), before any check or reset. A mismatched pair, an unknown field or an unknown task exits non-zero and changes nothing."""
     if not getattr(a, "field", None):
+        if getattr(a, "value", None):
+            sys.exit("orch: retry --value refused: a --value needs its --field (the field it sets); nothing changed")
         return
     from . import cli_plan  # lazy: the plan modules are not needed by every retry
     from .plan_files import PlanError

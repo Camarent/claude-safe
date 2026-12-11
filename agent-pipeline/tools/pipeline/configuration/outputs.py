@@ -2,10 +2,18 @@
 
 import importlib
 import pkgutil
+import re
 
-from .layout import AUDIT_FILE_RE, SCOPE_FILE_RE, TASK_FILE_RE, TASKGATES_FILE_RE, VERDICT_FILE_RE
+from .layout import AUDIT_FILE_RE, FIX_REPORT_NAME, SCOPE_FILE_RE, TASK_FILE_RE, TASKGATES_FILE_RE, VERDICT_FILE_RE
+from .limits import ACCEPTANCE_TIMINGS_LOG
 
 STATE_NAME_SUFFIXES = ("_FILE", "_LOG", "_NAME", "_MARKER", "_LOCK")  # constant name endings that name a driver state file in a configuration module
+NAME_FIELD_RE = r"\{\w+\}"  # a `{field}` placeholder of a file name format constant (FIX_REPORT_NAME, ACCEPTANCE_TIMINGS_LOG)
+
+
+def _name_re(template) -> str:
+    """-> the anchored file name pattern of a format constant: each `{field}` matches any text, the rest matches itself."""
+    return "^" + ".*".join(re.escape(part) for part in re.split(NAME_FIELD_RE, template)) + "$"
 
 
 def _driver_state_file_names() -> dict[str, str]:
@@ -55,6 +63,6 @@ OUTPUT_PROTECTED_RES = (
     AUDIT_FILE_RE,
     SCOPE_FILE_RE,
     TASKGATES_FILE_RE,
-    r"^acceptance-timings-.*\.log$",  # ACCEPTANCE_TIMINGS_LOG
-    r"^fix-.*\.md$",  # FIX_REPORT_NAME
-)  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, and the timing and fix report names
+    _name_re(ACCEPTANCE_TIMINGS_LOG),
+    _name_re(FIX_REPORT_NAME),
+)  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, and the timing and fix report names (from their format constants)

@@ -18,7 +18,7 @@ from .configuration import (
     all_gates_of,
     ci_gate_env,
 )
-from .configuration.pr_gates import COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
+from .configuration.pr_gates import CACHED_GREEN_NOTE, COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
 from .pr_base import (
     Blocked,
     _run,
@@ -192,9 +192,6 @@ def _red_ci_line(c, r) -> str:
     return f'`{c}` -> add `ci_drift_ignore` entry "{ignore_hint(c)}"'
 
 
-CACHED_GATE_NOTE = "skipped {c}: {how}"  # the note of a gate not run again: it passed on the identical tree, so it is not run again.
-
-
 def _passed_gate(repo, c, tree):
     """The green record of project gate command C on TREE (skip it), or None: no tree or a record error runs the gate as before. The key is the argv final-test records (`audit/final_check.py`): `sh -c` of C without its qrun prefix."""
     if tree is None:
@@ -218,7 +215,7 @@ def _gates_gate(repo, cfg, br, runner=None):
             # re-hash per gate: an earlier gate may have written files, so the tree is the one this gate would run on.
             hit = _passed_gate(repo, g["cmd"], gate_record.tree_hash(repo))
             if hit is not None:
-                skipped.append(CACHED_GATE_NOTE.format(c=g["cmd"], how=gate_record.skip_note(repo, hit)))
+                skipped.append(CACHED_GREEN_NOTE.format(c=g["cmd"], how=gate_record.skip_note(repo, hit)))
                 continue
             entry = _red_gate(repo, cfg, g, run_cmd, tail_n)
             if entry is not None:

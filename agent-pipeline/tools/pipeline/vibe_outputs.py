@@ -36,7 +36,9 @@ def output_allowed(expanded, real, outputs) -> bool:
 
 
 def protected_output(real) -> bool:
-    """True for a file the vibe run never writes, even when its task lists it: plan, task, driver state, review and verdict files (pipeline.configuration.outputs)."""
+    """True for a file the vibe run never writes, even when its task lists it: plan, task, driver state, review and verdict files inside the work folder (pipeline.configuration.outputs). A protected name outside the work folder (a fix notes file under docs) is no driver file."""
+    if WORK_DIR not in os.path.normpath(real).split(os.sep)[:-1]:
+        return False
     name = os.path.basename(real)
     return name in OUTPUT_PROTECTED_NAMES or any(re.match(pattern, name) for pattern in OUTPUT_PROTECTED_RES)
 
