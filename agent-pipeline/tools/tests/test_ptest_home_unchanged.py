@@ -71,6 +71,18 @@ class HomeUnchangedTest(unittest.TestCase):
         self.assertEqual(ptest.home_changed(before, ptest.home_snapshot(home, RELS, ignore)), [])
         self.assertIn(".claude/projects/s.jsonl", ptest.home_snapshot(home, RELS))
 
+    def test_default_ignore_leaves_out_bytecode_caches_only(self):
+        # another session running the installed tools rewrites their caches during a test run
+        home = self.make_home()
+        cache = os.path.join(home, ".claude", "tools", "retro", "__pycache__")
+        os.makedirs(cache)
+        before = ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())
+        for path in (os.path.join(cache, "ledger.cpython-314.pyc"), os.path.join(home, ".claude", "tools", "retro", "ledger.py")):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("x")
+        after = ptest.home_snapshot(home, RELS, ptest.home_guard_ignore())
+        self.assertEqual(ptest.home_changed(before, after), [os.path.join(".claude", "tools", "retro", "ledger.py")])
+
     def test_main_exits_1_and_names_changed_home_path(self):
         home = self.make_home()
         changed = os.path.join(".claude", "settings.json")

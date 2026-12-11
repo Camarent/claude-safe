@@ -95,6 +95,7 @@ HOME_GUARD_IGNORE_DEFAULT = [
     f"{PUBLIC_ROOT_CLAUDE_DIR}/paths.json",
     ".claude/.provision-backup",
     ".claude/.provision-manifest",
+    ".claude/*/__pycache__/*.pyc",  # bytecode caches: any process running the installed tools rebuilds them (a sync prunes them first)
 ]  # the `home_guard_ignore` default: fnmatch globs (relative to $HOME) of files the running Claude session itself writes (fnmatch `*` crosses `/`, so a folder glob covers its whole tree)
 HOME_GUARD_IGNORE_KEY = "home_guard_ignore"  # the PROJECT_DEFAULTS key below
 HOME_GUARD_RELINK_DEFAULT = {
