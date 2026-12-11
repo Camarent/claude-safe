@@ -9,7 +9,13 @@ TASK_FILE_RE = r"^task-.*\.md$"  # a stage's task file inside WORK_DIR (task-N.m
 VERDICT_FILE_RE = r"^report-.*\.md$"  # a verdict file (report-<id>.md): the driver reads its VERDICT line; never a vibe output, even when listed (the dev's own report goes by ENV_REPORT_FILE)
 AUDIT_FILE_RE = r"^audit-.*\.md$"  # an audit verdict file (audit-<kind>.md) the driver reads: never a vibe output, even when listed
 SCOPE_FILE_RE = r"^scope-.*\.md$"  # a scope-list report (scope-<task>.md, SCOPE_REPORT_NAME) the driver writes: never a vibe output, even when listed
-TASKGATES_FILE_RE = r"^taskgates-.*\.(md|sha)$"  # a task gate report (taskgates-all-<task>-<id>.md) or green marker (taskgates-<task>.sha) the driver writes: never a vibe output, even when listed
+TASKGATES_PREFIX = "taskgates-"  # the file name start of every task gate file: report and green marker
+TASKGATES_SHA_NAME = (
+    TASKGATES_PREFIX + "{task}.sha"
+)  # the green marker of a task (taskgates-<task>.sha) in its stage folder: the sha of the worktree the last green run tested
+TASKGATES_FILE_RE = (
+    "^" + TASKGATES_PREFIX + r".*\.(md|sha)$"
+)  # a task gate report (taskgates-all-<task>-<id>.md) or green marker (taskgates-<task>.sha) the driver writes: never a vibe output, even when listed
 CHAIN_FILE = "chain.md"  # the stage's dispatch chain summary inside WORK_DIR, written by orch.py
 FEATURE_HANDOFF_FILE = "ESCALATE.md"  # the planner's handoff to the stronger model, inside the feature's WORK_DIR folder
 PUBLISH_RE = r"^\s*PUBLISH\s*:\s*\S"  # the line naming artifact URLs to republish: in the request and in TASKS.md (driver republish step, plan check)

@@ -1,0 +1,62 @@
+"""Driver state file names: every bare file name constant of the configuration package is protected from vibe writes or exempt with a reason; the taskgates sha name comes from layout."""
+
+import importlib
+import os
+import pkgutil
+import re
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from audit import taskgates
+from pipeline import configuration
+from pipeline.configuration import OUTPUT_EXEMPT_NAMES, OUTPUT_PROTECTED_NAMES, OUTPUT_PROTECTED_RES, TASKGATES_FILE_RE, TASKGATES_SHA_NAME
+
+STATE_SUFFIXES = ("_FILE", "_LOG", "_NAME")  # constant name endings that name a file (or a folder) the driver writes or reads
+TEMPLATE_FIELD = r"\{\w+\}"  # a `{field}` placeholder in a file name template
+TEMPLATE_SAMPLE = "x"  # what each placeholder of a template becomes when the test checks it against the protected patterns
+SAMPLE_TASK = "sample-task"  # a task name bound to a constant: the assertions must not depend on the worktree path
+SAMPLE_TASK_SHA_NAME = f"taskgates-{SAMPLE_TASK}.sha"  # the expected sha file name for SAMPLE_TASK
+
+
+def _bare_file_names():
+    """Each constant of every configuration module whose name ends in STATE_SUFFIXES and whose value is a bare file name (or a template of one)."""
+    found = {}
+    for info in pkgutil.iter_modules(configuration.__path__):
+        module = importlib.import_module(f"{configuration.__name__}.{info.name}")
+        for name, value in vars(module).items():
+            if not (name.isupper() and name.endswith(STATE_SUFFIXES) and isinstance(value, str)):
+                continue
+            if value and "/" not in value and not any(char.isspace() for char in value):
+                found[name] = value
+    return found
+
+
+def _is_protected(value):
+    """True when the vibe guard refuses a write to the file VALUE names (same test as protected_output)."""
+    sample = re.sub(TEMPLATE_FIELD, TEMPLATE_SAMPLE, value)
+    return sample in OUTPUT_PROTECTED_NAMES or any(re.match(pattern, sample) for pattern in OUTPUT_PROTECTED_RES)
+
+
+class ProtectedNamesTest(unittest.TestCase):
+    def test_every_driver_file_name_is_protected_or_exempt(self):
+        exempt = {name for name, _ in OUTPUT_EXEMPT_NAMES}
+        unprotected = sorted(f"{name}={value}" for name, value in _bare_file_names().items() if name not in exempt and not _is_protected(value))
+        self.assertEqual([], unprotected, "add these to OUTPUT_PROTECTED_NAMES / OUTPUT_PROTECTED_RES or to OUTPUT_EXEMPT_NAMES with a reason")
+
+    def test_each_exemption_names_a_file_constant_and_gives_one_line_reason(self):
+        known = _bare_file_names()
+        for name, reason in OUTPUT_EXEMPT_NAMES:
+            self.assertIn(name, known, f"{name} is no bare file name constant of the configuration package")
+            self.assertTrue(reason.strip(), f"{name} has an empty reason")
+            self.assertNotIn("\n", reason, f"{name} reason must be one line")
+
+    def test_taskgates_sha_name_comes_from_layout(self):
+        path = taskgates.sha_file("root", "stage", SAMPLE_TASK)
+        self.assertEqual(TASKGATES_SHA_NAME.format(task=SAMPLE_TASK), os.path.basename(path))
+        self.assertEqual(SAMPLE_TASK_SHA_NAME, os.path.basename(path))
+        self.assertRegex(os.path.basename(path), TASKGATES_FILE_RE)
+
+
+if __name__ == "__main__":
+    unittest.main()

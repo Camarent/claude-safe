@@ -35,6 +35,7 @@ from pipeline.configuration import (
     GATE_SKIP_PATHS,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
+    TASKGATES_SHA_NAME,
     WORK_DIR,
     project,
     repo_dir,
@@ -79,7 +80,7 @@ def no_change(d, stage, task, git=gitx.try_out):
 
 
 def sha_file(d, stage, task):
-    return os.path.join(d, WORK_DIR, stage, f"taskgates-{task}.sha")
+    return os.path.join(d, WORK_DIR, stage, TASKGATES_SHA_NAME.format(task=task))
 
 
 def _extra(warn, green, env, cwd, git, names=()):
