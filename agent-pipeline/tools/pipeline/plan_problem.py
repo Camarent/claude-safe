@@ -32,6 +32,7 @@ KIND_LEVELS = {
     "generated": WARN,
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
+    "stress": ERROR,  # a task's Done asks for a run under artificial CPU stress (plan_no_stress.stress_problems)
     "e2e": ERROR,  # a ui stage where no task in any wave has an end-to-end Done against a real server or browser (plan_check.ui_e2e_problems)
     "affected-set": WARN,  # a task's Affected tests: line lacks an importer of its Predicted paths (plan_affected_set)
     "affected-pin": WARN,  # a test file pins an Outputs path or a new name that no Test/Affected line runs (plan_check_task)
