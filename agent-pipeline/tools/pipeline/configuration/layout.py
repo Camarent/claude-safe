@@ -46,6 +46,7 @@ FETCH_RETRIES = 1  # extra runs of a gate whose red output is a fetch failure
 UNTRACKED_BACKUP_SUFFIX = ".dev-untracked"  # retry refresh: a dev's untracked file that base adds is renamed to <path><this>
 PICK_BACKUP_REF = "refs/orch-pick-backup"  # retry --pick: the job's old tip is kept as <this>/<sha> before the branch is rebuilt
 BLOCKED_FILE = "BLOCKED.md"  # written into a stage/feature folder when a run stops blocked
+BLOCKED_PHASE_HEADER = f"# Blocked in phase {{phase}}: see {{phase}}/{BLOCKED_FILE}"  # first line of the feature folder's BLOCKED.md copy of a phase block; {phase} = the phase folder name
 GAPS_FILE = "GAPS.md"  # written into the feature folder when a plan run ends with plan-review gaps left (its GAPS: block)
 PHASES_DIR, REPORTS_DIR, AUDITS_DIR, BASE_FILE = (
     "phases",

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import entry
 from pipeline.configuration import (
     BLOCKED_FILE,
     EV_FIXER_RUN,
@@ -20,9 +21,10 @@ from pipeline.configuration import (
     FIXES_DIR,
     METRICS_LOG,
     ORCH_LOG,
+    PHASES_DIR,
     TASKS_FILE,
 )
-from pipeline.fixer_hook import FixerSettings, read_open_asks, record_to_stage, report_path, supervise
+from pipeline.fixer_hook import FixerSettings, blocked_dir, read_open_asks, record_to_stage, report_path, supervise
 from pipeline.util import read_jsonl
 
 ON = FixerSettings(enabled=True, max_runs=2)
@@ -198,6 +200,60 @@ class ReadOpenAsksTest(unittest.TestCase):
     def test_blank_blocked_file_gives_no_asks(self):
         self._write(BLOCKED_FILE, "\n  \n")
         self.assertEqual(read_open_asks(self.stage), [])
+
+
+class PhaseBlockTest(unittest.TestCase):
+    """A feature folder whose BLOCKED.md copies a phase block: the fixer reads the phase folder, not the feature folder."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.feature = os.path.join(tmp.name, "feat")
+        os.makedirs(self.feature)
+
+    def _block_phase(self, name, step):
+        """Write a BLOCKED report into phase folder NAME (its orch log names STEP) and return the phase folder."""
+        phase = os.path.join(self.feature, PHASES_DIR, name)
+        entry.write_blocked(phase, f"{step}: dev BLOCKED: boom\n")
+        with open(os.path.join(phase, ORCH_LOG), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"task": step}) + "\n")
+        return phase
+
+    def test_blocked_dir_is_the_phase_named_by_the_feature_block(self):
+        phase = self._block_phase("01-first", "task-1")
+        self.assertEqual(blocked_dir(self.feature), phase)
+
+    def test_blocked_dir_is_stage_without_feature_block(self):
+        self.assertEqual(blocked_dir(self.feature), self.feature)
+
+    def test_phase_block_gives_its_step_not_the_fallback(self):
+        phase = self._block_phase("01-first", "task-1")
+        stub = Stub(self.feature, [EXIT_BLOCKED, EXIT_OK], [])
+        supervise(self.feature, stub.run_driver, stub.run_fixer, read_open_asks, ON, stub.record)
+        self.assertEqual(stub.fixer_args[0], phase)
+        self.assertEqual(stub.fixer_args[1], ["task-1"])
+
+    def test_two_phase_blocks_each_get_one_fixer_run_with_max_runs_one(self):
+        first_step, second_step = "task-1", "task-2"
+        first = self._block_phase("01-first", first_step)
+        second = self._block_phase("02-second", second_step)
+        # the driver blocks in the first phase, then in the second phase, then passes
+        script = [(first, first_step, EXIT_BLOCKED), (second, second_step, EXIT_BLOCKED), (second, second_step, EXIT_OK)]
+        stub = Stub(self.feature, [], [])
+        fixed_folders = []
+
+        def run_driver():
+            folder, step, code = script.pop(0)
+            entry.write_blocked(folder, f"{step}: dev BLOCKED: boom\n")
+            return code
+
+        def run_fixer(folder, asks, reports):
+            fixed_folders.append((folder, list(asks)))
+            return stub.run_fixer(folder, asks, reports)
+
+        code = supervise(self.feature, run_driver, run_fixer, read_open_asks, FixerSettings(enabled=True, max_runs=1), stub.record)
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual(fixed_folders, [(first, [first_step]), (second, [second_step])])
 
 
 if __name__ == "__main__":
