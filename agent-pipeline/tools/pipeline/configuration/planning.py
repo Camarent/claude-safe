@@ -200,7 +200,7 @@ CHAIN_SPLIT_RE = (
 )  # quoted and escaped text match first, so a separator inside them is not a chain (testrun.and_parts)
 BARE_OP_SCAN_RE = (
     SHELL_ESCAPE_RE + "|" + SHELL_QUOTE_RE + r"|&&|\|\||[|;&<>]"
-)  # token scan of a Test: value: an escaped char or quoted text is skipped; `&&` only splits parts, the other operators are bad (plan_testcmd._bare_part)
+)  # token scan of a Test: value: an escaped char or quoted text is skipped; `&&` only splits parts, the other operators are bad (plan_testcmd.bare_part)
 TEST_COMMENT_PREFIX = (
     "test-comment:"  # error prefix of plan_testcmd.check_test_comment: a Test: line ends with a trailing ` #` comment the gate reads as an argument
 )

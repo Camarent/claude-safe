@@ -59,6 +59,7 @@ from pipeline.configuration import (
 )
 from pipeline.plan_check import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
+from pipeline.plan_testcmd import bare_part
 from pipeline.util import read_text
 
 TIMEOUT_S = GATE_TIMEOUT_S
@@ -154,10 +155,23 @@ def _passed(cwd, c, tree):
         return None
 
 
+def _bare_note(c, kind):
+    """-> the FAIL note for a Test line C of KIND that holds a shell operator testrun cannot run: testrun runs no shell, so the line is never run."""
+    return f"FAIL {kind} `{c}` holds a shell operator testrun cannot run (no shell): wrap the shell part as cs-qrun -- bash -c '...'"
+
+
+def _bare_refusals(cmds):
+    """-> FAIL note lines for the dev's Test line commands CMDS that hold a shell operator (`bare_part`); those lines never run."""
+    return [_bare_note(c, "Test line") for c in cmds if bare_part(c)]
+
+
 def _run_lead(cwd, cmds, runner):
-    """Run the lead-verified Test lines in cwd, every time (no green-tree skip). -> FAIL note lines for the red ones; the dev verdict is not changed."""
+    """Run the lead-verified Test lines in cwd, every time (no green-tree skip). -> FAIL note lines for the red ones and for the lines with a bare shell operator (never run); the dev verdict is not changed."""
     notes = []
     for line in cmds:
+        if bare_part(line):
+            notes.append(_bare_note(line, "lead-verified"))
+            continue
         for c in and_parts(line):
             try:
                 p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT_S)
@@ -188,15 +202,25 @@ def _gate(cwd, d, stage, scan):
     return [x for x in lines if not x.startswith(SCAN_NOTE_PREFIXES)], notes
 
 
+def _in_tree(cwd, top):
+    """True when the job tree under cwd holds a package folder or a module file named TOP. AFFECTED_SKIP_DIRS (.git, .wt, ...) are not searched."""
+    for _root, dirs, files in os.walk(cwd):
+        dirs[:] = [x for x in dirs if x not in AFFECTED_SKIP_DIRS]
+        if top in dirs or f"{top}.py" in files:
+            return True
+    return False
+
+
 def _red_verdict(cwd, c, p):
-    """-> (BLOCKED or FAIL, note) of a Test line C that exited non-zero in process P: a missing module or command is BLOCKED, the dev's own bad import or a red test is FAIL."""
+    """-> (BLOCKED or FAIL, note) of a Test line C that exited non-zero in process P: a missing third-party module or command is BLOCKED; a repo module missing from the import (in the job tree, or imported by the change), or a red test, is FAIL."""
     full = (p.stdout + p.stderr).strip()
     out = "\n".join(full.splitlines()[-TAIL_LINES:])
     missing = re.search(r"No module named '?([\w.]+)", full)
-    if missing and not _imported_by_changes(cwd, missing.group(1).split(".")[0]):
+    top = missing.group(1).split(".")[0] if missing else ""
+    if missing and not (_in_tree(cwd, top) or _imported_by_changes(cwd, top)):
         return BLOCKED, f"`{c}` cannot run (module {missing.group(1)} not installed):\n{out}"
-    if missing:  # the dev's own bad import: a red test
-        return FAIL, f"`{c}` exited {p.returncode}: the changed code imports {missing.group(1)}:\n{out}"
+    if missing:  # a repo module or the dev's own bad import: a red test
+        return FAIL, f"`{c}` exited {p.returncode}: repo-local or changed-code import {missing.group(1)} fails:\n{out}"
     if p.returncode in BLOCKED_EXIT or "command not found" in full:
         return BLOCKED, f"`{c}` cannot run (exit {p.returncode}; missing command):\n{out}"
     return FAIL, f"`{c}` exited {p.returncode}:\n{out}"
@@ -283,6 +307,9 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
         return outside_verdict(outside)
     if not cmds and not leads:
         return DONE, "test run skipped: the task has no Test line"
+    bare = _bare_refusals(cmds)
+    if bare:
+        return FAIL, "\n".join(bare)
     cwd = workdir(d, stage, task)
     if cwd is None:
         return BLOCKED, "no job worktree for this task: the Test lines would run on the main checkout, so they were not run"
