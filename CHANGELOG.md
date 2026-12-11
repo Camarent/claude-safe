@@ -24,7 +24,7 @@ All notable changes to this project are listed here. The format follows
 ### Changed
 
 - closing record of the 26 later-clear-2 items and orch-pipeline settings
-- name the public home-folder prefix in the docstring, no literal /home/
+- name the public home-folder prefix in the docstring, no literal home path
 - MISSING verdict constant apart from UNKNOWN
 - split vibe _outcome into early and report checks for CCN
 - split fixer supervise into run and skip-line helpers
