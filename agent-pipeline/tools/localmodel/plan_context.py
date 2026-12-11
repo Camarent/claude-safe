@@ -57,6 +57,7 @@ from search.leads_docs import (
     with_tests,
 )
 from search.lpcall import git_text, lp
+from search.strata import strata_up
 
 from localmodel.plan_context_parts import (
     BATCH_ASK,
@@ -343,8 +344,18 @@ def _model_digest(repo, roots, text, cfg):
     return lines or [f"({LOCAL_MODEL_DOWN_MARKER}: no files named)"]
 
 
+def _down_digest(text, fallback):
+    """Lines for a local model that is down (STRATA=0): the Haiku fill answers; "" from it keeps the down line, so the build is not cached."""
+    filled = fallback(text) if fallback is not None else ""
+    if filled:
+        return [_phase.HAIKU_FILL_LINE, *filled.splitlines()]
+    return [f"({LOCAL_MODEL_DOWN_MARKER}: local model off, no file digest)"]
+
+
 def _phase_digest(repo, text, cfg, fallback=None):
     """Lines of the phase file digest. When the section digest also reports the local model down, FALLBACK(text) (the metered Haiku fill) answers instead; "" from it keeps the down lines."""
+    if not strata_up():  # preflight set STRATA=0: no explore or section call, straight to the Haiku fill
+        return _down_digest(text, fallback)
     roots = pick_roots(repo, text, cfg)
     if cfg.get("mode", "explore") == "explore":
         t = time.time()

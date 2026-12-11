@@ -90,6 +90,7 @@ class PhaseContextHaikuTest(unittest.TestCase):
 
     def test_local_model_up_skips_the_fill(self):
         with (
+            mock.patch.object(plan_context, "strata_up", return_value=True),  # the probe says the model is up
             mock.patch.object(plan_context, "model_files", return_value=["src/app.py"]),
             mock.patch.object(plan_context, "digest", return_value=["- src/app.py"]),
             mock.patch.object(plan_context, "with_tests", side_effect=lambda _r, n: n),

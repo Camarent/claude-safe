@@ -69,6 +69,7 @@ class PhaseContext(unittest.TestCase):
     def test_explore_mode_names_files(self):
         with (
             mock.patch.object(ph, "ensure_index", return_value=[]),
+            mock.patch.object(pc, "strata_up", return_value=True),  # the probe says the model is up: explore mode runs
             mock.patch("localmodel.explore.explore", return_value=[(os.path.basename(self.d), "src/a.py", "owns the glue", "code")]),
             mock.patch.object(pc, "outline_lines", return_value=[]),  # each real call runs lp: seconds
             mock.patch.object(pc, "symbol_lines", return_value=[]),
