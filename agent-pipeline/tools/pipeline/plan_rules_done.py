@@ -23,6 +23,7 @@ from .configuration import (
 )
 from .plan_files import PATH_FILE, acceptance_items
 from .plan_pins import _is_test_path
+from .retry_note import path_tokens, same_path
 from .shellwords import split_commands
 from .util import read_text
 
@@ -248,14 +249,28 @@ def _accept_cmd_problems(text, repo):
     return probs
 
 
-def acceptance_problems(plan_md_text, repo=None) -> list[str]:
-    """Problems for the `## Acceptance checklist` lines: each starts with `cmd:` or `eyes:`; a cmd is one plain shell command. A missing section is reported elsewhere."""
+def _checklist_file_problems(text, repo, produced) -> list[str]:
+    """-> problem words for each folder path TEXT names (a bare file name is not judged): it must exist in REPO or be one of PRODUCED, the Predicted paths and outputs of the plan's tasks and phases. An absolute path is main_checkout_problems' job. No REPO: nothing to judge against."""
+    if not repo:
+        return []
+    probs = []
+    for tok in path_tokens(text):
+        if "/" not in tok or tok.startswith("/") or os.path.exists(os.path.join(repo, tok)) or any(same_path(tok, p) for p in produced):
+            continue
+        probs.append(f"names `{tok}`, which neither exists nor is a task or phase path or output")
+    return probs
+
+
+def acceptance_problems(plan_md_text, repo=None, produced=()) -> list[str]:
+    """Problems for the `## Acceptance checklist` lines: each starts with `cmd:` or `eyes:`; a cmd is one plain shell command. A line may name a repo file only when it exists in REPO or is in PRODUCED (the plan's task and phase paths and outputs). A missing section is reported elsewhere."""
     probs = []
     for tag, text in acceptance_items(plan_md_text):
         if not tag:
             probs.append(f"Plan.md checklist: `{text[:60]}` starts with neither `cmd:` nor `eyes:`")
-        elif tag == ACCEPTANCE_CMD_TAG:
+            continue
+        if tag == ACCEPTANCE_CMD_TAG:
             probs += [f"Plan.md checklist: cmd `{text[:60]}` {w}" for w in _accept_cmd_problems(text, repo)]
+        probs += [f"Plan.md checklist: `{text[:60]}` {w}" for w in _checklist_file_problems(text, repo, produced)]
     return probs
 
 

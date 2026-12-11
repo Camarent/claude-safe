@@ -1,5 +1,6 @@
 """Acceptance reviewer for the MANUAL (`eyes:`) items: the brief, the verdict parse, and run() with a fake reviewer dispatch."""
 
+import json
 import os
 import sys
 import tempfile
@@ -9,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import review_guard_rules
 from pipeline import acceptance
-from pipeline.configuration import ACCEPTANCE_FILE, DONE, ENV_SCRATCH_DIR, FAIL, PASS_WITH_MANUAL
+from pipeline.configuration import ACCEPTANCE_FILE, ACCEPTANCE_STEP, DONE, ENV_SCRATCH_DIR, EV_RETRY, FAIL, ORCH_LOG, PASS_WITH_MANUAL
 from tests.support.acceptance import make_repo
 
 PLAN = "# Plan: f\n\n## Acceptance checklist\n- cmd: `true` (exit 0)\n- eyes: button is blue\n- eyes: menu opens\n\n## Phases\n"
@@ -29,11 +30,18 @@ class BriefAndParseTest(unittest.TestCase):
         self.assertIn("1. button is blue", brief)
         self.assertIn("2. menu opens", brief)
 
-    def test_verdicts_parse_and_a_missing_line_is_unknown(self):
+    def test_brief_holds_the_retry_note_and_says_unknown_is_for_the_lead(self):
+        brief = acceptance.manual_review_brief(["button is blue"], "feat/x", "main", [], note="edit button.css:4 to blue")
+        self.assertIn("edit button.css:4 to blue", brief)
+        self.assertIn("human judgement", brief)
+        self.assertIn("UNKNOWN does not fail", brief)
+
+    def test_verdicts_parse_and_a_missing_line_is_missing(self):
         self.assertEqual(acceptance.manual_verdicts(PASS_ALL, 2), ["PASS", "PASS"])
-        self.assertEqual(acceptance.manual_verdicts("MANUAL 2: FAIL - no\n", 2), ["UNKNOWN", "FAIL"])
+        self.assertEqual(acceptance.manual_verdicts("MANUAL 2: FAIL - no\n", 2), ["MISSING", "FAIL"])
         self.assertEqual(acceptance.manual_verdicts("MANUAL 1: PASS\nMANUAL 1: FAIL\n", 1), ["PASS"])
-        self.assertEqual(acceptance.manual_verdicts("looks fine to me", 1), ["UNKNOWN"])
+        self.assertEqual(acceptance.manual_verdicts("MANUAL 1: UNKNOWN - a human must look\n", 1), ["UNKNOWN"])
+        self.assertEqual(acceptance.manual_verdicts("looks fine to me", 1), ["MISSING"])
 
 
 class ReviewFileTest(unittest.TestCase):
@@ -63,12 +71,29 @@ class ReviewerRunTest(unittest.TestCase):
         self.assertIn("- MANUAL 2: PASS: menu opens", md)
         self.assertIn("2 MANUAL item(s)", text)
 
-    def test_missing_verdict_is_unknown_and_blocks(self):
+    def test_missing_verdict_blocks(self):
         d = make_repo(PLAN)
         v, _ = acceptance.run(d, "f", "f", ok_runner, lambda brief: "MANUAL 1: PASS - ok\n")
         self.assertEqual(v, FAIL)
         md = open(os.path.join(d, ".work", "f", ACCEPTANCE_FILE), encoding="utf-8").read()
+        self.assertIn("- MANUAL 2: MISSING: menu opens", md)
+
+    def test_unknown_verdict_is_listed_for_the_lead_and_does_not_fail(self):
+        d = make_repo(PLAN)
+        v, text = acceptance.run(d, "f", "f", ok_runner, lambda brief: "MANUAL 1: PASS\nMANUAL 2: UNKNOWN - the menu feel is a judgement\n")
+        self.assertEqual(v, PASS_WITH_MANUAL)
+        md = open(os.path.join(d, ".work", "f", ACCEPTANCE_FILE), encoding="utf-8").read()
         self.assertIn("- MANUAL 2: UNKNOWN: menu opens", md)
+        self.assertIn("- MANUAL 2: UNKNOWN: menu opens", text)
+
+    def test_retry_note_of_the_acceptance_step_reaches_the_reviewer(self):
+        d = make_repo(PLAN)
+        log = os.path.join(d, ".work", "f", ORCH_LOG)
+        with open(log, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"ev": EV_RETRY, "task": ACCEPTANCE_STEP, "note": "edit button.css:4 to blue"}) + "\n")
+        briefs = []
+        acceptance.run(d, "f", "f", ok_runner, lambda brief: briefs.append(brief) or PASS_ALL)
+        self.assertIn("edit button.css:4 to blue", briefs[0])
 
     def test_fail_verdict_blocks_and_says_so(self):
         d = make_repo(PLAN)

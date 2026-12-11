@@ -3,6 +3,8 @@
 import os
 import re
 
+from .configuration import EV_RETRY
+
 # a path token: optional folders, then either a name with an extension and an optional `:line`,
 # or an extensionless name (`Makefile:12`, `scripts/dev:3`) that must carry a `:line` (so `10:30` is no path),
 # or a dotfile (`.gitignore`, a folder-led `.claude/x`, `.github/x:3`): a bare leading-dot word needs a known dotfile name
@@ -46,19 +48,24 @@ def _is_path(token) -> bool:
     return "/" in token or ":" in token or token in KNOWN_DOTFILES or token.rsplit(".", 1)[-1].lower() in KNOWN_EXT
 
 
-def _paths(text) -> list[str]:
+def path_tokens(text) -> list[str]:
     """-> the path tokens of TEXT, without their `:line` part, in order."""
     return [m[0].split(":", 1)[0] for m in PATH_RE.finditer(text) if _is_path(m[0])]
 
 
-def _same(a, b) -> bool:
+def same_path(a, b) -> bool:
     """True when path tokens A and B name the same file (one is the tail of the other: `pipeline/x.py` and `agent-pipeline/tools/pipeline/x.py`)."""
     return a == b or a.endswith("/" + b) or b.endswith("/" + a)
 
 
+def latest_note(evs, task) -> str:
+    """-> the note of the newest `retry` event of TASK in EVS (the orch log records), "" when none."""
+    return next((e.get("note") for e in reversed([e for e in evs if e.get("task") == task and e["ev"] == EV_RETRY])), "")
+
+
 def refused(note) -> bool:
     """True when NOTE names no path[:line]: the retry is refused."""
-    return not _paths(note)
+    return not path_tokens(note)
 
 
 def stale_plan_gap(task_path, gap_report) -> list[str]:
@@ -78,8 +85,8 @@ def refusal(note, _task_text_value, task_path="") -> str:
 def lint(note, _task_text_value, task_path="", gap_report="") -> list[str]:
     """-> advisory warnings for the retry NOTE given the task file text TASK_TEXT (file TASK_PATH) and the PLAN GAP report GAP_REPORT: a stale PLAN GAP, or a note that names only the task file. A refused note is reported by refusal, not here."""
     out = stale_plan_gap(task_path, gap_report)
-    paths = list(dict.fromkeys(_paths(note)))
-    if task_path and paths and all(_same(p, task_path) for p in paths):
+    paths = list(dict.fromkeys(path_tokens(note)))
+    if task_path and paths and all(same_path(p, task_path) for p in paths):
         out.append(
             f"orch: warning: retry note names only the task file {task_path}, which the dev cannot see: not self-contained; name the file and line the dev must change"
         )

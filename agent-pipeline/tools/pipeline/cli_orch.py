@@ -36,7 +36,7 @@ import re
 import subprocess
 import sys
 
-from . import lead_context, worktree
+from . import lead_context, retry_note, worktree
 from .briefs import last_report_file, lead_note_line, leads_for
 from .cli_orch_cmds import (
     _blocked_dev_is_green as _blocked_dev_is_green,
@@ -76,7 +76,6 @@ from .configuration import (
     ENV_NO_INDEX,
     ESCALATE,
     EV_DISPATCH,
-    EV_RETRY,
     EV_SESSION_END,
     FAIL,
     FIXES,
@@ -136,7 +135,7 @@ def warm_index(a) -> None:
 
 def _record_dispatch(a, log, evs, d):
     """Log one dispatch (and its trigger); the lead's note from `retry --note` goes in front of the re-run agent's prompt."""
-    note = next((e.get("note") for e in reversed([e for e in evs if e.get("task") == d["task"] and e["ev"] == EV_RETRY])), "")
+    note = retry_note.latest_note(evs, d["task"])
     if note and d["agent"] != "script":
         d["prompt"] = f"{lead_note_line(note, last_report_file(evs, d['task']))}\n{d['prompt']}"
     trig = is_trigger(d)
