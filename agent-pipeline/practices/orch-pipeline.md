@@ -138,6 +138,10 @@ Only the full skill text saves tokens; a compact paragraph did not. ON for all a
 - `max_parallel_tasks` (pipeline.json, default 6): how many tasks the driver runs at once; a task starts only when its depends are merged and its Predicted paths are free.
 - `acceptance_timing_flag` (pipeline.json, default none): a flag appended to the project test command in the acceptance lines; timing output goes to the stage reports folder.
 - `pipeline_install_check` (pipeline.json, default none): a command run after each phase merge; failure blocks the stage.
+- `pipeline_install_sync` (pipeline.json, default none): the command the driver runs when `pipeline_install_check` fails, then the check runs again; `{work_branch}` in it is replaced by the stage branch. Without it the stage blocks as before.
+- `changelog_file` (pipeline.json, default `CHANGELOG.md`): the repo-relative changelog. The release steps (changelog entry, GitHub release notes) and the gitattributes lines read it; the PR body lists its added lines as user-visible effects.
+- Changed-test gate (no setting): after the Test lines pass, the driver runs every changed or new test file of the job diff that the Test line does not select (`testrun.py`). A Test line with no test-file argument runs none; those files are only noted in the report.
+- `cs-plan acceptance --feature F --file P` (command): replaces the Acceptance checklist of the feature plan with the `- cmd:` and `- eyes:` lines of file P. An empty file, or any other line, refuses and leaves the plan unchanged.
 - `ci_available` (pipeline.json, default `true`): `false` where no CI runs; `pr-ready` and `master-merged` then skip CI waits and merge on green local gates, and say so.
 - No remote (no `origin`, direct flow): `master-merged` runs the `landed` check instead of a lead pause; the check is DONE when the stage is in every local-only release branch (`pr_ops.py`, `_landed_step`).
 

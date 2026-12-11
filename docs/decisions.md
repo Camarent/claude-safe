@@ -435,3 +435,36 @@ Result lines:
 The tools run as scripts by path through the cs-* launchers, with no install step, so no packaging is done. The `sys.path` inserts stay, and so does the blanket E402 ignore: a module-level import after an insert is the normal shape of these scripts.
 
 JS gate: lizard runs through `scripts/dev.sh ccn`, and `node --test` runs in CI. No npm dependency is added. Shell and Dockerfile lint thresholds: shellcheck warning, hadolint error.
+
+## Later-clear-2 backlog: closing record (task-20)
+
+Each line gives one item of the later-clear-2 backlog (items 1 to 26), its status and the evidence: the stage task that fixed it, or the earlier commit or research note that settles it.
+
+- Item 1 (install check fails, stage blocks): fixed in task-1; new setting `pipeline_install_sync` runs the sync and checks again.
+- Item 2 (planner names no record writer; version bump): the version bump changes the tree, so the gate runs again; not a defect (see the gate-flow research note, section C2). The planner rule for the record writer is in task-16.
+- Item 3 (test pins and asset names, changelog name, git flags): fixed in task-16 (planner names the exact asset next to a sha256 pin) and task-18 (PR body part); the release steps are fixed in task-13.
+- Item 4 (a second fixer session starts for an unchanged needs-lead block): fixed in task-2.
+- Item 5 (role dropped from the orch next dispatch; cut vibe run read as a stop): fixed in task-3 (points 1 and 2); point 3 is a planner rule in task-16.
+- Item 6 (record task cites its own job commits; no fix task for an unfixed item): fixed in task-16 (the record rule and the fix-task rule for planner and dev).
+- Item 7 (acceptance reviewer fails a repo with no claude-safe files): the foreign-repo gate is already done by commit f8d75ba9; the reviewer retry note is fixed in task-6.
+- Item 8 (tests depend on the host: real `claude` and `gh`, claude-safe files above the test): already fixed by f8d75ba9; the suite-wide trap is task-10, the entrypoint HOME part is task-11, the bare copy outside the checkout is task-15.
+- Item 9 (audit and planner read a shortened check log): fixed in task-16 (auditors and planner read the full tool output).
+- Item 10 (hadolint warnings and shellcheck in the repo check): fixed in task-11.
+- Item 11 (driver stop with no cause; dispatch not re-run): fixed in task-12 (the stop names its signal and the cut dispatch re-runs without a lead ask).
+- Item 12 (new test files outside the Test line; gate stays green on a surviving mutant): fixed in task-4 (the gate runs the changed or new test files of the job diff).
+- Item 13 (affected list names a test ptest cannot run): fixed in task-5 (only runner-discovered files are listed); the last sentence of this item, the missing fixer session for the block, is fixed in task-2.
+- Item 14 (report-type task with a relative work-folder path in its Test line): fixed in task-5.
+- Item 15 (acceptance items with no producing task; owner-judgement items fail the step): fixed in task-6.
+- Item 16 (changelog file name only half configurable): fixed in task-13 (setting half: the release steps read `changelog_file`) and task-16 (fixer half).
+- Item 17 (`retry --verify` report names no mutation): fixed in task-19.
+- Item 18 (UI end-to-end audit reads only the current phase): fixed in task-9.
+- Item 19 (fix tasks added mid-run do not get a plan check): fixed in task-17.
+- Item 20 (cancelled CI jobs of a superseded run count as red): fixed in task-8 (only runs of the current head sha count; a superseded cancelled run is pending).
+- Item 21 (`retry --verify` cannot clear a used-up reviewer cap): fixed in task-19 (the ask names `retry --from review`, and verify refuses a used-up cap).
+- Item 22 (re-audit runs after the merge with no base and head sha): fixed in task-9 (briefs name base sha, head sha and changed files).
+- Item 23 (audit sessions hit their turn cap): fixed in task-9 (auditors get the changed-file list and a smaller scope).
+- Item 24 (planner cannot write the acceptance checklist): fixed in task-7 (`cs-plan acceptance` sets it from a file).
+- Item 25 (audit nits: name formats, duplicate notes, retry value, gate skip key, home path scrub, CI log marking, lint tool cache): fixed in task-14 (N1 to N3), task-18 (S15, S17, S18) and task-11 (S19).
+- Item 26 (retro: stop count and fixer cost): no further work. The stop count and the fixer cost come from the causes of items 1, 4, 11 and 13, which are fixed; the high-cost wave is one wave against the median wave, not a defect.
+
+Later.md items after item 26 are outside the 26 items of this record.
