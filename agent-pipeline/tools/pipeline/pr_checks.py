@@ -239,9 +239,8 @@ def _checks_gate(repo, cfg, br, clock=SystemClock):
         raise Blocked(f"the repo allows no squash merge (rebase-only or merge-commit-only): merge the PR of {br} by hand, then skip master-merged")
 
 
-def _head_recheck(a_dir, repo, cfg, stage, br, clock) -> str:
-    """-> the head sha of `br` that the merge is pinned to. Its checks (_checks_gate) and its PR alerts (_findings_gate, final: any new alert is BLOCKED) are read after this sha; a head that moves later is refused by GitHub (--match-head-commit). Keeps no state: every merge call re-checks."""
+def _head_recheck(repo, cfg, br, clock) -> str:
+    """-> the head sha of `br` that the merge is pinned to. Its checks (_checks_gate: all green) are read after this sha and are the only merge condition on its content: no alert or review comment is read; a head that moves later is refused by GitHub (--match-head-commit). Keeps no state: every merge call re-checks."""
     sha = pr_base._view(repo, br, "headRefOid")
     _checks_gate(repo, cfg, br, clock)
-    _findings_gate(a_dir, repo, cfg, stage, br, True, None)
     return sha

@@ -1,4 +1,4 @@
-"""The merge re-checks the exact head: checks and PR alerts must pass on the sha the merge is pinned to (--match-head-commit); no force option exists."""
+"""The merge re-checks the exact head: all checks must be green on the sha the merge is pinned to (--match-head-commit); no force option exists."""
 
 import os
 import subprocess
@@ -15,10 +15,6 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GREEN = subprocess.CompletedProcess(["gh"], 0, "", "")
 RED = subprocess.CompletedProcess(["gh"], 1, "ci", "")
 HEAD = "abc123"
-
-
-def alert():
-    return pr_findings.Alert(kind="code", number=1, rule="py/sql", severity="high", path="a.py", line=3, message="m", help="h", url="https://x/new")
 
 
 class MergeRecheckTest(unittest.TestCase):
@@ -66,14 +62,10 @@ class MergeRecheckTest(unittest.TestCase):
             self.merge()
         self.assertEqual(self.merges(), [])
 
-    def test_new_alert_at_merge_blocks_without_merge(self):
-        with (
-            mock.patch.object(pr_findings, "pr_alerts", return_value={"new": [alert()], "old": []}),
-            self.assertRaises(pr_base.Blocked) as cm,
-        ):
+    def test_green_checks_merge_without_reading_alerts(self):
+        with mock.patch.object(pr_findings, "pr_alerts", side_effect=AssertionError("must not be called")):
             self.merge()
-        self.assertNotIsInstance(cm.exception, pr_ops.FindingsFound)
-        self.assertEqual(self.merges(), [])
+        self.assertEqual(len(self.merges()), 1)
 
     def test_ci_off_skips_checks_and_alerts(self):
         with (

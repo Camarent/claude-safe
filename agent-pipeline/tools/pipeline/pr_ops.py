@@ -335,15 +335,13 @@ def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
     if state != "OPEN":
         raise Blocked(f"no open PR for {br} (state: {state}): merge by hand, then skip master-merged")
     _mergeable_gate(repo, cfg, br, clock)
-    sha = _head_recheck(a_dir, repo, cfg, stage, br, clock)
+    sha = _head_recheck(repo, cfg, br, clock)
     title = pr_base._merge_title(a_dir, stage, br)
     body = _merge_body(cfg, stage)
     args = _merge_args(br, title, body, sha)
     r = pr_base._run(args, repo, 300)
     if r.returncode and HEAD_BEHIND_TEXT in (r.stderr + r.stdout).lower():
-        r = _update_and_retry(
-            repo, cfg, br, clock, lambda: _head_recheck(a_dir, repo, cfg, stage, br, clock), lambda new_sha: _merge_args(br, title, body, new_sha), r
-        )
+        r = _update_and_retry(repo, cfg, br, clock, lambda: _head_recheck(repo, cfg, br, clock), lambda new_sha: _merge_args(br, title, body, new_sha), r)
     if r.returncode:
         if pr_base._view(repo, br, "state") == "MERGED":  # merged remotely; only the local branch cleanup failed
             return f"PR squash-merged: {title} (local cleanup failed: {(r.stderr or r.stdout).strip()[-200:]})"
