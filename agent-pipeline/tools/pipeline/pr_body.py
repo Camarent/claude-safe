@@ -1,19 +1,50 @@
-"""The generated body of a stage PR: goal, task outcomes, gate and audit verdicts, cost and follow-ups.
+"""The generated body of a stage PR: a summary, the user-visible effects from the CHANGELOG and the follow-ups.
 
-Read from the stage folder (TASKS.md, orch.jsonl, metrics.jsonl, the browser-check reports). A missing record reads `not recorded`;
-no machine path is written (no absolute path of the checkout or the worktree).
+Read from the stage folder (TASKS.md, the feature Plan.md of a phase stage, orch.jsonl, the browser-check reports) and from the
+repo CHANGELOG. A missing record reads `not recorded`. No task id, phase folder name, work folder path or item number is written,
+and no machine path (no absolute path of the checkout or the worktree).
 """
 
+import glob
 import os
+import re
 
-from . import webskip
-from .configuration.layout import METRICS_LOG, ORCH_LOG, TASKS_FILE, WORK_DIR
-from .configuration.limits import EV_GATE_CMD, EV_REPORT, EV_SESSION, EV_SKIP
-from .configuration.verdicts import AUDITORS
+from . import gitx, webskip
+from .configuration.gitbranch import release_branch
+from .configuration.layout import ORCH_LOG, PHASES_DIR, PLAN_FILE, TASKS_FILE, WORK_DIR
+from .configuration.limits import EV_SKIP
+from .configuration.literals import tool_setting
+from .configuration.project import project, repo_dir
+from .release_changelog import SECTION_HEADING
 from .stagedir import stage_root
 from .util import read_jsonl, read_text
 
 NOT_RECORDED = "not recorded"
+PHASE_SEPARATOR = "/phases/"  # a phase stage is `<feature>/phases/<phase>`
+PLAN_GOAL_HEADING = "## Goal"
+WORK_PATH = re.compile(r"(?:\.work/|\bphases/)\S*")  # a work folder or phase folder path
+ITEM_NUMBER = re.compile(  # a parenthesised item tag with all its text, else a bare `item 2`, `items 18 and 11`, `items 1-8, 37`
+    r"\(\s*items?\s+\d[^()]*\)|\bitems?\s+\d+(?:(?:\s*[,-]\s*|\s+(?:and|to)\s+)\d+)*\b", re.IGNORECASE
+)
+TASK_ID = re.compile(r"\btask-[\w-]+")
+
+
+def _phase_names(root, stage):
+    """-> the phase folder names of the feature of a phase stage, sorted; [] for a plain stage."""
+    if PHASE_SEPARATOR not in stage:
+        return []
+    feature_dir = os.path.join(root, WORK_DIR, stage.partition(PHASE_SEPARATOR)[0])
+    return sorted(os.path.basename(p) for p in glob.glob(os.path.join(feature_dir, PHASES_DIR, "*")) if os.path.isdir(p))
+
+
+def _scrub(text, phase_names=()):
+    """-> TEXT without task ids, the given phase folder names, work folder paths and item numbers; the blanks collapsed."""
+    patterns = [WORK_PATH, ITEM_NUMBER, TASK_ID]
+    if phase_names:  # a whole folder name only: `03-fixer-pr` yes, `30-day` never
+        patterns.append(re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(n) for n in phase_names) + r")(?![\w-])"))
+    for pattern in patterns:
+        text = pattern.sub("", text)
+    return re.sub(r"\s+", " ", text).strip(" ,:;-")
 
 
 def _goal_and_tasks(w):
@@ -29,44 +60,74 @@ def _goal_and_tasks(w):
     return goal, tasks
 
 
-def _outcomes(rows):
-    """-> {task id: verdict} of the last report of each task (the auditors' reports excluded)."""
-    return {e.get("task"): e.get("verdict") for e in rows if e.get("ev") == EV_REPORT and e.get("role") not in AUDITORS}
+def _plan_goal(text):
+    """-> the text under the `## Goal` heading of a feature Plan.md; '' when the heading is missing."""
+    lines, inside = [], False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = line.strip() == PLAN_GOAL_HEADING
+        elif inside:
+            lines.append(line)
+    return " ".join(lines)
 
 
-def _audits(rows):
-    """-> one line per auditor report: role, task and verdict."""
-    return [f"- {e.get('role')} on {e.get('task')}: {e.get('verdict')}" for e in rows if e.get("ev") == EV_REPORT and e.get("role") in AUDITORS]
+def _summary_source(root, stage):
+    """-> (goal, [(task id, title)]) of STAGE. A phase stage takes the goal of its feature Plan.md and the task list of every phase of the feature."""
+    if PHASE_SEPARATOR not in stage:
+        return _goal_and_tasks(os.path.join(root, WORK_DIR, stage))
+    feature_dir = os.path.join(root, WORK_DIR, stage.partition(PHASE_SEPARATOR)[0])
+    tasks = []
+    for tasks_file in sorted(glob.glob(os.path.join(feature_dir, PHASES_DIR, "*", TASKS_FILE))):
+        tasks += _goal_and_tasks(os.path.dirname(tasks_file))[1]
+    return _plan_goal(read_text(os.path.join(feature_dir, PLAN_FILE))), tasks
 
 
-def _gates(rows):
-    """-> one line per gate of the stage (metrics.jsonl gate_cmd records): the last run's verdict, with the run and red counts when it ran more than once."""
-    runs: dict[str, list] = {}
-    for e in rows:
-        if e.get("ev") == EV_GATE_CMD:
-            runs.setdefault(e.get("gate"), []).append(e.get("rc"))
-    out = []
-    for gate, rcs in runs.items():
-        verdict = "green" if rcs[-1] == 0 else f"red (rc {rcs[-1]})"
-        extra = f" ({len(rcs)} runs, {sum(1 for rc in rcs if rc != 0)} red)" if len(rcs) > 1 else ""
-        out.append(f"- `{gate}`: {verdict}{extra}")
-    return out
-
-
-def _cost(rows):
-    """-> the summed session cost line, or '' when no session is recorded."""
-    sessions = [e for e in rows if e.get("ev") == EV_SESSION]
-    if not sessions:
-        return ""
-    total = sum(float(e.get("cost_usd") or 0) for e in sessions)
-    return f"{total:.4f} USD over {len(sessions)} session(s)"
-
-
-def _follow_ups(root, stage, rows):
-    """-> the UNVERIFIED-WEB lines, the timed-out skips with their notes, one line each."""
-    lines = webskip.skips(root, stage)
-    lines += [f"SKIPPED {e.get('task')}: {e['note']}" for e in rows if e.get("ev") == EV_SKIP and e.get("timed_out") and e.get("note")]
+def _summary(root, stage, phase_names):
+    """-> the Goal text, then one bullet per task title (scrubbed); [] when neither is recorded."""
+    goal, tasks = _summary_source(root, stage)
+    lines = [_scrub(goal, phase_names)] if _scrub(goal, phase_names) else []
+    lines += [f"- {title}" for title in (_scrub(t, phase_names) for _, t in tasks) if title]
     return lines
+
+
+def _newest_section(text):
+    """-> the lines of the Unreleased CHANGELOG section, else of the first (newest) version section; [] when there is none."""
+    sections: list[list[str]] = []
+    for line in text.splitlines():
+        if line.startswith(SECTION_HEADING):
+            sections.append([line])
+        elif sections:
+            sections[-1].append(line)
+    for section in sections:
+        if "unreleased" in section[0].lower():
+            return section
+    return sections[0] if sections else []
+
+
+def _effects(root, phase_names):
+    """-> the `- ` lines of the newest CHANGELOG section that the current branch adds, against the release branch of the repo; [] when none.
+
+    `changelog_file` is contained in the repo by `git diff`: it fails for a path outside the repo, and the file is read only after that diff adds lines."""
+    cfg = project(root)
+    repo = repo_dir(root, cfg)
+    rel = release_branch(repo, cfg)
+    remote, changelog = tool_setting("GIT_REMOTE"), cfg["changelog_file"]
+    base = f"{remote}/{rel}" if gitx.run(repo, "rev-parse", "--verify", "-q", f"refs/remotes/{remote}/{rel}").returncode == 0 else rel
+    diff = gitx.run(repo, "diff", "--unified=0", f"{base}...HEAD", "--", changelog)
+    if diff.returncode:
+        return []
+    added = {line[1:].strip() for line in diff.stdout.splitlines() if line.startswith("+") and not line.startswith("+++")}
+    lines = _newest_section(read_text(os.path.join(repo, changelog))) if added else []
+    return [f"- {_scrub(line.strip()[2:], phase_names)}" for line in lines if line.strip() in added and line.strip().startswith("- ")]
+
+
+def _follow_ups(root, stage, rows, phase_names):
+    """-> the UNVERIFIED-WEB lines and the timed-out skips with their notes, scrubbed, one line each."""
+    lines = [_scrub(x, phase_names) for x in webskip.skips(root, stage)]
+    lines += [f"SKIPPED: {_scrub(e['note'], phase_names)}" for e in rows if e.get("ev") == EV_SKIP and e.get("timed_out") and e.get("note")]
+    return [line for line in lines if line]
 
 
 def _section(title, lines):
@@ -76,20 +137,12 @@ def _section(title, lines):
 def build(a_dir, stage) -> str:
     """-> the markdown body of the PR of STAGE under A_DIR; every section says `not recorded` when its record is missing."""
     root = stage_root(a_dir, stage) or a_dir
-    w = os.path.join(root, WORK_DIR, stage)
-    orch = read_jsonl(os.path.join(w, ORCH_LOG))
-    metrics = read_jsonl(os.path.join(w, METRICS_LOG))
-    goal, tasks = _goal_and_tasks(w)
-    outcomes = _outcomes(orch)
-    cost = _cost(metrics)
+    orch = read_jsonl(os.path.join(root, WORK_DIR, stage, ORCH_LOG))
+    phase_names = _phase_names(root, stage)
     return "\n\n".join(
         [
-            f"Stage `{stage}`. Task list: `{WORK_DIR}/{stage}/{TASKS_FILE}`. Opened by the pipeline as a draft; marked ready after the last audit.",
-            _section("Goal", [goal] if goal else []),
-            _section("Task outcomes", [f"- {tid} {title}: {outcomes.get(tid, NOT_RECORDED)}" for tid, title in tasks]),
-            _section("Gates", _gates(metrics)),
-            _section("Audits", _audits(orch)),
-            _section("Cost", [cost] if cost else []),
-            _section("Follow-ups", _follow_ups(root, stage, orch)),
+            _section("Summary", _summary(root, stage, phase_names)),
+            _section("User-visible effects", _effects(root, phase_names)),
+            _section("Follow-ups", _follow_ups(root, stage, orch, phase_names)),
         ]
     )

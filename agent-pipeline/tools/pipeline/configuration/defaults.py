@@ -155,6 +155,7 @@ PROJECT_DEFAULTS: dict = {
     "seed_build": [],  # repo-relative build outputs copied (mtime kept) from the main checkout into each new worktree, so tests work before the first build; [] = none
     "branch_work": "stage/{feature}",  # tasks are merged and tested here; {feature} = feature (or stage) name; a fixed name wins
     "branch_release": None,  # the lead merges work -> release; only release is pushed. None = detected per repo (release_branch); project() fills the main repo's
+    "changelog_file": "CHANGELOG.md",  # repo-relative changelog whose added lines the PR body lists as user-visible effects (pr_body.py)
     "test_env": {},  # env vars the test commands need, e.g. {"SOME_ROOT": "."}
     "pin_manifest": "Cargo.toml",  # manifest file name whose `path =` dependency pins version-bump rewrites to the new version when the target crate uses `version.workspace`; empty = off
     "release_script": None,  # repo-relative script run by version-bump and release: `current [REF]` prints X.Y.Z, `set OLD NEW ENTRY` edits the version files and prints them; None = no release steps

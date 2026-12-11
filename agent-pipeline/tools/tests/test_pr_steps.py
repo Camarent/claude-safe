@@ -74,7 +74,7 @@ class RunTest(Base):
         edit = [i for i, x in enumerate(c) if x.startswith("pr edit")]
         ready = [i for i, x in enumerate(c) if x.startswith("pr ready")]
         self.assertTrue(edit and ready and edit[0] < ready[0])
-        self.assertIn("## Goal", Path(self.log).read_text(encoding="utf-8"))
+        self.assertIn("## Summary", Path(self.log).read_text(encoding="utf-8"))
         self.assertNotIn(self.d, Path(self.log).read_text(encoding="utf-8"))
         Path(self.log + ".editfail").touch()
         v, text = pr_ops.run("ready", self.d, "s", "x")
