@@ -7,9 +7,6 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from repo_layout import pipeline_src
-
-sys.path.insert(0, str(pipeline_src() / "tools"))
 
 from pipeline import fixer_hook
 from pipeline.configuration import BLOCKED_FILE, EXIT_BLOCKED, EXIT_OK, FIX_FIXED, FIXER_KEY, ORCH_LOG, STAGE_OPT

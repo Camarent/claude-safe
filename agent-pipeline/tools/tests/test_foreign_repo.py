@@ -1,6 +1,7 @@
 """The shared pipeline runs from a tree with no claude-safe files: agent-pipeline copied alone, a small git project beside it, no scripts/, run.sh or pipeline.json of this repo.
 
-A probe runs in a child `python3 -I` with a temp HOME, so nothing it imports or reads comes from this checkout."""
+A probe runs in a child `python3 -I` with a temp HOME, so nothing it imports or reads comes from this checkout.
+The tests of the changed pipeline behaviour then run again from the same kind of copy."""
 
 import json
 import os
@@ -73,6 +74,68 @@ out["child_marker_on"] = FIXER_CHILD_ON
 print(json.dumps(out))
 """
 
+# The test files of the pipeline behaviour that later-clear added or changed. Add the test file of a new shared behaviour here.
+# Tests of claude-safe's own files stay out, because another repo has none of them: run.sh, entrypoint.sh, scripts/lint-tools.sh,
+# scripts/pipeline_auto.py (test_pipeline_auto) and the wiring guard over claude-safe's scripts/ (test_shared_wiring).
+CHANGED_BEHAVIOUR_TESTS = [
+    "test_agent_rules_text",
+    "test_agent_shared_project",
+    "test_ask_detail_lines",
+    "test_audit_sec_alerts",
+    "test_brief_report_prose",
+    "test_child_leak",
+    "test_ci_poll",
+    "test_cmd_guard_busyloop",
+    "test_context_fallback",
+    "test_fixer_hook",
+    "test_fixer_launch",
+    "test_gate_not_started",
+    "test_gate_paths_own_id",
+    "test_gate_source_guards",
+    "test_gate_veto_marker",
+    "test_launch_form",
+    "test_local_model_fallback_gaps",
+    "test_output_protected_names",
+    "test_phase_context_haiku",
+    "test_phase_context_local_down",
+    "test_pipeline_auto_fixer",
+    "test_pipeline_moved",
+    "test_plan_amend",
+    "test_plan_context_phase",
+    "test_plan_entry_paths",
+    "test_plan_insert",
+    "test_plan_no_stress",
+    "test_plan_prereq",
+    "test_plan_report_claims",
+    "test_plan_start_gate",
+    "test_plan_testroot_config",
+    "test_plan_ui_e2e",
+    "test_plan_ui_flag_check",
+    "test_plan_wave_chain",
+    "test_pr_body",
+    "test_pr_ci_log_tail",
+    "test_pr_findings",
+    "test_pr_findings_audit",
+    "test_pr_gates_repeat",
+    "test_pr_ready_findings",
+    "test_pr_ready_head",
+    "test_pr_ready_parallel",
+    "test_pr_steps",
+    "test_ptest_home_unchanged",
+    "test_retry_task_edit",
+    "test_session_end_event",
+    "test_split_vibe_confine",
+    "test_testrun_operators",
+    "test_vibe_blocked_report",
+    "test_vibe_guard",
+    "test_vibe_redirect_var",
+    "test_vibe_refusal_repeat",
+    "test_vibe_report_only",
+    "test_wave_blocked_copy",
+    "test_wave_preflight",
+    "test_web_check_skip",
+]
+
 
 class ForeignRepoTest(unittest.TestCase):
     def setUp(self):
@@ -139,3 +202,20 @@ class ForeignRepoTest(unittest.TestCase):
         self.assertEqual(child["marker"], out["child_marker_on"])
         self.assertEqual(child["cwd"], str(project))
         self.assertEqual(Path(child["cmd"][1]), (project / "wave.py").resolve())
+
+    def test_changed_behaviour_tests_pass_in_a_tree_with_no_claude_safe_files(self):
+        tools = self.make_copy()
+        subprocess.run(["git", "init", "-q", str(tools.parent.parent)], check=True)
+        files = [f"{name}.py" for name in CHANGED_BEHAVIOUR_TESTS]
+        self.assertEqual([f for f in files if not (tools / "tests" / f).is_file()], [])
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.home), "TMPDIR": str(self.root), "CI": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+        done = subprocess.run(
+            [sys.executable, "-I", str(tools / "ptest.py"), *files],
+            cwd=tools.parent.parent,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,  # the exit code is asserted below, with the runner output as the message
+            timeout=600,
+        )
+        self.assertEqual(done.returncode, 0, (done.stdout + done.stderr)[-4000:])

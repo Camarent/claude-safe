@@ -23,11 +23,19 @@ GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "safe.directory
 _NO_EXPLORE = mock.patch("localmodel.explore.explore", return_value=None)  # the explorer would call a real Strata
 
 
+# The Haiku fill would start a real claude session; both callers hold their own name of it.
+_NO_HAIKU = [mock.patch.object(m, "context_fallback", return_value="") for m in (cli_feature, pc)]
+
+
 def setUpModule():
     _NO_EXPLORE.start()
+    for p in _NO_HAIKU:
+        p.start()
 
 
 def tearDownModule():
+    for p in _NO_HAIKU:
+        p.stop()
     _NO_EXPLORE.stop()
 
 

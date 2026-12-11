@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, cli_wave, driver, plan_start_gate
+from pipeline import claude, cli_wave, driver, plan_start_gate, pr_ops
 from pipeline.configuration import E2E_PREFIX, EXIT_BLOCKED, ORCH_LOG, START_DONE_WORDING
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -24,6 +24,9 @@ class PlanStartGateTest(unittest.TestCase):
         smoke = mock.patch.object(cli_wave, "GATE_SMOKE_MODULES", ())  # no real gate-env (uv) import in these wave-flow tests
         smoke.start()
         self.addCleanup(smoke.stop)
+        unmerged = mock.patch.object(pr_ops, "stage_pr_merged", return_value=False)  # the real read runs gh
+        unmerged.start()
+        self.addCleanup(unmerged.stop)
         self.d = tracked_mkdtemp()
         self.w = f"{self.d}/.work/s"
         os.makedirs(self.w)

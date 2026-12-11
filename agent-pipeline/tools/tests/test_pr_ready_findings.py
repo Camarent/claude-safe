@@ -17,6 +17,17 @@ VIEW = {"number": 7, "baseRefName": "master", "createdAt": "2026-01-01T00:00:00Z
 HEAD_VIEW = {**VIEW, "headRefOid": "sha", "isDraft": False}
 
 
+_NO_LOG_TAILS = mock.patch.object(pr_ready, "red_log_tails", return_value="")  # the real read runs gh; test_pr_ci_log_tail covers it
+
+
+def setUpModule():
+    _NO_LOG_TAILS.start()
+
+
+def tearDownModule():
+    _NO_LOG_TAILS.stop()
+
+
 def R(rc=0, out="", err=""):
     return SimpleNamespace(returncode=rc, stdout=out, stderr=err, args=["gh", "run", "list", "--commit", "sha"])
 

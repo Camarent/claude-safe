@@ -20,9 +20,9 @@ from pipeline.configuration import (
     PERMISSION_MODE_AUTO,
     PERMISSION_MODE_FLAG,
 )
-from repo_layout import pipeline_src
 from tests.support.tmpdirs import tracked_mkdtemp
 
+PIPELINE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # holds tools/; works with no repo around it
 AUTO_FLAGS = f"{PERMISSION_MODE_FLAG} {PERMISSION_MODE_AUTO}"
 
 
@@ -121,7 +121,7 @@ class StopSignalLogTest(unittest.TestCase):
 
 class OrchestratorLaunchRuleTest(unittest.TestCase):
     def test_launch_rule_names_the_same_timeout(self):
-        with open(os.path.join(str(pipeline_src()), "ORCHESTRATOR.md"), encoding="utf-8") as f:
+        with open(os.path.join(PIPELINE_DIR, "ORCHESTRATOR.md"), encoding="utf-8") as f:
             text = f.read()
         rules = [p for p in text.split("\n\n") if p.startswith("**Driver runs in background:**")]
         self.assertEqual(len(rules), 1)
