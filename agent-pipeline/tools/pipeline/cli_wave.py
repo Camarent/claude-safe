@@ -15,7 +15,7 @@ import sys
 import threading
 from pathlib import Path
 
-from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, plan_start_gate, pr_ops, progress
+from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, pipeline_moved, plan_start_gate, pr_ops, progress
 from . import preflight as env_preflight
 from .branches import dirty_block, ensure_work_branch, red_base_block
 
@@ -89,7 +89,7 @@ from .plan_gaps_open import open_gaps
 from .run import Run
 from .steps_history import history
 from .tasks import parse_tasks
-from .util import add_subcommand, append_event, paths, read_jsonl, swallowed, unreported
+from .util import TOOLS, add_subcommand, append_event, paths, read_jsonl, swallowed, unreported
 from .worktree import _unmerged, read_manifest
 from .worktrees import review_recover
 
@@ -417,8 +417,20 @@ def _blocked(a, c, r):
     return EXIT_BLOCKED
 
 
+def _moved_stop(a, c, names) -> int:
+    """The pipeline this driver runs from changed under it (pipeline_moved): BLOCKED with the relaunch line and the run command -> exit code. Nothing more is dispatched."""
+    msg = f"{pipeline_moved.MOVED_LINE}\n{launcher_guard.launch_line(project(a.dir), a.stage)}\nchanged: {', '.join(names)}"
+    entry.write_blocked(c.w, msg + "\n")
+    metrics.total_line(c)
+    print(entry.blocked_line(c.w, msg))
+    return EXIT_BLOCKED
+
+
 def run_loop(a, c) -> int:
+    watch = pipeline_moved.fingerprint(TOOLS, repo_path(a.dir))  # the files this driver runs from, taken once at the start
     while True:
+        if names := pipeline_moved.changed(watch, TOOLS, repo_path(a.dir)):
+            return _moved_stop(a, c, names)
         r = driver.orch_inproc("next", a.stage, a.dir)
         act = r.get("action")
         if act == "done":
@@ -430,6 +442,8 @@ def run_loop(a, c) -> int:
             if hit:
                 print(hit)
                 return EXIT_LIMIT
+            if names := pipeline_moved.changed(watch, TOOLS, repo_path(a.dir)):  # moved during the step: dispatch nothing
+                return _moved_stop(a, c, names)
             _run_wave(c, order_by_model(r["dispatches"]))
         elif act == "ask_main":
             return _blocked(a, c, r)

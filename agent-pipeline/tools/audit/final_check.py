@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from pipeline import gate_mode, gate_timing
+from pipeline import gate_mode, gate_timing, pipeline_moved
 from pipeline.configuration import (
     CLEAR_WHY_BAD_RC,
     CLEAR_WHY_GREEN,
@@ -35,6 +35,7 @@ from pipeline.configuration import (
     FAIL_IDS_SHOWN,
     GATE_GROUP_MAX_WORKERS,
     GATE_KIND_FULL,
+    GATE_NOT_START_MARK,
     GATE_PARALLEL_KEY,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
@@ -49,7 +50,7 @@ from pipeline.configuration import (
     repo_dir,
     test_env,
 )
-from pipeline.util import append_jsonl, script_timeout, strip_qrun_prefix
+from pipeline.util import TOOLS, append_jsonl, script_timeout, strip_qrun_prefix
 
 from audit.gate_tail import gate_tail
 
@@ -152,14 +153,21 @@ def _run_one(c, repo, env, runner):
 def _run_once(c, repo, env, runner):
     t0 = time.time()
     shell_cmd = strip_qrun_prefix(c)  # the run is already under qrun: a second cs-qrun would not be found
+    if missing := pipeline_moved.missing_scripts(shell_cmd, repo, TOOLS):  # the pipeline script is gone: nothing to run
+        return (c, 127, 0, f"{GATE_NOT_START_MARK}: missing script {', '.join(missing)}")
     try:
         r = runner([sys.executable, "-I", QRUN, "--", "sh", "-c", shell_cmd], cwd=repo, env=env, capture_output=True, text=True, timeout=_timeout() + 60)
         rc, text = r.returncode, (r.stdout + r.stderr).strip()
     except subprocess.TimeoutExpired:
         rc, text = 124, f"timed out after {_timeout():g}s (ORCH_SCRIPT_TIMEOUT)"
     except OSError as e:
-        rc, text = 127, f"cannot run: {e}"
+        rc, text = 127, f"{GATE_NOT_START_MARK}: cannot run: {e}"
     return (c, rc, round(time.time() - t0), text)
+
+
+def not_started(results) -> bool:
+    """-> True when a red result of RESULTS carries GATE_NOT_START_MARK: the gate did not start, so the red is no test failure."""
+    return any(rc and GATE_NOT_START_MARK in text for _, rc, _, text in results)
 
 
 def _units(cmds, groups):

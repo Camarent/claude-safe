@@ -69,6 +69,7 @@ MERGE_FIX_TRIES = 2  # pipeline.json `merge_fix_tries`: automatic merger rounds 
 MERGE_RED_MARK = (
     "tests are red after the merge"  # merge_wave.py report line for a red gate (not a conflict): graph.py dispatches a fix-gate dev, not the merger
 )
+GATE_NOT_START_MARK = "gate could not start"  # final_check result text of a gate whose pipeline script is missing or cannot be spawned: an infrastructure block, never "tests are red" (merge_wave._gate_step)
 MERGE_STEP_PREFIX = "merge-w"  # wave merge step id: merge-w<N>, the first step of the wave's merge ladder
 MERGE_REPEAT_SUFFIX = r"(?:-\d+|-g\d+)*"  # repeat merge ids after the first step: -<k> (merger re-merge) or -g<k> (fix-gate dev), any number, repeated; -p<k> and -late<k> never match
 
