@@ -1,0 +1,10 @@
+agent-pipeline/tools/pipeline/ux_flows.py
+agent-pipeline/tools/pipeline/verify_retry.py
+agent-pipeline/tools/pipeline/webskip.py
+agent-pipeline/tools/pipeline/worktree_marks.py
+agent-pipeline/tools/pipeline/worktree_merge.py
+agent-pipeline/tools/pipeline/worktrees.py
+agent-pipeline/tools/pipeline/preflight.py
+agent-pipeline/tools/pipeline/prepare_checks.py
+agent-pipeline/tools/pipeline/prepare_repo.py
+agent-pipeline/tools/pipeline/prices.py

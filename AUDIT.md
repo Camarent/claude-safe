@@ -1,16 +1,16 @@
 # AUDIT.md: the pipeline repo itself
 
-Scope: `.claude/tools/` (Python, stdlib only at runtime). Norms: `.claude/practices/audits.md`. Dev setup and commands: `.claude/practices/pipeline-dev.md`.
+Scope: `agent-pipeline/tools/` (Python, stdlib only at runtime). Norms: `agent-pipeline/practices/audits.md`. Dev setup and commands: `agent-pipeline/practices/pipeline-dev.md`.
 
 ## Tools
 
-Quiet run (container, tools on PATH): `python3 -I .claude/tools/audit/audit_run.py .`
-On the host put the repo-local venv first: `PATH=$PWD/.uv/venv/bin:$PATH python3 -I .claude/tools/audit/audit_run.py .`
+Quiet run (container, tools on PATH): `python3 -I agent-pipeline/tools/audit/audit_run.py .`
+On the host put the repo-local venv first: `PATH=$PWD/.uv/venv/bin:$PATH python3 -I agent-pipeline/tools/audit/audit_run.py .`
 
 ```audit-tools
-vulture | . | vulture .claude/tools --min-confidence 80 | vulture
-bandit | . | bandit -q -r .claude/tools -x .claude/tools/tests -s B404,B603,B606,B607 -f json | bandit
-lizard | . | lizard .claude/tools -l python -C 15 -x "*/tests/*" -w | lizard
+vulture | . | vulture agent-pipeline/tools --min-confidence 80 | vulture
+bandit | . | bandit -q -r agent-pipeline/tools -x agent-pipeline/tools/tests -s B404,B603,B606,B607 -f json | bandit
+lizard | . | lizard agent-pipeline/tools -l python -C 15 -x "*/tests/*" -w | lizard
 ```
 
 Not parsed by `audit_run` (run them with `scripts/dev.sh`): `check` (ruff lint + format, mypy), `cov` (pytest with branch coverage), `itest` (real-project settings, opt in). Secrets: `gitleaks detect --source . --no-banner --redact` (container image).

@@ -3,6 +3,97 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.3] - 2026-12-10
+
+### Added
+
+- shellcheck, hadolint, gitleaks checksum, node UX test
+- seed settings.json guard hooks into the state dir from the template
+- image_test firewall case with stub hosts, SECURITY threat model
+- tinyproxy filter, iptables uid rules, setpriv drops net caps
+- opt-in --firewall flag with merged egress allowlist
+- list cleared internal paths, regenerate baseline, add repo rule-hit test
+
+### Fixed
+
+- disable IPv6 in the container with --sysctl
+- run root phase tools under a fresh HOME
+- install iptables for --firewall; test firewall_start fail-closed
+- acceptance reviewer writes its verdicts in the reports folder
+- docs-only commits keep the web check report current
+- sort the vibe_confine import block (ruff I001)
+- check JavaScript and split analyzeSource under the limit
+- path gate skips a test's own fixture step id
+- use neutral task id in repeat merge unmerged test
+- host_agents --home default from PIPELINE_SRC_DIR
+- order defaults.py imports for ruff isort
+- say so when no Affected entry can run
+- split Test-line loop out of run to meet CCN 15
+- run each && part of a Test line as its own command
+- put the tools dir on sys.path before pipeline import
+- a re-merge that ends DONE closes its wave
+- commit the local squash in process, not through commit.py
+- pipeline_auto loads its tools from agent-pipeline after the move
+- complete agent-pipeline move (parked, logs ignore, stale test paths)
+- the Affected run drops prose, conftest.py and missing files instead of failing the dev
+- install-claude-config reads agent-pipeline/ when present, else .claude/
+- export pipeline_src from package submodules
+- use unpacking for legacy dir list in test helper
+- name backup dir before write, never prune root CLAUDE.md
+- state-dir home and read-only pipeline mounts
+- baseline root-path hits of docs/research/container-runtime.md
+- neutral private name in research docs so the public-words gate passes
+- split forbidden literal in public config and rules test
+
+### Changed
+
+- say what a session that mounts the checkout can run at the next start
+- public-image entries for the container, public text and folder move
+- refresh line cites after the front door phase
+- Unreleased entries for the front door phase
+- record sys.path inserts and the JS gate
+- add test entry points table and how to open a change
+- open with a map, move module lists to docs/modules/pipeline.md
+- open with the container tool and a profile table test
+- add agent-pipeline README with five-minute guide and glossary
+- name agent-pipeline/ as the repo source of the pipeline
+- split diff_check per-path checks to meet CCN 15
+- pipeline source dir from pipeline_src_dir in vibe_guard and ptest
+- cite DEFAULT_BRANCH_CANDIDATES by symbol, not repo path
+- research runtime home writes and egress hosts per profile
+- document the public-words gate wired into dev.sh check
+- reword private project name in three decision lines
+- clear internal inventory files, decisions kept in decisions.md
+- add mistral-trial as intra-group reader of trials files
+- drop restated pipeline-hardening bullets
+- contributor guide in CLAUDE.md and add .mailmap
+
+## [Unreleased]
+
+### Added
+
+- public image: opt-in `--firewall` limits outbound network to an allowlist of hosts; off by default
+- public image: a public-words gate in the check command, with the cleared internal paths listed
+- auto-fixer pause hook: a driver blocked with open asks gets one fixer session, then relaunches; fix reports in `fixes/`, one later.md line per cause, `fixer_run` metrics row; off with `--no-fixer` or `fixer.enabled` false
+- CI lint and JavaScript gates: shellcheck, hadolint, gitleaks checksum, node UX test, JavaScript CCN check
+- secret ignore lines for agent-pipeline secret files in `.gitignore`
+
+### Changed
+
+- public image: the container home, including credentials, now lives outside the checkout (`CLAUDE_SAFE_HOME`, default `~/.config/claude-safe/home`); older in-repo state is migrated once
+- public image: pipeline mounts in the container are read-only
+- public image: the pipeline source moved from `.claude/` to `agent-pipeline/`; the installed `~/.claude` layout is unchanged
+- front door docs rewrite: README opens with the container tool, agent-pipeline README with five-minute guide and glossary, architecture map, contributing test table and change steps
+
+### Fixed
+
+- path gate skips a test's own fixture step id
+- `host_agents --home` default follows `PIPELINE_SRC_DIR`
+- a Test line runs each `&&` part as its own command
+- public image: `--firewall` now installs iptables; existing users must run with `--rebuild`
+- public image: start-up commands run as root use a fresh HOME, and the pipeline tools they run are mounted read-only
+- public image: `--firewall` disables IPv6 in the container
+
 ## [0.6.2] - 2026-12-10
 
 ### Added
@@ -21,12 +112,6 @@ All notable changes to this project are listed here. The format follows
 
 - module doc, architecture row, orchestrator and changelog entries for the fixer
 - research note on session, metrics, retro, asks and agent hooks
-
-## [Unreleased]
-
-### Added
-
-- auto-fixer pause hook: a driver blocked with open asks gets one fixer session, then relaunches; fix reports in `fixes/`, one later.md line per cause, `fixer_run` metrics row; off with `--no-fixer` or `fixer.enabled` false
 
 ## [0.6.1] - 2026-12-10
 

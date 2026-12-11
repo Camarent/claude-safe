@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | lockcheck | check | fmt [FILE...] | fix | test | pytest | cov | covx | covserial | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | ruffbase [ARGS] | nolit [ARGS] | lintrule RULES | gate [--ext|--pytest] | clean
+#   scripts/dev.sh sync | lockcheck | check | public | fmt [FILE...] | fix | test | pytest | cov | covx | covserial | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | ruffbase [ARGS] | nolit [ARGS] | lintrule RULES | gate [--ext|--pytest] | clean
 #   gate: --ext runs check, dead, sec, ccn, ruffbase, nolit; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
 set -euo pipefail
 
@@ -17,12 +17,12 @@ export UV_NO_PROGRESS=1
 uv() { if [ -n "${UV_BIN:-}" ]; then "$UV_BIN" "$@"; else command uv "$@"; fi; }   # UV_BIN: absolute uv for a run under a CI-like PATH (pr-ready and final gates)
 run() { uv run --frozen --no-sync "$@"; }
 
-# ccn [-C N] [PATH...]: lizard CCN check; default limit 15 over .claude/tools, a given -C N and PATHs replace them
+# ccn [-C N] [PATH...]: lizard CCN check; default limit 15 over agent-pipeline/tools, a given -C N and PATHs replace them
 ccn_check() {
   local limit=15 paths=()
   if [ "${1:-}" = -C ]; then limit="${2:?usage: scripts/dev.sh ccn [-C N] [PATH...]}"; shift 2; fi
-  if [ $# -eq 0 ]; then paths=(.claude/tools); else paths=("$@"); fi
-  run lizard "${paths[@]}" -l python -C "$limit" -x "*/tests/*" -w
+  if [ $# -eq 0 ]; then paths=(agent-pipeline/tools); else paths=("$@"); fi
+  run lizard "${paths[@]}" -l python -l javascript -C "$limit" -x "*/tests/*" -w
 }
 
 case "${1:-}" in
@@ -31,21 +31,22 @@ case "${1:-}" in
   lockcheck) changes="$(uv sync --frozen --dry-run 2>&1)" || { echo "lockcheck: uv sync failed" >&2; exit 2; }   # uv error = exit 2, so only the grep below decides exit 1
          # uv prints one " + pkg", " - pkg" or " ~ pkg" line per change; none = the venv matches uv.lock
          if grep -q '^ [-+~] ' <<< "$changes"; then echo "venv differs from uv.lock: run scripts/dev.sh sync" >&2; exit 1; fi ;;
-  check) run ruff check . && run ruff format --check . && run mypy ;;
+  check) run ruff check . && run ruff format --check . && run mypy && "$root/scripts/dev.sh" public ;;
+  public) run python3 -I agent-pipeline/tools/public_words_baseline.py --check ;;   # public-words gate: forbidden words, home and root paths, private names, internal paths vs the baseline
   fmt)   run ruff format "${@:2}" ;;   # format the given files (the dev brief's dev_format_cmd); no args = the whole tree
   fix)   run ruff format . ; run ruff check --fix --unfixable F401 . ;;   # format first (check exits 1 while findings remain); F401 stays manual: some "unused" imports are re-exports
-  test|ptest)  ORCH_AGENTS_DIR="$root/.claude/agents" run python .claude/tools/ptest.py "${@:2}" ;;   # parallel, one file per process (patterns optional); ptest is the alias the task Test lines use
-  pytest) ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q "${@:2}" ;;   # serial runner, for -k / single tests
-  itest) PIPELINE_PROJECT_DIR="${PIPELINE_PROJECT_DIR:-$root}" run pytest -q .claude/tools/tests/integration "${@:2}" ;;   # real project settings, read-only; default: this repo root (set PIPELINE_PROJECT_DIR to point elsewhere)
-  cov)   ORCH_AGENTS_DIR="$root/.claude/agents" run python .claude/tools/ptest.py --cov "${@:2}" ;;   # parallel coverage (one file per process, data combined)
-  covx)  ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q -n auto --cov --cov-report=term-missing:skip-covered "${@:2}" ;;   # trial: xdist parallel pytest with coverage combined (opt-in; cov stays on ptest)
-  covserial) ORCH_AGENTS_DIR="$root/.claude/agents" run pytest -q --cov --cov-report=term-missing:skip-covered "${@:2}" ;;
-  ruffbase) run python3 -I .claude/tools/ruff_baseline.py --check "${@:2}" ;;   # ruff rules vs their per-rule baseline files; extra ARGS e.g. --rules N (--check is fixed here; use the script directly for --write or --dry-run)
-  nolit) run python3 -I .claude/tools/no_pipeline_literals.py --check "${@:2}" ;;   # pipeline literals (branch names, work-file names, workspace path, bare timeouts) vs the baseline; --write or --dry-run via the script
-  lintrule) run ruff check --no-cache --extend-exclude tests --config "lint.mccabe.max-complexity=15" --select "${2:?usage: scripts/dev.sh lintrule RULES}" .claude/tools ;;   # one ruff run over the tools tree, tests excluded; max-complexity 15 = the ccn gate (ruff's default 10 would flag functions the gate allows)
-  dead)  run vulture .claude/tools scripts --min-confidence 80 ;;
-  sec)   run bandit -q -r .claude/tools scripts -x .claude/tools/tests -s B404,B603,B606,B607 ;;   # B404/B603/B606/B607: the tools drive git, node, lp by design; B604/B608 are reviewed with an inline nosec + reason
-  links) run python3 -I .claude/tools/docs_links.py docs README.md ;;   # relative links and #anchors in the docs (stdlib; lychee trial fell back here, see docs_links.py)
+  test|ptest)  ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run python agent-pipeline/tools/ptest.py "${@:2}" ;;   # parallel, one file per process (patterns optional); ptest is the alias the task Test lines use
+  pytest) ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q "${@:2}" ;;   # serial runner, for -k / single tests
+  itest) PIPELINE_PROJECT_DIR="${PIPELINE_PROJECT_DIR:-$root}" run pytest -q agent-pipeline/tools/tests/integration "${@:2}" ;;   # real project settings, read-only; default: this repo root (set PIPELINE_PROJECT_DIR to point elsewhere)
+  cov)   ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run python agent-pipeline/tools/ptest.py --cov "${@:2}" ;;   # parallel coverage (one file per process, data combined)
+  covx)  ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q -n auto --cov --cov-report=term-missing:skip-covered "${@:2}" ;;   # trial: xdist parallel pytest with coverage combined (opt-in; cov stays on ptest)
+  covserial) ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q --cov --cov-report=term-missing:skip-covered "${@:2}" ;;
+  ruffbase) run python3 -I agent-pipeline/tools/ruff_baseline.py --check "${@:2}" ;;   # ruff rules vs their per-rule baseline files; extra ARGS e.g. --rules N (--check is fixed here; use the script directly for --write or --dry-run)
+  nolit) run python3 -I agent-pipeline/tools/no_pipeline_literals.py --check "${@:2}" ;;   # pipeline literals (branch names, work-file names, workspace path, bare timeouts) vs the baseline; --write or --dry-run via the script
+  lintrule) run ruff check --no-cache --extend-exclude tests --config "lint.mccabe.max-complexity=15" --select "${2:?usage: scripts/dev.sh lintrule RULES}" agent-pipeline/tools ;;   # one ruff run over the tools tree, tests excluded; max-complexity 15 = the ccn gate (ruff's default 10 would flag functions the gate allows)
+  dead)  run vulture agent-pipeline/tools scripts --min-confidence 80 ;;
+  sec)   run bandit -q -r agent-pipeline/tools scripts -x agent-pipeline/tools/tests -s B404,B603,B606,B607 ;;   # B404/B603/B606/B607: the tools drive git, node, lp by design; B604/B608 are reviewed with an inline nosec + reason
+  links) run python3 -I agent-pipeline/tools/docs_links.py docs README.md ;;   # relative links and #anchors in the docs (stdlib; lychee trial fell back here, see docs_links.py)
   ccn)   ccn_check "${@:2}" ;;   # complexity limit: fails (exit 1) and lists every function over CCN 15; every function is under it since 2026-11-09, so there is no baseline
   gate)  case "${2:-}" in   # the recursion uses the absolute path: the script cd's to its root
            --ext)    "$root/scripts/dev.sh" check && "$root/scripts/dev.sh" dead && "$root/scripts/dev.sh" sec && "$root/scripts/dev.sh" ccn && "$root/scripts/dev.sh" ruffbase && "$root/scripts/dev.sh" nolit ;;

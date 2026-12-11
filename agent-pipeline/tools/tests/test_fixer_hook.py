@@ -1,0 +1,204 @@
+"""Pause hook of the auto-fixer: the supervise loop with stub driver, fixer, ask reader and recorder."""
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.configuration import (
+    BLOCKED_FILE,
+    EV_FIXER_RUN,
+    EXIT_BLOCKED,
+    EXIT_OK,
+    FIX_FIXED,
+    FIX_NEEDS_LEAD,
+    FIX_PARTIAL,
+    FIX_REPORT_NAME,
+    FIXER_FALLBACK_ASK,
+    FIXES_DIR,
+    METRICS_LOG,
+    ORCH_LOG,
+    TASKS_FILE,
+)
+from pipeline.fixer_hook import FixerSettings, read_open_asks, record_to_stage, report_path, supervise
+from pipeline.util import read_jsonl
+
+ON = FixerSettings(enabled=True, max_runs=2)
+
+
+def _header(ask_id, status):
+    return f"ask id: {ask_id}\nstep: s1\ncause: code\nstatus: {status}\nproof command: pytest\n\nbody\n"
+
+
+class Stub:
+    """Scripted driver exit codes and open asks; a fixer that writes one report per ask with the given status."""
+
+    def __init__(self, stage, driver_codes, asks_per_pause, status=FIX_FIXED, write_reports=True, usage=None):
+        self.stage = stage
+        self.usage = usage  # the usage dict the fixer session returns; None: the stub reports no usage
+        self.driver_codes = list(driver_codes)
+        self.asks_per_pause = list(asks_per_pause)
+        self.status = status
+        self.write_reports = write_reports
+        self.calls = []
+        self.active = None  # "driver" while the driver stub runs; the fixer stub asserts it is None
+        self.records = []
+        self.overlap = False
+
+    def run_driver(self):
+        self.calls.append("driver")
+        if self.active is not None:
+            self.overlap = True
+        self.active = "driver"
+        code = self.driver_codes.pop(0)
+        self.active = None
+        return code
+
+    def run_fixer(self, stage, asks, reports):
+        self.calls.append("fixer")
+        if self.active is not None:
+            self.overlap = True
+        self.active = "fixer"
+        self.fixer_args = (stage, list(asks), list(reports))
+        if self.write_reports:
+            os.makedirs(os.path.join(stage, FIXES_DIR), exist_ok=True)
+            for ask in asks:
+                with open(report_path(stage, ask), "w", encoding="utf-8") as fh:
+                    fh.write(_header(ask, self.status))
+        self.active = None
+        return self.usage
+
+    def read_asks(self, stage):
+        self.calls.append("asks")
+        return self.asks_per_pause.pop(0) if self.asks_per_pause else []
+
+    def record(self, stage, asks, start, end, status, usage=None):
+        self.calls.append("record")
+        self.records.append((stage, list(asks), start, end, status))
+
+    def supervise(self, settings=ON):
+        return supervise(self.stage, self.run_driver, self.run_fixer, self.read_asks, settings, self.record)
+
+
+class FixerHookTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.stage = os.path.join(tmp.name, "stage-x")
+        os.makedirs(self.stage)
+
+    def test_block_runs_one_fixer_then_relaunches_driver(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_OK], [["a1"]])
+        self.assertEqual(stub.supervise(), EXIT_OK)
+        self.assertEqual(stub.calls, ["driver", "asks", "fixer", "record", "driver"])
+        self.assertEqual(stub.fixer_args[0], self.stage)
+        self.assertEqual(stub.fixer_args[1], ["a1"])
+        self.assertEqual(stub.fixer_args[2], [os.path.join(self.stage, FIXES_DIR, FIX_REPORT_NAME.format(ask_id="a1"))])
+
+    def test_record_once_per_fixer_run_with_status(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_OK], [["a1"]])
+        stub.supervise()
+        self.assertEqual(len(stub.records), 1)
+        recorded_stage, asks, start, end, status = stub.records[0]
+        self.assertEqual((recorded_stage, asks, status), (self.stage, ["a1"], FIX_FIXED))
+        self.assertLessEqual(start, end)
+
+    def test_fixer_row_carries_session_tokens_and_cost(self):
+        usage = {"input": 10, "output": 5, "cache_read": 3, "cache_write": 2, "cost_usd": 0.5}
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_OK], [["a1"]], usage=usage)
+        supervise(self.stage, stub.run_driver, stub.run_fixer, stub.read_asks, ON, record_to_stage)
+        rows = [r for r in read_jsonl(os.path.join(self.stage, METRICS_LOG)) if r["ev"] == EV_FIXER_RUN]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["tokens"], rows[0]["cost_usd"]), (20, 0.5))
+
+    def test_partial_same_ask_reruns_fixer_up_to_max_runs(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED, EXIT_BLOCKED], [["a1"], ["a1"], ["a1"]], status=FIX_PARTIAL)
+        self.assertEqual(stub.supervise(FixerSettings(enabled=True, max_runs=2)), EXIT_BLOCKED)
+        self.assertEqual(stub.calls.count("fixer"), 2)
+        self.assertEqual(stub.calls.count("driver"), 3)
+
+    def test_partial_same_ask_stops_after_one_run_when_max_runs_one(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED], [["a1"], ["a1"]], status=FIX_PARTIAL)
+        self.assertEqual(stub.supervise(FixerSettings(enabled=True, max_runs=1)), EXIT_BLOCKED)
+        self.assertEqual(stub.calls.count("fixer"), 1)
+        self.assertEqual(stub.calls.count("driver"), 2)
+
+    def test_needs_lead_stops_without_relaunch(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED], [["a1"]], status=FIX_NEEDS_LEAD)
+        self.assertEqual(stub.supervise(), EXIT_BLOCKED)
+        self.assertEqual(stub.calls, ["driver", "asks", "fixer", "record"])
+
+    def test_missing_report_counts_failed_and_stops(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED], [["a1"]], write_reports=False)
+        self.assertEqual(stub.supervise(), EXIT_BLOCKED)
+        self.assertEqual(stub.records[0][4], "failed")
+        self.assertEqual(stub.calls, ["driver", "asks", "fixer", "record"])
+
+    def test_disabled_never_runs_fixer(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED], [["a1"]])
+        self.assertEqual(stub.supervise(FixerSettings(enabled=False, max_runs=2)), EXIT_BLOCKED)
+        self.assertNotIn("fixer", stub.calls)
+        self.assertNotIn("asks", stub.calls)
+
+    def test_max_runs_zero_never_runs_fixer(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED], [["a1"]])
+        self.assertEqual(stub.supervise(FixerSettings(enabled=True, max_runs=0)), EXIT_BLOCKED)
+        self.assertNotIn("fixer", stub.calls)
+
+    def test_other_exit_code_returned_without_fixer(self):
+        stub = Stub(self.stage, [3], [["a1"]])
+        self.assertEqual(stub.supervise(), 3)
+        self.assertEqual(stub.calls, ["driver"])
+
+    def test_block_without_open_asks_returns_code(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED], [[]])
+        self.assertEqual(stub.supervise(), EXIT_BLOCKED)
+        self.assertEqual(stub.calls, ["driver", "asks"])
+
+    def test_driver_and_fixer_never_overlap(self):
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED, EXIT_OK], [["a1"], ["a2"]])
+        self.assertEqual(stub.supervise(), EXIT_OK)
+        self.assertFalse(stub.overlap)
+        self.assertEqual(stub.calls.count("fixer"), 2)
+        self.assertEqual(stub.calls[:5], ["driver", "asks", "fixer", "record", "driver"])
+
+
+class ReadOpenAsksTest(unittest.TestCase):
+    STEP = "task-1"  # fixture data of this test's own stage, not a path of the checkout
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.stage = tmp.name
+
+    def _write(self, name, text):
+        with open(os.path.join(self.stage, name), "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def test_status_words_of_blocked_md_are_not_asks(self):
+        self._write(TASKS_FILE, f"- {self.STEP} first step\n")
+        self._write(BLOCKED_FILE, f"VERDICT: FAIL\nERROR: boom\nsuggested: retry it\nnote: x\nptest: y\n{self.STEP}: review failed\n")
+        self.assertEqual(read_open_asks(self.stage), [self.STEP])
+
+    def test_step_named_in_orch_log_is_an_ask(self):
+        self._write(BLOCKED_FILE, "merge-w1: FAIL no conflict\nnote: skip\n")
+        self._write(ORCH_LOG, json.dumps({"ev": "dispatch", "task": "merge-w1"}) + "\n")
+        self.assertEqual(read_open_asks(self.stage), ["merge-w1"])
+
+    def test_text_without_known_step_gives_fallback_ask(self):
+        self._write(TASKS_FILE, f"- {self.STEP} first step\n")
+        self._write(BLOCKED_FILE, "dispatch a119 was never reported; retry it\n")
+        self.assertEqual(read_open_asks(self.stage), [FIXER_FALLBACK_ASK])
+
+    def test_no_blocked_file_gives_no_asks(self):
+        self.assertEqual(read_open_asks(self.stage), [])
+
+    def test_blank_blocked_file_gives_no_asks(self):
+        self._write(BLOCKED_FILE, "\n  \n")
+        self.assertEqual(read_open_asks(self.stage), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

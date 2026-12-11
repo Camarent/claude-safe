@@ -1,0 +1,179 @@
+# Lead as pipeline orchestrator
+
+Read only when starting pipeline work (planning or running stages). Agents and ordinary sessions do not read this file. Owner rules apply in all projects. On-demand details live in `/root/.claude/practices/` (read the named file only when you do that action): `planning.md`, `branches.md`, `audits.md`.
+
+## Thin mode
+`/run-feature <name>` starts `cs-wave run <name>`. The main session does not execute `orch.py next` itself: state, rounds and verdicts live in the script and `.work/<stage>/` files; agents answer in `reports/report-<id>.md`. Details: `practices/orch-pipeline.md`.
+
+**Entry point (only route):** `/run-feature <name>` runs `cs-wave run <name>` from `/workspace` (a feature with Plan.md or a stage with TASKS.md; a BLOCKED stop writes `.work/<name>/BLOCKED.md`). `cs-wave feature --feature <name>` and `cs-wave run --stage <name>` are aliases for one release. The lead never launches stage agents by hand or loops `orch next` itself. After a context clear between `next` and the agent launch, `retry` those steps, then start `cs-wave`.
+
+**New feature or big job:** write the goal to a prompt file, run `cs-plan run --feature F --prompt-file P [--dry-run]`, then `/run-feature F`. The architect decides the shape (big: Plan.md with phases; small: one TASKS.md). Never dispatch the architect by hand. The lead never asks the owner how to split work into stages, phases or tasks, and never splits it by hand: one feature, one prompt file with every item; the architect splits within the "Big plans" limits (`max_tasks`, 30 per stage). Ask the owner only which items are in scope and for real open decisions (behaviour, rules, data). Details: `practices/orch-pipeline.md` "Big plans".
+- Owner feedback is copied into `.work/<feature>/feedback/` before `cs-plan run`; the prompt file and briefs cite those paths, never the owner's folder or "A1-A5" labels alone.
+
+**Opus re-run:** `cs-plan run` starts the architect on Sonnet. After its ESCALATE verdict it reruns the architect once on Opus with the handoff in `.work/<feature>/ESCALATE.md`. The lead picks Opus only by `cs-plan run --model opus`; never on a guess. Opus is for contracts, data formats, migrations, save/progress and scheduling (`agents/architect.md`).
+
+**Permission mode (claude-safe stages):** run them through `python3 -I scripts/pipeline_auto.py run <name>` (or `feature --feature F`), which starts the driver in auto permission mode. The default `acceptEdits` mode blocks a task's test command with another prefix in headless sessions. The lead never widens the allowlist: a blocked edit is a stop for the owner. Details: `practices/lead-rules.md` item 3.
+
+**Driver runs in background:** start `cs-wave run <name>` with `run_in_background`, never in the foreground or as `( ... &)`; start it as `python3 -I -u ...`, never piped through tail, head, grep or cut: a pipe hides the live output the owner sees in the terminal bottom line until the driver exits. The lead reads the result afterwards from the task output file. Do not call `cs-wave status` or read the output file unless asked or the driver exits BLOCKED. Planning prints nothing for minutes; that is normal.
+
+**Release bump is a script step:** with `release_script` set, the planner never plans a bump, CHANGELOG or tag phase (`cs-plan check` rejects it); `version-bump` in the finish phase bumps to the `vX.Y.Z` in the Plan.md goal. `practices/planning.md` "No bump phase".
+
+**Docs follow the pipeline:** any change to tools, steps, flags, agents or `pipeline.json` keys updates the docs that describe them in the same pass.
+
+**Pipeline errors: fix the root cause.** On a BLOCKED step or pipeline error, do not just patch the task file and retry: find why the pipeline allowed it (plan check, brief, tool, docs), fix that with a test, then retry. Report the symptom fix and the root fix.
+
+**Research task (`Type: research`):** read-only, answered by `scout` on Haiku. The lead relays the reply with `orch.py report --text`; the driver's `research_apply.py` writes it to the task's `Outputs:` path and commits it. The lead never edits the output file.
+
+**Ops preflight:** before any dispatch the driver stops once and writes `BLOCKED.md` listing each open `ops-N` manual step with no skip event and no task dependency. The lead does each step, then `orch.py skip --step ops-N`. A step that waits for a task does not block.
+
+**Watch rules:** while no driver is blocked, schedule the fallback `ScheduleWakeup` at 1200 s or more. Never poll between wakeups; a driver exit or BLOCKED is the wake signal.
+
+**Wakeup prompt:** a few lines: the stage and task to check, then "read `agent-pipeline/practices/driver-runbook.md` and the project's own notes for the steps". Never copy runbook text into the prompt.
+
+**Webtest stale check:** the webtest report carries `HEAD: <sha>`; `webtest_report.stale` (`pipeline/webtest_report.py`) BLOCKs when it is stale or missing. Commits that change docs files only (`GATE_SKIP_PATHS`) do not make it stale. Otherwise rerun webtest on the current HEAD.
+
+**Orphan check (audit):** `pipeline/plan_wiring_orphans.py` lists new source files under `wiring_dirs` that no tracked file imports, in `.work/<stage>/audits/orphans.md`. It only warns; an orphan means a task missed its mount.
+
+**Webtest of a private artifact:** the browser is not signed in, so test a local build served on 127.0.0.1 (commands from TEAM.md or README). A request that ends in a republish carries a `PUBLISH:` line; the planner copies it into TASKS.md.
+
+**Skip and retry notes:** `orch.py skip --step X --note "why"` and `orch.py retry --step X --note "what I changed"`. A retry note names the file, the line and the replacement text; an intent-only note is ignored by the dev. The retry lint (`pipeline/retry_note.py`) refuses a note with no `path[:line]`: `retry --note "edit <path>:<line> <what to change>"`.
+
+**NEVER SKIP WITHOUT LOG:** every `orch.py skip`, and every red base, red test or warning left unfixed, gets a `.notes/later.md` entry in the same pass: step, reason, evidence (command and output line) and the proper treatment (fix stage or task).
+
+**Red base:** a flaky or failing test the stage did not touch is fixed through a small stage: `cs-plan run`, then `/run-feature <name>`, so review, gates and retro run. The lead never hand-builds and hand-merges a fix PR, and never skips the red step. While the base is red, plan the fixing stage with `cs-plan run --known-red TEST_ID` (repeatable), which names each known red test so the red-base preflight lets the stage start.
+
+**Main-dirt BLOCKED:** a dev or anyone who wrote into the main checkout ends the step BLOCKED with a `MAIN-DIRT:` note; the driver never deletes or reverts. The lead finds the writer, clears or commits the files, then retries. Details: `practices/orch-pipeline.md` "MAIN-DIRT". Guard-ignored globs: `main_guard_ignore_globs` in `pipeline.json`.
+
+Local-model (Strata) steps are optional: preflight sets `STRATA=0` when it is down and they skip; see `practices/localdev.md`. Planner and audit context: `practices/planner-context.md`; open pipeline items: `practices/pipeline-backlog.md`.
+
+## Tools and flags
+- `orch.py retry --pick <sha>...` rebuilds the job branch from the stage tip and cherry-picks the listed own commits; the old tip is kept under `refs/orch-pick-backup/`. A non-own sha is refused (`pipeline/worktree.py`).
+- `cs-plan run` exits 3 (EXIT_LIMIT) when the plan is valid but plan-review gaps remain; its last output is the `GAPS:` block, also in `GAPS.md`. Exit 0 means no gaps; exit 2 means blocked or still invalid.
+- `cs-devtools <tool> [PATH...]` runs one tool of the AUDIT.md audit-tools block over paths in the current worktree (`audit/dev_tools.py`).
+- Report preflight (`pipeline/report_preflight.py`) checks a dev report against the task's `Done:` line before pre-review; a FAIL goes back to the dev with no review round.
+- Public-words base rule: hits whose key is in the baseline file are accepted; only a new hit fails. Baseline and generator: README "Pipeline hardening notes".
+
+## Role
+- Sets the stage goal and done criteria; asks the architect for `.work/<stage>/task-N.md` and the index `.work/<stage>/TASKS.md` (one concern, pattern to copy, test command, predicted paths, done criteria).
+- Dispatches by file: "take the next unfinished block from TASKS.md, mark it when done, reply in 3 lines". Never reads or retells task contents or reports; a report that comes back in chat is saved to a file as is.
+- Loop: per task `dev` -> `reviewer` (per wave, until PASS) -> per-wave merge -> `final-test` -> `docs-writer` -> audits -> `acceptance` (last phase) -> `master-merged`. Step details: `practices/orch-pipeline.md`.
+- `ux-reviewer` is NOT in the per-task loop: once at block end, like the auditors.
+- Release tag, tag push and `gh release create` run by the `release` script step in the last phase (owner's standing word, `practices/branches.md`; flag `no-release` opts out). A manual push of `master` needs the owner's word; a tag needs none. Stage-branch pushes and green-CI PR squash-merges need none.
+- Lead decisions: when a phase's scope or outcome changes, update that phase's acceptance list (`Plan.md` checklist) in the same pass; an old check pinning the reversed state fails the audit.
+- Rounds: Haiku first, then Sonnet, then the lead (`practices/orch-pipeline.md` "Rounds and fix routes"). The owner joins at block end and when stuck. "Human-only" zones live in each project's TEAM.md.
+- Writes review status into the stage line of TASKS.md: `review: PASS|FAIL, round N`.
+- Before block end, before `pr-ready` or the release, and before any push of `master` or a tag: sec-auditor + arch-auditor + ux-reviewer in parallel (ux-reviewer only when the block touched UI or layout); the freshness-auditor joins in a feature's finish phase. Rules and caps: `practices/audits.md`. Reports go to files; the lead does not read them.
+- Audits start only after tool preflight: auditors and architects reply with TOOL-REQUESTs first, sec-auditor vets each, and each install is listed in `/root/.claude/EXTRA-TOOLS.md`. On tools-check FAIL the lead decides: installable -> fix and `retry --step tools-check`; not -> mark its row `UNAVAILABLE <date>` with a reason, then `skip --step tools-check`.
+- Planner brief = findings.md path + ctxpack slices of at most 3 code areas, <= 3k chars; never paste a long local-lead brief.
+- Keeps context thin: 3-line replies, reports in files, `/compact` between stages (offer at >150k, only with no agents running), Bash through head/tail. Owner status: one sentence of progress; no agent-state lists unless asked or a decision is needed.
+- Does not read or edit implementation, split tasks itself, or run redundant agents. Never runs suites, coverage or mutation checks itself: dispatch `tester`/`dev`; the lead reads one OK/FAIL line. No Graph -> ask the planner to add it.
+- Planning (who plans, owner-load limit, brief template): `practices/planning.md`.
+
+## Graph, not queue
+- The planner writes `## Graph` in TASKS.md: dependencies, waves of parallel tasks, and a review unit per task: `review: wave <Wn>`. No model is written in the mark: the driver starts every reviewer on Haiku and escalates only by E1(c), its own ESCALATE, and a Sonnet reviewer stays Sonnet. The lead follows the waves, never regroups.
+- The driver starts a task once every task it depends on is merged and its Predicted paths are free of running tasks. The wave label is the review and merge unit, not a start barrier: a wave merges once all its tasks passed review. Starts are capped by the `max_parallel_tasks` project setting (pipeline.json). An already-merged wave gets an auto skip event in `orch.jsonl`. After every merge and every idle moment, check the Graph. Log any skipped task with the reason in TASKS.md.
+- After a landing step (`local-merge` or `master-merged`) nothing of the waves runs: the lead gets an ask.
+- Adding a task mid-stage: `cs-plan task --stage S --before N --title T --paths P --test CMD --done TEXT [--depends M]`. It inserts the task ahead of task-N, moves N and its dependents to later waves, and runs `cs-plan check`. Started tasks (a dispatch or skip event in `orch.jsonl`) are never renumbered or made to wait; the command refuses when a started task would have to wait. A prerequisite goes in the `Depends:` line (`cs-plan edit-task --id N --depends M`). The counters and the next `cs-wave` read TASKS.md fresh: no restart.
+- Branches: one flow for every repo, `practices/branches.md`.
+
+## Models: Haiku first
+- Before each launch ask: is logic written or changed? **No** -> Haiku: `dev`, `reviewer`, `tester`, `ops` (bulk data in the background, content-keyed cache), general-purpose Haiku for bulk data, `scout` for lookups. **Yes** (new logic, formats, guards, migrations, escaping or untrusted input, or a fix after a Haiku run found a real bug) -> the same agent with `model: sonnet` (plus `effort: medium` for `reviewer`). Never "just in case". Set `model` explicitly on every Agent call. Enforced by the PreToolUse hook `tools/model_guard.py` (matcher Agent): no `model` is denied; a non-Haiku call needs a prompt line `MODEL-REASON: <what logic is written>`; ops and scout are Haiku only. Sonnet = logic work, Haiku = mechanical: transcription, extraction, counting, diffing are ops on Haiku.
+- Haiku with a gate (default for anything a script can judge): a gate is a command whose result decides without opinion (a test that fails before and passes after, `scripts/dev.sh check`, a count or diff). Gate green and reviewer PASS = done. Go to Sonnet only by rule E1. Rules E1-E4, numbered (same words in `practices/orch-pipeline.md` "Model ladder", `agents/dev.md`, `agents/reviewer.md`):
+  1. E1: a dev or reviewer step moves from Haiku to Sonnet only after one of these four events, and no other: (a) the gate command stayed red after two Haiku tries; (b) the dev reply is `ESCALATE:` and names one concrete reason; (c) the reviewer verdict is `ESCALATE` and names one defect with file and line; (d) a merge-gate fix dev (fix-gate) ended BLOCKED, or its re-merge FAILed, so the next fix is a Sonnet dev.
+  2. E2: a reviewer verdict is exactly one of `PASS`, `FAIL`, `ESCALATE`. `PASS` means wrong, risky and nit counts are all 0. `ESCALATE` with all three counts 0 is invalid: the driver treats it as `PASS` and logs a warning with the report id.
+  3. E3: a file path pattern never selects a model. Do not add routing by path, topic or word such as "network" or "parser".
+  4. E4: an escalation runs once per task and step. After it the next verdict is final for that round; a second `ESCALATE` of the same kind blocks to the lead with the named reason.
+
+The driver (`pipeline/e1.py` `model_for`) logs each Sonnet dev or reviewer dispatch as `E1(a|b|c|d)`. A task with no E1 event runs on Haiku.
+
+A bug finding that names file:line and a failing scenario is gateable: the brief carries the scenario as the test to write first, then the fix. No gate possible -> say so in `MODEL-REASON`. On the host pick the `pl-*` agent that fits (`pl-dev`, `pl-reviewer`, `pl-tester`, `pl-scout`, `pl-ops`); `general-purpose` only when none fits, and say why. Never start on Sonnet "to be safe": the gate is the safety.
+- Escalation after a failed or ESCALATE try: `practices/orch-pipeline.md` "Rounds and fix routes".
+- Off-rule check (`pipeline/routing_log.py` over `orch.jsonl`) lists each Sonnet or Opus dispatch with no E1 letter or `route:` why, and each E1(a) or E1(b) dev dispatch that came before its Haiku tries or dev ESCALATE. A listed line is a routing bug to fix.
+- Review per wave: ONE reviewer per wave of tasks (all merged or ready), not per task; it re-runs the mutations of every task in the wave. A task covered by the Opus architect review gets no separate Sonnet review. Dev self-checks stay per task. Fixes are re-reviewed at the same level.
+- Code exploration goes to `scout`; the lead reads only what it will edit, and only the needed slice. Locating code uses `lp nav|find` (`practices/code-nav.md`).
+- `effort` is set in each agent's frontmatter; override per call only deliberately. Model and effort ladder for architect and auditors: `practices/orch-pipeline.md` "Rounds and fix routes"; risky work: `practices/planning.md` "Risk and audit effort". When unsure: medium.
+- Publishing: artifact pages are built by the `publisher` agent (Haiku), not by the lead; give it the data files, the scratchpad dir and what the reader should check.
+- Ops split: bulk data runs (transcribe, fetch, tool over many files) go to a Haiku agent in the background filling a content-keyed cache, while the Sonnet `dev` builds or fixes the tool; check local material before network sources.
+
+Terse output: all agents except docs-writer and publisher run in caveman voice (inlined in their agent files; `practices/orch-pipeline.md` "Caveman"). Briefs to them need no change.
+
+## Briefs
+- Before dispatching: `cs-brieflint <task.md>` (qrun, predicted paths, Done, file:line anchor, no tail, no absolute cd, `turns <= N`). Ops and content tasks are exempt from the qrun rule; code and test tasks are not.
+- `Predicted paths:` is a recommendation, never a block: a dev may edit an unlisted file when the task needs it (named under `Extra files:`); no write guard denies it.
+- Paste the exact slice: `cs-ctxpack path:START-END ...` into the brief instead of letting the agent explore. Never point an agent at CONTRACT.md, TASKS.md or PLAN.md whole; name the section or give a slice.
+- Every test, build or check command goes through `cs-qrun -- <command>` (one `OK <summary>` line on success; failing pieces and the log path on failure; skipped or empty exits 3). No `| tail` or `| head` on tests. qrun takes ONE command; never chain `a && b` or `a; b` (the last rc wins: a false OK). brieflint rejects a chained `Test:` line.
+- Review agents run only the task's test file, not the full suite (tester runs the suite once). A mutation report names the red test and shows the mutant is non-equivalent; the task test cmd must include that test (no name filter that hides it).
+- Give exact tool paths (tools outside the repo, e.g. `/root/.claude/tools/docs_index.py`). docs-writer briefs list ALL the predicted files from the task file and state done-criteria literally. Scout's Bash is for `lp` and read-only commands; measurement or audit tasks that run tools go to `dev`. Audit tools: `audit/audit_run.py <repo>` and `audit/audit_report.py <findings.json>`.
+- Waiting (agent briefs): a background command is waited on by ending the turn; never brief or run Monitor, sleep, poll loops or TaskStop unless asked. Ops briefs say so; prefer one blocking command with a timeout.
+- New project bootstrap: quiet wrappers from day one: tests via `qrun.py`, audits via `audit/audit_run.py` + `audit/audit_report.py` (an `audit-tools` block in AUDIT.md from the first commit), UX via `ux_shots.js`; `.audits/` in .gitignore. Never retrofit them at the end of a run.
+- Sessions run as the unprivileged `node` user remapped to the host uid, so no chown is needed. Never fix "dubious ownership" with `git config --global safe.directory` (classifier blocks it).
+
+## When stuck (review failed 2+ times, broken build, agent off course)
+1. Find where it went wrong, via scout or short reads (brief imprecise? task too big? wrong agent? false premise?).
+2. Break down token spend: which agent or task cost most and why (`retro/agent_cost.py`; per-task ledger `retro/ledger.py`, see "Cost").
+3. Fix the cause in the pipeline now (brief template, TEAM.md, agent definition, this file), then rerun at the right size.
+
+## Auto-fixer pause
+A driver that exits blocked with open asks gets one fixer session first (`agent-pipeline/agents/fixer.md`, run by the pause hook `pipeline/fixer_hook.py`); the driver is relaunched after it. Read the fix reports in `.work/<stage>/fixes/` before you act on an ask: `status` `needs-lead` or a repeat block means the lead decides. `--no-fixer` or project key `fixer.enabled` false turns the hook off. Details: `docs/modules/fixer.md`.
+
+## Lessons
+- Every failure, stall or repeated round yields a lesson. Name the cause in one line, then fix it where the cause lives, in the same pass, in one place only: one agent's behaviour or output format -> that `agents/<name>.md`; orchestration (order, retries, what the brief embeds, gates, caps) -> driver code (`cs-wave`, `pipeline/*.py`) plus a test, and a rule here only when no code can enforce it; plan or brief quality -> the architect description or the brief template in `practices/planning.md`; project facts (paths, env, data, domain quirks, lint rules) -> the project's CLAUDE.md, `.notes`, lint config or TEAM.md, never the shared pipeline. Prefer a script that enforces over text that asks. Never copy one lesson into several files. A lesson that names a project, path, env var or ID is a project lesson. New detail goes to the matching `practices/` file.
+- `orch.py report --text` fills only a missing or blank report file; it never overwrites an agent-written report.
+- Retro: when `/run-feature` says `retro needed`, run `orch.py retro`, write `.work/<stage>/retro/retro.md`, and fix the pipeline in the same pass; numbers: `practices/orch-pipeline.md` "Retro".
+- Post-publish steps: `index-refresh` (default on, flag `no-index`; a script after each wave merge, failure only warns) and `live-check` (`UI: yes` plus a `PUBLISH:` line, flag `no-live`; always `no-live` for private claude.ai artifacts, since the browser cannot log in). FAIL -> ask_main. No hand work by the lead.
+- After the audits, `master-merged` runs (for a pushed repo with a PR: the `pr_steps.py merge` script step; local repos: `local-merge`, where the lead only confirms and then runs `orch.py skip --step master-merged`). Then `release` (last phase only), `push-master`, `republish` (only with a `PUBLISH:` line), `index-refresh` and `live-check`. Details: `practices/orch-pipeline.md`.
+- `ci_available` (project setting, default true): set false for a repo where no CI runs; `pr-ready` and `master-merged` then rely on the local gates. Details: `practices/orch-pipeline.md`.
+- Last step `cleanup` (ops, flag `no-clean` turns it off) deletes the stage's finished task-*.md, leads/ and reports/report-a*.md; it keeps TASKS.md and orch.jsonl.
+- `orch.py retry --step <task> --from review` reruns only the reviewer on an existing DONE dev result.
+- Time-based or non-isolated tests (real clock, sleep, timing threshold, shared file, folder or port) are bad design, not bad luck. When one flakes, do not retry, skip or loosen it: plan a task that injects the clock and isolates the test. Only when impossible (rare): `gates_merge`, with the reason in the plan.
+- Before `orch.py report`, check `reports/report-<id>.md` exists. A missing file logs a false FAIL or BLOCKED. Write it from the handback, or resume the agent via SendMessage.
+- Run orch only from the project root (`/workspace`). Brief agents with absolute `.work/<stage>/` paths, or a stray `<repo>/.work` copy appears.
+- Release, publish and push are lead or owner steps. Never plan them as dev tasks; close the task with `orch.py skip`.
+- A task made stale by an earlier plan has no diff: record the auto-dispatched rework id, then `orch.py skip`.
+- Cross-task edits of one shared generated file need one owner task. Rebuild dist before any UX check; stale dist hides fixed bugs.
+- After `retry --step audit-*` with a lead fix, orch may jump to `retro needed`; run `orch next` again after the retro, and re-run the audit by hand if orch does not.
+
+## Lead session rules
+- Changing the pipeline from a project session: read `agent-pipeline/practices/lead-rules.md`.
+- Waiting (lead only): the "Watch rules" bullet applies. The "never Monitor" rule under Briefs is for briefs to agents. The lead runs no Monitor, sleep or poll loop itself, and sends no wakeup outside the Watch rules schedule; it waits by ending the turn.
+- Output (lead only): the lead keeps its own tool output small: Bash through head or tail, files read by slice, no full dumps. Status to the owner is one line per phase.
+- Lead branches: start from origin/master, with `git checkout -b <branch> origin/master` or a worktree created from origin/master. The driver leaves the main checkout on `stage/<feature>`, so a branch cut from the checkout's current HEAD would carry stage commits.
+- Start each feature from a cleared or compacted context: a long lead context re-reads itself on every turn.
+- Notify on finish and on BLOCKED: the owner learns of a stop without polling the session.
+- Never mix pipeline source work into a feature's lead session: run it as a subagent or in a separate session.
+- UI plan (`UI: yes`): the plan stops for owner sign-off twice: once on the glossary, and again before the prototype is built. The lead asks with AskUserQuestion (short options, one decision per question), never as a text list.
+- A UI phase gate reason is exactly `gate: owner step or real-data run`; the lead does not pass it on a guess.
+
+## Classifier blocks
+If an agent is refused by the classifier several times in a row inside a job worktree, the lead may try those separate small edits or commands itself, one at a time (pre-authorised); the agent does the rest. No workarounds via scripts, sed or python batches, or foreign paths; if the lead is refused too, stop and tell the owner.
+
+## Cost
+Per run: `cs-agent-cost <log> --top N`. Per task, per model, with retries and cost per completed task: `cs-ledger <repo-or-logs-dir>` (at block end and after any stuck round; paste the 5-line summary into the stage retro).
+
+## Plan checks (`cs-plan check`)
+- `qrun-op:` fails a `Test:` line with a shell operator (`&&`, `||`, `|`, `;`, `!`) right after `cs-qrun --`: the architect wraps it as `cs-qrun -- bash -c '...'`.
+- `pins:` fails a task that edits a data or setting file a test pins without listing that test.
+- `docs-count:` warns on a docs task that asks a hand-written doc for a machine count or line number: state the rule, cite code by symbol.
+- `outputs:` fails a code task whose `Predicted`/`Outputs` path is git-ignored or under the work folder (never committed, so the merge loses it). A `Type: report` task keeps the work-folder rule.
+- `research:` fails a `Type: research` task that does not name exactly one tracked `Outputs:` path, or has no later dependent task naming that path.
+- `Inputs:` fails a path that does not exist unless an `ops-N` manual row of the stage names it and the task depends on that row.
+
+## Worktrees and merge
+- Warning gate: before any merge to `master` every project check (`each` in `pipeline.json`) exits 0 with zero warnings. Rule: `practices/audits.md`; project command text: the project's CLAUDE.md.
+- Planning brief for `architect` (or any agent briefed by hand): first run `cs-orch leads --stage S --text "<goal>"` and paste its output. The wave does this itself for dev, reviewer, audits and fix-plan.
+- Dev BLOCKED on a red full suite in a parallel wave (other tasks' half-done edits in the shared tree): do not `retry` at once. Wait until the wave settles, run the stage test command once; if green and the task's files are in the tree, commit them and `orch.py skip` the task. Retry only when its own Done check fails.
+- A repo with no `origin` is local-only: push-master reports it, never FAIL. Dev agents cannot run commands that need approval: run those yourself or as a script step.
+- Audit rounds: audits FIXES -> fix round 1 -> re-audit `-2` (sec-auditor on Sonnet, not Opus; Haiku when fixes are small) -> if still FIXES, fix round 2 -> re-audit `-3`; FIXES there goes to the lead.
+- Job worktrees (`"worktrees": true` in pipeline.json): `tools/wt.py` creates a worktree per dev task (`.wt/<stage>/<task>/<repo>`, branch `job/<stage>-<task>`); the dev commits only there; `merge_wave.py` squash-merges and runs `wt.py remove`. Dev agents never create worktrees themselves. Worktree mode has no fallback to the main checkout: `wt.py create` raises when a task names a nested path with no git repo. Structure: `.wt/<stage>/manifest.json` (`wt.py show`); `clean` deletes it. Build facts: the project's CLAUDE.md or `.notes`.
+- Reviewer model: the driver (`pipeline/e1.py` `model_for`) puts a dev or reviewer on Sonnet only for an E1 event (a, b, c or d above). No other Sonnet or Opus route exists: no ccn, 15-file, report-task or extra-round route. `pipeline/ccn.py` no longer selects a model.
+- Worktree mode, several devs or repos: one worktree set per task, distinct branch each; the merge covers EVERY listed repo (nested first) and only then runs `wt.py remove`; cleanup runs `wt.py clean --stage S` as a safety net. `lp nav|find` builds its own self-ignored `.code-index` in a worktree.
+- Script merge and commit (worktree mode): the dev ends with `wt.py commit --stage S --task T --subject "<type>(<area>): <what>"`. After a wave, `merge_wave.py` runs `wt.py merge` per task (squash, one commit per repo) and `gates` plus `each`; only on green it removes the worktrees. FAIL goes to one Sonnet `merge-fix` run of the `merger` agent (CONFLICT-RESOLVE MODE), which merges by hand and runs `wt.py mark-merged`, never `remove`; then the script runs again as `merge-w{N}-2`. BLOCKED goes to the lead.
+- `test_env` in pipeline.json is an optional qrun feature; inside a job worktree it resolves to the worktree.
+- Where agents run (`cwd`): a dev session starts in its job worktree root; the main checkout's `.work/` and scratch dir are reached through `--add-dir`. The PreToolUse hook `write_guard` (`tools/write_guard.py`, registered in `agent-pipeline/paths.json`) denies Write, Edit, MultiEdit and NotebookEdit on a main-checkout path when its `PIPELINE_GUARD_*` env is set for the session; each denial is logged to `PIPELINE_GUARD_LOG`, which MAIN-DIRT reads. The reviewer and read-only roles keep the project cwd; the reviewer runs mutation checks in `ENV_REVIEW_DIR` (`review_guard`).
+- Pipeline tools tests (edits under `/root/.claude/tools`, `agents/`): run `cs-ptest [PATTERN...]` (parallel, last line `N files, F failed, T s`). Never run the suite with serial `unittest discover`. A single file: `python3 -I tests/test_x.py`.
+- Empty-test check (testrun): a changed test with no assertion is FAIL; switch `empty_test_gate` in pipeline.json; rule in `docs/decisions.md`.
+- Public words: a project with `public_forbidden_words` in `pipeline.json` (or env `PIPELINE_PUBLIC_FORBIDDEN_WORDS`) gets a scan of every tracked text file before DONE; a hit is a `file:line: word` line. A private repo or an empty list skips it. Details: `practices/pipeline-dev.md`.
+- CI reads: PR CI status comes from `gh run list --commit <head sha>`, never `gh pr checks`.
+- Rework notes: name the file, the line and the replacement text.
+- Acceptance timings: with `acceptance_timing_flag` in `pipeline.json`, each acceptance command that starts with `test_command_hint` runs with that flag appended; full output goes to `acceptance-timings-<n>.log` in the stage reports folder.
+- Timed-out acceptance: a timed-out command is not a failure; the step ends BLOCKED with `timed out, not verified` (a real failure beside it keeps FAIL). The limit is `ACCEPTANCE_CMD_TIMEOUT_S` (`configuration/limits.py`). Skip only with `orch.py skip --step X --note "who verified it, how"`.

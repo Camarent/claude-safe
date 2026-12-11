@@ -1,4 +1,4 @@
-"""Render host-ready copies of the pipeline agents (`.claude/agents/*.md`), which are written for the container.
+"""Render host-ready copies of the pipeline agents (`agent-pipeline/agents/*.md`), which are written for the container.
 
 Changes per agent: name gets a prefix (`dev` -> `pl-dev`), tools that do not exist on the host are dropped from the `tools:` line, every
 `lp` instruction line is replaced by one Grep/Glob line, `/root/.claude` and `/workspace` take their host values from paths.json, and each `cs-*` name becomes the absolute path of its wrapper.
@@ -12,8 +12,9 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".claude", "tools"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agent-pipeline", "tools"))
 from pipeline import cmdindex  # the sys.path line above must run first
+from pipeline.configuration import PIPELINE_SRC_DIR
 from pipeline.util import split_fence
 
 DROP_TOOLS = ("mcp__chrome-devtools__", "Artifact", "WebFetch")  # not available in a host session
@@ -115,7 +116,7 @@ def render(text, home, prefix, index=None):
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--home", default=os.path.join(os.path.dirname(here), ".claude"), help="pipeline home written into the agent text")
+    ap.add_argument("--home", default=os.path.join(os.path.dirname(here), PIPELINE_SRC_DIR), help="pipeline home written into the agent text")
     ap.add_argument("--out", default=os.path.expanduser("~/.claude/agents"))
     ap.add_argument("--prefix", default="pl-")
     ap.add_argument("--apply", action="store_true")

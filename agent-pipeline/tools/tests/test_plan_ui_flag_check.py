@@ -1,0 +1,87 @@
+"""plan_check.ui_flag_problems: a task's `UI:` line must agree with its Predicted paths (is_ui_path) and its title (`UI: yes`)."""
+
+import os
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import plan_check, plan_files
+from pipeline.configuration import UI_FLAG_PREFIX
+from pipeline.plan_files import read_entries
+from tests.support.tmpdirs import tracked_mkdtemp
+
+UI_FILE = "web/app.tsx"
+PLAIN_FILE = "agent-pipeline/tools/pipeline/plan_check.py"
+
+
+class UiFlagCheckTest(unittest.TestCase):
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+
+    def stage(self, ui_line, paths, title="build the page"):
+        """A one-task stage: task-1 with the given `UI:` line, Predicted paths and title."""
+        Path(self.d, "TASKS.md").write_text(
+            f"# Stage\n\n## Tasks\n- task-1 {title} - review: wave W1\n\n## Graph\nwave 1: task-1\n",
+            encoding="utf-8",
+        )
+        lines = [ui_line] if ui_line else []
+        Path(self.d, "task-1.md").write_text(
+            "\n".join([*lines, f"Predicted paths: {paths}", "Done: the page renders"]) + "\n",
+            encoding="utf-8",
+        )
+
+    def problems(self):
+        return plan_check.ui_flag_problems(self.d, read_entries(self.d))
+
+    def test_ui_no_with_a_ui_predicted_path_is_an_error(self):
+        self.stage("UI: no", UI_FILE)
+        out = self.problems()
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith(UI_FLAG_PREFIX))
+
+    def test_ui_yes_with_a_ui_predicted_path_passes(self):
+        self.stage("UI: yes", UI_FILE)
+        self.assertEqual(self.problems(), [])
+
+    def test_ui_no_with_only_plain_paths_passes_decoy(self):
+        self.stage("UI: no", PLAIN_FILE)
+        self.assertEqual(self.problems(), [])
+
+    def test_title_with_ui_yes_and_ui_no_in_task_file_is_an_error(self):
+        self.stage("UI: no", PLAIN_FILE, title="final check UI: yes")
+        out = self.problems()
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith(UI_FLAG_PREFIX))
+
+    def test_title_with_ui_yes_and_ui_yes_in_task_file_passes(self):
+        self.stage("UI: yes", PLAIN_FILE, title="final check UI: yes")
+        self.assertEqual(self.problems(), [])
+
+    def test_task_without_a_ui_line_is_not_checked(self):
+        self.stage("", UI_FILE)
+        self.assertEqual(self.problems(), [])
+
+    def test_title_with_ui_yes_and_no_ui_line_is_not_checked(self):
+        self.stage("", PLAIN_FILE, title="final check UI: yes")
+        self.assertEqual(self.problems(), [])
+
+    def test_title_says_ui_only_for_a_yes_token(self):
+        self.assertTrue(plan_files.title_says_ui("final check UI: yes"))
+        self.assertFalse(plan_files.title_says_ui("final check UI: no"))
+        self.assertFalse(plan_files.title_says_ui("build the page"))
+
+    def test_title_word_ending_in_ui_is_not_the_ui_token(self):
+        self.stage("UI: no", PLAIN_FILE, title="Build GUI: yes")
+        self.assertFalse(plan_files.title_says_ui("Build GUI: yes"))
+        self.assertEqual(self.problems(), [])
+
+    def test_check_stage_reports_the_ui_flag_error(self):
+        self.stage("UI: no", UI_FILE)
+        repo = tracked_mkdtemp()
+        _, probs = plan_check.check_stage(self.d, repo)
+        self.assertTrue([p for p in probs if p.startswith(UI_FLAG_PREFIX)])
+
+
+if __name__ == "__main__":
+    unittest.main()

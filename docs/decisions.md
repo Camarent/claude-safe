@@ -16,7 +16,7 @@ Reason: The `write_guard` PreToolUse hook denies a Write/Edit to a main-checkout
 
 ## Problem 4
 
-Reason: `flags: docs` with no docs root is reported at plan time. A retry conflict is recorded as a blocked step with the conflict text (`.claude/tools/pipeline/cli_orch.py:463`).
+Reason: `flags: docs` with no docs root is reported at plan time. A retry conflict is recorded as a blocked step with the conflict text (`agent-pipeline/tools/pipeline/cli_orch.py:463`).
 
 ## Problem 5
 
@@ -165,35 +165,35 @@ Item map. Report, item, task id or drop reason:
 
 Owner decisions per task. Reason = the report item it fixes.
 
-- task-1 to task-12: the pr-ready CI-line rules are one list. Lines that need a GitHub-only variable (`RUNNER_*`, `GITHUB_*`), a secret or a `${{ }}` expression, and bare shell settings (`set ...`, `cd X`, `export X`, `VAR=value`) are never run locally. The same list feeds drift and `ci_commands`. Source: `.claude/tools/pipeline/configuration/pr_gates.py:14`, `.claude/tools/pipeline/ci_drift.py:3`.
-- Hint instead of auto-skip: a red CI-only line gets a `ci_drift_ignore` hint with its leading words; the pipeline never skips it on its own. Source: `.claude/tools/pipeline/pr_ops.py:252`.
+- task-1 to task-12: the pr-ready CI-line rules are one list. Lines that need a GitHub-only variable (`RUNNER_*`, `GITHUB_*`), a secret or a `${{ }}` expression, and bare shell settings (`set ...`, `cd X`, `export X`, `VAR=value`) are never run locally. The same list feeds drift and `ci_commands`. Source: `agent-pipeline/tools/pipeline/configuration/pr_gates.py:14`, `agent-pipeline/tools/pipeline/ci_drift.py:3`.
+- Hint instead of auto-skip: a red CI-only line gets a `ci_drift_ignore` hint with its leading words; the pipeline never skips it on its own. Source: `agent-pipeline/tools/pipeline/pr_ops.py:252`.
 - Environment-only wording: the pr-ready report words a CI-only red as environment-only, not as a code fault.
 - `ci_clean`: snapshots the worktree, removes only the untracked files that are new since the snapshot, and never runs `git clean`. It also removes a stray `requirements-ci.txt`. Reason: no loss of owner files.
 - Stub reviewer report: a reviewer report that is only a stub counts as unclear. The driver runs one automatic Haiku re-run before it asks the owner.
-- Cite check: runs inside `testrun.py` after the Test lines are green. A wrong `path:line` cite is FAIL. The `cite_check` key in `pipeline.json` is the switch; default on. Source: `.claude/tools/testrun.py:176`, `.claude/tools/pipeline/configuration/cite_check.py:29`.
-- Job-time doc cite check: runs in `testrun.py` after the cite check. Every `path:line` cite of a doc the job diff changes is read whole; an unchanged doc is checked only for the cites that name a path the diff changes. A cite that does not hold is FAIL. `doc_cites_job` in pipeline.json is the switch, default on. Source: `.claude/tools/pipeline/doc_cites_job.py`.
-- Docs impact: runs in `testrun.py` after the cite check. A file the job diff changes, or a top-level def or class it changes (column-0 line or hunk context; indented methods and names under 3 characters are not read), that a doc cites fails the task unless that doc is changed too. A doc cites a file by its word-bounded path or by a `path:line` cite, a def by its name in backticks. `docs_impact_gate` in pipeline.json is the switch, default on; `docs_impact_exempt` lists the globs never flagged, default `docs/INDEX.md`, `docs/decisions.md`, `docs/retro-lessons.md`. Source: `.claude/tools/testrun.py:200`, `.claude/tools/pipeline/docs_impact.py:72`.
+- Cite check: runs inside `testrun.py` after the Test lines are green. A wrong `path:line` cite is FAIL. The `cite_check` key in `pipeline.json` is the switch; default on. Source: `agent-pipeline/tools/testrun.py:176`, `agent-pipeline/tools/pipeline/configuration/cite_check.py:29`.
+- Job-time doc cite check: runs in `testrun.py` after the cite check. Every `path:line` cite of a doc the job diff changes is read whole; an unchanged doc is checked only for the cites that name a path the diff changes. A cite that does not hold is FAIL. `doc_cites_job` in pipeline.json is the switch, default on. Source: `agent-pipeline/tools/pipeline/doc_cites_job.py`.
+- Docs impact: runs in `testrun.py` after the cite check. A file the job diff changes, or a top-level def or class it changes (column-0 line or hunk context; indented methods and names under 3 characters are not read), that a doc cites fails the task unless that doc is changed too. A doc cites a file by its word-bounded path or by a `path:line` cite, a def by its name in backticks. `docs_impact_gate` in pipeline.json is the switch, default on; `docs_impact_exempt` lists the globs never flagged, default `docs/INDEX.md`, `docs/decisions.md`, `docs/retro-lessons.md`. Source: `agent-pipeline/tools/testrun.py:200`, `agent-pipeline/tools/pipeline/docs_impact.py:72`.
 - Empty-test check: runs in `testrun.py` after the docs impact check, on the test files the job diff changes (`empty_test_file_re`: `test_*.py`, `*_test.py`). `pipeline/empty_tests.py` (ast) reports each test function whose whole subtree, nested defs included, holds no assert statement, no call named `assert*` or `_assert*` (assertRaises, assert_called_once, helpers), no `raises` or `fail` call. A test with no assertion carries `empty_test_marker` (default `# noassert:`) plus a reason on its def line or the line above. A syntax error is no finding. Switch `empty_test_gate` in pipeline.json; a diff that cannot be read is a skip note, never a FAIL.
 - `INDEX.md` reviewer/dev rule: the reviewer and dev briefs follow the `INDEX.md` rule. `docs/INDEX.md` itself is regenerated by the lead.
 - Skip-gate warning and marker rule: a gate that skips a test is warned about. Opt-in tests use a registered marker that the conftest deselects; `skipif` and `pytest.skip` are not used. Reason: `cs-qrun` exits 3 on any skipped test.
 - Retry-note rule: a retry note names the file, the line and the replacement text (task-12; `cli_orch.py`, `ORCHESTRATOR.md`).
-- Orphan job branch prune: branch-cleanup (phase `branch-cleanup`, `.claude/tools/pipeline/phases.py:230`, `pr_ops._cleanup` in `.claude/tools/pipeline/pr_ops.py:644`) deletes merged orphan `job/*` branches itself. Unmerged ones are kept and named in the step note and by `cleanup.py` main.
-- `ci_drift_ignore` is described in `.claude/practices/orch-pipeline.md` (CI drift warning). The cite check and its `cite_check` switch are described there too.
+- Orphan job branch prune: branch-cleanup (phase `branch-cleanup`, `agent-pipeline/tools/pipeline/phases.py:230`, `pr_ops._cleanup` in `agent-pipeline/tools/pipeline/pr_ops.py:644`) deletes merged orphan `job/*` branches itself. Unmerged ones are kept and named in the step note and by `cleanup.py` main.
+- `ci_drift_ignore` is described in `agent-pipeline/practices/orch-pipeline.md` (CI drift warning). The cite check and its `cite_check` switch are described there too.
 - main-dirt: dirt in the main checkout ends the step BLOCKED, not FAIL. Reason: the cause is outside the job (a file the lead or another process left), no dev retry can fix it, and a FAIL would burn the retry ladder; BLOCKED waits for the lead, auto-clears when the dirt is gone, and the driver never deletes user files.
 
 ## Stage pipeline-fixes
 
-- task-10: public docs and CI reads are documented in `practices/pipeline-dev.md` and `ORCHESTRATOR.md`. `public_forbidden_words` is a per-project list; an empty list or a private repo skips the scan, so it never fails on private docs. Source: `.claude/tools/pipeline/configuration/public.py:3`, `.claude/tools/ops_steps.py:170`.
+- task-10: public docs and CI reads are documented in `practices/pipeline-dev.md` and `ORCHESTRATOR.md`. `public_forbidden_words` is a per-project list; an empty list or a private repo skips the scan, so it never fails on private docs. Source: `agent-pipeline/tools/pipeline/configuration/public.py:3`, `agent-pipeline/tools/ops_steps.py:170`.
 
 ## Stage packaging-safety
 
 Owner decisions for the packaging and safety task (task-9). Reason = the report item it fixes.
 
-- `settings.json allows` keeps `git add`, `git commit` and `git merge`. The pipeline needs them to commit job work and merge stage branches. No change to `.claude/settings.json`. Source: the allow list in `.claude/settings.json`.
-- Pins policy: the base image pins its Node base by digest (`FROM ...@sha256:` in `Dockerfile`). Extra tools are pinned and vetted in `.claude/EXTRA-TOOLS.md`. A new unpinned image or tool is a review item.
+- `settings.json allows` keeps `git add`, `git commit` and `git merge`. The pipeline needs them to commit job work and merge stage branches. No change to `agent-pipeline/settings.json`. Source: the allow list in `agent-pipeline/settings.json`.
+- Pins policy: the base image pins its Node base by digest (`FROM ...@sha256:` in `Dockerfile`). Extra tools are pinned and vetted in `agent-pipeline/EXTRA-TOOLS.md`. A new unpinned image or tool is a review item.
 - Token opt-in: host tokens are not forwarded by default. `--with-gh-token` and `--with-cloudflare-token` in `run.sh` forward one token each, for the session only. Reason: a forwarded token is readable by anything in the session.
 - Auto mode is opt-in by script: `scripts/pipeline_auto.py` starts a stage in auto permission mode (`PERMISSION_MODE_AUTO`). The default run keeps the allowlist prompt. Reason: auto mode removes the prompt, so it needs a deliberate start.
-- Packaging: `package = false` in `pyproject.toml`. The supported install is the `.claude/bin` wrappers on PATH; the project metadata documents the entry points only. Reason: the tools have no runtime dependencies and the wrappers are the install path.
+- Packaging: `package = false` in `pyproject.toml`. The supported install is the `agent-pipeline/bin` wrappers on PATH; the project metadata documents the entry points only. Reason: the tools have no runtime dependencies and the wrappers are the install path.
 
 ## E1 dispatch and old logs
 
@@ -234,10 +234,10 @@ Reason: a usage-limit wait must not hang the driver on one long sleep, and its t
 
 ## Cite verify (retro-m25, cite-verify)
 
-Source: `<workspace>/kata/.work/m25-ui-impl/orch.jsonl` (1598 lines; some lines are plain strings, so jq prints benign `Cannot index string` errors for them). Filter used (report events of the three tasks whose `why` mentions cite, or whose verdict is BLOCKED):
+Source: `<workspace>/<project>/.work/m25-ui-impl/orch.jsonl` (1598 lines; some lines are plain strings, so jq prints benign `Cannot index string` errors for them). Filter used (report events of the three tasks whose `why` mentions cite, or whose verdict is BLOCKED):
 
 ```
-jq -c 'select(type=="object" and .ev=="report" and (.task=="task-25" or .task=="task-36" or .task=="docs-cite-final") and ((.why//"")|test("cite";"i") or .verdict=="BLOCKED")) | {id,task,role,verdict}' <workspace>/kata/.work/m25-ui-impl/orch.jsonl
+jq -c 'select(type=="object" and .ev=="report" and (.task=="task-25" or .task=="task-36" or .task=="docs-cite-final") and ((.why//"")|test("cite";"i") or .verdict=="BLOCKED")) | {id,task,role,verdict}' <workspace>/<project>/.work/m25-ui-impl/orch.jsonl
 ```
 
 - docs-cite-final: 1 cite-related event (a532 script FAIL: cite to the missing file `docs/modules/extension.md` (its line 23 was cited) does not hold; retry a533 DONE). 0 BLOCKED. Verdict: cite failure, not zero; the 0-BLOCKED row holds.
@@ -261,10 +261,10 @@ Reason: a denied command must tell the agent the allowed form at once, and an Op
 
 Reason: the fixes of the followup stage, each named by its behaviour and code file (see `docs/modules/scripts.md`, "Followup behaviour").
 
-- Override order: the project settings are the defaults (`.claude/tools/pipeline/configuration/defaults.py`), then `pipeline.json`, then `pipeline.local.json` in the workspace, then the `PIPELINE_OVERRIDES` env JSON last. A later layer wins. Mechanism: `project()` in `.claude/tools/pipeline/configuration/project.py`. Reason: a machine-local value must override the shared file without a commit, and a one-off run must override both.
-- Gate cap: the host-wide gate limit is the `gate_slots` setting (`.claude/tools/pipeline/gate_slots.py`), not a wave-width option. Reason: the cap must hold across every driver on the host, and a wave width is per stage, so it cannot bound the gate runs of two stages at once.
-- Audit result: the efficiency audit result is kept in `.claude/tools/retro/efficiency-audit.txt`. Reason: the audit numbers are a recorded result, so a later retro reads the same file instead of a re-run.
-- Verify (owner or lead step, not run by this stage): run one gate-on cleanup stage in the kata repo, and one stage that uses the new plan checks, both without a hand-made block. Pass means neither stage needs a manual block to reach its gates. Until this step passes, the followup is verified only by its tests.
+- Override order: the project settings are the defaults (`agent-pipeline/tools/pipeline/configuration/defaults.py`), then `pipeline.json`, then `pipeline.local.json` in the workspace, then the `PIPELINE_OVERRIDES` env JSON last. A later layer wins. Mechanism: `project()` in `agent-pipeline/tools/pipeline/configuration/project.py`. Reason: a machine-local value must override the shared file without a commit, and a one-off run must override both.
+- Gate cap: the host-wide gate limit is the `gate_slots` setting (`agent-pipeline/tools/pipeline/gate_slots.py`), not a wave-width option. Reason: the cap must hold across every driver on the host, and a wave width is per stage, so it cannot bound the gate runs of two stages at once.
+- Audit result: the efficiency audit result is kept in `agent-pipeline/tools/retro/efficiency-audit.txt`. Reason: the audit numbers are a recorded result, so a later retro reads the same file instead of a re-run.
+- Verify (owner or lead step, not run by this stage): run one gate-on cleanup stage in a consumer repo, and one stage that uses the new plan checks, both without a hand-made block. Pass means neither stage needs a manual block to reach its gates. Until this step passes, the followup is verified only by its tests.
 
 ## Stage retro-m25-followup2: docs of the changed behaviours
 
@@ -282,7 +282,7 @@ Reason: the changed behaviours of the followup stages had no doc names; `docs/mo
 
 Reason: the pr-ready and merge steps decided from the local run alone; a red CI check or a new code-scanning alert could pass the merge. The modules are described in `docs/modules/pr-gates.md`.
 
-- D8 settings (`.claude/tools/pipeline/configuration/defaults.py`):
+- D8 settings (`agent-pipeline/tools/pipeline/configuration/defaults.py`):
   - `checks_optional`, default `[]`: names of CI check runs whose red result does not block pr-ready (for example `["codecov/patch"]`). Empty means every check run blocks. Reason: a non-gating service check must not block a merge, but a required check always does.
   - `findings_fix_rounds`, default `2`: most fix rounds one pr-ready FAIL on new PR alerts may start (`_ready_rounds` in `pipeline/phases.py`). The round after the last one runs `--final` and is BLOCKED. Reason: a bounded round fixes the findings without an open loop.
 - D9 Dependabot and secret-scanning alerts have no per-branch view, so `pipeline/pr_findings.py` counts an alert as new when GitHub created it after the PR. Code-scanning alerts are compared with the base branch by rule, path and message. Reason: a repo-level alert created before the PR is not caused by it.
@@ -311,41 +311,41 @@ Verdicts over the 17 fragments docs/inventory/test-pass/batch-NN.md (658 test fi
 Count command: grep -h -o '| \(keep\|change\|merge\|delete\) |' docs/inventory/test-pass/batch-*.md | sort | uniq -c
 
 Changed files (path - verdict - reason):
-- .claude/tools/tests/test_configuration_facade.py - change - facade key names and defaults; test_default_flags_hold_bash_entries was weak (mutation dropping BASH_ALLOW from the flag string passed it), now test_default_flags_hold_every_bash_allow_entry; the mutation fails it
-- .claude/tools/tests/test_context_eval.py - change - recall, overlap and spread; test_spread renamed to test_spread_is_min_and_max_and_zero_for_empty (name was vague); mutation of spread (min to max) made it fail
-- .claude/tools/tests/test_gates_final.py - change - removed hasattr assert that pinned nothing about the preflight and the unused branches import; preflight test now asserts the commands it asks for
-- .claude/tools/tests/test_graph_merge_units.py - change - file read in full (674 lines): five duplicate graph_merge_fix job_info patches in setUp and test bodies removed; test_script_done_skips_the_fix_and_refreshes_index_once renamed to dispatches_the_next_wave (index refresh was not asserted); prompt pins are the dispatch contract
-- .claude/tools/tests/test_json_prompts.py - change - two test names did not state the claim; renamed to *_ends_with_json_answer_tail
-- .claude/tools/tests/test_parse_remote.py - change - rename test_table to name the claim; add mixed-case scp case so host lowercasing is pinned
-- .claude/tools/tests/test_plan_check_names.py - change - name claims complete list; asserts check unique and count 192 only: rename to match asserts
-- .claude/tools/tests/test_plan_files_qrun.py - change - renamed test whose name claimed two functions but asserted one (name not true)
-- .claude/tools/tests/test_plan_model_flag.py - change - open() without close replaced with a with-block so the file handle is closed (tempdir cleanup was already addCleanup)
-- .claude/tools/tests/test_plan_publish_line.py - change - split PublishLine base so RequestCopyAndAppend no longer re-runs 6 inherited tests
-- .claude/tools/tests/test_plan_rules.py - change - 34 tests pin size caps, gate mentions, untracked/nested-repo git checks, done_when, acceptance globs, release flag, generated delete, skip-gate; moved misplaced __main__ block to file end so it runs every class
-- .claude/tools/tests/test_plan_testcmd.py - change - 19 tests assert bare-pytest, testban, qrun-op and test-comment errors and levels; renamed test_python_dash_m_pytest_warns to _is_one_problem (it is an error-level problem, name was false)
-- .claude/tools/tests/test_pr_poll_log.py - change - field-scan sweep check looked up a nonexistent function, so it passed with the field anywhere; now asserts the field is inside _sweep; stale OPEN_PR fixture gets number and baseRefName
-- .claude/tools/tests/test_retry_note_help.py - change - source-pin test matched the module docstring, not the help text; now checks the help= line that carries the phrase
-- .claude/tools/tests/test_split_agent_files.py - change - removed test_both_files_under_500_lines: duplicate of test_split_modules line limit; removed _lines helper and HERE/LOCALMODEL constants it used
-- .claude/tools/tests/test_split_ask_code.py - change - removed test_both_modules_under_500_lines: duplicate of test_split_modules line limit; removed its _lines use; test_no_new_module_over_500_lines kept (checks every search/ module)
-- .claude/tools/tests/test_split_audit_phases.py - change - removed ModuleSizeTest: duplicate of test_split_modules line limit; removed PKG and MAX_LINES
-- .claude/tools/tests/test_split_briefs.py - change - removed LineCap: duplicate of test_split_modules line limit; removed PIPELINE and SPLIT_MODULES
-- .claude/tools/tests/test_split_claude.py - change - removed ClaudeSplitSize: duplicate of test_split_modules line limit; removed LINE_LIMIT
-- .claude/tools/tests/test_split_cli_orch.py - change - removed CliOrchSplitSize: duplicate of test_split_modules line limit; removed LINE_LIMIT
-- .claude/tools/tests/test_split_cli_plan.py - change - removed test_both_modules_stay_under_500_lines: duplicate of test_split_modules line limit; removed PKG
-- .claude/tools/tests/test_split_cli_wave.py - change - removed SizeTest: duplicate of test_split_modules line limit; removed TOUCHED and _line_count
-- .claude/tools/tests/test_split_localdev.py - change - removed test_split_modules_under_limit: duplicate of test_split_modules line limit; removed LINE_LIMIT; test_localdev_loses_at_least_the_moved_lines kept
-- .claude/tools/tests/test_stage_recall_packs.py - change - test_none named nothing; renamed to test_no_context_files_gives_empty_list, rest keep (tracked_mkdtemp)
-- .claude/tools/tests/test_stage_resolve.py - change - setUp left pipeline.json handle open; now with-block write; resolver pins keep
-- .claude/tools/tests/test_starter_tools.py - change - file handles left open by repo_with, draft and load; now with-blocks; detect and parser pins keep
-- .claude/tools/tests/test_strata_env.py - change - phase files written with open().write leaking handles; now with-blocks; probe and preflight pins keep
-- .claude/tools/tests/test_ux_run.py - change - no-block test now also asserts the VERDICT: FAIL output, not only exit code; mutation: verdict prefix removed, test red
-- .claude/tools/tests/test_worktree_subject.py - change - test_predicted_suffix_needs_a_directory_part had an OR assert: the suffix clause M9 survived; split into three asserts, one matching only through the suffix rule; M9 now killed, reverted
+- agent-pipeline/tools/tests/test_configuration_facade.py - change - facade key names and defaults; test_default_flags_hold_bash_entries was weak (mutation dropping BASH_ALLOW from the flag string passed it), now test_default_flags_hold_every_bash_allow_entry; the mutation fails it
+- agent-pipeline/tools/tests/test_context_eval.py - change - recall, overlap and spread; test_spread renamed to test_spread_is_min_and_max_and_zero_for_empty (name was vague); mutation of spread (min to max) made it fail
+- agent-pipeline/tools/tests/test_gates_final.py - change - removed hasattr assert that pinned nothing about the preflight and the unused branches import; preflight test now asserts the commands it asks for
+- agent-pipeline/tools/tests/test_graph_merge_units.py - change - file read in full (674 lines): five duplicate graph_merge_fix job_info patches in setUp and test bodies removed; test_script_done_skips_the_fix_and_refreshes_index_once renamed to dispatches_the_next_wave (index refresh was not asserted); prompt pins are the dispatch contract
+- agent-pipeline/tools/tests/test_json_prompts.py - change - two test names did not state the claim; renamed to *_ends_with_json_answer_tail
+- agent-pipeline/tools/tests/test_parse_remote.py - change - rename test_table to name the claim; add mixed-case scp case so host lowercasing is pinned
+- agent-pipeline/tools/tests/test_plan_check_names.py - change - name claims complete list; asserts check unique and count 192 only: rename to match asserts
+- agent-pipeline/tools/tests/test_plan_files_qrun.py - change - renamed test whose name claimed two functions but asserted one (name not true)
+- agent-pipeline/tools/tests/test_plan_model_flag.py - change - open() without close replaced with a with-block so the file handle is closed (tempdir cleanup was already addCleanup)
+- agent-pipeline/tools/tests/test_plan_publish_line.py - change - split PublishLine base so RequestCopyAndAppend no longer re-runs 6 inherited tests
+- agent-pipeline/tools/tests/test_plan_rules.py - change - 34 tests pin size caps, gate mentions, untracked/nested-repo git checks, done_when, acceptance globs, release flag, generated delete, skip-gate; moved misplaced __main__ block to file end so it runs every class
+- agent-pipeline/tools/tests/test_plan_testcmd.py - change - 19 tests assert bare-pytest, testban, qrun-op and test-comment errors and levels; renamed test_python_dash_m_pytest_warns to _is_one_problem (it is an error-level problem, name was false)
+- agent-pipeline/tools/tests/test_pr_poll_log.py - change - field-scan sweep check looked up a nonexistent function, so it passed with the field anywhere; now asserts the field is inside _sweep; stale OPEN_PR fixture gets number and baseRefName
+- agent-pipeline/tools/tests/test_retry_note_help.py - change - source-pin test matched the module docstring, not the help text; now checks the help= line that carries the phrase
+- agent-pipeline/tools/tests/test_split_agent_files.py - change - removed test_both_files_under_500_lines: duplicate of test_split_modules line limit; removed _lines helper and HERE/LOCALMODEL constants it used
+- agent-pipeline/tools/tests/test_split_ask_code.py - change - removed test_both_modules_under_500_lines: duplicate of test_split_modules line limit; removed its _lines use; test_no_new_module_over_500_lines kept (checks every search/ module)
+- agent-pipeline/tools/tests/test_split_audit_phases.py - change - removed ModuleSizeTest: duplicate of test_split_modules line limit; removed PKG and MAX_LINES
+- agent-pipeline/tools/tests/test_split_briefs.py - change - removed LineCap: duplicate of test_split_modules line limit; removed PIPELINE and SPLIT_MODULES
+- agent-pipeline/tools/tests/test_split_claude.py - change - removed ClaudeSplitSize: duplicate of test_split_modules line limit; removed LINE_LIMIT
+- agent-pipeline/tools/tests/test_split_cli_orch.py - change - removed CliOrchSplitSize: duplicate of test_split_modules line limit; removed LINE_LIMIT
+- agent-pipeline/tools/tests/test_split_cli_plan.py - change - removed test_both_modules_stay_under_500_lines: duplicate of test_split_modules line limit; removed PKG
+- agent-pipeline/tools/tests/test_split_cli_wave.py - change - removed SizeTest: duplicate of test_split_modules line limit; removed TOUCHED and _line_count
+- agent-pipeline/tools/tests/test_split_localdev.py - change - removed test_split_modules_under_limit: duplicate of test_split_modules line limit; removed LINE_LIMIT; test_localdev_loses_at_least_the_moved_lines kept
+- agent-pipeline/tools/tests/test_stage_recall_packs.py - change - test_none named nothing; renamed to test_no_context_files_gives_empty_list, rest keep (tracked_mkdtemp)
+- agent-pipeline/tools/tests/test_stage_resolve.py - change - setUp left pipeline.json handle open; now with-block write; resolver pins keep
+- agent-pipeline/tools/tests/test_starter_tools.py - change - file handles left open by repo_with, draft and load; now with-blocks; detect and parser pins keep
+- agent-pipeline/tools/tests/test_strata_env.py - change - phase files written with open().write leaking handles; now with-blocks; probe and preflight pins keep
+- agent-pipeline/tools/tests/test_ux_run.py - change - no-block test now also asserts the VERDICT: FAIL output, not only exit code; mutation: verdict prefix removed, test red
+- agent-pipeline/tools/tests/test_worktree_subject.py - change - test_predicted_suffix_needs_a_directory_part had an OR assert: the suffix clause M9 survived; split into three asserts, one matching only through the suffix rule; M9 now killed, reverted
 
 NEED rows: none. No fragment row carries a NEED: entry, so no open cross-batch work is listed.
 
 ## Test suite speed and stability (test-pass, phase 03-speed-ci-score)
 
-Before/after, from docs/inventory/stability-after-phase-3.md (section 5) and docs/inventory/test-baseline-after-phase-2.md. The before column had 4 cwd-caused red files; the after column has 0 failed in every run.
+Before/after, from the cleared files stability-after-phase-3 (section 5) and test-baseline-after-phase-2 (see Internal file groups (public-image)). The before column had 4 cwd-caused red files; the after column has 0 failed in every run.
 
 | Measure | Before (after phase 2) | After phase 3 |
 |---|---|---|
@@ -357,9 +357,9 @@ Before/after, from docs/inventory/stability-after-phase-3.md (section 5) and doc
 
 Cov wall rose from 110.6 s to 121.43 s: it is under the 150 s phase limit, but it is not faster. Only the test wall and the slowest-list sum dropped.
 
-xdist verdict (from docs/inventory/xdist-trial.md): xdist is not adopted for `cov`. `covx` stays an opt-in command. Of the three conditions (covx under 150 s, green, coverage not lower than cov) only the first holds (135 s < 150 s). The xdist runs are not green (21 failed vs 4 under ptest cov), and covx coverage 94.64% is lower than cov 95%.
+xdist verdict (from the cleared file xdist-trial): xdist is not adopted for `cov`. `covx` stays an opt-in command. Of the three conditions (covx under 150 s, green, coverage not lower than cov) only the first holds (135 s < 150 s). The xdist runs are not green (21 failed vs 4 under ptest cov), and covx coverage 94.64% is lower than cov 95%.
 
-Score after phase 3 (from docs/inventory/test-score.md): Speed B, Isolation and cleanup B, Determinism A, Assertion strength B, Duplication B, Naming B, Guard coverage of risky seams C.
+Score after phase 3 (from the cleared file test-score): Speed B, Isolation and cleanup B, Determinism A, Assertion strength B, Duplication B, Naming B, Guard coverage of risky seams C.
 
 Guard coverage C was a fix task of the score: `conftest.py` `pytest_sessionfinish` now fails a pytest session that ends with a live child process (helper `tests/support/child_leak.py`, test `test_child_leak.py`; xdist: each worker checks itself). The full pytest suite, serial and `-n auto`, stays green with it. A fresh read-only agent regraded the dimension B-: the guard worked only under pytest. The CI path `scripts/dev.sh test` (`ptest.py`) now has its own guard: each file runs in its own session, `pipeline/session_procs.py` lists survivors after it ends, kills them and fails the file (`test_session_procs.py`). The full ptest run stays green (658 files, 0 failed). The dimension was not graded again after this second fix.
 
@@ -388,3 +388,50 @@ Ruff rules left off, with the reason:
 Gates: `ruff_baseline` fails on a ruff hit that is not in its baseline folder `.ruff-baseline/`. `no_pipeline_literals` fails on a literal (branch name, path, timeout) in pipeline code that is not in `.ruff-baseline/no_pipeline_literals.txt`. Each baseline only shrinks: a fixed hit leaves the file, and no hit is added.
 
 PR title type: the architect chooses `fix` by default. A stage PR title with type `feat` cuts a minor release, so `feat` needs the brief to name `release: minor` or `release: major`. `cs-plan check` warns on a `feat` title without that line.
+
+## Internal file groups (public-image)
+
+Decisions held by the internal files before they were cleared. Readers per file: docs/research/internal-readers.md (task-1). Each line keeps the verdict the file gave; the file itself is gone from the tree.
+
+- part-agents: loader table for the `agent-pipeline/agents/*.md` files (bytes, loader, trigger per file); the agent files are the source, read at dispatch.
+- part-findings: review of the agent and practice files: 7 duplicate clusters (3 identical blocks: caveman block, E1-E4 ladder, plan-check rules), dead refs none verified missing, 5 doc-vs-doc contradictions (e.g. BLOCKED rules in the dev agent; master-only rule in pipeline-dev); no code check.
+- part-practices: loader table for 32 practice files, 0 bodies read; files over 15000 bytes: orch-pipeline.md, planning.md, pipeline-dev.md; no runtime loader found for docs.md, localdev.md, orch-pipeline.md, plan-review.md, providers.md.
+- part-prepare: prepare-repo gap candidates a-m: present 3, partial 4 (b, c, f, h), not needed 3, missing 3 (g, k, m); 2 extra missing; no prepare-related incident note.
+- part-rest: loader table for 16 skill, command and CLAUDE/ORCHESTRATOR files; none partial.
+- stability-after-phase-3: rerun after phase 3: 0 red in every suite run; cov 121.43 s, exit 0; cs-qrun exits 3 whenever a run has skipped tests, even when pytest exits 0.
+- test-baseline: first measurement, before the isolation changes: 5941 tests collected in 660 files; superseded by the after-phase-2 measurement.
+- test-baseline-after-phase-2: re-measure after phases 1-2: 5906 tests in 656 files, 4 cwd-caused red files; the "before" column of the test-pass speed section.
+- test-score: grades after phase 3: Speed B, Isolation and cleanup B, Determinism A, Assertion strength B, Duplication B, Naming B, Guard coverage of risky seams C; the grades are in the test-pass speed section.
+- xdist-trial: xdist not adopted for `cov`; `covx` stays opt-in (135 s, 21 failed vs 4 under ptest cov, coverage 94.64% vs 95%).
+- trials/mistral-trial: Large 4 kept for dev tier 2, final-docs, plan review and fix-plan, and as usage-limit fallback; not used where Haiku works (about seven times Haiku cost on an easy task).
+- trials/mistral-trial: setup fixes kept as recorded: Bash permission `always`; include_project_context false; hook deny for calls outside the job; read-only `--add-dir` for the practices folder; stop rule in the brief; `lp` named in the brief.
+- trials/bakeoff-result: Large 4 only (owner decision 2026-12-01); run 1 gate pass, 45 steps at the cap, about $0.163; run 2 gate pass (102 tests), 33 steps, about $0.104; no run recorded for the other candidates.
+- trials/usage-audit: architect (Sonnet, $5.703) and the arch and sec auditor first pass stay on Claude; E1 ladder dev, E1 reviewer, merger fix and Opus reruns are fallback only; plan-reviewer, final-docs and fix-plan default to Haiku.
+- research/auto-fixer-hooks: the fixer hooks into the run path at `session` and `run_claude`; the fixer event and the retro Fixer runs section are planned, not wired; `scripts/pipeline_auto.py` has no exit-4 branch.
+- research/mistral-refusals: the refused recursive grep calls are the intended `_recursive_reason` rule (rule kept); the `cs-plan check --stage` failure comes from `resolve_stage` under the default `--dir`: fix the caller, do not widen `vibe_confine` or the worktree reach.
+- research/retry-hardening-cut-cause: no confirmed pipeline defect; the driver gets an external stop signal, sender unknown; `kill_on_signal` should log the signal number, sender pid and time before it kills the groups.
+- research/retry-hardening-vibe-refusals: refused dev calls were a `cd` out of the job worktree (`_cd_reason`) and a `cd` before a pipe with a recursive grep (`_recursive_reason`); dev needs in-worktree search with relative operands; keep the full refused-call text per dispatch.
+
+Result lines:
+
+- inventory/test-pass: kept - test_per_file_pass.py `check_fragment` reads `batches.md` and every fragment.
+- inventory/planner-rules-inventory: kept - validate_inventory.py `validate_path` reads it (fixed path).
+- inventory/part-agents: cleared - reader none.
+- inventory/part-findings: cleared - reader none.
+- inventory/part-practices: cleared - reader none.
+- inventory/part-prepare: cleared - reader none.
+- inventory/part-rest: cleared - reader none.
+- inventory/stability-after-phase-3: cleared - reader none in code; doc link only, now text in the test-pass section.
+- inventory/test-baseline: cleared - reader none in code; doc link only, the link in docs/modules/tests.md is removed.
+- inventory/test-baseline-after-phase-2: cleared - reader none in code; doc link only, now text in the test-pass section.
+- inventory/test-score: cleared - reader none in code; doc link only, now text in the test-pass section.
+- inventory/xdist-trial: cleared - reader none in code; doc link only, now text in the test-pass section.
+- trials: kept mistral-research (vibe_bakeoff `DEFAULT_DOC` reads it) and mistral-routing (test_providers_router `TRIAL_DOC` reads it); cleared mistral-trial, bakeoff-result and usage-audit - reader none in code. `agent-pipeline/practices/providers.md` still names mistral-trial as the report place (final-docs step).
+- research: kept internal-readers (linked from this section); cleared auto-fixer-hooks, mistral-refusals, retry-hardening-cut-cause and retry-hardening-vibe-refusals - reader none in code (the vibe-refusals file is cited in a test docstring only); the four files stay untracked under `.notes/research/`.
+- AUDIT.md: kept - read by the pipeline audit tools and the briefs; no private text found, nothing stripped.
+
+## sys.path inserts and the JS gate (front-door, task-12)
+
+The tools run as scripts by path through the cs-* launchers, with no install step, so no packaging is done. The `sys.path` inserts stay, and so does the blanket E402 ignore: a module-level import after an insert is the normal shape of these scripts.
+
+JS gate: lizard runs through `scripts/dev.sh ccn`, and `node --test` runs in CI. No npm dependency is added. Shell and Dockerfile lint thresholds: shellcheck warning, hadolint error.

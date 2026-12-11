@@ -1,6 +1,6 @@
 [project]
 name = "claude-safe-pipeline"
-version = "0.6.2"
+version = "0.6.3"
 description = "Agent pipeline tools. Stdlib only at runtime; the dev group holds the checks."
 license = "MIT"
 authors = [{ name = "Camarent" }]
@@ -13,8 +13,8 @@ Homepage = "https://github.com/Camarent/claude-safe"
 Repository = "https://github.com/Camarent/claude-safe"
 Issues = "https://github.com/Camarent/claude-safe/issues"
 
-# One entry per cs-* wrapper in .claude/bin whose target defines a top-level main.
-# package = false below: the supported install is the .claude/bin wrappers on PATH; these document the mains.
+# One entry per cs-* wrapper in agent-pipeline/bin whose target defines a top-level main.
+# package = false below: the supported install is the agent-pipeline/bin wrappers on PATH; these document the mains.
 [project.scripts]
 cs-agent-cost = "retro.agent_cost:main"
 cs-audit = "audit.audit_run:main"
@@ -87,19 +87,19 @@ max-args = 8
 "**/test_*.py" = ["B011", "SIM115"]
 # test fixtures: chmod of fake binaries, tmp paths, dummy tokens, asserts, SQL-looking test strings
 # rules firing in tests: PERF401, RET50x, PLW0603, PLW0108, A001/A002, PLR0912 (cleanup candidates, not source)
-".claude/tools/tests/**" = ["S101", "S103", "S104", "S105", "S108", "S608", "PERF401", "RET501", "RET503", "RET504", "PLW0603", "PLW0108", "A001", "A002", "PLR0912"]
+"agent-pipeline/tools/tests/**" = ["S101", "S103", "S104", "S105", "S108", "S608", "PERF401", "RET501", "RET503", "RET504", "PLW0603", "PLW0108", "A001", "A002", "PLR0912"]
 # RET504 in askmodel.py: remove the unnecessary assignment to drop this entry.
-".claude/tools/localmodel/askmodel.py" = ["RET504"]
+"agent-pipeline/tools/localmodel/askmodel.py" = ["RET504"]
 # E402 (import not at top): tools and scripts run under python3 -I, which ignores PYTHONPATH, so each module inserts its sys.path entry before importing its siblings.
-".claude/tools/**" = ["E402"]
+"agent-pipeline/tools/**" = ["E402"]
 "scripts/**" = ["E402"]
 # RET503 in scripts/pipeline_auto.py: add an explicit return at the end of the function to drop this entry.
 "scripts/pipeline_auto.py" = ["RET503"]
 
 [tool.mypy]
 python_version = "3.11"
-files = [".claude/tools"]
-mypy_path = [".claude/tools"]
+files = ["agent-pipeline/tools"]
+mypy_path = ["agent-pipeline/tools"]
 ignore_missing_imports = true
 check_untyped_defs = false
 explicit_package_bases = true
@@ -122,12 +122,12 @@ module = ["tests.*"]
 disable_error_code = ["func-returns-value", "method-assign"]
 
 [tool.pytest.ini_options]
-testpaths = [".claude/tools/tests"]
+testpaths = ["agent-pipeline/tools/tests"]
 python_files = ["test_*.py"]
-pythonpath = [".claude/tools"]
+pythonpath = ["agent-pipeline/tools"]
 
 [tool.coverage.run]
-source = [".claude/tools", "scripts"]
+source = ["agent-pipeline/tools", "scripts"]
 omit = ["*/tests/*"]
 branch = true
 # tests run many tools as `python3 -I script.py`; measure those child processes too

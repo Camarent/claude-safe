@@ -1,0 +1,407 @@
+"""ptest: run the pipeline unit tests one file per process, in parallel.
+
+Usage: python3 -I ptest.py [--jobs N] [--dir TESTS_DIR] [--cov] [--cov-xml PATH] [--shuffle[=SEED]] [PATTERN ...]
+--shuffle[=SEED] runs the files in a random order: the given SEED, or a drawn one when no value is given; the seed is printed first. Same seed, same order.
+--cov measures coverage per test file (data files in a scratch dir), combines them and prints the report with the pyproject floor (fail_under).
+--cov-xml PATH also writes the combined coverage as XML to PATH (implies --cov); the XML is written before the scratch dir is removed.
+PATTERN is a test file glob (default test_*.py). Prints the slowest files, then the failing ones with their last line.
+Exit 0 when every file passes, 1 otherwise."""
+
+import argparse
+import fnmatch
+import hashlib
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+# Finding (C1): scripts/dev.sh sets root from its own location, and this file puts its own dir (HERE) first on sys.path,
+# so a job worktree run imports the worktree's agent-pipeline/tools pipeline, not the main checkout's. Test: test_ptest_nomatch.py.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
+from pipeline import gitx
+from pipeline.configuration import DEFAULT_WORKSPACE, HOME_GUARD_IGNORE_KEY, HOME_GUARD_PATHS_KEY, JOB_BRANCH_PREFIX, MERGE_ONLY_TESTS_KEY, project
+from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
+from pipeline.session_procs import kill_members, session_members
+
+ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
+TAIL_LINES = 30  # output lines shown under a FAIL line
+ENV_LOG_DIR = "PTEST_LOG_DIR"  # env: folder for the last failing output of each failing file (point it at the session scratchpad)
+SHUFFLE_DRAW = "draw"  # --shuffle given without a value: draw a seed
+LOG_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".work", "ptest"
+)  # default when the env is unset: inside the repo's ignored .work/
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Test repos never need background housekeeping: each commit would otherwise start `git maintenance` (404 runs per suite).
+QUIET_GIT = {
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "gc.auto",
+    "GIT_CONFIG_VALUE_0": "0",
+    "GIT_CONFIG_KEY_1": "maintenance.auto",
+    "GIT_CONFIG_VALUE_1": "false",
+}
+
+
+def cov_rc(cov_dir):
+    """Write a coverage rc file with absolute paths (tests run from their own dir); -> its path. Same settings as pyproject.toml."""
+    rc = os.path.join(cov_dir, "rc")
+    with open(rc, "w") as f:
+        f.write(f"[run]\nsource = {HERE}\nomit = */tests/*\nbranch = True\nparallel = True\npatch = subprocess\ndata_file = {cov_dir}/.coverage\n")
+    return rc
+
+
+def report_cov(cov_dir, xml_path=None):
+    """Combine the per-file data, print the report with the pyproject floor and write XML_PATH when given. -> exit code; removes COV_DIR."""
+    root = os.path.dirname(os.path.dirname(HERE))
+    try:
+        base = [sys.executable, "-I", "-m", "coverage"]
+        data = f"--data-file={cov_dir}/.coverage"
+        subprocess.run([*base, "combine", "-q", data, cov_dir], cwd=root, check=False)
+        r = subprocess.run([*base, "report", data, f"--rcfile={root}/pyproject.toml", "--skip-covered"], cwd=root, check=False)
+        if xml_path:  # before the finally removes COV_DIR (the data lives there)
+            subprocess.run([*base, "xml", data, f"--rcfile={root}/pyproject.toml", "-o", xml_path], cwd=root, check=False)
+        return r.returncode
+    finally:
+        shutil.rmtree(cov_dir, ignore_errors=True)
+
+
+def output_tail(p):
+    """The last TAIL_LINES lines of a finished process's stdout and stderr, for the failure report."""
+    lines = (p.stdout + p.stderr).strip().splitlines()
+    return "\n".join(lines[-TAIL_LINES:])
+
+
+def run_file(tests_dir, name, cov_dir=None):
+    """(seconds, returncode, name, last stderr line, last TAIL_LINES lines of its output, whole output) of one test file run alone."""
+    start = time.time()
+    # Each file gets its own TMPDIR, removed afterwards: tests (and the tools they start) leak temp dirs otherwise, and a few suite runs fill a tmpfs /tmp (inodes).
+    scratch = tempfile.mkdtemp(prefix="ptest-")
+    try:
+        # -X pycache_prefix: compile fresh into the scratch dir. A same-size edit made in the same second as the last compile keeps a stale .pyc valid (it checks size and whole-second mtime), so a mutated module could run green.
+        cmd = [sys.executable, "-I", "-X", f"pycache_prefix={scratch}"]
+        if cov_dir:
+            cmd += ["-m", "coverage", "run", f"--rcfile={cov_dir}/rc"]
+        cmd += ["-m", "unittest", "discover", "-s", ".", "-p", name]
+        # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
+        env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch}
+        if cov_dir:
+            # an inherited COVERAGE_FILE (qrun sets one per command) overrides the rc data_file: pin it to the cov dir
+            env["COVERAGE_FILE"] = os.path.join(cov_dir, ".coverage")
+        # its own session: a process the file started and left alive (even an orphan) stays in it and is found afterwards.
+        # Output goes to files, not pipes: a leaked child holding a pipe would keep the read open until it ends.
+        out_path, err_path = os.path.join(scratch, "stdout"), os.path.join(scratch, "stderr")
+        with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
+            proc = subprocess.Popen(cmd, cwd=tests_dir, stdout=out_f, stderr=err_f, env=env, start_new_session=True)
+            returncode = proc.wait()
+        leaked = session_members(proc.pid)
+        kill_members(leaked)
+        out = Path(out_path).read_text(encoding="utf-8", errors="replace")
+        err = Path(err_path).read_text(encoding="utf-8", errors="replace")
+        if leaked:
+            listing = "\n".join(f"  pid {pid}: {c[:120]}" for pid, c in leaked)
+            err += f"\nleaked child processes after the file ended (killed):\n{listing}\n"
+        p = subprocess.CompletedProcess(cmd, returncode or (1 if leaked else 0), out, err)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    tail = (p.stderr.strip().splitlines() or [""])[-1]
+    return time.time() - start, p.returncode, name, tail, output_tail(p), p.stdout + p.stderr
+
+
+def keep_failure_log(name, text):
+    """Write the whole output of a failing file to <log dir>/<name>.log, replacing the previous one; -> its path."""
+    log_dir = os.environ.get(ENV_LOG_DIR) or LOG_DIR
+    path = os.path.join(log_dir, name + ".log")
+    try:
+        os.makedirs(log_dir, exist_ok=True)
+        with open(path, "w", encoding="utf-8", errors="replace") as f:
+            f.write(text)
+    except OSError:  # read-only checkout (the release container mounts it :ro): the log is a bonus, never fail the run for it
+        return "(not saved: log dir not writable)"
+    return path
+
+
+def merge_only_tests():
+    """-> test file names only the merge gate runs (configuration merge_only_tests). A PATTERN that names one selects it."""
+    return project(DEFAULT_WORKSPACE)[MERGE_ONLY_TESTS_KEY]
+
+
+def shuffle_seed(value):
+    """-> the --shuffle seed: None when off, a drawn seed for a bare --shuffle, else the given integer. Raises ValueError on a non-integer."""
+    if value is None:
+        return None
+    if value == SHUFFLE_DRAW:
+        return random.randrange(1, 2**31)  # noqa: S311  # test order only, not security  # nosec B311  # test order only, not security
+    return int(value)
+
+
+def select_files(tests_dir, patterns, merge_only=(), seed=None):
+    """Test file names matching the patterns, largest first: they tend to be the slowest, so the longest job starts early instead of last.
+    A merge-only file is left out unless a pattern names it exactly. A seed permutes that order (same seed, same order); the set does not change."""
+    # A pattern given as a repo path (agent-pipeline/tools/tests/test_x.py) selects by its file name: the tests dir is flat.
+    named = {Path(pat).name for pat in patterns}
+    names = sorted({f.name for pat in patterns for f in Path(tests_dir).glob(Path(pat).name) if f.name not in merge_only or f.name in named})
+    names.sort(key=lambda n: -os.path.getsize(os.path.join(tests_dir, n)))
+    if seed is not None:
+        random.Random(seed).shuffle(names)  # noqa: S311  # test order only, not security  # nosec B311  # test order only, not security
+    return names
+
+
+def unmatched_patterns(tests_dir, patterns):
+    """Patterns that match no file in tests_dir. A named test file that is missing must fail the run, not pass as one of several selected files."""
+    return [pat for pat in patterns if not any(Path(tests_dir).glob(Path(pat).name))]
+
+
+def print_slowest(res):
+    """Print the five slowest files."""
+    for t, _, n, _, _, _ in res[:5]:
+        print(f"{t:6.1f}s {n}")
+
+
+def print_failures(bad):
+    """Print each failing file with its last line and output tail, and where its full output was kept."""
+    for _, _, n, tail, out, text in bad:
+        print(f"FAIL {n}: {tail}")
+        print(out)
+        print(f"ptest: full output of {n} in {keep_failure_log(n, text)}")
+
+
+def count_skipped(res):
+    """Total of the skipped=N counts in the runs' last stderr lines."""
+    return sum(int(m.group(1)) for r in res if (m := re.search(r"skipped=(\d+)", r[3])))
+
+
+def main_checkout():
+    """Directory of the main checkout (the one owning the shared .git, also when run from a worktree); "" when git is unavailable."""
+    common = gitx.try_text(HERE, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    return os.path.dirname(common) if common else ""
+
+
+def main_claude_status():
+    """`git status --porcelain` lines under the pipeline source dirs (agent-pipeline/ and the legacy .claude/) in the main checkout (the one owning the shared .git, also when run from a worktree); empty set when git is unavailable."""
+    main_dir = main_checkout()
+    if not main_dir:  # no git (release container): nothing to compare, never fail the run
+        return set()
+    return set(gitx.try_text(main_dir, "status", "--porcelain", "--", PIPELINE_SRC_DIR, LEGACY_PIPELINE_SRC_DIR).splitlines())
+
+
+def warn_new_claude_changes(before, after):
+    """Warn (never fail) about main-checkout agent-pipeline/ or .claude/ changes that appeared during the run: a dev agent wrote outside its worktree. -> the new lines."""
+    new = sorted(after - before)
+    if new:
+        print(
+            "ptest: WARNING: uncommitted agent-pipeline/ or .claude/ changes appeared in the main checkout during this run (a dev wrote outside its worktree?):"
+        )
+        for line in new[:20]:
+            print(f"  {line}")
+    return new
+
+
+def main_branch_state():
+    """(current branch, sorted local branch names) of the main checkout (the one owning the shared .git, also when run from a worktree); job branches (JOB_BRANCH_PREFIX) are left out: a job worktree creates them mid-run by design. ("", []) when git is unavailable."""
+    main_dir = main_checkout()
+    if not main_dir:  # no git (release container): nothing to compare, never fail the run
+        return "", []
+    branch = gitx.try_text(main_dir, "symbolic-ref", "--short", "-q", "HEAD").strip()
+    names = gitx.try_text(main_dir, "for-each-ref", "--format=%(refname:short)", "refs/heads").split()
+    return branch, sorted(n for n in names if not n.startswith(JOB_BRANCH_PREFIX))
+
+
+def main_head():
+    """Short hash of the main checkout's HEAD ("" when git is unavailable): a test that commits moves it without changing the branch."""
+    main_dir = main_checkout()
+    if not main_dir:  # no git (release container): nothing to compare, never fail the run
+        return ""
+    return gitx.try_text(main_dir, "rev-parse", "--short", "-q", "HEAD").strip()
+
+
+def warn_branch_changes(before, after, files=(), heads=("", "")):
+    """Warn about a main-checkout branch switch or new branch during the run (a test left the checkout on another branch), or a head move on the same branch (`heads`: old and new HEAD short hash). `files`: the test files whose own run saw the change. -> True when the state changed or a file saw it."""
+    old_head, new_head = heads
+    head_moved = old_head != new_head
+    if before == after and not files and not head_moved:
+        return False
+    (old_branch, old_names), (new_branch, new_names) = before, after
+    new = sorted(set(new_names) - set(old_names))
+    if head_moved and before == after:
+        print(f"ptest: ERROR: main checkout head moved during this run: {old_head or '(none)'} -> {new_head or '(none)'} on {old_branch or '(none)'}")
+    else:
+        print(f"ptest: ERROR: main checkout branch changed during this run: {old_branch or '(none)'} -> {new_branch or '(none)'}")
+    if files:
+        print(f"  seen during test files: {', '.join(files)}")
+    if new:
+        print(f"  new branches: {', '.join(new)}")
+    return True
+
+
+ABSENT = "absent"  # the digest of a configured home path that does not exist
+
+
+def file_digest(path):
+    """'<size> <sha256>' of one file's content; 'link <target>' for a symlink (dangling ones too: the link is what the home holds); 'unreadable <errno>' when the file cannot be read (vanished or no permission), so the run still names it instead of crashing."""
+    if os.path.islink(path):
+        return f"link {os.readlink(path)}"
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 16), b""):
+                h.update(chunk)
+        size = os.path.getsize(path)
+    except OSError as e:
+        return f"unreadable {e.errno}"
+    return f"{size} {h.hexdigest()}"
+
+
+def home_snapshot(home, rels, ignore=()):
+    """{path below home: digest} for each configured rel path: every file under a folder (file names, sizes, sha256), a file, or ABSENT. Paths are relative to home; a path matching an `ignore` glob is left out. Symlinked folders are followed (followlinks=True) with a realpath cycle guard, so a change inside one is hashed."""
+    snap = {}
+    for rel in rels:
+        top = os.path.join(home, rel)
+        if os.path.isdir(top):
+            seen_dirs = set()
+            for root, dirs, files in os.walk(top, followlinks=True):
+                real = os.path.realpath(root)
+                if real in seen_dirs:  # symlink cycle: do not descend again
+                    dirs[:] = []
+                    continue
+                seen_dirs.add(real)
+                dirs.sort()
+                for name in sorted(files):
+                    path = os.path.join(root, name)
+                    rel_path = os.path.relpath(path, home)
+                    if not any(fnmatch.fnmatch(rel_path, g) for g in ignore):
+                        snap[rel_path] = file_digest(path)
+        elif os.path.isfile(top):
+            snap[rel] = file_digest(top)
+        else:
+            snap[rel] = ABSENT
+    return snap
+
+
+def home_changed(before, after):
+    """Sorted paths whose digest differs between two snapshots (a created, changed or removed file counts)."""
+    return sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+
+
+def report_home_changes(changed):
+    """Print each home path a run changed (an ERROR: the run fails, the user's config must not move under a test). -> True when any changed."""
+    for path in changed:
+        print(f"ptest: ERROR: a test run changed {path} under the home dir (tests must use a temp HOME)")
+    return bool(changed)
+
+
+def home_guard_paths():
+    """-> the configured paths below $HOME that the run must not change (configuration home_guard_paths)."""
+    return project(DEFAULT_WORKSPACE)[HOME_GUARD_PATHS_KEY]
+
+
+def home_guard_ignore():
+    """-> globs of home files the running session writes itself, left out of the home hash (configuration home_guard_ignore)."""
+    return project(DEFAULT_WORKSPACE)[HOME_GUARD_IGNORE_KEY]
+
+
+def run_guarded(tests_dir, name, cov_dir=None):
+    """run_file plus the main checkout branch state and HEAD before and after it -> (run_file result, name when the branch state or HEAD moved during it, else None)."""
+    before, head_before = main_branch_state(), main_head()
+    res = run_file(tests_dir, name, cov_dir)
+    moved = before != main_branch_state() or head_before != main_head()
+    return res, (name if moved else None)
+
+
+def run_all(tests_dir, names, cov_dir, jobs):
+    """-> (results sorted, names whose run window saw a main checkout branch switch: parallel runs make every overlapping file one)."""
+    with ThreadPoolExecutor(jobs) as pool:
+        guarded = list(pool.map(lambda n: run_guarded(tests_dir, n, cov_dir), names))
+    return sorted((r for r, _ in guarded), reverse=True), [n for _, n in guarded if n]
+
+
+def summary_line(names, bad, skipped, elapsed):
+    """The closing line: failing file names (if any), file count, failed count, skipped count, elapsed seconds."""
+    failed_names = f"FAILED {', '.join(r[2] for r in bad)}: " if bad else ""
+    return f"{failed_names}{len(names)} files, {len(bad)} failed, {skipped} tests skipped, {elapsed:.1f}s"
+
+
+def new_cov_dir(enabled):
+    """Scratch dir for the per-file coverage data, with its rc file written; None when coverage is off."""
+    if not enabled:
+        return None
+    cov_dir = tempfile.mkdtemp(prefix="ptest-cov-")
+    cov_rc(cov_dir)
+    return cov_dir
+
+
+def skips_fail_run(skipped):
+    """True when skipped tests fail the run: CI=1 in the env and any test skipped (the message says so)."""
+    if not skipped or os.environ.get(ENV_FAIL_ON_SKIP) != "1":
+        return False
+    print(f"ptest: {skipped} skipped tests fail the run ({ENV_FAIL_ON_SKIP}=1)")
+    return True
+
+
+def build_parser():
+    """-> the argument parser of the ptest command line."""
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--jobs", type=int, default=min(32, os.cpu_count() or 4))
+    ap.add_argument("--dir", default=os.path.join(HERE, "tests"))
+    ap.add_argument("--cov", action="store_true", help="measure coverage (parallel data files, combined, reported against pyproject fail_under)")
+    ap.add_argument("--cov-xml", metavar="PATH", help="also write the combined coverage as XML to PATH (implies --cov)")
+    ap.add_argument(
+        "--shuffle",
+        nargs="?",
+        const=SHUFFLE_DRAW,
+        default=None,
+        metavar="SEED",
+        help="run the files in a random order: SEED, or a drawn seed when none is given (printed first)",
+    )
+    ap.add_argument("patterns", nargs="*")
+    return ap
+
+
+def parse_seed(ap, value):
+    """-> the --shuffle seed for value (see shuffle_seed); a non-integer exits through ap.error."""
+    try:
+        return shuffle_seed(value)
+    except ValueError as err:
+        ap.error(f"--shuffle needs an integer seed, got {value!r}: {err}")
+
+
+def main(argv=None):
+    ap = build_parser()
+    a = ap.parse_args(argv)
+    seed = parse_seed(ap, a.shuffle)
+    if seed is not None:
+        print(f"ptest: shuffle seed {seed}")
+    patterns = a.patterns or ["test_*.py"]
+    names = select_files(a.dir, patterns, merge_only_tests(), seed)
+    missing = unmatched_patterns(a.dir, patterns)
+    if missing or not names:
+        print(f"ptest: no test files match: {' '.join(missing or a.patterns)}")
+        return 1
+    start = time.time()
+    claude_before = main_claude_status()
+    branch_before, head_before = main_branch_state(), main_head()
+    home = os.path.expanduser("~")
+    home_before = home_snapshot(home, home_guard_paths(), home_guard_ignore())
+    cov_dir = new_cov_dir(a.cov or bool(a.cov_xml))
+    res, switched = run_all(a.dir, names, cov_dir, a.jobs)
+    print_slowest(res)
+    bad = [r for r in res if r[1]]
+    print_failures(bad)
+    skipped = count_skipped(res)
+    print(summary_line(names, bad, skipped, time.time() - start))
+    warn_new_claude_changes(claude_before, main_claude_status())  # warning only: never changes the exit code
+    branch_moved = warn_branch_changes(
+        branch_before, main_branch_state(), switched, (head_before, main_head())
+    )  # a switched branch or moved head fails the run: it blocks merge-w3
+    home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore())))
+    skip_failed = skips_fail_run(skipped)
+    cov_rc_failed = report_cov(cov_dir, a.cov_xml) if cov_dir else 0
+    return int(any((bad, skip_failed, cov_rc_failed, branch_moved, home_moved)))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

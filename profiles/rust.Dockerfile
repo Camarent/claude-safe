@@ -44,7 +44,7 @@ RUN case "$(dpkg --print-architecture)" in \
     esac \
     && rustc --version && cargo --version && cargo clippy --version && wasm-pack --version
 
-# Vetted audit tools (see .claude/EXTRA-TOOLS.md), built from source with the lockfile.
+# Vetted audit tools (see agent-pipeline/EXTRA-TOOLS.md), built from source with the lockfile.
 # Both fetch the RustSec advisory DB at run time; neither does anything else on the network.
 ARG CARGO_AUDIT_VERSION=0.23.0
 ARG CARGO_DENY_VERSION=0.22.3

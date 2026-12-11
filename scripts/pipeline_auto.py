@@ -18,7 +18,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # bootstrap only: the tools folder cannot come from pipeline.configuration, which is the module this line makes importable (as scripts/host_agents.py does)
 # the pipeline imports below must run after this sys.path insert
-sys.path.insert(0, os.path.join(ROOT, ".claude", "tools"))
+sys.path.insert(0, os.path.join(ROOT, "agent-pipeline", "tools"))
 from pipeline import fixer_hook
 from pipeline.configuration import (
     CS_WAVE,

@@ -4,7 +4,13 @@ set -euo pipefail
 imageName="claude-safe"
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 dockerfilePath="$scriptDir"
-claudeDockerDir="$scriptDir/.claude"
+pipelineSrcDir="$scriptDir/agent-pipeline"
+# The pre-move source dir: the legacy migration below reads the old untracked state from it.
+legacySrcDir="$scriptDir/.claude"
+# Top-level items of pipelineSrcDir mounted read-only into the container home.
+installItems=(agents bin commands git practices skills tools CLAUDE.md EXTRA-TOOLS.md ORCHESTRATOR.md paths.json)
+# Container home lives outside the checkout: the state dir is mounted at /root.
+stateDir="${CLAUDE_SAFE_HOME:-$HOME/.config/claude-safe/home}"
 browserProfileDir="$scriptDir/browser-profile"
 
 # Add folders you always trust here, e.g. "~/projects"
@@ -35,6 +41,7 @@ gpuOn=false
 noSecrets=false
 withGhToken=false
 withCloudflareToken=false
+firewallOn=false
 claudeArgs=()
 compactWindow=""
 runCmd=""
@@ -42,7 +49,7 @@ publishPorts=()
 usage() {
     local f p desc
     cat <<HELP
-Usage: claude-safe [--here] [--with PROFILES] [--rebuild] [--compact N] [--no-snip] [--ponytail] [--no-secrets] [--with-gh-token] [--with-cloudflare-token] [--help] [-- CLAUDE_ARGS...]
+Usage: claude-safe [--here] [--with PROFILES] [--rebuild] [--compact N] [--no-snip] [--ponytail] [--no-secrets] [--with-gh-token] [--with-cloudflare-token] [--firewall] [--help] [-- CLAUDE_ARGS...]
 
   --here           mount the current folder (default: empty scratch dir)
   --cmd STRING     run STRING with bash instead of the agent TUI 
@@ -50,6 +57,7 @@ Usage: claude-safe [--here] [--with PROFILES] [--rebuild] [--compact N] [--no-sn
   --with-gh-token  forward the host's GH_TOKEN (or GITHUB_TOKEN, or 'gh auth token') and git name/email into the session; off by default, on if ~/.config/claude-safe/forward-gh exists
   --with-cloudflare-token
                    forward the host's CLOUDFLARE_API_TOKEN into the session; off by default
+  --firewall       restrict outbound network to the hosts in firewall-allow.txt (plus ~/.config/claude-safe/firewall-allow.txt); off by default
   --                everything after is passed to claude (e.g. -- -p "prompt");
                    without a terminal the container runs non-interactively
   --with a,b       add toolchain profiles on top of the base image, plus the run features below
@@ -98,6 +106,7 @@ while [[ $# -gt 0 ]]; do
         --no-secrets) noSecrets=true; shift ;;
         --with-gh-token) withGhToken=true; shift ;;
         --with-cloudflare-token) withCloudflareToken=true; shift ;;
+        --firewall) firewallOn=true; shift ;;
         --) shift; claudeArgs=("$@"); break ;;
         *)
             echo -e "\033[31mUnknown argument '$1'.\033[0m"; usage; exit 1
@@ -234,8 +243,114 @@ if [[ ${#profiles[@]} -gt 0 ]]; then
     imageName="$chainImage"
 fi
 
-# Ensure container's own .claude dir exists — Claude manages everything inside it
-mkdir -p "$claudeDockerDir"
+# Legacy migration: older runs kept the container home's untracked state (credentials,
+# home json, backups, projects) inside the checkout's pipeline source dir. Once per state
+# dir, that state is copied into the state dir (cp -an: never overwrites) and the originals
+# move to a legacy-home dir under $HOME/.config/claude-safe. The marker is written last,
+# so an interrupted run reruns safely.
+legacyMarker="$stateDir/.migrated-from-repo"
+credentialsName=".credentials.json"
+settingsName="settings.json"
+rulesAndSettings=(CLAUDE.md settings.json)
+pipelineRel="${legacySrcDir#"$scriptDir"/}"
+
+# Top-level names under legacySrcDir that git tracks; the install item list when git cannot answer.
+legacyTrackedNames() {
+    local path trackedPaths
+    if ! trackedPaths="$(git -C "$scriptDir" ls-files -- "$pipelineRel" 2>/dev/null)"; then
+        printf '%s\n' "${installItems[@]}"
+        return 0
+    fi
+    while IFS= read -r path; do
+        path="${path#"$pipelineRel"/}"
+        printf '%s\n' "${path%%/*}"
+    done <<< "$trackedPaths"
+}
+
+# Target dir in the state dir for a legacy item: the home json sits at the home root, the rest under .claude.
+legacyTargetDir() {
+    if [[ "$1" == "$(basename "$homeJson")" ]]; then
+        printf '%s\n' "$stateDir"
+    else
+        printf '%s\n' "$stateDir/.claude"
+    fi
+}
+
+# Runs inside `migrateLegacyHome || ...`, where set -e is off: every step that can fail returns 1 explicitly.
+migrateLegacyHome() {
+    local name tracked stamp legacyDir target known
+    local -a trackedNames=() untracked=()
+    if [[ -f "$legacyMarker" ]]; then
+        if [[ -e "$legacySrcDir/$credentialsName" ]]; then
+            echo "claude-safe: $credentialsName reappeared in $legacySrcDir after migration; left unchanged, move it into $stateDir/.claude by hand" >&2
+        fi
+        return 0
+    fi
+    [[ -d "$legacySrcDir" ]] || return 0
+    mapfile -t trackedNames < <(legacyTrackedNames)
+    while IFS= read -r name; do
+        known=false
+        for tracked in "${trackedNames[@]}"; do
+            if [[ "$tracked" == "$name" ]]; then
+                known=true
+            fi
+        done
+        if [[ "$known" == false ]]; then
+            untracked+=("$name")
+        fi
+    done < <(ls -A "$legacySrcDir")
+    if (( ${#untracked[@]} == 0 )); then
+        return 0
+    fi
+    stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+    legacyDir="$HOME/.config/claude-safe/legacy-home-$stamp"
+    mkdir -p "$legacyDir" || return 1
+    for name in "${untracked[@]}"; do
+        target="$(legacyTargetDir "$name")"
+        cp -an "$legacySrcDir/$name" "$target/" || return 1
+    done
+    for name in "${rulesAndSettings[@]}"; do
+        known=false
+        for tracked in "${untracked[@]}"; do
+            if [[ "$tracked" == "$name" ]]; then
+                known=true
+            fi
+        done
+        if [[ -e "$legacySrcDir/$name" && "$known" == false ]]; then
+            cp -an "$legacySrcDir/$name" "$stateDir/.claude/" || return 1
+        fi
+    done
+    for name in "${untracked[@]}"; do
+        mv "$legacySrcDir/$name" "$legacyDir/" || return 1
+    done
+    echo "claude-safe: legacy home moved out of $legacySrcDir to $legacyDir"
+    printf '%s\n' "$stamp" > "$legacyMarker" || return 1
+}
+
+# Seeds the container's settings.json from the pipeline template when the state dir has none,
+# so the cs-cmd-guard hooks are on. A file already there is never changed: without the guard
+# hook it only gets a warning. Runs after the legacy migration, so a legacy file wins.
+seedSettingsFromTemplate() {
+    local homeSettings="$stateDir/.claude/$settingsName"
+    local template="$pipelineSrcDir/$settingsName"
+    if [[ -e "$homeSettings" || -L "$homeSettings" ]]; then
+        if ! grep -q "cs-cmd-guard" "$homeSettings"; then
+            echo "claude-safe: $homeSettings has no cs-cmd-guard hook, so the guard hooks are missing; compare with the template $template and add them by hand (left unchanged)" >&2
+        fi
+        return 0
+    fi
+    if [[ ! -f "$template" ]]; then
+        echo "claude-safe: no $settingsName template at $template; the container home gets no guard hooks" >&2
+        return 0
+    fi
+    cp "$template" "$homeSettings" || return 1
+}
+
+# Ensure the container home exists; Claude keeps its own .claude dir inside it
+mkdir -p "$stateDir/.claude"
+homeJson="$stateDir/.claude.json"
+migrateLegacyHome || { echo "claude-safe: legacy home migration failed; no marker written, fix the cause and rerun" >&2; exit 1; }
+seedSettingsFromTemplate || { echo "claude-safe: copying the settings.json template into $stateDir/.claude failed; fix the cause and rerun" >&2; exit 1; }
 
 # Persist the browser profile across runs: cookies, logins and dismissed consent
 # banners survive --rm, so sites see a returning visitor rather than a fresh one.
@@ -244,14 +359,14 @@ mkdir -p "$claudeDockerDir"
 mkdir -p "$browserProfileDir"
 
 # Restore .claude.json from latest backup if missing (Claude stores auth/theme state here)
-if [[ ! -f "$claudeDockerDir/.claude.json" ]]; then
-    latestBackup="$(ls -t "$claudeDockerDir/backups" 2>/dev/null | head -n1 || true)"
+if [[ ! -f "$homeJson" ]]; then
+    latestBackup="$(ls -t "$stateDir/.claude/backups" 2>/dev/null | head -n1 || true)"
     if [[ -n "$latestBackup" ]]; then
-        cp "$claudeDockerDir/backups/$latestBackup" "$claudeDockerDir/.claude.json"
+        cp "$stateDir/.claude/backups/$latestBackup" "$homeJson"
     else
         # No backup either — seed an empty file so the bind mount below
         # attaches a file, not a directory.
-        echo '{}' > "$claudeDockerDir/.claude.json"
+        echo '{}' > "$homeJson"
     fi
 fi
 
@@ -361,9 +476,38 @@ if [[ "$gpuOn" == true ]]; then
     gpuArgs=(--gpus all)
 fi
 
+# --firewall: egress filter for this session. The hosts are the tracked firewall-allow.txt
+# plus the user's ~/.config/claude-safe/firewall-allow.txt, merged into a temp file that is
+# mounted read-only and removed on exit. NET_ADMIN lets the entrypoint program iptables.
+firewallArgs=()
+if [[ "$firewallOn" == true ]]; then
+    firewallTracked="$scriptDir/firewall-allow.txt"
+    firewallUserFile="$HOME/.config/claude-safe/firewall-allow.txt"
+    firewallSources=("$firewallTracked")
+    if [[ -f "$firewallUserFile" ]]; then
+        firewallSources+=("$firewallUserFile")
+    fi
+    firewallList="$(mktemp)"
+    trap 'rm -f "$firewallList"' EXIT
+    chmod 0644 "$firewallList"
+    # Tracked lines first, then user lines; comments, blanks and surrounding spaces dropped; duplicates removed.
+    awk '{ sub(/#.*/, ""); gsub(/^[ \t\r]+|[ \t\r]+$/, ""); if ($0 != "" && !seen[$0]++) print }' "${firewallSources[@]}" > "$firewallList"
+    # The rules are IPv4 only: disable IPv6 in the container so a direct IPv6 connection cannot bypass the allowlist.
+    firewallArgs=(--cap-add NET_ADMIN -e CLAUDE_SAFE_FIREWALL=1 -v "$firewallList:/etc/claude-safe/firewall-allow.txt:ro" --sysctl net.ipv6.conf.all.disable_ipv6=1)
+fi
+
 # Per-mode mounts.
 shmSize="1g"
-homeArgs=(-v "$claudeDockerDir:/root/.claude" -v "$claudeDockerDir/.claude.json:/root/.claude.json")
+# The state dir is the container home; the pipeline source items are mounted
+# read-only over it, so the container cannot write into the checkout.
+homeArgs=(-v "$stateDir:/root")
+homeJsonArgs=(-v "$homeJson:/root/.claude.json")
+for item in "${installItems[@]}"; do
+    if [[ -e "$pipelineSrcDir/$item" ]]; then
+        homeArgs+=(-v "$pipelineSrcDir/$item:/root/.claude/$item:ro")
+    fi
+done
+homeArgs+=("${homeJsonArgs[@]}")
 echo -e "\033[32mStarting sandboxed Claude...\033[0m"
 
 ttyArgs=(-i)
@@ -385,6 +529,7 @@ docker run "${ttyArgs[@]}" --rm --init \
     "${ponytailArgs[@]}" \
     "${compactArgs[@]}" \
     "${gpuArgs[@]}" \
+    "${firewallArgs[@]}" \
     "${publishPorts[@]}" \
     "${homeArgs[@]}" \
     "${browserProfileArgs[@]}" \

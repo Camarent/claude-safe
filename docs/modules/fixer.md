@@ -1,5 +1,5 @@
 ---
-paths: [.claude/tools/pipeline/fixer_hook.py, .claude/tools/pipeline/fixer_report.py, .claude/tools/pipeline/fixer_metrics.py, .claude/tools/fix_report.py, .claude/agents/fixer.md]
+paths: [agent-pipeline/tools/pipeline/fixer_hook.py, agent-pipeline/tools/pipeline/fixer_report.py, agent-pipeline/tools/pipeline/fixer_metrics.py, agent-pipeline/tools/fix_report.py, agent-pipeline/agents/fixer.md]
 summary: auto-fixer pause hook: when the driver exits blocked with open asks, one fixer session clears the cause, then the driver relaunches
 ---
 # auto-fixer
@@ -9,7 +9,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 
 ## Pause hook (trigger and loop)
 - `supervise` (`pipeline/fixer_hook.py`) runs the driver through `run_driver`. It runs the fixer only when the driver exits with `EXIT_BLOCKED` and `FixerSettings.enabled` is true. The driver and the fixer never run at the same time: `supervise` is sequential.
-- Open asks come from `read_open_asks`, which reads the stage's ask entries (`_ask_entries` in `pipeline/cli_wave_ask.py`). No open ask means the blocked code is returned as before.
+- Open asks come from `read_open_asks`. It parses the stage's BLOCKED.md with `open_asks` (`pipeline/cli_wave_ask.py`) and keeps the step of each ask whose step the stage knows (the TASKS.md task ids and the steps named in orch.jsonl), each step once, in order. An ask with no known step is dropped; when none is left, it gives `FIXER_FALLBACK_ASK`, so the fixer still runs once. No BLOCKED.md, or a blank one, means no open ask and the blocked code is returned as before.
 - `run_fixer` starts one fixer session for all open asks of the stage. Its prompt is `FIXER_PROMPT`; each ask gets a report path from `report_path`.
 - After the session, `_run_status` reads the headers of the reports and sets one run status. `record` writes the metrics event (see below). Then `supervise` relaunches the driver.
 - Loop stops, and the blocked code goes to the lead, when:
@@ -26,7 +26,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 - `fixer_settings` reads the project key; the `--no-fixer` option wins over it.
 
 ## Fixer agent
-`.claude/agents/fixer.md` (`fixer`, sonnet, tools Read, Write, Edit, Bash, Glob, Grep). One session per pause: it reads the block, fixes the cause, writes one fix report per ask and the `later.md` line, then the driver is relaunched. It escalates to the lead only for a redesign.
+`agent-pipeline/agents/fixer.md` (`fixer`, sonnet, tools Read, Write, Edit, Bash, Glob, Grep). One session per pause: it reads the block, fixes the cause, writes one fix report per ask and the `later.md` line, then the driver is relaunched. It escalates to the lead only for a redesign.
 
 ## Fix report
 - Path: `<stage>/fixes/fix-<ask-id>.md`. The folder is `FIXES_DIR` (`fixes`); the file name is `FIX_REPORT_NAME`. One file per ask.
@@ -43,4 +43,4 @@ One line per fix: date, cause category, one sentence of cause, the report path. 
 Each fixer run writes one `fixer_run` row (`EV_FIXER_RUN`) to the stage's metrics log through `record_run` in `pipeline/fixer_metrics.py`. The row holds the stage, the ask ids, start and end, the run status (`fixed`, `partial`, `needs-lead` or `failed`), and tokens and cost when the session reports them. `summary_line` prints the counts for the feature retro, so the retro shows how many blocks the fixer cleared and how many came back to the lead.
 
 ## Tests
-`.claude/tools/tests/test_fixer_hook.py` (stub driver and fixer: one pause with open asks starts one fixer run and relaunches the driver; the same ask returning stops the loop; a run with no report counts as failed). `test_pipeline_auto_fixer.py` covers `--no-fixer`, and `test_fixer_config.py` the `fixer` project key. `test_fixer_report.py`, `test_fixer_metrics.py` and `test_agent_fixer.py` cover the report header, the metrics row and the agent file.
+`agent-pipeline/tools/tests/test_fixer_hook.py` (stub driver and fixer: one pause with open asks starts one fixer run and relaunches the driver; the same ask returning stops the loop; a run with no report counts as failed). `test_pipeline_auto_fixer.py` covers `--no-fixer`, and `test_fixer_config.py` the `fixer` project key. `test_fixer_report.py`, `test_fixer_metrics.py` and `test_agent_fixer.py` cover the report header, the metrics row and the agent file.

@@ -18,7 +18,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# Same name as DEFAULT_BRANCH_CANDIDATES in .claude/tools/pipeline/configuration/gitbranch.py:11 (the Python source).
+# Same name as DEFAULT_BRANCH_CANDIDATES in the pipeline configuration gitbranch module (the Python source).
 MAIN_BRANCH=master
 ref="HEAD"
 ref_named=0
@@ -34,6 +34,9 @@ MANIFEST_NAME=.provision-manifest
 PROVISION_BACKUP_DIR=.provision-backup
 # Top-level names install-claude-config.sh never copies (same list as CLAUDE_CONFIG_SKIP there).
 CLAUDE_SKIP_TOP=(.work logs parked projects bin-host settings.json)
+# The repo dir a ref installs from: PIPELINE_SRC_DIR when the ref tracks files under it, else the legacy LEGACY_SRC_DIR.
+PIPELINE_SRC_DIR=agent-pipeline
+LEGACY_SRC_DIR=.claude
 # Bytecode caches under the tools tree: --apply deletes them so a stale .pyc never outlives its source (ptest home guard).
 PYCACHE_NAME=__pycache__
 TOOLS_DIR_NAME=tools
@@ -86,11 +89,16 @@ driver_running() {
   return 1
 }
 
-# ref_claude_files TREE: the ~/.claude-relative files that TREE's .claude/ installs (no skipped top name, no bytecode).
+# pick_src_dir TREE: the repo dir TREE installs from: PIPELINE_SRC_DIR when TREE tracks files under it, else LEGACY_SRC_DIR.
+pick_src_dir() {
+  if [ -n "$(git -C "$1" ls-files -- "$PIPELINE_SRC_DIR")" ]; then echo "$PIPELINE_SRC_DIR"; else echo "$LEGACY_SRC_DIR"; fi
+}
+# ref_claude_files TREE: the ~/.claude-relative files that TREE's source dir (pick_src_dir) installs (no skipped top name, no bytecode).
 ref_claude_files() {
-  local f top s skip
+  local f top s skip src
+  src="$(pick_src_dir "$1")"
   while IFS= read -r f; do
-    f="${f#.claude/}"
+    f="${f#"$src"/}"
     top="${f%%/*}"
     skip=0
     case "$f" in *.pyc|*__pycache__/*) skip=1 ;; esac
@@ -98,7 +106,7 @@ ref_claude_files() {
       if [ "$top" = "$s" ]; then skip=1; fi
     done
     if [ "$skip" = 0 ]; then echo "$f"; fi
-  done < <(git -C "$1" ls-files -- .claude)
+  done < <(git -C "$1" ls-files -- "$src")
 }
 # stale_claude_files TREE: files the last --apply installed (manifest) that TREE no longer has and ~/.claude still holds.
 # pl-* files are generated agents, never pruned. No manifest yet (first sync): nothing is stale.
@@ -106,21 +114,21 @@ stale_claude_files() {
   local manifest="$HOME/.claude/$MANIFEST_NAME" current f
   [ -f "$manifest" ] || return 0
   current="$(ref_claude_files "$1")"
-  # A ref with no .claude files is not a pipeline checkout: every manifest file would look stale, the cs-*-guard hooks among them.
+  # A ref with no source files (pick_src_dir) is not a pipeline checkout: every manifest file would look stale, the cs-*-guard hooks among them.
   [ -n "$current" ] || return 0
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     case "$(basename "$f")" in pl-*) continue ;; esac
+    case "$f" in CLAUDE.md) continue ;; esac # the root rules file of the pipeline source: the ref ships it, never pruned
     if grep -qxF "$f" <<<"$current"; then continue; fi
     if [ -e "$HOME/.claude/$f" ]; then echo "$f"; fi
   done <"$manifest"
 }
-# prune_stale TREE: move the stale files into ~/.claude/.provision-backup/<UTC time>/ (kept, never deleted).
+# prune_stale TREE DST: move the stale files into DST (kept, never deleted); DST is the provision backup dir of this run.
 prune_stale() {
-  local stale f dst
+  local stale f dst="$2"
   stale="$(stale_claude_files "$1")"
   [ -n "$stale" ] || return 0
-  dst="$HOME/.claude/$PROVISION_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     mkdir -p "$(dirname "$dst/$f")"
@@ -193,9 +201,11 @@ fi
 say "syncing ~/.claude from $ref ($commit)"
 
 if [ "$apply" = 1 ]; then
+  backup_dir="$HOME/.claude/$PROVISION_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
+  say "provision backup base: $backup_dir (made only when a file is moved or replaced)"
   bash "$tree/scripts/install-claude-config.sh"
   prune_pycache
-  prune_stale "$tree"
+  prune_stale "$tree" "$backup_dir"
   write_manifest "$tree"
 else
   bash "$tree/scripts/install-claude-config.sh" --dry-run

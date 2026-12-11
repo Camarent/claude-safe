@@ -25,15 +25,30 @@ jobs:
       - name: gitleaks for the binary-dependent tests (same pinned version as the secrets job)
         env:
           GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256_X64: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
           mkdir -p "$HOME/.local/bin"
-          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C "$HOME/.local/bin" gitleaks
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256_X64}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$HOME/.local/bin" gitleaks
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: scripts/dev.sh check
       - run: test -z "$(scripts/dev.sh dead)"
       - run: scripts/dev.sh sec
       - run: scripts/dev.sh ccn
       - run: scripts/dev.sh links
+      - name: shellcheck over the runner scripts
+        run: shellcheck --severity=warning run.sh entrypoint.sh scripts/*.sh
+      - name: hadolint over the Dockerfile (pinned release, checksum before run)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64
+          echo "56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55010  $RUNNER_TEMP/hadolint" | sha256sum -c -
+          install -m 0755 "$RUNNER_TEMP/hadolint" "$HOME/.local/bin/hadolint"
+          hadolint --failure-threshold error Dockerfile
+      - name: node test for the UX shots helper
+        env:
+          NODE_OPTIONS: --experimental-websocket
+        run: node --test agent-pipeline/tools/test_ux_shots.js
       - run: scripts/dev.sh cov --cov-xml coverage.xml
       - name: Upload coverage reports to Codecov
         if: github.event.pull_request.head.repo.fork != true
@@ -52,8 +67,11 @@ jobs:
       - name: gitleaks over the full history
         env:
           GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256_X64: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
-          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz gitleaks
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256_X64}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" gitleaks
           ./gitleaks detect --source . --no-banner --redact
 
   privacy:

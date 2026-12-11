@@ -1,0 +1,63 @@
+"""Named settings of the stage's tuning knobs: error patterns that mark an environment failure, repair and rerun caps, gate skip paths, slice sizes, rework and review limits, and the names of the state files the stage writes. One owner: other modules import these from pipeline.configuration."""
+
+ENV_ERROR_PATTERN = r"No module named|ModuleNotFoundError|no config path|command not found"  # regex: a failing output that names a missing environment piece (the repair step may fix it)
+ENV_REPAIR_MAX = 1  # how many environment repair attempts a failing step gets before it is reported
+STALE_RERUN_MAX = 1  # how many times a dispatch that ended with no report is re-run on its own (canned note) before the lead decides
+DOC_PATHS = ("*.md",)  # changed-file globs of docs files
+GATE_SKIP_PATHS = DOC_PATHS  # changed-file globs that never trigger a task gate (docs only)
+LEAD_SLICE_CHARS = 6000  # chars of code slices a brief carries under the code leads (no Pattern file named)
+LEAD_SLICE_CHARS_WITH_PATTERN = 3000  # chars of a brief the lead reads when a pattern file is named
+ESCALATE_DRAFT_CHARS = 4000  # chars of each Sonnet draft file (Plan.md, TASKS.md) the Opus plan rerun is handed
+HAIKU_REWORK_TRIES = 1  # rework rounds a Haiku dev gets before the task escalates
+RETRY_NOTE_MAX = (
+    500  # chars of a retry --note; a longer note is refused before any write (the long value goes in a file under RETRY_NOTE_DIR, named by retry --note-file)
+)
+RETRY_NOTE_DIR = ".work/{stage}/notes"  # folder of the stage's retry note files; retry --note-file accepts only a file under it
+LEAD_NOTE_CHARS = RETRY_NOTE_MAX  # chars of a lead retry note kept in the brief: the whole accepted note, never cut
+GATE_OUTPUT_CHARS = 1500  # chars of the driver test-run output (the tail) the reviewer brief carries
+REVIEW_DOCS_MAX_TURNS = 12  # `--max-turns` of a docs review session
+DENIAL_LOG_NAME = "denials.log"  # file in the stage folder that collects permission denials of headless sessions
+PGID_FILE_NAME = "wave.pgid"  # file in the stage folder that holds the process group id of a running wave driver
+SQUASH_MSG_FILE = "SQUASH_MSG"  # file in the git dir that git writes on `merge --squash`; a leftover one means an interrupted squash
+STOP_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")  # signals that stop the wave driver: kill every live session group, then exit
+INIT_PID = 1  # a driver running as this pid (container init) does not take SIGHUP as a stop: the hangup stays optional
+MERGE_RESIDUE_FILE = "merge-residue.txt"  # file in the stage folder that lists merge leftovers a later merge must clean up
+DB_START_PREFIX = "db-start:"  # CLAUDE.md line prefix (`db-start: <cmd>`) that names the command a brief passes as its DB start line
+STATUS_LINE_FORMAT = "{task} {step} {verdict} {round_word} {round}, {next}"  # wave status line of a task that a reviewer sent back: the step, its FAIL verdict, the round and the next action
+STATUS_LINE_PLAIN = "{task} {step} {verdict}"  # wave status line of a task whose last report is not a pass and not a rework
+STATUS_LINE_RUNNING = "{task} {step} running"  # wave status line of a task whose last event is a dispatch with no report yet
+STATUS_LINE_DONE = "{task} done"  # wave status line of a finished task (reviewer PASS, a finished step, or a skip)
+STATUS_LINE_OPEN = "{task} open"  # wave status line of a task with no dispatch or report since its last retry
+STATUS_LINE_PASSED = "passed {passed}/{total}"  # wave status line counting the finished tasks over all tasks
+STATUS_LINE_RUNNING_LIST = "running: {running}"  # wave status line naming the steps that run now, comma-joined
+STATUS_FEATURE_COST_FORMAT = (
+    " · feature ${total:.2f} (fixer ${fixer:.2f}, {share})"  # progress status line suffix: the feature's total USD, the fixer's USD and its share of the total
+)
+ROUND_WORD = "round"  # word before the reviewer round number in a status line
+STATUS_NEXT_RETRY = "dev retrying"  # next action shown after a reviewer FAIL of the current round
+STEP_LABEL_REVIEW = "review"  # step name of the reviewer role in a status line
+EVENT_LINE_FORMAT = (
+    "{task} {event} {role} {verdict}"  # one line the driver prints per orch.jsonl step event as it happens: task, event kind, role, verdict (blank when none)
+)
+TASK_STATE_DONE, TASK_STATE_FAILED, TASK_STATE_OPEN = "done", "failed", "open"  # per-task states of the step state summary
+FOLLOW_INTERVAL_S = 2  # seconds `cs-wave status --follow` waits between two polls of the stage log
+FOLLOW_IDLE_POLLS = 3  # polls in a row with no running step after which `cs-wave status --follow` ends with the stage
+FIX_ROUNDS_MAX = 2  # fix rounds of the audits of a code stage (the second one goes to the lead when its audits still say FIXES)
+REPORT_ONLY_FIX_ROUNDS = 1  # fix rounds of the audits of a stage whose tasks are all `Type: report`: a report has no code to fix twice
+GATE_SMOKE_MODULES = ("pytest",)  # modules the gate env must import before a stage dispatches; one that does not import blocks the stage in preflight
+GATE_SMOKE_ARGV = (
+    "uv",
+    "run",
+    "--frozen",
+    "--no-sync",
+    "--project",
+    "{repo}",
+    "python",
+    "-I",
+    "-c",
+    "import {module}",
+)  # command that runs the import smoke in the gate env (the uv venv scripts/dev.sh uses); {repo} and {module} are filled in
+VIBE_NO_VERDICT_RETRIES = 1  # re-runs on vibe of a session whose report file has no VERDICT line, before the role falls back to claude
+VIBE_NO_VERDICT_NOTE = (
+    "Your report file has no VERDICT line. Finish the report and end it with its VERDICT line, then answer."  # text added to the prompt of that re-run
+)

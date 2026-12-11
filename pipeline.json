@@ -13,7 +13,11 @@
     "mkdir -p",
     "./gitleaks detect",
     "rc=0",
-    "exit $rc"
+    "exit $rc",
+    "shellcheck --severity=warning",
+    "hadolint --failure-threshold",
+    "node --test",
+    "tar -xzf"
   ],
   "public_words_baseline": "docs/public-words-baseline.txt",
   "acceptance_prep": [
@@ -54,6 +58,25 @@
   "worktrees": true,
   "public_forbidden_words": [
     "/home/"
+  ],
+  "public_name_hashes": [
+    "340859adf909e276437521f7b423d20d07287717ebce103ae59fc25e5cb4e9c7"
+  ],
+  "public_root_allowed_files": [
+    "Dockerfile",
+    "entrypoint.sh",
+    "run.sh"
+  ],
+  "public_internal_paths": [
+    ".notes/",
+    "docs/inventory/part-",
+    "docs/inventory/stability-after-phase-3",
+    "docs/inventory/test-baseline",
+    "docs/inventory/test-score",
+    "docs/inventory/xdist-trial",
+    "docs/trials/bakeoff-result",
+    "docs/trials/mistral-trial",
+    "docs/trials/usage-audit"
   ],
   "release": {
     "version_files": [

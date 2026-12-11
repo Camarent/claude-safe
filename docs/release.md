@@ -5,7 +5,7 @@ The release step bumps the version, tags the landed commit, pushes the tag and c
 ## Opt-in
 - No `release` section and no `release_script` = no release step. No version bump, no tag, no release.
 - `release_enabled` is true when either key is set.
-- `release_script` is the older hook for a project whose version logic is a script (kata keeps it). When both keys are set, `release_script` wins and the `release` section is not used. `release_problems` reports the clash so the lead removes one.
+- `release_script` is the older hook for a project whose version logic is a script (project-x keeps it). When both keys are set, `release_script` wins and the `release` section is not used. `release_problems` reports the clash so the lead removes one.
 
 ## The `release` section
 | key | default | meaning |
@@ -50,7 +50,7 @@ Both files must hold the version, one match each. `types` is not set, so the def
 3. Nothing lands and the release head is already tagged: the step reports no release. An existing tag on the same commit is reused; a tag on another commit blocks the step. An existing GitHub release is reported, not created again.
 
 ## Tag workflow template
-`.claude/skills/prepare-repo/release-tag.yml` is a tag-triggered build workflow. The pipeline creates the release; the workflow only attaches files to it with `gh release upload --clobber`.
+`agent-pipeline/skills/prepare-repo/release-tag.yml` is a tag-triggered build workflow. The pipeline creates the release; the workflow only attaches files to it with `gh release upload --clobber`.
 - Copy it to `.github/workflows/<name>.yml`, replace the BUILD step, and set `extra_workflow` to that file name.
 - Its tag filter must equal `tag_pattern` (the template uses `v*.*.*`).
 - `_release` stops with a `Blocked` error when `extra_workflow` is not a tracked file at the landed commit.

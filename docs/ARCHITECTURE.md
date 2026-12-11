@@ -1,104 +1,48 @@
 # Architecture
 
-## What it is
+## Map
 claude-safe runs Claude Code in a throwaway Docker container. Only the folder you mount is reachable from the host ([README.md](../README.md)).
-The repo builds the base image and optional toolchain layers, provides host-side dev and release scripts, and carries the pipeline under `.claude/` (agents, tools, practices). The decisions of past stages are in [decisions.md](decisions.md).
+- `Dockerfile` - the base image.
+- `run.sh` - host launcher: builds the profile chain on the base image and starts the container.
+- `profiles/` - optional toolchain layers (`*.Dockerfile`) stacked on the base image.
+- `scripts/` - host-side dev checks, pre-PR gate, config install and sync, agent rendering.
+- `agent-pipeline/` - agents, tools and practices of the pipeline.
+- `docs/` - decisions ([decisions.md](decisions.md)), this map, and per-module contracts in `modules/`.
 
 ## Modules
 - [scripts](modules/scripts.md) - host-side dev checks, pre-PR gate, config install and sync, agent rendering.
 - [profiles](modules/profiles.md) - optional toolchain layers (`profiles/*.Dockerfile`) stacked on the base image.
+- [pipeline](modules/pipeline.md) - the pipeline's module map: the split tool modules and what each part of a planned stage does.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
 - [fixer](modules/fixer.md) - auto-fixer pause hook: one fixer session clears a driver block with open asks, then the driver relaunches; fix reports, later.md line, metrics.
-- [haiku.py](../.claude/tools/haiku.py) - Haiku fallback of the local-model call sites: a pipeline-side module (it imports `pipeline.*`); `search/local.py` lazy-imports its `haiku_fn` for the default fallback.
-- [tests](modules/tests.md) - unit tests of the pipeline tools in `.claude/tools/tests/`, run through ptest.py with per-test scratch TMPDIR and a suite hygiene guard.
-
-## Split tool modules
-Each module below was split out of a larger one under `.claude/tools/`. The module it came from re-exports its names where its callers need them.
-- [cmd_guard_rules.py](../.claude/tools/cmd_guard_rules.py) - sed and servectl rules of cmd_guard.
-- [review_guard_rules.py](../.claude/tools/review_guard_rules.py) - path, git and redirect rules of review_guard.
-- [qrun_parts.py](../.claude/tools/qrun_parts.py) - summary and excerpt parsers of a finished test command's output.
-- [agent_files_rules.py](../.claude/tools/localmodel/agent_files_rules.py) - read-only tool implementations of the explorer model.
-- [localdev_pack.py](../.claude/tools/localmodel/localdev_pack.py) - local developer context pack for a planner or auditor.
-- [localdev_prompt.py](../.claude/tools/localmodel/localdev_prompt.py) - local developer policy file, task-header parsing, command allow-list and system prompt.
-- [plan_context_parts.py](../.claude/tools/localmodel/plan_context_parts.py) - files the local model names per plan request section, and their cache.
-- [audit_web_phases.py](../.claude/tools/pipeline/audit_web_phases.py) - web and UI audit steps and the UX block check.
-- [briefs_leads.py](../.claude/tools/pipeline/briefs_leads.py) - code, doc and test slices of the dev, fix and reviewer briefs.
-- [briefs_notes.py](../.claude/tools/pipeline/briefs_notes.py) - note lines the dev, fix and reviewer briefs carry.
-- [claude_proc.py](../.claude/tools/pipeline/claude_proc.py) - tracking of the headless `claude` processes and the signal guard.
-- [cli_orch_cmds.py](../.claude/tools/pipeline/cli_orch_cmds.py) - green-check of `orch.py retry` before any reset.
-- [cli_plan_batch.py](../.claude/tools/pipeline/cli_plan_batch.py) - `plan.py batch` and the `edit-task` dependency helpers.
-- [cli_wave_ask.py](../.claude/tools/pipeline/cli_wave_ask.py) - BLOCKED ask text of the wave driver.
-- [cli_wave_dry.py](../.claude/tools/pipeline/cli_wave_dry.py) - `--dry-run` of the wave driver in a scratch copy.
-- [cli_wave_lock.py](../.claude/tools/pipeline/cli_wave_lock.py) - lock files of the wave driver.
-- [cli_wave_status.py](../.claude/tools/pipeline/cli_wave_status.py) - status, metrics and follow views of the wave driver.
-- [phases_publish.py](../.claude/tools/pipeline/phases_publish.py) - publish steps after the release merge.
-- [phases_test.py](../.claude/tools/pipeline/phases_test.py) - final test, serve stop and web-test batches.
-- [plan_check_feature.py](../.claude/tools/pipeline/plan_check_feature.py) - feature folder checks of `plan.py check`.
-- [plan_check_notes.py](../.claude/tools/pipeline/plan_check_notes.py) - carried-over and later notes checks, and stage limits.
-- [plan_check_publish.py](../.claude/tools/pipeline/plan_check_publish.py) - PUBLISH, UX and UI registry checks.
-- [plan_check_stage.py](../.claude/tools/pipeline/plan_check_stage.py) - one stage's TASKS.md checks.
-- [plan_check_task_rules.py](../.claude/tools/pipeline/plan_check_task_rules.py) - affected-pin warnings of a task.
-- [plan_phases.py](../.claude/tools/pipeline/plan_phases.py) - Plan.md phase rows and phase folders.
-- [plan_rules_done.py](../.claude/tools/pipeline/plan_rules_done.py) - done-when, acceptance and release-flag rules.
-- [plan_rules_gates.py](../.claude/tools/pipeline/plan_rules_gates.py) - gate and path rules of plan_rules.
-- [pr_checks.py](../.claude/tools/pipeline/pr_checks.py) - CI, check-run and PR-alert gates before a stage PR merges.
-- [pr_land.py](../.claude/tools/pipeline/pr_land.py) - local merge, branch cleanup and dependabot sweep of a stage branch.
-- [steps_dispatch.py](../.claude/tools/pipeline/steps_dispatch.py) - dispatch helpers of the per-task state machine.
-- [steps_gate.py](../.claude/tools/pipeline/steps_gate.py) - escalation gate before the Sonnet dev.
-- [steps_phase.py](../.claude/tools/pipeline/steps_phase.py) - parallel phase steps and the web-tester flow.
-- [vibe_confine_rules.py](../.claude/tools/pipeline/vibe_confine_rules.py) - recursive-grep rewrite of the Vibe bash hook.
-- [worktree_marks.py](../.claude/tools/pipeline/worktree_marks.py) - merged and review state of a job worktree.
-- [worktree_refresh.py](../.claude/tools/pipeline/worktree_refresh.py) - refresh of a job worktree onto its stage branch.
-- [worktree_setup.py](../.claude/tools/pipeline/worktree_setup.py) - seed of a fresh job worktree.
-- [retro_gate_lines.py](../.claude/tools/retro/retro_gate_lines.py) - escalation, review-round, block and phase-size lines of the stage retro.
-- [retro_waves.py](../.claude/tools/retro/retro_waves.py) - wave and tool-use numbers of the stage retro.
-- [ask_index.py](../.claude/tools/search/ask_index.py) - index side of ask_code: ctags symbols, chunks and the embedding cache.
+- [haiku.py](../agent-pipeline/tools/haiku.py) - Haiku fallback of the local-model call sites: a pipeline-side module (it imports `pipeline.*`); `search/local.py` lazy-imports its `haiku_fn` for the default fallback.
+- [tests](modules/tests.md) - unit tests of the pipeline tools in `agent-pipeline/tools/tests/`, run through ptest.py with per-test scratch TMPDIR and a suite hygiene guard.
 
 ## Flow
 1. [Dockerfile](../Dockerfile) builds the base image.
 2. [run.sh](../run.sh) builds the profile chain, each layer on the image before it, and starts the container. Each result is cached under the profile names.
 3. Inside the container, [entrypoint.sh](../entrypoint.sh) is the entry point.
-4. On the host, `scripts/dev.sh` runs lint, format, mypy and the test suite through [ptest.py](../.claude/tools/ptest.py). [image_test.sh](../scripts/image_test.sh) runs the same suite in the image. [pr-gate.sh](../scripts/pr-gate.sh) runs both plus gitleaks as the pre-PR gate.
-5. [sync-claude-config.sh](../scripts/sync-claude-config.sh) copies `.claude/` into `~/.claude` through [install-claude-config.sh](../scripts/install-claude-config.sh). It is a dry run unless `--apply` is given. `--compare` writes nothing and is the check the driver runs after a phase merge.
-6. [host_agents.py](../scripts/host_agents.py) renders `.claude/agents/*.md` for the host. It is a dry run unless `--apply` is given.
+4. On the host, `scripts/dev.sh` runs lint, format, mypy and the test suite through [ptest.py](../agent-pipeline/tools/ptest.py). [image_test.sh](../scripts/image_test.sh) runs the same suite in the image. [pr-gate.sh](../scripts/pr-gate.sh) runs both plus gitleaks as the pre-PR gate.
+5. [sync-claude-config.sh](../scripts/sync-claude-config.sh) copies `agent-pipeline/` into `~/.claude` through [install-claude-config.sh](../scripts/install-claude-config.sh). It is a dry run unless `--apply` is given. `--compare` writes nothing and is the check the driver runs after a phase merge.
+6. [host_agents.py](../scripts/host_agents.py) renders `agent-pipeline/agents/*.md` for the host. It is a dry run unless `--apply` is given.
 
 ## Entry points
 - `run.sh` - start a session. `--here` mounts the current folder; `--rebuild` rebuilds the base and the profiles.
 - `scripts/dev.sh` - the dev subcommands are listed in [scripts](modules/scripts.md).
 - `scripts/pr-gate.sh` (`cs-pr-gate`) - the pre-PR gate. It never merges or pushes.
 - [pipeline_auto.py](../scripts/pipeline_auto.py) - starts a planned stage or feature in auto permission mode (opt-in).
-- [entry.py](../.claude/tools/pipeline/entry.py) - shared entry helpers for the pipeline entry points: the status-line formatter, the shared run flags, the open-phase resolver and the feature-level BLOCKED copy.
-
-## Pipeline
-The pipeline drives a planned stage. It checks the plan, dispatches one dev agent per task into a job worktree, reviews each result, merges the finished waves into the stage branch, runs the tests and audits, and opens the PR. Each part below keeps one job.
-
-- Plan checks: [plan_check.py](../.claude/tools/pipeline/plan_check.py) (`check_stage`) runs the task-file checks. Each problem line starts with its kind token. [plan_problem.py](../.claude/tools/pipeline/plan_problem.py) (`KIND_LEVELS`) sets the level: an `error` fails `cs-plan check`, a `warn` never does. The per-task checks are in [plan_check_task.py](../.claude/tools/pipeline/plan_check_task.py).
-- Model route: [e1.py](../.claude/tools/pipeline/e1.py) (`model_for`) picks the model of every dev and reviewer dispatch. Each dispatch starts on Haiku. Sonnet runs only on an E1 event (`e1_event`): the dev gate stayed red after the Haiku tries, the dev reported ESCALATE, a reviewer reported ESCALATE, or a fix-gate dev ended BLOCKED or its re-merge FAILed. Why: the cheap model goes first, and the stronger one only where a named failure shows it is needed.
-- Review outcome: [steps_review.py](../.claude/tools/pipeline/steps_review.py) (`_after_reviewer`) decides what a reviewer report does next. A FAIL with a one-line exact fix (`is_exact_fix` in e1.py) gets one more review round. A plain FAIL goes to the lead. A FAIL whose only findings are nits becomes a PASS after the failed rounds (`is_nit_only_fail` in [verdicts.py](../.claude/tools/pipeline/verdicts.py)).
-- Worktrees: [worktree.py](../.claude/tools/pipeline/worktree.py) creates the job worktrees and refreshes a job before it is rebased onto the stage. A retry on a moved stage rebuilds the job branch from the stage tip with `pick_commits`. The old branch tip is kept as a backup ref.
-- Start: [graph_ready.py](../.claude/tools/pipeline/graph_ready.py) (`graph_ready`) is the pure readiness selection: a task starts once its depends are merged and its Predicted paths are free; a wave merges once all its tasks passed.
-- PR ready: [pr_ready.py](../.claude/tools/pipeline/pr_ready.py) (`pr_ready`) is the pr-ready flow: the local gates and the CI wait run beside each other, and the PR is marked ready only after both are green.
-- Plan checks: [plan_late_wave.py](../.claude/tools/pipeline/plan_late_wave.py) (`plan_late_wave`) errors on a task placed in a later wave than its depends need; [plan_hub_chain.py](../.claude/tools/pipeline/plan_hub_chain.py) (`plan_hub_chain`) warns on tasks chained only by one shared file.
-- Merge: [graph.py](../.claude/tools/pipeline/graph.py) decides when each wave step runs. The steps are in [graph_merge_steps.py](../.claude/tools/pipeline/graph_merge_steps.py). A merge that already sits in the stage is recognised in [graph_merge_fix.py](../.claude/tools/pipeline/graph_merge_fix.py) and is not merged again.
-- Release: the opt-in `release` section of `pipeline.json` bumps, tags and releases after the squash-merge. The rules are in [release.md](release.md).
-- Gates: [testrun.py](../.claude/tools/testrun.py) runs each Test line inside one slot of the host-wide gate cap ([gate_slots.py](../.claude/tools/pipeline/gate_slots.py), the `gate_slots` setting).
-- Driver exit: the driver keeps running the other ready tasks. It exits 4 (`EXIT_BLOCKED`, [layout.py](../.claude/tools/pipeline/configuration/layout.py)) only when nothing can run.
-- Settings: named settings live in [literals.py](../.claude/tools/pipeline/configuration/literals.py) and are read with `tool_setting`. Each has a default. A `tool_settings` entry in `pipeline.json` or an env override `CS_<NAME>` replaces it. `pipeline.json` is overlaid by `pipeline.local.json` in the workspace, and then by the `PIPELINE_OVERRIDES` env JSON. The `pipeline.configuration` facade resolves names lazily; a new topic file must be listed in its `_SUBMODULES`.
-- Test selectors: [plan_ptest.py](../.claude/tools/pipeline/plan_ptest.py) (`ptest_selector_problems`) checks that the test words of a `Test:` line match a test file, reading past wrapper words such as `cs-qrun --`.
-- Task size: [planning.py](../.claude/tools/pipeline/configuration/planning.py) (`TASK_FILES_FAIL`) fails `cs-plan check` above 8 predicted files, so a task splits by seam before it is dispatched.
-- Test line checks: [plan_testcmd.py](../.claude/tools/pipeline/plan_testcmd.py) (`check_test_comment`) rejects a `Test:` line that ends with a trailing ` #` comment, because the gate reads the comment as an argument. `check_gate_usage` checks the file paths a gate takes; the `path_flags` list of a `gate_usage` entry in `pipeline.json` names the flags a path may follow ([project.py](../.claude/tools/pipeline/configuration/project.py)).
-- UI e2e plan check: [plan_check_publish.py](../.claude/tools/pipeline/plan_check_publish.py) calls `has_e2e_task` with `skip_fix=True`, so an audit-fix task never counts as the e2e task. The audit reads the same check in [audit_phases.py](../.claude/tools/pipeline/audit_phases.py): once the post-publish `cleanup` step has run, the e2e finding is not re-checked, because cleanup has deleted the task files it reads.
-- BLOCKED retry hint: [cli_wave_ask.py](../.claude/tools/pipeline/cli_wave_ask.py) (`_ask_text`, `_retry_role`) prints the `orch.py retry --step` command. An agent step's retry adds `--note` (`RETRY_NOTE_FLAG` in [verdicts.py](../.claude/tools/pipeline/configuration/verdicts.py)); a merge or script step takes no note.
+- [entry.py](../agent-pipeline/tools/pipeline/entry.py) - shared entry helpers for the pipeline entry points: the status-line formatter, the shared run flags, the open-phase resolver and the feature-level BLOCKED copy.
 
 ## Build and test commands
 - Build images: `./run.sh --rebuild`.
-- Checks: `scripts/dev.sh check` (ruff, format, mypy); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`, `ccn`; `scripts/dev.sh links` (relative links and anchors in the docs).
+- Checks: `scripts/dev.sh check` (ruff, format, mypy, public-words gate); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`; `scripts/dev.sh ccn` (complexity limit 15 over the Python and JavaScript of `agent-pipeline/tools`); `scripts/dev.sh links` (relative links and anchors in the docs).
+- CI (the `ci` workflow) runs check, dead, sec, ccn, links, the cov run, shellcheck over the runner scripts, hadolint over the Dockerfile, and the node test of the UX shots helper. Fetched binaries (hadolint, gitleaks) are checked against a pinned sha256 before they run.
 - Container suite: `scripts/image_test.sh [IMAGE]`.
 - Pre-PR gate: `scripts/pr-gate.sh`.
 - Setup: `scripts/dev.sh sync` needs `uv` and a system Python 3.11+.
-- Tests of the pipeline live in `.claude/tools/tests/` - see [tests](modules/tests.md).
-- Test runner guard: [ptest.py](../.claude/tools/ptest.py) (`unmatched_patterns`) fails the run when a test pattern matches no file, so a missing named test file cannot pass silently. A run from a job worktree imports that worktree's own pipeline code. A test of a broken module makes the run red.
+- Tests of the pipeline live in `agent-pipeline/tools/tests/` - see [tests](modules/tests.md).
+- Test runner guard: [ptest.py](../agent-pipeline/tools/ptest.py) (`unmatched_patterns`) fails the run when a test pattern matches no file, so a missing named test file cannot pass silently. A run from a job worktree imports that worktree's own pipeline code. A test of a broken module makes the run red.
 
 ## Shared state
 - Tool caches and the venv live in `./.uv` of the checkout, or in the folder named by `DEV_UV_DIR`.

@@ -1,0 +1,5 @@
+agent-pipeline/tools/pipeline/ci_drift.py
+agent-pipeline/tools/pipeline/cite_check.py
+agent-pipeline/tools/pipeline/classify.py
+agent-pipeline/tools/pipeline/claude.py
+agent-pipeline/tools/pipeline/cleanup.py
