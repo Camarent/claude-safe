@@ -24,6 +24,7 @@ from pipeline import (
     gate_record,
     gate_secrets,
     gate_slots,
+    gate_source_guards,
     gitx,
     linkguard,
     maincheck,
@@ -186,10 +187,21 @@ def _run_lead(cwd, cmds, runner):
     return notes
 
 
+def job_base(cwd, d, stage):
+    """The job base of the task diff in cwd: the merge-base of HEAD and the stage work branch, else HEAD~1."""
+    return (gitx.try_out(cwd, "merge-base", "HEAD", work_branch(project(d), stage)) or "").strip() or "HEAD~1"
+
+
 def gate_findings(cwd, d, stage):
-    """Secret scan and path-dependent asserts of the task diff in cwd, against the job base (merge-base of HEAD and the stage work branch, else HEAD~1) -> finding lines and scanner note lines."""
-    base = (gitx.try_out(cwd, "merge-base", "HEAD", work_branch(project(d), stage)) or "").strip() or "HEAD~1"
+    """Secret scan and path-dependent asserts of the task diff in cwd, against the job base -> finding lines and scanner note lines."""
+    base = job_base(cwd, d, stage)
     return gate_secrets.scan_diff(cwd, base, project(d)) + gate_paths.path_dependent_tests(cwd, base)
+
+
+def _guard_red(cwd, d, stage, runner, slots):
+    """-> (verdict, note) of the source guard run when it is red, else None. Nothing runs unless `source_guard_tests` lists a file that exists and the diff changes a test file."""
+    cmd = gate_source_guards.guard_cmd(project(d), cwd, job_base(cwd, d, stage))
+    return _run_line(cwd, cmd, runner, slots) if cmd else None
 
 
 def _gate(cwd, d, stage, scan):
@@ -325,6 +337,9 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
         red = _run_line(cwd, affected, runner, slots)
         if red:
             return red
+    red = _guard_red(cwd, d, stage, runner, slots)
+    if red:
+        return red
     lead_notes = _run_lead(cwd, leads, runner)  # a red lead-verified line is a note, never a BLOCKED or FAIL of the dev
     fail, skips = _diff_findings(cwd, d, stage, task, diff_fn)
     if fail:
