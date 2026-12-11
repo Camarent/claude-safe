@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
 from pipeline import session as session_mod
-from pipeline.cli_wave_ask import open_asks
+from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
     BLOCKED_FILE,
     EXIT_BLOCKED,
@@ -27,17 +27,13 @@ from pipeline.configuration import (
     FIXER_MAX_RUNS_KEY,
     FIXER_PROMPT,
     FIXES_DIR,
-    ORCH_LOG,
     RUN_MODE,
     STAGE_OPT,
-    TASKS_FILE,
     USAGE_TOKEN_KEYS,
     WORK_DIR,
     project,
 )
 from pipeline.fixer_report import FixHeader, parse_header
-from pipeline.tasks import parse_tasks
-from pipeline.util import read_jsonl
 
 RunDriver = Callable[[], int]
 RunFixer = Callable[[str, list[str], list[str]], dict | None]  # returns the session usage dict, None when none is reported
@@ -113,13 +109,6 @@ def supervise(
             return code
 
 
-def _known_steps(stage: str) -> set[str]:
-    """The step ids a stage knows: the task ids of its TASKS.md and every step named in its orch.jsonl."""
-    known = {row["id"] for row in parse_tasks(os.path.join(stage, TASKS_FILE))}
-    known.update(ev["task"] for ev in read_jsonl(os.path.join(stage, ORCH_LOG)) if isinstance(ev.get("task"), str))
-    return known
-
-
 def read_open_asks(stage: str) -> list[str]:
     """The open asks of a paused stage: the step of each BLOCKED.md line whose step the stage knows, in order, each once.
 
@@ -132,8 +121,8 @@ def read_open_asks(stage: str) -> list[str]:
         return []
     if not msg.strip():
         return []
-    known = _known_steps(stage)
-    steps = list(dict.fromkeys(step for step, _cause, _line, _count in open_asks(msg) if step in known))
+    known = known_steps(stage)
+    steps = list(dict.fromkeys(step for step, _cause, _line, _count in open_asks(msg, known) if step in known))
     return steps or [FIXER_FALLBACK_ASK]
 
 

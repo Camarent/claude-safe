@@ -32,6 +32,7 @@ from .cli_wave_ask import _ask_tail as _ask_tail
 from .cli_wave_ask import _ask_text
 from .cli_wave_ask import _escape_nonprintable as _escape_nonprintable
 from .cli_wave_ask import _retry_role as _retry_role
+from .cli_wave_ask import known_steps as known_steps
 from .cli_wave_dry import CLEANUP_STEP, dry_walk
 from .cli_wave_dry import STUB_VERDICT as STUB_VERDICT
 from .cli_wave_dry import _dry_answer as _dry_answer
@@ -408,7 +409,7 @@ def _blocked(a, c, r):
     if a.max_waves and c.mwave + 1 > a.max_waves:
         print(entry.limit_line(f"max-waves {a.max_waves}"))
         return EXIT_LIMIT
-    msg = _ask_text(a, r.get("message", ""))
+    msg = _ask_text(a, r.get("message", ""), known_steps(c.w))
     entry.write_blocked(c.w, msg + "\n")
     metrics.total_line(c)
     print(entry.blocked_line(c.w, msg))
