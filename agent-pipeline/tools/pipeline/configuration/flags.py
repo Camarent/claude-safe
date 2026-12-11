@@ -57,6 +57,12 @@ SED_PRINT_CMD = rf"(?:{SED_ADDR}(?:,{SED_ADDR})?)?p"  # one sed command allowed:
 SED_PRINT_SCRIPT = (
     rf"{SED_PRINT_CMD}(?:[;\n]{SED_PRINT_CMD})*"  # a sed script: print commands joined by ; or a newline (SED_ADDR has no ; or newline, so the split is exact)
 )
+BUSY_LOOP_NOOP = frozenset(
+    {":", "true", "continue"}
+)  # shell words that do no work: a loop whose body holds only these (and nothing else) spins the CPU; cmd_guard_rules.busy_loop_why denies it
+BUSY_LOOP_WAIT = frozenset(
+    {"sleep", "read", "wait"}
+)  # shell words that wait in a loop head (`while sleep 5`, `while read line`, `while wait -n`): a loop whose head runs one does not spin; cmd_guard_rules.busy_loop_why allows it
 BASH_ALLOW = (  # `Bash(<pattern>)` entries of the headless allowlist; a compound command needs every part allowed; pipeline.json `bash_allow` replaces it
     f"python3 -I {TOOLS_DIR}/*",
     f"{PY_INLINE} *",
