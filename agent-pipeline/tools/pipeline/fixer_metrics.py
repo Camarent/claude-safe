@@ -4,17 +4,18 @@ import collections
 import os
 
 from pipeline.configuration import EV_FIXER_RUN, FIX_STATUSES, METRICS_LOG
-from pipeline.util import append_jsonl, now
+from pipeline.util import append_jsonl, now, read_jsonl
 
 RUN_FAILED = "failed"  # a run that wrote no fix report: counts as failed, never as fixed
 RUN_STATUSES = (*FIX_STATUSES, RUN_FAILED)
 
 
-def record_run(stage_dir, *, ask_ids, start, end, status, tokens=None, cost_usd=None):
+def record_run(stage_dir, *, ask_ids, start, end, status, tokens=None, cost_usd=None, block_digest=None):
     """Append one fixer_run row to stage_dir's metrics log.
 
     ask_ids: the ask ids the run worked on. start, end: epoch seconds. status: one of RUN_STATUSES.
-    tokens and cost_usd are None when the session did not report them. Raises ValueError on an unknown status.
+    tokens and cost_usd are None when the session did not report them. block_digest: the digest of the block text the run
+    started on (None when not given). Raises ValueError on an unknown status.
     """
     if status not in RUN_STATUSES:
         raise ValueError(f"unknown fixer run status: {status!r}")
@@ -28,8 +29,14 @@ def record_run(stage_dir, *, ask_ids, start, end, status, tokens=None, cost_usd=
         "status": status,
         "tokens": tokens,
         "cost_usd": cost_usd,
+        "block_digest": block_digest,
     }
     append_jsonl(os.path.join(stage_dir, METRICS_LOG), row)
+
+
+def read_runs(stage_dir) -> list[dict]:
+    """The fixer_run rows of stage_dir's metrics log, oldest first. [] when the log is missing."""
+    return [r for r in read_jsonl(os.path.join(stage_dir, METRICS_LOG)) if r.get("ev") == EV_FIXER_RUN]
 
 
 def summary_line(rows) -> str:
