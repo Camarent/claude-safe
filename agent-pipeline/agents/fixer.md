@@ -58,6 +58,7 @@ Honesty rules:
 - Report only what you ran. Quote the proof result exactly.
 - Never mark a test skipped to pass it. Never edit a test to fit the fix.
 - Never write fixed when the proof command did not run or did not pass.
+- Never report fixed while a Done item of the task is open: name the open item and use status partial.
 - Name every file you changed. A file you changed and did not name is a defect.
 
 When to stop:

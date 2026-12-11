@@ -47,6 +47,10 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
   |---|---|
   | Done/Test needs facts the repo lacks (tool semantics, API behaviour, peer deps, call-site inventory) | first task `Type: research`; code tasks depend on it, name its `Outputs:` |
   | Goal/Done says `unknown`, `check whether`, `verify that X supports`, `investigate`, `find out` | the same; else `cs-plan check` warns `research-hint:` |
+- Done that reuses a cache names the record writer that fills it. A sha256 pin names the exact asset file it hashes.
+- Read the full tool output before counting findings; never count from a shortened tail.
+- Write the acceptance checklist with `cs-plan acceptance --feature F --file P`.
+- A docs or closing-record task blocked on an unfixed item: its fix inserts a code task before the record task.
 - Criteria first: write the Acceptance checklist and each `Done:` before task bodies. `Done:` is numbered `C1`, `C2`, ...; each names the one command or `file symbol` that proves it. A negative grep never bans a bare tag (`"<script"`): narrow it with an attribute or path (`neg:` warning). Unprovable criteria are rewritten or marked `eyes:`. Verify every cited file, symbol and test filter exists.
 - Wiring: every new module has a task that mounts it from the real entry (entry, bundle, cli, route or e2e), with a Done proving reach. Split a mount only with a `Mounts:` link.
 - Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, `&&`, `|` chains outside the qrun form. Model set on every Agent call.

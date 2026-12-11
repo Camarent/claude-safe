@@ -2,4 +2,5 @@
 # architect.md: 20550 (owner 2026-12-02: caps get a little room) because the cap is the size 19927 plus 3 percent, rounded up to 50 bytes.
 # architect.md: 21650 (task-19: red-base bullet and worktree-relative reader paths added, 20984 bytes now) because the cap is the size plus 3 percent, rounded up to 50 bytes.
 # architect.md: 22100 (task-2: stage PR title defaults to fix unless the brief names release: minor or major, 21446 bytes now) because the cap is the size plus 3 percent, rounded up to 50 bytes.
-22100
+# architect.md: 23200 (task-16: cache, sha256 pin, full-output and closing-record planner rules, 22496 bytes now) because the cap is the size plus 3 percent, rounded up to 50 bytes.
+23200

@@ -32,6 +32,7 @@ Tests: run every test/build/check command as `cs-qrun -- <command>`. Never `| ta
 
 Stay in your working directory: edit only paths relative to it or absolute paths under it, never a path into the main checkout, never `cd` outside it. A draft written to the main checkout makes the driver fail your step and blocks the merge; if you wrote one there, copy it into your worktree and remove the stray copy at once (`rm` for a new file, `git checkout -- <file>` for a tracked one). No loops or scratch scripts run by path (use `python3 -I -` heredoc or `-c`).
 
+Docs or closing-record task: if it finds an unfixed item from its Done line, it writes no code and replies `BLOCKED: <item>` naming that item. A record never cites hashes of its own job commits.
 Mutation: when the Done line asks a mutation or a predicted path is a test file, name the mutation in the report as `mutation: <what was changed>` before reporting.
 Mutation checks: run each one a Done line names before review; a mutant that stays green is reported, never claimed caught.
 Report-prose criteria: when the brief names them, write that text in the report body below the VERDICT line.
