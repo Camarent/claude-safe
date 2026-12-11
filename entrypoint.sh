@@ -22,6 +22,7 @@ User $FIREWALL_PROXY_USER
 Group $FIREWALL_PROXY_USER
 Listen 127.0.0.1
 Port $FIREWALL_PROXY_PORT
+ConnectPort 443
 Timeout 600
 Filter "$FIREWALL_FILTER"
 FilterExtended Yes
@@ -136,6 +137,8 @@ if [[ "$(id -u)" == "0" ]]; then
         proxyUrl="http://127.0.0.1:$FIREWALL_PROXY_PORT"
         sessionEnv+=("HTTPS_PROXY=$proxyUrl" "HTTP_PROXY=$proxyUrl" "NO_PROXY=localhost,127.0.0.1,::1")
     fi
+    # Root tools are done: remove the root HOME this phase made (that folder only, never an inherited HOME).
+    rm -rf -- "$rootHome"
     exec setpriv "${privArgs[@]}" env "${sessionEnv[@]}" "$0" "$@"
 fi
 

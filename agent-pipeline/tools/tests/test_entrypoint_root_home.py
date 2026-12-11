@@ -99,6 +99,13 @@ class EntrypointRootHomeTest(unittest.TestCase):
             setpriv_args = handle.read().splitlines()
         self.assertIn(f"HOME={CONTAINER_HOME}", setpriv_args)
 
+    def test_root_home_is_removed_before_the_session_starts(self):
+        result = self._run(self.script_text)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        npm_home = self._stub_log("npm")["HOME"]
+        self.assertFalse(os.path.exists(npm_home), "root HOME outlived the root phase: " + npm_home)
+        self.assertTrue(os.path.isdir(self.persistent_home), "persistent home must stay")
+
     def test_without_home_export_the_fresh_home_check_fails(self):
         self.assertIn(PERSISTENT_HOME_LINE, self.script_text)
         mutant = self.script_text.replace(PERSISTENT_HOME_LINE, "")

@@ -293,6 +293,22 @@ class RunHomeTest(unittest.TestCase):
         self.assertEqual(self.read(os.path.join(self.state, ".claude", "settings.json")), '{"model": "x"}')
         self.assertFalse(os.path.exists(os.path.join(self.pipeline, CREDENTIALS)))
 
+    def test_symlinked_claude_dir_in_state_refuses_and_leaves_target_alone(self):
+        target = os.path.join(self.tmp.name, "link-target")
+        os.makedirs(target)
+        with open(os.path.join(target, CREDENTIALS), "w", encoding="utf-8") as f:
+            f.write('{"token": "far"}')
+        os.makedirs(self.state)
+        os.symlink(target, os.path.join(self.state, ".claude"))
+        self.seed_legacy()
+        result = self.run_result()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("is a symlink", result.stderr)
+        self.assertEqual(sorted(os.listdir(target)), [CREDENTIALS])
+        self.assertEqual(self.read(os.path.join(target, CREDENTIALS)), '{"token": "far"}')
+        self.assertTrue(os.path.islink(os.path.join(self.state, ".claude")))
+        self.assertEqual(self.legacy_dirs(), [])
+
     def create_root_tool_items(self):
         """Create the three root tool items in the pipeline source dir, as the checkout has them."""
         for item in ROOT_TOOL_ITEMS:
