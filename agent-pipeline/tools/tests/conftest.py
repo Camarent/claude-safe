@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from tests.support.child_leak import live_children
+from tests.support.child_leak import install_start_recorder, live_children, remove_start_recorder, started_pids
 
 # No background `git maintenance` / gc in test repos (same as ptest.py QUIET_GIT).
 _GIT_QUIET = {
@@ -61,11 +61,13 @@ def pytest_configure(config: pytest.Config) -> None:
     if "GIT_CONFIG_COUNT" not in os.environ:
         os.environ.update(_GIT_QUIET)
     os.environ.update(_SUITE_ENV)
+    install_start_recorder()
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
     del config  # pytest hook signature; unused here
     global _saved_tempdir
+    remove_start_recorder()
     for key, value in _saved_env.items():
         if value is None:
             os.environ.pop(key, None)
@@ -97,7 +99,7 @@ def pytest_sessionfinish(session, exitstatus):
         shutil.rmtree(_session_dir, ignore_errors=True)
     if _is_xdist_controller(session.config):
         return  # its children are the xdist workers; each worker checks its own
-    leaked = live_children()
+    leaked = live_children(started=started_pids())  # only children this session started; adopted orphans of others are not ours
     if leaked:
         lines = "\n".join(f"  pid {pid}: {cmd[:120]}" for pid, cmd in leaked)
         sys.stderr.write(f"\nleaked child processes at session end (a test started them and did not stop them):\n{lines}\n")
