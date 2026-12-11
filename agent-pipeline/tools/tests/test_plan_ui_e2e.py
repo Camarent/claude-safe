@@ -22,8 +22,8 @@ class UiE2eTest(unittest.TestCase):
         self.d = tracked_mkdtemp()
         git(self.repo, "init", "-q", "-b", "main")
 
-    def stage(self, flags, last_done, first_done=DECOY_DONE):
-        """A two-wave stage: task-1 in W1 (done = FIRST_DONE), task-2 in W2 (done = LAST_DONE)."""
+    def stage(self, flags, last_done, first_done=DECOY_DONE, ui_task=True):
+        """A two-wave stage: task-1 in W1 (done = FIRST_DONE, a UI task unless UI_TASK is False), task-2 in W2 (done = LAST_DONE)."""
         Path(self.d, "TASKS.md").write_text(
             f"# Stage\n\nflags: {flags}\n\n## Tasks\n"
             "- task-1 build the page - review: wave W1\n"
@@ -31,7 +31,8 @@ class UiE2eTest(unittest.TestCase):
             "## Graph\nwave 1: task-1 | wave 2: task-2\n",
             encoding="utf-8",
         )
-        Path(self.d, "task-1.md").write_text(f"Goal: build\n{first_done}\n", encoding="utf-8")
+        ui_lines = "UI: yes\nPredicted paths: web/app.tsx\n" if ui_task else ""
+        Path(self.d, "task-1.md").write_text(f"Goal: build\n{ui_lines}{first_done}\n", encoding="utf-8")
         Path(self.d, "task-2.md").write_text(f"Goal: check\n{last_done}\n", encoding="utf-8")
 
     def e2e(self):
@@ -70,6 +71,10 @@ class UiE2eTest(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertTrue(out[0].startswith(E2E_PREFIX))
         self.assertNotIn("last wave", out[0])
+
+    def test_ui_stage_with_no_ui_task_is_left_to_the_ui_flag_error(self):
+        self.stage("ui", DECOY_DONE, ui_task=False)
+        self.assertEqual(self.e2e(), [])
 
     def test_non_ui_stage_is_untouched_even_with_the_decoy(self):
         self.stage("docs", DECOY_DONE)
