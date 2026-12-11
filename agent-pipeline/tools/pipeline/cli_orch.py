@@ -177,8 +177,7 @@ def _dispatch_action(a, log, evs, act):
     return {
         "action": "dispatch",
         "dispatches": [
-            {k: v for k, v in d.items() if k not in ("task", "role", "why", "free", "head", "tasks") and not (k == "effort" and v is None)}
-            for d in act["dispatches"]
+            {k: v for k, v in d.items() if k not in ("task", "why", "free", "head", "tasks") and not (k == "effort" and v is None)} for d in act["dispatches"]
         ],
     }
 
