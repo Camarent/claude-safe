@@ -386,6 +386,7 @@ EV_SESSION_END = "session_end"  # orch.jsonl: a dispatch's session ended with no
 SESSION_TIMEOUT_RESULT = "wave: session timeout"  # result of a claude run killed at its wall cap; session_end reason maps it
 CLAUDE_RC_PREFIX = "wave: claude rc="  # result of a claude run that exited non-zero; the exit code follows the prefix
 SESSION_END_STOPPED = "driver stopped"  # session_end reason: the driver stopped while the session ran
+SESSION_END_STOPPED_BY = "driver stopped by {}"  # the same reason once the stop signal is known (its name and number fill the braces)
 SESSION_END_WALL_CAP = "wall cap"  # session_end reason: the session hit its wall-clock cap
 SESSION_END_TURN_CAP = "turn cap {}"  # session_end reason: the session hit its turn cap (the cap value fills the braces)
 SESSION_END_UNKNOWN = "unknown"  # session_end reason as cmd_next names it when the stage log has no session_end event for the dispatch
