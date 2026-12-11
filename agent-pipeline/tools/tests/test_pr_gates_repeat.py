@@ -27,7 +27,7 @@ CFG = {
     "gates_final": [],
 }
 CHECK = "scripts/dev.sh check"
-CCN = "scripts/dev.sh ccn"
+COMPLEXITY_GATE = "scripts/dev.sh ccn"
 EXTRA_CI = "scripts/dev.sh extra-ci"
 
 
@@ -65,7 +65,7 @@ class PrGatesRepeatTest(unittest.TestCase):
         self.record_pass()
         seen, note = self.run_gates()
         self.assertNotIn(CHECK, seen)
-        self.assertIn(CCN, seen)
+        self.assertIn(COMPLEXITY_GATE, seen)
         self.assertIn(EXTRA_CI, seen)
         self.assertIn(f"skipped {CHECK}: identical passed tree", note)
         self.assertIn("passed at ", note)
@@ -99,14 +99,14 @@ class PrGatesRepeatTest(unittest.TestCase):
         self.assertIn(CHECK, seen)
 
     def test_record_of_other_gate_does_not_skip_gate(self):
-        self.record_pass(cmd=CCN)
+        self.record_pass(cmd=COMPLEXITY_GATE)
         seen, _note = self.run_gates()
         self.assertIn(CHECK, seen)
-        self.assertNotIn(CCN, seen)
+        self.assertNotIn(COMPLEXITY_GATE, seen)
 
     def test_gate_that_edits_tree_makes_later_gate_run_again(self):
-        """CHECK runs first and writes a file, so the tree moves off the start tree; CCN's green record is for the start tree, so CCN runs."""
-        self.record_pass(cmd=CCN)
+        """CHECK runs first and writes a file, so the tree moves off the start tree; COMPLEXITY_GATE's green record is for the start tree, so COMPLEXITY_GATE runs."""
+        self.record_pass(cmd=COMPLEXITY_GATE)
         fake = FakeRunner()
 
         def writing_runner(args, cwd, timeout, env=None):
@@ -117,7 +117,7 @@ class PrGatesRepeatTest(unittest.TestCase):
 
         pr_ops._gates_gate(self.repo, CFG, "stage/x", runner=writing_runner)
         self.assertIn(CHECK, fake.seen)
-        self.assertIn(CCN, fake.seen)
+        self.assertIn(COMPLEXITY_GATE, fake.seen)
 
     def pass_through_final_test(self, cmd):
         """Run CMD through the final-test runner, which writes the real record, then run the pr-ready gates on it."""
