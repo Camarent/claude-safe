@@ -25,7 +25,15 @@ from pathlib import Path
 # so a job worktree run imports the worktree's agent-pipeline/tools pipeline, not the main checkout's. Test: test_ptest_nomatch.py.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import gitx
-from pipeline.configuration import DEFAULT_WORKSPACE, HOME_GUARD_IGNORE_KEY, HOME_GUARD_PATHS_KEY, JOB_BRANCH_PREFIX, MERGE_ONLY_TESTS_KEY, project
+from pipeline.configuration import (
+    DEFAULT_WORKSPACE,
+    HOME_GUARD_IGNORE_KEY,
+    HOME_GUARD_PATHS_KEY,
+    HOME_GUARD_RELINK_KEY,
+    JOB_BRANCH_PREFIX,
+    MERGE_ONLY_TESTS_KEY,
+    project,
+)
 from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from pipeline.session_procs import kill_members, session_members
 
@@ -239,6 +247,7 @@ def warn_branch_changes(before, after, files=(), heads=("", "")):
 
 
 ABSENT = "absent"  # the digest of a configured home path that does not exist
+LINK_PREFIX = "link to "  # the digest prefix of a relinkable launcher that is a symlink: then the real target relative to home follows
 
 
 def file_digest(path):
@@ -256,8 +265,21 @@ def file_digest(path):
     return f"{size} {h.hexdigest()}"
 
 
-def home_snapshot(home, rels, ignore=()):
-    """{path below home: digest} for each configured rel path: every file under a folder (file names, sizes, sha256), a file, or ABSENT. Paths are relative to home; a path matching an `ignore` glob is left out. Symlinked folders are followed (followlinks=True) with a realpath cycle guard, so a change inside one is hashed."""
+def home_link_digest(home, path):
+    """-> the snapshot value of a symlink: LINK_PREFIX plus its real target relative to the real home (a symlinked home resolves too)."""
+    return LINK_PREFIX + os.path.relpath(os.path.realpath(path), os.path.realpath(home))
+
+
+def entry_digest(home, rel_path, path, relinks):
+    """-> the snapshot value of one home file: a symlink whose rel_path is a relinkable launcher hashes as its target, any other file by content."""
+    if rel_path in relinks and os.path.islink(path):
+        return home_link_digest(home, path)
+    return file_digest(path)
+
+
+def home_snapshot(home, rels, ignore=(), relinks=None):
+    """{path below home: digest} for each configured rel path: every file under a folder (file names, sizes, sha256), a file, or ABSENT. Paths are relative to home; a path matching an `ignore` glob is left out. A `relinks` key (rel path of a launcher) that is a symlink hashes as its target, see home_link_digest. Symlinked folders are followed (followlinks=True) with a realpath cycle guard, so a change inside one is hashed."""
+    relinks = relinks or {}
     snap = {}
     for rel in rels:
         top = os.path.join(home, rel)
@@ -274,17 +296,24 @@ def home_snapshot(home, rels, ignore=()):
                     path = os.path.join(root, name)
                     rel_path = os.path.relpath(path, home)
                     if not any(fnmatch.fnmatch(rel_path, g) for g in ignore):
-                        snap[rel_path] = file_digest(path)
+                        snap[rel_path] = entry_digest(home, rel_path, path, relinks)
         elif os.path.isfile(top):
-            snap[rel] = file_digest(top)
+            snap[rel] = entry_digest(home, rel, top, relinks)
         else:
             snap[rel] = ABSENT
     return snap
 
 
-def home_changed(before, after):
-    """Sorted paths whose digest differs between two snapshots (a created, changed or removed file counts)."""
-    return sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+def relink_accepted(before, after, glob):
+    """-> True when a relinkable launcher is a symlink before and after and its new target matches the glob (fnmatch, relative to home)."""
+    is_link = isinstance(before, str) and before.startswith(LINK_PREFIX) and isinstance(after, str) and after.startswith(LINK_PREFIX)
+    return glob is not None and is_link and fnmatch.fnmatch(after[len(LINK_PREFIX) :], glob)
+
+
+def home_changed(before, after, relinks=None):
+    """Sorted paths whose digest differs between two snapshots (a created, changed or removed file counts), except a relinkable launcher relinked to a target its `relinks` glob allows."""
+    relinks = relinks or {}
+    return sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and not relink_accepted(before.get(k), after.get(k), relinks.get(k)))
 
 
 def report_home_changes(changed):
@@ -302,6 +331,11 @@ def home_guard_paths():
 def home_guard_ignore():
     """-> globs of home files the running session writes itself, left out of the home hash (configuration home_guard_ignore)."""
     return project(DEFAULT_WORKSPACE)[HOME_GUARD_IGNORE_KEY]
+
+
+def home_guard_relink():
+    """-> {launcher path below $HOME: glob of the link targets the updater may relink it to} (configuration home_guard_relink)."""
+    return project(DEFAULT_WORKSPACE)[HOME_GUARD_RELINK_KEY]
 
 
 def run_guarded(tests_dir, name, cov_dir=None):
@@ -385,7 +419,8 @@ def main(argv=None):
     claude_before = main_claude_status()
     branch_before, head_before = main_branch_state(), main_head()
     home = os.path.expanduser("~")
-    home_before = home_snapshot(home, home_guard_paths(), home_guard_ignore())
+    relinks = home_guard_relink()
+    home_before = home_snapshot(home, home_guard_paths(), home_guard_ignore(), relinks)
     cov_dir = new_cov_dir(a.cov or bool(a.cov_xml))
     res, switched = run_all(a.dir, names, cov_dir, a.jobs)
     print_slowest(res)
@@ -397,7 +432,7 @@ def main(argv=None):
     branch_moved = warn_branch_changes(
         branch_before, main_branch_state(), switched, (head_before, main_head())
     )  # a switched branch or moved head fails the run: it blocks merge-w3
-    home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore())))
+    home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore(), relinks), relinks))
     skip_failed = skips_fail_run(skipped)
     cov_rc_failed = report_cov(cov_dir, a.cov_xml) if cov_dir else 0
     return int(any((bad, skip_failed, cov_rc_failed, branch_moved, home_moved)))

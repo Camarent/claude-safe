@@ -94,6 +94,10 @@ HOME_GUARD_IGNORE_DEFAULT = [
     ".claude/.provision-manifest",
 ]  # the `home_guard_ignore` default: fnmatch globs (relative to $HOME) of files the running Claude session itself writes (fnmatch `*` crosses `/`, so a folder glob covers its whole tree)
 HOME_GUARD_IGNORE_KEY = "home_guard_ignore"  # the PROJECT_DEFAULTS key below
+HOME_GUARD_RELINK_DEFAULT = {
+    ".local/bin/claude": ".local/share/claude/versions/*",
+}  # the `home_guard_relink` default: a launcher path below $HOME -> fnmatch glob (relative to $HOME) of the link targets an updater may relink it to; any other change to it still fails the run
+HOME_GUARD_RELINK_KEY = "home_guard_relink"  # the PROJECT_DEFAULTS key below
 HOME_GUARD_PATHS_KEY = "home_guard_paths"  # the PROJECT_DEFAULTS key above: paths below $HOME that ptest proves unchanged
 DEV_GATE_FULL_CMDS_DEFAULT = ["scripts/dev.sh cov", "scripts/dev.sh gate"]  # the `dev_gate_full_cmds` default: the dev gate's full commands
 DEV_GATE_REPEAT_MAX_DEFAULT = 1  # the `dev_gate_repeat_max` default: a red dev gate run repeats no more than this many times
@@ -182,6 +186,7 @@ PROJECT_DEFAULTS: dict = {
     "findings_fix_rounds": 2,  # most fix rounds one pr-ready FAIL on code-scanning findings may start before the task is BLOCKED
     "home_guard_paths": HOME_GUARD_PATHS_DEFAULT,  # paths below $HOME that ptest hashes before and after a run (a changed one fails the run); a missing path hashes as absent
     "home_guard_ignore": HOME_GUARD_IGNORE_DEFAULT,  # globs of home files ptest leaves out of the home hash (session-written state)
+    "home_guard_relink": HOME_GUARD_RELINK_DEFAULT,  # launcher path below $HOME -> glob of link targets an updater may relink it to; a project setting replaces it
     "fixer": {
         "enabled": FIXER_ENABLED_DEFAULT,
         "max_runs": FIXER_MAX_RUNS_DEFAULT,
