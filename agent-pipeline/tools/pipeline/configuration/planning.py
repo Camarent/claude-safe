@@ -243,6 +243,31 @@ REGEX_GREP_FIXED_LETTER = "F"  # short grep option (one dash, grouped allowed): 
 REGEX_GREP_VALUE_OPTS = ("-A", "-B", "-C", "-m")  # grep options whose value is the next word, not a path or pattern
 TEST_ROOTS_KEY = "test_roots"  # pipeline.json: list of {"runner", "root"}: a test runner runs inside its root, so a Test: path must not repeat the root (plan_testroot.check_vitest_root)
 TEST_ROOT_PREFIX = "testroot:"  # error prefix of plan_testroot.check_vitest_root
+TEST_CONFIG_PREFIX = "test-config:"  # error prefix of plan_testroot.check_front_config: a front-end Test: line runs where its runner finds no config
+FRONT_CONFIG_GLOBS = {  # runner -> basename globs of its config file, matched in one folder (plan_testroot._holds_config)
+    "vitest": ("vitest.config.*", "vitest.workspace.*", "vite.config.*"),
+    "jest": ("jest.config.*",),
+}
+FRONT_RUNNERS = tuple(FRONT_CONFIG_GLOBS)  # front-end test runners a Test: line may run, directly, through npx or through a package script (plan_testroot)
+FRONT_PKG_CONFIG_KEYS = {"jest": "jest"}  # runner -> the package file key that holds its config (plan_testroot._holds_config)
+FRONT_WRAPPERS = ("cs-qrun", "npx", "npm", "pnpm", "yarn", "exec", "dlx", "node", "env", "cross-env")  # words that may stand before a runner and still run it
+FRONT_ASSIGN_RE = r"^\w+="  # an environment assignment before a command name
+FRONT_TEST_FILE_RE = r"\.(test|spec)\.[cm]?[jt]sx?$|(^|/)__tests__/"  # a Test: word that names a test file, not a redirect target or an option value
+FRONT_CONFIG_FLAG = "--config"  # the runner flag that names its config file; the hint of the test-config error
+FRONT_CONFIG_FLAGS = (
+    FRONT_CONFIG_FLAG,
+    "-c",
+    "--root",
+    "--rootDir",
+    "--dir",
+    "--prefix",
+)  # runner flags that pick the config or the folder: a Test: line with one is never test-config
+FRONT_ENV_PREFIXES = ("VITEST_", "JEST_")  # an environment assignment with one of these name prefixes picks the runner's folder (plan_testroot)
+FRONT_CD_WORD = "cd"  # a Test: line that changes folder first is not checked: its run folder is not the repo root (plan_testroot)
+FRONT_PKG_MANAGERS = ("npm", "pnpm", "yarn")  # a Test: line that runs one of these runs the package script it names (plan_testroot)
+FRONT_PKG_RUN_WORD = "run"  # the optional word between a package manager and its script name (`npm run test:web`)
+FRONT_PKG_FILE = "package.json"  # the repo-root package file whose `scripts` table plan_testroot reads
+FRONT_PKG_SCRIPTS_KEY = "scripts"  # the package.json key that maps a script name to its command text
 OUTPUT_PATH_PREFIX = "outputs:"  # error prefix of plan_outputs.check_output_paths: a code task's Predicted path is scratch output under the work folder or git-ignored (never committed)
 IGNORED_DONE_PREFIX = "ignored-done:"  # error prefix of plan_outputs.check_output_paths: a path-like token on a Done/Goal/Test line is git-ignored
 WORKTREE_PATH_PREFIX = "worktree:"  # error prefix of plan_outputs.check_worktree_paths: an Outputs:/Predicted paths: entry resolves outside the job worktree

@@ -66,6 +66,7 @@ KIND_LEVELS = {
     "grep-case": WARN,  # a Test: grep -q without -i on one of the task's own Outputs files (plan_testcmd)
     "regex-anchor": ERROR,  # a Test/Done grep regex over many paths with no anchor and no -F (plan_regex_clause)
     "testroot": ERROR,  # a Test: path repeats the root of its test runner (plan_testroot)
+    "test-config": ERROR,  # a front-end Test: line runs where its runner finds no config and a folder above the test file holds one (plan_testroot)
     "outputs": ERROR,
     "outputs-abs": ERROR,  # a report or research task's Outputs:/Test: names an absolute main-checkout path (plan_outputs.check_abs_main_paths)
     "research": ERROR,
