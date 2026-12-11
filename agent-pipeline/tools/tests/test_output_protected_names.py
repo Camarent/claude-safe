@@ -12,7 +12,7 @@ from audit import taskgates
 from pipeline import configuration
 from pipeline.configuration import OUTPUT_EXEMPT_NAMES, OUTPUT_PROTECTED_NAMES, OUTPUT_PROTECTED_RES, TASKGATES_FILE_RE, TASKGATES_SHA_NAME
 
-STATE_SUFFIXES = ("_FILE", "_LOG", "_NAME")  # constant name endings that name a file (or a folder) the driver writes or reads
+STATE_SUFFIXES = ("_FILE", "_LOG", "_NAME", "_MARKER", "_LOCK")  # independent expectation of the endings outputs.py derives from
 TEMPLATE_FIELD = r"\{\w+\}"  # a `{field}` placeholder in a file name template
 TEMPLATE_SAMPLE = "x"  # what each placeholder of a template becomes when the test checks it against the protected patterns
 SAMPLE_TASK = "sample-task"  # a task name bound to a constant: the assertions must not depend on the worktree path
@@ -43,6 +43,12 @@ class ProtectedNamesTest(unittest.TestCase):
         exempt = {name for name, _ in OUTPUT_EXEMPT_NAMES}
         unprotected = sorted(f"{name}={value}" for name, value in _bare_file_names().items() if name not in exempt and not _is_protected(value))
         self.assertEqual([], unprotected, "add these to OUTPUT_PROTECTED_NAMES / OUTPUT_PROTECTED_RES or to OUTPUT_EXEMPT_NAMES with a reason")
+
+    def test_protected_names_are_derived_from_the_driver_state_files(self):
+        # no hand-maintained deny-list: every bare driver state file name of the configuration package is a protected name, no list entry needed
+        exempt = {name for name, _ in OUTPUT_EXEMPT_NAMES}
+        expected = {value for name, value in _bare_file_names().items() if name not in exempt and not re.search(TEMPLATE_FIELD, value)}
+        self.assertEqual(expected, set(OUTPUT_PROTECTED_NAMES))
 
     def test_each_exemption_names_a_file_constant_and_gives_one_line_reason(self):
         known = _bare_file_names()

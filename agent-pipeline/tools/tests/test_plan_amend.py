@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_plan
 from pipeline import plan_files as pf
 from tests.isolated import isolate_cwd
+from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -37,6 +38,19 @@ class PlanAmendTest(unittest.TestCase):
 
     def phase(self, name):
         return next(x for x in pf.read_phases(argparse.Namespace(dir=self.d, feature="f")) if x["dir"] == name)
+
+    def stage_tasks(self, phase, ids):
+        """The phase's TASKS.md and task files through the plan writer: a git repo (the check needs the predicted paths in one), stage-init, then one task per id."""
+        git(self.d, "init", "-q")
+        self.assertEqual(self.p("stage-init", "--stage", f"f/phases/{phase}", "--goal", "g")[0], 0)
+        for i in ids:
+            rc, _, err = self.p(
+                "task", "--stage", f"f/phases/{phase}", "--id", str(i), "--title", f"t{i}", "--paths", f"src/{phase}/f{i}.py", "--test", "true", "--done", "ok"
+            )
+            self.assertEqual(rc, 0, err)
+
+    def entries(self, phase):
+        return pf.read_entries(os.path.join(self.d, ".work", "f", "phases", phase))
 
     def test_note_is_appended_to_the_goal_and_the_check_runs(self):
         rc, out, _ = self.p("amend", "--feature", "f", "--phase", "core", "--note", "use the new API")
@@ -77,6 +91,22 @@ class PlanAmendTest(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("01-core: done_when needs src/nope.txt", out)
         self.assertEqual(self.phase("01-core")["done_when"], "cat src/nope.txt")
+
+    def test_amend_keeps_the_whole_task_graph(self):
+        self.stage_tasks("01-core", (1, 2))
+        rc, out, _ = self.p("amend", "--feature", "f", "--phase", "core", "--note", "n")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([e["id"] for e in self.entries("01-core")], ["task-1", "task-2"])  # the amend changed no task
+
+    def test_amend_fails_loudly_when_a_task_file_left_the_graph(self):
+        # the planner rewrote TASKS.md with only the flagged task: the other task file stayed on disk but left the graph
+        self.stage_tasks("01-core", (1, 2))
+        d = os.path.join(self.d, ".work", "f", "phases", "01-core")
+        pf.write_tasks(d, [e for e in pf.read_entries(d) if e["id"] == "task-1"])
+        rc, out, _ = self.p("amend", "--feature", "f", "--phase", "core", "--note", "n")
+        self.assertEqual(rc, 2)
+        self.assertIn("orphan-task", out)
+        self.assertIn("task-2", out)
 
 
 if __name__ == "__main__":
