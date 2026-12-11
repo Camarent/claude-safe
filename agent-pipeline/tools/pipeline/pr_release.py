@@ -222,9 +222,15 @@ def _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have):
     return f"{how} v{old} -> v{new} ({', '.join(files)})"
 
 
+def _changelog_name(cfg) -> str:
+    """-> the repo-relative changelog file: the project's changelog_file setting, else the default."""
+    return cfg.get("changelog_file", PROJECT_DEFAULTS["changelog_file"])
+
+
 def _write_changelog(repo, cfg, br, new) -> list[str]:
-    """-> [CHANGELOG.md] when a `## [NEW]` section was added from the commit titles since the release ref, else []. Generic mode only, and only when the repo has the file: a `release_script` project (the private-name project) keeps its own entry."""
-    path = Path(repo, release_changelog.CHANGELOG_FILE)
+    """-> [the changelog file] when a `## [NEW]` section was added from the commit titles since the release ref, else []. Generic mode only, and only when the repo has the file: a `release_script` project (the private-name project) keeps its own entry."""
+    name = _changelog_name(cfg)
+    path = Path(repo, name)
     if not _is_generic(cfg) or not path.is_file():
         return []
     titles = pr_base._git(repo, "log", "--format=%s", f"{_release_ref(repo, cfg)}..{br}").stdout.splitlines()
@@ -232,7 +238,7 @@ def _write_changelog(repo, cfg, br, new) -> list[str]:
     if text is None:
         return []
     path.write_text(text, encoding="utf-8")
-    return [release_changelog.CHANGELOG_FILE]
+    return [name]
 
 
 _SEMVER = r"\d+\.\d+\.\d+"
@@ -298,7 +304,7 @@ def _github_release(repo, cfg, tag, ver, sha):
     p = pr_base._git(repo, "-c", pr_mode.GH_CRED, "push", "origin", tag, timeout=GIT_NETWORK_TIMEOUT_S)
     if p.returncode:
         raise pr_base.Blocked(f"push of {tag} failed: {(p.stderr or p.stdout).strip()[-300:]}")
-    cl = Path(repo, "CHANGELOG.md")
+    cl = Path(repo, _changelog_name(cfg))
     body = ""
     if cl.is_file():
         body = (section_body(cl.read_text(encoding="utf-8"), lambda ln: ln.startswith(f"## [{ver}]"), "## [") or "").strip()

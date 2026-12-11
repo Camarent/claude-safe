@@ -129,12 +129,13 @@ def _claude_sections(repo, dry):
 
 
 def _gitattributes(repo, dry):
-    """-> the GITATTRIBUTES_LINES to append to the repo's .gitattributes: none unless the repo has one of their files (`.notes/later.md`, `CHANGELOG.md`). A path that already has a line (with any attribute) is left as the owner wrote it."""
-    if not any(os.path.exists(os.path.join(repo, ln.split()[0])) for ln in GITATTRIBUTES_LINES):
+    """-> the GITATTRIBUTES_LINES to append to the repo's .gitattributes, the changelog named by the changelog_file setting: none unless the repo has one of their files (`.notes/later.md`, the changelog). A path that already has a line (with any attribute) is left as the owner wrote it."""
+    lines = [ln.format(changelog=project(repo)["changelog_file"]) for ln in GITATTRIBUTES_LINES]
+    if not any(os.path.exists(os.path.join(repo, ln.split()[0])) for ln in lines):
         return []
     path = os.path.join(repo, GITATTRIBUTES_FILE)
     have = {ln.split()[0] for ln in _raw(path).splitlines() if ln.split()}
-    return _append(path, [ln for ln in GITATTRIBUTES_LINES if ln.split()[0] not in have], blank_line=True, dry=dry)
+    return _append(path, [ln for ln in lines if ln.split()[0] not in have], blank_line=True, dry=dry)
 
 
 def _add_worktrees(repo, dry):

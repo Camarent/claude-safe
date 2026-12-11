@@ -12,7 +12,7 @@ import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import prepare_repo
-from pipeline.configuration import GITATTRIBUTES_FILE, GITATTRIBUTES_LINES, PIPELINE_EXCLUDES, clear_cache
+from pipeline.configuration import GITATTRIBUTES_FILE, PIPELINE_EXCLUDES, clear_cache
 
 NESTED_EXCLUDES = ["materials/", "sources/*/pages/", "sources/*/photos/"]  # the owner's old values, set in pipeline.json by the tests that need them
 
@@ -202,7 +202,7 @@ class PrepareExtrasTest(unittest.TestCase):
         self.run_main()
         with open(os.path.join(self.repo, GITATTRIBUTES_FILE)) as fh:
             got = fh.read().splitlines()
-        self.assertEqual(got, list(GITATTRIBUTES_LINES))
+        self.assertEqual(got, [".notes/later.md merge=union", "CHANGELOG.md merge=union"])
         before = snapshot(self.repo)
         self.assertEqual(self.run_main().splitlines()[0], "already prepared")
         self.assertEqual(snapshot(self.repo), before)
@@ -218,6 +218,15 @@ class PrepareExtrasTest(unittest.TestCase):
         with open(os.path.join(self.repo, GITATTRIBUTES_FILE)) as fh:
             got = fh.read().splitlines()
         self.assertEqual(got, ["CHANGELOG.md merge=ours", "", ".notes/later.md merge=union"])  # the owner's line kept, no second CHANGELOG.md line
+
+    def test_gitattributes_changelog_file_setting_names_the_line(self):
+        write(self.repo, "pipeline.json", '{"changelog_file": "NEWS.md"}')
+        clear_cache()
+        write(self.repo, "NEWS.md", "# news\n")
+        self.run_main()
+        with open(os.path.join(self.repo, GITATTRIBUTES_FILE)) as fh:
+            got = fh.read().splitlines()
+        self.assertEqual(got, [".notes/later.md merge=union", "NEWS.md merge=union"])
 
     def test_docs_section_written_excluded_and_idempotent(self):
         os.makedirs(os.path.join(self.repo, "docs"))
