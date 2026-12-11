@@ -88,6 +88,7 @@ from .plan_ptest import ptest_selector_problems
 from .plan_quotes import check_quotes
 from .plan_regex_clause import check_regex_clause
 from .plan_report import check_report_validator, check_type_inputs
+from .plan_report_claims import report_claim_problems
 from .plan_required_checks import check_required_checks
 from .plan_research_hint import check_research_hint
 from .plan_rules import (
@@ -243,6 +244,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
         probs += check_needs(d, e["id"], repo)
     probs += publish_recipe_problems(d)
     probs += stress_problems(d, ents)
+    probs += report_claim_problems(d, ents)
     probs += feat_title_problems(d, read_text(tasks_path(d)))
     return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents

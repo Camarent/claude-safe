@@ -2,9 +2,11 @@
 
 import json
 import os
+import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check, plan_testroot
 from pipeline.configuration import TEST_CONFIG_PREFIX
 from pipeline.plan_problem import ERROR, Problem

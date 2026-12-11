@@ -315,6 +315,13 @@ STRESS_PREFIX = "stress:"  # error prefix of plan_no_stress.stress_problems: a t
 STRESS_DONE_RE = r"(?i)\b(?:under (?:cpu |artificial )?load|artificial (?:cpu )?load|cpu burners?|busy loops?|stress-ng|while stressing)\b"  # a stress phrase in a Done line (plan_no_stress); a word boundary on each end
 STRESS_NEG_RE = r"(?i)\b(?:no|not|never|without|avoid|avoids|against|forbid|forbids|ban|bans|refuse|refuses|reject|rejects|prevent|prevents|block|blocks)\b"  # a forbidding word before a stress phrase: the Done line forbids the stress, so it is no request
 STRESS_NEG_WORDS = 4  # a forbidding word exempts a stress phrase when it is among this many words before the phrase (plan_no_stress)
+REPORT_PROSE_PREFIX = "report-prose:"  # warning prefix of plan_report_claims.report_claim_problems: a Done criterion that only the dev report can satisfy
+CRITERION_ID_RE = r"\b(C\d+):"  # a labelled Done criterion `Cn:` (plan_report_claims); group 1 is the id
+REPORT_PROSE_RE = r"(?i)\b(?:the\s+dev\s+report|the\s+report|dev\s+report)\s+(?:records?|describes?|names?|lists?)\b"  # a Done criterion whose subject is the dev report (plan_report_claims); a word boundary on each end
+UNVERIFIED_CLAIM_PREFIX = "unverified-claim:"  # warning prefix of plan_report_claims.report_claim_problems: a Done line that states a test fails before the fix
+UNVERIFIED_CLAIM_RE = (
+    r"(?i)\bfails?\s+before\s+(?:the\s+)?fix\b"  # a Done line claiming a test fails before the fix (plan_report_claims); a word boundary on each end
+)
 PINS_PREFIX = "pins:"  # error prefix of plan_pins.check_pinned_tests: a task edits a data or setting file that a test pins, and does not list that test
 PIN_DATA_EXTS = (".json", ".txt", ".csv", ".toml", ".yaml", ".yml")  # a Predicted path with one of these ends is a data file a test may pin
 PIN_DATA_DIR = "configuration"  # a Predicted path under a folder of this name is a setting file (plan_pins)
