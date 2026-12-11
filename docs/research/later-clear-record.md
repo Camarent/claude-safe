@@ -106,3 +106,21 @@ Not covered by a row.
 - "re-audit runs after the merge"
 - "audit sessions hit their turn cap"
 - "the planner cannot finish a feature plan"
+## Acceptance item: pipeline changes work in a repo with no claude-safe files
+
+Checked on 2026-12-11. The stage head was extracted with `git archive HEAD agent-pipeline` into an empty folder, and `git init` made that folder a repository of its own. It held no `run.sh`, `entrypoint.sh`, `scripts/`, `pipeline.json` or `CLAUDE.md`. The test files that the stage added or changed (`git diff --name-only ce3a9fa7 HEAD -- 'agent-pipeline/tools/tests/test_*.py'`, 62 files) then ran there with `agent-pipeline/tools/ptest.py`.
+
+Result for the 58 files that test the pipeline: `58 files, 0 failed, 0 tests skipped`.
+
+The other 4 files fail there because each one runs a file of the claude-safe product, which is not part of the shared pipeline:
+
+| Test file | claude-safe file it runs |
+|-----------|--------------------------|
+| `test_lint_tools.py` | `scripts/lint-tools.sh` |
+| `test_run_home.py` | `run.sh` |
+| `test_run_firewall.py` | `entrypoint.sh` |
+| `test_entrypoint_root_home.py` | `entrypoint.sh` |
+
+Many of these tests do not name the "other repository" case, but they build their own input and read nothing of claude-safe. Examples: `test_vibe_report_only.py`, `test_web_check_skip.py`, `test_pipeline_moved.py` and `test_pr_ready_head.py` use temporary folders or repositories; `test_pr_findings.py` uses a fake command runner and a placeholder repository path; `test_pr_ci_log_tail.py` and `test_ptest_home_unchanged.py` use temporary folders.
+
+This was a one-time check. No gate repeats it.
