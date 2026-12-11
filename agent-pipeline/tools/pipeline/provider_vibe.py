@@ -33,11 +33,11 @@ from .configuration import (
     VIBE_PROVIDER,
     VIBE_STOP_NOTICE,
     VIBE_TURN_CAP_MARK,
-    WORK_DIR,
     tool_setting,
 )
 from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
+from .vibe_prompt import work_dirs
 
 VIBE_HOME_ENV = "VIBE_HOME"  # env var vibe reads its config dir from
 PROMPT_FILE_NAME = "prompt.txt"  # the prompt file of one run, inside its temp output dir
@@ -65,7 +65,7 @@ ERROR_MAX = 300  # chars of a vibe stderr kept in the error text
 
 def _work_root(read_dirs):
     """The project work dir among READ_DIRS (a read root for recursive reads only), or "" when none is one."""
-    return next((d for d in read_dirs if os.path.basename(os.path.normpath(d)) == WORK_DIR), "")
+    return next(iter(work_dirs(read_dirs)), "")
 
 
 def _cost_usd(model, usage):

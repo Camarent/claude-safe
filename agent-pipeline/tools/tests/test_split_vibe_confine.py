@@ -13,8 +13,20 @@ from pathlib import Path
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import vibe_confine, vibe_confine_rules
+from pipeline import vibe_confine, vibe_confine_rules, vibe_log
 
+MOVED_LOG_NAMES = (
+    "CALLS_LOG",
+    "BLOCKED_LOG",
+    "_append",
+    "_rows",
+    "_record_call",
+    "_record_blocked",
+    "_log_blocked",
+    "_refused_before",
+    "refused_calls",
+    "stop_reason",
+)
 MOVED_CONSTANTS = (
     "RECURSIVE_GREPS",
     "RECURSIVE_OPT_RE",
@@ -63,6 +75,20 @@ class VibeConfineSplitTest(unittest.TestCase):
             target = os.path.join(wt, "a.md")
             Path(target).write_text("foo\n", encoding="utf-8")
             self.assertEqual(vibe_confine.rewrite_command(f"grep -rn foo {target}", wt), "grep -n foo a.md")
+
+    def test_log_and_state_names_are_still_importable_from_vibe_confine(self):
+        for name in MOVED_LOG_NAMES:
+            with self.subTest(name):
+                self.assertTrue(hasattr(vibe_confine, name), name)
+
+    def test_moved_log_names_are_the_same_objects_in_the_log_module(self):
+        for name in MOVED_LOG_NAMES:
+            with self.subTest(name):
+                self.assertIs(getattr(vibe_confine, name), getattr(vibe_log, name))
+
+    def test_log_module_does_not_import_vibe_confine(self):
+        source = (Path(TOOLS) / "pipeline" / "vibe_log.py").read_text(encoding="utf-8")
+        self.assertNotIn("vibe_confine", source)
 
     def test_both_modules_stay_under_500_lines(self):
         for path in (Path(TOOLS) / "pipeline" / "vibe_confine.py", Path(TOOLS) / "pipeline" / "vibe_confine_rules.py"):

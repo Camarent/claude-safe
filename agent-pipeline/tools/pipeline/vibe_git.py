@@ -8,6 +8,8 @@ import os
 import re
 import shlex
 
+from .vibe_deny import _retryable
+
 GIT_VALUE_OPTS = (
     "-C",
     "-c",
@@ -19,7 +21,10 @@ GIT_VALUE_OPTS = (
 )  # global git options that take the next token as value
 GIT_CONFIG_OPTS = ("-c", "--config-env")  # global git options whose value is `NAME=...`: NAME is a config key
 GIT_ALIAS_PREFIX = "alias."  # an alias can hide a push or commit behind any other subcommand name
-GIT_ALIAS_DENY = "git -c alias.* is not allowed in a job: an alias can hide a push or commit. Remove the alias config."
+GIT_ALIAS_DENY = _retryable(
+    "git -c alias.* is not allowed in a job: an alias can hide a push or commit. Remove the alias config.",
+    "`git status`, a git call without an alias config.",
+)
 GIT_ENV_CONFIG_RE = re.compile(r"^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$")  # env vars that git reads as config pairs, the env form of `-c`
 GIT_CONFIG_READ_OPTS = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l")  # `git config` reads: no write
 GIT_CONFIG_WRITE_OPTS = ("--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section")
@@ -312,7 +317,10 @@ def env_config_reason(cmd, git_call) -> str:
         return ""
     for word in _split_words(cmd):
         if ENV_ASSIGN_RE.match(word) and GIT_ENV_CONFIG_RE.match(word.split("=", 1)[0]):
-            return "git env config (GIT_CONFIG_COUNT or GIT_CONFIG_KEY_<n>) is not allowed in a job: it can set an alias that hides a push or commit. Remove the env assign."
+            return _retryable(
+                "git env config (GIT_CONFIG_COUNT or GIT_CONFIG_KEY_<n>) is not allowed in a job: it can set an alias that hides a push or commit. Remove the env assign.",
+                "`git status`, a git call without a GIT_CONFIG_* word before it.",
+            )
     return ""
 
 
@@ -348,7 +356,13 @@ def git_reason(argv) -> str:
     if sub == "config" and _config_alias_write(argv):
         return GIT_ALIAS_DENY
     if sub == "push":
-        return "git push is not allowed in a job: the driver publishes. Remove the push."
+        return _retryable(
+            "git push is not allowed in a job: the driver publishes. Remove the push.",
+            "`git status`, a read-only git call.",
+        )
     if sub == "commit":
-        return "git commit is not allowed except through `wt.py commit`. Use `python3 -I agent-pipeline/tools/wt.py commit`."
+        return _retryable(
+            "git commit is not allowed except through `wt.py commit`. Use `python3 -I agent-pipeline/tools/wt.py commit`.",
+            '`python3 -I agent-pipeline/tools/wt.py commit --stage S --task T --subject "feat(area): what"`.',
+        )
     return ""
