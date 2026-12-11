@@ -54,6 +54,12 @@ class AgentRuleText(unittest.TestCase):
     def test_c6_planner_never_asks_for_repeats_under_stress(self):
         self.assertTrue(rule_lines(self.architect, "repeats", "stress"))
 
+    def test_c8_dev_writes_report_prose_below_verdict_line(self):
+        self.assertTrue(rule_lines(self.dev, "report-prose", "VERDICT"))
+
+    def test_c8_reviewer_never_fails_missing_report_prose(self):
+        self.assertTrue(rule_lines(self.reviewer, "report-prose", "never a FAIL"))
+
     def test_c7_agent_rules_name_no_project(self):
         for text in (self.architect, self.dev, self.reviewer):
             self.assertNotIn(PROJECT_NAME, text)

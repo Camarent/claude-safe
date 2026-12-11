@@ -28,6 +28,30 @@ def report_prose_criteria(text) -> list[tuple[str, str]]:
     return [(cid, body) for _, value in lines(text, "Done") for cid, body in _criteria(value) if _REPORT_RE.search(body)]
 
 
+def _prose_list(found) -> str:
+    """-> the criteria of FOUND as `Cn: text` (or the bare text when the Done line has no label), joined by `; `."""
+    return "; ".join(f"{cid}: {body}" if cid else body for cid, body in found)
+
+
+def dev_report_prose_note(text) -> str:
+    """-> the dev brief sentence naming TEXT's report-prose criteria and saying to write that text in the report body; '' when there are none."""
+    found = report_prose_criteria(text)
+    if not found:
+        return ""
+    return f" Done criteria of this task that the dev report text meets: {_prose_list(found)}. Write that text in the report body below the VERDICT line."
+
+
+def review_report_prose_note(text) -> str:
+    """-> the reviewer brief sentence naming TEXT's report-prose criteria: a missing description is a nit, never a FAIL on its own; '' when there are none."""
+    found = report_prose_criteria(text)
+    if not found:
+        return ""
+    return (
+        f" Done criteria of this task that the dev report text meets: {_prose_list(found)}. "
+        "A missing description of these in the report is a nit, never a FAIL on its own; judge code and test criteria as before."
+    )
+
+
 def report_claim_problems(d, ents) -> list[str]:
     """-> one `report-prose:` warning per task of ENTS with a report-prose Done criterion, and one `unverified-claim:` warning per task whose Done line states a test fails before the fix."""
     probs = []

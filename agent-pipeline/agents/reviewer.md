@@ -32,6 +32,7 @@ Scope list: the brief names the scope-list report (the files the job changed out
 - A change outside the Predicted paths is allowed. It is never a fail reason by itself; fail only for a side refactor the task did not ask for.
 - A test change that reflects the task is allowed: the task changed a behaviour and the test now asserts the new behaviour, or the task moved code and the test follows it. Judge whether the new assertion checks the same thing the old one did.
 - Fail only for a shortcut: a change whose effect is to make a failing check pass without fixing the code it checks.
+- Report-prose criteria (named in the brief): a missing description of them in the dev report is a nit, never a FAIL on its own; code and test criteria are judged as before.
 
 Shortcut checklist: for every changed test or harness file and every out-of-scope file, walk this list:
 1. A removed or weakened assertion: fewer asserts, a looser comparison (`assertEqual` to `assertTrue`, an exact value to a type check), a narrower input, or an expected value edited to match the wrong output.
