@@ -1,0 +1,63 @@
+"""Agent and planner rule text: research evidence, mutation checks, test root, end-to-end wording, no CPU stress.
+
+The agent prompts have no code under test: their rule text is the artifact, so these tests check the rule text
+(each phrase is a rule the agent must keep). Rules stay generic: no project path or name in them.
+"""
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+PIPELINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+AGENTS = os.path.join(PIPELINE, "agents")
+PRACTICES = os.path.join(PIPELINE, "practices")
+PROJECT_NAME = "claude-safe"
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def rule_lines(text, *terms):
+    """Lines of text that hold every term (case-insensitive)."""
+    return [line for line in text.splitlines() if all(t.lower() in line.lower() for t in terms)]
+
+
+class AgentRuleText(unittest.TestCase):
+    def setUp(self):
+        self.architect = read(os.path.join(AGENTS, "architect.md"))
+        self.dev = read(os.path.join(AGENTS, "dev.md"))
+        self.reviewer = read(os.path.join(AGENTS, "reviewer.md"))
+
+    def test_c1_research_with_vanishing_evidence_allows_not_recoverable(self):
+        self.assertTrue(rule_lines(self.architect, "not recoverable", "evidence"))
+
+    def test_c2_dev_reports_a_mutation_that_stays_green(self):
+        self.assertTrue(rule_lines(self.dev, "mutation", "stays green"))
+
+    def test_c3_new_preflight_or_gate_runs_full_unit_suite(self):
+        self.assertTrue(rule_lines(self.architect, "preflight", "full unit suite"))
+
+    def test_c4_front_end_test_runs_where_runner_config_is(self):
+        self.assertTrue(rule_lines(self.architect, "runner config", "environment flag"))
+
+    def test_c5_ui_stage_final_done_says_end_to_end_server_or_browser(self):
+        self.assertTrue(rule_lines(self.architect, "end-to-end", "server", "browser"))
+
+    def test_c6_architect_dev_reviewer_forbid_cpu_burners_and_busy_loops(self):
+        for text in (self.architect, self.dev, self.reviewer):
+            self.assertTrue(rule_lines(text, "CPU burner", "busy loop"))
+
+    def test_c6_planner_never_asks_for_repeats_under_stress(self):
+        self.assertTrue(rule_lines(self.architect, "repeats", "stress"))
+
+    def test_c7_agent_rules_name_no_project(self):
+        for text in (self.architect, self.dev, self.reviewer):
+            self.assertNotIn(PROJECT_NAME, text)
+
+
+if __name__ == "__main__":
+    unittest.main()

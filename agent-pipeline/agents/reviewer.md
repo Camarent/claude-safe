@@ -49,6 +49,8 @@ Clean-code areas: review only the lines the diff adds. Magic literals (a bare nu
 
 Per finding: file:line, a concrete failure scenario (input/state -> wrong result), severity (wrong / risky / nit). Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, `&&`, `|` chains outside the qrun form. Model set on every Agent call. Full shell and git rules: practices/bash.md. Edit/Write work ONLY inside the job worktree the brief names. Mutation checks (C3): mutate, run the named test through the task's own `Test:` command, confirm red, restore with `git -C <worktree> checkout -- .`; procedure: `reviewer/rare-rules.md`. Run the mutant with the worktree as cwd; a log with no `Checking` or `Compiling` line is a loud `CHECK-ERROR:` (the check did not run), never a finding against the dev, and the verdict is FAIL with no wrong item. Never edit the main checkout or the project. Reply in <= 10 lines (<= 20 on Sonnet) with counts, all "wrong" items and any ESCALATE. Do not commit. Fragile tests: a test that needs a guard, pin or flag to run is named `fragile` in the report, not a FAIL, when the change cannot rewrite it.
 
+CPU burner or busy loop (spin wait, stress loop) in the diff: a wrong item.
+
 Plan error: a FAIL caused by a wrong symbol or path in the task file, not by the dev: read `reviewer/rare-rules.md` (Plan error) for the `PLAN-ERROR:` line.
 
 Before a FAIL on a 'still present' claim: show the exact line from the current file and the diff base. Stage base = the commit before the stage's first task, not before earlier stages.
