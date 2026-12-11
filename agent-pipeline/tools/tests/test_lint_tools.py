@@ -16,6 +16,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 LINT_SH = os.path.join(ROOT, "scripts", "lint-tools.sh")
 CI_YML = os.path.join(ROOT, ".github", "workflows", "ci.yml")
+DOCKERFILE = os.path.join(ROOT, "Dockerfile")
 
 # a stub curl: logs its URL to CURL_LOG and writes CURL_BODY to the -o target; never touches the network
 CURL_STUB = """#!/bin/sh
@@ -105,6 +106,16 @@ class LintToolsTest(unittest.TestCase):
         ci_sha = _first_group(r"([0-9a-f]{64})  \$RUNNER_TEMP/hadolint", ci)
         self.assertEqual(_first_group(r"^HADOLINT_VERSION=(\S+)", script), ci_version)
         self.assertEqual(_first_group(r"^HADOLINT_SHA256=([0-9a-f]{64})$", script), ci_sha)
+
+    def test_version_check_runs_have_no_pipe(self):
+        # hadolint DL4006: a pipe in a RUN hides the first command's failure; a double pipe (||) is allowed
+        with open(DOCKERFILE, encoding="utf-8") as f:
+            joined = re.sub(r"\\\n", " ", f.read())
+        runs = re.findall(r"^RUN .*$", joined, re.MULTILINE)
+        for probe in ("coverage --version", "mypy --version"):
+            matches = [run for run in runs if probe in run]
+            self.assertEqual(len(matches), 1, f"expected one RUN with {probe!r}, found {len(matches)}")
+            self.assertIsNone(re.search(r"(?<!\|)\|(?!\|)", matches[0]), matches[0])
 
 
 if __name__ == "__main__":
