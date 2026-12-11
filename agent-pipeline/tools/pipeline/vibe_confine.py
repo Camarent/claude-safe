@@ -295,6 +295,12 @@ def _redirect_reason(cmd, worktree, scratch) -> str:
         target = _redirect_path(m.group(1))
         if target == DEV_NULL:
             continue
+        if "$" in target or "`" in target:
+            return _retryable(
+                f"shell redirect target `{target}` holds a shell variable or command substitution, which the guard does not resolve, so the write is refused. "
+                f"Write the full literal path with no variable. For a loop over several targets, write a script file in the scratch dir {scratch} with the full paths and run that file.",
+                f"`printf x > {worktree}/file.md`, the full path with no variable.",
+            )
         if _write_reason(target, worktree, scratch):
             return _retryable(
                 f"shell redirect to {target} is outside the job worktree {worktree} and scratch {scratch}. Redirect inside the worktree.",

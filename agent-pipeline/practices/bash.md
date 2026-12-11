@@ -40,6 +40,8 @@ The hook denies these; use the allowed form:
 
 Agent run rules: one Bash command per call; `git -C <dir>` never `cd <dir>`; no `;`, `&&`, `|` chains outside the qrun form. Never run a full gate command (the brief's `dev_gate_full_cmds`) in your own Bash call: run only the task's Test line and the files it names. A Bash call that hits the agent tool timeout is never a reason to report BLOCKED: report DONE with the Test line result and say the full gate is the driver's.
 
+Redirect targets: the guard does not resolve a shell variable or command substitution in a redirect target (`> $OUT/x.md`, `> $(pwd)/x.md`), so it refuses the call. Write the full literal path (`> <worktree>/x.md`). For a loop over several targets, write a script file in the scratch dir with the full paths (`printf x > <worktree>/a.md` on each line) and run it: `bash <scratch>/write.sh`. Two refusals of the same rule stop the run.
+
 Denial report: `python3 -I agent-pipeline/tools/retro/denials.py --days 5` counts denied Bash calls in the transcripts; `--log <denials.jsonl>` counts the logged rows by rule. This file is the single source for these command rules; briefs cite it instead of repeating them.
 
 ## JSON with jq
