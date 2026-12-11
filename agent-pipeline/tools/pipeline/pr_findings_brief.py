@@ -1,17 +1,15 @@
 """The brief of the new pr-ready findings for the fix-plan step: one markdown file under the stage's reports dir, one block per alert with its rule, severity, path, enclosing symbol, message and rule help. The architect reads it as real findings of the PR that tasks must fix."""
 
 import ast
-import json
 import os
 
 from .configuration import WORK_DIR
-from .pr_findings import Alert, _review_key
+from .pr_findings import Alert
 from .util import work_path, write_text
 
 BRIEF_HEADER = "These are real new findings of this PR, not notes to argue with: every one must be fixed by a task of the plan."
 REPORTS_SUBDIR = "reports"
 UNKNOWN_SYMBOL = "unknown"
-SEEN_FILE = "pr-findings-seen.json"  # keys of the review-comment findings reported in earlier rounds of a stage
 
 
 def _enclosing_symbol(root: str, path: str, line: int | None) -> str:
@@ -55,18 +53,3 @@ def write_brief(a_dir: str, stage: str, alerts: list[Alert], rnd: int) -> str:
     path = work_path(os.path.join(stage_dir, REPORTS_SUBDIR), f"pr-findings-{rnd}.md", create=True)
     write_text(path, text)
     return path
-
-
-def seen_keys(a_dir: str, stage: str) -> set:
-    """-> the review-comment keys reported in earlier rounds of STAGE; empty when none or the file cannot be read."""
-    try:
-        with open(work_path(os.path.join(a_dir, WORK_DIR, stage), SEEN_FILE), encoding="utf-8") as f:
-            return {tuple(k) for k in json.load(f)}
-    except (OSError, ValueError, TypeError):
-        return set()
-
-
-def remember_seen(a_dir: str, stage: str, alerts: list[Alert]) -> None:
-    """Add the keys of the review-comment ALERTS to those of earlier rounds of STAGE, so a later round does not report them again."""
-    keys = seen_keys(a_dir, stage) | {_review_key(a) for a in alerts if a.kind == "review-comment"}
-    write_text(work_path(os.path.join(a_dir, WORK_DIR, stage), SEEN_FILE, create=True), json.dumps(sorted(keys)) + "\n")

@@ -89,31 +89,6 @@ class FindingsGateTest(unittest.TestCase):
         self.enter(mock.patch.object(pr_findings, "pr_alerts", side_effect=AssertionError("must not be called")))
         self.assertEqual(pr_ops._findings_gate(self.tmp.name, self.tmp.name, {"ci_available": False}, "s", "b", False, 1), "")
 
-    def test_review_comment_reported_in_round_one_is_not_reported_in_round_two(self):
-        bot = pr_findings.Alert(kind="review-comment", number=31, rule="", severity="", path="a.py", line=3, message="bot says", help="", url="https://x/31")
-
-        def pr_alerts(repo, number, base, br, say=print, seen=()):
-            return {"new": [] if pr_findings._review_key(bot) in seen else [bot], "old": [], "diff": set()}
-
-        self.enter(mock.patch.object(pr_findings, "pr_alerts", side_effect=pr_alerts))
-        with self.assertRaises(pr_ops.FindingsFound):
-            pr_ops._findings_gate(self.tmp.name, self.tmp.name, CFG, "s", "b", False, 1)
-        self.assertEqual(pr_ops._findings_gate(self.tmp.name, self.tmp.name, CFG, "s", "b", False, 2), "no new findings; old: none")
-
-    def test_review_comment_reported_in_round_one_still_blocks_the_final_gate(self):
-        bot = pr_findings.Alert(kind="review-comment", number=31, rule="", severity="", path="a.py", line=3, message="bot says", help="", url="https://x/31")
-
-        def pr_alerts(repo, number, base, br, say=print, seen=()):
-            return {"new": [] if pr_findings._review_key(bot) in seen else [bot], "old": [], "diff": set()}
-
-        self.enter(mock.patch.object(pr_findings, "pr_alerts", side_effect=pr_alerts))
-        with self.assertRaises(pr_ops.FindingsFound):
-            pr_ops._findings_gate(self.tmp.name, self.tmp.name, CFG, "s", "b", False, 1)
-        with self.assertRaises(pr_base.Blocked) as cm:
-            pr_ops._findings_gate(self.tmp.name, self.tmp.name, CFG, "s", "b", True, 2)
-        self.assertNotIsInstance(cm.exception, pr_ops.FindingsFound)
-        self.assertIn("https://x/31", str(cm.exception))
-
 
 class ReadyStepTest(unittest.TestCase):
     """The ready step of _pr_step runs the findings gate after _ready."""

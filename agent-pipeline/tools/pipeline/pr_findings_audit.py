@@ -12,7 +12,7 @@ import sys
 sys.path[:0] = [
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ]  # -I drops the script dir; the imports below need the tools dir (the driver runs this file by path)
-from pipeline import pr_base, pr_findings, pr_findings_brief, pr_mode
+from pipeline import pr_base, pr_findings, pr_mode
 from pipeline.configuration import project, repo_path
 from pipeline.configuration.gitbranch import work_branch
 from pipeline.util import add_common_args
@@ -30,7 +30,7 @@ def _pr_info(repo, br):
     return info["number"], info["baseRefName"]
 
 
-def _alert_lines(dir_, name, stage) -> list:
+def _alert_lines(dir_, name) -> list:
     repo = repo_path(dir_)
     br = work_branch(project(dir_), name)
     if not pr_mode.origin_parts(repo)[1]:
@@ -40,7 +40,13 @@ def _alert_lines(dir_, name, stage) -> list:
         return [f"- no PR for `{br}`: no alert list"]
     number, base = info
     notes: list[str] = []
-    found = pr_findings.pr_alerts(repo, number, base, br, say=notes.append, seen=pr_findings_brief.seen_keys(dir_, stage))
+    found = pr_findings.pr_alerts(
+        repo,
+        number,
+        base,
+        br,
+        say=notes.append,
+    )
     changed = found["diff"]
     if changed is None:
         raise pr_base.Blocked(f"git diff {base}...{br} failed")
@@ -59,7 +65,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     try:
-        lines = _alert_lines(a.dir, a.name, a.stage)
+        lines = _alert_lines(a.dir, a.name)
     except (pr_base.Blocked, ValueError, KeyError, TypeError) as e:
         lines = [f"- read error, no alert list: {e}"]
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
