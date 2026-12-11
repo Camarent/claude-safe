@@ -81,6 +81,8 @@ KIND_LEVELS = {
     "tool-block": ERROR,  # a Test/Done names a JS tool whose smoke probe fails (plan_toolblock)
     "knip-prod": ERROR,  # a Test/Done runs knip --production with no knip entry key (plan_toolblock)
     "quote-missing": ERROR,  # a Done quotes a message no tracked file has and the task does not create (plan_quotes)
+    "affected-entry": ERROR,  # an Affected tests: entry is not one test file path that exists or is a stage Predicted path (plan_entry_paths)
+    "report-path": ERROR,  # a report task's Test line names its work-folder or git-ignored Outputs path by a relative path (plan_entry_paths)
 }
 
 KIND_RE = re.compile(r"([a-z][a-z-]*):")  # a problem line starts with this token

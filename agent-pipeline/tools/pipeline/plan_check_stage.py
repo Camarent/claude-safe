@@ -30,9 +30,6 @@ from .plan_check_task import (
     _workspace as _workspace,
 )
 from .plan_check_task import (
-    check_affected_missing as check_affected_missing,
-)
-from .plan_check_task import (
     check_affected_pins as check_affected_pins,
 )
 from .plan_check_task import (
@@ -74,6 +71,7 @@ from .plan_check_task import (
 from .plan_collect import collect_problems
 from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
+from .plan_entry_paths import check_affected_entries, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
 from .plan_gatemode import check_gate_modes
 from .plan_hub_chain import hub_chain_warnings
@@ -153,7 +151,8 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_test_refs(d, e["id"], repo)
         + check_test_globs(d, e["id"], repo)
         + check_toolcmd(d, e["id"], repo)
-        + check_affected_missing(d, e["id"], repo)
+        + check_affected_entries(d, e["id"], repo, [p for x in ents for p in task_paths(d, x["id"])])
+        + report_path_problems(d, e["id"], repo)
         + check_affected_set(d, e["id"], repo)
         + check_affected_pins(d, e["id"], repo)
         + check_new_rules(d, e["id"], repo)

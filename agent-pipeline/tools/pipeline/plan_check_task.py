@@ -12,7 +12,6 @@ from pathlib import Path
 from . import gitx, task_text
 from .cite_check import _bare_hits, _cite_msg, _resolve_bare, cites, named_msg
 from .configuration import (
-    AFFECTED_TEST_NAME_RE,
     CITE_BACKTICK_FILE_RE,
     CITE_PATTERN_SYMBOL_RE,
     CITE_SYMBOL_BEFORE_RE,
@@ -59,11 +58,13 @@ from .plan_check_task_rules import (
 )
 from .plan_check_test_lines import check_test_lines
 from .plan_commands import command_findings
+from .plan_entry_paths import AFFECTED_PATH_RE as AFFECTED_PATH_RE
+from .plan_entry_paths import _basename_in_repo as _basename_in_repo
+from .plan_entry_paths import check_affected_entries
 from .plan_files import (
     PATH_DIRS,
     PATH_NAME,
     paths_in,
-    task_affected_tests,
 )
 from .plan_rules import (
     _transitive_deps,
@@ -184,42 +185,9 @@ def check_test_globs(d, tid, repo) -> list[str]:
     return probs
 
 
-AFFECTED_PATH_RE = re.compile(r"[\w.-]+(?:/[\w.-]+)*\.\w+")
-
-
-def _basename_in_repo(repo, name) -> bool:
-    """True when a file called `name` exists anywhere under the repo (affected.py prints bare names relative to its tests dir)."""
-    for _, dirs, files in os.walk(repo):
-        dirs[:] = [x for x in dirs if x != ".git"]
-        if name in files:
-            return True
-    return False
-
-
 def check_affected_missing(d, tid, repo) -> list[str]:
-    """Problems for one task file. Each comma item of an `Affected tests:` line, backticks and outer spaces removed, is empty or `none` (accepted), or else must be one path whose basename is a test file name (AFFECTED_TEST_NAME_RE), and that path must be a file in the repo or under the task's Predicted paths (a Predicted path is created by the task, so it is no miss). A bare name (no `/`, as affected.py prints it) counts as found when a file of that name exists under the repo."""
-    text = read_text(os.path.join(d, tid + ".md"))
-    predicted = [p.rstrip("/") for p in paths_in(text)]
-    probs = []
-    for item in task_affected_tests(text).split(","):
-        tok = item.replace("`", " ").strip()
-        if tok in ("", "none"):
-            continue
-        if len(tok.split()) != 1 or not AFFECTED_PATH_RE.fullmatch(tok):
-            probs.append(f"{tid}: Affected tests entry {tok!r} is not one test file path (write one path, or none)")
-            continue
-        if not re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(tok)):
-            probs.append(f"{tid}: Affected tests path {tok} is not a test file (test_*, *_test, *.test or *.spec with an extension)")
-            continue
-        if any(tok == p or tok.startswith(p + "/") for p in predicted):
-            continue
-        if "/" not in tok and _basename_in_repo(repo, tok):
-            continue
-        if not os.path.exists(os.path.join(repo, tok)):
-            probs.append(
-                f"{tid}: Affected tests path {tok} is not in the repo and not in Predicted paths (fix the path, or list the test file in Predicted paths)"
-            )
-    return probs
+    """`affected-entry:` problems of task TID's `Affected tests:` entries, judged against the task's own Predicted paths alone (plan_entry_paths.check_affected_entries; check_stage judges them against every task's)."""
+    return check_affected_entries(d, tid, repo, paths_in(read_text(os.path.join(d, tid + ".md"))))
 
 
 def _exists_hit(repo, predicted, name):
