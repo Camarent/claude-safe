@@ -44,7 +44,7 @@ Options (`claude-safe --help` lists them all):
 | `--with gpu` | pass all NVIDIA GPUs into the container (needs nvidia-container-toolkit) |
 | `--publish PORT` | publish container port PORT on 127.0.0.1 only; repeatable |
 | `--ponytail` | enable the ponytail plugin (minimal-code bias); off by default |
-| `--firewall` | restrict outbound network to the hosts in `firewall-allow.txt`; off by default |
+| `--firewall` | restrict outbound network to the hosts in `firewall-allow.txt`; off by default. The proxy allows CONNECT to port 443 only |
 
 Log in to your Anthropic account when Claude Code asks on first run.
 
@@ -197,7 +197,7 @@ Invented names, in plain words:
 `master` is the only long-lived branch. Work happens on a short-lived branch, goes through a pull request, and is
 squash-merged once the GitHub `ci` workflow (`.github/workflows/ci.yml`: ruff, mypy, tests with coverage floor,
 vulture, bandit, complexity gate, gitleaks over the full history) is green. Before opening the PR run the same
-checks locally with `scripts/dev.sh` (`check`, `cov`, `dead`, `sec`, `ccn`); `scripts/pr-gate.sh` (`cs-pr-gate`) adds the
+checks locally with `scripts/dev.sh` (`check`, which also runs shellcheck and hadolint through `shlint`, `cov`, `dead`, `sec`, `ccn`); `scripts/pr-gate.sh` (`cs-pr-gate`) adds the
 container suite, which CI does not run (it needs the `claude-safe:rust` image).
 
 Deferred (decided, not done):

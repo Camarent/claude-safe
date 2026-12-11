@@ -8,6 +8,7 @@ summary: auto-fixer pause hook: when the driver exits blocked with open asks, on
 A stage step can block the driver on a cause the driver cannot pass alone. The driver then writes the block to disk, exits blocked and waits for the lead. The auto-fixer clears that pause without the lead: after a blocked exit with open asks, it runs one fixer session per pause, the session writes one fix report per ask, and the driver is relaunched. The lead gets the asks back only when the fixer cannot fix them, or when a fixed ask blocks again.
 
 ## Pause hook (trigger and loop)
+- `launch` (`pipeline/fixer_launch.py`) starts the hook for every run in every repo. `wave.py` calls it before `cli_wave.main` for `cs-wave run` and `cs-wave feature` (the `WAVE_MODES`). It runs the driver as a child process with the `ENV_FIXER_CHILD` marker and forwards SIGTERM, SIGINT and SIGHUP to that child. It returns None, and the driver runs in process, for a dry run, a call with no stage name, a child that already has the marker, `--no-fixer`, or the `fixer` setting off. The launcher `scripts/pipeline_auto.py` only sets the permission flags and execs `cs-wave`; it does not start the fixer.
 - `supervise` (`pipeline/fixer_hook.py`) runs the driver through `run_driver`. It runs the fixer only when the driver exits with `EXIT_BLOCKED` and `FixerSettings.enabled` is true. The driver and the fixer never run at the same time: `supervise` is sequential.
 - Open asks come from `read_open_asks`. It parses the stage's BLOCKED.md with `open_asks` (`pipeline/cli_wave_ask.py`) and keeps the step of each ask whose step the stage knows (the TASKS.md task ids and the steps named in orch.jsonl), each step once, in order. An ask with no known step is dropped; when none is left, it gives `FIXER_FALLBACK_ASK`, so the fixer still runs once. No BLOCKED.md, or a blank one, means no open ask and the blocked code is returned as before.
 - `run_fixer` starts one fixer session for all open asks of the stage. Its prompt is `FIXER_PROMPT`; each ask gets a report path from `report_path`.
@@ -16,10 +17,11 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
   - an ask returns after a fixer run (`fixed` set): the fix did not clear it;
   - the run status is `needs-lead` or `failed`;
   - an ask has used `max_runs` fixer runs (counted per ask id in `runs`).
+- A block that is only the moved-pipeline stop (`MOVED_ASK`) gets no fixer run and no fix report: the driver is relaunched as is. Each such relaunch counts toward `max_runs` like an ask.
 - A run with no valid report for one ask has status `failed` (`FIX_RUN_FAILED`); it is not a header word.
 
 ## Switches
-- `--no-fixer` (`NO_FIXER_FLAG`) is an option of `scripts/pipeline_auto.py`. It is stripped before the wave arguments are passed on, and the wave runs with the hook off.
+- `--no-fixer` (`NO_FIXER_FLAG`) is an option of `cs-wave run` and `cs-wave feature`. `scripts/pipeline_auto.py` passes it through unchanged. `launch` reads it and does not start the hook.
 - Project key `fixer` (`FIXER_KEY`, in `PROJECT_DEFAULTS` of `pipeline/configuration/defaults.py`), with two settings:
   - `enabled` (`FIXER_ENABLED_KEY`, default on): `false` makes the driver exit blocked as before and no fixer runs.
   - `max_runs` (`FIXER_MAX_RUNS_KEY`): fixer sessions per open ask before the lead is asked.
@@ -43,4 +45,4 @@ One line per fix: date, cause category, one sentence of cause, the report path. 
 Each fixer run writes one `fixer_run` row (`EV_FIXER_RUN`) to the stage's metrics log through `record_run` in `pipeline/fixer_metrics.py`. The row holds the stage, the ask ids, start and end, the run status (`fixed`, `partial`, `needs-lead` or `failed`), and tokens and cost when the session reports them. `summary_line` prints the counts for the feature retro, so the retro shows how many blocks the fixer cleared and how many came back to the lead.
 
 ## Tests
-`agent-pipeline/tools/tests/test_fixer_hook.py` (stub driver and fixer: one pause with open asks starts one fixer run and relaunches the driver; the same ask returning stops the loop; a run with no report counts as failed). `test_pipeline_auto_fixer.py` covers `--no-fixer`, and `test_fixer_config.py` the `fixer` project key. `test_fixer_report.py`, `test_fixer_metrics.py` and `test_agent_fixer.py` cover the report header, the metrics row and the agent file.
+`agent-pipeline/tools/tests/test_fixer_hook.py` (stub driver and fixer: one pause with open asks starts one fixer run and relaunches the driver; the same ask returning stops the loop; a run with no report counts as failed). `test_fixer_launch.py` covers the child run of `launch`. `test_pipeline_auto_fixer.py` covers `--no-fixer`, and `test_fixer_config.py` the `fixer` project key. `test_fixer_report.py`, `test_fixer_metrics.py` and `test_agent_fixer.py` cover the report header, the metrics row and the agent file.
