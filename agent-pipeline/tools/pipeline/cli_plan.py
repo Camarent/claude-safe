@@ -23,7 +23,7 @@ import argparse
 import os
 import sys
 
-from . import cli_plan_batch, plan_check, plan_dryrun, plan_insert, plan_testrun, pr_mode
+from . import cli_plan_batch, launcher_guard, plan_check, plan_dryrun, plan_insert, plan_testrun, pr_mode
 from . import plan_files as pf
 from .branches import dirty_block, red_base_block
 from .cli_plan_batch import (  # the batch and edit-task helpers moved here; re-exported
@@ -352,7 +352,10 @@ def cmd_run(a) -> int:
         return _blocked(a, msg)
     if not a.dry_run:
         _move_stale_reports(a)
-    return run(a)
+    rc = run(a)
+    if rc == 0:  # a valid plan: the next step is the driver run, so name its launch form
+        launcher_guard.announce(project(a.dir), a.feature, a.dry_run)
+    return rc
 
 
 def _preflight_model():

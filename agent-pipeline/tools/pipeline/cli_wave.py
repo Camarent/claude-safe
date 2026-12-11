@@ -163,6 +163,7 @@ def recover_unreported(c) -> int:
 
 def cmd_run(a) -> int:
     a = Run.of(a)  # built once here; the whole run path (branches, Ctx, loop, limits) reads the frozen state
+    launcher_guard.announce(project(a.dir), a.stage, a.dry_run)  # the driver launch line; a dry run prints nothing
     if a.dry_run:
         return dry_walk(a)
     c = Ctx(a)
