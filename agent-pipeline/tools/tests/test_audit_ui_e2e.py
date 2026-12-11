@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases
+from pipeline import audit_phases, plan_files
 from pipeline.configuration import CLEANUP_STEP, EV_DISPATCH, EV_REPORT
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -175,6 +175,37 @@ class UiE2eFindingTest(unittest.TestCase):
     def test_ui_stage_with_e2e_runs_audits(self):
         phases = self.first_steps(self.tasks(E2E_DONE))
         self.assertTrue(all(p[0]["id"] != "audit-ui-e2e" for p in phases))
+
+
+class UiE2eFeaturePhaseTest(unittest.TestCase):
+    """A feature phase: the e2e check counts the tasks of every phase folder, so a finish phase of audit fixes passes when an earlier phase has the flow."""
+
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        self.a = argparse.Namespace(dir=self.d, stage="f/phases/02-finish", branch=None)
+
+    def write_phase(self, folder, tid, done):
+        phase_dir = os.path.join(self.d, ".work", "f", "phases", folder)
+        os.makedirs(phase_dir, exist_ok=True)
+        entry = {"id": tid, "title": tid, "owner": "", "wave": 1, "review": "", "type": "", "depends": []}
+        with open(os.path.join(phase_dir, "TASKS.md"), "w", encoding="utf-8") as fh:
+            fh.write(plan_files.bullet(entry) + "\n")
+        with open(os.path.join(phase_dir, tid + ".md"), "w", encoding="utf-8") as fh:
+            fh.write(f"# {tid}\n\n{done}\n")
+
+    def finish_tasks(self):
+        return [{"id": "task-2", "wave": 1, "owner_sonnet": False, "review_sonnet": False}]
+
+    def test_finish_phase_of_audit_fixes_passes_when_earlier_phase_has_e2e(self):
+        self.write_phase("01-build", "task-1", E2E_DONE)
+        self.write_phase("02-finish", "task-2", f"Audit-fix: yes\n{DECOY_DONE}")
+        self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, self.finish_tasks()))
+
+    def test_feature_without_e2e_in_any_phase_still_fails(self):
+        self.write_phase("01-build", "task-1", DECOY_DONE)
+        self.write_phase("02-finish", "task-2", f"Audit-fix: yes\n{E2E_DONE}")
+        finding = audit_phases.ui_e2e_finding(self.a, UI, self.finish_tasks()) or ""
+        self.assertTrue(finding.startswith("FAIL"))
 
 
 if __name__ == "__main__":

@@ -3,14 +3,18 @@
 import os
 import re
 from datetime import datetime
+from typing import NamedTuple
 
 from . import gitx
 from .briefs import NAV, leads_for, read_head, tail, ux_flows_note
 from .configuration import (
     ACCEPTANCE_FILE,
     AUDITOR_ESCALATE,
+    AUDITOR_MAX_LIST_FILES,
     AUDITOR_REMIT,
+    AUDITS_DIR,
     BLOCKED,
+    CHANGED_FILES_FILE,
     CLEAN,
     ESCALATE,
     FIXES,
@@ -24,7 +28,7 @@ from .configuration import (
     work_branch,
 )
 from .remit_split import checklist_items, plan_rel, remit_items
-from .util import read_text
+from .util import read_text, write_text
 
 
 def _wb(a, cfg):
@@ -37,6 +41,51 @@ def audit_base(a, cfg) -> str:
     f = os.path.join(a.dir, WORK_DIR, a.stage, "base.txt")
     ref = read_text(f).strip() if os.path.isfile(f) else ""
     return ref or cfg["branch_release"]
+
+
+class StageRange(NamedTuple):
+    """The stage's commit range: base and head shas (empty when git gives none) and the changed file names of base...head."""
+
+    base: str
+    head: str
+    files: list[str]
+
+
+def _squash_head(repo, cfg, name) -> str:
+    """-> the sha of the newest release commit whose subject is the squash subject of NAME (`type(NAME): ...`), "" when none or it is not on the release branch."""
+    subject_re = re.compile(rf"^\w+\({re.escape(name)}\):")
+    for line in gitx.try_text(repo, "log", "--format=%H %s", cfg["branch_release"]).splitlines():
+        sha, _, subject = line.partition(" ")
+        if subject_re.match(subject):
+            ancestor = gitx.try_run(repo, "merge-base", "--is-ancestor", sha, cfg["branch_release"])
+            return sha if ancestor is not None and ancestor.returncode == 0 else ""
+    return ""
+
+
+def stage_range(a, cfg, repo) -> StageRange:
+    """-> the stage's StageRange in git repo REPO. The head is the work branch; once that branch is merged and deleted, the newest release commit whose squash subject names the feature (see _squash_head)."""
+    name = getattr(a, "feature", None) or a.stage
+    base = gitx.try_text(repo, "rev-parse", "--verify", "-q", f"{audit_base(a, cfg)}^{{commit}}").strip()
+    head = gitx.try_text(repo, "rev-parse", "--verify", "-q", f"{_wb(a, cfg)}^{{commit}}").strip()
+    if not head:
+        head = _squash_head(repo, cfg, name)
+    files = []
+    if base and head:
+        listed = gitx.try_text(repo, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{base}...{head}")
+        files = [n for n in listed.splitlines() if n and "," not in n]
+    return StageRange(base, head, files)
+
+
+def range_note(a, cfg, rng) -> str:
+    """-> the brief sentence that names RNG's base and head shas and its changed files, and says to audit only those files. Above the auditor_max_list_files setting the list goes to changed-files.txt in the stage audits folder and the sentence points there. "" when RNG has no range."""
+    if not rng.base or not rng.head:
+        return ""
+    text = f" Stage range: base {rng.base}, head {rng.head}. Audit only the changed files of this range, not the whole repo."
+    if len(rng.files) > cfg.get("auditor_max_list_files", AUDITOR_MAX_LIST_FILES):
+        rel = os.path.join(WORK_DIR, a.stage, AUDITS_DIR, CHANGED_FILES_FILE)
+        write_text(os.path.join(a.dir, rel), "\n".join(rng.files) + "\n")
+        return text + f" The {len(rng.files)} changed files are listed in {rel}."
+    return text + " Changed files: " + ", ".join(rng.files) + "."
 
 
 ANGLE = {
@@ -135,7 +184,9 @@ def _freshness_clause(a, cfg, ag) -> str:
     )
 
 
-def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False):
+def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False, rng=None):
+    if rng is None:
+        rng = StageRange("", "", [])
     S = a.stage
     return (
         f"Stage {S} audit ({ag}) of all stage changes on branch `{_wb(a, cfg)}`, per {PRACTICES_DIR}/audits.md. Full report to .work/{S}/audits/{k}{suffix}.md "
@@ -167,6 +218,7 @@ def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False)
             if ag in ("sec-auditor", "arch-auditor")
             else ""
         )
+        + range_note(a, cfg, rng)
         + _freshness_clause(a, cfg, ag)
         + _arch_clause(a, flags, ag, suffix)
         + _reaudit_clause(a, cfg, k, suffix)

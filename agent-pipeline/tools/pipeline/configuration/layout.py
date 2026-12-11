@@ -54,6 +54,7 @@ PHASES_DIR, REPORTS_DIR, AUDITS_DIR, BASE_FILE = (
     "audits",
     "base.txt",
 )  # feature folder layout; BASE_FILE = work branch head at a phase start
+CHANGED_FILES_FILE = "changed-files.txt"  # the stage's AUDITS_DIR file that lists the changed files when an audit brief's list is too long to inline
 SCOPE_STEP_ID = "scope-list"  # the id of the scope-list step (scope_list.py): the step that lists the files a job changed outside its Predicted paths
 SCOPE_REPORT_NAME = "scope-{task}.md"  # the scope-list report of one task, written into the stage's REPORTS_DIR
 SCOPE_EMPTY_NOTE = "Scope list: the job changed no file outside the Predicted paths."  # the scope report's text when no file is outside them

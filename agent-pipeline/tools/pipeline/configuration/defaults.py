@@ -63,6 +63,9 @@ AUDITOR_REMIT = {
 }
 REVIEWER_ENV_GATE = "gate"  # reviewer_env value: the reviewer gets the whole test_env of the gates
 AUDITOR_MAX_TURNS = 40  # `claude --max-turns` for an auditor session (sec-auditor ran 64 turns, 116 tool calls, 57% of a phase's cost); pipeline.json `auditor_max_turns`, 0 = no cap
+AUDITOR_MAX_LIST_FILES = (
+    60  # most changed-file names an audit brief inlines; a longer list goes to a file the brief points to; pipeline.json `auditor_max_list_files`
+)
 AUDITOR_ESCALATE_MAX_TURNS = 80  # `--max-turns` of the Opus rerun after an auditor ESCALATE; pipeline.json `auditor_escalate_max_turns`, 0 = no cap
 REMIT_MATCH_CHARS = 30  # a report line names a checklist item when it holds the first this-many characters of the item text (case-insensitive)
 GATE_TIME_WARN_DEFAULT = {"unit": 120, "merge": 300, "full": 540}  # seconds per gate kind; the `gate_time_warn_s` default
@@ -114,6 +117,7 @@ FIXER_MAX_RUNS_DEFAULT = 2  # the `fixer` setting's `max_runs` default: fixer se
 PROJECT_DEFAULTS: dict = {
     "auditor_max_turns": AUDITOR_MAX_TURNS,  # see above
     "auditor_escalate_max_turns": AUDITOR_ESCALATE_MAX_TURNS,  # see above
+    "auditor_max_list_files": AUDITOR_MAX_LIST_FILES,  # see above
     "auditor_remit": AUDITOR_REMIT,  # role -> remit topics; see above
     "sec_audit_paths": SEC_AUDIT_PATHS,  # see above; a project list replaces it
     "repo": None,  # repo folder below the workspace; None = autodetect the one that holds AUDIT.md

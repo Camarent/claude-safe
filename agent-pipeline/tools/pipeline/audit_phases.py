@@ -5,7 +5,7 @@ import shlex
 from collections.abc import Iterator
 
 from . import gitx, plan_files, pr_mode
-from .audit_format import _audit_prompt, _wb, audit_base
+from .audit_format import _audit_prompt, _wb, audit_base, stage_range
 from .audit_sec import (  # re-exported: the sec trigger moved to audit_sec; callers and tests import these from audit_phases
     _is_code_path as _is_code_path,
 )
@@ -171,7 +171,7 @@ def _audit_step(a, cfg, flags, has_audit_md, small, k, ag, ok, suffix="", why="a
         k + suffix + (AUDIT_ESCALATE_SUFFIX if esc else ""),
         ag,
         model,
-        _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc),
+        _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir_of(a, cfg))),
         ok,
         effort,
         why
