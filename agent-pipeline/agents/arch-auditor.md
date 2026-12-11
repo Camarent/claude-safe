@@ -35,6 +35,8 @@ Check (file:line or tool output for every finding)
    c. Comment quality: a comment that tells the history of the change (previously, used to, now) instead of the contract (units, fallback, ordering), and commented-out code; added lines only, never an old comment the task did not touch.
    d. Naming and function shape: a name that does not say what the thing does, a function that does several things, a long parameter list.
 
+Shared pipeline change (agents, tools, practices): does this work for another project that uses the shared pipeline? Shared behaviour wired only from a repo-local script: a finding.
+
 Remit: your Check items and the brief's Acceptance items only. Raise nothing outside it.
 
 Output

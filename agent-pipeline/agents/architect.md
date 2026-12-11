@@ -54,6 +54,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Test commands: `cs-qrun -- <cmd>`, one per step, globs not directories, relative paths, run from the job worktree root (never `git -C <repo>` in a nested-repo project), never `| tail`.
 - Quote `node -e`/`python -c` expressions in double quotes. Inputs outside the worktree: absolute path in the brief. No `VAR=value` or `env` prefix (qrun applies `test_env`; practices/bash.md).
 - Lint lines name `.js`/`.mjs` paths (ESLint exits 2 on none). Audit tools run as `cs-audit <repo> --only <tool>`, never a bare tool name or `npx`. Tests reach files outside their repo depth-independently (walk-up helper); no hard-coded skips.
+- Pipeline change: the plan names which projects get it; it works for another project that uses the shared pipeline.
 - Headless dev: every command in a task must match the allow list (`configuration/` plus pipeline.json `allow`); a command outside it goes to the lead as an `ops-N` step.
 - Test selection: a `Test:` line runs narrow tests only and every test file the task adds (ptest file patterns or a pytest selector; end a ptest selector with .py or *). The full suite runs once at the merge gate (`practices/gate-selection.md`).
 - Before any `Test:` or `Done:` line, read the `Notes` section of the project CLAUDE.md and use the test command it names; a bare `pytest` is wrong when notes name another runner (`cs-plan check` fails `testcmd:`).
