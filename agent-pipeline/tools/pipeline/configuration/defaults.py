@@ -179,6 +179,7 @@ PROJECT_DEFAULTS: dict = {
     "tool_settings": {},  # {key: value} overriding a named tool setting (configuration/literals.py `tool_setting`); env CS_<NAME> wins over it
     "acceptance_timing_flag": None,  # flag appended to the project test command in the acceptance command lines (timing output goes to the stage reports folder); None = no flag
     "pipeline_install_check": None,  # command the driver runs after each phase merge, before the next phase; a failure blocks the stage; None = no check
+    "pipeline_install_sync": None,  # command the driver runs when pipeline_install_check fails, then the check again ({work_branch} as in the check); still failing or a failed sync blocks; None = no sync
     "ci_available": True,  # false where no CI runs for the repo: pr-ready and master-merged skip the CI waits and merge on green local gates, and say so
     "wiring_dirs": [],  # repo folders whose new source files must be imported by another tracked file (orphan check, plan_wiring_orphans.py); [] = no check
     "gate_time_warn_s": GATE_TIME_WARN_DEFAULT,  # seconds per gate kind {"unit", "merge", "full"} above which a gate run is slow

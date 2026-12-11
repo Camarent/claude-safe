@@ -78,10 +78,12 @@ class ProjectDefaultsP4Test(unittest.TestCase):
     def test_defaults(self):
         self.assertIsNone(PROJECT_DEFAULTS["acceptance_timing_flag"])
         self.assertIsNone(PROJECT_DEFAULTS["pipeline_install_check"])
+        self.assertIsNone(PROJECT_DEFAULTS["pipeline_install_sync"])
         self.assertIs(PROJECT_DEFAULTS["ci_available"], True)
         cfg = self._project()
         self.assertIsNone(cfg["acceptance_timing_flag"])
         self.assertIsNone(cfg["pipeline_install_check"])
+        self.assertIsNone(cfg["pipeline_install_sync"])
         self.assertIs(cfg["ci_available"], True)
 
     def test_project_accepts_the_keys(self):
