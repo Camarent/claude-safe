@@ -129,6 +129,7 @@ from .plan_testroot import check_vitest_root
 from .plan_testwrap import check_test_wrap
 from .plan_toolblock import check_toolblock
 from .plan_toolcmd import check_toolcmd
+from .plan_wave_chain import orphan_problems, wave_chain_problems
 from .plan_wiring import check_wiring
 from .tasks import parse_tasks
 from .util import read_text
@@ -243,8 +244,8 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += feat_title_problems(d, read_text(tasks_path(d)))
     return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
-    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + late_wave_problems(d, ents) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(
-        d, repo
-    ) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(d, ents) + check_wiring(d, ents) + check_toolblock(
+    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + late_wave_problems(d, ents) + wave_chain_problems(d, ents) + orphan_problems(
         d, ents
-    ) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(d, ents)
+    ) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(
+        d, ents
+    ) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(d, ents)

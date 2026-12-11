@@ -60,7 +60,7 @@ class InsertBefore(unittest.TestCase):
         self.chain()
         rc, out, _ = self.before(2, "a/x.py")  # overlaps task-1: holds the new task in wave 2
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, []), T3: (3, [T1, T2]), T4: (4, [T3])})
+        self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, [T1]), T3: (3, [T1, T2]), T4: (4, [T3])})  # T2 gains the wave-chain edge on T1
         self.assertIn(f"# {T3}: Do 2", (self.w / f"{T3}.md").read_text(encoding="utf-8"))
         self.assertIn("Wave: W3", (self.w / f"{T3}.md").read_text(encoding="utf-8"))
         self.assertIn(f"# {T2}: New", (self.w / f"{T2}.md").read_text(encoding="utf-8"))
@@ -92,7 +92,7 @@ class InsertBefore(unittest.TestCase):
         rc, out, _ = self.before(2, "b/y.py")  # overlaps task-2: holds the new task in wave 3
         self.assertEqual(rc, 0, out)
         self.assertIn(f"first wave with no started task; started before it: {T1}, {T2}", out)
-        self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, [T1]), T3: (3, [T2]), T4: (3, [])})
+        self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, [T1]), T3: (3, [T2]), T4: (3, [T2])})  # T4 gains the wave-chain edge on T2
 
     def test_adding_a_task_uses_the_plan_check_overlap_rule(self):
         self.assertEqual(self.task(1, "data/k.jsonl (rows)")[0], 0)

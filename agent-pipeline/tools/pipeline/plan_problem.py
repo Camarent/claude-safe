@@ -44,6 +44,8 @@ KIND_LEVELS = {
     "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size
     "shared-file": ERROR,
     "late-wave": ERROR,  # a task placed in a later wave than one of its dependencies (plan_late_wave)
+    "wave-chain": ERROR,  # two tasks in different waves share a path and no depends chain orders them (plan_wave_chain)
+    "orphan-task": ERROR,  # a task-N.md file in the stage folder that TASKS.md does not list (plan_wave_chain)
     "test-env": ERROR,
     "ux-vars": ERROR,
     "dryrun": ERROR,
