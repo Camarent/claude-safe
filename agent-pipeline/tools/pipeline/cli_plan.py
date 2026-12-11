@@ -4,6 +4,7 @@
     cs-plan phase --feature F --name N --goal G --done-when CMD [--depends A,B] --paths p1,p2 [--tasks N] [--after P | --before P]   append phase (or insert after phase P, or ahead of phase P, and renumber the later, unstarted ones), create phases/NN-name (paths must not overlap other phases)
     cs-plan phase-done --feature F --name N               mark a phase done
     cs-plan amend --feature F --phase P --note TEXT [--goal G] [--done-when CMD] [--paths p1,p2] [--depends A,B]   append the note to the phase goal ("Amended: "), replace the given fields of a not-done phase, then run the feature check (exit 2 on problems)
+    cs-plan acceptance --feature F --file P               replace the Acceptance checklist of the feature plan with the lines of P (only `- cmd:` and `- eyes:` lines; any other line refuses the file)
     cs-plan next-phase --feature F                        JSON of the first open phase whose depends are done
     cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"]   TASKS.md skeleton
     cs-plan task --stage S --id N --title T --paths p1,p2 --test CMD --done TEXT [--wave W] [--depends N,M]
@@ -51,6 +52,8 @@ from .cli_plan_batch import (
     _snapshot as _snapshot,
 )
 from .configuration import (
+    ACCEPTANCE_CMD_TAG,
+    ACCEPTANCE_EYES_TAG,
     BLOCKED_FILE,
     EXIT_BLOCKED,
     MODEL_HAIKU,
@@ -307,6 +310,27 @@ def cmd_amend(a) -> int:
     return _report_check(d, n, probs)
 
 
+def _checklist_lines(text) -> list[str]:
+    """The non-blank lines of an acceptance file; only `- cmd:` and `- eyes:` lines are accepted, any other line refuses the whole file."""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        raise pf.PlanError("acceptance file has no `- cmd:` or `- eyes:` line, plan unchanged")
+    tags = (f"{pf.BULLET_PREFIX}{ACCEPTANCE_CMD_TAG}", f"{pf.BULLET_PREFIX}{ACCEPTANCE_EYES_TAG}")
+    refused = [ln for ln in lines if not ln.startswith(tags)]
+    if refused:
+        raise pf.PlanError("acceptance refuses these lines (only `- cmd:` and `- eyes:` lines allowed), plan unchanged: " + " | ".join(refused))
+    return lines
+
+
+def cmd_acceptance(a) -> int:
+    plan = pf.plan_path(a)
+    if not os.path.exists(plan):
+        raise pf.PlanError("Plan.md missing: run plan-init first")
+    lines = _checklist_lines(read_text(a.file))
+    write_text(plan, pf.checklist_with(read_text(plan), lines))
+    return 0
+
+
 def cmd_dryrun(a) -> int:
     d = pf.stage_dir(a)
     n, probs = plan_dryrun.dryrun_stage(d, plan_check.repo_of(d))
@@ -421,6 +445,7 @@ def build() -> argparse.ArgumentParser:
         help="add these tasks (N,M) to the task's dependencies (the task moves to the wave after them when needed): it is held until they are merged; an empty value clears them",
     )
     add("amend", cmd_amend, feature=True, phase=True, note=True, goal="", done_when="", paths="", depends="")
+    add("acceptance", cmd_acceptance, feature=True, file=True)
     add("check", cmd_check, stage="", feature="")
     add("dryrun", cmd_dryrun, stage=True)
     add("testrun", cmd_testrun, stage=True)

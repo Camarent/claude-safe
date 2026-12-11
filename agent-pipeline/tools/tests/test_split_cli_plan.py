@@ -59,7 +59,22 @@ NAMES_BEFORE_SPLIT = [
 # The helpers that moved to cli_plan_batch and are the same object there.
 MOVED_TO_BATCH = ["_snapshot", "_restore", "_check_new_paths", "_check_dep", "_add_depends", "_depends_report", "_apply_fields", "_after_depends"]
 
-SUBCOMMANDS = {"plan-init", "phase", "phase-done", "next-phase", "stage-init", "task", "batch", "edit-task", "amend", "check", "dryrun", "testrun", "run"}
+SUBCOMMANDS = {
+    "plan-init",
+    "phase",
+    "phase-done",
+    "next-phase",
+    "stage-init",
+    "task",
+    "batch",
+    "edit-task",
+    "amend",
+    "acceptance",
+    "check",
+    "dryrun",
+    "testrun",
+    "run",
+}
 
 
 class SplitCliPlanTest(unittest.TestCase):
