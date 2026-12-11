@@ -300,6 +300,46 @@ class PrAlertsTest(unittest.TestCase):
         result, _ = self._run(answers)
         self.assertEqual([a.kind for a in result["new"]], ["code-scanning"])
 
+    def test_review_comment_in_thread_the_bot_resolved_is_ignored(self):
+        # the scanner closes its own thread when the alert is fixed; the comment keeps its line
+        answers = {
+            "pulls/7/comments": _ok([_review_comment(31, "github-advanced-security[bot]", "Tainted SQL", "app/db.py", 12)]),
+            "graphql": _threads((31, True, "github-advanced-security[bot]")),
+        }
+        result, _ = self._run(answers)
+        self.assertEqual(result["new"], [])
+
+    def test_review_comment_in_thread_a_user_resolved_still_counts(self):
+        answers = {
+            "pulls/7/comments": _ok([_review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", 12)]),
+            "graphql": _threads((31, True, "some-human")),
+        }
+        result, _ = self._run(answers)
+        self.assertEqual([a.number for a in result["new"]], [31])
+
+    def test_review_comment_in_unresolved_thread_still_counts(self):
+        answers = {
+            "pulls/7/comments": _ok([_review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", 12)]),
+            "graphql": _threads((31, False, None)),
+        }
+        result, _ = self._run(answers)
+        self.assertEqual([a.number for a in result["new"]], [31])
+
+    def test_resolved_comment_does_not_hide_an_open_one_with_the_same_text(self):
+        comments = [_review_comment(cid, "github-advanced-security", "Tainted SQL", "app/db.py", 12) for cid in (31, 32)]
+        answers = {"pulls/7/comments": _ok(comments), "graphql": _threads((31, True, "github-advanced-security"), (32, False, None))}
+        result, _ = self._run(answers)
+        self.assertEqual([a.number for a in result["new"]], [32])
+
+    def test_unreadable_review_threads_leave_every_comment_counted(self):
+        answers = {
+            "pulls/7/comments": _ok([_review_comment(31, "github-advanced-security", "Tainted SQL", "app/db.py", 12)]),
+            "graphql": _fail(500),
+        }
+        result, said = self._run(answers)
+        self.assertEqual([a.number for a in result["new"]], [31])
+        self.assertEqual(len(said), 1)
+
     def test_review_comments_api_error_blocks(self):
         answers = {"pulls/7/comments": _fail(500)}
         with self.assertRaises(pr_findings.FindingsReadError):
@@ -310,6 +350,15 @@ class PrAlertsTest(unittest.TestCase):
         result, said = self._run(answers)
         self.assertEqual(result["new"], [])
         self.assertEqual(len(said), 1)
+
+
+def _threads(*threads):
+    """The `gh api graphql` answer for the review threads, each given as (first comment id, resolved, resolver login)."""
+    nodes = [
+        {"isResolved": resolved, "resolvedBy": {"login": login} if login else None, "comments": {"nodes": [{"databaseId": cid}]}}
+        for cid, resolved, login in threads
+    ]
+    return (0, json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": nodes}}}}}), "")
 
 
 def _review_comment(cid, login, body, path, line):

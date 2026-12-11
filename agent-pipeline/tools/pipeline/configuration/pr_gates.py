@@ -28,6 +28,13 @@ ALERTS_OFF_STATUS = (403, 404)
 ALERTS_PER_PAGE = 100  # code-scanning alerts requested per API page
 REVIEW_BOT_LOGIN = "github-advanced-security"  # the user whose PR review comments are code-scanning findings
 REVIEW_BOT_SUFFIX = "[bot]"  # the REST API may show a GitHub App login with this suffix; it is the same user
+# the review threads of one PR with their resolver: only GraphQL shows that a thread is resolved (`--paginate` follows pageInfo)
+REVIEW_THREADS_QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!, $per_page: Int!, $endCursor: String) {"
+    " repository(owner: $owner, name: $name) { pullRequest(number: $number) {"
+    " reviewThreads(first: $per_page, after: $endCursor) { pageInfo { hasNextPage endCursor }"
+    " nodes { isResolved resolvedBy { login } comments(first: 1) { nodes { databaseId } } } } } } }"
+)
 
 # ci_drift: a CI run line that is never run locally (GitHub-only variables, secrets, expressions) is not drift.
 CI_ONLY_RE = re.compile(r"\bRUNNER_\w*|GITHUB_\w*|secrets\.|\$\{\{")
