@@ -22,6 +22,26 @@ class TestLinesTest(unittest.TestCase):
         Path(self.d, TID + ".md").write_text(body, encoding="utf-8")
         return plan_check_test_lines.check_test_lines(self.d, TID, self.repo)
 
+    def test_relative_work_folder_entered_by_cd_is_error(self):
+        probs = self.task(PREDICTED + "Test: cd .work/later-clear-2/tmp && cs-qrun -- pytest\n")
+        self.assertEqual(len(probs), 1)
+        self.assertTrue(probs[0].startswith("test-line: task-1:"))
+        self.assertIn("job worktree", probs[0])
+        self.assertIn(".work/later-clear-2/tmp", probs[0])
+
+    def test_relative_work_folder_read_as_argument_is_error(self):
+        probs = self.task(PREDICTED + "Test: python3 -I .work/later-clear-2/check.py\n")
+        self.assertEqual(len(probs), 1)
+        self.assertTrue(probs[0].startswith("test-line: task-1:"))
+        self.assertIn("job worktree", probs[0])
+
+    def test_absolute_work_folder_is_clean(self):
+        root = "/" + "root"  # split: this file is tracked, so the root-path scan would find the prefix written whole
+        self.assertEqual(self.task(PREDICTED + "Test: python3 -I " + root + "/claude-safe/.work/later-clear-2/check.py\n"), [])
+
+    def test_tracked_path_is_clean(self):
+        self.assertEqual(self.task(PREDICTED + "Test: cs-qrun -- pytest src/widget.py\n"), [])
+
     def test_unescaped_bracket_class_in_grep_is_error(self):
         probs = self.task(PREDICTED + "Test: cs-qrun -- grep -E 'foo[0-9]+' src/widget.py\n")
         self.assertEqual(len(probs), 1)

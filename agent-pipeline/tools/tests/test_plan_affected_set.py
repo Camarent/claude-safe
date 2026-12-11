@@ -1,5 +1,6 @@
 """plan_affected_set: the `Affected tests:` line of a task must list every test file that imports a module of its Predicted paths (the list affected.py prints)."""
 
+import json
 import os
 import sys
 import unittest
@@ -56,6 +57,30 @@ class AffectedSetTest(unittest.TestCase):
     def test_task_without_code_path_gives_nothing(self):
         Path(self.d, TID + ".md").write_text("Predicted paths: docs/notes.md\nAffected tests: none\n", encoding="utf-8")
         self.assertEqual(plan_affected_set.check_affected_set(self.d, TID, self.repo), [])
+
+    def sub_folder_importer(self):
+        Path(self.tests, "sub").mkdir()
+        Path(self.tests, "sub", "test_deep_widget.py").write_text(IMPORTER + PLAIN, encoding="utf-8")
+
+    def flat_runner(self):
+        Path(self.repo, "pipeline.json").write_text(json.dumps({"affected_test_cmd": "scripts/dev.sh test {files}"}), encoding="utf-8")
+
+    def test_pytest_runner_expects_the_sub_folder_importer(self):
+        self.sub_folder_importer()
+        self.assertEqual(plan_affected_set.expected_tests(self.repo, [PREDICTED]), sorted([*self.importers, "sub/test_deep_widget.py"]))
+
+    def test_flat_runner_does_not_expect_the_sub_folder_importer(self):
+        self.sub_folder_importer()
+        self.flat_runner()
+        self.assertEqual(plan_affected_set.expected_tests(self.repo, [PREDICTED]), self.importers)
+
+    def test_flat_runner_rejects_a_listed_sub_folder_test(self):
+        self.sub_folder_importer()
+        self.flat_runner()
+        probs = self.task(",".join([*self.importers, "sub/test_deep_widget.py"]))
+        self.assertEqual(len(probs), 1)
+        self.assertTrue(probs[0].startswith("affected-entry: task-1:"))
+        self.assertIn("sub/test_deep_widget.py", probs[0])
 
     def test_check_runs_through_the_plan_check_facade_as_a_warning(self):
         self.task(",".join(self.importers[:4]))

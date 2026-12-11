@@ -50,6 +50,10 @@ class ImportersTest(unittest.TestCase):
     def test_no_planned_paths_gives_nothing(self):
         self.assertEqual(affected.importers([], self.tests, self.root), [])
 
+    def test_flat_runner_skips_the_sub_folders_of_the_tests_dir(self):
+        got = affected.importers([self.planned("pipeline/plan_review.py")], self.tests, self.root, recursive=False)
+        self.assertEqual(got, ["test_direct.py", "test_review.py"])
+
     def test_module_name_of_package_init(self):
         self.assertEqual(affected.module_name(self.planned("pipeline/__init__.py"), self.root), "pipeline")
         self.assertEqual(affected.module_name(self.planned("pipeline/plan_review.py"), self.root), "pipeline.plan_review")

@@ -33,6 +33,11 @@ def _selector_args(part):
     return []
 
 
+def runs_ptest(cmd) -> bool:
+    """-> True when the shell command CMD runs ptest (`scripts/dev.sh test ...` or a `ptest.py` call); see _selector_args."""
+    return bool(_selector_args(cmd))
+
+
 def _patterns_and_dir(args):
     """-> (patterns, tests dir or None): the positional arguments of ptest, skipping options and the values of PTEST_VALUE_OPTS."""
     pats, tests_dir, skip = [], None, False
