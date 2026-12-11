@@ -167,11 +167,6 @@ def run_fixer_in(cwd: str) -> RunFixer:
     return run
 
 
-def run_fixer(stage: str, asks: list[str], reports: list[str]) -> dict | None:
-    """Run one fixer session in the working directory on the open asks (run_fixer_in of os.getcwd()). -> the session usage dict."""
-    return run_fixer_in(os.getcwd())(stage, asks, reports)
-
-
 def record_to_stage(stage: str, asks: list[str], start: float, end: float, status: str, usage: dict | None) -> None:
     """Write one fixer_run metrics row for the run on ASKS to the stage's metrics log; tokens and cost come from USAGE (null when None)."""
     tokens = None if usage is None else sum(usage.get(k, 0) for k in USAGE_TOKEN_KEYS)

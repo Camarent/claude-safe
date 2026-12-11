@@ -87,8 +87,15 @@ class MainTests(unittest.TestCase):
         execve.assert_called_once()
         path, argv, env = execve.call_args.args
         self.assertEqual(path, pipeline_auto.CS_WAVE)
-        self.assertEqual(argv, [pipeline_auto.CS_WAVE, "run", "--stage", "S"])
+        self.assertEqual(argv, [pipeline_auto.CS_WAVE, "run", "--stage", "S", "--no-fixer"])
         self.assertIn(PERMISSION_MODE_AUTO, env[ENV_CLAUDE_FLAGS])
+
+    def test_main_starts_no_fixer_of_its_own(self):
+        with mock.patch("os.execve") as execve, mock.patch("subprocess.run") as run:
+            pipeline_auto.main(["run", "NAME"], {})
+        execve.assert_called_once()
+        self.assertEqual(execve.call_args.args[1], [pipeline_auto.CS_WAVE, "run", "NAME"])
+        run.assert_not_called()
 
     def test_main_bad_args_no_exec(self):
         with mock.patch("os.execve") as execve, mock.patch("sys.stderr"):
@@ -155,7 +162,7 @@ class MainTests(unittest.TestCase):
             pipeline_auto.main(["feature", "--feature", "F", "--no-fixer"], {})
         path, argv, _env = execve.call_args.args
         self.assertEqual(path, pipeline_auto.CS_WAVE)
-        self.assertEqual(argv, [pipeline_auto.CS_WAVE, "feature", "--feature", "F"])
+        self.assertEqual(argv, [pipeline_auto.CS_WAVE, "feature", "--feature", "F", "--no-fixer"])
 
 
 class ColdStartTests(unittest.TestCase):
