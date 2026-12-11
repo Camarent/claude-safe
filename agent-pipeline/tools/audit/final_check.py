@@ -36,6 +36,7 @@ from pipeline.configuration import (
     GATE_GROUP_MAX_WORKERS,
     GATE_KIND_FULL,
     GATE_NOT_START_MARK,
+    GATE_NOT_START_RC,
     GATE_PARALLEL_KEY,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
@@ -154,20 +155,21 @@ def _run_once(c, repo, env, runner):
     t0 = time.time()
     shell_cmd = strip_qrun_prefix(c)  # the run is already under qrun: a second cs-qrun would not be found
     if missing := pipeline_moved.missing_scripts(shell_cmd, repo, TOOLS):  # the pipeline script is gone: nothing to run
-        return (c, 127, 0, f"{GATE_NOT_START_MARK}: missing script {', '.join(missing)}")
+        return (c, GATE_NOT_START_RC, 0, f"{GATE_NOT_START_MARK}: missing script {', '.join(missing)}")
     try:
         r = runner([sys.executable, "-I", QRUN, "--", "sh", "-c", shell_cmd], cwd=repo, env=env, capture_output=True, text=True, timeout=_timeout() + 60)
         rc, text = r.returncode, (r.stdout + r.stderr).strip()
     except subprocess.TimeoutExpired:
         rc, text = 124, f"timed out after {_timeout():g}s (ORCH_SCRIPT_TIMEOUT)"
     except OSError as e:
-        rc, text = 127, f"{GATE_NOT_START_MARK}: cannot run: {e}"
+        rc, text = GATE_NOT_START_RC, f"{GATE_NOT_START_MARK}: cannot run: {e}"
     return (c, rc, round(time.time() - t0), text)
 
 
 def not_started(results) -> bool:
-    """-> True when a red result of RESULTS carries GATE_NOT_START_MARK: the gate did not start, so the red is no test failure."""
-    return any(rc and GATE_NOT_START_MARK in text for _, rc, _, text in results)
+    """-> True when RESULTS has a red result and every red result is a gate that did not start (rc GATE_NOT_START_RC, text starting with GATE_NOT_START_MARK): an infrastructure block, no test failure."""
+    red = [(rc, text) for _, rc, _, text in results if rc]
+    return bool(red) and all(rc == GATE_NOT_START_RC and text.startswith(GATE_NOT_START_MARK) for rc, text in red)
 
 
 def _units(cmds, groups):
@@ -340,7 +342,12 @@ def report(results, gates=None):
     """VERDICT text. A failing gate (GATES = {cmd: name}) is reported as `gate <name>: FAILED` with the output tail."""
     gates = gates or {}
     bad = [r for r in results if r[1] != 0]
-    lines = [f"VERDICT: {'FAIL' if bad else 'DONE'}", f"{len(results) - len(bad)} of {len(results)} commands passed"]
+    head = (
+        ["VERDICT: BLOCKED", f"{GATE_NOT_START_MARK}: the gate did not run, fix the pipeline and relaunch"]
+        if not_started(results)
+        else [f"VERDICT: {'FAIL' if bad else 'DONE'}"]
+    )
+    lines = [*head, f"{len(results) - len(bad)} of {len(results)} commands passed"]
     lines += [_result_line(c, rc, secs, text, gates) for c, rc, secs, text in bad + [r for r in results if r[1] == 0]]
     return "\n".join(lines)
 

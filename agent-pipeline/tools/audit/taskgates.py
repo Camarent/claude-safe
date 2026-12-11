@@ -258,7 +258,8 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     _stamp_green(d, stage, task, text, sha)
     note = text.split("\n", 1)[1]
     extra = _extra(gatewatch.warning(cwd, before, gatewatch.snapshot(root, watch), git) if watch else "", green, env, cwd, git, test_env(cfg, d))
-    return (DONE if green else FAIL), "\n".join(x for x in (note, *slow, extra) if x)  # slow: warnings only, the verdict is green or red as before
+    verdict = BLOCKED if final_check.not_started(res) else (DONE if green else FAIL)  # a gate that did not start blocks the task: not red tests
+    return verdict, "\n".join(x for x in (note, *slow, extra) if x)  # slow: warnings only, the verdict is green or red as before
 
 
 def main(argv=None):

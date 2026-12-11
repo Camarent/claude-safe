@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 
 from . import gitx, worktree
 from .configuration import (
+    GATE_NOT_START_MARK,
     KNOWN_RED_FAILED_RE,
     KNOWN_RED_LINE,
     KNOWN_RED_NOTE,
@@ -83,6 +84,8 @@ def _run_preflight(a, cfg, repo, folder, head):
             with open(marker, "w", encoding="utf-8") as f:
                 json.dump({"head": head}, f)
         return ""
+    if final_check.not_started(results):  # a gate that did not start is a block of the pipeline, never a known red of the base
+        return f"{GATE_NOT_START_MARK}: the base preflight did not run, fix the pipeline and relaunch\n" + final_check.report(results, names)
     ids = _known_red_ids(bad, getattr(a, "known_red", ()))
     if ids:
         _log_known_red(a, ids)
