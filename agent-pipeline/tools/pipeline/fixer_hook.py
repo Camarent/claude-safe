@@ -157,11 +157,19 @@ def read_open_asks(stage: str) -> list[str]:
     return steps or [FIXER_FALLBACK_ASK]
 
 
-def run_fixer(stage: str, asks: list[str], reports: list[str]) -> dict:
-    """Run one fixer session in the working directory on the open asks; the agent writes one fix report per ask (see report_path). -> the session usage dict."""
-    cwd = os.getcwd()
-    prompt = FIXER_PROMPT.format(asks=", ".join(asks), reports=", ".join(reports))
-    return session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None)
+def run_fixer_in(cwd: str) -> RunFixer:
+    """The fixer runner of the working directory CWD: one session there on the open asks; the agent writes one fix report per ask (see report_path). -> the session usage dict."""
+
+    def run(stage: str, asks: list[str], reports: list[str]) -> dict | None:
+        prompt = FIXER_PROMPT.format(asks=", ".join(asks), reports=", ".join(reports))
+        return session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None)
+
+    return run
+
+
+def run_fixer(stage: str, asks: list[str], reports: list[str]) -> dict | None:
+    """Run one fixer session in the working directory on the open asks (run_fixer_in of os.getcwd()). -> the session usage dict."""
+    return run_fixer_in(os.getcwd())(stage, asks, reports)
 
 
 def record_to_stage(stage: str, asks: list[str], start: float, end: float, status: str, usage: dict | None) -> None:

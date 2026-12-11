@@ -84,6 +84,7 @@ def add_run_flags(p) -> None:
         help="dry-run only: force the verdicts of one task's role, e.g. task-1:dev=BLOCKED or task-1:dev=ESCALATE,DONE",
     )
     p.add_argument("--allow-dirty", action="store_true")
+    p.add_argument("--no-fixer", action="store_true", help="run without the fixer: a block exits blocked as before")
 
 
 def resolve_open_phase(d, name) -> str:
