@@ -7,7 +7,7 @@ from typing import Any
 
 from .pr_base import Blocked
 from .pr_checkruns import CiReadError
-from .pr_checks import CI_OFF_NOTE, CiRed, _failing, _findings_gate, _gates_gate, _pr_checks, checks_timeout, ci_off
+from .pr_checks import CI_OFF_NOTE, CiRed, _failing, _findings_gate, _gates_gate, _pr_checks, checks_timeout, ci_off, red_log_tails
 from .pr_wait import SystemClock, head_pushed
 
 CONCURRENT_STEPS = 2  # the local gates and the CI wait: one worker each
@@ -46,7 +46,8 @@ def _red(repo, cfg, br, checks) -> CiRed | None:
         return None
     sha = checks.args[-1]  # the head sha _pr_checks read
     names = _failing(repo, cfg, br, sha)
-    return CiRed(f"CI red on {br} at {sha}: {', '.join(names) or (checks.stdout + checks.stderr).strip()[-300:]}")
+    logs = red_log_tails(repo, cfg, sha)
+    return CiRed(f"CI red on {br} at {sha}: {', '.join(names) or (checks.stdout + checks.stderr).strip()[-300:]}" + (f"\n{logs}" if logs else ""))
 
 
 def _ci_note(repo, cfg, br, checks) -> str:

@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 
-from audit.gate_tail import gate_tail
+from audit.gate_tail import _is_warning, gate_tail
 
 from . import ci_clean, gate_record, pr_base, pr_checkruns, pr_findings
 from .ci_drift import ci_commands, ignore_hint
@@ -41,11 +41,11 @@ def _has_origin(repo):
 
 
 def _ci_runs(repo, sha):
-    """-> [{name, status, conclusion, started}] (upper case, like a status rollup; started is the startedAt text, "" when none) of the workflow runs of one commit; [] when the commit has no runs.
+    """-> [{name, status, conclusion, started, id}] (upper case, like a status rollup; started is the startedAt text, "" when none; id is the run databaseId, None when none) of the workflow runs of one commit; [] when the commit has no runs.
     Raises CiReadError when the read fails (no sha, gh error, bad JSON). Reads Actions runs through `gh run list`; the check runs are read by pr_checkruns."""
     if not sha:
         raise CiReadError("the head commit of the PR is unknown: CI cannot be read")
-    r = pr_base._run(["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion,startedAt"], repo)
+    r = pr_base._run(["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion,startedAt,databaseId"], repo)
     if r.returncode:
         raise CiReadError(f"gh run list failed for {sha}: {(r.stderr or r.stdout).strip()[-200:]}")
     try:
@@ -60,6 +60,7 @@ def _ci_runs(repo, sha):
             "status": (x.get("status") or "").upper(),
             "conclusion": (x.get("conclusion") or "").upper(),
             "started": x.get("startedAt") or "",
+            "id": x.get("databaseId"),
         }
         for x in rows
         if isinstance(x, dict)
@@ -102,6 +103,38 @@ def _failing(repo, cfg, br, sha=None):
     if sha is None:
         sha = pr_base._view(repo, br, "headRefOid")
     return _ci_failed(_head_runs(repo, cfg, sha))
+
+
+def _log_tail(out, n) -> str:
+    """-> the last N lines of the CI log OUT in log order, coverage warnings dropped; "" when N is 0 or less. Unlike `_tail`, no FAIL line is moved up: the end of the log is the failure's end."""
+    if n <= 0:
+        return ""
+    kept = [line for line in out.rstrip().splitlines() if not _is_warning(line)]
+    return "\n".join(kept[-n:])
+
+
+def _run_log_tail(repo, run, n) -> str:
+    """-> the name of the red workflow run RUN and the last N lines of its `gh run view --log-failed`; a failed read is one note line, never an error."""
+    head = f"{run['name']} (run {run['id']})"
+    try:
+        r = pr_base._run(["gh", "run", "view", str(run["id"]), "--log-failed"], repo)
+    except Blocked as err:
+        return f"{head}: failed log unreadable: {err}"
+    if r.returncode:
+        return f"{head}: failed log unreadable: {(r.stderr or r.stdout).strip()[-200:]}"
+    return f"{head}, last {n} lines:\n{_log_tail(r.stdout or '', n)}"
+
+
+def red_log_tails(repo, cfg, sha) -> str:
+    """-> the log tail of each red workflow run of commit SHA (`_run_log_tail`, N = `pr_gate_tail_lines`), one block per run; "" when N is 0 or less, no workflow run is red, or the run list cannot be read (a check run has no log here)."""
+    n = cfg.get(PR_GATE_TAIL_LINES_KEY, PR_GATE_TAIL_LINES_DEFAULT)
+    if n <= 0:
+        return ""
+    try:
+        rows = _ci_runs(repo, sha)
+    except (CiReadError, Blocked):  # the red text stands without the tail
+        return ""
+    return "\n".join(_run_log_tail(repo, x, n) for x in rows if x["id"] is not None and pr_checkruns.red([x]))
 
 
 def _gate_kw(name, repo) -> dict:
