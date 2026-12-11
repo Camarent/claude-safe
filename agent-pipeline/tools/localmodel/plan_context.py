@@ -373,7 +373,7 @@ def _phase_digest(repo, text, cfg, fallback=None):
     if fallback is not None and any(ln.startswith(DEGRADED_MARKERS) for ln in lines):
         filled = fallback(text)
         if filled:
-            return filled.splitlines()
+            return [_phase.HAIKU_FILL_LINE, *filled.splitlines()]
     return lines
 
 

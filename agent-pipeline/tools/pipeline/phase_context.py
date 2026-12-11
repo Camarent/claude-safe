@@ -22,7 +22,6 @@ from pipeline.configuration import (
     DOCS_STALE_TAG,
     FAIL,
     FIXES,
-    LOCAL_MODEL_DOWN_MARKER,
     PHASES_DIR,
     PLAN_FILE,
     REPORTS_DIR,
@@ -226,8 +225,8 @@ def _phase_base_head(workspace, feature=""):
     return cfg["branch_release"], work_branch(cfg, feature)
 
 
-def phase_context(repo, feature_dir, phase, cfg=None, digest=None, fallback=None) -> str:
-    """Context file text for the architect that plans PHASE (a Plan.md row dict): goal, plan-notes decisions, earlier phases' digest, file digest. DIGEST(repo, text, cfg) -> lines is the model part (none: a one-line note). FALLBACK(text) -> str is the metered Haiku fill used when the digest is not wired or its lines report the local model down. Never raises on Strata or index failure; failures are logged to stderr."""
+def phase_context(repo, feature_dir, phase, cfg=None, digest=None) -> str:
+    """Context file text for the architect that plans PHASE (a Plan.md row dict): goal, plan-notes decisions, earlier phases' digest, file digest. DIGEST(repo, text, cfg) -> lines is the model part (none: a one-line note). The Haiku fill for a down model is the digest's own job (localmodel plan_context). Never raises on Strata or index failure; failures are logged to stderr."""
     cfg = cfg or CTX_DEFAULTS
     workspace = os.path.dirname(os.path.dirname(os.path.abspath(feature_dir)))
     t = time.time()
@@ -250,7 +249,7 @@ def phase_context(repo, feature_dir, phase, cfg=None, digest=None, fallback=None
     )  # the digest part is capped, the rest of the context is not
     lines += ["", *digest_lines]
     text = f"{phase['goal']}\n{' '.join(phase['paths'])}"
-    named = _named_files(repo, text, cfg, digest, fallback)
+    named = _named_files(repo, text, cfg, digest)
     lines += ["", _files_head(named, repo, text, cfg), *named]
     missing = predicted_missing(phase["paths"], named, repo)
     if missing:  # the plan names these files, the digest does not: the architect must see them too
@@ -258,15 +257,11 @@ def phase_context(repo, feature_dir, phase, cfg=None, digest=None, fallback=None
     return "\n".join(lines) + "\n"
 
 
-def _named_files(repo, text, cfg, digest, fallback) -> list:
-    """-> the file digest lines for TEXT: the local digest, or the metered Haiku fill when the local model is down or not wired (the fill starts with HAIKU_FILL_LINE)."""
+def _named_files(repo, text, cfg, digest) -> list:
+    """-> the file digest lines for TEXT from the DIGEST part; a missing part gives a one-line note."""
     named = digest(repo, text, cfg) if digest else None
-    if named is None or any(ln.startswith(f"({LOCAL_MODEL_DOWN_MARKER}") for ln in named):
-        filled = fallback(text) if fallback is not None else ""  # the local model is down (or not wired): one metered Haiku session fills the file digest
-        if filled:
-            return [HAIKU_FILL_LINE, *filled.splitlines()]
-        if named is None:
-            return ["(no file digest: local model part not wired)"]
+    if named is None:
+        return ["(no file digest: local model part not wired)"]
     return named
 
 

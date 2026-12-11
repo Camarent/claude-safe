@@ -75,20 +75,22 @@ class GateVetoMarkerTest(unittest.TestCase):
         with mock.patch.object(plan_context, "model_files", side_effect=OSError("local model down")):
             return plan_context._model_digest(self.d, [self.d], "goal\npath", {})
 
-    def test_phase_context_reader_falls_back_on_the_real_model_down_digest(self):
-        """pipeline.phase_context.phase_context sees the real model-down digest line and calls the Haiku fallback once."""
-        down = self._model_down_digest()
-        self.assertTrue(any(ln.startswith(f"({LOCAL_MODEL_DOWN_MARKER}") for ln in down))
+    def test_phase_digest_falls_back_on_the_real_model_down_digest(self):
+        """localmodel plan_context._phase_digest sees the real model-down digest line from the section digest and calls the Haiku fallback once; the fill starts with HAIKU_FILL_LINE. (pipeline phase_context takes no fallback any more.)"""
         calls: list[str] = []
 
         def fallback(text):
             calls.append(text)
             return "haiku file digest"
 
-        phase = {"dir": "phase-1", "goal": "goal", "paths": ["path"], "done_when": "done"}
-        text = phase_context.phase_context(self.d, os.path.join(self.d, ".work", "s"), phase, {}, digest=lambda r, t, k: down, fallback=fallback)
+        with (
+            mock.patch.object(plan_context, "strata_up", return_value=True),
+            mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
+            mock.patch.object(plan_context, "model_files", side_effect=OSError("local model down")),
+        ):
+            lines = plan_context._phase_digest(self.d, "goal\npath", {"mode": "section"}, fallback=fallback)
         self.assertEqual(len(calls), 1)
-        self.assertIn("haiku file digest", text)
+        self.assertEqual(lines, [phase_context.HAIKU_FILL_LINE, "haiku file digest"])
 
     def test_stage_context_reader_falls_back_on_the_real_model_down_digest(self):
         """pipeline.stage_recall.stage_context sees the model-down line in a plan-context file and calls the Haiku fallback once."""
