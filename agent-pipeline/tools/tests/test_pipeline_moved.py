@@ -11,7 +11,7 @@ import unittest.mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import merge_wave
 from audit import final_check as fc
-from pipeline import cli_wave, driver
+from pipeline import cli_wave, driver, entry
 from pipeline import pipeline_moved as pm
 from pipeline.configuration import BLOCKED, GATE_NOT_START_MARK, MERGE_RED_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -181,7 +181,9 @@ class DriverStopTest(unittest.TestCase):
             unittest.mock.patch.object(cli_wave.metrics, "total_line"),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            code = cli_wave.run_loop(a, c)
+            with self.assertRaises(pm.Moved) as moved:
+                cli_wave.run_loop(a, c)
+            code = moved.exception.stop()
         self.assertEqual(code, cli_wave.EXIT_BLOCKED)
         run_wave.assert_not_called()
         with open(os.path.join(self.stage, "BLOCKED.md"), encoding="utf-8") as fh:
@@ -189,6 +191,102 @@ class DriverStopTest(unittest.TestCase):
         self.assertIn("pipeline moved or changed under the running driver: relaunch", blocked)
         self.assertIn("run later", blocked)
         self.assertIn("step.py", blocked)
+
+
+class RestartTest(unittest.TestCase):
+    """main restarts a moved driver after its locks are released; a test never execs (restart is injected)."""
+
+    def setUp(self):
+        self.root = tracked_mkdtemp()
+        self.tools = os.path.join(self.root, "agent-pipeline", "tools")
+        self.step = os.path.join(self.tools, "step.py")
+        _write(self.step, "x = 1\n")
+        self.captured = {}
+
+    def _orch(self, moves):
+        """-> a driver step: MOVES true changes the pipeline during the step and asks for a dispatch; else the run is done."""
+
+        def step(*_args, **_kw):
+            if not moves:
+                return {"action": "done", "message": ""}
+            _write(self.step, "x = 2\n")
+            return {"action": "dispatch", "dispatches": []}
+
+        return step
+
+    def _main(self, moves, restart):
+        def keep_locks(a, c):
+            self.captured["a"], self.captured["c"] = a, c
+            return cli_wave.run_loop(a, c)
+
+        out = io.StringIO()
+        with (
+            unittest.mock.patch.object(cli_wave, "TOOLS", self.tools),
+            unittest.mock.patch.object(cli_wave, "_closed_by_merged_pr", return_value=False),
+            unittest.mock.patch.object(cli_wave, "_run_locked", side_effect=keep_locks),
+            unittest.mock.patch.object(driver, "orch_inproc", side_effect=self._orch(moves)),
+            unittest.mock.patch.object(cli_wave, "_run_wave"),
+            unittest.mock.patch.object(cli_wave, "_limit_hit", return_value=None),
+            unittest.mock.patch.object(cli_wave.metrics, "total_line"),
+            contextlib.redirect_stdout(out),
+        ):
+            return cli_wave.main(["run", "--stage", "later", "--dir", self.root], restart=restart)
+
+    def test_changed_tools_restarts_once_with_locks_released_and_no_block(self):
+        seen: dict[str, int | bool] = {}
+
+        def restart():
+            seen["calls"] = seen.get("calls", 0) + 1
+            a, c = self.captured["a"], self.captured["c"]
+            seen["locks"] = os.path.exists(os.path.join(c.w, cli_wave.STAGE_LOCK)) or os.path.exists(cli_wave._checkout_lock(a))
+            seen["block"] = os.path.exists(os.path.join(c.w, "BLOCKED.md"))
+            return 0
+
+        self._main(moves=True, restart=restart)
+        self.assertEqual(seen["calls"], 1)
+        self.assertFalse(seen["locks"])
+        self.assertFalse(seen["block"])
+
+    def test_restart_that_cannot_exec_stops_blocked_with_the_moved_line(self):
+        def restart():
+            raise OSError("script gone")
+
+        code = self._main(moves=True, restart=restart)
+        self.assertEqual(code, cli_wave.EXIT_BLOCKED)
+        with open(os.path.join(self.captured["c"].w, "BLOCKED.md"), encoding="utf-8") as fh:
+            self.assertIn(pm.MOVED_LINE, fh.read())
+
+    def test_start_fingerprint_is_taken_once_per_process(self):
+        a = types.SimpleNamespace(dir=self.root, stage="later", max_budget_usd=None)
+        c = types.SimpleNamespace(w=os.path.join(self.root, "stage"), cost=0.0, mwave=0)
+        with (
+            unittest.mock.patch.object(cli_wave, "TOOLS", self.tools),
+            unittest.mock.patch.object(driver, "orch_inproc", side_effect=self._orch(moves=False)),
+            unittest.mock.patch.object(cli_wave.metrics, "total_line"),
+        ):
+            self.assertEqual(cli_wave.run_loop(a, c), 0)  # first phase run: the baseline is taken
+            _write(self.step, "x = 3\n")  # a change between two phase runs of one feature
+            with self.assertRaises(pm.Moved):
+                cli_wave.run_loop(a, c)
+
+    def test_phase_stage_relaunch_line_names_the_feature(self):
+        a = types.SimpleNamespace(dir=self.root, stage="later/phases/01-fixer", max_budget_usd=None)
+        c = types.SimpleNamespace(w=os.path.join(self.root, "stage"), cost=0.0, mwave=0)
+        os.makedirs(c.w)
+        with (
+            unittest.mock.patch.object(cli_wave, "TOOLS", self.tools),
+            unittest.mock.patch.object(driver, "orch_inproc", side_effect=self._orch(moves=True)),
+            unittest.mock.patch.object(cli_wave, "_limit_hit", return_value=None),
+            unittest.mock.patch.object(cli_wave.metrics, "total_line"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            with self.assertRaises(pm.Moved) as moved:
+                cli_wave.run_loop(a, c)
+            moved.exception.stop()
+        with open(os.path.join(c.w, "BLOCKED.md"), encoding="utf-8") as fh:
+            blocked = fh.read()
+        self.assertIn("run later", blocked)
+        self.assertNotIn(entry.PHASES_SEP, blocked)
 
 
 if __name__ == "__main__":

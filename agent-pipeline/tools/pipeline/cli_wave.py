@@ -418,8 +418,9 @@ def _blocked(a, c, r):
 
 
 def _moved_stop(a, c, names) -> int:
-    """The pipeline this driver runs from changed under it (pipeline_moved): BLOCKED with the relaunch line and the run command -> exit code. Nothing more is dispatched."""
-    msg = f"{pipeline_moved.MOVED_LINE}\n{launcher_guard.launch_line(project(a.dir), a.stage)}\nchanged: {', '.join(names)}"
+    """The pipeline this driver runs from changed under it (pipeline_moved): BLOCKED with the relaunch line and the run command of the feature -> exit code. Nothing more is dispatched."""
+    feature = a.stage.split(entry.PHASES_SEP)[0]  # a phase stage relaunches its feature
+    msg = f"{pipeline_moved.MOVED_LINE}\n{launcher_guard.launch_line(project(a.dir), feature)}\nchanged: {', '.join(names)}"
     entry.write_blocked(c.w, msg + "\n")
     metrics.total_line(c)
     print(entry.blocked_line(c.w, msg))
@@ -427,10 +428,10 @@ def _moved_stop(a, c, names) -> int:
 
 
 def run_loop(a, c) -> int:
-    watch = pipeline_moved.fingerprint(TOOLS, repo_path(a.dir))  # the files this driver runs from, taken once at the start
+    watch = pipeline_moved.start_fingerprint(TOOLS, repo_path(a.dir))  # the files this driver runs from, taken once per process
     while True:
         if names := pipeline_moved.changed(watch, TOOLS, repo_path(a.dir)):
-            return _moved_stop(a, c, names)
+            raise pipeline_moved.Moved(names, lambda: _moved_stop(a, c, names))
         r = driver.orch_inproc("next", a.stage, a.dir)
         act = r.get("action")
         if act == "done":
@@ -443,7 +444,7 @@ def run_loop(a, c) -> int:
                 print(hit)
                 return EXIT_LIMIT
             if names := pipeline_moved.changed(watch, TOOLS, repo_path(a.dir)):  # moved during the step: dispatch nothing
-                return _moved_stop(a, c, names)
+                raise pipeline_moved.Moved(names, lambda: _moved_stop(a, c, names))
             _run_wave(c, order_by_model(r["dispatches"]))
         elif act == "ask_main":
             return _blocked(a, c, r)
@@ -473,7 +474,7 @@ def _run_entry(a, ap: argparse.ArgumentParser) -> int:
     return on_name(a)
 
 
-def main(argv=None, extra_commands=(), session=None) -> int:
+def main(argv=None, extra_commands=(), session=None, restart=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     add_subcommand(sub, "metrics", cmd_metrics)
@@ -493,5 +494,5 @@ def main(argv=None, extra_commands=(), session=None) -> int:
         print(refusal, file=sys.stderr)
         return 2
     if a.cmd == "run":
-        return _run_entry(a, ap)
+        return pipeline_moved.run_guarded(lambda: _run_entry(a, ap), restart)  # a moved pipeline restarts the driver once its locks are released
     return a.fn(a)
