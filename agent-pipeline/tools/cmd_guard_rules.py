@@ -13,7 +13,7 @@ from pipeline.serve_rule import start_refusal
 ASSIGN_WORDS = {"export", "declare", "typeset", "local", "readonly"}
 # a while, until or C-style for loop: its head, then its body between `do` and `done`; head and body stop at the next `do`, so a nested loop is matched on its own
 BUSY_LOOP = re.compile(
-    r"(?:^|[;&|\n({]|\b(?:then|do|else)\b)\s*(?:(?:while|until)\b|for\s*\(\([^)]*\)\))(?P<head>(?:(?!\bdo\b).)*?)\bdo\b(?P<body>(?:(?!\bdo\b).)*?)\bdone(?![\w.-])",
+    r"(?:^|[;&|\n({)!]|\b(?:then|do|else)\b)\s*(?:time(?:\s+-p)?\s+)?(?:(?:while|until)\b|for\s*\(\([^)]*\)\))(?P<head>(?:(?!\bdo\b).)*?)\bdo\b(?P<body>(?:(?!\bdo\b).)*?)\bdone(?![\w.-])",
     re.S,
 )
 BUSY_LOOP_QUOTED = re.compile(

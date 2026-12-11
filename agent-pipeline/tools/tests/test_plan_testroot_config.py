@@ -50,6 +50,43 @@ class FrontConfigTest(unittest.TestCase):
         got = self.check("cs-qrun -- npx vitest run web/tests/foo.test.ts")
         self.assertEqual(len(got), 1, got)
 
+    def test_runner_behind_timeout_is_checked(self):  # timeout's flags, their values and the duration are skipped
+        self.touch("web/vitest.config.ts")
+        for line in ("timeout 300 npx vitest run web/tests/foo.test.ts", "timeout -k 5 300 npx vitest run web/tests/foo.test.ts"):
+            with self.subTest(line=line):
+                self.assertEqual(len(self.check(line)), 1, line)
+
+    def test_runner_behind_a_wrapper_flag_with_a_value_is_checked(self):  # env -u, npx -p and node -r take a value
+        self.touch("web/vitest.config.ts")
+        for line in (
+            "env -u CI npx vitest run web/tests/foo.test.ts",
+            "npx -p @scope/tool vitest run web/tests/foo.test.ts",
+            "node -r ts-node/register node_modules/.bin/vitest run web/tests/foo.test.ts",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(len(self.check(line)), 1, line)
+
+    def test_shell_c_string_with_a_runner_is_checked(self):
+        self.touch("web/vitest.config.ts")
+        got = self.check("cs-qrun -- bash -c 'npx vitest run web/tests/foo.test.ts'")
+        self.assertEqual(len(got), 1, got)
+
+    def test_config_flag_inside_a_shell_c_string_passes(self):
+        self.touch("web/vitest.config.ts")
+        self.assertEqual(self.check("cs-qrun -- bash -c 'npx vitest run --config web/vitest.config.ts web/tests/foo.test.ts'"), [])
+
+    def test_runner_name_echoed_in_a_shell_c_string_runs_no_runner(self):
+        self.touch("web/vitest.config.ts")
+        self.assertEqual(self.check("cs-qrun -- bash -c 'echo vitest web/tests/foo.test.ts'"), [])
+
+    def test_cd_inside_a_shell_c_string_passes(self):
+        self.touch("web/vitest.config.ts")
+        self.assertEqual(self.check("cs-qrun -- bash -c 'cd web && npx vitest run web/tests/foo.test.ts'"), [])
+
+    def test_unclosed_quote_in_a_shell_c_string_gives_no_runner(self):
+        self.touch("web/vitest.config.ts")
+        self.assertEqual(self.check('cs-qrun -- bash -c "npx vitest \'web/tests/foo.test.ts"'), [])
+
     def test_jest_config_in_a_folder_above_is_an_error(self):
         self.touch("web/jest.config.js")
         self.assertEqual(len(self.check("npx jest web/tests/foo.test.js")), 1)

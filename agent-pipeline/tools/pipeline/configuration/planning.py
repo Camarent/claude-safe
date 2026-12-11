@@ -251,6 +251,14 @@ FRONT_CONFIG_GLOBS = {  # runner -> basename globs of its config file, matched i
 FRONT_RUNNERS = tuple(FRONT_CONFIG_GLOBS)  # front-end test runners a Test: line may run, directly, through npx or through a package script (plan_testroot)
 FRONT_PKG_CONFIG_KEYS = {"jest": "jest"}  # runner -> the package file key that holds its config (plan_testroot._holds_config)
 FRONT_WRAPPERS = ("cs-qrun", "npx", "npm", "pnpm", "yarn", "exec", "dlx", "node", "env", "cross-env")  # words that may stand before a runner and still run it
+FRONT_WRAPPER_VALUE_FLAGS = {  # wrapper -> its flags whose value is the next word; plan_testroot._command_words drops the flag and its value (`env -u NAME vitest`)
+    "env": ("-u", "--unset", "-C", "--chdir"),
+    "npx": ("-p", "--package"),
+    "node": ("-r", "--require", "--import", "--loader"),
+}
+FRONT_TIMEOUT_WORD = "timeout"  # the wrapper whose options and DURATION stand before the command (plan_testroot._timeout_end)
+FRONT_SHELLS = ("bash", "sh")  # shells whose `-c` string is a command: read like a package script (plan_testroot._shell_c_runner)
+FRONT_SHELL_FLAG = "-c"  # the shell flag whose next word is the command string
 FRONT_ASSIGN_RE = r"^\w+="  # an environment assignment before a command name
 FRONT_TEST_FILE_RE = r"\.(test|spec)\.[cm]?[jt]sx?$|(^|/)__tests__/"  # a Test: word that names a test file, not a redirect target or an option value
 FRONT_CONFIG_FLAG = "--config"  # the runner flag that names its config file; the hint of the test-config error

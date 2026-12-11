@@ -34,6 +34,29 @@ class BusyLoopTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(cmd_guard.verdict_rule(cmd)[0], "busy_loop", cmd)
 
+    def test_prefixed_loop_with_no_op_body_is_denied(self):  # time, time -p, ! and a case arm's ) before the loop
+        for cmd in (
+            "time while true; do :; done",
+            "time -p until false; do true; done",
+            "! while true; do :; done",
+            "case $x in a) while true; do :; done;; esac",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(cmd_guard.verdict_rule(cmd)[0], "busy_loop", cmd)
+
+    def test_prefixed_loop_that_sleeps_is_allowed(self):
+        for cmd in (
+            "time while true; do sleep 5; done",
+            "time -p until test -f out; do sleep 2; done",
+            "! while true; do sleep 5; done",
+            "case $x in a) while true; do sleep 5; done;; esac",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(cmd_guard.verdict(cmd), "", cmd)
+
+    def test_prefix_word_without_a_separator_is_no_loop(self):  # decoy: `time` is an argument here, no loop starts
+        self.assertEqual(cmd_guard.verdict("echo time while true do done"), "")
+
     def test_loop_that_sleeps_is_allowed(self):
         for cmd in ("while true; do sleep 5; done", "until test -f out; do sleep 2; done"):
             with self.subTest(cmd=cmd):
