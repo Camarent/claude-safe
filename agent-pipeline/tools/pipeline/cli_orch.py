@@ -69,15 +69,20 @@ from .cli_orch_retry import (
 from .cli_orch_verdicts import _auto_retry, _report_verdict, _report_why
 from .cli_retry import WHY_MAX, _target_stage, cmd_sync_stage
 from .configuration import (
+    ARCHITECT,
     AUDITORS,
     CHAIN_FILE,
     CLEAN,
     CLEANUP_WT_DIR,
+    DONE,
     ENV_NO_INDEX,
     ESCALATE,
     EV_DISPATCH,
+    EV_REPORT,
+    EV_RETRY,
     EV_SESSION_END,
     FAIL,
+    FIX_PLAN,
     FIXES,
     LATER_NOTES_PATH,
     PASS,
@@ -89,6 +94,7 @@ from .configuration import (
 )
 from .graph import decide
 from .plan_files import is_last_phase
+from .plan_start_gate import start_blocking_problems
 from .remit_split import _remit_verdict
 from .requests import take_request
 from .triggers import is_trigger, log_trigger, retro_signals
@@ -228,6 +234,10 @@ def cmd_next(a) -> None:
         _log_ask(log, evs, msg)
         jprint({"action": "ask_main", "message": msg})
         return
+    if msg := plan_check_ask(w, evs):
+        _log_ask(log, evs, msg)
+        jprint({"action": "ask_main", "message": msg})
+        return
     act = take_request(a, w, log)
     if act and act["action"] == "dispatch":
         act = {"action": "dispatch", "dispatches": [act]}
@@ -299,6 +309,28 @@ def _override_verdict(a, d, f):
     return m.group(1), f"lead override: {a.text.strip()}"[:WHY_MAX]
 
 
+PLAN_CHECK_RETRY = "plan_check"  # key of a retry event that carries the start-check problems of a fix plan
+
+
+def plan_check_after_report(w, log, evs, d, v) -> None:
+    """A fix-plan architect report DONE: the start checks run on stage folder W at once. Problems go back as the note of one more fix-plan run (one retry event, the retry note path); a clean plan changes nothing."""
+    if d["role"] != ARCHITECT or not d["task"].startswith(FIX_PLAN) or v != DONE:
+        return
+    probs = start_blocking_problems(w)
+    if probs and not any(e["ev"] == EV_RETRY and e.get(PLAN_CHECK_RETRY) and e["task"] == d["task"] for e in evs):
+        append_event(log, {"ev": EV_RETRY, "task": d["task"], "note": "\n".join(probs), PLAN_CHECK_RETRY: True})
+
+
+def plan_check_ask(w, evs) -> str:
+    """-> the ask message when a fix-plan step's last event is a DONE report that still fails the start checks (its one more run came after the note); "" otherwise."""
+    last = {e["task"]: e for e in evs if str(e.get("task") or "").startswith(FIX_PLAN)}
+    stuck = [t for t, e in last.items() if e["ev"] == EV_REPORT and e["verdict"] == DONE]
+    probs = start_blocking_problems(w) if stuck else []
+    if not probs:
+        return ""
+    return f"fix plan {', '.join(stuck)} still fails the plan check; the stage does not start: " + "; ".join(probs)
+
+
 def cmd_report(a) -> None:
     w, log = paths(a)
     evs = read_jsonl(log)
@@ -327,6 +359,7 @@ def cmd_report(a) -> None:
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
     _materialize_audit(w, d, v, body)
     append_event(log, {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason, "why": _report_why(body), "file": f})
+    plan_check_after_report(w, log, evs, d, v)
     retried = _auto_retry(log, evs, d, reason)
     if d.get("trig"):
         log_trigger(a, {"ev": "outcome", "id": a.id, "step": d["task"], "agent": d["agent"], "verdict": v, "report": f})
