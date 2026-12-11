@@ -88,6 +88,7 @@ OUTPUT_EXEMPT_NAMES = (
     ("SQUASH_MSG_FILE", "git's own file in the git dir, not a worktree path"),
     ("COV_GATE_NAME", "gate name, not a file name"),
     ("SERVE_DIR_NAME", "folder name, not a file name"),
+    ("DRIVER_CMD_NAME", "command name, not a file name"),
     ("PYTEST_NAME", "test runner name, not a file name"),
     ("RULES_FILE", "AGENTS.md: repo rules file the dev may edit"),
 )  # bare file name constants that are no driver state: name, one-line reason (the guard test checks each)
