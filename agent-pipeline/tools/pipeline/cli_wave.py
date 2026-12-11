@@ -15,7 +15,7 @@ import sys
 import threading
 from pathlib import Path
 
-from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, pr_ops, progress
+from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, plan_start_gate, pr_ops, progress
 from . import preflight as env_preflight
 from .branches import dirty_block, ensure_work_branch, red_base_block
 
@@ -223,7 +223,10 @@ def _plan_only(c):
 
 
 def _run_locked(a, c):
-    """The stage run under the stage lock taken by cmd_run: guards, recovery, then the loop."""
+    """The stage run under the stage lock taken by cmd_run: start gate, guards, recovery, then the loop."""
+    if lines := plan_start_gate.start_block_lines(c.w):  # before any guard, branch switch or session
+        print("\n".join(lines))
+        return EXIT_BLOCKED
     if (code := _run_guards(a, c)) is not None:
         return code
     if (code := _run_preflights(a, c)) is not None:
