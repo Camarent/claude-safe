@@ -201,7 +201,7 @@ class ForeignRepoTest(unittest.TestCase):
         child = out["launch_spawned"][0]
         self.assertEqual(child["marker"], out["child_marker_on"])
         self.assertEqual(child["cwd"], str(project))
-        self.assertEqual(Path(child["cmd"][1]), (project / "wave.py").resolve())
+        self.assertEqual(Path(child["cmd"][2]), (project / "wave.py").resolve())
 
     def test_changed_behaviour_tests_pass_in_a_tree_with_no_claude_safe_files(self):
         tools = self.make_copy()

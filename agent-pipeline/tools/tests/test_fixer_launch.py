@@ -95,6 +95,47 @@ class LaunchTests(unittest.TestCase):
         with open(os.path.join(self.repo, "runs.log"), encoding="utf-8") as fh:
             self.assertEqual(fh.read().count("run"), 2)
 
+    def _spawn_recorder(self):
+        spawned = []
+
+        def spawn(cmd, **kw):
+            spawned.append((cmd, kw["cwd"]))
+            return FakeProc(code=EXIT_OK)
+
+        return spawned, spawn
+
+    def test_child_runs_isolated_on_the_script(self):
+        spawned, spawn = self._spawn_recorder()
+        fixer_launch.launch(["run", "F", "--dir", self.repo], self.script, {}, spawn=spawn, make_fixer=lambda cwd: FakeFixer())
+        cmd, _ = spawned[0]
+        self.assertEqual(cmd[1:3], ["-I", os.path.abspath(self.script)])
+
+    def test_relative_dir_reaches_child_as_the_absolute_folder(self):
+        for form in ("split", "equals"):
+            with self.subTest(form=form):
+                self._check_relative_dir(form)
+
+    def _check_relative_dir(self, form):
+        parent = os.path.dirname(self.repo)
+        rel = os.path.basename(self.repo)
+        dir_args = ["--dir", rel] if form == "split" else [f"--dir={rel}"]
+        spawned, spawn = self._spawn_recorder()
+        made = []
+
+        def make_fixer(cwd):
+            made.append(cwd)
+            return FakeFixer()
+
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(parent)
+        fixer_launch.launch(["run", "F", *dir_args], self.script, {}, spawn=spawn, make_fixer=make_fixer)
+        cmd, cwd = spawned[0]
+        child_dir = cmd[cmd.index("--dir") + 1] if form == "split" else cmd[-1].split("=", 1)[1]
+        self.assertTrue(os.path.isabs(child_dir))
+        self.assertEqual(os.path.realpath(os.path.join(cwd, child_dir)), os.path.realpath(self.repo))
+        self.assertTrue(os.path.isabs(made[0]))
+        self.assertEqual(os.path.realpath(made[0]), os.path.realpath(self.repo))
+
     def test_fixer_report_path_is_in_the_dir_argument(self):
         fixer = FakeFixer()
         fixer_launch.launch(["run", "F", "--dir", self.repo], self.script, {}, make_fixer=lambda cwd: fixer)

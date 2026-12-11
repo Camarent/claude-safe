@@ -1,6 +1,6 @@
 """The fixer launch of a run: the composition root (wave.py) calls launch before cli_wave.main.
 
-For a run or feature with a stage name, launch runs the driver as a child process (the running interpreter, the same script, the same arguments, the ENV_FIXER_CHILD marker) under fixer_hook.supervise, and forwards SIGTERM, SIGINT and SIGHUP to the child. The stage folder, the fixer session cwd and the report paths come from the --dir argument. Every other call returns None, and main runs in process as before.
+For a run or feature with a stage name, launch runs the driver as a child process (the running interpreter in isolated mode, -I, the same script, the same arguments with an absolute --dir, the ENV_FIXER_CHILD marker) under fixer_hook.supervise, and forwards SIGTERM, SIGINT and SIGHUP to the child. The stage folder, the fixer session cwd and the report paths come from the --dir argument, made absolute before the child starts. Every other call returns None, and main runs in process as before.
 """
 
 import os
@@ -28,23 +28,36 @@ def dir_of(args) -> str:
     return default_dir()
 
 
+def with_dir(args, work_dir) -> list:
+    """-> a copy of ARGS whose --dir value (`--dir D` or `--dir=D`) is WORK_DIR; ARGS unchanged when it has no --dir."""
+    out = list(args)
+    for i, arg in enumerate(out):
+        if arg == DIR_OPT and i + 1 < len(out):
+            out[i + 1] = work_dir
+            return out
+        if arg.startswith(DIR_OPT + "="):
+            out[i] = f"{DIR_OPT}={work_dir}"
+            return out
+    return out
+
+
 def launch(args, script, environ, spawn=None, make_fixer=fixer_hook.run_fixer_in):
     """-> the exit code of the supervised run of ARGS (the wave arguments), or None when the run goes in process.
 
     None when environ has the ENV_FIXER_CHILD marker, the args are not a run or feature call, no stage name is given, the call is a dry run, the --no-fixer option is set, or the fixer setting of the --dir folder is off.
-    SCRIPT is the file the parent runs (made absolute here, the child runs in the --dir folder); SPAWN starts the child (Popen-like: wait, send_signal; None -> subprocess.Popen, looked up at call time) and MAKE_FIXER(work_dir) -> the fixer runner. Both are injected.
+    SCRIPT is the file the parent runs (made absolute here, the child runs in the --dir folder, and the child --dir is that absolute folder, so a relative --dir resolves once); SPAWN starts the child (Popen-like: wait, send_signal; None -> subprocess.Popen, looked up at call time) and MAKE_FIXER(work_dir) -> the fixer runner. Both are injected.
     """
     if environ.get(ENV_FIXER_CHILD) or DRY_RUN_FLAG in args or not args or args[0] not in WAVE_MODES:
         return None
     name = fixer_hook.stage_of(args)
     if name is None:
         return None
-    work_dir = dir_of(args)
+    work_dir = os.path.abspath(dir_of(args))
     settings = fixer_hook.fixer_settings(work_dir, NO_FIXER_FLAG not in args)
     if not settings.enabled:
         return None
     stage = os.path.join(work_dir, fixer_hook.stage_dir_of(name))
-    cmd = [sys.executable, os.path.abspath(script), *args]
+    cmd = [sys.executable, "-I", os.path.abspath(script), *with_dir(args, work_dir)]
     child_env = {**environ, ENV_FIXER_CHILD: FIXER_CHILD_ON}
     start = spawn if spawn is not None else subprocess.Popen
     running: list = []  # the child now running (empty between runs): the target of the forwarded signals
