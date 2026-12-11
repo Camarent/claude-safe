@@ -11,7 +11,7 @@ Research only. No code changed. Source: the phase code of the stage pipeline, an
 
 ## C2: one finished stage, `auto-fixer`
 
-Path: `/home/cam/claude-safe/.work/auto-fixer` (newest folder with `final-test` and `pr-ready` in `orch.jsonl`; `metrics.jsonl` has `gate_cmd` records of kind `full`).
+Path: `.work/auto-fixer` (under the repo root) (newest folder with `final-test` and `pr-ready` in `orch.jsonl`; `metrics.jsonl` has `gate_cmd` records of kind `full`).
 
 - Both ran. final-test (a105) FAIL at 1796878998 (`cov` red, 5 of 6). final-test-rerun (a128) DONE at 1796879742 ("6 of 6 commands passed"). pr-ready (a133) BLOCKED at 1796880173 (CI red), retry, pr-ready (a134) DONE at 1796880613 ("6 command(s) green").
 - Between final-test-rerun and pr-ready: merge-w7 and pr-push-w7 (before the rerun), task-9 fix rounds (between final-test and the rerun), then the commit `chore(release): v0.6.2` (`f54fd0c4`, changes `pyproject.toml`, `uv.lock`, `CHANGELOG.md`) at 1796879899, which is the version-bump. No docs step ran in that window (final-docs not in the events).
