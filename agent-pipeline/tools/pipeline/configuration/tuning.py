@@ -63,4 +63,6 @@ VIBE_NO_VERDICT_RETRIES = 1  # re-runs on vibe of a session whose report file ha
 VIBE_NO_VERDICT_NOTE = (
     "Your report file has no VERDICT line. Finish the report and end it with its VERDICT line, then answer."  # text added to the prompt of that re-run
 )
+VIBE_REPORT_ONLY_NOTE = "The work is already committed ({range}). Change no code. Run the task's Test lines, write the report and end it with its VERDICT line, then answer."  # text put in front of the prompt when a no-verdict session committed work (HEAD moved): a report-only re-run on vibe, or the claude fallback of a re-run that still gave no report; {range} is the commit range
+VIBE_REPORT_ONLY_CAP_S = 600  # seconds the report-only re-run may take (within the time cap left); smaller than VIBE_TIME_CAP_S: it only writes the report
 VIBE_SAME_REFUSAL_STOP = 2  # refusals of one rule (the same refusal text, backticked spans and absolute paths replaced) after which a vibe run stops; the total cap VIBE_MAX_DENIALS still applies to all rules; 0 = no same-rule stop

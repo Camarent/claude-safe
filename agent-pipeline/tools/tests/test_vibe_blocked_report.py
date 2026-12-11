@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import sys
 import unittest
 from types import SimpleNamespace
@@ -77,9 +78,12 @@ class RefusalLogKept(unittest.TestCase):
         self.addCleanup(env.stop)
         long_command = "cat " + "x" * (VIBE_LOG_TEXT_MAX - 10)
         homes = []
+        real_run = subprocess.run  # captured before the patch below replaces it
 
         def blocked_vibe(argv, **kw):
-            # the fake vibe: writes the five refusals into its VIBE_HOME and the blocked answer into its output dir
+            # the git calls of the run (the HEAD read) go to the real git; the fake vibe writes the five refusals into its VIBE_HOME and the blocked answer into its output dir
+            if argv[0] == "git":
+                return real_run(argv, **kw)
             homes.append(kw["env"][provider_vibe.VIBE_HOME_ENV])
             outdir = argv[argv.index("--output-dir") + 1]
             with open(os.path.join(kw["env"][provider_vibe.VIBE_HOME_ENV], vibe_confine.BLOCKED_LOG), "w", encoding="utf-8") as f:
