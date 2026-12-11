@@ -17,7 +17,6 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
   - an ask returns after a fixer run (`fixed` set): the fix did not clear it;
   - the run status is `needs-lead` or `failed`;
   - an ask has used `max_runs` fixer runs (counted per ask id in `runs`).
-- A block that is only the moved-pipeline stop (`MOVED_ASK`) gets no fixer run and no fix report: the driver is relaunched as is. Each such relaunch counts toward `max_runs` like an ask.
 - A run with no valid report for one ask has status `failed` (`FIX_RUN_FAILED`); it is not a header word.
 
 ## Switches

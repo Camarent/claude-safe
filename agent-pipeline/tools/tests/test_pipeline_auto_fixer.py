@@ -12,9 +12,8 @@ from repo_layout import pipeline_src
 sys.path.insert(0, str(pipeline_src() / "tools"))
 
 from pipeline import fixer_hook
-from pipeline.configuration import BLOCKED_FILE, EXIT_BLOCKED, EXIT_OK, FIX_FIXED, FIXER_KEY, MOVED_ASK, ORCH_LOG, STAGE_OPT
+from pipeline.configuration import BLOCKED_FILE, EXIT_BLOCKED, EXIT_OK, FIX_FIXED, FIXER_KEY, ORCH_LOG, STAGE_OPT
 from pipeline.fixer_hook import FixerSettings
-from pipeline.pipeline_moved import MOVED_LINE
 
 ON = FixerSettings(enabled=True, max_runs=2)
 OFF = FixerSettings(enabled=False, max_runs=2)
@@ -95,23 +94,6 @@ class PauseLoopTests(unittest.TestCase):
         self.assertEqual(h.supervise(OFF), EXIT_BLOCKED)
         self.assertEqual(h.calls, ["driver"])
 
-    def test_moved_stop_relaunches_with_no_fixer_and_no_record(self):
-        h = Harness(self.stage, [EXIT_BLOCKED, EXIT_OK], [MOVED_ASK])
-        self.assertEqual(h.supervise(), EXIT_OK)
-        self.assertEqual(h.calls, ["driver", "driver"])
-        self.assertEqual(h.records, [])
-
-    def test_moved_stop_that_repeats_ends_blocked_at_max_runs(self):
-        h = Harness(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED, EXIT_BLOCKED], [MOVED_ASK])
-        self.assertEqual(h.supervise(), EXIT_BLOCKED)
-        self.assertEqual(h.calls, ["driver", "driver", "driver"])
-        self.assertEqual(h.records, [])
-
-    def test_moved_stop_with_fixer_switched_off_exits_blocked(self):
-        h = Harness(self.stage, [EXIT_BLOCKED], [MOVED_ASK])
-        self.assertEqual(h.supervise(OFF), EXIT_BLOCKED)
-        self.assertEqual(h.calls, ["driver"])
-
 
 class ReadAsksTests(unittest.TestCase):
     def setUp(self):
@@ -128,11 +110,6 @@ class ReadAsksTests(unittest.TestCase):
 
     def test_no_blocked_file_no_asks(self):
         self.assertEqual(fixer_hook.read_open_asks(self.stage), [])
-
-    def test_moved_line_is_the_relaunch_ask(self):
-        with open(os.path.join(self.stage, BLOCKED_FILE), "w", encoding="utf-8") as fh:
-            fh.write(f"{MOVED_LINE}\nchanged: pipeline/x.py\nmerge-w1: FAIL no conflict\n")
-        self.assertEqual(fixer_hook.read_open_asks(self.stage), [MOVED_ASK])
 
 
 class StageOfTests(unittest.TestCase):
