@@ -320,16 +320,16 @@ def _rerun_plan(cwd, head_before, prompt, left):
     return f"{VIBE_REPORT_ONLY_NOTE.format(range=report_only_range)}\n\n{prompt}", min(left, VIBE_REPORT_ONLY_CAP_S), report_only_range
 
 
-def _no_verdict_reruns(out, spent, cap, cwd, head_before, prompt, rerun_of, outcome_of):
+def _no_verdict_reruns(out, spent, cap, plan_of, rerun_of, outcome_of):
     """Re-runs a session that ended with no VERDICT line on vibe, within the time cap left, up to VIBE_NO_VERDICT_RETRIES times. SPENT: the seconds the first attempt took.
-    rerun_of(text, cap) runs one attempt; outcome_of(res) builds the outcome. A re-run after a commit (HEAD moved) that still gives no report sets report_only_range on the outcome: the claude fallback gets the same note."""
+    plan_of(left) -> (prompt, cap, range) is the re-run plan (_rerun_plan with the caller's HEAD and prompt bound). rerun_of(text, cap) runs one attempt; outcome_of(res) builds the outcome. A re-run after a commit (HEAD moved) that still gives no report sets report_only_range on the outcome: the claude fallback gets the same note."""
     report_only_range = ""
     # a session that ends with no VERDICT line in its report gets a re-run on vibe, within the time cap left; a second miss falls back.
     for _ in range(VIBE_NO_VERDICT_RETRIES):
         left = cap - spent
         if failure_kind(out["error"]) != "no_verdict" or left <= 0:
             break
-        rerun_prompt, rerun_cap, range_now = _rerun_plan(cwd, head_before, prompt, left)
+        rerun_prompt, rerun_cap, range_now = plan_of(left)
         report_only_range = range_now or report_only_range
         rerun = rerun_of(rerun_prompt, rerun_cap)
         spent += rerun["seconds"]
@@ -435,7 +435,8 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
     try:
         head_before = _head(cwd)
         res = _with_retries(attempt_for(prompt), retries, backoff, sleep, cap, clock)
-        out = _no_verdict_reruns(outcome_of(res), res["seconds"], cap, cwd, head_before, prompt, rerun_of, outcome_of)
+        plan_of = functools.partial(_rerun_plan, cwd, head_before, prompt)
+        out = _no_verdict_reruns(outcome_of(res), res["seconds"], cap, plan_of, rerun_of, outcome_of)
         # the kill cap of the run (a metrics field, to compare with its seconds) and its refused calls in full, read before the home goes
         return {**out, "cap_s": cap, "refused": vibe_confine.refused_calls(session_home)}
     finally:
