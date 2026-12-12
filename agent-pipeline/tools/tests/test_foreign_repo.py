@@ -223,7 +223,6 @@ class ForeignRepoTest(unittest.TestCase):
             "PATH": os.environ.get("PATH", ""),
             "HOME": os.environ.get("HOME", str(self.home)),
             "TMPDIR": str(self.root),
-            "CI": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
         done = subprocess.run(
