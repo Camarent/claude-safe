@@ -28,6 +28,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 
 ## Fixer agent
 `agent-pipeline/agents/fixer.md` (`fixer`, sonnet, tools Read, Write, Edit, Bash, Glob, Grep). One session per pause: it reads the block, fixes the cause, writes one fix report per ask and the `later.md` line, then the driver is relaunched. It escalates to the lead only for a redesign.
+- A code fix edits the job worktree and then calls `orch retry`. That retry is refused while the job worktree holds uncommitted tracked edits, unless `--discard` is given, which drops them. Uncommitted edits left by a fix are therefore lost on that flag, or block the retry without it.
 
 ## Fix report
 - Path: `<stage>/fixes/fix-<ask-id>.md`. The folder is `FIXES_DIR` (`fixes`); the file name is `FIX_REPORT_NAME`. One file per ask.

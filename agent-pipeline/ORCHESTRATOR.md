@@ -50,7 +50,8 @@ Local-model (Strata) steps are optional: preflight sets `STRATA=0` when it is do
 - `orch.py retry --pick <sha>...` rebuilds the job branch from the stage tip and cherry-picks the listed own commits; the old tip is kept under `refs/orch-pick-backup/`. A non-own sha is refused (`pipeline/worktree.py`).
 - `cs-plan run` exits 3 (EXIT_LIMIT) when the plan is valid but plan-review gaps remain; its last output is the `GAPS:` block, also in `GAPS.md`. Exit 0 means no gaps; exit 2 means blocked or still invalid.
 - `cs-devtools <tool> [PATH...]` runs one tool of the AUDIT.md audit-tools block over paths in the current worktree (`audit/dev_tools.py`).
-- Report preflight (`pipeline/report_preflight.py`) checks a dev report against the task's `Done:` line before pre-review; a FAIL goes back to the dev with no review round.
+- Job check (`pipeline/worktree_check.py`, setting `job_check_cmd`, unset = off) runs in the job worktree after a dev DONE; a FAIL goes back to the dev with no review round, free rounds capped by `PREREVIEW_FREE_ROUNDS`.
+- Report preflight (`pipeline/report_preflight.py`) checks a dev report against the task's `Done:` line after the job check and before pre-review; a FAIL goes back to the dev with no review round.
 - Public-words base rule: hits whose key is in the baseline file are accepted; only a new hit fails. Baseline and generator: README "Pipeline hardening notes".
 
 ## Role
