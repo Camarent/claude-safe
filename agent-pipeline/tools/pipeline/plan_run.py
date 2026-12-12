@@ -6,7 +6,7 @@ import shlex
 import sys
 from contextlib import contextmanager
 
-from . import claude, metrics, plan_fix_guard, plan_review
+from . import claude, metrics, plan_fix_guard, plan_gap_keys, plan_review
 from . import session as session_mod
 from .configuration import (
     ENV_NO_CONTEXT,
@@ -325,7 +325,10 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
         session_mod.session_of(a)(
             claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None, role="plan-reviewer"
         )
-        return read_text(report_path)
+        report = read_text(report_path)
+        if plan_review.parse_verdict(report) != plan_review.VERDICT_EMPTY:  # a report with no verdict is no review
+            plan_gap_keys.record_gaps(d, plan_review.parse_gaps(report))
+        return report
 
     def fix(_report) -> None:
         review_fix(a, c, model, goal, report_path)
@@ -377,13 +380,21 @@ def plan_fix_round(a):
 
 def _plan_fix(a, c, model, goal, probs):
     """One plan-fix session: the architect repairs the plan through plan.py after `check` failed."""
+    checklist = plan_gap_keys.gap_checklist(feature_dir(a))
     with plan_fix_round(a):
         session(
             a,
             c,
             model,
             build_prompt(
-                a, model, fix_goal(a, goal), "The plan you wrote failed `check`; fix it through plan.py commands. " + PLAN_FIX_RULE + "\n" + "\n".join(probs)
+                a,
+                model,
+                fix_goal(a, goal),
+                "The plan you wrote failed `check`; fix it through plan.py commands. "
+                + PLAN_FIX_RULE
+                + "\n"
+                + "\n".join(probs)
+                + ("\n" + checklist if checklist else ""),
             ),
             PLAN_FIX,
         )
@@ -406,6 +417,7 @@ def run(a) -> int:
         print(f"model: {model}\n" + prompt + "\n\n" + " ".join(shlex.quote(x) for x in cmd[:-1]) + " <prompt>")
         return 0
     write_text(os.path.join(feature_dir(a), REQUEST_FILE), goal)
+    plan_gap_keys.clear_history(feature_dir(a))  # a new run is a new review cycle: an earlier run's repeat must not fail this one
     c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
     step(c, "startup", "start")
     extra = code_context(a, goal)

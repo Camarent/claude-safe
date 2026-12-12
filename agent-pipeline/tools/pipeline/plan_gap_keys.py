@@ -53,6 +53,16 @@ def record_gaps(d: str | Path, gaps: list[str]) -> None:
         fh.write(json.dumps(entry) + "\n")
 
 
+def clear_history(d: str | Path) -> None:
+    """Drop the history of the plan folder `d`: a new plan run is a new review cycle, so no repeat carries over from an earlier run."""
+    (Path(d) / GAP_HISTORY_FILE).unlink(missing_ok=True)
+
+
+def _shared(entry: dict, keys: list[str]) -> list[str]:
+    """-> the sorted class keys that the history line `entry` and `keys` both hold."""
+    return sorted(set(keys) & set(entry.get(GAP_HISTORY_KEYS_FIELD, [])))
+
+
 def repeated_keys(d: str | Path, gaps: list[str]) -> list[str]:
     """-> the sorted class keys that the previous history line and this review both hold; [] when there is no previous line.
 
@@ -60,8 +70,15 @@ def repeated_keys(d: str | Path, gaps: list[str]) -> list[str]:
     entries = _entries(d)
     if not entries:
         return []
-    previous = set(entries[-1].get(GAP_HISTORY_KEYS_FIELD, []))
-    return sorted({gap_key(g) for g in gaps} & previous)
+    return _shared(entries[-1], [gap_key(g) for g in gaps])
+
+
+def consecutive_repeats(d: str | Path) -> list[str]:
+    """-> the sorted class keys that the last two history lines both hold; [] with fewer than two lines."""
+    entries = _entries(d)
+    if len(entries) < 2:
+        return []
+    return _shared(entries[-2], entries[-1].get(GAP_HISTORY_KEYS_FIELD, []))
 
 
 def gap_checklist(d: str | Path) -> str:
