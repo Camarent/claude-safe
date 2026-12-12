@@ -3,6 +3,8 @@
 import datetime
 import re
 
+from .configuration import PUBLIC_HOME_PREFIX, PUBLIC_ROOT_HOME_PREFIX
+
 SECTION_HEADING = "## ["  # a version section starts with this; the new one goes above the first
 TITLE_TYPE = re.compile(r"^(?P<type>[a-z]+)(\([^)]*\))?!?: (?P<text>.+)$")
 RELEASE_COMMIT_TYPE = "chore(release)"
@@ -12,9 +14,11 @@ SKIPPED_TYPES = ("chore", "build", "ci", "test")  # not user-facing; kept out of
 
 
 def _group(title: str) -> tuple[str, str] | None:
-    """-> (group, text) for a title, or None for a title that is not release-note material."""
+    """-> (group, text) for a title, or None for a title that is not release-note material (a chore, the release commit, or a title with a literal home path: the notes are public)."""
     m = TITLE_TYPE.match(title.strip())
     if not m or title.startswith(RELEASE_COMMIT_TYPE):
+        return None
+    if PUBLIC_HOME_PREFIX in title or PUBLIC_ROOT_HOME_PREFIX in title:
         return None
     kind = m["type"]
     for prefix, group in GROUPS:

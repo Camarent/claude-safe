@@ -31,7 +31,7 @@ Per-cause actions:
 - code: the code under test is wrong. Use a direct edit in the job worktree, then `orch retry` for the step. Keep the edit small; no side refactor.
 - pipeline: a pipeline script or agent file is wrong. Edit it under the repository rules and the dev check named in the repository instructions. Run the dev check for the files you touched. A pipeline change needs its own test.
 - environment: a tool, service or data file is missing. Fix it if the fix is local (install a missing binary the repo documents, start the local DB the brief names). If it is outside the repo, do not guess: report needs-lead.
-- flaky: the same test passed on a rerun with no change. Run the test again once. If it passes, use `orch retry`. If it fails twice, treat it as code.
+- flaky: the same test passed on a rerun with no change. Name the cause of the first failure, then rerun once in the same tree layout (bare copy, CI env). Pass: `orch retry`, retry note carries a path. `orch retry` refuses a retry note with no path. Fail again: code. A skip failing under CI=1 is cause code or environment, not flaky.
 - reviewer: the review verdict is wrong or the reviewer broke a rule. Use `orch retry` with the reviewer's wrong item quoted in the note. Do not edit the review.
 - other: anything else. Describe it in the report and use `orch skip step` only if the task Done line allows the step to be dropped. Otherwise needs-lead.
 

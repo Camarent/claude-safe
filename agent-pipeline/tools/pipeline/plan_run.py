@@ -20,6 +20,7 @@ from .configuration import (
     PLAN_FILE,
     PLAN_REVIEW_GAPS_FILE,
     PLAN_REVIEW_REPORT_FILE,
+    PLAN_REVIEW_SKIPPED_NOTICE,
     REQUEST_FILE,
     TASKS_FILE,
     project,
@@ -340,6 +341,13 @@ def _plan_fix(a, c, model, goal, probs):
         )
 
 
+def _plan_problems_out(probs) -> int:
+    """Print the plan PROBS and the notice that the plan review did not run -> exit code 2."""
+    print("\n".join(probs))
+    print(PLAN_REVIEW_SKIPPED_NOTICE)
+    return 2
+
+
 def run(a) -> int:
     """-> exit code: 0 plan valid, 2 blocked or still invalid after one rerun, EXIT_LIMIT (3) plan valid but plan-review gaps remain after the fix rounds."""
     goal = read_text(a.prompt_file)
@@ -367,8 +375,7 @@ def run(a) -> int:
         n, probs = check_now(a, goal)
     n, probs = testrun_check(a, c, model, goal, n, probs)
     if errors_of(probs):
-        print("\n".join(probs))
-        return 2
+        return _plan_problems_out(probs)
     n, probs, gaps = review_plan(a, c, model, goal, n, probs)
     if errors_of(probs):
         print("\n".join(probs))

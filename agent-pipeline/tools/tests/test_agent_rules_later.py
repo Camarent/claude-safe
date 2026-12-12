@@ -55,6 +55,19 @@ class LaterAgentRules(unittest.TestCase):
     def test_c4_fixer_never_reports_fixed_while_done_item_open(self):
         self.assertTrue(rule_lines(self.fixer, "never report fixed", "Done item", "open"))
 
+    def test_c5_fixer_labels_flaky_only_after_rerun_in_same_layout(self):
+        self.assertTrue(rule_lines(self.fixer, "flaky", "same tree layout", "rerun"))
+
+    def test_c5_fixer_flaky_names_cause_of_first_failure(self):
+        self.assertTrue(rule_lines(self.fixer, "flaky", "cause of the first failure"))
+
+    def test_c5_fixer_skip_under_ci_is_not_flaky(self):
+        self.assertTrue(rule_lines(self.fixer, "CI=1", "not flaky"))
+        self.assertTrue(rule_lines(self.fixer, "CI=1", "code or environment"))
+
+    def test_c5_fixer_retry_note_carries_a_path(self):
+        self.assertTrue(rule_lines(self.fixer, "flaky", "retry note", "path", "refuses"))
+
 
 if __name__ == "__main__":
     unittest.main()

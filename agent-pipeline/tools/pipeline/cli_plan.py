@@ -61,9 +61,11 @@ from .configuration import (
     MODEL_SONNET,
     OLD_RUN_DIR,
     OLD_RUN_NAME_FORMAT,
+    OPEN_ASK_NOTICE,
     REPORTS_DIR,
     project,
 )
+from .fixer_hook import read_open_asks
 from .plan_affected_set import expected_tests
 from .plan_amend import amend_phase
 from .plan_run import run
@@ -185,11 +187,17 @@ def _insert(a):
 
 
 def cmd_task(a) -> int:
-    if a.before:
-        return _insert(a)
-    if not a.id:
+    if not a.before and not a.id:
         raise pf.PlanError("task needs --id (or --before N)")
-    return _add_task(a)
+    rc = _insert(a) if a.before else _add_task(a)
+    _notice_open_asks(pf.stage_dir(a))
+    return rc
+
+
+def _notice_open_asks(d) -> None:
+    """Print one stderr line naming the driver's open asks of stage D; nothing when it has none."""
+    if asks := read_open_asks(d):
+        print(OPEN_ASK_NOTICE.format(asks=", ".join(asks)), file=sys.stderr)
 
 
 def _known_deps(a, ents):

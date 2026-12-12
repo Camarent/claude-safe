@@ -468,3 +468,21 @@ Each line gives one item of the later-clear-2 backlog (items 1 to 26), its statu
 - Item 26 (retro: stop count and fixer cost): no further work. The stop count and the fixer cost come from the causes of items 1, 4, 11 and 13, which are fixed; the high-cost wave is one wave against the median wave, not a defect.
 
 Later.md items after item 26 are outside the 26 items of this record.
+
+## Later-clear-3 backlog: closing record (task-6)
+
+Each line gives one item of the later-clear-3 backlog (items 1 to 9), its status and the evidence: the stage task that fixed it, or the earlier commit or retro numbers that settle it.
+
+- Item 1 (planner names no guard for a subprocess test): fixed in task-1 (first rule: a task adding subprocess or path tests names `test_subprocess_env_home` and the home-path gate in its Done).
+- Item 2 (Done test list does not match the kind of the rule it cites): fixed in task-1 (second rule: the list is checked against the rule kinds).
+- Item 3 (derived test list in a bare copy has no stated exclusion): fixed in task-1 (third rule: a stated exclusion rule or a named exclusion constant).
+- Item 4 (review findings on the stage): fixed in the stage by commit 18f66cf3.
+- Item 5 (changelog lines hold a home path): fixed in task-2 (the changelog section drops or rewrites such a subject, using `PUBLIC_HOME_PREFIX` and `PUBLIC_ROOT_HOME_PREFIX`). Item 5b (a new suite-wide trap runs without the old tests): fixed in task-1 (fourth rule).
+- Item 6 (driver keeps old tools after a merge that changed them): fixed in task-3 (`driver_reexec` re-executes the driver after a landed wave merge that changed tools; one re-exec per merge, guarded by an env marker).
+- Item 7 (plan test selector and vibe read dirs): fixed earlier. The plan_ptest glob expansion is commit c3508950 with its selector test; the vibe read dirs are commit 97761c85.
+- Item 7b (driver blocked, and a stage with an open ask, gives no notice): fixed in task-4 (`cs-plan task` names the open ask on stderr).
+- Item 8a (plan problem stops the run and the review did not run, with no notice): fixed in task-4 (`cs-plan run` says the review did not run).
+- Item 8b (fixer labels a failure flaky before finding its cause): fixed in task-5 (fixer rule: flaky only after a rerun in the same tree layout; a CI skip is cause code or environment; a retry note carries a path).
+- Item 9 (retro: stop count and retry cost): no code change; recorded with the later-clear-2 retro numbers: 7 `ask_main` stops, 9 retries and skips, and one useless escalation (task-15). The causes are the later-clear-2 items already fixed (see the later-clear-2 closing record).
+
+Later.md items after item 9 are outside the 9 items of this record.

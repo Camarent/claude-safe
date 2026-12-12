@@ -82,6 +82,10 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - A refactor fix task's Test line includes the import-cycle and facade-guard tests plus the importers that `affected.py` lists for its changed paths.
 - A docs task that removes cites gives the leftover grep for both `:[0-9]+` and `,[0-9]+`, with a count of 0 in Done.
 - A config change that makes suppressions unused (lint ignore, RUF100) is ONE atomic task: `ruff --fix --select RUF100` runs in that task. A task that needs a config line from a sibling has a `Depends:` edge to it.
+- A task that adds a subprocess test or path text names `test_subprocess_env_home` and the home-path gate in its Done. `cs-plan check` fails a subprocess test task whose Done lacks the name (`subprocess-env:`).
+- A Done test list is checked against the kinds of the rule it cites: a quoted test name is not a start check.
+- A derived test list in a bare copy states its exclusion rule or a named exclusion constant.
+- A new suite-wide trap: run the old tests against it before the final run.
 
 ## Hub files and wave placement (`cs-plan check`)
 - Hub file: a file many tasks import or register into (package export file, shared test helper, registry list). Tasks that share only a hub file are not chained by `depends`: they run in parallel. One final task makes the hub edit and depends on all of them.

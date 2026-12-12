@@ -60,6 +60,14 @@ class AgentRuleText(unittest.TestCase):
     def test_c8_reviewer_never_fails_missing_report_prose(self):
         self.assertTrue(rule_lines(self.reviewer, "report-prose", "never a FAIL"))
 
+    def test_c9_planner_rules_name_guard_done_kinds_exclusion_and_trap(self):
+        planning = read(os.path.join(PRACTICES, "planning.md"))
+        for text in (self.architect, planning):
+            self.assertTrue(rule_lines(text, "test_subprocess_env_home", "home-path gate"))
+            self.assertTrue(rule_lines(text, "Done", "kinds", "not a start check"))
+            self.assertTrue(rule_lines(text, "bare copy", "exclusion"))
+            self.assertTrue(rule_lines(text, "suite-wide trap", "before the final run"))
+
     def test_c7_agent_rules_name_no_project(self):
         for text in (self.architect, self.dev, self.reviewer):
             self.assertNotIn(PROJECT_NAME, text)
