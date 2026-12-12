@@ -79,6 +79,10 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - A front-end test runs from the folder with the runner config, or passes the environment flag the runner needs.
 - A `ui` stage: the final task Done holds `end-to-end` and `server` or `browser`.
 - No CPU burner or busy loop in any Done, Test or code; the planner never asks for repeats under stress.
+- A task that adds a subprocess test or path text names `test_subprocess_env_home` and the home-path gate in its Done.
+- A Done test list is checked against the kinds of the rule it cites: a quoted test name is not a start check.
+- A derived test list in a bare copy states its exclusion rule or a named exclusion constant.
+- A new suite-wide trap: run the old tests against it before the final run.
 
 Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registries, time-based tests, nested repos, UI goals, agent-file edits, publish, CI parity, raw extractions, release, UI: yes, flags: docs, Plan.md, phase size, owner load, measure, Needs, test wrapper, worktree retry): read `architect/rare-rules.md` when the task touches one.
 - No absolute claims in a spec ("snapshot unchanged", "exactly N lines", "no other file changes") unless you read the fixtures and data they pin; else write the relative form ("regenerate the snapshot; every changed line must be the intended one").

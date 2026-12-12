@@ -61,6 +61,22 @@ class T(unittest.TestCase):
         self.task("task-1.md", "Predicted paths: data/a.json\nGoal: x; gate insert-only now allows edits\n")
         self.assertEqual(plan_rules.check_gate_mentions(self.d, T1, gates), [])
 
+    def test_subprocess_test_task_names_env_guard_in_done(self):
+        text = "Predicted paths: agent-pipeline/tools/tests/test_x.py\nTest: cs-qrun -- scripts/dev.sh test test_x.py\nGoal: run a subprocess tool\nDone: test_x passes\n"
+        self.task("task-1.md", text)
+        got = plan_rules.subprocess_guard_problems(self.d, T1)
+        self.assertEqual(len(got), 1)
+        self.assertEqual(plan_check.errors_of(got), got)
+        self.task("task-1.md", text.replace("Done: test_x passes", "Done: test_x and test_subprocess_env_home pass"))
+        self.assertEqual(plan_rules.subprocess_guard_problems(self.d, T1), [])
+
+    def test_subprocess_in_done_only_needs_no_env_guard(self):
+        self.task(
+            "task-1.md",
+            "Predicted paths: agent-pipeline/tools/tests/test_x.py\nTest: cs-qrun -- scripts/dev.sh test test_x.py\nGoal: x\nDone: test_x passes; subprocess is not touched\n",
+        )
+        self.assertEqual(plan_rules.subprocess_guard_problems(self.d, T1), [])
+
     def test_protected_gates_from_config_and_audit(self):
         with open(os.path.join(self.d, "AUDIT.md"), "w", encoding="utf-8") as f:
             f.write("- protected gate ids-frozen: data/ids.json, tests/ids/\n")

@@ -13,15 +13,19 @@ from .configuration import (
     CITE_SKIP_DIRS,
     CMD_REF_PREFIX,
     DEFAULT_WORKSPACE,
+    DONE_SECTION_RE,
     DONE_WHEN_EXTS,
     PR_TITLE_LINE_RE,
     RELEASE_BRIEF_LINE_RE,
     RELEASE_DEFAULT_TYPES,
     REQUEST_FILE,
+    SUBPROCESS_GUARD_PREFIX,
+    SUBPROCESS_GUARD_TEST,
+    SUBPROCESS_TASK_RE,
     TOOLS_DIR,
     WORK_DIR,
 )
-from .plan_files import PATH_FILE, acceptance_items
+from .plan_files import PATH_FILE, acceptance_items, paths_in
 from .plan_pins import _is_test_path
 from .retry_note import path_tokens, same_path
 from .shellwords import split_commands
@@ -272,6 +276,17 @@ def acceptance_problems(plan_md_text, repo=None, produced=()) -> list[str]:
             probs += [f"Plan.md checklist: cmd `{text[:60]}` {w}" for w in _accept_cmd_problems(text, repo)]
         probs += [f"Plan.md checklist: `{text[:60]}` {w}" for w in _checklist_file_problems(text, repo, produced)]
     return probs
+
+
+def subprocess_guard_problems(d, tid) -> list[str]:
+    """`subprocess-env:` error for one task: its Predicted paths add a test file and its Test or Goal names subprocess, but its Done does not name SUBPROCESS_GUARD_TEST (the subprocess env-HOME guard). A subprocess in Done text only is not a trigger."""
+    text = read_text(os.path.join(d, tid + ".md"))
+    if not any(_is_test_path(p) for p in paths_in(text)) or not re.search(SUBPROCESS_TASK_RE, text):
+        return []
+    done = re.search(DONE_SECTION_RE, text)
+    if done and SUBPROCESS_GUARD_TEST in done.group(1):
+        return []
+    return [f"{SUBPROCESS_GUARD_PREFIX} {tid}: adds a subprocess test but its Done does not name `{SUBPROCESS_GUARD_TEST}`: name the env-HOME guard in Done"]
 
 
 def release_flag_problems(tasks_mds) -> list[str]:

@@ -110,6 +110,7 @@ from .plan_rules import (
     git_state,
     per_file_problems,
     protected_gates,
+    subprocess_guard_problems,
 )
 from .plan_rules_done import feat_title_problems
 from .plan_testcmd import (
@@ -205,6 +206,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_no_line_cites(d, e["id"])
         + check_open_edit(d, e["id"], project(_workspace(d)).get("nested_repo_dir_prefix") or "")
         + check_gate_mentions(d, e["id"], gates)
+        + subprocess_guard_problems(d, e["id"])
         + per_file_problems(d, e["id"])
         + dryrun_missing_problems(d, e["id"])
         + test_env_errors(d, e["id"], repo)

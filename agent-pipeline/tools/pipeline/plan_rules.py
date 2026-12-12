@@ -68,6 +68,7 @@ from .plan_rules_done import (  # noqa: F401 re-export: pre-split names of pipel
     manual_tag,
     reads_as_prose,
     release_flag_problems,
+    subprocess_guard_problems,
     written_files,
 )
 from .plan_rules_gates import (  # noqa: F401 re-export: pre-split names of pipeline.plan_rules
