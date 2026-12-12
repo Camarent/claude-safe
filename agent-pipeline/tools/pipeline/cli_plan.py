@@ -327,6 +327,10 @@ def _checklist_lines(text) -> list[str]:
     lines = [ln for ln in text.splitlines() if ln.strip()]
     if not lines:
         raise pf.PlanError("acceptance file has no `- cmd:` or `- eyes:` line, plan unchanged")
+    if any(pf.none_line_reason(ln) is not None for ln in lines):
+        if len(lines) != 1 or not pf.none_line_reason(lines[0]):
+            raise pf.PlanError("acceptance `- none:` line must be the only line and give a reason (`- none: <reason>`), plan unchanged")
+        return lines
     tags = (f"{pf.BULLET_PREFIX}{ACCEPTANCE_CMD_TAG}", f"{pf.BULLET_PREFIX}{ACCEPTANCE_EYES_TAG}")
     refused = [ln for ln in lines if not ln.startswith(tags)]
     if refused:

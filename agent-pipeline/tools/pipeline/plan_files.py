@@ -6,6 +6,7 @@ import re
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_EYES_TAG,
+    ACCEPTANCE_NONE_TAG,
     ORCH_LOG,
     QRUN_PATTERN,
     STARTED_EVENTS,
@@ -151,6 +152,14 @@ def acceptance_items(plan_md_text) -> list[tuple[str, str]]:
             text = (_EXPECTED_RE.sub("", text) or text).strip("` ")
         out.append((tag, text if tag else body))
     return out
+
+
+def none_line_reason(line) -> str | None:
+    """The reason of a `- none: <reason>` checklist line (stripped, "" when blank); None when LINE is not a none line."""
+    body = re.sub(r"^\s*[-*] ", "", line).strip()
+    if not body.startswith(ACCEPTANCE_NONE_TAG):
+        return None
+    return body[len(ACCEPTANCE_NONE_TAG) :].strip()
 
 
 def stage_of(feature, phase) -> str:
