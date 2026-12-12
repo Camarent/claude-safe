@@ -9,12 +9,19 @@ from .configuration import REEXEC_ENV, TOOLS_DIR
 
 
 def _merge_change(repo: str) -> tuple[str | None, list[str]]:
-    """-> (HEAD sha, absolute paths the last commit changed). Head is None when git cannot tell; the paths are then empty."""
+    """-> (HEAD sha, absolute paths the last commit changed). Head is None when git cannot tell; the paths are then empty. The repo root is realpath'd once here, so a symlinked repo path still matches; the changed files themselves are not resolved (a tracked symlink keeps its own path)."""
     head = gitx.try_out(repo, "rev-parse", "HEAD")
     names = gitx.try_out(repo, "diff", "--name-only", "HEAD~1", "HEAD")
     if head is None or names is None:
         return None, []
-    return head.strip(), [os.path.join(repo, n) for n in names.splitlines() if n]
+    root = os.path.realpath(repo)
+    return head.strip(), [os.path.join(root, n) for n in names.splitlines() if n]
+
+
+def _under_tools(path: str) -> bool:
+    """True when PATH is the tools dir or below it. PATH is already under the realpath'd repo root (see _merge_change); only TOOLS_DIR is resolved here."""
+    tools = os.path.realpath(TOOLS_DIR)
+    return path == tools or path.startswith(tools + os.sep)
 
 
 def _execv(argv: list[str], environ: Mapping[str, str]) -> None:
@@ -35,7 +42,7 @@ def reexec_after_merge(
     head, files = changed(repo)
     if head is None or env.get(REEXEC_ENV) == head:
         return False
-    if not any(f == TOOLS_DIR or f.startswith(TOOLS_DIR + os.sep) for f in files):
+    if not any(_under_tools(f) for f in files):
         return False
     env[REEXEC_ENV] = head
     execute(list(sys.argv if argv is None else argv), env)
