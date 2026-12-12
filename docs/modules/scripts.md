@@ -82,6 +82,7 @@ A silent `except` with no reason is a bug. When a silent swallow stays on purpos
 ## Changed-test runner and report writes (plan-hardening)
 - Changed-test runner: `_changed_tests` in [testrun.py](../../agent-pipeline/tools/testrun.py) runs the changed or new test files of the job diff that no Test line selects. It picks the runner by file type: a file whose class the Test line runner cannot discover is listed as not run, never silently passed.
 - Report writes: [write_guard.py](../../agent-pipeline/tools/write_guard.py) `allowed_outputs` admits the exact output files the driver lists for the session (the `Outputs` of a `Type: report` task, passed in the output-files env setting), even outside the worktree. A symlink at an output path does not allow its target. Other writes stay under the existing allowed dirs.
+- Later-clear: [plan_later_clear.py](../../agent-pipeline/tools/plan_later_clear.py) `clear_later_notes` removes the bullets of the later-notes file (`LATER_NOTES_PATH`) that contain a `--match` text, keeps every other line, and writes only when a bullet went. The lead runs it from the workspace root once a stage lands, with one `--match` per item the stage cleared; a second run removes nothing. An empty match is rejected.
 - Plan limit and planner rules that the scripts enforce: see docs/modules/pipeline.md ("Plan limits, brief rules and planner tools").
 
 ## Plan check kinds
