@@ -27,6 +27,7 @@ RESEARCH_TYPE_RE = r"(?im)^\W*type:\s*research\b"  # the brief line that makes a
 RESEARCH_ROWS_DONE_RE = r"(?im)^\W*done(?: when)?\s*:[^\n]*\bone row per\b"  # a Done line that asks one table row per item (brieflint._research_rows_problems)
 RESEARCH_ROWS_TURN_CAP = 25  # a research brief with one-row-per Done and turns at or below this gets the research-rows warning
 JQ_FILE_MAX_BYTES = 1_000_000  # brieflint reads a json file for its jq key check only up to this size
+REPORT_TASK_TYPE = "report"  # the Type: of a task whose dev writes a report into its Outputs files: only it gets ENV_OUTPUT_FILES (driver.output_env)
 GIT_ENTRY = ".git"  # a dir holding this entry (dir or file) is a git repo root: graph_merge_steps._has_job_branches
 PER_FILE_PHRASES = (  # heuristic: a task whose Goal/Done text matches one of these regexes decides something file by file (plan_rules.per_file_problems)
     r"(?i)\bfor (?:each|every) (?:[\w./*-]+ ){0,2}(?:file|module|page|entry|record)s?\b",

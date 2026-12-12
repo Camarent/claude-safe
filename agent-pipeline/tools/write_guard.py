@@ -25,6 +25,7 @@ from pipeline.configuration import (
     ENV_GUARD_LOG,
     ENV_GUARD_MAIN,
     ENV_GUARD_WORKTREE,
+    ENV_OUTPUT_FILES,
     ENV_SCRATCH_DIR,
     GUARD_TOOLS,
 )
@@ -55,11 +56,18 @@ def allowed_dirs():
     return [os.path.realpath(d) for d in os.environ.get(ENV_GUARD_ALLOW, "").split(os.pathsep) if d]
 
 
+def allowed_outputs():
+    """The exact output files this session may write outside the worktree (ENV_OUTPUT_FILES, os.pathsep list), as the driver wrote them: not resolved, so a symlink at an output path does not allow its target."""
+    return {os.path.normpath(p) for p in os.environ.get(ENV_OUTPUT_FILES, "").split(os.pathsep) if p}
+
+
 def deny_reason(path, main, worktree):
-    """Deny text when `path` (real) is a main-checkout write this session may not make; '' otherwise."""
+    """Deny text when `path` (real) is a main-checkout write this session may not make; '' otherwise. An exact output file is allowed; a sibling, a parent dir or a symlink to elsewhere is not."""
     if not under(path, main) or under(path, worktree):
         return ""
     if any(under(path, d) for d in allowed_dirs()):
+        return ""
+    if path in allowed_outputs():
         return ""
     rel = os.path.relpath(path, main)
     retry = os.path.join(worktree, rel)

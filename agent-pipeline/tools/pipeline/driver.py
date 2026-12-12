@@ -38,6 +38,7 @@ from .configuration import (
     GATE_KIND_MUTATION,
     GUARD_LOG_FILE,
     PGID_FILE_NAME,
+    REPORT_TASK_TYPE,
     REPORTS_DIR,
     REVIEWER,
     REVIEWER_ENV_GATE,
@@ -59,7 +60,7 @@ from .configuration import (
     project,
     test_env,
 )
-from .plan_files import task_outputs
+from .plan_files import task_outputs, task_type
 from .pr_ops import checks_timeout
 from .providers import route_of
 from .steps import escalate_reason, task_type_field
@@ -224,13 +225,16 @@ def guard_env(c, d) -> dict[str, str]:
 
 def output_env(c, d) -> dict[str, str]:
     """-> ENV_OUTPUT_FILES for dev dispatch D: the work-folder files its task's Outputs line names, as os.pathsep list (absolute, under the main checkout's WORK_DIR,
-    with the symlinks on the way to WORK_DIR resolved and those below it kept, so the guard refuses them). Only those files may be written outside the worktree; a '..' path or one outside WORK_DIR is left out. {} when the task names none."""
+    with the symlinks on the way to WORK_DIR resolved and those below it kept, so the guard refuses them). Only a Type: report task gets them; only those files may be written outside the worktree; a '..' path or one outside WORK_DIR is left out. {} when the task is not a report or names none."""
     tid = dispatch_task(c, d)
     if not tid:
         return {}
+    text = read_text(os.path.join(c.w, f"{tid}.md"))
+    if task_type(text) != REPORT_TASK_TYPE:
+        return {}
     main_work = os.path.join(os.path.abspath(c.dir), WORK_DIR)
     paths = []
-    for p in task_outputs(read_text(os.path.join(c.w, f"{tid}.md"))):
+    for p in task_outputs(text):
         if ".." in p.split("/"):
             continue
         path = os.path.normpath(p if os.path.isabs(p) else os.path.join(os.path.abspath(c.dir), p))
