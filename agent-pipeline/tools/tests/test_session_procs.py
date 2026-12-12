@@ -28,7 +28,7 @@ def alive(pid):
     """True while PID runs; a killed process nobody has reaped yet (zombie) counts as gone."""
     try:
         state = Path("/proc", str(pid), "stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0]
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):  # the entry can vanish between listing and reading (ESRCH)
         return False
     return state != "Z"
 

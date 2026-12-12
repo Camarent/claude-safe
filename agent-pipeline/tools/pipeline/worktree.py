@@ -239,6 +239,9 @@ from .worktree_refresh import (
     _skip_dirty as _skip_dirty,
 )
 from .worktree_refresh import (
+    dirty_tracked as dirty_tracked,
+)
+from .worktree_refresh import (
     pick_commits as pick_commits,
 )
 from .worktree_refresh import (

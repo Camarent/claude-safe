@@ -5,7 +5,7 @@ import re
 import sys
 
 from . import driver_probe, gitx, worktree
-from .configuration import BLOCKED, project, repo_dir, work_branch
+from .configuration import BLOCKED, RETRY_DISCARD_FLAG, project, repo_dir, work_branch
 from .entry import resolve_open_phase
 from .util import append_event, jprint, paths, read_jsonl, stage_root, work_path, write_text
 
@@ -67,8 +67,19 @@ def _moved_or_pick(a, picks):
             raise e from pe
 
 
+def _refuse_dirty(a) -> None:
+    """retry, before any write: refuse when a job worktree has uncommitted tracked edits and the step was not given RETRY_DISCARD_FLAG (the refresh would reset them). Untracked files do not count."""
+    edits = worktree.dirty_tracked(a.dir, a.stage, a.step)
+    if edits and not getattr(a, "discard", False):
+        sys.exit(
+            f"orch: retry {a.step} BLOCKED: uncommitted edits would be discarded: {'; '.join(edits)}. "
+            f"Keep them: commit with agent-pipeline/tools/wt.py commit, or pass {RETRY_DISCARD_FLAG} to drop them."
+        )
+
+
 def _refresh_job(a, log):
     """retry: rebase the job branch onto the stage branch; drop uncommitted leftovers of the dead dev (logged, commits kept). A conflict is rebuilt from the stage tip with the job's own commits; if that conflicts too, the step is recorded BLOCKED and the retry stops with the resolve command."""
+    _refuse_dirty(a)
     print(REFRESH_PROGRESS.format(step=a.step), file=sys.stderr, flush=True)
     picks = getattr(a, "pick", [])
     try:

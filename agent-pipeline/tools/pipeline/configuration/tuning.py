@@ -40,6 +40,9 @@ ROUND_WORD = "round"  # word before the reviewer round number in a status line
 STATUS_NEXT_RETRY = "dev retrying"  # next action shown after a reviewer FAIL of the current round
 STEP_LABEL_REVIEW = "review"  # step name of the reviewer role in a status line
 RETRY_FROM_FLAG = "--from"  # the `orch.py retry` flag that names the step to restart from (`review`: the dev is DONE, only the reviewer reruns)
+RETRY_DISCARD_FLAG = (
+    "--discard"  # the `orch.py retry` flag that drops the uncommitted tracked edits of a job worktree; without it a retry with such edits is refused
+)
 VERIFY_REPORT_LABEL = "retry --verify"  # the first words of a report retry --verify writes: it re-runs no dev, so no mutation is asked of it
 VERIFY_REPORT_FILE_PATTERN = r"report-retry-\d+\.md"  # regex of the file name retry --verify gives its own report (`report-retry-N.md`); the report preflight exempts only a file of this name that reads `VERDICT: DONE`
 EVENT_LINE_FORMAT = (
