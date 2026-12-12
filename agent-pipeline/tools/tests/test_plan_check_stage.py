@@ -137,7 +137,9 @@ class CheckStageTest(unittest.TestCase):
         tasks = {f"task-{i}": f"Predicted paths: src/f{i}.py\n" for i in range(1, 22)}
         got = [p for p in self.rules_stage(tasks) if p.startswith("phase-size:")]
         self.assertEqual(len(got), 1)
-        self.assertIn("21 tasks not yet started in a stage outside phases/, the phase_size is 20", got[0])
+        self.assertIn(
+            "21 tasks not yet started in a stage outside phases/, a stage outside phases/ may plan at most 20 tasks not yet started (phase_size)", got[0]
+        )
 
     def test_phase_size_passes_at_the_limit(self):
         tasks = {f"task-{i}": f"Predicted paths: src/f{i}.py\n" for i in range(1, 21)}
