@@ -14,8 +14,9 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, graph_merge_fix, graph_merge_steps
-from pipeline.configuration import DONE, MERGE_CONFLICT_MARK, MERGE_RED_MARK
+from pipeline import driver_reexec, graph, graph_merge_fix, graph_merge_steps
+from pipeline.configuration import DONE, MERGE_CONFLICT_MARK, MERGE_RED_MARK, REEXEC_ENV
+from pipeline.configuration.paths import TOOLS_DIR
 from pipeline.tasks import parse_tasks
 from pipeline.util import paths, read_jsonl
 from tests.support.graph_units import NOFLAGS, Base, done, ev, passed
@@ -672,6 +673,44 @@ class TasksFixture(Base):
         self.assertEqual(rows, parsed)
         graph = {t: int(w) for w, ids in re.findall(r"^wave\s*(\d+):\s*([^|\n]+)$", text, re.M) for t in re.findall(r"(?:task|ops)-\d+", ids)}
         self.assertEqual(graph, parsed)
+
+
+class ReexecAfterMerge(unittest.TestCase):
+    """reexec_after_merge with fakes: no real git, no real exec."""
+
+    def run_reexec(self, files, environ=None):
+        calls = []
+        env = {} if environ is None else environ
+
+        def fake_changed(repo):
+            return "sha-new", files
+
+        def fake_exec(argv, environ):
+            calls.append((argv, dict(environ)))
+
+        done_re = driver_reexec.reexec_after_merge("/repo", changed=fake_changed, environ=env, execute=fake_exec, argv=["cs-wave"])
+        return done_re, calls, env
+
+    def test_tools_changed_reexecs_once_with_marker(self):
+        done_re, calls, env = self.run_reexec([os.path.join(TOOLS_DIR, "pipeline", "graph.py")])
+        self.assertTrue(done_re)
+        self.assertEqual(calls, [(["cs-wave"], {REEXEC_ENV: "sha-new"})])
+        self.assertEqual(env[REEXEC_ENV], "sha-new")
+
+    def test_docs_only_change_does_not_reexec(self):
+        done_re, calls, _ = self.run_reexec(["/repo/docs/README.md"])
+        self.assertFalse(done_re)
+        self.assertEqual(calls, [])
+
+    def test_marker_with_same_sha_does_not_reexec(self):
+        done_re, calls, _ = self.run_reexec([os.path.join(TOOLS_DIR, "pipeline", "graph.py")], {REEXEC_ENV: "sha-new"})
+        self.assertFalse(done_re)
+        self.assertEqual(calls, [])
+
+    def test_tools_path_prefix_only_is_not_tools_dir(self):
+        done_re, calls, _ = self.run_reexec([TOOLS_DIR + "-old/graph.py"])
+        self.assertFalse(done_re)
+        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

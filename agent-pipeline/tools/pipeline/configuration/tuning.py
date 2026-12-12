@@ -23,6 +23,7 @@ STOP_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")  # signals that stop the wave dri
 BACKGROUND_TIMEOUT_MS = 7200000  # ms: the harness maximum for a run_in_background command; the driver launch line and ORCHESTRATOR.md name it
 DRIVER_CMD_NAME = "cs-wave"  # the driver command the launch line names when the repo sets no launcher (launcher_guard.py)
 INIT_PID = 1  # a driver running as this pid (container init) does not take SIGHUP as a stop: the hangup stays optional
+REEXEC_ENV = "PIPELINE_DRIVER_REEXEC"  # env var the driver sets before it re-execs itself after a merge that changed the tools: the merge sha; a restarted driver that sees the same sha does not re-exec again
 MERGE_RESIDUE_FILE = "merge-residue.txt"  # file in the stage folder that lists merge leftovers a later merge must clean up
 DB_START_PREFIX = "db-start:"  # CLAUDE.md line prefix (`db-start: <cmd>`) that names the command a brief passes as its DB start line
 STATUS_LINE_FORMAT = "{task} {step} {verdict} {round_word} {round}, {next}"  # wave status line of a task that a reviewer sent back: the step, its FAIL verdict, the round and the next action

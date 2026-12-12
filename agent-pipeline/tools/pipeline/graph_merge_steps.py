@@ -23,6 +23,7 @@ from .configuration import (
     project,
     tool_cmd,
 )
+from .driver_reexec import reexec_after_merge
 from .graph_merge_fix import (
     _already_merged,
     _fix_gate,
@@ -147,6 +148,7 @@ def _refresh_index(a, wave):
     append_event(paths(a)[1], {"ev": "script", "task": f"index-w{wave}", "rc": rc})
     if rc:
         print(f"warning: index refresh after wave {wave} exited {rc}", file=sys.stderr)
+    reexec_after_merge(a.dir)  # the wave merge may have changed the tools this driver runs: restart on the new code (state is on disk)
 
 
 def _partial_merge(a, evs, settled, wave, n):
