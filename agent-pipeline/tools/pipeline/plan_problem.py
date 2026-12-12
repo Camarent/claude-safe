@@ -87,6 +87,7 @@ KIND_LEVELS = {
     "knip-prod": ERROR,  # a Test/Done runs knip --production with no knip entry key (plan_toolblock)
     "quote-missing": ERROR,  # a Done quotes a message no tracked file has and the task does not create (plan_quotes)
     "affected-entry": ERROR,  # an Affected tests: entry is not one test file path that exists or is a stage Predicted path (plan_entry_paths)
+    "repeat-gap": ERROR,  # a gap class that the last two plan reviews both hold (plan_check_stage._repeat_gap_problems)
     "report-path": ERROR,  # a report task's Test line names its work-folder or git-ignored Outputs path by a relative path (plan_entry_paths)
 }
 

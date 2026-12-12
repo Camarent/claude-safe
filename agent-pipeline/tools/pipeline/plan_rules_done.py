@@ -25,7 +25,7 @@ from .configuration import (
     TOOLS_DIR,
     WORK_DIR,
 )
-from .plan_files import PATH_FILE, acceptance_items, paths_in
+from .plan_files import PATH_FILE, acceptance_items, checklist_items, none_line_reason, paths_in
 from .plan_pins import _is_test_path
 from .retry_note import path_tokens, same_path
 from .shellwords import split_commands
@@ -267,6 +267,11 @@ def _checklist_file_problems(text, repo, produced) -> list[str]:
 
 def acceptance_problems(plan_md_text, repo=None, produced=()) -> list[str]:
     """Problems for the `## Acceptance checklist` lines: each starts with `cmd:` or `eyes:`; a cmd is one plain shell command. A line may name a repo file only when it exists in REPO or is in PRODUCED (the plan's task and phase paths and outputs). A missing section is reported elsewhere."""
+    nones = [ln for ln in checklist_items(plan_md_text) if none_line_reason(ln) is not None]
+    if nones:
+        if len(checklist_items(plan_md_text)) != 1:
+            return ["Plan.md checklist: `- none:` must be the only checklist line"]
+        return [] if none_line_reason(nones[0]) else ["Plan.md checklist: `- none:` line needs a reason: `- none: <reason>`"]
     probs = []
     for tag, text in acceptance_items(plan_md_text):
         if not tag:

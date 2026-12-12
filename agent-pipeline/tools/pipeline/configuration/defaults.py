@@ -10,6 +10,15 @@ WEB_CHECK_SKIP_KEY = "web_check_skip_paths"  # the PROJECT_DEFAULTS key below: c
 
 EMPTY_TEST_MARKER_DEFAULT = "# noassert:"  # a test with no assertion carries this marker and a reason on its def line or the line above
 EMPTY_TEST_FILE_RE = r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$"  # test files: test_*.py and *_test.py, matched on the repo path
+TEST_EXT_CLASS = {
+    "py": "python",
+    "ts": "javascript",
+    "tsx": "javascript",
+    "js": "javascript",
+    "jsx": "javascript",
+    "mjs": "javascript",
+    "cjs": "javascript",
+}  # extension -> runner class of a test file (testrun._changed_tests): a test file goes to the Test line runner only when its class matches the class of the file that runner's Test line names; an extension not listed is its own class
 
 # per-project settings: <workspace>/pipeline.json overrides these defaults
 # Opus sec audit runs only when the diff touches one of these (fnmatch on the repo path, or an added line matching SEC_AUDIT_CONTENT); `sec_audit_paths: ["*"]` = always.
@@ -167,8 +176,8 @@ PROJECT_DEFAULTS: dict = {
     "release": None,  # opt-in release section {"version_files": [{"path", "pattern", "count"}], "tag_pattern", "types": {commit type: patch|minor|major}, "extra_workflow"}: a release after the squash-merge; None = no release (see release_entries)
     "quality_tools": None,  # {".ext": ["tool", ...]} for the advisory quality run (audit/qualityrun.py); None = QUALITY_TOOLS. Python/C++ tools run only when listed here, e.g. {".py": ["ruff", "mypy"], ".cpp": ["clang-tidy", "cppcheck"]}
     "prereview_skip": PREREVIEW_SKIP_REVIEWER,  # a skipped local pre-review (diff too big, no diff, server problem): "reviewer" = the paid reviewer reviews, the skip is logged; "ask_main" = the lead decides
-    "max_tasks": 30,  # most tasks one stage may plan that have not started; more work goes into phases (Plan.md) or a second stage. Tasks that have started and fix tasks of a fix round do not count
-    "phase_size": 20,  # most tasks a stage outside a phases/ folder may plan that have not started (plan check); a phase stage is not held to it, max_tasks still applies
+    "max_tasks": 30,  # the task-limit rule (plan_limit_rule.limit_rule_text): a phase may plan at most this many tasks not yet started; more work goes into phases (Plan.md) or a second stage. Tasks that have started and fix tasks of a fix round do not count
+    "phase_size": 20,  # the task-limit rule (plan_limit_rule.limit_rule_text): a stage outside a phases/ folder may plan at most this many tasks not yet started (plan check); above it the plan goes into phases. max_tasks still applies to it
     "gate_flake_rerun": True,  # a task gate run that is red reruns its red commands once, unchanged, in the job worktree; a command green on the rerun is a flake, not the task's failure (the report names it `base-flake: <test ids>`); False = every red counts
     "gate_collision_reruns": 1,  # a red task gate whose output names one test file reruns that file alone this many times; green on a rerun is a collision, not the task's failure
     "gate_base_check": True,  # a task gate run that is red also runs its red commands on the stage base (the main checkout); a command red there too is not counted against the task (the report names it); False = every red counts

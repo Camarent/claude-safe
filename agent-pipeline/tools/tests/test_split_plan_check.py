@@ -155,7 +155,7 @@ class PinnedBehaviourTest(unittest.TestCase):
         self.assertEqual(plan_check.limit_problem(stage, 2), "")
         self.assertEqual(
             plan_check.limit_problem(stage, 3),
-            "3 tasks not yet started in one stage, the limit is 2 (max_tasks): merge tasks, or split the work into phases (Plan.md) or two stages",
+            "3 tasks not yet started in one stage, the limit is 2 (max_tasks): merge tasks, or split the work into phases (Plan.md) or two stages; a stage outside phases/ may plan at most 20 tasks not yet started (phase_size); a phase may plan at most 2 (max_tasks)",
         )
 
     def test_errors_of_keeps_unknown_kind_and_drops_warning_kinds(self):

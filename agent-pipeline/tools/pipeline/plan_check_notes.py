@@ -4,9 +4,10 @@ import os
 import re
 from pathlib import Path
 
-from .configuration import CARRIED_NOT_NEEDED, CARRIED_SECTION, LATER_NOTES_PATH, PHASES_DIR, project
+from .configuration import CARRIED_NOT_NEEDED, CARRIED_SECTION, LATER_NOTES_PATH, project
 from .plan_check_task import _workspace as _workspace
 from .plan_files import is_later_phase, started_tasks, task_paths, tasks_path
+from .plan_limit_rule import in_phase_dir, limit_rule_text
 from .tasks import parse_tasks
 
 
@@ -22,19 +23,21 @@ def _limit_problems(d, ents):
     msg = limit_problem(d, len(waiting))
     if msg:
         probs.append(msg)
-    if size and len(waiting) > size and os.path.basename(os.path.dirname(os.path.normpath(d))) != PHASES_DIR:
+    if size and len(waiting) > size and not in_phase_dir(d):
         probs.append(
-            f"phase-size: {len(waiting)} tasks not yet started in a stage outside phases/, the phase_size is {size}: split the work into phases (Plan.md) or keep the stage at {size} tasks"
+            f"phase-size: {len(waiting)} tasks not yet started in a stage outside phases/, {limit_rule_text(cfg, False)}: split the work into phases (Plan.md) or keep the stage at {size} tasks"
         )
     return probs
 
 
 def limit_problem(d, waiting_count) -> str:
-    """-> the max_tasks message when WAITING_COUNT tasks not yet started would exceed the limit, "" when within it (or no limit set)."""
-    limit = int(project(_workspace(d)).get("max_tasks") or 0)
+    """-> the max_tasks message when WAITING_COUNT tasks not yet started would exceed the limit, "" when within it (or no limit set). The rule text comes from limit_rule_text."""
+    cfg = project(_workspace(d))
+    limit = int(cfg.get("max_tasks") or 0)
     if not limit or waiting_count <= limit:
         return ""
-    return f"{waiting_count} tasks not yet started in one stage, the limit is {limit} (max_tasks): merge tasks, or split the work into phases (Plan.md) or two stages"
+    rule = limit_rule_text(cfg, in_phase_dir(d))
+    return f"{waiting_count} tasks not yet started in one stage, the limit is {limit} (max_tasks): merge tasks, or split the work into phases (Plan.md) or two stages; {rule}"
 
 
 def _carried_problems(d, ents):

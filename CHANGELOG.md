@@ -3,6 +3,31 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.8] - 2026-12-12
+
+### Added
+
+- later-clear script removes the cleared later-notes bullets
+- planner brief rules module with four blocks and tests
+- gap class keys, gap history and repeat check module
+- auto-fix Test lines with a runner missing at HEAD
+
+### Fixed
+
+- clear gap history per run, check repeat-gap through check_stage, no blank checklist line
+- type TEST_FIELD as str for the Test line rewrite
+- run a none-only checklist as a pass, never execute it
+- clear RUF005 and SIM102 ruff findings
+- sort test_write_guard_outputs imports for ruff I001
+- normalise report Outputs ownership so .. cannot escape
+- testrun accepts a Test line naming a test the task creates
+- sort graph.py imports for ruff I001
+
+### Changed
+
+- task limit, brief rules, conversion, report writes, changed-test runner
+- split _changed_tests into runner-class helpers for ccn
+
 ## [0.6.7] - 2026-12-12
 
 ### Fixed

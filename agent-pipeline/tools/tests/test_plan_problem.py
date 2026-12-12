@@ -64,6 +64,9 @@ class ProblemTest(unittest.TestCase):
         self.assertEqual(Problem.parse("ignored-done: x").level, ERROR)
         self.assertEqual(Problem.parse("research-hint: x").level, WARN)
 
+    def test_repeat_gap_is_an_error(self):
+        self.assertEqual(Problem.parse("repeat-gap: missing-gate gap in two consecutive plan reviews of d").level, ERROR)
+
 
 class KindRegistryTest(unittest.TestCase):
     def test_every_warn_prefix_constant_in_planning_has_a_level(self):

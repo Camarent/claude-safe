@@ -145,7 +145,7 @@ class TestChangedTestFiles(unittest.TestCase):
     def test_no_runner_and_no_affected_test_cmd_only_notes(self):
         verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW], red_name="test_guard.py")
         self.assertEqual((verdict, len(calls)), ("DONE", 1))
-        self.assertIn("changed test file(s) not run: no runner", note)
+        self.assertIn("changed test file(s) not run, left to the phase gate", note)
 
     def test_changed_test_under_skipped_dir_is_noted_not_run(self):
         verdict, note, calls = self.run_case(

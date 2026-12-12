@@ -42,6 +42,7 @@ from .graph_merge_steps import (
 )
 from .phases import final_phases
 from .plan_files import earlier_phase_tasks_mds, is_finish_phase
+from .plan_limit_rule import in_phase_dir, limit_rule_text
 from .run import Run
 from .steps import history, last_verdict, next_step, ops_as_script, run_phase, step
 from .tasks import depends_problem, parse_flags, parse_tasks
@@ -65,14 +66,15 @@ def _task_list_problem(a, tm, tasks, evs):
 
 def _limit_problem(a, tasks, evs):
     """-> ask_main dict when more tasks than `max_tasks` have not started (started tasks do not count: a running phase can take a fix task; a fix round's tasks come on top), else None."""
-    limit = int(project(a.dir).get("max_tasks") or 0)
+    cfg = project(a.dir)
+    limit = int(cfg.get("max_tasks") or 0)
     if not limit:
         return None
     began = {e.get("task") for e in evs if e.get("ev") in STARTED_EVENTS}
     waiting = [t for t in tasks if t["id"] not in began]
     if len(waiting) <= limit or any(e["ev"] == EV_REPORT and str(e.get("task", "")).startswith("fix-plan") for e in evs):
         return None
-    msg = f"TASKS.md has {len(waiting)} tasks not yet started, the limit is {limit} (max_tasks in pipeline.json): split the stage into phases (Plan.md) or two stages"
+    msg = f"TASKS.md has {len(waiting)} tasks not yet started, the limit is {limit} (max_tasks in pipeline.json): split the stage into phases (Plan.md) or two stages; {limit_rule_text(cfg, in_phase_dir(a.dir))}"
     return {"action": "ask_main", "message": msg}
 
 

@@ -74,7 +74,7 @@
 - Acceptance checklist: every Plan.md has `## Acceptance checklist` (`plan-init` writes it empty; `cs-plan check` fails until it holds `- cmd:` / `- eyes:` lines). One line per checkable end-state item from the prompt (what must be true, not how to build it), tagged `cmd:` (runnable) or `eyes:` (auditor judges). A `cmd:` line is ONE plain shell command the driver runs after the final test from a fresh worktree of the stage branch (relative paths only; no `cd`, no `&&`, no `VAR=x` prefix, no absolute workspace path; optional `(expected result)` at the end).
 - `cs-plan check` rejects the rest. Tasks that "decide" something (keep or drop a file, rename) get their rule as a checklist item. Content comes from the prompt and the project's notes only.
 
-- Phase size: a phase is about 15-20 tasks (hard cap 30, `max_tasks`).
+- Phase size: a phase is about 15-20 tasks; it holds at most `max_tasks` (30). A stage outside a `phases/` folder holds at most `phase_size` (20) tasks not yet started. No other stage cap.
 - Order inside a phase is the stage Graph, so never cut a phase only to sequence work or separate files. Cut only at (a) an uncertainty gate: later tasks cannot be written until earlier work is merged and seen, (b) an owner step, a run on real data, or a separate repo, (c) the 30-task cap. A phase under about 10 tasks starts its goal with `gate: <reason>`, the reason exactly one of (a), (b), (c); "a later phase follows" is not a gate, so merge it into its neighbour. Estimate tasks from the files in their paths (about 2-4 files per task) before you cut.
 
 - Owner load: a plan never hands the owner bulk work. No task may need the owner to listen to, read, label or verify more than ~10 items or ~5 minutes; hundreds of items = no gate.

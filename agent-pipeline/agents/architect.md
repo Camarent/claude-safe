@@ -95,7 +95,7 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - Name each protected insert-only gate or validator (pipeline.json `protected_gates`, AUDIT.md `protected gate <name>: <globs>`, `gates`) a task touches, with its new behaviour (`gate:` warning otherwise).
 - A `Test:` never uses `grep -c` (use `! grep -q`); a `jq` path must exist in the named file. A phase `done_when` file comes from a Predicted path or an `ops-N` step.
 - Estimate before the route: count each task's files (about one task per 2 to 4 predicted files) before choosing `stage-init` + tasks or `plan-init` + `phase`. Why: the route depends on the task count; a late count forces a re-plan.
-- Plans above about 20 tasks use Plan.md phases (`plan-init`, `phase`). Why: a stage that large is too long to review and merge as one wave; `max_tasks` caps a phase at 30.
+- A stage outside a `phases/` folder holds at most `phase_size` (20) tasks not yet started; more work uses Plan.md phases (`plan-init`, `phase`). A phase holds at most `max_tasks` (30). No other stage cap. Why: a stage that large is too long to review and merge as one wave.
 - Re-count the tasks after every plan-fix round. Why: a fix round adds tasks silently; the route and phase cut go stale.
 - Past about 20 tasks, merge tasks instead of adding. Why: each task adds a dev, a review and a merge.
 - Affected tests: tests that probably assert the old behaviour (search the tests). Paste `python3 -I agent-pipeline/tools/pipeline/affected.py <predicted paths>` output (comma-separated) into `Affected tests:`; add any you judge affected.

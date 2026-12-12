@@ -6,7 +6,7 @@ import shlex
 import sys
 from contextlib import contextmanager
 
-from . import claude, metrics, plan_fix_guard, plan_review
+from . import claude, metrics, plan_fix_guard, plan_gap_keys, plan_review
 from . import session as session_mod
 from .configuration import (
     ENV_NO_CONTEXT,
@@ -30,8 +30,13 @@ from .configuration import (
 from .context_fallback import context_fallback
 from .ctx import Ctx
 from .phase_context import brief_digest
+from .plan_brief_rules import brief_rules
 from .plan_check import check_feature, check_stage, errors_of, publish_problems_in, publish_urls, repo_of, tasks_files
-from .plan_files import feature_dir, read_phases
+from .plan_convert import convert_stage_to_phases
+from .plan_files import TASK_FIELDS, feature_dir, read_phases
+from .plan_phases import PlanError
+from .plan_problem import Problem
+from .plan_test_autofix import autofix_stage
 from .plan_testrun import testrun_stage
 from .run import Run
 from .util import TOOLS, read_text, swallowed, write_text
@@ -40,6 +45,9 @@ PLAN = tool_cmd("plan.py")
 PLAN_FIX = "plan-fix"  # plan-step name and session tag of one plan-fix architect round; the summary counts them
 PLAN_FIX_RULE = "Do not rewrite a spec premise you did not verify, and keep lead edits."  # the sentence every plan-fix prompt gives the architect
 EFFORT = {MODEL_SONNET: "medium", MODEL_OPUS: "high"}
+PHASE_SIZE_KIND = "phase-size"  # problem kind of plan_check_notes: a stage outside phases/ holds more tasks than phase_size
+TEST_LINE_KINDS = ("test-line", "testrun")  # problem kinds a script autofix of the Test lines can clear (plan_test_autofix)
+TEST_FIELD = TASK_FIELDS["test"] or "Test: "  # "Test: " prefix of a task's Test: line (plan_files.TASK_FIELDS)
 # Checklist of the rules `plan.py check` enforces, in the architect brief: the architect fixes these before the check runs.
 BRIEF_CHECKLIST = (
     "CHECKLIST (the rules `plan.py check` enforces; fix each before you reply):\n"
@@ -56,7 +64,7 @@ BRIEF_CHECKLIST = (
 def build_prompt(a, model, goal, extra="") -> str:
     F = a.feature
     small = (
-        f"SMALL route (you expect <= 25 tasks and no gate below applies; one stage, cap 30): `{PLAN} stage-init --stage {F} --goal ...`, then one `{PLAN} task --stage {F} --id N --title T --paths p1,p2 --test CMD --done TEXT "
+        f"SMALL route (you expect the task count to fit the task limit in the rules below, and no gate below applies; one stage): `{PLAN} stage-init --stage {F} --goal ...`, then one `{PLAN} task --stage {F} --id N --title T --paths p1,p2 --test CMD --done TEXT "
         "[--wave W] [--depends N,M] [--pattern file:line] [--turns 25]` per task; then "
         f"`{PLAN} check --stage {F}`."
     )
@@ -72,7 +80,7 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
         f"Write the plan ONLY through plan.py commands; reply VERDICT: DONE|BLOCKED|ESCALATE (ESCALATE with a reason only on Sonnet, when the request touches a contract, data format, schema, migration, save/progress format or scheduling logic: Opus then plans it). "
         f"Before replying ESCALATE write .work/{F}/ESCALATE.md for Opus: why you escalate, the files and facts you found (path and one line each), the decisions you already made, what is still open. Opus will not repeat your exploration. "
-        f"Never hand-write TASKS.md, Plan.md or task-N.md.\n{BRIEF_CHECKLIST}{extra}\nREQUEST:\n{goal}"
+        f"Never hand-write TASKS.md, Plan.md or task-N.md.\n{BRIEF_CHECKLIST}{brief_rules(project(a.dir))}\n{extra}\nREQUEST:\n{goal}"
     )
 
 
@@ -131,11 +139,47 @@ def check_now(a, goal="") -> tuple[int, list[str]]:
     return n, [*probs, *publish_problems(a, goal)]
 
 
+def stage_dirs(a) -> list[str]:
+    """-> the stage folders of the plan: each phase folder when Plan.md exists, else the one stage."""
+    d = feature_dir(a)
+    return [os.path.join(d, "phases", p["dir"]) for p in read_phases(a)] if os.path.exists(os.path.join(d, PLAN_FILE)) else [d]
+
+
 def testrun_problems(a) -> list[str]:
     """-> problems of `testrun` over every stage of the plan (Plan.md: each phase folder; else the one stage), run once per Test line."""
-    d = feature_dir(a)
-    dirs = [os.path.join(d, "phases", p["dir"]) for p in read_phases(a)] if os.path.exists(os.path.join(d, PLAN_FILE)) else [d]
-    return [p for sd in dirs for p in testrun_stage(sd, repo_of(sd))[1]]
+    return [p for sd in stage_dirs(a) for p in testrun_stage(sd, repo_of(sd))[1]]
+
+
+def _write_tests(d, tid, values) -> None:
+    """Rewrite the Test: lines of task TID in stage folder D to VALUES, in file order (the edit callable of autofix_stage)."""
+    path = os.path.join(d, f"{tid}.md")
+    left = iter(values)
+    write_text(path, re.sub(r"(?m)^" + re.escape(TEST_FIELD.rstrip()) + r"[ \t]*.*$", lambda _m: TEST_FIELD + next(left), read_text(path)))
+
+
+def autofix_tests(a) -> bool:
+    """Script autofix (plan_test_autofix) of the Test lines of every stage of the plan. -> True when it fixed a line."""
+    fixed = []
+    for sd in stage_dirs(a):
+        fixed += autofix_stage(sd, repo_of(sd), lambda tid, values, sd=sd: _write_tests(sd, tid, values))
+    return bool(fixed)
+
+
+def convert_oversize(a) -> bool:
+    """Cut a stage over phase_size into phases (plan_convert) instead of a plan-fix session. -> True when it converted; a PlanError is printed, the plan stays."""
+    try:
+        return convert_stage_to_phases(a) is not None
+    except PlanError as ex:
+        print(f"plan: cannot convert the stage to phases: {ex}")
+        return False
+
+
+def script_repair(a, probs) -> bool:
+    """Script repairs of the check problems PROBS before a plan-fix session: an oversize stage is converted to phases, Test lines are autofixed. -> True when a repair ran (the caller checks again)."""
+    kinds = {Problem.parse(p).kind for p in probs}
+    converted = convert_oversize(a) if PHASE_SIZE_KIND in kinds else False
+    fixed = autofix_tests(a) if kinds & set(TEST_LINE_KINDS) else False
+    return converted or fixed
 
 
 def explore_stats() -> dict:
@@ -256,6 +300,10 @@ def testrun_check(a, c, model, goal, n, probs) -> tuple[int, list[str]]:
     """-> (tasks, problems) after `testrun` over the Test lines, but only when `check` found no errors; else unchanged."""
     if errors_of(probs) or not (tr := testrun_problems(a)):
         return n, probs
+    if autofix_tests(a):  # a Test line whose runner is missing at HEAD is fixed by script, not by a plan-fix session
+        n, probs = check_now(a, goal)
+        if errors_of(probs) or not (tr := testrun_problems(a)):
+            return n, probs
     return testrun_fix(a, c, model, goal, tr)
 
 
@@ -277,7 +325,10 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
         session_mod.session_of(a)(
             claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None, role="plan-reviewer"
         )
-        return read_text(report_path)
+        report = read_text(report_path)
+        if plan_review.parse_verdict(report) != plan_review.VERDICT_EMPTY:  # a report with no verdict is no review
+            plan_gap_keys.record_gaps(d, plan_review.parse_gaps(report))
+        return report
 
     def fix(_report) -> None:
         review_fix(a, c, model, goal, report_path)
@@ -329,13 +380,21 @@ def plan_fix_round(a):
 
 def _plan_fix(a, c, model, goal, probs):
     """One plan-fix session: the architect repairs the plan through plan.py after `check` failed."""
+    checklist = plan_gap_keys.gap_checklist(feature_dir(a))
     with plan_fix_round(a):
         session(
             a,
             c,
             model,
             build_prompt(
-                a, model, fix_goal(a, goal), "The plan you wrote failed `check`; fix it through plan.py commands. " + PLAN_FIX_RULE + "\n" + "\n".join(probs)
+                a,
+                model,
+                fix_goal(a, goal),
+                "The plan you wrote failed `check`; fix it through plan.py commands. "
+                + PLAN_FIX_RULE
+                + "\n"
+                + "\n".join(probs)
+                + ("\n" + checklist if checklist else ""),
             ),
             PLAN_FIX,
         )
@@ -358,6 +417,7 @@ def run(a) -> int:
         print(f"model: {model}\n" + prompt + "\n\n" + " ".join(shlex.quote(x) for x in cmd[:-1]) + " <prompt>")
         return 0
     write_text(os.path.join(feature_dir(a), REQUEST_FILE), goal)
+    plan_gap_keys.clear_history(feature_dir(a))  # a new run is a new review cycle: an earlier run's repeat must not fail this one
     c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
     step(c, "startup", "start")
     extra = code_context(a, goal)
@@ -370,6 +430,8 @@ def run(a) -> int:
     step(c, "check", "start")
     n, probs = check_now(a, goal)
     step(c, "check", "done", tasks=n, errors=len(errors_of(probs)))
+    if errors_of(probs) and script_repair(a, probs):
+        n, probs = check_now(a, goal)
     if errors_of(probs):
         _plan_fix(a, c, model, goal, probs)
         n, probs = check_now(a, goal)

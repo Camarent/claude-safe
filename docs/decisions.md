@@ -486,3 +486,27 @@ Each line gives one item of the later-clear-3 backlog (items 1 to 9), its status
 - Item 9 (retro: stop count and retry cost): no code change; recorded with the later-clear-2 retro numbers: 7 `ask_main` stops, 9 retries and skips, and one useless escalation (task-15). The causes are the later-clear-2 items already fixed (see the later-clear-2 closing record).
 
 Later.md items after item 9 are outside the 9 items of this record.
+
+## Plan-stage efficiency (plan-hardening, task-15)
+
+Each line gives one plan item of the plan-hardening stage (task-1 to task-17), the planner waste it cuts and the evidence from the plan-stage efficiency report (its section 3, waste patterns 1 to 5, and its section 1 per-stage numbers). Items with no row in that report say so.
+
+- task-1 (one task-limit rule, `limit_rule_text`): evidence waste 2. A 20-task plan was written twice, then a third plan wrote no tasks: $3.92 of $4.98 discarded (79%), about 1020 of 1349 s. The rule now states `phase_size` for a stage and `max_tasks` for a phase.
+- task-2 (Test line may name the test file the task creates): evidence waste 1. Most common cause of plan-fix: 10 Test lines in one stage and 7 in another were rejected at plan check and rewritten by hand.
+- task-3 (Test-line autofix for a runner missing at HEAD): evidence waste 1. A `.venv/bin/python` Test line failed at HEAD with exit 127; 59 check errors in one first check.
+- task-4 (Done-path lint resolves a unique basename): evidence waste 3. First check of one stage gave 36 done-path errors; a phase gave 4, then a BLOCKED plan-fix and a needs-lead fixer run.
+- task-5 (report task may name its report folder): evidence waste 3. A phase named a git-ignored report folder on its Done line and failed the ignored-done lint.
+- task-6 (gap class keys, previous-gap checklist, repeat detection): evidence waste 4. One stage had three plan-review FAILs in a row on the same gap class.
+- task-7 (documented `- none:` acceptance form): evidence waste 5. A stage BLOCKED with an empty `## Acceptance checklist` that no command could write; another had its checklist hand-edited in Plan.md.
+- task-8 (write_guard sanctioned write path for a report task's Outputs): no row in the efficiency report; the item comes from the plan rules for report tasks.
+- task-9 (changed-test check picks the runner by file type): no row in the efficiency report; the item comes from the changed-test runner's handling of runner lines.
+- task-10 (plan-init backup of root plan files; one-prefix phase folders): no row in the efficiency report; the item comes from the replan path.
+- task-11 (phase conversion keeps every task): evidence waste 2. The 20-task plan of task-1 needs a split into phases, not a replan.
+- task-12 (planner brief rules module: limits, Test-line forms, path rule, empty form): evidence waste 1, 2, 3 and 5. The four rules are one brief block the planner reads.
+- task-13 (wire brief rules, Test-line autofix and phase conversion into plan run): wiring of task-3, task-11 and task-12; no row of its own.
+- task-14 (wire gap history, previous-gap checklist and repeated-gap check): evidence waste 4 and the flag threshold "same gap key in 2 consecutive reviews" from section 4.
+- task-15 (this docs record): docs of tasks 1 to 16; no code.
+- task-16 (acceptance step runs a none-only checklist as a pass): evidence waste 5. A none-only checklist was executed as a command and failed the acceptance step.
+- task-17 (later-notes clear: script removes cleared bullets): not landed when this record was written. Evidence is the later-notes file, not the efficiency report; it lands in task-17.
+
+Later items of the efficiency report (section 4 flag thresholds, Opus escalation on large stages, plan-context recall) are not plan items of this stage: they are open and no task covers them.

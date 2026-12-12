@@ -119,12 +119,12 @@ class TestSessionCwd(unittest.TestCase):
             f.write(text)
 
     def test_output_env_keeps_only_work_folder_outputs(self):
-        self._task_file("Outputs: .work/s/notes.md, .work/s/../../escape.md, .work/s/../t/x.md, /etc/hosts, docs/a.md\n")
+        self._task_file("Type: report\nOutputs: .work/s/notes.md, .work/s/../../escape.md, .work/s/../t/x.md, /etc/hosts, docs/a.md\n")
         env = driver.output_env(self.c, self.dev)
         self.assertEqual(env, {ENV_OUTPUT_FILES: os.path.join(self.root, WORK_DIR, "s", "notes.md")})
 
     def test_output_env_resolves_a_symlinked_work_folder(self):
-        self._task_file("Outputs: .work/s/notes.md\n")
+        self._task_file("Type: report\nOutputs: .work/s/notes.md\n")
         elsewhere = tempfile.TemporaryDirectory()
         self.addCleanup(elsewhere.cleanup)
         work = os.path.join(self.root, WORK_DIR)
@@ -135,11 +135,15 @@ class TestSessionCwd(unittest.TestCase):
         self.assertEqual(env, {ENV_OUTPUT_FILES: os.path.join(target, "s", "notes.md")})
 
     def test_output_env_empty_without_an_outputs_line(self):
-        self._task_file("Predicted paths: docs/a.md\n")
+        self._task_file("Type: report\nPredicted paths: docs/a.md\n")
+        self.assertEqual(driver.output_env(self.c, self.dev), {})
+
+    def test_output_env_empty_for_a_code_task(self):
+        self._task_file("Type: code\nOutputs: .work/s/notes.md\n")
         self.assertEqual(driver.output_env(self.c, self.dev), {})
 
     def test_dev_popen_env_carries_the_output_files(self):
-        self._task_file("Outputs: .work/s/notes.md\n")
+        self._task_file("Type: report\nOutputs: .work/s/notes.md\n")
         _, kw = self._run_popen(self.dev)
         self.assertEqual(kw["env"][ENV_OUTPUT_FILES], os.path.join(self.root, WORK_DIR, "s", "notes.md"))
 

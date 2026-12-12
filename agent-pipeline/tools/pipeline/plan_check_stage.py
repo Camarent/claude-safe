@@ -4,7 +4,7 @@ Fourth group split out of plan_check beside feature, publish and notes: the stag
 
 import os
 
-from .configuration import project
+from .configuration import REPEAT_GAP_PREFIX, project
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
 from .plan_check_notes import _carried_problems, _limit_problems
@@ -73,6 +73,7 @@ from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
 from .plan_entry_paths import check_affected_entries, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
+from .plan_gap_keys import consecutive_repeats
 from .plan_gatemode import check_gate_modes
 from .plan_hub_chain import hub_chain_warnings
 from .plan_kinds import check_kinds
@@ -220,12 +221,18 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
     return probs
 
 
+def _repeat_gap_problems(d) -> list[str]:
+    """-> one repeat-gap line per class key that the last two plan reviews of the folder both hold (plan_gap_keys.consecutive_repeats)."""
+    return [f"{REPEAT_GAP_PREFIX} {key} gap in two consecutive plan reviews of {d}" for key in consecutive_repeats(d)]
+
+
 def check_stage(d, repo=None) -> tuple[int, list[str]]:
     """-> (task count, problems)."""
     if not os.path.exists(tasks_path(d)):
         return 0, [f"{tasks_path(d)} missing"]
     probs, ents = [], read_entries(d)
     probs += _limit_problems(d, ents)
+    probs += _repeat_gap_problems(d)
     probs += check_docs_target(tasks_path(d), _workspace(d))
     repo = repo or _repo_root(d)
     probs += check_gate_modes(_workspace(d), repo)

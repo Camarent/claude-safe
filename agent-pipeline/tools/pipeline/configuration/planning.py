@@ -27,6 +27,7 @@ RESEARCH_TYPE_RE = r"(?im)^\W*type:\s*research\b"  # the brief line that makes a
 RESEARCH_ROWS_DONE_RE = r"(?im)^\W*done(?: when)?\s*:[^\n]*\bone row per\b"  # a Done line that asks one table row per item (brieflint._research_rows_problems)
 RESEARCH_ROWS_TURN_CAP = 25  # a research brief with one-row-per Done and turns at or below this gets the research-rows warning
 JQ_FILE_MAX_BYTES = 1_000_000  # brieflint reads a json file for its jq key check only up to this size
+REPORT_TASK_TYPE = "report"  # the Type: of a task whose dev writes a report into its Outputs files: only it gets ENV_OUTPUT_FILES (driver.output_env)
 GIT_ENTRY = ".git"  # a dir holding this entry (dir or file) is a git repo root: graph_merge_steps._has_job_branches
 PER_FILE_PHRASES = (  # heuristic: a task whose Goal/Done text matches one of these regexes decides something file by file (plan_rules.per_file_problems)
     r"(?i)\bfor (?:each|every) (?:[\w./*-]+ ){0,2}(?:file|module|page|entry|record)s?\b",
@@ -405,3 +406,16 @@ PYTEST_NAME = "pytest"  # a Test: command token with this basename is a pytest r
 PYTEST_COLLECT_FLAG = "--collect-only"  # appended to a pytest Test: command: it lists the tests without running them
 PYTEST_NO_TESTS_EXIT = 5  # pytest exit code when no test was collected (plan_collect.collect_problems: a zero-test selector)
 PYTEST_COLLECT_TIMEOUT_S = 120  # one `--collect-only` run of a pytest Test: command
+GAP_HISTORY_FILE = "plan-gap-history.jsonl"  # plan folder file: one JSON line per plan review with its gap keys and gap lines (plan_gap_keys.record_gaps)
+GAP_HISTORY_KEYS_FIELD = "keys"  # field of a history line: the class key of each gap of that review (plan_gap_keys)
+GAP_HISTORY_GAPS_FIELD = "gaps"  # field of a history line: the GAP lines of that review (plan_gap_keys)
+GAP_CLASS_OTHER = "other"  # class key of a GAP line that no GAP_CLASS_RULES entry matches (plan_gap_keys.gap_key)
+GAP_CLASS_RULES = (  # (class key, regex) in order: the first regex that finds a match in a GAP line gives its class (plan_gap_keys.gap_key)
+    ("missing-gate", r"(?i)\bgates?\b|\bccn\b|\bcov\b"),
+    ("uncovered-item", r"(?i)\bowner\b|\bno task\b|\buncovered\b"),
+    ("wrong-path", r"(?i)\bpredicted paths?\b|\bwrong paths?\b|\bnonexistent\b"),
+)
+REPEAT_GAP_PREFIX = "repeat-gap:"  # error prefix of plan_check_stage: a gap class that the last two plan reviews both hold (plan_gap_keys.consecutive_repeats)
+GAP_CHECKLIST_HEAD = "Gap list of the previous plan review. Fix each one; a gap that comes back again is a repeat:"  # first line of plan_gap_keys.gap_checklist
+
+ACCEPTANCE_NONE_TAG = "none:"  # tag of the one Plan.md checklist line that stands for an empty acceptance checklist: `- none: <reason>`, the reason required

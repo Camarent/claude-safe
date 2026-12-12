@@ -19,6 +19,7 @@ from .configuration import (
     ACCEPTANCE_EYES_TAG,
     ACCEPTANCE_FILE,
     ACCEPTANCE_MANUAL,
+    ACCEPTANCE_NONE_TAG,
     ACCEPTANCE_REVIEW_AGENT,
     ACCEPTANCE_REVIEW_FILE,
     ACCEPTANCE_STEP,
@@ -42,7 +43,7 @@ from .configuration import (
     repo_dir,
     work_branch,
 )
-from .plan_files import acceptance_items
+from .plan_files import acceptance_items, checklist_items, none_line_reason
 from .slow_suite import REASON, is_timeout, record
 from .util import read_jsonl, read_text, strip_qrun_prefix, write_text
 from .worktree import _seed_build, link_private, nested_repos
@@ -157,6 +158,14 @@ def _keep_timing_log(out, dest, n):
     write_text(os.path.join(dest, ACCEPTANCE_TIMINGS_LOG.format(n=n)), out + "\n")
 
 
+def _run_items(plan_md_text) -> list[tuple[str, str]]:
+    """-> [(tag, text)] to run: the cmd and eyes lines; a checklist of one `- none: <reason>` line gives one (none tag, reason) item, which run_items never executes."""
+    lines = checklist_items(plan_md_text)
+    if len(lines) == 1 and (reason := none_line_reason(lines[0])) is not None:
+        return [(ACCEPTANCE_NONE_TAG, reason)]
+    return [i for i in acceptance_items(plan_md_text) if i[0]]
+
+
 def run_items(items, cwd, runner, timeout, keep=None, hint=None, flag=None, keep_all=None) -> tuple[list[str], int, list[float]]:
     """-> (lines, failed count, seconds of each timed-out command) for the checklist ITEMS [(tag, text)], run in CWD with RUNNER(cmd, cwd, timeout) -> (rc, text).
     KEEP(n, text), when given, gets the output of each failed command (n = 1, 2, ...) before the caller drops CWD.
@@ -165,7 +174,9 @@ def run_items(items, cwd, runner, timeout, keep=None, hint=None, flag=None, keep
     The lines show the command as written, never the flagged one."""
     lines, bad, timed, slow = [], 0, 0, []
     for tag, text in items:
-        if tag == ACCEPTANCE_EYES_TAG:
+        if tag == ACCEPTANCE_NONE_TAG:  # an empty checklist: nothing runs, the reason is the note
+            lines.append(f"- {ACCEPTANCE_NONE_TAG} no checklist, reason: {text}")
+        elif tag == ACCEPTANCE_EYES_TAG:
             lines.append(f"- {ACCEPTANCE_MANUAL}: {text}")
         elif tag == ACCEPTANCE_CMD_TAG:
             cmd = _timed_cmd(text, hint, flag)
@@ -280,7 +291,7 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
     cfg = project(workspace)
     repo, branch = repo_dir(workspace, cfg), work_branch(cfg, name)
     plan = os.path.join(workspace, WORK_DIR, str(stage).split("/phases/")[0], PLAN_FILE)
-    items = [i for i in acceptance_items(read_text(plan)) if i[0]]
+    items = _run_items(read_text(plan))
     try:
         wt = _add_worktree(repo, branch)
     except RuntimeError as e:
