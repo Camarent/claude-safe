@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Job worktree check by script: the project's `job_check_cmd` runs in the task's job worktree after a dev report. A red exit is a FAIL the dev
+gets back with the output tail, with no review round. The setting off (None) is a DONE.
+
+    python3 -I PATH/worktree_check.py --dir WORKSPACE --worktree PATH
+
+Prints `VERDICT: DONE` (setting off, or the command exited 0) or `VERDICT: FAIL` plus the output tail. Exit status is 0 in both cases."""
+
+import argparse
+import os
+import shlex
+import subprocess
+import sys
+
+sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
+from pipeline.configuration import (
+    DONE,
+    FAIL,
+    GATE_TIMEOUT_S,
+    JOB_CHECK_CMD_KEY,
+    JOB_CHECK_TAIL_LINES,
+    VERDICT_PREFIX,
+    project,
+)
+
+
+def run_check(cmd: str, worktree: str) -> tuple[bool, str]:
+    """-> (passed, output tail) of `cmd` run in `worktree`. A command that cannot start or runs past GATE_TIMEOUT_S is a red result."""
+    try:
+        r = subprocess.run(
+            shlex.split(cmd),
+            cwd=worktree,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+            timeout=GATE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return False, f"job check `{cmd}` ran past {GATE_TIMEOUT_S} s and was stopped"
+    except OSError as err:
+        return False, f"job check `{cmd}` could not start in {worktree}: {err}"
+    lines = r.stdout.splitlines()
+    tail = "\n".join(lines[-JOB_CHECK_TAIL_LINES:])
+    return r.returncode == 0, tail
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Job worktree check by script: the job_check_cmd setting run in the job worktree.")
+    p.add_argument("--dir", required=True, help="the workspace whose pipeline.json holds the setting")
+    p.add_argument("--worktree", required=True, help="the job worktree the check runs in")
+    a = p.parse_args(argv)
+    cmd = project(a.dir)[JOB_CHECK_CMD_KEY]
+    if not cmd:
+        print(f"{VERDICT_PREFIX}{DONE}")
+        print("job check: off (job_check_cmd not set)")
+        return 0
+    passed, tail = run_check(cmd, a.worktree)
+    if passed:
+        print(f"{VERDICT_PREFIX}{DONE}")
+        print(f"job check: `{cmd}` exited 0")
+    else:
+        print(f"{VERDICT_PREFIX}{FAIL}")
+        print(tail or f"job check: `{cmd}` exited non-zero with no output")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

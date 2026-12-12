@@ -7,6 +7,7 @@
     "agent-pipeline/tools/tests/test_configuration_facade_guard.py"
   ],
   "dev_format_cmd": "scripts/dev.sh fmt",
+  "job_check_cmd": "scripts/dev.sh check",
   "final_files_cmd": "scripts/dev.sh test {files}",
   "launcher": "python3 -I scripts/pipeline_auto.py",
   "pipeline_install_check": "scripts/sync-claude-config.sh --compare {work_branch}",
