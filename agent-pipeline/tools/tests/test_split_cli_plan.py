@@ -1,6 +1,8 @@
 """Split of pipeline/cli_plan.py: every name the old module had is still importable from it; the batch group (_batch_args, _snapshot, _restore, cmd_batch) and the edit-task dependency helpers (_check_new_paths .. _after_depends) live in pipeline/cli_plan_batch.py; the line limit is checked in test_split_modules.py; pins: _batch_args parses one entry and rejects a bad one, _snapshot and _restore round-trip a stage dir, and build() keeps its subcommand list."""
 
 import argparse
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -8,8 +10,9 @@ from pathlib import Path
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_plan, cli_plan_batch
+from pipeline import cli_plan, cli_plan_batch, plan_run
 from pipeline import plan_files as pf
+from pipeline.configuration import OPEN_ASK_NOTICE, PLAN_REVIEW_SKIPPED_NOTICE
 from tests.support.tmpdirs import tracked_mkdtemp
 
 # Every name the module defined before the split (cmd_batch and the edit helpers are reached through cli_plan).
@@ -124,6 +127,48 @@ class BatchBehaviourTest(unittest.TestCase):
         parser = cli_plan.build()
         sub = next(act for act in parser._actions if isinstance(act, argparse._SubParsersAction))
         self.assertEqual(set(sub.choices), SUBCOMMANDS)
+
+
+TASKS_WITH_TASK_ONE = "| task | what | owner | price | review |\n|---|---|---|---|---|\n| task-1 | a | dev | 1 | wave W1, haiku |\n"
+
+
+class OpenAskNoticeTest(unittest.TestCase):
+    """cs-plan task names the driver's open ask on stderr; a stage with no ask prints nothing."""
+
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        self.stage = os.path.join(self.d, ".work", "s")
+        os.makedirs(self.stage)
+        Path(self.stage, "TASKS.md").write_text(TASKS_WITH_TASK_ONE, encoding="utf-8")
+        self.a = argparse.Namespace(stage="s", dir=self.d)
+
+    def _add_task_two(self):
+        args = cli_plan._batch_args(self.a, 1, {"id": 2, "title": "t", "paths": "x.py", "test": "python3 -I x", "done": "d"})
+        return cli_plan.cmd_task(args)
+
+    def test_open_ask_names_its_step_on_stderr(self):
+        Path(self.stage, "BLOCKED.md").write_text("task-1: dev BLOCKED: boom\n", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(self._add_task_two(), 0)
+        self.assertEqual(err.getvalue().splitlines(), [OPEN_ASK_NOTICE.format(asks="task-1")])
+
+    def test_stage_without_an_ask_prints_nothing(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(self._add_task_two(), 0)
+        self.assertEqual(err.getvalue(), "")
+
+
+class PlanProblemNoticeTest(unittest.TestCase):
+    """cs-plan run stops on a plan problem with exit 2 and says the plan review did not run."""
+
+    def test_plan_problem_says_the_review_did_not_run(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = plan_run._plan_problems_out(["tasks: task-1 has no Test line"])
+        self.assertEqual(rc, 2)
+        self.assertIn(PLAN_REVIEW_SKIPPED_NOTICE, out.getvalue().splitlines())
 
 
 if __name__ == "__main__":

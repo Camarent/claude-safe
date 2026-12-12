@@ -10,6 +10,10 @@ STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as
 TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam
 AFFECTED_RUN_MAX = 100  # a dev brief tells the dev to run up to this many Affected tests in one cs-qrun call; a longer list runs its first N then, the rest at the gate; testrun.py runs the same first N after the Test lines
 AFFECTED_SKIP_FILE = "conftest.py"  # a test support file, never a test: the Affected run must not hand it to the test runner
+OPEN_ASK_NOTICE = "cs-plan: the driver has an open ask on {asks}; the new task waits for the lead to answer it"  # cs-plan task on a stage with an open driver ask: one stderr line naming the ask ids
+PLAN_REVIEW_SKIPPED_NOTICE = (
+    "plan review did not run: fix the plan problems above, then run cs-plan run again"  # cs-plan run stopped on a plan problem before the review
+)
 AFFECTED_SKIP_DIRS = frozenset({".git", ".wt", ".venv", ".uv", "node_modules"})  # trees the Affected run does not search for a bare test file name
 REPO_PATH_SEP = "/"  # the separator of a repo path: a test-file argument with it is a path, not a bare name (testrun._runner_prefix, _changed_test_files)
 AFFECTED_TEST_NAME_RE = r"(?:test_[^/]+|[^/]+_test|[^/]+\.(?:test|spec))\.\w+"  # the basename of a test file: test_*.<ext>, *_test.<ext>, *.test.<ext>, *.spec.<ext> (conftest.py and helpers fail); affected.py repeats it, it runs without the pipeline package
