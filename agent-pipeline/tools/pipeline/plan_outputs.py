@@ -17,7 +17,7 @@ from .configuration import (
 )
 from .configuration.planning import OUTPUTS_FIELD
 from .plan_check_task import RELATIVE_WORK_RE, _in_work_root
-from .plan_files import paths_in
+from .plan_files import paths_in, task_type
 from .util import read_text
 
 
@@ -81,7 +81,17 @@ def check_output_paths(d, tid, repo) -> list[str]:
     """`outputs:` errors: a Predicted, Outputs or Done `.work/` path of task TID is under the work folder or git-ignored. A code task writes its output to a tracked file or the task report.
     `ignored-done:` errors: a path-like token on the Done, Goal or Test line that git ignores (one check-ignore call per path)."""
     text = read_text(os.path.join(d, tid + ".md"))
-    paths = list(dict.fromkeys(paths_in(text) + _outputs_in(text) + _done_work_paths(text)))
+    outs = _outputs_in(text)
+    # A report task owns the paths under its own Outputs: (its deliverable is a file outside any repo, so a git-ignored
+    # or work-folder path under it is no lost commit). Other tasks and paths outside Outputs keep the rule.
+    owned_outs = outs if task_type(text) == "report" else []
+
+    def owned(p) -> bool:
+        # normalised first: a `..` segment must not climb out of the Outputs folder (`build/out/../x` is not under `build/out`)
+        np = os.path.normpath(p)
+        return any(np == no or np.startswith(no + os.sep) for no in (os.path.normpath(o) for o in owned_outs))
+
+    paths = [p for p in dict.fromkeys(paths_in(text) + outs + _done_work_paths(text)) if not owned(p)]
     under = [p for p in paths if _under_work(d, p)]
     bad = set(under) | set(gitx.ignored(repo, [p for p in paths if p not in under]))
     problems = [
@@ -89,7 +99,7 @@ def check_output_paths(d, tid, repo) -> list[str]:
         for p in paths
         if p in bad
     ]
-    extra = [t for t in _field_tokens(text) if t not in paths]
+    extra = [t for t in _field_tokens(text) if t not in paths and not owned(t)]
     problems += [
         f"{IGNORED_DONE_PREFIX} {tid}: path `{p}` on a Done, Goal or Test line is git-ignored, so it is never committed: name a tracked file"
         for p in gitx.ignored(repo, extra)
