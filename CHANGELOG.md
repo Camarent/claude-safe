@@ -3,6 +3,17 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.7] - 2026-12-12
+
+### Fixed
+
+- skip bash runners with options before -c
+
+### Changed
+
+- changed-test runner refuses bash -c affected_test_cmd
+- changed-test runner never a bash -c line
+
 ## [0.6.6] - 2026-12-12
 
 ### Added

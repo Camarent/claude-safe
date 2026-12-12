@@ -56,6 +56,12 @@ def fake(red_guard=False):
 
 
 def guard_calls(calls):
+    """The source guard runs: a guardrun call naming GUARD (a changed test file runs through the same template, not the guard)."""
+    return [c for c in calls if c[0] == "guardrun" and GUARD in c]
+
+
+def guardrun_calls(calls):
+    """Every guardrun call, whatever file it names: the negative cases assert no guard runs at all."""
     return [c for c in calls if c[0] == "guardrun"]
 
 
@@ -90,28 +96,28 @@ class TestSourceGuardGate(unittest.TestCase):
         change(d, DOC)
         runner, calls = fake()
         self.assertEqual(self.run_job(d, runner)[0], "DONE")
-        self.assertEqual(guard_calls(calls), [])
+        self.assertEqual(guardrun_calls(calls), [])
 
     def test_empty_setting_runs_no_guard(self):
         d = repo(self.config(guards=()), {GUARD: "x = 1\n", OTHER: "y = 1\n"})
         change(d, OTHER)
         runner, calls = fake()
         self.assertEqual(self.run_job(d, runner)[0], "DONE")
-        self.assertEqual(guard_calls(calls), [])
+        self.assertEqual(guardrun_calls(calls), [["guardrun", OTHER]])
 
     def test_listed_file_missing_from_tree_runs_no_guard(self):
         d = repo(self.config(guards=("tests/test_gone.py",)), {OTHER: "y = 1\n"})
         change(d, OTHER)
         runner, calls = fake()
         self.assertEqual(self.run_job(d, runner)[0], "DONE")
-        self.assertEqual(guard_calls(calls), [])
+        self.assertEqual(guardrun_calls(calls), [["guardrun", OTHER]])
 
     def test_no_affected_test_cmd_runs_no_guard(self):
         d = repo(self.config(template=None), {GUARD: "x = 1\n", OTHER: "y = 1\n"})
         change(d, OTHER)
         runner, calls = fake()
         self.assertEqual(self.run_job(d, runner)[0], "DONE")
-        self.assertEqual(guard_calls(calls), [])
+        self.assertEqual(guardrun_calls(calls), [])
 
     def test_repo_without_claude_files_is_unchanged(self):
         d = repo({}, {OTHER: "y = 1\n"})

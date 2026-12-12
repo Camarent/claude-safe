@@ -9,6 +9,9 @@ NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage 
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
 TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam
 AFFECTED_RUN_MAX = 100  # a dev brief tells the dev to run up to this many Affected tests in one cs-qrun call; a longer list runs its first N then, the rest at the gate; testrun.py runs the same first N after the Test lines
+# a runner argv with one of these words (by basename) followed by a short-option cluster holding c (-c, -lc, -xc, -ec) runs a shell string: testrun never uses it as a test runner
+SHELL_RUNNER_WORDS = ("bash", "sh", "zsh", "dash", "ksh")
+SHELL_COMMAND_FLAG_RE = r"-[A-Za-z]*c[A-Za-z]*"  # the argv word that makes a shell word take its command string
 AFFECTED_SKIP_FILE = "conftest.py"  # a test support file, never a test: the Affected run must not hand it to the test runner
 OPEN_ASK_NOTICE = "cs-plan: the driver has an open ask on {asks}; the new task waits for the lead to answer it"  # cs-plan task on a stage with an open driver ask: one stderr line naming the ask ids
 PLAN_REVIEW_SKIPPED_NOTICE = (
