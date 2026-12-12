@@ -3,6 +3,25 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.6] - 2026-12-12
+
+### Added
+
+- cs-plan task names the driver's open ask; plan problems say the review did not run
+- planner names the subprocess env guard in Done
+
+### Fixed
+
+- realpath repo root once so tracked symlinks under tools still re-exec
+- sort graph_merge_steps imports for ruff I001
+- drop commit titles that hold a home path
+
+### Changed
+
+- state driver re-exec only for merges that change tools
+- later-clear-3 closing record and driver re-exec notes
+- retry refused without path; cap by 3 percent rule
+
 ## [0.6.5] - 2026-12-11
 
 ### Added
