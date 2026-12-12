@@ -79,6 +79,11 @@ An `except` that swallows an error needs one of three things:
 
 A silent `except` with no reason is a bug. When a silent swallow stays on purpose, put `# KEEP: <reason>` on the `except` line. The reason says why the failure may be dropped.
 
+## Changed-test runner and report writes (plan-hardening)
+- Changed-test runner: `_changed_tests` in [testrun.py](../../agent-pipeline/tools/testrun.py) runs the changed or new test files of the job diff that no Test line selects. It picks the runner by file type: a file whose class the Test line runner cannot discover is listed as not run, never silently passed.
+- Report writes: [write_guard.py](../../agent-pipeline/tools/write_guard.py) `allowed_outputs` admits the exact output files the driver lists for the session (the `Outputs` of a `Type: report` task, passed in the output-files env setting), even outside the worktree. A symlink at an output path does not allow its target. Other writes stay under the existing allowed dirs.
+- Plan limit and planner rules that the scripts enforce: see docs/modules/pipeline.md ("Plan limits, brief rules and planner tools").
+
 ## Plan check kinds
 Each plan problem line starts with its kind token. The level comes from `KIND_LEVELS` in [plan_problem.py](../../agent-pipeline/tools/pipeline/plan_problem.py): an `error` fails `cs-plan check`, a `warn` never does. Read `KIND_LEVELS` for the current kinds; this doc does not copy the list.
 

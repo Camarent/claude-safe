@@ -26,6 +26,7 @@ The test suite for the pipeline code in `agent-pipeline/tools/`. `scripts/dev.sh
 - `agent-pipeline/tools/tests/test_per_file_pass.py` - guard of the frozen per-file manifest and the 17 batch fragments.
 - `docs/inventory/test-pass/` - frozen test-file manifest (`batches.md`, 658 files in 17 batches) and the per-batch verdict fragments; aggregated in `docs/decisions.md`.
 - `agent-pipeline/tools/tests/test_ptest_shuffle.py` - guard of the ptest `--shuffle` option: the seed sets the file order, the selected set stays the same.
+- Plan-hardening tests: `test_plan_limit_rule.py` (the one task-limit rule), `test_plan_test_autofix.py` (Test-line autofix), `test_plan_convert.py` (stage to phases), `test_plan_backup.py` (replan backup), `test_plan_gap_keys.py` and `test_plan_gap_repeat.py` (gap keys and repeat check), `test_plan_brief_rules_text.py` and `test_plan_check_brief_rules.py` (planner brief rules), `test_plan_acceptance_none.py` (the `- none:` acceptance form), `test_plan_outputs_abs.py` (report Outputs paths), `test_write_guard_outputs.py` (report writes), `test_testrun_changed.py` (changed-test runner by file type).
 - `agent-pipeline/tools/tests/fixtures/`, `agent-pipeline/tools/tests/integration/` - static fixtures and the opt-in real-project tests.
 
 ## Invariants and gotchas
