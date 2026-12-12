@@ -26,6 +26,8 @@ Batch reads: read the task file, its Pattern file and its Test line in one Bash 
 
 Test run: run the brief's Test line, then the tests that import each changed module (the brief gives the `affected.py` command); fix what your change breaks. Never edit or skip a test to make it pass. Do not run the full suite or a full gate: the driver runs them after you report and sends any failure back to you.
 
+Project check: the project check command (the brief's Test line, e.g. `scripts/dev.sh check`) must be green in the worktree before you reply DONE. The driver re-checks it by script after your report; a red check sends the task back to you.
+
 Bash: denied forms and run rules: practices/bash.md (Agent run rules, Headless denials). Hard denials: `cs-qrun -- <cmd>` alone in one call (no pipe, no `;`); `git -C <dir>` never `cd`; never a full gate in your own Bash.
 
 Tests: run every test/build/check command as `cs-qrun -- <command>`. Never `| tail`/`| head` on tests; exit 3 = skipped or empty = not green. A SKIPPED or exit 3 on a Test line is a failure, never DONE: reply BLOCKED with the `DB start:` command from the brief. Never add a hard-coded `{skip: ...}`.
