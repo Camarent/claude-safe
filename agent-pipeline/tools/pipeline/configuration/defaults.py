@@ -202,6 +202,7 @@ PROJECT_DEFAULTS: dict = {
     "affected_test_cmd": None,  # command that runs the task's `Affected tests:` files after its Test lines ({files} = the file names, space separated); None = the step does not run
     "source_guard_tests": [],  # test files that scan the test tree (source guards); run through affected_test_cmd when the task diff changes a test file; [] = none
     "dev_format_cmd": None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step
+    "job_check_cmd": None,  # command that checks the job worktree after a dev report (worktree_check.py); a red exit sends the dev back with its output tail; None = off
     "pr_gate_tail_lines": PR_GATE_TAIL_LINES_DEFAULT,  # last lines of each output (first run, retry) a red pr-ready gate names in its Blocked text; 0 = no tail
     "gate_slots": GATE_SLOTS_DEFAULT,  # gate commands that may run at once across every driver on this host (gate_slots.py); 0 = no cap. Caps the load so a step's gate runs fit the 540 s budget
     "launcher": "",  # the repo's launcher command (e.g. "python3 -I scripts/pipeline_auto.py"); "" = no guard. A bare `cs-wave run` is refused unless the auto permission flags are set (launcher_guard.py)
@@ -228,6 +229,8 @@ DEV_GATE_REPEAT_MAX_KEY = "dev_gate_repeat_max"  # the PROJECT_DEFAULTS key abov
 AFFECTED_TEST_CMD_KEY = "affected_test_cmd"  # the PROJECT_DEFAULTS key above: the runner of the Affected tests (testrun.py)
 SOURCE_GUARD_TESTS_KEY = "source_guard_tests"  # the PROJECT_DEFAULTS key above: source guard test files (gate_source_guards.py)
 DEV_FORMAT_CMD_KEY = "dev_format_cmd"  # the PROJECT_DEFAULTS key above: the formatter the dev brief names for changed files
+JOB_CHECK_CMD_KEY = "job_check_cmd"  # the PROJECT_DEFAULTS key above: the check run in the job worktree after a dev report (worktree_check.py)
+JOB_CHECK_TAIL_LINES = 40  # output lines a red job check names in its FAIL verdict (the tail of its output)
 DOCS_LINKS_CMD_KEY = "docs_links_cmd"  # the PROJECT_DEFAULTS key above: the links command the final-docs brief names
 DOCS_LINKS_FALLBACK = (
     f"{PIPELINE_SRC_DIR}/tools/docs_links.py"  # stdlib link checker (python3 -I, FILE args): named by prepare-repo when docs_links_cmd is not runnable

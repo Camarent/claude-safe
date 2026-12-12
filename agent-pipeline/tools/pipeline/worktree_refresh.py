@@ -96,6 +96,20 @@ def pick_commits(a_dir, stage, task, shas) -> dict[str, list]:
     return res
 
 
+def _tracked_edits(path, rel) -> list[str]:
+    """-> "rel: status" for each uncommitted tracked edit of the job worktree `path` (untracked files are not edits)."""
+    dirty = git(path, "status", "--porcelain", check=False)
+    return [f"{rel}: {ln.strip()}" for ln in dirty.splitlines() if not ln.startswith("??")]
+
+
+def dirty_tracked(a_dir, stage, task) -> list[str]:
+    """-> "rel: status" for each uncommitted tracked edit in the job worktrees of a live task, before any write; [] when the task has no live job."""
+    info = live_job(a_dir, stage, task)
+    if not info:
+        return []
+    return [edit for rel, path in _job_worktrees(info).items() for edit in _tracked_edits(path, rel)]
+
+
 def _skip_dirty(path, rel, discard, res) -> bool:
     """True when the job worktree has uncommitted work to keep (a live dev: a rebase would fail on it). `discard`: reset the tracked edits and record them in res["discarded"]. Untracked files (the dev's new files, the LINK symlinks) stay: a retry keeps them."""
     dirty = git(path, "status", "--porcelain", check=False)
@@ -103,8 +117,9 @@ def _skip_dirty(path, rel, discard, res) -> bool:
         return False
     if not discard:
         return True
+    edits = _tracked_edits(path, rel)  # listed before the reset: the reset empties the status
     git(path, "reset", "--hard", "-q")
-    res["discarded"] += [f"{rel}: {ln.strip()}" for ln in dirty.splitlines() if not ln.startswith("??")]
+    res["discarded"] += edits
     return False
 
 

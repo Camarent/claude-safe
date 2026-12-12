@@ -86,6 +86,7 @@ from .configuration import (
     FIXES,
     LATER_NOTES_PATH,
     PASS,
+    RETRY_DISCARD_FLAG,
     RETRY_FROM_FLAG,
     REVIEWER,
     SESSION_END_UNKNOWN,
@@ -467,6 +468,12 @@ def main(argv=None) -> None:
                     help="for retry: a file under the stage notes folder (RETRY_NOTE_DIR) that holds the long note; its text is read for the path lint and the dev gets the file path",
                 )
                 p.add_argument(RETRY_FROM_FLAG, dest="from_step", default="", choices=["", "review"])
+                p.add_argument(
+                    RETRY_DISCARD_FLAG,
+                    dest="discard",
+                    action="store_true",
+                    help="for retry: drop the uncommitted tracked edits in the job worktree; without it a retry with such edits is refused",
+                )
                 p.add_argument("--addendum", default="")
                 p.add_argument(
                     "--field", action="append", default=[], help="for retry: a task-file field to set (as cs-plan edit-task --field); pair each with --value"

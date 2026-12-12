@@ -159,6 +159,7 @@ GUARD_COMMANDS = (
     "cs-model-guard",
 )  # hook guards settings.json runs; each must be on PATH (preflight.py, the hook's command -v)
 GUARD_INSTALL_FIX = "install the guard wrappers and put them on PATH"  # fix line for a missing guard (preflight.py, settings.json hook messages)
+JOB_CHECK_WHY = "job check: the job worktree check (job_check_cmd) run by script after a dev DONE; FAIL goes back to the dev"  # the `why` of the job-check dispatch (steps_review.py)
 
 RUFF_BASELINE_DIR = ".ruff-baseline"  # repo-relative folder: one baseline file per rule code (ruff_baseline.py)
 RUFF_BASELINE_EXT = ".txt"  # suffix of a rule's baseline file: <RUFF_BASELINE_DIR>/<rule code><RUFF_BASELINE_EXT>

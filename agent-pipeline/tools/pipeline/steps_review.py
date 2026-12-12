@@ -18,6 +18,8 @@ from .configuration import (
     EV_REPORT,
     EXTRA_ROUND_WHY,
     FAIL,
+    JOB_CHECK_CMD_KEY,
+    JOB_CHECK_WHY,
     LATER_NOTES_PATH,
     MAX_ROUNDS,
     MAX_TRIES,
@@ -40,7 +42,7 @@ from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, _spec_conflict, hint, script_ids
 from .util import paths, read_text, work_path, write_text
 from .verdicts import finding_lines, is_nit_only_fail
-from .worktrees import deliverable_texts, files_sha, job_diff, uncommitted_diff
+from .worktrees import deliverable_texts, files_sha, job_diff, job_info, uncommitted_diff
 
 
 def _script(task, rid, why, cmd):
@@ -217,8 +219,33 @@ def _quality_or_review(a, task, mine, rid, s):
 
 
 def _to_review(a, task, mine, rid):
-    """The report preflight (script, when the task has a Done line), then the scope list, the local pre-review and the paid reviewer."""
-    return _preflight_script(a, task, mine, rid) or _scope_or_review(a, task, mine, rid)
+    """The job check (script, when job_check_cmd is set), then the report preflight (script, when the task has a Done line), then the scope list,
+    the local pre-review and the paid reviewer."""
+    return _job_check_script(a, task, mine, rid) or _preflight_script(a, task, mine, rid) or _scope_or_review(a, task, mine, rid)
+
+
+def _job_check_followup(a, task, mine, rid, last):
+    """The job check's verdict: FAIL -> the dev reworks, a free round (no review round); DONE -> on to the preflight and the review. None for other reports."""
+    if last["id"] not in script_ids(mine, JOB_CHECK_WHY):
+        return None
+    if last["verdict"] == FAIL:
+        return _disp(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
+    return _to_review(a, task, mine, rid)
+
+
+def _job_check_script(a, task, mine, rid):
+    """The job-check dispatch: the project's job_check_cmd run in the task's job worktree. None when job_check_cmd is not set, the task has no job
+    worktree, no dev DONE report, the check already ran after the last dev DONE, or it already sent the task back PREREVIEW_FREE_ROUNDS times."""
+    d = getattr(a, "dir", ".")
+    if not project(d)[JOB_CHECK_CMD_KEY]:
+        return None
+    last_done = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE), default=-1)
+    if last_done < 0 or script_ids(mine[last_done + 1 :], JOB_CHECK_WHY) or len(_script_fails(a, task, mine, JOB_CHECK_WHY)) >= PREREVIEW_FREE_ROUNDS:
+        return None
+    info = job_info(a, task["id"], create=False)
+    if not info:
+        return None
+    return _script(task, rid, JOB_CHECK_WHY, f"{tool_cmd('pipeline/worktree_check.py')} --dir {shlex.quote(d)} --worktree {shlex.quote(info['root'])}")
 
 
 def _scope_or_review(a, task, mine, rid):
@@ -237,10 +264,11 @@ def _scope_script(a, task, mine, rid):
 
 
 def _after_gate(a, task, mine, rid, last):
-    """After the scope list (any verdict, it never sends the task back): the local pre-review and the reviewer. None for every other report."""
+    """After the scope list (any verdict, it never sends the task back): the local pre-review and the reviewer. After the job check: its verdict
+    (_job_check_followup). None for every other report."""
     if last["id"] in script_ids(mine, SCOPE_WHY):
         return _prereview_or_review(a, task, mine, rid)
-    return None
+    return _job_check_followup(a, task, mine, rid, last)
 
 
 def _preflight_script(a, task, mine, rid):

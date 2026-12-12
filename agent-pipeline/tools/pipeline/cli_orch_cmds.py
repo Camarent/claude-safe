@@ -6,7 +6,7 @@ import sys
 
 from . import gitx, retry_note, verify_retry, worktree
 from .cli_orch_retry import _apply_addendum, _apply_task_edit, _plan_gap_report, _unmerged_prereqs
-from .cli_retry import WHY_MAX, _next_retry_id, _refresh_job
+from .cli_retry import WHY_MAX, _next_retry_id, _refresh_job, _refuse_dirty
 from .configuration import BLOCKED, EV_REPORT, RETRY_NOTE_DIR, RETRY_NOTE_MAX, WORK_DIR, project, test_env
 from .steps_verify import blocked_for_checks
 from .util import append_event, jprint, paths, read_jsonl, read_text, work_path, write_text
@@ -120,6 +120,7 @@ def _verify_or_green(a, log):
 
 def _retry_prepare(a, log) -> tuple[bool, list]:
     """retry checks before any write -> (done: step was verified or green, no event needed; unmerged prereq warnings)."""
+    _refuse_dirty(a)  # first: a refused retry writes nothing, not even the task-file edit or addendum
     if getattr(a, "note", "") or getattr(a, "note_file", ""):  # a refused note changes nothing: lint before any write
         _lint_retry_note(a, log)
     _apply_task_edit(a)  # --field/--value: the task-file line edit, before any check or reset

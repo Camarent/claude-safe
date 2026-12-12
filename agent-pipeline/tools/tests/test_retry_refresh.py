@@ -78,7 +78,7 @@ class RefreshTest(unittest.TestCase):
         self.put(self.m, "later", "2")  # stage moved after dispatch
         with open(f"{root}/f", "w") as f:  # leftover of the dead dev
             f.write("changed")
-        a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="", verify=False)
+        a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="", verify=False, discard=True)
         order = []
         real_refresh, real_append = worktree.refresh, cli_orch.append_event
 
