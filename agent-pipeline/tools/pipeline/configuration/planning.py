@@ -406,3 +406,13 @@ PYTEST_NAME = "pytest"  # a Test: command token with this basename is a pytest r
 PYTEST_COLLECT_FLAG = "--collect-only"  # appended to a pytest Test: command: it lists the tests without running them
 PYTEST_NO_TESTS_EXIT = 5  # pytest exit code when no test was collected (plan_collect.collect_problems: a zero-test selector)
 PYTEST_COLLECT_TIMEOUT_S = 120  # one `--collect-only` run of a pytest Test: command
+GAP_HISTORY_FILE = "plan-gap-history.jsonl"  # plan folder file: one JSON line per plan review with its gap keys and gap lines (plan_gap_keys.record_gaps)
+GAP_HISTORY_KEYS_FIELD = "keys"  # field of a history line: the class key of each gap of that review (plan_gap_keys)
+GAP_HISTORY_GAPS_FIELD = "gaps"  # field of a history line: the GAP lines of that review (plan_gap_keys)
+GAP_CLASS_OTHER = "other"  # class key of a GAP line that no GAP_CLASS_RULES entry matches (plan_gap_keys.gap_key)
+GAP_CLASS_RULES = (  # (class key, regex) in order: the first regex that finds a match in a GAP line gives its class (plan_gap_keys.gap_key)
+    ("missing-gate", r"(?i)\bgates?\b|\bccn\b|\bcov\b"),
+    ("uncovered-item", r"(?i)\bowner\b|\bno task\b|\buncovered\b"),
+    ("wrong-path", r"(?i)\bpredicted paths?\b|\bwrong paths?\b|\bnonexistent\b"),
+)
+GAP_CHECKLIST_HEAD = "Gap list of the previous plan review. Fix each one; a gap that comes back again is a repeat:"  # first line of plan_gap_keys.gap_checklist
