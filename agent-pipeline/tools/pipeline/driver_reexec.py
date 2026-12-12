@@ -37,7 +37,7 @@ def reexec_after_merge(
     execute: Callable[[list[str], Mapping[str, str]], None] = _execv,
     argv: list[str] | None = None,
 ) -> bool:
-    """Re-exec the driver when the last merge of REPO changed a file under the tools dir. The env marker holds the merge sha of the last re-exec: a restarted driver with the same sha does not re-exec again, so no loop. -> True when it re-execs (only a fake `execute` returns)."""
+    """Re-exec the driver when the last merge of REPO changed a file under the tools dir. Re-exec happens only when the merged repo holds the tools dir; a merge in another project repo never re-execs. The env marker holds the merge sha of the last re-exec: a restarted driver with the same sha does not re-exec again, so no loop. -> True when it re-execs (only a fake `execute` returns)."""
     env = os.environ if environ is None else environ
     head, files = changed(repo)
     if head is None or env.get(REEXEC_ENV) == head:

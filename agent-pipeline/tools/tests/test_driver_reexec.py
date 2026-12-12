@@ -75,6 +75,23 @@ class ReexecRealGit(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertNotIn(REEXEC_ENV, env)
 
+    def test_tools_in_other_repo_does_not_reexec(self):
+        other_tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(other_tmp.cleanup)
+        other = os.path.join(other_tmp.name, "other-project")
+        os.makedirs(other)
+        git(other, "init", "-q")
+        write(other, "tools/a.py", "A = 1\n")
+        git(other, "add", "-A")
+        git(other, "commit", "-q", "-m", "first in other project")
+        write(other, "tools/b.py", "B = 2\n")
+        git(other, "add", "-A")
+        git(other, "commit", "-q", "-m", "tools-named file in other project")
+        result, env = self.reexec(other)
+        self.assertFalse(result)
+        self.assertEqual(self.calls, [])
+        self.assertNotIn(REEXEC_ENV, env)
+
     def test_symlinked_repo_path_still_matches_tools_dir(self):
         self.commit("tools/b.py", "B = 2\n", "touch tools")
         head = git(self.repo, "rev-parse", "HEAD")
