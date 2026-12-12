@@ -9,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ptest
+from pipeline import pr_mode
 from tests.support import feature_driver
 from tests.support.tmpdirs import tracked_tmpdir
 
@@ -35,7 +36,8 @@ class NoGitScenarioKeepsRealCheckout(unittest.TestCase):
         inside = tracked_tmpdir(dir=ignored)
         before = ptest.main_branch_state()
         self.addCleanup(self.restore, before[0])
-        with mock.patch.object(tempfile, "tempdir", inside.name):
+        # the dry walk's scratch copy sits inside the real checkout, so its parent .git makes has_origin true; inject the gh probe instead of calling the trapped gh
+        with mock.patch.object(tempfile, "tempdir", inside.name), mock.patch.object(pr_mode, "gh_auth", return_value=None):
             suite = unittest.defaultTestLoader.loadTestsFromTestCase(feature_driver.FeatureDriver)
             result = unittest.TestResult()
             suite.run(result)

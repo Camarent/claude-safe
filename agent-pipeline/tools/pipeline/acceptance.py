@@ -12,7 +12,7 @@ import tempfile
 import time
 from collections.abc import Callable
 
-from . import gitx
+from . import gitx, retry_note
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_CMD_TIMEOUT_S,
@@ -31,6 +31,7 @@ from .configuration import (
     ENV_SCRIPT_TIMEOUT,
     FAIL,
     GIT_LONG_TIMEOUT_S,
+    ORCH_LOG,
     PASS_WITH_MANUAL,
     PLAN_FILE,
     REPORTS_DIR,
@@ -43,7 +44,7 @@ from .configuration import (
 )
 from .plan_files import acceptance_items
 from .slow_suite import REASON, is_timeout, record
-from .util import read_text, strip_qrun_prefix, write_text
+from .util import read_jsonl, read_text, strip_qrun_prefix, write_text
 from .worktree import _seed_build, link_private, nested_repos
 
 QRUN = os.path.join(TOOLS_DIR, "qrun.py")
@@ -68,23 +69,28 @@ def qrun_runner(cmd, cwd, timeout) -> tuple[int, str]:
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
-PASS, UNKNOWN = "PASS", "UNKNOWN"  # verdicts of a MANUAL item (FAIL is imported from configuration)
+PASS, UNKNOWN = "PASS", "UNKNOWN"  # verdicts of a MANUAL item (FAIL is imported from configuration); UNKNOWN: a human judgement, listed for the lead
+MISSING = "MISSING"  # verdict of a MANUAL item the reviewer reply has no line for: it blocks
 _MANUAL_VERDICT_RE = re.compile(r"^\s*(?:[-*]\s*)?MANUAL (\d+):\s*(PASS|FAIL|UNKNOWN)\b", re.MULTILINE)
 _QRUN_LOG_RE = re.compile(r"^(?:FAIL|OK|SKIPPED)[^\n(]*\(log: ([^)\n]+)\)", re.MULTILINE)  # qrun summary line naming its full log
 
 
-def manual_review_brief(manual, branch, base, docs, missing=None) -> str:
+def manual_review_brief(manual, branch, base, docs, missing=None, note="") -> str:
     """-> reviewer brief for the `eyes:` texts MANUAL: check each against the diff `base...branch` and the DOCS, one `MANUAL n: PASS|FAIL|UNKNOWN` line per item.
-    MISSING: the item numbers (1-based) a reply left out; the brief then asks for those items only and keeps their numbers. None = all items."""
+    MISSING: the item numbers (1-based) a reply left out; the brief then asks for those items only and keeps their numbers. None = all items.
+    NOTE: the lead's retry note of the acceptance step, read first; "" = none."""
     refs = ", ".join(f"`{d}`" for d in docs) or "none listed"
     picked = [(n, text) for n, text in enumerate(manual, 1) if missing is None or n in missing]
     items = "\n".join(f"{n}. {text}" for n, text in picked)
     lead = "" if missing is None else "Your earlier reply left these items out; answer only these items, with the same numbers.\n"
+    retry = f"Retry note from the lead (read first): {note}\n" if note else ""
     return (
-        f"Check each manual item below against the code. Read the diff: `git diff {base}...{branch}`. Read these docs: {refs}. "
+        f"{retry}Check each manual item below against the code. Read the diff: `git diff {base}...{branch}`. Read these docs: {refs}. "
         "You cannot run the app: judge from the code, with file:line evidence.\n"
         "Answer with exactly one line per item, in this form and no other: `MANUAL n: PASS|FAIL|UNKNOWN - <evidence>`. "
-        "PASS = the code shows the item holds; FAIL = it does not; UNKNOWN = you cannot tell. A missing line counts as UNKNOWN and blocks.\n"
+        "PASS = the code shows the item holds; FAIL = it does not. "
+        "UNKNOWN = a human judgement the diff and docs cannot settle (UNKNOWN does not fail the step; the lead decides): give it only when the item needs a person's eyes, never as a guess. "
+        "A missing line counts as MISSING and blocks.\n"
         f"{lead}Items:\n{items}\n"
     )
 
@@ -98,9 +104,9 @@ def _verdict_lines(reply) -> dict[int, str]:
 
 
 def manual_verdicts(reply, n) -> list[str]:
-    """-> the n verdicts of the reviewer REPLY (`MANUAL i: PASS|FAIL|UNKNOWN`, first line per item wins); an item with no line is UNKNOWN."""
+    """-> the n verdicts of the reviewer REPLY (`MANUAL i: PASS|FAIL|UNKNOWN`, first line per item wins); an item with no line is MISSING."""
     found = _verdict_lines(reply)
-    return [found.get(i, UNKNOWN) for i in range(1, n + 1)]
+    return [found.get(i, MISSING) for i in range(1, n + 1)]
 
 
 def review_file(workspace, stage) -> str:
@@ -224,22 +230,23 @@ def _populate(repo, branch, wt, cfg):
     return nested
 
 
-def _apply_review(lines, items, branch, cfg, reviewer):
-    """-> (lines, not_pass): with a REVIEWER and MANUAL items, the reviewer verdicts replace the MANUAL lines; not_pass counts the items not PASS."""
+def _apply_review(lines, items, branch, cfg, reviewer, note=""):
+    """-> (lines, blocking, human): with a REVIEWER and MANUAL items, the reviewer verdicts replace the MANUAL lines. blocking counts the items that are FAIL or MISSING; human counts the UNKNOWN items, which the lead judges and which never fail the step."""
     manual_items = [text for tag, text in items if tag == ACCEPTANCE_EYES_TAG]
     if not (reviewer and manual_items):
-        return lines, 0
+        return lines, 0, 0
     base, docs = cfg["branch_release"], cfg.get("manual_review_docs") or []
-    reply = reviewer(manual_review_brief(manual_items, branch, base, docs))
+    reply = reviewer(manual_review_brief(manual_items, branch, base, docs, note=note))
     for _ in range(cfg["manual_review_retries"]):  # a reply with no line for an item: ask for those items again, then keep both replies
         missing = [i for i in range(1, len(manual_items) + 1) if i not in _verdict_lines(reply)]
         if not missing:
             break
-        reply += "\n" + reviewer(manual_review_brief(manual_items, branch, base, docs, missing))
+        reply += "\n" + reviewer(manual_review_brief(manual_items, branch, base, docs, missing, note=note))
     verdicts = manual_verdicts(reply, len(manual_items))
     review = iter(f"- {ACCEPTANCE_MANUAL} {i}: {v}: {text}" for i, (v, text) in enumerate(zip(verdicts, manual_items, strict=True), 1))
     lines = [next(review) if ln.startswith(f"- {ACCEPTANCE_MANUAL}:") else ln for ln in lines]
-    return lines, sum(v != PASS for v in verdicts)
+    blocking = sum(v not in (PASS, UNKNOWN) for v in verdicts)
+    return lines, blocking, verdicts.count(UNKNOWN)
 
 
 def _record_slow(workspace, stage, slow):
@@ -260,15 +267,16 @@ def _head(bad, not_pass, slow, n_cmds, n_manual) -> str:
     return "all commands passed"
 
 
-def _passed_verdict(items, reviewer) -> str:
-    """-> PASS_WITH_MANUAL when every automatic check passed and MANUAL items stay for the human (no reviewer ran); else DONE."""
+def _passed_verdict(items, reviewer, human=0) -> str:
+    """-> PASS_WITH_MANUAL when every automatic check passed and MANUAL items stay for the human (no reviewer ran, or HUMAN items the reviewer left UNKNOWN); else DONE."""
     manual_left = any(tag == ACCEPTANCE_EYES_TAG for tag, _ in items) and reviewer is None
-    return PASS_WITH_MANUAL if manual_left else DONE
+    return PASS_WITH_MANUAL if manual_left or human else DONE
 
 
 def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str, str]:
     """-> (verdict, text). Writes .work/<stage>/acceptance.md; DONE when every cmd passed (no cmd = DONE), PASS-WITH-MANUAL when they passed and eyes: (MANUAL) items stay for the lead, else FAIL; BLOCKED when a cmd timed out and none failed (slow_suite: REASON, one slow-suite row each).
-    REVIEWER(brief) -> reply text dispatches the reviewer for the MANUAL items: any item not PASS (UNKNOWN when its line is missing) makes the step FAIL. No reviewer: MANUAL items stay for the lead."""
+    REVIEWER(brief) -> reply text dispatches the reviewer for the MANUAL items: an item answered FAIL, or with no line (MISSING), makes the step FAIL; an item answered UNKNOWN (a human judgement) stays for the lead and does not fail. No reviewer: MANUAL items stay for the lead.
+    The newest retry note of the step (the orch log's `retry` event for ACCEPTANCE_STEP) goes in front of the reviewer brief."""
     cfg = project(workspace)
     repo, branch = repo_dir(workspace, cfg), work_branch(cfg, name)
     plan = os.path.join(workspace, WORK_DIR, str(stage).split("/phases/")[0], PLAN_FILE)
@@ -297,8 +305,9 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
         slow = prep_slow + slow
     finally:
         _drop_worktree(repo, wt, nested)
-    lines, not_pass = _apply_review(lines, items, branch, cfg, reviewer)
-    verdict = FAIL if bad or not_pass else BLOCKED if slow else _passed_verdict(items, reviewer)
+    note = retry_note.latest_note(read_jsonl(os.path.join(workspace, WORK_DIR, stage, ORCH_LOG)), ACCEPTANCE_STEP)
+    lines, not_pass, human = _apply_review(lines, items, branch, cfg, reviewer, note)
+    verdict = FAIL if bad or not_pass else BLOCKED if slow else _passed_verdict(items, reviewer, human)
     body = "\n".join(lines)
     write_text(os.path.join(workspace, WORK_DIR, stage, ACCEPTANCE_FILE), f"# Acceptance of `{branch}`: {verdict}\n\n{body}\n")
     _record_slow(workspace, stage, slow)

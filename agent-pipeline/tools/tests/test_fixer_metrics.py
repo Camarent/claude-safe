@@ -43,6 +43,16 @@ class RecordRunTest(unittest.TestCase):
         rows = self.read_rows()
         self.assertEqual((rows[0]["tokens"], rows[0]["cost_usd"]), (1234, 0.5))
 
+    def test_stores_block_digest_and_read_runs_returns_only_fixer_rows(self):
+        fixer_metrics.record_run(self.stage_dir, ask_ids=["a1"], start=1.0, end=2.0, status="needs-lead", block_digest="abc")
+        with open(os.path.join(self.stage_dir, METRICS_LOG), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"ev": "other", "ts": 0}) + "\n")
+        runs = fixer_metrics.read_runs(self.stage_dir)
+        self.assertEqual([(r["status"], r["block_digest"]) for r in runs], [("needs-lead", "abc")])
+
+    def test_read_runs_of_missing_log_is_empty(self):
+        self.assertEqual(fixer_metrics.read_runs(self.stage_dir), [])
+
     def test_unknown_status_raises_and_writes_nothing(self):
         with self.assertRaises(ValueError):
             fixer_metrics.record_run(self.stage_dir, ask_ids=["a1"], start=1.0, end=2.0, status="done")

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_body
@@ -158,6 +159,18 @@ class BuildTest(unittest.TestCase):
         self.branch_repo()
         body = pr_body.build(self.a_dir, STAGE)
         self.assertIn("## User-visible effects\nnot recorded", body)
+
+    def test_home_and_workspace_prefixes_scrubbed(self):
+        # Built from parts so the public-words scan does not flag the probes.
+        workspace_probe = "/" + "workspace" + "/"
+        text = pr_body._scrub(f"see {HOME_PROBE}user/x/CHANGELOG.md and {workspace_probe}app/a.py done")
+        self.assertEqual(text, "see and done")
+
+    def test_root_home_keeps_relative_paths(self):
+        # HOME=/ (root container): the home-dir alternative must not become "/\S*" and eat every path.
+        with unittest.mock.patch.dict(os.environ, {"HOME": "/"}):
+            text = pr_body._scrub("edit src/app.py and tests/x.py")
+        self.assertEqual(text, "edit src/app.py and tests/x.py")
 
     def test_numbers_in_prose_survive_scrubbing(self):
         _write(os.path.join(self.a_dir, "pipeline.json"), json.dumps({"branch_release": "main"}))

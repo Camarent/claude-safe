@@ -1,4 +1,5 @@
-12850
+13400
+# dev.md: 13400 (task-16: closing-record block rule and record-hash rule, 12990 bytes now) because the cap is the size plus 3 percent, rounded up to 50 bytes.
 # dev.md: 12850 (was 12350) because task-18 added the diagnosis rule (12438 bytes) to the Efficiency paragraph; the dev must read it in the main file.
 # dev.md: 12350 (was 12000) because the cap is the size 11984 plus 3 percent, rounded up to 50 bytes; planner-rules task-2 left dev.md at 11984 after the trim from 16800.
 # dev.md: 11984 (was 16800) because planner-rules task-2 moved the denied forms and the Bash run rules to practices/bash.md (Headless denials) and the trigger-only rules to dev/rare-rules.md; the cap now holds the dev to the compact file.

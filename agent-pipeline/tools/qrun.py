@@ -35,6 +35,7 @@ from pipeline.configuration import (
     QRUN_TMP_BASE,
     QRUN_TMP_MAX_PATH,
     QRUN_TMP_PREFIX,
+    TEST_ENV_KEY,
 )
 from pipeline.scratch import dead_owner_dirs
 from pipeline.util import script_timeout, write_text
@@ -375,10 +376,16 @@ def _tree_before(cwd):
     return None
 
 
-def _record_run(cwd, argv, rc, tree, secs=None, level=None, kind=None):
+def _test_env_setting() -> dict:
+    """The `test_env` setting of the nearest pipeline.json, unresolved: the gate-run record keys on it; {} when there is none."""
+    _, cfg = _nearest_pipeline()
+    return cfg.get(TEST_ENV_KEY) or {}
+
+
+def _record_run(cwd, argv, rc, tree, secs=None, level=None, kind=None, env=None):
     """Append the gate-run record; a failure is dropped: qrun's exit code and output never depend on it."""
     with contextlib.suppress(Exception):
-        gate_record.record(cwd, argv, rc, tree=tree, secs=secs, level=level, kind=kind)
+        gate_record.record(cwd, argv, rc, tree=tree, secs=secs, level=level, kind=kind, env=env)
 
 
 def main(argv=None):
@@ -415,7 +422,9 @@ def main(argv=None):
         print(e, file=sys.stderr)
         return 2
     if recording:
-        _record_run(cwd, cmd_argv, rc, tree, secs=round(time.monotonic() - started, 3), level=level, kind=os.environ.get(ENV_GATE_KIND))
+        _record_run(
+            cwd, cmd_argv, rc, tree, secs=round(time.monotonic() - started, 3), level=level, kind=os.environ.get(ENV_GATE_KIND), env=_test_env_setting()
+        )
     sm = summary(lines)
     if rc == 0:
         out, code = _report_ok(lines, sm, log)

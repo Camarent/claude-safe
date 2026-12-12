@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, vibe_guard
 from pipeline import provider_vibe as pv
-from pipeline.configuration import ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, TOOLS_DIR, tool_setting
+from pipeline.configuration import ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LARGE, PRACTICES_DIR, TOOLS_DIR, VIBE_TURN_CAP_MARK, tool_setting
 from tests.support.tmpdirs import tracked_mkdtemp
 
 KEY = "sk-test-FAKEKEY-123"
@@ -312,6 +312,22 @@ class VibeTests(unittest.TestCase):
         self.assertEqual(res["error"], "")
         self.assertFalse(res["clean_failure"])
         self.assertEqual(self.sleeps, [])
+
+    def test_a_time_limit_reached_at_the_route_turn_cap_is_a_turn_cap(self):
+        # the fake run took 4 steps: a route capped at 4 turns hit its turn cap, so the cut is a turn cap that reruns on claude
+        res = pv.run(
+            {**ROUTE, "max_turns": 4}, "mode=timelimit", self.cwd, 30, {}, AGENT_TOOLS, shape=claude.usage, vibe_cmd=self.vibe, sleep=self.sleeps.append
+        )
+        self.assertEqual(res["stopped"], "")
+        self.assertTrue(res["clean_failure"])
+        self.assertTrue(res["error"].startswith(VIBE_TURN_CAP_MARK), res["error"])
+
+    def test_a_time_limit_below_the_route_turn_cap_stays_a_time_limit(self):
+        res = pv.run(
+            {**ROUTE, "max_turns": 5}, "mode=timelimit", self.cwd, 30, {}, AGENT_TOOLS, shape=claude.usage, vibe_cmd=self.vibe, sleep=self.sleeps.append
+        )
+        self.assertEqual(res["stopped"], "time_limit")
+        self.assertFalse(res["clean_failure"])
 
     def test_a_run_past_the_time_cap_is_stopped_and_reruns_on_claude(self):
         with mock.patch.dict(os.environ, {"CS_VIBE_TIME_CAP_S": "0.3"}):

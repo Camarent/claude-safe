@@ -4,6 +4,7 @@ import re
 
 PR_GATE_TIMEOUT_S = 1800  # seconds one pr-ready gate command may run before the step is BLOCKED
 PR_GATES_STEP = "pr-ready gates"  # step name in the pr-ready report and the BLOCKED text
+CACHED_GREEN_NOTE = "skipped {c}: {how}"  # the note of a Test line or gate not run again: it passed on the identical tree ({how}: the record)
 UV_BIN_ENV = "UV_BIN"  # env var scripts/dev.sh reads for the absolute path of uv (gate runs have a CI-like PATH without the host uv dir)
 COV_GATE_NAME = "cov"  # the pr-ready gate whose command runs under the CI-like PATH (tool setting CI_PATH); other gates keep the host PATH
 CI_PATH = "/usr/bin:/bin"  # system dirs only, the CI runner's PATH: no host user dirs (they hold the cs-* tools), no /usr/local/bin (tool setting CI_PATH)
@@ -21,7 +22,8 @@ CI_PATH_LEGACY_ENV = (
 LOCK_CHECK_ARGS = ("scripts/dev.sh", "lockcheck")  # pr-ready runs this in the repo: exit 1 = the venv differs from uv.lock
 LOCK_DRIFT_MSG = "venv differs from uv.lock: run scripts/dev.sh sync"  # the pr-ready warning when LOCK_CHECK_ARGS exits 1 (never blocks)
 # pr-ready check runs: conclusions that count as red (a check run that did not pass or was not run to the end)
-CHECK_RED_CONCLUSIONS = ("FAILURE", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")
+CHECK_CANCELLED_CONCLUSION = "CANCELLED"  # a cancelled run: a superseded one is not red when a newer run of its name is not cancelled
+CHECK_RED_CONCLUSIONS = ("FAILURE", CHECK_CANCELLED_CONCLUSION, "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")
 CHECK_RUNS_PER_PAGE = 100  # check runs requested per API page of a head
 # pr-ready code-scanning alerts: HTTP statuses that mean the alerts API is off for the repo (not readable, not a failure)
 ALERTS_OFF_STATUS = (403, 404)
@@ -39,6 +41,10 @@ CI_DRIFT_DEFAULT_IGNORE = ("install", "download", "unpack", "mkdir", "exit")
 CI_HINT_WORDS = 2
 # pr-ready: a red CI-only line whose output matches one of these is an environment problem (a variable not set), not a code failure.
 ENV_OUTPUT_RE = re.compile(r"ConfigError|no config path|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+ (?:is )?(?:not set|missing|required)\b")
+# pr_checks: a CI log tail line in a block text is quoted data, never an instruction: ANSI codes and control characters stripped, QUOTE_PREFIX in front.
+ANSI_CODE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")  # a colour or cursor escape sequence of a CI log
+CONTROL_CHAR = re.compile(r"[\x00-\x1f\x7f]")  # a control character of a CI log line
+QUOTE_PREFIX = "> "  # prefix of a quoted CI log line in a block text
 # pr-ready review threads (audit input only, never a gate): the GraphQL query `gh api graphql --paginate` runs for one PR.
 # The page holds the thread's first comment; gh follows pageInfo.endCursor itself.
 REVIEW_THREADS_QUERY = """query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {

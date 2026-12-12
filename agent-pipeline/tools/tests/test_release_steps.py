@@ -11,7 +11,7 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_ops, tasks
+from pipeline import pr_base, pr_ops, pr_release, tasks
 from tests.support.tmpdirs import tracked_mkdtemp
 
 _GIT_ROUTE: Any
@@ -277,6 +277,15 @@ class ReleaseReal(RepoCase):
         create = [c for c in self.calls if c.startswith("gh release create")][0]
         self.assertEqual(create, "gh release create v0.1.5 --verify-tag --title v0.1.5 --notes - fixed the thing")
 
+    def test_changelog_file_setting_names_the_release_notes_file(self):
+        sha = self.rev("stage/s")
+        self.cfg["changelog_file"] = "NEWS.md"
+        self.w("NEWS.md", RELEASE_NOTES)
+        self.gh({**self.merged(sha), "gh release view": R(1)})
+        self.release(True)
+        create = [c for c in self.calls if c.startswith("gh release create")][0]
+        self.assertEqual(create, "gh release create v0.1.5 --verify-tag --title v0.1.5 --notes - fixed the thing")
+
     def test_merge_commit_missing_locally_is_fetched_first(self):
         self.gh(self.merged("0" * 40))
         with self.assertRaises(pr_ops.Blocked) as cm:
@@ -289,6 +298,13 @@ class ReleaseReal(RepoCase):
         self.release(True)
         create = [c for c in self.calls if c.startswith("gh release create")][0]
         self.assertTrue(create.endswith("--generate-notes"), create)
+
+    def test_changelog_file_setting_gets_the_entry(self):
+        cfg = {"release": {}, "branch_release": "master", "changelog_file": "NEWS.md"}
+        self.w("NEWS.md", "# News\n\n## [0.1.5] - 2020-01-01\n\n- old\n")
+        self.assertEqual(pr_release._write_changelog(self.d, cfg, "stage/s", "0.1.6"), ["NEWS.md"])
+        self.assertIn("## [0.1.6] - ", self.r("NEWS.md"))
+        self.assertFalse(os.path.exists(os.path.join(self.d, "CHANGELOG.md")))
 
     def test_open_pr_blocks_release(self):
         self.gh({"gh pr view stage/s --json state": R(0, json.dumps({"state": "OPEN"}))})

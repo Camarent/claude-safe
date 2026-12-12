@@ -36,7 +36,7 @@ import re
 import subprocess
 import sys
 
-from . import lead_context, worktree
+from . import lead_context, retry_note, worktree
 from .briefs import last_report_file, lead_note_line, leads_for
 from .cli_orch_cmds import (
     _blocked_dev_is_green as _blocked_dev_is_green,
@@ -69,19 +69,24 @@ from .cli_orch_retry import (
 from .cli_orch_verdicts import _auto_retry, _report_verdict, _report_why
 from .cli_retry import WHY_MAX, _target_stage, cmd_sync_stage
 from .configuration import (
+    ARCHITECT,
     AUDITORS,
     CHAIN_FILE,
     CLEAN,
     CLEANUP_WT_DIR,
+    DONE,
     ENV_NO_INDEX,
     ESCALATE,
     EV_DISPATCH,
+    EV_REPORT,
     EV_RETRY,
     EV_SESSION_END,
     FAIL,
+    FIX_PLAN,
     FIXES,
     LATER_NOTES_PATH,
     PASS,
+    RETRY_FROM_FLAG,
     REVIEWER,
     SESSION_END_UNKNOWN,
     SKIP_REMINDER,
@@ -90,6 +95,7 @@ from .configuration import (
 )
 from .graph import decide
 from .plan_files import is_last_phase
+from .plan_start_gate import start_blocking_problems
 from .remit_split import _remit_verdict
 from .requests import take_request
 from .triggers import is_trigger, log_trigger, retro_signals
@@ -136,7 +142,7 @@ def warm_index(a) -> None:
 
 def _record_dispatch(a, log, evs, d):
     """Log one dispatch (and its trigger); the lead's note from `retry --note` goes in front of the re-run agent's prompt."""
-    note = next((e.get("note") for e in reversed([e for e in evs if e.get("task") == d["task"] and e["ev"] == EV_RETRY])), "")
+    note = retry_note.latest_note(evs, d["task"])
     if note and d["agent"] != "script":
         d["prompt"] = f"{lead_note_line(note, last_report_file(evs, d['task']))}\n{d['prompt']}"
     trig = is_trigger(d)
@@ -177,8 +183,7 @@ def _dispatch_action(a, log, evs, act):
     return {
         "action": "dispatch",
         "dispatches": [
-            {k: v for k, v in d.items() if k not in ("task", "role", "why", "free", "head", "tasks") and not (k == "effort" and v is None)}
-            for d in act["dispatches"]
+            {k: v for k, v in d.items() if k not in ("task", "why", "free", "head", "tasks") and not (k == "effort" and v is None)} for d in act["dispatches"]
         ],
     }
 
@@ -227,6 +232,10 @@ def cmd_next(a) -> None:
     pending = unreported(evs)
     if pending:
         msg = f"dispatch {pending[0]} was never reported; run `orch.py report --id {pending[0]}`{_session_end_note(evs, pending[0])}"
+        _log_ask(log, evs, msg)
+        jprint({"action": "ask_main", "message": msg})
+        return
+    if msg := plan_check_ask(w, evs):
         _log_ask(log, evs, msg)
         jprint({"action": "ask_main", "message": msg})
         return
@@ -301,6 +310,28 @@ def _override_verdict(a, d, f):
     return m.group(1), f"lead override: {a.text.strip()}"[:WHY_MAX]
 
 
+PLAN_CHECK_RETRY = "plan_check"  # key of a retry event that carries the start-check problems of a fix plan
+
+
+def plan_check_after_report(w, log, evs, d, v) -> None:
+    """A fix-plan architect report DONE: the start checks run on stage folder W at once. Problems go back as the note of one more fix-plan run (one retry event, the retry note path); a clean plan changes nothing."""
+    if d["role"] != ARCHITECT or not d["task"].startswith(FIX_PLAN) or v != DONE:
+        return
+    probs = start_blocking_problems(w)
+    if probs and not any(e["ev"] == EV_RETRY and e.get(PLAN_CHECK_RETRY) and e["task"] == d["task"] for e in evs):
+        append_event(log, {"ev": EV_RETRY, "task": d["task"], "note": "\n".join(probs), PLAN_CHECK_RETRY: True})
+
+
+def plan_check_ask(w, evs) -> str:
+    """-> the ask message when a fix-plan step's last event is a DONE report that still fails the start checks (its one more run came after the note); "" otherwise."""
+    last = {e["task"]: e for e in evs if str(e.get("task") or "").startswith(FIX_PLAN)}
+    stuck = [t for t, e in last.items() if e["ev"] == EV_REPORT and e["verdict"] == DONE]
+    probs = start_blocking_problems(w) if stuck else []
+    if not probs:
+        return ""
+    return f"fix plan {', '.join(stuck)} still fails the plan check; the stage does not start: " + "; ".join(probs)
+
+
 def cmd_report(a) -> None:
     w, log = paths(a)
     evs = read_jsonl(log)
@@ -329,6 +360,7 @@ def cmd_report(a) -> None:
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
     _materialize_audit(w, d, v, body)
     append_event(log, {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason, "why": _report_why(body), "file": f})
+    plan_check_after_report(w, log, evs, d, v)
     retried = _auto_retry(log, evs, d, reason)
     if d.get("trig"):
         log_trigger(a, {"ev": "outcome", "id": a.id, "step": d["task"], "agent": d["agent"], "verdict": v, "report": f})
@@ -434,7 +466,7 @@ def main(argv=None) -> None:
                     default="",
                     help="for retry: a file under the stage notes folder (RETRY_NOTE_DIR) that holds the long note; its text is read for the path lint and the dev gets the file path",
                 )
-                p.add_argument("--from", dest="from_step", default="", choices=["", "review"])
+                p.add_argument(RETRY_FROM_FLAG, dest="from_step", default="", choices=["", "review"])
                 p.add_argument("--addendum", default="")
                 p.add_argument(
                     "--field", action="append", default=[], help="for retry: a task-file field to set (as cs-plan edit-task --field); pair each with --value"

@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import audit_enrich
 from localmodel import plan_context
-from pipeline import claude, cli_wave, lp_share, plan_run, preflight
+from pipeline import claude, cli_wave, lp_share, plan_run, pr_ops, preflight
 from pipeline.configuration import tool_cmd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -149,6 +149,7 @@ class WaveWarnTest(unittest.TestCase):
             mock.patch.object(preflight, "_guard_problem", return_value=None),
             mock.patch.object(cli_wave, "_env_preflight", return_value=[]),  # gate smoke runs in a temp dir; only the model warning is under test
             mock.patch.object(cli_wave, "run_loop", return_value=0),
+            mock.patch.object(pr_ops, "stage_pr_merged", return_value=False),  # no real `gh pr list`
             redirect_stdout(out),
         ):
             os.environ.pop("STRATA", None)

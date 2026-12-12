@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from pipeline.cmd_trap import CALL_PREVIEW, logged_calls, trapped_path, write_trap
 from tests.support.child_leak import install_start_recorder, live_children, remove_start_recorder, started_pids
 
 # No background `git maintenance` / gc in test repos (same as ptest.py QUIET_GIT).
@@ -34,6 +35,8 @@ _SUITE_ENV = {
 }
 
 _session_dir: Path | None = None
+_trap_log: Path | None = None  # calls of the trapped claude and gh commands, read at session end
+_trap_charged = 0  # trap-log lines already charged to a test by the per-test check
 _saved_env: dict[str, str | None] = {}
 _saved_tempdir: str | None = None
 
@@ -52,21 +55,26 @@ def _worker_dir() -> Path:
 
 def pytest_configure(config: pytest.Config) -> None:
     del config  # pytest hook signature; unused here
-    global _session_dir, _saved_tempdir
+    global _session_dir, _saved_tempdir, _trap_log
     _session_dir = Path(tempfile.mkdtemp(prefix=f"ps-{_worker_id()}-"))
-    _saved_env.update({key: os.environ.get(key) for key in ("TMPDIR", *_GIT_QUIET, *_SUITE_ENV)})
+    _saved_env.update({key: os.environ.get(key) for key in ("TMPDIR", "PATH", *_GIT_QUIET, *_SUITE_ENV)})
     _saved_tempdir = tempfile.tempdir
     os.environ["TMPDIR"] = str(_session_dir)
     tempfile.tempdir = str(_session_dir)
     if "GIT_CONFIG_COUNT" not in os.environ:
         os.environ.update(_GIT_QUIET)
     os.environ.update(_SUITE_ENV)
+    trap_dir = _session_dir / "trap"
+    trap_dir.mkdir()
+    _trap_log = write_trap(trap_dir)
+    os.environ["PATH"] = trapped_path(trap_dir, os.environ.get("PATH"))
     install_start_recorder()
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
     del config  # pytest hook signature; unused here
-    global _saved_tempdir
+    global _saved_tempdir, _trap_log
+    _trap_log = None
     remove_start_recorder()
     for key, value in _saved_env.items():
         if value is None:
@@ -78,6 +86,19 @@ def pytest_unconfigure(config: pytest.Config) -> None:
     _saved_tempdir = None
 
 
+def _charge_trapped_calls() -> None:
+    """Fail the running test when it let a real claude/gh call through. Per test, not only at session end: an xdist worker's session exitstatus does not reach the controller, a failed test does."""
+    global _trap_charged
+    if _trap_log is None:
+        return
+    calls = logged_calls(_trap_log)
+    new = calls[_trap_charged:]
+    _trap_charged = len(calls)
+    if new:
+        lines = "\n".join(f"  {call[:CALL_PREVIEW]}" for call in new)
+        raise RuntimeError(f"claude or gh was called for real during this test (inject a fake instead):\n{lines}")
+
+
 @pytest.fixture(autouse=True)
 def _scratch_tmpdir(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     test_dir = Path(tempfile.mkdtemp(prefix="t-", dir=_worker_dir()))
@@ -87,6 +108,7 @@ def _scratch_tmpdir(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
         yield test_dir
     finally:
         shutil.rmtree(test_dir, ignore_errors=True)
+        _charge_trapped_calls()
 
 
 def _is_xdist_controller(config: pytest.Config) -> bool:
@@ -95,8 +117,13 @@ def _is_xdist_controller(config: pytest.Config) -> bool:
 
 def pytest_sessionfinish(session, exitstatus):
     del exitstatus  # pytest hook signature; unused here
+    trapped = logged_calls(_trap_log) if _trap_log is not None else []  # read before the session dir (and the log) is removed
     if _session_dir is not None:
         shutil.rmtree(_session_dir, ignore_errors=True)
+    if trapped:
+        lines = "\n".join(f"  {call[:CALL_PREVIEW]}" for call in trapped)
+        sys.stderr.write(f"\nclaude or gh was called for real during the run (a test must inject its own fake):\n{lines}\n")
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
     if _is_xdist_controller(session.config):
         return  # its children are the xdist workers; each worker checks its own
     leaked = live_children(started=started_pids())  # only children this session started; adopted orphans of others are not ours

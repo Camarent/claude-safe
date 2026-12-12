@@ -25,6 +25,7 @@ from pathlib import Path
 # so a job worktree run imports the worktree's agent-pipeline/tools pipeline, not the main checkout's. Test: test_ptest_nomatch.py.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import gitx
+from pipeline.cmd_trap import CALL_PREVIEW, logged_calls, trapped_path, write_trap
 from pipeline.configuration import (
     DEFAULT_WORKSPACE,
     HOME_GUARD_IGNORE_KEY,
@@ -97,6 +98,11 @@ def run_file(tests_dir, name, cov_dir=None):
         cmd += ["-m", "unittest", "discover", "-s", ".", "-p", name]
         # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
         env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch}
+        # claude and gh are trapped: a real call from the file is logged, and the file fails (see pipeline/cmd_trap.py)
+        trap_dir = os.path.join(scratch, "trap")
+        os.mkdir(trap_dir)
+        trap_log = write_trap(Path(trap_dir))
+        env["PATH"] = trapped_path(Path(trap_dir), os.environ.get("PATH"))
         if cov_dir:
             # an inherited COVERAGE_FILE (qrun sets one per command) overrides the rc data_file: pin it to the cov dir
             env["COVERAGE_FILE"] = os.path.join(cov_dir, ".coverage")
@@ -113,7 +119,11 @@ def run_file(tests_dir, name, cov_dir=None):
         if leaked:
             listing = "\n".join(f"  pid {pid}: {c[:120]}" for pid, c in leaked)
             err += f"\nleaked child processes after the file ended (killed):\n{listing}\n"
-        p = subprocess.CompletedProcess(cmd, returncode or (1 if leaked else 0), out, err)
+        trapped = logged_calls(trap_log)
+        if trapped:
+            listing = "\n".join(f"  {call[:CALL_PREVIEW]}" for call in trapped)
+            err += f"\n{name}: claude or gh was called for real (a test must inject its own fake):\n{listing}\n"
+        p = subprocess.CompletedProcess(cmd, returncode or (1 if leaked or trapped else 0), out, err)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     tail = (p.stderr.strip().splitlines() or [""])[-1]

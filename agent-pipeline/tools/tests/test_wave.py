@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, cli_wave, driver
+from pipeline import claude, cli_wave, driver, pr_ops
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -33,6 +33,9 @@ class WaveTest(unittest.TestCase):
         smoke = mock.patch.object(cli_wave, "GATE_SMOKE_MODULES", ())  # no real gate-env (uv) import in these wave-flow tests
         smoke.start()
         self.addCleanup(smoke.stop)
+        merged = mock.patch.object(pr_ops, "stage_pr_merged", return_value=False)  # no real `gh pr list`
+        merged.start()
+        self.addCleanup(merged.stop)
         self.d = tracked_mkdtemp()
         self.w = f"{self.d}/.work/s"
         os.makedirs(self.w)

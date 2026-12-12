@@ -26,6 +26,13 @@ def _job():
     return tracked_mkdtemp(prefix="wt-"), tracked_mkdtemp(prefix="scratch-")
 
 
+def _work_folder() -> str:
+    """-> a temp `<WORK_DIR>` folder: a protected output (plan, driver state, verdict) counts only inside one."""
+    path = os.path.join(tracked_mkdtemp(prefix="outputs-"), WORK_DIR)
+    os.makedirs(path)
+    return path
+
+
 def _repo():
     """-> a throwaway git repo with one committed .gitignore (ignores ign.log) and a.py."""
     d = tracked_mkdtemp(prefix="repo-")
@@ -267,14 +274,14 @@ class CheckTest(unittest.TestCase):
             ),
             "",
         )
-        plan = os.path.join(outdir, "Plan.md")
+        plan = os.path.join(_work_folder(), "Plan.md")
         alias = os.path.join(self.wt, "x.md")
         os.symlink(plan, alias)
         self.assertNotEqual(vg.check({"tool_name": "file_system.write_file", "tool_input": {"path": alias}}, self.wt, self.scratch, "", "", (plan,)), "")
 
     def test_protected_output_refused_even_when_listed(self):
         """Plan, task, driver-state and verdict files stay refused when a task's Outputs line lists them."""
-        outdir = tracked_mkdtemp(prefix="outputs-")
+        outdir = _work_folder()
         for name in ("Plan.md", "TASKS.md", "task-13.md", "orch.jsonl", "report-a1.md"):
             path = os.path.join(outdir, name)
             write = {"tool_name": "file_system.write_file", "tool_input": {"path": path}}
@@ -282,7 +289,7 @@ class CheckTest(unittest.TestCase):
 
     def test_driver_state_and_other_verdict_files_refused_even_when_listed(self):
         """Driver state (wave.pgid, base.txt), a plan review, an audit, a scope and a task gate report are protected by name or pattern: listed, still refused."""
-        outdir = tracked_mkdtemp(prefix="outputs-")
+        outdir = _work_folder()
         for name in (
             "wave.pgid",
             "base.txt",

@@ -17,7 +17,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 class DevOutsidePredictedPaths(unittest.TestCase):
     def test_dev_done_with_a_file_outside_predicted_paths_is_not_blocked(self):
         w = tracked_mkdtemp()
-        c = SimpleNamespace(w=w, stage="s", dir=w)
+        c = SimpleNamespace(w=w, stage="s", dir=w, log=os.path.join(w, "orch.jsonl"))
         d = {"id": "t1", "agent": "dev", "model": "m", "prompt": "p"}
         done = dict(claude.usage({}), error=False, stopped=False, result=f"{VERDICT_PREFIX}DONE\nchanged outside predicted paths: other/file.py")
         with (

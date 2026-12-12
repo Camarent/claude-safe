@@ -15,10 +15,11 @@ from .configuration import (
     GIT_SAFE_ENV,
     PR_GATE_TAIL_LINES_DEFAULT,
     PR_GATE_TAIL_LINES_KEY,
+    TEST_ENV_KEY,
     all_gates_of,
     ci_gate_env,
 )
-from .configuration.pr_gates import COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP
+from .configuration.pr_gates import ANSI_CODE, CACHED_GREEN_NOTE, CONTROL_CHAR, COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP, QUOTE_PREFIX
 from .pr_base import (
     Blocked,
     _run,
@@ -82,6 +83,11 @@ def _ci_failed(runs):
     return pr_checkruns.red(runs)
 
 
+def _left_head(repo, br, sha, runs) -> bool:
+    """-> True when the PR head has moved past SHA while a cancelled run of SHA counts: that run is pending, not red, and the next poll reads the new head."""
+    return bool(pr_checkruns.cancelled(runs)) and pr_base._view(repo, br, "headRefOid") != sha
+
+
 def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, sha=None):
     """Checks of BR -> CompletedProcess: rc 0 green, 1 red or "no checks reported", GH_CHECKS_PENDING_RC pending. Reads the workflow
     runs (`gh run list --commit <head sha>`, inside _ci_runs) and the check runs (pr_checkruns) of the head SHA, never `gh pr checks`; None reads the PR head.
@@ -92,7 +98,7 @@ def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, 
     runs = ci_wait(_head_runs, repo, cfg, br, limit, clock, sha) if limit else _head_runs(repo, cfg, sha)
     if queued_names is not None:
         queued_names.extend(queued_unstarted(runs))
-    pending = bool(pr_checkruns.pending(runs))
+    pending = bool(pr_checkruns.pending(runs)) or _left_head(repo, br, sha, runs)
     bad = _ci_failed(runs)
     rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
     return subprocess.CompletedProcess(["gh", "run", "list", "--commit", sha or ""], rc, out, "")
@@ -105,12 +111,17 @@ def _failing(repo, cfg, br, sha=None):
     return _ci_failed(_head_runs(repo, cfg, sha))
 
 
+def _quoted(line) -> str:
+    """-> LINE as quoted CI output: ANSI codes and control characters removed, then QUOTE_PREFIX in front."""
+    return QUOTE_PREFIX + CONTROL_CHAR.sub("", ANSI_CODE.sub("", line))
+
+
 def _log_tail(out, n) -> str:
-    """-> the last N lines of the CI log OUT in log order, coverage warnings dropped; "" when N is 0 or less. Unlike `_tail`, no FAIL line is moved up: the end of the log is the failure's end."""
+    """-> the last N lines of the CI log OUT in log order, each quoted (`_quoted`), coverage warnings dropped; "" when N is 0 or less. Unlike `_tail`, no FAIL line is moved up: the end of the log is the failure's end."""
     if n <= 0:
         return ""
     kept = [line for line in out.rstrip().splitlines() if not _is_warning(line)]
-    return "\n".join(kept[-n:])
+    return "\n".join(_quoted(line) for line in kept[-n:])
 
 
 def _run_log_tail(repo, run, n) -> str:
@@ -187,15 +198,12 @@ def _red_ci_line(c, r) -> str:
     return f'`{c}` -> add `ci_drift_ignore` entry "{ignore_hint(c)}"'
 
 
-CACHED_GATE_NOTE = "skipped {c}: {how}"  # the note of a gate not run again: it passed on the identical tree, so it is not run again.
-
-
-def _passed_gate(repo, c, tree):
-    """The green record of project gate command C on TREE (skip it), or None: no tree or a record error runs the gate as before. The key is the argv final-test records (`audit/final_check.py`): `sh -c` of C without its qrun prefix."""
+def _passed_gate(repo, c, tree, env=None):
+    """The green record of project gate command C on TREE under the test_env setting ENV (skip it), or None: no tree or a record error runs the gate as before. The key is the argv final-test records (`audit/final_check.py`): `sh -c` of C without its qrun prefix."""
     if tree is None:
         return None
     try:
-        return gate_record.find_passed(repo, ["sh", "-c", strip_qrun_prefix(c)], tree)
+        return gate_record.find_passed(repo, ["sh", "-c", strip_qrun_prefix(c)], tree, env=env)
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         return None
 
@@ -211,9 +219,9 @@ def _gates_gate(repo, cfg, br, runner=None):
     try:
         for g in gates:
             # re-hash per gate: an earlier gate may have written files, so the tree is the one this gate would run on.
-            hit = _passed_gate(repo, g["cmd"], gate_record.tree_hash(repo))
+            hit = _passed_gate(repo, g["cmd"], gate_record.tree_hash(repo), cfg.get(TEST_ENV_KEY) or {})
             if hit is not None:
-                skipped.append(CACHED_GATE_NOTE.format(c=g["cmd"], how=gate_record.skip_note(repo, hit)))
+                skipped.append(CACHED_GREEN_NOTE.format(c=g["cmd"], how=gate_record.skip_note(repo, hit)))
                 continue
             entry = _red_gate(repo, cfg, g, run_cmd, tail_n)
             if entry is not None:

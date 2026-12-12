@@ -108,6 +108,8 @@ if [[ "$(id -u)" == "0" ]]; then
     # itself as workspace can (README Safety).
     rootHome="$(mktemp -d)" || { echo "cannot create a root HOME with mktemp -d" >&2; exit 1; }
     export HOME="$rootHome"
+    # Every exit before the exec below (firewall_fail included) removes the root HOME; exec skips EXIT traps, so the rm stays too.
+    trap 'rm -rf -- "$rootHome"' EXIT
     hostUid="${HOST_UID:-1000}"; hostGid="${HOST_GID:-1000}"
     echo -e "\033[36mChecking for Claude Code updates...\033[0m"
     if npm install -g @anthropic-ai/claude-code@latest --silent >/tmp/claude-update.log 2>&1; then

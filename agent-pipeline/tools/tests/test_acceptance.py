@@ -2,6 +2,7 @@
 
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -27,6 +28,16 @@ class RulesTest(unittest.TestCase):
 
     def test_good_lines(self):
         self.assertEqual(acceptance_problems(PLAN), [])
+
+    def test_checklist_file_neither_in_repo_nor_planned_is_reported(self):
+        with tempfile.TemporaryDirectory() as repo:
+            os.makedirs(os.path.join(repo, "src"))
+            open(os.path.join(repo, "src", "app.py"), "w", encoding="utf-8").close()
+            gone = "## Acceptance checklist\n- cmd: python3 -I src/gone.py\n"
+            self.assertEqual(len(acceptance_problems(gone, repo)), 1)
+            self.assertEqual(acceptance_problems(gone, repo, produced=("src/gone.py",)), [])
+            self.assertEqual(acceptance_problems("## Acceptance checklist\n- cmd: python3 -I src/app.py\n", repo), [])
+            self.assertEqual(len(acceptance_problems("## Acceptance checklist\n- eyes: src/gone.py shows the banner\n", repo)), 1)
 
     def test_prose_cmd_is_rejected(self):
         for prose in (

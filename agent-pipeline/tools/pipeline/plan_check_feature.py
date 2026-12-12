@@ -11,7 +11,7 @@ from .plan_check_publish import feature_root, publish_problems_in
 from .plan_check_stage import check_stage
 from .plan_check_task import _workspace as _workspace
 from .plan_commands import command_findings
-from .plan_files import checklist_items, overlap, phases_ordered, plan_path, read_entries, read_phases, task_paths, tasks_path
+from .plan_files import checklist_items, overlap, phases_ordered, plan_path, read_entries, read_phases, task_outputs, task_paths, tasks_path
 from .plan_rules import acceptance_problems, done_when_problems, manual_tag, reads_as_prose, release_flag_problems
 from .util import read_text
 
@@ -143,12 +143,25 @@ def _phase_problems(a, p, d, earlier):
     return k, probs + [f"{p['dir']}/{m}" for m in pr]
 
 
-def _plan_head_problems(a, phases):
+def _produced_paths(fdir, phases) -> list[str]:
+    """-> the files the feature makes: the Predicted paths of each phase row, and the Predicted paths and `Outputs:` of each task of each phase folder under FDIR."""
+    out = []
+    for p in phases:
+        d = os.path.join(fdir, "phases", p["dir"])
+        out += p["paths"]
+        if os.path.exists(tasks_path(d)):
+            for e in read_entries(d):
+                out += task_paths(d, e["id"]) + task_outputs(read_text(os.path.join(d, f"{e['id']}.md")))
+    return out
+
+
+def _plan_head_problems(a, phases, fdir):
     """Problems for Plan.md itself: phase sizes, the acceptance checklist."""
     probs = phase_size_problems(phases)
     if not checklist_items(read_text(plan_path(a))):
         probs.append("Plan.md: `## Acceptance checklist` is missing or empty: one `- cmd:` or `- eyes:` line per checkable end-state item")
-    return probs + acceptance_problems(read_text(plan_path(a)), repo_dir(a.dir, project(a.dir))) + _gate_command_problems(a)
+    checklist = acceptance_problems(read_text(plan_path(a)), repo_dir(a.dir, project(a.dir)), _produced_paths(fdir, phases))
+    return probs + checklist + _gate_command_problems(a)
 
 
 def check_feature(a, fdir) -> tuple[int, list[str]]:
@@ -156,7 +169,7 @@ def check_feature(a, fdir) -> tuple[int, list[str]]:
     phases = read_phases(a)
     if not phases and not os.path.exists(os.path.join(fdir, PLAN_FILE)):
         return 0, [f"{fdir}/Plan.md missing"]
-    probs, n = _plan_head_problems(a, phases), 0
+    probs, n = _plan_head_problems(a, phases, fdir), 0
     for i, p in enumerate(phases):
         k, pr = _phase_problems(a, p, os.path.join(fdir, "phases", p["dir"]), phases[:i])
         n += k

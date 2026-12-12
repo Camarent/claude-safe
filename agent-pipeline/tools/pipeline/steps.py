@@ -73,6 +73,7 @@ from .steps_dispatch import _no_commit_ask as _no_commit_ask
 from .steps_dispatch import _same_head_fail as _same_head_fail
 from .steps_dispatch import _task_type as _task_type
 from .steps_dispatch import _tries as _tries
+from .steps_dispatch import capped as capped
 from .steps_dispatch import gate_on as gate_on
 from .steps_dispatch import is_report as is_report
 from .steps_dispatch import prereview_on as prereview_on
@@ -465,10 +466,7 @@ def _after_plan_fix(a, task, mine, rid, s, last):
 def next_step(a, task, mine, rid) -> dict | None:
     """-> dispatch dict, ask_main dict, or None (task passed) for one task, from its events. Cap: at most MAX_TRIES runs of the dev and of the reviewer
     per task (any model); a fifth one goes to the lead."""
-    r = _gate(a, task, mine, rid, _next_step(a, task, mine, rid))
-    if r and r.get("action") == "dispatch" and r["agent"] in ("dev", "reviewer") and _tries(mine, r["agent"]) >= MAX_TRIES:
-        return {"action": "ask_main", "message": f"{task['id']}: {MAX_TRIES} {r['agent']} tries used" + hint(a, task["id"])}
-    return r
+    return capped(a, task, mine, _gate(a, task, mine, rid, _next_step(a, task, mine, rid)))
 
 
 def _next_step(a, task, mine, rid):

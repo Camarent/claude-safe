@@ -36,6 +36,7 @@ from pipeline.configuration import (
     AFFECTED_SKIP_DIRS,
     AFFECTED_SKIP_FILE,
     AFFECTED_TEST_CMD_KEY,
+    AFFECTED_TEST_NAME_RE,
     BLOCKED,
     CHAIN_AND,
     CHAIN_SPLIT_RE,
@@ -52,12 +53,16 @@ from pipeline.configuration import (
     GATE_SLOTS_KEY,
     GATE_TIMEOUT_S,
     GIT_TIMEOUT_S,
+    MARKER_NODE_SEP,
+    REPO_PATH_SEP,
+    TEST_ENV_KEY,
     WORK_DIR,
     project,
     repo_dir,
     tool_cmd,
     work_branch,
 )
+from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
 from pipeline.plan_check import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
 from pipeline.plan_testcmd import bare_part
@@ -69,7 +74,6 @@ BLOCKED_EXIT = (126, 127)  # not executable / command not found
 SCAN_NOTE_PREFIXES = ("secret scan error:", "gitleaks exit ")  # gate_secrets.scan_diff reports its own failures as lines of these forms: notes, never findings
 NO_DIFF_NOTE = "job-diff checks skipped: the job diff is unavailable"  # the skip note of every job-diff check when the diff cannot be read
 NO_TEST_NOTE = "test run skipped: the task has no Test line"  # the note of a task with no Test line: nothing ran
-CACHED_GREEN_NOTE = "skipped {c}: {how}"  # the note of a Test line not run again: it passed on the identical tree ({how}: the record)
 NOT_GREEN_SKIP_NOTES = (NO_TEST_NOTE, NO_DIFF_NOTE)  # skip notes that mean no green check: a task with no Test line, an unreadable job diff
 
 
@@ -151,10 +155,10 @@ def _tree(cwd):
         return None
 
 
-def _passed(cwd, c, tree):
-    """The green record of Test line c on this tree (skip it), or None: a record error runs the line as before."""
+def _passed(cwd, c, tree, env=None):
+    """The green record of Test line c on this tree under the test_env setting ENV (skip it), or None: a record error runs the line as before."""
     try:
-        return gate_record.find_passed(cwd, shlex.split(c), tree)
+        return gate_record.find_passed(cwd, shlex.split(c), tree, env=env)
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         return None
 
@@ -205,6 +209,60 @@ def _guard_red(cwd, d, stage, runner, slots):
     """-> (verdict, note) of the source guard run when it is red, else None. Nothing runs unless `source_guard_tests` lists a file that exists and the diff changes a test file."""
     cmd = gate_source_guards.guard_cmd(project(d), cwd, job_base(cwd, d, stage))
     return _run_line(cwd, cmd, runner, slots) if cmd else None
+
+
+def _split(line):
+    """-> the argv of a Test line part LINE; [] when its quoting does not parse (such a line names no test file)."""
+    try:
+        return shlex.split(line)
+    except ValueError:
+        return []
+
+
+def _argv_selectors(argv):
+    """-> the test-file arguments of ARGV: tokens whose path (before a pytest `::` node id) has a test file name (AFFECTED_TEST_NAME_RE on the basename)."""
+    return [t for t in argv if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(t.split(MARKER_NODE_SEP)[0]))]
+
+
+def _runner_prefix(parts):
+    """-> (argv before the first test-file argument, True when that argument is a repo path) of the first Test line part PARTS that names a test file after a runner word; (None, False) when none does."""
+    for part in parts:
+        argv = _split(part)
+        sel = _argv_selectors(argv)
+        if sel and argv.index(sel[0]):
+            return argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0]
+    return None, False
+
+
+def _changed_test_files(cwd, base):
+    """-> (runnable, skipped): the test files the job diff against BASE changes or adds and that exist in CWD, as sorted repo paths. A file under an AFFECTED_SKIP_DIRS folder is skipped (the runner cannot discover it). Deleted files and helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
+    tracked = gitx.try_out(cwd, "diff", "--name-only", "--diff-filter=d", base, timeout=GIT_TIMEOUT_S) or ""
+    new = gitx.try_out(cwd, "ls-files", "--others", "--exclude-standard", timeout=GIT_TIMEOUT_S) or ""
+    names = {n for n in (*tracked.splitlines(), *new.splitlines()) if n and os.path.isfile(os.path.join(cwd, n))}
+    runnable: list[str] = []
+    skipped: list[str] = []
+    for name in sorted(names):
+        if not re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(name)):
+            continue
+        in_skipped_dir = any(p in AFFECTED_SKIP_DIRS for p in name.split(REPO_PATH_SEP)[:-1])
+        (skipped if in_skipped_dir else runnable).append(name)
+    return runnable, skipped
+
+
+def _changed_tests(cwd, d, stage, parts, runner, slots):
+    """-> (red verdict or None, notes). Runs the changed or new test files of the job diff that no Test line PARTS selects, with the runner of the first Test line that names a test file. A Test line set with no test-file argument runs none: the files are a note only, never a new failure."""
+    runnable, skipped = _changed_test_files(cwd, job_base(cwd, d, stage))
+    selected = {os.path.basename(s.split(MARKER_NODE_SEP)[0]) for part in parts for s in _argv_selectors(_split(part))}
+    todo = [n for n in runnable if os.path.basename(n) not in selected]
+    notes = [f"{len(skipped)} changed test file(s) not run, the runner cannot discover them: {' '.join(skipped)}"] if skipped else []
+    if not todo:
+        return None, notes
+    prefix, by_path = _runner_prefix(parts)
+    if prefix is None:
+        return None, [*notes, f"{len(todo)} changed test file(s) not run: no Test line passes a test file to its runner: {' '.join(todo)}"]
+    names = [n if by_path else os.path.basename(n) for n in todo]
+    red = _run_line(cwd, shlex.join([*prefix, *names]), runner, slots)
+    return red, [*notes, f"{len(names)} changed test file(s) run with the Test line runner: {' '.join(names)}"]
 
 
 def _gate(cwd, d, stage, scan):
@@ -309,6 +367,22 @@ def _empty_test_findings(cwd, d, diff):
     return "\n".join(msgs), ""
 
 
+def _extra_checks(cwd, d, stage, text, lines, runner, slots):
+    """-> (red verdict or None, notes): the Affected tests line, the guard tests and the changed test files of the job diff. The first red one returns at once with no notes."""
+    affected, affected_note = _affected_cmd(text, d, cwd)
+    if affected:
+        red = _run_line(cwd, affected, runner, slots)
+        if red:
+            return red, []
+    red = _guard_red(cwd, d, stage, runner, slots)
+    if red:
+        return red, []
+    changed_red, changed_notes = _changed_tests(cwd, d, stage, [p for line in lines for p in and_parts(line)], runner, slots)
+    if changed_red:
+        return changed_red, []
+    return None, [*([affected_note] if affected_note else []), *changed_notes]
+
+
 def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_diff, report=""):
     """-> (verdict word, note). `runner`, `scan` and `diff_fn` are injectable for tests; `report` is the dev report file. A Test line already green on the identical tree is skipped, noted with its run id. A finding of the secret or path gate is FAIL before any Test line runs. Green Test lines then run the empty-test check (`_diff_findings`)."""
     try:
@@ -316,7 +390,8 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
     except OSError as e:
         return BLOCKED, f"task brief unreadable, Test lines not run: {e}"
     cmds, leads = test_lines(text), lead_lines(text)
-    slots = project(d).get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT)
+    cfg = project(d)
+    slots = cfg.get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT)
     outside = outside_writes(d, stage, task)
     if outside:
         return outside_verdict(outside)
@@ -332,15 +407,10 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
     if findings:
         return FAIL, "\n".join(["secret or path gate: findings in the task diff", *findings])
     tree = _tree(cwd)  # taken once, before any line runs: each line is keyed on the tree the dev left
-    red, skipped = _run_cmds(cwd, cmds, tree, runner, slots)
+    red, skipped = _run_cmds(cwd, cmds, tree, runner, slots, cfg.get(TEST_ENV_KEY) or {})
     if red:
         return red
-    affected, affected_note = _affected_cmd(text, d, cwd)
-    if affected:
-        red = _run_line(cwd, affected, runner, slots)
-        if red:
-            return red
-    red = _guard_red(cwd, d, stage, runner, slots)
+    red, extra_notes = _extra_checks(cwd, d, stage, text, [*cmds, *leads], runner, slots)
     if red:
         return red
     lead_notes = _run_lead(cwd, leads, runner)  # a red lead-verified line is a note, never a BLOCKED or FAIL of the dev
@@ -349,15 +419,23 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
         return FAIL, fail
     dev_warns = dev_gate_audit.warn_task(d, stage, task)  # warnings only: the DONE verdict stands
     return DONE, "\n".join(
-        [f"{len(cmds)} Test line(s) green in {cwd}", *gate_notes, *skipped, *([affected_note] if affected_note else []), *lead_notes, *skips, *dev_warns]
+        [
+            f"{len(cmds)} Test line(s) green in {cwd}",
+            *gate_notes,
+            *skipped,
+            *extra_notes,
+            *lead_notes,
+            *skips,
+            *dev_warns,
+        ]
     )
 
 
-def _run_cmds(cwd, cmds, tree, runner, slots):
-    """-> (red verdict or None, skip notes). Each Test line part runs unless it already passed on the same `tree`; the first red part returns at once."""
+def _run_cmds(cwd, cmds, tree, runner, slots, env):
+    """-> (red verdict or None, skip notes). Each Test line part runs unless it already passed on the same `tree` under the test_env setting ENV; the first red part returns at once."""
     skipped = []
     for c in (part for line in cmds for part in and_parts(line)):
-        hit = _passed(cwd, c, tree) if tree else None
+        hit = _passed(cwd, c, tree, env) if tree else None
         if hit:
             skipped.append(CACHED_GREEN_NOTE.format(c=c, how=gate_record.skip_note(cwd, hit)))
             continue

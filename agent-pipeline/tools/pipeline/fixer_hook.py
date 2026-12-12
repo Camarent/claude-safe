@@ -3,7 +3,9 @@
 Everything the loop touches is injected (driver, fixer, ask reader, metrics recorder), so the loop never runs the driver and the fixer at the same time and tests stub both.
 """
 
+import hashlib
 import os
+import sys
 import time
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
@@ -27,6 +29,12 @@ from pipeline.configuration import (
     FIXER_KEY,
     FIXER_MAX_RUNS_KEY,
     FIXER_PROMPT,
+    FIXER_REASON_LAST_RUN,
+    FIXER_REASON_MAX_RUNS,
+    FIXER_REASON_REPORT,
+    FIXER_REASON_SEP,
+    FIXER_SKIP_ALL_LINE,
+    FIXER_SKIP_SOME_LINE,
     FIXES_DIR,
     PHASES_DIR,
     RUN_MODE,
@@ -40,7 +48,7 @@ from pipeline.fixer_report import FixHeader, parse_header
 RunDriver = Callable[[], int]
 RunFixer = Callable[[str, list[str], list[str]], dict | None]  # returns the session usage dict, None when none is reported
 ReadAsks = Callable[[str], Sequence[str]]
-Record = Callable[[str, list[str], float, float, str, dict | None], None]  # the last arg: the fixer session usage (RunFixer)
+Record = Callable[[str, list[str], float, float, str, dict | None, str], None]  # the usage: the fixer session usage (RunFixer); the last: the block digest
 
 
 class FixerSettings(NamedTuple):
@@ -98,6 +106,43 @@ def blocked_dir(stage: str) -> str:
     return stage
 
 
+def block_digest(folder: str) -> str:
+    """The sha256 hex digest of the BLOCKED.md text of FOLDER. A missing file digests as empty text."""
+    try:
+        with open(os.path.join(folder, BLOCKED_FILE), "rb") as fh:
+            text = fh.read()
+    except OSError:
+        text = b""
+    return hashlib.sha256(text).hexdigest()
+
+
+def _report_status(path: str) -> str | None:
+    """The status word of a fix report header, or None when the report is missing or has no valid header."""
+    header = _read_header(path)
+    return None if header is None else header.status
+
+
+def no_fixer_reasons(runs: Sequence[dict], asks: Sequence[str], digest: str, max_runs: int, report_status: dict[str, str | None]) -> dict[str, str]:
+    """Why no fixer session may start on each ask that gets none: ask id -> reason. An ask not in the result may run.
+
+    RUNS: the stored fixer_run rows of the block folder, oldest first. An ask that used max_runs runs gets no session.
+    An ask whose last run ended needs-lead or failed on the same block text (DIGEST) gets no session, and so does an ask
+    whose fix report still says needs-lead on that text (REPORT_STATUS: ask id -> the status word of its report now).
+    A changed block text gets a session.
+    """
+    reasons: dict[str, str] = {}
+    for ask in asks:
+        own = [r for r in runs if ask in r.get("ask_ids", [])]
+        if len(own) >= max_runs:
+            reasons[ask] = FIXER_REASON_MAX_RUNS.format(ask=ask, max_runs=max_runs)
+        elif own and own[-1].get("block_digest") == digest:
+            if own[-1].get("status") in (FIX_NEEDS_LEAD, FIX_RUN_FAILED):
+                reasons[ask] = FIXER_REASON_LAST_RUN.format(ask=ask, status=own[-1]["status"])
+            elif report_status.get(ask) == FIX_NEEDS_LEAD:
+                reasons[ask] = FIXER_REASON_REPORT.format(ask=ask, status=FIX_NEEDS_LEAD)
+    return reasons
+
+
 def supervise(
     stage: str,
     run_driver: RunDriver,
@@ -108,10 +153,12 @@ def supervise(
 ) -> int:
     """Run the driver; on a block with open asks run one fixer session and relaunch the driver. Returns the last exit code.
 
+    The run history comes from the fixer_run rows stored in the block folder, so a relaunched driver sees the runs of an earlier one.
+    An ask that no_fixer_reasons gives a reason gets no session (one stderr line names the reasons); the other asks run.
     The loop stops and returns the blocked code when the driver exits with another code or the stage has no open asks,
-    when an ask has used max_runs fixer runs, or when a run ends needs-lead or failed. The asks left open then go to the lead with their reports.
+    when every ask has a reason, or when a run ends needs-lead or failed.
+    A run that raises or is interrupted is recorded as failed, then the exception goes on.
     """
-    runs: dict[tuple[str, str], int] = {}  # fixer runs per (block folder, ask id)
     while True:
         code = run_driver()
         if code != EXIT_BLOCKED or not settings.enabled:
@@ -120,17 +167,38 @@ def supervise(
         asks = list(read_asks(folder))
         if not asks:
             return code
-        if any(runs.get((folder, ask), 0) >= settings.max_runs for ask in asks):
+        digest = block_digest(folder)
+        report_status = {ask: _report_status(report_path(folder, ask)) for ask in asks}
+        reasons = no_fixer_reasons(fixer_metrics.read_runs(folder), asks, digest, settings.max_runs, report_status)
+        runnable = [ask for ask in asks if ask not in reasons]
+        _say_skips(asks, runnable, reasons)
+        if not runnable:
             return code
-        reports = [report_path(folder, ask) for ask in asks]
-        start = time.time()
-        usage = run_fixer(folder, asks, reports)
-        status = _run_status(reports)
-        record(folder, asks, start, time.time(), status, usage)
-        for ask in asks:
-            runs[(folder, ask)] = runs.get((folder, ask), 0) + 1
+        status = _run_fixer_once(folder, runnable, digest, run_fixer, record)
         if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
             return code
+
+
+def _say_skips(asks: Sequence[str], runnable: Sequence[str], reasons: dict[str, str]) -> None:
+    """Write one stderr line with the reasons of the asks that get no fixer session; nothing when none is skipped."""
+    if not reasons:
+        return
+    joined = FIXER_REASON_SEP.join(reasons[ask] for ask in asks if ask in reasons)
+    sys.stderr.write((FIXER_SKIP_SOME_LINE if runnable else FIXER_SKIP_ALL_LINE).format(reason=joined) + "\n")
+
+
+def _run_fixer_once(folder: str, runnable: list[str], digest: str, run_fixer: RunFixer, record: Record) -> str:
+    """Run one fixer session on RUNNABLE and record it; -> the status of the run. A run that raises is recorded as failed first."""
+    reports = [report_path(folder, ask) for ask in runnable]
+    start = time.time()
+    try:
+        usage = run_fixer(folder, runnable, reports)
+    except BaseException:
+        record(folder, runnable, start, time.time(), FIX_RUN_FAILED, None, digest)
+        raise
+    status = _run_status(reports)
+    record(folder, runnable, start, time.time(), status, usage, digest)
+    return status
 
 
 def read_open_asks(stage: str) -> list[str]:
@@ -160,11 +228,14 @@ def run_fixer_in(cwd: str) -> RunFixer:
     return run
 
 
-def record_to_stage(stage: str, asks: list[str], start: float, end: float, status: str, usage: dict | None) -> None:
-    """Write one fixer_run metrics row for the run on ASKS to the stage's metrics log; tokens and cost come from USAGE (null when None)."""
+def record_to_stage(stage: str, asks: list[str], start: float, end: float, status: str, usage: dict | None, digest: str) -> None:
+    """Write one fixer_run metrics row for the run on ASKS to the stage's metrics log; tokens and cost come from USAGE (null when None).
+
+    DIGEST is the block_digest of the block text the run started on.
+    """
     tokens = None if usage is None else sum(usage.get(k, 0) for k in USAGE_TOKEN_KEYS)
     cost = None if usage is None else usage.get("cost_usd")
-    fixer_metrics.record_run(stage, ask_ids=asks, start=start, end=end, status=status, tokens=tokens, cost_usd=cost)
+    fixer_metrics.record_run(stage, ask_ids=asks, start=start, end=end, status=status, tokens=tokens, cost_usd=cost, block_digest=digest)
 
 
 def stage_of(args) -> str | None:

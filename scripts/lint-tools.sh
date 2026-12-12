@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# shlint: shellcheck over the runner scripts and hadolint over the Dockerfile, both pinned like the CI workflow.
-# Each tool is fetched once into DEV_UV_DIR/tools when absent; its sha256 is checked before unpack or run.
+# shlint: shellcheck over the runner scripts and hadolint over the Dockerfile.
+# CI runs the runner image's preinstalled shellcheck (ci.yml, no install step); here shellcheck is fetched at SHELLCHECK_VERSION.
+# hadolint is pinned to the same release and sha256 as ci.yml.
+# Each tool is fetched once into DEV_UV_DIR/tools under a versioned name when absent; its sha256 is checked before unpack or run.
 # A failed download or checksum exits 2. Run by `scripts/dev.sh shlint`, which `scripts/dev.sh check` calls.
 set -euo pipefail
 
@@ -33,8 +35,12 @@ fetch_checked() {
   mv "$part" "$dest"
 }
 
+# the versioned names: a pin bump finds no file under the new name and fetches again
+SHELLCHECK_BIN="$tools/shellcheck-$SHELLCHECK_VERSION/shellcheck"
+HADOLINT_BIN="$tools/hadolint-$HADOLINT_VERSION"
+
 ensure_shellcheck() {
-  local bin="$tools/shellcheck" archive="$tools/shellcheck-$SHELLCHECK_VERSION.tar.gz"
+  local bin="$SHELLCHECK_BIN" archive="$tools/shellcheck-$SHELLCHECK_VERSION.tar.gz"
   if [ -x "$bin" ]; then return 0; fi
   mkdir -p "$tools"
   fetch_checked "$SHELLCHECK_URL" "$SHELLCHECK_SHA256" "$archive"
@@ -43,13 +49,12 @@ ensure_shellcheck() {
     echo "shlint: unpack failed: $archive" >&2
     exit 2
   fi
-  mv "$tools/shellcheck-$SHELLCHECK_VERSION/shellcheck" "$bin"
-  rm -rf "$tools/shellcheck-$SHELLCHECK_VERSION" "$archive"
+  rm -f "$archive"
   chmod 0755 "$bin"
 }
 
 ensure_hadolint() {
-  local bin="$tools/hadolint"
+  local bin="$HADOLINT_BIN"
   if [ -x "$bin" ]; then return 0; fi
   mkdir -p "$tools"
   fetch_checked "$HADOLINT_URL" "$HADOLINT_SHA256" "$bin"
@@ -58,5 +63,5 @@ ensure_hadolint() {
 
 ensure_shellcheck
 ensure_hadolint
-"$tools/shellcheck" --severity=warning run.sh entrypoint.sh scripts/*.sh
-"$tools/hadolint" --failure-threshold error Dockerfile
+"$SHELLCHECK_BIN" --severity=warning run.sh entrypoint.sh scripts/*.sh
+"$HADOLINT_BIN" --failure-threshold error Dockerfile

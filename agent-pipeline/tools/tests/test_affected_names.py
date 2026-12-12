@@ -1,5 +1,6 @@
 """pipeline.affected: a test that names a planned file (text scan, no import) is affected; a decoy naming another file is not."""
 
+import json
 import os
 import shlex
 import shutil
@@ -51,7 +52,7 @@ class NameScanTest(unittest.TestCase):
     def test_script_name_pattern_matches_planning_config(self):
         self.assertEqual(affected.AFFECTED_TEST_NAME_RE.pattern, planning.AFFECTED_TEST_NAME_RE)
 
-    def test_script_run_lists_name_pinning_test(self):
+    def run_copied_script(self):
         # The CLI resolves its tree from its own location, so run a copy placed in the fixture tree.
         real_script = shlex.split(tool_cmd("pipeline/affected.py"))[-1]
         copied = os.path.join(self.root, "pipeline", "affected.py")
@@ -63,7 +64,19 @@ class NameScanTest(unittest.TestCase):
             text=True,
             check=True,
         )
-        self.assertEqual(done.stdout.strip(), "test_pins_name.py")
+        return done.stdout.strip()
+
+    def test_script_run_lists_name_pinning_test(self):
+        self.assertEqual(self.run_copied_script(), "test_pins_name.py")
+
+    def test_script_run_lists_sub_folder_files_without_a_ptest_project(self):
+        self.put("tests/sub/test_deep.py", "from pipeline import plan_check\n")
+        self.assertEqual(self.run_copied_script(), "sub/test_deep.py,test_pins_name.py")
+
+    def test_script_run_skips_sub_folder_files_for_a_ptest_project(self):
+        self.put("tests/sub/test_deep.py", "from pipeline import plan_check\n")
+        self.put("pipeline.json", json.dumps({"affected_test_cmd": "scripts/dev.sh test {files}"}))
+        self.assertEqual(self.run_copied_script(), "test_pins_name.py")
 
 
 if __name__ == "__main__":

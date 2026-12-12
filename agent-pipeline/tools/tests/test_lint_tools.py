@@ -44,6 +44,11 @@ def _first_group(pattern, text):
     return match.group(1)
 
 
+def _script_pin(name):
+    with open(LINT_SH, encoding="utf-8") as f:
+        return _first_group(rf"^{name}=(\S+)", f.read())
+
+
 def _write_exec(path, text):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
@@ -83,19 +88,37 @@ class LintToolsTest(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("sha256 mismatch", r.stderr)
         self.assertEqual(len(self._curl_calls()), 1)  # stops at the first bad tool, fetches nothing else
-        self.assertFalse(os.path.exists(os.path.join(self.tools, "shellcheck")))
-        self.assertFalse(os.path.exists(os.path.join(self.tools, "hadolint")))
+        self.assertFalse(os.path.exists(self._shellcheck_bin()))
+        self.assertFalse(os.path.exists(self._hadolint_bin()))
         self.assertFalse(os.path.exists(self.tool_log))
 
+    def _shellcheck_bin(self):
+        return os.path.join(self.tools, f"shellcheck-{_script_pin('SHELLCHECK_VERSION')}", "shellcheck")
+
+    def _hadolint_bin(self):
+        return os.path.join(self.tools, f"hadolint-{_script_pin('HADOLINT_VERSION')}")
+
     def test_present_tools_are_not_fetched_again(self):
-        os.makedirs(self.tools)
-        _write_exec(os.path.join(self.tools, "shellcheck"), FAKE_TOOL)
-        _write_exec(os.path.join(self.tools, "hadolint"), FAKE_TOOL)
+        os.makedirs(os.path.dirname(self._shellcheck_bin()))
+        _write_exec(self._shellcheck_bin(), FAKE_TOOL)
+        _write_exec(self._hadolint_bin(), FAKE_TOOL)
         r = self._lint("")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self._curl_calls(), [])
         with open(self.tool_log, encoding="utf-8") as f:
-            self.assertEqual(f.read().split(), ["shellcheck", "hadolint"])
+            self.assertEqual(f.read().split(), ["shellcheck", f"hadolint-{_script_pin('HADOLINT_VERSION')}"])
+
+    def test_version_bump_fetches_the_pinned_hadolint_again(self):
+        # a cached file under an old or unversioned name must not satisfy the pinned version
+        os.makedirs(os.path.dirname(self._shellcheck_bin()))
+        _write_exec(self._shellcheck_bin(), FAKE_TOOL)
+        os.makedirs(self.tools, exist_ok=True)
+        _write_exec(os.path.join(self.tools, "hadolint"), FAKE_TOOL)
+        r = self._lint("not the released binary\n")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("sha256 mismatch", r.stderr)
+        self.assertEqual(len(self._curl_calls()), 1)
+        self.assertIn("hadolint", self._curl_calls()[0])
 
     def test_pins_equal_the_ci_workflow_pins(self):
         with open(LINT_SH, encoding="utf-8") as f:
@@ -106,6 +129,21 @@ class LintToolsTest(unittest.TestCase):
         ci_sha = _first_group(r"([0-9a-f]{64})  \$RUNNER_TEMP/hadolint", ci)
         self.assertEqual(_first_group(r"^HADOLINT_VERSION=(\S+)", script), ci_version)
         self.assertEqual(_first_group(r"^HADOLINT_SHA256=([0-9a-f]{64})$", script), ci_sha)
+
+    def test_keyring_dir_gets_mode_755_without_mkdir_p_m(self):
+        # hadolint SC2174: mkdir -p -m applies the mode to the deepest folder only
+        with open(DOCKERFILE, encoding="utf-8") as f:
+            self.assertNotIn("mkdir -p -m", f.read())
+
+    def test_apt_installs_carry_a_reasoned_dl3008_ignore(self):
+        # hadolint DL3008: apt versions float with the trixie-slim base, so each install RUN states why it is unpinned
+        with open(DOCKERFILE, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        for index, line in enumerate(lines):
+            if line.startswith("RUN ") and "apt-get install" in "\n".join(lines[index : index + 12]):
+                above = lines[index - 2 : index]
+                self.assertIn("# hadolint ignore=DL3008", above, line)
+                self.assertTrue(any(ln.startswith("# ") and "DL3008" not in ln for ln in above), line)
 
     def test_version_check_runs_have_no_pipe(self):
         # hadolint DL4006: a pipe in a RUN hides the first command's failure; a double pipe (||) is allowed

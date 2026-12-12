@@ -40,6 +40,7 @@ Shared pipeline change (agents, tools, practices): does this work for another pr
 Remit: your Check items and the brief's Acceptance items only. Raise nothing outside it.
 
 Output
+- Count findings from the full tool output, never from a shortened tail.
 - FULL report: measurements (tool, command, key numbers), the tables, findings ranked blocker / should-fix / nit, and a REFACTORING PLAN: ordered items (scope, target structure, size S/M/L, risk, behaviour-preserving test to add first), grouped so architect can cut each into a small task.
 - Linter rules: one line per Check item 10 point (magic literals, shortcut comments, comment quality, naming and function shape): the project's linter has a rule for it, enabled or not; a missing rule is a suggestion for the project only, the pipeline never forces a rule. Name the missing linter rule and its enabled state.
 - Reply to the lead: summary only, <= 20 lines, never a retyped report: verdict per area (OK / CONCERN / WRONG), top 5 "do first", counts of oversized files, clones, dead items, TOOL-MISSING list, report path. Add `DOCS-STALE: <doc> - <what is wrong>` lines for doc-vs-code contradictions.

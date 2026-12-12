@@ -5,6 +5,7 @@ The tests of the changed pipeline behaviour then run again from the same kind of
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -12,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from repo_layout import pipeline_src
+from repo_layout import pipeline_src, repo_root
 
 # The probe runs in a child interpreter from the copied tree. It imports every pipeline module, then runs the later-clear entry points:
 # plan check of a task (a new name and an existing name), gate mode of a gate command, and the fixer launch of a run with a fake child spawn.
@@ -74,73 +75,65 @@ out["child_marker_on"] = FIXER_CHILD_ON
 print(json.dumps(out))
 """
 
-# The test files of the pipeline behaviour that later-clear added or changed. Add the test file of a new shared behaviour here.
-# Tests of claude-safe's own files stay out, because another repo has none of them: run.sh, entrypoint.sh, scripts/lint-tools.sh,
-# scripts/pipeline_auto.py (test_pipeline_auto) and the wiring guard over claude-safe's scripts/ (test_shared_wiring).
-CHANGED_BEHAVIOUR_TESTS = [
-    "test_agent_rules_text",
-    "test_agent_shared_project",
-    "test_ask_detail_lines",
-    "test_audit_sec_alerts",
-    "test_brief_report_prose",
-    "test_child_leak",
-    "test_ci_poll",
-    "test_cmd_guard_busyloop",
-    "test_context_fallback",
-    "test_fixer_hook",
-    "test_fixer_launch",
-    "test_gate_not_started",
-    "test_gate_paths_own_id",
-    "test_gate_source_guards",
-    "test_gate_veto_marker",
-    "test_launch_form",
-    "test_local_model_fallback_gaps",
-    "test_output_protected_names",
-    "test_phase_context_haiku",
-    "test_phase_context_local_down",
-    "test_pipeline_auto_fixer",
-    "test_pipeline_moved",
-    "test_plan_amend",
-    "test_plan_context_phase",
-    "test_plan_entry_paths",
-    "test_plan_insert",
-    "test_plan_no_stress",
-    "test_plan_prereq",
-    "test_plan_report_claims",
-    "test_plan_start_gate",
-    "test_plan_testroot_config",
-    "test_plan_ui_e2e",
-    "test_plan_ui_flag_check",
-    "test_plan_wave_chain",
-    "test_pr_body",
-    "test_pr_ci_log_tail",
-    "test_pr_findings",
-    "test_pr_findings_audit",
-    "test_pr_gates_repeat",
-    "test_pr_ready_findings",
-    "test_pr_ready_head",
-    "test_pr_ready_parallel",
-    "test_pr_steps",
-    "test_ptest_home_unchanged",
-    "test_retry_task_edit",
-    "test_session_end_event",
-    "test_split_vibe_confine",
-    "test_testrun_operators",
-    "test_vibe_blocked_report",
-    "test_vibe_guard",
-    "test_vibe_redirect_var",
-    "test_vibe_refusal_repeat",
-    "test_vibe_report_only",
-    "test_wave_blocked_copy",
-    "test_wave_preflight",
-    "test_web_check_skip",
-]
+# Tests that name a file only claude-safe has (run.sh, entrypoint.sh, scripts/lint-tools.sh, scripts/pipeline_auto.py) cannot run in a bare copy: they stay out.
+# So do tests that locate this repo's root, read its docs/ or .ruff-baseline, or run its cs-* commands.
+CLAUDE_SAFE_ONLY = re.compile(r"run\.sh|entrypoint\.sh|lint-tools\.sh|pipeline_auto\.py|repo_root|repo_layout|docs/|\.ruff-baseline|cs-wave|cs-qrun|-m pytest")
+# A test of the shared pipeline code imports a pipeline module (from pipeline... or import pipeline...).
+PIPELINE_IMPORT = re.compile(r"^(from|import) pipeline\b", re.MULTILINE)
+
+# These pass the text rule above but still fail in a bare copy: they reach a claude-safe layout through a helper
+# (repo_root/repo_layout-style path walks, pipeline.json or scripts/ lookup above the copy) with no textual marker.
+NEEDS_CLAUDE_SAFE = (
+    "test_ci_drift.py",
+    "test_claude_gh_trap.py",
+    "test_configuration_settings_p4.py",
+    "test_dev_sh_sync.py",
+    "test_docs_step_links.py",
+    "test_finaltest_flaky.py",
+    "test_gate_cov_exit.py",
+    "test_gate_time_config.py",
+    "test_gates_final.py",
+    "test_install_check.py",
+    "test_lead_returns.py",
+    "test_lp_wiring.py",
+    "test_ops_preflight.py",
+    "test_ptest_merge_only.py",
+    "test_public_words_repo.py",
+    "test_release_selfcfg.py",
+    "test_ruff_baseline_plr0913.py",
+    "test_skip_timed_out.py",
+    "test_sync_pycache.py",
+    "test_vibe_bakeoff.py",
+    "test_wt.py",
+)
+
+
+def changed_behaviour_tests(tests_dir: Path) -> list[str]:
+    """Return the test file names of tests_dir that a bare copy can run: every test_*.py whose text names no claude-safe-only file.
+
+    Rule, no list and no git history: this file itself is left out, so the copy does not run it again.
+    NEEDS_CLAUDE_SAFE drops the files that only a claude-safe layout can serve."""
+    names = []
+    for path in sorted(tests_dir.glob("test_*.py")):
+        text = path.read_text(encoding="utf-8")
+        if path.name == Path(__file__).name or path.name in NEEDS_CLAUDE_SAFE or CLAUDE_SAFE_ONLY.search(text) or not PIPELINE_IMPORT.search(text):
+            continue
+        names.append(path.name)
+    return names
+
+
+def scratch_base(tmpdir: str, repo: Path) -> Path:
+    """Return the dir that holds the bare copy: tmpdir, unless tmpdir is the repo or sits inside it; then the repo's parent, outside the checkout."""
+    base = Path(tmpdir).resolve()
+    if base == repo or repo in base.parents:
+        return repo.parent
+    return base
 
 
 class ForeignRepoTest(unittest.TestCase):
     def setUp(self):
         self.src = pipeline_src(__file__)
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(dir=scratch_base(tempfile.gettempdir(), repo_root(__file__)))
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.home = self.root / "home"
@@ -203,12 +196,35 @@ class ForeignRepoTest(unittest.TestCase):
         self.assertEqual(child["cwd"], str(project))
         self.assertEqual(Path(child["cmd"][2]), (project / "wave.py").resolve())
 
+    def test_scratch_copy_is_outside_checkout_when_tmpdir_is_inside(self):
+        repo = repo_root(__file__)
+        inside = repo / "scratch-tmp"
+        base = scratch_base(str(inside), repo)
+        self.assertNotEqual(base, repo)
+        self.assertNotIn(repo, base.parents)
+        self.assertEqual(scratch_base(str(self.root), repo), self.root.resolve())
+
+    def test_changed_behaviour_set_is_derived_from_the_tree(self):
+        names = changed_behaviour_tests(Path(__file__).resolve().parent)
+        self.assertTrue(names)
+        self.assertIn("test_plan_insert.py", names)
+        self.assertIn("test_pr_body.py", names)
+        self.assertNotIn("test_foreign_repo.py", names)
+        self.assertNotIn("test_pipeline_auto.py", names)
+        self.assertNotIn("test_shared_wiring.py", names)
+        self.assertFalse(set(NEEDS_CLAUDE_SAFE) & set(names))
+
     def test_changed_behaviour_tests_pass_in_a_tree_with_no_claude_safe_files(self):
         tools = self.make_copy()
         subprocess.run(["git", "init", "-q", str(tools.parent.parent)], check=True)
-        files = [f"{name}.py" for name in CHANGED_BEHAVIOUR_TESTS]
+        files = changed_behaviour_tests(tools / "tests")
         self.assertEqual([f for f in files if not (tools / "tests" / f).is_file()], [])
-        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.home), "TMPDIR": str(self.root), "CI": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+        env = {
+            "PATH": os.environ.get("PATH", ""),
+            "HOME": os.environ.get("HOME", str(self.home)),
+            "TMPDIR": str(self.root),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
         done = subprocess.run(
             [sys.executable, "-I", str(tools / "ptest.py"), *files],
             cwd=tools.parent.parent,

@@ -53,6 +53,22 @@ class PreflightRulesTest(unittest.TestCase):
     def test_filled_mutation_line_with_none_passes(self):
         self.assertEqual(report_preflight.check("Done: C1 fix it", "mutation: none", ["x/test_a.py"]), [])
 
+    def test_verify_report_without_a_mutation_line_asks_no_mutation(self):
+        verify = "VERDICT: DONE\nretry --verify: Test lines green; 2 gate command(s) green.\n"
+        self.assertEqual(report_preflight.check("Done: C4: mutation: skip the rule", verify, (), "report-retry-1.md"), [])
+
+    def test_blocked_report_with_a_verify_file_name_still_asks_mutation(self):
+        blocked = "VERDICT: BLOCKED\nretry --verify: Test lines green; 2 gate command(s) green.\n"
+        msgs = report_preflight.check("Done: C4: mutation: skip the rule", blocked, (), "report-retry-2.md")
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("mutation", msgs[0])
+
+    def test_dev_report_quoting_the_verify_label_still_asks_mutation(self):
+        dev = "VERDICT: DONE\nretry --verify: Test lines green; 2 gate command(s) green.\n"
+        msgs = report_preflight.check("Done: C4: mutation: skip the rule", dev, (), "report-a3.md")
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("mutation", msgs[0])
+
     def test_no_mutation_asked_and_no_test_changed_means_no_check(self):
         self.assertEqual(report_preflight.check("Done: C1 fix it", "mutation: <what was changed, or none>", ["x/steps.py"]), [])
 

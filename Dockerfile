@@ -5,6 +5,8 @@
 # Base pinned by digest (multi-arch index of the node:lts-trixie-slim tag); bump the digest to update.
 FROM node:lts-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
 
+# apt versions float with the trixie-slim base; pinning them breaks on each security update.
+# hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     curl \
@@ -27,7 +29,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p -m 755 /etc/apt/keyrings \
+# apt versions float with the trixie-slim base; pinning them breaks on each security update.
+# hadolint ignore=DL3008
+RUN install -d -m 755 /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
@@ -40,6 +44,8 @@ RUN mkdir -p -m 755 /etc/apt/keyrings \
 # Headful Chrome under Xvfb, NOT --headless: headless is the single loudest
 # bot-detection signal, and a virtual display costs almost nothing here.
 # Google ships Chrome for linux amd64 only, so arm64 falls back to Chromium.
+# apt versions float with the trixie-slim base; pinning them breaks on each security update.
+# hadolint ignore=DL3008
 RUN apt-get update \
     && case "$(dpkg --print-architecture)" in \
         amd64) \

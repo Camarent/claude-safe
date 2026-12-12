@@ -25,10 +25,15 @@ from pipeline.configuration import STAGE_LOCK, WORK_DIR
 
 REPO = Path(__file__).resolve().parents[3]
 CFG_KEY = "pipeline_install_check"
+SYNC_KEY = "pipeline_install_sync"
 
 
-def _cfg(command):
-    return {"pipeline_install_check": command, "branch_work": "stage/{feature}"}
+def _cfg(command, sync=None):
+    return {"pipeline_install_check": command, "pipeline_install_sync": sync, "branch_work": "stage/{feature}", "branch_release": "master"}
+
+
+def _done(rc, out="", err=""):
+    return subprocess.CompletedProcess("x", rc, out, err)
 
 
 def _phase(d, status):
@@ -42,9 +47,21 @@ class InstallCheckFunctionTests(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def _check(self, command, run):
-        with mock.patch.object(cli_feature, "project", return_value=_cfg(command)):
+    def _check(self, command, run, sync=None):
+        with mock.patch.object(cli_feature, "project", return_value=_cfg(command, sync)):
             return cli_feature.install_check(self.a, run=run)
+
+    def _git_repo(self, branches):
+        """A repo with one commit on master and each of BRANCHES; HEAD on master."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = tmp.name
+        subprocess.run(["git", "init", "-q", d], check=True)
+        subprocess.run(["git", "-C", d, "symbolic-ref", "HEAD", "refs/heads/master"], check=True)
+        subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"], check=True)
+        for b in branches:
+            subprocess.run(["git", "-C", d, "branch", b], check=True)
+        return d
 
     def test_setting_off_runs_nothing(self):
         run = mock.Mock()
@@ -94,6 +111,42 @@ class InstallCheckFunctionTests(unittest.TestCase):
         # null is temporary: pipeline.json sets the check to null until 08-finish (commit 309107b).
         self.assertIn(data[CFG_KEY], (None, "scripts/sync-claude-config.sh --compare {work_branch}"))
 
+    def test_repo_pipeline_json_sets_the_sync(self):
+        data = json.loads((REPO / "pipeline.json").read_text(encoding="utf-8"))
+        self.assertEqual(data[SYNC_KEY], "scripts/sync-claude-config.sh --apply --ref {work_branch}")
+
+    def test_unset_sync_runs_the_check_once(self):
+        run = mock.Mock(return_value=_done(1))
+        self._check("check", run)
+        self.assertEqual(run.call_count, 1)
+
+    def test_failed_check_runs_sync_then_checks_again(self):
+        d = self._git_repo(["stage/f"])
+        run = mock.Mock(side_effect=[_done(1), _done(0), _done(0)])
+        with mock.patch.object(cli_feature, "repo_dir", return_value=d):
+            self.assertIsNone(self._check("check {work_branch}", run, "sync {work_branch}"))
+        self.assertEqual([c.args[0] for c in run.call_args_list], ["check stage/f", "sync stage/f", "check stage/f"])
+
+    def test_failed_sync_blocks_with_its_output(self):
+        run = mock.Mock(side_effect=[_done(1), _done(2, "", "sync broke\n")])
+        text = self._check("check", run, "sync") or ""
+        self.assertIn("installed pipeline older than repo: sync (scripts/sync-claude-config.sh --apply), then relaunch", text)
+        self.assertIn("sync broke", text)
+        self.assertEqual(run.call_count, 2)
+
+    def test_check_still_failing_after_sync_blocks(self):
+        run = mock.Mock(side_effect=[_done(1), _done(0), _done(1, "", "still old\n")])
+        text = self._check("check", run, "sync") or ""
+        self.assertIn("still old", text)
+        self.assertEqual(run.call_count, 3)
+
+    def test_gone_work_branch_uses_the_release_branch(self):
+        d = self._git_repo([])
+        run = mock.Mock(side_effect=[_done(1), _done(0), _done(0)])
+        with mock.patch.object(cli_feature, "repo_dir", return_value=d):
+            self.assertIsNone(self._check("check {work_branch}", run, "sync --ref {work_branch}"))
+        self.assertEqual([c.args[0] for c in run.call_args_list], ["check master", "sync --ref master", "check master"])
+
 
 class RunPhaseInstallCheckTests(unittest.TestCase):
     def setUp(self):
@@ -133,6 +186,13 @@ class RunPhaseInstallCheckTests(unittest.TestCase):
         self.assertIsNone(cli_feature._run_phase(self.a, _phase("01-a", "open")))
         self.check.assert_called_once_with(self.a)
         self.block.assert_not_called()
+
+    def test_last_phase_runs_the_check_when_sync_is_set(self):
+        with open(os.path.join(self.tmp, "pipeline.json"), "w", encoding="utf-8") as f:
+            json.dump({SYNC_KEY: "scripts/sync-claude-config.sh --apply --ref {work_branch}"}, f)
+        self.phases = [_phase("01-a", "done")]
+        self.assertIsNone(cli_feature._run_phase(self.a, _phase("01-a", "open")))
+        self.check.assert_called_once_with(self.a)
 
     def test_check_fails_blocks_and_keeps_phase_done(self):
         self.phases = [_phase("01-a", "done"), _phase("02-b", "open")]

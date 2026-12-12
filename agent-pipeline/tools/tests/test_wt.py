@@ -11,7 +11,7 @@ import unittest.mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import wt
-from pipeline import worktree
+from pipeline import pr_ops, worktree
 from tests.support.tmpdirs import tracked_mkdtemp
 
 # task ids as fixed values: the path-dependence gate flags literal `task-N` text inside an assert
@@ -32,6 +32,9 @@ class WtTest(unittest.TestCase):
         p = unittest.mock.patch.dict(os.environ, ident)
         p.start()
         self.addCleanup(p.stop)
+        merged = unittest.mock.patch.object(pr_ops, "stage_pr_merged", return_value=False)  # no real `gh pr list`: a test injects its own fake
+        merged.start()
+        self.addCleanup(merged.stop)
         self.t = tracked_mkdtemp()
         self.m = f"{self.t}/main"
         os.makedirs(f"{self.m}/workspace/c")

@@ -228,13 +228,18 @@ def failure_kind(error) -> str:
     return next((kind for prefix, kind in FAIL_KIND_PREFIXES if text.startswith(prefix)), FAIL_KIND_OTHER)
 
 
+def _steps(export):
+    """-> the steps a vibe run took: the export's steps count, else its tool call rows."""
+    return export.get("steps", len([c for c in export.get("tool_calls", []) if isinstance(c, dict)]))
+
+
 def _result(route, export, seconds, error, clean, stopped, shape):
     """-> the usage dict of a vibe run (SHAPE: the claude.usage of the caller, see run), plus provider, model, lp_calls and clean_failure; error and stopped are text."""
     usage = export.get("usage") if isinstance(export.get("usage"), dict) else {}
     calls = [c for c in export.get("tool_calls", []) if isinstance(c, dict)]
     cached = usage.get("cached_input_tokens", usage.get("cached_tokens", 0))  # the real export names it cached_input_tokens
     claude_res = {
-        "num_turns": export.get("steps", len(calls)),
+        "num_turns": _steps(export),
         "usage": {
             "input_tokens": max(usage.get("input_tokens", 0) - cached, 0),
             "output_tokens": usage.get("output_tokens", 0),
@@ -353,6 +358,29 @@ def _confine_for(cwd, home, env_extra, read_dirs):
     )
 
 
+def _early_result(route, res, export, answer, shape):
+    """-> the _result of a run that ends before the report check, or None: the stop hook's BLOCKED mark, a turn cap or an empty reply, a time limit at the turn cap."""
+    seconds, rc = res["seconds"], res["rc"]
+    if answer.startswith(VIBE_BLOCKED_MARK):  # the stop hook ended the run: calls waited for an approval a headless run cannot give; the role reruns on claude
+        return _result(route, export, seconds, answer, True, "", shape)
+    if rc == 0 and not answer:  # the turn cap or an empty reply: no answer to report, so the role reruns on claude
+        return _result(route, export, seconds, f"{VIBE_TURN_CAP_MARK} (the turn cap or an empty reply)", True, "", shape)
+    if rc == TIME_LIMIT_EXIT and _steps(export) >= route["max_turns"]:  # the run took all its turns when the time limit cut it: a turn cap, not a time limit
+        return _result(route, export, seconds, f"{VIBE_TURN_CAP_MARK} (the time limit came at the turn cap)", True, "", shape)
+    return None
+
+
+def _report_failure(route, res, export, report_path, shape):
+    """-> the _result of a run whose report file is missing, a stub or has no VERDICT line, or None. A time limit keeps its own signal."""
+    rc = res["rc"]
+    if not report_path or rc == TIME_LIMIT_EXIT:  # the report file is the verdict: a time limit keeps its own signal
+        return None
+    report = _report_text(report_path)
+    if VERDICT_LINE_RE.search(report):
+        return None
+    return _result(route, export, res["seconds"], f"vibe report has no VERDICT line: {report[:ERROR_MAX] or 'no report file'}", True, "", shape)
+
+
 def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape, report_path=None):
     """Classify the last attempt RES -> the _result dict: transient, crash, no export, diff violation, time limit or success.
     report_path: the report file the run had to write; its VERDICT line decides. Without it the reply text decides."""
@@ -362,16 +390,12 @@ def _outcome(route, res, retries, cwd, base, allowed_paths, allow_claude, shape,
     seconds, rc, export = res["seconds"], res["rc"], res["export"]
     export = export or {}
     answer = str(export.get("result") or "").strip()
-    if answer.startswith(VIBE_BLOCKED_MARK):  # the stop hook ended the run: calls waited for an approval a headless run cannot give; the role reruns on claude
-        return _result(route, export, seconds, answer, True, "", shape)
-    if rc == 0 and not answer:  # the turn cap or an empty reply: no answer to report, so the role reruns on claude
-        return _result(route, export, seconds, f"{VIBE_TURN_CAP_MARK} (the turn cap or an empty reply)", True, "", shape)
-    if (
-        report_path and rc != TIME_LIMIT_EXIT
-    ):  # the report file is the verdict: a missing file, a stub or one without its VERDICT line reruns on claude; a time limit keeps its own signal
-        report = _report_text(report_path)
-        if not VERDICT_LINE_RE.search(report):
-            return _result(route, export, seconds, f"vibe report has no VERDICT line: {report[:ERROR_MAX] or 'no report file'}", True, "", shape)
+    early = _early_result(route, res, export, answer, shape)
+    if early is not None:
+        return early
+    report = _report_failure(route, res, export, report_path, shape)
+    if report is not None:
+        return report
     if base is not None:
         bad = diff_check(cwd, base, allowed_paths, allow_claude)
         if bad:

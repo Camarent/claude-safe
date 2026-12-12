@@ -10,7 +10,7 @@ import unittest.mock
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch_verdicts, driver
+from pipeline import cli_orch, cli_orch_verdicts, driver
 from pipeline.configuration.verdicts import DEV, REVIEWER, WIP_SUBJECT
 
 TASK = "task-1"
@@ -57,13 +57,25 @@ class WipCommitNoReportTest(unittest.TestCase):
         with open(os.path.join(self.repo, "new.txt"), "w", encoding="utf-8") as fh:
             fh.write("new\n")
 
-    def run_dev(self, session_fn):
+    def run_dev(self, session_fn, dispatch=None):
         """One dev dispatch through run_one; SESSION_FN runs in place of the dev session (it gets the report path)."""
         with (
             unittest.mock.patch.object(driver, "_dev_session", session_fn),
             unittest.mock.patch.object(driver, "orch", lambda *a: {}),
         ):
-            driver.run_one(self.c, dict(DISPATCH))
+            driver.run_one(self.c, dict(DISPATCH) if dispatch is None else dispatch)
+
+    def next_dispatch(self):
+        """The dispatch the driver gets from the orch next path: cmd_next prints it (only decide is stubbed)."""
+        act = {"action": "dispatch", "dispatches": [dict(DISPATCH)]}
+        with (
+            unittest.mock.patch.object(cli_orch, "warm_index"),
+            unittest.mock.patch.object(cli_orch, "decide", return_value=act),
+            unittest.mock.patch.object(cli_orch, "jprint") as out,
+        ):
+            cli_orch.cmd_next(SimpleNamespace(dir=self.c.dir, stage=self.c.stage))
+        (d,) = out.call_args.args[0]["dispatches"]
+        return d
 
     def job_commits(self):
         return _git(self.repo, "log", "--format=%s", f"{self.base}..{JOB_BRANCH}").splitlines()
@@ -85,6 +97,14 @@ class WipCommitNoReportTest(unittest.TestCase):
             return {"stopped": True, "error": True, "result": "wave: driver stopped, session killed"}
 
         self.run_dev(stopped)
+        self.assertEqual(self.job_commits(), [WIP_SUBJECT.format(task=TASK)])
+
+    def test_next_dispatch_keeps_its_role_so_a_cut_dev_is_wip_committed(self):
+        def cut(c, d, f, args):
+            self.edit_worktree()
+            return {"error": True, "result": "wave: session timeout"}
+
+        self.run_dev(cut, self.next_dispatch())
         self.assertEqual(self.job_commits(), [WIP_SUBJECT.format(task=TASK)])
 
     def test_reported_dispatch_makes_no_commit(self):

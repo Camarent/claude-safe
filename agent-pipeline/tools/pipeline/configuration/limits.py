@@ -54,7 +54,10 @@ LANG_IGNORES = (
     (("Cargo.toml",), ("target/",)),
 )  # prepare_repo.py: marker files in the repo root -> .gitignore lines for that language (only detected languages get lines; untracked build output stops the dirty-tree preflight)
 GITATTRIBUTES_FILE = ".gitattributes"  # prepare_repo.py: the repo's tracked attributes file, gets GITATTRIBUTES_LINES when a notes or changelog file exists
-GITATTRIBUTES_LINES = (".notes/later.md merge=union", "CHANGELOG.md merge=union")  # prepare_repo.py: union merge keeps both sides of parallel appends
+GITATTRIBUTES_LINES = (
+    ".notes/later.md merge=union",
+    "{changelog} merge=union",
+)  # prepare_repo.py: union merge keeps both sides of parallel appends; {changelog} = the changelog_file setting
 AUDIT_TOOLS_TAG = "audit-tools"  # prepare_repo.py: info string of the AUDIT.md fenced block checked for malformed lines
 AUDIT_TOOLS_MIN_FIELDS = 4  # `name | cwd | command | parser` (audit/audit_run.py rejects fewer)
 WORKTREES_KEY = "worktrees"  # prepare_repo.py: pipeline.json key reported (and added with --add-worktrees) when missing
@@ -133,6 +136,7 @@ PATH_HINT = "put it on the driver's PATH (install it there, or `export PATH=<its
 PREREVIEW_SKIP_REVIEWER, PREREVIEW_SKIP_ASK = "reviewer", "ask_main"  # values of the `prereview_skip` setting
 ENV_PREREVIEW_SKIP = "PIPELINE_PREREVIEW_SKIP"  # env override of `prereview_skip`
 PREREVIEW_FREE_ROUNDS = 2  # pre-review FAILs per task that go back to the dev without costing a dev try; after that the paid reviewer runs
+CHANGELOG_DIFF_FLAG = "--unified=0"  # git diff flag of the PR body changelog read: changed lines only, no context lines
 GATE_FREE_ROUNDS = 2  # task gate runs per task that may go red and back to the dev without costing a dev try; the next red goes to one Sonnet dev run, a red after that to the lead
 HAIKU_DEV_TRIES = 2  # Haiku dev runs per task before the dev moves to Sonnet
 SESSION_TIMEOUT_S = 1800.0  # one headless session (env WAVE_TIMEOUT overrides)
@@ -386,6 +390,7 @@ EV_SESSION_END = "session_end"  # orch.jsonl: a dispatch's session ended with no
 SESSION_TIMEOUT_RESULT = "wave: session timeout"  # result of a claude run killed at its wall cap; session_end reason maps it
 CLAUDE_RC_PREFIX = "wave: claude rc="  # result of a claude run that exited non-zero; the exit code follows the prefix
 SESSION_END_STOPPED = "driver stopped"  # session_end reason: the driver stopped while the session ran
+SESSION_END_STOPPED_BY = "driver stopped by {}"  # the same reason once the stop signal is known (its name and number fill the braces)
 SESSION_END_WALL_CAP = "wall cap"  # session_end reason: the session hit its wall-clock cap
 SESSION_END_TURN_CAP = "turn cap {}"  # session_end reason: the session hit its turn cap (the cap value fills the braces)
 SESSION_END_UNKNOWN = "unknown"  # session_end reason as cmd_next names it when the stage log has no session_end event for the dispatch

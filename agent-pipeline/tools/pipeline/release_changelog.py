@@ -3,7 +3,6 @@
 import datetime
 import re
 
-CHANGELOG_FILE = "CHANGELOG.md"
 SECTION_HEADING = "## ["  # a version section starts with this; the new one goes above the first
 TITLE_TYPE = re.compile(r"^(?P<type>[a-z]+)(\([^)]*\))?!?: (?P<text>.+)$")
 RELEASE_COMMIT_TYPE = "chore(release)"

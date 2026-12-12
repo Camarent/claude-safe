@@ -5,6 +5,7 @@ import re
 import shlex
 
 from . import task_text
+from .configuration import WORK_DIR
 from .util import read_text
 
 # An escaped pair (`\\`, `\[`) is consumed first, so only an unescaped `[...]` class matches as a class.
@@ -58,6 +59,25 @@ def _test_line_errors(line, tid) -> list[str]:
     return errors
 
 
+def _is_relative_work_path(word) -> bool:
+    """True for a word that names the work folder by a relative path (`.work/...`, `./.work/...`)."""
+    base = word[2:] if word.startswith("./") else word
+    return base == WORK_DIR or base.startswith(WORK_DIR + "/")
+
+
+def _work_path_errors(line, tid) -> list[str]:
+    """`test-line:` errors for one Test: line LINE that enters (`cd`) or reads a relative work-folder path: a job worktree has no work folder. An absolute path to it, or a tracked path, is clean."""
+    try:
+        tokens = shlex.split(line)
+    except ValueError:
+        return []
+    return [
+        f"test-line: {tid}: Test line uses the relative work-folder path {tok}: a job worktree has no {WORK_DIR} folder, so use the absolute path to it"
+        for tok in tokens
+        if _is_relative_work_path(tok)
+    ]
+
+
 def _is_path_word(word) -> bool:
     """True for a word of path characters that has a `/` or a letter extension (`e.g` and `3.10` are no path)."""
     if not word.replace("_", "").replace("-", "").replace(".", "").replace("/", "").isalnum():
@@ -83,7 +103,7 @@ def check_test_lines(d, tid, repo) -> list[str]:
     text = read_text(os.path.join(d, tid + ".md"))
     probs = []
     for line in task_text.field(text, "Test"):
-        probs += _test_line_errors(line, tid)
+        probs += _test_line_errors(line, tid) + _work_path_errors(line, tid)
     predicted = set(" ".join(task_text.field(text, "Predicted paths")).replace(",", " ").replace("`", " ").split())
     for word in sorted(_done_paths(text) - predicted):
         probs.append(f"done-path: {tid}: Done names {word} but Predicted paths does not list it")

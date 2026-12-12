@@ -10,11 +10,13 @@ import os
 import re
 
 from . import gitx, webskip
+from .configuration.env import DEFAULT_WORKSPACE
 from .configuration.gitbranch import release_branch
 from .configuration.layout import ORCH_LOG, PHASES_DIR, PLAN_FILE, TASKS_FILE, WORK_DIR
-from .configuration.limits import EV_SKIP
+from .configuration.limits import CHANGELOG_DIFF_FLAG, EV_SKIP
 from .configuration.literals import tool_setting
 from .configuration.project import project, repo_dir
+from .configuration.public import PUBLIC_HOME_PREFIX
 from .release_changelog import SECTION_HEADING
 from .stagedir import stage_root
 from .util import read_jsonl, read_text
@@ -27,6 +29,17 @@ ITEM_NUMBER = re.compile(  # a parenthesised item tag with all its text, else a 
     r"\(\s*items?\s+\d[^()]*\)|\bitems?\s+\d+(?:(?:\s*[,-]\s*|\s+(?:and|to)\s+)\d+)*\b", re.IGNORECASE
 )
 TASK_ID = re.compile(r"\btask-[\w-]+")
+WORKSPACE_PATH = re.compile(re.escape(DEFAULT_WORKSPACE) + r"\S*")  # a workspace path, with the rest of its token
+
+
+def _home_path():
+    """-> the home-folder path pattern: the current home dir and the public home-folder prefix, each with the rest of its token. No home-dir alternative
+    when HOME resolves to "/" (root container, where "/" + rest would eat every path) or does not resolve ("~")."""
+    home = os.path.expanduser("~").rstrip("/")
+    alts = [re.escape(PUBLIC_HOME_PREFIX) + r"\S*"]
+    if home and home != "~":
+        alts.insert(0, re.escape(home) + r"\S*")
+    return re.compile("|".join(alts))
 
 
 def _phase_names(root, stage):
@@ -38,8 +51,8 @@ def _phase_names(root, stage):
 
 
 def _scrub(text, phase_names=()):
-    """-> TEXT without task ids, the given phase folder names, work folder paths and item numbers; the blanks collapsed."""
-    patterns = [WORK_PATH, ITEM_NUMBER, TASK_ID]
+    """-> TEXT without task ids, the given phase folder names, work folder paths, home and workspace paths and item numbers; the blanks collapsed."""
+    patterns = [WORK_PATH, _home_path(), WORKSPACE_PATH, ITEM_NUMBER, TASK_ID]
     if phase_names:  # a whole folder name only: `03-fixer-pr` yes, `30-day` never
         patterns.append(re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(n) for n in phase_names) + r")(?![\w-])"))
     for pattern in patterns:
@@ -115,7 +128,7 @@ def _effects(root, phase_names):
     rel = release_branch(repo, cfg)
     remote, changelog = tool_setting("GIT_REMOTE"), cfg["changelog_file"]
     base = f"{remote}/{rel}" if gitx.run(repo, "rev-parse", "--verify", "-q", f"refs/remotes/{remote}/{rel}").returncode == 0 else rel
-    diff = gitx.run(repo, "diff", "--unified=0", f"{base}...HEAD", "--", changelog)
+    diff = gitx.run(repo, "diff", CHANGELOG_DIFF_FLAG, f"{base}...HEAD", "--", changelog)
     if diff.returncode:
         return []
     added = {line[1:].strip() for line in diff.stdout.splitlines() if line.startswith("+") and not line.startswith("+++")}

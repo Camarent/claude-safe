@@ -105,6 +105,19 @@ class RedAndPending(unittest.TestCase):
     def test_cancelled_run_is_red(self):
         self.assertEqual(red(rows_of(run_row("ci", conclusion="cancelled"))), ["ci"])
 
+    def test_cancelled_run_superseded_by_success_is_not_red(self):
+        self.assertEqual(red(rows_of(run_row("ci", conclusion="cancelled"), run_row("ci"))), [])
+
+    def test_cancelled_run_superseded_by_pending_run_is_not_red(self):
+        runs = rows_of(run_row("ci", conclusion="cancelled"), run_row("ci", status="in_progress", conclusion=""))
+        self.assertEqual(red(runs), [])
+
+    def test_cancelled_run_superseded_by_failure_is_red_by_the_failure(self):
+        self.assertEqual(red(rows_of(run_row("ci", conclusion="cancelled"), run_row("ci", conclusion="failure"))), ["ci"])
+
+    def test_cancelled_run_of_another_name_stays_red(self):
+        self.assertEqual(red(rows_of(run_row("lint", conclusion="cancelled"), run_row("ci"))), ["lint"])
+
     def test_completed_run_without_conclusion_is_red(self):
         runs = rows_of(run_row("ci", conclusion=""), run_row("lint"))
         self.assertEqual(red(runs), ["ci"])

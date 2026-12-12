@@ -15,7 +15,7 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline.configuration import DONE, FAIL, MUTATION_LABEL, VERDICT_PREFIX
+from pipeline.configuration import DONE, FAIL, MUTATION_LABEL, VERDICT_PREFIX, VERIFY_REPORT_FILE_PATTERN
 
 PREFLIGHT_WHY = "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev"
 PREFLIGHT_TOOLS = ("vulture", "lizard", "madge", "knip")  # the audit tools of AUDIT.md: a Done line naming one needs its output in the report
@@ -23,6 +23,8 @@ DONE_LINE = re.compile(r"^Done:.*$", re.M)
 MUTATION_NAMED = re.compile(
     rf"{re.escape(MUTATION_LABEL)}\s*[:\-]\s*(?!<)\S", re.I
 )  # the report names the mutation it ran: `mutation: <what was changed>`; an unfilled `<...>` template placeholder does not count
+VERIFY_REPORT_FILE = re.compile(VERIFY_REPORT_FILE_PATTERN)  # the file name retry --verify gives its own report; the label and pattern live in configuration
+VERIFY_DONE_LINE = re.compile(rf"^{re.escape(VERDICT_PREFIX)}{re.escape(DONE)}\s*$", re.M)  # the verdict line of a green retry --verify report
 CANDIDATE_WORD = re.compile(r"\bcandidates?\b", re.I)
 DIFF_PATH = re.compile(r"^diff --git a/\S+ b/(\S+)", re.M)  # one per changed file of a `git diff` text
 DELETED_FILE = re.compile(r"^deleted file mode ", re.M)  # a block of a `git diff` text that removes the file
@@ -46,19 +48,20 @@ def _tool_msgs(done_text: str, report_text: str) -> list[str]:
     ]
 
 
-def _mutation_msgs(done_text: str, report_text: str, changed: list[str]) -> list[str]:
-    """-> one message when the Done line asks a mutation or a test file changed, and the report names no mutation."""
+def _mutation_msgs(done_text: str, report_text: str, changed: list[str], verify: bool = False) -> list[str]:
+    """-> one message when the Done line asks a mutation or a test file changed, and the report names no mutation. The retry --verify report (`verify`) is exempt."""
     tests = [p for p in changed if TEST_FILE.search(p)]
     asked = _names("mutation", done_text)
-    if not (asked or tests) or MUTATION_NAMED.search(report_text):
+    if not (asked or tests) or MUTATION_NAMED.search(report_text) or verify:
         return []
     why = "the Done line asks a mutation" if asked else "a changed test (" + ", ".join(tests) + ")"
     return [f"{why}; the report names none (`mutation: <what was changed>`)"]
 
 
-def check(done_text: str, report_text: str, changed: list[str] | tuple[str, ...] = ()) -> list[str]:
-    """-> one message per rule the dev report breaks against the Done line text and the changed files; [] when every rule holds or the Done line asks nothing."""
-    msgs = _tool_msgs(done_text, report_text) + _mutation_msgs(done_text, report_text, list(changed))
+def check(done_text: str, report_text: str, changed: list[str] | tuple[str, ...] = (), report_name: str = "") -> list[str]:
+    """-> one message per rule the dev report breaks against the Done line text and the changed files; [] when every rule holds or the Done line asks nothing. `report_name` is the report's file name: a retry --verify report is exempt from the mutation rule."""
+    verify = VERIFY_REPORT_FILE.fullmatch(report_name) is not None and VERIFY_DONE_LINE.search(report_text) is not None
+    msgs = _tool_msgs(done_text, report_text) + _mutation_msgs(done_text, report_text, list(changed), verify)
     if CANDIDATE_WORD.search(done_text) and not CANDIDATE_WORD.search(report_text):
         msgs.append("the Done line asks a candidate list; the report has none")
     return msgs
@@ -79,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         done = done_line(f.read())
     with open(a.report, encoding="utf-8", errors="replace") as f:
         report = f.read()
-    msgs = check(done, report, a.changed) if done else []
+    msgs = check(done, report, a.changed, os.path.basename(a.report)) if done else []
     print(f"{VERDICT_PREFIX}{FAIL if msgs else DONE}")
     print("\n".join(msgs) or "report preflight: every Done rule holds")
     return 0

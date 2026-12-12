@@ -10,12 +10,26 @@ A test also counts when its text contains the file name of a planned path (`plan
 a test that pins a file by name (an ast or text scan) is affected by that file even without an import."""
 
 import ast
+import json
 import os
 import re
+import shlex
 import sys
 
 # The basename of a test file; mirrors planning.AFFECTED_TEST_NAME_RE (this script runs without the pipeline package).
 AFFECTED_TEST_NAME_RE = re.compile(r"(?:test_[^/]+|[^/]+_test|[^/]+\.(?:test|spec))\.\w+")
+
+# The wrapper's test subcommand, which passes its arguments to ptest.py; mirrors plan_ptest.DEV_TEST_CMD (this script runs without the pipeline package).
+DEV_TEST_CMD = ("scripts/dev.sh", "test")
+
+
+def runs_ptest(cmd) -> bool:
+    """-> True when the shell command CMD runs ptest: the `scripts/dev.sh test` wrapper or a ptest.py file."""
+    try:
+        toks = shlex.split(cmd)
+    except ValueError:
+        return False
+    return any(tok.endswith("ptest.py") for tok in toks) or any(tuple(toks[i : i + 2]) == DEV_TEST_CMD for i in range(len(toks) - 1))
 
 
 def module_name(path, root) -> str:
@@ -41,29 +55,64 @@ def imported_names(source) -> set[str]:
     return names
 
 
-def importers(paths, tests_dir, root) -> list[str]:
-    """-> sorted test files under tests_dir (relative to it) that import a module of any planned path or name a planned file. Helpers and conftest.py are never listed: only names AFFECTED_TEST_NAME_RE matches."""
+def _test_files(tests_dir, recursive):
+    """-> (dirpath, name) of every file under tests_dir; only the files directly in it when not RECURSIVE."""
+    for dirpath, _, files in os.walk(tests_dir):
+        for name in files:
+            yield dirpath, name
+        if not recursive:
+            return
+
+
+def importers(paths, tests_dir, root, recursive=True) -> list[str]:
+    """-> sorted test files under tests_dir (relative to it) that import a module of any planned path or name a planned file. RECURSIVE False keeps only the flat tests dir (a runner that does not walk sub-folders). Helpers and conftest.py are never listed: only names AFFECTED_TEST_NAME_RE matches."""
     wanted = {m for m in (module_name(p, root) for p in paths) if m}
     file_names = {os.path.basename(p) for p in paths if p.endswith(".py")}
     if not wanted and not file_names:
         return []
     found = []
-    for dirpath, _, files in os.walk(tests_dir):
-        for name in files:
-            if not name.endswith(".py") or not AFFECTED_TEST_NAME_RE.fullmatch(name):
-                continue
-            full = os.path.join(dirpath, name)
-            with open(full, encoding="utf-8") as fh:
-                text = fh.read()
-            if imported_names(text) & wanted or any(file_name in text for file_name in file_names):
-                found.append(os.path.relpath(full, tests_dir))
+    for dirpath, name in _test_files(tests_dir, recursive):
+        if not name.endswith(".py") or not AFFECTED_TEST_NAME_RE.fullmatch(name):
+            continue
+        full = os.path.join(dirpath, name)
+        with open(full, encoding="utf-8") as fh:
+            text = fh.read()
+        if imported_names(text) & wanted or any(file_name in text for file_name in file_names):
+            found.append(os.path.relpath(full, tests_dir))
     return sorted(found)
 
 
+def _repo_of(root) -> str | None:
+    """-> the nearest ancestor of ROOT (ROOT included) that holds a pipeline.json, None when there is none."""
+    d = os.path.abspath(root)
+    while True:
+        if os.path.isfile(os.path.join(d, "pipeline.json")):
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
+
+
+def _flat_runner(repo) -> bool:
+    """-> True when the project's `affected_test_cmd` (pipeline.local.json over pipeline.json at REPO) runs ptest, so only the flat tests dir is read."""
+    for name in ("pipeline.local.json", "pipeline.json"):
+        try:
+            with open(os.path.join(repo, name), encoding="utf-8") as fh:
+                cmd = json.load(fh).get("affected_test_cmd")
+        except (OSError, ValueError):
+            continue
+        if isinstance(cmd, str):
+            return runs_ptest(cmd)
+    return False
+
+
 def main(argv) -> int:
-    """CLI: prints the affected test files of the planned paths as one comma-separated line."""
+    """CLI: prints the affected test files of the planned paths as one comma-separated line; only the files the project's runner discovers (flat tests dir when its affected_test_cmd runs ptest)."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    print(",".join(importers(argv, os.path.join(root, "tests"), root)))
+    repo = _repo_of(root)
+    recursive = repo is None or not _flat_runner(repo)
+    print(",".join(importers(argv, os.path.join(root, "tests"), root, recursive=recursive)))
     return 0
 
 

@@ -10,7 +10,7 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import claude, metrics, slow_suite, util
+from . import claude, claude_proc, metrics, slow_suite, util
 from . import session as session_mod
 from .audit_phases import save_audit_reply
 from .cli_orch_verdicts import wip_commit
@@ -46,6 +46,7 @@ from .configuration import (
     SCRIPT_OUTPUT_MAX,
     SESSION_END_EXIT_CODE,
     SESSION_END_STOPPED,
+    SESSION_END_STOPPED_BY,
     SESSION_END_TURN_CAP,
     SESSION_END_WALL_CAP,
     SESSION_TIMEOUT_RESULT,
@@ -261,7 +262,7 @@ def _driver_stopped(u) -> bool:
 def session_end_reason(u) -> str:
     """-> why a dispatch's session ended with no report, from its usage U: the driver stop, the wall cap, the turn cap, the claude exit code; else the first line of its result."""
     if _driver_stopped(u):
-        return SESSION_END_STOPPED
+        return SESSION_END_STOPPED_BY.format(claude_proc.STOP_SIGNAL) if claude_proc.STOP_SIGNAL else SESSION_END_STOPPED
     result = u.get("result") or ""
     if result == SESSION_TIMEOUT_RESULT:
         return SESSION_END_WALL_CAP
@@ -368,10 +369,10 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
             u, reset_failed = _review_session(c, d, f, args)
     if _driver_stopped(u):  # the driver is stopping: the session has no answer, so the report is not written
         _session_end(c, d, u)
-        wip_commit(c.dir, c.stage, d)  # a cut keeps the worktree's work: WIP commit on the job branch
+        wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})  # a cut keeps the worktree's work: WIP commit on the job branch
         return d, u, {}
     if not read_text(f).strip():  # the session ended with no report: its work in progress goes to the job branch before the next try
-        wip_commit(c.dir, c.stage, d)
+        wip_commit(c.dir, c.stage, {**d, "task": dispatch_task(c, d)})
         if u.get("error"):  # a failed session that wrote no report: log why it ended
             _session_end(c, d, u)
         write_text(f, u["result"])

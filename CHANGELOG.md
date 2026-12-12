@@ -3,6 +3,32 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.5] - 2026-12-11
+
+### Added
+
+- changelog_file setting names the release changelog and gitattributes line
+- driver runs pipeline_install_sync when the install check fails
+
+### Fixed
+
+- use DEV and REVIEWER constants in verify retry and tries_ask
+- address task-10 review findings (gh_auth injection, xdist worker trap, nits)
+- hadolint clean, root HOME removed on early exit, versioned lint tool cache
+- squash head match by subject, changed-files name from layout constants
+- superseded cancelled run is not red
+- acceptance refuses an empty file, help test pins the command
+- affected.py CLI lists only runner-discovered tests; reuse plan_ptest ptest helper; run test_plan_affected_set.py in Test line
+- changed-test gate uses named separators and a bool path flag
+
+### Changed
+
+- closing record of the 26 later-clear-2 items and orch-pipeline settings
+- name the public home-folder prefix in the docstring, no literal home path
+- MISSING verdict constant apart from UNKNOWN
+- split vibe _outcome into early and report checks for CCN
+- split fixer supervise into run and skip-line helpers
+
 ## [0.6.4] - 2026-12-11
 
 ### Added
