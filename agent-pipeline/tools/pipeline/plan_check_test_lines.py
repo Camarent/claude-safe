@@ -5,7 +5,7 @@ import re
 import shlex
 
 from . import task_text
-from .configuration import WORK_DIR
+from .configuration import DONE_WHEN_EXTS, WORK_DIR
 from .util import read_text
 
 # An escaped pair (`\\`, `\[`) is consumed first, so only an unescaped `[...]` class matches as a class.
@@ -97,6 +97,27 @@ def _done_paths(text) -> set[str]:
     return words
 
 
+def _predicted_words(text) -> list[str]:
+    """The Predicted paths of the task, commas and backticks stripped."""
+    return " ".join(task_text.field(text, "Predicted paths")).replace(",", " ").replace("`", " ").split()
+
+
+def _done_path_error(word, tid, predicted) -> str | None:
+    """`done-path:` error for one Done: path word WORD of PREDICTED paths, None when it names a listed file. A word with a `/` must equal a listed path. A bare basename must match exactly one listed path (two or more: the error lists them). `STEM.symbol` is the symbol form of a listed file STEM."""
+    if "/" in word:
+        return None if word in predicted else f"done-path: {tid}: Done names {word} but Predicted paths does not list it"
+    names = [p for p in predicted if os.path.basename(p) == word]
+    if len(names) == 1:
+        return None
+    if len(names) > 1:
+        return f"done-path: {tid}: Done names {word}, a basename of {len(names)} Predicted paths ({', '.join(names)}): give the full path"
+    head, _, suffix = word.rpartition(".")
+    # the symbol form: the suffix is no file extension (`cardHost.tsx` names a file, not a symbol of cardHost.ts)
+    if suffix not in DONE_WHEN_EXTS and any(os.path.splitext(os.path.basename(p))[0] == head for p in predicted):
+        return None
+    return f"done-path: {tid}: Done names {word} but Predicted paths does not list it"
+
+
 def check_test_lines(d, tid, repo) -> list[str]:
     """Problems in the Test: lines and Done: paths of task TID (in folder D). `test-line:` and `done-path:` entries are errors. REPO is the repo the task runs in."""
     del repo  # kept for the check_test_lines(d, tid, repo) signature; no check reads it yet
@@ -104,7 +125,9 @@ def check_test_lines(d, tid, repo) -> list[str]:
     probs = []
     for line in task_text.field(text, "Test"):
         probs += _test_line_errors(line, tid) + _work_path_errors(line, tid)
-    predicted = set(" ".join(task_text.field(text, "Predicted paths")).replace(",", " ").replace("`", " ").split())
-    for word in sorted(_done_paths(text) - predicted):
-        probs.append(f"done-path: {tid}: Done names {word} but Predicted paths does not list it")
+    predicted = _predicted_words(text)
+    for word in sorted(_done_paths(text)):
+        err = _done_path_error(word, tid, predicted)
+        if err:
+            probs.append(err)
     return probs
