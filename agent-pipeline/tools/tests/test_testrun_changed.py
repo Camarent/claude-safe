@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -98,6 +99,53 @@ class TestChangedTestFiles(unittest.TestCase):
         self.assertEqual(verdict, "DONE")
         self.assertEqual(len(calls), 1)
         self.assertIn("not run", note)
+
+    def test_bash_c_test_line_is_never_the_changed_test_runner(self):
+        verdict, note, calls = self.run_case(
+            "Test: cs-qrun -- bash -c 'scripts/dev.sh test' test_listed.py\n", [self.LISTED], [self.NEW], red_name="test_guard.py"
+        )
+        self.assertEqual(verdict, "DONE")
+        self.assertEqual(len(calls), 1)
+        self.assertFalse(any("test_guard.py" in argv for argv in calls))
+        self.assertIn("not run", note)
+
+    def test_bash_combined_flag_test_line_is_never_the_changed_test_runner(self):
+        verdict, note, calls = self.run_case(
+            "Test: cs-qrun -- bash -lc 'scripts/dev.sh test' test_listed.py\n", [self.LISTED], [self.NEW], red_name="test_guard.py"
+        )
+        self.assertEqual(verdict, "DONE")
+        self.assertEqual(len(calls), 1)
+        self.assertFalse(any("test_guard.py" in argv for argv in calls))
+        self.assertIn("not run", note)
+
+    def test_bash_c_with_options_between_is_never_the_changed_test_runner(self):
+        for test_line in ("Test: cs-qrun -- bash -e -c 'exit 0' test_listed.py\n", "Test: cs-qrun -- sh -x -c 'exit 0' test_listed.py\n"):
+            with self.subTest(test_line=test_line):
+                verdict, note, calls = self.run_case(test_line, [self.LISTED], [self.NEW], red_name="test_guard.py")
+                self.assertEqual(verdict, "DONE")
+                self.assertEqual(len(calls), 1)
+                self.assertFalse(any("test_guard.py" in argv for argv in calls))
+                self.assertIn("not run", note)
+
+    def test_no_runner_runs_changed_files_through_affected_test_cmd(self):
+        d = repo("Test: true\n", [self.LISTED], [self.NEW])
+        with open(os.path.join(d, "pipeline.json"), "w") as f:
+            json.dump({"affected_test_cmd": "ptest {files}"}, f)
+        calls = []
+
+        def runner(argv, **_kw):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        verdict, note = testrun.run("s", "t1", d, runner=runner, scan=lambda *_a: [], diff_fn=lambda *_a: "")
+        self.assertEqual(verdict, "DONE")
+        self.assertIn(["ptest", self.NEW], calls)
+        self.assertIn("affected_test_cmd", note)
+
+    def test_no_runner_and_no_affected_test_cmd_only_notes(self):
+        verdict, note, calls = self.run_case("Test: true\n", [self.LISTED], [self.NEW], red_name="test_guard.py")
+        self.assertEqual((verdict, len(calls)), ("DONE", 1))
+        self.assertIn("changed test file(s) not run: no runner", note)
 
     def test_changed_test_under_skipped_dir_is_noted_not_run(self):
         verdict, note, calls = self.run_case(

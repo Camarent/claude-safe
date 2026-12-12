@@ -55,6 +55,8 @@ from pipeline.configuration import (
     GIT_TIMEOUT_S,
     MARKER_NODE_SEP,
     REPO_PATH_SEP,
+    SHELL_COMMAND_FLAG_RE,
+    SHELL_RUNNER_WORDS,
     TEST_ENV_KEY,
     WORK_DIR,
     project,
@@ -224,10 +226,25 @@ def _argv_selectors(argv):
     return [t for t in argv if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(t.split(MARKER_NODE_SEP)[0]))]
 
 
+def _shell_argv(argv):
+    """-> True when ARGV runs a shell string: a SHELL_RUNNER_WORDS word (by basename) with a SHELL_COMMAND_FLAG_RE word (-c, -lc, -xc) somewhere after it, before the first test-file argument. Options may sit between the two (`bash -e -c`). Such a string is opaque, so no test file can be handed to it as an argument."""
+    for i, word in enumerate(argv):
+        if os.path.basename(word) not in SHELL_RUNNER_WORDS:
+            continue
+        for later in argv[i + 1 :]:
+            if _argv_selectors([later]):
+                break
+            if re.fullmatch(SHELL_COMMAND_FLAG_RE, later):
+                return True
+    return False
+
+
 def _runner_prefix(parts):
-    """-> (argv before the first test-file argument, True when that argument is a repo path) of the first Test line part PARTS that names a test file after a runner word; (None, False) when none does."""
+    """-> (argv before the first test-file argument, True when that argument is a repo path) of the first Test line part PARTS that names a test file after a runner word; (None, False) when none does. A shell-string part (_shell_argv) is never a runner."""
     for part in parts:
         argv = _split(part)
+        if _shell_argv(argv):
+            continue
         sel = _argv_selectors(argv)
         if sel and argv.index(sel[0]):
             return argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0]
@@ -250,7 +267,7 @@ def _changed_test_files(cwd, base):
 
 
 def _changed_tests(cwd, d, stage, parts, runner, slots):
-    """-> (red verdict or None, notes). Runs the changed or new test files of the job diff that no Test line PARTS selects, with the runner of the first Test line that names a test file. A Test line set with no test-file argument runs none: the files are a note only, never a new failure."""
+    """-> (red verdict or None, notes). Runs the changed or new test files of the job diff that no Test line PARTS selects: with the runner of the first Test line that names a test file, else with the project's affected_test_cmd. With neither, the files are a note only, never a new failure."""
     runnable, skipped = _changed_test_files(cwd, job_base(cwd, d, stage))
     selected = {os.path.basename(s.split(MARKER_NODE_SEP)[0]) for part in parts for s in _argv_selectors(_split(part))}
     todo = [n for n in runnable if os.path.basename(n) not in selected]
@@ -258,11 +275,15 @@ def _changed_tests(cwd, d, stage, parts, runner, slots):
     if not todo:
         return None, notes
     prefix, by_path = _runner_prefix(parts)
-    if prefix is None:
-        return None, [*notes, f"{len(todo)} changed test file(s) not run: no Test line passes a test file to its runner: {' '.join(todo)}"]
-    names = [n if by_path else os.path.basename(n) for n in todo]
-    red = _run_line(cwd, shlex.join([*prefix, *names]), runner, slots)
-    return red, [*notes, f"{len(names)} changed test file(s) run with the Test line runner: {' '.join(names)}"]
+    if prefix is not None:
+        names = [n if by_path else os.path.basename(n) for n in todo]
+        red = _run_line(cwd, shlex.join([*prefix, *names]), runner, slots)
+        return red, [*notes, f"{len(names)} changed test file(s) run with the Test line runner: {' '.join(names)}"]
+    template = project(d).get(AFFECTED_TEST_CMD_KEY)
+    if not template or _shell_argv(_split(template)):
+        return None, [*notes, f"{len(todo)} changed test file(s) not run: no runner: {' '.join(todo)}"]
+    red = _run_line(cwd, template.replace("{files}", " ".join(shlex.quote(n) for n in todo)), runner, slots)
+    return red, [*notes, f"{len(todo)} changed test file(s) run with the affected_test_cmd: {' '.join(todo)}"]
 
 
 def _gate(cwd, d, stage, scan):
@@ -327,6 +348,8 @@ def _affected_cmd(text, d, cwd="."):
     items = [f.strip() for f in task_affected_tests(text).split(",") if f.strip()]
     if not template or not items:
         return "", ""
+    if _shell_argv(_split(template)):
+        return "", _not_run_note(len(items))
     files = [f for f in (_affected_file(cwd, i) for i in items) if f]
     if not files:
         return "", _not_run_note(len(items))

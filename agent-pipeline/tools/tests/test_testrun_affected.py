@@ -52,6 +52,11 @@ class AffectedRun(unittest.TestCase):
         self.assertEqual(run(box(self.TASK))[2], [["true"]])
         self.assertEqual(run(box("Test: true\nAffected tests: none\n", "ptest {files}"))[2], [["true"]])
 
+    def test_a_bash_c_affected_test_cmd_runs_nothing_and_notes(self):
+        v, note, calls = run(box(self.TASK, "bash -c 'ptest {files}'"))
+        self.assertEqual((v, calls), ("DONE", [["true"]]))
+        self.assertIn("not run", note)
+
     def test_files_over_the_cap_are_left_to_the_final_test(self):
         names = ",".join(f"test_{i}.py" for i in range(testrun.AFFECTED_RUN_MAX + 3))
         v, note, calls = run(box(f"Test: true\nAffected tests: {names}\n", "ptest {files}", [f"test_{i}.py" for i in range(testrun.AFFECTED_RUN_MAX + 3)]))
