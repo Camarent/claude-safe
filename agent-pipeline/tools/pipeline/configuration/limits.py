@@ -313,6 +313,9 @@ PLAN_MAX_PHASES = 99  # highest NN- phase folder number
 PLAN_REVIEW_ROUNDS = 1  # plan-reviewer rounds per plan before the plan goes on (each fix pass is followed by a re-review)
 PLAN_REVIEW_SMALL_MAX_TASKS = 7  # a one-phase plan with at most this many tasks gets the light review only
 PLAN_EXTRA_TASKS_ALLOWED = 10  # tasks the last-phase cover review may add to the plan (GAP-TASKS above this is refused)
+PHASE_CONVERT_MIN_TASKS = (
+    10  # plan_convert: the smallest phase a converted single-stage plan is cut into; a shorter last phase joins the one before when phase_size allows
+)
 PLAN_REVIEW_MODEL_LIGHT = MODEL_HAIKU  # plan-reviewer model for the phase plan, the task plan and a small one-phase plan
 PLAN_REVIEW_MODEL_HEAVY = MODEL_SONNET  # plan-reviewer model for the last-phase cover review and a big one-phase plan
 PLAN_REVIEW_REPORT_FILE = "plan-review.md"  # plan-reviewer report, written into the phase folder
