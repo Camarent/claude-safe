@@ -7,6 +7,7 @@ from .configuration import PHASES_DIR, PLAN_FILE, PLAN_MAX_PHASES, TASKS_FILE, W
 from .util import read_text, write_text
 
 PHASE_HEAD = "| phase | goal | done_when | depends | paths | status | tasks |\n|---|---|---|---|---|---|---|\n"
+PHASE_PREFIX = re.compile(r"^\d{2}-")  # the NN- a phase name may carry before the command adds its own
 
 
 class PlanError(Exception):

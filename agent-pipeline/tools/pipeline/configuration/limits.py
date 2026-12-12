@@ -317,6 +317,7 @@ PLAN_REVIEW_MODEL_LIGHT = MODEL_HAIKU  # plan-reviewer model for the phase plan,
 PLAN_REVIEW_MODEL_HEAVY = MODEL_SONNET  # plan-reviewer model for the last-phase cover review and a big one-phase plan
 PLAN_REVIEW_REPORT_FILE = "plan-review.md"  # plan-reviewer report, written into the phase folder
 PLAN_REVIEW_GAPS_FILE = "plan-review-gaps.md"  # gaps a plan review left after its fix round, written into the phase folder
+PLAN_BACKUP_DIR = "replaced-plan"  # feature folder subdir: each plan-init that replaces root plan files moves them into a new numbered folder here
 LOCAL_MAX_TURNS = 25  # localdev agent session turns
 EXPLORE_MAX_TURNS = 8  # local-model explore loop (localmodel/agent_files) turns before it must answer; keeps a plan-context build short
 LOCAL_MAX_TOKENS = 2500  # localdev model answer cap

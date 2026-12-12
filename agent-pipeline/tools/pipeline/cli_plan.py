@@ -68,11 +68,14 @@ from .configuration import (
 from .fixer_hook import read_open_asks
 from .plan_affected_set import expected_tests
 from .plan_amend import amend_phase
+from .plan_backup import backup_root_plan
+from .plan_phases import PHASE_PREFIX
 from .plan_run import run
 from .util import default_dir, jprint, read_text, write_text
 
 
 def cmd_plan_init(a) -> int:
+    backup_root_plan(pf.feature_dir(a))
     pf.init_plan(a)
     return 0
 
@@ -118,8 +121,9 @@ def _check_overlap(a, phases, paths, deps, before):
 def _new_phase(a, phases, paths, deps):
     """The phase record; numbered `NN-name` unless placed with --after/--before."""
     nn = max([int(p["dir"][:2]) for p in phases] or [0]) + 1
+    bare = PHASE_PREFIX.sub("", a.name, count=1)  # `--name 01-x` gives 01-x, not 01-01-x
     return {
-        "dir": a.name if (a.after or a.before) else f"{nn:02d}-{a.name}",
+        "dir": a.name if (a.after or a.before) else f"{nn:02d}-{bare}",
         "goal": a.goal,
         "done_when": a.done_when,
         "depends": deps,
