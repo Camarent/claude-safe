@@ -1,9 +1,12 @@
 """Read and write the version files of `release.version_files`: the current X.Y.Z, and a set that changes only the version group."""
 
+import json
 import os
 import re
 import shutil
 import tempfile
+import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 from . import pr_base
@@ -12,11 +15,32 @@ from .configuration.release import (
     RELEASE_FILE_COUNT,
     RELEASE_FILE_PATH,
     RELEASE_FILE_PATTERN,
+    RELEASE_HOST_TEMPLATE,
     RELEASE_VERSION_FILES,
     RELEASE_VERSION_GROUP,
 )
 
 _SEMVER = re.compile(r"\d+\.\d+\.\d+")
+
+
+def _yaml_load(text: str):
+    """-> the parsed YAML of TEXT. PyYAML is imported here, not at module level: without it only a YAML template blocks, not the whole PR flow."""
+    try:
+        import yaml
+    except ImportError as err:
+        raise pr_base.Blocked(f"host template YAML needs the PyYAML module, which is not installed ({err})") from err
+    try:
+        return yaml.safe_load(text)
+    except yaml.YAMLError as err:
+        raise pr_base.Blocked(f"host template YAML does not parse ({err})") from err
+
+
+_TEMPLATE_LOADERS: dict[str, Callable[[str], object]] = {
+    ".json": json.loads,
+    ".toml": tomllib.loads,
+    ".yaml": _yaml_load,
+    ".yml": _yaml_load,
+}  # file suffix -> parser of a host config template: the structured file, no regex
 
 
 def _check_semver(version: str) -> None:
@@ -69,6 +93,51 @@ def current(repo, cfg, ref: str | None = None) -> str:
     if len(distinct) != 1:
         raise pr_base.Blocked(f"version files disagree: {per_file}")
     return distinct.pop()
+
+
+def _flat_keys(data, prefix: str = "") -> set[str]:
+    """-> the dotted key path of every mapping key in DATA, nested ones included; a list is a leaf."""
+    keys: set[str] = set()
+    if isinstance(data, dict):
+        for key, value in data.items():
+            path = f"{prefix}{key}"
+            keys.add(path)
+            keys |= _flat_keys(value, f"{path}.")
+    return keys
+
+
+def _template_keys(rel: str, text: str) -> set[str]:
+    """-> the dotted keys of the host template REL, parsed by its suffix; Blocked for a suffix with no parser or a text that does not parse."""
+    loader = _TEMPLATE_LOADERS.get(Path(rel).suffix)
+    if loader is None:
+        raise pr_base.Blocked(f"host template {rel}: suffix has no parser (use json, toml or yaml)")
+    try:
+        return _flat_keys(loader(text))
+    except ValueError as err:
+        raise pr_base.Blocked(f"host template {rel}: does not parse ({err})") from err
+
+
+def _exists_at(repo, ref: str, rel: str) -> bool:
+    """True when the file REL is tracked at REF."""
+    return pr_base._git(repo, "cat-file", "-e", f"{ref}:{rel}").returncode == 0
+
+
+def new_template_keys(repo, cfg, ref: str) -> dict[str, list[str]]:
+    """-> {host template: sorted dotted keys it holds now and did not at REF} for the `release.host_template` glob (working tree); {} when the setting is empty or nothing is new."""
+    entries = release_entries(cfg)
+    pattern = entries[RELEASE_HOST_TEMPLATE] if entries else ""
+    if not pattern:
+        return {}
+    added: dict[str, list[str]] = {}
+    for path in sorted(Path(repo).glob(pattern)):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(Path(repo)).as_posix()
+        before = _template_keys(rel, _read(repo, rel, ref)) if _exists_at(repo, ref, rel) else set()
+        new = sorted(_template_keys(rel, _read(repo, rel, None)) - before)
+        if new:
+            added[rel] = new
+    return added
 
 
 def _replaced(text: str, spans: list[tuple[int, int]], new: str) -> str:

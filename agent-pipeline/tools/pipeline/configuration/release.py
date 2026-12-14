@@ -7,12 +7,14 @@ from .publish import _escapes_project
 
 RELEASE_KEY = "release"  # the PROJECT_DEFAULTS key: the opt-in release section (None = no release step)
 RELEASE_SCRIPT_KEY = "release_script"  # the older release hook; a project with it set is released through it
-RELEASE_VERSION_FILES, RELEASE_TAG_PATTERN, RELEASE_TYPES, RELEASE_EXTRA_WORKFLOW = (
+RELEASE_VERSION_FILES, RELEASE_TAG_PATTERN, RELEASE_TYPES, RELEASE_EXTRA_WORKFLOW, RELEASE_HOST_TEMPLATE = (
     "version_files",
     "tag_pattern",
     "types",
     "extra_workflow",
+    "host_template",
 )  # keys of the section
+RELEASE_DEFAULT_HOST_TEMPLATE = ""  # host_template default: no glob, the new-key rule is off
 RELEASE_FILE_PATH, RELEASE_FILE_PATTERN, RELEASE_FILE_COUNT = "path", "pattern", "count"  # keys of one version_files entry
 RELEASE_VERSION_GROUP = "version"  # the one named group a version_files pattern must hold
 RELEASE_VERSION_PLACEHOLDER = "{version}"  # placeholder in tag_pattern, replaced by the version X.Y.Z
@@ -80,7 +82,7 @@ def _check_types(raw) -> dict:
 
 
 def release_entries(cfg) -> dict | None:
-    """-> the `release` section with defaults filled: {version_files, tag_pattern, types, extra_workflow}; None when absent.
+    """-> the `release` section with defaults filled: {version_files, tag_pattern, types, extra_workflow, host_template}; None when absent.
 
     ConfigError names the bad key: version_files missing, empty or malformed, a pattern without exactly one (?P<version>) group,
     count < 1, a tag_pattern without {version}, a types level outside RELEASE_LEVELS, a non-string extra_workflow.
@@ -100,11 +102,15 @@ def release_entries(cfg) -> dict | None:
     if not isinstance(extra_workflow, str):
         raise ConfigError(f"pipeline.json: `release.{RELEASE_EXTRA_WORKFLOW}` must be a workflow file name string, got {extra_workflow!r}")
     types = _check_types(raw.get(RELEASE_TYPES, RELEASE_DEFAULT_TYPES))
+    host_template = raw.get(RELEASE_HOST_TEMPLATE, RELEASE_DEFAULT_HOST_TEMPLATE)
+    if not isinstance(host_template, str) or _escapes_project(host_template):
+        raise ConfigError(f"pipeline.json: `release.{RELEASE_HOST_TEMPLATE}` must be a glob inside the project, got {host_template!r}")
     return {
         RELEASE_VERSION_FILES: [_check_version_file(entry, i) for i, entry in enumerate(files)],
         RELEASE_TAG_PATTERN: tag_pattern,
         RELEASE_TYPES: types,
         RELEASE_EXTRA_WORKFLOW: extra_workflow,
+        RELEASE_HOST_TEMPLATE: host_template,
     }
 
 
