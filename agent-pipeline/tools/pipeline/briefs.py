@@ -216,7 +216,7 @@ BASH_NOTE = (  # every role: the Bash rules that cmd_guard denies when broken
     " Read JSON/JSONL with `jq` (allowed, no approval), not python/node scripts: `jq -c 'select(.id==\"sd-170\")' f.jsonl`, `jq '.items|length' f.json`, `jq -r '.items|to_entries[]|[.key,.value.ok,.value.bad]|@tsv' f.json`; recipes: practices/bash.md."
 )
 NAV = (
-    f' First search for code with `lp find "question"` or `lp nav def|refs|outline FILE`; grep only to confirm literal text afterwards. Offload to the local model (no paid tokens): `lp judge|review` for criteria and diff checks, `lp bulk|pack` for long reads (see {PRACTICES_DIR}/code-nav.md).'
+    f' First search for code with `lp find "question"`, `lp nav def FILE SYMBOL`, `lp nav refs FILE SYMBOL` or `lp nav outline FILE`; grep only to confirm literal text afterwards. Offload to the local model (no paid tokens): `lp judge|review` for criteria and diff checks, `lp bulk|pack` for long reads (see {PRACTICES_DIR}/code-nav.md).'
     + BASH_NOTE
 )
 
