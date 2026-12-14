@@ -23,7 +23,7 @@ CASES = [
     ("collection error of a new file", 2, "ERROR collecting tests/test_new.py", False),
     ("no match, exit 3", 3, "", True),
     ("no match, message", 5, "ERROR: no test files match the pattern", True),
-    ("command not found, exit 127", 127, "sh: 1: pytestx: not found", True),
+    ("command not found, exit 127 (setup note, not a plan error)", 127, "sh: 1: pytestx: not found", False),
     ("not executable, exit 126", 126, "sh: 1: ./run: Permission denied", True),
     ("command not found message", 2, "sh: 1: pytestx: command not found", True),
     ("missing executable", 2, "sh: 1: pytest: No such file or directory", True),

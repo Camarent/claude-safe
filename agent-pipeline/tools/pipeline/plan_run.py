@@ -37,7 +37,7 @@ from .plan_files import TASK_FIELDS, feature_dir, read_phases
 from .plan_phases import PlanError
 from .plan_problem import Problem
 from .plan_test_autofix import autofix_stage
-from .plan_testrun import testrun_stage
+from .plan_testrun import sync_cmd_of, testrun_stage
 from .run import Run
 from .util import TOOLS, read_text, swallowed, write_text
 
@@ -147,7 +147,7 @@ def stage_dirs(a) -> list[str]:
 
 def testrun_problems(a) -> list[str]:
     """-> problems of `testrun` over every stage of the plan (Plan.md: each phase folder; else the one stage), run once per Test line."""
-    return [p for sd in stage_dirs(a) for p in testrun_stage(sd, repo_of(sd))[1]]
+    return [p for sd in stage_dirs(a) for p in testrun_stage(sd, repo_of(sd), sync_cmd=sync_cmd_of(repo_of(sd)))[1]]
 
 
 def _write_tests(d, tid, values) -> None:

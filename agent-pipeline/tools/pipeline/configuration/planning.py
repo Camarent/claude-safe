@@ -53,6 +53,10 @@ SCRIPT_EXTS = (".js", ".mjs", ".cjs", ".py", ".sh")
 DRYRUN_COUNT_RE = r"(?i)\b(\d+)\s+(?:changes?|changed|updates?|updated|records?|files?|matches|matched|rewrites?|rewritten)\b"  # first hit in the dry-run output is the effect count
 DRYRUN_TIMEOUT_S = 120  # one `Dry run:` command in the temp worktree
 DRYRUN_SHELL = ("sh", "-c")
+TESTRUN_MISSING_RUNNER_EXIT = (
+    127  # shell "command not found": a Test line's runner is missing in a fresh checkout, a setup problem and not a plan error (plan_testrun.testrun_stage)
+)
+TESTRUN_SYNC_SETTING = "testrun_sync_cmd"  # project setting: the command testrun runs once in its fresh checkout when a Test line exits TESTRUN_MISSING_RUNNER_EXIT, then runs the line again
 TASK_DIR_WEIGHT = 5  # a Predicted directory or glob entry counts as this many files for the size cap
 DONE_WHEN_EXTS = frozenset(  # a bare name (no `/`) in `done_when` is taken as a file only with one of these extensions
     (
