@@ -81,7 +81,13 @@ def copy_tracked_input(workspace, repo, src, dest) -> str:
     rel = os.path.normpath(dest)
     if os.path.isabs(rel) or rel.split(os.sep)[0] == WORK_DIR:
         raise PlanError(f"copy-input: --dest {dest} must be a relative path outside the {WORK_DIR}/ work folder (git-ignored)")
+    if rel.split(os.sep)[0] == os.pardir:
+        raise PlanError(f"copy-input: --dest {dest} must stay inside the workspace (no leading ../)")
     target = os.path.join(workspace, rel)
+    real_top = os.path.realpath(workspace)
+    real_parent = os.path.realpath(os.path.dirname(target))
+    if real_parent != real_top and not real_parent.startswith(real_top + os.sep):
+        raise PlanError(f"copy-input: --dest {dest} resolves through a symlink outside the workspace; pick a path inside it")
     if gitx.ignored(repo, [target]):
         raise PlanError(f"copy-input: --dest {dest} is git-ignored; pick a tracked path")
     if os.path.exists(target):

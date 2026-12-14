@@ -96,6 +96,28 @@ class InputsTrackedTest(unittest.TestCase):
         with self.assertRaises(PlanError):
             plan_report.copy_tracked_input(self.ws, self.ws, IGNORED, TRACKED)
 
+    def test_copy_tracked_input_refuses_a_dest_that_climbs_out_of_the_workspace(self):
+        outside = os.path.join(os.path.dirname(self.ws), "escaped.csv")
+        with self.assertRaises(PlanError) as ctx:
+            plan_report.copy_tracked_input(self.ws, self.ws, IGNORED, os.path.join("..", "..", "escaped.csv"))
+        self.assertIn("--dest ../../escaped.csv must stay inside the workspace", str(ctx.exception))
+        self.assertFalse(os.path.exists(outside))
+
+    def test_copy_tracked_input_allows_a_dest_that_goes_down_and_back_up_inside(self):
+        dest = plan_report.copy_tracked_input(self.ws, self.ws, IGNORED, os.path.join("inputs", "..", "data.csv"))
+        self.assertEqual(dest, "data.csv")
+        self.assertTrue(os.path.isfile(os.path.join(self.ws, "data.csv")))
+
+    def test_copy_tracked_input_refuses_a_dest_through_a_symlink_outside_the_workspace(self):
+        outside = tracked_mkdtemp(prefix="inputs-tracked-outside-")
+        link = os.path.join(self.ws, "linked")
+        os.symlink(outside, link)
+        self.addCleanup(os.unlink, link)
+        with self.assertRaises(PlanError) as ctx:
+            plan_report.copy_tracked_input(self.ws, self.ws, IGNORED, os.path.join("linked", "data.csv"))
+        self.assertIn("--dest linked/data.csv resolves through a symlink outside the workspace", str(ctx.exception))
+        self.assertEqual(os.listdir(outside), [])
+
 
 if __name__ == "__main__":
     unittest.main()
