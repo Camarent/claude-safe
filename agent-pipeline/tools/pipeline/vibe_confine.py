@@ -16,11 +16,16 @@ from .vibe_confine_rules import (
     CD_JOINERS,
     CD_SEGMENT_RE,
     DEV_NULL,
+    FIND_ACTIONS,
+    FIND_EXPRESSION_START,
+    FIND_GLOBAL_PREFIXES,
+    FIND_LINK_OPTIONS,
     GREP_VALUE_LETTERS,
     GREP_VALUE_LONG,
     RECURSIVE_GREPS,
     RECURSIVE_OPT_RE,
     REDIRECT_WORD_RE,
+    TREE_READERS,
     _all_files,
     _apply_edits,
     _cd_to_cwd,
@@ -175,30 +180,80 @@ def _grep_tree_inside(operands, recursive, roots, cwd) -> bool:
     return all(_operand_inside(op, roots, cwd) for op in operands)
 
 
+def _ls_recursive(argv) -> bool:
+    """True when the ls call ARGV has a recursive option (`-R`, `--recursive`) before any `--`."""
+    for a in argv[1:]:
+        if a == "--":
+            return False
+        if LS_RECURSIVE_RE.match(a):
+            return True
+    return False
+
+
+def _ls_paths(argv) -> list:
+    """-> the path words of the ls call ARGV: every non-option word, the words after `--` all of them; ['.'] when none. An option value counts as a path too: that only refuses more, never less."""
+    words = argv[1:]
+    if "--" in words:
+        k = words.index("--")
+        return [w for w in words[:k] if not w.startswith("-")] + words[k + 1 :] or ["."]
+    return [w for w in words if not w.startswith("-")] or ["."]
+
+
+def _find_paths(argv):
+    """-> the path operands of the find call ARGV: the words before its first expression word, or ['.'] when there are none. None when a global option (-H, -L, -P, -O, -D) comes first: the paths would then follow it, not be shown in front."""
+    words = argv[1:]
+    k = next((i for i, w in enumerate(words) if w.startswith(FIND_EXPRESSION_START)), len(words))
+    if k == 0 and words and words[0].startswith(FIND_GLOBAL_PREFIXES):
+        return None
+    return words[:k] or ["."]
+
+
+def _follows_links(argv) -> bool:
+    """True when the ls or find call ARGV follows symbolic links: `-L` (also in a bundle such as `-lRL`), `--dereference*` or the GNU find `-follow`."""
+    return any(w.startswith("--dereference") or w in FIND_LINK_OPTIONS or (w.startswith("-") and not w.startswith("--") and "L" in w) for w in argv[1:])
+
+
+def _find_action(argv) -> str:
+    """-> the first find action word of ARGV that runs a command or writes a file (FIND_ACTIONS), '' when none."""
+    return next((w for w in argv[1:] if w in FIND_ACTIONS), "")
+
+
+def _tree_read_inside(name, argv, roots, cwd) -> bool:
+    """True when the ls -R or find call ARGV walks only paths inside one of ROOTS, relative to CWD (False when CWD is unknown), and follows no link."""
+    if cwd is None or _follows_links(argv):
+        return False
+    paths = _ls_paths(argv) if name == "ls" else _find_paths(argv)
+    return paths is not None and all(_operand_inside(p, roots, cwd) for p in paths)
+
+
+def _find_action_deny(action, worktree) -> str:
+    """-> the deny text for a find call with the ACTION predicate: it runs a command or writes a file, which the guard does not check."""
+    return _retryable(
+        f"`find` with `{action}` runs a command or writes a file, which the guard does not check, so it is refused. "
+        "Find the files with `find DIR -name PATTERN` and no action, then read them with `grep` or `cat` on literal paths inside the worktree.",
+        f"`find {worktree} -name '*.md'`, a find with no action inside the worktree.",
+    )
+
+
 def _recursive_reason(argv, worktree, cwd, read="") -> str:
-    """'' when ARGV is no recursive search, or a grep -r that reads only paths inside WORKTREE, the read-only PIPELINE_READ_DIRS or the project work dir READ (when named), relative to CWD (the directory the shell runs it in; None when the shell may be
-    elsewhere), and no link followed. Else the deny text for a recursive
-    search (`grep -r` outside the worktree, `grep -R`, `ls -R`): Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"),
-    and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
+    """'' when ARGV is no tree read, or a read that stays inside WORKTREE, the read-only PIPELINE_READ_DIRS or the project work dir READ (when named), relative to CWD (the directory the shell runs it in; None when the shell may be
+    elsewhere), with no link followed: a `grep -r` (no `-R`), an `ls -R DIR` or a `find DIR` with no action (TREE_READERS). Else the deny text, naming the refused segment: an outside `grep -r`, `grep -R`, an `ls -R` or `find` outside
+    the worktree, a `find` action. Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"), and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
     if not argv:
         return ""
     name = os.path.basename(argv[0])
+    roots = (worktree, *PIPELINE_READ_DIRS, *([read] if read else []))
     if name in RECURSIVE_GREPS:
         operands, recursive = _grep_parts(argv)
-        roots = (worktree, *PIPELINE_READ_DIRS, *([read] if read else []))
         if not recursive or (cwd is not None and _grep_tree_inside(operands, recursive, roots, cwd)):
             return ""
-    elif name == "ls":
-        opts = []
-        for a in argv[1:]:
-            if a == "--":
-                break
-            opts.append(a)
-        if not any(LS_RECURSIVE_RE.match(a) for a in opts):
-            return ""
-    else:
+    elif name not in TREE_READERS or (name == "ls" and not _ls_recursive(argv)):
         return ""
-    return _recursive_deny(name, worktree)
+    elif name == "find" and (action := _find_action(argv)):
+        return _find_action_deny(action, worktree)
+    elif _tree_read_inside(name, argv, roots, cwd):
+        return ""
+    return _recursive_deny(name, worktree, shlex.join(argv))
 
 
 def _cd_dir(seg, cur, worktree):

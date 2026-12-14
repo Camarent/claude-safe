@@ -13,15 +13,18 @@ def _retryable(refusal, example) -> str:
     return f"{refusal} {RETRY_MARK}Example: {example}"
 
 
-def _recursive_deny(name, worktree="") -> str:
-    """-> the deny text for a recursive search by the command NAME (`grep`, `ls`): the approval a headless run cannot give, and the way out. The example is one command inside WORKTREE when it is named (a search aimed at the main checkout); the text before RETRY_MARK is the one-line form."""
+def _recursive_deny(name, worktree="", segment="") -> str:
+    """-> the deny text for a recursive search by the command NAME (`grep`, `ls`, `find`): the approval a headless run cannot give, and the way out. SEGMENT, when named, is the refused command of a compound line, quoted so the line's other parts are not blamed. The example is one command inside WORKTREE when it is named (a search aimed at the main checkout); the text before RETRY_MARK is the one-line form."""
     if not worktree:
         example = "`ls DIR`, then `grep PATTERN DIR/one.md DIR/two.md`."
     elif name == "ls":
         example = f"`ls {worktree}`, the worktree as an absolute path, with no -R."
+    elif name == "find":
+        example = f"`find {worktree} -name '*.md'`, a find inside the worktree with no action."
     else:
         example = f"`grep -n needle {worktree}/README.md`, a file inside the worktree, with no -r."
+    head = f"segment `{segment}` is refused: " if segment else ""
     return _retryable(
-        f"`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Allowed: {RECURSIVE_ALLOWED_FORM}.",
+        f"{head}`{name}` with a recursive option needs an approval that this run cannot give, so it is refused. Allowed: {RECURSIVE_ALLOWED_FORM}.",
         example,
     )

@@ -19,6 +19,22 @@ GREP_VALUE_LONG = ("--regexp", "--file", "--max-count", "--after-context", "--be
 DEV_NULL = "/dev/null"
 CD_SEGMENT_RE = re.compile(rf"^cd\s+(?P<target>[^;&|<>]+?)(?:\s+2>{re.escape(DEV_NULL)})?$")  # `cd TARGET`, optional stderr redirect to DEV_NULL
 CD_JOINERS = ("&&", ";")  # the chain operators after a leading cd that the cd can be dropped with
+TREE_READERS = ("ls", "find")  # the commands that walk a tree: allowed when every path they walk is inside (`ls -R DIR`, `find DIR -name X`)
+FIND_ACTIONS = (
+    "-exec",
+    "-execdir",
+    "-ok",
+    "-okdir",
+    "-delete",
+    "-fprint",
+    "-fprint0",
+    "-fprintf",
+    "-fls",
+    "-files0-from",
+)  # find predicates that run a command, write a file or read a file list from an unchecked path: always refused
+FIND_LINK_OPTIONS = ("-follow",)  # GNU find words that make find follow symbolic links: refused like -L
+FIND_EXPRESSION_START = ("-", "(", "!")  # a find word that starts its expression: the paths are the words before the first one
+FIND_GLOBAL_PREFIXES = ("-H", "-L", "-P", "-O", "-D")  # find options that come before the paths: refused in front of them, the paths are then not shown
 
 
 def _under(path, d) -> bool:
