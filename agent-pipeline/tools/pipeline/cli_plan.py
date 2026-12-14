@@ -70,6 +70,7 @@ from .plan_affected_set import expected_tests
 from .plan_amend import amend_phase
 from .plan_backup import backup_root_plan
 from .plan_phases import PHASE_PREFIX
+from .plan_report import cmd_copy_input
 from .plan_run import run
 from .util import default_dir, jprint, read_text, write_text
 
@@ -458,6 +459,7 @@ def build() -> argparse.ArgumentParser:
             act.choices = list(pf.TASK_TYPES)
     add("batch", cmd_batch, stage=True, file=True)
     add("edit-task", cmd_edit_task, stage=True, id=True)
+    add("copy-input", cmd_copy_input, stage=True, src=True, dest=True)
     ep = sub.choices["edit-task"]
     ep.add_argument("--field", action="append", default=[])
     ep.add_argument("--value", action="append", default=[])
