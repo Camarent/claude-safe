@@ -57,6 +57,7 @@ from .configuration import gates_of as gates_of
 from .configuration import project as project
 from .configuration import repo_dir as repo_dir
 from .configuration import tool_cmd as tool_cmd
+from .e1 import is_missing_harness as is_missing_harness
 from .e1 import model_for as model_for
 from .plan_files import paths_in as paths_in
 from .plan_files import task_type_of as task_type_of
@@ -265,9 +266,10 @@ def _after_dev_other(a, task, mine, rid, s, last):
             "Decide: wait for the cause to be fixed (then `orch.py retry`), accept the risk (`orch.py skip`), or change the brief." + hint(a, task["id"]),
         }
     if last["verdict"] == ESCALATE and not (s.sonnet_dev or s.dev_esc > 1):
-        # E1(b) and E4: the first dev ESCALATE with its reason moves the step to Sonnet once (e1.model_for); a second one blocks to the lead below
+        # E1(b) and E4: the first dev ESCALATE with its reason moves the step to Sonnet once (e1.model_for); a missing harness stays on Haiku; a second one blocks to the lead below
         return _disp(a, task, rid, "dev", rework=last["file"], mine=mine)
-    if _plan_gap(last):  # Sonnet (or an owner-Sonnet task) also found a plan gap: the lead fixes the plan
+    # a missing harness on the Haiku retry is a plan gap too (is_missing_harness)
+    if _plan_gap(last) or is_missing_harness(last):  # Sonnet (or an owner-Sonnet task) also found a plan gap: the lead fixes the plan
         return {
             "action": "ask_main",
             "message": f"{task['id']}: PLAN GAP: {_gap_text(last)}; report {last['file']}" + hint(a, task["id"]),
@@ -311,7 +313,7 @@ def _after_verify(a, task, mine, rid, s, last):
 
 def _gap_text(last):
     m = re.search(r"^\s*(?:VERDICT:\s*)?ESCALATE: PLAN GAP ?[:\-\u2013\u2014]\s*(.*)$", read_text(last["file"]), re.MULTILINE)
-    return (m.group(1) if m else "")[:300]
+    return (m.group(1) if m else escalate_reason(read_text(last["file"])))[:300]
 
 
 def _reviewer_before(mine, dev_report):

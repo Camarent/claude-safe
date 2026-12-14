@@ -2,7 +2,7 @@
 
 E1 events (`mine` = the task's events, the same list the task state reads):
   a  dev: the gate stayed red after the Haiku tries (red test/gate reports, or failed review rounds)
-  b  dev: the last dev report is ESCALATE, or an earlier E1 dev dispatch keeps the task on Sonnet
+  b  dev: the last dev report is ESCALATE (a missing-harness reason stays on Haiku, see is_missing_harness), or an earlier E1 dev dispatch keeps the task on Sonnet
   c  reviewer: a reviewer ESCALATE report exists; later reviewers stay on Sonnet
   d  fix-gate dev (role `fix-gate`, `mine` = the earlier fix-gate steps of the wave): an earlier fix dev ended BLOCKED or its re-merge FAILed
 No event means Haiku. This module imports nothing from steps: steps imports it.
@@ -80,10 +80,17 @@ def _red_gate_reports(mine):
     return sum(1 for e in mine if e["ev"] == EV_REPORT and e["verdict"] == FAIL and e["id"] in ids)
 
 
+def is_missing_harness(report) -> bool:
+    """True when dev ESCALATE report REPORT names a missing harness or fixture: the phrase match lives in triggers.missing_harness_escalate, the one signal path (lazy import: triggers imports steps, steps imports this module)."""
+    from .triggers import missing_harness_escalate
+
+    return missing_harness_escalate(report) is not None
+
+
 def _last_dev_escalates(mine):
-    """The last dev report of the task is an ESCALATE."""
+    """The last dev report of the task is an ESCALATE whose reason is no missing harness (that one gets a Haiku retry, then a plan gap)."""
     dev_reports = [e for e in mine if e["ev"] == EV_REPORT and e["role"] == "dev"]
-    return bool(dev_reports) and dev_reports[-1]["verdict"] == ESCALATE
+    return bool(dev_reports) and dev_reports[-1]["verdict"] == ESCALATE and not is_missing_harness(dev_reports[-1])
 
 
 def _sonnet_e1_dispatched(mine):
