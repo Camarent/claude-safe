@@ -91,6 +91,7 @@ def build_prompt(kind: str, feature: str, report_path: str) -> str:
     return (
         f"Review the plan of feature {feature}. Scope: {_KIND_SCOPE[kind]}.\n"
         f"Read {os.path.join(folder, REQUEST_FILE)}, {os.path.join(folder, PLAN_FILE)} and {os.path.join(folder, TASKS_FILE)}.\n"
+        "An Inputs path that is the Outputs of a task the reader lists in Depends: is not missing: the plan makes it. Do not report it.\n"
         f"Write your report to {report_path}. For each problem write one line `GAP: <what is missing or wrong, and where>`.{gap_tasks}\n"
         "End with exactly one line `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (gaps the architect can fix) or `VERDICT: BLOCKED` (the request cannot be planned as written)."
     )

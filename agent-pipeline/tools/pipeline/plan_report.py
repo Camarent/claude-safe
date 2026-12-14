@@ -17,14 +17,24 @@ def _tool_found(name, repo):
 
 
 def _stage_listed(d, ents):
-    """-> the paths the stage's tasks list under Predicted paths or Outputs: (a path the plan makes, so not checked here)."""
+    """-> the paths the stage's tasks list under Predicted paths (a path the plan makes, so not checked here)."""
     listed = set()
     for e in ents or []:
         f = os.path.join(d, e["id"] + ".md")
         if os.path.exists(f):
-            text = read_text(f)
-            listed.update(paths_in(text) + task_outputs(text))
+            listed.update(paths_in(read_text(f)))
     return listed
+
+
+def _depended_outputs(d, tid, ents):
+    """-> the Outputs paths of the tasks TID lists under Depends: (a path a task this one waits for makes, so not checked here)."""
+    me: dict = next((x for x in ents if x["id"] == tid), {})
+    made = set()
+    for dep in me.get("depends", []):
+        f = os.path.join(d, dep + ".md")
+        if os.path.exists(f):
+            made.update(task_outputs(read_text(f)))
+    return made
 
 
 def _names_path(item, text) -> bool:
@@ -50,7 +60,7 @@ def check_type_inputs(d, tid, repo, workspace, ents=None) -> list[str]:
     kind = task_type(text)
     if kind not in TASK_TYPES:
         probs.append(f"{tid}: Type: {kind!r} is not one of {', '.join(TASK_TYPES)}")
-    listed = _stage_listed(d, ents) if ents is not None else set()
+    listed = _stage_listed(d, ents) | _depended_outputs(d, tid, ents) if ents is not None else set()
     for item in task_inputs(text):
         if AFTER_RE.match(item):
             continue
