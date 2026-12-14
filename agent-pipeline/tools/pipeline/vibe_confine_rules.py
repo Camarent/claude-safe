@@ -9,6 +9,8 @@ import os
 import re
 import shlex
 
+from .configuration import test_runners
+from .vibe_deny import _retryable
 from .vibe_git import argv_of, split_with_separators
 
 RECURSIVE_GREPS = ("grep", "egrep", "fgrep", "zgrep", "rgrep")
@@ -17,8 +19,120 @@ REDIRECT_WORD_RE = re.compile(r"^(\d*>>?|&>>?|\d*<)(.*)$")  # a shell redirect w
 GREP_VALUE_LETTERS = "efmABC"  # short grep options that take a value: the rest of the bundle, else the next word
 GREP_VALUE_LONG = ("--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context", "--include", "--exclude", "--exclude-dir")
 DEV_NULL = "/dev/null"
+WRITE_WORDS = (
+    "tee",
+    "cp",
+    "mv",
+    "rm",
+    "touch",
+    "install",
+    "ln",
+    "mkdir",
+    "rmdir",
+    "truncate",
+    "dd",
+    "chmod",
+    "chown",
+    "unlink",
+    "shred",
+)  # shell words that write or delete the files they name; `sed -i` is checked on its own
+READ_ONLY_WORDS = ("ls", "cat", "grep", "head", "tail", "wc", "test")  # words that read files and write none
+NO_WRITE_WORDS = ("printf", "echo", "true", "false", "cd")  # shell words that write no file themselves (a redirect is checked on its own)
+SUBSHELL_MARKS = ("$(", "`", "<(", ">(")  # substitutions: a command run inside a word that the segment split does not show
 CD_SEGMENT_RE = re.compile(rf"^cd\s+(?P<target>[^;&|<>]+?)(?:\s+2>{re.escape(DEV_NULL)})?$")  # `cd TARGET`, optional stderr redirect to DEV_NULL
 CD_JOINERS = ("&&", ";")  # the chain operators after a leading cd that the cd can be dropped with
+TREE_READERS = ("ls", "find")  # the commands that walk a tree: allowed when every path they walk is inside (`ls -R DIR`, `find DIR -name X`)
+FIND_ACTIONS = (
+    "-exec",
+    "-execdir",
+    "-ok",
+    "-okdir",
+    "-delete",
+    "-fprint",
+    "-fprint0",
+    "-fprintf",
+    "-fls",
+    "-files0-from",
+)  # find predicates that run a command, write a file or read a file list from an unchecked path: always refused
+FIND_LINK_OPTIONS = ("-follow",)  # GNU find words that make find follow symbolic links: refused like -L
+FIND_EXPRESSION_START = ("-", "(", "!")  # a find word that starts its expression: the paths are the words before the first one
+FIND_GLOBAL_PREFIXES = ("-H", "-L", "-P", "-O", "-D")  # find options that come before the paths: refused in front of them, the paths are then not shown
+REDIRECT_RE = re.compile(
+    r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
+)  # `>|` noclobber, `>&file` and `&>` redirect forms too; a quoted target keeps its spaces and is unquoted by _redirect_path
+QRUN_HEAD_RE = re.compile(r"^cs-qrun\b")  # a command that already opens with the qrun wrapper
+
+
+def _redirect_path(raw) -> str:
+    """-> the file name a shell redirect RAW writes to, with its quoting removed (`"/etc/x"` -> `/etc/x`); RAW itself when it does not parse."""
+    try:
+        return "".join(shlex.split(raw))
+    except ValueError:
+        return raw
+
+
+def _relative_redirect_reason(seg, cwd, worktree) -> str:
+    """'' when SEG has no relative redirect, or runs in a directory inside WORKTREE; else the deny text. The shell resolves a relative redirect against the directory a cd moved it to (the stage dir, say), not the worktree the guard checks against, so it is refused there."""
+    if cwd is not None and _under(cwd, worktree):
+        return ""
+    for m in REDIRECT_RE.finditer(seg):
+        target = _redirect_path(m.group(1))
+        if target in (DEV_NULL, "-") or target.isdigit() or os.path.isabs(target):
+            continue
+        return _retryable(
+            f"shell redirect to `{target}` is relative, and the shell runs it outside the job worktree {worktree} after a cd, so the guard cannot place it. "
+            "Redirect to an absolute path under the worktree.",
+            f"`printf x > {worktree}/file.md`, the full path under the worktree.",
+        )
+    return ""
+
+
+def _writes_in_place(name, words) -> bool:
+    """True when the command NAME with WORDS writes a file: a WRITE_WORDS word, or `sed` with an in-place option (`-i`, `--in-place`)."""
+    if name != "sed":
+        return name in WRITE_WORDS
+    return any(w.startswith("-") and not w.startswith("--") and "i" in w or w.startswith("--in-place") for w in words)
+
+
+def _reads_only(cmd, segs) -> bool:
+    """True when every segment of SEGS (the split of CMD) runs a READ_ONLY_WORDS or NO_WRITE_WORDS word, and CMD has no substitution: nothing the shell runs then writes a file, so a cd into a stage dir may be allowed."""
+    if any(mark in cmd for mark in SUBSHELL_MARKS):
+        return False
+    return all(os.path.basename(argv[0]) in READ_ONLY_WORDS + NO_WRITE_WORDS for argv in map(argv_of, segs) if argv)
+
+
+def _first_relative_operand(name, words):
+    """-> the first WORDS entry that names a relative file (not an option, redirect or absolute path), or None. For `sed` the first such word is the script, not a file, so it is skipped."""
+    operands = [w for w in words if not (w.startswith("-") or REDIRECT_WORD_RE.match(w) or os.path.isabs(w))]
+    if name == "sed":
+        operands = operands[1:]
+    return operands[0] if operands else None
+
+
+def _relative_write_reason(argv, cwd, worktree) -> str:
+    """'' when ARGV is no write-capable word (WRITE_WORDS, `sed -i`), or runs in a directory inside WORKTREE, or names only absolute operands; else the deny text. Like a relative redirect, a relative operand names a file in the shell's directory, which is outside the worktree after a cd to the stage dir."""
+    if not argv or (cwd is not None and _under(cwd, worktree)):
+        return ""
+    name = os.path.basename(argv[0])
+    if not _writes_in_place(name, argv[1:]):
+        return ""
+    operand = _first_relative_operand(name, argv[1:])
+    if operand is None:
+        return ""
+    return _retryable(
+        f"`{name} {operand}` names a relative file, and the shell runs it outside the job worktree {worktree} (after a cd), so the guard cannot tell which file is written. Name the file with an absolute path under the worktree.",
+        f"`tee {worktree}/file.md`, the full path under the worktree.",
+    )
+
+
+def _runner_reason(argv) -> str:
+    """'' when ARGV is not a bare test run, or already opens with cs-qrun; else the deny text: the run must be wrapped in `cs-qrun --`."""
+    head = shlex.join(argv)
+    if argv and not QRUN_HEAD_RE.match(head) and any(re.match(r, head) for r in test_runners()):
+        return _retryable(
+            f"test run `{head}` is not wrapped in cs-qrun. Run it as `cs-qrun -- {head}`.", f"`cs-qrun -- {head}`, the same command after `cs-qrun --`."
+        )
+    return ""
 
 
 def _under(path, d) -> bool:

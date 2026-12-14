@@ -20,6 +20,7 @@ from .configuration import (
     WORK_DIR,
     project,
 )
+from .e1 import missing_harness_escalate as missing_harness_escalate
 from .limits import heavy_count, stage_limit
 from .steps import history
 from .tasks import parse_tasks

@@ -21,6 +21,9 @@ Every check run of the PR head must be green, and every alert the PR adds must b
 - Merge re-check: `_head_recheck` (`agent-pipeline/tools/pipeline/pr_checks.py`) reads the head sha of the PR once. `_checks_gate` reads the checks of that sha; all checks green is the only condition on its content, and the merge reads no alert and no review thread (alerts are `pr-ready` business). `_merge_args` (`agent-pipeline/tools/pipeline/pr_ops.py`) builds `gh pr merge ... --match-head-commit <sha>`, so GitHub refuses the merge when the head moved after the re-check. There is no force path: a head that moved is checked again, not merged.
 - Local gate: `scripts/dev.sh check` runs `ruff check .`, `ruff format --check .`, `mypy`, the public-words gate (`scripts/dev.sh public`, see [scripts.md](scripts.md)) and then `shlint` (shellcheck and hadolint, pinned like the CI workflow). The `ruff` rules include the `S` (bandit-style security) set selected in `pyproject.toml`. The test folder has its own per-file ignores there.
 
+- Release bump recompute: `_plan_bump` (`pr_release.py`) recomputes the bump from the release head version read at release time, not from a value fixed at plan time. The new version counts from the higher of the release head and the version the stage branch holds, so a stage planned earlier never reuses a version the release head already took.
+- Deploy keys output: `_deploy_lines` (`pr_release.py`) prints one `deploy-keys:` line per host template that gains keys over the release (`new_template_keys` in `release_files.py`). Each new key needs a deploy step on that host.
+
 ## Invariants and gotchas
 - Fail closed: a check-run or alert read that fails raises an error and blocks. It is never an empty list.
 - Alerts only: no PR review comment is read by a gate. An unresolved review thread goes to `audit-sec` and `audit-arch` as input and never blocks.

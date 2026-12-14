@@ -154,13 +154,14 @@ def _hook(repo, cfg, *args):
 
 
 def _plan_bump(a_dir, stage, base, cur, level):
-    """-> (old, new, how) for a fresh bump; how is '' when the files already sit at the Plan.md goal (new = goal)."""
+    """-> (old, new, how) for a fresh bump. BASE is the release head version read at release time, CUR the version the stage branch holds (old, the one the files hold). The new version counts from the higher of the two, so a stage planned earlier never reuses a version the release head already took. how is '' when the files already sit at the Plan.md goal (new = goal)."""
     goal = _goal_version(a_dir, stage)
     if goal and _ver(goal) > _ver(base) and cur == goal:
         return cur, goal, ""
-    if goal and _ver(goal) > _ver(cur):
+    top = max(base, cur, key=_ver)
+    if goal and _ver(goal) > _ver(top):
         return cur, goal, "goal bump"
-    return cur, _bump(cur, level), f"{level} bump"
+    return cur, _bump(top, level), f"{level} bump"
 
 
 def _release_ref(repo, cfg):
@@ -199,27 +200,33 @@ def _version_bump(a_dir, repo, cfg, stage, br):
     base = _hook(repo, cfg, "current", rel)
     cur = _hook(repo, cfg, "current")
     have = bool(pr_base._git(repo, "log", "--grep", r"^chore(release): v[0-9]", "--format=%s", "-1", f"{rel}..{br}").stdout.strip())
-    if have and cur != base:
-        old, new, how = base, cur, "completed"  # a bump commit exists: the script reads the new version already
+    if have and _ver(cur) > _ver(base):
+        old, new, how = base, cur, "completed"  # a bump commit exists and sits ahead of the head: the script reads the new version already
     else:
         old, new, how = _plan_bump(a_dir, stage, base, cur, level)
         if not how:
             return f"version files already at the goal v{new}: no second bump"
-    return _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have)
+    return _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have, rel)
 
 
-def _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have):
-    """-> note. Runs the `set` hook and the pin rewrite, then commits the version files."""
+def _deploy_lines(repo, cfg, rel) -> list[str]:
+    """-> one `deploy-keys:` line per host template that gains keys over REL: each new key needs a deploy-side step."""
+    return [f"deploy-keys: {path}: {', '.join(keys)}" for path, keys in release_files.new_template_keys(repo, cfg, rel).items()]
+
+
+def _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have, rel):
+    """-> note. Runs the `set` hook and the pin rewrite, then commits the version files; the note adds the `deploy-keys:` lines, computed before the commit so a Blocked template leaves no bump commit."""
     files = [f for f in _hook(repo, cfg, "set", old, new, pr_base._merge_title(a_dir, stage, br)).splitlines() if f]
     files += [f for f in _rewrite_pins(repo, cfg, new) if f not in files]
     files += [f for f in _write_changelog(repo, cfg, br, new) if f not in files]
     if not files:
         return f"version files already at v{new}"
+    deploy = _deploy_lines(repo, cfg, rel)
     pr_base._git(repo, "add", "--", *files)
     r = pr_base._git(repo, "commit", "-m", f"chore(release): v{new}" + (" (complete version files)" if have else ""))
     if r.returncode:
         raise pr_base.Blocked(f"bump commit failed: {(r.stderr or r.stdout).strip()[-300:]}")
-    return f"{how} v{old} -> v{new} ({', '.join(files)})"
+    return "\n".join([f"{how} v{old} -> v{new} ({', '.join(files)})", *deploy])
 
 
 def _changelog_name(cfg) -> str:

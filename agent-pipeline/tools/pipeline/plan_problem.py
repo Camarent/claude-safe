@@ -45,6 +45,7 @@ KIND_LEVELS = {
     "webtest-path": ERROR,  # a Type: webtest task names a Predicted path missing from the repo (plan_rules.check_webtest_paths)
     "publish-recipe": ERROR,
     "ci-drift": ERROR,
+    "inputs-ignored": ERROR,  # an Inputs path git does not share (plan_report._share_problem)
     "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size
     "shared-file": ERROR,
     "late-wave": ERROR,  # a task placed in a later wave than one of its dependencies (plan_late_wave)

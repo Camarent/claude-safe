@@ -82,15 +82,26 @@ def cover_blocked(current_tasks: int, gap_tasks: int, limit: int, extra: int = P
     return current_tasks + gap_tasks > limit + extra
 
 
-def build_prompt(kind: str, feature: str, report_path: str) -> str:
-    """Prompt for the plan-reviewer: reads the request, Plan.md and TASKS.md of the feature, writes the report to report_path."""
+# the numbered check the reviewer runs on a ui stage; the plan-reviewer agent file carries the same check in its own words
+UI_INPUT_CHECK = (
+    "Check 1 (ui stage only): for each new UI input a task adds (a form field, option or setting), name the production code that supplies its value. "
+    "FAIL when the answer is a stub, or a default that returns nothing: `GAP: UI input <name> has no production supplier (<task>)`."
+)
+
+
+def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) -> str:
+    """Prompt for the plan-reviewer: reads the request, Plan.md and TASKS.md of the feature, writes the report to report_path.
+    ui: the stage has the ui flag; then the prompt adds UI_INPUT_CHECK."""
     if kind not in _KIND_SCOPE:
         raise ValueError(f"unknown review kind: {kind!r}")
     folder = os.path.join(WORK_DIR, feature)
     gap_tasks = " Also write the line `GAP-TASKS: n` (n = tasks the gaps need)." if kind == KIND_COVER else ""
+    ui_check = f"{UI_INPUT_CHECK}\n" if ui else ""
     return (
         f"Review the plan of feature {feature}. Scope: {_KIND_SCOPE[kind]}.\n"
         f"Read {os.path.join(folder, REQUEST_FILE)}, {os.path.join(folder, PLAN_FILE)} and {os.path.join(folder, TASKS_FILE)}.\n"
+        "An Inputs path that is the Outputs of a task the reader lists in Depends: is not missing: the plan makes it. Do not report it.\n"
+        f"{ui_check}"
         f"Write your report to {report_path}. For each problem write one line `GAP: <what is missing or wrong, and where>`.{gap_tasks}\n"
         "End with exactly one line `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (gaps the architect can fix) or `VERDICT: BLOCKED` (the request cannot be planned as written)."
     )

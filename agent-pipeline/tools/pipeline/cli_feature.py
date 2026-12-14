@@ -44,6 +44,7 @@ from .ctx import Ctx
 from .plan_rules import manual_tag
 from .plan_run import PLAN_FIX
 from .run import Run
+from .tasks import parse_flags
 from .util import TOOLS, default_dir, read_text, swallowed, write_text
 
 
@@ -172,10 +173,11 @@ def _review_plan(a, phase, folder, n):
     The cover review may refuse the plan (BLOCKED: another phase is needed); leftover gaps go to PLAN_REVIEW_GAPS_FILE and the phase continues."""
     kind = _review_kind(a, phase)
     report_path = os.path.join(folder, PLAN_REVIEW_REPORT_FILE)
+    ui = parse_flags(pf.tasks_path(folder))["ui"]
 
     def dispatch(model, k) -> str:
         session_mod.session_of(a)(
-            claude.claude_args(PLAN_REVIEWER, model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None, role=PLAN_REVIEWER
+            claude.claude_args(PLAN_REVIEWER, model, None, plan_review.build_prompt(k, a.feature, report_path, ui=ui)), a.dir, None, role=PLAN_REVIEWER
         )
         return read_text(report_path)
 

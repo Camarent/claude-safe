@@ -6,7 +6,7 @@
     cs-plan amend --feature F --phase P --note TEXT [--goal G] [--done-when CMD] [--paths p1,p2] [--depends A,B]   append the note to the phase goal ("Amended: "), replace the given fields of a not-done phase, then run the feature check (exit 2 on problems)
     cs-plan acceptance --feature F --file P               replace the Acceptance checklist of the feature plan with the lines of P (only `- cmd:` and `- eyes:` lines; any other line refuses the file)
     cs-plan next-phase --feature F                        JSON of the first open phase whose depends are done
-    cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"]   TASKS.md skeleton
+    cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished stage's folder aside first)
     cs-plan task --stage S --id N --title T --paths p1,p2 --test CMD --done TEXT [--wave W] [--depends N,M]
                  [--pattern file:line] [--affected "tests|none"] [--turns 25]
                  [--type code|report|webtest|research] [--outputs p] [--inputs p,q]   task-N.md + TASKS.md entry + Graph (same-wave tasks must not share paths)
@@ -24,7 +24,7 @@ import argparse
 import os
 import sys
 
-from . import cli_plan_batch, launcher_guard, plan_check, plan_dryrun, plan_insert, plan_testrun, pr_mode
+from . import cli_plan_batch, launcher_guard, plan_check, plan_dryrun, plan_insert, plan_stage_finished, plan_testrun, pr_mode
 from . import plan_files as pf
 from .branches import dirty_block, red_base_block
 from .cli_plan_batch import (  # the batch and edit-task helpers moved here; re-exported
@@ -70,6 +70,7 @@ from .plan_affected_set import expected_tests
 from .plan_amend import amend_phase
 from .plan_backup import backup_root_plan
 from .plan_phases import PHASE_PREFIX
+from .plan_report import cmd_copy_input
 from .plan_run import run
 from .util import default_dir, jprint, read_text, write_text
 
@@ -179,6 +180,9 @@ def cmd_next_phase(a) -> int:
 
 def cmd_stage_init(a) -> int:
     d = pf.stage_dir(a)
+    moved = plan_stage_finished.guard(d, a.archive)
+    if moved:
+        print(f"archived finished stage to {moved}")
     os.makedirs(d, exist_ok=True)
     pf.init_stage(d, a.stage, a.goal, a.flags, a.pr_title if pr_mode.has_origin(a) else "")  # no origin = no PR = no title
     return 0
@@ -356,7 +360,8 @@ def cmd_dryrun(a) -> int:
 
 def cmd_testrun(a) -> int:
     d = pf.stage_dir(a)
-    n, probs = plan_testrun.testrun_stage(d, plan_check.repo_of(d))
+    repo = plan_check.repo_of(d)
+    n, probs = plan_testrun.testrun_stage(d, repo, sync_cmd=plan_testrun.sync_cmd_of(repo))
     print("\n".join(probs) if probs else f"OK {n} test lines")
     return 2 if probs else 0
 
@@ -408,12 +413,13 @@ def build() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="cs-plan", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def add(cmd, fn, **args) -> None:
+    def add(cmd, fn, **args) -> argparse.ArgumentParser:
         p = sub.add_parser(cmd)
         p.add_argument("--dir", default=default_dir())
         for k, v in args.items():
             p.add_argument("--" + k.replace("_", "-"), **({"required": True} if v is True else {"default": v}))
         p.set_defaults(fn=fn)
+        return p
 
     add("plan-init", cmd_plan_init, feature=True, goal=True)
     add("phase", cmd_phase, feature=True, name=True, goal=True, done_when=True, depends="", paths=True, tasks=0, after="", before="")
@@ -422,7 +428,8 @@ def build() -> argparse.ArgumentParser:
             act.type = int
     add("phase-done", cmd_phase_done, feature=True, name=True)
     add("next-phase", cmd_next_phase, feature=True)
-    add("stage-init", cmd_stage_init, stage=True, goal=True, flags="", pr_title="")
+    stage_init = add("stage-init", cmd_stage_init, stage=True, goal=True, flags="", pr_title="")
+    stage_init.add_argument("--archive", action="store_true", help="move a finished stage's folder to a dated sibling first")
     add(
         "task",
         cmd_task,
@@ -452,6 +459,7 @@ def build() -> argparse.ArgumentParser:
             act.choices = list(pf.TASK_TYPES)
     add("batch", cmd_batch, stage=True, file=True)
     add("edit-task", cmd_edit_task, stage=True, id=True)
+    add("copy-input", cmd_copy_input, stage=True, src=True, dest=True)
     ep = sub.choices["edit-task"]
     ep.add_argument("--field", action="append", default=[])
     ep.add_argument("--value", action="append", default=[])

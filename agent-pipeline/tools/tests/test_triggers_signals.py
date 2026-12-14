@@ -110,6 +110,15 @@ class RetroSignalsTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ORCH_MAX_DISPATCH": "5"}):
             self.assertEqual(self.go(evs=evs), [("dispatches", "4 Sonnet/Opus dispatches (limit 5)")])
 
+    def test_missing_harness_escalate_matches_whole_phrases_only(self):
+        self.write(os.path.join(self.d, "r1.md"), "VERDICT: ESCALATE\nESCALATE: the test harness is missing for the parser fixture\n")
+        self.write(os.path.join(self.d, "r2.md"), "VERDICT: ESCALATE\nESCALATE: no harness changes needed, the spec contradicts itself\n")
+        self.write(os.path.join(self.d, "r3.md"), "VERDICT: ESCALATE\nESCALATE: the spec contradicts itself\n")
+        hit = triggers.missing_harness_escalate({"file": os.path.join(self.d, "r1.md")})
+        self.assertEqual(hit, "the test harness is missing for the parser fixture")
+        self.assertIsNone(triggers.missing_harness_escalate({"file": os.path.join(self.d, "r2.md")}))
+        self.assertIsNone(triggers.missing_harness_escalate({"file": os.path.join(self.d, "r3.md")}))
+
     def test_retro_numbers_lines_are_passed_through(self):
         self.write(os.path.join(self.w, "retro", "retro-numbers.md"), "text\nRETRO context: agent a hit 150k\nRETRO cost-x: 12 usd\n")
         self.assertEqual(self.go(), [("context", "agent a hit 150k"), ("cost-x", "12 usd")])

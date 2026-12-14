@@ -33,12 +33,13 @@ from .phase_context import brief_digest
 from .plan_brief_rules import brief_rules
 from .plan_check import check_feature, check_stage, errors_of, publish_problems_in, publish_urls, repo_of, tasks_files
 from .plan_convert import convert_stage_to_phases
-from .plan_files import TASK_FIELDS, feature_dir, read_phases
+from .plan_files import TASK_FIELDS, feature_dir, read_phases, tasks_path
 from .plan_phases import PlanError
 from .plan_problem import Problem
 from .plan_test_autofix import autofix_stage
-from .plan_testrun import testrun_stage
+from .plan_testrun import sync_cmd_of, testrun_stage
 from .run import Run
+from .tasks import parse_flags
 from .util import TOOLS, read_text, swallowed, write_text
 
 PLAN = tool_cmd("plan.py")
@@ -147,7 +148,7 @@ def stage_dirs(a) -> list[str]:
 
 def testrun_problems(a) -> list[str]:
     """-> problems of `testrun` over every stage of the plan (Plan.md: each phase folder; else the one stage), run once per Test line."""
-    return [p for sd in stage_dirs(a) for p in testrun_stage(sd, repo_of(sd))[1]]
+    return [p for sd in stage_dirs(a) for p in testrun_stage(sd, repo_of(sd), sync_cmd=sync_cmd_of(repo_of(sd)))[1]]
 
 
 def _write_tests(d, tid, values) -> None:
@@ -320,10 +321,14 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     d = feature_dir(a)
     kind = plan_review.KIND_PHASE if os.path.exists(os.path.join(d, PLAN_FILE)) else plan_review.KIND_SINGLE
     report_path = os.path.join(d, PLAN_REVIEW_REPORT_FILE)
+    ui = parse_flags(tasks_path(d))["ui"]
 
     def dispatch(review_model, k) -> str:
         session_mod.session_of(a)(
-            claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path)), a.dir, None, role="plan-reviewer"
+            claude.claude_args("plan-reviewer", review_model, None, plan_review.build_prompt(k, a.feature, report_path, ui=ui)),
+            a.dir,
+            None,
+            role="plan-reviewer",
         )
         report = read_text(report_path)
         if plan_review.parse_verdict(report) != plan_review.VERDICT_EMPTY:  # a report with no verdict is no review

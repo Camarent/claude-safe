@@ -293,6 +293,13 @@ def mark_ui(d, paths, cfg) -> None:
     write_text(tasks_path(d), head + sep + tail)
 
 
+def archive_stage_dir(d, stamp) -> str:
+    """Move the stage folder `d` to the sibling `<d>-<stamp>` and -> the new path. Used when a finished stage's name is reused with --archive."""
+    dest = f"{d.rstrip(os.sep)}-{stamp}"
+    os.rename(d, dest)
+    return dest
+
+
 def init_stage(d, stage, goal, flags, pr_title="") -> None:
     title = f"pr-title: {pr_title.strip()}\n" if pr_title.strip() else ""
     write_text(tasks_path(d), f"# Stage: {stage}\nGoal: {goal.strip()}\n{title}flags: {flags.strip()}\n\n## Tasks\n\n## Graph\n")
@@ -340,6 +347,7 @@ def wave_conflict(m1, m2) -> tuple[str, str] | None:
 
 
 AFFECTED_RE = re.compile(r"(?im)^Affected tests:[ \t]*(.*)$")
+INPUTS_RE = re.compile(r"(?im)^Inputs:[ \t]*(.*)$")
 
 
 def task_affected_tests(text) -> str:
@@ -394,6 +402,7 @@ TASK_FIELDS = {
     "done": "Done: ",
     "turns": "turns <= ",
     "affected": "Affected tests: ",
+    "inputs": "Inputs: ",
 }
 
 
@@ -412,6 +421,8 @@ def set_task_field(txt, tid, field, value) -> str:
         value = with_qrun(value)
     pre = TASK_FIELDS[field] or ""  # None only for "title", handled above
     if field == "affected" and not AFFECTED_RE.search(txt):  # no line yet: it goes right after the Predicted paths line
+        return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
+    if field == "inputs" and not INPUTS_RE.search(txt):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
     pat = r"Predicted paths: " if field == "paths" else re.escape(pre)
     return re.sub(r"(?m)^" + pat + r".*$", lambda m: pre + value, txt, count=1)

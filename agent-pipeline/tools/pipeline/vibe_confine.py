@@ -11,23 +11,34 @@ import re
 import shlex
 import sys
 
-from .configuration import PRACTICES_DIR, TOOLS_DIR, test_runners
+from .configuration import PRACTICES_DIR, TOOLS_DIR
 from .vibe_confine_rules import (
     CD_JOINERS,
     CD_SEGMENT_RE,
     DEV_NULL,
+    FIND_ACTIONS,
+    FIND_EXPRESSION_START,
+    FIND_GLOBAL_PREFIXES,
+    FIND_LINK_OPTIONS,
     GREP_VALUE_LETTERS,
     GREP_VALUE_LONG,
     RECURSIVE_GREPS,
     RECURSIVE_OPT_RE,
+    REDIRECT_RE,
     REDIRECT_WORD_RE,
+    TREE_READERS,
     _all_files,
     _apply_edits,
     _cd_to_cwd,
     _grep_parts,
+    _reads_only,
+    _redirect_path,
     _relative_forms,
     _relative_operand,
+    _relative_redirect_reason,
+    _relative_write_reason,
     _rewrite_segment,
+    _runner_reason,
     _same_words,
     _under,
     _without_recursion,
@@ -105,10 +116,6 @@ GLOB_OR_BRACE_RE = re.compile(r"[*?\[{]")  # a shell pattern or brace list the g
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
 BRACE_LIST_RE = re.compile(r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")  # a brace list bash expands (`{a,b}`, `{a..b}`)
 RECURSIVE_READ_CMD_RE = re.compile(r"(?:^|[\s;&|(])(grep|ls)\b[^;&|]*\s(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive|--dereference-recursive)\b")
-REDIRECT_RE = re.compile(
-    r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
-)  # `>|` noclobber, `>&file` and `&>` redirect forms too; a quoted target keeps its spaces and is unquoted by _redirect_path
-QRUN_HEAD_RE = re.compile(r"^cs-qrun\b")
 SHELL_DIR_RE = re.compile(
     r"(?:^|[\s;&|(){}])(?:cd|pushd|popd)(?=[\s;&|(){}]|$)"
 )  # a word that moves the shell: a recursive grep after it may read outside the worktree
@@ -143,14 +150,6 @@ def _write_reason(path, worktree, scratch, report="", outputs=()) -> str:
     )
 
 
-def _redirect_path(raw) -> str:
-    """-> the file name a shell redirect RAW writes to, with its quoting removed (`"/etc/x"` -> `/etc/x`); RAW itself when it does not parse."""
-    try:
-        return "".join(shlex.split(raw))
-    except ValueError:
-        return raw
-
-
 def _operand_inside(op, roots, cwd=None) -> bool:
     """True when the path operand OP, relative to CWD (the worktree when None), resolves (links resolved) inside one of ROOTS. A stdin `-`, or a `~`, `$` or brace (`{`) the guard cannot expand, is not provably inside:
     the shell expands it after the guard looks, so `*/..` can reach a link's target. A glob (`*?[`) is expanded here: it is inside when it matches at least one path and every match resolves inside one of ROOTS."""
@@ -175,30 +174,80 @@ def _grep_tree_inside(operands, recursive, roots, cwd) -> bool:
     return all(_operand_inside(op, roots, cwd) for op in operands)
 
 
+def _ls_recursive(argv) -> bool:
+    """True when the ls call ARGV has a recursive option (`-R`, `--recursive`) before any `--`."""
+    for a in argv[1:]:
+        if a == "--":
+            return False
+        if LS_RECURSIVE_RE.match(a):
+            return True
+    return False
+
+
+def _ls_paths(argv) -> list:
+    """-> the path words of the ls call ARGV: every non-option word, the words after `--` all of them; ['.'] when none. An option value counts as a path too: that only refuses more, never less."""
+    words = argv[1:]
+    if "--" in words:
+        k = words.index("--")
+        return [w for w in words[:k] if not w.startswith("-")] + words[k + 1 :] or ["."]
+    return [w for w in words if not w.startswith("-")] or ["."]
+
+
+def _find_paths(argv):
+    """-> the path operands of the find call ARGV: the words before its first expression word, or ['.'] when there are none. None when a global option (-H, -L, -P, -O, -D) comes first: the paths would then follow it, not be shown in front."""
+    words = argv[1:]
+    k = next((i for i, w in enumerate(words) if w.startswith(FIND_EXPRESSION_START)), len(words))
+    if k == 0 and words and words[0].startswith(FIND_GLOBAL_PREFIXES):
+        return None
+    return words[:k] or ["."]
+
+
+def _follows_links(argv) -> bool:
+    """True when the ls or find call ARGV follows symbolic links: `-L` (also in a bundle such as `-lRL`), `--dereference*` or the GNU find `-follow`."""
+    return any(w.startswith("--dereference") or w in FIND_LINK_OPTIONS or (w.startswith("-") and not w.startswith("--") and "L" in w) for w in argv[1:])
+
+
+def _find_action(argv) -> str:
+    """-> the first find action word of ARGV that runs a command or writes a file (FIND_ACTIONS), '' when none."""
+    return next((w for w in argv[1:] if w in FIND_ACTIONS), "")
+
+
+def _tree_read_inside(name, argv, roots, cwd) -> bool:
+    """True when the ls -R or find call ARGV walks only paths inside one of ROOTS, relative to CWD (False when CWD is unknown), and follows no link."""
+    if cwd is None or _follows_links(argv):
+        return False
+    paths = _ls_paths(argv) if name == "ls" else _find_paths(argv)
+    return paths is not None and all(_operand_inside(p, roots, cwd) for p in paths)
+
+
+def _find_action_deny(action, worktree) -> str:
+    """-> the deny text for a find call with the ACTION predicate: it runs a command or writes a file, which the guard does not check."""
+    return _retryable(
+        f"`find` with `{action}` runs a command or writes a file, which the guard does not check, so it is refused. "
+        "Find the files with `find DIR -name PATTERN` and no action, then read them with `grep` or `cat` on literal paths inside the worktree.",
+        f"`find {worktree} -name '*.md'`, a find with no action inside the worktree.",
+    )
+
+
 def _recursive_reason(argv, worktree, cwd, read="") -> str:
-    """'' when ARGV is no recursive search, or a grep -r that reads only paths inside WORKTREE, the read-only PIPELINE_READ_DIRS or the project work dir READ (when named), relative to CWD (the directory the shell runs it in; None when the shell may be
-    elsewhere), and no link followed. Else the deny text for a recursive
-    search (`grep -r` outside the worktree, `grep -R`, `ls -R`): Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"),
-    and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
+    """'' when ARGV is no tree read, or a read that stays inside WORKTREE, the read-only PIPELINE_READ_DIRS or the project work dir READ (when named), relative to CWD (the directory the shell runs it in; None when the shell may be
+    elsewhere), with no link followed: a `grep -r` (no `-R`), an `ls -R DIR` or a `find DIR` with no action (TREE_READERS). Else the deny text, naming the refused segment: an outside `grep -r`, `grep -R`, an `ls -R` or `find` outside
+    the worktree, a `find` action. Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"), and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
     if not argv:
         return ""
     name = os.path.basename(argv[0])
+    roots = (worktree, *PIPELINE_READ_DIRS, *([read] if read else []))
     if name in RECURSIVE_GREPS:
         operands, recursive = _grep_parts(argv)
-        roots = (worktree, *PIPELINE_READ_DIRS, *([read] if read else []))
         if not recursive or (cwd is not None and _grep_tree_inside(operands, recursive, roots, cwd)):
             return ""
-    elif name == "ls":
-        opts = []
-        for a in argv[1:]:
-            if a == "--":
-                break
-            opts.append(a)
-        if not any(LS_RECURSIVE_RE.match(a) for a in opts):
-            return ""
-    else:
+    elif name not in TREE_READERS or (name == "ls" and not _ls_recursive(argv)):
         return ""
-    return _recursive_deny(name, worktree)
+    elif name == "find" and (action := _find_action(argv)):
+        return _find_action_deny(action, worktree)
+    elif _tree_read_inside(name, argv, roots, cwd):
+        return ""
+    return _recursive_deny(name, worktree, shlex.join(argv))
 
 
 def _cd_dir(seg, cur, worktree):
@@ -239,9 +288,23 @@ def _segment_cwds(cmd, segs, worktree) -> list:
     return cwds
 
 
-def _cd_reason(argv, cwd, worktree) -> str:
+def _stage_dir(report) -> str:
+    """-> the stage work dir that the REPORT file sits in (`<stage>/reports/report-aN.md` gives `<stage>`). A cd there is allowed when a report is named and the rest of the command only reads (_reads_only): each write is still checked on its own, so only the report file is writable."""
+    return os.path.dirname(os.path.dirname(report))
+
+
+def _cd_target(argv):
+    """-> the one target word of `cd ARGV` (redirects dropped), or None when there is no single target or the guard cannot resolve it (`-`, `~`, `$`, a glob or a brace list)."""
+    targets = [w for w in argv[1:] if not REDIRECT_WORD_RE.match(w)]
+    target = targets[0] if len(targets) == 1 else None
+    if target is None or target == "-" or "~" in target or "$" in target or GLOB_OR_BRACE_RE.search(target):
+        return None
+    return target
+
+
+def _cd_reason(argv, cwd, worktree, report="") -> str:
     """'' when ARGV is no cd, pushd or popd, or one that moves the shell to a plain path inside WORKTREE (relative to CWD, None when the shell may be elsewhere: then only an
-    absolute path counts). Else the deny text: a directory outside the worktree (`..`, `/etc`, a link out) or one the guard cannot resolve (`~`, `$`, a glob, `-`, no target)."""
+    absolute path counts), or into the stage work dir of REPORT (when named). Else the deny text: a directory outside the worktree (`..`, `/etc`, a link out) or one the guard cannot resolve (`~`, `$`, a glob, `-`, no target)."""
     if not argv:
         return ""
     name = argv[0].lstrip("({")
@@ -251,23 +314,19 @@ def _cd_reason(argv, cwd, worktree) -> str:
         return _retryable(
             f"`{name}` moves the shell in a way the guard does not follow. Move with `cd DIR` to a plain path under the worktree {worktree}.", CD_EXAMPLE
         )
-    targets = [w for w in argv[1:] if not REDIRECT_WORD_RE.match(w)]
-    target = targets[0] if len(targets) == 1 else None
-    if target is None or target == "-" or "~" in target or "$" in target or GLOB_OR_BRACE_RE.search(target):
+    target = _cd_target(argv)
+    if target is None:
         return _retryable(
             f"`cd` target cannot be resolved by the guard, so the shell may leave the job worktree {worktree}. Move with `cd DIR` to a plain path under the worktree.",
             CD_EXAMPLE,
         )
-    if os.path.isabs(target):
-        path = target
-    elif cwd is None:
+    if cwd is None and not os.path.isabs(target):
         return _retryable(
             f"`cd {target}` runs after a pipe, group or `||`, where the guard cannot tell the directory. Use an absolute path under the worktree {worktree}.",
             CD_EXAMPLE,
         )
-    else:
-        path = os.path.join(cwd, target)
-    if _under(path, worktree):
+    path = target if os.path.isabs(target) or cwd is None else os.path.join(cwd, target)
+    if _under(path, worktree) or (report and _under(path, _stage_dir(report))):
         return ""
     return _retryable(
         f"`cd {target}` leaves the job worktree {worktree}. Work inside the worktree; name files there with relative paths.",
@@ -289,8 +348,8 @@ def _brace_read_reason(cmd) -> str:
     return ""
 
 
-def _redirect_reason(cmd, worktree, scratch) -> str:
-    """'' when every shell redirect in CMD writes inside the worktree or scratch (or to /dev/null); else the deny text of the first one that does not."""
+def _redirect_reason(cmd, worktree, scratch, report="") -> str:
+    """'' when every shell redirect in CMD writes inside the worktree or scratch, to the REPORT file (when named) or to /dev/null; else the deny text of the first one that does not."""
     for m in REDIRECT_RE.finditer(cmd):
         target = _redirect_path(m.group(1))
         if target == DEV_NULL:
@@ -301,7 +360,7 @@ def _redirect_reason(cmd, worktree, scratch) -> str:
                 f"Write the full literal path with no variable. For a loop over several targets, write a script file in the scratch dir {scratch} with the full paths and run that file.",
                 f"`printf x > {worktree}/file.md`, the full path with no variable.",
             )
-        if _write_reason(target, worktree, scratch):
+        if _write_reason(target, worktree, scratch, report):
             return _retryable(
                 f"shell redirect to {target} is outside the job worktree {worktree} and scratch {scratch}. Redirect inside the worktree.",
                 f"`printf x > {worktree}/file.md`, a path inside the worktree.",
@@ -309,28 +368,30 @@ def _redirect_reason(cmd, worktree, scratch) -> str:
     return ""
 
 
-def _bash_reason(cmd, worktree, scratch, read="") -> str:
+def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
     segs = segments_of(cmd)
     why = env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd)
     if why:
         return why
+    stage_report = report if _reads_only(cmd, segs) else ""  # a cd into the stage dir only when nothing else in CMD can write there
     for seg, cwd in zip(segs, _segment_cwds(cmd, segs, worktree), strict=True):
         argv = argv_of(seg)
         body = shell_c_body(argv)
         if body is not None:
-            why = _bash_reason(body, worktree, scratch, read)
+            why = _bash_reason(body, worktree, scratch, read, report)
             if why:
                 return why
-        why = _cd_reason(argv, cwd, worktree) or git_reason(argv) or _recursive_reason(argv, worktree, cwd, read)
+        why = _cd_reason(argv, cwd, worktree, stage_report) or git_reason(argv) or _recursive_reason(argv, worktree, cwd, read)
         if why:
             return why
-        head = shlex.join(argv)
-        if argv and not QRUN_HEAD_RE.match(head) and any(re.match(r, head) for r in test_runners()):
-            return _retryable(
-                f"test run `{head}` is not wrapped in cs-qrun. Run it as `cs-qrun -- {head}`.", f"`cs-qrun -- {head}`, the same command after `cs-qrun --`."
-            )
-    return _redirect_reason(cmd, worktree, scratch)
+        why = _relative_redirect_reason(seg, cwd, worktree) or _relative_write_reason(argv, cwd, worktree)
+        if why:
+            return why
+        why = _runner_reason(argv)
+        if why:
+            return why
+    return _redirect_reason(cmd, worktree, scratch, report)
 
 
 def check(data, worktree, scratch, report="", read="", outputs=()) -> str:
@@ -353,7 +414,7 @@ def check(data, worktree, scratch, report="", read="", outputs=()) -> str:
                 "bash call has no usable command string; the call is denied. Pass the command as a string.",
                 "`command` set to a string such as `ls DIR`.",
             )
-        return _bash_reason(cmd, worktree, scratch, read)
+        return _bash_reason(cmd, worktree, scratch, read, report)
     return ""
 
 

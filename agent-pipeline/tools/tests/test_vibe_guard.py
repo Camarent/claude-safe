@@ -611,8 +611,9 @@ class RecursiveSearchTest(unittest.TestCase):
         for cmd in ("cd docs && egrep -r x .", "grep -R needle docs", "grep --dereference-recursive needle docs"):
             self.assertIn("recursive option", self._reason(cmd), cmd)
 
-    def test_recursive_ls_is_denied(self):
-        self.assertIn("recursive option", self._reason("ls -R docs"))
+    def test_recursive_ls_outside_the_worktree_is_denied(self):
+        self.assertIn("recursive option", self._reason("ls -R /etc"))
+        self.assertEqual(self._reason("ls -R docs"), "", "ls -R inside the worktree is allowed")
 
     def test_plain_search_and_listing_stay_allowed(self):
         for cmd in (

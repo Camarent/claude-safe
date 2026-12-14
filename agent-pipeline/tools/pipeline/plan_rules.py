@@ -12,6 +12,7 @@ from .configuration import (
     AFFECTED_MAX_TESTS,
     AFFECTED_MIN_STEM,
     AFFECTED_SHOWN,
+    AFFECTED_TEST_NAME_RE,
     AFFECTED_WARN_PREFIX,
     BARE_TAG_RE,
     DRYRUN_FIELD,
@@ -262,7 +263,9 @@ def _unlisted_users(repo, rels, p, stem, text):
     """The test files that mention STEM (the name of predicted file P) and are not named anywhere in the task TEXT; none for a too short, too common name."""
     if len(stem) < AFFECTED_MIN_STEM:
         return []
-    users = _referencing_tests(repo, rels, stem)
+    users = [
+        t for t in _referencing_tests(repo, rels, stem) if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(t))
+    ]  # a page helper is no test: `affected-entry:` refuses it under Affected tests
     if len(users) > AFFECTED_MAX_TESTS:
         return []
     return [t for t in users if t != p and t not in text and os.path.basename(t) not in text]

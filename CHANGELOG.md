@@ -3,6 +3,30 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.10] - 2026-12-14
+
+### Added
+
+- plan review asks who supplies each new UI input
+- dev and reviewer briefs carry exact lp nav def and refs commands
+
+### Fixed
+
+- copy-input refuses a symlink at the dest leaf
+- copy-input --dest must stay inside the workspace
+- move test-runner check to rules, sort imports for check and ccn gates
+- fix lint and typing gate findings in deploy-keys change
+- move copy-input into plan_report to keep cli_plan under the line limit
+- share the missing-harness phrase match in triggers.missing_harness_escalate
+- recompute the bump from the release head version
+- stage-init guard moves finished stage folder to --archive
+- format inputs field and drop Outputs of non-depended tasks from Inputs check
+- sort plan_rules imports for ruff I001
+
+### Changed
+
+- document plan checks, release recompute, ladder stop and Vibe guard rules
+
 ## [0.6.9] - 2026-12-12
 
 ### Changed
