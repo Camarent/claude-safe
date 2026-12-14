@@ -293,6 +293,13 @@ def mark_ui(d, paths, cfg) -> None:
     write_text(tasks_path(d), head + sep + tail)
 
 
+def archive_stage_dir(d, stamp) -> str:
+    """Move the stage folder `d` to the sibling `<d>-<stamp>` and -> the new path. Used when a finished stage's name is reused with --archive."""
+    dest = f"{d.rstrip(os.sep)}-{stamp}"
+    os.rename(d, dest)
+    return dest
+
+
 def init_stage(d, stage, goal, flags, pr_title="") -> None:
     title = f"pr-title: {pr_title.strip()}\n" if pr_title.strip() else ""
     write_text(tasks_path(d), f"# Stage: {stage}\nGoal: {goal.strip()}\n{title}flags: {flags.strip()}\n\n## Tasks\n\n## Graph\n")
