@@ -1,7 +1,11 @@
 """The plan review asks, on a ui stage, who supplies each new UI input in production."""
 
+import os
 import pathlib
+import sys
 import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pipeline import plan_review as pr
 

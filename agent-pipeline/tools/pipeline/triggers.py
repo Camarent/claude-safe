@@ -11,7 +11,6 @@ from .configuration import (
     EV_REPORT,
     FAIL,
     METRICS_LOG,
-    MISSING_HARNESS_PHRASES,
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
@@ -21,11 +20,11 @@ from .configuration import (
     WORK_DIR,
     project,
 )
+from .e1 import missing_harness_escalate as missing_harness_escalate
 from .limits import heavy_count, stage_limit
 from .steps import history
-from .steps_fields import escalate_reason
 from .tasks import parse_tasks
-from .util import append_jsonl, paths, read_jsonl, read_text, work_path
+from .util import append_jsonl, paths, read_jsonl, work_path
 from .verdicts import AUDITORS
 
 TRIGGER_AGENTS = AUDITORS
@@ -89,17 +88,6 @@ def _dev_report_chains(evs):
 
 def _is_useless_chain(ch):
     return any(m == MODEL_HAIKU and v == ESCALATE and any(m2 == MODEL_SONNET and v2 != DONE for m2, v2 in ch[i + 1 :]) for i, (m, v) in enumerate(ch))
-
-
-def missing_harness_escalate(report) -> str | None:
-    """-> the ESCALATE reason of dev report REPORT when it names a missing harness or fixture (MISSING_HARNESS_PHRASES, whole words), else None.
-
-    The one per-task signal for that reason: the dispatch path reads it via e1.is_missing_harness (one Haiku retry, then a plan gap for the lead, no Sonnet).
-    """
-    reason = escalate_reason(read_text(report.get("file") or "")).lower()
-    if any(re.search(rf"\b{re.escape(phrase)}\b", reason) for phrase in MISSING_HARNESS_PHRASES):
-        return reason
-    return None
 
 
 def _useless_escalation_signals(evs):

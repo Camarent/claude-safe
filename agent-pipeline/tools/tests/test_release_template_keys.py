@@ -2,9 +2,12 @@
 
 import os
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pipeline import pr_base, pr_release, release_files
 from pipeline.configuration import ConfigError, release_entries

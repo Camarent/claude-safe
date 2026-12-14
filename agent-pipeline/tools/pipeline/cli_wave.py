@@ -33,13 +33,14 @@ from .cli_wave_ask import _ask_text
 from .cli_wave_ask import _escape_nonprintable as _escape_nonprintable
 from .cli_wave_ask import _retry_role as _retry_role
 from .cli_wave_ask import known_steps as known_steps
-from .cli_wave_dry import CLEANUP_STEP, dry_walk
+from .cli_wave_dry import CLEANUP_STEP as CLEANUP_STEP
 from .cli_wave_dry import STUB_VERDICT as STUB_VERDICT
 from .cli_wave_dry import _dry_answer as _dry_answer
 from .cli_wave_dry import _dry_copy as _dry_copy
 from .cli_wave_dry import _dry_env as _dry_env
 from .cli_wave_dry import _dry_loop as _dry_loop
 from .cli_wave_dry import _stub_plan as _stub_plan
+from .cli_wave_dry import dry_walk
 from .cli_wave_lock import _HELD as _HELD
 from .cli_wave_lock import _checkout_lock, _release_lock, _take_lock
 from .cli_wave_lock import _flock_ex as _flock_ex
@@ -59,9 +60,7 @@ from .cli_wave_status import _wave_status as _wave_status
 from .cli_wave_status import cmd_metrics, cmd_status
 from .configuration import (
     BLOCKED_FILE,
-    DONE,
     EV_DISPATCH,
-    EV_REPORT,
     EV_RETRY,
     EXIT_BLOCKED,
     EXIT_LIMIT,
@@ -86,8 +85,8 @@ from .configuration import (
 from .ctx import Ctx
 from .driver_probe import other_driver as other_driver  # re-exported: cli_feature and the tests call cli_wave.other_driver
 from .plan_gaps_open import open_gaps
+from .plan_stage_finished import _cleanup_done as _cleanup_done
 from .run import Run
-from .steps_history import history
 from .tasks import parse_tasks
 from .util import add_subcommand, append_event, paths, read_jsonl, swallowed, unreported
 from .worktree import _unmerged, read_manifest
@@ -237,14 +236,6 @@ def _run_locked(a, c):
     for s in ops_preflight.later_ops(c):  # the run goes on: the lead does these after the task they wait for
         print(f"lead step {s['id']} (after {', '.join(s['after'])}): {s['text']}")
     return run_loop(a, c)
-
-
-def _cleanup_done(log, tasks_file) -> bool:
-    """-> True when the last report of the cleanup step in orch.jsonl is DONE and written at or after the mtime of tasks_file (a cleanup older than a re-plan belongs to an earlier run). A report with no time field counts as old."""
-    reps = [e for e in history(read_jsonl(log), CLEANUP_STEP) if e["ev"] == EV_REPORT]
-    if not reps or reps[-1]["verdict"] != DONE:
-        return False
-    return reps[-1].get("t", 0) >= os.path.getmtime(tasks_file)
 
 
 def _closed_by_merged_pr(a) -> bool:

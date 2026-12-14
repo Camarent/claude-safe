@@ -19,12 +19,14 @@ from .configuration import (
     FAIL,
     HAIKU_DEV_TRIES,
     HAIKU_REWORK_TRIES,
+    MISSING_HARNESS_PHRASES,
     MODEL_HAIKU,
     MODEL_SONNET,
     PLAN_ERROR,
     SPEC_CONFLICT,
 )
 from .providers import claude_row, route
+from .steps_fields import escalate_reason
 from .util import read_text
 
 E1_WHY = {
@@ -80,10 +82,19 @@ def _red_gate_reports(mine):
     return sum(1 for e in mine if e["ev"] == EV_REPORT and e["verdict"] == FAIL and e["id"] in ids)
 
 
-def is_missing_harness(report) -> bool:
-    """True when dev ESCALATE report REPORT names a missing harness or fixture: the phrase match lives in triggers.missing_harness_escalate, the one signal path (lazy import: triggers imports steps, steps imports this module)."""
-    from .triggers import missing_harness_escalate
+def missing_harness_escalate(report) -> str | None:
+    """-> the ESCALATE reason of dev report REPORT when it names a missing harness or fixture (MISSING_HARNESS_PHRASES, whole words), else None.
 
+    The one per-task signal for that reason: the dispatch path reads it via is_missing_harness (one Haiku retry, then a plan gap for the lead, no Sonnet).
+    """
+    reason = escalate_reason(read_text(report.get("file") or "")).lower()
+    if any(re.search(rf"\b{re.escape(phrase)}\b", reason) for phrase in MISSING_HARNESS_PHRASES):
+        return reason
+    return None
+
+
+def is_missing_harness(report) -> bool:
+    """True when dev ESCALATE report REPORT names a missing harness or fixture (see missing_harness_escalate)."""
     return missing_harness_escalate(report) is not None
 
 

@@ -4,8 +4,17 @@ import os
 import time
 
 from . import plan_files as pf
-from .cli_wave import _cleanup_done
-from .configuration import ORCH_LOG
+from .configuration import CLEANUP_STEP, DONE, EV_REPORT, ORCH_LOG
+from .steps_history import history
+from .util import read_jsonl
+
+
+def _cleanup_done(log, tasks_file) -> bool:
+    """-> True when the last report of the cleanup step in orch.jsonl is DONE and written at or after the mtime of tasks_file (a cleanup older than a re-plan belongs to an earlier run). A report with no time field counts as old."""
+    reps = [e for e in history(read_jsonl(log), CLEANUP_STEP) if e["ev"] == EV_REPORT]
+    if not reps or reps[-1]["verdict"] != DONE:
+        return False
+    return reps[-1].get("t", 0) >= os.path.getmtime(tasks_file)
 
 
 def finished_stage(d) -> bool:
