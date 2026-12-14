@@ -51,6 +51,10 @@ Lines for `.notes/run-with-wrapper.md`, which the lead copies (`.notes/` is git-
 - A clean vibe failure reruns on the fallback provider the same way a usage limit does.
 - Confinement: a vibe session never writes outside its job worktree and scratch dir. The job diff is checked after the run.
 - The API key is never read, passed or logged by the adapter. vibe reads it from its own environment.
+- Recursive read-only allowance: `rewrite_command` (`vibe_confine_rules.py`) drops the recursive flag of a grep over plain files inside the worktree, the pipeline read dirs or the project work dir, so the same read needs no approval. Outside those dirs a recursive grep is refused.
+- Compound-line handling: `rewrite_command` edits only the grep segments of a compound command (`_rewrite_segment`). Pipes, redirects and the other segments stay as written, and a rewrite the re-parse does not confirm is dropped.
+- Report path: `_write_reason` (`vibe_confine.py`) admits exactly the `report=` file of the pre-tool hook, the one report the session writes; a symlink at that path does not allow its target. `_stage_dir` takes the stage work dir from the report path.
+- Refusal alternatives: every repeatable deny text is built by `_retryable` (`vibe_deny.py`): the refusal, the allowed form (`RECURSIVE_ALLOWED_FORM`) and one example, then `RETRY_MARK`. A repeat of the same refusal keeps only the text before that mark, so the model is told the allowed form, not to try another one.
 
 ## Depends on / used by
 - Depends on: the vibe command, the tool settings of `configuration/literals.py`.
