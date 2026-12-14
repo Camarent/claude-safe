@@ -154,13 +154,14 @@ def _hook(repo, cfg, *args):
 
 
 def _plan_bump(a_dir, stage, base, cur, level):
-    """-> (old, new, how) for a fresh bump; how is '' when the files already sit at the Plan.md goal (new = goal)."""
+    """-> (old, new, how) for a fresh bump. BASE is the release head version read at release time, CUR the version the stage branch holds (old, the one the files hold). The new version counts from the higher of the two, so a stage planned earlier never reuses a version the release head already took. how is '' when the files already sit at the Plan.md goal (new = goal)."""
     goal = _goal_version(a_dir, stage)
     if goal and _ver(goal) > _ver(base) and cur == goal:
         return cur, goal, ""
-    if goal and _ver(goal) > _ver(cur):
+    top = max(base, cur, key=_ver)
+    if goal and _ver(goal) > _ver(top):
         return cur, goal, "goal bump"
-    return cur, _bump(cur, level), f"{level} bump"
+    return cur, _bump(top, level), f"{level} bump"
 
 
 def _release_ref(repo, cfg):
@@ -199,8 +200,8 @@ def _version_bump(a_dir, repo, cfg, stage, br):
     base = _hook(repo, cfg, "current", rel)
     cur = _hook(repo, cfg, "current")
     have = bool(pr_base._git(repo, "log", "--grep", r"^chore(release): v[0-9]", "--format=%s", "-1", f"{rel}..{br}").stdout.strip())
-    if have and cur != base:
-        old, new, how = base, cur, "completed"  # a bump commit exists: the script reads the new version already
+    if have and _ver(cur) > _ver(base):
+        old, new, how = base, cur, "completed"  # a bump commit exists and sits ahead of the head: the script reads the new version already
     else:
         old, new, how = _plan_bump(a_dir, stage, base, cur, level)
         if not how:
