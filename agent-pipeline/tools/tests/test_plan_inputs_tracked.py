@@ -118,6 +118,23 @@ class InputsTrackedTest(unittest.TestCase):
         self.assertIn("--dest linked/data.csv resolves through a symlink outside the workspace", str(ctx.exception))
         self.assertEqual(os.listdir(outside), [])
 
+    def test_copy_tracked_input_refuses_a_dangling_symlink_at_the_dest(self):
+        outside = tracked_mkdtemp(prefix="inputs-tracked-leaf-")
+        target = os.path.join(outside, "made.csv")
+        link = os.path.join(self.ws, "leaf.csv")
+        os.symlink(target, link)
+        self.addCleanup(os.unlink, link)
+        with self.assertRaises(PlanError) as ctx:
+            plan_report.copy_tracked_input(self.ws, self.ws, IGNORED, "leaf.csv")
+        self.assertIn("--dest leaf.csv is a symlink", str(ctx.exception))
+        self.assertFalse(os.path.exists(target))
+
+    def test_copy_tracked_input_copies_to_a_plain_new_dest(self):
+        dest = plan_report.copy_tracked_input(self.ws, self.ws, IGNORED, "plain.csv")
+        self.assertEqual(dest, "plain.csv")
+        self.assertTrue(os.path.isfile(os.path.join(self.ws, "plain.csv")))
+        self.assertFalse(os.path.islink(os.path.join(self.ws, "plain.csv")))
+
 
 if __name__ == "__main__":
     unittest.main()
