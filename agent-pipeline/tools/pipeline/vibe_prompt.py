@@ -15,6 +15,7 @@ from .configuration import (
     MUTATION_LINE,
     SCOPE_NOTES_DIR,
     VIBE_CLAUDE_ONLY_TOOLS,
+    VIBE_PATH_RULE,
     WORK_DIR,
     tool_setting,
 )
@@ -81,6 +82,7 @@ def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELIN
         "Guidelines for the changed files:\n" + "\n".join(digest),
         tool_notes(),
         report_lines(task_prompt),
+        VIBE_PATH_RULE,
         STOP_RULE,
         "Assignment:\n" + task_prompt.strip(),
     ]

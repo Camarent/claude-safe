@@ -11,8 +11,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pipeline import provider_vibe, report_preflight, vibe_prompt
-from pipeline.configuration import MUTATION_LINE, TOOL_ENV_PREFIX, VIBE_CLAUDE_ONLY_TOOLS
+from pipeline import provider_vibe, report_preflight, vibe_confine, vibe_prompt
+from pipeline.configuration import MUTATION_LINE, TOOL_ENV_PREFIX, VIBE_CLAUDE_ONLY_TOOLS, VIBE_PATH_RULE
 from pipeline.util import split_fence
 from repo_layout import pipeline_src
 
@@ -120,6 +120,14 @@ class RenderTest(unittest.TestCase):
         self.assertIn("run the Test line once", prompt)
         self.assertIn("wt.py commit", prompt)
         self.assertIn("give the report as your final answer, and stop", prompt)
+
+    def test_path_rule_says_absolute_paths_no_shell_variables_retry_once_with_example(self):
+        prompt, _ = self.render()
+        self.assertIn(VIBE_PATH_RULE, prompt)
+        self.assertIn("absolute paths", prompt)
+        self.assertIn("never a shell variable", prompt)
+        self.assertIn("retry once with the example path the refusal message gives", prompt)
+        self.assertLess(prompt.index(VIBE_PATH_RULE), prompt.index("Stop rule:"))
 
     def test_lp_lines_come_before_any_grep(self):
         prompt, _ = self.render()
@@ -280,6 +288,26 @@ class SplitFenceTest(unittest.TestCase):
         self.assertEqual(split_fence("---\nname: x\n---", strict=True), ([], "---\nname: x\n---"))
         self.assertEqual(split_fence("---\n\n---\nbody\n", strict=True), ([""], "body\n"))
         self.assertEqual(split_fence("---\n---\nx\n---\ny\n", strict=True), (["---", "x"], "y\n"))
+
+
+class ShellVariableRootRefusalTest(unittest.TestCase):
+    """A recursive grep whose root is a shell variable is refused, and the deny text names an absolute-path example."""
+
+    WORKTREE = "/work/job-wt"
+    SCRATCH = "/work/job-scratch"
+
+    def test_grep_with_shell_variable_root_is_refused_with_absolute_example(self):
+        reason = vibe_confine.check({"tool_name": "file_system.bash", "tool_input": {"command": "grep -rn needle $WT/docs"}}, self.WORKTREE, self.SCRATCH)
+        self.assertTrue(reason, "a recursive grep over a shell-variable root must be refused")
+        self.assertIn("is refused", reason)
+        self.assertIn(f"Example: `grep -n needle {self.WORKTREE}/README.md`", reason)
+        self.assertIn(vibe_confine.RETRY_MARK, reason)
+
+    def test_grep_with_literal_worktree_root_is_allowed(self):
+        reason = vibe_confine.check(
+            {"tool_name": "file_system.bash", "tool_input": {"command": f"grep -rn needle {self.WORKTREE}/docs"}}, self.WORKTREE, self.SCRATCH
+        )
+        self.assertEqual(reason, "")
 
 
 if __name__ == "__main__":
