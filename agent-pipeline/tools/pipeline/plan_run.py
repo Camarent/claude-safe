@@ -23,6 +23,7 @@ from .configuration import (
     PLAN_REVIEW_SKIPPED_NOTICE,
     REQUEST_FILE,
     TASKS_FILE,
+    VIBE_PATH_RULE,
     project,
     repo_dir,
     tool_cmd,
@@ -81,7 +82,7 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
         f"Write the plan ONLY through plan.py commands; reply VERDICT: DONE|BLOCKED|ESCALATE (ESCALATE with a reason only on Sonnet, when the request touches a contract, data format, schema, migration, save/progress format or scheduling logic: Opus then plans it). "
         f"Before replying ESCALATE write .work/{F}/ESCALATE.md for Opus: why you escalate, the files and facts you found (path and one line each), the decisions you already made, what is still open. Opus will not repeat your exploration. "
-        f"Never hand-write TASKS.md, Plan.md or task-N.md.\n{BRIEF_CHECKLIST}{brief_rules(project(a.dir))}\n{extra}\nREQUEST:\n{goal}"
+        f"Never hand-write TASKS.md, Plan.md or task-N.md. {VIBE_PATH_RULE}\n{BRIEF_CHECKLIST}{brief_rules(project(a.dir))}\n{extra}\nREQUEST:\n{goal}"
     )
 
 

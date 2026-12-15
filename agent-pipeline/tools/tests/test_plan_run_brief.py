@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_run
-from pipeline.configuration import MODEL_SONNET
+from pipeline.configuration import MODEL_SONNET, VIBE_PATH_RULE
 
 MARKER = "CHECKLIST"
 
@@ -37,6 +37,14 @@ class BuildPromptChecklist(unittest.TestCase):
         # mutation check: without the constant in build_prompt the marker is gone
         with mock.patch.object(plan_run, "BRIEF_CHECKLIST", ""):
             self.assertNotIn(MARKER, self.prompt())
+
+    def test_prompt_holds_the_vibe_path_rule_from_the_shared_constant(self):
+        self.assertIn(VIBE_PATH_RULE, self.prompt())
+
+    def test_dropping_the_path_rule_removes_it_from_the_prompt(self):
+        # mutation check: without VIBE_PATH_RULE in build_prompt the shared sentence is gone
+        with mock.patch.object(plan_run, "VIBE_PATH_RULE", ""):
+            self.assertNotIn(VIBE_PATH_RULE, self.prompt())
 
 
 if __name__ == "__main__":

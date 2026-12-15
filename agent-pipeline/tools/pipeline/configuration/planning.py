@@ -420,6 +420,10 @@ GAP_CLASS_RULES = (  # (class key, regex) in order: the first regex that finds a
     ("wrong-path", r"(?i)\bpredicted paths?\b|\bwrong paths?\b|\bnonexistent\b"),
 )
 REPEAT_GAP_PREFIX = "repeat-gap:"  # error prefix of plan_check_stage: a gap class that the last two plan reviews both hold (plan_gap_keys.consecutive_repeats)
+PARALLEL_HINT_GAP_KEY = (
+    "parallel_hint_gap"  # project setting (pipeline.json): how many actionable parallel pairs plan_parallel tolerates before it prints its gap line
+)
+PARALLEL_HINT_GAP_DEFAULT = 0  # the gap when the project setting is absent: any actionable pair prints the gap line
 GAP_CHECKLIST_HEAD = "Gap list of the previous plan review. Fix each one; a gap that comes back again is a repeat:"  # first line of plan_gap_keys.gap_checklist
 
 ACCEPTANCE_NONE_TAG = "none:"  # tag of the one Plan.md checklist line that stands for an empty acceptance checklist: `- none: <reason>`, the reason required

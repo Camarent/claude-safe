@@ -510,3 +510,10 @@ Each line gives one plan item of the plan-hardening stage (task-1 to task-17), t
 - task-17 (later-notes clear: script removes cleared bullets): not landed when this record was written. Evidence is the later-notes file, not the efficiency report; it lands in task-17.
 
 Later items of the efficiency report (section 4 flag thresholds, Opus escalation on large stages, plan-context recall) are not plan items of this stage: they are open and no task covers them.
+
+## Later-clear-7: parallel hint, Done rule, Vibe reads and path rule (task-6)
+
+- The parallel hints were false positives from an all-pairs rule, not planner habit. The old rule listed every pair of tasks in different waves with disjoint paths, even when the later task could not move into the earlier wave. The planner had placed those tasks for a reason, so the hints misled. `_actionable_pairs` (plan_parallel.py) now lists a pair only when the move is possible, and the hint stays a warning.
+- Stage wall time is measured, not deferred: task-7 records the stage wall time before and after this change from the `seconds_wall` field of the `wave` lines in the stage metrics log (`wave_line` in metrics.py). The numbers go into the task-7 record, so the effect of the hint change is planned to be checked.
+- The `ignored-done:` check and the Vibe recursive-read form are described in the pipeline module doc (docs/modules/pipeline.md, section Later-clear-7).
+- The bare redirect target of an `ls` or `find` is dropped before the path check, a refused `find` with `-maxdepth` or `-o` names a find example, and `parallel_hint_gap` defaults to `PARALLEL_HINT_GAP_DEFAULT` (0) when the project does not set it; all three are described in docs/modules/pipeline.md, section Later-clear-7.

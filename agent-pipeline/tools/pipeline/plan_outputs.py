@@ -6,7 +6,6 @@ import re
 from . import gitx, task_text
 from .configuration import (
     ABS_PATH_PREFIX,
-    IGNORED_DONE_EXT_RE,
     IGNORED_DONE_FIELDS,
     IGNORED_DONE_PREFIX,
     IGNORED_DONE_TRIM,
@@ -39,13 +38,13 @@ def _outputs_in(text) -> list[str]:
 
 
 def _field_tokens(text) -> list[str]:
-    """The path-like tokens (a slash or a file extension, not a URL) on the Done, Goal and Test lines of a task file's text, punctuation trimmed, first-seen order."""
+    """The word tokens (not a URL) on the Done, Goal and Test lines of a task file's text, punctuation trimmed, first-seen order. A bare word is a candidate too: a folder named as one word (`scratch`) is ignored only as a whole name, so git decides it."""
     out = []
     for name in IGNORED_DONE_FIELDS:
         for line in task_text.field(text, name):
             for raw in line.split():
                 tok = raw.strip(IGNORED_DONE_TRIM)
-                if tok and IGNORED_DONE_URL not in tok and ("/" in tok or re.search(IGNORED_DONE_EXT_RE, tok)):
+                if tok and IGNORED_DONE_URL not in tok:
                     out.append(tok)
     return list(dict.fromkeys(out))
 
@@ -101,7 +100,7 @@ def check_output_paths(d, tid, repo) -> list[str]:
     ]
     extra = [t for t in _field_tokens(text) if t not in paths and not owned(t)]
     problems += [
-        f"{IGNORED_DONE_PREFIX} {tid}: path `{p}` on a Done, Goal or Test line is git-ignored, so it is never committed: name a tracked file"
+        f"{IGNORED_DONE_PREFIX} {tid}: path `{p}` on a Done, Goal or Test line is git-ignored, so it is never committed: name a tracked file or an ops-N step for the lead"
         for p in gitx.ignored(repo, extra)
     ]
     return problems

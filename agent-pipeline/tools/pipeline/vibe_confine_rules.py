@@ -60,6 +60,9 @@ FIND_GLOBAL_PREFIXES = ("-H", "-L", "-P", "-O", "-D")  # find options that come 
 REDIRECT_RE = re.compile(
     r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
 )  # `>|` noclobber, `>&file` and `&>` redirect forms too; a quoted target keeps its spaces and is unquoted by _redirect_path
+QUOTED_REDIRECT_RE = re.compile(
+    r"""(['"])(\d*[<>]+&?\d*[^'"\s]+)\1"""
+)  # a quoted word that is one redirect (`'2>/dev/null'`): its target has at least one char, so `'>'` as a pattern stays a pattern
 QRUN_HEAD_RE = re.compile(r"^cs-qrun\b")  # a command that already opens with the qrun wrapper
 
 
@@ -71,11 +74,49 @@ def _redirect_path(raw) -> str:
         return raw
 
 
+def quoted_words(seg) -> set:
+    """-> the words of SEG that the raw text quotes (`'>'` -> `>`): shlex.split drops the quotes, so QUOTED tells a quoted redirect word apart from a bare one."""
+    lexer = shlex.shlex(seg, posix=False)
+    lexer.whitespace_split = True
+    lexer.commenters = ""  # a `#` inside a word is not a comment: it must not end the lexing early
+    quoted = set()
+    try:
+        for tok in lexer:
+            if len(tok) > 1 and tok[0] in "'\"" and tok[-1] == tok[0]:
+                try:
+                    (word,) = shlex.split(tok)
+                except ValueError:
+                    continue
+                quoted.add(word)
+    except ValueError:  # unbalanced quotes: the words found so far are still the quoted ones
+        pass
+    return quoted
+
+
+def _without_redirect_words(argv, quoted=frozenset()) -> list:
+    """-> ARGV with its shell redirect words dropped: a word that carries its own target (`2>/dev/null`, quoted or not) is dropped alone, and a bare unquoted `>` also drops its target word. A quoted bare redirect (`'>'`) is a pattern, not a redirect: shlex has lost the quotes, so QUOTED tells it apart and the word after it stays checked as a path operand (`ls -R '>' DIR`)."""
+    out, i = [], 0
+    while i < len(argv):
+        word = argv[i]
+        m = REDIRECT_WORD_RE.match(word)
+        if m and (m.group(2) or word not in quoted):
+            i += 1 + (not m.group(2))
+            continue
+        out.append(word)
+        i += 1
+    return out
+
+
+def _plain_redirects(text) -> str:
+    """-> TEXT with each quoted redirect word unquoted (`'2>/dev/null'` -> `2>/dev/null`), so the same verdict as the unquoted word. REDIRECT_RE reads the raw text: a quoted target would run on to the next quote in the command."""
+    return QUOTED_REDIRECT_RE.sub(r"\2", text)
+
+
 def _relative_redirect_reason(seg, cwd, worktree) -> str:
     """'' when SEG has no relative redirect, or runs in a directory inside WORKTREE; else the deny text. The shell resolves a relative redirect against the directory a cd moved it to (the stage dir, say), not the worktree the guard checks against, so it is refused there."""
     if cwd is not None and _under(cwd, worktree):
         return ""
-    for m in REDIRECT_RE.finditer(seg):
+    for m in REDIRECT_RE.finditer(_plain_redirects(seg)):
         target = _redirect_path(m.group(1))
         if target in (DEV_NULL, "-") or target.isdigit() or os.path.isabs(target):
             continue
