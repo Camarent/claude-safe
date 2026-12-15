@@ -3,6 +3,26 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.12] - 2026-12-15
+
+### Added
+
+- absolute-path rule in vibe prompt and planning brief
+
+### Fixed
+
+- quoted_words keeps # inside a word from ending the lexer
+- wrap parallel hint text in parentheses for ruff ISC004
+- sort vibe_confine import block for ruff I001
+- flag a bare git-ignored folder word on a Done line
+
+### Changed
+
+- drop private-name token from the later-clear-7 tests line
+- list the later-clear-7 test files in the tests module doc
+- record Done rule, Vibe reads, path rule and parallel hint
+- state width cap on re-waving in architect rule
+
 ## [0.6.11] - 2026-12-15
 
 ### Fixed
