@@ -116,13 +116,10 @@ class MergeGateLogsEachPoll(unittest.TestCase):
         table = {
             **OPEN_PR,
             "gh pr view b --json mergeable": [view("mergeable", "UNKNOWN"), view("mergeable", "MERGEABLE")],
-            # each poll reads `gh run list` twice: settled_by_runs (check-run settle), then _ci_runs (workflow runs)
+            # each poll reads `gh run list` once (_ci_runs): the check runs settle by those workflow runs
             "gh run list": [
                 run_rows(("in_progress", "")),
                 run_rows(("in_progress", "")),
-                run_rows(("in_progress", "")),
-                run_rows(("in_progress", "")),
-                run_rows(("completed", "success")),
                 run_rows(("completed", "success")),
             ],
             "gh pr merge b": R(0),
