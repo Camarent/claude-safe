@@ -31,6 +31,7 @@ from .vibe_confine_rules import (
     _apply_edits,
     _cd_to_cwd,
     _grep_parts,
+    _plain_redirects,
     _reads_only,
     _redirect_path,
     _relative_forms,
@@ -42,6 +43,7 @@ from .vibe_confine_rules import (
     _same_words,
     _under,
     _without_recursion,
+    _without_redirect_words,
     rewrite_command,
 )
 from .vibe_deny import CD_EXAMPLE, RECURSIVE_ALLOWED_FORM, RETRY_MARK, _recursive_deny, _retryable
@@ -186,7 +188,7 @@ def _ls_recursive(argv) -> bool:
 
 def _ls_paths(argv) -> list:
     """-> the path words of the ls call ARGV: every non-option word, the words after `--` all of them; ['.'] when none. An option value counts as a path too: that only refuses more, never less."""
-    words = argv[1:]
+    words = _without_redirect_words(argv)[1:]
     if "--" in words:
         k = words.index("--")
         return [w for w in words[:k] if not w.startswith("-")] + words[k + 1 :] or ["."]
@@ -195,7 +197,7 @@ def _ls_paths(argv) -> list:
 
 def _find_paths(argv):
     """-> the path operands of the find call ARGV: the words before its first expression word, or ['.'] when there are none. None when a global option (-H, -L, -P, -O, -D) comes first: the paths would then follow it, not be shown in front."""
-    words = argv[1:]
+    words = _without_redirect_words(argv)[1:]
     k = next((i for i, w in enumerate(words) if w.startswith(FIND_EXPRESSION_START)), len(words))
     if k == 0 and words and words[0].startswith(FIND_GLOBAL_PREFIXES):
         return None
@@ -247,7 +249,7 @@ def _recursive_reason(argv, worktree, cwd, read="") -> str:
         return _find_action_deny(action, worktree)
     elif _tree_read_inside(name, argv, roots, cwd):
         return ""
-    return _recursive_deny(name, worktree, shlex.join(argv))
+    return _recursive_deny(name, worktree, shlex.join(argv), argv)
 
 
 def _cd_dir(seg, cur, worktree):
@@ -280,10 +282,11 @@ def _segment_cwds(cmd, segs, worktree) -> list:
         is_cd = SHELL_DIR_RE.search(seg) is not None
         left = parts[k - 1] if k else ""
         right = parts[k + 1] if k + 1 < len(parts) else ""
-        if left in PIPE_OPS or (is_cd and right in PIPE_OPS):
-            cur = None
-        cwds.append(cur)
-        if is_cd:
+        in_pipe = left in PIPE_OPS or (is_cd and right in PIPE_OPS)
+        cwds.append(None if in_pipe else cur)
+        if is_cd and in_pipe:
+            cur = None  # a cd beside a pipe or `||` may not run or persist: the shell dir is unknown after it
+        elif is_cd:
             cur = _cd_dir(seg, cur, worktree)
     return cwds
 
@@ -350,7 +353,7 @@ def _brace_read_reason(cmd) -> str:
 
 def _redirect_reason(cmd, worktree, scratch, report="") -> str:
     """'' when every shell redirect in CMD writes inside the worktree or scratch, to the REPORT file (when named) or to /dev/null; else the deny text of the first one that does not."""
-    for m in REDIRECT_RE.finditer(cmd):
+    for m in REDIRECT_RE.finditer(_plain_redirects(cmd)):
         target = _redirect_path(m.group(1))
         if target == DEV_NULL:
             continue

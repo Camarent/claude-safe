@@ -60,6 +60,9 @@ FIND_GLOBAL_PREFIXES = ("-H", "-L", "-P", "-O", "-D")  # find options that come 
 REDIRECT_RE = re.compile(
     r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
 )  # `>|` noclobber, `>&file` and `&>` redirect forms too; a quoted target keeps its spaces and is unquoted by _redirect_path
+QUOTED_REDIRECT_RE = re.compile(
+    r"""(['"])(\d*[<>]+&?\d*[^'"\s]+)\1"""
+)  # a quoted word that is one redirect (`'2>/dev/null'`): its target has at least one char, so `'>'` as a pattern stays a pattern
 QRUN_HEAD_RE = re.compile(r"^cs-qrun\b")  # a command that already opens with the qrun wrapper
 
 
@@ -71,11 +74,31 @@ def _redirect_path(raw) -> str:
         return raw
 
 
+def _without_redirect_words(argv) -> list:
+    """-> ARGV with its shell redirect words dropped: `2>/dev/null` (the same word quoted or not) and a bare `>` with the target word after it."""
+    kept, skip = [], False
+    for word in argv:
+        if skip:
+            skip = False
+            continue
+        redirect = REDIRECT_WORD_RE.match(word)
+        if redirect:
+            skip = not redirect.group(2)
+            continue
+        kept.append(word)
+    return kept
+
+
+def _plain_redirects(text) -> str:
+    """-> TEXT with each quoted redirect word unquoted (`'2>/dev/null'` -> `2>/dev/null`), so the same verdict as the unquoted word. REDIRECT_RE reads the raw text: a quoted target would run on to the next quote in the command."""
+    return QUOTED_REDIRECT_RE.sub(r"\2", text)
+
+
 def _relative_redirect_reason(seg, cwd, worktree) -> str:
     """'' when SEG has no relative redirect, or runs in a directory inside WORKTREE; else the deny text. The shell resolves a relative redirect against the directory a cd moved it to (the stage dir, say), not the worktree the guard checks against, so it is refused there."""
     if cwd is not None and _under(cwd, worktree):
         return ""
-    for m in REDIRECT_RE.finditer(seg):
+    for m in REDIRECT_RE.finditer(_plain_redirects(seg)):
         target = _redirect_path(m.group(1))
         if target in (DEV_NULL, "-") or target.isdigit() or os.path.isabs(target):
             continue
