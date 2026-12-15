@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.11] - 2026-12-15
+
+### Fixed
+
+- settle pending Actions check runs by their successful workflow runs
+
+### Changed
+
+- document pending Actions check settle and planned PR title
+
 ## [0.6.10] - 2026-12-14
 
 ### Added
