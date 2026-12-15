@@ -92,8 +92,8 @@ class MergeWaitsForCi(unittest.TestCase):
     def test_pending_checks_and_unknown_mergeable_are_polled_then_merged(self):
         table = {
             "gh pr view b --json mergeable": [view("mergeable", "UNKNOWN"), view("mergeable", "MERGEABLE")],
-            # two run-list reads per pending poll
-            "gh run list": [PENDING_RUNS] * 4 + [GREEN_RUNS],
+            # one run-list read per pending poll (the settle read was folded into _head_runs)
+            "gh run list": [PENDING_RUNS] * 2 + [GREEN_RUNS],
             "gh pr merge b": R(0),
         }
         note, run = self.merge(table)

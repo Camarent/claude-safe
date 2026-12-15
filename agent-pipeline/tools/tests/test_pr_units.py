@@ -103,7 +103,7 @@ class PrStepsHelpers(unittest.TestCase):
             self.assertIn("no commit beyond the release branch", pr_ops._open_pr(d, ".", cfg, "s", "br"))
         os.makedirs(f"{d}/.work/s")
         with open(f"{d}/.work/s/TASKS.md", "w") as f:
-            f.write("\n# Stage S title\nrest\n")
+            f.write("\n# Stage S title\npr-title: feat(s): stage s title\nrest\n")
         calls = []
         base = fake({"gh pr list": R(0, "[]"), "git rev-list": R(0, "3\n"), "gh pr create": R(0, "x\nhttps://pr/1\n")})
 
@@ -113,7 +113,7 @@ class PrStepsHelpers(unittest.TestCase):
 
         with mock.patch.object(pr_base, "_run", spy):
             self.assertEqual(pr_ops._open_pr(d, ".", cfg, "s", "br"), "PR opened: https://pr/1")
-        self.assertEqual(calls[-1][calls[-1].index("--title") + 1], "Stage S title")
+        self.assertEqual(calls[-1][calls[-1].index("--title") + 1], "feat(s): stage s title")
         with (
             mock.patch.object(pr_base, "_run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(1, "", "nope")})),
             self.assertRaisesRegex(pr_ops.Blocked, "gh pr create failed: nope"),

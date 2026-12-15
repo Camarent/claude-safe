@@ -90,15 +90,6 @@ class StuckPendingCheck(unittest.TestCase):
         with self.assertRaisesRegex(pr_checkruns.CiReadError, "no JSON"):
             self.pr_checks(table)
 
-    def test_settled_by_runs_needs_every_run_of_the_name_to_succeed(self):
-        table = {
-            "gh run list": runs(
-                {"name": "build", "status": "completed", "conclusion": "success"}, {"name": "build", "status": "in_progress", "conclusion": None}
-            )
-        }
-        # `run` is a default argument bound at import: patching pr_base._run would not reach it, and the real gh would run
-        self.assertEqual(pr_checkruns.settled_by_runs(".", "sha", run=fake(table)), set())
-
 
 def head_at(sha):
     """The `gh pr view --json headRefOid` answer: the PR head is SHA."""

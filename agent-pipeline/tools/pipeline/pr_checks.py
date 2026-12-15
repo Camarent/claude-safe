@@ -71,11 +71,11 @@ def _ci_runs(repo, sha):
 def _head_runs(repo, cfg, sha):
     """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out, and so is a pending check run whose workflow run of the same name is COMPLETED with SUCCESS (a stuck check, settled by its run). CiReadError when any read fails."""
     optional = cfg.get("checks_optional", [])
-    settled = pr_checkruns.settled_by_runs(repo, sha, pr_base._run)
-    checks = [
-        x for x in pr_checkruns.check_runs(repo, sha, pr_base._run) if x["name"] not in optional and not (x["status"] != "COMPLETED" and x["name"] in settled)
-    ]
-    return _ci_runs(repo, sha) + checks
+    workflow = _ci_runs(repo, sha)
+    all_checks = pr_checkruns.check_runs(repo, sha, pr_base._run)
+    settled = pr_checkruns.settled_actions(all_checks, workflow)
+    checks = [x for x in all_checks if x["name"] not in optional and x not in settled]
+    return workflow + checks
 
 
 def _ci_failed(runs):

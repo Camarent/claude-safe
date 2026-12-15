@@ -158,15 +158,10 @@ def _pushed(repo, br):
 
 
 def _pr_title(a_dir, stage, br):
-    """-> PR title: the feature name for a phase stage, else the first line of TASKS.md, else the branch."""
-    if "/phases/" in stage:  # one PR per feature: name it after the feature, not the phase that opened it
-        return f"Stage: {stage.split('/phases/')[0]}"
-    tl = os.path.join(a_dir, WORK_DIR, stage, TASKS_FILE)
-    if not os.path.isfile(tl):
+    """-> PR title: the squash title the stage will land with (the `pr-title:` line of TASKS.md, else the chore(stage) goal title); the branch when the stage has no TASKS.md."""
+    if not os.path.isfile(os.path.join(a_dir, WORK_DIR, stage, TASKS_FILE)):
         return br
-    with open(tl, encoding="utf-8") as f:
-        first = next((x.strip() for x in f if x.strip()), "")
-    return first.lstrip("# ").strip()[:120] or br
+    return pr_base._merge_title(a_dir, stage, br)
 
 
 def _open_pr(a_dir, repo, cfg, stage, br):
