@@ -74,19 +74,36 @@ def _redirect_path(raw) -> str:
         return raw
 
 
-def _without_redirect_words(argv) -> list:
-    """-> ARGV with its shell redirect words dropped: `2>/dev/null` (the same word quoted or not) and a bare `>` with the target word after it."""
-    kept, skip = [], False
-    for word in argv:
-        if skip:
-            skip = False
+def quoted_words(seg) -> set:
+    """-> the words of SEG that the raw text quotes (`'>'` -> `>`): shlex.split drops the quotes, so QUOTED tells a quoted redirect word apart from a bare one."""
+    lexer = shlex.shlex(seg, posix=False)
+    lexer.whitespace_split = True
+    quoted = set()
+    try:
+        for tok in lexer:
+            if len(tok) > 1 and tok[0] in "'\"" and tok[-1] == tok[0]:
+                try:
+                    (word,) = shlex.split(tok)
+                except ValueError:
+                    continue
+                quoted.add(word)
+    except ValueError:  # unbalanced quotes: the words found so far are still the quoted ones
+        pass
+    return quoted
+
+
+def _without_redirect_words(argv, quoted=frozenset()) -> list:
+    """-> ARGV with its shell redirect words dropped: a word that carries its own target (`2>/dev/null`, quoted or not) is dropped alone, and a bare unquoted `>` also drops its target word. A quoted bare redirect (`'>'`) is a pattern, not a redirect: shlex has lost the quotes, so QUOTED tells it apart and the word after it stays checked as a path operand (`ls -R '>' DIR`)."""
+    out, i = [], 0
+    while i < len(argv):
+        word = argv[i]
+        m = REDIRECT_WORD_RE.match(word)
+        if m and (m.group(2) or word not in quoted):
+            i += 1 + (not m.group(2))
             continue
-        redirect = REDIRECT_WORD_RE.match(word)
-        if redirect:
-            skip = not redirect.group(2)
-            continue
-        kept.append(word)
-    return kept
+        out.append(word)
+        i += 1
+    return out
 
 
 def _plain_redirects(text) -> str:

@@ -44,6 +44,7 @@ from .vibe_confine_rules import (
     _under,
     _without_recursion,
     _without_redirect_words,
+    quoted_words,
     rewrite_command,
 )
 from .vibe_deny import CD_EXAMPLE, RECURSIVE_ALLOWED_FORM, RETRY_MARK, _recursive_deny, _retryable
@@ -186,18 +187,18 @@ def _ls_recursive(argv) -> bool:
     return False
 
 
-def _ls_paths(argv) -> list:
-    """-> the path words of the ls call ARGV: every non-option word, the words after `--` all of them; ['.'] when none. An option value counts as a path too: that only refuses more, never less."""
-    words = _without_redirect_words(argv)[1:]
+def _ls_paths(argv, quoted=frozenset()) -> list:
+    """-> the path words of the ls call ARGV: every non-option word, the words after `--` all of them; ['.'] when none. An option value counts as a path too: that only refuses more, never less. QUOTED are the words the raw segment quoted."""
+    words = _without_redirect_words(argv, quoted)[1:]
     if "--" in words:
         k = words.index("--")
         return [w for w in words[:k] if not w.startswith("-")] + words[k + 1 :] or ["."]
     return [w for w in words if not w.startswith("-")] or ["."]
 
 
-def _find_paths(argv):
-    """-> the path operands of the find call ARGV: the words before its first expression word, or ['.'] when there are none. None when a global option (-H, -L, -P, -O, -D) comes first: the paths would then follow it, not be shown in front."""
-    words = _without_redirect_words(argv)[1:]
+def _find_paths(argv, quoted=frozenset()):
+    """-> the path operands of the find call ARGV: the words before its first expression word, or ['.'] when there are none. None when a global option (-H, -L, -P, -O, -D) comes first: the paths would then follow it, not be shown in front. QUOTED are the words the raw segment quoted."""
+    words = _without_redirect_words(argv, quoted)[1:]
     k = next((i for i, w in enumerate(words) if w.startswith(FIND_EXPRESSION_START)), len(words))
     if k == 0 and words and words[0].startswith(FIND_GLOBAL_PREFIXES):
         return None
@@ -214,11 +215,11 @@ def _find_action(argv) -> str:
     return next((w for w in argv[1:] if w in FIND_ACTIONS), "")
 
 
-def _tree_read_inside(name, argv, roots, cwd) -> bool:
-    """True when the ls -R or find call ARGV walks only paths inside one of ROOTS, relative to CWD (False when CWD is unknown), and follows no link."""
+def _tree_read_inside(name, argv, roots, cwd, quoted=frozenset()) -> bool:
+    """True when the ls -R or find call ARGV walks only paths inside one of ROOTS, relative to CWD (False when CWD is unknown), and follows no link. QUOTED are the words the raw segment quoted."""
     if cwd is None or _follows_links(argv):
         return False
-    paths = _ls_paths(argv) if name == "ls" else _find_paths(argv)
+    paths = _ls_paths(argv, quoted) if name == "ls" else _find_paths(argv, quoted)
     return paths is not None and all(_operand_inside(p, roots, cwd) for p in paths)
 
 
@@ -231,7 +232,7 @@ def _find_action_deny(action, worktree) -> str:
     )
 
 
-def _recursive_reason(argv, worktree, cwd, read="") -> str:
+def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset()) -> str:
     """'' when ARGV is no tree read, or a read that stays inside WORKTREE, the read-only PIPELINE_READ_DIRS or the project work dir READ (when named), relative to CWD (the directory the shell runs it in; None when the shell may be
     elsewhere), with no link followed: a `grep -r` (no `-R`), an `ls -R DIR` or a `find DIR` with no action (TREE_READERS). Else the deny text, naming the refused segment: an outside `grep -r`, `grep -R`, an `ls -R` or `find` outside
     the worktree, a `find` action. Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"), and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
@@ -247,7 +248,7 @@ def _recursive_reason(argv, worktree, cwd, read="") -> str:
         return ""
     elif name == "find" and (action := _find_action(argv)):
         return _find_action_deny(action, worktree)
-    elif _tree_read_inside(name, argv, roots, cwd):
+    elif _tree_read_inside(name, argv, roots, cwd, quoted):
         return ""
     return _recursive_deny(name, worktree, shlex.join(argv), argv)
 
@@ -385,7 +386,7 @@ def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
             why = _bash_reason(body, worktree, scratch, read, report)
             if why:
                 return why
-        why = _cd_reason(argv, cwd, worktree, stage_report) or git_reason(argv) or _recursive_reason(argv, worktree, cwd, read)
+        why = _cd_reason(argv, cwd, worktree, stage_report) or git_reason(argv) or _recursive_reason(argv, worktree, cwd, read, quoted_words(seg))
         if why:
             return why
         why = _relative_redirect_reason(seg, cwd, worktree) or _relative_write_reason(argv, cwd, worktree)
