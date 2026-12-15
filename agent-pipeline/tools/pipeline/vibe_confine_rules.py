@@ -78,6 +78,7 @@ def quoted_words(seg) -> set:
     """-> the words of SEG that the raw text quotes (`'>'` -> `>`): shlex.split drops the quotes, so QUOTED tells a quoted redirect word apart from a bare one."""
     lexer = shlex.shlex(seg, posix=False)
     lexer.whitespace_split = True
+    lexer.commenters = ""  # a `#` inside a word is not a comment: it must not end the lexing early
     quoted = set()
     try:
         for tok in lexer:

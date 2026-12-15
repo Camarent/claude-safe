@@ -46,6 +46,18 @@ class QuotedRedirectOperandTest(unittest.TestCase):
     def test_ls_quoted_bare_redirect_with_worktree_operand_stays_allowed(self):
         self.assertEqual(self._check("ls -R '>' ."), "")
 
+    def test_ls_hash_in_word_keeps_quoted_bare_redirect_operand_refused(self):
+        self.assertTrue(self._check(f"ls -R x#y '>' {self.outside}"))
+
+    def test_find_hash_in_word_keeps_quoted_bare_redirect_operand_refused(self):
+        self.assertTrue(self._check(f"find x#y '>' {self.outside} -name passwd"))
+
+    def test_ls_hash_in_word_with_worktree_operand_stays_allowed(self):
+        self.assertEqual(self._check("ls -R x#y '>' ."), "")
+
+    def test_ls_quoted_hash_with_outside_operand_stays_refused(self):
+        self.assertTrue(self._check(f"ls -R '#' '>' {self.outside}"))
+
     def test_unquoted_stderr_redirect_keeps_its_verdict(self):
         self.assertEqual(self._check("ls -R . 2>/dev/null"), "")
 
