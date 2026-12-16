@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -36,6 +37,7 @@ from pipeline.fixer_hook import (
     report_path,
     supervise,
 )
+from pipeline.fixer_report import uncommitted_note
 from pipeline.util import read_jsonl
 
 ON = FixerSettings(enabled=True, max_runs=2)
@@ -93,7 +95,7 @@ class Stub:
         record_to_stage(stage, asks, start, end, status, usage, block_digest)
 
     def supervise(self, settings=ON):
-        return supervise(self.stage, self.run_driver, self.run_fixer, self.read_asks, settings, self.record)
+        return supervise(self.stage, self.stage, self.run_driver, self.run_fixer, self.read_asks, settings, self.record)
 
 
 class FixerHookTest(unittest.TestCase):
@@ -122,7 +124,7 @@ class FixerHookTest(unittest.TestCase):
     def test_fixer_row_carries_session_tokens_and_cost(self):
         usage = {"input": 10, "output": 5, "cache_read": 3, "cache_write": 2, "cost_usd": 0.5}
         stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_OK], [["a1"]], usage=usage)
-        supervise(self.stage, stub.run_driver, stub.run_fixer, stub.read_asks, ON, record_to_stage)
+        supervise(self.stage, self.stage, stub.run_driver, stub.run_fixer, stub.read_asks, ON, record_to_stage)
         rows = [r for r in read_jsonl(os.path.join(self.stage, METRICS_LOG)) if r["ev"] == EV_FIXER_RUN]
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]["tokens"], rows[0]["cost_usd"]), (20, 0.5))
@@ -217,7 +219,7 @@ class FixerHookTest(unittest.TestCase):
             raise RuntimeError("fixer session died")
 
         with self.assertRaises(RuntimeError):
-            supervise(self.stage, stub.run_driver, crashing_fixer, stub.read_asks, ON, record_to_stage)
+            supervise(self.stage, self.stage, stub.run_driver, crashing_fixer, stub.read_asks, ON, record_to_stage)
         self.assertEqual([r["status"] for r in self._stored_rows()], [FIX_RUN_FAILED])
 
     def test_no_session_states_its_reason_in_one_stderr_line(self):
@@ -249,6 +251,57 @@ class FixerHookTest(unittest.TestCase):
         self.assertEqual(again.supervise(), EXIT_OK)
         self.assertEqual(again.fixer_args[1], ["b2"])
         self.assertEqual(again.records[-1][1], ["b2"])
+
+
+def _fixed_report(ask_id, files):
+    return f"ask id: {ask_id}\nstep: s1\ncause: code\nstatus: fixed\nproof command: pytest\nfiles: {files}\n\nbody\n"
+
+
+class CommitCheckTest(unittest.TestCase):
+    """A fixed report names the files it changed; supervise checks they are committed before it counts the run fixed."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.stage = os.path.join(tmp.name, "stage-x")
+        os.makedirs(self.stage)
+        subprocess.run(["git", "init", "-q", self.stage], check=True)
+
+    def _fixer_naming(self, files):
+        def run(stage, asks, reports):
+            os.makedirs(os.path.join(stage, FIXES_DIR), exist_ok=True)
+            for ask, path in zip(asks, reports, strict=True):
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(_fixed_report(ask, files))
+            return None
+
+        return run
+
+    def test_fixed_report_naming_uncommitted_file_is_partial_and_noted(self):
+        with open(os.path.join(self.stage, "dirty.py"), "w", encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED], [["a1"], ["a1"]])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = supervise(
+                self.stage, self.stage, stub.run_driver, self._fixer_naming("dirty.py"), stub.read_asks, FixerSettings(enabled=True, max_runs=1), stub.record
+            )
+        self.assertEqual(code, EXIT_BLOCKED)
+        self.assertEqual([r[4] for r in stub.records], [FIX_PARTIAL])
+        self.assertIn(uncommitted_note(["dirty.py"]), err.getvalue().splitlines())
+        with open(report_path(self.stage, "a1"), encoding="utf-8") as fh:
+            self.assertIn(uncommitted_note(["dirty.py"]), fh.read().splitlines())
+
+    def test_fixed_report_naming_committed_file_stays_fixed(self):
+        with open(os.path.join(self.stage, "clean.py"), "w", encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+        git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+        subprocess.run([*git, "add", "clean.py"], cwd=self.stage, check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "add clean"], cwd=self.stage, check=True)
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_OK], [["a1"]])
+        code = supervise(self.stage, self.stage, stub.run_driver, self._fixer_naming("clean.py"), stub.read_asks, ON, stub.record)
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual([r[4] for r in stub.records], [FIX_FIXED])
 
 
 class ReadOpenAsksTest(unittest.TestCase):
@@ -313,7 +366,7 @@ class PhaseBlockTest(unittest.TestCase):
     def test_phase_block_gives_its_step_not_the_fallback(self):
         phase = self._block_phase("01-first", "task-1")
         stub = Stub(self.feature, [EXIT_BLOCKED, EXIT_OK], [])
-        supervise(self.feature, stub.run_driver, stub.run_fixer, read_open_asks, ON, stub.record)
+        supervise(self.feature, self.feature, stub.run_driver, stub.run_fixer, read_open_asks, ON, stub.record)
         self.assertEqual(stub.fixer_args[0], phase)
         self.assertEqual(stub.fixer_args[1], ["task-1"])
 
@@ -335,7 +388,7 @@ class PhaseBlockTest(unittest.TestCase):
             fixed_folders.append((folder, list(asks)))
             return stub.run_fixer(folder, asks, reports)
 
-        code = supervise(self.feature, run_driver, run_fixer, read_open_asks, FixerSettings(enabled=True, max_runs=1), stub.record)
+        code = supervise(self.feature, self.feature, run_driver, run_fixer, read_open_asks, FixerSettings(enabled=True, max_runs=1), stub.record)
         self.assertEqual(code, EXIT_OK)
         self.assertEqual(fixed_folders, [(first, [first_step]), (second, [second_step])])
 

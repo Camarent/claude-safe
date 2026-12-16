@@ -89,6 +89,7 @@ class FeatureCostInStatusLine(unittest.TestCase):
         usage = {"input": 10, "output": 5, "cache_read": 3, "cache_write": 2, "cost_usd": 0.5}
         fixer_hook.supervise(
             stage,
+            stage,
             lambda: codes.pop(0),
             lambda stage_dir, asks, reports: usage,
             lambda stage_dir: ["a1"],
