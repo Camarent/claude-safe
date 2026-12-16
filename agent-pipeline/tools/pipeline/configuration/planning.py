@@ -54,6 +54,8 @@ SCRIPT_EXTS = (".js", ".mjs", ".cjs", ".py", ".sh")
 DRYRUN_COUNT_RE = r"(?i)\b(\d+)\s+(?:changes?|changed|updates?|updated|records?|files?|matches|matched|rewrites?|rewritten)\b"  # first hit in the dry-run output is the effect count
 DRYRUN_TIMEOUT_S = 120  # one `Dry run:` command in the temp worktree
 DRYRUN_SHELL = ("sh", "-c")
+SYNTAX_CHECK_SHELL = ("bash", "-n", "-c")  # parses a done_when or Test command without running it (plan_shell_syntax)
+SYNTAX_TIMEOUT_S = 10  # one `bash -n` parse of a done_when or Test command
 TESTRUN_MISSING_RUNNER_EXIT = (
     127  # shell "command not found": a Test line's runner is missing in a fresh checkout, a setup problem and not a plan error (plan_testrun.testrun_stage)
 )
