@@ -19,9 +19,10 @@ import sys
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 import testrun
 import wt
-from pipeline import gitx
+from pipeline import gate_slots, gitx
 from pipeline.configuration import (
     BASE_FLAKE_PREFIX,
+    BASE_TIERS_LOCK_DIR,
     BASE_WHY_BRANCH,
     BASE_WHY_DIRTY,
     BLOCKED,
@@ -33,6 +34,8 @@ from pipeline.configuration import (
     GATE_BASE_CHECK_KEY,
     GATE_COLLISION_RERUNS_KEY,
     GATE_FLAKE_RERUN_KEY,
+    GATE_HEAVY_SLOTS_DEFAULT,
+    GATE_HEAVY_SLOTS_KEY,
     GATE_KIND_TASK,
     GATE_SKIP_PATHS,
     GATE_TIME_WARN_KEY,
@@ -162,22 +165,36 @@ def _skipped_tiers(cfg, root, cmds):
     return [c for c in final_check.commands(cfg, root, merge=True, final=True) if c not in cmds]
 
 
+def _read_red(stamp):
+    """-> the red commands recorded in STAMP, or None when there is no readable stamp yet."""
+    try:
+        return json.loads(read_text(stamp))
+    except (OSError, ValueError):
+        return None
+
+
+def _run_base_tiers(cfg, root, skipped, env, runner):
+    """-> the red commands among SKIPPED on the stage base ROOT. They run inside one machine-wide heavy slot (`gate_heavy_slots`), so the base run takes the same slot as a heavy gate run."""
+    kw = {"runner": runner} if runner else {}
+    with gate_slots.held(0, heavy_n=cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT)):
+        res = final_check.run_all(skipped, root, env, groups=final_check.gate_groups(cfg, root, merge=True, final=True), **kw)
+    return [c for c, rc, _s, _t in res if rc != 0 and rc not in final_check.WARN_BAD_RC]
+
+
 def base_tier_lines(cfg, d, stage, root, cmds, env, runner=None):
-    """-> one line per skipped-tier command that is red on the stage base ROOT. The comparison runs once per stage (stamp BASE_TIERS_STAMP in .work/<stage>); every later gate run logs the recorded lines, so a base-red tier shows at the first gate, not after every task."""
+    """-> one line per skipped-tier command that is red on the stage base ROOT. The comparison runs once per stage (stamp BASE_TIERS_STAMP in .work/<stage>), under one stage lock: a parallel call waits for it, then reads the stamp the first call wrote. Every later gate run logs the recorded lines, so a base-red tier shows at the first gate, not after every task."""
     skipped = _skipped_tiers(cfg, root, cmds)
     if not skipped:
         return []
     stamp = os.path.join(d, WORK_DIR, stage, BASE_TIERS_STAMP)
-    try:
-        red = json.loads(read_text(stamp))
-    except (OSError, ValueError):
-        red = None
+    red = _read_red(stamp)
     if red is None:
-        kw = {"runner": runner} if runner else {}
-        res = final_check.run_all(skipped, root, env, groups=final_check.gate_groups(cfg, root, merge=True, final=True), **kw)
-        red = [c for c, rc, _s, _t in res if rc != 0 and rc not in final_check.WARN_BAD_RC]
-        with contextlib.suppress(OSError):  # a stamp that cannot be written just makes the next gate run compare again
-            write_text(stamp, json.dumps(red) + "\n")
+        with gate_slots.held(1, base=os.path.join(d, WORK_DIR, stage, BASE_TIERS_LOCK_DIR)):
+            red = _read_red(stamp)  # another call may have written the stamp while this one waited for the lock
+            if red is None:
+                red = _run_base_tiers(cfg, root, skipped, env, runner)
+                with contextlib.suppress(OSError):  # a stamp that cannot be written just makes the next gate run compare again
+                    write_text(stamp, json.dumps(red) + "\n")
     names = final_check.gate_names(cfg, merge=True, final=True)
     return [f"gate {names.get(c, c)}: red on the stage base too ({root}), skipped tier surfaced at the first gate of the stage: {c}" for c in red]
 
@@ -245,6 +262,11 @@ def _collision_line(f, ids, passed):
     return f"\ncollision: {f} failed on every rerun; run ids {', '.join(ids)}"
 
 
+def _brief_text(d, stage, task):
+    """-> the task brief text ("" when there is none: no Heavy line, so the gate run is not heavy)."""
+    return read_text(os.path.join(d, WORK_DIR, stage, f"{task}.md"))
+
+
 def _gate_commands(cfg, d, stage, task, cwd):
     """-> (gate commands, ""), or ([], (verdict, text)) when the gates may not run for this task here."""
     if cwd is None:
@@ -277,7 +299,9 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     env = {**os.environ, **test_env(cfg, d)}
     root, watch = repo_dir(d, cfg), cfg.get("gate_watch") or []
     before = gatewatch.snapshot(root, watch)
-    res, cleared, why, flaky, collisions = _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id or str(os.getpid()))
+    n, heavy_n = testrun._slots_of(_brief_text(d, stage, task), cfg)
+    with gate_slots.held(n if heavy_n else 0, heavy_n=heavy_n):  # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none
+        res, cleared, why, flaky, collisions = _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id or str(os.getpid()))
     tiers = [] if _base_problem(cfg, root, stage, git or gitx.try_out) else base_tier_lines(cfg, d, stage, root, cmds, env, runner)
     names = final_check.gate_names(cfg)
     slow = final_check.log_gate_cmds(
