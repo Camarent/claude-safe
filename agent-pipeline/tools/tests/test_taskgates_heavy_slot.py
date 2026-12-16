@@ -88,6 +88,14 @@ class TaskGateSlotTest(HeavySlotTest):
         self.assertEqual(v, "DONE")
         self.assertIn("heavy-0", self.heavy_seen[0])
 
+    def test_heavy_task_gate_without_heavy_cap_takes_only_a_normal_slot(self):
+        # C1: gate_heavy_slots=0 means no heavy cap, the heavy task gate still holds a normal slot
+        self.write_config(gate_heavy=True, gate_heavy_slots=0)
+        v, _ = self.run_task()
+        self.assertEqual(v, "DONE")
+        self.assertIn("slot-0", self.heavy_seen[0])
+        self.assertNotIn("heavy-0", self.heavy_seen[0])
+
     def test_gate_heavy_with_skipped_tiers_runs_on_one_heavy_slot(self):
         # C3: the task gate's heavy slot is released before the skipped tiers take theirs: one heavy slot is enough
         self.write_config(gate_heavy=True, gate_heavy_slots=1)
