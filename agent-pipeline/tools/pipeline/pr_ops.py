@@ -107,7 +107,7 @@ from .pr_release import (
     _ver,
     _version_bump,
 )
-from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, head_read, mergeable_read, poll, queued_unstarted  # noqa: F401 re-export: importers and tests name it through pr_ops
+from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, head_read, mergeable_polled, mergeable_read, poll, queued_unstarted  # noqa: F401 re-export: importers and tests name it through pr_ops
 from .run import Run
 from .slow_suite import REASON
 from .stagedir import stage_root
@@ -363,10 +363,26 @@ def _mergeable_gate(repo, cfg, br, clock):
     """Raise Blocked unless the open PR BR is not a draft and reports MERGEABLE (polls an UNKNOWN mergeability first)."""
     if pr_base._view(repo, br, "isDraft") is not False:
         raise Blocked(f"the PR of {br} is still a draft")
-    got = poll(lambda: mergeable_read(repo, br), checks_timeout(cfg), clock, what=f"mergeability of {br}")
-    mergeable = got[0] if got else None
+    mergeable = mergeable_polled(repo, br, checks_timeout(cfg), clock)
+    note = ""
+    if mergeable == "CONFLICTING":
+        note = _update_conflicting(repo, cfg, br, clock)
+        mergeable = mergeable_polled(repo, br, checks_timeout(cfg), clock)
     if mergeable != "MERGEABLE":
-        raise Blocked(f"the PR of {br} is {mergeable or 'of unknown mergeability'}: resolve it by hand, then skip master-merged")
+        raise Blocked(f"the PR of {br} is {mergeable or 'of unknown mergeability'}: resolve it by hand, then skip master-merged{note}")
+
+
+def _update_conflicting(repo, cfg, br, clock) -> str:
+    """-> a note with the output of one `gh pr update-branch` on the CONFLICTING PR BR, once its head moved. Raises Blocked (resolve by hand) when the update fails or the head does not move."""
+    before = pr_base._view(repo, br, "headRefOid")
+    r = pr_base._run(["gh", "pr", "update-branch", br], repo, 300)
+    out = (r.stderr or r.stdout).strip()[-300:] or "no output"
+    by_hand = f"the PR of {br} is CONFLICTING: resolve it by hand, then skip master-merged (gh pr update-branch: {out})"
+    if r.returncode:
+        raise Blocked(by_hand)
+    if poll(lambda: head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}") is None:
+        raise Blocked(f"{by_hand}; the head of {br} did not move after update-branch")
+    return f" (gh pr update-branch: {out})"
 
 
 def _merge_body(cfg, stage) -> str:

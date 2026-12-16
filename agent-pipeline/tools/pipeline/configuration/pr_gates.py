@@ -25,6 +25,13 @@ LOCK_DRIFT_MSG = "venv differs from uv.lock: run scripts/dev.sh sync"  # the pr-
 CHECK_CANCELLED_CONCLUSION = "CANCELLED"  # a cancelled run: a superseded one is not red when a newer run of its name is not cancelled
 CHECK_RED_CONCLUSIONS = ("FAILURE", CHECK_CANCELLED_CONCLUSION, "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")
 CHECK_RUNS_PER_PAGE = 100  # check runs requested per API page of a head
+GH_READ_RETRIES = 1  # extra tries of one gh read (run list) that gave empty output or a transient marker, before CiReadError
+GH_TRANSIENT_MARKERS = (
+    "tls handshake timeout",
+    "connection reset by peer",
+    "i/o timeout",
+    "unexpected eof",
+)  # lower-case gh/network failure fragments a read may retry
 ACTIONS_APP_SLUG = "github-actions"  # the app slug of a check run created by GitHub Actions: its name is a job name, settled by the workflow runs
 # pr-ready code-scanning alerts: HTTP statuses that mean the alerts API is off for the repo (not readable, not a failure)
 ALERTS_OFF_STATUS = (403, 404)

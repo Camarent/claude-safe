@@ -1,0 +1,173 @@
+"""A CONFLICTING stage PR gets one `gh pr update-branch` and a new mergeability poll; a failed or empty gh run-list read is retried once and never read as "no runs". Fake gh and fake clock only: no network, no sleep."""
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import unittest.mock as mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import pr_base, pr_checks, pr_findings, pr_ops
+from pipeline.pr_checks import CiReadError
+from pipeline.pr_ops import Blocked
+
+CFG = {"ci_available": True, "pr_checks_timeout": 30}
+GREEN = subprocess.CompletedProcess(["gh"], 0, "", "")
+HEAD = "abc123"
+NEW_HEAD = "def456"
+RUN_ROW = '[{"name": "ci", "status": "completed", "conclusion": "success", "startedAt": "2026-01-01T00:00:00Z", "databaseId": 1}]'
+SHA = "0123abcd"
+
+
+class FakeClock:
+    """The clock of the merge wait: sleep moves monotonic time forward, nothing waits."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class ConflictingPrTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.calls = []
+        self.mergeables = ["MERGEABLE"]
+        self.heads = [HEAD]
+        self.update_result = subprocess.CompletedProcess(["gh"], 0, "", "")
+        self.enter(mock.patch.object(pr_base, "_view", side_effect=self.view))
+        self.enter(mock.patch.object(pr_base, "_run", side_effect=self.fake_run))
+        self.enter(mock.patch.object(pr_base, "_merge_title", return_value="title"))
+        self.enter(mock.patch.object(pr_ops, "_has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_checks, "_has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_checks, "_pr_checks", return_value=GREEN))
+        self.enter(mock.patch.object(pr_checks, "_failing", return_value=[]))
+        self.enter(mock.patch.object(pr_findings, "pr_alerts", return_value={"new": [], "old": []}))
+
+    def enter(self, patcher):
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def next_value(seq):
+        """Pops the scripted answers in order; the last one repeats."""
+        return seq.pop(0) if len(seq) > 1 else seq[0]
+
+    def view(self, repo, br, field):
+        if field == "mergeable":
+            return self.next_value(self.mergeables)
+        if field == "headRefOid":
+            return self.next_value(self.heads)
+        values = {"state": "OPEN", "isDraft": False, "number": 7, "baseRefName": "master", "createdAt": "2026-01-01T00:00:00Z"}
+        return values[field]
+
+    def fake_run(self, args, repo, *rest):
+        self.calls.append(args)
+        if args[:3] == ["gh", "pr", "update-branch"]:
+            return self.update_result
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    def updates(self):
+        return [c for c in self.calls if c[:3] == ["gh", "pr", "update-branch"]]
+
+    def merges(self):
+        return [c for c in self.calls if c[:3] == ["gh", "pr", "merge"]]
+
+    def merge(self):
+        return pr_ops._merge(self.tmp.name, self.tmp.name, CFG, "s", "b", clock=FakeClock())
+
+    def test_conflicting_pr_gets_one_update_then_merges_on_the_moved_head(self):
+        self.mergeables = ["CONFLICTING", "MERGEABLE"]
+        self.heads = [HEAD, NEW_HEAD]
+        self.merge()
+        self.assertEqual(len(self.updates()), 1)
+        self.assertEqual(len(self.merges()), 1)
+        args = self.merges()[0]
+        self.assertEqual(args[args.index("--match-head-commit") + 1], NEW_HEAD)
+
+    def test_mergeable_pr_gets_no_update_branch(self):
+        self.merge()
+        self.assertEqual(self.updates(), [])
+        self.assertEqual(len(self.merges()), 1)
+
+    def test_failed_update_branch_blocks_with_gh_output(self):
+        self.mergeables = ["CONFLICTING"]
+        self.update_result = subprocess.CompletedProcess(["gh"], 1, "", "boom refused")
+        with self.assertRaisesRegex(Blocked, "boom refused") as ctx:
+            self.merge()
+        self.assertIn("is CONFLICTING: resolve it by hand, then skip master-merged", str(ctx.exception))
+        self.assertEqual(self.merges(), [])
+
+    def test_head_that_does_not_move_blocks_without_merge(self):
+        self.mergeables = ["CONFLICTING"]
+        self.heads = [HEAD]
+        self.update_result = subprocess.CompletedProcess(["gh"], 0, "update queued", "")
+        with self.assertRaisesRegex(Blocked, "is CONFLICTING: resolve it by hand, then skip master-merged .*update queued.*did not move"):
+            self.merge()
+        self.assertEqual(self.merges(), [])
+
+    def test_second_conflicting_blocks_with_resolve_by_hand_text(self):
+        self.mergeables = ["CONFLICTING"]
+        self.heads = [HEAD, NEW_HEAD]
+        with self.assertRaisesRegex(Blocked, "CONFLICTING: resolve it by hand"):
+            self.merge()
+        self.assertEqual(len(self.updates()), 1)
+        self.assertEqual(self.merges(), [])
+
+
+class GhRunListReadTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.answers = []
+        self.calls = []
+        self.enter(mock.patch.object(pr_base, "_run", side_effect=self.fake_run))
+
+    def enter(self, patcher):
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def fake_run(self, args, repo, *rest):
+        self.calls.append(args)
+        rc, out, err = self.answers.pop(0)
+        return subprocess.CompletedProcess(args, rc, out, err)
+
+    def read(self):
+        return pr_checks._ci_runs(self.tmp.name, SHA)
+
+    def test_empty_stdout_is_retried_once_then_read(self):
+        self.answers = [(0, "", ""), (0, RUN_ROW, "")]
+        self.assertEqual(len(self.read()), 1)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_transient_tls_marker_is_retried_once_then_read(self):
+        self.answers = [(1, "", "net/http: TLS handshake timeout"), (0, RUN_ROW, "")]
+        self.assertEqual(len(self.read()), 1)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_second_empty_stdout_raises_and_is_never_no_runs(self):
+        self.answers = [(0, "", ""), (0, "", "")]
+        with self.assertRaises(CiReadError):
+            self.read()
+        self.assertEqual(len(self.calls), 2)
+
+    def test_second_transient_failure_raises_ci_read_error(self):
+        self.answers = [(1, "", "TLS handshake timeout"), (1, "", "TLS handshake timeout")]
+        with self.assertRaises(CiReadError):
+            self.read()
+        self.assertEqual(len(self.calls), 2)
+
+    def test_valid_empty_list_is_not_retried(self):
+        self.answers = [(0, "[]", "")]
+        self.assertEqual(self.read(), [])
+        self.assertEqual(len(self.calls), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

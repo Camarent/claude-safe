@@ -21,6 +21,7 @@ case "$1 $2" in
   "pr list") if [ -f "$GH_LOG.pr" ]; then echo '[{"number": 7, "url": "u"}]'; else echo '[]'; fi ;;
   "pr create") touch "$GH_LOG.pr"; echo "https://example/pull/7" ;;
   "pr ready") [ -f "$GH_LOG.readyfail" ] && { echo "cannot" >&2; exit 1; }; exit 0 ;;
+  "pr update-branch") grep -q CONFLICTING "$GH_LOG.mergeable" 2>/dev/null && { echo "cannot update: merge conflict" >&2; exit 1; }; exit 0 ;;
   "pr edit") [ -f "$GH_LOG.editfail" ] && { echo "no edit" >&2; exit 1; }; exit 0 ;;
   "pr view")
     case "$*" in
