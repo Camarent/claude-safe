@@ -5,14 +5,16 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import fix_report
-from pipeline.configuration import LATER_NOTES_PATH
-from pipeline.fixer_report import FixHeader, add_later_line, parse_header
+from pipeline.configuration import FIX_FILES_SEP, FIX_UNCOMMITTED_NOTE, LATER_NOTES_PATH
+from pipeline.fixer_report import FixHeader, add_later_line, parse_header, report_files, uncommitted, uncommitted_note
 
 HEADER = "ask id: a2\nstep: merge\ncause: code\nstatus: fixed\nproof command: cs-qrun -- pytest x\n"
 
@@ -54,6 +56,65 @@ class ParseHeaderTest(unittest.TestCase):
 
     def test_header_only_in_body_gives_none(self):
         self.assertIsNone(parse_header("# report\n\nthe cause: code\nstatus: fixed\n"))
+
+
+class ReportFilesTest(unittest.TestCase):
+    def test_files_line_after_five_fields_gives_paths(self):
+        self.assertEqual(report_files(HEADER + "files: pipeline/a.py, tests/test_a.py\nbody\n"), ["pipeline/a.py", "tests/test_a.py"])
+
+    def test_no_files_line_gives_empty_list(self):
+        self.assertEqual(report_files(HEADER + "\nbody text\n"), [])
+
+    def test_files_line_before_header_gives_empty_list(self):
+        self.assertEqual(report_files("files: a.py\n" + HEADER), [])
+
+    def test_invalid_header_gives_empty_list(self):
+        self.assertEqual(report_files(HEADER.replace("cause: code", "cause: magic") + "files: a.py\n"), [])
+
+    def test_five_field_report_with_files_line_still_parses(self):
+        self.assertEqual(
+            parse_header(HEADER + "files: a.py\n"),
+            FixHeader(ask_id="a2", step="merge", cause="code", status="fixed", proof="cs-qrun -- pytest x"),
+        )
+
+
+class UncommittedTest(unittest.TestCase):
+    def setUp(self):
+        self.repo = _tmp_dir(self)
+        self._git("init", "-q")
+        self._git("config", "user.email", "test@example.invalid")
+        self._git("config", "user.name", "test")
+        self._write("clean.py", "a\n")
+        self._write("dirty.py", "b\n")
+        self._git("add", "clean.py", "dirty.py")
+        self._git("commit", "-q", "-m", "base")
+        self._write("dirty.py", "b changed\n")
+        self._write("new.py", "untracked\n")
+
+    def _git(self, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True)
+
+    def _write(self, name: str, text: str) -> None:
+        with open(os.path.join(self.repo, name), "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def test_clean_modified_and_untracked_files(self):
+        self.assertEqual(uncommitted(["clean.py", "dirty.py", "new.py"], Path(self.repo)), ["dirty.py", "new.py"])
+
+    def test_all_committed_gives_empty_list(self):
+        self.assertEqual(uncommitted(["clean.py"], Path(self.repo)), [])
+
+    def test_repo_in_subdirectory_matches_paths_relative_to_repo(self):
+        os.mkdir(os.path.join(self.repo, "sub"))
+        self._write(os.path.join("sub", "x.py"), "x\n")
+        self._git("add", "sub/x.py")
+        self._git("commit", "-q", "-m", "sub")
+        self._write(os.path.join("sub", "x.py"), "x changed\n")
+        self._write(os.path.join("sub", "y.py"), "untracked\n")
+        self.assertEqual(uncommitted(["x.py", "y.py"], Path(self.repo, "sub")), ["x.py", "y.py"])
+
+    def test_note_names_the_uncommitted_files(self):
+        self.assertEqual(uncommitted_note(["dirty.py", "new.py"]), FIX_UNCOMMITTED_NOTE.format(files=f"dirty.py{FIX_FILES_SEP}new.py"))
 
 
 class AddLaterLineTest(unittest.TestCase):

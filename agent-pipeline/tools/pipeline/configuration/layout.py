@@ -83,6 +83,16 @@ FIX_NEEDS_LEAD = "needs-lead"  # fix report status: the fixer cannot fix it and 
 FIX_RUN_FAILED = "failed"  # run status of a fixer run that left no valid report for one ask (not a header word)
 FIX_STATUSES = (FIX_FIXED, FIX_PARTIAL, FIX_NEEDS_LEAD)  # the status words of a fix report header: what the fixer did with the ask
 FIX_CAUSES = ("plan", "code", "pipeline", "environment", "flaky", "reviewer", "other")  # the cause words of a fix report header
+FIX_FILES_KEY = "files"  # optional fix report header line after the five fields: the paths the fixer changed
+FIX_FILES_SEP = ","  # separates the paths of a fix report files line and of an uncommitted note
+FIX_TOPLEVEL_CMD = ("git", "rev-parse", "--show-toplevel")  # git call printing the top folder of the repo: porcelain paths are relative to it
+FIX_PORCELAIN_NUL = "\0"  # separates the entries of a `git status --porcelain -z` output
+FIX_PORCELAIN_STATUS_LEN = 2  # width of the XY status code at the start of a porcelain entry
+FIX_PORCELAIN_PATH_AT = 3  # index where the path starts in a porcelain entry: after the status code and one space
+FIX_PORCELAIN_RENAME = "R"  # status letter of a renamed entry: its origin path follows as the next NUL field
+FIX_PORCELAIN_COPY = "C"  # status letter of a copied entry: its origin path follows as the next NUL field
+FIX_GIT_CMD = ("git", "status", "--porcelain", "-z", "--untracked-files=all")  # git call listing the paths of a repo with uncommitted changes (run in the repo)
+FIX_UNCOMMITTED_NOTE = "not committed: {files}"  # text naming the fixed files that are not committed; {files} is the comma-joined paths
 NO_FIXER_FLAG = "--no-fixer"  # pipeline_auto option: run the wave with the fixer pause hook off (stripped before the wave args)
 FIXER_REASON_MAX_RUNS = "ask {ask} used its {max_runs} fixer runs"  # why no fixer session starts on an ask: its max_runs runs are stored
 FIXER_REASON_LAST_RUN = (
