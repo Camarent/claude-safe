@@ -31,7 +31,7 @@ def refresh(a_dir, stage, task, discard=False) -> dict[str, list]:
     if not info:
         return res
     if is_merged(a_dir, stage, task) and not empty_job(
-        a_dir, stage, task
+        a_dir, stage, task, by_commits=True
     ):  # own commits already on the stage branch (squash): replaying them would only conflict or re-apply; an empty job still rebases
         mark_merged(a_dir, stage, task)
         return res

@@ -136,8 +136,8 @@ def adds_no_content(r, target, branch) -> bool:
     return True
 
 
-def empty_job(a_dir, stage, task) -> bool:
-    """True when a task's job worktrees hold nothing the stage branch lacks: no uncommitted changes, and in every repo `adds_no_content` holds against the stage branch. False when a branch is missing (no proof) or there is no live worktree."""
+def empty_job(a_dir, stage, task, by_commits=False) -> bool:
+    """True when a task's job worktrees hold nothing the stage branch lacks: no uncommitted changes, and in every repo `adds_no_content` holds against the stage branch. False when a branch is missing (no proof) or there is no live worktree. `by_commits`: the job is empty only when it has no commit ahead of the stage branch (a squash-merged job is not empty then; `refresh` needs that to mark it merged)."""
     cfg, branch, parts = _parts(a_dir, stage, task)
     if not parts:
         return False
@@ -145,7 +145,11 @@ def empty_job(a_dir, stage, task) -> bool:
     for _rel, r, w in parts:
         if _dirty(w, r) or not git(r, "rev-parse", "--verify", "--quiet", branch, check=False):
             return False
-        if not adds_no_content(r, _base_branch(r, want), branch):
+        base = _base_branch(r, want)
+        if by_commits:
+            if git(r, "rev-list", "--count", f"{base}..{branch}") != "0":
+                return False
+        elif not adds_no_content(r, base, branch):
             return False
     return True
 
