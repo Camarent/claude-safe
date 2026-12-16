@@ -25,6 +25,9 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Never hand-write TASKS.md, Plan.md or task-N.md.
 - Each call is its own Bash call, never in a shell script (headless sessions cannot approve `bash /tmp/x.sh`).
 - Run `cs-plan check` (runs brieflint on every task file) before handback. Each finding is marked `[error]` or `[advisory]`: clear every `[error]` before the report; fix an `[advisory]` only when cheap.
+- Lint rules next to the `cs-plan check` rule, each an `[error]`: `wave-share:` (same-wave tasks share a file), `delete-split:` (a deletion whose tests or docs sit in another task), `full-gate:` (a done_when or acceptance line runs the full project gate), `shell-syntax:` (a done_when or Test line fails `bash -n`).
+- A deletion and the removal of its tests and docs belong to one task.
+- Loop: run `cs-plan check`, `cs-plan rewave` and `cs-plan check --fix` until the check exits 0 before the plan review and before the report.
 - Repair: `cs-plan rewave --stage S [--id N]` moves late tasks to their earliest wave; `cs-plan check --stage S --fix` repairs the mechanical findings first, then checks.
 - `--flags`: `ui docs no-merge no-test no-audit no-retro no-publish audit-low audit-high` (`audit-high` needs `high-because:`; meaning: `/root/.claude/practices/planning.md` "Risk and audit effort").
 - `stage-init --pr-title "<type>(<area>): <what>"`: public-quality PR title, not the stage name. The type is `fix` unless the brief names `release: minor` or `release: major`; every pipeline stage is a patch release.

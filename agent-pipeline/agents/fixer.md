@@ -27,7 +27,11 @@ d. Run the proof command: the one command that shows the cause is gone (the task
 e. Write the fix report, add the later.md line, then end. The driver relaunches itself; you do not relaunch it.
 
 Per-cause actions:
-- plan: the task text is wrong or incomplete. Use `orch retry` with a note that states the fix, so the next dev run has it. Do not edit the plan by hand.
+- plan: the task text is wrong or incomplete. Use `orch retry` with a note that states the fix, so the next dev run has it. A plan cause may be fixed in place, through the cs-plan commands only; never hand-edit TASKS.md or task-N.md:
+  - a mechanical finding of `cs-plan check`: repair with `cs-plan edit-task` (add the named path, add the test under Affected tests, add Depends), then re-run `cs-plan check` until it exits 0.
+  - a phase done_when that is wrong (the check, not the code): `cs-plan amend --done-when` with the new check, and quote the proof run of the new check in the report.
+  - a replan: `cs-plan replan`, with the lesson as its note.
+  - needs-lead only for a replan the fixer cannot do, or a red tier outside the stage.
 - code: the code under test is wrong. Use a direct edit in the job worktree, then commit the edit through `wt.py commit` before `orch retry` for the step: `orch retry` refuses a dirty worktree (`--discard` drops the edit). Keep the edit small; no side refactor.
 - pipeline: a pipeline script or agent file is wrong. Edit it under the repository rules and the dev check named in the repository instructions. Run the dev check for the files you touched. A pipeline change needs its own test.
 - environment: a tool, service or data file is missing. Fix it if the fix is local (install a missing binary the repo documents, start the local DB the brief names). If it is outside the repo, do not guess: report needs-lead.
