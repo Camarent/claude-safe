@@ -4,6 +4,7 @@ import os
 import re
 
 from .configuration import (
+    E2E_ADVISORY_PREFIX,
     E2E_PREFIX,
     PUBLISH_BUILD,
     PUBLISH_CWD,
@@ -23,10 +24,10 @@ from .configuration import (
     registry_files_of,
 )
 from .plan_check_task import _workspace as _workspace
-from .plan_files import declared_ui, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, title_says_ui, wave_conflict
+from .plan_files import declared_ui, is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, title_says_ui, wave_conflict
 from .plan_lint import classify_shared
 from .plan_rules import _same
-from .task_text import has_e2e_task
+from .task_text import _is_audit_fix, has_e2e_task
 from .tasks import parse_flags
 from .util import read_text
 from .ux_flows import covering, flows_file, flows_rel, path_problem, variables
@@ -205,8 +206,15 @@ def _stage_has_ui_task(d, ents, cfg) -> bool:
     return False
 
 
+def _advisory_only_e2e(d, ents) -> bool:
+    """-> True when a missing e2e task is only advisory: D is a finish phase, or every task of ENTS is a fix task (`Audit-fix: yes`)."""
+    if is_finish_phase(tasks_path(d)):
+        return True
+    return all(_is_audit_fix(read_text(os.path.join(d, e["id"] + ".md"))) for e in ents)
+
+
 def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
-    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task in any wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). [] for a stage without the ui flag, with the `no-e2e` flag, without tasks, without a UI task (ui_flag_problems reports that), or for a FIX_PLAN round (a fix-plan round is never blocked by this rule)."""
+    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task in any wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). A finish phase or a stage of fix tasks gets the `e2e-advisory:` warning instead (_advisory_only_e2e). [] for a stage without the ui flag, with the `no-e2e` flag, without tasks, without a UI task (ui_flag_problems reports that), or for a FIX_PLAN round (a fix-plan round is never blocked by this rule)."""
     flags = parse_flags(tasks_path(d))
     if fix_plan or not ents or not flags["ui"] or not flags["e2e"]:
         return []
@@ -214,6 +222,10 @@ def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
         return []
     if has_e2e_task(d, ents, skip_fix=True):
         return []
+    if _advisory_only_e2e(d, ents):
+        return [
+            f"{E2E_ADVISORY_PREFIX} ui stage of a finish phase or of fix tasks: no task has a Done line naming an end-to-end flow against a real server or browser: advisory, the plan still passes"
+        ]
     return [f"{E2E_PREFIX} ui stage: no task in any wave has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"]
 
 
