@@ -351,6 +351,17 @@ UNVERIFIED_CLAIM_PREFIX = "unverified-claim:"  # warning prefix of plan_report_c
 UNVERIFIED_CLAIM_RE = (
     r"(?i)\bfails?\s+before\s+(?:the\s+)?fix\b"  # a Done line claiming a test fails before the fix (plan_report_claims); a word boundary on each end
 )
+DEP_CONTRACT_PREFIX = "dep-contract:"  # warning prefix of plan_done_contract.dep_contract_problems: a Done cites a missing file of a dependency and a symbol that the dependency's Goal and Done never name
+LEAD_CLAIM_PREFIX = (
+    "lead-claim:"  # warning prefix of plan_done_contract.lead_claim_problems: a Done line claims a step only the lead can make, with no lead-verified mark
+)
+LEAD_CLAIM_RE = r"(?i)\b(?:git\s+push|push(?:es|ed)?\s+(?:the\s+)?(?:branch|commits?|changes?|to\s+\S+)|merges?\s+(?:the\s+|a\s+)?(?:PR|pull\s+request)|deploys?|deployed|publish(?:es|ed)?)\b"  # a Done phrase only the lead can make (plan_done_contract); a word boundary on each end
+CODE_SPAN_RE = r"`[^`]*`"  # a backtick code span: a phrase quoted in code is a mention, not a claim (plan_done_contract)
+SCREENSHOT_FILE_RE = r"(?i)[\w./-]+\.png\b"  # a screenshot file named in a Done line (plan_done_contract); each distinct name counts once
+MAJOR_ROW_RE = r"\bMajor\b"  # a Major row named in a Done line (plan_done_contract); each match counts once
+REPORT_FIX_SIZE_PREFIX = "report-fix-size:"  # warning prefix of plan_done_contract.report_fix_size_problems: a code task's Done names more screenshot files or Major rows than the limits
+SCREENSHOT_FILE_LIMIT = 3  # most distinct screenshot files one code task's Done may name; more is a warning, the limit itself is silent
+MAJOR_ROW_LIMIT = 3  # most Major rows one code task's Done may name; more is a warning, the limit itself is silent
 PINS_PREFIX = "pins:"  # error prefix of plan_pins.check_pinned_tests: a task edits a data or setting file that a test pins, and does not list that test
 PIN_DATA_EXTS = (".json", ".txt", ".csv", ".toml", ".yaml", ".yml")  # a Predicted path with one of these ends is a data file a test may pin
 PIN_DATA_DIR = "configuration"  # a Predicted path under a folder of this name is a setting file (plan_pins)

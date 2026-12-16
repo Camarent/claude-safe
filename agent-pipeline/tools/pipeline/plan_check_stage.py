@@ -74,6 +74,7 @@ from .plan_collect import collect_problems
 from .plan_delete_users import delete_split_problems
 from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
+from .plan_done_contract import done_contract_problems
 from .plan_entry_paths import check_affected_entries, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
 from .plan_gap_keys import consecutive_repeats
@@ -272,6 +273,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += publish_recipe_problems(d)
     probs += stress_problems(d, ents)
     probs += report_claim_problems(d, ents)
+    probs += done_contract_problems(d, ents, repo)
     probs += wave_share_problems(d, ents) + delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
     probs += _test_syntax_problems(d, ents)
     probs += feat_title_problems(d, read_text(tasks_path(d)))
