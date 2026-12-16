@@ -183,6 +183,7 @@ PROJECT_DEFAULTS: dict = {
     "branch_release": None,  # the lead merges work -> release; only release is pushed. None = detected per repo (release_branch); project() fills the main repo's
     "changelog_file": "CHANGELOG.md",  # repo-relative changelog whose added lines the PR body lists as user-visible effects (pr_body.py)
     "test_env": {},  # env vars the test commands need, e.g. {"SOME_ROOT": "."}
+    "regenerate_after_merge": [],  # rows [{"cmd", "paths"}]: after a wave merge each cmd runs once in the repo; only changes under its paths are committed; [] = nothing runs (merge_regen.py)
     "pin_manifest": "Cargo.toml",  # manifest file name whose `path =` dependency pins version-bump rewrites to the new version when the target crate uses `version.workspace`; empty = off
     "release_script": None,  # repo-relative script run by version-bump and release: `current [REF]` prints X.Y.Z, `set OLD NEW ENTRY` edits the version files and prints them; None = no release steps
     "release": None,  # opt-in release section {"version_files": [{"path", "pattern", "count"}], "tag_pattern", "types": {commit type: patch|minor|major}, "extra_workflow"}: a release after the squash-merge; None = no release (see release_entries)
@@ -258,6 +259,7 @@ GATE_HEAVY_SLOTS_KEY = "gate_heavy_slots"  # the PROJECT_DEFAULTS key above: hea
 GATE_HEAVY_KEY = "gate_heavy"  # the PROJECT_DEFAULTS key above: true = the stage declares every gate heavy
 PR_GATE_TAIL_LINES_KEY = "pr_gate_tail_lines"  # the PROJECT_DEFAULTS key above: tail lines a red pr-ready gate names
 TEST_ENV_KEY = "test_env"  # the PROJECT_DEFAULTS key above: env vars the test commands need; the gate-run record keys on them
+REGENERATE_KEY = "regenerate_after_merge"  # the PROJECT_DEFAULTS key above: generated files a wave merge regenerates and commits
 LAUNCHER_KEY = "launcher"  # the PROJECT_DEFAULTS key above: the repo's launcher command (launcher_guard.py)
 PREFLIGHT_KEY = "preflight_gates"  # the PROJECT_DEFAULTS key above
 EMPTY_TEST_KEY = "empty_test_gate"  # the PROJECT_DEFAULTS key (empty_tests.py gate switch)

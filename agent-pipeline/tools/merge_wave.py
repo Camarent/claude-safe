@@ -16,7 +16,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import wt
 from audit import final_check
-from pipeline import gate_record
+from pipeline import gate_record, merge_regen
 from pipeline.configuration import (
     BLOCKED,
     DONE,
@@ -146,6 +146,9 @@ def run(a_dir, stage, tasks, runner=None):
         return stop
     cfg = project(a_dir)
     repo = repo_dir(a_dir, cfg)
+    stop = merge_regen.run(a_dir, cfg, repo, lines)  # generated files the merge made stale: regenerated and committed before the gate
+    if stop:
+        return stop
     cmds = final_check.commands(cfg, repo, merge=True)  # the merge gate also runs `gates_merge`
     if cmds:
         stop = _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)

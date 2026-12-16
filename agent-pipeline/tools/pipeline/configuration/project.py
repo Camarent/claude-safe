@@ -6,7 +6,7 @@ import os
 import re
 import sys
 
-from .defaults import PROJECT_DEFAULTS, WEB_CHECK_SKIP_KEY
+from .defaults import PROJECT_DEFAULTS, REGENERATE_KEY, WEB_CHECK_SKIP_KEY
 from .env import ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
 from .errors import ConfigError
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
@@ -116,6 +116,23 @@ def each_of(cfg) -> list[dict]:
             raise ConfigError(f"pipeline.json: each[{i}]: `{GATE_PARALLEL_KEY}` must be a string")
         rest = {k: v for k, v in e.items() if k != GATE_PARALLEL_KEY}
         out.append({**rest, **({GATE_PARALLEL_KEY: group.strip()} if group and group.strip() else {})})
+    return out
+
+
+def regenerate_rows(cfg) -> list[dict]:
+    """-> cfg `regenerate_after_merge` as [{"cmd", "paths"}]; [] when absent (nothing runs). ConfigError when a row has no non-empty `cmd` or a `paths` list that is empty or holds a non-string."""
+    rows = cfg.get(REGENERATE_KEY) or []
+    if not isinstance(rows, list):
+        raise ConfigError(f"pipeline.json: `{REGENERATE_KEY}` must be a list of {{cmd, paths}} rows")
+    out = []
+    for i, row in enumerate(rows):
+        cmd = str(row.get("cmd") or "").strip() if isinstance(row, dict) else ""
+        paths = row.get("paths") if isinstance(row, dict) else None
+        if not cmd:
+            raise ConfigError(f"pipeline.json: `{REGENERATE_KEY}`[{i}] needs a non-empty `cmd`")
+        if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p.strip() for p in paths):
+            raise ConfigError(f"pipeline.json: `{REGENERATE_KEY}`[{i}] needs a non-empty `paths` list of strings")
+        out.append({"cmd": cmd, "paths": [p.strip() for p in paths]})
     return out
 
 
