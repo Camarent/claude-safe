@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from datetime import UTC, datetime
@@ -349,6 +350,67 @@ class TestEmptyTestGate(unittest.TestCase):
             json.dump({"empty_test_gate": False}, f)
         v, _note = self.run_with_diff(d, diff_adding(self.TEST_FILE))
         self.assertEqual(v, "DONE")
+
+
+def pid_gone(pid, deadline_s=5.0):
+    """True when process PID has exited within DEADLINE_S (a zombie counts as gone: its parent has not reaped it yet)."""
+    end = time.monotonic() + deadline_s
+    while True:
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                state = f.read().rsplit(")", 1)[1].split()[0]
+        except FileNotFoundError:
+            return True
+        if state == "Z":
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.05)
+
+
+class ProcessGroupKill(unittest.TestCase):
+    def test_run_group_returns_the_captured_output(self):
+        p = testrun._run_group(["sh", "-c", "echo out; echo err >&2"], capture_output=True, text=True, errors="replace")
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "out\n", "err\n"))
+
+    def test_timeout_kills_the_stray_child_not_only_the_direct_child(self):
+        d = box("Test: sh -c 'sleep 60 & echo $! > stray.pid'\n")
+        with mock.patch.object(testrun, "TIMEOUT_S", 3):
+            v, _note = testrun.run("s", "t1", d)
+        self.assertEqual(v, "BLOCKED")
+        with open(os.path.join(d, "stray.pid")) as f:
+            self.assertTrue(pid_gone(int(f.read())))
+
+    def test_normal_exit_kills_a_stray_child(self):
+        d = box("Test: sh -c 'sleep 60 >/dev/null 2>&1 & echo $! > stray.pid'\n")
+        v, _note = testrun.run("s", "t1", d)
+        self.assertEqual(v, "DONE")
+        with open(os.path.join(d, "stray.pid")) as f:
+            self.assertTrue(pid_gone(int(f.read())))
+
+
+class HeavySlot(unittest.TestCase):
+    def heavy_n_of(self, d):
+        """The heavy_n that run() passes to gate_slots.held for the Test lines of box D (held patched, the runner fake)."""
+        with mock.patch("pipeline.gate_slots.held", autospec=True) as held:
+            v, _note = testrun.run("s", "t1", d, runner=lambda *a, **k: subprocess.CompletedProcess(a[0], 0, "", ""), scan=lambda cwd, d, stage: [])
+        self.assertEqual(v, "DONE")
+        return held.call_args.kwargs["heavy_n"]
+
+    def test_plain_task_takes_no_heavy_slot(self):
+        self.assertIsNone(self.heavy_n_of(box("Test: true\n")))
+
+    def test_heavy_no_line_takes_no_heavy_slot(self):
+        self.assertIsNone(self.heavy_n_of(box("Test: true\nHeavy: no\n")))
+
+    def test_heavy_yes_line_takes_one_heavy_slot(self):
+        self.assertEqual(self.heavy_n_of(box("Test: true\nHeavy: yes\n")), 1)
+
+    def test_gate_heavy_key_takes_the_heavy_slots_of_the_config(self):
+        d = box("Test: true\n")
+        with open(f"{d}/pipeline.json", "w") as f:
+            json.dump({"gate_heavy": True, "gate_heavy_slots": 2}, f)
+        self.assertEqual(self.heavy_n_of(d), 2)
 
 
 def diff_adding(path):
