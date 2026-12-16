@@ -357,6 +357,8 @@ PINS_PREFIX = "pins:"  # error prefix of plan_pins.check_pinned_tests: a task ed
 PIN_DATA_EXTS = (".json", ".txt", ".csv", ".toml", ".yaml", ".yml")  # a Predicted path with one of these ends is a data file a test may pin
 PIN_DATA_DIR = "configuration"  # a Predicted path under a folder of this name is a setting file (plan_pins)
 PIN_PY_WORDS = ("word list", "default")  # a .py Predicted path is data when its name and one of these words are in the task text (plan_pins)
+PINNED_TESTS_FIELD = "Pinned tests"  # the task-file line that names the tests pinning its data files: they count as listed under Predicted paths (plan_pins); not a predicted file
+E2E_ADVISORY_PREFIX = "e2e-advisory:"  # warning prefix of the e2e rule for a finish phase and fix tasks (used by the next task of this stage)
 DOCS_COUNT_PREFIX = "docs-count:"  # warning prefix of the docs-count rule (a task that writes a count or line number into docs)
 DOCS_COUNT_RE = (
     r"(?i)line numbers?|path:line|count of|number of (files|lines|tests|functions|symbols)|\bN lines"  # a docs line that pins a count or a line number
