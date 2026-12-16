@@ -2,6 +2,7 @@
 
 A file is kept when a `gate_artifact_globs` pattern matches it below the worktree and it was modified since the gate run started. Symlinks and matches that resolve outside the worktree are never copied. The caps GATE_ARTIFACT_MAX_FILES and GATE_ARTIFACT_MAX_BYTES bound one run folder. A copy error is logged and skipped: it never changes a gate verdict."""
 
+import fnmatch
 import glob
 import os
 import shutil
@@ -13,6 +14,7 @@ from pipeline.configuration import (
     GATE_ARTIFACT_GLOBS_KEY,
     GATE_ARTIFACT_MAX_BYTES,
     GATE_ARTIFACT_MAX_FILES,
+    GATE_ARTIFACT_MAX_VISITED,
     WORK_DIR,
 )
 from pipeline.util import swallowed
@@ -24,15 +26,61 @@ def _inside(path, root):
     return real == root or real.startswith(root + os.sep)
 
 
+def _walk_files(worktree, pattern):
+    """-> the files below the literal folder part of PATTERN, from a walk that never enters a linked folder. A pattern without glob magic names one file and yields it. A folder listing that takes the walk past GATE_ARTIFACT_MAX_VISITED entries ends it with a swallowed note."""
+    literal = []
+    for part in pattern.split("/"):
+        if glob.has_magic(part):
+            break
+        literal.append(part)
+    start = os.path.join(worktree, *literal)
+    if os.path.islink(start):
+        return
+    if os.path.isfile(start):
+        yield start
+        return
+    seen = 0
+    for dirpath, dirnames, filenames in os.walk(start):
+        seen += len(dirnames) + len(filenames)
+        if seen > GATE_ARTIFACT_MAX_VISITED:
+            swallowed("gate_artifacts._walk_files", OSError(f"visited bound {GATE_ARTIFACT_MAX_VISITED} passed at {seen} entries below {start}"))
+            return
+        for name in filenames:
+            yield os.path.join(dirpath, name)
+
+
+def _glob_match(pattern_parts, path_parts):
+    """True when the glob segments PATTERN_PARTS match the path segments PATH_PARTS; a `**` segment matches any number of segments, `*` and `?` stay within one segment. Like glob, a segment starting with "." matches only a pattern segment that starts with "."."""
+    if not pattern_parts:
+        return not path_parts
+    head, rest = pattern_parts[0], pattern_parts[1:]
+    if head == "**":
+        span = 0
+        while span < len(path_parts) and not path_parts[span].startswith("."):
+            span += 1  # `**` never spans a dot-segment
+        return any(_glob_match(rest, path_parts[i:]) for i in range(span + 1))
+    if path_parts and path_parts[0].startswith(".") and not head.startswith("."):
+        return False  # glob's hidden-name rule
+    return bool(path_parts) and fnmatch.fnmatchcase(path_parts[0], head) and _glob_match(rest, path_parts[1:])
+
+
 def _matches(worktree, globs, started):
-    """-> the files below WORKTREE that a GLOBS pattern matches and that were modified at or after STARTED, sorted. Symlinks and files resolving outside the worktree are left out."""
+    """-> (path, size) for each file below WORKTREE that a GLOBS pattern matches and that was modified at or after STARTED, sorted by path. Symlinks and files resolving outside the worktree are left out, and so is a file that vanishes before its lookup."""
     root = os.path.realpath(worktree)
-    found = set()
+    found = {}
     for pattern in globs:
-        for p in glob.glob(os.path.join(worktree, pattern), recursive=True):
-            if os.path.isfile(p) and not os.path.islink(p) and _inside(p, root) and os.path.getmtime(p) >= started:
-                found.add(p)
-    return sorted(found)
+        parts = pattern.split("/")
+        for p in _walk_files(worktree, pattern):
+            if p in found or not _glob_match(parts, os.path.relpath(p, worktree).split(os.sep)) or os.path.islink(p) or not _inside(p, root):
+                continue
+            try:
+                st = os.stat(p)
+            except OSError as ex:
+                swallowed("gate_artifacts._matches", ex)
+                continue
+            if st.st_mtime >= started:
+                found[p] = st.st_size
+    return sorted(found.items())
 
 
 def collect(worktree, project_dir, stage, task, started, cfg):
@@ -50,10 +98,11 @@ def collect(worktree, project_dir, stage, task, started, cfg):
         swallowed("gate_artifacts.collect", ex)
         return ""
     copied, total = 0, 0
-    for p in files:
-        size = os.path.getsize(p)
-        if copied >= GATE_ARTIFACT_MAX_FILES or total + size > GATE_ARTIFACT_MAX_BYTES:
+    for p, size in files:
+        if copied >= GATE_ARTIFACT_MAX_FILES:
             break
+        if total + size > GATE_ARTIFACT_MAX_BYTES:
+            continue
         out = os.path.join(dest, os.path.relpath(p, worktree))
         try:
             os.makedirs(os.path.dirname(out), exist_ok=True)

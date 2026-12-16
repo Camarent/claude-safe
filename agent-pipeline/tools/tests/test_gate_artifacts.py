@@ -90,6 +90,70 @@ class CollectTest(unittest.TestCase):
         with mock.patch.object(gate_artifacts.shutil, "copy2", side_effect=OSError("disk full")):
             self.assertEqual(self.collect(), "")
 
+    def test_directory_links_are_never_entered(self):
+        _touch(os.path.join(self.work, "test-results", "a", "shot.png"))
+        os.symlink(".", os.path.join(self.work, "test-results", "loop"))  # links to its own folder
+        os.symlink("..", os.path.join(self.work, "test-results", "a", "up"))  # links back to test-results
+        visited = []
+        real_walk = os.walk
+
+        def spy_walk(top, *args, **kwargs):
+            for item in real_walk(top, *args, **kwargs):
+                visited.append(item[0])
+                yield item
+
+        with mock.patch.object(gate_artifacts.os, "walk", side_effect=spy_walk):
+            folder = self.collect()
+        self.assertEqual([d for d in visited if os.path.islink(d)], [])
+        self.assertEqual(_files_below(folder), [os.path.join("test-results", "a", "shot.png")])
+
+    def test_walk_stops_past_the_visited_bound(self):
+        for name in ("a.png", "b.png", "c.png"):
+            _touch(os.path.join(self.work, "test-results", name))
+        with mock.patch.object(gate_artifacts, "GATE_ARTIFACT_MAX_VISITED", 2):
+            self.assertEqual(self.collect(), "")  # the folder lists 3 entries, over the bound of 2
+
+    def test_vanished_path_after_listing_is_no_match(self):
+        _touch(os.path.join(self.work, "test-results", "real.png"))
+        real_walk = os.walk
+
+        def spy_walk(top, *args, **kwargs):
+            for dirpath, dirnames, filenames in real_walk(top, *args, **kwargs):
+                names = [*filenames, "gone.png"] if dirpath.endswith("test-results") else filenames  # gone.png: listed, then deleted before its lookup
+                yield dirpath, dirnames, names
+
+        with mock.patch.object(gate_artifacts.os, "walk", side_effect=spy_walk):
+            folder = self.collect()
+        self.assertEqual(_files_below(folder), [os.path.join("test-results", "real.png")])
+
+    def test_big_artifact_over_the_byte_budget_is_passed_over(self):
+        _touch(os.path.join(self.work, "logs", "big.log"), text="x" * 10)  # sorts first, 10 bytes
+        _touch(os.path.join(self.work, "test-results", "small.png"), text="ab")  # sorts later, 2 bytes
+        with mock.patch.object(gate_artifacts, "GATE_ARTIFACT_MAX_BYTES", 5):
+            folder = self.collect()
+        self.assertEqual(_files_below(folder), [os.path.join("test-results", "small.png")])
+
+    def test_exact_path_pattern_matches_the_file_itself(self):
+        _touch(os.path.join(self.work, "build", "report.html"))
+        folder = self.collect(cfg={"gate_artifact_globs": ["build/report.html"]})
+        self.assertEqual(_files_below(folder), [os.path.join("build", "report.html")])
+
+    def test_dot_folders_match_only_a_dot_pattern(self):
+        _touch(os.path.join(self.work, "test-results", ".hid", "x.png"))
+        _touch(os.path.join(self.work, "test-results", "y.png"))
+        folder = self.collect()
+        self.assertEqual(_files_below(folder), [os.path.join("test-results", "y.png")])
+        folder = self.collect(cfg={"gate_artifact_globs": ["test-results/.hid/*"]})
+        self.assertEqual(_files_below(folder), [os.path.join("test-results", ".hid", "x.png")])
+
+    def test_walk_bound_keeps_early_files_and_logs_the_trip(self):
+        _touch(os.path.join(self.work, "test-results", "early.png"))  # listed with the first folder, under the bound
+        _touch(os.path.join(self.work, "test-results", "a", "x.png"))  # listed after the bound tripped
+        with mock.patch.object(gate_artifacts, "GATE_ARTIFACT_MAX_VISITED", 2), mock.patch.object(gate_artifacts, "swallowed") as note:
+            folder = self.collect()
+        self.assertEqual(_files_below(folder), [os.path.join("test-results", "early.png")])
+        self.assertTrue(any(call.args[0] == "gate_artifacts._walk_files" for call in note.call_args_list))
+
 
 class GateArtifactRunTest(unittest.TestCase):
     """taskgates.run on a red and a green task gate run: the artifact folder is the last line of a red report only."""

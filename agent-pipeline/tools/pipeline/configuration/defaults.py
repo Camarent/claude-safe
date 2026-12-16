@@ -128,6 +128,7 @@ GATE_ARTIFACT_GLOBS_DEFAULT = [
 ]  # the `gate_artifact_globs` default: worktree-relative globs of the screenshot, page-dump and log folders a red task gate keeps (gate_artifacts.py)
 GATE_ARTIFACT_MAX_FILES = 200  # most files one red task gate run keeps as artifacts (gate_artifacts.py)
 GATE_ARTIFACT_MAX_BYTES = 50 * 1024 * 1024  # most bytes one red task gate run keeps as artifacts (gate_artifacts.py)
+GATE_ARTIFACT_MAX_VISITED = 10000  # most folder entries one artifact glob's walk lists in a worktree (gate_artifacts.py)
 GATE_ARTIFACT_GLOBS_KEY = "gate_artifact_globs"  # the PROJECT_DEFAULTS key below
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
 GATE_SLOT_DIR = "cs-gate-slots"  # the folder under the system temp dir that holds the slot files of gate_slots.py
