@@ -21,9 +21,9 @@ from .configuration import (
     QRUN_TMP_PREFIX,
 )
 from .entry import write_blocked
+from .plan_files import MODE_RE
 
 NEEDS_RE = re.compile(r"^Needs:[ \t]*(.+?)[ \t]*$", re.M)
-MODE_RE = re.compile(r"^Mode:[ \t]*(\S+)[ \t]+([0-7]{3,4})[ \t]*$", re.M)
 TASK_GLOB = "task-*.md"
 BLOCKED_FILE = "BLOCKED.md"
 GH_TOOL = "gh"

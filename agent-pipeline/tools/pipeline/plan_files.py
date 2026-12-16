@@ -410,7 +410,9 @@ TASK_FIELDS = {
     "turns": "turns <= ",
     "affected": "Affected tests: ",
     "inputs": "Inputs: ",
+    "mode": "Mode: ",
 }
+MODE_RE = re.compile(r"^Mode:[ \t]*(\S+)[ \t]+([0-7]{3,4})[ \t]*$", re.M)  # one `Mode: <repo-path> <octal>` line; preflight.mode_lines reads it back
 
 
 def with_qrun(cmd) -> str:
@@ -418,12 +420,34 @@ def with_qrun(cmd) -> str:
     return cmd if QRUN_HEAD.match(cmd) else QRUN + cmd
 
 
+def mode_line(value) -> tuple[str, str]:
+    """VALUE `<repo-path> <octal>` -> (repo-path, the `Mode: ` line); a PlanError when VALUE is not one path and one octal mode."""
+    line = f"Mode: {value}"
+    found = MODE_RE.fullmatch(line)
+    if found is None:
+        raise PlanError(f"mode {value!r} is not `<repo-path> <octal mode>` (for example `tools/run.sh 755`)")
+    return found[1], line
+
+
+def set_mode_line(txt, path, line) -> str:
+    """-> task-N.md text with the Mode line of PATH set to LINE: the lines of that path are replaced, else LINE follows the last Mode line (or the Predicted paths line)."""
+    same_path = re.compile(r"(?m)^Mode:[ \t]*" + re.escape(path) + r"[ \t]+[0-7]{3,4}[ \t]*$")
+    if same_path.search(txt):
+        return same_path.sub(lambda m: line, txt)
+    last = list(re.finditer(r"(?m)^Mode: .*$", txt))
+    if last:
+        return txt[: last[-1].end()] + "\n" + line + txt[last[-1].end() :]
+    return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + line, txt, count=1)
+
+
 def set_task_field(txt, tid, field, value) -> str:
-    """-> task-N.md text with one field replaced (title also updates the Goal line)."""
+    """-> task-N.md text with one field replaced (title also updates the Goal line; mode sets the Mode line of its path)."""
     if field == "title":
         txt = re.sub(r"(?m)^# " + tid + r": .*$", lambda m: f"# {tid}: {value}", txt, count=1)
         txt = re.sub(r"(?m)^Goal: .*$", lambda m: f"Goal: {value}", txt, count=1)
         return re.sub(r"(?m)^Goal: " + re.escape(value) + r"\n", "", txt, count=1)  # a Goal equal to the title is not written
+    if field == "mode":
+        return set_mode_line(txt, *mode_line(value))
     if field == "test":
         value = with_qrun(value)
     pre = TASK_FIELDS[field] or ""  # None only for "title", handled above
@@ -465,8 +489,9 @@ def render_task(e, a, paths, cfg=None) -> str:
     kind = f"Type: {a.type}\n" if getattr(a, "type", "") else ""  # headers only when given: an absent Type: reads as `code`
     outs = f"Outputs: {a.outputs}\n" if getattr(a, "outputs", "") else ""
     ins = f"Inputs: {a.inputs}\n" if getattr(a, "inputs", "") else ""
+    modes = "".join(mode_line(m)[1] + "\n" for m in getattr(a, "mode", None) or [])  # one Mode line per --mode value; none when absent
     return (
-        f"# {e['id']}: {e['title']}\nUI: {ui}\nWave: W{e['wave']}\n{depends_line(e.get('depends', []))}{kind}{outs}{ins}\n"  # no Goal line: it would repeat the title
+        f"# {e['id']}: {e['title']}\nUI: {ui}\nWave: W{e['wave']}\n{depends_line(e.get('depends', []))}{kind}{outs}{ins}{modes}\n"  # no Goal line: it would repeat the title
         f"Predicted paths: {', '.join(paths)}\nPattern: {pat}\n{aff}\n"
         f"Test: {cmd}\nDone: {a.done}\nturns <= {a.turns}\nReply in 3 lines: files changed, test result, ESCALATE.\n"
     )
