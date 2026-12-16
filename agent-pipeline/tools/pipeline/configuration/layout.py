@@ -93,6 +93,7 @@ FIX_PORCELAIN_RENAME = "R"  # status letter of a renamed entry: its origin path 
 FIX_PORCELAIN_COPY = "C"  # status letter of a copied entry: its origin path follows as the next NUL field
 FIX_GIT_CMD = ("git", "status", "--porcelain", "-z", "--untracked-files=all")  # git call listing the paths of a repo with uncommitted changes (run in the repo)
 FIX_UNCOMMITTED_NOTE = "not committed: {files}"  # text naming the fixed files that are not committed; {files} is the comma-joined paths
+FIX_COMMIT_CHECK_FAILED = "commit check failed in {work_dir}, run status partial: {error}"  # stderr line when git cannot list the uncommitted files of WORK_DIR; {error} is the git error
 NO_FIXER_FLAG = "--no-fixer"  # pipeline_auto option: run the wave with the fixer pause hook off (stripped before the wave args)
 FIXER_REASON_MAX_RUNS = "ask {ask} used its {max_runs} fixer runs"  # why no fixer session starts on an ask: its max_runs runs are stored
 FIXER_REASON_LAST_RUN = (

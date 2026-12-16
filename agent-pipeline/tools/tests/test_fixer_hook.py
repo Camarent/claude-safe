@@ -292,6 +292,23 @@ class CommitCheckTest(unittest.TestCase):
         with open(report_path(self.stage, "a1"), encoding="utf-8") as fh:
             self.assertIn(uncommitted_note(["dirty.py"]), fh.read().splitlines())
 
+    def test_work_dir_not_a_git_repo_is_partial_and_supervise_returns(self):
+        plain = tempfile.TemporaryDirectory()
+        self.addCleanup(plain.cleanup)
+        with open(os.path.join(self.stage, "dirty.py"), "w", encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+        stub = Stub(self.stage, [EXIT_BLOCKED, EXIT_BLOCKED], [["a1"], ["a1"]])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = supervise(
+                self.stage, plain.name, stub.run_driver, self._fixer_naming("dirty.py"), stub.read_asks, FixerSettings(enabled=True, max_runs=1), stub.record
+            )
+        self.assertEqual(code, EXIT_BLOCKED)
+        self.assertEqual([r[4] for r in stub.records], [FIX_PARTIAL])
+        check_lines = [line for line in err.getvalue().splitlines() if plain.name in line]
+        self.assertEqual(len(check_lines), 1)
+        self.assertTrue(check_lines[0].startswith("commit check failed"))
+
     def test_fixed_report_naming_committed_file_stays_fixed(self):
         with open(os.path.join(self.stage, "clean.py"), "w", encoding="utf-8") as fh:
             fh.write("x = 1\n")

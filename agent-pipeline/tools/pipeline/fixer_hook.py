@@ -5,6 +5,7 @@ Everything the loop touches is injected (driver, fixer, ask reader, metrics reco
 
 import hashlib
 import os
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -19,6 +20,7 @@ from pipeline.configuration import (
     BLOCKED_PHASE_HEADER,
     EXIT_BLOCKED,
     FEATURE_OPT,
+    FIX_COMMIT_CHECK_FAILED,
     FIX_FIXED,
     FIX_NEEDS_LEAD,
     FIX_PARTIAL,
@@ -98,7 +100,11 @@ def _check_commits(reports: Sequence[str], work_dir: str) -> str:
     for path in reports:
         with open(path, encoding="utf-8") as fh:
             files = report_files(fh.read())
-        gone = uncommitted(files, Path(work_dir)) if files else []
+        try:
+            gone = uncommitted(files, Path(work_dir)) if files else []
+        except (subprocess.CalledProcessError, OSError) as err:
+            sys.stderr.write(FIX_COMMIT_CHECK_FAILED.format(work_dir=work_dir, error=err) + "\n")
+            return FIX_PARTIAL
         if not gone:
             continue
         missing.extend(gone)
