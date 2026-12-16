@@ -21,7 +21,9 @@ PLAN_REVIEW_SKIPPED_NOTICE = (
 AFFECTED_SKIP_DIRS = frozenset({".git", ".wt", ".venv", ".uv", "node_modules"})  # trees the Affected run does not search for a bare test file name
 REPO_PATH_SEP = "/"  # the separator of a repo path: a test-file argument with it is a path, not a bare name (testrun._runner_prefix, _changed_test_files)
 AFFECTED_TEST_NAME_RE = r"(?:test_[^/]+|[^/]+_test|[^/]+\.(?:test|spec))\.\w+"  # the basename of a test file: test_*.<ext>, *_test.<ext>, *.test.<ext>, *.spec.<ext> (conftest.py and helpers fail); affected.py repeats it, it runs without the pipeline package
-AFFECTED_NOT_TEST_PATHS = frozenset({"agent-pipeline/tools/pipeline/phases_test.py"})  # source modules whose basename matches AFFECTED_TEST_NAME_RE but that hold no tests (the phase-test module): testrun._changed_test_files never hands them to the runner
+AFFECTED_NOT_TEST_PATHS = frozenset(
+    {PIPELINE_SRC_DIR + "/tools/pipeline/phases_test.py"}
+)  # source modules whose basename matches AFFECTED_TEST_NAME_RE but that hold no tests (the phase-test module): testrun._changed_test_files never hands them to the runner
 RESEARCH_ROWS_PREFIX = (
     "research-rows:"  # warning prefix of brieflint._research_rows_problems: a Type: research brief whose Done says 'one row per X' with a turn cap this low
 )

@@ -71,17 +71,18 @@ class ConfigTest(FinalBase):
 
 
 class WhereTheyRunTest(FinalBase):
-    def test_not_in_task_gates_not_at_the_merge_gate_once_in_the_final_test(self):
+    def test_probed_on_the_base_at_the_first_gate_not_at_the_merge_gate_once_in_the_final_test(self):
         self.job()
         v, text = taskgates.run("s", "task-1", self.t)
         self.assertEqual(v, "DONE", text)
+        self.assertEqual(self.final_hits(), 1)  # the first gate run compared the skipped final tier on the stage base once
         v, text = merge_wave.run(self.t, "s", ["task-1"])
         self.assertEqual(v, "DONE", text)
-        self.assertEqual(self.final_hits(), 0)
+        self.assertEqual(self.final_hits(), 1)
         out = unittest.mock.MagicMock()
         with unittest.mock.patch("builtins.print", out):
             final_check.main(["--dir", self.t])
-        self.assertEqual(self.final_hits(), 1)
+        self.assertEqual(self.final_hits(), 2)
         self.assertIn("VERDICT: DONE", out.call_args_list[0][0][0])
 
     def test_a_red_final_gate_fails_the_final_test_and_is_named(self):

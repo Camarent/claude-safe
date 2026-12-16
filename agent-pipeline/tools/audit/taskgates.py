@@ -8,8 +8,10 @@ Prints `VERDICT: DONE` (all green, or the worktree content is unchanged since th
 failing gates' output (the dev reworks it), or `VERDICT: BLOCKED` when the task has no job worktree (never run on the main checkout) or no gates exist."""
 
 import argparse
+import contextlib
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import sys
@@ -45,6 +47,8 @@ from pipeline.configuration import (
 from pipeline.util import read_text, swallowed, write_text
 
 from audit import final_check, gatewatch
+
+BASE_TIERS_STAMP = "base-tiers.json"  # .work/<stage>/: the skipped-tier commands found red on the stage base at the first gate run of the stage
 
 
 def content_sha(d, stage, task, git=gitx.try_out):
@@ -127,7 +131,7 @@ def _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id):
     cleared, why = [], {}
     if cfg.get(GATE_BASE_CHECK_KEY, True):
         problem = _base_problem(cfg, root, stage)
-        base_cmds = set(final_check.commands(cfg, root))
+        base_cmds = set(final_check.commands(cfg, root, merge=True, final=True))  # every tier of the final checks, the skipped ones included
         if problem:
             why = final_check.uncleared_reasons(res, [], base_cmds, problem)
         else:
@@ -151,6 +155,31 @@ def _base_problem(cfg, root, stage, git=gitx.try_out):
     if (git(root, "status", "--porcelain") or "").strip():
         return BASE_WHY_DIRTY
     return ""
+
+
+def _skipped_tiers(cfg, root, cmds):
+    """-> the commands of the tiers the stage gates skip (`gates_merge`, `gates_final`) that are not among the task gate commands CMDS."""
+    return [c for c in final_check.commands(cfg, root, merge=True, final=True) if c not in cmds]
+
+
+def base_tier_lines(cfg, d, stage, root, cmds, env, runner=None):
+    """-> one line per skipped-tier command that is red on the stage base ROOT. The comparison runs once per stage (stamp BASE_TIERS_STAMP in .work/<stage>); every later gate run logs the recorded lines, so a base-red tier shows at the first gate, not after every task."""
+    skipped = _skipped_tiers(cfg, root, cmds)
+    if not skipped:
+        return []
+    stamp = os.path.join(d, WORK_DIR, stage, BASE_TIERS_STAMP)
+    try:
+        red = json.loads(read_text(stamp))
+    except (OSError, ValueError):
+        red = None
+    if red is None:
+        kw = {"runner": runner} if runner else {}
+        res = final_check.run_all(skipped, root, env, groups=final_check.gate_groups(cfg, root, merge=True, final=True), **kw)
+        red = [c for c, rc, _s, _t in res if rc != 0 and rc not in final_check.WARN_BAD_RC]
+        with contextlib.suppress(OSError):  # a stamp that cannot be written just makes the next gate run compare again
+            write_text(stamp, json.dumps(red) + "\n")
+    names = final_check.gate_names(cfg, merge=True, final=True)
+    return [f"gate {names.get(c, c)}: red on the stage base too ({root}), skipped tier surfaced at the first gate of the stage: {c}" for c in red]
 
 
 def docs_only(d, stage, task, git=gitx.try_out):
@@ -249,11 +278,12 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     root, watch = repo_dir(d, cfg), cfg.get("gate_watch") or []
     before = gatewatch.snapshot(root, watch)
     res, cleared, why, flaky, collisions = _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id or str(os.getpid()))
+    tiers = [] if _base_problem(cfg, root, stage, git or gitx.try_out) else base_tier_lines(cfg, d, stage, root, cmds, env, runner)
     names = final_check.gate_names(cfg)
     slow = final_check.log_gate_cmds(
         os.path.join(d, WORK_DIR, stage, METRICS_LOG), GATE_KIND_TASK, res, names, task, [*cleared, *flaky], cfg[GATE_TIME_WARN_KEY]
     )
-    text = _gate_text(res, names, cleared, why, root, flaky, collisions)
+    text = _gate_text(res, names, cleared, why, root, flaky, collisions) + ("\n" + "\n".join(tiers) if tiers else "")
     green = text.startswith("VERDICT: DONE")
     _stamp_green(d, stage, task, text, sha)
     note = text.split("\n", 1)[1]

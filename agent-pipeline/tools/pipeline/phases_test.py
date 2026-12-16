@@ -53,11 +53,15 @@ def env_hint(cfg) -> str:
 def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
     S = a.stage
     if cfg.get("gates") or cfg.get(MERGE_GATES_KEY) or cfg.get(FINAL_GATES_KEY):
+        cmd = f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {S}"
+        base_head = _preflight_head(a)
+        if base_head:  # the final check compares a red gate with the base commit (red on base is not the stage's fault)
+            cmd += f" --base-head {shlex.quote(base_head)}"
         return step(
             sid,
             "script",
             None,
-            f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {S}",
+            cmd,
             ok_s,
             None,
             "final verification by script: gates and per-path checks from pipeline.json, no model",
