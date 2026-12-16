@@ -10,7 +10,7 @@ from typing import Any
 
 from .errors import ConfigError
 from .layout import PLAN_FILE, TASKS_FILE
-from .limits import LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
+from .limits import HEARTBEAT_S, LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMIT_RECHECK_S, SCRIPT_TIMEOUT_S
 from .pipeline_src import PIPELINE_SRC_DIR
 from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
@@ -222,6 +222,7 @@ _SETTINGS = {
     "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", _positive, True),
     "LIMIT_PROBE_PROMPT": (LIMIT_PROBE_PROMPT, "limit_probe_prompt", _text, True),
     "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", _positive, True),
+    "HEARTBEAT_S": (HEARTBEAT_S, "heartbeat_s", _positive, True),
     "PROVIDERS": (PROVIDERS, "providers", _providers, True),
     "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", _provider_fallback, False),
     "PROVIDER_ROUTES": (PROVIDER_ROUTES, "provider_routes", provider_routes, False),
