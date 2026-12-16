@@ -28,6 +28,7 @@ KIND_LEVELS = {
     "neg": WARN,
     "skip-gate": WARN,
     "prereq": WARN,
+    "scope-boundary": WARN,  # a code task names a nearby shared module as Pattern, outside its Predicted paths, with no Scope line (plan_rules_scope)
     "webtest": WARN,
     "generated": WARN,
     "research-hint": WARN,  # planned: plan warning from task-10

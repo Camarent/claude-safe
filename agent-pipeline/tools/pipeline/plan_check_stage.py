@@ -117,6 +117,7 @@ from .plan_rules import (
     subprocess_guard_problems,
 )
 from .plan_rules_done import feat_title_problems
+from .plan_rules_scope import check_scope_boundary
 from .plan_shell_syntax import shell_syntax_problem
 from .plan_testcmd import (
     check_bare_test_runner,
@@ -207,6 +208,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_new_test_run(d, e["id"], repo)
         + check_affected_tests(d, e["id"], repo)
         + check_unlisted_prereq(d, e, ents)
+        + check_scope_boundary(d, e["id"], repo)
         + check_docs_wave(d, e, ents)
         + check_docs_counts(d, e["id"])
         + check_no_line_cites(d, e["id"])
