@@ -27,6 +27,7 @@ from pipeline.configuration import (
     FIX_REPORT_NAME,
     FIX_RUN_FAILED,
     FIXER,
+    FIXER_ARTIFACT_PROMPT,
     FIXER_ENABLED_KEY,
     FIXER_FALLBACK_ASK,
     FIXER_KEY,
@@ -39,6 +40,7 @@ from pipeline.configuration import (
     FIXER_SKIP_ALL_LINE,
     FIXER_SKIP_SOME_LINE,
     FIXES_DIR,
+    GATE_ARTIFACT_DIR,
     PHASES_DIR,
     RUN_MODE,
     STAGE_OPT,
@@ -250,11 +252,20 @@ def read_open_asks(stage: str) -> list[str]:
     return steps or [FIXER_FALLBACK_ASK]
 
 
+def _artifact_folder(cwd: str, stage: str) -> str:
+    """-> the absolute gate-artifacts folder of STAGE below CWD when it exists and holds files, else ""."""
+    folder = os.path.abspath(os.path.join(cwd, WORK_DIR, stage, GATE_ARTIFACT_DIR))
+    return folder if os.path.isdir(folder) and os.listdir(folder) else ""
+
+
 def run_fixer_in(cwd: str) -> RunFixer:
-    """The fixer runner of the working directory CWD: one session there on the open asks; the agent writes one fix report per ask (see report_path). -> the session usage dict."""
+    """The fixer runner of the working directory CWD: one session there on the open asks; the agent writes one fix report per ask (see report_path). The prompt names the stage's gate-artifacts folder when it holds files. -> the session usage dict."""
 
     def run(stage: str, asks: list[str], reports: list[str]) -> dict | None:
         prompt = FIXER_PROMPT.format(asks=", ".join(asks), reports=", ".join(reports))
+        folder = _artifact_folder(cwd, stage)
+        if folder:
+            prompt += " " + FIXER_ARTIFACT_PROMPT.format(folder=folder)
         return session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None)
 
     return run

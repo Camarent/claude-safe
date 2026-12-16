@@ -114,6 +114,7 @@ FIXER_SKIP_SOME_LINE = (
 )
 FIXER_FALLBACK_ASK = "blocked"  # the one ask id a fixer run gets when BLOCKED.md has text but names no step the stage knows
 FIXER_PROMPT = "Open asks of this stage, each blocked the driver: {asks}. Fix each one. Write one fix report per ask at these paths, header first: {reports}"  # the fixer session's prompt; {asks} and {reports} are comma-joined lists
+FIXER_ARTIFACT_PROMPT = "Red task gate artifacts (screenshots, page dumps, logs) of this stage are kept in: {folder}. Read them when a fix needs them."  # appended to FIXER_PROMPT when the stage's gate-artifacts folder holds files; {folder} the absolute folder
 RUN_MODE = "run"  # first word of a wave call that names a stage: `run NAME` or `run --stage S`
 STAGE_OPT = "--stage"  # wave option naming the stage of a `run` call
 FEATURE_OPT = "--feature"  # wave option naming the feature of a `feature` call

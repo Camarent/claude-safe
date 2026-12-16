@@ -14,6 +14,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
@@ -22,6 +23,7 @@ from localmodel.prereview import job_diff
 from pipeline import (
     dev_gate_audit,
     empty_tests,
+    gate_artifacts,
     gate_paths,
     gate_record,
     gate_secrets,
@@ -52,6 +54,7 @@ from pipeline.configuration import (
     EMPTY_TEST_MARKER_DEFAULT,
     EMPTY_TEST_MARKER_KEY,
     FAIL,
+    GATE_ARTIFACT_LINE,
     GATE_HEAVY_KEY,
     GATE_HEAVY_SLOTS_DEFAULT,
     GATE_HEAVY_SLOTS_KEY,
@@ -485,6 +488,13 @@ def _run_group(argv, **kw):
     return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 
+def _red_with_artifacts(red, cwd, d, stage, task, started, cfg):
+    """-> RED (verdict, note) plus the last line GATE_ARTIFACT_LINE (the absolute artifact folder) when the red run kept files from the job worktree CWD; a run that kept nothing adds nothing. A copy error never changes the verdict."""
+    verdict, note = red
+    folder = gate_artifacts.collect(cwd, d, stage, task, started, cfg)
+    return verdict, (note + "\n" + GATE_ARTIFACT_LINE.format(folder) if folder else note)
+
+
 def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff, report=""):
     """-> (verdict word, note). `runner`, `scan` and `diff_fn` are injectable for tests; `report` is the dev report file. A Test line already green on the identical tree is skipped, noted with its run id. A finding of the secret or path gate is FAIL before any Test line runs. Green Test lines then run the empty-test check (`_diff_findings`)."""
     try:
@@ -509,12 +519,13 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff,
     if findings:
         return FAIL, "\n".join(["secret or path gate: findings in the task diff", *findings])
     tree = _tree(cwd)  # taken once, before any line runs: each line is keyed on the tree the dev left
+    started = time.time()  # the gate artifacts are the files the Test lines write in the job worktree from here on
     red, skipped = _run_cmds(cwd, cmds, tree, runner, slots, cfg.get(TEST_ENV_KEY) or {})
     if red:
-        return red
+        return _red_with_artifacts(red, cwd, d, stage, task, started, cfg)
     red, extra_notes = _extra_checks(cwd, d, stage, text, [*cmds, *leads], runner, slots)
     if red:
-        return red
+        return _red_with_artifacts(red, cwd, d, stage, task, started, cfg)
     lead_notes = _run_lead(cwd, leads, runner)  # a red lead-verified line is a note, never a BLOCKED or FAIL of the dev
     fail, skips = _diff_findings(cwd, d, stage, task, diff_fn)
     if fail:
