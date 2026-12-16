@@ -430,3 +430,10 @@ PARALLEL_HINT_GAP_DEFAULT = 0  # the gap when the project setting is absent: any
 GAP_CHECKLIST_HEAD = "Gap list of the previous plan review. Fix each one; a gap that comes back again is a repeat:"  # first line of plan_gap_keys.gap_checklist
 
 ACCEPTANCE_NONE_TAG = "none:"  # tag of the one Plan.md checklist line that stands for an empty acceptance checklist: `- none: <reason>`, the reason required
+
+FOREIGN_REPO_TEST = PIPELINE_SRC_DIR + "/tools/tests/test_foreign_repo.py"  # holds NEEDS_CLAUDE_SAFE: the tests a bare copy cannot run (plan_bare_copy)
+AGENT_CAP_TEST = PIPELINE_SRC_DIR + "/tools/tests/test_agent_rules.py"  # pins each agent prompt's byte cap (the agent_caps folder; plan_bare_copy)
+AGENT_PROMPTS_DIR = PIPELINE_SRC_DIR + "/agents/"  # the agent prompt folder (plan_bare_copy); not paths.AGENTS_DIR, the absolute home agents dir
+REPO_READ_RE = r"settings|pipeline\.json|scripts/|docs/|agents/|\.ruff-baseline|run\.sh|entrypoint\.sh|lint-tools\.sh|pipeline_auto\.py|repo_root|repo_layout|cs-wave|cs-qrun|-m pytest"  # a Test or Done text with one of these marks reads a file only claude-safe has (plan_bare_copy)
+LS_TREE_ARGS = ("ls-tree", "-r", "--name-only")  # the git command that lists a ref's tracked files (plan_bare_copy._tracked_at_head)
+HEAD_REF = "HEAD"  # the ref _tracked_at_head checks a path against
