@@ -7,9 +7,11 @@ Prints `VERDICT: DONE` (all green, or no Test line), `VERDICT: FAIL` plus the la
 Commands run without a shell, one per `Test:` line, in the first job worktree root (else in --dir); a line that needs a shell is brieflint's problem."""
 
 import argparse
+import contextlib
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -50,6 +52,9 @@ from pipeline.configuration import (
     EMPTY_TEST_MARKER_DEFAULT,
     EMPTY_TEST_MARKER_KEY,
     FAIL,
+    GATE_HEAVY_KEY,
+    GATE_HEAVY_SLOTS_DEFAULT,
+    GATE_HEAVY_SLOTS_KEY,
     GATE_SLOTS_DEFAULT,
     GATE_SLOTS_KEY,
     GATE_TIMEOUT_S,
@@ -78,6 +83,8 @@ BLOCKED_EXIT = (126, 127)  # not executable / command not found
 SCAN_NOTE_PREFIXES = ("secret scan error:", "gitleaks exit ")  # gate_secrets.scan_diff reports its own failures as lines of these forms: notes, never findings
 NO_DIFF_NOTE = "job-diff checks skipped: the job diff is unavailable"  # the skip note of every job-diff check when the diff cannot be read
 NO_TEST_NOTE = "test run skipped: the task has no Test line"  # the note of a task with no Test line: nothing ran
+# a `Heavy: yes` line in the task brief: its gate runs take a heavy slot first (_slots_of)
+HEAVY_YES_RE = re.compile(r"^[ \t]*Heavy[ \t]*:[ \t]*yes\b", re.I | re.M)
 NOT_GREEN_SKIP_NOTES = (NO_TEST_NOTE, NO_DIFF_NOTE)  # skip notes that mean no green check: a task with no Test line, an unreadable job diff
 
 
@@ -407,10 +414,17 @@ def _affected_cmd(text, d, cwd="."):
     return template.replace("{files}", " ".join(shlex.quote(f) for f in run)), "; ".join(notes)
 
 
+def _slots_of(text, cfg) -> tuple[int, int | None]:
+    """-> (normal slots, heavy slots or None). A task is heavy when its brief has a `Heavy: yes` line or the `gate_heavy` key is true; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
+    heavy = bool(HEAVY_YES_RE.search(text)) or bool(cfg.get(GATE_HEAVY_KEY))
+    return cfg.get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT), (cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None)
+
+
 def _run_line(cwd, c, runner, slots):
-    """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. The command runs inside one of the `slots` gate slots (gate_slots.held), so parallel drivers share the cap."""
+    """-> (BLOCKED or FAIL, note) when the Test line C could not run or exited non-zero, else None. The command runs inside one of the `slots` gate slots (`slots` = (normal, heavy) from _slots_of, gate_slots.held), so parallel drivers share the cap."""
+    n, heavy_n = slots
     try:
-        with gate_slots.held(slots):
+        with gate_slots.held(n, heavy_n=heavy_n):
             p = runner(shlex.split(c), cwd=cwd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT_S)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         return BLOCKED, f"`{c}` could not run: {e}"
@@ -453,7 +467,25 @@ def _extra_checks(cwd, d, stage, text, lines, runner, slots):
     return None, [*([affected_note] if affected_note else []), *changed_notes]
 
 
-def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_diff, report=""):
+def _kill_group(pgid):
+    """SIGKILL every process of group PGID; a group already gone is not an error."""
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(pgid, signal.SIGKILL)
+
+
+def _run_group(argv, **kw):
+    """subprocess.run stand-in (keywords cwd, capture_output, text, errors, timeout): the command leads its own process group. A timeout or any interruption kills the group, reaps and re-raises; a normal exit kills the group too, so a stray child dies."""
+    pipe = subprocess.PIPE if kw.pop("capture_output", False) else None
+    timeout = kw.pop("timeout", None)
+    with subprocess.Popen(argv, stdout=pipe, stderr=pipe, start_new_session=True, **kw) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        finally:
+            _kill_group(proc.pid)
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+
+
+def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff, report=""):
     """-> (verdict word, note). `runner`, `scan` and `diff_fn` are injectable for tests; `report` is the dev report file. A Test line already green on the identical tree is skipped, noted with its run id. A finding of the secret or path gate is FAIL before any Test line runs. Green Test lines then run the empty-test check (`_diff_findings`)."""
     try:
         text = Path(d, WORK_DIR, stage, f"{task}.md").read_text(encoding="utf-8", errors="replace")
@@ -461,7 +493,7 @@ def run(stage, task, d, runner=subprocess.run, scan=gate_findings, diff_fn=job_d
         return BLOCKED, f"task brief unreadable, Test lines not run: {e}"
     cmds, leads = test_lines(text), lead_lines(text)
     cfg = project(d)
-    slots = cfg.get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT)
+    slots = _slots_of(text, cfg)
     outside = outside_writes(d, stage, task)
     if outside:
         return outside_verdict(outside)

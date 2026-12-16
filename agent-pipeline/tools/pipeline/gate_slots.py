@@ -35,20 +35,38 @@ def _take(paths: list[str]) -> int | None:
     return None
 
 
-@contextlib.contextmanager
-def held(n: int, base: str | None = None, sleep: Callable[[float], None] = time.sleep) -> Generator[None]:
-    """Hold one of the `n` slots under `base` (default slot_dir()) for the with-block. Waits (calls `sleep` every GATE_SLOT_POLL_S) until any slot is free. `n` <= 0 = no cap: nothing is held."""
-    if n <= 0:
-        yield
-        return
-    folder = base or slot_dir()
+def _acquire(folder: str, prefix: str, count: int, sleep: Callable[[float], None]) -> int:
+    """-> the fd of one free `{prefix}-{i}` slot file in `folder`, out of `count`; waits (calls `sleep`) until one frees."""
     os.makedirs(folder, exist_ok=True)
-    paths = [os.path.join(folder, f"slot-{i}") for i in range(n)]
+    paths = [os.path.join(folder, f"{prefix}-{i}") for i in range(count)]
     fd = _take(paths)
     while fd is None:  # all held: retry every slot, so any slot that frees wakes the waiter
         sleep(GATE_SLOT_POLL_S)
         fd = _take(paths)
+    return fd
+
+
+@contextlib.contextmanager
+def held(
+    n: int,
+    base: str | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    heavy_n: int | None = None,
+) -> Generator[None]:
+    """Hold one of the `n` slots under `base` (default slot_dir()) for the with-block. Waits (calls `sleep` every GATE_SLOT_POLL_S) until any slot is free. `n` <= 0 = no cap: no normal slot is held.
+    `heavy_n` (None or <= 0 = not heavy): first take one of the `heavy_n` heavy slots, then the normal slot. Every heavy runner takes heavy before normal, so no two runners wait on each other in a cycle. Both are released when the with-block ends, the heavy slot last."""
+    heavy_fd = None
     try:
-        yield
+        if heavy_n is not None and heavy_n > 0:
+            heavy_fd = _acquire(base or slot_dir(), "heavy", heavy_n, sleep)
+        normal_fd = None
+        try:
+            if n > 0:
+                normal_fd = _acquire(base or slot_dir(), "slot", n, sleep)
+            yield
+        finally:
+            if normal_fd is not None:
+                os.close(normal_fd)  # closing the fd drops the flock
     finally:
-        os.close(fd)  # closing the fd drops the flock
+        if heavy_fd is not None:
+            os.close(heavy_fd)

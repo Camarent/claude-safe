@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_pins, plan_rules
+from pipeline import plan_check, plan_pins, plan_rules, plan_rules_gates
 from pipeline.configuration import AFFECTED_MAX_TESTS, PINS_PREFIX
-from pipeline.configuration.planning import MAX_TEST_REF_FILES
+from pipeline.configuration.planning import MAX_TEST_REF_FILES, TASK_FILES_FAIL
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -44,6 +44,22 @@ class PinnedTests(unittest.TestCase):
 
     def test_listing_the_pinning_test_in_predicted_paths_silences_it(self):
         self.assertEqual(self.check("Predicted paths: pipeline.json, tests/test_config.py\n"), [])
+
+    def test_a_pinning_test_named_on_a_pinned_tests_line_counts_as_listed(self):
+        self.assertEqual(self.check("Predicted paths: pipeline.json\nPinned tests: tests/test_config.py\n"), [])
+
+    def test_two_backtick_quoted_pinned_tests_on_one_line_both_count_as_listed(self):
+        self.assertEqual(self.check("Predicted paths: pipeline.json\nPinned tests: `tests/test_engine.py`, `tests/test_config.py`\n"), [])
+
+    def test_a_pinning_test_named_on_neither_line_still_gives_the_pins_error(self):
+        out = self.check("Predicted paths: pipeline.json\nPinned tests: tests/test_engine.py\n")
+        self.assertEqual(len(out), 1)
+        self.assertIn("tests/test_config.py pins pipeline.json", out[0])
+
+    def test_a_pinned_tests_line_is_not_counted_as_a_predicted_file(self):
+        predicted = ", ".join(f"src/f{i}.py" for i in range(TASK_FILES_FAIL))
+        Path(self.d, TID + ".md").write_text(f"Predicted paths: {predicted}\nPinned tests: tests/test_config.py\n", encoding="utf-8")
+        self.assertEqual(plan_rules_gates.check_task_size(self.d, TID), [])
 
     def test_a_py_source_with_no_data_role_gives_no_error(self):
         self.assertEqual(self.check("Predicted paths: src/engine.py\n"), [])

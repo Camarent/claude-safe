@@ -12,6 +12,7 @@ from .configuration import (
     PIN_DATA_DIR,
     PIN_DATA_EXTS,
     PIN_PY_WORDS,
+    PINNED_TESTS_FIELD,
     PINS_PREFIX,
     TEST_NAME_RE,
 )
@@ -42,6 +43,12 @@ def _goal_lines(text):
     return "\n".join(value for _, value in task_text.lines(text, "Goal", "Done"))
 
 
+def _pinned_tests(text):
+    """-> the test paths named on the `Pinned tests:` line(s) of a task file, comma-separated, backticks dropped."""
+    names = (item.strip("` ") for _, value in task_text.lines(text, PINNED_TESTS_FIELD) for item in value.split(","))
+    return {name for name in names if name}
+
+
 def _is_pinnable(p, goal):
     """True for a Predicted path P that is a data or setting file: a data extension, a file under a `configuration` folder, or a .py file that the Goal/Done text names with a whole word of PIN_PY_WORDS."""
     if p.endswith(PIN_DATA_EXTS) or PIN_DATA_DIR in p.split("/")[:-1]:
@@ -58,6 +65,7 @@ def check_pinned_tests(d, tid, repo) -> list[str]:
     if task_type(text) == "report":
         return []
     paths = [p for p in paths_in(text) if not p.endswith("/") and not glob.has_magic(p)]
+    listed = set(paths) | _pinned_tests(text)
     goal = _goal_lines(text)
     pins = [p for p in paths if not _is_test_path(p) and _is_pinnable(p, goal)]
     rels = ["", *nested_repos(repo)]
@@ -69,6 +77,6 @@ def check_pinned_tests(d, tid, repo) -> list[str]:
         out.extend(
             f"{PINS_PREFIX} {tid}: {t} pins {p} (a data or setting file) but the task does not list {t} under Predicted paths: add it, so the dev runs the test that pins the file"
             for t in pinners
-            if t not in paths
+            if t not in listed
         )
     return out
