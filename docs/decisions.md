@@ -263,7 +263,7 @@ Reason: the fixes of the followup stage, each named by its behaviour and code fi
 
 - Override order: the project settings are the defaults (`agent-pipeline/tools/pipeline/configuration/defaults.py`), then `pipeline.json`, then `pipeline.local.json` in the workspace, then the `PIPELINE_OVERRIDES` env JSON last. A later layer wins. Mechanism: `project()` in `agent-pipeline/tools/pipeline/configuration/project.py`. Reason: a machine-local value must override the shared file without a commit, and a one-off run must override both.
 - Gate cap: the host-wide gate limit is the `gate_slots` setting (`agent-pipeline/tools/pipeline/gate_slots.py`), not a wave-width option. Reason: the cap must hold across every driver on the host, and a wave width is per stage, so it cannot bound the gate runs of two stages at once.
-- Heavy gate slot: a heavy gate (task line `Heavy: yes`) holds one heavy slot plus a normal slot, heavy first. Reason: a browser gate must not run twice at once and must not outlive its gate.
+- Heavy gate slot: a heavy gate (brief line `Heavy: yes`, or the `gate_heavy` setting) holds one heavy slot plus a normal slot, heavy first. Reason: a browser gate must not run twice at once and must not outlive its gate.
 - Audit result: the efficiency audit result is kept in `agent-pipeline/tools/retro/efficiency-audit.txt`. Reason: the audit numbers are a recorded result, so a later retro reads the same file instead of a re-run.
 - Verify (owner or lead step, not run by this stage): run one gate-on cleanup stage in a consumer repo, and one stage that uses the new plan checks, both without a hand-made block. Pass means neither stage needs a manual block to reach its gates. Until this step passes, the followup is verified only by its tests.
 
