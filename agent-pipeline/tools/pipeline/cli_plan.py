@@ -4,6 +4,7 @@
     cs-plan phase --feature F --name N --goal G --done-when CMD [--depends A,B] --paths p1,p2 [--tasks N] [--after P | --before P]   append phase (or insert after phase P, or ahead of phase P, and renumber the later, unstarted ones), create phases/NN-name (paths must not overlap other phases)
     cs-plan phase-done --feature F --name N               mark a phase done
     cs-plan amend --feature F --phase P --note TEXT [--goal G] [--done-when CMD] [--paths p1,p2] [--depends A,B]   append the note to the phase goal ("Amended: "), replace the given fields of a not-done phase, then run the feature check (exit 2 on problems)
+    cs-plan replan --feature F --phase P --note TEXT      back up the plan files of phase P (its task files, TASKS.md, GAPS.md) and note the lesson in the phase's plan-notes.md; the phase status stays, so the driver plans it again
     cs-plan acceptance --feature F --file P               replace the Acceptance checklist of the feature plan with the lines of P (only `- cmd:` and `- eyes:` lines; any other line refuses the file)
     cs-plan next-phase --feature F                        JSON of the first open phase whose depends are done
     cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished stage's folder aside first)
@@ -26,7 +27,7 @@ import argparse
 import os
 import sys
 
-from . import cli_plan_batch, launcher_guard, plan_check, plan_dryrun, plan_insert, plan_rewave, plan_stage_finished, plan_testrun, pr_mode
+from . import cli_plan_batch, launcher_guard, plan_check, plan_dryrun, plan_insert, plan_replan, plan_rewave, plan_stage_finished, plan_testrun, pr_mode
 from . import plan_files as pf
 from .branches import dirty_block, red_base_block
 from .cli_plan_batch import (  # the batch and edit-task helpers moved here; re-exported
@@ -466,6 +467,7 @@ def build() -> argparse.ArgumentParser:
         help="add these tasks (N,M) to the task's dependencies (the task moves to the wave after them when needed): it is held until they are merged; an empty value clears them",
     )
     add("amend", cmd_amend, feature=True, phase=True, note=True, goal="", done_when="", paths="", depends="")
+    add("replan", plan_replan.cmd_replan, feature=True, phase=True, note=True)
     add("acceptance", cmd_acceptance, feature=True, file=True)
     add("check", cmd_check, stage="", feature="")
     sub.choices["check"].add_argument("--fix", action="store_true", help="repair the mechanical findings of --stage first (plan_fix.fix_stage), then check")
