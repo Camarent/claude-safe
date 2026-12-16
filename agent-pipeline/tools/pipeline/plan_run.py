@@ -139,11 +139,15 @@ def check_now(a, goal="") -> tuple[int, list[str]]:
     """Check what the architect wrote: Plan.md means the big route, else the one stage; plus the request's `PUBLISH:` line."""
     d = feature_dir(a)
     ensure_publish(a, goal)
+    refusals = []
     for sd in stage_dirs(a):  # repair the mechanical findings first: the architect never sees them
         if os.path.isdir(sd):
-            fix_stage(sd, repo_of(sd))
+            try:
+                fix_stage(sd, repo_of(sd))
+            except PlanError as e:  # rewave refused the fix: report it as a problem, do not abort cs-plan run
+                refusals.append(str(e))
     n, probs = check_feature(a, d) if os.path.exists(os.path.join(d, PLAN_FILE)) else check_stage(d)
-    return n, [*probs, *publish_problems(a, goal)]
+    return n + len(refusals), [*refusals, *probs, *publish_problems(a, goal)]
 
 
 def stage_dirs(a) -> list[str]:
