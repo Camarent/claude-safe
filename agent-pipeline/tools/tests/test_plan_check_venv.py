@@ -52,7 +52,7 @@ class Stage(unittest.TestCase):
         calls = []
         state = {"installed": False}
 
-        def run(wt, cmd):
+        def run(wt, cmd, env):
             calls.append(cmd)
             if cmd == SYNC_CMD:
                 state["installed"] = installed_after_sync

@@ -1,5 +1,8 @@
 """Plan and task rules: task size caps, per-file task phrases, dry-run fields and extension lists."""
 
+import re
+from typing import NamedTuple
+
 from .layout import REUSE_OPT, WORK_DIR
 from .limits import EV_DISPATCH, EV_SKIP
 from .paths import QRUN_WRAPPER
@@ -61,6 +64,19 @@ TESTRUN_MISSING_RUNNER_EXIT = (
     127  # shell "command not found": a Test line's runner is missing in a fresh checkout, a setup problem and not a plan error (plan_testrun.testrun_stage)
 )
 TESTRUN_SYNC_SETTING = "testrun_sync_cmd"  # project setting: the command testrun runs once in its fresh checkout when a Test line exits TESTRUN_MISSING_RUNNER_EXIT, then runs the line again
+
+
+class SetupFailurePatterns(NamedTuple):
+    """Output patterns of a Test line that died on its setup: group 1 of `module` is the missing dotted module, of `file` the missing file path (plan_testrun.setup_problem)."""
+
+    module: re.Pattern[str]
+    file: re.Pattern[str]
+
+
+SETUP_FAILURE = SetupFailurePatterns(
+    module=re.compile(r"No module named '([\w.]+)'"),  # import and collection errors
+    file=re.compile(r"No such file or directory: '([^']+)'"),  # a config or data file the line reads
+)
 TASK_DIR_WEIGHT = 5  # a Predicted directory or glob entry counts as this many files for the size cap
 DONE_WHEN_EXTS = frozenset(  # a bare name (no `/`) in `done_when` is taken as a file only with one of these extensions
     (

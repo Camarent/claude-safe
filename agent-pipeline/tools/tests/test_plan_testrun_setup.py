@@ -1,0 +1,147 @@
+"""plan.py testrun: a Test line runs with the project's test_env, and a setup failure (a missing module or file the task does not predict) is a problem; an assertion failure and a module the task creates stay accepted. Fake runners only: no real test suite runs."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import plan_testrun
+
+TASK_1 = "task-1"
+TASK_2 = "task-2"
+TEST_ENV_KEY = "SYNTH_ROOT"
+TEST_ENV_DIR = "fixtures/root"
+MODULE_GONE = "ModuleNotFoundError: No module named 'pipeline.gone'"
+MODULE_NEW = "ModuleNotFoundError: No module named 'pipeline.new_mod'"
+FILE_GONE = "FileNotFoundError: [Errno 2] No such file or directory: 'config/gone.json'"
+PREDICTED_OTHER = ("agent-pipeline/tools/pipeline/plan_testrun.py",)
+PREDICTED_NEW_MODULE = ("agent-pipeline/tools/pipeline/new_mod.py",)
+PREDICTED_NEW_DIR = ("agent-pipeline/tools/pipeline/newpkg/",)
+PREDICTED_NEW_PACKAGE = ("agent-pipeline/tools/pipeline/sub/__init__.py",)
+
+
+class Repo(unittest.TestCase):
+    """A throwaway git repo with two code tasks in its stage folder."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="synthetic-testrun-setup-")
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.d = os.path.join(self.root, ".work", "s")
+        os.makedirs(self.d)
+        for a in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]):
+            subprocess.run(["git", "-C", self.root, *a], check=True, capture_output=True)
+        with open(os.path.join(self.root, "f.txt"), "w") as f:
+            f.write("x\n")
+        for a in (["add", "f.txt"], ["commit", "-qm", "c"]):
+            subprocess.run(["git", "-C", self.root, *a], check=True, capture_output=True)
+        with open(os.path.join(self.d, "TASKS.md"), "w") as f:
+            f.write(
+                f"## Tasks\n- [ ] {TASK_1} one - owner: haiku - review: wave W1, haiku\n- [ ] {TASK_2} two - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: {TASK_1}, {TASK_2}\n"
+            )
+
+    def task(self, tid, test, predicted="f.txt"):
+        with open(os.path.join(self.d, tid + ".md"), "w") as f:
+            f.write(f"Type: code\nPredicted paths: {predicted}\nTest: {test}\n")
+
+
+class RunnerEnv(Repo):
+    def test_line_runs_with_project_test_env(self):
+        with open(os.path.join(self.root, "pipeline.json"), "w") as f:
+            json.dump({"test_env": {TEST_ENV_KEY: TEST_ENV_DIR}}, f)
+        self.task(TASK_1, "pytest -q x")
+        calls = []
+
+        def run(wt, cmd, env=None):
+            calls.append((cmd, wt, env))
+            return 0, "1 passed"
+
+        plan_testrun.testrun_stage(self.d, self.root, runner=run)
+        self.assertEqual(len(calls), 1)
+        _, wt, env = calls[0]
+        # the value is absolute against the throwaway worktree, the folder the line runs in
+        self.assertEqual(env[TEST_ENV_KEY], os.path.normpath(os.path.join(wt, TEST_ENV_DIR)))
+
+
+class Judge(unittest.TestCase):
+    def test_missing_module_not_predicted_is_problem(self):
+        msg = plan_testrun.judge(TASK_1, "pytest -q x", 1, MODULE_GONE, predicted=PREDICTED_OTHER)
+        self.assertIn(TASK_1, msg)
+
+    def test_missing_file_not_predicted_is_problem(self):
+        msg = plan_testrun.judge(TASK_1, "pytest -q x", 1, FILE_GONE, predicted=PREDICTED_OTHER)
+        self.assertIn(TASK_1, msg)
+
+    def test_assertion_failure_is_accepted(self):
+        self.assertEqual(plan_testrun.judge(TASK_1, "pytest -q x", 1, "AssertionError: 2 != 3", predicted=PREDICTED_OTHER), "")
+
+    def test_import_of_predicted_module_is_accepted(self):
+        self.assertEqual(plan_testrun.judge(TASK_1, "pytest -q x", 1, MODULE_NEW, predicted=PREDICTED_NEW_MODULE), "")
+
+    def test_import_of_module_in_predicted_directory_is_accepted(self):
+        msg = "ModuleNotFoundError: No module named 'pipeline.newpkg.x'"
+        self.assertEqual(plan_testrun.judge(TASK_1, "pytest -q x", 1, msg, predicted=PREDICTED_NEW_DIR), "")
+
+    def test_import_of_predicted_package_init_is_accepted(self):
+        msg = "ModuleNotFoundError: No module named 'pipeline.sub'"
+        self.assertEqual(plan_testrun.judge(TASK_1, "pytest -q x", 1, msg, predicted=PREDICTED_NEW_PACKAGE), "")
+
+    def test_module_outside_predicted_directory_is_problem(self):
+        msg = "ModuleNotFoundError: No module named 'pipeline.other.x'"
+        self.assertIn(TASK_1, plan_testrun.judge(TASK_1, "pytest -q x", 1, msg, predicted=PREDICTED_NEW_DIR))
+
+    def test_missing_predicted_file_is_accepted(self):
+        self.assertEqual(plan_testrun.judge(TASK_1, "pytest -q x", 1, FILE_GONE, predicted=("config/gone.json",)), "")
+
+    def test_import_of_first_module_in_a_new_package_is_accepted(self):
+        msg = "ModuleNotFoundError: No module named 'pipeline.newdir'"
+        self.assertEqual(plan_testrun.judge(TASK_1, "pytest -q x", 1, msg, predicted=("agent-pipeline/tools/pipeline/newdir/mod.py",)), "")
+
+    def test_missing_existing_package_is_problem(self):
+        with tempfile.TemporaryDirectory() as wt:
+            os.makedirs(os.path.join(wt, "tools", "pipeline"))
+            msg = "ModuleNotFoundError: No module named 'pipeline'"
+            self.assertIn(TASK_1, plan_testrun.judge(TASK_1, "pytest -q x", 1, msg, predicted=("tools/pipeline/mod.py",), wt=wt))
+
+
+class FileInWorktree(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.wt = os.path.join(tmp.name, "wt")
+        os.makedirs(self.wt)
+        self.outside = os.path.join(tmp.name, "out.json")
+
+    def judge(self, path, predicted):
+        msg = f"FileNotFoundError: [Errno 2] No such file or directory: '{path}'"
+        return plan_testrun.judge(TASK_1, "pytest -q x", 1, msg, predicted=predicted, wt=self.wt)
+
+    def test_absolute_path_of_a_predicted_file_is_accepted(self):
+        self.assertEqual(self.judge(os.path.join(self.wt, "config", "new.json"), ("config/new.json",)), "")
+
+    def test_absolute_path_of_an_unpredicted_file_is_problem(self):
+        self.assertIn("`config/gone.json`", self.judge(os.path.join(self.wt, "config", "gone.json"), PREDICTED_OTHER))
+
+    def test_file_outside_the_worktree_is_accepted(self):
+        self.assertEqual(self.judge(self.outside, PREDICTED_OTHER), "")
+
+
+class Stage(Repo):
+    def test_stage_rejects_setup_failure(self):
+        self.task(TASK_1, "pytest -q x")
+        self.task(TASK_2, "pytest -q y")
+
+        def run(wt, cmd, env=None):
+            return (1, MODULE_GONE) if cmd == "pytest -q x" else (0, "1 passed")
+
+        n, probs = plan_testrun.testrun_stage(self.d, self.root, runner=run)
+        self.assertEqual(n, 2)
+        self.assertEqual(len(probs), 1)
+        self.assertIn(TASK_1, probs[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

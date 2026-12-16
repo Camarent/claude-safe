@@ -18,7 +18,7 @@ CASES = [
     ("pass", 0, "1 passed", False),
     ("assertion failure", 1, "AssertionError: 2 != 3", False),
     ("import error", 1, "ImportError: cannot import name 'x'", False),
-    ("module not found", 1, "ModuleNotFoundError: No module named 'y'", False),
+    ("module not found, not predicted: setup failure", 1, "ModuleNotFoundError: No module named 'y'", True),
     ("attribute error", 1, "AttributeError: module has no attribute 'z'", False),
     ("collection error of a new file", 2, "ERROR collecting tests/test_new.py", False),
     ("no match, exit 3", 3, "", True),
@@ -66,7 +66,7 @@ class Stage(unittest.TestCase):
     def fake(self, results):
         calls = []
 
-        def run(wt, cmd):
+        def run(wt, cmd, env):
             calls.append(cmd)
             # the worktree is a real checkout of HEAD: the file the repo has must be there
             self.assertTrue(os.path.exists(os.path.join(wt, "f.txt")))

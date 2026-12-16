@@ -18,10 +18,19 @@ def effect_count(output) -> int:
     return int(m[1]) if m else 0
 
 
-def run_in(wt, cmd) -> tuple[int, str]:
-    """-> (exit code, stdout+stderr) of CMD run by the shell in WT."""
+def run_in(wt, cmd, env=None) -> tuple[int, str]:
+    """-> (exit code, stdout+stderr) of CMD run by the shell in WT; ENV (a dict) is added to the environment of the run."""
     try:
-        r = subprocess.run([*DRYRUN_SHELL, cmd], cwd=wt, capture_output=True, text=True, errors="replace", timeout=DRYRUN_TIMEOUT_S, check=False)
+        r = subprocess.run(
+            [*DRYRUN_SHELL, cmd],
+            cwd=wt,
+            env={**os.environ, **(env or {})},
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=DRYRUN_TIMEOUT_S,
+            check=False,
+        )
     except subprocess.TimeoutExpired:
         return 124, f"timed out after {DRYRUN_TIMEOUT_S} s"
     return r.returncode, r.stdout + r.stderr
