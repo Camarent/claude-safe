@@ -1,6 +1,6 @@
 """Gate artifacts: keep the files a red task gate run left in its job worktree (screenshots, page dumps, logs) in a run folder below the stage work folder, so the fixer and the BLOCKED tail can name them.
 
-A file is kept when a `gate_artifact_globs` pattern matches it below the worktree and it was modified since the gate run started. Symlinks and matches that resolve outside the worktree are never copied. The caps GATE_ARTIFACT_MAX_FILES and GATE_ARTIFACT_MAX_BYTES bound one run folder. A copy error is logged and skipped: it never changes a gate verdict."""
+A file is kept when a `gate_artifact_globs` pattern matches it below the worktree and it was modified since the gate run started. Symlinks and matches that resolve outside the worktree are never copied. The caps GATE_ARTIFACT_MAX_FILES and GATE_ARTIFACT_MAX_BYTES bound one run folder. A copy error is logged and skipped: it never changes a gate verdict. Per task only the newest GATE_ARTIFACT_KEEP_KEY run folders are kept; the older ones are removed, never a link."""
 
 import fnmatch
 import glob
@@ -12,6 +12,8 @@ from pipeline.configuration import (
     GATE_ARTIFACT_DIR,
     GATE_ARTIFACT_GLOBS_DEFAULT,
     GATE_ARTIFACT_GLOBS_KEY,
+    GATE_ARTIFACT_KEEP_DEFAULT,
+    GATE_ARTIFACT_KEEP_KEY,
     GATE_ARTIFACT_MAX_BYTES,
     GATE_ARTIFACT_MAX_FILES,
     GATE_ARTIFACT_MAX_VISITED,
@@ -83,6 +85,31 @@ def _matches(worktree, globs, started):
     return sorted(found.items())
 
 
+def _task_run_folders(parent, task):
+    """-> (mtime, path) of each run folder of TASK in PARENT: a real folder (no link) named `<task>-<suffix>`, the suffix with no dash."""
+    prefix = f"{task}-"
+    with os.scandir(parent) as entries:
+        return [
+            (entry.stat(follow_symlinks=False).st_mtime, entry.path)
+            for entry in entries
+            if entry.name.startswith(prefix) and "-" not in entry.name[len(prefix) :] and entry.is_dir(follow_symlinks=False)
+        ]
+
+
+def _prune(parent, task, keep):
+    """Remove the run folders of TASK in PARENT older than the KEEP newest. Links are never followed or removed; a folder that cannot be removed is a swallowed note."""
+    try:
+        runs = [path for _, path in sorted(_task_run_folders(parent, task), reverse=True)]
+    except OSError as ex:
+        swallowed("gate_artifacts._prune", ex)
+        return
+    for path in runs[keep:]:
+        try:
+            shutil.rmtree(path)
+        except OSError as ex:
+            swallowed("gate_artifacts._prune", ex)
+
+
 def collect(worktree, project_dir, stage, task, started, cfg):
     """-> the absolute run folder holding the copies of the artifacts of a gate run in WORKTREE, or "" when nothing matched or nothing could be copied.
     The run folder is new, below PROJECT_DIR/WORK_DIR/STAGE/GATE_ARTIFACT_DIR, and keeps the relative paths of the files. STARTED is the time (epoch seconds) the gate run began; CFG is the project settings."""
@@ -115,4 +142,6 @@ def collect(worktree, project_dir, stage, task, started, cfg):
     if not copied:
         shutil.rmtree(dest, ignore_errors=True)
         return ""
+    # the run just written is the newest, so it always stays; a keep below 1 is read as 1
+    _prune(parent, task, max(1, cfg.get(GATE_ARTIFACT_KEEP_KEY, GATE_ARTIFACT_KEEP_DEFAULT)))
     return dest

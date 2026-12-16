@@ -89,7 +89,7 @@ class TaskGateSlotTest(HeavySlotTest):
         self.assertIn("heavy-0", self.heavy_seen[0])
 
     def test_heavy_task_gate_without_heavy_cap_takes_only_a_normal_slot(self):
-        # C1: gate_heavy_slots=0 means no heavy cap, the heavy task gate still holds a normal slot
+        # gate_heavy_slots=0 means no heavy cap: a heavy task gate still holds a normal slot and takes no heavy slot
         self.write_config(gate_heavy=True, gate_heavy_slots=0)
         v, _ = self.run_task()
         self.assertEqual(v, "DONE")

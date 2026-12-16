@@ -417,7 +417,7 @@ def _affected_cmd(text, d, cwd="."):
     return template.replace("{files}", " ".join(shlex.quote(f) for f in run)), "; ".join(notes)
 
 
-def _slots_of(text, cfg) -> tuple[int, int | None]:
+def slots_of(text, cfg) -> tuple[int, int | None]:
     """-> (normal slots, heavy slots or None). A task is heavy when its brief has a `Heavy: yes` line or the `gate_heavy` key is true; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
     heavy = bool(HEAVY_YES_RE.search(text)) or bool(cfg.get(GATE_HEAVY_KEY))
     return cfg.get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT), (cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None)
@@ -534,7 +534,7 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff,
         return BLOCKED, f"task brief unreadable, Test lines not run: {e}"
     cmds, leads = test_lines(text), lead_lines(text)
     cfg = project(d)
-    slots = _slots_of(text, cfg)
+    slots = slots_of(text, cfg)
     outside = outside_writes(d, stage, task)
     if outside:
         return outside_verdict(outside)
