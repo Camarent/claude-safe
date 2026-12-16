@@ -27,7 +27,19 @@ import argparse
 import os
 import sys
 
-from . import cli_plan_batch, launcher_guard, plan_check, plan_dryrun, plan_insert, plan_replan, plan_rewave, plan_stage_finished, plan_testrun, pr_mode
+from . import (
+    cli_plan_batch,
+    launcher_guard,
+    plan_check,
+    plan_dryrun,
+    plan_insert,
+    plan_replan,
+    plan_rewave,
+    plan_run_guard,
+    plan_stage_finished,
+    plan_testrun,
+    pr_mode,
+)
 from . import plan_files as pf
 from .branches import dirty_block, red_base_block
 from .cli_plan_batch import (  # the batch and edit-task helpers moved here; re-exported
@@ -64,10 +76,8 @@ from .configuration import (
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
-    OLD_RUN_DIR,
-    OLD_RUN_NAME_FORMAT,
     OPEN_ASK_NOTICE,
-    REPORTS_DIR,
+    REUSE_OPT,
     project,
 )
 from .fixer_hook import read_open_asks
@@ -365,30 +375,17 @@ def _blocked(a, msg):
     return EXIT_BLOCKED
 
 
-def _move_stale_reports(a) -> None:
-    """Move the entries of the feature's reports dir into a new old-run folder; nothing is deleted. A missing or empty dir does nothing."""
-    reports = os.path.join(pf.feature_dir(a), REPORTS_DIR)
-    if not os.path.isdir(reports) or not os.listdir(reports):
-        return
-    old = os.path.join(pf.feature_dir(a), OLD_RUN_DIR)
-    n = 2
-    while os.path.exists(old):
-        old = os.path.join(pf.feature_dir(a), OLD_RUN_NAME_FORMAT.format(base=OLD_RUN_DIR, n=n))
-        n += 1
-    dest = os.path.join(old, REPORTS_DIR)
-    os.makedirs(dest)
-    for name in os.listdir(reports):
-        os.replace(os.path.join(reports, name), os.path.join(dest, name))
-
-
 def cmd_run(a) -> int:
+    if msg := plan_run_guard.run_refusal(a):
+        print(msg)
+        return EXIT_BLOCKED
     _preflight_model()
     if msg := dirty_block(a):
         return _blocked(a, msg)
     if msg := red_base_block(a):
         return _blocked(a, msg)
     if not a.dry_run:
-        _move_stale_reports(a)
+        plan_run_guard.move_stale_reports(a)
     rc = run(a)
     if rc == 0:  # a valid plan: the next step is the driver run, so name its launch form
         launcher_guard.announce(project(a.dir), a.feature, a.dry_run)
@@ -478,6 +475,7 @@ def build() -> argparse.ArgumentParser:
     sub.choices["run"].add_argument("--dry-run", action="store_true")
     sub.choices["run"].add_argument("--model", choices=[MODEL_SONNET, MODEL_OPUS], default=MODEL_SONNET)
     sub.choices["run"].add_argument("--allow-dirty", action="store_true")
+    sub.choices["run"].add_argument(REUSE_OPT, action="store_true", help="run again in a feature folder that already holds a job")
     sub.choices["run"].add_argument(
         "--known-red",
         dest="known_red",

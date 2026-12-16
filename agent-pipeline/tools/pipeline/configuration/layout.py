@@ -113,6 +113,7 @@ FIXER_PROMPT = "Open asks of this stage, each blocked the driver: {asks}. Fix ea
 RUN_MODE = "run"  # first word of a wave call that names a stage: `run NAME` or `run --stage S`
 STAGE_OPT = "--stage"  # wave option naming the stage of a `run` call
 FEATURE_OPT = "--feature"  # wave option naming the feature of a `feature` call
+REUSE_OPT = "--reuse"  # cs-plan run option: run again in a feature folder that already holds a job
 ORCH_LOG = "orch.jsonl"  # a feature's or stage's event log inside WORK_DIR: its presence means the run has work (a resume)
 ADDENDUM_HEADING = "## ADDENDUM {when}"  # heading of the block `retry --addendum` appends to a task file; {when} = ADDENDUM_TIME_FORMAT
 ADDENDUM_TIME_FORMAT = "%Y-%m-%d %H:%M UTC"  # the {when} stamp of an addendum heading (UTC)
