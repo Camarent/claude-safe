@@ -94,7 +94,7 @@ class PlanStartGateTest(unittest.TestCase):
         self.write_stage("ui", DECOY_DONE, ui_task=False)
         Path(self.w, ORCH_LOG).write_text('{"ev": "skip", "task": "task-1"}\n', encoding="utf-8")  # a resume: the stage has work logged
 
-        def other_rule(d, ents):  # a start-blocking filter must drop this line
+        def other_rule(d, ents, fix_plan=False):  # a start-blocking filter must drop this line
             return ["other-kind: x"]
 
         with (

@@ -63,23 +63,20 @@ class FixPlanCommandTest(unittest.TestCase):
     def retry_events(self):
         return [e for e in read_jsonl(self.log) if e["ev"] == EV_RETRY]
 
-    def test_cmd_report_failing_fix_plan_writes_one_retry_note(self):
+    def test_cmd_report_fix_plan_without_e2e_writes_no_retry_note(self):
+        """A fix-plan round is never blocked by the e2e rule: no retry note, no ask."""
         self.dispatch("a1")
         self.report("a1")
-        retry = self.retry_events()
-        self.assertEqual(len(retry), 1)
-        self.assertIn("e2e:", retry[0]["note"])
-        self.assertIsNone(self.next_message())  # the retry is the last event: one more fix-plan run first
+        self.assertEqual(self.retry_events(), [])
+        self.assertIsNone(self.next_message())
 
-    def test_cmd_next_asks_main_when_second_fix_plan_run_still_fails(self):
+    def test_cmd_next_never_asks_main_for_a_fix_plan_without_e2e(self):
         self.dispatch("a1")
         self.report("a1")
         self.dispatch("a2")
         self.report("a2")
-        msg = self.next_message() or ""
-        self.assertIn("still fails the plan check", msg)
-        self.assertIn("e2e:", msg)
-        self.assertEqual(len(self.retry_events()), 1)
+        self.assertIsNone(self.next_message())
+        self.assertEqual(self.retry_events(), [])
 
 
 class FixPlanCheckTest(unittest.TestCase):
@@ -98,13 +95,11 @@ class FixPlanCheckTest(unittest.TestCase):
     def events(self):
         return read_jsonl(self.log)
 
-    def test_failing_fix_plan_report_adds_one_retry_note_with_the_problem_lines(self):
+    def test_failing_fix_plan_report_adds_no_retry_note(self):
+        """The e2e rule exempts every fix-plan round: a fix plan without an e2e task gets no retry note."""
         self.stage(DECOY_DONE)
         self.report([])
-        retry = [e for e in self.events() if e["ev"] == EV_RETRY]
-        self.assertEqual(len(retry), 1)
-        self.assertEqual(retry[0]["task"], FIX_TASK)
-        self.assertIn("e2e:", retry[0]["note"])
+        self.assertEqual([e for e in self.events() if e["ev"] == EV_RETRY], [])
 
     def test_clean_fix_plan_changes_nothing(self):
         self.stage(E2E_DONE)
@@ -112,15 +107,14 @@ class FixPlanCheckTest(unittest.TestCase):
         self.assertEqual([e for e in self.events() if e["ev"] == EV_RETRY], [])
         self.assertEqual(cli_orch.plan_check_ask(self.w, self.events()), "")
 
-    def test_second_failing_run_is_the_ask_with_the_problem_lines(self):
+    def test_second_fix_plan_run_without_e2e_is_no_ask(self):
         self.stage(DECOY_DONE)
         self.report([])
         evs = self.events()
-        self.assertEqual(cli_orch.plan_check_ask(self.w, evs), "")  # the retry is the last event: one more run first
-        self.report(evs)  # the second run reports DONE, still failing
-        msg = cli_orch.plan_check_ask(self.w, self.events())
-        self.assertIn("e2e:", msg)
-        self.assertEqual(len([e for e in self.events() if e["ev"] == EV_RETRY]), 1)
+        self.assertEqual(cli_orch.plan_check_ask(self.w, evs), "")
+        self.report(evs)  # the second run reports DONE, still without an e2e task
+        self.assertEqual(cli_orch.plan_check_ask(self.w, self.events()), "")
+        self.assertEqual([e for e in self.events() if e["ev"] == EV_RETRY], [])
 
     def test_other_step_report_is_not_checked(self):
         self.stage(DECOY_DONE)

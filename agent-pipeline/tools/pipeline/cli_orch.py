@@ -322,7 +322,7 @@ def plan_check_after_report(w, log, evs, d, v) -> None:
         return
     if d.get("plan") == plan_digest(w):  # the round wrote no task: the stage plan is unchanged, nothing new to check
         return
-    probs = start_blocking_problems(w)
+    probs = start_blocking_problems(w, fix_plan=True)
     if probs and not any(e["ev"] == EV_RETRY and e.get(PLAN_CHECK_RETRY) and e["task"] == d["task"] for e in evs):
         append_event(log, {"ev": EV_RETRY, "task": d["task"], "note": "\n".join(probs), PLAN_CHECK_RETRY: True})
 
@@ -331,7 +331,7 @@ def plan_check_ask(w, evs) -> str:
     """-> the ask message when a fix-plan step's last event is a DONE report that still fails the start checks (its one more run came after the note); "" otherwise."""
     last = {e["task"]: e for e in evs if str(e.get("task") or "").startswith(FIX_PLAN)}
     stuck = [t for t, e in last.items() if e["ev"] == EV_REPORT and e["verdict"] == DONE]
-    probs = start_blocking_problems(w) if stuck else []
+    probs = start_blocking_problems(w, fix_plan=True) if stuck else []
     if not probs:
         return ""
     return f"fix plan {', '.join(stuck)} still fails the plan check; the stage does not start: " + "; ".join(probs)

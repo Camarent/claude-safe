@@ -9,7 +9,7 @@ from . import plan_check_publish
 from .configuration import START_BLOCKING_KINDS, START_DONE_WORDING
 from .plan_files import read_entries, tasks_path
 
-START_RULES = (plan_check_publish.ui_e2e_problems,)  # each rule: (stage folder, task entries) -> problem lines with a `kind:` prefix
+START_RULES = (plan_check_publish.ui_e2e_problems,)  # each rule: (stage folder, task entries, fix_plan flag) -> problem lines with a `kind:` prefix
 
 
 def _kind(problem: str) -> str:
@@ -17,12 +17,12 @@ def _kind(problem: str) -> str:
     return problem.split(":", 1)[0]
 
 
-def start_blocking_problems(d) -> list[str]:
-    """-> the problem lines of stage folder D whose kind is in START_BLOCKING_KINDS. [] when D has no TASKS.md."""
+def start_blocking_problems(d, fix_plan: bool = False) -> list[str]:
+    """-> the problem lines of stage folder D whose kind is in START_BLOCKING_KINDS. FIX_PLAN True when the plan is a fix-plan round's (its callers pass it; the rules exempt it). [] when D has no TASKS.md."""
     if not os.path.exists(tasks_path(d)):
         return []
     ents = read_entries(d)
-    probs = [p for rule in START_RULES for p in rule(d, ents)]
+    probs = [p for rule in START_RULES for p in rule(d, ents, fix_plan=fix_plan)]
     return [p for p in probs if _kind(p) in START_BLOCKING_KINDS]
 
 

@@ -205,9 +205,10 @@ def _stage_has_ui_task(d, ents, cfg) -> bool:
     return False
 
 
-def ui_e2e_problems(d, ents) -> list[str]:
-    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task in any wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). [] for a stage without the ui flag, without tasks, or without a UI task (ui_flag_problems reports that)."""
-    if not ents or not parse_flags(tasks_path(d))["ui"]:
+def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
+    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task in any wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). [] for a stage without the ui flag, with the `no-e2e` flag, without tasks, without a UI task (ui_flag_problems reports that), or for a FIX_PLAN round (a fix-plan round is never blocked by this rule)."""
+    flags = parse_flags(tasks_path(d))
+    if fix_plan or not ents or not flags["ui"] or not flags["e2e"]:
         return []
     if not _stage_has_ui_task(d, ents, project(_workspace(d))):
         return []
