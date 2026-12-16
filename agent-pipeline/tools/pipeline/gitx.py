@@ -59,6 +59,20 @@ def try_text(repo, *args, timeout=GIT_TIMEOUT_S) -> str:
     return r.stdout if r and r.returncode == 0 else ""
 
 
+def _status_paths(text) -> set[str]:
+    """The paths of a `git status --porcelain` text."""
+    return {ln[3:] for ln in text.splitlines() if ln.strip()}
+
+
+def mode_only(repo) -> set[str]:
+    """-> the paths of REPO whose only change is the file mode: listed by `git status` but not by `git status` with core.fileMode off. set() when git cannot run."""
+    full = try_run(repo, "status", "--porcelain")
+    by_content = try_run(repo, "-c", "core.fileMode=false", "status", "--porcelain")
+    if not full or not by_content or full.returncode or by_content.returncode:
+        return set()
+    return _status_paths(full.stdout) - _status_paths(by_content.stdout)
+
+
 def ignored(repo, paths) -> list[str]:
     """-> the PATHS git ignores in REPO (`git check-ignore`, one call per path). Tracked files and paths outside REPO are not reported: a path git rejects hides no other path."""
     hits = []

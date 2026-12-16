@@ -231,11 +231,24 @@ def _apply_modes(a_dir, stage, task, rel, w):
         git(w, "update-index", f"--chmod={flag}", "--", local)
 
 
-def _exec_new_shebang(w):
-    """Set the exec bit (git update-index --chmod +x) on each newly added file of job worktree W whose first bytes are `#!`, so a new script is committed as 100755. Existing files keep their mode; a file without a shebang stays 100644."""
-    added = git(w, "diff", "--cached", "--name-only", "--diff-filter=A").split("\n")
-    for local in added:
-        if not local:
+def task_predicted(a_dir, stage, task) -> list[str]:
+    """-> the Predicted paths of the task brief `.work/<stage>/<task>.md`, [] when the brief is missing."""
+    brief = pathlib.Path(a_dir, WORK_DIR, stage, f"{task}.md")
+    if not brief.is_file():
+        return []
+    return paths_in(brief.read_text(encoding="utf-8", errors="replace"))
+
+
+def is_predicted(f, predicted) -> bool:
+    """True when workspace-relative file F matches one of the task's PREDICTED paths."""
+    return _predicted(f, predicted, "")
+
+
+def _exec_new_shebang(w, predicted, rel):
+    """Set the exec bit (git update-index --chmod +x) on each new or changed file of job worktree W that is a PREDICTED path of the task and whose first bytes are `#!`, so a new or edited script is committed as 100755. A file outside the predicted paths, or without a shebang, keeps its mode."""
+    changed = git(w, "diff", "--cached", "--name-only", "--diff-filter=AM").split("\n")
+    for local in changed:
+        if not local or not _predicted(local, predicted, rel):
             continue
         try:
             with open(os.path.join(w, local), "rb") as fh:
@@ -264,7 +277,7 @@ def commit(a_dir, stage, task, subject) -> dict:
         for name in LINK:
             if os.path.islink(os.path.join(w, name)):
                 git(w, "reset", "-q", "--", name)  # a pipeline-made link is never part of a job commit, whatever the .gitignore says
-        _exec_new_shebang(w)
+        _exec_new_shebang(w, task_predicted(a_dir, stage, task), rel)
         _apply_modes(a_dir, stage, task, rel, w)
         git(w, "commit", "-q", "-m", subject)
         out[rel or "."] = git(w, "rev-parse", "--short", "HEAD")

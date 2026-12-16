@@ -17,7 +17,7 @@ def git(d, *args):
 
 
 class CommitExecBitTest(unittest.TestCase):
-    """`wt.py commit` sets the exec bit on a new file that starts with a shebang, keeps the mode of an existing file, and leaves a new file without a shebang at 100644."""
+    """`wt.py commit` sets the exec bit on a new or changed predicted file that starts with a shebang, and leaves a file without a shebang at 100644."""
 
     def setUp(self):
         self.tmp = tracked_tmpdir()
@@ -31,6 +31,12 @@ class CommitExecBitTest(unittest.TestCase):
         Path(self.d, "keep.txt").write_text("x")
         git(self.d, "add", "-A")
         git(self.d, "commit", "-q", "-m", "init")
+        # the task brief lists the predicted paths; the exec bit only applies to those
+        self.main = tracked_tmpdir()
+        self.addCleanup(self.main.cleanup)
+        brief_dir = Path(self.main.name, ".work", "s")
+        brief_dir.mkdir(parents=True)
+        Path(brief_dir, "t.md").write_text("Predicted paths: `new.sh`, `old.sh`, `plain.txt`\n")
         # the job worktree is the repo itself: commit() takes the (a_dir, stage, task) layout from _parts
         patch = mock.patch.object(worktree_merge, "_parts", return_value=(None, "job/x", [("", self.d, self.d)]))
         patch.start()
@@ -49,17 +55,17 @@ class CommitExecBitTest(unittest.TestCase):
 
     def test_new_shebang_file_is_committed_executable(self):
         Path(self.d, "new.sh").write_text("#!/bin/sh\necho new\n")
-        self.assertIsNotNone(worktree.commit(self.d, "s", "t", SUBJECT)["."])
+        self.assertIsNotNone(worktree.commit(self.main.name, "s", "t", SUBJECT)["."])
         self.assertEqual(self.mode_of("new.sh"), "100755")
 
-    def test_existing_file_keeps_its_mode(self):
+    def test_changed_predicted_shebang_file_gets_exec_bit(self):
         Path(self.d, "old.sh").write_text("#!/bin/sh\necho changed\n")
-        self.assertIsNotNone(worktree.commit(self.d, "s", "t", SUBJECT)["."])
-        self.assertEqual(self.mode_of("old.sh"), "100644")
+        self.assertIsNotNone(worktree.commit(self.main.name, "s", "t", SUBJECT)["."])
+        self.assertEqual(self.mode_of("old.sh"), "100755")
 
     def test_new_file_without_shebang_stays_plain(self):
         Path(self.d, "plain.txt").write_text("no shebang here\n")
-        self.assertIsNotNone(worktree.commit(self.d, "s", "t", SUBJECT)["."])
+        self.assertIsNotNone(worktree.commit(self.main.name, "s", "t", SUBJECT)["."])
         self.assertEqual(self.mode_of("plain.txt"), "100644")
 
 
