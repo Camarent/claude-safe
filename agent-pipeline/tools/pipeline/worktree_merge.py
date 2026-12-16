@@ -122,8 +122,22 @@ def skip_blocker(a_dir, stage, task) -> str:
     return ""
 
 
+def adds_no_content(r, target, branch) -> bool:
+    """True when `target` already holds every file change of `branch`: each file in `target...branch` has the same blob in both (a file missing on one side counts as its own value). False as soon as one such file differs, e.g. a file the branch changed that `target` lacks."""
+    # -z: names come raw, NUL-separated; without it git quotes non-ASCII names and rev-parse misses them
+    # --no-renames: a rename would list only the new name, hiding that the old name is still in target
+    for name in git(r, "diff", "-z", "--no-renames", "--name-only", f"{target}...{branch}", check=False).split("\0"):
+        if not name:
+            continue
+        in_branch = git(r, "rev-parse", "--verify", "--quiet", f"{branch}:{name}", check=False)
+        in_target = git(r, "rev-parse", "--verify", "--quiet", f"{target}:{name}", check=False)
+        if in_branch != in_target:
+            return False
+    return True
+
+
 def empty_job(a_dir, stage, task) -> bool:
-    """True when a task's job worktrees hold nothing to merge: no uncommitted changes and no commits ahead of the stage branch, in every repo. False when a branch is missing (no proof) or there is no live worktree."""
+    """True when a task's job worktrees hold nothing the stage branch lacks: no uncommitted changes, and in every repo `adds_no_content` holds against the stage branch. False when a branch is missing (no proof) or there is no live worktree."""
     cfg, branch, parts = _parts(a_dir, stage, task)
     if not parts:
         return False
@@ -131,7 +145,7 @@ def empty_job(a_dir, stage, task) -> bool:
     for _rel, r, w in parts:
         if _dirty(w, r) or not git(r, "rev-parse", "--verify", "--quiet", branch, check=False):
             return False
-        if git(r, "rev-list", "--count", f"{_base_branch(r, want)}..{branch}") != "0":
+        if not adds_no_content(r, _base_branch(r, want), branch):
             return False
     return True
 

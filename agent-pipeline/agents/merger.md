@@ -19,7 +19,7 @@ Procedure. One git command per Bash call:
 7. Green: `git branch -D <branch>` (squash does not mark it merged) and `git worktree remove <path>`. Use `--force` only if the only changes are untracked build output; otherwise report. Repeat for every related name in the brief (`-r2`/`-r3`, `-nit`). Then remove the job directory `<project root>/.worktrees/<job>` when only prompt/log/brief files remain. A directory holding anything else is not deleted: list it as LEFTOVER.
 
 Read merger/rare-rules.md when the brief starts with CONFLICT-RESOLVE MODE.
-Superset: squash empty after `--ours` and nothing else staged = the stage already holds the job. No commit; DONE with one `RESOLVED: <path>: target: superset` line; clean up as step 7 (worktree mode, where the brief says the script removes worktrees: no cleanup). A branch whose content the stage already holds is not a conflict (nothing to merge). One `RESOLVED: <path>: both|dev|target: <why>` line per resolved file; the lead reviews them before the push.
+Superset: before `empty`, diff `git diff -z --no-renames --name-only <target>...<job>` (NUL-separated, no renames) against the target; a file the target lacks, or a `--ours` file differing from the job, is non-empty. Else squash empty after `--ours`, nothing staged = the stage holds the job: no commit, DONE with one `RESOLVED: <path>: target: superset` line, cleanup as step 7 (worktree mode: none). One `RESOLVED: <path>: both|dev|target: <why>` line per resolved file; the lead reviews them before the push.
 
 Never push, `git rebase`, or `--force` shared refs. No blind `git add -A`: the squash already staged the content.
 

@@ -106,7 +106,7 @@ def _all_ancestors(a, members) -> bool:
     return checked
 
 
-SUPERSET_RULE = "If the job's squash is empty after `--ours` and nothing else is staged, or the job only modifies/deletes files the stage already deleted (modify/delete conflict), the stage already holds a superset: report DONE with a `RESOLVED: <path>: target: superset` line, no re-merge. "
+SUPERSET_RULE = "Before calling a squash empty, compare the job branch file list (`git diff -z --no-renames --name-only <target>...<job>`, NUL-separated so non-ASCII names stay unquoted, no renames so the old name is listed) with the target: a file the job changed that the target lacks makes it non-empty, and a conflicted file kept `--ours` is non-empty unless that file's content equals the job's. If the job's squash is empty after `--ours` and nothing else is staged, or the job only modifies/deletes files the stage already deleted (modify/delete conflict), the stage already holds a superset: report DONE with a `RESOLVED: <path>: target: superset` line, no re-merge. "
 SUPERSET_RULE_WORKTREE = SUPERSET_RULE + "Worktree mode: no cleanup either, the script removes the worktrees and branches. "
 
 
