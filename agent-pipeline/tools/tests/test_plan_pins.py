@@ -48,6 +48,9 @@ class PinnedTests(unittest.TestCase):
     def test_a_pinning_test_named_on_a_pinned_tests_line_counts_as_listed(self):
         self.assertEqual(self.check("Predicted paths: pipeline.json\nPinned tests: tests/test_config.py\n"), [])
 
+    def test_two_backtick_quoted_pinned_tests_on_one_line_both_count_as_listed(self):
+        self.assertEqual(self.check("Predicted paths: pipeline.json\nPinned tests: `tests/test_engine.py`, `tests/test_config.py`\n"), [])
+
     def test_a_pinning_test_named_on_neither_line_still_gives_the_pins_error(self):
         out = self.check("Predicted paths: pipeline.json\nPinned tests: tests/test_engine.py\n")
         self.assertEqual(len(out), 1)
