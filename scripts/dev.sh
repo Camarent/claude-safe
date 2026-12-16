@@ -27,12 +27,14 @@ ccn_check() {
 
 # pytest_targets [ARG...]: a basename glob (has *, no slash, not an option) expands to the files under the repo that match it;
 # a glob with no match, and every other argument, passes through unchanged so pytest reports it
+# the glob skips the git, venv, worktree (.wt) and work (.work) folders: their copies are not the repo's tests
 pytest_targets() {
   local a hit matched
+  local -a skip=(-name .git -o -name .uv -o -name .wt -o -name .work)
   for a in "$@"; do
     if [[ "$a" == *'*'* && "$a" != */* && "$a" != -* ]]; then
       matched=0
-      while IFS= read -r hit; do printf '%s\n' "${hit#"$root"/}"; matched=1; done < <(find "$root" \( -name .git -o -name .uv \) -prune -o -type f -name "$a" -print)
+      while IFS= read -r hit; do printf '%s\n' "${hit#"$root"/}"; matched=1; done < <(find "$root" \( "${skip[@]}" \) -prune -o -type f -name "$a" -print)
       if [ "$matched" -eq 0 ]; then printf '%s\n' "$a"; fi
     else
       printf '%s\n' "$a"
