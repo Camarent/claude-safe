@@ -517,3 +517,9 @@ Later items of the efficiency report (section 4 flag thresholds, Opus escalation
 - Stage wall time is measured, not deferred: task-7 records the stage wall time before and after this change from the `seconds_wall` field of the `wave` lines in the stage metrics log (`wave_line` in metrics.py). The numbers go into the task-7 record, so the effect of the hint change is planned to be checked.
 - The `ignored-done:` check and the Vibe recursive-read form are described in the pipeline module doc (docs/modules/pipeline.md, section Later-clear-7).
 - The bare redirect target of an `ls` or `find` is dropped before the path check, a refused `find` with `-maxdepth` or `-o` names a find example, and `parallel_hint_gap` defaults to `PARALLEL_HINT_GAP_DEFAULT` (0) when the project does not set it; all three are described in docs/modules/pipeline.md, section Later-clear-7.
+
+## Later-clear-12: pins, e2e advisory, acceptance setup (task-4)
+
+- Pinned tests line (task-1): a test file that pins a task's data files is named on its own `Pinned tests:` line. Such a test is counted as listed under Predicted paths without taking a Predicted path slot. The line is read by `_pinned_tests` in plan_pins.py.
+- E2E rule advisory (task-2): a ui stage without an end-to-end Done line is an `e2e-advisory:` warning for a finish phase and for a stage of fix tasks, not an error. A ui stage of new work keeps the `e2e:` error. Check: `_advisory_only_e2e` in plan_check_publish.py.
+- Acceptance setup (task-3): `acceptance.run` runs the project worktree setup before `acceptance_prep`. The setup runs before any prep or check; the worktree is still removed in the `finally` block.
