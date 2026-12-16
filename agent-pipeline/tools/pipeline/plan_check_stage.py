@@ -119,6 +119,7 @@ from .plan_rules import (
 )
 from .plan_rules_done import feat_title_problems
 from .plan_rules_scope import check_scope_boundary
+from .plan_shape_pins import shape_pin_warnings
 from .plan_shell_syntax import shell_syntax_problem
 from .plan_testcmd import (
     check_bare_test_runner,
@@ -277,6 +278,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += wave_share_problems(d, ents) + delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
     probs += _test_syntax_problems(d, ents)
     probs += feat_title_problems(d, read_text(tasks_path(d)))
+    probs += shape_pin_warnings(d, ents, _workspace(d))
     return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
     ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + late_wave_problems(d, ents) + wave_chain_problems(d, ents) + orphan_problems(
