@@ -5,9 +5,11 @@ Everything the loop touches is injected (driver, fixer, ask reader, metrics reco
 
 import hashlib
 import os
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
@@ -18,6 +20,7 @@ from pipeline.configuration import (
     BLOCKED_PHASE_HEADER,
     EXIT_BLOCKED,
     FEATURE_OPT,
+    FIX_COMMIT_CHECK_FAILED,
     FIX_FIXED,
     FIX_NEEDS_LEAD,
     FIX_PARTIAL,
@@ -43,7 +46,7 @@ from pipeline.configuration import (
     WORK_DIR,
     project,
 )
-from pipeline.fixer_report import FixHeader, parse_header
+from pipeline.fixer_report import FixHeader, parse_header, report_files, uncommitted, uncommitted_note
 
 RunDriver = Callable[[], int]
 RunFixer = Callable[[str, list[str], list[str]], dict | None]  # returns the session usage dict, None when none is reported
@@ -70,8 +73,11 @@ def _read_header(path: str) -> FixHeader | None:
         return None
 
 
-def _run_status(reports: Sequence[str]) -> str:
-    """One status for a fixer run: failed when any report has no valid header, else needs-lead, fixed or partial."""
+def _run_status(reports: Sequence[str], work_dir: str) -> str:
+    """One status for a fixer run: failed when any report has no valid header, needs-lead when one needs the lead, else fixed or partial.
+
+    A run whose reports are all fixed is partial when a file a report names is not committed in WORK_DIR (see _check_commits).
+    """
     statuses: list[str] = []
     for path in reports:
         header = _read_header(path)
@@ -80,8 +86,33 @@ def _run_status(reports: Sequence[str]) -> str:
         statuses.append(header.status)
     if FIX_NEEDS_LEAD in statuses:
         return FIX_NEEDS_LEAD
-    if all(s == FIX_FIXED for s in statuses):
+    if not all(s == FIX_FIXED for s in statuses):
+        return FIX_PARTIAL
+    return _check_commits(reports, work_dir)
+
+
+def _check_commits(reports: Sequence[str], work_dir: str) -> str:
+    """FIX_FIXED when every file the reports name is committed in WORK_DIR, else FIX_PARTIAL.
+
+    Each report with an uncommitted file gets a note line appended, so the next fixer session sees it; one stderr line names the files.
+    """
+    missing: list[str] = []
+    for path in reports:
+        with open(path, encoding="utf-8") as fh:
+            files = report_files(fh.read())
+        try:
+            gone = uncommitted(files, Path(work_dir)) if files else []
+        except (subprocess.CalledProcessError, OSError) as err:
+            sys.stderr.write(FIX_COMMIT_CHECK_FAILED.format(work_dir=work_dir, error=err) + "\n")
+            return FIX_PARTIAL
+        if not gone:
+            continue
+        missing.extend(gone)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(uncommitted_note(gone) + "\n")
+    if not missing:
         return FIX_FIXED
+    sys.stderr.write(uncommitted_note(list(dict.fromkeys(missing))) + "\n")
     return FIX_PARTIAL
 
 
@@ -145,6 +176,7 @@ def no_fixer_reasons(runs: Sequence[dict], asks: Sequence[str], digest: str, max
 
 def supervise(
     stage: str,
+    work_dir: str,
     run_driver: RunDriver,
     run_fixer: RunFixer,
     read_asks: ReadAsks,
@@ -174,7 +206,7 @@ def supervise(
         _say_skips(asks, runnable, reasons)
         if not runnable:
             return code
-        status = _run_fixer_once(folder, runnable, digest, run_fixer, record)
+        status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir)
         if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
             return code
 
@@ -187,7 +219,7 @@ def _say_skips(asks: Sequence[str], runnable: Sequence[str], reasons: dict[str, 
     sys.stderr.write((FIXER_SKIP_SOME_LINE if runnable else FIXER_SKIP_ALL_LINE).format(reason=joined) + "\n")
 
 
-def _run_fixer_once(folder: str, runnable: list[str], digest: str, run_fixer: RunFixer, record: Record) -> str:
+def _run_fixer_once(folder: str, runnable: list[str], digest: str, run_fixer: RunFixer, record: Record, work_dir: str) -> str:
     """Run one fixer session on RUNNABLE and record it; -> the status of the run. A run that raises is recorded as failed first."""
     reports = [report_path(folder, ask) for ask in runnable]
     start = time.time()
@@ -196,7 +228,7 @@ def _run_fixer_once(folder: str, runnable: list[str], digest: str, run_fixer: Ru
     except BaseException:
         record(folder, runnable, start, time.time(), FIX_RUN_FAILED, None, digest)
         raise
-    status = _run_status(reports)
+    status = _run_status(reports, work_dir)
     record(folder, runnable, start, time.time(), status, usage, digest)
     return status
 

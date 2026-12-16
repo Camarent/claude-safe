@@ -33,7 +33,7 @@ Per-cause actions:
   - a replan: `cs-plan replan`, with the lesson as its note.
   - needs-lead only for a replan the fixer cannot do, or a red tier outside the stage.
 - code: the code under test is wrong. Use a direct edit in the job worktree, then commit the edit through `wt.py commit` before `orch retry` for the step: `orch retry` refuses a dirty worktree (`--discard` drops the edit). Keep the edit small; no side refactor.
-- pipeline: a pipeline script or agent file is wrong. Edit it under the repository rules and the dev check named in the repository instructions. Run the dev check for the files you touched. A pipeline change needs its own test.
+- pipeline: a pipeline script or agent file is wrong. Edit it under the repository rules and the dev check named in the repository instructions. Run the dev check for the files you touched. A pipeline change needs its own test. Then commit the edit on the stage branch through `wt.py commit` before `orch retry`: an uncommitted edit in the main checkout is dropped by the MAIN-DIRT clear.
 - environment: a tool, service or data file is missing. Fix it if the fix is local (install a missing binary the repo documents, start the local DB the brief names). If it is outside the repo, do not guess: report needs-lead.
 - flaky: the same test passed on a rerun with no change. Name the cause of the first failure, then rerun once in the same tree layout (bare copy, CI env). Pass: `orch retry`, retry note carries a path. `orch retry` refuses a retry note with no path. Fail again: code. A skip failing under CI=1 is cause code or environment, not flaky.
 - reviewer: the review verdict is wrong or the reviewer broke a rule. Use `orch retry` with the reviewer's wrong item quoted in the note. Do not edit the review.
@@ -53,6 +53,9 @@ step: <step name>
 cause: <plan | code | pipeline | environment | flaky | reviewer | other>
 status: <fixed | partial | needs-lead>
 proof command: <exact command>
+files: <repo-relative paths the fix changed, comma-separated; omit the line when no file changed>
+
+For cause pipeline and code, the files line is required: commit every changed file through `wt.py commit` first, so the driver can check the files are committed before the retry. The driver reads the files line; a fixed report whose files are not committed is set to partial.
 
 Then a short body: what the block said, what you changed (file names), the proof result, and what is still open.
 

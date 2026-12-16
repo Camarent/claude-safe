@@ -57,7 +57,7 @@ class Harness:
         fixer_hook.record_to_stage(stage, asks, start, end, status, usage, block_digest)
 
     def supervise(self, settings=ON):
-        return fixer_hook.supervise(self.stage, self.run_driver, self.run_fixer, self.read_asks, settings, self.record)
+        return fixer_hook.supervise(self.stage, self.stage, self.run_driver, self.run_fixer, self.read_asks, settings, self.record)
 
 
 class PauseLoopTests(unittest.TestCase):

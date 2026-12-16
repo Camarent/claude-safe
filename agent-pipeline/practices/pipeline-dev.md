@@ -28,6 +28,7 @@ claude-safe/                      git repo (master is the only long-lived branch
 - Parked = `parked/<name>/` + a MANIFEST entry; dead experiments are deleted (history and tags are the archive).
 - Open work goes only in `practices/pipeline-backlog.md`.
 - Tests that start real processes or wait on clocks/sockets carry `@timing_sensitive` (`tests/support/timing.py`), off by default (`TIMING_TESTS=1`); the gate must not depend on them.
+- A test file that imports `pipeline` or `tests` puts the tools dir on `sys.path` above that import (`sys.path.insert(0, ...)` as in `test_gate_source_guards.py`). A single test file run alone, without the pyproject pythonpath, otherwise fails with ModuleNotFoundError. The guard `test_tests_syspath_guard.py` (`EXEMPT_UNTIL_FIXED`) fails a file that breaks this rule.
 - A test with no assertion needs the `# noassert:` marker and a reason on its def line or the line above; `pipeline/empty_tests.py` (testrun gate) reports the others.
 - Merge-only tests: files in `merge_only_tests` (pipeline.json) run only in the merge gate; a bare `dev.sh test` skips them, a PATTERN that names one selects it.
 - Tests clean up after themselves (temp dirs, files, sockets, processes, worktrees, env): see `.claude/CLAUDE.md`; `ptest.py` and `tests/conftest.py` set a scratch `TMPDIR` per run as a safety net.

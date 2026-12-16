@@ -1,4 +1,5 @@
 # fixer.md: 5832 bytes at creation (auto-fixer task-3); the cap is the size plus 3 percent, rounded up to 50 bytes.
 # raised to 6350 in later-clear-3 task-5: the flaky rule names the cause, the CI=1 skip case and the refused pathless retry (6119 bytes; 3 percent gives 6303, rounded up 6350).
 # fixer.md: 7050 (later-clear-8 pr-ready fix: the stage's prompt rules grew the file; the cap is the size plus 3 percent, rounded up to 50 bytes).
-7050
+# fixer.md: 7600 (later-clear-9 pr-ready fix: 7357 bytes; 3 percent gives 7578, rounded up to 7600).
+7600

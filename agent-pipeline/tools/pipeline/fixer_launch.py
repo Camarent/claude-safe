@@ -77,7 +77,7 @@ def launch(args, script, environ, spawn=None, make_fixer=fixer_hook.run_fixer_in
 
     previous = {sig: signal.signal(sig, forward) for sig in FORWARDED_SIGNALS}
     try:
-        return fixer_hook.supervise(stage, run_driver, make_fixer(work_dir), fixer_hook.read_open_asks, settings, fixer_hook.record_to_stage)
+        return fixer_hook.supervise(stage, work_dir, run_driver, make_fixer(work_dir), fixer_hook.read_open_asks, settings, fixer_hook.record_to_stage)
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)

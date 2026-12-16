@@ -5,7 +5,7 @@ summary: unit tests of the pipeline tools under agent-pipeline/tools, run by scr
 # tests
 
 ## Purpose
-The test suite for the pipeline code in `agent-pipeline/tools/`. `scripts/dev.sh test`/`cov` run it in parallel through [ptest.py](../../agent-pipeline/tools/ptest.py) (one test file per process); `scripts/dev.sh pytest` runs it serially; `scripts/dev.sh itest` runs the opt-in `integration/` tests against a real project (`PIPELINE_PROJECT_DIR`).
+The test suite for the pipeline code in `agent-pipeline/tools/`. `scripts/dev.sh test`/`cov` run it in parallel through [ptest.py](../../agent-pipeline/tools/ptest.py) (one test file per process); `scripts/dev.sh pytest` runs it serially, and its basename glob skips the `.git`, `.uv`, `.wt` (worktrees) and `.work` folders; `scripts/dev.sh itest` runs the opt-in `integration/` tests against a real project (`PIPELINE_PROJECT_DIR`).
 
 ## Public surface
 - `agent-pipeline/tools/ptest.py:154` `unmatched_patterns` - a run whose test pattern matches no file fails, so a renamed or deleted test file cannot pass silently.
