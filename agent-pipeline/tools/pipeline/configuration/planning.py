@@ -8,7 +8,7 @@ from .pipeline_src import PIPELINE_SRC_DIR
 NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage that has Plan.md and no TASKS.md: the command that plans its phases instead
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
 TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam
-MAX_TEST_REF_FILES = 3  # the cap on test files read for one symbol by the mentions rule; no rule reads it yet (check_test_refs reads all unplanned test files)
+MAX_TEST_REF_FILES = 3  # the mentions rule (check_test_refs) skips a symbol found in more test files than this as generic; 0 turns that skip off
 AFFECTED_RUN_MAX = 100  # a dev brief tells the dev to run up to this many Affected tests in one cs-qrun call; a longer list runs its first N then, the rest at the gate; testrun.py runs the same first N after the Test lines
 # a runner argv with one of these words (by basename) followed by a short-option cluster holding c (-c, -lc, -xc, -ec) runs a shell string: testrun never uses it as a test runner
 SHELL_RUNNER_WORDS = ("bash", "sh", "zsh", "dash", "ksh")

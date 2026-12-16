@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 from . import gitx, task_text
@@ -15,6 +16,7 @@ from .configuration import (
     CITE_BACKTICK_FILE_RE,
     CITE_PATTERN_SYMBOL_RE,
     CITE_SYMBOL_BEFORE_RE,
+    MAX_TEST_REF_FILES,
     TASKS_FILE,
     WORK_DIR,
     project,
@@ -136,22 +138,40 @@ def _unplanned_test_files(repo, predicted, text):
             yield os.path.join(root, f), rel
 
 
+DEFINED_NAME_RE = re.compile(r"^(?:(?:def|class)\s+(\w+)|(\w+)\s*=(?!=))", re.M)  # a name defined at line start: def, class or NAME =
+
+
+def _defined_symbols(repo, predicted):
+    """Names the task defines: def/class/NAME = lines of its Predicted source files (not tests), plus each Predicted path's file stem."""
+    names = {os.path.splitext(os.path.basename(p))[0] for p in predicted}
+    for p in predicted:
+        full = os.path.join(repo, p)
+        if os.path.isfile(full) and not TEST_FILE_RE.search(p):
+            names.update(a or b for a, b in DEFINED_NAME_RE.findall(read_text(full)))
+    return names
+
+
 def check_test_refs(d, tid, repo) -> list[str]:
-    """Problems for one task file: a test file outside Predicted paths that mentions a `symbol` of the task's Goal/Done, so the dev may have to update it and would stop (BLOCKED)."""
+    """Problems for one task file: a test file outside Predicted paths that mentions a symbol the task defines (or a Predicted file stem) in its Goal/Done, so the dev may have to update it and would stop (BLOCKED). A symbol in more than MAX_TEST_REF_FILES test files is generic and skipped; 0 turns that skip off."""
     text = read_text(os.path.join(d, tid + ".md"))
     predicted = [p.rstrip("/") for p in paths_in(text)]
-    syms = _task_symbols(text)
+    syms = _task_symbols(text) & _defined_symbols(repo, predicted)
     if not syms or not predicted:
         return []
     rx = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(syms))) + r")\b")
-    probs = []
+    seen = []  # (rel, symbols of the task that the test file mentions)
     for path, rel in _unplanned_test_files(repo, predicted, text):
         try:
-            hit = rx.search(Path(path).read_text(encoding="utf-8", errors="ignore"))
+            seen.append((rel, set(rx.findall(Path(path).read_text(encoding="utf-8", errors="ignore")))))
         except OSError:
             continue
-        if hit:
-            probs.append(f"{tid}: test {rel} mentions `{hit[0]}` but is not in Predicted paths (add it, or say why it stays)")
+    files_per_sym = Counter(s for _, found in seen for s in found)
+    generic = {s for s, n in files_per_sym.items() if MAX_TEST_REF_FILES and n > MAX_TEST_REF_FILES}
+    probs = []
+    for rel, found in seen:
+        kept = sorted(found - generic)
+        if kept:
+            probs.append(f"{tid}: test {rel} mentions `{kept[0]}` but is not in Predicted paths (add it, or say why it stays)")
     return probs[:5]
 
 

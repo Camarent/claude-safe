@@ -26,6 +26,7 @@ class PreflightTest(unittest.TestCase):
             os.makedirs(os.path.join(d, "web", "tests"))
             open(os.path.join(d, "web", "tests", "clip.test.js"), "w").write("assert(clipMeta(1))")
             open(os.path.join(d, "task-alpha.md"), "w").write("Goal: `clipMeta` gets a field\nPredicted paths: web/audio.js\nDone: ok\n")
+            open(os.path.join(d, "web", "audio.js"), "w").write("clipMeta = 1\n")  # the task defines clipMeta in its Predicted file
             got = plan_check.check_test_refs(d, "task-alpha", d)
             self.assertEqual(len(got), 1)
             self.assertIn("web/tests/clip.test.js", got[0])

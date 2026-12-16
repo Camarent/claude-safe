@@ -55,11 +55,17 @@ FEATURE_CASES = {
 REFS_CASES = {
     "no_symbols": ("Goal: plain words\nPredicted paths: web/a.js\n", {"web/tests/c.test.js": "clipMeta"}),
     "no_predicted": ("Goal: `clipMeta` x\n", {"web/tests/c.test.js": "clipMeta"}),
-    "hit": ("Goal: `clipMeta` x\nPredicted paths: web/a.js\nDone: `otherSym` ok\n", {"web/tests/c.test.js": "clipMeta(1)", "web/spec_x.js": "otherSym"}),
+    "hit": (
+        "Goal: `clipMeta` x\nPredicted paths: web/a.js\nDone: `otherSym` ok\n",
+        {"web/a.js": "clipMeta = 1\notherSym = 2\n", "web/tests/c.test.js": "clipMeta(1)", "web/spec_x.js": "otherSym"},
+    ),
     "predicted_test": ("Goal: `clipMeta` x\nPredicted paths: web/tests/\n", {"web/tests/c.test.js": "clipMeta"}),
     "named_in_text": ("Goal: `clipMeta` x\nPredicted paths: web/a.js\nweb/tests/c.test.js stays\n", {"web/tests/c.test.js": "clipMeta"}),
     "no_match": ("Goal: `clipMeta` x\nPredicted paths: web/a.js\n", {"web/tests/c.test.js": "nothing", "web/src/main.js": "clipMeta"}),
-    "cap_five": ("Goal: `clipMeta` x\nPredicted paths: web/a.js\n", {f"t/test_{i}.py": "clipMeta" for i in range(7)}),
+    "cap_five": (
+        "Goal: " + " ".join(f"`s{i}sym`" for i in range(7)) + " x\nPredicted paths: web/a.js\n",
+        {"web/a.js": "".join(f"s{i}sym = 1\n" for i in range(7)), **{f"t/test_{i}.py": f"s{i}sym" for i in range(7)}},
+    ),  # one symbol per test file: a symbol shared by 7 files would be generic and skipped
 }
 
 
