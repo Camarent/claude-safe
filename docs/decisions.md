@@ -263,6 +263,7 @@ Reason: the fixes of the followup stage, each named by its behaviour and code fi
 
 - Override order: the project settings are the defaults (`agent-pipeline/tools/pipeline/configuration/defaults.py`), then `pipeline.json`, then `pipeline.local.json` in the workspace, then the `PIPELINE_OVERRIDES` env JSON last. A later layer wins. Mechanism: `project()` in `agent-pipeline/tools/pipeline/configuration/project.py`. Reason: a machine-local value must override the shared file without a commit, and a one-off run must override both.
 - Gate cap: the host-wide gate limit is the `gate_slots` setting (`agent-pipeline/tools/pipeline/gate_slots.py`), not a wave-width option. Reason: the cap must hold across every driver on the host, and a wave width is per stage, so it cannot bound the gate runs of two stages at once.
+- Heavy gate slot: a heavy gate (brief line `Heavy: yes`, or the `gate_heavy` setting) holds one heavy slot plus a normal slot, heavy first. Reason: a browser gate must not run twice at once and must not outlive its gate.
 - Audit result: the efficiency audit result is kept in `agent-pipeline/tools/retro/efficiency-audit.txt`. Reason: the audit numbers are a recorded result, so a later retro reads the same file instead of a re-run.
 - Verify (owner or lead step, not run by this stage): run one gate-on cleanup stage in a consumer repo, and one stage that uses the new plan checks, both without a hand-made block. Pass means neither stage needs a manual block to reach its gates. Until this step passes, the followup is verified only by its tests.
 
@@ -517,3 +518,9 @@ Later items of the efficiency report (section 4 flag thresholds, Opus escalation
 - Stage wall time is measured, not deferred: task-7 records the stage wall time before and after this change from the `seconds_wall` field of the `wave` lines in the stage metrics log (`wave_line` in metrics.py). The numbers go into the task-7 record, so the effect of the hint change is planned to be checked.
 - The `ignored-done:` check and the Vibe recursive-read form are described in the pipeline module doc (docs/modules/pipeline.md, section Later-clear-7).
 - The bare redirect target of an `ls` or `find` is dropped before the path check, a refused `find` with `-maxdepth` or `-o` names a find example, and `parallel_hint_gap` defaults to `PARALLEL_HINT_GAP_DEFAULT` (0) when the project does not set it; all three are described in docs/modules/pipeline.md, section Later-clear-7.
+
+## Later-clear-12: pins, e2e advisory, acceptance setup (task-4)
+
+- Pinned tests line (task-1): a test file that pins a task's data files is named on its own `Pinned tests:` line. Such a test is counted as listed under Predicted paths without taking a Predicted path slot. The line is read by `_pinned_tests` in plan_pins.py.
+- E2E rule advisory (task-2): a ui stage without an end-to-end Done line is an `e2e-advisory:` warning for a finish phase and for a stage of fix tasks, not an error. A ui stage of new work keeps the `e2e:` error. Check: `_advisory_only_e2e` in plan_check_publish.py.
+- Acceptance setup (task-3): `acceptance.run` runs the project worktree setup before `acceptance_prep`. The setup runs before any prep or check; the worktree is still removed in the `finally` block.

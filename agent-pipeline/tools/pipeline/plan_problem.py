@@ -37,6 +37,7 @@ KIND_LEVELS = {
     "report-prose": WARN,  # a Done criterion that only the dev report can satisfy (plan_report_claims.report_claim_problems)
     "unverified-claim": WARN,  # a Done line that states a test fails before the fix, unverified (plan_report_claims.report_claim_problems)
     "e2e": ERROR,  # a ui stage where no task in any wave has an end-to-end Done against a real server or browser (plan_check.ui_e2e_problems)
+    "e2e-advisory": WARN,  # the same missing e2e task on a finish phase or a stage of fix tasks: a warning only (plan_check_publish.ui_e2e_problems)
     "affected-set": WARN,  # a task's Affected tests: line lacks an importer of its Predicted paths (plan_affected_set)
     "affected-pin": WARN,  # a test file pins an Outputs path or a new name that no Test/Affected line runs (plan_check_task)
     "toolcmd": WARN,  # a task changes a tool_cmd pipeline module with no test of its own that runs it (plan_toolcmd)
@@ -98,7 +99,7 @@ KIND_LEVELS = {
     "report-path": ERROR,  # a report task's Test line names its work-folder or git-ignored Outputs path by a relative path (plan_entry_paths)
 }
 
-KIND_RE = re.compile(r"([a-z][a-z-]*):")  # a problem line starts with this token
+KIND_RE = re.compile(r"([a-z][a-z0-9-]*):")  # a problem line starts with this token (digits allowed: kind `e2e`)
 
 # level -> the word `cs-plan check` prints beside a finding: errors block, warnings are advisory
 LEVEL_MARKS = {ERROR: "error", WARN: "advisory"}
