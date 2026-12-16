@@ -321,6 +321,14 @@ WIRING_PREFIX = "wiring:"  # error prefix of plan_wiring.check_wiring: a new mod
 REACH_PREFIX = "reach:"  # warning prefix of plan_wiring.check_wiring: a task with a `Mounts:` header has no Done line naming an entry proof
 MOUNTS_FIELD = "Mounts"  # task header field: `Mounts: task-N` names the new-module task this task mounts
 REACH_PROOF_RE = r"\b(?:entry|bundle|built|cli|route|e2e)s?\b"  # a Done line naming one of these proves the mount is reached (not only a harness, mock or fake)
+E2E_GLOBS_KEY = "e2e_globs"  # pipeline.json key: globs of a task's Predicted paths that make the task end-to-end (plan_e2e.check_e2e); [] or absent = no check
+E2E_HARNESS_KEY = "e2e_harness"  # pipeline.json key: repo files of the end-to-end harness; an end-to-end task predicts one or depends on a task that does (plan_e2e.check_e2e); [] or absent = no check
+E2E_MOCK_PREFIX = "e2e-mock:"  # warning prefix of plan_e2e.check_e2e: an end-to-end task's Goal or Done says mock, stub or fake with no `Mock of:` line naming a consumer path that exists or is predicted
+E2E_HARNESS_PREFIX = (
+    "e2e-harness:"  # warning prefix of plan_e2e.check_e2e: an end-to-end task has no e2e_harness file that exists or is predicted by it or a dependency
+)
+MOCK_OF_FIELD = "Mock of"  # task field: `Mock of: <path> <symbol>` names the consumer that a mock stands in for (plan_e2e.check_e2e)
+MOCK_WORD_RE = r"\b(?:mock|stub|fake)s?\b"  # a Goal or Done line with one of these words is a mock claim (plan_e2e.check_e2e)
 E2E_PREFIX = "e2e:"  # error prefix of plan_check.ui_e2e_problems: a `flags: ui` stage where no task in any wave has a Done line naming an end-to-end flow
 E2E_DONE_RE = r"(?is)(?=.*\b(?:e2e|end-to-end)\b)(?=.*\b(?:server|browser)\b)"  # a Done line naming an end-to-end flow against a real server or browser (not only mock or unit tests)
 START_BLOCKING_KINDS = ("e2e",)  # plan check error kinds (the word before the colon) that stop cs-wave run from starting a stage (plan_start_gate)

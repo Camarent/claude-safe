@@ -75,6 +75,7 @@ from .plan_delete_users import delete_split_problems
 from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
 from .plan_done_contract import done_contract_problems
+from .plan_e2e import check_e2e
 from .plan_entry_paths import check_affected_entries, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
 from .plan_gap_keys import consecutive_repeats
@@ -285,4 +286,6 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
         d, ents
     ) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(
         d, ents
-    ) + check_wiring(d, ents) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(d, ents)
+    ) + check_wiring(d, ents) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(
+        d, ents
+    )

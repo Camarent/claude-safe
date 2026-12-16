@@ -33,6 +33,8 @@ KIND_LEVELS = {
     "generated": WARN,
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
+    "e2e-mock": WARN,  # an end-to-end task says mock with no Mock of: line naming a reachable consumer (plan_e2e)
+    "e2e-harness": WARN,  # an end-to-end task has no e2e_harness file in the tree or predicted by it or a dependency (plan_e2e)
     "subprocess-env": ERROR,  # a task adds a subprocess test and its Done does not name the env-HOME guard (plan_rules.subprocess_guard_problems)
     "stress": ERROR,  # a task's Done asks for a run under artificial CPU stress (plan_no_stress.stress_problems)
     "report-prose": WARN,  # a Done criterion that only the dev report can satisfy (plan_report_claims.report_claim_problems)
