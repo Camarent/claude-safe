@@ -68,6 +68,7 @@ from .plan_files import (
     PATH_NAME,
     paths_in,
 )
+from .plan_finding_fmt import mentions_msg
 from .plan_rules import (
     _transitive_deps,
     nested_repo,
@@ -171,7 +172,7 @@ def check_test_refs(d, tid, repo) -> list[str]:
     for rel, found in seen:
         kept = sorted(found - generic)
         if kept:
-            probs.append(f"{tid}: test {rel} mentions `{kept[0]}` but is not in Predicted paths (add it, or say why it stays)")
+            probs.append(mentions_msg(tid, rel, kept[0]))
     return probs[:5]
 
 

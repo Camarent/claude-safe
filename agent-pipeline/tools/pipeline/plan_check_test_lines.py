@@ -6,6 +6,7 @@ import shlex
 
 from . import task_text
 from .configuration import DONE_WHEN_EXTS, WORK_DIR
+from .plan_finding_fmt import done_path_msg
 from .util import read_text
 
 # An escaped pair (`\\`, `\[`) is consumed first, so only an unescaped `[...]` class matches as a class.
@@ -105,7 +106,7 @@ def _predicted_words(text) -> list[str]:
 def _done_path_error(word, tid, predicted) -> str | None:
     """`done-path:` error for one Done: path word WORD of PREDICTED paths, None when it names a listed file. A word with a `/` must equal a listed path. A bare basename must match exactly one listed path (two or more: the error lists them). `STEM.symbol` is the symbol form of a listed file STEM."""
     if "/" in word:
-        return None if word in predicted else f"done-path: {tid}: Done names {word} but Predicted paths does not list it"
+        return None if word in predicted else done_path_msg(tid, word)
     names = [p for p in predicted if os.path.basename(p) == word]
     if len(names) == 1:
         return None
@@ -115,7 +116,7 @@ def _done_path_error(word, tid, predicted) -> str | None:
     # the symbol form: the suffix is no file extension (`cardHost.tsx` names a file, not a symbol of cardHost.ts)
     if suffix not in DONE_WHEN_EXTS and any(os.path.splitext(os.path.basename(p))[0] == head for p in predicted):
         return None
-    return f"done-path: {tid}: Done names {word} but Predicted paths does not list it"
+    return done_path_msg(tid, word)
 
 
 def check_test_lines(d, tid, repo) -> list[str]:

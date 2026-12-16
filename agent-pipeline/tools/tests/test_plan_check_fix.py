@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_fix
+from pipeline import plan_finding_fmt, plan_fix
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASK = "task-1"
@@ -78,3 +78,17 @@ class FixStageTest(unittest.TestCase):
         before = predicted_line(self.d)
         self.assertEqual(plan_fix.fix_stage(self.d, self.repo), [])
         self.assertEqual(predicted_line(self.d), before)
+
+
+class FindingFormatTest(unittest.TestCase):
+    def test_mentions_msg_round_trips_through_its_regex(self):
+        msg = plan_finding_fmt.mentions_msg("task-7", "tests/test_mod.py", "compute_total")
+        m = plan_finding_fmt.MENTIONS_RE.match(msg)
+        assert m is not None  # a test narrows the match: the builder must match its own regex
+        self.assertEqual((m[1], m[2]), ("task-7", "tests/test_mod.py"))
+
+    def test_done_path_msg_round_trips_through_its_regex(self):
+        msg = plan_finding_fmt.done_path_msg("task-7", "docs/notes.txt")
+        m = plan_finding_fmt.DONE_PATH_RE.match(msg)
+        assert m is not None  # a test narrows the match: the builder must match its own regex
+        self.assertEqual((m[1], m[2]), ("task-7", "docs/notes.txt"))

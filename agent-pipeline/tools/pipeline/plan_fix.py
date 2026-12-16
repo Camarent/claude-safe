@@ -12,12 +12,11 @@ from . import task_text
 from .configuration import TASK_FILE_RE
 from .plan_check_task import check_test_refs
 from .plan_check_test_lines import check_test_lines
+from .plan_finding_fmt import DONE_PATH_RE, MENTIONS_RE
 from .plan_rewave import rewave
 from .plan_test_autofix import head_path_exists
 from .util import read_text, write_text
 
-MENTIONS_RE = re.compile(r"^(task-\d+): test (\S+) mentions ")  # the finding check_test_refs writes for a test file
-DONE_PATH_RE = re.compile(r"^done-path: (task-\d+): Done names (\S+) but Predicted paths does not list it$")
 PREDICTED_LINE_RE = re.compile(r"^(Predicted paths:[ \t]*)(.*)$", re.MULTILINE)  # the first Predicted paths line of a task file
 
 
