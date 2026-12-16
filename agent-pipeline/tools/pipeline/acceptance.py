@@ -12,7 +12,7 @@ import tempfile
 import time
 from collections.abc import Callable
 
-from . import gitx, retry_note
+from . import gitx, retry_note, worktree_setup
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_CMD_TIMEOUT_S,
@@ -299,6 +299,10 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
     nested = []
     try:
         nested = _populate(repo, branch, wt, cfg)
+        try:  # the project's setup (worktree_setup, worktree_requirements) runs before any prep or check; KEEP: the finally below removes the worktree
+            worktree_setup._run_setup(workspace, stage, ACCEPTANCE_STEP, wt, cfg, keep=True)
+        except RuntimeError as e:
+            return FAIL, str(e)
         prep = [(ACCEPTANCE_CMD_TAG, c) for c in cfg.get("acceptance_prep") or []]
         reports = os.path.join(workspace, WORK_DIR, stage, REPORTS_DIR)
         prep_lines, prep_bad, prep_slow = run_items(prep, wt, runner, ACCEPTANCE_CMD_TIMEOUT_S, keep=lambda n, out: _keep_failed_log(out, reports, n))

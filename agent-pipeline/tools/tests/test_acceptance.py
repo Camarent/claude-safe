@@ -7,8 +7,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import acceptance
-from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, PASS_WITH_MANUAL, SCRIPT, work_branch
+from pipeline import acceptance, worktree_setup
+from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, METRICS_LOG, PASS_WITH_MANUAL, SCRIPT, WORK_DIR, work_branch
 from pipeline.plan_files import acceptance_items
 from pipeline.plan_rules import acceptance_problems
 from pipeline.verdicts import verdict
@@ -197,6 +197,58 @@ class RunTest(unittest.TestCase):
         self.assertEqual(seen, ["prep", "main"])
         self.assertEqual(v, FAIL)
         self.assertIn("FAIL exit 1: `prep`", text)
+
+    def test_worktree_setup_runs_in_the_worktree_before_the_first_prep_command(self):
+        d = make_repo("## Acceptance checklist\n- cmd: main\n")
+        calls = []
+
+        def setup(a_dir, stage, task, root, cfg, keep=False):
+            calls.append(("setup", root))
+
+        def runner(cmd, cwd, timeout):
+            calls.append((cmd, cwd))
+            return 0, ""
+
+        with (
+            mock.patch.object(acceptance, "project", return_value={"acceptance_prep": ["prep"]}),
+            mock.patch.object(worktree_setup, "_run_setup", side_effect=setup),
+        ):
+            self.assertEqual(acceptance.run(d, "f", "f", runner)[0], DONE)
+        self.assertEqual([c for c, _ in calls], ["setup", "prep", "main"])
+        root = calls[0][1]
+        self.assertNotEqual(root, d)
+        self.assertEqual([p for _, p in calls[1:]], [root, root])
+        self.assertEqual(len(worktrees(d)), 1)
+
+    def test_worktree_setup_failure_fails_the_step_and_still_removes_the_worktree(self):
+        d = make_repo("## Acceptance checklist\n- cmd: main\n")
+        seen = []
+
+        def setup(a_dir, stage, task, root, cfg, keep=False):
+            raise RuntimeError("worktree_setup `false` failed")
+
+        def runner(cmd, cwd, timeout):
+            seen.append(cmd)
+            return 0, ""
+
+        with mock.patch.object(worktree_setup, "_run_setup", side_effect=setup):
+            v, text = acceptance.run(d, "f", "f", runner)
+        self.assertEqual(v, FAIL)
+        self.assertIn("worktree_setup `false` failed", text)
+        self.assertEqual(seen, [])
+        self.assertEqual(len(worktrees(d)), 1)
+
+    def test_no_worktree_setup_or_requirements_adds_no_setup_step(self):
+        d = make_repo("## Acceptance checklist\n- cmd: main\n")
+        seen = []
+
+        def runner(cmd, cwd, timeout):
+            seen.append(cmd)
+            return 0, ""
+
+        self.assertEqual(acceptance.run(d, "f", "f", runner)[0], DONE)
+        self.assertEqual(seen, ["main"])
+        self.assertFalse(os.path.exists(os.path.join(d, WORK_DIR, "f", METRICS_LOG)))
 
     def test_nested_repo_with_the_branch_is_checked_out_and_removed(self):
         d = make_repo("## Acceptance checklist\n- cmd: nested\n")
