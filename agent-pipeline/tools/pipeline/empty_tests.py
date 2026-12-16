@@ -1,11 +1,14 @@
 """Empty-test check: the test functions of a Python test file that assert nothing. Pure: source text in, findings out (testrun.py reads the files and runs the gate)."""
 
 import ast
+from collections.abc import Callable
 
 from .configuration import EMPTY_TEST_MARKER_DEFAULT
 
 ASSERT_PREFIXES = ("assert", "_assert")  # assertEqual, assertRaises, assert_called_once, _assert_ok, pytest-free helpers
 CHECK_NAMES = ("raises", "fail")  # pytest.raises, self.fail
+# (module, name) -> source text of the module that defines NAME, or None when it is not readable in the repo
+ImportReader = Callable[[str, str], str | None]
 
 
 def _call_name(func):
@@ -29,8 +32,8 @@ def _direct(node):
     return False
 
 
-def _checks(node, helpers):
-    """True when NODE checks directly, or calls a same-file helper (HELPERS: name -> def) whose own body checks directly. One level only."""
+def _checks(node, helpers, bindings, reader):
+    """True when NODE checks directly, or calls a same-file helper (HELPERS: name -> def) or an imported helper (BINDINGS, READER) whose own body checks directly. One level only."""
     if _direct(node):
         return True
     for sub in ast.walk(node):
@@ -38,7 +41,107 @@ def _checks(node, helpers):
             helper = helpers.get(_call_name(sub.func))
             if helper is not None and _direct(helper):
                 return True
+    return _imported_checks(node, bindings, reader)
+
+
+def _dotted(node):
+    """The dotted name of a Name or an Attribute chain (`a.b.c`), else None."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        base = _dotted(node.value)
+        return f"{base}.{node.attr}" if base else None
+    return None
+
+
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+
+
+def _module_scope(tree):
+    """The nodes of module TREE that run in module scope: function, class and lambda bodies are not entered."""
+    stack = list(tree.body)
+    while stack:
+        n = stack.pop(0)
+        if isinstance(n, _SCOPES):
+            continue
+        yield n
+        stack[:0] = ast.iter_child_nodes(n)
+
+
+def _bindings(nodes):
+    """-> (names, modules) of the imports among NODES. NAMES: name bound by `from M import h [as g]` -> (M, h), M keeps its leading dots. MODULES: name bound by `import M [as N]` -> M."""
+    names: dict[str, tuple[str, str]] = {}
+    modules: dict[str, str] = {}
+    for n in nodes:
+        if isinstance(n, ast.ImportFrom):
+            module = "." * n.level + (n.module or "")
+            for alias in n.names:
+                names[alias.asname or alias.name] = (module, alias.name)
+        elif isinstance(n, ast.Import):
+            for alias in n.names:
+                modules[alias.asname or alias.name] = alias.name
+    return names, modules
+
+
+def _join_module(module, name):
+    """The module path of submodule NAME inside MODULE: `tests` + `helpers` -> `tests.helpers`; a dots-only MODULE keeps its relative form (`.` + `helpers` -> `.helpers`)."""
+    return f"{module}{name}" if module.endswith(".") else f"{module}.{name}"
+
+
+def _bindings_in(func, outer):
+    """OUTER (module-scope bindings) overlaid with the imports inside FUNC; an import of FUNC hides the OUTER binding of the same name."""
+    names, modules = _bindings(ast.walk(func))
+    local = names.keys() | modules.keys()
+    return (
+        {k: v for k, v in outer[0].items() if k not in local} | names,
+        {k: v for k, v in outer[1].items() if k not in local} | modules,
+    )
+
+
+def _imported_targets(func, bindings) -> list[tuple[str, str]]:
+    """-> the (module, name) candidates the call FUNC may target through an import: `g()` for `from M import h as g`; `N.h()` for `import M as N`; `m.h()` for `from P import m` (the submodule P.m, then h inside it). Empty when no import is involved."""
+    names, modules = bindings
+    if isinstance(func, ast.Name):
+        return [names[func.id]] if func.id in names else []
+    if isinstance(func, ast.Attribute):
+        base = _dotted(func.value)
+        if base is None:
+            return []
+        if base in modules:
+            return [(modules[base], func.attr)]
+        if base in names:
+            pkg, sub = names[base]
+            return [(_join_module(pkg, sub), func.attr)]
+    return []
+
+
+def _imported_checks(node, bindings, reader):
+    """True when NODE calls an imported helper that READER (module, name -> module source text or None) resolves and that checks directly. The helper module is parsed, never imported."""
+    if reader is None:
+        return False
+    for sub in ast.walk(node):
+        if not isinstance(sub, ast.Call):
+            continue
+        for module, name in _imported_targets(sub.func, bindings):
+            text = reader(module, name)
+            if text is None:
+                continue
+            try:
+                helper = _module_defs(ast.parse(text)).get(name)
+            except (SyntaxError, ValueError):
+                continue
+            if helper is not None and _direct(helper):
+                return True
     return False
+
+
+def _module_defs(tree):
+    """name -> def of the module-level functions of TREE: what `from M import name` can bind."""
+    defs: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {}
+    for n in tree.body:
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            defs.setdefault(n.name, n)
+    return defs
 
 
 def _helpers(tree):
@@ -68,12 +171,13 @@ def _marked(func, lines, marker):
     return marker in lines[func.lineno - 1] or marker in above
 
 
-def find(source, path, marker=EMPTY_TEST_MARKER_DEFAULT):
-    """-> [(name, line)] of the test functions of SOURCE (the text of file PATH) that hold no assertion and carry no marker. A syntax error -> []."""
+def find(source, path, marker=EMPTY_TEST_MARKER_DEFAULT, reader: ImportReader | None = None):
+    """-> [(name, line)] of the test functions of SOURCE (the text of file PATH) that hold no assertion and carry no marker. READER, when given, resolves an imported helper to its module text (one level, never imported). A syntax error -> []."""
     try:
         tree = ast.parse(source, filename=path)
     except SyntaxError:
         return []
     lines = source.splitlines()
     helpers = _helpers(tree)
-    return [(f.name, f.lineno) for f in _tests(tree) if not _checks(f, helpers) and not _marked(f, lines, marker)]
+    bindings = _bindings(_module_scope(tree))
+    return [(f.name, f.lineno) for f in _tests(tree) if not _checks(f, helpers, _bindings_in(f, bindings), reader) and not _marked(f, lines, marker)]
