@@ -4,9 +4,11 @@ Fourth group split out of plan_check beside feature, publish and notes: the stag
 
 import os
 
+from . import task_text
 from .configuration import REPEAT_GAP_PREFIX, project
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
+from .plan_bare_copy import bare_copy_problems
 from .plan_check_notes import _carried_problems, _limit_problems
 from .plan_check_publish import (
     _listings,
@@ -69,6 +71,7 @@ from .plan_check_task import (
     check_warning_count as check_warning_count,
 )
 from .plan_collect import collect_problems
+from .plan_delete_users import delete_split_problems
 from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
 from .plan_entry_paths import check_affected_entries, report_path_problems
@@ -114,6 +117,7 @@ from .plan_rules import (
     subprocess_guard_problems,
 )
 from .plan_rules_done import feat_title_problems
+from .plan_shell_syntax import shell_syntax_problem
 from .plan_testcmd import (
     check_bare_test_runner,
     check_cov_test,
@@ -132,6 +136,7 @@ from .plan_testwrap import check_test_wrap
 from .plan_toolblock import check_toolblock
 from .plan_toolcmd import check_toolcmd
 from .plan_wave_chain import orphan_problems, wave_chain_problems
+from .plan_wave_share import wave_share_problems
 from .plan_wiring import check_wiring
 from .tasks import parse_tasks
 from .util import read_text
@@ -221,6 +226,17 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
     return probs
 
 
+def _test_syntax_problems(d, ents) -> list[str]:
+    """`shell-syntax:` errors: one per Test: command of each task in ENTS that bash -n or the shell-syntax rules reject."""
+    out: list[str] = []
+    for e in ents:
+        for cmd in task_text.field(read_text(os.path.join(d, e["id"] + ".md")), "Test"):
+            msg = shell_syntax_problem(cmd) if cmd else None
+            if msg:
+                out.append(f"shell-syntax: {e['id']}: {msg}")
+    return out
+
+
 def _repeat_gap_problems(d) -> list[str]:
     """-> one repeat-gap line per class key that the last two plan reviews of the folder both hold (plan_gap_keys.consecutive_repeats)."""
     return [f"{REPEAT_GAP_PREFIX} {key} gap in two consecutive plan reviews of {d}" for key in consecutive_repeats(d)]
@@ -254,6 +270,8 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += publish_recipe_problems(d)
     probs += stress_problems(d, ents)
     probs += report_claim_problems(d, ents)
+    probs += wave_share_problems(d, ents) + delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
+    probs += _test_syntax_problems(d, ents)
     probs += feat_title_problems(d, read_text(tasks_path(d)))
     return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents

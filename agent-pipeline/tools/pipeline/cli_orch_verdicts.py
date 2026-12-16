@@ -3,7 +3,7 @@
 import os
 import re
 
-from . import gitx, worktree
+from . import gitx, worktree, worktree_merge
 from .cli_retry import WHY_MAX
 from .configuration import EV_RETRY, METRICS_LOG
 from .configuration.verdicts import DEV, NO_REPORT_REASON, WIP_SUBJECT
@@ -23,12 +23,20 @@ def _job_commits(log, d) -> list[str]:
     return [ln for ln in text.splitlines() if ln.strip()]
 
 
+def _has_content_change(root, a_dir, stage, task) -> bool:
+    """True when job worktree ROOT holds a change other than a pure mode change of one of the task's Predicted paths (a content change always counts)."""
+    mode_only = gitx.mode_only(root)
+    predicted = worktree_merge.task_predicted(a_dir, stage, task)
+    skipped = {p for p in mode_only if worktree_merge.is_predicted(p, predicted)}
+    return any(ln[3:] not in skipped for ln in gitx.try_text(root, "status", "--porcelain").splitlines() if ln.strip())
+
+
 def wip_commit(a_dir, stage, d) -> str:
-    """WIP commit of a dev dispatch that ended with no report: every change in its live job worktree (tracked and untracked files) goes onto the job branch under the WIP subject, so a cut loses nothing. -> the subject, or "" when nothing was committed (not a dev, no live job worktree, a clean tree, or git refused)."""
+    """WIP commit of a dev dispatch that ended with no report: every change in its live job worktree (tracked and untracked files) goes onto the job branch under the WIP subject, so a cut loses nothing. -> the subject, or "" when nothing was committed (not a dev, no live job worktree, no change beyond a predicted path's mode, or git refused)."""
     if d.get("role") != DEV:
         return ""
     info = worktree.live_job(a_dir, stage, d["task"])
-    if not info or not gitx.try_text(info["root"], "status", "--porcelain").strip():
+    if not info or not _has_content_change(info["root"], a_dir, stage, d["task"]):
         return ""
     added = gitx.try_run(info["root"], "add", "-A")
     if not added or added.returncode:

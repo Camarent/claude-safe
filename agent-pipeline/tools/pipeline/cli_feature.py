@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from . import claude, cli_wave, entry, gitx, metrics, plan_check, plan_review, pr_ops, progress
+from . import claude, cli_wave, entry, gitx, metrics, plan_check, plan_review, pr_ops, progress, slow_suite
 from . import plan_files as pf
 from . import session as session_mod
 from .branches import dirty_block, ensure_work_branch, red_base_block
@@ -27,12 +27,15 @@ from .configuration import (
     EXIT_BLOCKED,
     FAIL,
     FEATURE_LOCK,
+    GATE_TIMEOUT_S,
     LONG_CMD_TIMEOUT_S,
     PHASES_DIR,
     PLAN_FILE,
     PLAN_REVIEW_GAPS_FILE,
     PLAN_REVIEW_REPORT_FILE,
     REPORTS_DIR,
+    RETRO_DIR,
+    SLOW_SUITE_FILE,
     project,
     repo_dir,
     test_env,
@@ -44,6 +47,7 @@ from .ctx import Ctx
 from .plan_rules import manual_tag
 from .plan_run import PLAN_FIX
 from .run import Run
+from .stagedir import resolve_stage
 from .tasks import parse_flags
 from .util import TOOLS, default_dir, read_text, swallowed, write_text
 
@@ -200,13 +204,27 @@ def _review_plan(a, phase, folder, n):
     return []
 
 
+def _warn_slow_done_when(a, phase) -> None:
+    """stderr: one line per recorded slow-suite row of this phase's stage whose run time is over GATE_TIMEOUT_S."""
+    log = os.path.join(resolve_stage(a.dir, pf.stage_of(a.feature, phase)), RETRO_DIR, SLOW_SUITE_FILE)
+    for row in slow_suite.slow_rows(log):
+        seconds = row.get("seconds", 0)
+        if isinstance(seconds, (int, float)) and seconds > GATE_TIMEOUT_S:
+            print(
+                f"warning: done_when `{phase['done_when']}`: a recorded run took {seconds} s, over the {GATE_TIMEOUT_S} s gate timeout ({log})",
+                file=sys.stderr,
+                flush=True,
+            )
+
+
 def run_done_when(a, phase) -> tuple[bool, str]:
-    """-> (ok, tail of output). Runs the phase's done_when in the repo folder with the project's test_env."""
+    """-> (ok, tail of output). Runs the phase's done_when in the repo folder with the project's test_env, under the gate timeout."""
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
     env = {**os.environ, **test_env(cfg, a.dir)}
+    _warn_slow_done_when(a, phase)
     try:
-        r = subprocess.run(phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False)  # noqa: S602  # runs a command from the plan  # nosec B602  # runs a command from the plan, authored by the architect; the pipeline trusts the plan
+        r = subprocess.run(phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=GATE_TIMEOUT_S, check=False)  # noqa: S602  # runs a command from the plan  # nosec B602  # runs a command from the plan, authored by the architect; the pipeline trusts the plan
         return r.returncode == 0, (r.stdout + r.stderr)[-600:]
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)

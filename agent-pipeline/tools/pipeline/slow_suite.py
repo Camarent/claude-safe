@@ -4,7 +4,7 @@
 import os
 
 from .configuration import RETRO_DIR, SLOW_SUITE_FILE, SLOW_SUITE_KIND
-from .util import append_jsonl
+from .util import append_jsonl, read_jsonl
 
 REASON = "timed out, not verified"  # verdict head of an acceptance step that hit its time limit
 QRUN_TIMEOUT_MARK = "qrun: timeout after"  # qrun.py: the per-command limit qrun enforces itself
@@ -23,3 +23,8 @@ def record(stage_dir, project, step, seconds, limit) -> None:
     """Append one row {kind, project, step, seconds, limit} to STAGE_DIR/retro/slow-suite.jsonl (folder created). SECONDS is the measured run time, LIMIT the limit it hit."""
     row = {"kind": SLOW_SUITE_KIND, "project": project, "step": step, "seconds": round(seconds, 1), "limit": limit}
     append_jsonl(os.path.join(stage_dir, RETRO_DIR, SLOW_SUITE_FILE), row)
+
+
+def slow_rows(path) -> list[dict]:
+    """-> the rows of the slow-suite log at PATH, in file order ([] when the file is missing)."""
+    return read_jsonl(path)

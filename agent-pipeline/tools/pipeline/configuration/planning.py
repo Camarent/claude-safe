@@ -21,6 +21,9 @@ PLAN_REVIEW_SKIPPED_NOTICE = (
 AFFECTED_SKIP_DIRS = frozenset({".git", ".wt", ".venv", ".uv", "node_modules"})  # trees the Affected run does not search for a bare test file name
 REPO_PATH_SEP = "/"  # the separator of a repo path: a test-file argument with it is a path, not a bare name (testrun._runner_prefix, _changed_test_files)
 AFFECTED_TEST_NAME_RE = r"(?:test_[^/]+|[^/]+_test|[^/]+\.(?:test|spec))\.\w+"  # the basename of a test file: test_*.<ext>, *_test.<ext>, *.test.<ext>, *.spec.<ext> (conftest.py and helpers fail); affected.py repeats it, it runs without the pipeline package
+AFFECTED_NOT_TEST_PATHS = frozenset(
+    {PIPELINE_SRC_DIR + "/tools/pipeline/phases_test.py"}
+)  # source modules whose basename matches AFFECTED_TEST_NAME_RE but that hold no tests (the phase-test module): testrun._changed_test_files never hands them to the runner
 RESEARCH_ROWS_PREFIX = (
     "research-rows:"  # warning prefix of brieflint._research_rows_problems: a Type: research brief whose Done says 'one row per X' with a turn cap this low
 )
@@ -54,6 +57,8 @@ SCRIPT_EXTS = (".js", ".mjs", ".cjs", ".py", ".sh")
 DRYRUN_COUNT_RE = r"(?i)\b(\d+)\s+(?:changes?|changed|updates?|updated|records?|files?|matches|matched|rewrites?|rewritten)\b"  # first hit in the dry-run output is the effect count
 DRYRUN_TIMEOUT_S = 120  # one `Dry run:` command in the temp worktree
 DRYRUN_SHELL = ("sh", "-c")
+SYNTAX_CHECK_SHELL = ("bash", "-n", "-c")  # parses a done_when or Test command without running it (plan_shell_syntax)
+SYNTAX_TIMEOUT_S = 10  # one `bash -n` parse of a done_when or Test command
 TESTRUN_MISSING_RUNNER_EXIT = (
     127  # shell "command not found": a Test line's runner is missing in a fresh checkout, a setup problem and not a plan error (plan_testrun.testrun_stage)
 )
@@ -428,3 +433,10 @@ PARALLEL_HINT_GAP_DEFAULT = 0  # the gap when the project setting is absent: any
 GAP_CHECKLIST_HEAD = "Gap list of the previous plan review. Fix each one; a gap that comes back again is a repeat:"  # first line of plan_gap_keys.gap_checklist
 
 ACCEPTANCE_NONE_TAG = "none:"  # tag of the one Plan.md checklist line that stands for an empty acceptance checklist: `- none: <reason>`, the reason required
+
+FOREIGN_REPO_TEST = PIPELINE_SRC_DIR + "/tools/tests/test_foreign_repo.py"  # holds NEEDS_CLAUDE_SAFE: the tests a bare copy cannot run (plan_bare_copy)
+AGENT_CAP_TEST = PIPELINE_SRC_DIR + "/tools/tests/test_agent_rules.py"  # pins each agent prompt's byte cap (the agent_caps folder; plan_bare_copy)
+AGENT_PROMPTS_DIR = PIPELINE_SRC_DIR + "/agents/"  # the agent prompt folder (plan_bare_copy); not paths.AGENTS_DIR, the absolute home agents dir
+REPO_READ_RE = r"settings|pipeline\.json|scripts/|docs/|agents/|\.ruff-baseline|run\.sh|entrypoint\.sh|lint-tools\.sh|pipeline_auto\.py|repo_root|repo_layout|cs-wave|cs-qrun|-m pytest"  # a Test or Done text with one of these marks reads a file only claude-safe has (plan_bare_copy)
+LS_TREE_ARGS = ("ls-tree", "-r", "--name-only")  # the git command that lists a ref's tracked files (plan_bare_copy._tracked_at_head)
+HEAD_REF = "HEAD"  # the ref _tracked_at_head checks a path against

@@ -188,6 +188,14 @@ def _bump_guard(repo, cfg, br):
     return None
 
 
+def _base_version(repo, cfg, rel, br):
+    """-> the version the release head REL holds. When its version files disagree but the stage head BR's agree, the stage head version: the bump counts from it. Blocked when BR disagrees too."""
+    try:
+        return _hook(repo, cfg, "current", rel)
+    except release_files.VersionsDisagree:
+        return _hook(repo, cfg, "current", br)
+
+
 def _version_bump(a_dir, repo, cfg, stage, br):
     """-> note. Bumps the version on the stage branch (last phase only, before the PR is marked ready) through the project's `release_script`: `current [REF]` and `set OLD NEW ENTRY`. Re-running completes a partial bump in a follow-up commit."""
     level = _due_level(a_dir, cfg, stage, br)
@@ -197,12 +205,15 @@ def _version_bump(a_dir, repo, cfg, stage, br):
     if note is not None:
         return note
     rel = _release_ref(repo, cfg)
-    base = _hook(repo, cfg, "current", rel)
-    cur = _hook(repo, cfg, "current")
-    have = bool(pr_base._git(repo, "log", "--grep", r"^chore(release): v[0-9]", "--format=%s", "-1", f"{rel}..{br}").stdout.strip())
-    if have and _ver(cur) > _ver(base):
-        old, new, how = base, cur, "completed"  # a bump commit exists and sits ahead of the head: the script reads the new version already
+    base = _base_version(repo, cfg, rel, br)
+    subject = pr_base._git(repo, "log", "--grep", r"^chore(release): v[0-9]", "--format=%s", "-1", f"{rel}..{br}").stdout.strip()
+    have = bool(subject)
+    done = re.match(r"chore\(release\): v(\d+\.\d+\.\d+)", subject)
+    if done and _ver(done[1]) > _ver(base):
+        # a bump commit sits ahead of the head: complete to its version. The working tree may disagree (a partial bump left a file at OLD), so it is not read here.
+        old, new, how = base, done[1], "completed"
     else:
+        cur = _hook(repo, cfg, "current")
         old, new, how = _plan_bump(a_dir, stage, base, cur, level)
         if not how:
             return f"version files already at the goal v{new}: no second bump"

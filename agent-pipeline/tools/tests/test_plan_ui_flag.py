@@ -76,5 +76,20 @@ class UiFlagFromPaths(unittest.TestCase):
         self.assertNotIn(UI_YES, self.tasks_text())
 
 
+class NoE2eFlagToken(unittest.TestCase):
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        self.tasks = Path(self.d, "TASKS.md")
+
+    def test_e2e_flag_is_on_by_default(self):
+        self.tasks.write_text("# Stage\n\nflags: ui\n", encoding="utf-8")
+        self.assertTrue(parse_flags(str(self.tasks))["e2e"])
+
+    def test_no_e2e_token_turns_the_e2e_flag_off(self):
+        self.tasks.write_text("# Stage\n\nflags: ui no-e2e\n", encoding="utf-8")
+        self.assertFalse(parse_flags(str(self.tasks))["e2e"])
+        self.assertTrue(parse_flags(str(self.tasks))["ui"])
+
+
 if __name__ == "__main__":
     unittest.main()

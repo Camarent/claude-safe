@@ -251,7 +251,7 @@ class TaskGatesScriptTest(unittest.TestCase):
         self.assertIn("base-flake: mylint", text)  # no test id in the output: the command is named
 
     def test_command_missing_on_the_base_is_named(self):
-        with mock.patch.object(taskgates.final_check, "commands", side_effect=lambda cfg, repo: ["mylint"] if repo == "/job" else []):
+        with mock.patch.object(taskgates.final_check, "commands", side_effect=lambda cfg, repo, **kw: ["mylint"] if repo == "/job" else []):
             _v, text = self.run_it(rc=1)
         self.assertIn("the stage base has no such command", text)
 
@@ -323,7 +323,7 @@ class TaskGatesScriptTest(unittest.TestCase):
             self.assertEqual(v, "FAIL", rc)
 
     def test_command_the_base_does_not_have_is_not_cleared(self):
-        with mock.patch.object(taskgates.final_check, "commands", side_effect=lambda cfg, repo: ["mylint"] if repo == "/job" else []):
+        with mock.patch.object(taskgates.final_check, "commands", side_effect=lambda cfg, repo, **kw: ["mylint"] if repo == "/job" else []):
             self.base_rc = 1
             v, _ = self.run_it(rc=1)
         self.assertEqual((v, self.ran), ("FAIL", ["/job"]))

@@ -40,7 +40,13 @@ KIND_LEVELS = {
     "affected-set": WARN,  # a task's Affected tests: line lacks an importer of its Predicted paths (plan_affected_set)
     "affected-pin": WARN,  # a test file pins an Outputs path or a new name that no Test/Affected line runs (plan_check_task)
     "toolcmd": WARN,  # a task changes a tool_cmd pipeline module with no test of its own that runs it (plan_toolcmd)
+    "bare-copy": WARN,  # advisory: a new test reads repo files and does not list the foreign-repo test (plan_bare_copy)
+    "agent-cap": WARN,  # advisory: a new agent prompt does not list the agent caps test (plan_bare_copy)
     # errors
+    "wave-share": ERROR,  # two tasks of one wave: one lists a tracked file the other names without listing it (plan_wave_share)
+    "delete-split": ERROR,  # a task deletes a file that a later-wave test or docs file still names (plan_delete_users)
+    "shell-syntax": ERROR,  # a Test:, phase done_when or checklist cmd that bash -n rejects (plan_shell_syntax)
+    "full-gate": ERROR,  # a done_when or checklist line that runs a full project gate (plan_gate_cmd)
     "publish": ERROR,
     "webtest-path": ERROR,  # a Type: webtest task names a Predicted path missing from the repo (plan_rules.check_webtest_paths)
     "publish-recipe": ERROR,

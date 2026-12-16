@@ -4,4 +4,5 @@
 # architect.md: 22100 (task-2: stage PR title defaults to fix unless the brief names release: minor or major, 21446 bytes now) because the cap is the size plus 3 percent, rounded up to 50 bytes.
 # architect.md: 23200 (task-16: cache, sha256 pin, full-output and closing-record planner rules, 22496 bytes now) because the cap is the size plus 3 percent, rounded up to 50 bytes.
 # architect.md: 23950 (later-clear-7: width cap on re-waving, wave and ignored-done rule bullet, 23249 bytes now) because the cap is the size plus 3 percent, rounded up to 50 bytes.
-23950
+# architect.md: 24800 (later-clear-8 pr-ready fix: the stage's prompt rules grew the file; the cap is the size plus 3 percent, rounded up to 50 bytes).
+24800

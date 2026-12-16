@@ -2,4 +2,5 @@
 # reviewer.md: 10518 because the later-batch-2 task-8 rules add the mutation CHECK-ERROR line and the fragile-test rule; the cap is the size plus 3 percent, rounded up to 50 bytes.
 # reviewer.md: 13226 because review-scope task-8 adds the scope text, the SPEC-CONFLICT line and the 8-item shortcut checklist; the cap is the size plus 3 percent, rounded up to 50 bytes.
 # reviewer.md: 13777 bytes because the clean-code areas entry (magic literals, shortcut comments, comment quality, naming and function shape) is added; the cap is the size plus 3 percent, rounded up to 50 bytes.
-14200
+# reviewer.md: 14800 (later-clear-8 pr-ready fix: the stage's prompt rules grew the file; the cap is the size plus 3 percent, rounded up to 50 bytes).
+14800

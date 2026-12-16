@@ -47,16 +47,18 @@ class PublicWordsBaseTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, ENV):
             ok, lines = ops_steps.public_words_gate(self.d)
         self.assertFalse(ok)
-        self.assertEqual(lines[0], "README.md:2: sauce")
+        self.assertRegex(lines[0], r"^README\.md:2: sauce \(commit [0-9a-f]{40}\)$")
         self.assertEqual(lines[1], "add to docs/public-words-baseline.txt: README.md\tsauce\tthe sauce is new")
-        self.assertEqual(lines[2:], ["base hits: 1 on lines the stage does not add (not blocking)", "base: README.md:1: sauce"])
+        self.assertEqual(lines[2], "base hits: 1 on lines the stage does not add (not blocking)")
+        self.assertRegex(lines[3], r"^on base: README\.md:1: sauce \(commit [0-9a-f]{40}\)$")
 
     def test_c2_base_hit_only_gate_is_ok_with_a_note(self):
         self._repo(BASE_HIT, "a clean line\n")
         with unittest.mock.patch.dict(os.environ, ENV):
             ok, lines = ops_steps.public_words_gate(self.d)
         self.assertTrue(ok)
-        self.assertEqual(lines, ["base hits: 1 on lines the stage does not add (not blocking)", "base: README.md:1: sauce"])
+        self.assertEqual(lines[0], "base hits: 1 on lines the stage does not add (not blocking)")
+        self.assertRegex(lines[1], r"^on base: README\.md:1: sauce \(commit [0-9a-f]{40}\)$")
 
     def test_c3_baseline_entry_silences_a_stage_hit(self):
         self._repo(BASE_HIT, NEW_HIT)
@@ -65,7 +67,8 @@ class PublicWordsBaseTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, ENV):
             ok, lines = ops_steps.public_words_gate(self.d)
         self.assertTrue(ok)
-        self.assertEqual(lines, ["base hits: 1 on lines the stage does not add (not blocking)", "base: README.md:1: sauce"])
+        self.assertEqual(lines[0], "base hits: 1 on lines the stage does not add (not blocking)")
+        self.assertRegex(lines[1], r"^on base: README\.md:1: sauce \(commit [0-9a-f]{40}\)$")
 
     def test_c5_unresolvable_release_branch_fails_closed(self):
         self._repo(BASE_HIT, NEW_HIT)

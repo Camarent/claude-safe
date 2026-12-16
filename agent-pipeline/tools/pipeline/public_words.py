@@ -86,7 +86,15 @@ def records(repo, words, skip=()) -> list[tuple[str, int, str, str]]:
     found = []
     for rel, lines in _scan_files(repo, skip):
         found.extend(_hits(rel, lines, needles))
-    return found
+    return sorted(found, key=lambda rec: (rec[0], rec[1], rec[2]))
+
+
+def blame_commit(repo, rel, line) -> str | None:
+    """-> the full sha of the commit that last wrote line `line` (1-based) of `rel` at HEAD, or None when git cannot say (no such line, git error, timeout). Bounded by GIT_QUICK_TIMEOUT_S."""
+    r = gitx.try_run(repo, "blame", "--porcelain", "-L", f"{line},{line}", "--", rel, timeout=GIT_QUICK_TIMEOUT_S)
+    if r is None or r.returncode != 0 or not r.stdout.strip():
+        return None
+    return r.stdout.split(None, 1)[0].lstrip("^")
 
 
 def rule_records(repo, root_allowed_files, name_hashes, internal_paths, skip=()) -> list[tuple[str, int, str, str]]:
@@ -112,7 +120,7 @@ def _tracked_files(repo) -> list[str]:
     listed = gitx.try_run(repo, "ls-files", "-z", timeout=GIT_QUICK_TIMEOUT_S, env={**os.environ, **GIT_SAFE_ENV})
     if listed is None or listed.returncode != 0:
         raise ScanError("scan failed: git could not list the tracked files")
-    return list(filter(None, listed.stdout.split("\0")))
+    return sorted(filter(None, listed.stdout.split("\0")))
 
 
 def _scan_files(repo, skip):

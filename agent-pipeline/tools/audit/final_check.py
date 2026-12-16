@@ -15,16 +15,18 @@ import glob
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from pipeline import gate_mode, gate_timing, pipeline_moved
+from pipeline import gate_mode, gate_timing, gitx, pipeline_moved
 from pipeline.configuration import (
     CLEAR_WHY_BAD_RC,
     CLEAR_WHY_GREEN,
@@ -297,6 +299,37 @@ def clear_base_red(results, repo, env, groups=None, runner=run_group, base_cmds=
     return [(c, 0 if c in same else rc, secs, text) for c, rc, secs, text in results], [c for c in red if c in same]
 
 
+@contextlib.contextmanager
+def base_tree(repo, head):
+    """-> a temp worktree checked out at HEAD of REPO (the base a red final command is compared with), removed on exit."""
+    path = tempfile.mkdtemp(prefix="finalcheck-base-")
+    os.rmdir(path)  # git worktree add wants a missing folder
+    gitx.out(repo, "worktree", "add", "--detach", path, head)
+    try:
+        yield path
+    finally:
+        gitx.out(repo, "worktree", "remove", "--force", path, check=False)
+        shutil.rmtree(path, ignore_errors=True)
+        gitx.out(repo, "worktree", "prune", check=False)
+
+
+def run_final(cfg, repo, env, base=None, runner=run_group):
+    """-> (results, cleared) of the final check: every command of `gates`, `gates_merge`, `gates_final` and `each` run in REPO. With BASE (a base tree, e.g. base_tree at the stage base head), every red command that is red in BASE too is cleared (clear_base_red over the base's full command list, every tier included): reported `red on base` (base_red_lines) and logged with the base_red metric, not the stage's own fault."""
+    cmds = commands(cfg, repo, merge=True, final=True)
+    res = run_all(cmds, repo, env, groups=gate_groups(cfg, repo, merge=True, final=True), runner=runner)
+    cleared = []
+    if base is not None:
+        base_cmds = set(commands(cfg, base, merge=True, final=True))
+        res, cleared = clear_base_red(res, base, env, groups=gate_groups(cfg, base, merge=True, final=True), base_cmds=base_cmds, runner=runner)
+    return res, cleared
+
+
+def base_red_lines(cleared, gates=None, base=""):
+    """One `red on base` line per command CLEARED against the stage base: red there too, not this stage's fault."""
+    gates = gates or {}
+    return [f"gate {gates.get(c, c)}: red on base ({base}), not counted against this stage: {c}" for c in cleared]
+
+
 def failing_ids(text):
     """-> the failing test ids a gate's output names (FAIL_ID_RES), in order, unique, at most FAIL_IDS_SHOWN."""
     ids = dict.fromkeys(m for rx in FAIL_ID_RES for m in re.findall(rx, text))
@@ -361,6 +394,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=".")
     ap.add_argument("--stage", default="")
+    ap.add_argument("--base-head", default="")
     a = ap.parse_args(argv)
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
@@ -372,11 +406,19 @@ def main(argv=None):
     env = final_env(cfg, a.dir, repo)
     if a.stage:
         env[ENV_GATE_KIND] = GATE_KIND_FULL  # qrun records the run as a full gate run (gate_timing: full limit)
-    results = run_all(cmds, repo, env, groups=gate_groups(cfg, repo, merge=True, final=True))
+    if a.base_head:
+        with base_tree(repo, a.base_head) as base:
+            results, cleared = run_final(cfg, repo, env, base=base)
+    else:
+        results, cleared = run_final(cfg, repo, env)
     if a.stage:
-        for w in log_gate_cmds(os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, limits=cfg[GATE_TIME_WARN_KEY]):
+        for w in log_gate_cmds(
+            os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, base_red=cleared, limits=cfg[GATE_TIME_WARN_KEY]
+        ):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
-    print(report(results, gates))
+    out = report(results, gates)
+    lines = base_red_lines(cleared, gates, a.base_head[:12] or repo)
+    print("\n".join([out, *lines]) if lines else out)
     return 0
 
 

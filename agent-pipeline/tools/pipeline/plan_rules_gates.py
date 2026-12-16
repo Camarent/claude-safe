@@ -120,10 +120,15 @@ def _bulk_warning(tid, text):
     return []
 
 
+def predicted_weight(text) -> int:
+    """-> the size of a task file's Predicted paths in files: a directory or glob entry counts as TASK_DIR_WEIGHT files."""
+    return sum(TASK_DIR_WEIGHT if p.endswith("/") or glob.has_magic(p) else 1 for p in set(paths_in(text)))
+
+
 def check_task_size(d, tid) -> list[str]:
     """Problems for one task file: more than TASK_FILES_FAIL predicted files (error); a `size:` warning for a hand edit over BULK_MIN rows."""
     text = read_text(os.path.join(d, tid + ".md"))
-    n = sum(TASK_DIR_WEIGHT if p.endswith("/") or glob.has_magic(p) else 1 for p in set(paths_in(text)))
+    n = predicted_weight(text)
     if n > TASK_FILES_FAIL:
         return [f"{tid}: {n} predicted files (> {TASK_FILES_FAIL}): too big for one dev, architect: split by seam (one concern or module per task)"]
     return _bulk_warning(tid, text)

@@ -184,6 +184,12 @@ def _forbidden_words(d):
     return list(project(d).get(PUBLIC_FORBIDDEN_WORDS_KEY, PUBLIC_FORBIDDEN_WORDS_DEFAULT))
 
 
+def _commit_note(repo, rel, n) -> str:
+    """-> `(commit <sha>)` of the commit that wrote line `n` of `rel`, or `(commit unknown)` when blame cannot say."""
+    sha = public_words.blame_commit(repo, rel, n)
+    return f"(commit {sha})" if sha else "(commit unknown)"
+
+
 def public_words_gate(d):
     """-> (ok, lines): on a public repo, every tracked text line with a forbidden word that the baseline does not accept and that the stage adds (base..HEAD). Per new hit: `file:line: word` and `add to <baseline>: <key line>`. A hit on a line the stage does not add is a base hit: listed once as a non-blocking note. A baseline entry with no hit is `stale: <key>` and does not fail. Fails closed: a scan, baseline read, stage base or visibility check that cannot finish is not ok."""
     words = _forbidden_words(d)
@@ -207,12 +213,12 @@ def public_words_gate(d):
     blocking, on_base = public_words.split_on_stage(new, added)
     lines = []
     for rel, n, w, text in blocking:
-        lines.append(f"{rel}:{n}: {w}")
+        lines.append(f"{rel}:{n}: {w} {_commit_note(repo, rel, n)}")
         lines.append(f"add to {baseline_rel}: {public_words.hit_key(rel, w, text)}")
     lines += [f"stale: {key}" for key in stale]
     if on_base:
         lines.append(f"base hits: {len(on_base)} on lines the stage does not add (not blocking)")
-        lines += [f"base: {rel}:{n}: {w}" for rel, n, w, _text in on_base]
+        lines += [f"on base: {rel}:{n}: {w} {_commit_note(repo, rel, n)}" for rel, n, w, _text in on_base]
     return not blocking, lines
 
 

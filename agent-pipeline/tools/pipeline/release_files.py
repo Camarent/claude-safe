@@ -83,6 +83,10 @@ def _versions_found(rel: str, text: str, entry: dict) -> list[str]:
     return found
 
 
+class VersionsDisagree(pr_base.Blocked):
+    """The version files of one ref hold different versions; the caller may read another ref instead."""
+
+
 def current(repo, cfg, ref: str | None = None) -> str:
     """-> the X.Y.Z every version file holds (working tree, or at REF); Blocked when an entry fails or the entries disagree."""
     per_file = {}
@@ -91,7 +95,7 @@ def current(repo, cfg, ref: str | None = None) -> str:
         per_file[rel] = _versions_found(rel, _read(repo, rel, ref), entry)
     distinct = {v for versions in per_file.values() for v in versions}
     if len(distinct) != 1:
-        raise pr_base.Blocked(f"version files disagree: {per_file}")
+        raise VersionsDisagree(f"version files disagree: {per_file}")
     return distinct.pop()
 
 

@@ -59,14 +59,14 @@ class ConfigTest(Base):
 
 
 class WhereTheyRunTest(Base):
-    def test_zero_runs_in_task_gates_one_run_at_the_merge_gate(self):
+    def test_probed_on_the_base_once_at_the_first_gate_then_one_run_at_the_merge_gate(self):
         self.job()
         v, text = taskgates.run("s", "task-1", self.t)
         self.assertEqual(v, "DONE", text)
-        self.assertEqual(self.hits(), 0)  # the task's gates did not run it
+        self.assertEqual(self.hits(), 1)  # the first gate run compared the skipped merge tier on the stage base once
         v, text = merge_wave.run(self.t, "s", ["task-1"])
         self.assertEqual(v, "DONE", text)
-        self.assertEqual(self.hits(), 1)
+        self.assertEqual(self.hits(), 2)
         recs = [r for r in map(json.loads, open(f"{self.t}/.work/s/metrics.jsonl", encoding="utf-8")) if r["ev"] == "gate_cmd"]
         self.assertEqual([(r["kind"], r["gate"]) for r in recs if r["gate"] == "slow"], [("merge", "slow")])
         self.assertEqual([r["kind"] for r in recs if r["gate"] == "t"], ["task", "merge"])

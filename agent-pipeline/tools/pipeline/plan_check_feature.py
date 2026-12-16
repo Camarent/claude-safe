@@ -5,14 +5,26 @@ import re
 import subprocess
 
 from .ci_drift import drift
-from .configuration import FINAL_GATES_KEY, GATE_LABELS, GATES_KEY, MERGE_GATES_KEY, PLAN_FILE, REQUEST_FILE, project, repo_dir
+from .configuration import (
+    ACCEPTANCE_CMD_TAG,
+    FINAL_GATES_KEY,
+    GATE_LABELS,
+    GATES_KEY,
+    MERGE_GATES_KEY,
+    PLAN_FILE,
+    REQUEST_FILE,
+    project,
+    repo_dir,
+)
 from .configuration.release import release_enabled
 from .plan_check_publish import feature_root, publish_problems_in
 from .plan_check_stage import check_stage
 from .plan_check_task import _workspace as _workspace
 from .plan_commands import command_findings
-from .plan_files import checklist_items, overlap, phases_ordered, plan_path, read_entries, read_phases, task_outputs, task_paths, tasks_path
+from .plan_files import acceptance_items, checklist_items, overlap, phases_ordered, plan_path, read_entries, read_phases, task_outputs, task_paths, tasks_path
+from .plan_gate_cmd import full_gate_problem
 from .plan_rules import acceptance_problems, done_when_problems, manual_tag, reads_as_prose, release_flag_problems
+from .plan_shell_syntax import shell_syntax_problem
 from .util import read_text
 
 GATE_RE = re.compile(r"^gate:\s*(uncertainty gate|owner step or real-data run|separate repo|30-task cap)\b", re.I)
@@ -129,9 +141,33 @@ def _phase_link_problems(p, earlier):
     return probs
 
 
+def _done_when_gate_problems(a, p):
+    """`shell-syntax:` and `full-gate:` problems of the done_when cell of phase P; a `MANUAL:` check is skipped."""
+    if not p["done_when"] or manual_tag(p["done_when"]) is not None:
+        return []
+    probs = []
+    if is_shell(p["done_when"]) and (msg := shell_syntax_problem(p["done_when"])):
+        probs.append(f"shell-syntax: {p['dir']} done_when: {msg}")
+    if msg := full_gate_problem(p["done_when"], project(a.dir)):
+        probs.append(f"full-gate: {p['dir']} done_when: {msg}")
+    return probs
+
+
+def _checklist_gate_problems(a, plan_md_text):
+    """`shell-syntax:` (cmd lines) and `full-gate:` (every line) problems of the Plan.md acceptance checklist."""
+    cfg = project(a.dir)
+    probs = []
+    for tag, text in acceptance_items(plan_md_text):
+        if tag == ACCEPTANCE_CMD_TAG and (msg := shell_syntax_problem(text)):
+            probs.append(f"shell-syntax: Plan.md checklist `{text[:60]}`: {msg}")
+        if msg := full_gate_problem(text, cfg):
+            probs.append(f"full-gate: Plan.md checklist `{text[:60]}`: {msg}")
+    return probs
+
+
 def _phase_problems(a, p, d, earlier):
     """-> (task count, problems) for phase P in folder D."""
-    probs = _done_when_shape_problems(a, p)
+    probs = _done_when_shape_problems(a, p) + _done_when_gate_problems(a, p)
     if manual_tag(p["done_when"]) is None:
         probs += _done_when_files(a, p, d) + _done_when_commands(a, p, d)
     if not os.path.isdir(d):
@@ -161,7 +197,7 @@ def _plan_head_problems(a, phases, fdir):
     if not checklist_items(read_text(plan_path(a))):
         probs.append("Plan.md: `## Acceptance checklist` is missing or empty: one `- cmd:` or `- eyes:` line per checkable end-state item")
     checklist = acceptance_problems(read_text(plan_path(a)), repo_dir(a.dir, project(a.dir)), _produced_paths(fdir, phases))
-    return probs + checklist + _gate_command_problems(a)
+    return probs + checklist + _gate_command_problems(a) + _checklist_gate_problems(a, read_text(plan_path(a)))
 
 
 def check_feature(a, fdir) -> tuple[int, list[str]]:

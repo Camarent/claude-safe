@@ -122,8 +122,22 @@ def skip_blocker(a_dir, stage, task) -> str:
     return ""
 
 
-def empty_job(a_dir, stage, task) -> bool:
-    """True when a task's job worktrees hold nothing to merge: no uncommitted changes and no commits ahead of the stage branch, in every repo. False when a branch is missing (no proof) or there is no live worktree."""
+def adds_no_content(r, target, branch) -> bool:
+    """True when `target` already holds every file change of `branch`: each file in `target...branch` has the same blob in both (a file missing on one side counts as its own value). False as soon as one such file differs, e.g. a file the branch changed that `target` lacks."""
+    # -z: names come raw, NUL-separated; without it git quotes non-ASCII names and rev-parse misses them
+    # --no-renames: a rename would list only the new name, hiding that the old name is still in target
+    for name in git(r, "diff", "-z", "--no-renames", "--name-only", f"{target}...{branch}", check=False).split("\0"):
+        if not name:
+            continue
+        in_branch = git(r, "rev-parse", "--verify", "--quiet", f"{branch}:{name}", check=False)
+        in_target = git(r, "rev-parse", "--verify", "--quiet", f"{target}:{name}", check=False)
+        if in_branch != in_target:
+            return False
+    return True
+
+
+def empty_job(a_dir, stage, task, by_commits=False) -> bool:
+    """True when a task's job worktrees hold nothing the stage branch lacks: no uncommitted changes, and in every repo `adds_no_content` holds against the stage branch. False when a branch is missing (no proof) or there is no live worktree. `by_commits`: the job is empty only when it has no commit ahead of the stage branch (a squash-merged job is not empty then; `refresh` needs that to mark it merged)."""
     cfg, branch, parts = _parts(a_dir, stage, task)
     if not parts:
         return False
@@ -131,7 +145,11 @@ def empty_job(a_dir, stage, task) -> bool:
     for _rel, r, w in parts:
         if _dirty(w, r) or not git(r, "rev-parse", "--verify", "--quiet", branch, check=False):
             return False
-        if git(r, "rev-list", "--count", f"{_base_branch(r, want)}..{branch}") != "0":
+        base = _base_branch(r, want)
+        if by_commits:
+            if git(r, "rev-list", "--count", f"{base}..{branch}") != "0":
+                return False
+        elif not adds_no_content(r, base, branch):
             return False
     return True
 
@@ -231,11 +249,24 @@ def _apply_modes(a_dir, stage, task, rel, w):
         git(w, "update-index", f"--chmod={flag}", "--", local)
 
 
-def _exec_new_shebang(w):
-    """Set the exec bit (git update-index --chmod +x) on each newly added file of job worktree W whose first bytes are `#!`, so a new script is committed as 100755. Existing files keep their mode; a file without a shebang stays 100644."""
-    added = git(w, "diff", "--cached", "--name-only", "--diff-filter=A").split("\n")
-    for local in added:
-        if not local:
+def task_predicted(a_dir, stage, task) -> list[str]:
+    """-> the Predicted paths of the task brief `.work/<stage>/<task>.md`, [] when the brief is missing."""
+    brief = pathlib.Path(a_dir, WORK_DIR, stage, f"{task}.md")
+    if not brief.is_file():
+        return []
+    return paths_in(brief.read_text(encoding="utf-8", errors="replace"))
+
+
+def is_predicted(f, predicted) -> bool:
+    """True when workspace-relative file F matches one of the task's PREDICTED paths."""
+    return _predicted(f, predicted, "")
+
+
+def _exec_new_shebang(w, predicted, rel):
+    """Set the exec bit (git update-index --chmod +x) on each new or changed file of job worktree W that is a PREDICTED path of the task and whose first bytes are `#!`, so a new or edited script is committed as 100755. A file outside the predicted paths, or without a shebang, keeps its mode."""
+    changed = git(w, "diff", "--cached", "--name-only", "--diff-filter=AM").split("\n")
+    for local in changed:
+        if not local or not _predicted(local, predicted, rel):
             continue
         try:
             with open(os.path.join(w, local), "rb") as fh:
@@ -264,7 +295,7 @@ def commit(a_dir, stage, task, subject) -> dict:
         for name in LINK:
             if os.path.islink(os.path.join(w, name)):
                 git(w, "reset", "-q", "--", name)  # a pipeline-made link is never part of a job commit, whatever the .gitignore says
-        _exec_new_shebang(w)
+        _exec_new_shebang(w, task_predicted(a_dir, stage, task), rel)
         _apply_modes(a_dir, stage, task, rel, w)
         git(w, "commit", "-q", "-m", subject)
         out[rel or "."] = git(w, "rev-parse", "--short", "HEAD")

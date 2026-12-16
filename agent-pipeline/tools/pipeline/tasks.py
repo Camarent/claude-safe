@@ -98,7 +98,7 @@ def depends_problem(tasks) -> str | None:
 
 
 def parse_flags(tasks_md) -> dict[str, Any]:
-    """`flags: ui docs no-merge no-test no-audit no-publish` anywhere in TASKS.md. Default: merge, test, audit, release on; ui, docs off."""
+    """`flags: ui docs no-merge no-test no-audit no-publish no-e2e` anywhere in TASKS.md. Default: merge, test, audit, release, e2e on; ui, docs off. `no-e2e` exempts a ui stage from the e2e task rule."""
     f: dict[str, Any] = {
         "ui": False,
         "docs": False,
@@ -112,6 +112,7 @@ def parse_flags(tasks_md) -> dict[str, Any]:
         "clean": True,
         "release": True,
         "publish": True,
+        "e2e": True,
         "effort": None,
     }
     txt = read_text(tasks_md)

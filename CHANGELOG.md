@@ -3,6 +3,33 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.14] - 2026-12-16
+
+### Added
+
+- public-words hits sorted and reported with their commit
+- reject done_when lines that run the full project gate
+- plan check flags same-wave tasks sharing a file named in Done
+
+### Fixed
+
+- build the phases_test path from the src dir constant (literal-rule test)
+- never run a source module named like a test (phases_test.py) as a changed test file
+- diff file lists with --no-renames so a rename cannot hide the old name
+- fix-plan rounds exempt from the e2e rule on the start-check path
+- complete a partial bump from its commit version, not the working tree
+- move path and git-flag literals to configuration.planning
+- fix plan starts only on current audit reports; empty fix plan skips plan check
+- sort pipeline imports in exec-bit test for ruff I001
+- fail a non-finite script limit before spawn
+- narrow str | None before assertIn in test_plan_shell_syntax
+
+### Changed
+
+- cite public-words symbols, not line numbers
+- agent prompt gap rules for fixer, reviewer, dev, architect
+- cs-plan replan backs up a phase plan and notes the lesson
+
 ## [0.6.13] - 2026-12-16
 
 ### Added

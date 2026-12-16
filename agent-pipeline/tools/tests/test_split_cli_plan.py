@@ -66,6 +66,7 @@ SUBCOMMANDS = {
     "plan-init",
     "phase",
     "phase-done",
+    "replan",
     "next-phase",
     "stage-init",
     "task",
