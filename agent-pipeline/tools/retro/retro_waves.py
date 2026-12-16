@@ -79,15 +79,30 @@ def _wave_costs(sessions):
     return waves
 
 
-def _wave_cost_signals(waves):
-    """wave-cost signals for waves costing more than WAVE_MULT x the median wave (and at least WAVE_FLOOR_USD); [] below WAVE_MIN waves."""
-    if len(waves) < WAVE_MIN:
-        return []
-    med = statistics.median(waves.values())
+def _wave_kinds(sessions):
+    """{wave: kind} where a wave's kind is the sorted tuple of the agents of its model sessions (script steps excluded)."""
+    agents: dict = {}
+    for r in sessions:
+        if r.get("agent") != "script" and r.get("wave") is not None:
+            agents.setdefault(r.get("wave"), set()).add(r.get("agent") or "?")
+    return {w: tuple(sorted(a)) for w, a in agents.items()}
+
+
+def _wave_cost_signals(waves, kinds):
+    """wave-cost signals for waves costing more than WAVE_MULT x the median wave of their own kind (and at least WAVE_FLOOR_USD).
+    A kind with fewer than WAVE_MIN waves gives no signal; `kinds` maps each wave to its kind (see `_wave_kinds`)."""
+    by_kind: dict = {}
+    for w, c in waves.items():
+        by_kind.setdefault(kinds.get(w, ()), {})[w] = c
+    flagged = []
+    for kind, group in by_kind.items():
+        if len(group) < WAVE_MIN:
+            continue
+        med = statistics.median(group.values())
+        flagged += [(c, w, med, kind) for w, c in group.items() if med and c > WAVE_MULT * med and c >= WAVE_FLOOR_USD]
     return [
-        ("wave-cost", f"wave {w} costs ${c:.2f}, {c / med:.1f}x the median wave (${med:.2f})")
-        for w, c in sorted(waves.items(), key=lambda kv: -kv[1])
-        if med and c > WAVE_MULT * med and c >= WAVE_FLOOR_USD
+        ("wave-cost", f"wave {w} costs ${c:.2f}, {c / med:.1f}x the median wave (${med:.2f}) of kind {'+'.join(kind)}")
+        for c, w, med, kind in sorted(flagged, key=lambda t: -t[0])
     ]
 
 
@@ -97,7 +112,7 @@ def metrics_signals(metrics_path):
         return []
     sessions = _session_records(metrics_path)
     miss = sum(1 for r in sessions if _no_tool_data(r))
-    sig = _wave_cost_signals(_wave_costs(sessions))
+    sig = _wave_cost_signals(_wave_costs(sessions), _wave_kinds(sessions))
     n = sum(1 for r in sessions if r.get("agent") != "script")  # script steps run no model
     if n and miss / n > NOTOOLS_SHARE:
         sig.append(("tools-missing", f"{miss} of {n} sessions without tool data"))
