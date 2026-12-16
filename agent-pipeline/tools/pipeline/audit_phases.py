@@ -24,6 +24,7 @@ from .audit_sec import (
 from .audit_sec import (
     sec_path_hit as sec_path_hit,
 )
+from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
 from .audit_web_phases import _has_ux_block, _ux_shots_step, ui_e2e_finding
 from .briefs import NAV, leads_for, read_head, tail
 from .configuration import (
@@ -38,6 +39,7 @@ from .configuration import (
     DONE,
     ESCALATE,
     EV_REPORT,
+    EV_RETRY,
     EV_SKIP,
     FIX_ROUNDS_MAX,
     FIXES,
@@ -62,7 +64,7 @@ from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps import history, last_verdict, step
 from .triggers import fix_task_ids
-from .util import read_text, work_path, write_text
+from .util import append_event, paths, read_text, work_path, write_text
 
 
 def block_args(a, cfg, audit_dir) -> str:
@@ -303,6 +305,26 @@ def _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad, rnd=1
     ]
 
 
+def stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, rnd) -> list[dict]:
+    """Before fix plan ROUND (1 or 2): the BAD audits whose report names an older stage head are re-run on the current head (retry event first, so the step's history restarts). -> the re-run steps, [] when the fix plan may run (every report current, or the plan already ran)."""
+    suffix = "" if rnd == 1 else f"-{rnd}"  # suffix of the reports that asked for these fixes, as in _fix_phases
+    if any(e["ev"] == EV_REPORT for e in history(evs, f"fix-plan-{rnd}")):
+        return []
+    keys = stale_audit_keys(a, cfg, evs, bad, suffix)
+    if not keys:
+        return []
+    log = paths(a)[1]
+    for k in keys:
+        e = {"ev": EV_RETRY, "task": k + suffix, STALE_AUDIT_KEY: True, "note": f"{k}{suffix}.md names an older stage head: re-run on the current head"}
+        append_event(log, e)
+        evs.append(e)
+    return [
+        _audit_step(a, cfg, flags, has_audit_md, small, k, ag, {CLEAN, FIXES}, suffix, "fix plan needs a report of the current stage head: re-run")
+        for k, ag in bad
+        if k in keys
+    ]
+
+
 def _first_audits(a, cfg, audit_dir, has_ux):
     """The audits that run in parallel with arch on the first pass: sec unless `sec_audit_paths` rules it out, ux when it applies, the docs freshness audit once per feature (its finish phase)."""
     fresh = cfg.get("docs_fresh_audit") and plan_files.is_finish_dir(a.stage.split("/")[-1])
@@ -447,7 +469,15 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     yield from _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside)
     bad = [(k, ag) for k, ag in kinds if audit_verdict(evs, k) == "FIXES"]
     if bad:
+        rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, 1)  # the fix plan starts only on a report of the current head
+        if rerun:
+            yield rerun
+            return
         yield from _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad)
         bad2 = [(k, ag) for k, ag in bad if last_verdict(evs, k + "-2") == "FIXES"]
         if bad2 and _fix_rounds(a, tasks) >= 2:  # second fix round, the last one of a code stage; a FIXES from the -3 audits is not accepted: back to the lead
+            rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad2, 2)
+            if rerun:
+                yield rerun
+                return
             yield from _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad2, 2)

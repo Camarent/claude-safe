@@ -95,7 +95,7 @@ from .configuration import (
     tool_cmd,
 )
 from .graph import decide
-from .plan_files import is_last_phase
+from .plan_files import is_last_phase, plan_digest
 from .plan_start_gate import start_blocking_problems
 from .remit_split import _remit_verdict
 from .requests import take_request
@@ -146,6 +146,7 @@ def _record_dispatch(a, log, evs, d):
     note = retry_note.latest_note(evs, d["task"])
     if note and d["agent"] != "script":
         d["prompt"] = f"{lead_note_line(note, last_report_file(evs, d['task']))}\n{d['prompt']}"
+    plan = {"plan": plan_digest(paths(a)[0])} if d["role"] == ARCHITECT and d["task"].startswith(FIX_PLAN) else {}
     trig = is_trigger(d)
     append_event(
         log,
@@ -161,6 +162,7 @@ def _record_dispatch(a, log, evs, d):
             "head": d.get("head") or "",
             "why": d.get("why") or why_from(evs, d),
             **({"tasks": d["tasks"]} if d.get("tasks") else {}),  # a late merge batch: the tasks it covers
+            **plan,
         },
     )
     if trig:
@@ -317,6 +319,8 @@ PLAN_CHECK_RETRY = "plan_check"  # key of a retry event that carries the start-c
 def plan_check_after_report(w, log, evs, d, v) -> None:
     """A fix-plan architect report DONE: the start checks run on stage folder W at once. Problems go back as the note of one more fix-plan run (one retry event, the retry note path); a clean plan changes nothing."""
     if d["role"] != ARCHITECT or not d["task"].startswith(FIX_PLAN) or v != DONE:
+        return
+    if d.get("plan") == plan_digest(w):  # the round wrote no task: the stage plan is unchanged, nothing new to check
         return
     probs = start_blocking_problems(w)
     if probs and not any(e["ev"] == EV_RETRY and e.get(PLAN_CHECK_RETRY) and e["task"] == d["task"] for e in evs):

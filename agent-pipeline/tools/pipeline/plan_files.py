@@ -1,5 +1,6 @@
 """Plan.md / TASKS.md / task-N.md formats written by plan.py (parsed by tasks.parse_tasks and brieflint) and the folder rules."""
 
+import hashlib
 import os
 import re
 
@@ -98,6 +99,12 @@ from .plan_phases import (
 )
 from .stagedir import resolve_stage
 from .util import read_jsonl, read_text, work_path, write_text
+
+
+def plan_digest(w) -> str:
+    """-> a digest of the stage plan (TASKS.md) of stage dir W now: a fix-plan dispatch records it, so its report shows whether the round wrote a task."""
+    return hashlib.sha256(read_text(os.path.join(w, TASKS_FILE)).encode()).hexdigest()
+
 
 QRUN = f"{tool_cmd('qrun.py')} -- "
 QRUN_HEAD = re.compile(rf"\s*{QRUN_PATTERN}(?:\s|$)")  # a command that already starts with qrun, in the path form or as the cs- wrapper
