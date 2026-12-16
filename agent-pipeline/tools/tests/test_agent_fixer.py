@@ -98,6 +98,10 @@ class FixerAgent(unittest.TestCase):
         self.assertIn(LATER_PHRASE, self.text)
         self.assertIn("later.md", self.text)
 
+    def test_report_names_changed_files_and_commits_them(self):
+        self.assertIn("\nfiles: <repo-relative", self.text)
+        self.assertIn("wt.py commit", self.text)
+
     def test_names_no_allowlist_or_denylist(self):
         lowered = self.text.lower()
         self.assertNotIn("allowlist", lowered)
