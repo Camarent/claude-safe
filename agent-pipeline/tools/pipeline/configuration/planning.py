@@ -402,6 +402,20 @@ AFFECTED_CODE_EXTS = (
 AFFECTED_TEST_DIRS = {"test", "tests"}  # a file under a directory of this name is a test file
 AFFECTED_SOURCE_ROOT = f"{PIPELINE_SRC_DIR}/tools"  # import root of the pipeline package: a planned path maps to its dotted module under it; its `tests` dir is scanned for importers
 AFFECTED_SHOWN = 5  # tests named in one `affected:` line
+SNAPSHOT_SUFFIXES = (
+    ".html",
+    ".htm",
+    ".svg",
+    ".xml",
+)  # default markup suffixes of a Predicted path whose snapshot tests join its Affected tests (plan_affected_set.expected_tests)
+SNAPSHOT_SUFFIXES_KEY = "snapshot_suffixes"  # the project pipeline.json key that replaces SNAPSHOT_SUFFIXES
+SNAPSHOT_MARKERS = (
+    "toMatchSnapshot",
+    "toMatchInlineSnapshot",
+    "toMatchFileSnapshot",
+    "assert_snapshot",
+)  # default snapshot calls a test file holds to count as a snapshot test
+SNAPSHOT_MARKERS_KEY = "snapshot_markers"  # the project pipeline.json key that replaces SNAPSHOT_MARKERS
 NEG_WARN_PREFIX = "neg:"  # warning prefix of that rule; plan_check.errors_of never fails on it
 SKIP_GATE_RE = r"pytest\.mark\.skipif|pytest\.skip\("  # a task file that skips a test: cs-qrun exits 3 on it (plan_rules.check_skip_gate)
 SKIP_GATE_WARN_PREFIX = "skip-gate:"  # warning prefix of that rule; plan_check.errors_of never fails on it

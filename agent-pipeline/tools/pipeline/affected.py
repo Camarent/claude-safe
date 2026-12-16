@@ -7,7 +7,8 @@ The architect runs it on the planned paths and pastes the result into the task's
 A planned path maps to a dotted module name relative to the source root (`agent-pipeline/tools`): `pipeline.plan_review`.
 A test imports it when its `import` or `from ... import` names that module (or a name inside it).
 A test also counts when its text contains the file name of a planned path (`plan_check.py`), a plain substring check:
-a test that pins a file by name (an ast or text scan) is affected by that file even without an import."""
+a test that pins a file by name (an ast or text scan) is affected by that file even without an import.
+A planned path with a markup suffix (`card.html`) also counts each test file that names its file name or stem and calls a snapshot marker (`toMatchSnapshot`)."""
 
 import ast
 import json
@@ -21,6 +22,12 @@ AFFECTED_TEST_NAME_RE = re.compile(r"(?:test_[^/]+|[^/]+_test|[^/]+\.(?:test|spe
 
 # The wrapper's test subcommand, which passes its arguments to ptest.py; mirrors plan_ptest.DEV_TEST_CMD (this script runs without the pipeline package).
 DEV_TEST_CMD = ("scripts/dev.sh", "test")
+
+# Snapshot defaults and their pipeline.json keys; mirror planning.SNAPSHOT_* (this script runs without the pipeline package).
+SNAPSHOT_SUFFIXES = (".html", ".htm", ".svg", ".xml")
+SNAPSHOT_SUFFIXES_KEY = "snapshot_suffixes"
+SNAPSHOT_MARKERS = ("toMatchSnapshot", "toMatchInlineSnapshot", "toMatchFileSnapshot", "assert_snapshot")
+SNAPSHOT_MARKERS_KEY = "snapshot_markers"
 
 
 def runs_ptest(cmd) -> bool:
@@ -64,20 +71,43 @@ def _test_files(tests_dir, recursive):
             return
 
 
-def importers(paths, tests_dir, root, recursive=True) -> list[str]:
-    """-> sorted test files under tests_dir (relative to it) that import a module of any planned path or name a planned file. RECURSIVE False keeps only the flat tests dir (a runner that does not walk sub-folders). Helpers and conftest.py are never listed: only names AFFECTED_TEST_NAME_RE matches."""
+def markup_names(paths, suffixes) -> set[str]:
+    """-> the file name and the stem of each planned path whose suffix is in SUFFIXES (`card.html`, `card`)."""
+    names: set[str] = set()
+    for p in paths:
+        base = os.path.basename(p)
+        stem, suffix = os.path.splitext(base)
+        if suffix in suffixes:
+            names.update((base, stem))
+    return names
+
+
+def snapshot_reads(text, names, markers) -> bool:
+    """-> True when a test TEXT names one of NAMES (a markup file's name or stem) and calls one of MARKERS (a snapshot call)."""
+    return bool(names) and any(marker in text for marker in markers) and any(name in text for name in names)
+
+
+def _names_planned(name, text, wanted, file_names, markup, markers) -> bool:
+    """-> True when a test file NAME with TEXT imports a planned module, names a planned .py file, or is a snapshot test of a planned markup file."""
+    py_hit = name.endswith(".py") and (imported_names(text) & wanted or any(file_name in text for file_name in file_names))
+    return bool(py_hit or snapshot_reads(text, markup, markers))
+
+
+def importers(paths, tests_dir, root, recursive=True, suffixes=(), markers=()) -> list[str]:
+    """-> sorted test files under tests_dir (relative to it) that import a module of any planned path, name a planned file, or are a snapshot test of a planned markup file (SUFFIXES, MARKERS). RECURSIVE False keeps only the flat tests dir (a runner that does not walk sub-folders). Helpers and conftest.py are never listed: only names AFFECTED_TEST_NAME_RE matches."""
     wanted = {m for m in (module_name(p, root) for p in paths) if m}
     file_names = {os.path.basename(p) for p in paths if p.endswith(".py")}
-    if not wanted and not file_names:
+    markup = markup_names(paths, suffixes)
+    if not wanted and not file_names and not markup:
         return []
     found = []
     for dirpath, name in _test_files(tests_dir, recursive):
-        if not name.endswith(".py") or not AFFECTED_TEST_NAME_RE.fullmatch(name):
-            continue
+        if not AFFECTED_TEST_NAME_RE.fullmatch(name) or (not name.endswith(".py") and not markup):
+            continue  # only a snapshot test can name a markup file, so other languages are read for one
         full = os.path.join(dirpath, name)
         with open(full, encoding="utf-8") as fh:
             text = fh.read()
-        if imported_names(text) & wanted or any(file_name in text for file_name in file_names):
+        if _names_planned(name, text, wanted, file_names, markup, markers):
             found.append(os.path.relpath(full, tests_dir))
     return sorted(found)
 
@@ -107,12 +137,27 @@ def _flat_runner(repo) -> bool:
     return False
 
 
+def _project_list(repo, key, default) -> tuple:
+    """-> the list under KEY in pipeline.local.json over pipeline.json at REPO, DEFAULT when neither holds a list (or REPO is None)."""
+    for name in ("pipeline.local.json", "pipeline.json"):
+        try:
+            with open(os.path.join(repo, name), encoding="utf-8") as fh:
+                value = json.load(fh).get(key)
+        except (OSError, ValueError, TypeError):
+            continue
+        if isinstance(value, list):
+            return tuple(value)
+    return tuple(default)
+
+
 def main(argv) -> int:
     """CLI: prints the affected test files of the planned paths as one comma-separated line; only the files the project's runner discovers (flat tests dir when its affected_test_cmd runs ptest)."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     repo = _repo_of(root)
     recursive = repo is None or not _flat_runner(repo)
-    print(",".join(importers(argv, os.path.join(root, "tests"), root, recursive=recursive)))
+    suffixes = _project_list(repo, SNAPSHOT_SUFFIXES_KEY, SNAPSHOT_SUFFIXES) if repo else SNAPSHOT_SUFFIXES
+    markers = _project_list(repo, SNAPSHOT_MARKERS_KEY, SNAPSHOT_MARKERS) if repo else SNAPSHOT_MARKERS
+    print(",".join(importers(argv, os.path.join(root, "tests"), root, recursive=recursive, suffixes=suffixes, markers=markers)))
     return 0
 
 
