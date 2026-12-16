@@ -151,7 +151,9 @@ class OpsStepsTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"PIPELINE_PUBLIC_FORBIDDEN_WORDS": "sauce"}):
             ok, lines = ops_steps.public_words_gate(self.d)
             self.assertFalse(ok)
-            self.assertEqual(lines, ["README.md:2: sauce", "add to docs/public-words-baseline.txt: README.md\tsauce\tthe sauce is here"])
+            self.assertEqual(len(lines), 2)
+            self.assertRegex(lines[0], r"^README\.md:2: sauce \(commit [0-9a-f]{40}\)$")
+            self.assertEqual(lines[1], "add to docs/public-words-baseline.txt: README.md\tsauce\tthe sauce is here")
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 rc = ops_steps.main(["public-words", "--dir", self.d])
@@ -236,7 +238,9 @@ class OpsStepsTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"PIPELINE_PUBLIC_FORBIDDEN_WORDS": "sauce"}), self._gh_says('{"isPrivate": false}'):
             ok, lines = ops_steps.public_words_gate(self.d)
         self.assertFalse(ok)
-        self.assertEqual(lines, ["README.md:1: sauce", "add to docs/public-words-baseline.txt: README.md\tsauce\tthe sauce is here"])
+        self.assertEqual(len(lines), 2)
+        self.assertRegex(lines[0], r"^README\.md:1: sauce \(commit [0-9a-f]{40}\)$")
+        self.assertEqual(lines[1], "add to docs/public-words-baseline.txt: README.md\tsauce\tthe sauce is here")
 
     def test_public_words_failed_ls_files_fails_closed(self):
         self._repo_with_doc("the sauce is here\n")
