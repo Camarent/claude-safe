@@ -94,6 +94,14 @@ KIND_LEVELS = {
 
 KIND_RE = re.compile(r"([a-z][a-z-]*):")  # a problem line starts with this token
 
+# level -> the word `cs-plan check` prints beside a finding: errors block, warnings are advisory
+LEVEL_MARKS = {ERROR: "error", WARN: "advisory"}
+
+
+def level_mark(problem: "Problem") -> str:
+    """-> the word for PROBLEM's level: `error` or `advisory`, read from KIND_LEVELS (the single source of levels)."""
+    return LEVEL_MARKS[KIND_LEVELS.get(problem.kind, ERROR)]
+
 
 class Problem(str):
     """A problem line: equal to TEXT; KIND is its leading `kind:` token, LEVEL is ERROR or WARN."""
