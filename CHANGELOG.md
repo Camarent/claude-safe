@@ -3,6 +3,27 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.16] - 2026-12-16
+
+### Added
+
+- heavy gate slot and gate_heavy settings
+
+### Fixed
+
+- keep testrun.py mode 644
+- a Mode line wins over the shebang exec bit when index equals HEAD
+- e2e rule is an advisory for a finish phase and fix tasks
+- run worktree setup before acceptance prep
+
+### Changed
+
+- heavy gate brief line and Mode line wording
+- document heavy gate slot and process-group kill
+- format the Mode line fix
+- pins test line, e2e advisory, acceptance worktree setup
+- collapse PINNED_TESTS_FIELD to one line (formatter)
+
 ## [0.6.15] - 2026-12-16
 
 ### Fixed
