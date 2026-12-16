@@ -67,6 +67,11 @@ Phase gate: a UI phase that has no owner step or real-data run is not done. Its 
 - Per-wave sharing: the `shared:` warning covers registry and data files too and never fails; see `orch-pipeline.md`.
 - Affected tests: a path in `Affected tests:` must be a repo file, a bare name found under the repo, or a Predicted path of the task (`check_affected_missing`, `plan_check_task.py`). `cs-plan edit-task --affected` sets it.
 
+## Levels and repair (`cs-plan check`)
+- Each finding is marked `[error]` or `[advisory]`. An error blocks the plan: clear every error before the report, and the check must print `OK`. An advisory never blocks: fix it only when cheap.
+- `cs-plan rewave --stage S [--id N]` moves each late task to its earliest wave. A move that shares Predicted paths or goes ahead of a depends target is refused; fix that by hand.
+- `cs-plan check --stage S --fix` repairs the mechanical findings first, then checks. Run the check again after it: a finding that stays needs a hand edit.
+
 ## Check-error fixes (`cs-plan check` prefixes)
 Each check prefix and the fix. The prefix is the first word of the `cs-plan check` error.
 - `regex-anchor:` a Test or Done grep with a regex, no `-F`, over a folder, a glob or several files, has no anchor (`^`, `\b`, `\<`, `\>`, or a full `path:line`), so a substring hit in any doc line passes. Fix: anchor it, use `grep -F`, or name one file.
