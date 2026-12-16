@@ -137,6 +137,43 @@ class TestHeld(unittest.TestCase):
         self.assertTrue(entered.wait(WAIT_S), "waiter stayed blocked while slot-1 was free")
         w.join(WAIT_S)
 
+    def test_heavy_runners_never_overlap_and_plain_runner_overlaps_heavy(self):
+        heavy_gauge = Gauge()
+        spin = Spinner()
+        heavy_inside = threading.Event()  # set once the first heavy runner holds the heavy slot
+        plain_inside = threading.Event()  # set once a plain runner is inside beside the heavy one
+        overlap = []
+
+        def first_heavy():
+            with gate_slots.held(3, self.base, spin, heavy_n=1):
+                heavy_gauge.enter()
+                heavy_inside.set()
+                plain_inside.wait(WAIT_S)  # a plain runner must enter while this heavy runner holds
+                spin.blocked.wait(WAIT_S)  # and the second heavy runner must find the heavy slot taken
+                heavy_gauge.leave()
+
+        def plain():
+            heavy_inside.wait(WAIT_S)
+            with gate_slots.held(3, self.base, spin):
+                overlap.append(heavy_gauge.active == 1)
+                plain_inside.set()
+
+        def second_heavy():
+            heavy_inside.wait(WAIT_S)
+            with gate_slots.held(3, self.base, spin, heavy_n=1):
+                heavy_gauge.enter()
+                heavy_gauge.leave()
+
+        run_all([first_heavy, plain, second_heavy])
+        self.assertTrue(spin.blocked.is_set(), "second heavy runner never found the heavy slot taken")
+        self.assertEqual(heavy_gauge.peak, 1)
+        self.assertEqual(overlap, [True], "plain runner did not overlap the heavy runner")
+
+    def test_heavy_zero_takes_no_heavy_slot(self):
+        with gate_slots.held(1, self.base, heavy_n=0):
+            pass
+        self.assertEqual(os.listdir(self.base), ["slot-0"])  # heavy_n 0 = not heavy: only the normal slot file
+
     def test_zero_means_no_cap(self):
         with gate_slots.held(0, self.base), gate_slots.held(0, self.base):
             pass
