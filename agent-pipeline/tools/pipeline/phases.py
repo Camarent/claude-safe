@@ -226,6 +226,8 @@ from .steps import last_verdict, step
 from .steps import ops_as_script as ops_as_script
 from .util import paths
 
+SUBJECT_FORM = "<type>(<area>): <what>"  # the squash commit subject every merge path writes
+
 
 def gate_text(cfg, merge=False) -> str:
     """-> the test commands for a prompt: the gates as `name: cmd` (with MERGE the `gates_merge` ones too), or a generic phrase without gates."""
@@ -271,9 +273,9 @@ def _release_message(a, cfg, name):
     skip = f"then run `{tool_cmd('orch.py')} skip {name_of_stage(S)} --step master-merged` so cleanup, push, republish and index follow."
     extra = _nested_note(a, br, rel) if pr_mode.derived(a) else ""
     if pr_mode.derived(a) and pr_mode.pr_active(a):
-        return f"Stage {S}: CI is green on the PR of `{br}`. Squash-merge it on GitHub with `gh pr merge {br} --squash --delete-branch` (title `<type>(<area>): <what>`){extra}, {skip}"
+        return f"Stage {S}: CI is green on the PR of `{br}`. Squash-merge it on GitHub with `gh pr merge {br} --squash --delete-branch` (title `{SUBJECT_FORM}`){extra}, {skip}"
     if pr_mode.gh_down(a):
-        return f"Stage {S}: {pr_mode.down_reason(a)}, and the repo has an `origin`, so nothing merged `{br}` (no PR steps, no `local-merge`, no push). Merge it into `{rel}` by hand (`gh pr merge {br} --squash` after `gh auth login`, or a local squash and push), confirm with `git log {rel} -1`, {skip}"
+        return f"Stage {S}: {pr_mode.down_reason(a)}, and the repo has an `origin`, so nothing merged `{br}` (no PR steps, no `local-merge`, no push). Merge it into `{rel}` by hand (`gh pr merge {br} --squash` after `gh auth login`, or a local squash and push; the squash commit subject is `{SUBJECT_FORM}`), confirm with `git log {rel} -1`, {skip}"
     if pr_mode.derived(a):
         return f"Stage {S}: the `local-merge` step already squashed `{br}` into `{rel}` in each repo that has no PR flow (no `origin`, no usable `gh`, pr set to false, and the nested repos). Confirm with `git log {rel} -1`, {skip}"
     return f"Stage {S}: merge `{br}` into `{rel}` now with `git merge --ff-only` (practices/branches.md), {skip}"
@@ -441,13 +443,14 @@ def _docs_links_note(a) -> str:
 
 
 def _docs_step(a, cfg):
-    S = a.stage
+    S, rel = a.stage, cfg.get("branch_release")  # rel: the release branch the BASE-RED check runs on
     return step(
         "final-docs",
         "docs-writer",
         MODEL_HAIKU,
         f"Stage {S}: update mode. Docs root, first match wins: a `docs:` line in .work/{S}/TASKS.md, then in PROGRESS.md, then the `## Docs` section of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); `docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, write nothing.{_docs_links_note(a)} Changed files: git diff of the stage on `{_wb(a, cfg)}`; collect the DOCS-STALE lines of .work/{S}/report-*.md. When the docs are done, commit them on `{_wb(a, cfg)}`: `git add` only the files you changed (docs/ and the CLAUDE.md Docs section), subject `docs(<scope>): <what>`, TZ=UTC, `-F msgfile`; leave nothing uncommitted."
         " Locate code with `lp nav outline FILE` and `lp nav symbols NAME` (exact), not a modules list."
+        f" BASE-RED: if a check fails, run the same check on the release branch `{rel}` in a scratch worktree (`git -C <repo> worktree add --detach <scratchpad>/base {rel}`, remove it after). When the base run gives identical output and the failure names no file you changed, write the line `BASE-RED: <check>` and VERDICT: DONE; a failure that differs from the base or names a changed file is still VERDICT: BLOCKED."
         f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it prints (a clean run prints nothing to fix)."
         + tail(a, "{rid}", allowed(DONE, BLOCKED)),
         {DONE},
