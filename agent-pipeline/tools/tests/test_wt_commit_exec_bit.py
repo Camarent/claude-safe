@@ -80,6 +80,5 @@ class CommitExecBitTest(unittest.TestCase):
         self.assertEqual(self.mode_of("old.sh"), "100644")
 
 
-
 if __name__ == "__main__":
     unittest.main()

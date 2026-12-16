@@ -239,7 +239,9 @@ def _apply_modes(a_dir, stage, task, rel, w):
     if not brief.is_file():
         return
     staged = set(git(w, "diff", "--cached", "--name-only", "--diff-filter=ACMR").split("\n"))
-    staged |= set(git(w, "diff", "HEAD", "--name-only", "--diff-filter=ACMR").split("\n"))  # a shebang +x can make the index equal HEAD while the disk mode differs
+    staged |= set(
+        git(w, "diff", "HEAD", "--name-only", "--diff-filter=ACMR").split("\n")
+    )  # a shebang +x can make the index equal HEAD while the disk mode differs
     for mpath, mode in mode_lines(brief.read_text(encoding="utf-8", errors="replace")):
         local = mpath[len(rel) + 1 :] if rel else mpath
         if rel and not mpath.startswith(rel + "/"):
