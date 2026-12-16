@@ -89,6 +89,12 @@ class TestChangedTestFiles(unittest.TestCase):
         )
         self.assertEqual(len(calls), 1)
 
+    def test_source_module_named_like_a_test_is_not_run(self):
+        _verdict, _note, calls = self.run_case(
+            "Test: scripts/dev.sh test test_listed.py\n", [self.LISTED], ["agent-pipeline/tools/pipeline/phases_test.py"], red_name="phases_test.py"
+        )
+        self.assertEqual(len(calls), 1)
+
     def test_path_selector_runner_gets_the_path(self):
         verdict, _note, calls = self.run_case("Test: pytest tests/test_listed.py\n", [self.LISTED], [self.NEW])
         self.assertEqual(verdict, "DONE")

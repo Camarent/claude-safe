@@ -32,6 +32,7 @@ from pipeline import (
 )
 from pipeline.configuration import (
     ADD_REPO_CMD,
+    AFFECTED_NOT_TEST_PATHS,
     AFFECTED_RUN_MAX,
     AFFECTED_SKIP_DIRS,
     AFFECTED_SKIP_FILE,
@@ -267,7 +268,7 @@ def _changed_test_files(cwd, base):
     runnable: list[str] = []
     skipped: list[str] = []
     for name in sorted(names):
-        if not re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(name)):
+        if name in AFFECTED_NOT_TEST_PATHS or not re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(name)):
             continue
         in_skipped_dir = any(p in AFFECTED_SKIP_DIRS for p in name.split(REPO_PATH_SEP)[:-1])
         (skipped if in_skipped_dir else runnable).append(name)
