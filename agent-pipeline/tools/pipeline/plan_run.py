@@ -35,6 +35,7 @@ from .plan_brief_rules import brief_rules
 from .plan_check import check_feature, check_stage, errors_of, publish_problems_in, publish_urls, repo_of, tasks_files
 from .plan_convert import convert_stage_to_phases
 from .plan_files import TASK_FIELDS, feature_dir, read_phases, tasks_path
+from .plan_fix import fix_stage
 from .plan_phases import PlanError
 from .plan_problem import Problem
 from .plan_test_autofix import autofix_stage
@@ -59,7 +60,8 @@ BRIEF_CHECKLIST = (
     "- Wave and depends: a task that uses code another task adds goes in a later wave, with `--depends` on that task.\n"
     "- Docs tasks: a docs task that cites new code runs in a later wave than that code, with depends on it; a docs task never shares a wave with the code it documents.\n"
     "- Size: each task fits one agent turn budget (about 25 turns); split a larger task.\n"
-    f"- Run `{PLAN} check` on the plan and fix every problem it prints before you reply.\n"
+    "- Findings: each one is marked `[error]` or `[advisory]`. An error blocks the check: fix it. An advisory never blocks: fix it only if cheap.\n"
+    f"- Run `{PLAN} check` on the plan and fix every error it prints before you reply.\n"
 )
 
 
@@ -137,6 +139,9 @@ def check_now(a, goal="") -> tuple[int, list[str]]:
     """Check what the architect wrote: Plan.md means the big route, else the one stage; plus the request's `PUBLISH:` line."""
     d = feature_dir(a)
     ensure_publish(a, goal)
+    for sd in stage_dirs(a):  # repair the mechanical findings first: the architect never sees them
+        if os.path.isdir(sd):
+            fix_stage(sd, repo_of(sd))
     n, probs = check_feature(a, d) if os.path.exists(os.path.join(d, PLAN_FILE)) else check_stage(d)
     return n, [*probs, *publish_problems(a, goal)]
 

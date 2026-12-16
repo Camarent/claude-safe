@@ -25,6 +25,21 @@ ccn_check() {
   run lizard "${paths[@]}" -l python -l javascript -C "$limit" -x "*/tests/*" -w
 }
 
+# pytest_targets [ARG...]: a basename glob (has *, no slash, not an option) expands to the files under the repo that match it;
+# a glob with no match, and every other argument, passes through unchanged so pytest reports it
+pytest_targets() {
+  local a hit matched
+  for a in "$@"; do
+    if [[ "$a" == *'*'* && "$a" != */* && "$a" != -* ]]; then
+      matched=0
+      while IFS= read -r hit; do printf '%s\n' "${hit#"$root"/}"; matched=1; done < <(find "$root" \( -name .git -o -name .uv \) -prune -o -type f -name "$a" -print)
+      if [ "$matched" -eq 0 ]; then printf '%s\n' "$a"; fi
+    else
+      printf '%s\n' "$a"
+    fi
+  done
+}
+
 case "${1:-}" in
   sync)  if [ -L "$uvdir" ]; then echo "shared venv: $(readlink -f "$uvdir")"; fi   # a worktree's .uv is a symlink to the main checkout's venv: sync writes through the link to that venv
          uv sync --frozen 2>/dev/null || { uv lock && uv sync --frozen; } ;;
@@ -37,7 +52,7 @@ case "${1:-}" in
   fmt)   run ruff format "${@:2}" ;;   # format the given files (the dev brief's dev_format_cmd); no args = the whole tree
   fix)   run ruff format . ; run ruff check --fix --unfixable F401 . ;;   # format first (check exits 1 while findings remain); F401 stays manual: some "unused" imports are re-exports
   test|ptest)  ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run python agent-pipeline/tools/ptest.py "${@:2}" ;;   # parallel, one file per process (patterns optional); ptest is the alias the task Test lines use
-  pytest) ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q "${@:2}" ;;   # serial runner, for -k / single tests
+  pytest) mapfile -t targets < <(pytest_targets "${@:2}"); ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q ${targets[@]+"${targets[@]}"} ;;   # serial runner, for -k / single tests
   itest) PIPELINE_PROJECT_DIR="${PIPELINE_PROJECT_DIR:-$root}" run pytest -q agent-pipeline/tools/tests/integration "${@:2}" ;;   # real project settings, read-only; default: this repo root (set PIPELINE_PROJECT_DIR to point elsewhere)
   cov)   ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run python agent-pipeline/tools/ptest.py --cov "${@:2}" ;;   # parallel coverage (one file per process, data combined)
   covx)  ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q -n auto --cov --cov-report=term-missing:skip-covered "${@:2}" ;;   # trial: xdist parallel pytest with coverage combined (opt-in; cov stays on ptest)

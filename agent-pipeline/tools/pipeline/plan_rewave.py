@@ -30,6 +30,20 @@ def _wave_line_rewrite(d, tid, wave) -> str:
     return text
 
 
+def set_wave(d, tid, wave) -> None:
+    """Move TID to WAVE (edit-task --wave); a PlanError, nothing written, when the move shares a Predicted path with a task of WAVE or goes ahead of a depends target."""
+    ents = read_entries(d)
+    e = next(x for x in ents if x["id"] == tid)
+    modes = {x["id"]: task_path_modes(d, x["id"]) for x in ents}
+    why = _refusal(e, wave, ents, modes)
+    if why:
+        raise PlanError(f"rewave: cannot move {tid} to wave {wave}: it {why}")
+    text = _wave_line_rewrite(d, tid, wave)
+    e["wave"] = wave
+    write_tasks(d, ents)
+    write_text(os.path.join(d, f"{tid}.md"), text)
+
+
 def rewave(d, task_id=None) -> list[tuple[str, int, int]]:
     """-> [(task id, old wave, new wave)] for each late task moved (only TASK_ID when given); [] when none is late, and then nothing is written. A PlanError, nothing written, when a move shares a Predicted path with a task of its target wave or goes ahead of a depends target."""
     ents = read_entries(d)
