@@ -13,7 +13,7 @@ from .util import read_text
 def _tracked(d) -> set[str]:
     """Repo-relative paths of the tracked files of the repo holding D; empty when D is no git work tree."""
     try:
-        out = gitx.try_out(d, "ls-files", "--full-name", "-z")
+        out = gitx.try_out(d, "ls-files", "--full-name", "-z", "--", ":/")
     except (OSError, subprocess.TimeoutExpired):
         return set()
     return set(out.split("\0")) if out else set()
