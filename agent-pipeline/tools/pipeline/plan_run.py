@@ -59,6 +59,7 @@ BRIEF_CHECKLIST = (
     "- Predicted paths: every file the task edits, relative to the project root.\n"
     "- Wave and depends: a task that uses code another task adds goes in a later wave, with `--depends` on that task.\n"
     "- Docs tasks: a docs task that cites new code runs in a later wave than that code, with depends on it; a docs task never shares a wave with the code it documents.\n"
+    "- Scope boundary: a code task whose work sits next to a shared module names its boundary in one line, `Scope: X only, do not touch Y`; the dev may still touch Y when a test or gate needs it.\n"
     "- Size: each task fits one agent turn budget (about 25 turns); split a larger task.\n"
     "- Findings: each one is marked `[error]` or `[advisory]`. An error blocks the check: fix it. An advisory never blocks: fix it only if cheap.\n"
     f"- Run `{PLAN} check` on the plan and fix every error it prints before you reply.\n"

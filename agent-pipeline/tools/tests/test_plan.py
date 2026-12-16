@@ -108,6 +108,10 @@ class PlanTest(unittest.TestCase):
             *extra,
         )
 
+    def scope(self, n, paths):  # boundary line the scope-boundary rule asks for: the fixture Pattern a/x.js is outside these paths
+        with open(f"{self.d}/.work/s/{tid(n)}.md", "a", encoding="utf-8") as f:
+            f.write(f"Scope: {paths} only, do not touch a/x.js\n")
+
     def stage(self):
         os.makedirs(os.path.join(self.d, "docs"), exist_ok=True)  # the docs flag needs a docs/ folder or a docs: line (plan check)
         self.assertEqual(self.p("stage-init", "--stage", "s", "--goal", "g", "--flags", "ui docs")[0], 0)
@@ -141,6 +145,7 @@ class PlanTest(unittest.TestCase):
         got = parse_tasks(t)
         self.assertEqual([(x["id"], x["wave"], x["owner_sonnet"]) for x in got], [(tid(1), 1, False), (tid(2), 1, False), (tid(3), 2, False)])
         self.assertTrue(parse_flags(t)["ui"] and parse_flags(t)["docs"])
+        self.scope(2, "b/y.js")
         self.assertEqual(self.p("check", "--stage", "s")[1].strip(), "OK 3 tasks")
 
     def test_generated_task_passes_brieflint(self):
@@ -201,6 +206,8 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "1", "--field", "bogus", "--value", "x")[0], 2)
         self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "9", "--field", "done", "--value", "x")[0], 2)
         self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "1", "--field", "paths", "--value", "b/y.js")[0], 2)
+        self.scope(1, "c/z.js")
+        self.scope(2, "b/y.js")
         self.assertEqual(self.p("check", "--stage", "s")[1].strip(), "OK 2 tasks")
 
     def test_edit_task_two_test_values_write_two_test_lines(self):

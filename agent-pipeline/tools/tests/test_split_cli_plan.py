@@ -12,7 +12,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from pipeline import cli_plan, cli_plan_batch, plan_run
 from pipeline import plan_files as pf
-from pipeline.configuration import OPEN_ASK_NOTICE, PLAN_REVIEW_SKIPPED_NOTICE
+from pipeline.configuration import OPEN_ASK_NOTICE, PLAN_REVIEW_SKIPPED_NOTICE, REUSE_OPT
 from tests.support.tmpdirs import tracked_mkdtemp
 
 # Every name the module defined before the split (cmd_batch and the edit helpers are reached through cli_plan).
@@ -172,6 +172,28 @@ class PlanProblemNoticeTest(unittest.TestCase):
             rc = plan_run._plan_problems_out(["tasks: task-1 has no Test line"])
         self.assertEqual(rc, 2)
         self.assertIn(PLAN_REVIEW_SKIPPED_NOTICE, out.getvalue().splitlines())
+
+    def test_notice_names_the_reuse_option(self):
+        self.assertIn(REUSE_OPT, PLAN_REVIEW_SKIPPED_NOTICE)
+
+
+def _orchestrator_md() -> Path:
+    """-> the ORCHESTRATOR.md of this checkout, found by walking up from this test file."""
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "agent-pipeline" / "ORCHESTRATOR.md"
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError("agent-pipeline/ORCHESTRATOR.md not found above this test file")
+
+
+class ReRunGuidanceTest(unittest.TestCase):
+    """The ORCHESTRATOR.md bullet that tells the lead how to re-run a BLOCKED plan names the reuse option."""
+
+    def test_blocked_plan_bullet_names_the_reuse_option(self):
+        lines = _orchestrator_md().read_text(encoding="utf-8").splitlines()
+        bullets = [ln for ln in lines if ln.startswith("- A plan that ends BLOCKED is never re-sliced")]
+        self.assertEqual(len(bullets), 1)
+        self.assertIn(REUSE_OPT, bullets[0])
 
 
 if __name__ == "__main__":

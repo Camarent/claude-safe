@@ -30,6 +30,7 @@ _SUBMODULES = (
     "paths",
     "pipeline_src",
     "planning",
+    "planning_scope",
     "project",
     "provider_literals",
     "public",

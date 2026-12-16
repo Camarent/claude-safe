@@ -10,12 +10,12 @@
     cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished stage's folder aside first)
     cs-plan task --stage S --id N --title T --paths p1,p2 --test CMD --done TEXT [--wave W] [--depends N,M]
                  [--pattern file:line] [--affected "tests|none"] [--turns 25]
-                 [--type code|report|webtest|research] [--outputs p] [--inputs p,q]   task-N.md + TASKS.md entry + Graph (same-wave tasks must not share paths)
+                 [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...   task-N.md + TASKS.md entry + Graph (same-wave tasks must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are merged
     cs-plan edit-task --stage S --id N --wave W           move task-N to wave W; refused when it shares Predicted paths with a task of W or goes ahead of a depends target
     cs-plan rewave --stage S [--id N]                     move each late task (or task-N) to its earliest wave; refused when a move shares Predicted paths or goes ahead of a depends target
     cs-plan task --stage S --before N --title T --paths p1,p2 --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also while waves run (see ORCHESTRATOR.md)
-    cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected); TASKS.md kept in sync
+    cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected mode); mode is "<repo-path> <octal>" and replaces the Mode line of that path, or adds one; TASKS.md kept in sync
     cs-plan check --stage S [--fix] | --feature F         `OK n tasks` or one problem per line, each marked [error] or [advisory] (exit 2); --fix first repairs the mechanical findings of the stage
     cs-plan dryrun --stage S                              run each task's `Dry run: <cmd>  # expect > N changes` in a temp worktree; exit 2 when a tool is a no-op
     cs-plan testrun --stage S                             run each task's `Test:` line once in a temp worktree of HEAD; exit 2 when no test matches or the command cannot run (a failing test is accepted)
@@ -27,7 +27,19 @@ import argparse
 import os
 import sys
 
-from . import cli_plan_batch, launcher_guard, plan_check, plan_dryrun, plan_insert, plan_replan, plan_rewave, plan_stage_finished, plan_testrun, pr_mode
+from . import (
+    cli_plan_batch,
+    launcher_guard,
+    plan_check,
+    plan_dryrun,
+    plan_insert,
+    plan_replan,
+    plan_rewave,
+    plan_run_guard,
+    plan_stage_finished,
+    plan_testrun,
+    pr_mode,
+)
 from . import plan_files as pf
 from .branches import dirty_block, red_base_block
 from .cli_plan_batch import (  # the batch and edit-task helpers moved here; re-exported
@@ -64,10 +76,8 @@ from .configuration import (
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
-    OLD_RUN_DIR,
-    OLD_RUN_NAME_FORMAT,
     OPEN_ASK_NOTICE,
-    REPORTS_DIR,
+    REUSE_OPT,
     project,
 )
 from .fixer_hook import read_open_asks
@@ -365,30 +375,17 @@ def _blocked(a, msg):
     return EXIT_BLOCKED
 
 
-def _move_stale_reports(a) -> None:
-    """Move the entries of the feature's reports dir into a new old-run folder; nothing is deleted. A missing or empty dir does nothing."""
-    reports = os.path.join(pf.feature_dir(a), REPORTS_DIR)
-    if not os.path.isdir(reports) or not os.listdir(reports):
-        return
-    old = os.path.join(pf.feature_dir(a), OLD_RUN_DIR)
-    n = 2
-    while os.path.exists(old):
-        old = os.path.join(pf.feature_dir(a), OLD_RUN_NAME_FORMAT.format(base=OLD_RUN_DIR, n=n))
-        n += 1
-    dest = os.path.join(old, REPORTS_DIR)
-    os.makedirs(dest)
-    for name in os.listdir(reports):
-        os.replace(os.path.join(reports, name), os.path.join(dest, name))
-
-
 def cmd_run(a) -> int:
+    if msg := plan_run_guard.run_refusal(a):
+        print(msg)
+        return EXIT_BLOCKED
     _preflight_model()
     if msg := dirty_block(a):
         return _blocked(a, msg)
     if msg := red_base_block(a):
         return _blocked(a, msg)
     if not a.dry_run:
-        _move_stale_reports(a)
+        plan_run_guard.move_stale_reports(a)
     rc = run(a)
     if rc == 0:  # a valid plan: the next step is the driver run, so name its launch form
         launcher_guard.announce(project(a.dir), a.feature, a.dry_run)
@@ -449,6 +446,7 @@ def build() -> argparse.ArgumentParser:
             act.choices = [MODEL_HAIKU, MODEL_SONNET]
         if act.dest == "type":
             act.choices = list(pf.TASK_TYPES)
+    sub.choices["task"].add_argument("--mode", action="append", default=[], help="path and octal mode, e.g. tools/run.sh 755; one Mode: line per path")
     add("batch", cmd_batch, stage=True, file=True)
     add("edit-task", cmd_edit_task, stage=True, id=True)
     add("copy-input", cmd_copy_input, stage=True, src=True, dest=True)
@@ -478,6 +476,7 @@ def build() -> argparse.ArgumentParser:
     sub.choices["run"].add_argument("--dry-run", action="store_true")
     sub.choices["run"].add_argument("--model", choices=[MODEL_SONNET, MODEL_OPUS], default=MODEL_SONNET)
     sub.choices["run"].add_argument("--allow-dirty", action="store_true")
+    sub.choices["run"].add_argument(REUSE_OPT, action="store_true", help="run again in a feature folder that already holds a job")
     sub.choices["run"].add_argument(
         "--known-red",
         dest="known_red",

@@ -32,7 +32,7 @@ class StaleReportsTest(unittest.TestCase):
             f.write(text)
 
     def cmd_run(self, dry_run=False):
-        a = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=dry_run, model="sonnet")
+        a = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=dry_run, model="sonnet", reuse=True)
         with (
             mock.patch.object(cli_plan, "_preflight_model"),
             mock.patch.object(cli_plan, "dirty_block", return_value=None),
@@ -79,7 +79,7 @@ class StaleReportsTest(unittest.TestCase):
             mock.patch.object(cli_plan, "run", return_value=0) as run_mock,
             mock.patch.object(cli_plan, "_blocked", return_value=3) as blocked_mock,
         ):
-            a = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model="sonnet")
+            a = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model="sonnet", reuse=True)
             self.assertEqual(cli_plan.cmd_run(a), 3)
         blocked_mock.assert_called_once()
         run_mock.assert_not_called()

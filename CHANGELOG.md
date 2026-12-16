@@ -3,6 +3,28 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.17] - 2026-12-16
+
+### Added
+
+- keep red Test line artifacts and name the folder in the fixer prompt
+
+### Fixed
+
+- name --reuse in the plan re-run guidance
+- heavy task gate takes a normal slot when gate_heavy_slots is 0
+- exact-path patterns, dot-segment rule, logged walk bound
+- sort cs-plan re-export imports to clear ruff I001 within line limit
+- drop unused noqa on agent scope rule test import
+- sort cs-plan imports and fix reuse-guard test typing
+- heavy task gates and skipped-tier base run share the heavy slot
+
+### Changed
+
+- gate heavy slot, run --reuse, scope advisory, Mode field, gate artifacts
+- move gate artifact copy out of task gate run
+- format scope-boundary rule
+
 ## [0.6.16] - 2026-12-16
 
 ### Added

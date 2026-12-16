@@ -103,6 +103,11 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 ## Acceptance checklist
 Plan.md `## Acceptance checklist`: one `- cmd: <one shell command> (expected result)` or `- eyes: <item>` line per end-state item. `cs-plan check` rejects a line with another tag, and a cmd with `cd`, `&&`, an env prefix or an absolute main-checkout path. After the final test the `acceptance` step runs each cmd through qrun from a fresh worktree of the stage branch, writes `.work/<stage>/acceptance.md` and lists `eyes:` lines as MANUAL for the lead. A failed cmd stops before `master-merged`. Auditors read the file and never run it.
 
+## Scope boundary and Mode lines
+- Scope boundary: a code task whose Pattern file is a shared module (a file the task does not predict) names its boundary in one line: `Scope: X only, do not touch Y`. `cs-plan check` gives a `scope-boundary:` advisory (never fails) when the line or a do-not-touch phrase is missing, and prints the line to add.
+- The dev may still touch Y when a test or gate needs it, and names it under `Extra files:`.
+- Mode: `cs-plan task --mode "<repo-path> <octal>"` adds one `Mode:` line per path (for example `tools/run.sh 755`). `cs-plan edit-task --field mode --value "<repo-path> <octal>"` replaces the Mode line of that path, or adds one. The merge sets the git index mode from the line.
+
 ## Stage PR title
 The stage PR title type is `fix` unless the brief names `release: minor` or `release: major`; every pipeline stage is a patch release.
 

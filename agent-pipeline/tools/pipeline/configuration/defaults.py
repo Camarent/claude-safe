@@ -119,6 +119,17 @@ DEV_GATE_FULL_CMDS_DEFAULT = ["scripts/dev.sh cov", "scripts/dev.sh gate"]  # th
 DEV_GATE_REPEAT_MAX_DEFAULT = 1  # the `dev_gate_repeat_max` default: a red dev gate run repeats no more than this many times
 GATE_SLOTS_DEFAULT = 3  # the `gate_slots` default: gate commands running at once on this host; 0 = no cap
 GATE_HEAVY_SLOTS_DEFAULT = 1  # the `gate_heavy_slots` default: heavy gate commands running at once on this host (gate_slots.held heavy_n)
+GATE_ARTIFACT_GLOBS_DEFAULT = [
+    "test-results/**",
+    "playwright-report/**",
+    "screenshots/**",
+    "page-dumps/**",
+    "logs/**",
+]  # the `gate_artifact_globs` default: worktree-relative globs of the screenshot, page-dump and log folders a red task gate keeps (gate_artifacts.py)
+GATE_ARTIFACT_MAX_FILES = 200  # most files one red task gate run keeps as artifacts (gate_artifacts.py)
+GATE_ARTIFACT_MAX_BYTES = 50 * 1024 * 1024  # most bytes one red task gate run keeps as artifacts (gate_artifacts.py)
+GATE_ARTIFACT_MAX_VISITED = 10000  # most folder entries one artifact glob's walk lists in a worktree (gate_artifacts.py)
+GATE_ARTIFACT_GLOBS_KEY = "gate_artifact_globs"  # the PROJECT_DEFAULTS key below
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
 GATE_SLOT_DIR = "cs-gate-slots"  # the folder under the system temp dir that holds the slot files of gate_slots.py
 PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines of each red pr-ready gate run the Blocked text names
@@ -182,6 +193,7 @@ PROJECT_DEFAULTS: dict = {
     "gate_flake_rerun": True,  # a task gate run that is red reruns its red commands once, unchanged, in the job worktree; a command green on the rerun is a flake, not the task's failure (the report names it `base-flake: <test ids>`); False = every red counts
     "gate_collision_reruns": 1,  # a red task gate whose output names one test file reruns that file alone this many times; green on a rerun is a collision, not the task's failure
     "gate_base_check": True,  # a task gate run that is red also runs its red commands on the stage base (the main checkout); a command red there too is not counted against the task (the report names it); False = every red counts
+    "gate_artifact_globs": GATE_ARTIFACT_GLOBS_DEFAULT,  # worktree-relative globs of files a red task gate run keeps (gate_artifacts.py): screenshots, page dumps, logs modified during the run; [] = keep none
     "gate_watch": [],  # folders below the main checkout (e.g. ["workspace/progress"]) a task gate must not change: the gate report warns, naming the changed paths and the tests that mention them; [] = off
     "preflight_gates": True,  # plan.py run / wave.py run / wave.py feature run the gates on the base first and refuse a red base; false = no check
     "serve_commands": [],  # extra command prefixes servectl may start (the project's own dev server), e.g. ["npm run serve"]; the loopback static server is always allowed (SERVE_DEFAULT_COMMANDS). A prefix ending in <port> takes exactly one port word

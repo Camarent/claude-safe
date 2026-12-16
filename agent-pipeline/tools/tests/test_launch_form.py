@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pipeline import claude_proc, cli_plan, launcher_guard
+from pipeline import claude_proc, cli_plan, launcher_guard, plan_run_guard
 from pipeline.configuration import (
     BACKGROUND_TIMEOUT_MS,
     DRIVER_CMD_NAME,
@@ -70,7 +70,7 @@ class RedirectedRunTest(unittest.TestCase):
 
 class PlanRunLaunchLineTest(unittest.TestCase):
     def _args(self, dry_run):
-        return types.SimpleNamespace(dry_run=dry_run, feature="feat", dir=tracked_mkdtemp(), session=None)
+        return types.SimpleNamespace(dry_run=dry_run, reuse=False, feature="feat", dir=tracked_mkdtemp(), session=None)
 
     def _run(self, rc, dry_run):
         out = io.StringIO()
@@ -78,7 +78,7 @@ class PlanRunLaunchLineTest(unittest.TestCase):
             mock.patch.object(cli_plan, "_preflight_model"),
             mock.patch.object(cli_plan, "dirty_block", return_value=None),
             mock.patch.object(cli_plan, "red_base_block", return_value=None),
-            mock.patch.object(cli_plan, "_move_stale_reports"),
+            mock.patch.object(plan_run_guard, "move_stale_reports"),
             mock.patch.object(cli_plan, "run", return_value=rc),
         ]
         for p in patches:

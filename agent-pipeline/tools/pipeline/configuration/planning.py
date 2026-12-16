@@ -1,6 +1,6 @@
 """Plan and task rules: task size caps, per-file task phrases, dry-run fields and extension lists."""
 
-from .layout import WORK_DIR
+from .layout import REUSE_OPT, WORK_DIR
 from .limits import EV_DISPATCH, EV_SKIP
 from .paths import QRUN_WRAPPER
 from .pipeline_src import PIPELINE_SRC_DIR
@@ -15,9 +15,7 @@ SHELL_RUNNER_WORDS = ("bash", "sh", "zsh", "dash", "ksh")
 SHELL_COMMAND_FLAG_RE = r"-[A-Za-z]*c[A-Za-z]*"  # the argv word that makes a shell word take its command string
 AFFECTED_SKIP_FILE = "conftest.py"  # a test support file, never a test: the Affected run must not hand it to the test runner
 OPEN_ASK_NOTICE = "cs-plan: the driver has an open ask on {asks}; the new task waits for the lead to answer it"  # cs-plan task on a stage with an open driver ask: one stderr line naming the ask ids
-PLAN_REVIEW_SKIPPED_NOTICE = (
-    "plan review did not run: fix the plan problems above, then run cs-plan run again"  # cs-plan run stopped on a plan problem before the review
-)
+PLAN_REVIEW_SKIPPED_NOTICE = f"plan review did not run: fix the plan problems above, then run cs-plan run again with {REUSE_OPT}"  # cs-plan run stopped on a plan problem before the review
 AFFECTED_SKIP_DIRS = frozenset({".git", ".wt", ".venv", ".uv", "node_modules"})  # trees the Affected run does not search for a bare test file name
 REPO_PATH_SEP = "/"  # the separator of a repo path: a test-file argument with it is a path, not a bare name (testrun._runner_prefix, _changed_test_files)
 AFFECTED_TEST_NAME_RE = r"(?:test_[^/]+|[^/]+_test|[^/]+\.(?:test|spec))\.\w+"  # the basename of a test file: test_*.<ext>, *_test.<ext>, *.test.<ext>, *.spec.<ext> (conftest.py and helpers fail); affected.py repeats it, it runs without the pipeline package

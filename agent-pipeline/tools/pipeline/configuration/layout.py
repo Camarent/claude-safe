@@ -16,6 +16,10 @@ TASKGATES_SHA_NAME = (
 TASKGATES_FILE_RE = (
     "^" + TASKGATES_PREFIX + r".*\.(md|sha)$"
 )  # a task gate report (taskgates-all-<task>-<id>.md) or green marker (taskgates-<task>.sha) the driver writes: never a vibe output, even when listed
+GATE_ARTIFACT_DIR = (
+    "gate-artifacts"  # the folder below WORK_DIR/<stage> holding one run folder per red task gate run with its kept artifacts (gate_artifacts.py)
+)
+GATE_ARTIFACT_LINE = "gate artifacts: {}"  # the last line of a red task gate report: the absolute run folder of the kept artifacts
 CHAIN_FILE = "chain.md"  # the stage's dispatch chain summary inside WORK_DIR, written by orch.py
 FEATURE_HANDOFF_FILE = "ESCALATE.md"  # the planner's handoff to the stronger model, inside the feature's WORK_DIR folder
 PUBLISH_RE = r"^\s*PUBLISH\s*:\s*\S"  # the line naming artifact URLs to republish: in the request and in TASKS.md (driver republish step, plan check)
@@ -73,6 +77,7 @@ DIGEST_TASKS_CAP = 60  # earlier task lines kept in a phase digest
 DIGEST_STAT_CAP = 40  # `git diff --stat` lines kept per repo in a phase digest
 DIGEST_CHARS_CAP = 12000  # hard cap of the whole digest text in a phase context
 METRICS_LOG = "metrics.jsonl"  # a stage's session metrics inside WORK_DIR
+BASE_TIERS_LOCK_DIR = "base-tiers-lock"  # the folder under WORK_DIR/<stage> holding the one slot file that serializes the skipped-tier base runs of taskgates
 EV_FIXER_RUN = "fixer_run"  # metrics.jsonl event: one fixer session run on a paused driver's open ask
 USAGE_TOKEN_KEYS = ("input", "output", "cache_read", "cache_write")  # claude usage keys that count as tokens (claude.usage)
 FIXES_DIR = "fixes"  # the fixer's report folder inside a stage's WORK_DIR
@@ -109,9 +114,11 @@ FIXER_SKIP_SOME_LINE = (
 )
 FIXER_FALLBACK_ASK = "blocked"  # the one ask id a fixer run gets when BLOCKED.md has text but names no step the stage knows
 FIXER_PROMPT = "Open asks of this stage, each blocked the driver: {asks}. Fix each one. Write one fix report per ask at these paths, header first: {reports}"  # the fixer session's prompt; {asks} and {reports} are comma-joined lists
+FIXER_ARTIFACT_PROMPT = "Red task gate artifacts (screenshots, page dumps, logs) of this stage are kept in: {folder}. Read them when a fix needs them."  # appended to FIXER_PROMPT when the stage's gate-artifacts folder holds files; {folder} the absolute folder
 RUN_MODE = "run"  # first word of a wave call that names a stage: `run NAME` or `run --stage S`
 STAGE_OPT = "--stage"  # wave option naming the stage of a `run` call
 FEATURE_OPT = "--feature"  # wave option naming the feature of a `feature` call
+REUSE_OPT = "--reuse"  # cs-plan run option: run again in a feature folder that already holds a job
 ORCH_LOG = "orch.jsonl"  # a feature's or stage's event log inside WORK_DIR: its presence means the run has work (a resume)
 ADDENDUM_HEADING = "## ADDENDUM {when}"  # heading of the block `retry --addendum` appends to a task file; {when} = ADDENDUM_TIME_FORMAT
 ADDENDUM_TIME_FORMAT = "%Y-%m-%d %H:%M UTC"  # the {when} stamp of an addendum heading (UTC)
