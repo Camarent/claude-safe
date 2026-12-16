@@ -13,7 +13,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check, plan_gatemode
 from pipeline.configuration import GATE_MODE_PREFIX
-from pipeline.plan_problem import ERROR, KIND_LEVELS, WARN, Problem
+from pipeline.plan_problem import ERROR, KIND_LEVELS, WARN, Problem, level_mark
 
 PIPELINE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline")
 PLANNING = os.path.join(PIPELINE, "configuration", "planning.py")
@@ -21,8 +21,8 @@ WARN_CONST_RE = re.compile(r'(?m)^([A-Z_]+_WARN_PREFIX)\s*=\s*"([a-z][a-z-]*):"'
 KIND_IN_TEXT_RE = re.compile(r"([a-z][a-z-]*):(?=\s|$)")
 # kinds of plan_*.py strings that are no check problem: a log line, a raised message, a header, an input value
 NOT_PROBLEMS = frozenset(
-    ("copy-input", "cycle", "model", "note", "plan", "pr-title", "setup", "tool", "warn", "warning")
-)  # setup: a Test line whose runner is missing, a note (plan_testrun)
+    ("copy-input", "cycle", "model", "note", "plan", "pr-title", "rewave", "setup", "tool", "warn", "warning")
+)  # setup: a Test line whose runner is missing, a note (plan_testrun); rewave: a PlanError from plan_rewave, printed by the CLI (exit 2) and reported as a check problem line by check_now
 
 
 def emitted_kinds(source):
@@ -65,6 +65,11 @@ class ProblemTest(unittest.TestCase):
         self.assertEqual(Problem.parse("testcmd: x").level, ERROR)
         self.assertEqual(Problem.parse("ignored-done: x").level, ERROR)
         self.assertEqual(Problem.parse("research-hint: x").level, WARN)
+
+    def test_rewave_refusal_is_an_error(self):
+        p = Problem.parse("rewave: x")
+        self.assertEqual(p.level, ERROR)
+        self.assertEqual(level_mark(p), "error")
 
     def test_repeat_gap_is_an_error(self):
         self.assertEqual(Problem.parse("repeat-gap: missing-gate gap in two consecutive plan reviews of d").level, ERROR)

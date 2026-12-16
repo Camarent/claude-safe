@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check, plan_pins, plan_rules
 from pipeline.configuration import AFFECTED_MAX_TESTS, PINS_PREFIX
+from pipeline.configuration.planning import MAX_TEST_REF_FILES
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -95,6 +96,11 @@ class PinnedTests(unittest.TestCase):
         self.assertEqual(len(pins), 1)
         self.assertIn(pins[0], plan_check.errors_of(got))
         self.assertEqual(plan_rules.check_affected_tests(self.d, TID, self.repo), pins)
+
+
+class MentionsCapSettingTest(unittest.TestCase):
+    def test_max_test_ref_files_is_pinned_at_three(self):
+        self.assertEqual(MAX_TEST_REF_FILES, 3)
 
 
 if __name__ == "__main__":

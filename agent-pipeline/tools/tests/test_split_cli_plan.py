@@ -75,6 +75,7 @@ SUBCOMMANDS = {
     "amend",
     "acceptance",
     "check",
+    "rewave",
     "dryrun",
     "testrun",
     "run",

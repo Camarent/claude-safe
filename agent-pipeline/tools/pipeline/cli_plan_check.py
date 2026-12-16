@@ -1,0 +1,39 @@
+"""cs-plan check and rewave commands: the marked check report, `check --fix` (plan_fix.fix_stage before the check) and `rewave` (plan_rewave.rewave). Split out of cli_plan."""
+
+from . import plan_check, plan_fix, plan_rewave
+from . import plan_files as pf
+from .plan_problem import Problem, level_mark
+
+
+def cmd_rewave(a) -> int:
+    d = pf.stage_dir(a)
+    moves = plan_rewave.rewave(d, f"task-{int(a.id)}" if a.id else None)
+    print("\n".join(f"{tid}: wave W{old} -> W{new}" for tid, old, new in moves) if moves else "OK no late task")
+    return 0
+
+
+def report_check(d, n, probs):
+    """Print the check of folder D: each finding with its level mark, errors first, then a summary of both counts; -> exit code 2 on an error."""
+    probs = [*probs, *plan_check.request_problems(d), *plan_check.ci_drift_warnings(d)]
+    if not probs:
+        print(f"OK {n} tasks")
+        return 0
+    marked = [(level_mark(Problem.parse(p)), p) for p in probs]
+    for mark, p in sorted(marked, key=lambda x: x[0] != "error"):  # stable sort: errors first, file order kept within each level
+        print(f"[{mark}] {p}")
+    errors = sum(1 for mark, _ in marked if mark == "error")
+    print(f"SUMMARY: {errors} error(s), {len(marked) - errors} advisory")
+    return 2 if errors else 0
+
+
+def cmd_check(a) -> int:
+    if bool(a.stage) == bool(a.feature):
+        raise pf.PlanError("check needs exactly one of --stage / --feature")
+    if a.fix and not a.stage:
+        raise pf.PlanError("check --fix repairs one stage: use --stage")
+    d = pf.stage_dir(a) if a.stage else pf.feature_dir(a)
+    if a.fix:
+        for tid in plan_fix.fix_stage(d, plan_check.repo_of(d)):
+            print(f"fixed: {tid} Predicted paths grew")
+    n, probs = plan_check.check_stage(d) if a.stage else plan_check.check_feature(a, d)
+    return report_check(d, n, probs)

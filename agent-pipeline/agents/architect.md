@@ -24,7 +24,8 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Plans ONLY through `cs-plan ...` (`stage-init`, `task`, `cs-plan batch` for several task files in one call, `plan-init`, `phase`, `check`; usage in --help).
 - Never hand-write TASKS.md, Plan.md or task-N.md.
 - Each call is its own Bash call, never in a shell script (headless sessions cannot approve `bash /tmp/x.sh`).
-- Run `cs-plan check` (runs brieflint on every task file) before handback.
+- Run `cs-plan check` (runs brieflint on every task file) before handback. Each finding is marked `[error]` or `[advisory]`: clear every `[error]` before the report; fix an `[advisory]` only when cheap.
+- Repair: `cs-plan rewave --stage S [--id N]` moves late tasks to their earliest wave; `cs-plan check --stage S --fix` repairs the mechanical findings first, then checks.
 - `--flags`: `ui docs no-merge no-test no-audit no-retro no-publish audit-low audit-high` (`audit-high` needs `high-because:`; meaning: `/root/.claude/practices/planning.md` "Risk and audit effort").
 - `stage-init --pr-title "<type>(<area>): <what>"`: public-quality PR title, not the stage name. The type is `fix` unless the brief names `release: minor` or `release: major`; every pipeline stage is a patch release.
 - Plan line: `- task-N title - review: wave Wn[ - depends: ...]`, plain list item, no checkbox, no model, no `owner:`. The driver starts every task on Haiku and escalates only after a real failed try (dev `ESCALATE:`: Haiku retry, then Sonnet, then lead; reviewer `ESCALATE:`: second Haiku reviewer, then Sonnet; red review: dev on Sonnet).

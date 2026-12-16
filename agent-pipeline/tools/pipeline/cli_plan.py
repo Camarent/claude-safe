@@ -11,9 +11,11 @@
                  [--pattern file:line] [--affected "tests|none"] [--turns 25]
                  [--type code|report|webtest|research] [--outputs p] [--inputs p,q]   task-N.md + TASKS.md entry + Graph (same-wave tasks must not share paths)
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are merged
+    cs-plan edit-task --stage S --id N --wave W           move task-N to wave W; refused when it shares Predicted paths with a task of W or goes ahead of a depends target
+    cs-plan rewave --stage S [--id N]                     move each late task (or task-N) to its earliest wave; refused when a move shares Predicted paths or goes ahead of a depends target
     cs-plan task --stage S --before N --title T --paths p1,p2 --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also while waves run (see ORCHESTRATOR.md)
     cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected); TASKS.md kept in sync
-    cs-plan check --stage S | --feature F                 `OK n tasks` or one problem per line (exit 2)
+    cs-plan check --stage S [--fix] | --feature F         `OK n tasks` or one problem per line, each marked [error] or [advisory] (exit 2); --fix first repairs the mechanical findings of the stage
     cs-plan dryrun --stage S                              run each task's `Dry run: <cmd>  # expect > N changes` in a temp worktree; exit 2 when a tool is a no-op
     cs-plan testrun --stage S                             run each task's `Test:` line once in a temp worktree of HEAD; exit 2 when no test matches or the command cannot run (a failing test is accepted)
     cs-plan run --feature F --prompt-file P [--model sonnet|opus] [--dry-run]   one architect session (default Sonnet, ESCALATE -> Opus; --model opus starts on Opus when known ahead), check, one rerun
@@ -24,7 +26,7 @@ import argparse
 import os
 import sys
 
-from . import cli_plan_batch, launcher_guard, plan_check, plan_dryrun, plan_insert, plan_stage_finished, plan_testrun, pr_mode
+from . import cli_plan_batch, launcher_guard, plan_check, plan_dryrun, plan_insert, plan_rewave, plan_stage_finished, plan_testrun, pr_mode
 from . import plan_files as pf
 from .branches import dirty_block, red_base_block
 from .cli_plan_batch import (  # the batch and edit-task helpers moved here; re-exported
@@ -51,6 +53,8 @@ from .cli_plan_batch import (
 from .cli_plan_batch import (
     _snapshot as _snapshot,
 )
+from .cli_plan_check import cmd_check, cmd_rewave
+from .cli_plan_check import report_check as _report_check  # re-exported: cmd_amend and the split test use the old name
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_EYES_TAG,
@@ -272,9 +276,9 @@ def cmd_batch(a) -> int:
 
 
 def _check_edit_args(a):
-    """edit-task needs --field/--value pairs of equal count, or --depends, or both missing is an error."""
-    if a.field and len(a.field) != len(a.value) or a.depends is None and not a.field:
-        raise pf.PlanError("edit-task needs matching --field/--value pairs or --depends")
+    """edit-task needs --field/--value pairs of equal count, or --depends, or --wave; none of them is an error."""
+    if a.field and len(a.field) != len(a.value) or a.depends is None and not a.field and a.wave is None:
+        raise pf.PlanError("edit-task needs matching --field/--value pairs, --depends or --wave")
 
 
 def cmd_edit_task(a) -> int:
@@ -284,6 +288,8 @@ def cmd_edit_task(a) -> int:
     if not os.path.exists(f):
         raise pf.PlanError(f"unknown task {tid} in {d}")
     _check_edit_args(a)
+    if a.wave is not None:
+        plan_rewave.set_wave(d, tid, a.wave)
     ents = pf.read_entries(d)
     e = next((x for x in ents if x["id"] == tid), None)
     had_deps = any(x["depends"] for x in ents)
@@ -299,22 +305,7 @@ def cmd_edit_task(a) -> int:
 
 def edit_task_fields(stage, d, n, fields, values) -> int:
     """The edit-task path for another command (orch retry --field/--value): task-N of STAGE in folder D gets the field/value pairs through cmd_edit_task."""
-    return cmd_edit_task(argparse.Namespace(stage=stage, dir=d, id=n, field=fields, value=values, depends=None))
-
-
-def _report_check(d, n, probs):
-    """Print the check of folder D (n tasks, problems) and -> exit code 2 on an error."""
-    probs = [*probs, *plan_check.request_problems(d), *plan_check.ci_drift_warnings(d)]
-    print("\n".join(probs) if probs else f"OK {n} tasks")
-    return 2 if plan_check.errors_of(probs) else 0
-
-
-def cmd_check(a) -> int:
-    if bool(a.stage) == bool(a.feature):
-        raise pf.PlanError("check needs exactly one of --stage / --feature")
-    d = pf.stage_dir(a) if a.stage else pf.feature_dir(a)
-    n, probs = plan_check.check_stage(d) if a.stage else plan_check.check_feature(a, d)
-    return _report_check(d, n, probs)
+    return cmd_edit_task(argparse.Namespace(stage=stage, dir=d, id=n, field=fields, value=values, depends=None, wave=None))
 
 
 def cmd_amend(a) -> int:
@@ -464,6 +455,12 @@ def build() -> argparse.ArgumentParser:
     ep.add_argument("--field", action="append", default=[])
     ep.add_argument("--value", action="append", default=[])
     ep.add_argument(
+        "--wave",
+        type=int,
+        default=None,
+        help="move the task to this wave; refused (PlanError) when it shares Predicted paths with a task of that wave or goes ahead of a depends target",
+    )
+    ep.add_argument(
         "--depends",
         default=None,  # None: not given; "": clear the dependencies
         help="add these tasks (N,M) to the task's dependencies (the task moves to the wave after them when needed): it is held until they are merged; an empty value clears them",
@@ -471,6 +468,8 @@ def build() -> argparse.ArgumentParser:
     add("amend", cmd_amend, feature=True, phase=True, note=True, goal="", done_when="", paths="", depends="")
     add("acceptance", cmd_acceptance, feature=True, file=True)
     add("check", cmd_check, stage="", feature="")
+    sub.choices["check"].add_argument("--fix", action="store_true", help="repair the mechanical findings of --stage first (plan_fix.fix_stage), then check")
+    add("rewave", cmd_rewave, stage=True, id="")
     add("dryrun", cmd_dryrun, stage=True)
     add("testrun", cmd_testrun, stage=True)
     add("run", cmd_run, feature=True, prompt_file=True)

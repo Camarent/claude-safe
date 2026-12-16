@@ -86,7 +86,7 @@ A silent `except` with no reason is a bug. When a silent swallow stays on purpos
 - Plan limit and planner rules that the scripts enforce: see docs/modules/pipeline.md ("Plan limits, brief rules and planner tools").
 
 ## Plan check kinds
-Each plan problem line starts with its kind token. The level comes from `KIND_LEVELS` in [plan_problem.py](../../agent-pipeline/tools/pipeline/plan_problem.py): an `error` fails `cs-plan check`, a `warn` never does. Read `KIND_LEVELS` for the current kinds; this doc does not copy the list.
+Each plan problem line starts with its kind token. The level comes from `KIND_LEVELS` in [plan_problem.py](../../agent-pipeline/tools/pipeline/plan_problem.py): an `error` fails `cs-plan check`, a `warn` never does. Each check output line is marked `[error]` or `[advisory]` by `level_mark`, the same level. Read `KIND_LEVELS` for the current kinds; this doc does not copy the list.
 
 ## Depends on / used by
 - Depends on: [ptest.py](../../agent-pipeline/tools/ptest.py), `agent-pipeline/tools/tests/`, [cmdindex.py](../../agent-pipeline/tools/pipeline/cmdindex.py), [Dockerfile](../../Dockerfile), `profiles/`, the `claude-safe:rust` image (docker), `uv`, `flock`, `git`.

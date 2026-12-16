@@ -3,6 +3,25 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.13] - 2026-12-16
+
+### Added
+
+- mark each finding error or advisory via level_mark
+
+### Fixed
+
+- sort plan_check_task imports to clear ruff I001
+- report fix_stage refusal as a check problem
+- sort cli_plan/plan_run imports, use _report_check alias
+- combine if branches (SIM114) in _added_paths
+- raise PlanError when task file has no Wave line
+- mentions rule reads only symbols the task defines, skips generic ones
+
+### Changed
+
+- describe check levels, mentions rule, rewave and check --fix
+
 ## [0.6.12] - 2026-12-15
 
 ### Added
