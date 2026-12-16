@@ -222,9 +222,14 @@ class ForeignRepoTest(unittest.TestCase):
         self.assertEqual([f for f in files if not (tools / "tests" / f).is_file()], [])
         env = {
             "PATH": os.environ.get("PATH", ""),
-            "HOME": os.environ.get("HOME", str(self.home)),
+            "HOME": str(self.home),
             "TMPDIR": str(self.root),
             "PYTHONDONTWRITEBYTECODE": "1",
+            # the temp HOME has no global git identity; the child's commits need one
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
         }
         done = subprocess.run(
             [sys.executable, "-I", str(tools / "ptest.py"), *files],

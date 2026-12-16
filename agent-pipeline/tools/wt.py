@@ -128,7 +128,8 @@ def _fail(e, code):
 
 def _nothing_committed(a, out):
     print(
-        f"wt.py commit: task {a.task} has no job worktree in stage {a.stage}, nothing was committed (worked in place? commit with commit.py)",
+        f"wt.py commit: task {a.task} has no job worktree in stage {a.stage}, nothing was committed (worked in place? commit with commit.py). "
+        "The command may have run from inside the job worktree: pass --dir <main repo> (the main checkout) to fix.",
         file=sys.stderr,
     )
     print(json.dumps(out))
