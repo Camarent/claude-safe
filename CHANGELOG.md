@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.15] - 2026-12-16
+
+### Fixed
+
+- commit-check git failure ends the run partial, not the supervise loop
+- fixer report names its files and commits fixes before retry
+- fixed fix report with uncommitted files is partial
+- annotate EXEMPT_UNTIL_FIXED as frozenset[str] for mypy
+- uncommitted check maps files to the git top folder; porcelain literals to layout
+
 ## [0.6.14] - 2026-12-16
 
 ### Added
