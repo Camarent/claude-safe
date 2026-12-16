@@ -37,6 +37,7 @@ _SUBMODULES = (
     "publish",
     "qrun",
     "release",
+    "reviewer_output",
     "serve",
     "setting_parsers",
     "tuning",
