@@ -33,7 +33,10 @@ def cmd_check(a) -> int:
         raise pf.PlanError("check --fix repairs one stage: use --stage")
     d = pf.stage_dir(a) if a.stage else pf.feature_dir(a)
     if a.fix:
-        for tid in plan_fix.fix_stage(d, plan_check.repo_of(d)):
+        fixed, notes = plan_fix.fix_stage_report(d, plan_check.repo_of(d))
+        for tid in fixed:
             print(f"fixed: {tid} Predicted paths grew")
+        for line in notes:
+            print(line)
     n, probs = plan_check.check_stage(d) if a.stage else plan_check.check_feature(a, d)
     return report_check(d, n, probs)
