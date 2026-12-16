@@ -68,6 +68,18 @@ class CommitExecBitTest(unittest.TestCase):
         self.assertIsNotNone(worktree.commit(self.main.name, "s", "t", SUBJECT)["."])
         self.assertEqual(self.mode_of("plain.txt"), "100644")
 
+    def test_mode_line_drops_exec_bit_of_tracked_shebang_file(self):
+        """A `Mode: <path> 644` brief line wins over the shebang rule, also when the shebang bit makes the index equal HEAD."""
+        Path(self.d, "old.sh").chmod(0o755)
+        git(self.d, "add", "-A")
+        git(self.d, "commit", "-q", "-m", "mode")
+        Path(self.d, "old.sh").chmod(0o644)
+        brief = Path(self.main.name, ".work", "s", "t.md")
+        brief.write_text(brief.read_text() + "Mode: old.sh 644\n")
+        self.assertIsNotNone(worktree.commit(self.main.name, "s", "t", SUBJECT)["."])
+        self.assertEqual(self.mode_of("old.sh"), "100644")
+
+
 
 if __name__ == "__main__":
     unittest.main()
