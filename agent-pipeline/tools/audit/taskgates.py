@@ -15,11 +15,12 @@ import json
 import os
 import re
 import sys
+import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 import testrun
 import wt
-from pipeline import gate_slots, gitx
+from pipeline import gate_artifacts, gate_slots, gitx
 from pipeline.configuration import (
     BASE_FLAKE_PREFIX,
     BASE_TIERS_LOCK_DIR,
@@ -31,6 +32,7 @@ from pipeline.configuration import (
     DONE,
     ENV_GATE_KIND,
     FAIL,
+    GATE_ARTIFACT_LINE,
     GATE_BASE_CHECK_KEY,
     GATE_COLLISION_RERUNS_KEY,
     GATE_FLAKE_RERUN_KEY,
@@ -286,6 +288,14 @@ def _stamp_green(d, stage, task, text, sha):
         write_text(sha_file(d, stage, task), sha + "\n")
 
 
+def _with_artifacts(verdict, out, cwd, d, stage, task, started, cfg):
+    """-> OUT plus the last line GATE_ARTIFACT_LINE (the absolute artifact folder) when a non-DONE run kept files; a green run copies nothing. A copy error never changes the verdict."""
+    if verdict == DONE:
+        return out
+    folder = gate_artifacts.collect(cwd, d, stage, task, started, cfg)
+    return out + "\n" + GATE_ARTIFACT_LINE.format(folder) if folder else out
+
+
 def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     """-> (verdict word, text). `runner` (final_check.run_group signature) and `git` are injectable for tests; `run_id` prefixes the run ids of the collision reruns (default: this process id)."""
     cfg = project(d)
@@ -296,6 +306,7 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     skip, sha = _skip_reason(cfg, d, stage, task, git)
     if skip:
         return DONE, skip
+    started = time.time()  # the gate artifacts are the files written in the worktree from here on
     env = {**os.environ, **test_env(cfg, d)}
     root, watch = repo_dir(d, cfg), cfg.get("gate_watch") or []
     before = gatewatch.snapshot(root, watch)
@@ -313,7 +324,8 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     note = text.split("\n", 1)[1]
     extra = _extra(gatewatch.warning(cwd, before, gatewatch.snapshot(root, watch), git) if watch else "", green, env, cwd, git, test_env(cfg, d))
     verdict = BLOCKED if final_check.not_started(res) else (DONE if green else FAIL)  # a gate that did not start blocks the task: not red tests
-    return verdict, "\n".join(x for x in (note, *slow, extra) if x)  # slow: warnings only, the verdict is green or red as before
+    out = "\n".join(x for x in (note, *slow, extra) if x)  # slow: warnings only, the verdict is green or red as before
+    return verdict, _with_artifacts(verdict, out, cwd, d, stage, task, started, cfg)
 
 
 def main(argv=None):

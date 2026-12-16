@@ -16,6 +16,10 @@ TASKGATES_SHA_NAME = (
 TASKGATES_FILE_RE = (
     "^" + TASKGATES_PREFIX + r".*\.(md|sha)$"
 )  # a task gate report (taskgates-all-<task>-<id>.md) or green marker (taskgates-<task>.sha) the driver writes: never a vibe output, even when listed
+GATE_ARTIFACT_DIR = (
+    "gate-artifacts"  # the folder below WORK_DIR/<stage> holding one run folder per red task gate run with its kept artifacts (gate_artifacts.py)
+)
+GATE_ARTIFACT_LINE = "gate artifacts: {}"  # the last line of a red task gate report: the absolute run folder of the kept artifacts
 CHAIN_FILE = "chain.md"  # the stage's dispatch chain summary inside WORK_DIR, written by orch.py
 FEATURE_HANDOFF_FILE = "ESCALATE.md"  # the planner's handoff to the stronger model, inside the feature's WORK_DIR folder
 PUBLISH_RE = r"^\s*PUBLISH\s*:\s*\S"  # the line naming artifact URLs to republish: in the request and in TASKS.md (driver republish step, plan check)
