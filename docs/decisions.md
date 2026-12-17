@@ -524,3 +524,13 @@ Later items of the efficiency report (section 4 flag thresholds, Opus escalation
 - Pinned tests line (task-1): a test file that pins a task's data files is named on its own `Pinned tests:` line. Such a test is counted as listed under Predicted paths without taking a Predicted path slot. The line is read by `_pinned_tests` in plan_pins.py.
 - E2E rule advisory (task-2): a ui stage without an end-to-end Done line is an `e2e-advisory:` warning for a finish phase and for a stage of fix tasks, not an error. A ui stage of new work keeps the `e2e:` error. Check: `_advisory_only_e2e` in plan_check_publish.py.
 - Acceptance setup (task-3): `acceptance.run` runs the project worktree setup before `acceptance_prep`. The setup runs before any prep or check; the worktree is still removed in the `finally` block.
+
+## Later-clear-16: retry, pick, known-red and docs (task-8)
+
+- Retry from review: a lead's `retry --from review` after a reviewer FAIL reruns the reviewer on the same head; the FAIL no longer asks the lead to decide. Read by `_review_retry_after` in steps_dispatch.py.
+- Pick conflicts: a trivial cherry-pick conflict is finished by `_resolve_pick`; a real one aborts and the abort message names one checkout per conflict, shell-quoted. Read by `_unmerged_stages` in worktree_refresh.py.
+- Retry note limit: a retry note over `RETRY_NOTE_MAX` is refused with the path rule and the `--note-file` route. Read by `note_rules` in retry_note.py.
+- Gate env smoke: the smoke runs only in a repo with a Python project file (`GATE_PROJECT_FILES`). Read by `has_project_file` in preflight.py.
+- Known-red gates: `--known-red` accepts a gate name as well as a test id. Read by `_known_red_ids` in branches.py.
+- Reviewer ESCALATE: `ESCALATE: none` is no escalation; the guard is shared by every ESCALATE pattern.
+- The behaviour is described in docs/modules/pipeline.md, section Later-clear-16.
