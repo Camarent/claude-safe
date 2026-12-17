@@ -25,8 +25,10 @@ from .configuration import (
     QRUN_GLOB_ARGS_RE,
     QRUN_GLOB_CHARS_RE,
     QRUN_GLOB_DEV_SCRIPT,
+    QRUN_GLOB_PATH_RE,
     QRUN_GLOB_PREFIX,
     QRUN_GLOB_SHELLS,
+    QRUN_GLOB_TEST_SUFFIX,
     QRUN_GLOB_USE,
     QRUN_OP_PREFIX,
     QRUN_OP_RE,
@@ -167,7 +169,8 @@ def check_qrun_glob(d, tid) -> list[str]:
             program = args[0].strip("\"'")
             if program in QRUN_GLOB_SHELLS or program.endswith(QRUN_GLOB_DEV_SCRIPT):
                 continue
-            if program.endswith(".py") or any(re.search(QRUN_GLOB_CHARS_RE, arg) for arg in args):
+            globbed = any(re.search(QRUN_GLOB_CHARS_RE, arg) for arg in args if re.search(QRUN_GLOB_PATH_RE, arg))
+            if program.endswith(QRUN_GLOB_TEST_SUFFIX) or globbed:
                 return [
                     f"{QRUN_GLOB_PREFIX} {tid}: Test runs `{part.strip()}`, which passes a glob or a bare test path to cs-qrun: cs-qrun runs no shell, so the glob is not expanded: use {QRUN_GLOB_USE}"
                 ]

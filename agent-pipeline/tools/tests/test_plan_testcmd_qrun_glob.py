@@ -20,6 +20,9 @@ GOOD_LINES = (
     "Test: cs-qrun -- bash -c 'python3 -m pytest tests/test_*.py'",
     "Test: cs-qrun -- scripts/dev.sh ptest 'test_*.py'",
     "Test: cs-qrun -- scripts/dev.sh pytest tests/test_x.py",
+    "Test: cs-qrun -- grep -q 'x[0-9]' f",
+    "Test: cs-qrun -- jq '.a[]' f",
+    "Test: cs-qrun -- grep -E 'a|b?' f",
 )
 
 
@@ -42,6 +45,18 @@ class QrunGlob(unittest.TestCase):
             self.assertEqual(len(got), 1, line)
             self.assertTrue(got[0].startswith(plan_testcmd.QRUN_GLOB_PREFIX), got[0])
             self.assertIn(plan_testcmd.QRUN_GLOB_USE, got[0])
+
+    # C3: a line chaining several parts reports the one bad part; a line with no cs-qrun is not checked.
+
+    def test_multi_part_line_gives_one_error(self):
+        self.task("Test: cs-qrun -- scripts/dev.sh pytest a.py && cs-qrun -- 'x*.py'")
+        got = plan_testcmd.check_qrun_glob(self.d, TID)
+        self.assertEqual(len(got), 1, got)
+        self.assertTrue(got[0].startswith(plan_testcmd.QRUN_GLOB_PREFIX), got[0])
+
+    def test_line_without_cs_qrun_passes(self):
+        self.task("Test: scripts/dev.sh pytest 'test_*.py'")
+        self.assertEqual(plan_testcmd.check_qrun_glob(self.d, TID), [])
 
     # C2: a shell program, the dev script and explicit paths pass, including a glob inside bash -c.
 
