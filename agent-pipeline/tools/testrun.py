@@ -435,7 +435,7 @@ def _run_line(cwd, c, runner, slots):
 
 
 def _import_reader(cwd, path):
-    """-> ImportReader for the test file PATH in the repo CWD: a dotted module resolves to its `.py` or package `__init__.py` under CWD (leading dots: relative to PATH's folder; no dots: the repo root, then PATH's folder). Reads the text only, never imports. Missing, outside CWD or unreadable -> None."""
+    """-> ImportReader for the test file PATH in the repo CWD: a dotted module resolves to its `.py` or package `__init__.py` under CWD (leading dots: relative to PATH's folder; no dots: each ancestor folder of PATH up to the repo root, nearest first). Reads the text only, never imports. Missing, outside CWD or unreadable -> None."""
     root = os.path.realpath(cwd)
     test_dir = os.path.dirname(os.path.join(root, path))
 
@@ -445,7 +445,12 @@ def _import_reader(cwd, path):
             for _ in range(level - 1):
                 base = os.path.dirname(base)
             return [base]
-        return [root] if test_dir == root else [root, test_dir]
+        folders = []
+        base = test_dir
+        while base != root and base.startswith(root + os.sep):
+            folders.append(base)
+            base = os.path.dirname(base)
+        return [*folders, root]
 
     def read(module, _name):
         level = len(module) - len(module.lstrip("."))

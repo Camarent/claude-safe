@@ -133,6 +133,44 @@ class TestImportReader(unittest.TestCase):
         self.assertEqual(reader("helpers", "check"), HELPER)
 
 
+NESTED_PATH = "a/tests/test_x.py"
+NESTED_SRC = "from support.checks import check_ok\n\ndef test_a():\n    check_ok(1)\n"
+CHECK_OK_ASSERTS = "def check_ok(x):\n    assert x\n"
+CHECK_OK_NO_ASSERT = "def check_ok(x):\n    print(x)\n"
+
+
+class TestNestedPackageRoot(unittest.TestCase):
+    """A non-relative import resolves against each ancestor folder of the test file up to the repo root, nearest first; no folder above the repo root is read."""
+
+    def _repo(self, checks_src, outside_src=None):
+        outer = tempfile.TemporaryDirectory()
+        self.addCleanup(outer.cleanup)
+        root = os.path.realpath(os.path.join(outer.name, "repo"))
+        os.makedirs(os.path.join(root, "a", "tests"))
+        os.makedirs(os.path.join(root, "a", "support"))
+        for rel, text in (("a/support/__init__.py", ""), ("a/support/checks.py", checks_src)):
+            with open(os.path.join(root, *rel.split("/")), "w", encoding="utf-8") as f:
+                f.write(text)
+        if outside_src is not None:
+            os.makedirs(os.path.join(outer.name, "support"))
+            with open(os.path.join(outer.name, "support", "checks.py"), "w", encoding="utf-8") as f:
+                f.write(outside_src)
+        return root
+
+    def _names(self, root):
+        reader = testrun._import_reader(root, NESTED_PATH)
+        return [name for name, _ in empty_tests.find(NESTED_SRC, NESTED_PATH, reader=reader)]
+
+    def test_helper_in_ancestor_package_root_with_assert_passes(self):
+        self.assertEqual(self._names(self._repo(CHECK_OK_ASSERTS)), [])
+
+    def test_helper_in_ancestor_package_root_without_assert_is_reported(self):
+        self.assertEqual(self._names(self._repo(CHECK_OK_NO_ASSERT)), ["test_a"])
+
+    def test_helper_only_outside_repo_is_not_read(self):
+        self.assertEqual(self._names(self._repo(CHECK_OK_NO_ASSERT, outside_src=CHECK_OK_ASSERTS)), ["test_a"])
+
+
 class TestFindingsWiring(unittest.TestCase):
     """testrun._empty_test_findings passes the in-repo reader to empty_tests.find: an assert in an imported helper keeps the test out of the findings."""
 
