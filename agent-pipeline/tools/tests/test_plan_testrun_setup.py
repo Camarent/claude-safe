@@ -71,9 +71,13 @@ class Judge(unittest.TestCase):
         msg = plan_testrun.judge(TASK_1, "pytest -q x", 1, MODULE_GONE, predicted=PREDICTED_OTHER)
         self.assertIn(TASK_1, msg)
 
-    def test_missing_file_not_predicted_is_problem(self):
-        msg = plan_testrun.judge(TASK_1, "pytest -q x", 1, FILE_GONE, predicted=PREDICTED_OTHER)
+    def test_missing_file_named_on_test_line_not_predicted_is_problem(self):
+        msg = plan_testrun.judge(TASK_1, "pytest -q config/gone.json", 1, FILE_GONE, predicted=PREDICTED_OTHER)
         self.assertIn(TASK_1, msg)
+
+    def test_missing_output_file_not_named_on_test_line_is_accepted(self):
+        # the code under test writes this file; the Test line only checks it
+        self.assertEqual(plan_testrun.judge(TASK_1, "pytest -q x", 1, FILE_GONE, predicted=PREDICTED_OTHER), "")
 
     def test_assertion_failure_is_accepted(self):
         self.assertEqual(plan_testrun.judge(TASK_1, "pytest -q x", 1, "AssertionError: 2 != 3", predicted=PREDICTED_OTHER), "")
@@ -115,15 +119,16 @@ class FileInWorktree(unittest.TestCase):
         os.makedirs(self.wt)
         self.outside = os.path.join(tmp.name, "out.json")
 
-    def judge(self, path, predicted):
+    def judge(self, path, predicted, cmd="pytest -q x"):
         msg = f"FileNotFoundError: [Errno 2] No such file or directory: '{path}'"
-        return plan_testrun.judge(TASK_1, "pytest -q x", 1, msg, predicted=predicted, wt=self.wt)
+        return plan_testrun.judge(TASK_1, cmd, 1, msg, predicted=predicted, wt=self.wt)
 
     def test_absolute_path_of_a_predicted_file_is_accepted(self):
         self.assertEqual(self.judge(os.path.join(self.wt, "config", "new.json"), ("config/new.json",)), "")
 
     def test_absolute_path_of_an_unpredicted_file_is_problem(self):
-        self.assertIn("`config/gone.json`", self.judge(os.path.join(self.wt, "config", "gone.json"), PREDICTED_OTHER))
+        msg = self.judge(os.path.join(self.wt, "config", "gone.json"), PREDICTED_OTHER, "pytest -q config/gone.json")
+        self.assertIn("`config/gone.json`", msg)
 
     def test_file_outside_the_worktree_is_accepted(self):
         self.assertEqual(self.judge(self.outside, PREDICTED_OTHER), "")
@@ -141,6 +146,47 @@ class Stage(Repo):
         self.assertEqual(n, 2)
         self.assertEqual(len(probs), 1)
         self.assertIn(TASK_1, probs[0])
+
+    def set_tasks(self, bullets):
+        with open(os.path.join(self.d, "TASKS.md"), "w") as f:
+            f.write("## Tasks\n" + "".join(b + "\n" for b in bullets) + "\n## Graph\n")
+
+    def run_failing(self, fail_cmd):
+        # the Test line of FAIL_CMD dies on a missing new module, the others pass
+        def run(wt, cmd, env=None):
+            return (1, MODULE_NEW) if cmd == fail_cmd else (0, "1 passed")
+
+        return plan_testrun.testrun_stage(self.d, self.root, runner=run)
+
+    def test_module_predicted_by_dependency_is_accepted(self):
+        self.set_tasks(["- task-1 one - review: wave W1", "- task-2 two - review: wave W2 - depends: task-1"])
+        self.task(TASK_1, "pytest -q x", predicted="agent-pipeline/tools/pipeline/new_mod.py")
+        self.task(TASK_2, "pytest -q y")
+        n, probs = self.run_failing("pytest -q y")
+        self.assertEqual((n, probs), (2, []))
+
+    def test_module_predicted_by_dependency_two_hops_back_is_accepted(self):
+        self.set_tasks(
+            [
+                "- task-1 one - review: wave W1",
+                "- task-2 two - review: wave W2 - depends: task-1",
+                "- task-3 three - review: wave W3 - depends: task-2",
+            ]
+        )
+        self.task(TASK_1, "pytest -q x", predicted="agent-pipeline/tools/pipeline/new_mod.py")
+        self.task(TASK_2, "pytest -q x2")
+        self.task("task-3", "pytest -q y")
+        n, probs = self.run_failing("pytest -q y")
+        self.assertEqual((n, probs), (3, []))
+
+    def test_module_no_dependency_predicts_is_problem(self):
+        self.set_tasks(["- task-1 one - review: wave W1", "- task-2 two - review: wave W2 - depends: task-1"])
+        self.task(TASK_1, "pytest -q x", predicted="f.txt")
+        self.task(TASK_2, "pytest -q y")
+        n, probs = self.run_failing("pytest -q y")
+        self.assertEqual(n, 2)
+        self.assertEqual(len(probs), 1)
+        self.assertIn(TASK_2, probs[0])
 
 
 if __name__ == "__main__":

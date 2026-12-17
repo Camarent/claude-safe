@@ -13,6 +13,7 @@ from .configuration import PLAN_TESTRUN_TMP_PREFIX, SETUP_FAILURE, TESTRUN_MISSI
 from .configuration.project import project, test_env
 from .plan_dryrun import run_in
 from .plan_files import paths_in, read_entries, task_type
+from .plan_rules_gates import _transitive_deps
 from .util import read_text
 
 TEST_FIELD = "Test"
@@ -84,21 +85,32 @@ def _rel_in_worktree(path, wt) -> str | None:
     return os.path.relpath(target, root)
 
 
-def setup_problem(tid, output, predicted, wt=None) -> str:
-    """-> problem string or '' for a failed Test line whose OUTPUT names a module or file that no predicted path creates: the line died on its setup (a wrong runner root, a missing test_env), not on an assertion. A dotted module counts as its `.py` path or its package `__init__.py`; a predicted directory holds the modules under it, and a predicted path inside a package absent from WT creates that package. A missing file counts only inside the worktree WT: a path outside it is the test's own data."""
+def _named_on_line(cmd, path, rel) -> bool:
+    """True when the Test line CMD names the missing PATH or its worktree-relative form REL as a token: an input the test reads, not an output the code under test writes."""
+    names = {os.path.normpath(t) for t in shlex.split(cmd)}
+    return any(os.path.normpath(p) in names for p in (path, rel) if p is not None)
+
+
+def predicted_with_deps(ents, tid, own) -> list[str]:
+    """-> the Predicted paths of task TID and of every task it depends on, directly or through others (OWN maps a task id to its own paths): a module a dependency creates is not a setup failure of TID."""
+    return [p for t in [tid, *sorted(_transitive_deps(ents, tid))] for p in own.get(t, [])]
+
+
+def setup_problem(tid, cmd, output, predicted, wt=None) -> str:
+    """-> problem string or '' for a failed Test line CMD whose OUTPUT names a module or file that no predicted path creates: the line died on its setup (a wrong runner root, a missing test_env), not on an assertion. A dotted module counts as its `.py` path or its package `__init__.py`; a predicted directory holds the modules under it, and a predicted path inside a package absent from WT creates that package. A missing file counts only inside the worktree WT and only when CMD names it: a file the test does not name is an output the code under test writes, and a path outside WT is the test's own data."""
     if m := SETUP_FAILURE.module.search(output):
         created = any(_listed(c, predicted) for c in _module_paths(m[1])) or _new_package(m[1], predicted, wt)
         if not created:
             return f"{tid}: Test failed on setup, no module `{m[1]}` and the task does not create it: check the runner root and the project test_env"
     if m := SETUP_FAILURE.file.search(output):
         rel = _rel_in_worktree(m[1], wt)
-        if rel is not None and not _listed(rel, predicted):
+        if rel is not None and _named_on_line(cmd, m[1], rel) and not _listed(rel, predicted):
             return f"{tid}: Test failed on setup, no file `{rel}` and the task does not create it: check the runner root and the project test_env"
     return ""
 
 
 def judge(tid, cmd, code, output, predicted=(), wt=None) -> str:
-    """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the task's Predicted paths, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module or file the task does not create is a setup problem. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
+    """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the Predicted paths of the task and of its dependencies, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module the task does not create, or a missing file the Test line names, is a setup problem. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
     if code == TESTRUN_MISSING_RUNNER_EXIT:
         return ""
     if code == NO_MATCH_EXIT or "no test files match" in output:
@@ -108,20 +120,38 @@ def judge(tid, cmd, code, output, predicted=(), wt=None) -> str:
     first = cmd.split()[0] if cmd.split() else ""
     if code in BAD_COMMAND_EXITS or "command not found" in output or ("No such file" in output and first and first in output):
         return f"{tid}: Test `{cmd}` cannot run (exit {code}): {output.strip()[-200:]}"
-    return setup_problem(tid, output, predicted, wt) if code else ""
+    return setup_problem(tid, cmd, output, predicted, wt) if code else ""
+
+
+def _jobs_of(ents, texts) -> list[tuple[str, str]]:
+    """-> (task id, Test line) for every Test line of ENTS whose task type is not skipped (SKIP_TYPES)."""
+    jobs = []
+    for e in ents:
+        text = texts[e["id"]]
+        if task_type(text) not in SKIP_TYPES:
+            jobs += [(e["id"], cmd) for cmd in task_text.field(text, TEST_FIELD) if cmd]
+    return jobs
+
+
+def _run_line(runner, wt, cmd, env, sync_cmd, synced) -> tuple[int, str, bool]:
+    """-> (exit code, output, synced) of one Test line CMD run by RUNNER in WT. A missing runner runs SYNC_CMD once per stage (SYNCED says it ran already) and the line again."""
+    code, out = runner(wt, cmd, env)
+    if code == TESTRUN_MISSING_RUNNER_EXIT and sync_cmd and not synced:
+        runner(wt, sync_cmd, env)
+        code, out = runner(wt, cmd, env)
+        synced = True
+    return code, out, synced
 
 
 def testrun_stage(d, repo, runner=run_in, sync_cmd=None) -> tuple[int, list[str]]:
     """-> (count of Test lines run, problems) over the tasks of stage D; each line runs once by RUNNER(wt, cmd) in a throwaway detached worktree of REPO HEAD (removed afterwards). A line that exits TESTRUN_MISSING_RUNNER_EXIT gets one `setup:` note on stderr, not a problem: when SYNC_CMD is set it runs once in the worktree first and the line runs again."""
-    jobs = []
-    predicted = {}
-    for e in read_entries(d):
-        text = read_text(os.path.join(d, e["id"] + ".md"))
-        if task_type(text) not in SKIP_TYPES:
-            jobs += [(e["id"], cmd) for cmd in task_text.field(text, TEST_FIELD) if cmd]
-            predicted[e["id"]] = paths_in(text)
+    ents = read_entries(d)
+    texts = {e["id"]: read_text(os.path.join(d, e["id"] + ".md")) for e in ents}
+    jobs = _jobs_of(ents, texts)
     if not jobs:
         return 0, []
+    own = {tid: paths_in(text) for tid, text in texts.items()}
+    predicted = {tid: predicted_with_deps(ents, tid, own) for tid, _ in jobs}
     probs = []
     with tempfile.TemporaryDirectory(prefix=PLAN_TESTRUN_TMP_PREFIX) as tmp:
         wt = os.path.join(tmp, "wt")
@@ -133,11 +163,7 @@ def testrun_stage(d, repo, runner=run_in, sync_cmd=None) -> tuple[int, list[str]
             synced = False
             env = test_env(project(repo), wt)  # the env a phase done check gets, made absolute against the worktree the lines run in
             for i, (tid, cmd) in enumerate(jobs, 1):
-                code, out = runner(wt, cmd, env)
-                if code == TESTRUN_MISSING_RUNNER_EXIT and sync_cmd and not synced:
-                    synced = True  # once per stage: the sync puts the runner in the worktree for the lines after it too
-                    runner(wt, sync_cmd, env)
-                    code, out = runner(wt, cmd, env)
+                code, out, synced = _run_line(runner, wt, cmd, env, sync_cmd, synced)  # the sync runs once per stage
                 if code == TESTRUN_MISSING_RUNNER_EXIT:
                     print(f"setup: {tid} Test `{cmd}` exit {code}: its runner is missing in a fresh checkout (not a plan error)", file=sys.stderr, flush=True)
                 elif msg := judge(tid, cmd, code, out, predicted[tid], wt):
