@@ -1,4 +1,4 @@
-"""plan check: the `Affected tests:` line of a task must name every test file that imports a module of its Predicted paths.
+"""plan check: the `Affected tests:` line of a task must name every test file that imports a module of its Predicted paths or snapshots one of its markup files.
 
 The list joins the Python tests affected.importers finds over AFFECTED_SOURCE_ROOT and the repo-relative snapshot tests affected.markup_tests finds under the markup roots; expected_tests is the line builder cli_plan uses when no --affected is given, so the planner and the check read one list. A missing importer is an `affected-set:` warning (never fails a check). A task with no code path gives nothing.
 
@@ -93,6 +93,6 @@ def check_affected_set(d, tid, repo) -> list[str]:
     missing = [t for t in expected_tests(repo, predicted) if t not in listed and os.path.basename(t) not in listed]
     if missing:
         probs.append(
-            f"affected-set: {tid}: Affected tests line lacks {', '.join(missing)}: each imports a module of its Predicted paths (list them, or run affected.py on the paths)"
+            f"affected-set: {tid}: Affected tests line lacks {', '.join(missing)}: each imports a module of its Predicted paths or snapshots one of its markup files (list them, or run affected.py on the paths)"
         )
     return probs

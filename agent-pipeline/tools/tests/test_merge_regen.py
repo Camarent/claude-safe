@@ -72,7 +72,7 @@ class MergeRegenTest(unittest.TestCase):
             fh.write("task-1")
         wt.commit(self.t, "s", "task-1", "feat(x): add a")
 
-    def test_regen_commits_changed_generated_file_once_before_gate(self):  # C1
+    def test_regen_commits_changed_generated_file_once_before_gate(self):
         self._set_regen(gen_cmd("generated\n"))
         self._job()
         v, text = merge_wave.run(self.t, "s", ["task-1"])
@@ -82,7 +82,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertEqual(git_out(self.m, "show", f"HEAD:{GEN}"), "generated")
         self.assertEqual(git_out(self.m, "rev-list", "--count", "HEAD"), "3")  # init, the squashed task, one regeneration commit
 
-    def test_no_diff_gives_no_commit_and_second_run_is_noop(self):  # C2
+    def test_no_diff_gives_no_commit_and_second_run_is_noop(self):
         self._set_regen(gen_cmd("generated\n"))
         self._job()
         self.assertEqual(merge_wave.run(self.t, "s", ["task-1"])[0], "DONE")
@@ -92,7 +92,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
         self.assertIn("no change", "\n".join(lines))
 
-    def test_failing_command_is_blocked_with_output_and_commits_nothing(self):  # C3
+    def test_failing_command_is_blocked_with_output_and_commits_nothing(self):
         code = f"open({OTHER!r}, 'w').write('o'); print('boom-marker'); raise SystemExit(3)"
         self._set_regen(py_cmd(code), paths=(GEN, OTHER))
         head = git_out(self.m, "rev-parse", "HEAD")
@@ -105,7 +105,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertIn("exit 3", text)
         self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
 
-    def test_missing_executable_is_blocked_and_commits_nothing(self):  # C3: the command cannot start
+    def test_missing_executable_is_blocked_and_commits_nothing(self):  # the command cannot start
         self._set_regen(shlex.join([f"{self.t}/nosuchtool", "x"]))
         head = git_out(self.m, "rev-parse", "HEAD")
         lines: list[str] = []
@@ -117,7 +117,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertIn("nosuchtool", text)
         self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
 
-    def test_untracked_file_under_paths_blocks_before_command_runs(self):  # C1
+    def test_untracked_file_under_paths_blocks_before_command_runs(self):
         with open(f"{self.m}/{GEN}", "w") as fh:  # the owner's untracked work under the row's paths
             fh.write("owner")
         marker = f"{self.t}/ran"
@@ -132,7 +132,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertFalse(os.path.exists(marker), "the command must not run")
         self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
 
-    def test_modified_tracked_file_under_paths_blocks_before_command_runs(self):  # C1
+    def test_modified_tracked_file_under_paths_blocks_before_command_runs(self):
         with open(f"{self.m}/f", "w") as fh:  # the owner's edit of a tracked file under the row's paths
             fh.write("owner")
         marker = f"{self.t}/ran"
@@ -146,7 +146,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertFalse(os.path.exists(marker), "the command must not run")
         self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
 
-    def test_unsafe_row_paths_are_rejected(self):  # C2
+    def test_unsafe_row_paths_are_rejected(self):
         forms = {
             "lone dot": ".",
             "lone dot with slash": "./",
@@ -164,7 +164,7 @@ class MergeRegenTest(unittest.TestCase):
                 with self.assertRaises(ConfigError):
                     regenerate_rows(self.cfg)
 
-    def test_folder_star_row_is_refused_and_untracked_file_is_not_committed(self):  # C2
+    def test_folder_star_row_is_refused_and_untracked_file_is_not_committed(self):
         os.makedirs(f"{self.m}/gen")
         with open(f"{self.m}/gen/new.txt", "w") as fh:  # untracked file inside the folder the glob would match
             fh.write("owner")
@@ -175,11 +175,11 @@ class MergeRegenTest(unittest.TestCase):
         self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
         self.assertEqual(git_out(self.m, "ls-files", "gen"), "")
 
-    def test_nested_row_path_is_accepted(self):  # C2 decoy: an ordinary nested path is fine
+    def test_nested_row_path_is_accepted(self):  # decoy: an ordinary nested path is fine
         self.cfg[REGENERATE_KEY] = [{"cmd": "true", "paths": ["docs/gen/out.txt"]}]
         self.assertEqual(regenerate_rows(self.cfg), [{"cmd": "true", "paths": ["docs/gen/out.txt"]}])
 
-    def test_command_rewriting_tracked_file_outside_paths_is_blocked(self):  # C3
+    def test_command_rewriting_tracked_file_outside_paths_is_blocked(self):
         self._set_regen(py_cmd("open('f', 'w').write('changed')"))
         head = git_out(self.m, "rev-parse", "HEAD")
         result = merge_regen.run(self.t, self.cfg, self.m, [])
@@ -190,7 +190,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertIn("f", text)
         self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
 
-    def test_command_rewriting_already_dirty_file_outside_paths_is_blocked(self):  # C3: dirt pre-exists, the command rewrites it again
+    def test_command_rewriting_already_dirty_file_outside_paths_is_blocked(self):  # dirt pre-exists, the command rewrites it again
         with open(f"{self.m}/f", "w") as fh:  # the owner's unstaged edit, outside the regen paths
             fh.write("owner")
         self._set_regen(py_cmd("open('f', 'w').write('changed')"))
@@ -203,7 +203,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertIn("f", text)
         self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
 
-    def test_command_creating_file_outside_paths_is_blocked(self):  # C3
+    def test_command_creating_file_outside_paths_is_blocked(self):
         self._set_regen(gen_cmd("generated\n", extra="other\n"))
         head = git_out(self.m, "rev-parse", "HEAD")
         result = merge_regen.run(self.t, self.cfg, self.m, [])
@@ -213,7 +213,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertIn(OTHER, text)
         self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
 
-    def test_leftover_of_failing_command_is_named(self):  # C3: non-zero exit still names files outside its paths
+    def test_leftover_of_failing_command_is_named(self):  # non-zero exit still names files outside its paths
         code = f"open({OTHER!r}, 'w').write('o'); raise SystemExit(3)"
         self._set_regen(py_cmd(code), paths=(GEN,))
         result = merge_regen.run(self.t, self.cfg, self.m, [])
@@ -223,7 +223,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertIn("exit 3", text)
         self.assertIn(OTHER, text)
 
-    def test_change_outside_paths_is_not_committed(self):  # C4: the dirt pre-exists, the command leaves it alone
+    def test_change_outside_paths_is_not_committed(self):  # the dirt pre-exists, the command leaves it alone
         self._set_regen(gen_cmd("generated\n"))
         with open(f"{self.m}/{OTHER}", "w") as fh:  # the owner's staged work, outside the regen paths
             fh.write("owner")
@@ -236,7 +236,7 @@ class MergeRegenTest(unittest.TestCase):
         self.assertEqual(git_out(self.m, "ls-tree", "--name-only", "HEAD", "--", GEN), GEN)
         self.assertEqual(git_out(self.m, "diff", "--cached", "--name-only"), OTHER)  # still staged, not committed
 
-    def test_unset_setting_runs_nothing(self):  # C4: no row, so no command runs and nothing is committed
+    def test_unset_setting_runs_nothing(self):  # no row, so no command runs and nothing is committed
         self.cfg.pop(REGENERATE_KEY, None)
         self._cfg()
         head = git_out(self.m, "rev-parse", "HEAD")
