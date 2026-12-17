@@ -451,6 +451,10 @@ SNAPSHOT_MARKERS = (
     "assert_snapshot",
 )  # default snapshot calls a test file holds to count as a snapshot test
 SNAPSHOT_MARKERS_KEY = "snapshot_markers"  # the project pipeline.json key that replaces SNAPSHOT_MARKERS
+AFFECTED_MARKUP_ROOTS = (
+    ".",
+)  # repo paths searched for the snapshot tests of a markup Predicted path: the tracked test-named files under them (default: the whole repo); affected.py repeats it
+AFFECTED_MARKUP_ROOTS_KEY = "affected_markup_roots"  # the project pipeline.json key that replaces AFFECTED_MARKUP_ROOTS
 NEG_WARN_PREFIX = "neg:"  # warning prefix of that rule; plan_check.errors_of never fails on it
 SKIP_GATE_RE = r"pytest\.mark\.skipif|pytest\.skip\("  # a task file that skips a test: cs-qrun exits 3 on it (plan_rules.check_skip_gate)
 SKIP_GATE_WARN_PREFIX = "skip-gate:"  # warning prefix of that rule; plan_check.errors_of never fails on it
