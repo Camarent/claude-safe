@@ -3,6 +3,27 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.19] - 2026-12-17
+
+### Fixed
+
+- restore file mode 644 as on master
+- CHECK-ERROR-only refuses a FAIL that holds any other finding
+- mutation warning ignores untracked interpreter link of clean checkout
+- a CHECK-ERROR gets its own single reviewer re-run
+- non-int gate artifact keep falls back to default, bound row count digits
+- reviewer-line filter drops bulleted, quoted and bold lines
+- sort qrun import block for ruff I001
+
+### Changed
+
+- module doc for e2e harness, config reference, markup roots and qrun/reviewer checks
+- empty-test reader reuses AFFECTED_TEST_DIRS, no new tests-folder literal
+- E2 wording names the ESCALATE-line exception
+- affected.py drops raw git runner, allow-list entry goes
+- reword affected-set markup message, drop review labels in merge-regen tests
+- affected takes an injected git runner, wired at the script and plan_affected_set roots
+
 ## [0.6.18] - 2026-12-17
 
 ### Added
