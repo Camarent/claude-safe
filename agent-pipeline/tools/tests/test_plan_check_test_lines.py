@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check_test_lines
+from pipeline import cli_plan, plan_check, plan_check_test_lines
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TID = "task-1"
@@ -98,6 +98,24 @@ class TestLinesTest(unittest.TestCase):
         probs = self.task(PREDICTED + "Test: grep -E 'foo\\\\[0-9]' src/widget.py\n")
         self.assertEqual(len(probs), 1)
         self.assertIn("[0-9]", probs[0])
+
+
+class QrunGlobStageTest(unittest.TestCase):
+    def stage_problems(self, test_value):
+        d = tracked_mkdtemp()
+        cli_plan.main(["stage-init", "--stage", "S", "--goal", "g", "--dir", d])
+        cli_plan.main(["task", "--stage", "S", "--id", "1", "--title", "t1", "--paths", "src/f1.py", "--test", test_value, "--done", "ok", "--dir", d])
+        return plan_check.check_stage(os.path.join(d, ".work", "S"), d)[1]
+
+    def test_stage_check_rejects_cs_qrun_glob_test_line(self):
+        probs = self.stage_problems("cs-qrun -- 'test_x*.py'")
+        glob = [p for p in probs if p.startswith("qrun-glob:")]
+        self.assertEqual(len(glob), 1, probs)
+        self.assertIn("scripts/dev.sh pytest <paths>", glob[0])
+
+    def test_stage_check_accepts_dev_script_pytest_line(self):
+        probs = self.stage_problems("scripts/dev.sh pytest tests/test_x.py")
+        self.assertEqual([p for p in probs if p.startswith("qrun-glob:")], [])
 
 
 if __name__ == "__main__":

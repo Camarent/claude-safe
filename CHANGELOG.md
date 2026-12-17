@@ -3,6 +3,22 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.21] - 2026-12-17
+
+### Added
+
+- wire qrun-glob check into stage check
+- add qrun-glob check for cs-qrun globs and bare test paths
+
+### Fixed
+
+- flag unquoted bare globs in cs-qrun, exempt dev script in any word
+- qrun-glob checks only path-like words and names the .py suffix
+
+### Changed
+
+- document qrun-glob rule
+
 ## [0.6.20] - 2026-12-17
 
 ### Added

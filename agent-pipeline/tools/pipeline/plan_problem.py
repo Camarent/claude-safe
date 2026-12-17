@@ -78,6 +78,7 @@ KIND_LEVELS = {
     "testban": ERROR,
     "openapi-pin": ERROR,  # a route task runs the openapi pin before the task that regenerates the spec (plan_openapi_pin)
     "qrun-op": ERROR,
+    "qrun-glob": ERROR,  # a Test: line passes a glob or a bare test path to cs-qrun, which runs no shell (plan_testcmd.check_qrun_glob)
     "test-chain": ERROR,  # a Test: line chains commands with && || ; and a part is neither cs-qrun nor read-only (plan_testcmd)
     "unittest-path": ERROR,  # a Test: line runs python3 -m unittest on a file, outside the project runner (plan_testcmd)
     "cov-test": ERROR,  # the task asks for --cov but no Test: line runs scripts/dev.sh pytest (plan_testcmd)
