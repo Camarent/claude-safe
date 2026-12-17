@@ -11,7 +11,8 @@ sys.path.insert(0, TOOLS)
 import merge_wave
 import wt
 from pipeline import merge_regen
-from pipeline.configuration import BLOCKED, REGENERATE_KEY
+from pipeline.configuration import BLOCKED, REGENERATE_KEY, regenerate_rows
+from pipeline.configuration.errors import ConfigError
 from tests.support.tmpdirs import tracked_mkdtemp
 
 GEN = "gen.txt"
@@ -116,8 +117,100 @@ class MergeRegenTest(unittest.TestCase):
         self.assertIn("nosuchtool", text)
         self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
 
-    def test_change_outside_paths_is_not_committed(self):  # C3 (success path): only the listed path is committed
+    def test_untracked_file_under_paths_blocks_before_command_runs(self):  # C1
+        with open(f"{self.m}/{GEN}", "w") as fh:  # the owner's untracked work under the row's paths
+            fh.write("owner")
+        marker = f"{self.t}/ran"
+        self._set_regen(py_cmd(f"open({marker!r}, 'w').write('x')"))
+        head = git_out(self.m, "rev-parse", "HEAD")
+        lines: list[str] = []
+        result = merge_regen.run(self.t, self.cfg, self.m, lines)
+        assert result is not None
+        verdict, text = result
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn(GEN, text)
+        self.assertFalse(os.path.exists(marker), "the command must not run")
+        self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
+
+    def test_modified_tracked_file_under_paths_blocks_before_command_runs(self):  # C1
+        with open(f"{self.m}/f", "w") as fh:  # the owner's edit of a tracked file under the row's paths
+            fh.write("owner")
+        marker = f"{self.t}/ran"
+        self._set_regen(py_cmd(f"open({marker!r}, 'w').write('x')"), paths=("f",))
+        head = git_out(self.m, "rev-parse", "HEAD")
+        result = merge_regen.run(self.t, self.cfg, self.m, [])
+        assert result is not None
+        verdict, text = result
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn("f", text)
+        self.assertFalse(os.path.exists(marker), "the command must not run")
+        self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
+
+    def test_unsafe_row_paths_are_rejected(self):  # C2
+        forms = {
+            "lone dot": ".",
+            "lone dot with slash": "./",
+            "pathspec magic": ":(glob)*",
+            "absolute path": f"{self.t}/x",
+            "parent segment": "../escape.txt",
+            "parent segment inside": "a/../../escape.txt",
+        }
+        for form, path in forms.items():
+            with self.subTest(form=form):
+                self.cfg[REGENERATE_KEY] = [{"cmd": "true", "paths": [path]}]
+                with self.assertRaises(ConfigError):
+                    regenerate_rows(self.cfg)
+
+    def test_nested_row_path_is_accepted(self):  # C2 decoy: an ordinary nested path is fine
+        self.cfg[REGENERATE_KEY] = [{"cmd": "true", "paths": ["docs/gen/out.txt"]}]
+        self.assertEqual(regenerate_rows(self.cfg), [{"cmd": "true", "paths": ["docs/gen/out.txt"]}])
+
+    def test_command_rewriting_tracked_file_outside_paths_is_blocked(self):  # C3
+        self._set_regen(py_cmd("open('f', 'w').write('changed')"))
+        head = git_out(self.m, "rev-parse", "HEAD")
+        result = merge_regen.run(self.t, self.cfg, self.m, [])
+        assert result is not None
+        verdict, text = result
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn("outside its paths", text)
+        self.assertIn("f", text)
+        self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
+
+    def test_command_rewriting_already_dirty_file_outside_paths_is_blocked(self):  # C3: dirt pre-exists, the command rewrites it again
+        with open(f"{self.m}/f", "w") as fh:  # the owner's unstaged edit, outside the regen paths
+            fh.write("owner")
+        self._set_regen(py_cmd("open('f', 'w').write('changed')"))
+        head = git_out(self.m, "rev-parse", "HEAD")
+        result = merge_regen.run(self.t, self.cfg, self.m, [])
+        assert result is not None
+        verdict, text = result
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn("outside its paths", text)
+        self.assertIn("f", text)
+        self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
+
+    def test_command_creating_file_outside_paths_is_blocked(self):  # C3
         self._set_regen(gen_cmd("generated\n", extra="other\n"))
+        head = git_out(self.m, "rev-parse", "HEAD")
+        result = merge_regen.run(self.t, self.cfg, self.m, [])
+        assert result is not None
+        verdict, text = result
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn(OTHER, text)
+        self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
+
+    def test_leftover_of_failing_command_is_named(self):  # C3: non-zero exit still names files outside its paths
+        code = f"open({OTHER!r}, 'w').write('o'); raise SystemExit(3)"
+        self._set_regen(py_cmd(code), paths=(GEN,))
+        result = merge_regen.run(self.t, self.cfg, self.m, [])
+        assert result is not None
+        verdict, text = result
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn("exit 3", text)
+        self.assertIn(OTHER, text)
+
+    def test_change_outside_paths_is_not_committed(self):  # C4: the dirt pre-exists, the command leaves it alone
+        self._set_regen(gen_cmd("generated\n"))
         with open(f"{self.m}/{OTHER}", "w") as fh:  # the owner's staged work, outside the regen paths
             fh.write("owner")
         sh("-C", self.m, "add", OTHER)
