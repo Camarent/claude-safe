@@ -86,35 +86,41 @@ def _run_preflight(a, cfg, repo, folder, head):
         return ""
     if final_check.not_started(results):  # a gate that did not start is a block of the pipeline, never a known red of the base
         return f"{GATE_NOT_START_MARK}: the base preflight did not run, fix the pipeline and relaunch\n" + final_check.report(results, names)
-    ids = _known_red_ids(bad, getattr(a, "known_red", ()))
+    ids = _known_red_ids(bad, getattr(a, "known_red", ()), names)
     if ids:
         _log_known_red(a, ids)
         return ""
     return _red_base_message(bad, names, cfg)
 
 
-def _known_red_ids(bad, known):
-    """-> the FAILED test ids of the failed gates BAD when every gate names one and every id equals an id in KNOWN or starts with one followed by "::" (a file path in KNOWN matches its tests); None otherwise (a crash, a timeout or an unknown id keeps the base red)."""
+def _known_red_ids(bad, known, names):
+    """-> (label, evidence) per failed gate in BAD when every gate is known: a gate whose name is in KNOWN passes by name when it printed no FAILED line; otherwise every FAILED id must equal an id in KNOWN or start with one followed by "::" (a file path in KNOWN matches its tests). None otherwise (a crash, a timeout or an unknown id keeps the base red)."""
     from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
 
     if not known:
         return None
-    ids = []
-    for _c, rc, _secs, text in bad:
+    out = []
+    for c, rc, _secs, text in bad:
         if rc in final_check.WARN_BAD_RC:  # a timeout or a cannot-run gate is never known-red, even when it printed a FAILED line
             return None
         found = re.findall(KNOWN_RED_FAILED_RE, text, re.M)
-        if not found or not all(any(i == k or i.startswith(k + "::") for k in known) for i in found):
+        if not found:
+            name = names.get(c, c)
+            if name not in known:
+                return None
+            out.append((name, f"gate {name}: FAILED"))
+            continue
+        if not all(any(i == k or i.startswith(k + "::") for k in known) for i in found):
             return None
-        ids.extend(found)
-    return ids
+        out.extend((i, f"FAILED {i}") for i in found)
+    return out
 
 
 def _log_known_red(a, ids):
-    """Known-red run: one stderr line names the ids and the later-notes file, and one later-notes bullet is appended (fix stage). The preflight marker is not written by the caller."""
-    ids_text = ", ".join(ids)
+    """Known-red run: one stderr line names the ids and the later-notes file, and one later-notes bullet is appended (fix stage). IDS = (label, evidence) pairs. The preflight marker is not written by the caller."""
+    ids_text = ", ".join(label for label, _ in ids)
     print(KNOWN_RED_LINE.format(ids=ids_text, log=LATER_NOTES_PATH), file=sys.stderr, flush=True)
-    evidence = " | ".join(f"FAILED {i}" for i in ids)
+    evidence = " | ".join(ev for _, ev in ids)
     note = KNOWN_RED_NOTE.format(date=datetime.now(UTC).date().isoformat(), stage=getattr(a, "stage", ""), ids=ids_text, evidence=evidence)
     path = os.path.join(a.dir, LATER_NOTES_PATH)
     old = read_text(path)
