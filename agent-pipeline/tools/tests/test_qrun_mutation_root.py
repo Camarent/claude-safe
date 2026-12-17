@@ -50,15 +50,15 @@ def make_checkout(folder, value=1):
     return folder
 
 
-def run_qrun(cwd, cmd_word, mutation):
-    """Run qrun in CWD on the command CMD_WORD, with the mutation gate kind set when MUTATION is true; -> (rc, stdout)."""
+def run_qrun(cwd, cmd_word, mutation, args=()):
+    """Run qrun in CWD on the command CMD_WORD ARGS, with the mutation gate kind set when MUTATION is true; -> (rc, stdout)."""
     root = tracked_mkdtemp()
     env = {k: v for k, v in os.environ.items() if k != ENV_GATE_KIND}
     env[ENV_QRUN_NO_RECORD] = "1"
     if mutation:
         env[ENV_GATE_KIND] = GATE_KIND_MUTATION
     done = subprocess.run(
-        [sys.executable, QRUN, "--log", os.path.join(root, "q.log"), "--", cmd_word],
+        [sys.executable, QRUN, "--log", os.path.join(root, "q.log"), "--", cmd_word, *args],
         cwd=cwd,
         env=env,
         capture_output=True,
@@ -84,6 +84,16 @@ class TestMutationNoMutantWarning(unittest.TestCase):
         first = out_a.splitlines()[0]
         self.assertIn(self.a, first)
         self.assertIn(NO_CHANGE_PHRASE, first)
+
+    def test_untracked_interpreter_link_of_clean_checkout_does_not_warn(self):
+        link = os.path.join(self.a, "pylink")
+        os.symlink(sys.executable, link)
+        with open(os.path.join(self.a, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+            fh.write("pylink\n")  # git-ignored: A stays a clean tree
+        check = "import sys, value; sys.exit(0 if value.VALUE == 2 else 1)"  # VALUE 2 only in the mutant of B
+        rc, out = run_qrun(self.b, link, mutation=True, args=("-c", check))
+        self.assertEqual(rc, 0, "the link from B must import the mutant of B")
+        self.assertNotIn(NO_CHANGE_PHRASE, out)
 
     def test_decoys_print_no_warning(self):
         plain = os.path.join(os.path.realpath(tracked_mkdtemp()), "plain")

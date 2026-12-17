@@ -390,11 +390,15 @@ def _record_run(cwd, argv, rc, tree, secs=None, level=None, kind=None, env=None)
 
 
 def _tested_folder(cmd_word, cwd):
-    """The folder whose git tree a command tests: that of the command word when it is a path to an existing file, else cwd."""
+    """The folder whose git tree a command tests: that of the command word when git tracks that file there, else cwd."""
     word_path = os.path.join(cwd, cmd_word)
-    if "/" in cmd_word and os.path.isfile(word_path):
-        return os.path.dirname(word_path)
-    return cwd
+    if "/" not in cmd_word or not os.path.isfile(word_path):
+        return cwd
+    folder = os.path.dirname(word_path)
+    tracked = gitx.try_run(folder, "ls-files", "--error-unmatch", os.path.basename(word_path))
+    if tracked is not None and tracked.returncode == 0:
+        return folder
+    return cwd  # untracked (an interpreter link, a git-ignored tool): it tests the cwd tree
 
 
 def _clean_tree(folder):
