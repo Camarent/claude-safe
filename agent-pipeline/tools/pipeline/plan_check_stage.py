@@ -128,6 +128,7 @@ from .plan_testcmd import (
     check_gate_usage,
     check_grep_case,
     check_isolated_pytest,
+    check_qrun_glob,
     check_qrun_operator,
     check_test_ban,
     check_test_chain,
@@ -192,6 +193,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_cov_test(d, e["id"])
         + check_timing_guard(d, e["id"], repo)
         + check_isolated_pytest(d, e["id"])
+        + check_qrun_glob(d, e["id"])
         + check_grep_case(d, e["id"])
         + check_gate_usage(d, e["id"], _workspace(d))
         + check_regex_clause(d, e["id"], repo)
