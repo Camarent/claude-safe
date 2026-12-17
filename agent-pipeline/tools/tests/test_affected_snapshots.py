@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import affected, plan_affected_set
+from pipeline import affected, gitx, plan_affected_set
 from pipeline.configuration.pipeline_src import PIPELINE_SRC_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -122,7 +122,7 @@ class FailedListingTest(unittest.TestCase):
         repo = tracked_mkdtemp()
         git(repo, "init", "-q")
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            listed = affected.tracked_tests(repo, ["web", "../shared"])
+            listed = affected.tracked_tests(repo, ["web", "../shared"], gitx.run)
         self.assertEqual(listed, [])
         self.assertIn("git ls-files failed", err.getvalue())
         self.assertIn("../shared", err.getvalue())
@@ -131,7 +131,7 @@ class FailedListingTest(unittest.TestCase):
         folder = tracked_mkdtemp()
         ceiling = {"GIT_CEILING_DIRECTORIES": os.path.dirname(os.path.realpath(folder))}
         with mock.patch.dict(os.environ, ceiling), contextlib.redirect_stderr(io.StringIO()) as err:
-            listed = affected.tracked_tests(folder, ["."])
+            listed = affected.tracked_tests(folder, ["."], gitx.run)
         self.assertEqual(listed, [])
         self.assertEqual(err.getvalue(), "")
 

@@ -109,14 +109,11 @@ def importers(paths, tests_dir, root, recursive=True) -> list[str]:
     return sorted(found)
 
 
-def _raw_run(repo, *args) -> subprocess.CompletedProcess:
-    """`git -C repo args` run directly, text output: the fallback when no runner is injected."""
-    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
-
-
 def tracked_tests(repo, roots, run=None) -> list[str]:
-    """-> the git-tracked files of REPO under ROOTS (repo-relative) whose basename matches AFFECTED_TEST_NAME_RE; [] when REPO is not a git work tree, and [] with git's message on stderr when the listing fails inside one. RUN is a git runner shaped like gitx.run; None runs git directly."""
-    git = run or _raw_run
+    """-> the git-tracked files of REPO under ROOTS (repo-relative) whose basename matches AFFECTED_TEST_NAME_RE; [] when REPO is not a git work tree, and [] with git's message on stderr when the listing fails inside one. RUN is a git runner shaped like gitx.run; None lists nothing."""
+    if run is None:
+        return []
+    git = run
     try:
         done = git(repo, "ls-files", "-z", "--", *roots)
     except (OSError, subprocess.SubprocessError):
@@ -162,10 +159,11 @@ def _repo_of(root) -> str | None:
 
 
 def _toplevel_of(root, run=None) -> str | None:
-    """-> the top of the git work tree holding ROOT, None when ROOT is not in one. RUN is the git runner (see tracked_tests)."""
-    git = run or _raw_run
+    """-> the top of the git work tree holding ROOT, None when ROOT is not in one or RUN is None. RUN is the git runner (see tracked_tests)."""
+    if run is None:
+        return None
     try:
-        done = git(root, "rev-parse", "--show-toplevel")
+        done = run(root, "rev-parse", "--show-toplevel")
     except (OSError, subprocess.SubprocessError):
         return None
     top = done.stdout.strip()
