@@ -48,7 +48,15 @@ CHECK_ERROR_RE = re.compile(
     r"^\W*CHECK-ERROR\W*:\s*\S", re.I | re.M
 )  # reviewer report line: the harness check did not run (a finding-less FAIL, see _check_error_only)
 CHECK_ERROR_COUNTS_RE = re.compile(r"^\W*wrong\W*0\W+risky\W*0\b", re.I | re.M)  # the counts line with no wrong and no risky finding; nit may be any count
-SECURITY_ESCALATE_RE = re.compile(r"^\s*ESCALATE:\s*(?!none\b)\S", re.I | re.M)  # a real security class after `ESCALATE:`; `ESCALATE: none` is no escalate
+CHECK_ERROR_ESCALATE_RE = re.compile(
+    r"^[^\w\n]*(?:\d+[^\w\n]*)?ESCALATE[^\w\n]*:(?![^\w\n]*none\b)[^\w\n]*\S", re.I | re.M
+)  # a real security class after `ESCALATE:`, behind markup, bold or a numbered prefix; `ESCALATE: none` is no escalate
+CHECK_ERROR_DEFECT_RE = re.compile(
+    r"^[^\w\n]*(?:\d+[^\w\n]*)?(?:wrong|risky)[^\w\n]*:", re.I | re.M
+)  # a `wrong:` / `risky:` finding line, a numbered one too (`1. risky: <finding>`)
+CHECK_ERROR_NOT_DONE_RE = re.compile(
+    r"^[^\w\n]*(?:\d+[^\w\n]*)?C\d+\b[^\n]*\bNOT DONE\b", re.M
+)  # a criteria line (`- C2 routing: NOT DONE, ...`) still open: no CHECK-ERROR-only result
 PLAN_OR_SPEC_RE = re.compile(
     rf"^\W*(?:{re.escape(PLAN_ERROR)}|{re.escape(SPEC_CONFLICT)})\W*:", re.I | re.M
 )  # a plan or spec line routes elsewhere (steps_review)
@@ -157,8 +165,11 @@ def _check_error_only(role, m, text):
         WRONG_NONZERO_RE.search(text)
         or WRONG_BULLET_RE.search(text)
         or CITED_BULLET_RE.search(text)
-        or SECURITY_ESCALATE_RE.search(text)
+        or CHECK_ERROR_DEFECT_RE.search(text)
+        or CHECK_ERROR_ESCALATE_RE.search(text)
+        or CHECK_ERROR_NOT_DONE_RE.search(text)
         or PLAN_OR_SPEC_RE.search(text)
+        or any(ESCALATE_DEFECT_RE.search(ln) and not CHECK_ERROR_RE.search(ln) for ln in text.splitlines())
     )
 
 

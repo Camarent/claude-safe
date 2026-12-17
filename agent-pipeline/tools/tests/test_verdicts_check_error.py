@@ -42,10 +42,24 @@ class CheckErrorVerdict(unittest.TestCase):
             "plan error": REPORT + "\nPLAN-ERROR: the task file names the wrong path",
             "spec conflict": REPORT + "\nSPEC-CONFLICT: the Done line contradicts the plan",
             "no check error": REPORT.replace(CHECK + "\n", ""),
+            "bullet escalate": REPORT + "\n- ESCALATE: secrets",
+            "bold escalate": REPORT + "\n**ESCALATE:** secrets",
+            "numbered risky": REPORT + "\n1. risky: token logged",
+            "prose cite": REPORT + "\nThe token is logged at pipeline/x.py:12",
+            "criteria not done": REPORT + "\n- C2 routing: NOT DONE, no dev rework branch exists",
         }
         for name, text in decoys.items():
             with self.subTest(name):
                 self.assertEqual(verdicts.verdict("reviewer", text), ("FAIL", "report line"))
+
+    def test_positive_controls_stay_check_error_only(self):
+        controls = {
+            "bold escalate none": REPORT.replace("ESCALATE: none", "**ESCALATE:** none"),
+            "cited check error": REPORT.replace(CHECK, "CHECK-ERROR: pipeline/x.py:12 the harness check did not run"),
+        }
+        for name, text in controls.items():
+            with self.subTest(name):
+                self.assertEqual(verdicts.verdict("reviewer", text), ("FAIL", CHECK_ERROR_REASON))
 
     def test_escalate_none_is_not_a_security_line(self):
         self.assertEqual(verdicts.verdict("reviewer", REPORT)[1], CHECK_ERROR_REASON)
