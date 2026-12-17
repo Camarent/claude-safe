@@ -49,6 +49,9 @@ FETCH_FAIL_LINE = "network/db fetch failed, retry"  # line added to a gate's out
 FETCH_RETRIES = 1  # extra runs of a gate whose red output is a fetch failure
 UNTRACKED_BACKUP_SUFFIX = ".dev-untracked"  # retry refresh: a dev's untracked file that base adds is renamed to <path><this>
 PICK_BACKUP_REF = "refs/orch-pick-backup"  # retry --pick: the job's old tip is kept as <this>/<sha> before the branch is rebuilt
+PICK_CHECKOUT_CMD = "git -C {path} checkout {sha} -- {file}"  # retry --pick: a cherry-pick conflict left aborted; one command per conflicting file takes the job's version of it
+PICK_CONFLICT_HINT = "; take the job's version of each conflicting file: {checkouts}"  # retry --pick: appended to the BLOCKED reason; {checkouts} is the PICK_CHECKOUT_CMD lines joined by PICK_CHECKOUT_SEP
+PICK_CHECKOUT_SEP = "; "  # retry --pick: separator between the checkout commands in PICK_CONFLICT_HINT
 BLOCKED_FILE = "BLOCKED.md"  # written into a stage/feature folder when a run stops blocked
 BLOCKED_PHASE_HEADER = f"# Blocked in phase {{phase}}: see {{phase}}/{BLOCKED_FILE}"  # first line of the feature folder's BLOCKED.md copy of a phase block; {phase} = the phase folder name
 GAPS_FILE = "GAPS.md"  # written into the feature folder when a plan run ends with plan-review gaps left (its GAPS: block)
