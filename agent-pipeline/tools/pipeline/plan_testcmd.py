@@ -22,6 +22,12 @@ from .configuration import (
     ISOLATED_PYTEST_RE,
     ISOLATED_PYTEST_USE,
     QRUN_CHAIN_READ_ONLY,
+    QRUN_GLOB_ARGS_RE,
+    QRUN_GLOB_CHARS_RE,
+    QRUN_GLOB_DEV_SCRIPT,
+    QRUN_GLOB_PREFIX,
+    QRUN_GLOB_SHELLS,
+    QRUN_GLOB_USE,
     QRUN_OP_PREFIX,
     QRUN_OP_RE,
     QRUN_OPS,
@@ -144,6 +150,26 @@ def check_qrun_operator(d, tid) -> list[str]:
             if hit[1] in QRUN_OPS:
                 return [
                     f"{QRUN_OP_PREFIX} {tid}: Test runs `cs-qrun -- {hit[1]} ...`, a shell operator cs-qrun cannot run (it runs a program, exit 127): wrap the shell part as cs-qrun -- bash -c '...'"
+                ]
+    return []
+
+
+def check_qrun_glob(d, tid) -> list[str]:
+    """`qrun-glob:` error for one task, at most one: a `Test:` part runs `cs-qrun --` with a glob character in an argument or a bare `.py` test path as the program. cs-qrun runs no shell, so the glob is never expanded. A shell program (`bash -c`) or the dev script takes its own globs and passes."""
+    for value in test_values(read_text(os.path.join(d, tid + ".md"))):
+        for part in split_commands(value.replace("`", " "), amp=False, newline=False):
+            hit = re.search(QRUN_GLOB_ARGS_RE, part)
+            if hit is None:
+                continue
+            args = hit[1].split()
+            if not args:
+                continue
+            program = args[0].strip("\"'")
+            if program in QRUN_GLOB_SHELLS or program.endswith(QRUN_GLOB_DEV_SCRIPT):
+                continue
+            if program.endswith(".py") or any(re.search(QRUN_GLOB_CHARS_RE, arg) for arg in args):
+                return [
+                    f"{QRUN_GLOB_PREFIX} {tid}: Test runs `{part.strip()}`, which passes a glob or a bare test path to cs-qrun: cs-qrun runs no shell, so the glob is not expanded: use {QRUN_GLOB_USE}"
                 ]
     return []
 
