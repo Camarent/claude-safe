@@ -167,7 +167,7 @@ def check_qrun_glob(d, tid) -> list[str]:
             if not args:
                 continue
             program = args[0].strip("\"'")
-            if program in QRUN_GLOB_SHELLS or program.endswith(QRUN_GLOB_DEV_SCRIPT):
+            if program in QRUN_GLOB_SHELLS or any(arg.strip("\"'").endswith(QRUN_GLOB_DEV_SCRIPT) for arg in args):
                 continue
             globbed = any(re.search(QRUN_GLOB_CHARS_RE, arg) for arg in args if re.search(QRUN_GLOB_PATH_RE, arg))
             if program.endswith(QRUN_GLOB_TEST_SUFFIX) or globbed:
