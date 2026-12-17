@@ -26,13 +26,16 @@ Every check run of the PR head must be green, and every alert the PR adds must b
 - Release bump recompute: `_plan_bump` (`pr_release.py`) recomputes the bump from the release head version read at release time, not from a value fixed at plan time. The new version counts from the higher of the release head and the version the stage branch holds, so a stage planned earlier never reuses a version the release head already took.
 - Deploy keys output: `_deploy_lines` (`pr_release.py`) prints one `deploy-keys:` line per host template that gains keys over the release (`new_template_keys` in `release_files.py`). Each new key needs a deploy step on that host.
 
+- gh read retry: one gh read (the run list) that gives empty output or a transient marker (`GH_TRANSIENT_MARKERS`) is tried again `GH_READ_RETRIES` times (default 1) before `CiReadError` is raised. The retry is in [pr_gates.py](../../agent-pipeline/tools/pipeline/configuration/pr_gates.py) constants; a read that still fails blocks, as before.
+- Reviewer lines: `REVIEWER_LINES` ([reviewer_output.py](../../agent-pipeline/tools/pipeline/configuration/reviewer_output.py)) matches the line-start patterns of a reviewer reply. The PR body (`build`) keeps such pasted reviewer text out of the generated body.
+
 ## Invariants and gotchas
 - Fail closed: a check-run or alert read that fails raises an error and blocks. It is never an empty list.
 - Alerts only: no PR review comment is read by a gate. An unresolved review thread goes to `audit-sec` and `audit-arch` as input and never blocks.
 - The bounded round is counted in `pr-ready` steps, so a FAIL with a brief starts at most `findings_fix_rounds` fix rounds before `--final` blocks.
 - `checks_optional` names check runs only. A red required check always blocks.
 - The merge is pinned to one sha: the checks are read for that sha, and the merge names that sha with `--match-head-commit`.
-- `pr-ready` pushes the branch first, then runs the local gates beside the CI wait (`pr_ready`). The PR is marked ready only after the local gates and the checks are green. A draft that had no checks gets a second CI wait after it is marked ready.
+- `pr-ready` pushes the branch first, then runs the local gates beside the CI wait (`ready_text`). The PR is marked ready only after the local gates and the checks are green. A draft that had no checks gets a second CI wait after it is marked ready.
 - Gate usage and the trailing-comment check on a `Test:` line run at plan time, before any PR exists. They are not PR gates; see [scripts.md](scripts.md) (Invariants, "Gate usage").
 
 ## Depends on / used by
