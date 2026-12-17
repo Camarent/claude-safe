@@ -395,7 +395,7 @@ def _tested_folder(cmd_word, cwd):
     if "/" not in cmd_word or not os.path.isfile(word_path):
         return cwd
     folder = os.path.dirname(word_path)
-    tracked = gitx.try_run(folder, "ls-files", "--error-unmatch", os.path.basename(word_path))
+    tracked = gitx.try_run(folder, "ls-files", "--error-unmatch", "--", os.path.basename(word_path))  # `--`: a basename like `-x` is a path, not an option
     if tracked is not None and tracked.returncode == 0:
         return folder
     return cwd  # untracked (an interpreter link, a git-ignored tool): it tests the cwd tree

@@ -13,8 +13,8 @@ class ReviewerLinePatterns(NamedTuple):
     counts: re.Pattern[str]
 
 
-# Markup a reviewer may wrap a line in: emphasis characters anywhere, and leading list or quote markers (`- `, `* `, `1. `, `> `). Removed from a copy of the line before REVIEWER_LINES match it.
-REVIEWER_LINE_MARKUP = re.compile(r"[*_`]|^(?:\s*(?:[-+*>]|\d+[.)])(?=\s))*")
+# Markup a reviewer may wrap a line in: emphasis characters anywhere, and a run of leading list or quote markers (`- `, `* `, `1. `, `> `, also mixed: `- > **1. `). Removed from a copy of the line before REVIEWER_LINES match it. The leading run is tried first: a `*` that opens it is part of the run, not a lone emphasis character.
+REVIEWER_LINE_MARKUP = re.compile(r"^(?:[\s*_`]*(?:[-+>]|\d+[.)])(?=\s))+|[*_`]")
 
 REVIEWER_LINES = ReviewerLinePatterns(
     verdict=re.compile(r"VERDICT:"),

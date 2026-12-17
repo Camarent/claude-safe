@@ -83,6 +83,11 @@ class ReviewerTextTest(unittest.TestCase):
                 with self.subTest(text=text):
                     self.assertEqual(pr_body._record_text(text), "")
 
+    def test_multi_marker_reviewer_line_dropped_and_decoy_kept(self):
+        decoy = "- > 1. add the verdict parser"
+        text = "\n".join([f"- > **{REVIEWER_LINES[0]}**", "* - " + REVIEWER_LINES[1], "> - **1. " + REVIEWER_LINES[3] + "**", decoy])
+        self.assertEqual(pr_body._record_text(text), decoy)
+
     def test_plain_bullets_and_mid_sentence_mentions_survive_unchanged(self):
         decoys = ["- add the verdict parser", "  * keep the report id", "the reviewer writes VERDICT: DONE last", "> wrong 0 is the rubric"]
         text = "\n".join(decoys)
