@@ -95,6 +95,19 @@ class RowCountItemTest(unittest.TestCase):
         self.assertIn("- MANUAL 1: PASS: `data/t.jsonl` has 2 rows", md)
         self.assertIn("2 data rows in `data/t.jsonl`", md)
 
+    def test_a_row_count_with_thousands_of_digits_is_not_a_row_check(self):
+        huge = "9" * 5000
+        d = repo_with_files(plan_with(f"`data/t.csv` has {huge} rows"), {"data/t.csv": CSV_THREE_ROWS})
+        _verdict, _text, _md, briefs = run_with_reviewer(d)
+        self.assertEqual(len(briefs), 1)
+
+    def test_at_least_twelve_rows_is_still_a_row_check(self):
+        d = repo_with_files(plan_with("`data/t.csv` has at least 12 rows"), {"data/t.csv": CSV_THREE_ROWS})
+        verdict, _text, md, briefs = run_with_reviewer(d)
+        self.assertEqual(verdict, FAIL)
+        self.assertEqual(briefs, [])
+        self.assertIn("3 data rows in `data/t.csv`", md)
+
     def test_at_least_count_short_of_the_rows_is_fail_by_script(self):
         d = repo_with_files(plan_with("`data/t.csv` has at least 5 rows"), {"data/t.csv": CSV_THREE_ROWS})
         verdict, _text, md, briefs = run_with_reviewer(d)
