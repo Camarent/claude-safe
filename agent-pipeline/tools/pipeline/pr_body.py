@@ -17,7 +17,7 @@ from .configuration.limits import CHANGELOG_DIFF_FLAG, EV_SKIP
 from .configuration.literals import tool_setting
 from .configuration.project import project, repo_dir
 from .configuration.public import PUBLIC_HOME_PREFIX
-from .configuration.reviewer_output import REVIEWER_LINES
+from .configuration.reviewer_output import REVIEWER_LINE_MARKUP, REVIEWER_LINES
 from .release_changelog import SECTION_HEADING
 from .stagedir import stage_root
 from .util import read_jsonl, read_text
@@ -88,8 +88,13 @@ def _plan_goal(text):
 
 
 def _record_text(text):
-    """-> TEXT without the lines a reviewer wrote (REVIEWER_LINES): a worker record that copied reviewer output never publishes it."""
-    return "\n".join(line for line in text.splitlines() if not any(p.match(line.strip()) for p in REVIEWER_LINES))
+    """-> TEXT without the lines a reviewer wrote (REVIEWER_LINES), also when wrapped in list, quote or emphasis markup: a worker record that copied reviewer output never publishes it. Kept lines are returned unchanged."""
+    kept = []
+    for line in text.splitlines():
+        bare = REVIEWER_LINE_MARKUP.sub("", line).strip()
+        if not any(p.match(bare) for p in REVIEWER_LINES):
+            kept.append(line)
+    return "\n".join(kept)
 
 
 def _summary_source(root, stage):
