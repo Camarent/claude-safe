@@ -16,18 +16,18 @@ from pipeline import affected, plan_affected_set
 from pipeline.configuration.pipeline_src import PIPELINE_SRC_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
-MARKUP = "web/templates/card.html"
+MARKUP = "web/templates/tile.html"
 PY = "agent-pipeline/tools/pipeline/plan_widget.py"
 IMPORTER = "from pipeline import plan_widget\n"
-SNAPSHOT_CARD = "test('card', () => {\n  expect(render('card.html')).toMatchSnapshot();\n});\n"
+SNAPSHOT_TILE = "test('tile', () => {\n  expect(render('tile.html')).toMatchSnapshot();\n});\n"
 SNAPSHOT_NAV = "test('nav', () => {\n  expect(render('nav.html')).toMatchSnapshot();\n});\n"
-NAMES_CARD_NO_MARKER = "test('card text', () => {\n  expect(render('card.html')).toBe('<p>');\n});\n"
-CHECK_CARD = "test('card', () => {\n  expect(render('card.html')).checkMarkup();\n});\n"
+NAMES_TILE_NO_MARKER = "test('tile text', () => {\n  expect(render('tile.html')).toBe('<p>');\n});\n"
+CHECK_TILE = "test('tile', () => {\n  expect(render('tile.html')).checkMarkup();\n});\n"
 PLAIN = "def test_plain():\n    assert True\n"
-CARD_SPEC = f"{PIPELINE_SRC_DIR}/tools/tests/card.spec.js"
+TILE_SPEC = f"{PIPELINE_SRC_DIR}/tools/tests/tile.spec.js"
 NAV_SPEC = f"{PIPELINE_SRC_DIR}/tools/tests/nav.spec.js"
-WEB_SPEC = "web/tests/card.spec.js"
-OTHER_SPEC = "other/tests/card.spec.js"
+WEB_SPEC = "web/tests/tile.spec.js"
+OTHER_SPEC = "other/tests/tile.spec.js"
 FLAT_RUNNER = {"affected_test_cmd": "scripts/dev.sh test {files}"}
 # the script sits at its real depth in the vendored layout: its source root is agent-pipeline/tools
 AFFECTED_SCRIPT = Path(__file__).resolve().parents[1] / "pipeline" / "affected.py"
@@ -50,21 +50,21 @@ class MarkupSnapshotTest(unittest.TestCase):
     def setUp(self):
         self.repo = tracked_mkdtemp()
         git(self.repo, "init", "-q")
-        write(self.repo, CARD_SPEC, SNAPSHOT_CARD)
+        write(self.repo, TILE_SPEC, SNAPSHOT_TILE)
         write(self.repo, NAV_SPEC, SNAPSHOT_NAV)
-        write(self.repo, f"{PIPELINE_SRC_DIR}/tools/tests/card.test.js", NAMES_CARD_NO_MARKER)
+        write(self.repo, f"{PIPELINE_SRC_DIR}/tools/tests/tile.test.js", NAMES_TILE_NO_MARKER)
         self.track()
 
     def track(self):
         git(self.repo, "add", "-A")
 
     def test_markup_path_lists_the_snapshot_test_that_names_it(self):
-        self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [CARD_SPEC])
+        self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [TILE_SPEC])
 
     def test_decoys_are_not_listed(self):
         listed = plan_affected_set.expected_tests(self.repo, [MARKUP])
         self.assertNotIn(NAV_SPEC, listed)
-        self.assertNotIn(f"{PIPELINE_SRC_DIR}/tools/tests/card.test.js", listed)
+        self.assertNotIn(f"{PIPELINE_SRC_DIR}/tools/tests/tile.test.js", listed)
 
     def test_task_without_markup_path_gets_the_same_list_as_before(self):
         write(self.repo, f"{PIPELINE_SRC_DIR}/tools/tests/test_widget.py", IMPORTER + PLAIN)
@@ -72,10 +72,10 @@ class MarkupSnapshotTest(unittest.TestCase):
         self.assertEqual(plan_affected_set.expected_tests(self.repo, [PY]), ["test_widget.py"])
 
     def test_project_markers_replace_the_default_markers(self):
-        write(self.repo, f"{PIPELINE_SRC_DIR}/tools/tests/test_card_check.js", CHECK_CARD)
+        write(self.repo, f"{PIPELINE_SRC_DIR}/tools/tests/test_tile_check.js", CHECK_TILE)
         self.track()
         Path(self.repo, "pipeline.json").write_text(json.dumps({"snapshot_markers": ["checkMarkup"]}), encoding="utf-8")
-        self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [f"{PIPELINE_SRC_DIR}/tools/tests/test_card_check.js"])
+        self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [f"{PIPELINE_SRC_DIR}/tools/tests/test_tile_check.js"])
 
 
 class WebSnapshotTest(unittest.TestCase):
@@ -84,8 +84,8 @@ class WebSnapshotTest(unittest.TestCase):
     def setUp(self):
         self.repo = tracked_mkdtemp()
         git(self.repo, "init", "-q")
-        write(self.repo, MARKUP, "<p>card</p>\n")
-        write(self.repo, WEB_SPEC, SNAPSHOT_CARD)
+        write(self.repo, MARKUP, "<p>tile</p>\n")
+        write(self.repo, WEB_SPEC, SNAPSHOT_TILE)
         self.track()
 
     def track(self):
@@ -95,7 +95,7 @@ class WebSnapshotTest(unittest.TestCase):
         self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [WEB_SPEC])
 
     def test_untracked_spec_is_not_listed(self):
-        write(self.repo, "web/tests/untracked.spec.js", SNAPSHOT_CARD)
+        write(self.repo, "web/tests/untracked.spec.js", SNAPSHOT_TILE)
         self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [WEB_SPEC])
 
     def test_tracked_spec_not_naming_the_template_is_not_listed(self):
@@ -104,12 +104,12 @@ class WebSnapshotTest(unittest.TestCase):
         self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [WEB_SPEC])
 
     def test_tracked_non_test_file_naming_the_template_is_not_listed(self):
-        write(self.repo, "web/src/render.js", SNAPSHOT_CARD)
+        write(self.repo, "web/src/render.js", SNAPSHOT_TILE)
         self.track()
         self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [WEB_SPEC])
 
     def test_affected_markup_roots_setting_limits_the_search(self):
-        write(self.repo, OTHER_SPEC, SNAPSHOT_CARD)
+        write(self.repo, OTHER_SPEC, SNAPSHOT_TILE)
         self.track()
         Path(self.repo, "pipeline.json").write_text(json.dumps({"affected_markup_roots": ["web"]}), encoding="utf-8")
         self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [WEB_SPEC])
@@ -143,14 +143,14 @@ class FlatRunnerMarkupTest(unittest.TestCase):
         self.repo = tracked_mkdtemp()
         self.d = tracked_mkdtemp()
         git(self.repo, "init", "-q")
-        write(self.repo, MARKUP, "<p>card</p>\n")
-        write(self.repo, WEB_SPEC, SNAPSHOT_CARD)
-        write(self.repo, CARD_SPEC, SNAPSHOT_CARD)
+        write(self.repo, MARKUP, "<p>tile</p>\n")
+        write(self.repo, WEB_SPEC, SNAPSHOT_TILE)
+        write(self.repo, TILE_SPEC, SNAPSHOT_TILE)
         Path(self.repo, "pipeline.json").write_text(json.dumps(FLAT_RUNNER), encoding="utf-8")
         git(self.repo, "add", "-A")
 
     def test_flat_runner_expects_only_the_flat_folder_spec(self):
-        self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [CARD_SPEC])
+        self.assertEqual(plan_affected_set.expected_tests(self.repo, [MARKUP]), [TILE_SPEC])
 
     def test_expected_list_passes_the_check(self):
         expected = ",".join(plan_affected_set.expected_tests(self.repo, [MARKUP]))
@@ -164,8 +164,8 @@ class StandaloneScriptTest(unittest.TestCase):
     def make_repo(self, config=None):
         repo = tracked_mkdtemp()
         git(repo, "init", "-q")
-        write(repo, MARKUP, "<p>card</p>\n")
-        write(repo, WEB_SPEC, SNAPSHOT_CARD)
+        write(repo, MARKUP, "<p>tile</p>\n")
+        write(repo, WEB_SPEC, SNAPSHOT_TILE)
         if config is not None:
             Path(repo, "pipeline.json").write_text(json.dumps(config), encoding="utf-8")
         # The CLI resolves its tree from its own location: the copy sits at its real depth in the fixture repo.
@@ -189,7 +189,7 @@ class StandaloneScriptTest(unittest.TestCase):
 
     def test_script_run_honours_the_affected_markup_roots_setting(self):
         repo = self.make_repo({"affected_markup_roots": ["web"]})
-        write(repo, OTHER_SPEC, SNAPSHOT_CARD)
+        write(repo, OTHER_SPEC, SNAPSHOT_TILE)
         git(repo, "add", "-A")
         self.assertEqual(self.run_script(repo), WEB_SPEC)
 
