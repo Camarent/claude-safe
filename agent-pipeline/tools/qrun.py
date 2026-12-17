@@ -15,7 +15,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import time
 
-from pipeline import gate_record
+from pipeline import gate_record, gitx
 from pipeline.configuration import (
     ENV_GATE_KIND,
     ENV_QRUN_NO_RECORD,
@@ -28,6 +28,7 @@ from pipeline.configuration import (
     QRUN_LOG_MAX_AGE_S,
     QRUN_LOG_MAX_COUNT,
     QRUN_LOG_MIN_KEEP,
+    QRUN_NO_MUTANT_MSG,
     QRUN_PG_DIR_ENV,
     QRUN_PG_FLAG,
     QRUN_PG_START_KEY,
@@ -388,6 +389,25 @@ def _record_run(cwd, argv, rc, tree, secs=None, level=None, kind=None, env=None)
         gate_record.record(cwd, argv, rc, tree=tree, secs=secs, level=level, kind=kind, env=env)
 
 
+def _tested_folder(cmd_word, cwd):
+    """The folder whose git tree a command tests: that of the command word when it is a path to an existing file, else cwd."""
+    word_path = os.path.join(cwd, cmd_word)
+    if "/" in cmd_word and os.path.isfile(word_path):
+        return os.path.dirname(word_path)
+    return cwd
+
+
+def _clean_tree(folder):
+    """Top level of the git work tree holding FOLDER when it has no uncommitted change, else None (also when FOLDER is no work tree)."""
+    top = gitx.try_text(folder, "rev-parse", "--show-toplevel").strip()
+    if not top:
+        return None
+    status = gitx.try_run(top, "status", "--porcelain")
+    if status is None or status.returncode or status.stdout.strip():
+        return None
+    return top
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="qrun")
     ap.add_argument("--log")
@@ -410,6 +430,10 @@ def main(argv=None):
     cwd = os.getcwd()
     tree = _tree_before(cwd) if recording else None  # taken before the run: a test may write files
     cmd_argv = cmd
+    # a mutation gate green on a clean tree tested no mutant: checked before the run, which may write files
+    clean_tree = None
+    if os.environ.get(ENV_GATE_KIND) == GATE_KIND_MUTATION:
+        clean_tree = _clean_tree(_tested_folder(cmd_argv[0], cwd))
     cmd = _parallelize(cmd, cwd)
     level = "parallel" if cmd != cmd_argv else "serial"  # _parallelize swapped in ptest
     deadline = time.monotonic() + _timeout()  # one budget for the start command and the run
@@ -430,6 +454,8 @@ def main(argv=None):
         out, code = _report_ok(lines, sm, log)
     else:
         out, code = _report_fail(lines, sm, rc, log, a.max_lines), rc
+    if rc == 0 and clean_tree:
+        out.insert(0, QRUN_NO_MUTANT_MSG.format(tree=clean_tree))
     print("\n".join(out[: a.max_lines]))
     return code
 
