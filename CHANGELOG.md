@@ -3,6 +3,42 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.18] - 2026-12-17
+
+### Added
+
+- warn when shape, config key or host template edits miss their pin
+
+### Fixed
+
+- affected helpers read a non-object project config as empty
+- reject glob characters in regenerate row paths
+- report a failed git ls-files in the markup snapshot test search
+- use list unpacking for empty-test helper bases
+- reject ./ row path and catch rewrites of already-dirty files outside paths
+- build the run-folder list as a comprehension in gate_artifacts
+- keep pasted reviewer lines out of the generated PR body
+- pin the worktree guard, fail on a csv error, match data files only
+- keep the resolve-by-hand text on a failed update-branch; stop the test hang
+- keep wt.py mode 644
+- a regenerate command that cannot start blocks the merge
+- scope imported-helper bindings to the test under check
+- setup-failure judge reads worktree paths and new packages
+- pin e2e harness and mock reachability, strip backticks from Mock of
+- sort plan_done_contract imports for ruff I001
+- drop extra blank line after imports in phases
+- full project check done_when runs under the full-gate limit
+- compare wave cost only with waves of the same kind
+
+### Changed
+
+- split testrun_stage job collection and sync step out to clear CCN
+- fix stale module-doc names, drop line cites, add stage modules and settings
+- replace stale line cites and wrong paths in practices
+- fix stale E2, exit codes, cleanup, ptest and ops/arch-auditor agent text
+- record later-clear-14 measurement and closed-without-code lines
+- split snapshot check out of importers to clear CCN
+
 ## [0.6.17] - 2026-12-16
 
 ### Added
