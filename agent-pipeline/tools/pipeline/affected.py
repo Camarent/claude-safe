@@ -170,9 +170,10 @@ def _flat_runner(repo) -> bool:
     for name in ("pipeline.local.json", "pipeline.json"):
         try:
             with open(os.path.join(repo, name), encoding="utf-8") as fh:
-                cmd = json.load(fh).get("affected_test_cmd")
+                config = json.load(fh)
         except (OSError, ValueError):
             continue
+        cmd = config.get("affected_test_cmd") if isinstance(config, dict) else None
         if isinstance(cmd, str):
             return runs_ptest(cmd)
     return False
@@ -183,9 +184,10 @@ def _project_list(repo, key, default) -> tuple:
     for name in ("pipeline.local.json", "pipeline.json"):
         try:
             with open(os.path.join(repo, name), encoding="utf-8") as fh:
-                value = json.load(fh).get(key)
+                config = json.load(fh)
         except (OSError, ValueError, TypeError):
             continue
+        value = config.get(key) if isinstance(config, dict) else None
         if isinstance(value, list):
             return tuple(value)
     return tuple(default)

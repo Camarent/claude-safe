@@ -198,6 +198,31 @@ class StandaloneScriptTest(unittest.TestCase):
         git(repo, "add", "-A")
         self.assertEqual(self.run_script(repo), "")
 
+    def test_script_run_survives_a_config_that_is_not_an_object(self):
+        repo = self.make_repo([MARKUP])
+        git(repo, "add", "-A")
+        self.assertEqual(self.run_script(repo), WEB_SPEC)
+
+
+class NonObjectConfigTest(unittest.TestCase):
+    """A project config that is valid JSON but not an object is read as holding no key: no crash, the default applies."""
+
+    def setUp(self):
+        self.repo = tracked_mkdtemp()
+
+    def test_flat_runner_is_false_for_an_array_config(self):
+        Path(self.repo, "pipeline.json").write_text(json.dumps([FLAT_RUNNER]), encoding="utf-8")
+        self.assertFalse(affected._flat_runner(self.repo))
+
+    def test_project_list_returns_the_default_for_an_array_config(self):
+        Path(self.repo, "pipeline.json").write_text(json.dumps(["other"]), encoding="utf-8")
+        self.assertEqual(affected._project_list(self.repo, affected.AFFECTED_MARKUP_ROOTS_KEY, ("web",)), ("web",))
+
+    def test_object_config_holding_the_key_still_wins_over_an_array_local_config(self):
+        Path(self.repo, "pipeline.local.json").write_text(json.dumps(["web"]), encoding="utf-8")
+        Path(self.repo, "pipeline.json").write_text(json.dumps({affected.AFFECTED_MARKUP_ROOTS_KEY: ["other"]}), encoding="utf-8")
+        self.assertEqual(affected._project_list(self.repo, affected.AFFECTED_MARKUP_ROOTS_KEY, ("web",)), ("other",))
+
 
 if __name__ == "__main__":
     unittest.main()
