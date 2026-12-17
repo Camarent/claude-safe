@@ -8,6 +8,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_ALLOWED = {
     "commit.py",  # the commit must show hook output on the terminal: gitx.run captures it
     "pipeline/configuration/gitbranch.py",  # gitx imports configuration: import cycle
+    "pipeline/affected.py",  # also runs as a standalone single-file script, where the pipeline package (and gitx) is not importable
 }
 
 
