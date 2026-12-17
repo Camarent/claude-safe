@@ -45,6 +45,7 @@ Rules
 - Every `Public surface` item carries a `path:line` obtained from `grep -n` or a Read in this run; no line known: path without `:NN`. Never estimate.
 - Every concrete claim (name, signature, number, path) must come from files you read; otherwise write `TODO(verify)`. Exact facts beat completeness.
 - Edit nothing outside `docs/`, except: ensure the root `CLAUDE.md` has a short "Docs" section pointing to `docs/ARCHITECTURE.md` and `docs/modules/` (add if missing, leave the rest). When done, `git add` only the docs files you changed and commit them (subject `docs(<scope>): <what>`), so nothing stays uncommitted.
+- BASE-RED: when a check fails, run the same check on the release branch the brief names, in a scratch worktree under your scratchpad (`git -C <repo> worktree add --detach <scratchpad>/base <release branch>`, remove it after). If the base run gives identical output and the failure names no file you changed, write the line `BASE-RED: <check>` and report VERDICT: DONE. A failure that differs from the base or names a changed file is still VERDICT: BLOCKED.
 - Reply in at most 8 lines: modules documented, files written, TODO(verify) items, the `--check` output.
 Every test/build/check command is run as `cs-qrun -- <command>`; never `| tail`/`| head`; exit 3 = skipped or empty = not green.
 

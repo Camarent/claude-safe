@@ -417,7 +417,7 @@ def _affected_cmd(text, d, cwd="."):
     return template.replace("{files}", " ".join(shlex.quote(f) for f in run)), "; ".join(notes)
 
 
-def _slots_of(text, cfg) -> tuple[int, int | None]:
+def slots_of(text, cfg) -> tuple[int, int | None]:
     """-> (normal slots, heavy slots or None). A task is heavy when its brief has a `Heavy: yes` line or the `gate_heavy` key is true; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
     heavy = bool(HEAVY_YES_RE.search(text)) or bool(cfg.get(GATE_HEAVY_KEY))
     return cfg.get(GATE_SLOTS_KEY, GATE_SLOTS_DEFAULT), (cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None)
@@ -432,6 +432,42 @@ def _run_line(cwd, c, runner, slots):
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         return BLOCKED, f"`{c}` could not run: {e}"
     return _red_verdict(cwd, c, p) if p.returncode != 0 else None
+
+
+def _import_reader(cwd, path):
+    """-> ImportReader for the test file PATH in the repo CWD: a dotted module resolves to its `.py` or package `__init__.py` under CWD (leading dots: relative to PATH's folder; no dots: each ancestor folder of PATH up to the repo root, nearest first). Reads the text only, never imports. Missing, outside CWD or unreadable -> None."""
+    root = os.path.realpath(cwd)
+    test_dir = os.path.dirname(os.path.join(root, path))
+
+    def bases(level):
+        if level:
+            base = test_dir
+            for _ in range(level - 1):
+                base = os.path.dirname(base)
+            return [base]
+        folders = []
+        base = test_dir
+        while base != root and base.startswith(root + os.sep):
+            folders.append(base)
+            base = os.path.dirname(base)
+        return [*folders, root]
+
+    def read(module, _name):
+        level = len(module) - len(module.lstrip("."))
+        rel = module[level:].replace(".", os.sep)
+        if not rel:
+            return None
+        for base in bases(level):
+            for cand in (f"{rel}.py", os.path.join(rel, "__init__.py")):
+                full = os.path.realpath(os.path.join(base, cand))
+                if full.startswith(root + os.sep) and os.path.isfile(full):
+                    try:
+                        return read_text(full)
+                    except (OSError, UnicodeDecodeError):
+                        return None
+        return None
+
+    return read
 
 
 def _empty_test_findings(cwd, d, diff):
@@ -449,7 +485,7 @@ def _empty_test_findings(cwd, d, diff):
         full = os.path.join(cwd, path)
         if not file_re.search(path) or not os.path.isfile(full):
             continue
-        for name, line in empty_tests.find(read_text(full), path, marker):
+        for name, line in empty_tests.find(read_text(full), path, marker, _import_reader(cwd, path)):
             msgs.append(f"FAIL empty test: {path}:{line} {name} has no assert, raises check or mock assertion")
     return "\n".join(msgs), ""
 
@@ -503,7 +539,7 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff,
         return BLOCKED, f"task brief unreadable, Test lines not run: {e}"
     cmds, leads = test_lines(text), lead_lines(text)
     cfg = project(d)
-    slots = _slots_of(text, cfg)
+    slots = slots_of(text, cfg)
     outside = outside_writes(d, stage, task)
     if outside:
         return outside_verdict(outside)

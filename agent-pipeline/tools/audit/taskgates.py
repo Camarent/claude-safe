@@ -310,7 +310,7 @@ def run(stage, task, d, runner=None, git=gitx.try_out, run_id=None):
     env = {**os.environ, **test_env(cfg, d)}
     root, watch = repo_dir(d, cfg), cfg.get("gate_watch") or []
     before = gatewatch.snapshot(root, watch)
-    n, heavy_n = testrun._slots_of(_brief_text(d, stage, task), cfg)
+    n, heavy_n = testrun.slots_of(_brief_text(d, stage, task), cfg)
     # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none (heavy_n 0 = no heavy cap, normal slot still held)
     with gate_slots.held(n if heavy_n is not None else 0, heavy_n=heavy_n):
         res, cleared, why, flaky, collisions = _run_gates(cfg, cmds, cwd, root, env, runner, stage, run_id or str(os.getpid()))

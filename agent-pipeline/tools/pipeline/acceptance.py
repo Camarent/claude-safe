@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 
 from . import gitx, retry_note, worktree_setup
+from .acceptance_rows import count_row_items
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_CMD_TIMEOUT_S,
@@ -241,11 +242,8 @@ def _populate(repo, branch, wt, cfg):
     return nested
 
 
-def _apply_review(lines, items, branch, cfg, reviewer, note=""):
-    """-> (lines, blocking, human): with a REVIEWER and MANUAL items, the reviewer verdicts replace the MANUAL lines. blocking counts the items that are FAIL or MISSING; human counts the UNKNOWN items, which the lead judges and which never fail the step."""
-    manual_items = [text for tag, text in items if tag == ACCEPTANCE_EYES_TAG]
-    if not (reviewer and manual_items):
-        return lines, 0, 0
+def _review_verdicts(manual_items, branch, cfg, reviewer, note="") -> list[str]:
+    """-> one verdict per MANUAL item of MANUAL_ITEMS from the REVIEWER reply; a reply with no line for an item is asked again for those items."""
     base, docs = cfg["branch_release"], cfg.get("manual_review_docs") or []
     reply = reviewer(manual_review_brief(manual_items, branch, base, docs, note=note))
     for _ in range(cfg["manual_review_retries"]):  # a reply with no line for an item: ask for those items again, then keep both replies
@@ -253,11 +251,38 @@ def _apply_review(lines, items, branch, cfg, reviewer, note=""):
         if not missing:
             break
         reply += "\n" + reviewer(manual_review_brief(manual_items, branch, base, docs, missing, note=note))
-    verdicts = manual_verdicts(reply, len(manual_items))
-    review = iter(f"- {ACCEPTANCE_MANUAL} {i}: {v}: {text}" for i, (v, text) in enumerate(zip(verdicts, manual_items, strict=True), 1))
-    lines = [next(review) if ln.startswith(f"- {ACCEPTANCE_MANUAL}:") else ln for ln in lines]
+    return manual_verdicts(reply, len(manual_items))
+
+
+def _apply_review(lines, items, branch, cfg, reviewer, note="", scripted=None):
+    """-> (lines, blocking, human): SCRIPTED ({item index: (verdict, text)}, from acceptance_rows) decides its MANUAL items without the reviewer; with a REVIEWER the other MANUAL items get the reviewer verdicts. The MANUAL lines take those verdicts. blocking counts the items that are FAIL or MISSING; human counts the UNKNOWN items, which the lead judges and which never fail the step."""
+    manual_items = [text for tag, text in items if tag == ACCEPTANCE_EYES_TAG]
+    decided = _decided(manual_items, scripted or {}, branch, cfg, reviewer, note)
+    if all(v is None for v, _ in decided):
+        return lines, 0, 0
+    lines = _manual_lines(lines, decided)
+    verdicts = [v for v, _ in decided if v is not None]
     blocking = sum(v not in (PASS, UNKNOWN) for v in verdicts)
     return lines, blocking, verdicts.count(UNKNOWN)
+
+
+def _decided(manual_items, scripted, branch, cfg, reviewer, note) -> list:
+    """-> [(verdict or None, text)] per MANUAL item: a SCRIPTED item keeps the script decision; the other items take the reviewer verdicts in order (None without a REVIEWER)."""
+    asked = [text for i, text in enumerate(manual_items) if i not in scripted]
+    judged = iter(_review_verdicts(asked, branch, cfg, reviewer, note) if reviewer and asked else [])
+    return [scripted[i] if i in scripted else (next(judged, None), text) for i, text in enumerate(manual_items)]
+
+
+def _manual_lines(lines, decided) -> list:
+    """-> LINES with each MANUAL line replaced by _manual_line of its item in DECIDED, in order."""
+    numbered = iter(enumerate(decided, 1))
+    return [_manual_line(*next(numbered)) if ln.startswith(f"- {ACCEPTANCE_MANUAL}:") else ln for ln in lines]
+
+
+def _manual_line(n, decision) -> str:
+    """-> the MANUAL line of item N with DECISION (verdict, text); no verdict keeps the item for the lead."""
+    verdict, text = decision
+    return f"- {ACCEPTANCE_MANUAL} {n}: {verdict}: {text}" if verdict else f"- {ACCEPTANCE_MANUAL}: {text}"
 
 
 def _record_slow(workspace, stage, slow):
@@ -278,9 +303,9 @@ def _head(bad, not_pass, slow, n_cmds, n_manual) -> str:
     return "all commands passed"
 
 
-def _passed_verdict(items, reviewer, human=0) -> str:
-    """-> PASS_WITH_MANUAL when every automatic check passed and MANUAL items stay for the human (no reviewer ran, or HUMAN items the reviewer left UNKNOWN); else DONE."""
-    manual_left = any(tag == ACCEPTANCE_EYES_TAG for tag, _ in items) and reviewer is None
+def _passed_verdict(items, reviewer, human=0, scripted=()) -> str:
+    """-> PASS_WITH_MANUAL when every automatic check passed and MANUAL items stay for the human (no reviewer ran, or HUMAN items the reviewer left UNKNOWN); else DONE. SCRIPTED: the MANUAL items the script decided."""
+    manual_left = sum(tag == ACCEPTANCE_EYES_TAG for tag, _ in items) > len(scripted) and reviewer is None
     return PASS_WITH_MANUAL if manual_left or human else DONE
 
 
@@ -296,7 +321,7 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
         wt = _add_worktree(repo, branch)
     except RuntimeError as e:
         return FAIL, f"cannot create a worktree of `{branch}`: {e}"
-    nested = []
+    nested, scripted = [], {}
     try:
         nested = _populate(repo, branch, wt, cfg)
         try:  # the project's setup (worktree_setup, worktree_requirements) runs before any prep or check; KEEP: the finally below removes the worktree
@@ -318,11 +343,12 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
         )
         lines, bad = prep_lines + lines, prep_bad + bad
         slow = prep_slow + slow
+        scripted = count_row_items([text for tag, text in items if tag == ACCEPTANCE_EYES_TAG], wt)  # reads the files of WT: before the drop
     finally:
         _drop_worktree(repo, wt, nested)
     note = retry_note.latest_note(read_jsonl(os.path.join(workspace, WORK_DIR, stage, ORCH_LOG)), ACCEPTANCE_STEP)
-    lines, not_pass, human = _apply_review(lines, items, branch, cfg, reviewer, note)
-    verdict = FAIL if bad or not_pass else BLOCKED if slow else _passed_verdict(items, reviewer, human)
+    lines, not_pass, human = _apply_review(lines, items, branch, cfg, reviewer, note, scripted)
+    verdict = FAIL if bad or not_pass else BLOCKED if slow else _passed_verdict(items, reviewer, human, scripted)
     body = "\n".join(lines)
     write_text(os.path.join(workspace, WORK_DIR, stage, ACCEPTANCE_FILE), f"# Acceptance of `{branch}`: {verdict}\n\n{body}\n")
     _record_slow(workspace, stage, slow)

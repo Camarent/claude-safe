@@ -5,8 +5,9 @@ import json
 import os
 import re
 import sys
+from pathlib import PurePosixPath
 
-from .defaults import PROJECT_DEFAULTS, WEB_CHECK_SKIP_KEY
+from .defaults import PROJECT_DEFAULTS, REGENERATE_KEY, WEB_CHECK_SKIP_KEY
 from .env import ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
 from .errors import ConfigError
 from .gitbranch import GIT_DETECTED_CACHE, GIT_DIRS_CACHE, detected_release_branch
@@ -117,6 +118,45 @@ def each_of(cfg) -> list[dict]:
         rest = {k: v for k, v in e.items() if k != GATE_PARALLEL_KEY}
         out.append({**rest, **({GATE_PARALLEL_KEY: group.strip()} if group and group.strip() else {})})
     return out
+
+
+def _unsafe_row_path(path: str) -> str | None:
+    """-> why PATH cannot be a regenerate row's path (a plain repo-relative path below the repo root), or None when it can."""
+    if not PurePosixPath(path).parts:  # "." and "./" both name the whole repo
+        return "is the whole repo"
+    if path.startswith(":"):
+        return "starts with ':', a git pathspec magic"
+    if any(char in path for char in "*?["):
+        return "has a glob character ('*', '?' or '['), which git reads as a pattern"
+    if PurePosixPath(path).is_absolute():
+        return "is absolute"
+    if ".." in PurePosixPath(path).parts:
+        return "has a parent-folder segment '..'"
+    return None
+
+
+def _regenerate_row(row, i: int) -> dict:
+    """-> one checked `regenerate_after_merge` row as {"cmd", "paths"}; ConfigError naming row index I when it is not valid."""
+    cmd = str(row.get("cmd") or "").strip() if isinstance(row, dict) else ""
+    paths = row.get("paths") if isinstance(row, dict) else None
+    if not cmd:
+        raise ConfigError(f"pipeline.json: `{REGENERATE_KEY}`[{i}] needs a non-empty `cmd`")
+    if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p.strip() for p in paths):
+        raise ConfigError(f"pipeline.json: `{REGENERATE_KEY}`[{i}] needs a non-empty `paths` list of strings")
+    stripped = [p.strip() for p in paths]
+    for p in stripped:
+        reason = _unsafe_row_path(p)
+        if reason:
+            raise ConfigError(f"pipeline.json: `{REGENERATE_KEY}`[{i}] path `{p}` {reason}; use a plain repo-relative path")
+    return {"cmd": cmd, "paths": stripped}
+
+
+def regenerate_rows(cfg) -> list[dict]:
+    """-> cfg `regenerate_after_merge` as [{"cmd", "paths"}]; [] when absent (nothing runs). ConfigError when a row has no non-empty `cmd`, a `paths` list that is empty or holds a non-string, or a path that is the repo root, a pathspec magic, absolute or has a '..' segment."""
+    rows = cfg.get(REGENERATE_KEY) or []
+    if not isinstance(rows, list):
+        raise ConfigError(f"pipeline.json: `{REGENERATE_KEY}` must be a list of {{cmd, paths}} rows")
+    return [_regenerate_row(row, i) for i, row in enumerate(rows)]
 
 
 def openapi_pin(cfg) -> dict | None:

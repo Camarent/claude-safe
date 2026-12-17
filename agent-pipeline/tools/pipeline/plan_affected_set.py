@@ -1,6 +1,6 @@
 """plan check: the `Affected tests:` line of a task must name every test file that imports a module of its Predicted paths.
 
-The list is the one affected.importers prints over AFFECTED_SOURCE_ROOT; expected_tests is the line builder cli_plan uses when no --affected is given, so the planner and the check read one list. A missing importer is an `affected-set:` warning (never fails a check). A task with no code path gives nothing.
+The list joins the Python tests affected.importers finds over AFFECTED_SOURCE_ROOT and the repo-relative snapshot tests affected.markup_tests finds under the markup roots; expected_tests is the line builder cli_plan uses when no --affected is given, so the planner and the check read one list. A missing importer is an `affected-set:` warning (never fails a check). A task with no code path gives nothing.
 
 The project's runner decides which files it can run: when its `affected_test_cmd` runs ptest, the tests dir is flat and a file in a sub-folder is neither expected nor accepted (`affected-entry:` error).
 """
@@ -8,10 +8,23 @@ The project's runner decides which files it can run: when its `affected_test_cmd
 import os
 
 from . import affected
-from .configuration import AFFECTED_ENTRY_PREFIX, AFFECTED_SOURCE_ROOT, AFFECTED_TEST_CMD_KEY, project
+from .configuration import (
+    AFFECTED_ENTRY_PREFIX,
+    AFFECTED_MARKUP_ROOTS,
+    AFFECTED_MARKUP_ROOTS_KEY,
+    AFFECTED_SOURCE_ROOT,
+    AFFECTED_TEST_CMD_KEY,
+    SNAPSHOT_MARKERS,
+    SNAPSHOT_MARKERS_KEY,
+    SNAPSHOT_SUFFIXES,
+    SNAPSHOT_SUFFIXES_KEY,
+    project,
+)
 from .plan_files import paths_in, task_affected_tests
 from .plan_ptest import runs_ptest
 from .util import read_text
+
+FLAT_DIR = os.path.normpath(os.path.join(AFFECTED_SOURCE_ROOT, "tests"))  # the only tests folder a flat runner (ptest) reads, repo-relative
 
 
 def flat_tests(repo) -> bool:
@@ -20,10 +33,28 @@ def flat_tests(repo) -> bool:
     return isinstance(cmd, str) and runs_ptest(cmd)
 
 
+def _project_list(cfg, key, default) -> tuple[str, ...]:
+    """-> the list under KEY of the project settings CFG, DEFAULT when it holds no list there."""
+    value = cfg.get(key)
+    return tuple(value) if isinstance(value, list) else default
+
+
 def expected_tests(repo, paths) -> list[str]:
-    """-> the test files under repo that import a module of PATHS (repo-relative), sorted; the `Affected tests:` value the planner writes."""
+    """-> the test files under repo that import a module of PATHS (repo-relative), sorted, plus the snapshot tests of PATHS' markup files; the `Affected tests:` value the planner writes."""
     root = os.path.join(repo, AFFECTED_SOURCE_ROOT)
-    return affected.importers([os.path.join(repo, p) for p in paths], os.path.join(root, "tests"), root, recursive=not flat_tests(repo))
+    cfg = project(repo)
+    planned = [os.path.join(repo, p) for p in paths]
+    flat = flat_tests(repo)
+    py_tests = affected.importers(planned, os.path.join(root, "tests"), root, recursive=not flat)
+    markup = affected.markup_tests(
+        repo,
+        planned,
+        _project_list(cfg, AFFECTED_MARKUP_ROOTS_KEY, AFFECTED_MARKUP_ROOTS),
+        _project_list(cfg, SNAPSHOT_SUFFIXES_KEY, SNAPSHOT_SUFFIXES),
+        _project_list(cfg, SNAPSHOT_MARKERS_KEY, SNAPSHOT_MARKERS),
+        flat_dir=FLAT_DIR if flat else None,
+    )
+    return sorted(set(py_tests) | set(markup))
 
 
 def _listed_items(text) -> list[str]:
@@ -52,11 +83,10 @@ def check_affected_set(d, tid, repo) -> list[str]:
         return []
     probs = []
     if flat_tests(repo):
-        flat_dir = os.path.normpath(os.path.join(AFFECTED_SOURCE_ROOT, "tests"))
         probs += [
             f"{AFFECTED_ENTRY_PREFIX} {tid}: Affected tests lists {word}, which the project runner cannot run (its affected_test_cmd runs ptest, which reads only the flat tests folder): drop it or move it there"
             for word in _listed_items(text)
-            if os.path.dirname(os.path.normpath(word)) not in ("", flat_dir)
+            if os.path.dirname(os.path.normpath(word)) not in ("", FLAT_DIR)
         ]
     listed = _listed(text)
     missing = [t for t in expected_tests(repo, predicted) if t not in listed and os.path.basename(t) not in listed]

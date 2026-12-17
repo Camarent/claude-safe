@@ -1,5 +1,8 @@
 """Plan and task rules: task size caps, per-file task phrases, dry-run fields and extension lists."""
 
+import re
+from typing import NamedTuple
+
 from .layout import REUSE_OPT, WORK_DIR
 from .limits import EV_DISPATCH, EV_SKIP
 from .paths import QRUN_WRAPPER
@@ -61,6 +64,19 @@ TESTRUN_MISSING_RUNNER_EXIT = (
     127  # shell "command not found": a Test line's runner is missing in a fresh checkout, a setup problem and not a plan error (plan_testrun.testrun_stage)
 )
 TESTRUN_SYNC_SETTING = "testrun_sync_cmd"  # project setting: the command testrun runs once in its fresh checkout when a Test line exits TESTRUN_MISSING_RUNNER_EXIT, then runs the line again
+
+
+class SetupFailurePatterns(NamedTuple):
+    """Output patterns of a Test line that died on its setup: group 1 of `module` is the missing dotted module, of `file` the missing file path (plan_testrun.setup_problem)."""
+
+    module: re.Pattern[str]
+    file: re.Pattern[str]
+
+
+SETUP_FAILURE = SetupFailurePatterns(
+    module=re.compile(r"No module named '([\w.]+)'"),  # import and collection errors
+    file=re.compile(r"No such file or directory: '([^']+)'"),  # a config or data file the line reads
+)
 TASK_DIR_WEIGHT = 5  # a Predicted directory or glob entry counts as this many files for the size cap
 DONE_WHEN_EXTS = frozenset(  # a bare name (no `/`) in `done_when` is taken as a file only with one of these extensions
     (
@@ -321,6 +337,14 @@ WIRING_PREFIX = "wiring:"  # error prefix of plan_wiring.check_wiring: a new mod
 REACH_PREFIX = "reach:"  # warning prefix of plan_wiring.check_wiring: a task with a `Mounts:` header has no Done line naming an entry proof
 MOUNTS_FIELD = "Mounts"  # task header field: `Mounts: task-N` names the new-module task this task mounts
 REACH_PROOF_RE = r"\b(?:entry|bundle|built|cli|route|e2e)s?\b"  # a Done line naming one of these proves the mount is reached (not only a harness, mock or fake)
+E2E_GLOBS_KEY = "e2e_globs"  # pipeline.json key: globs of a task's Predicted paths that make the task end-to-end (plan_e2e.check_e2e); [] or absent = no check
+E2E_HARNESS_KEY = "e2e_harness"  # pipeline.json key: repo files of the end-to-end harness; an end-to-end task predicts one or depends on a task that does (plan_e2e.check_e2e); [] or absent = no check
+E2E_MOCK_PREFIX = "e2e-mock:"  # warning prefix of plan_e2e.check_e2e: an end-to-end task's Goal or Done says mock, stub or fake with no `Mock of:` line naming a consumer path that exists or is predicted
+E2E_HARNESS_PREFIX = (
+    "e2e-harness:"  # warning prefix of plan_e2e.check_e2e: an end-to-end task has no e2e_harness file that exists or is predicted by it or a dependency
+)
+MOCK_OF_FIELD = "Mock of"  # task field: `Mock of: <path> <symbol>` names the consumer that a mock stands in for (plan_e2e.check_e2e)
+MOCK_WORD_RE = r"\b(?:mock|stub|fake)s?\b"  # a Goal or Done line with one of these words is a mock claim (plan_e2e.check_e2e)
 E2E_PREFIX = "e2e:"  # error prefix of plan_check.ui_e2e_problems: a `flags: ui` stage where no task in any wave has a Done line naming an end-to-end flow
 E2E_DONE_RE = r"(?is)(?=.*\b(?:e2e|end-to-end)\b)(?=.*\b(?:server|browser)\b)"  # a Done line naming an end-to-end flow against a real server or browser (not only mock or unit tests)
 START_BLOCKING_KINDS = ("e2e",)  # plan check error kinds (the word before the colon) that stop cs-wave run from starting a stage (plan_start_gate)
@@ -351,6 +375,17 @@ UNVERIFIED_CLAIM_PREFIX = "unverified-claim:"  # warning prefix of plan_report_c
 UNVERIFIED_CLAIM_RE = (
     r"(?i)\bfails?\s+before\s+(?:the\s+)?fix\b"  # a Done line claiming a test fails before the fix (plan_report_claims); a word boundary on each end
 )
+DEP_CONTRACT_PREFIX = "dep-contract:"  # warning prefix of plan_done_contract.dep_contract_problems: a Done cites a missing file of a dependency and a symbol that the dependency's Goal and Done never name
+LEAD_CLAIM_PREFIX = (
+    "lead-claim:"  # warning prefix of plan_done_contract.lead_claim_problems: a Done line claims a step only the lead can make, with no lead-verified mark
+)
+LEAD_CLAIM_RE = r"(?i)\b(?:git\s+push|push(?:es|ed)?\s+(?:the\s+)?(?:branch|commits?|changes?|to\s+\S+)|merges?\s+(?:the\s+|a\s+)?(?:PR|pull\s+request)|deploys?|deployed|publish(?:es|ed)?)\b"  # a Done phrase only the lead can make (plan_done_contract); a word boundary on each end
+CODE_SPAN_RE = r"`[^`]*`"  # a backtick code span: a phrase quoted in code is a mention, not a claim (plan_done_contract)
+SCREENSHOT_FILE_RE = r"(?i)[\w./-]+\.png\b"  # a screenshot file named in a Done line (plan_done_contract); each distinct name counts once
+MAJOR_ROW_RE = r"\bMajor\b"  # a Major row named in a Done line (plan_done_contract); each match counts once
+REPORT_FIX_SIZE_PREFIX = "report-fix-size:"  # warning prefix of plan_done_contract.report_fix_size_problems: a code task's Done names more screenshot files or Major rows than the limits
+SCREENSHOT_FILE_LIMIT = 3  # most distinct screenshot files one code task's Done may name; more is a warning, the limit itself is silent
+MAJOR_ROW_LIMIT = 3  # most Major rows one code task's Done may name; more is a warning, the limit itself is silent
 PINS_PREFIX = "pins:"  # error prefix of plan_pins.check_pinned_tests: a task edits a data or setting file that a test pins, and does not list that test
 PIN_DATA_EXTS = (".json", ".txt", ".csv", ".toml", ".yaml", ".yml")  # a Predicted path with one of these ends is a data file a test may pin
 PIN_DATA_DIR = "configuration"  # a Predicted path under a folder of this name is a setting file (plan_pins)
@@ -402,6 +437,24 @@ AFFECTED_CODE_EXTS = (
 AFFECTED_TEST_DIRS = {"test", "tests"}  # a file under a directory of this name is a test file
 AFFECTED_SOURCE_ROOT = f"{PIPELINE_SRC_DIR}/tools"  # import root of the pipeline package: a planned path maps to its dotted module under it; its `tests` dir is scanned for importers
 AFFECTED_SHOWN = 5  # tests named in one `affected:` line
+SNAPSHOT_SUFFIXES = (
+    ".html",
+    ".htm",
+    ".svg",
+    ".xml",
+)  # default markup suffixes of a Predicted path whose snapshot tests join its Affected tests (plan_affected_set.expected_tests)
+SNAPSHOT_SUFFIXES_KEY = "snapshot_suffixes"  # the project pipeline.json key that replaces SNAPSHOT_SUFFIXES
+SNAPSHOT_MARKERS = (
+    "toMatchSnapshot",
+    "toMatchInlineSnapshot",
+    "toMatchFileSnapshot",
+    "assert_snapshot",
+)  # default snapshot calls a test file holds to count as a snapshot test
+SNAPSHOT_MARKERS_KEY = "snapshot_markers"  # the project pipeline.json key that replaces SNAPSHOT_MARKERS
+AFFECTED_MARKUP_ROOTS = (
+    ".",
+)  # repo paths searched for the snapshot tests of a markup Predicted path: the tracked test-named files under them (default: the whole repo); affected.py repeats it
+AFFECTED_MARKUP_ROOTS_KEY = "affected_markup_roots"  # the project pipeline.json key that replaces AFFECTED_MARKUP_ROOTS
 NEG_WARN_PREFIX = "neg:"  # warning prefix of that rule; plan_check.errors_of never fails on it
 SKIP_GATE_RE = r"pytest\.mark\.skipif|pytest\.skip\("  # a task file that skips a test: cs-qrun exits 3 on it (plan_rules.check_skip_gate)
 SKIP_GATE_WARN_PREFIX = "skip-gate:"  # warning prefix of that rule; plan_check.errors_of never fails on it

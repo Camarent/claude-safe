@@ -79,7 +79,7 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - `testrunner:` a bare `pytest` Test line does not import with python3. Fix: use the project's working form (`uv run --with pytest python -m pytest ...`) or name the test command.
 - `openapi-pin:` a task adds an API route, and the OpenAPI pin test runs before the regeneration in an earlier wave. Fix: add a script step after each route task, or deselect the pin in the Test line.
 - `research-web:` a research task Goal needs web access, which scout lacks. Fix: split it into an ops-N step where the lead runs the researcher agent, and make the code tasks depend on that step.
-- Public-words baseline: a hit whose key is in the baseline file is old, and `public_words.diff` (`agent-pipeline/tools/pipeline/public_words.py:58`) leaves it out; only new hits count. Write the task's public-words Done against the new hits.
+- Public-words baseline: a hit whose key is in the baseline file is old, and `public_words.diff` (in `agent-pipeline/tools/pipeline/public_words.py`) leaves it out; only new hits count. Write the task's public-words Done against the new hits.
 - Research cites: cite an upstream file by its full repo-relative path and the word `line`, as in `upstream/pkg/file.go line 87`. Never write a colon and a line number: the docs cite check fails on that form when the upstream file is not in the repo.
 
 ## Test lists and atomic config tasks

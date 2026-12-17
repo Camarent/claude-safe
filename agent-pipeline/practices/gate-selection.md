@@ -10,4 +10,4 @@ Read when writing a task `Test:` or `Done:` line. The architect follows this; th
 - The driver skips a command already green on the identical tree. Each skip is logged with the run id of the green run.
 - Merge skips a gate only when the base is the same. A different base runs the gate again.
 - Success measure: at most 2 full-suite runs per task.
-- ptest patterns match file names only (`select_files`, `agent-pipeline/tools/ptest.py:101`). A pattern that matches nothing exits 1 with `ptest: no test files match`; it never passes silently. A pytest node id (`file.py::test`) is not a ptest pattern: use the pytest form above.
+- ptest patterns match file names only (`select_files` in `agent-pipeline/tools/ptest.py`). A pattern that matches nothing exits 1 with `ptest: no test files match`; it never passes silently. A pytest node id (`file.py::test`) is not a ptest pattern: use the pytest form above.

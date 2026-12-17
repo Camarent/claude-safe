@@ -19,7 +19,18 @@ from .configuration import (
     all_gates_of,
     ci_gate_env,
 )
-from .configuration.pr_gates import ANSI_CODE, CACHED_GREEN_NOTE, CONTROL_CHAR, COV_GATE_NAME, ENV_OUTPUT_RE, PR_GATE_TIMEOUT_S, PR_GATES_STEP, QUOTE_PREFIX
+from .configuration.pr_gates import (
+    ANSI_CODE,
+    CACHED_GREEN_NOTE,
+    CONTROL_CHAR,
+    COV_GATE_NAME,
+    ENV_OUTPUT_RE,
+    GH_READ_RETRIES,
+    GH_TRANSIENT_MARKERS,
+    PR_GATE_TIMEOUT_S,
+    PR_GATES_STEP,
+    QUOTE_PREFIX,
+)
 from .pr_base import (
     Blocked,
     _run,
@@ -41,16 +52,30 @@ def _has_origin(repo):
     return pr_base._git(repo, "remote", "get-url", "origin").returncode == 0
 
 
+def _run_list_read(repo, sha):
+    """-> the `gh run list` result of one commit. A read with empty output or a transient marker (GH_TRANSIENT_MARKERS) is tried again up to GH_READ_RETRIES times; the last result is returned."""
+    args = ["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion,startedAt,databaseId"]
+    r = pr_base._run(args, repo)
+    for _ in range(GH_READ_RETRIES):
+        text = f"{r.stderr or ''} {r.stdout or ''}".lower()
+        if r.stdout.strip() and not any(m in text for m in GH_TRANSIENT_MARKERS):
+            break
+        r = pr_base._run(args, repo)
+    return r
+
+
 def _ci_runs(repo, sha):
     """-> [{name, status, conclusion, started, id}] (upper case, like a status rollup; started is the startedAt text, "" when none; id is the run databaseId, None when none) of the workflow runs of one commit; [] when the commit has no runs.
     Raises CiReadError when the read fails (no sha, gh error, bad JSON). Reads Actions runs through `gh run list`; the check runs are read by pr_checkruns."""
     if not sha:
         raise CiReadError("the head commit of the PR is unknown: CI cannot be read")
-    r = pr_base._run(["gh", "run", "list", "--commit", sha, "--limit", str(CI_RUNS_LIMIT), "--json", "name,status,conclusion,startedAt,databaseId"], repo)
+    r = _run_list_read(repo, sha)
     if r.returncode:
         raise CiReadError(f"gh run list failed for {sha}: {(r.stderr or r.stdout).strip()[-200:]}")
+    if not r.stdout.strip():
+        raise CiReadError(f"gh run list gave no output for {sha}: CI cannot be read (empty output is never no runs)")
     try:
-        rows = json.loads(r.stdout or "[]")
+        rows = json.loads(r.stdout)
     except ValueError:
         raise CiReadError(f"gh run list gave no JSON for {sha}") from None
     if not isinstance(rows, list):

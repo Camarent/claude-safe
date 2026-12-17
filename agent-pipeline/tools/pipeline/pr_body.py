@@ -17,6 +17,7 @@ from .configuration.limits import CHANGELOG_DIFF_FLAG, EV_SKIP
 from .configuration.literals import tool_setting
 from .configuration.project import project, repo_dir
 from .configuration.public import PUBLIC_HOME_PREFIX
+from .configuration.reviewer_output import REVIEWER_LINES
 from .release_changelog import SECTION_HEADING
 from .stagedir import stage_root
 from .util import read_jsonl, read_text
@@ -86,6 +87,11 @@ def _plan_goal(text):
     return " ".join(lines)
 
 
+def _record_text(text):
+    """-> TEXT without the lines a reviewer wrote (REVIEWER_LINES): a worker record that copied reviewer output never publishes it."""
+    return "\n".join(line for line in text.splitlines() if not any(p.match(line.strip()) for p in REVIEWER_LINES))
+
+
 def _summary_source(root, stage):
     """-> (goal, [(task id, title)]) of STAGE. A phase stage takes the goal of its feature Plan.md and the task list of every phase of the feature."""
     if PHASE_SEPARATOR not in stage:
@@ -94,7 +100,7 @@ def _summary_source(root, stage):
     tasks = []
     for tasks_file in sorted(glob.glob(os.path.join(feature_dir, PHASES_DIR, "*", TASKS_FILE))):
         tasks += _goal_and_tasks(os.path.dirname(tasks_file))[1]
-    return _plan_goal(read_text(os.path.join(feature_dir, PLAN_FILE))), tasks
+    return _plan_goal(_record_text(read_text(os.path.join(feature_dir, PLAN_FILE)))), tasks
 
 
 def _summary(root, stage, phase_names):
@@ -132,14 +138,15 @@ def _effects(root, phase_names):
     if diff.returncode:
         return []
     added = {line[1:].strip() for line in diff.stdout.splitlines() if line.startswith("+") and not line.startswith("+++")}
-    lines = _newest_section(read_text(os.path.join(repo, changelog))) if added else []
+    lines = _newest_section(_record_text(read_text(os.path.join(repo, changelog)))) if added else []
     return [f"- {_scrub(line.strip()[2:], phase_names)}" for line in lines if line.strip() in added and line.strip().startswith("- ")]
 
 
 def _follow_ups(root, stage, rows, phase_names):
     """-> the UNVERIFIED-WEB lines and the timed-out skips with their notes, scrubbed, one line each."""
-    lines = [_scrub(x, phase_names) for x in webskip.skips(root, stage)]
-    lines += [f"SKIPPED: {_scrub(e['note'], phase_names)}" for e in rows if e.get("ev") == EV_SKIP and e.get("timed_out") and e.get("note")]
+    lines = [_scrub(_record_text(x), phase_names) for x in webskip.skips(root, stage)]
+    notes = [_scrub(_record_text(e["note"]), phase_names) for e in rows if e.get("ev") == EV_SKIP and e.get("timed_out") and e.get("note")]
+    lines += [f"SKIPPED: {note}" for note in notes if note]
     return [line for line in lines if line]
 
 

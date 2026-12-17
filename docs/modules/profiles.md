@@ -10,8 +10,8 @@ Heavy toolchains kept out of the base image. Each `profiles/<name>.Dockerfile` a
 
 ## Public surface
 Two profiles, by file name (`profiles/<name>.Dockerfile`):
-- `cpp` - [cpp.Dockerfile](../../profiles/cpp.Dockerfile): g++, clang, clangd, clang-tidy, cppcheck, cmake, ninja, bear.
-- `rust` - [rust.Dockerfile](../../profiles/rust.Dockerfile): rustup stable, clippy, rust-analyzer, wasm-pack, cargo tools, ruff, gcc.
+- `cpp` - [cpp.Dockerfile](../../profiles/cpp.Dockerfile): g++, clang, clangd (language server), clang-tidy, cppcheck, cmake, make, ninja, bear (compile_commands.json).
+- `rust` - [rust.Dockerfile](../../profiles/rust.Dockerfile): rustup (stable), clippy, rust-analyzer, wasm32 target, wasm-pack, cargo-audit, cargo-deny, cargo-machete, cargo-llvm-cov, cargo-bloat, ruff, gcc.
 
 Contract for a new profile: the file starts with `ARG BASE=claude-safe:latest` and `FROM ${BASE}`, then has a `# desc: ...` line. `run.sh` reads that line and prints it in the profile list.
 

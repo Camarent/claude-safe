@@ -23,10 +23,12 @@ from .configuration import (
     CARRIED_SECTION,
     DEVIATION_TAG,
     DOCS_STALE_TAG,
+    ENV_GATE_KIND,
     ENV_NO_CONTEXT,
     EXIT_BLOCKED,
     FAIL,
     FEATURE_LOCK,
+    GATE_KIND_FULL,
     GATE_TIMEOUT_S,
     LONG_CMD_TIMEOUT_S,
     PHASES_DIR,
@@ -44,12 +46,13 @@ from .configuration import (
 from .configuration.verdicts import PLAN_REVIEWER
 from .context_fallback import context_fallback
 from .ctx import Ctx
+from .plan_gate_cmd import full_gate_problem
 from .plan_rules import manual_tag
 from .plan_run import PLAN_FIX
 from .run import Run
 from .stagedir import resolve_stage
 from .tasks import parse_flags
-from .util import TOOLS, default_dir, read_text, swallowed, write_text
+from .util import TOOLS, default_dir, read_text, script_timeout, swallowed, write_text
 
 
 def ctx_path(a, phase) -> str:
@@ -204,27 +207,31 @@ def _review_plan(a, phase, folder, n):
     return []
 
 
-def _warn_slow_done_when(a, phase) -> None:
-    """stderr: one line per recorded slow-suite row of this phase's stage whose run time is over GATE_TIMEOUT_S."""
+def _warn_slow_done_when(a, phase, limit: float) -> None:
+    """stderr: one line per recorded slow-suite row of this phase's stage whose run time is over LIMIT seconds."""
     log = os.path.join(resolve_stage(a.dir, pf.stage_of(a.feature, phase)), RETRO_DIR, SLOW_SUITE_FILE)
     for row in slow_suite.slow_rows(log):
         seconds = row.get("seconds", 0)
-        if isinstance(seconds, (int, float)) and seconds > GATE_TIMEOUT_S:
+        if isinstance(seconds, (int, float)) and seconds > limit:
             print(
-                f"warning: done_when `{phase['done_when']}`: a recorded run took {seconds} s, over the {GATE_TIMEOUT_S} s gate timeout ({log})",
+                f"warning: done_when `{phase['done_when']}`: a recorded run took {seconds} s, over the {limit} s gate timeout ({log})",
                 file=sys.stderr,
                 flush=True,
             )
 
 
 def run_done_when(a, phase) -> tuple[bool, str]:
-    """-> (ok, tail of output). Runs the phase's done_when in the repo folder with the project's test_env, under the gate timeout."""
+    """-> (ok, tail of output). Runs the phase's done_when in the repo folder with the project's test_env. A full project check runs under the full-gate script limit and is marked with the full gate kind; any other done_when runs under GATE_TIMEOUT_S."""
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
     env = {**os.environ, **test_env(cfg, a.dir)}
-    _warn_slow_done_when(a, phase)
+    full = full_gate_problem(phase["done_when"], cfg) is not None
+    limit = script_timeout() if full else GATE_TIMEOUT_S
+    if full:
+        env[ENV_GATE_KIND] = GATE_KIND_FULL
+    _warn_slow_done_when(a, phase, limit)
     try:
-        r = subprocess.run(phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=GATE_TIMEOUT_S, check=False)  # noqa: S602  # runs a command from the plan  # nosec B602  # runs a command from the plan, authored by the architect; the pipeline trusts the plan
+        r = subprocess.run(phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=limit, check=False)  # noqa: S602  # runs a command from the plan  # nosec B602  # runs a command from the plan, authored by the architect; the pipeline trusts the plan
         return r.returncode == 0, (r.stdout + r.stderr)[-600:]
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)

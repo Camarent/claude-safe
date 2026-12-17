@@ -1,6 +1,7 @@
 """Limits, timeouts, caps and event names of the pipeline (one named value each)."""
 
 import os
+import re
 
 from pipeline import cmdnames
 
@@ -219,6 +220,8 @@ ACCEPTANCE_PROSE_OPENERS = ACCEPTANCE_PROSE_WORDS | {
     "check",
 }  # a checklist `cmd:` starting with one of these reads as a sentence
 ACCEPTANCE_MANUAL = "MANUAL"  # acceptance.md status of an `eyes:` line (not run)
+# an `eyes:` text the script counts rows for, whole item: `path` has N rows | has at least N rows (acceptance_rows.count_row_items)
+ROW_COUNT_EYES_RE = re.compile(r"`(?P<path>[^`\s]+\.(?i:md|csv|jsonl))` has (?P<at_least>at least )?(?P<rows>\d+) rows?\.?")
 LONG_CMD_TIMEOUT_S = 900  # one long command: done_when check, ux screenshots, extra-tool run, localdev test run
 SLOT_TIMEOUT_S = 3600  # wait for a local-model queue slot (search/localq.py)
 TRIGGER_ESCALATION_PCT = 25  # triggers.py: more of the tasks escalated to Sonnet than this share (percent) is a retro trigger

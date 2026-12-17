@@ -14,9 +14,9 @@ TASK = "task-1"
 NO_MATCH = 3
 
 
-def no_match(wt, cmd):
-    """Runner stub: every Test line exits with the no-match code; the HEAD worktree and command are not inspected."""
-    assert wt and cmd
+def no_match(wt, cmd, env):
+    """Runner stub: every Test line exits with the no-match code; the HEAD worktree, command and env are not inspected."""
+    assert wt and cmd and env is not None
     return NO_MATCH, ""
 
 

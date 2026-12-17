@@ -112,6 +112,12 @@ def mergeable_read(repo, br):
     return None if m == "UNKNOWN" else (m,)
 
 
+def mergeable_polled(repo, br, limit, clock):
+    """-> the mergeability of `br` once GitHub has computed it (polled up to `limit` seconds), None when still unknown."""
+    got = poll(lambda: mergeable_read(repo, br), limit, clock, what=f"mergeability of {br}")
+    return got[0] if got else None
+
+
 def head_read(repo, br, before):
     """-> the head sha of `br` once it differs from `before` (the sha before update-branch), else None."""
     sha = pr_base._view(repo, br, "headRefOid")

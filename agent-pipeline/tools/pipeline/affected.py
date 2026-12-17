@@ -7,13 +7,15 @@ The architect runs it on the planned paths and pastes the result into the task's
 A planned path maps to a dotted module name relative to the source root (`agent-pipeline/tools`): `pipeline.plan_review`.
 A test imports it when its `import` or `from ... import` names that module (or a name inside it).
 A test also counts when its text contains the file name of a planned path (`plan_check.py`), a plain substring check:
-a test that pins a file by name (an ast or text scan) is affected by that file even without an import."""
+a test that pins a file by name (an ast or text scan) is affected by that file even without an import.
+A planned path with a markup suffix (`card.html`) also counts each tracked test file under the markup roots that names its file name or stem and calls a snapshot marker (`toMatchSnapshot`); the markup roots default to the whole repo."""
 
 import ast
 import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 
 # The basename of a test file; mirrors planning.AFFECTED_TEST_NAME_RE (this script runs without the pipeline package).
@@ -21,6 +23,15 @@ AFFECTED_TEST_NAME_RE = re.compile(r"(?:test_[^/]+|[^/]+_test|[^/]+\.(?:test|spe
 
 # The wrapper's test subcommand, which passes its arguments to ptest.py; mirrors plan_ptest.DEV_TEST_CMD (this script runs without the pipeline package).
 DEV_TEST_CMD = ("scripts/dev.sh", "test")
+
+# Snapshot defaults and their pipeline.json keys; mirror planning.SNAPSHOT_* (this script runs without the pipeline package).
+SNAPSHOT_SUFFIXES = (".html", ".htm", ".svg", ".xml")
+SNAPSHOT_SUFFIXES_KEY = "snapshot_suffixes"
+SNAPSHOT_MARKERS = ("toMatchSnapshot", "toMatchInlineSnapshot", "toMatchFileSnapshot", "assert_snapshot")
+SNAPSHOT_MARKERS_KEY = "snapshot_markers"
+# Repo paths searched for markup snapshot tests (tracked files only), and their pipeline.json key; mirror planning.AFFECTED_MARKUP_ROOTS*.
+AFFECTED_MARKUP_ROOTS = (".",)
+AFFECTED_MARKUP_ROOTS_KEY = "affected_markup_roots"
 
 
 def runs_ptest(cmd) -> bool:
@@ -64,21 +75,71 @@ def _test_files(tests_dir, recursive):
             return
 
 
+def markup_names(paths, suffixes) -> set[str]:
+    """-> the file name and the stem of each planned path whose suffix is in SUFFIXES (`card.html`, `card`)."""
+    names: set[str] = set()
+    for p in paths:
+        base = os.path.basename(p)
+        stem, suffix = os.path.splitext(base)
+        if suffix in suffixes:
+            names.update((base, stem))
+    return names
+
+
+def snapshot_reads(text, names, markers) -> bool:
+    """-> True when a test TEXT names one of NAMES (a markup file's name or stem) and calls one of MARKERS (a snapshot call)."""
+    return bool(names) and any(marker in text for marker in markers) and any(name in text for name in names)
+
+
 def importers(paths, tests_dir, root, recursive=True) -> list[str]:
-    """-> sorted test files under tests_dir (relative to it) that import a module of any planned path or name a planned file. RECURSIVE False keeps only the flat tests dir (a runner that does not walk sub-folders). Helpers and conftest.py are never listed: only names AFFECTED_TEST_NAME_RE matches."""
+    """-> sorted Python test files under tests_dir (relative to it) that import a module of any planned path or name a planned .py file. RECURSIVE False keeps only the flat tests dir (a runner that does not walk sub-folders). Helpers and conftest.py are never listed: only names AFFECTED_TEST_NAME_RE matches."""
     wanted = {m for m in (module_name(p, root) for p in paths) if m}
     file_names = {os.path.basename(p) for p in paths if p.endswith(".py")}
     if not wanted and not file_names:
         return []
     found = []
     for dirpath, name in _test_files(tests_dir, recursive):
-        if not name.endswith(".py") or not AFFECTED_TEST_NAME_RE.fullmatch(name):
+        if not AFFECTED_TEST_NAME_RE.fullmatch(name) or not name.endswith(".py"):
             continue
         full = os.path.join(dirpath, name)
         with open(full, encoding="utf-8") as fh:
             text = fh.read()
         if imported_names(text) & wanted or any(file_name in text for file_name in file_names):
             found.append(os.path.relpath(full, tests_dir))
+    return sorted(found)
+
+
+def tracked_tests(repo, roots) -> list[str]:
+    """-> the git-tracked files of REPO under ROOTS (repo-relative) whose basename matches AFFECTED_TEST_NAME_RE; [] when REPO is not a git work tree, and [] with git's message on stderr when the listing fails inside one."""
+    try:
+        done = subprocess.run(["git", "-C", repo, "ls-files", "-z", "--", *roots], capture_output=True, check=False)
+    except OSError:
+        return []
+    if done.returncode != 0:
+        if _toplevel_of(repo) is not None:
+            detail = done.stderr.decode("utf-8", errors="replace").strip()
+            sys.stderr.write(f"affected: git ls-files failed in {repo}, no markup snapshot tests listed (check {AFFECTED_MARKUP_ROOTS_KEY}): {detail}\n")
+        return []
+    names = done.stdout.decode("utf-8", errors="replace").split("\0")
+    return [name for name in names if name and AFFECTED_TEST_NAME_RE.fullmatch(os.path.basename(name))]
+
+
+def markup_tests(repo, paths, roots, suffixes, markers, flat_dir=None) -> list[str]:
+    """-> sorted repo-relative tracked test files under ROOTS that name a markup PATHS file (SUFFIXES) and call a snapshot MARKERS call. An untracked file is never listed. FLAT_DIR (repo-relative), when set, keeps only the files directly in it: a flat runner reads no other folder."""
+    names = markup_names(paths, suffixes)
+    if not names:
+        return []
+    found = []
+    for rel in tracked_tests(repo, roots):
+        if flat_dir is not None and os.path.dirname(rel) != flat_dir:
+            continue
+        try:
+            with open(os.path.join(repo, rel), encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            continue  # tracked but deleted from the worktree
+        if snapshot_reads(text, names, markers):
+            found.append(rel)
     return sorted(found)
 
 
@@ -94,25 +155,58 @@ def _repo_of(root) -> str | None:
         d = parent
 
 
+def _toplevel_of(root) -> str | None:
+    """-> the top of the git work tree holding ROOT, None when ROOT is not in one."""
+    try:
+        done = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    top = done.stdout.strip()
+    return top if done.returncode == 0 and top else None
+
+
 def _flat_runner(repo) -> bool:
     """-> True when the project's `affected_test_cmd` (pipeline.local.json over pipeline.json at REPO) runs ptest, so only the flat tests dir is read."""
     for name in ("pipeline.local.json", "pipeline.json"):
         try:
             with open(os.path.join(repo, name), encoding="utf-8") as fh:
-                cmd = json.load(fh).get("affected_test_cmd")
+                config = json.load(fh)
         except (OSError, ValueError):
             continue
+        cmd = config.get("affected_test_cmd") if isinstance(config, dict) else None
         if isinstance(cmd, str):
             return runs_ptest(cmd)
     return False
+
+
+def _project_list(repo, key, default) -> tuple:
+    """-> the list under KEY in pipeline.local.json over pipeline.json at REPO, DEFAULT when neither holds a list (or REPO is None)."""
+    for name in ("pipeline.local.json", "pipeline.json"):
+        try:
+            with open(os.path.join(repo, name), encoding="utf-8") as fh:
+                config = json.load(fh)
+        except (OSError, ValueError, TypeError):
+            continue
+        value = config.get(key) if isinstance(config, dict) else None
+        if isinstance(value, list):
+            return tuple(value)
+    return tuple(default)
 
 
 def main(argv) -> int:
     """CLI: prints the affected test files of the planned paths as one comma-separated line; only the files the project's runner discovers (flat tests dir when its affected_test_cmd runs ptest)."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     repo = _repo_of(root)
-    recursive = repo is None or not _flat_runner(repo)
-    print(",".join(importers(argv, os.path.join(root, "tests"), root, recursive=recursive)))
+    search = repo or _toplevel_of(root) or root
+    flat = repo is not None and _flat_runner(repo)
+    suffixes = _project_list(repo, SNAPSHOT_SUFFIXES_KEY, SNAPSHOT_SUFFIXES) if repo else SNAPSHOT_SUFFIXES
+    markers = _project_list(repo, SNAPSHOT_MARKERS_KEY, SNAPSHOT_MARKERS) if repo else SNAPSHOT_MARKERS
+    roots = _project_list(repo, AFFECTED_MARKUP_ROOTS_KEY, AFFECTED_MARKUP_ROOTS) if repo else AFFECTED_MARKUP_ROOTS
+    tests_dir = os.path.join(root, "tests")
+    py_tests = importers(argv, tests_dir, root, recursive=not flat)
+    flat_dir = os.path.relpath(tests_dir, search) if flat else None
+    markup = markup_tests(search, argv, roots, suffixes, markers, flat_dir=flat_dir)
+    print(",".join(sorted(set(py_tests) | set(markup))))
     return 0
 
 
