@@ -13,6 +13,9 @@ class ReviewerLinePatterns(NamedTuple):
     counts: re.Pattern[str]
 
 
+# Markup a reviewer may wrap a line in: emphasis characters anywhere, and leading list or quote markers (`- `, `* `, `1. `, `> `). Removed from a copy of the line before REVIEWER_LINES match it.
+REVIEWER_LINE_MARKUP = re.compile(r"[*_`]|^(?:\s*(?:[-+*>]|\d+[.)])(?=\s))*")
+
 REVIEWER_LINES = ReviewerLinePatterns(
     verdict=re.compile(r"VERDICT:"),
     report=re.compile(r"REPORT [\w-]+"),  # the report id of the reviewer line, e.g. `REPORT a200 files changed`

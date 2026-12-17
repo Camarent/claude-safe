@@ -19,7 +19,7 @@ from .configuration import (
     UX_REVIEWER,
     WEB_TESTER,
 )
-from .configuration.verdicts import DEV_COMMITS_NOTE, FINDING_SKIP_PATTERN, NO_REPORT_REASON, STUB_REASON
+from .configuration.verdicts import CHECK_ERROR_REASON, DEV_COMMITS_NOTE, FINDING_SKIP_PATTERN, NO_REPORT_REASON, PLAN_ERROR, SPEC_CONFLICT, STUB_REASON
 
 __all__ = ["AUDITORS"]  # re-exported for the other modules; the other imports above are used here
 
@@ -44,6 +44,22 @@ ESCALATE_LINE_RE = re.compile(r"^\s*ESCALATE:\s*\S", re.M)  # reviewer.md: the l
 NEED_LINE_RE = re.compile(
     rf"^\s*\W*{re.escape(NEED)}\W*:\s*(\S.*)$", re.M
 )  # merger.md: `NEED: <what>` = the merge cannot finish (denied commit, missing brief)
+CHECK_ERROR_RE = re.compile(
+    r"^\W*CHECK-ERROR\W*:\s*\S", re.I | re.M
+)  # reviewer report line: the harness check did not run (a finding-less FAIL, see _check_error_only)
+CHECK_ERROR_COUNTS_RE = re.compile(r"^\W*wrong\W*0\W+risky\W*0\b", re.I | re.M)  # the counts line with no wrong and no risky finding; nit may be any count
+CHECK_ERROR_ESCALATE_RE = re.compile(
+    r"^[^\w\n]*(?:\d+[^\w\n]*)?ESCALATE[^\w\n]*:(?![^\w\n]*none\b)[^\w\n]*\S", re.I | re.M
+)  # a real security class after `ESCALATE:`, behind markup, bold or a numbered prefix; `ESCALATE: none` is no escalate
+CHECK_ERROR_DEFECT_RE = re.compile(
+    r"^[^\w\n]*(?:\d+[^\w\n]*)?(?:wrong|risky)[^\w\n]*:", re.I | re.M
+)  # a `wrong:` / `risky:` finding line, a numbered one too (`1. risky: <finding>`)
+CHECK_ERROR_NOT_DONE_RE = re.compile(
+    r"^[^\w\n]*(?:\d+[^\w\n]*)?C\d+\b[^\n]*\bNOT DONE\b", re.M
+)  # a criteria line (`- C2 routing: NOT DONE, ...`) still open: no CHECK-ERROR-only result
+PLAN_OR_SPEC_RE = re.compile(
+    rf"^\W*(?:{re.escape(PLAN_ERROR)}|{re.escape(SPEC_CONFLICT)})\W*:", re.I | re.M
+)  # a plan or spec line routes elsewhere (steps_review)
 FINAL_WORD_RE = re.compile(r"^\W*([A-Z]+)\W*$")  # a bare status word alone on the last non-empty line, e.g. `DONE` or `**FAIL**`
 
 
@@ -59,7 +75,12 @@ def _final_word(text):
     return m.group(1) if m else None
 
 
-UNCLEAR_REASONS = ("no clear verdict", NO_REPORT_REASON, STUB_REASON)  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
+UNCLEAR_REASONS = (
+    "no clear verdict",
+    NO_REPORT_REASON,
+    STUB_REASON,
+    CHECK_ERROR_REASON,
+)  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
 KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way
 FINDING_SKIP_RE = re.compile(FINDING_SKIP_PATTERN, re.I)
 
@@ -80,6 +101,8 @@ def missing_note(role, reason, commits=()) -> str:
         return note
     if reason == STUB_REASON:
         return "the previous FAIL report had no finding: list each finding as file:line, scenario, severity"
+    if reason == CHECK_ERROR_REASON:
+        return "the previous FAIL report named a CHECK-ERROR and no finding: repeat that check from the job worktree, then write the verdict again"
     return f"the previous report had no `VERDICT:` line: put `VERDICT: {words}` on its own line in the report (the first line, as the brief says); no other word counts"
 
 
@@ -134,6 +157,22 @@ def _has_finding(text):
     return bool(finding_lines(text))
 
 
+def _check_error_only(role, m, text):
+    """True for a reviewer FAIL whose only finding is a CHECK-ERROR line: counts 0 wrong and 0 risky, no defect bullet, no security ESCALATE, no PLAN-ERROR or SPEC-CONFLICT."""
+    if not (bool(m) and m.group(1) == FAIL and role == REVIEWER and CHECK_ERROR_RE.search(text) and CHECK_ERROR_COUNTS_RE.search(text)):
+        return False
+    return not (
+        WRONG_NONZERO_RE.search(text)
+        or WRONG_BULLET_RE.search(text)
+        or CITED_BULLET_RE.search(text)
+        or CHECK_ERROR_DEFECT_RE.search(text)
+        or CHECK_ERROR_ESCALATE_RE.search(text)
+        or CHECK_ERROR_NOT_DONE_RE.search(text)
+        or PLAN_OR_SPEC_RE.search(text)
+        or any(ESCALATE_DEFECT_RE.search(ln) and not CHECK_ERROR_RE.search(ln) for ln in text.splitlines())
+    )
+
+
 def _reviewer_stub(role, m, text):
     """True for a reviewer FAIL with no finding line: nothing for the dev to act on, so the reviewer runs once more."""
     return bool(m) and m.group(1) == FAIL and role == REVIEWER and not _has_finding(text)
@@ -163,6 +202,8 @@ def _explicit_verdict(role, m, text, report_id, allowed, safe) -> tuple[str, str
             "PASS",
             f"escalate_downgraded: ESCALATE with wrong 0, risky 0, nit 0 and no security line: PASS with notes, report {report_id or '-'}",
         )  # nothing to fix: a second paid review would only repeat it
+    if _check_error_only(role, m, text):
+        return FAIL, CHECK_ERROR_REASON  # the harness check did not run: unclear, the auto retry reruns the reviewer once (cli_orch_verdicts._auto_retry)
     if _reviewer_stub(role, m, text) or _reviewer_undefined_escalate(role, m, text):
         return FAIL, STUB_REASON  # no finding line (FAIL) or no defect at file:line (ESCALATE): unclear, the auto retry runs the reviewer once more
     if m.group(1) in allowed:

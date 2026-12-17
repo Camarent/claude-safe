@@ -41,6 +41,7 @@ from pipeline.configuration import (
     AFFECTED_SKIP_DIRS,
     AFFECTED_SKIP_FILE,
     AFFECTED_TEST_CMD_KEY,
+    AFFECTED_TEST_DIRS,
     AFFECTED_TEST_NAME_RE,
     BLOCKED,
     CHAIN_AND,
@@ -434,8 +435,8 @@ def _run_line(cwd, c, runner, slots):
     return _red_verdict(cwd, c, p) if p.returncode != 0 else None
 
 
-def _import_reader(cwd, path):
-    """-> ImportReader for the test file PATH in the repo CWD: a dotted module resolves to its `.py` or package `__init__.py` under CWD (leading dots: relative to PATH's folder; no dots: each ancestor folder of PATH up to the repo root, nearest first). Reads the text only, never imports. Missing, outside CWD or unreadable -> None."""
+def _import_reader(cwd, path, file_re):
+    """-> ImportReader for the test file PATH in the repo CWD: a dotted module resolves to its `.py` or package `__init__.py` under CWD (leading dots: relative to PATH's folder; no dots: each ancestor folder of PATH up to the repo root, nearest first). Reads the text only, never imports, and only of a test source: the resolved file must sit under a tests folder or match FILE_RE (the `empty_test_file_re` setting). Missing, outside CWD, not a test source or unreadable -> None."""
     root = os.path.realpath(cwd)
     test_dir = os.path.dirname(os.path.join(root, path))
 
@@ -460,7 +461,8 @@ def _import_reader(cwd, path):
         for base in bases(level):
             for cand in (f"{rel}.py", os.path.join(rel, "__init__.py")):
                 full = os.path.realpath(os.path.join(base, cand))
-                if full.startswith(root + os.sep) and os.path.isfile(full):
+                rel_repo = os.path.relpath(full, root).replace(os.sep, "/")
+                if full.startswith(root + os.sep) and os.path.isfile(full) and (AFFECTED_TEST_DIRS & set(rel_repo.split("/")[:-1]) or file_re.search(rel_repo)):
                     try:
                         return read_text(full)
                     except (OSError, UnicodeDecodeError):
@@ -485,7 +487,7 @@ def _empty_test_findings(cwd, d, diff):
         full = os.path.join(cwd, path)
         if not file_re.search(path) or not os.path.isfile(full):
             continue
-        for name, line in empty_tests.find(read_text(full), path, marker, _import_reader(cwd, path)):
+        for name, line in empty_tests.find(read_text(full), path, marker, _import_reader(cwd, path, file_re)):
             msgs.append(f"FAIL empty test: {path}:{line} {name} has no assert, raises check or mock assertion")
     return "\n".join(msgs), ""
 

@@ -72,6 +72,15 @@ class RetentionTest(unittest.TestCase):
         self.collect({})
         self.assertEqual(len(_task_folders(self.proj, "task-1")), GATE_ARTIFACT_KEEP_DEFAULT)
 
+    def test_a_non_int_keep_setting_falls_back_to_the_default_count(self):
+        for bad in ["3", [2], None, True]:
+            with self.subTest(keep=bad):
+                shutil.rmtree(os.path.join(self.proj, WORK_DIR, "s", GATE_ARTIFACT_DIR), ignore_errors=True)
+                for i in range(GATE_ARTIFACT_KEEP_DEFAULT + 2):
+                    _run_folder(self.proj, f"task-1-aaaa{i:04d}", 1000 + i)
+                self.collect({"gate_artifact_keep": bad})
+                self.assertEqual(len(_task_folders(self.proj, "task-1")), GATE_ARTIFACT_KEEP_DEFAULT)
+
     def test_a_link_inside_a_pruned_folder_leaves_its_target_alone(self):
         outside = os.path.join(self.root, "outside")
         os.makedirs(outside)

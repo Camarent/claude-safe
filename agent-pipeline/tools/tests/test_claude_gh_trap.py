@@ -1,6 +1,7 @@
 """The claude and gh trap: a real call is logged and fails the file; a test's own fake on PATH wins."""
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -84,17 +85,36 @@ class ClaudeGhTrapTest(unittest.TestCase):
 
     def test_pytest_run_fails_the_worker_test_that_calls_gh(self):
         # nested pytest under xdist: the worker must fail its own test, the controller's exit follows the test reports
-        tests_dir = Path(__file__).resolve().parent
-        nested = tests_dir / "test_nested_trap_tmp.py"
+        source_tests = Path(__file__).resolve().parent
+        tools = source_tests.parent
+        # the nested run gets a copy of the parts it needs (the conftest, its support package, the pipeline package)
+        copy = self.root / "tools"
+        (copy / "tests").mkdir(parents=True)
+        shutil.copy2(source_tests / "conftest.py", copy / "tests" / "conftest.py")
+        ignore = shutil.ignore_patterns("__pycache__", ".pytest_cache")
+        shutil.copytree(source_tests / "support", copy / "tests" / "support", ignore=ignore)
+        shutil.copytree(tools / "pipeline", copy / "pipeline", ignore=ignore)
+        nested = copy / "tests" / "test_nested_trap_tmp.py"
         nested.write_text(NESTED_CALLS_GH, encoding="utf-8")
-        self.addCleanup(nested.unlink, True)
-        done = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "-n", "2", "-p", "no:cacheprovider", nested.name],
-            cwd=tests_dir,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        real_run = subprocess.run
+        starts = []  # (cwd, nested file present in the source tests folder) at the moment the nested run starts
+
+        def record_then_run(*args, **kwargs):
+            starts.append((Path(kwargs["cwd"]).resolve(), (source_tests / nested.name).exists()))
+            return real_run(*args, **kwargs)
+
+        with mock.patch.object(subprocess, "run", side_effect=record_then_run):
+            done = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q", "-n", "2", "-p", "no:cacheprovider", f"tests/{nested.name}"],
+                cwd=copy,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(len(starts), 1)
+        nested_cwd, nested_in_source = starts[0]
+        self.assertFalse(nested_in_source, "nested test file written into the source tests folder")
+        self.assertFalse(nested_cwd == source_tests or source_tests in nested_cwd.parents, nested_cwd)
         self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("called for real", done.stdout + done.stderr)
 

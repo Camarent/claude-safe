@@ -110,6 +110,13 @@ def _prune(parent, task, keep):
             swallowed("gate_artifacts._prune", ex)
 
 
+def _keep_count(value):
+    """-> the run folders of a task to keep for the project setting VALUE: an int (a bool is not one) below 1 reads as 1; any other value reads as GATE_ARTIFACT_KEEP_DEFAULT."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return GATE_ARTIFACT_KEEP_DEFAULT
+    return max(1, value)
+
+
 def collect(worktree, project_dir, stage, task, started, cfg):
     """-> the absolute run folder holding the copies of the artifacts of a gate run in WORKTREE, or "" when nothing matched or nothing could be copied.
     The run folder is new, below PROJECT_DIR/WORK_DIR/STAGE/GATE_ARTIFACT_DIR, and keeps the relative paths of the files. STARTED is the time (epoch seconds) the gate run began; CFG is the project settings."""
@@ -142,6 +149,6 @@ def collect(worktree, project_dir, stage, task, started, cfg):
     if not copied:
         shutil.rmtree(dest, ignore_errors=True)
         return ""
-    # the run just written is the newest, so it always stays; a keep below 1 is read as 1
-    _prune(parent, task, max(1, cfg.get(GATE_ARTIFACT_KEEP_KEY, GATE_ARTIFACT_KEEP_DEFAULT)))
+    # the run just written is the newest, so it always stays
+    _prune(parent, task, _keep_count(cfg.get(GATE_ARTIFACT_KEEP_KEY, GATE_ARTIFACT_KEEP_DEFAULT)))
     return dest

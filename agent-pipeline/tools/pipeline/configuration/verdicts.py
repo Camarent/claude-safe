@@ -96,6 +96,8 @@ STEP_OK = (PASS, DONE, CLEAN, PASS_WITH_MANUAL)
 
 # reviewer FAIL with no finding line: unclear, the auto retry runs the reviewer once more (verdicts.verdict, cli_orch _auto_retry)
 STUB_REASON = "reviewer FAIL without findings"
+# reviewer FAIL whose only finding is a CHECK-ERROR line (the harness check did not run, counts 0): unclear, the auto retry reruns the reviewer; a second one asks the lead
+CHECK_ERROR_REASON = "reviewer FAIL with only a CHECK-ERROR: the harness check did not run"
 NO_REPORT_REASON = "no report file written"  # the reason of a run that wrote no report file (the auto retry runs for it)
 WIP_SUBJECT = "wip(dev): {task} session cut with no report, work in progress"  # subject of the WIP commit the driver makes of a dev dispatch that ended with no report (cli_orch_verdicts.wip_commit)
 DEV_COMMITS_NOTE = "; the job branch already holds these commits, do only what is left of the brief: {commits}"  # appended to the no-report retry note of a dev whose job branch has commits

@@ -75,6 +75,19 @@ class ReviewerTextTest(unittest.TestCase):
         self.assertIn("## Summary\nordinary goal\n- first thing", body)
         self.assertIn("## User-visible effects\n- fix the verdict parser for skips", body)
 
+    def test_markup_wrapped_reviewer_lines_are_dropped(self):
+        for line in REVIEWER_LINES:
+            head, colon, tail = line.partition(":")
+            bold_split = f"- **{head}{colon}**{tail}" if colon else f"- **{line}**"
+            for text in (f"- {line}", f"* {line}", f"1. {line}", f"**{line}**", f"> {line}", f"`{line}`", f"- **{line}**", bold_split):
+                with self.subTest(text=text):
+                    self.assertEqual(pr_body._record_text(text), "")
+
+    def test_plain_bullets_and_mid_sentence_mentions_survive_unchanged(self):
+        decoys = ["- add the verdict parser", "  * keep the report id", "the reviewer writes VERDICT: DONE last", "> wrong 0 is the rubric"]
+        text = "\n".join(decoys)
+        self.assertEqual(pr_body._record_text(text), text)
+
     def test_text_of_only_reviewer_lines_leaves_section_not_recorded(self):
         self.write_plan(list(REVIEWER_LINES))
         phase_dir = os.path.join(self.a_dir, ".work", "feat", "phases", "02-b")

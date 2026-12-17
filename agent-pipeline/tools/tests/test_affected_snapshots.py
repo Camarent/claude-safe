@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import affected, plan_affected_set
+from pipeline import affected, gitx, plan_affected_set
 from pipeline.configuration.pipeline_src import PIPELINE_SRC_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -122,7 +122,7 @@ class FailedListingTest(unittest.TestCase):
         repo = tracked_mkdtemp()
         git(repo, "init", "-q")
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            listed = affected.tracked_tests(repo, ["web", "../shared"])
+            listed = affected.tracked_tests(repo, ["web", "../shared"], gitx.run)
         self.assertEqual(listed, [])
         self.assertIn("git ls-files failed", err.getvalue())
         self.assertIn("../shared", err.getvalue())
@@ -131,9 +131,25 @@ class FailedListingTest(unittest.TestCase):
         folder = tracked_mkdtemp()
         ceiling = {"GIT_CEILING_DIRECTORIES": os.path.dirname(os.path.realpath(folder))}
         with mock.patch.dict(os.environ, ceiling), contextlib.redirect_stderr(io.StringIO()) as err:
-            listed = affected.tracked_tests(folder, ["."])
+            listed = affected.tracked_tests(folder, ["."], gitx.run)
         self.assertEqual(listed, [])
         self.assertEqual(err.getvalue(), "")
+
+
+class InjectedRunnerTest(unittest.TestCase):
+    """tracked_tests takes its git runner as a parameter: the listing is what the injected runner returns."""
+
+    def test_tracked_tests_lists_what_the_injected_runner_returns(self):
+        calls = []
+
+        def fake_run(repo, *args):
+            calls.append((repo, args))
+            stdout = "web/tests/tile.spec.js\0web/tests/readme.md\0"
+            return subprocess.CompletedProcess(args, 0, stdout=stdout, stderr="")
+
+        listed = affected.tracked_tests("/fake/repo", ["web"], fake_run)
+        self.assertEqual(listed, ["web/tests/tile.spec.js"])
+        self.assertEqual(calls, [("/fake/repo", ("ls-files", "-z", "--", "web"))])
 
 
 class FlatRunnerMarkupTest(unittest.TestCase):
@@ -168,9 +184,8 @@ class StandaloneScriptTest(unittest.TestCase):
         write(repo, WEB_SPEC, SNAPSHOT_TILE)
         if config is not None:
             Path(repo, "pipeline.json").write_text(json.dumps(config), encoding="utf-8")
-        # The CLI resolves its tree from its own location: the copy sits at its real depth in the fixture repo.
-        Path(repo, SCRIPT_REL).parent.mkdir(parents=True)
-        shutil.copy(AFFECTED_SCRIPT, Path(repo, SCRIPT_REL))
+        # The CLI resolves its tree from its own location and imports the pipeline package: copy the package at its real depth in the fixture repo.
+        shutil.copytree(AFFECTED_SCRIPT.parent, Path(repo, SCRIPT_REL).parent, ignore=shutil.ignore_patterns("__pycache__"))
         return repo
 
     def run_script(self, repo):

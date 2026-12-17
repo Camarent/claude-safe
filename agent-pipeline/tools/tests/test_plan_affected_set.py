@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -81,6 +82,17 @@ class AffectedSetTest(unittest.TestCase):
         self.assertEqual(len(probs), 1)
         self.assertTrue(probs[0].startswith("affected-entry: task-1:"))
         self.assertIn("sub/test_deep_widget.py", probs[0])
+
+    def test_missing_markup_snapshot_test_message_names_the_snapshot_rule(self):
+        subprocess.run(["git", "-C", self.repo, "init", "-q"], check=True)
+        Path(self.repo, "web").mkdir()
+        Path(self.tests, "test_card_snapshot.py").write_text("expect(render()).toMatchSnapshot('card.html')\n", encoding="utf-8")
+        subprocess.run(["git", "-C", self.repo, "add", "-A"], check=True)
+        Path(self.d, TID + ".md").write_text("Predicted paths: web/card.html\nAffected tests: none\n", encoding="utf-8")
+        probs = plan_affected_set.check_affected_set(self.d, TID, self.repo)
+        self.assertEqual(len(probs), 1)
+        self.assertIn("test_card_snapshot.py", probs[0])
+        self.assertIn("imports a module of its Predicted paths or snapshots one of its markup files", probs[0])
 
     def test_check_runs_through_the_plan_check_facade_as_a_warning(self):
         self.task(",".join(self.importers[:4]))

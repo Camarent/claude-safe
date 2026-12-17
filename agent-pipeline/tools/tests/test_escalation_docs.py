@@ -36,7 +36,7 @@ PHRASES = {
     ),
     "E2": (
         f"E2: a reviewer verdict is exactly one of {_verdicts()}. `{PASS}` means wrong, risky and nit counts are all 0. "
-        f"`{ESCALATE}` with all three counts 0 is invalid: the driver treats it as `{PASS}` and logs a warning with the report id."
+        f"`{ESCALATE}` with all three counts 0 and no `{ESCALATE}:` line is invalid: the driver treats it as `{PASS}` and logs a warning with the report id."
     ),
     "E3": 'E3: a file path pattern never selects a model. Do not add routing by path, topic or word such as "network" or "parser".',
     "E4": (

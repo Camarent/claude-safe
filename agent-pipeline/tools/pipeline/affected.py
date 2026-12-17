@@ -109,28 +109,31 @@ def importers(paths, tests_dir, root, recursive=True) -> list[str]:
     return sorted(found)
 
 
-def tracked_tests(repo, roots) -> list[str]:
-    """-> the git-tracked files of REPO under ROOTS (repo-relative) whose basename matches AFFECTED_TEST_NAME_RE; [] when REPO is not a git work tree, and [] with git's message on stderr when the listing fails inside one."""
+def tracked_tests(repo, roots, run=None) -> list[str]:
+    """-> the git-tracked files of REPO under ROOTS (repo-relative) whose basename matches AFFECTED_TEST_NAME_RE; [] when REPO is not a git work tree, and [] with git's message on stderr when the listing fails inside one. RUN is a git runner shaped like gitx.run; None lists nothing."""
+    if run is None:
+        return []
+    git = run
     try:
-        done = subprocess.run(["git", "-C", repo, "ls-files", "-z", "--", *roots], capture_output=True, check=False)
-    except OSError:
+        done = git(repo, "ls-files", "-z", "--", *roots)
+    except (OSError, subprocess.SubprocessError):
         return []
     if done.returncode != 0:
-        if _toplevel_of(repo) is not None:
-            detail = done.stderr.decode("utf-8", errors="replace").strip()
+        if _toplevel_of(repo, git) is not None:
+            detail = done.stderr.strip()
             sys.stderr.write(f"affected: git ls-files failed in {repo}, no markup snapshot tests listed (check {AFFECTED_MARKUP_ROOTS_KEY}): {detail}\n")
         return []
-    names = done.stdout.decode("utf-8", errors="replace").split("\0")
+    names = done.stdout.split("\0")
     return [name for name in names if name and AFFECTED_TEST_NAME_RE.fullmatch(os.path.basename(name))]
 
 
-def markup_tests(repo, paths, roots, suffixes, markers, flat_dir=None) -> list[str]:
-    """-> sorted repo-relative tracked test files under ROOTS that name a markup PATHS file (SUFFIXES) and call a snapshot MARKERS call. An untracked file is never listed. FLAT_DIR (repo-relative), when set, keeps only the files directly in it: a flat runner reads no other folder."""
+def markup_tests(repo, paths, roots, suffixes, markers, flat_dir=None, run=None) -> list[str]:
+    """-> sorted repo-relative tracked test files under ROOTS that name a markup PATHS file (SUFFIXES) and call a snapshot MARKERS call. An untracked file is never listed. FLAT_DIR (repo-relative), when set, keeps only the files directly in it: a flat runner reads no other folder. RUN is the git runner (see tracked_tests)."""
     names = markup_names(paths, suffixes)
     if not names:
         return []
     found = []
-    for rel in tracked_tests(repo, roots):
+    for rel in tracked_tests(repo, roots, run):
         if flat_dir is not None and os.path.dirname(rel) != flat_dir:
             continue
         try:
@@ -155,11 +158,13 @@ def _repo_of(root) -> str | None:
         d = parent
 
 
-def _toplevel_of(root) -> str | None:
-    """-> the top of the git work tree holding ROOT, None when ROOT is not in one."""
+def _toplevel_of(root, run=None) -> str | None:
+    """-> the top of the git work tree holding ROOT, None when ROOT is not in one or RUN is None. RUN is the git runner (see tracked_tests)."""
+    if run is None:
+        return None
     try:
-        done = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
-    except OSError:
+        done = run(root, "rev-parse", "--show-toplevel")
+    except (OSError, subprocess.SubprocessError):
         return None
     top = done.stdout.strip()
     return top if done.returncode == 0 and top else None
@@ -193,11 +198,11 @@ def _project_list(repo, key, default) -> tuple:
     return tuple(default)
 
 
-def main(argv) -> int:
-    """CLI: prints the affected test files of the planned paths as one comma-separated line; only the files the project's runner discovers (flat tests dir when its affected_test_cmd runs ptest)."""
+def main(argv, run=None) -> int:
+    """CLI: prints the affected test files of the planned paths as one comma-separated line; only the files the project's runner discovers (flat tests dir when its affected_test_cmd runs ptest). RUN is the git runner (see tracked_tests)."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     repo = _repo_of(root)
-    search = repo or _toplevel_of(root) or root
+    search = repo or _toplevel_of(root, run) or root
     flat = repo is not None and _flat_runner(repo)
     suffixes = _project_list(repo, SNAPSHOT_SUFFIXES_KEY, SNAPSHOT_SUFFIXES) if repo else SNAPSHOT_SUFFIXES
     markers = _project_list(repo, SNAPSHOT_MARKERS_KEY, SNAPSHOT_MARKERS) if repo else SNAPSHOT_MARKERS
@@ -205,10 +210,14 @@ def main(argv) -> int:
     tests_dir = os.path.join(root, "tests")
     py_tests = importers(argv, tests_dir, root, recursive=not flat)
     flat_dir = os.path.relpath(tests_dir, search) if flat else None
-    markup = markup_tests(search, argv, roots, suffixes, markers, flat_dir=flat_dir)
+    markup = markup_tests(search, argv, roots, suffixes, markers, flat_dir=flat_dir, run=run)
     print(",".join(sorted(set(py_tests) | set(markup))))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    # composition root of the standalone script: put the tools folder on the import path, then build the real git runner here
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from pipeline import gitx
+
+    sys.exit(main(sys.argv[1:], gitx.run))

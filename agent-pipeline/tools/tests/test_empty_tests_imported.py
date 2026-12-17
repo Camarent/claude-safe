@@ -1,6 +1,7 @@
 """pipeline.empty_tests.find with an injected import reader: a test whose assert sits in an imported helper passes; one level only; an unresolved or broken helper module is still reported. testrun._import_reader resolves in-repo modules only and never imports them."""
 
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -9,8 +10,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import testrun
 from pipeline import empty_tests
+from pipeline.configuration import EMPTY_TEST_FILE_RE
 
 PATH = "tests/test_x.py"
+FILE_RE = re.compile(EMPTY_TEST_FILE_RE)
 HELPER = "def check(x):\n    assert x\n\ndef run(x):\n    print(x)\n\ndef outer(x):\n    check(x)\n"
 
 
@@ -106,35 +109,61 @@ class TestImportReader(unittest.TestCase):
 
     def test_reader_returns_in_repo_module_text(self):
         repo, _ = self._repo()
-        reader = testrun._import_reader(repo, PATH)
+        reader = testrun._import_reader(repo, PATH, FILE_RE)
         self.assertEqual(reader("tests.helpers", "check"), HELPER)
 
     def test_reader_returns_none_for_missing_module(self):
         repo, _ = self._repo()
-        reader = testrun._import_reader(repo, PATH)
+        reader = testrun._import_reader(repo, PATH, FILE_RE)
         self.assertIsNone(reader("tests.nope", "check"))
 
     def test_reader_returns_none_for_undecodable_module(self):
         repo, _ = self._repo()
         with open(os.path.join(repo, "tests", "bad.py"), "wb") as f:
             f.write(b"\xff\xfe\x80")
-        reader = testrun._import_reader(repo, PATH)
+        reader = testrun._import_reader(repo, PATH, FILE_RE)
         self.assertIsNone(reader("tests.bad", "check"))
 
     def test_reader_refuses_path_escaping_repo(self):
         repo, outside = self._repo()
         rel = os.path.relpath(os.path.join(outside, "escape"), repo).replace(os.sep, ".")
-        reader = testrun._import_reader(repo, PATH)
+        reader = testrun._import_reader(repo, PATH, FILE_RE)
         self.assertIsNone(reader(rel, "check"))
 
     def test_reader_resolves_absolute_module_beside_test_file(self):
         repo, _ = self._repo()
-        reader = testrun._import_reader(repo, PATH)
+        reader = testrun._import_reader(repo, PATH, FILE_RE)
         self.assertEqual(reader("helpers", "check"), HELPER)
+
+    def test_reader_returns_test_named_module_outside_tests_folder(self):
+        repo, _ = self._repo()
+        with open(os.path.join(repo, "checks_test.py"), "w", encoding="utf-8") as f:
+            f.write(HELPER)
+        reader = testrun._import_reader(repo, PATH, FILE_RE)
+        self.assertEqual(reader("checks_test", "check"), HELPER)
+
+    def test_production_module_with_assert_is_not_a_helper(self):
+        repo, _ = self._repo()
+        os.makedirs(os.path.join(repo, "app"))
+        with open(os.path.join(repo, "app", "checks.py"), "w", encoding="utf-8") as f:
+            f.write(HELPER)
+        src = "from app.checks import check\n\ndef test_a():\n    check(1)\n"
+        reader = testrun._import_reader(repo, PATH, FILE_RE)
+        self.assertEqual([name for name, _ in empty_tests.find(src, PATH, reader=reader)], ["test_a"])
+
+    def test_spec_named_production_module_with_assert_is_not_a_helper(self):
+        repo, _ = self._repo()
+        os.makedirs(os.path.join(repo, "app", "checks"))
+        with open(os.path.join(repo, "app", "checks", "spec.py"), "w", encoding="utf-8") as f:
+            f.write(HELPER)
+        src = "from app.checks.spec import check\n\ndef test_a():\n    check(1)\n"
+        reader = testrun._import_reader(repo, PATH, FILE_RE)
+        self.assertIsNone(reader("app.checks.spec", "check"))
+        self.assertEqual([name for name, _ in empty_tests.find(src, PATH, reader=reader)], ["test_a"])
 
 
 NESTED_PATH = "a/tests/test_x.py"
-NESTED_SRC = "from support.checks import check_ok\n\ndef test_a():\n    check_ok(1)\n"
+NESTED_SRC = "from tests.support.checks import check_ok\n\ndef test_a():\n    check_ok(1)\n"
 CHECK_OK_ASSERTS = "def check_ok(x):\n    assert x\n"
 CHECK_OK_NO_ASSERT = "def check_ok(x):\n    print(x)\n"
 
@@ -147,18 +176,18 @@ class TestNestedPackageRoot(unittest.TestCase):
         self.addCleanup(outer.cleanup)
         root = os.path.realpath(os.path.join(outer.name, "repo"))
         os.makedirs(os.path.join(root, "a", "tests"))
-        os.makedirs(os.path.join(root, "a", "support"))
-        for rel, text in (("a/support/__init__.py", ""), ("a/support/checks.py", checks_src)):
+        os.makedirs(os.path.join(root, "a", "tests", "support"))
+        for rel, text in (("a/tests/support/__init__.py", ""), ("a/tests/support/checks.py", checks_src)):
             with open(os.path.join(root, *rel.split("/")), "w", encoding="utf-8") as f:
                 f.write(text)
         if outside_src is not None:
-            os.makedirs(os.path.join(outer.name, "support"))
-            with open(os.path.join(outer.name, "support", "checks.py"), "w", encoding="utf-8") as f:
+            os.makedirs(os.path.join(outer.name, "tests", "support"))
+            with open(os.path.join(outer.name, "tests", "support", "checks.py"), "w", encoding="utf-8") as f:
                 f.write(outside_src)
         return root
 
     def _names(self, root):
-        reader = testrun._import_reader(root, NESTED_PATH)
+        reader = testrun._import_reader(root, NESTED_PATH, FILE_RE)
         return [name for name, _ in empty_tests.find(NESTED_SRC, NESTED_PATH, reader=reader)]
 
     def test_helper_in_ancestor_package_root_with_assert_passes(self):

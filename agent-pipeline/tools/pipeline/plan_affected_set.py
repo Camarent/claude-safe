@@ -1,4 +1,4 @@
-"""plan check: the `Affected tests:` line of a task must name every test file that imports a module of its Predicted paths.
+"""plan check: the `Affected tests:` line of a task must name every test file that imports a module of its Predicted paths or snapshots one of its markup files.
 
 The list joins the Python tests affected.importers finds over AFFECTED_SOURCE_ROOT and the repo-relative snapshot tests affected.markup_tests finds under the markup roots; expected_tests is the line builder cli_plan uses when no --affected is given, so the planner and the check read one list. A missing importer is an `affected-set:` warning (never fails a check). A task with no code path gives nothing.
 
@@ -7,7 +7,7 @@ The project's runner decides which files it can run: when its `affected_test_cmd
 
 import os
 
-from . import affected
+from . import affected, gitx
 from .configuration import (
     AFFECTED_ENTRY_PREFIX,
     AFFECTED_MARKUP_ROOTS,
@@ -53,6 +53,7 @@ def expected_tests(repo, paths) -> list[str]:
         _project_list(cfg, SNAPSHOT_SUFFIXES_KEY, SNAPSHOT_SUFFIXES),
         _project_list(cfg, SNAPSHOT_MARKERS_KEY, SNAPSHOT_MARKERS),
         flat_dir=FLAT_DIR if flat else None,
+        run=gitx.run,
     )
     return sorted(set(py_tests) | set(markup))
 
@@ -92,6 +93,6 @@ def check_affected_set(d, tid, repo) -> list[str]:
     missing = [t for t in expected_tests(repo, predicted) if t not in listed and os.path.basename(t) not in listed]
     if missing:
         probs.append(
-            f"affected-set: {tid}: Affected tests line lacks {', '.join(missing)}: each imports a module of its Predicted paths (list them, or run affected.py on the paths)"
+            f"affected-set: {tid}: Affected tests line lacks {', '.join(missing)}: each imports a module of its Predicted paths or snapshots one of its markup files (list them, or run affected.py on the paths)"
         )
     return probs
