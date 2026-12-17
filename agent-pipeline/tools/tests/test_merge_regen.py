@@ -151,6 +151,9 @@ class MergeRegenTest(unittest.TestCase):
             "lone dot": ".",
             "lone dot with slash": "./",
             "pathspec magic": ":(glob)*",
+            "star glob": "gen/*.txt",
+            "question mark glob": "gen/?.txt",
+            "opening square bracket glob": "gen/[ab].txt",
             "absolute path": f"{self.t}/x",
             "parent segment": "../escape.txt",
             "parent segment inside": "a/../../escape.txt",
@@ -160,6 +163,17 @@ class MergeRegenTest(unittest.TestCase):
                 self.cfg[REGENERATE_KEY] = [{"cmd": "true", "paths": [path]}]
                 with self.assertRaises(ConfigError):
                     regenerate_rows(self.cfg)
+
+    def test_folder_star_row_is_refused_and_untracked_file_is_not_committed(self):  # C2
+        os.makedirs(f"{self.m}/gen")
+        with open(f"{self.m}/gen/new.txt", "w") as fh:  # untracked file inside the folder the glob would match
+            fh.write("owner")
+        self._set_regen(py_cmd("pass"), paths=("gen/*",))
+        head = git_out(self.m, "rev-parse", "HEAD")
+        with self.assertRaises(ConfigError):
+            merge_regen.run(self.t, self.cfg, self.m, [])
+        self.assertEqual(git_out(self.m, "rev-parse", "HEAD"), head)
+        self.assertEqual(git_out(self.m, "ls-files", "gen"), "")
 
     def test_nested_row_path_is_accepted(self):  # C2 decoy: an ordinary nested path is fine
         self.cfg[REGENERATE_KEY] = [{"cmd": "true", "paths": ["docs/gen/out.txt"]}]

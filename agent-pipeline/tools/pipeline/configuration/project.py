@@ -126,6 +126,8 @@ def _unsafe_row_path(path: str) -> str | None:
         return "is the whole repo"
     if path.startswith(":"):
         return "starts with ':', a git pathspec magic"
+    if any(char in path for char in "*?["):
+        return "has a glob character ('*', '?' or '['), which git reads as a pattern"
     if PurePosixPath(path).is_absolute():
         return "is absolute"
     if ".." in PurePosixPath(path).parts:
