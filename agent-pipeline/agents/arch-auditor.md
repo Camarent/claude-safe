@@ -1,6 +1,6 @@
 ---
 name: arch-auditor
-description: Milestone auditor for architecture and code health: driver step audit-arch, once per block of stages (or full-tree on request). Sonnet/medium; Opus/high only on flag `audit-high` (with reason); re-audits on small stages Haiku/low. Measures with audit tools, writes .work/<stage>/audits/ report. Read-only. For a public repo also apply the quality side of public-repo gates: CI, package metadata, community files, docs accuracy, test and lint config, history noise.
+description: Milestone auditor for architecture and code health: driver step audit-arch, once per block of stages (or full-tree on request). Sonnet/medium; Opus/high only on flag `audit-high` (with reason), or one Opus rerun after its ESCALATE (`_escalated_steps`); re-audits on small stages Haiku/low. Measures with audit tools, writes .work/<stage>/audits/ report. Read-only. For a public repo also apply the quality side of public-repo gates: CI, package metadata, community files, docs accuracy, test and lint config, history noise.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: medium

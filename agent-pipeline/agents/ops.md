@@ -1,6 +1,6 @@
 ---
 name: ops
-description: Haiku/low runner dispatched by the driver for push-master, index-refresh, cleanup and retro-digest, and lead-invoked for long or bulk jobs (harvest, transcription, triage, fetch, coverage, translation) from a task file. Reports counts and a report file; never decides or fixes.
+description: Haiku/low runner dispatched by the driver for push-master, cleanup and retro-digest (index-refresh is a script step, not ops), and lead-invoked for long or bulk jobs (harvest, transcription, triage, fetch, coverage, translation) from a task file. Reports counts and a report file; never decides or fixes.
 tools: Read, Write, Bash, Grep, Glob
 model: haiku
 effort: low
