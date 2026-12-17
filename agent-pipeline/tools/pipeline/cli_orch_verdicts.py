@@ -6,7 +6,7 @@ import re
 from . import gitx, worktree, worktree_merge
 from .cli_retry import WHY_MAX
 from .configuration import EV_RETRY, METRICS_LOG
-from .configuration.verdicts import DEV, NO_REPORT_REASON, WIP_SUBJECT
+from .configuration.verdicts import CHECK_ERROR_REASON, DEV, NO_REPORT_REASON, WIP_SUBJECT
 from .util import append_event, append_jsonl, now
 from .verdicts import ROLES, is_unclear, missing_note, verdict
 
@@ -75,13 +75,15 @@ def _report_why(text):
     return verdict_word[:WHY_MAX]
 
 
+def _blocks_auto_retry(e, d, reason) -> bool:
+    if not (e["ev"] == EV_RETRY and e.get("auto") and e.get("task") == d["task"] and e.get("role") == d["role"]):
+        return False
+    return reason != CHECK_ERROR_REASON or e.get("reason", reason) == reason
+
+
 def _auto_retry(log, evs, d, reason):
-    """First unclear verdict of a role: run the agent once more. -> True when a retry was logged."""
-    if (
-        d["role"] not in ROLES
-        or not is_unclear(reason)
-        or any(e["ev"] == EV_RETRY and e.get("auto") and e.get("task") == d["task"] and e.get("role") == d["role"] for e in evs)
-    ):
+    """First unclear verdict of a role: run the agent once more. A CHECK-ERROR has its own single re-run: only an earlier auto retry for it (or one with no logged reason) blocks it. -> True when a retry was logged."""
+    if d["role"] not in ROLES or not is_unclear(reason) or any(_blocks_auto_retry(e, d, reason) for e in evs):
         return False
     commits = _job_commits(log, d) if reason == NO_REPORT_REASON else []
     append_event(
@@ -91,6 +93,7 @@ def _auto_retry(log, evs, d, reason):
             "task": d["task"],
             "auto": True,
             "role": d["role"],
+            "reason": reason,
             "note": missing_note(d["role"], reason, commits),
             **({"from": "review"} if d["role"] == "reviewer" else {}),
         },

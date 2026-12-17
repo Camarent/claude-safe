@@ -34,6 +34,7 @@ from .configuration import (
     project,
     tool_cmd,
 )
+from .configuration.verdicts import CHECK_ERROR_REASON
 from .e1 import is_exact_fix
 from .plan_files import paths_in
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
@@ -79,6 +80,14 @@ def _reviewer_verdict_action(a, task, mine, rid, last, disp):
 def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
     if (act := _reviewer_verdict_action(a, task, mine, rid, last, disp)) is not None:
         return act
+    if (
+        last["verdict"] == FAIL and last.get("reason") == CHECK_ERROR_REASON
+    ):  # the auto retry already ran (cli_orch_verdicts): a second CHECK-ERROR is no dev defect
+        return {
+            "action": "ask_main",
+            "message": f"{task['id']}: reviewer CHECK-ERROR again after the automatic re-run: the harness check and the reviewer disagree; report {last['file']}"
+            + hint(a, task["id"]),
+        }
     if (why := _plan_error(last)) is not None:
         return _plan_fix(a, task, mine, rid, last, why)
     if last["verdict"] in (FAIL, ESCALATE):
