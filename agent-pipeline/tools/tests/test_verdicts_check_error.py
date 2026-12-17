@@ -70,6 +70,38 @@ class CheckErrorVerdict(unittest.TestCase):
         self.assertIn("job worktree", note)
 
 
+class EscalateNoneVerdict(unittest.TestCase):
+    """`ESCALATE: none` is no escalate for each escalate predicate; a real `ESCALATE: secret` decoy still is."""
+
+    ZERO = f"VERDICT: ESCALATE\n{COUNTS}\nCriteria all DONE\nESCALATE: none"
+    UNDEFINED = "VERDICT: ESCALATE\nCriteria all DONE\nESCALATE: none"
+    SECRET = "ESCALATE: secret token logged"
+
+    def test_zero_counts_with_escalate_none_pass_with_notes(self):
+        v, reason = verdicts.verdict("reviewer", self.ZERO)
+        self.assertEqual(v, "PASS")
+        self.assertIn("escalate_downgraded", reason)
+
+    def test_zero_counts_with_escalate_secret_stays_escalate(self):
+        v, reason = verdicts.verdict("reviewer", self.ZERO.replace("ESCALATE: none", self.SECRET))
+        self.assertEqual((v, reason), ("ESCALATE", "report line"))
+
+    def test_undefined_escalate_with_escalate_none_is_unclear(self):
+        self.assertEqual(verdicts.verdict("reviewer", self.UNDEFINED), ("FAIL", STUB_REASON))
+
+    def test_undefined_escalate_with_escalate_secret_stays_escalate(self):
+        v, reason = verdicts.verdict("reviewer", self.UNDEFINED.replace("ESCALATE: none", self.SECRET))
+        self.assertEqual((v, reason), ("ESCALATE", "report line"))
+
+    def test_no_verdict_line_with_escalate_none_is_no_escalate(self):
+        v, _ = verdicts.verdict("reviewer", "Criteria all DONE\nESCALATE: none")
+        self.assertNotEqual(v, "ESCALATE")
+
+    def test_no_verdict_line_with_escalate_secret_stays_escalate(self):
+        v, reason = verdicts.verdict("reviewer", "Criteria all DONE\n" + self.SECRET)
+        self.assertEqual((v, reason), ("ESCALATE", "heuristic"))
+
+
 class CheckErrorRouting(_SeqBase):
     def test_first_check_error_gets_one_auto_retry(self):
         tmp = tempfile.TemporaryDirectory()

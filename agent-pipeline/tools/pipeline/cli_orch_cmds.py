@@ -91,9 +91,7 @@ def _lint_retry_note(a, log) -> None:
     if getattr(a, "note_file", ""):
         body = _note_file_text(a)  # sets a.note to the pointer line
     elif len(a.note) > RETRY_NOTE_MAX:
-        sys.exit(
-            f"note too long: {len(a.note)} chars, the limit is {RETRY_NOTE_MAX}; put the long value in a file under {RETRY_NOTE_DIR.format(stage=a.stage)} and pass it with --note-file"
-        )
+        sys.exit(f"note too long: {len(a.note)} chars, the limit is {RETRY_NOTE_MAX}; {retry_note.note_rules(RETRY_NOTE_DIR.format(stage=a.stage))}")
     path = os.path.join(a.dir, WORK_DIR, a.stage, f"{a.step}.md")
     has_task = os.path.isfile(path)
     task_text = read_text(path) if has_task else ""

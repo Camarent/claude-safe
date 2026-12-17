@@ -13,7 +13,7 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, cli_orch_cmds
+from pipeline import cli_orch, cli_orch_cmds, retry_note
 from pipeline.configuration import RETRY_NOTE_MAX
 
 NOTE_HEAD = "fix the import in agent-pipeline/tools/pipeline/cli_orch.py:523 "
@@ -61,6 +61,23 @@ class RetryNoteLimit(unittest.TestCase):
             self.retry(note)
         self.assertTrue(str(cm.exception.code).startswith("note too long"))
         self.assertEqual(self.log_text(), before)
+
+    def test_too_long_refusal_names_limit_path_rule_and_route(self):
+        note = NOTE_HEAD + "x" * (501 - len(NOTE_HEAD))
+        with self.assertRaises(SystemExit) as cm:
+            self.retry(note)
+        msg = str(cm.exception.code)
+        self.assertIn(f"the limit is {RETRY_NOTE_MAX}", msg)
+        self.assertIn("path[:line]", msg)
+        self.assertIn("--note-file", msg)
+        self.assertIn(".work/s/notes", msg)
+
+    def test_no_path_refusal_names_limit_path_rule_and_route(self):
+        msg = retry_note.refusal("make it pass", "")
+        self.assertIn("names no file (path[:line])", msg)
+        self.assertIn(f"at most {RETRY_NOTE_MAX} chars", msg)
+        self.assertIn("--note-file", msg)
+        self.assertIn(".work/<stage>/notes", msg)
 
     def write_note_file(self, name, text):
         with open(f"{self.t}/.work/s/notes/{name}", "w", encoding="utf-8") as f:

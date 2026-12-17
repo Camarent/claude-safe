@@ -96,6 +96,7 @@ class WavePreflightTest(unittest.TestCase):
         # the setUp patch is undone here: the driver must pass its real GATE_SMOKE_MODULES to the env probe
         self.write_task(NO_NEEDS)
         self.script = [{"action": "done", "message": "ok"}]
+        open(os.path.join(cli_wave.repo_path(self.d), "pyproject.toml"), "w", encoding="utf-8").close()  # a Python repo: the smoke runs
         real_run, seen = pf.run, []
 
         def failing_runner(argv):

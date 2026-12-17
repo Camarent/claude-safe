@@ -12,6 +12,7 @@ import subprocess
 from collections.abc import Callable, Mapping, Sequence
 
 from .configuration import (
+    GATE_PROJECT_FILES,
     GATE_SMOKE_ARGV,
     GIT_TIMEOUT_S,
     GUARD_COMMANDS,
@@ -97,13 +98,19 @@ def _probe_need(kind, value, repo, runner, which):
     return _scope_problem(value, runner, which)
 
 
+def has_project_file(repo) -> bool:
+    """-> True when REPO holds one of GATE_PROJECT_FILES, i.e. it is a Python project that has a gate env to smoke."""
+    return any(os.path.isfile(os.path.join(repo, name)) for name in GATE_PROJECT_FILES)
+
+
 def _smoke_problem(module, repo, runner):
     """Gate-env import smoke for one module -> None when it imports, else a problem tuple naming the module."""
     argv = [part.format(repo=repo, module=module) for part in GATE_SMOKE_ARGV]
     rc, _ = runner(argv)
     if rc == 0:
         return None
-    return (f"gate module not importable: {module}", f"install {module} into the gate env (uv sync in {repo})")
+    fix = f"install {module} into the gate env (uv sync in {repo}); a repo without {' or '.join(GATE_PROJECT_FILES)} needs no gate env"
+    return (f"gate module not importable: {module}", fix)
 
 
 def _guard_problem(name, which):

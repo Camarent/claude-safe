@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import gate_record as G
 from pipeline.configuration import ENV_QRUN_NO_RECORD
+from qrun import _tested_folder
 from tests.support.tmpdirs import tracked_mkdtemp
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
@@ -327,6 +328,30 @@ class RecordTests(unittest.TestCase):  # qrun writes one gate-run record per run
         os.makedirs(self.rec)
         rc = self.run_q("bash", "-c", "exit 5")
         self.assertEqual(rc, 5)
+
+
+class TestedFolderTests(unittest.TestCase):  # _tested_folder: the folder whose git tree a command word tests
+    def setUp(self):
+        self.repo = tracked_mkdtemp()
+        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        os.makedirs(os.path.join(self.repo, "tools"))
+        self.tools = os.path.join(self.repo, "tools")
+
+    def test_dash_named_tracked_file_selects_its_folder(self):  # C2: `-x` must reach git ls-files as a path, not an option
+        with open(os.path.join(self.tools, "-x"), "w", encoding="utf-8") as fh:
+            fh.write("")
+        subprocess.run(["git", "-C", self.repo, "add", "--", "tools/-x"], check=True)
+        self.assertEqual(_tested_folder("tools/-x", self.repo), self.tools)
+
+    def test_tracked_link_selects_its_folder_untracked_link_selects_cwd(self):  # C3: decoy pair of interpreter links
+        with open(os.path.join(self.tools, "run.py"), "w", encoding="utf-8") as fh:
+            fh.write("")
+        os.symlink("run.py", os.path.join(self.tools, "py-tracked"))
+        os.symlink("run.py", os.path.join(self.tools, "py-local"))
+        subprocess.run(["git", "-C", self.repo, "add", "--", "tools/run.py", "tools/py-tracked"], check=True)
+        self.assertEqual(_tested_folder("tools/py-tracked", self.repo), self.tools)
+        self.assertEqual(_tested_folder("tools/py-local", self.repo), self.repo)
 
 
 if __name__ == "__main__":

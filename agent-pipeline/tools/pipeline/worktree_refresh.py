@@ -3,10 +3,20 @@
 import contextlib
 import fnmatch
 import os
+import shlex
 import subprocess
 
 from . import gitx
-from .configuration import DOC_PATHS, DOCS_WAVE_DIR, GIT_LONG_TIMEOUT_S, PICK_BACKUP_REF, UNTRACKED_BACKUP_SUFFIX
+from .configuration import (
+    DOC_PATHS,
+    DOCS_WAVE_DIR,
+    GIT_LONG_TIMEOUT_S,
+    PICK_BACKUP_REF,
+    PICK_CHECKOUT_CMD,
+    PICK_CHECKOUT_SEP,
+    PICK_CONFLICT_HINT,
+    UNTRACKED_BACKUP_SUFFIX,
+)
 from .worktree_base import _base_branch, _job_worktrees, git, layout, live_job
 from .worktree_merge import empty_job, is_merged, mark_merged
 
@@ -54,6 +64,11 @@ def refresh(a_dir, stage, task, discard=False) -> dict[str, list]:
     return res
 
 
+def _sh(name):
+    """NAME as one shell word: unchanged when it holds only letters (any script), digits and `._/-`, else single-quoted (shlex.quote), so a pasted command never splits or runs part of a file name."""
+    return name if name.translate({ord(c): None for c in "._/-"}).isalnum() else shlex.quote(name)
+
+
 def pick_commits(a_dir, stage, task, shas) -> dict[str, list]:
     """retry --pick: rebuild the main repo's job branch from its stage tip: the old tip is kept as a backup ref, the branch is reset to the tip and `shas` are cherry-picked in the given order. Every sha must be an own commit of the job (base..HEAD); one that is not is refused before any write. A failed cherry-pick is aborted (no pick state left) and the branch is reset back to the old tip, so no own commit is lost; the RuntimeError names the old tip and its backup ref. -> {"discarded": [...], "picked": [...]}"""
     info = live_job(a_dir, stage, task)
@@ -84,16 +99,46 @@ def pick_commits(a_dir, stage, task, shas) -> dict[str, list]:
     git(path, "reset", "--hard", "-q", base)
     for sha in full:
         r = gitx.run(path, "cherry-pick", sha, timeout=GIT_LONG_TIMEOUT_S)
-        if r.returncode:
+        if r.returncode and not _resolve_pick(path):
             why = (r.stdout + r.stderr).strip()[-300:]
+            checkouts = [
+                PICK_CHECKOUT_CMD.format(path=_sh(path), sha=sha, file=_sh(f)) for f in sorted(_unmerged_stages(path))
+            ]  # the conflicts left after the trivial ones were staged
             with contextlib.suppress(subprocess.SubprocessError):
                 gitx.run(path, "cherry-pick", "--abort", timeout=GIT_LONG_TIMEOUT_S)
             git(path, "reset", "--hard", "-q", old)  # the picks made so far go back too: the branch is on its old tip again
+            hint = PICK_CONFLICT_HINT.format(checkouts=PICK_CHECKOUT_SEP.join(checkouts)) if checkouts else ""
             raise RuntimeError(
-                f"cherry-pick of {sha} onto {base} in {rel} failed (aborted, not resolved): {why}. The branch is back on its old tip {old}, also kept as {ref}"
+                f"cherry-pick of {sha} onto {base} in {rel} failed (aborted, not resolved): {why}. The branch is back on its old tip {old}, also kept as {ref}{hint}"
             )
         res["picked"].append(sha)
     return res
+
+
+def _unmerged_stages(path) -> dict[str, dict[int, str]]:
+    """-> {file: {stage: blob sha}} of the unmerged index entries of the job worktree `path` (stage 1 base, 2 ours = the stage, 3 theirs = the picked commit)."""
+    stages: dict[str, dict[int, str]] = {}
+    for ln in git(path, "ls-files", "-u", "-z").split("\0"):  # -z: names come back raw, not C-quoted
+        if not ln:
+            continue
+        meta, name = ln.split("\t", 1)
+        blob, stage = meta.split()[1:]  # meta: "<mode> <blob> <stage>"
+        stages.setdefault(name, {})[int(stage)] = blob
+    return stages
+
+
+def _resolve_pick(path) -> bool:
+    """Finish a failed cherry-pick in `path` when every conflict is trivial: a file whose two sides hold the same blob is staged as it is; a pick that leaves nothing to commit (the stage has its change already) is skipped. -> True when the pick is finished; False leaves the cherry-pick as it is (the caller aborts it)."""
+    stages = _unmerged_stages(path)
+    if not stages and gitx.run(path, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+        return False  # no conflict and a dirty tree: not a trivial pick, nothing to finish here
+    real = [name for name, s in stages.items() if s.get(2) is None or s.get(2) != s.get(3)]
+    for name in stages.keys() - set(real):
+        git(path, "add", "--", name)  # the trivial ones are staged even when a real conflict stays: the abort message names only the real ones
+    if real:
+        return False
+    action = "--continue" if gitx.run(path, "diff", "--cached", "--quiet").returncode else "--skip"
+    return gitx.run(path, "-c", "core.editor=true", "cherry-pick", action, timeout=GIT_LONG_TIMEOUT_S).returncode == 0
 
 
 def _tracked_edits(path, rel) -> list[str]:

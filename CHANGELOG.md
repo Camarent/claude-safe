@@ -3,6 +3,25 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.20] - 2026-12-17
+
+### Added
+
+- --known-red accepts gate names
+
+### Fixed
+
+- shell-quote checkout hint, separator in layout
+- qrun.py mode 644 for the reviewer-marker and ls-files fixes
+- run gate-env smoke only in repos with a pyproject.toml
+- retry note refusals name limit, path rule and --note-file route
+- no-VERDICT ESCALATE line uses the shared none guard
+
+### Changed
+
+- later-clear-16 retry, pick, known-red and gate env notes
+- retry from review marks the reviewer FAIL as rerun, no-commit hint names it
+
 ## [0.6.19] - 2026-12-17
 
 ### Fixed

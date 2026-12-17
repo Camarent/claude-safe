@@ -4,10 +4,12 @@ import os
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import preflight
-from pipeline.configuration import GATE_SMOKE_ARGV
+from pipeline import cli_wave, preflight
+from pipeline.configuration import GATE_SMOKE_ARGV, GATE_SMOKE_MODULES
 
 NO_TMP_ENV = {"QRUN_TMP_BASE": "/tmp"}
 
@@ -68,6 +70,29 @@ class GateEnvSmokeTest(unittest.TestCase):
     def test_no_smoke_modules_runs_no_command(self):
         _, calls = self.probe(())
         self.assertEqual(calls, [])
+
+    def test_repo_without_project_file_is_not_smoked(self):
+        os.makedirs(self.repo)
+        with (
+            mock.patch.object(cli_wave, "repo_path", return_value=self.repo),
+            mock.patch.object(cli_wave.env_preflight, "run", autospec=True, return_value=[]) as run,
+        ):
+            cli_wave._env_preflight(SimpleNamespace(dir=self.repo), SimpleNamespace(w=self.stage))
+        self.assertEqual(run.call_args.kwargs["smoke"], ())
+
+    def test_repo_with_project_file_is_smoked(self):
+        os.makedirs(self.repo)
+        open(os.path.join(self.repo, "pyproject.toml"), "w", encoding="utf-8").close()
+        with (
+            mock.patch.object(cli_wave, "repo_path", return_value=self.repo),
+            mock.patch.object(cli_wave.env_preflight, "run", autospec=True, return_value=[]) as run,
+        ):
+            cli_wave._env_preflight(SimpleNamespace(dir=self.repo), SimpleNamespace(w=self.stage))
+        self.assertEqual(run.call_args.kwargs["smoke"], GATE_SMOKE_MODULES)
+
+    def test_smoke_fix_text_says_a_repo_without_project_file_needs_none(self):
+        _, problem_fix = preflight._smoke_problem("pytest", self.repo, smoke_runner(("pytest",))[0])
+        self.assertIn("a repo without pyproject.toml needs no gate env", problem_fix)
 
 
 if __name__ == "__main__":

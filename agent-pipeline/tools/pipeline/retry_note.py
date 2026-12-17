@@ -3,7 +3,7 @@
 import os
 import re
 
-from .configuration import EV_RETRY
+from .configuration import EV_RETRY, RETRY_NOTE_DIR, RETRY_NOTE_MAX
 
 # a path token: optional folders, then either a name with an extension and an optional `:line`,
 # or an extensionless name (`Makefile:12`, `scripts/dev:3`) that must carry a `:line` (so `10:30` is no path),
@@ -75,10 +75,15 @@ def stale_plan_gap(task_path, gap_report) -> list[str]:
     return [f"orch: warning: the dev reported PLAN GAP ({gap_report}) and {task_path} is not changed since: edit the task file to close the gap, then retry"]
 
 
+def note_rules(folder) -> str:
+    """-> the rules a refused retry note is told: the path[:line] rule, the length limit RETRY_NOTE_MAX and the --note-file route through FOLDER (the stage notes folder)."""
+    return f"a note names a file and line (path[:line]); it is at most {RETRY_NOTE_MAX} chars, a longer value goes in a file under {folder}, passed with --note-file"
+
+
 def refusal(note, _task_text_value, task_path="") -> str:
     """-> the refusal message for the retry NOTE, or "" when the note may go to the dev: it names at least one path[:line]. Any path it names is accepted, inside or outside the Predicted paths (the scope is soft)."""
     if refused(note):
-        return f"orch: retry note refused: it names no file (path[:line]). Allowed form: {ALLOWED_FORM}"
+        return f"orch: retry note refused: it names no file (path[:line]). Allowed form: {ALLOWED_FORM}. {note_rules(RETRY_NOTE_DIR.format(stage='<stage>'))}"
     return ""
 
 

@@ -84,12 +84,21 @@ def _disp_reviewer(a, task, rid, mine=()):
 
 
 def _same_head_fail(a, task, mine):
-    """The last reviewer report when it is a FAIL and the job HEAD is still the one it saw (no commit since), else None."""
+    """The last reviewer report when it is a FAIL and the job HEAD is still the one it saw (no commit since), else None. A lead's
+    `retry --from review` written after that FAIL reruns the reviewer on the same head, so it is not a FAIL to ask about."""
     fail = next((e for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "reviewer"), None)
-    if not fail or fail["verdict"] != FAIL:
+    if not fail or fail["verdict"] != FAIL or _review_retry_after(a, task, fail):
         return None
     old = _dispatch_head(mine, fail)
     return fail if old and old == job_heads(a, task["id"]) else None
+
+
+def _review_retry_after(a, task, fail) -> bool:
+    """True when the lead wrote `retry --from review` (not auto) after reviewer report FAIL in the task's whole event log. history() drops
+    the reviewer events before that marker, so the log (orch_events) is read here; no log, no marker."""
+    full = [e for e in (getattr(a, "orch_events", None) or []) if e.get("task") == task["id"]]
+    fail_at = next((k for k, e in enumerate(full) if e["ev"] == EV_REPORT and e.get("id") == fail["id"]), -1)
+    return fail_at >= 0 and any(e["ev"] == EV_RETRY and e.get("from") == STEP_LABEL_REVIEW and not e.get("auto") for e in full[fail_at + 1 :])
 
 
 def _dispatch_head(mine, rep) -> str:
@@ -106,7 +115,7 @@ def _no_commit_ask(a, task, mine):
     return {
         "action": "ask_main",
         "message": f"{task['id']}: rework added no commit since reviewer FAIL {fail['id']}; the reviewer is not run again on the same code. "
-        f"Decide: fix by hand and commit, `orch.py retry`, or `orch.py skip`; finding {fail['file']}" + hint(a, task["id"]),
+        f"Decide: fix by hand and commit, `orch.py retry`, or `orch.py skip`; finding {fail['file']}" + hint(a, task["id"], STEP_LABEL_REVIEW),
     }
 
 

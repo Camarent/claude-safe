@@ -40,7 +40,8 @@ CITED_BULLET_RE = re.compile(
     r"^\s*[-*]\s*[\w./-]+\.\w+:\d+\b", re.M
 )  # a bullet opening with a file:line cite names a defect even when the counts line says 0 (a nit bullet has no cite)
 ZERO_TAIL_LINES = 8  # the wrong-0 counts line sits among the last lines of a reviewer report
-ESCALATE_LINE_RE = re.compile(r"^\s*ESCALATE:\s*\S", re.M)  # reviewer.md: the line that names a security class
+ESCALATE_NONE_GUARD = r"(?![^\w\n]*none\b)"  # shared by the ESCALATE patterns: `ESCALATE: none` is no escalate
+ESCALATE_LINE_RE = re.compile(rf"^\s*ESCALATE:{ESCALATE_NONE_GUARD}\s*\S", re.M)  # reviewer.md: the line that names a security class
 NEED_LINE_RE = re.compile(
     rf"^\s*\W*{re.escape(NEED)}\W*:\s*(\S.*)$", re.M
 )  # merger.md: `NEED: <what>` = the merge cannot finish (denied commit, missing brief)
@@ -49,7 +50,7 @@ CHECK_ERROR_RE = re.compile(
 )  # reviewer report line: the harness check did not run (a finding-less FAIL, see _check_error_only)
 CHECK_ERROR_COUNTS_RE = re.compile(r"^\W*wrong\W*0\W+risky\W*0\b", re.I | re.M)  # the counts line with no wrong and no risky finding; nit may be any count
 CHECK_ERROR_ESCALATE_RE = re.compile(
-    r"^[^\w\n]*(?:\d+[^\w\n]*)?ESCALATE[^\w\n]*:(?![^\w\n]*none\b)[^\w\n]*\S", re.I | re.M
+    rf"^[^\w\n]*(?:\d+[^\w\n]*)?ESCALATE[^\w\n]*:{ESCALATE_NONE_GUARD}[^\w\n]*\S", re.I | re.M
 )  # a real security class after `ESCALATE:`, behind markup, bold or a numbered prefix; `ESCALATE: none` is no escalate
 CHECK_ERROR_DEFECT_RE = re.compile(
     r"^[^\w\n]*(?:\d+[^\w\n]*)?(?:wrong|risky)[^\w\n]*:", re.I | re.M
@@ -213,7 +214,7 @@ def _explicit_verdict(role, m, text, report_id, allowed, safe) -> tuple[str, str
 
 def _unlabelled_verdict(role, text, allowed, safe) -> tuple[str, str]:
     """Verdict of a report without a `VERDICT:` line: ESCALATE:/final status word/dev heuristic, else the safe verdict."""
-    if ESCALATE in allowed and re.search(rf"^\s*{ESCALATE}\s*:", text, re.M):
+    if ESCALATE in allowed and ESCALATE_LINE_RE.search(text):
         return ESCALATE, "heuristic"
     final = _final_word(text)
     if final is not None and final in allowed:  # no VERDICT line, but the report ends with a bare status word the role may use
