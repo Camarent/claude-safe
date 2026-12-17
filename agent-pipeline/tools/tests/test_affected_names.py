@@ -53,10 +53,10 @@ class NameScanTest(unittest.TestCase):
         self.assertEqual(affected.AFFECTED_TEST_NAME_RE.pattern, planning.AFFECTED_TEST_NAME_RE)
 
     def run_copied_script(self):
-        # The CLI resolves its tree from its own location, so run a copy placed in the fixture tree.
+        # The CLI resolves its tree from its own location and imports the pipeline package, so run a copy of the package placed in the fixture tree.
         real_script = shlex.split(tool_cmd("pipeline/affected.py"))[-1]
+        shutil.copytree(os.path.dirname(real_script), os.path.join(self.root, "pipeline"), ignore=shutil.ignore_patterns("__pycache__"), dirs_exist_ok=True)
         copied = os.path.join(self.root, "pipeline", "affected.py")
-        shutil.copy(real_script, copied)
         prefix = shlex.split(tool_cmd("pipeline/affected.py"))[:-1]
         done = subprocess.run(
             [*prefix, copied, self.planned("pipeline/plan_check.py")],

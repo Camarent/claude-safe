@@ -136,6 +136,22 @@ class FailedListingTest(unittest.TestCase):
         self.assertEqual(err.getvalue(), "")
 
 
+class InjectedRunnerTest(unittest.TestCase):
+    """tracked_tests takes its git runner as a parameter: the listing is what the injected runner returns."""
+
+    def test_tracked_tests_lists_what_the_injected_runner_returns(self):
+        calls = []
+
+        def fake_run(repo, *args):
+            calls.append((repo, args))
+            stdout = "web/tests/tile.spec.js\0web/tests/readme.md\0"
+            return subprocess.CompletedProcess(args, 0, stdout=stdout, stderr="")
+
+        listed = affected.tracked_tests("/fake/repo", ["web"], fake_run)
+        self.assertEqual(listed, ["web/tests/tile.spec.js"])
+        self.assertEqual(calls, [("/fake/repo", ("ls-files", "-z", "--", "web"))])
+
+
 class FlatRunnerMarkupTest(unittest.TestCase):
     """A flat runner (affected_test_cmd runs ptest) reads only the flat tests folder: a markup spec outside it is neither expected nor accepted."""
 
@@ -168,9 +184,8 @@ class StandaloneScriptTest(unittest.TestCase):
         write(repo, WEB_SPEC, SNAPSHOT_TILE)
         if config is not None:
             Path(repo, "pipeline.json").write_text(json.dumps(config), encoding="utf-8")
-        # The CLI resolves its tree from its own location: the copy sits at its real depth in the fixture repo.
-        Path(repo, SCRIPT_REL).parent.mkdir(parents=True)
-        shutil.copy(AFFECTED_SCRIPT, Path(repo, SCRIPT_REL))
+        # The CLI resolves its tree from its own location and imports the pipeline package: copy the package at its real depth in the fixture repo.
+        shutil.copytree(AFFECTED_SCRIPT.parent, Path(repo, SCRIPT_REL).parent, ignore=shutil.ignore_patterns("__pycache__"))
         return repo
 
     def run_script(self, repo):

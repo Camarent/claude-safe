@@ -7,7 +7,7 @@ The project's runner decides which files it can run: when its `affected_test_cmd
 
 import os
 
-from . import affected
+from . import affected, gitx
 from .configuration import (
     AFFECTED_ENTRY_PREFIX,
     AFFECTED_MARKUP_ROOTS,
@@ -53,6 +53,7 @@ def expected_tests(repo, paths) -> list[str]:
         _project_list(cfg, SNAPSHOT_SUFFIXES_KEY, SNAPSHOT_SUFFIXES),
         _project_list(cfg, SNAPSHOT_MARKERS_KEY, SNAPSHOT_MARKERS),
         flat_dir=FLAT_DIR if flat else None,
+        run=gitx.run,
     )
     return sorted(set(py_tests) | set(markup))
 
