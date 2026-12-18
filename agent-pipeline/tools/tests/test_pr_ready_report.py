@@ -15,6 +15,9 @@ from pipeline.configuration import SCRIPT_OUTPUT_MAX
 POLL_LINES = 100
 REASON = "checks of b not finished after 3600s; still running: ci"
 
+SCRIPT_LIMIT_S = 60.0  # explicit limit and heartbeat: the tool settings read the project config, whose git calls would run through the mocked Popen
+HEARTBEAT_S = 30.0
+
 
 class FakePopen:
     """The one process of a script step: communicate() returns the scripted stdout and stderr at once."""
@@ -34,6 +37,11 @@ def _poll_lines(count):
 
 
 class BlockedReasonSurvivesPollLines(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(driver.util, "tool_setting", return_value=HEARTBEAT_S)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def run_blocked_step(self, poll_count):
         stdout = f"VERDICT: BLOCKED\n{REASON}\n"
 
@@ -41,7 +49,7 @@ class BlockedReasonSurvivesPollLines(unittest.TestCase):
             return FakePopen(stdout, _poll_lines(poll_count), args)
 
         with mock.patch.object(driver.subprocess, "Popen", side_effect=fake_popen):
-            return driver.run_script(f"{driver.SCRIPT_PREFIX}pr_steps.py ready", ".")
+            return driver.run_script(f"{driver.SCRIPT_PREFIX}pr_steps.py ready", ".", timeout=SCRIPT_LIMIT_S)
 
     def test_blocked_reason_is_in_the_report_after_100_poll_lines(self):
         self.assertGreater(POLL_LINES * len("checks of b: attempt 100, state pending, elapsed 6000s\n"), SCRIPT_OUTPUT_MAX)
@@ -61,7 +69,7 @@ class BlockedReasonSurvivesPollLines(unittest.TestCase):
             return FakePopen("A\nB\n", "x" * 5000, args)
 
         with mock.patch.object(driver.subprocess, "Popen", side_effect=fake_popen):
-            r = driver.run_script(f"{driver.SCRIPT_PREFIX}pr_steps.py ready", ".")
+            r = driver.run_script(f"{driver.SCRIPT_PREFIX}pr_steps.py ready", ".", timeout=SCRIPT_LIMIT_S)
         self.assertIn("A\nB\n", r["result"])
         self.assertLessEqual(len(r["result"]), SCRIPT_OUTPUT_MAX)
 
@@ -70,7 +78,7 @@ class BlockedReasonSurvivesPollLines(unittest.TestCase):
             return FakePopen("VERDICT: BLOCKED " + "x" * (SCRIPT_OUTPUT_MAX + 100), "", args)
 
         with mock.patch.object(driver.subprocess, "Popen", side_effect=fake_popen):
-            r = driver.run_script(f"{driver.SCRIPT_PREFIX}pr_steps.py ready", ".")
+            r = driver.run_script(f"{driver.SCRIPT_PREFIX}pr_steps.py ready", ".", timeout=SCRIPT_LIMIT_S)
         self.assertLessEqual(len(r["result"]), SCRIPT_OUTPUT_MAX)
 
     def test_short_output_is_kept_whole(self):

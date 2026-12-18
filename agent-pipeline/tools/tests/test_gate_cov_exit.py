@@ -96,7 +96,8 @@ class CovGatePathTest(unittest.TestCase):
 
     def test_other_gates_keep_the_host_env(self):
         envs = self._run_gates()
-        self.assertIsNone(envs["scripts/dev.sh check"])
+        env = envs["scripts/dev.sh check"]  # the host env plus the gate run's own TMPDIR
+        self.assertEqual({k: v for k, v in env.items() if k != "TMPDIR"}, {k: v for k, v in os.environ.items() if k != "TMPDIR"})
 
     def test_pipeline_json_overrides_the_ci_like_path(self):
         with open(os.path.join(self.ws.name, "pipeline.json"), "w", encoding="utf-8") as f:
