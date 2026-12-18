@@ -8,7 +8,7 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import tmp_sweep
+from pipeline import cli_wave, tmp_sweep
 from pipeline.claude_proc import stop_signals
 from pipeline.configuration import (
     ACCEPTANCE_TMP_PREFIX,
@@ -54,6 +54,18 @@ class SweepTest(unittest.TestCase):
         self.assertTrue(os.path.isdir(live))  # a live pid keeps its dir
         self.assertTrue(os.path.isdir(odd))  # a name of another shape is not ours
         self.assertTrue(os.path.isdir(fresh))  # touched recently: may still be read
+
+    def test_sweeping_sweeps_every_root(self):
+        other = tracked_mkdtemp()
+        dead = make_old_dir(os.path.join(other, f"{QRUN_TMP_PREFIX}{dead_pid()}-x"))
+
+        with tmp_sweep.sweeping([self.root, other]):
+            self.assertFalse(os.path.exists(dead))
+
+    def test_driver_roots_are_qrun_base_and_tempdir_in_order(self):
+        other = tracked_mkdtemp()
+        with mock.patch.object(cli_wave, "QRUN_TMP_BASE", self.root), mock.patch.object(cli_wave.tempfile, "gettempdir", return_value=other):
+            self.assertEqual(cli_wave._sweep_roots(), (self.root, other))
 
     def test_stop_handler_sweeps_then_exits_with_signal_code(self):
         dead = make_old_dir(os.path.join(self.root, f"{QRUN_TMP_PREFIX}{dead_pid()}-x"))

@@ -70,6 +70,7 @@ from .configuration import (
     NO_TASKS_HINT,
     PGID_FILE_NAME,
     PLAN_FILE,
+    QRUN_TMP_BASE,
     RERUN_FROM,
     SQUASH_MSG_FILE,
     STAGE_LOCK,
@@ -161,12 +162,17 @@ def recover_unreported(c) -> int:
     return n
 
 
+def _sweep_roots() -> tuple[str, ...]:
+    """The temp roots a driver run sweeps: the qrun base and the system temp dir, each once, order kept."""
+    return tuple(dict.fromkeys((QRUN_TMP_BASE, tempfile.gettempdir())))
+
+
 def cmd_run(a) -> int:
     a = Run.of(a)  # built once here; the whole run path (branches, Ctx, loop, limits) reads the frozen state
     launcher_guard.announce(project(a.dir), a.stage, a.dry_run)  # the driver launch line; a dry run prints nothing
     if a.dry_run:
         return dry_walk(a)
-    with tmp_sweep.sweeping((tempfile.gettempdir(),)):  # dead runs' temp dirs go at start, at exit and on a stop signal
+    with tmp_sweep.sweeping(_sweep_roots()):  # dead runs' temp dirs go at start, at exit and on a stop signal
         return _run_stage(a)
 
 
