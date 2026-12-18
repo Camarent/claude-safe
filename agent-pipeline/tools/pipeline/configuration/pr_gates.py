@@ -25,6 +25,11 @@ LOCK_DRIFT_MSG = "venv differs from uv.lock: run scripts/dev.sh sync"  # the pr-
 CHECK_CANCELLED_CONCLUSION = "CANCELLED"  # a cancelled run: a superseded one is not red when a newer run of its name is not cancelled
 CHECK_RED_CONCLUSIONS = ("FAILURE", CHECK_CANCELLED_CONCLUSION, "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")
 CHECK_RUNS_PER_PAGE = 100  # check runs requested per API page of a head
+CHECK_RUNS_FORBIDDEN_MARKERS = (
+    "http 403",
+    "resource not accessible",
+)  # lower-case gh text of a check-runs read the token may not make (403): the workflow runs stand in
+CHECK_RUNS_FALLBACK_NOTE = "workflow runs only: check runs not readable (403)"  # the source of a head read that fell back to the workflow runs (stderr of its checks, the pr-ready CI note)
 GH_READ_RETRIES = 1  # extra tries of one gh read (run list) that gave empty output or a transient marker, before CiReadError
 GH_TRANSIENT_MARKERS = (
     "tls handshake timeout",

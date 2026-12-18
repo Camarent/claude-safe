@@ -1,5 +1,6 @@
 """CI, check-run and PR-alert gates of a stage PR before its merge: poll the checks, read the alerts, refuse a squash the repo forbids. pr_ops re-exports them."""
 
+import functools
 import json
 import os
 import subprocess
@@ -25,6 +26,7 @@ from .configuration import (
 from .configuration.pr_gates import (
     ANSI_CODE,
     CACHED_GREEN_NOTE,
+    CHECK_RUNS_FALLBACK_NOTE,
     CONTROL_CHAR,
     COV_GATE_NAME,
     ENV_OUTPUT_RE,
@@ -97,11 +99,17 @@ def _ci_runs(repo, sha):
     ]
 
 
-def _head_runs(repo, cfg, sha):
-    """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out, and so is a pending check run whose workflow run of the same name is COMPLETED with SUCCESS (a stuck check, settled by its run). CiReadError when any read fails."""
+def _head_runs(repo, cfg, sha, fallback=None):
+    """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out, and so is a pending check run whose workflow run of the same name is COMPLETED with SUCCESS (a stuck check, settled by its run). CiReadError when any read fails.
+    When the check runs answer 403 (CheckRunsForbidden), the workflow runs alone are the rows, and FALLBACK (a list) gets CHECK_RUNS_FALLBACK_NOTE. Zero rows stay zero rows: no checks reported, never green."""
     optional = cfg.get("checks_optional", [])
     workflow = _ci_runs(repo, sha)
-    all_checks = pr_checkruns.check_runs(repo, sha, pr_base._run)
+    try:
+        all_checks = pr_checkruns.check_runs(repo, sha, pr_base._run)
+    except pr_checkruns.CheckRunsForbidden:
+        if fallback is not None:
+            fallback.append(CHECK_RUNS_FALLBACK_NOTE)
+        return workflow
     settled = pr_checkruns.settled_actions(all_checks, workflow)
     checks = [x for x in all_checks if x["name"] not in optional and x not in settled]
     return workflow + checks
@@ -124,13 +132,15 @@ def _pr_checks(repo, cfg, br, limit=None, queued_names=None, clock=SystemClock, 
     The head sha read is the args of the answer, so a red text can name it."""
     if sha is None:
         sha = pr_base._view(repo, br, "headRefOid")
-    runs = ci_wait(_head_runs, repo, cfg, br, limit, clock, sha) if limit else _head_runs(repo, cfg, sha)
+    fallback: list[str] = []
+    runs = ci_wait(functools.partial(_head_runs, fallback=fallback), repo, cfg, br, limit, clock, sha) if limit else _head_runs(repo, cfg, sha, fallback)
     if queued_names is not None:
         queued_names.extend(queued_unstarted(runs))
     pending = bool(pr_checkruns.pending(runs)) or _left_head(repo, br, sha, runs)
     bad = _ci_failed(runs)
     rc, out = (GH_CHECKS_PENDING_RC, "pending") if pending else (1, ", ".join(bad)) if bad else (0, "") if runs else (1, "no checks reported")
-    return subprocess.CompletedProcess(["gh", "run", "list", "--commit", sha or ""], rc, out, "")
+    source = CHECK_RUNS_FALLBACK_NOTE if fallback else ""
+    return subprocess.CompletedProcess(["gh", "run", "list", "--commit", sha or ""], rc, out, source)
 
 
 def _failing(repo, cfg, br, sha=None):
