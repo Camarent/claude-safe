@@ -105,6 +105,7 @@ def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
 
 
 SCRIPT_PREFIX = f"python3 -I {TOOLS_DIR}/"
+SCRIPT_ELIDED = "...\n"  # marks the part of a script step's output cut from the middle (_report_text)
 
 
 def script_timeout() -> float:
@@ -186,11 +187,30 @@ def _run_script(cmd, cwd, limit, step, stage_dir, t0) -> dict:
         )
     except (OSError, ValueError, OverflowError) as e:  # unparsable command, missing cwd or binary, a non-finite limit: an error result, the driver goes on
         return dict(claude.usage({}), seconds=round(time.time() - t0), error=True, result=f"{VERDICT_PREFIX}FAIL\nwave: script could not run: {e}")
-    out = r.stdout + r.stderr
-    if len(out) > SCRIPT_OUTPUT_MAX:  # keep the VERDICT first line, the verdict parser reads only that
-        first = out.split("\n", 1)[0]
-        out = (first + "\n...\n" if first.startswith("VERDICT:") else "") + out[-(SCRIPT_OUTPUT_MAX - 100) :]
+    out = _report_text(r.stdout, r.stderr)
     return dict(claude.usage({}), seconds=round(time.time() - t0), error=bool(r.returncode), result=out)
+
+
+def _report_text(stdout: str, stderr: str) -> str:
+    """-> the report of a script step: stdout then stderr, at most SCRIPT_OUTPUT_MAX chars. The VERDICT first line and the stdout text (its tail: the BLOCKED reason) are kept first; the stderr progress lines fill what is left, so a long poll never pushes the reason out."""
+    out = stdout + stderr
+    if len(out) <= SCRIPT_OUTPUT_MAX:
+        return out
+    first, _, after = stdout.partition("\n")
+    if first.startswith(VERDICT_PREFIX):
+        head, rest = first + "\n", after
+        head = head[: max(0, SCRIPT_OUTPUT_MAX - len(SCRIPT_ELIDED))]  # a VERDICT line that is itself too long is cut
+    else:
+        head, rest = "", stdout
+    room = max(0, SCRIPT_OUTPUT_MAX - len(head) - len(SCRIPT_ELIDED))
+    if len(rest) >= room:  # the stdout text alone fills the room: its tail wins
+        return head + SCRIPT_ELIDED + _tail(rest, room)
+    return head + rest + SCRIPT_ELIDED + _tail(stderr, room - len(rest))
+
+
+def _tail(text: str, count: int) -> str:
+    """-> the last COUNT chars of TEXT; none for a count of zero or less."""
+    return text[max(0, len(text) - count) :] if count > 0 else ""
 
 
 def dispatch_task(c, d) -> str | None:
