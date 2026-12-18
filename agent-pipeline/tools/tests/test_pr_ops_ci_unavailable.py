@@ -82,7 +82,7 @@ class CiUnavailableReady(unittest.TestCase):
         self.assertFalse([c for c in run.calls if c.startswith("gh run list")])
 
     def test_red_local_gate_still_blocks_before_ready(self):
-        def runner(args, cwd, timeout):
+        def runner(args, cwd, timeout, env=None):
             return R(1 if args[-1] == "scripts/dev.sh ccn" else 0)
 
         with self.assertRaisesRegex(pr_ops.Blocked, "scripts/dev.sh ccn"):

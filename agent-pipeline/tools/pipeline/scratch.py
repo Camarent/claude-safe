@@ -2,6 +2,11 @@
 
 import contextlib
 import os
+import shutil
+import tempfile
+from collections.abc import Generator
+
+from .configuration.limits import QRUN_TMP_PREFIX
 
 
 def owner_pid(name, prefix) -> int | None:
@@ -32,3 +37,13 @@ def dead_owner_dirs(root, prefix) -> list[str]:
             if pid is not None and e.is_dir(follow_symlinks=False) and not pid_alive(pid):
                 out.append(e.path)
     return out
+
+
+@contextlib.contextmanager
+def run_tmpdir(base, prefix=QRUN_TMP_PREFIX) -> Generator[str]:
+    """-> a fresh dir `<prefix><pid>-<random>` under BASE, the TMPDIR of one gate run: removed whole when the block ends, also when it raises."""
+    d = tempfile.mkdtemp(prefix=f"{prefix}{os.getpid()}-", dir=base)
+    try:
+        yield d
+    finally:
+        shutil.rmtree(d, ignore_errors=True)

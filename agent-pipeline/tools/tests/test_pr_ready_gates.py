@@ -132,7 +132,7 @@ class PrReadyGatesTest(unittest.TestCase):
         """FakeRunner that makes the CI line `scripts/dev.sh extra-ci` write requirements-ci.txt (the stray file of sample-repo)."""
         inner = FakeRunner(red=red)
 
-        def runner(args, cwd, timeout):
+        def runner(args, cwd, timeout, env=None):
             if args[-1] == "scripts/dev.sh extra-ci":
                 with open(os.path.join(cwd, "requirements-ci.txt"), "w", encoding="utf-8") as fh:
                     fh.write("stray\n")
