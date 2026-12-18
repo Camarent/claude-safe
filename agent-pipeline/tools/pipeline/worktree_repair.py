@@ -32,9 +32,11 @@ def repair_mode_changes(a_dir, stage, task) -> list[str]:
                 continue
             local = line.split(MODE_CHANGE_TO_EXEC, 1)[1].strip()
             ws = f"{rel}/{local}" if rel else local
+            disk = os.path.join(w, local)
+            if not os.path.isfile(disk):  # removed or a dangling symlink since the diff: nothing to chmod
+                continue
             if ws in kept or _predicted_shebang(w, local, predicted, rel):
                 continue
-            disk = os.path.join(w, local)
             os.chmod(disk, os.stat(disk).st_mode & ~0o111)  # the add stages the disk mode, so the disk bit goes too
             git(w, "update-index", "--chmod=-x", "--", local)
             fixed.append(ws)

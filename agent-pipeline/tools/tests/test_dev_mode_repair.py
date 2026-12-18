@@ -80,6 +80,52 @@ class RepairModeChangesTest(unittest.TestCase):
         self.assertEqual(self.mode_of("tool.sh"), "100755")
 
 
+class MissingPathRepairTest(unittest.TestCase):
+    """A file the dev removes after the job diff was read is skipped: the call returns the other flipped file and does not raise."""
+
+    def setUp(self):
+        self.tmp = tracked_tmpdir()
+        self.addCleanup(self.tmp.cleanup)
+        self.d = self.tmp.name
+        self.main = tracked_tmpdir()
+        self.addCleanup(self.main.cleanup)
+        self.a_dir = self.main.name
+        git(self.d, "init")
+        git(self.d, "config", "user.name", "T")
+        git(self.d, "config", "user.email", "t@example.com")
+        git(self.d, "config", "commit.gpgsign", "false")
+        Path(self.d, "a.sh").write_text("echo a\n")
+        Path(self.d, "b.sh").write_text("echo b\n")
+        git(self.d, "add", "-A")
+        git(self.d, "commit", "-q", "-m", "init")
+        self.base = work_branch({}, STAGE)
+        git(self.d, "branch", self.base, "HEAD")
+        for name in ("a.sh", "b.sh"):
+            os.chmod(os.path.join(self.d, name), 0o755)
+        git(self.d, "add", "-A")
+        git(self.d, "commit", "-q", "-m", "dev: flip modes")
+        patch = mock.patch.object(worktree_repair, "_parts", return_value=({}, "job/x", [("", self.d, self.d)]))
+        patch.start()
+        self.addCleanup(patch.stop)
+        # the dev removes A right after the job diff is read, before the repair reaches it
+        real_git = worktree_repair.git
+
+        def git_then_remove_a(w, *args):
+            out = real_git(w, *args)
+            if args[:2] == ("diff", "--summary"):
+                os.remove(os.path.join(w, "a.sh"))
+            return out
+
+        patch_git = mock.patch.object(worktree_repair, "git", side_effect=git_then_remove_a)
+        patch_git.start()
+        self.addCleanup(patch_git.stop)
+
+    def test_removed_file_skipped_other_flip_undone(self):
+        fixed = worktree_repair.repair_mode_changes(self.a_dir, STAGE, TASK)
+        self.assertEqual(fixed, ["b.sh"])
+        self.assertEqual(git(self.d, "ls-files", "--stage", "--", "b.sh").stdout.split()[0], "100644")
+
+
 class AfterDevRepairTest(unittest.TestCase):
     """A dev DONE repairs the modes before the Test lines and the review run."""
 
