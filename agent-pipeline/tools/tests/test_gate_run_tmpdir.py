@@ -18,6 +18,8 @@ from pipeline.scratch import run_tmpdir
 
 _TOOLS = pathlib.Path(__file__).resolve().parents[1]
 _FINALTEST = _TOOLS / "pipeline" / "steps_finaltest.py"
+# Short base for the run dirs: the driver's TMPDIR is long, and a child under it can exceed QRUN_TMP_MAX_PATH, which would trigger the fallback these tests do not mean to hit.
+_SHORT_BASE = "/tmp"
 
 
 def _browser_profile(d: str) -> pathlib.Path:
@@ -30,7 +32,7 @@ def _browser_profile(d: str) -> pathlib.Path:
 
 class RunTmpdirTest(unittest.TestCase):
     def test_dir_exists_during_run_and_is_named_with_prefix_and_pid(self) -> None:
-        with tempfile.TemporaryDirectory() as base, run_tmpdir(base) as d:
+        with tempfile.TemporaryDirectory(dir=_SHORT_BASE) as base, run_tmpdir(base) as d:
             name = pathlib.Path(d).name
             self.assertTrue(name.startswith(f"{QRUN_TMP_PREFIX}{os.getpid()}-"), name)
             self.assertEqual(pathlib.Path(d).parent, pathlib.Path(base))
@@ -38,20 +40,37 @@ class RunTmpdirTest(unittest.TestCase):
             self.assertTrue(pathlib.Path(d, "browser-profile", "cache2", "lock").is_file())
 
     def test_dir_and_nested_subdirs_removed_after_normal_end(self) -> None:
-        with tempfile.TemporaryDirectory() as base:
+        with tempfile.TemporaryDirectory(dir=_SHORT_BASE) as base:
             with run_tmpdir(base) as d:
                 _browser_profile(d)
             self.assertFalse(pathlib.Path(d).exists())
             self.assertEqual(list(pathlib.Path(base).iterdir()), [])
 
     def test_dir_and_nested_subdirs_removed_after_exception(self) -> None:
-        with tempfile.TemporaryDirectory() as base:
+        with tempfile.TemporaryDirectory(dir=_SHORT_BASE) as base:
             seen = []
             with self.assertRaisesRegex(RuntimeError, "gate blew up"), run_tmpdir(base) as d:
                 seen.append(d)
                 _browser_profile(d)
                 raise RuntimeError("gate blew up")
             self.assertFalse(pathlib.Path(seen[0]).exists())
+            self.assertEqual(list(pathlib.Path(base).iterdir()), [])
+
+    def test_missing_base_falls_back_to_the_tempfile_default_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as parent:
+            base = pathlib.Path(parent, "no-such-dir")
+            with run_tmpdir(str(base)) as d:
+                self.assertTrue(pathlib.Path(d).is_dir())
+                self.assertNotEqual(pathlib.Path(d).parent, base)
+                self.assertTrue(pathlib.Path(d).name.startswith(f"{QRUN_TMP_PREFIX}{os.getpid()}-"))
+            self.assertFalse(pathlib.Path(d).exists())
+
+    def test_over_length_path_falls_back_and_fallback_dir_removed(self) -> None:
+        with tempfile.TemporaryDirectory(dir=_SHORT_BASE) as base:
+            with run_tmpdir(base, max_path=len(base)) as d:
+                self.assertNotEqual(pathlib.Path(d).parent, pathlib.Path(base))
+                self.assertTrue(pathlib.Path(d).is_dir())
+            self.assertFalse(pathlib.Path(d).exists())
             self.assertEqual(list(pathlib.Path(base).iterdir()), [])
 
 
@@ -82,7 +101,7 @@ class RedGateTmpdirTest(unittest.TestCase):
 
 class FinaltestScriptTest(unittest.TestCase):
     def test_script_run_leaves_no_run_dir_behind(self) -> None:
-        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory() as outer:
+        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory(dir=_SHORT_BASE) as outer:
             pathlib.Path(ws, "pipeline.json").write_text("{}")
             report = pathlib.Path(ws, "report.txt")
             report.write_text("VERDICT: FAIL\nno failing test named here\n")
@@ -109,7 +128,7 @@ class FinaltestScriptTest(unittest.TestCase):
             seen.append((env["TMPDIR"], pathlib.Path(env["TMPDIR"]).is_dir()))
             return "FAIL", "r"
 
-        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory() as outer:
+        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory(dir=_SHORT_BASE) as outer:
             pathlib.Path(ws, "pipeline.json").write_text("{}")
             report = pathlib.Path(ws, "report.txt")
             report.write_text("x")

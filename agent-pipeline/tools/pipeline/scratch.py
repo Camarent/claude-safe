@@ -6,7 +6,7 @@ import shutil
 import tempfile
 from collections.abc import Generator
 
-from .configuration.limits import QRUN_TMP_PREFIX
+from .configuration.limits import QRUN_TMP_MAX_PATH, QRUN_TMP_PREFIX
 
 
 def owner_pid(name, prefix) -> int | None:
@@ -39,10 +39,21 @@ def dead_owner_dirs(root, prefix) -> list[str]:
     return out
 
 
+def new_scratch_dir(base, prefix, max_path) -> str:
+    """-> a fresh dir `<prefix><pid>-<random>` under BASE when BASE is writable and the path fits MAX_PATH (AF_UNIX socket paths must stay short), else under the tempfile default dir. The caller removes it."""
+    name_prefix = f"{prefix}{os.getpid()}-"
+    if os.path.isdir(base) and os.access(base, os.W_OK):
+        d = tempfile.mkdtemp(prefix=name_prefix, dir=base)
+        if len(d) <= max_path:
+            return d
+        shutil.rmtree(d, ignore_errors=True)  # too long for a socket path: not used
+    return tempfile.mkdtemp(prefix=name_prefix)
+
+
 @contextlib.contextmanager
-def run_tmpdir(base, prefix=QRUN_TMP_PREFIX) -> Generator[str]:
-    """-> a fresh dir `<prefix><pid>-<random>` under BASE, the TMPDIR of one gate run: removed whole when the block ends, also when it raises."""
-    d = tempfile.mkdtemp(prefix=f"{prefix}{os.getpid()}-", dir=base)
+def run_tmpdir(base, prefix=QRUN_TMP_PREFIX, max_path=QRUN_TMP_MAX_PATH) -> Generator[str]:
+    """-> the TMPDIR of one gate run, from new_scratch_dir: removed whole when the block ends, also when it raises."""
+    d = new_scratch_dir(base, prefix, max_path)
     try:
         yield d
     finally:
