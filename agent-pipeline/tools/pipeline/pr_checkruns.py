@@ -3,11 +3,21 @@
 import json
 
 from pipeline import pr_base
-from pipeline.configuration.pr_gates import ACTIONS_APP_SLUG, CHECK_CANCELLED_CONCLUSION, CHECK_RED_CONCLUSIONS, CHECK_RUNS_PER_PAGE
+from pipeline.configuration.pr_gates import (
+    ACTIONS_APP_SLUG,
+    CHECK_CANCELLED_CONCLUSION,
+    CHECK_RED_CONCLUSIONS,
+    CHECK_RUNS_FORBIDDEN_MARKERS,
+    CHECK_RUNS_PER_PAGE,
+)
 
 
 class CiReadError(pr_base.Blocked):
     """The check runs of a PR head could not be read: never read as "no checks" (a merge must not pass on it)."""
+
+
+class CheckRunsForbidden(CiReadError):
+    """The check runs of a PR head answer 403 (the token may not read them): the workflow runs of the head are the only read left."""
 
 
 def _pages(text: str) -> list:
@@ -32,6 +42,19 @@ def _slug(repo: str, run) -> str:
     return slug
 
 
+def _row(x, sha: str) -> dict:
+    """-> the {name, app, status, conclusion} row (upper case) of one check run X of commit SHA; CiReadError when X is not a dict."""
+    if not isinstance(x, dict):
+        raise CiReadError(f"gh api gave a bad check run for {sha}")
+    app = x.get("app")
+    return {
+        "name": x.get("name") or "",
+        "app": (app.get("slug") or "") if isinstance(app, dict) else "",
+        "status": (x.get("status") or "").upper(),
+        "conclusion": (x.get("conclusion") or "").upper(),
+    }
+
+
 def check_runs(repo: str, sha: str, run=pr_base._run) -> list[dict]:
     """-> [{name, app, status, conclusion}] (upper case) of every check run of commit SHA, all pages merged. Raises CiReadError when the read fails (no sha, HTTP error, bad JSON)."""
     if not sha:
@@ -39,24 +62,15 @@ def check_runs(repo: str, sha: str, run=pr_base._run) -> list[dict]:
     slug = _slug(repo, run)
     r = run(["gh", "api", f"repos/{slug}/commits/{sha}/check-runs", "--paginate", "-X", "GET", "-f", f"per_page={CHECK_RUNS_PER_PAGE}"], repo)
     if r.returncode:
+        if all(m in f"{r.stderr or ''} {r.stdout or ''}".lower() for m in CHECK_RUNS_FORBIDDEN_MARKERS):
+            raise CheckRunsForbidden(f"gh api check-runs forbidden (403) for {sha}")
         raise CiReadError(f"gh api check-runs failed for {sha}: {(r.stderr or r.stdout).strip()[-200:]}")
-    rows = []
+    rows: list[dict] = []
     for doc in _pages(r.stdout or ""):
         page = doc.get("check_runs") if isinstance(doc, dict) else None
         if not isinstance(page, list):
             raise CiReadError(f"gh api gave no check_runs list for {sha}")
-        for x in page:
-            if not isinstance(x, dict):
-                raise CiReadError(f"gh api gave a bad check run for {sha}")
-            app = x.get("app")
-            rows.append(
-                {
-                    "name": x.get("name") or "",
-                    "app": (app.get("slug") or "") if isinstance(app, dict) else "",
-                    "status": (x.get("status") or "").upper(),
-                    "conclusion": (x.get("conclusion") or "").upper(),
-                }
-            )
+        rows.extend(_row(x, sha) for x in page)
     return rows
 
 

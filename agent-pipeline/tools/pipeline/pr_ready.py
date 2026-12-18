@@ -5,6 +5,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from subprocess import CompletedProcess
 from typing import Any
 
+from .configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE
 from .pr_base import Blocked
 from .pr_checkruns import CiReadError
 from .pr_checks import CI_OFF_NOTE, CiRed, _failing, _findings_gate, _gates_gate, _pr_checks, checks_timeout, ci_off, red_log_tails
@@ -51,10 +52,12 @@ def _red(repo, cfg, br, checks) -> CiRed | None:
 
 
 def _ci_note(repo, cfg, br, checks) -> str:
-    """-> 'checks green' or 'no checks configured'; raises the CiRed of red checks."""
+    """-> 'checks green' (with the source when the workflow runs alone were read) or 'no checks configured'; raises the CiRed of red checks."""
     if (red := _red(repo, cfg, br, checks)) is not None:
         raise red
-    return "no checks configured" if checks.returncode else "checks green"
+    if checks.returncode:
+        return "no checks configured"
+    return f"checks green ({CHECK_RUNS_FALLBACK_NOTE})" if CHECK_RUNS_FALLBACK_NOTE in checks.stderr else "checks green"
 
 
 def _with_findings(a_dir, repo, cfg, stage, br, final, rnd, text) -> str:
