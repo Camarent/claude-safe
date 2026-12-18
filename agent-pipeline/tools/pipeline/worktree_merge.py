@@ -280,26 +280,37 @@ def _exec_new_shebang(w, predicted, rel):
             git(w, "update-index", "--chmod=+x", "--", local)
 
 
+TRACK_MODE = "core.fileMode=true"  # git status and add ignore a file mode change while core.fileMode is off; the commit path turns it on
+
+
+def _disk_mode_differs(w) -> bool:
+    """True when job worktree W has a path whose disk mode differs from its index mode, which `git status` hides while core.fileMode is off. Any other listed path is filtered out by the commit after the add."""
+    return bool(git(w, "-c", TRACK_MODE, "status", "--porcelain").strip())
+
+
 def commit(a_dir, stage, task, subject) -> dict:
     """Commit every change of the task's worktrees (one commit per repo, nested first) with `<type>(<area>): <what>`. -> {rel: short sha | None (nothing to commit)}.
-    Only the changes the job made are committed: no file is regenerated or added on its own."""
+    A mode-only change (a file mode that differs from the index, content unchanged) counts as a change. Only the changes the job made are committed: no file is regenerated or added on its own."""
     if not subject_ok(subject):
         raise RuntimeError(f"commit subject must look like `<type>(<area>): <what>` (lower-case type, at least 4 chars of text): {subject!r}")
     _cfg, _branch, parts = _parts(a_dir, stage, task)
     out: dict = {}
     for rel, r, w in parts:
         inner = nested_repos(r)
-        if not _dirty(w, r, inner):
+        if not _dirty(w, r, inner) and not _disk_mode_differs(w):
             out[rel or "."] = None
             continue
         # a nested repo is excluded so it is not added as a gitlink; a gitignored one is already skipped (and git errors on an exclude of it)
         skip = [f":(exclude){n}" for n in inner if gitx.run(w, "check-ignore", "-q", n).returncode != 0]
-        git(w, "add", "-A", "--", ".", *skip)
+        git(w, "-c", TRACK_MODE, "add", "-A", "--", ".", *skip)  # the add stages the disk mode too, so a mode-only change is in the index
         for name in LINK:
             if os.path.islink(os.path.join(w, name)):
                 git(w, "reset", "-q", "--", name)  # a pipeline-made link is never part of a job commit, whatever the .gitignore says
         _exec_new_shebang(w, task_predicted(a_dir, stage, task), rel)
         _apply_modes(a_dir, stage, task, rel, w)
+        if not git(w, "diff", "--cached", "--name-only").strip():  # nothing staged: a brief Mode line may have reverted the only change
+            out[rel or "."] = None
+            continue
         git(w, "commit", "-q", "-m", subject)
         out[rel or "."] = git(w, "rev-parse", "--short", "HEAD")
     return out
