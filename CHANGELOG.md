@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.23] - 2026-12-18
+
+### Fixed
+
+- clear SIM117 and CCN findings from report-a8
+
+### Changed
+
+- pr-ready CI fallback source, wt commit mode-only
+
 ## [0.6.22] - 2026-12-18
 
 ### Fixed
