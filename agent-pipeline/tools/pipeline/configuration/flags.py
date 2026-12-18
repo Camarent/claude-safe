@@ -214,12 +214,27 @@ WEBTEST_NO_TOOLS_RE = (
 )
 
 
-def webtest_tools_missing(cfg=None) -> list[str]:
-    """-> the tool-name prefixes the browser check needs that headless sessions do not have, [] when it can run. The code cannot see the session's tools, so the owner states it: `webtest_tools_available` false means none are there; `webtest_requires_tools` [] switches the check off."""
+WEBTEST_TOOLS_KEY = "webtest_tools_listed"  # pipeline.json: list of the tool names a headless session lists (the preflight matches them against `webtest_requires_tools`); absent = not listed, no match is made
+
+
+def webtest_tools_missing(cfg=None, tools=None) -> list[str]:
+    """-> the tool-name prefixes the browser check needs that headless sessions do not have, [] when it can run. `webtest_tools_available` false means none are there. `tools` is the session's tool list: when given, zero tools starting with a required prefix means none are there. `webtest_requires_tools` [] switches the check off."""
     cfg = cfg or {}
     req = cfg.get(WEBTEST_REQUIRES_KEY, WEBTEST_TOOL_PREFIXES)
     need = [str(x) for x in req] if isinstance(req, (list, tuple)) else []
-    return [] if cfg.get(WEBTEST_AVAILABLE_KEY, True) is not False else need
+    if cfg.get(WEBTEST_AVAILABLE_KEY, True) is False:
+        return need
+    if tools is None:
+        tools = webtest_listed_tools(cfg)
+    if tools is None or any(str(t).startswith(p) for t in tools for p in need):
+        return []
+    return need
+
+
+def webtest_listed_tools(cfg=None) -> list[str] | None:
+    """-> the tool names the owner lists for headless sessions (`webtest_tools_listed`), None when none are listed (no tool match then)."""
+    listed = (cfg or {}).get(WEBTEST_TOOLS_KEY)
+    return None if listed is None else [str(t) for t in listed]
 
 
 def webtest_model(cfg=None) -> str:

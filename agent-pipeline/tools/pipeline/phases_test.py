@@ -40,6 +40,7 @@ from .configuration import (
     tool_cmd,
     ui_paths,
     webtest_fallback_cmds,
+    webtest_listed_tools,
     webtest_model,
     webtest_tools_missing,
 )
@@ -168,18 +169,24 @@ def _no_browser_tools(report) -> bool:
     return bool(re.search(WEBTEST_NO_TOOLS_RE, read_text(report), re.IGNORECASE))
 
 
-def _no_tools_steps(a, cfg, ids, sid):
-    """Steps for a batch whose browser check could not run: the UNVERIFIED-WEB skip for its tasks, then one script step per webtest_fallback_cmd."""
-    yield [_webskip_step(a, cfg, [{"id": i} for i in ids], sid)]
+def _fallback_steps(cfg, sid):
+    """One script step per webtest_fallback_cmd, run in place of a browser check that could not run."""
     for n, cmd in enumerate(webtest_fallback_cmds(cfg), 1):
         yield [step(f"{sid}-fb{n}", "script", None, cmd, {DONE}, None, "fallback for the browser check that could not run (no browser tools)")]
 
 
+def _no_tools_steps(a, cfg, ids, sid):
+    """Steps for a batch whose browser check could not run: the UNVERIFIED-WEB skip for its tasks, then the fallback steps."""
+    yield [_webskip_step(a, cfg, [{"id": i} for i in ids], sid)]
+    yield from _fallback_steps(cfg, sid)
+
+
 def _web_test_phases(a, cfg, tasks, evs):
     """Browser check in batches, then one fix round for the FAILs, one re-check of every batch that failed or stayed unverified, and a check of the tasks the fix round added."""
-    # no browser tools in headless sessions: record the skip visibly (UNVERIFIED-WEB), do not dispatch a session that can only BLOCK
-    if webtest_tools_missing(cfg):
+    # preflight: no browser tools in the session (none listed, or none matching webtest_requires_tools): record the skip visibly (UNVERIFIED-WEB) and run the fallback, do not dispatch a session that can only BLOCK
+    if webtest_tools_missing(cfg, webtest_listed_tools(cfg)):
         yield [_webskip_step(a, cfg, tasks)]
+        yield from _fallback_steps(cfg, WEBTEST_STEP)
         return
     orig, added = _split_fix_tasks(evs, tasks)
     batches = _ui_batches(a, cfg, orig)
