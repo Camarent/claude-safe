@@ -150,14 +150,13 @@ def _started_before(evs, t) -> set:
     return {e["task"] for e in evs if e.get("ev") in STARTED_EVENTS and e.get("task") and e.get("t", 0) < t}
 
 
-def _webskip_step(a, cfg, tasks, sid=WEBTEST_STEP):
-    """The script step that records the browser check as skipped (UNVERIFIED-WEB) for the tasks of the batches."""
-    ids = ", ".join(i for b in _ui_batches(a, cfg, tasks) for i in b)
+def _webskip_step(a, ids, sid=WEBTEST_STEP):
+    """The script step that records the browser check as skipped (UNVERIFIED-WEB) for the task IDS (a list)."""
     return step(
         sid,
         "script",
         None,
-        f"{tool_cmd('ops_steps.py')} webskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --ids {shlex.quote(ids)}",
+        f"{tool_cmd('ops_steps.py')} webskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --ids {shlex.quote(', '.join(ids))}",
         {DONE},
         None,
         "no browser tools in headless sessions (pipeline.json webtest_tools_available false): the browser check is recorded as skipped (UNVERIFIED-WEB), not run",
@@ -177,7 +176,7 @@ def _fallback_steps(cfg, sid):
 
 def _no_tools_steps(a, cfg, ids, sid):
     """Steps for a batch whose browser check could not run: the UNVERIFIED-WEB skip for its tasks, then the fallback steps."""
-    yield [_webskip_step(a, cfg, [{"id": i} for i in ids], sid)]
+    yield [_webskip_step(a, ids, sid)]
     yield from _fallback_steps(cfg, sid)
 
 
@@ -185,7 +184,7 @@ def _web_test_phases(a, cfg, tasks, evs):
     """Browser check in batches, then one fix round for the FAILs, one re-check of every batch that failed or stayed unverified, and a check of the tasks the fix round added."""
     # preflight: no browser tools in the session (none listed, or none matching webtest_requires_tools): record the skip visibly (UNVERIFIED-WEB) and run the fallback, do not dispatch a session that can only BLOCK
     if webtest_tools_missing(cfg, webtest_listed_tools(cfg)):
-        yield [_webskip_step(a, cfg, tasks)]
+        yield [_webskip_step(a, [i for b in _ui_batches(a, cfg, tasks) for i in b])]
         yield from _fallback_steps(cfg, WEBTEST_STEP)
         return
     orig, added = _split_fix_tasks(evs, tasks)

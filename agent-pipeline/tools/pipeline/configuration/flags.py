@@ -209,12 +209,10 @@ WEBTEST_SKIP_LINE = (
 )
 
 WEBTEST_FALLBACK_KEY = "webtest_fallback_cmd"  # pipeline.json: list of shell commands run in place of a browser check that reported BLOCKED for missing browser tools (after the UNVERIFIED-WEB skip line); [] or absent = none
+WEBTEST_TOOLS_KEY = "webtest_tools_listed"  # pipeline.json: list of the tool names a headless session lists (the preflight matches them against `webtest_requires_tools`); absent = not listed, no match is made
 WEBTEST_NO_TOOLS_RE = (
     r"no browser tools"  # regex (case-insensitive) a web-tester report carries when it could not run the browser check because no browser tools exist
 )
-
-
-WEBTEST_TOOLS_KEY = "webtest_tools_listed"  # pipeline.json: list of the tool names a headless session lists (the preflight matches them against `webtest_requires_tools`); absent = not listed, no match is made
 
 
 def webtest_tools_missing(cfg=None, tools=None) -> list[str]:
