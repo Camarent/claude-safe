@@ -70,7 +70,7 @@ def _newest_mtime(path):
     return newest
 
 
-def _acceptance_dirs(tmp_root, now):
+def acceptance_dirs(tmp_root, now):
     out = []
     for name in sorted(os.listdir(tmp_root)):
         p = os.path.join(tmp_root, name)
@@ -79,7 +79,7 @@ def _acceptance_dirs(tmp_root, now):
     return out
 
 
-def _qrun_tmp_dirs(tmp_root, now):
+def qrun_tmp_dirs(tmp_root, now):
     """qrun TMPDIRs whose pid is dead and that were last touched CLEANUP_QRUN_TMP_MIN_AGE_S ago or more."""
     return [p for p in scratch.dead_owner_dirs(tmp_root, QRUN_TMP_PREFIX) if now - _newest_mtime(p) >= CLEANUP_QRUN_TMP_MIN_AGE_S]
 
@@ -148,7 +148,7 @@ def cleanup(a_dir, tmp_root=None, dry_run=False, now=None) -> dict[str, Any]:
             if not dry_run:
                 worktree.remove(a_dir, stage, task, force=(why == "gone"))
             done.append((stage, task, why))
-    tmp = [*_acceptance_dirs(tmp_root, now), *_qrun_tmp_dirs(tmp_root, now), *_ptest_dirs(a_dir, now)]
+    tmp = [*acceptance_dirs(tmp_root, now), *qrun_tmp_dirs(tmp_root, now), *_ptest_dirs(a_dir, now)]
     if not dry_run:
         for p in tmp:
             shutil.rmtree(p, ignore_errors=True)

@@ -61,6 +61,14 @@ def kill_all() -> None:
         kill_group(p)
 
 
+def stop_signals(pid: int) -> list[int]:
+    """-> the signal numbers that stop a driver running as PID (STOP_SIGNALS). Container init (INIT_PID) ignores SIGHUP: a hangup is not a stop request there."""
+    sigs = [getattr(signal, name) for name in STOP_SIGNALS]
+    if pid == INIT_PID:
+        sigs = [s for s in sigs if s != signal.SIGHUP]
+    return sigs
+
+
 @contextlib.contextmanager
 def kill_on_signal() -> Iterator[None]:
     """Driver guard: SIGTERM and SIGINT kill every live session group, then exit. Without it the headless claude sessions outlive the driver and keep editing the job worktree."""
@@ -76,10 +84,7 @@ def kill_on_signal() -> Iterator[None]:
         kill_all()
         raise SystemExit(128 + signum)
 
-    sigs = [getattr(signal, name) for name in STOP_SIGNALS]
-    if os.getpid() == INIT_PID:  # container init: a hangup is not a stop request, leave SIGHUP alone
-        sigs = [s for s in sigs if s != signal.SIGHUP]
-    old = {sig: signal.signal(sig, stop) for sig in sigs}
+    old = {sig: signal.signal(sig, stop) for sig in stop_signals(os.getpid())}
     try:
         yield
     finally:
