@@ -14,6 +14,11 @@ from pipeline.configuration import GATE_SMOKE_ARGV, GATE_SMOKE_MODULES
 NO_TMP_ENV = {"QRUN_TMP_BASE": "/tmp"}
 
 
+def roomy_free(_path):
+    """Fake free-space probe: every volume has room, so only the gate-env smoke decides the outcome."""
+    return 10**12
+
+
 def smoke_runner(missing=()):
     """Fake gate-env runner: an import of a module in missing exits 1, every other call exits 0; calls are recorded."""
     calls = []
@@ -43,6 +48,7 @@ class GateEnvSmokeTest(unittest.TestCase):
             which=lambda name: f"/usr/bin/{name}",
             env=NO_TMP_ENV,
             smoke=smoke,
+            free_bytes=roomy_free,
         )
         return problems, calls
 
