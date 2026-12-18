@@ -41,7 +41,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 - Body: the block, how the cause was found, every changed file with its reason, the verification run and its result, what is left open.
 
 ## Committed fixes
-A pipeline-cause or code-cause fix edits files. Before this rule, those edits could stay uncommitted in the main checkout. The MAIN-DIRT clear then dropped them, so the retry ran on the old code while the report said fixed. The agent now commits every changed file through `wt.py commit` on the stage branch before `orch retry`, and names the files in the files line.
+A pipeline-cause or code-cause fix edits files. Before this rule, those edits could stay uncommitted in the main checkout. The MAIN-DIRT clear then dropped them, so the retry ran on the old code while the report said fixed. The agent now commits every changed file through `wt.py commit` on the stage branch before `orch retry`, and names the files in the files line. The `wt commit` step stages all changes first, so a mode-only change (a file mode that differs from the index, content unchanged) is committed too.
 - The driver check: after a run, `uncommitted` finds each file of the files line that still has a git status entry. A report marked fixed with such a file is set to partial, and `uncommitted_note` names those files in the later.md line.
 - `tools/fix_report.py` is the agent's entry point. It checks the header and writes the `later.md` line.
 
