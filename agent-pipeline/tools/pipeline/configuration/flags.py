@@ -11,6 +11,7 @@ GUARD_WRAPPERS = frozenset(
 )  # hook wrappers settings.json runs; agents never run them, so BASH_ALLOW leaves them out
 SNIP_WRAPPER = "snip"  # output-trimming wrapper; `snip run <cmd>` is judged as <cmd> by review_guard.py
 SCRATCH_ENV = "TMPDIR"  # env var naming the agent scratch dir: mkdir/mktemp may write under it (review_guard.py)
+MODE_CHANGE_TO_EXEC = "mode change 100644 => 100755"  # the `git diff --summary` line a dev's exec-bit flip prints (repair_mode_changes)
 
 
 # headless `claude -p` sessions
