@@ -3,6 +3,7 @@
 import fnmatch
 import json
 import os
+import re
 import shlex
 
 from . import gitx
@@ -31,17 +32,20 @@ from .configuration import (
     WEBTEST_BATCH_SUFFIX,
     WEBTEST_EFFORT,
     WEBTEST_FIX_SUFFIX,
+    WEBTEST_NO_TOOLS_RE,
     WEBTEST_STEP,
     WEBTEST_WIDTHS,
     WORK_DIR,
     allowed,
     tool_cmd,
     ui_paths,
+    webtest_fallback_cmds,
     webtest_model,
     webtest_tools_missing,
 )
 from .plan_files import task_paths
 from .steps import history, last_verdict, step
+from .util import read_text
 
 
 def env_hint(cfg) -> str:
@@ -145,11 +149,11 @@ def _started_before(evs, t) -> set:
     return {e["task"] for e in evs if e.get("ev") in STARTED_EVENTS and e.get("task") and e.get("t", 0) < t}
 
 
-def _webskip_step(a, cfg, tasks):
+def _webskip_step(a, cfg, tasks, sid=WEBTEST_STEP):
     """The script step that records the browser check as skipped (UNVERIFIED-WEB) for the tasks of the batches."""
     ids = ", ".join(i for b in _ui_batches(a, cfg, tasks) for i in b)
     return step(
-        WEBTEST_STEP,
+        sid,
         "script",
         None,
         f"{tool_cmd('ops_steps.py')} webskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --ids {shlex.quote(ids)}",
@@ -157,6 +161,18 @@ def _webskip_step(a, cfg, tasks):
         None,
         "no browser tools in headless sessions (pipeline.json webtest_tools_available false): the browser check is recorded as skipped (UNVERIFIED-WEB), not run",
     )
+
+
+def _no_browser_tools(report) -> bool:
+    """True when the browser-check REPORT (a path, "" = none) says the check could not run: no browser tools (WEBTEST_NO_TOOLS_RE)."""
+    return bool(re.search(WEBTEST_NO_TOOLS_RE, read_text(report), re.IGNORECASE))
+
+
+def _no_tools_steps(a, cfg, ids, sid):
+    """Steps for a batch whose browser check could not run: the UNVERIFIED-WEB skip for its tasks, then one script step per webtest_fallback_cmd."""
+    yield [_webskip_step(a, cfg, [{"id": i} for i in ids], sid)]
+    for n, cmd in enumerate(webtest_fallback_cmds(cfg), 1):
+        yield [step(f"{sid}-fb{n}", "script", None, cmd, {DONE}, None, "fallback for the browser check that could not run (no browser tools)")]
 
 
 def _web_test_phases(a, cfg, tasks, evs):
@@ -174,7 +190,11 @@ def _web_test_phases(a, cfg, tasks, evs):
     if failed:
         yield [fix_step(a, tasks, FIX_WEB_STEP, failed, "the browser check failed.", FIX_WEB_STEP, f"{WEBTEST_STEP} FAILED")]
     for k in bad:
-        yield [_web_test_step(a, cfg, ", ".join(batches[k]), _web_test_id(k, True), {PASS}, prev=last_report(evs, _web_test_id(k)))]
+        report = last_report(evs, _web_test_id(k))
+        if last_verdict(evs, _web_test_id(k)) == BLOCKED and _no_browser_tools(report):
+            yield from _no_tools_steps(a, cfg, batches[k], _web_test_id(k, True))
+            continue
+        yield [_web_test_step(a, cfg, ", ".join(batches[k]), _web_test_id(k, True), {PASS}, prev=report)]
     for k, ids in enumerate(_ui_batches(a, cfg, added, fallback=False) if added else []):
         yield [_web_test_step(a, cfg, ", ".join(ids), _web_test_id(k, fix=True), {PASS})]
     yield [_serve_stop_step(a, f"{WEBTEST_STEP}-stop")]

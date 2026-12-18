@@ -208,6 +208,11 @@ WEBTEST_SKIP_LINE = (
     + "` true where a browser MCP exists."
 )
 
+WEBTEST_FALLBACK_KEY = "webtest_fallback_cmd"  # pipeline.json: list of shell commands run in place of a browser check that reported BLOCKED for missing browser tools (after the UNVERIFIED-WEB skip line); [] or absent = none
+WEBTEST_NO_TOOLS_RE = (
+    r"no browser tools"  # regex (case-insensitive) a web-tester report carries when it could not run the browser check because no browser tools exist
+)
+
 
 def webtest_tools_missing(cfg=None) -> list[str]:
     """-> the tool-name prefixes the browser check needs that headless sessions do not have, [] when it can run. The code cannot see the session's tools, so the owner states it: `webtest_tools_available` false means none are there; `webtest_requires_tools` [] switches the check off."""
@@ -220,6 +225,12 @@ def webtest_tools_missing(cfg=None) -> list[str]:
 def webtest_model(cfg=None) -> str:
     """-> model of the final browser check: cfg `webtest_model` or WEBTEST_MODEL."""
     return str((cfg or {}).get(WEBTEST_MODEL_KEY) or WEBTEST_MODEL)
+
+
+def webtest_fallback_cmds(cfg=None) -> list[str]:
+    """-> the fallback commands of a browser check that could not run ([] when cfg has none or the value is not a list)."""
+    cmds = (cfg or {}).get(WEBTEST_FALLBACK_KEY) or []
+    return [str(c) for c in cmds] if isinstance(cmds, (list, tuple)) else []
 
 
 def test_runners(cfg=None) -> tuple[str, ...]:
