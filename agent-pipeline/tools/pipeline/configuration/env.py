@@ -26,6 +26,9 @@ NO_REVIEW_ROOT = "/nonexistent/review-root"  # ENV_REVIEW_DIR value when the rev
 ENV_TIMEOUT = "WAVE_TIMEOUT"  # seconds per headless session
 ENV_SCRIPT_TIMEOUT = "ORCH_SCRIPT_TIMEOUT"  # seconds per no-model script step (SCRIPT_TIMEOUT_S default)
 ENV_NO_INDEX = "ORCH_NO_INDEX"  # set: skip the post-merge index refresh
+ENV_ACCEPT_ROOT = (
+    "ORCH_ACCEPT_ROOT"  # set by acceptance for each check: the acceptance worktree, the root qrun's test_env values resolve against (the gate has no such var)
+)
 ENV_QRUN_NO_RECORD = "QRUN_NO_RECORD"  # set: qrun writes no gate-run record (pipeline/gate_record.py)
 ENV_GATED = "ORCH_GATED"  # comma list of agents the lead may only start after approval
 ENV_GATE_KIND = "PIPELINE_GATE_KIND"  # set for the reviewer session only: GATE_KIND_MUTATION; qrun then uses MUTATION_GATE_TIMEOUT_S

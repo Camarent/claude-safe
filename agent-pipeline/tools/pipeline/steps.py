@@ -40,9 +40,7 @@ from .configuration import GATE_PLAN_ERROR as GATE_PLAN_ERROR
 from .configuration import MAX_ROUNDS as MAX_ROUNDS
 from .configuration import MODEL_SONNET as MODEL_SONNET
 from .configuration import PHASES_DIR as PHASES_DIR
-from .configuration import (
-    PLAN_ERROR as PLAN_ERROR,
-)
+from .configuration import PLAN_ERROR as PLAN_ERROR
 from .configuration import PLAN_NOTES_FILE as PLAN_NOTES_FILE
 from .configuration import PREREVIEW_DIFF_CHARS as PREREVIEW_DIFF_CHARS
 from .configuration import PREREVIEW_FREE_ROUNDS as PREREVIEW_FREE_ROUNDS
@@ -214,6 +212,7 @@ from .steps_verify import VERIFY_WHY, blocked_for_checks
 from .steps_verify import command as verify_command
 from .util import append_event, append_jsonl, now, paths, read_text, work_path, write_text
 from .verdicts import is_unclear
+from .worktree_repair import repair_mode_changes
 from .worktrees import deliverable_texts as deliverable_texts
 from .worktrees import files_sha as files_sha
 from .worktrees import job_diff
@@ -224,6 +223,7 @@ from .worktrees import uncommitted_diff as uncommitted_diff
 
 def _after_dev(a, task, mine, rid, s, last):
     if last["verdict"] == DONE:
+        repair_mode_changes(os.path.abspath(getattr(a, "dir", ".")), a.stage, task["id"])  # before the Test lines and the review see the modes
         if testrun_on(a) and len(s.test_ids) < s.dev_done:  # the task's Test lines run by script after every dev DONE: the dev only edits
             return _test_run_script(a, task, rid)
         return _quality_or_review(a, task, mine, rid, s)

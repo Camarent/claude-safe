@@ -3,6 +3,22 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.24] - 2026-12-18
+
+### Fixed
+
+- skip removed paths in repair_mode_changes
+- acceptance checks get the gate env: worktree test_env root, --postgres flag
+- skip-line names the missing tool from the tool listing
+- undo dev exec-bit flips before test and review
+
+### Changed
+
+- name webtest_tools_listed in browser preflight
+- webtest flag key grouping, webskip takes task ids
+- exec-bit repair, webtest preflight and fallback, acceptance env
+- acceptance vs gate env findings
+
 ## [0.6.23] - 2026-12-18
 
 ### Fixed

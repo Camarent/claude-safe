@@ -30,12 +30,15 @@ from .configuration import (
     ACCEPTANCE_TMP_PREFIX,
     BLOCKED,
     DONE,
+    ENV_ACCEPT_ROOT,
     ENV_SCRIPT_TIMEOUT,
     FAIL,
     GIT_LONG_TIMEOUT_S,
     ORCH_LOG,
     PASS_WITH_MANUAL,
     PLAN_FILE,
+    QRUN_PG_FLAG,
+    QRUN_PREFIX,
     REPORTS_DIR,
     TESTCMD_HINT_KEY,
     TOOLS_DIR,
@@ -53,12 +56,22 @@ QRUN = os.path.join(TOOLS_DIR, "qrun.py")
 EXTRA_S = 60  # backstop over the per-command limit that qrun enforces itself
 
 
+def _qrun_argv(cmd) -> tuple[list[str], str]:
+    """(qrun flags, shell command) of one check line: a `cs-qrun --postgres -- ` prefix gives the flag, as the gate's qrun call does."""
+    stripped = cmd.lstrip()
+    pg_prefix = QRUN_PREFIX.replace(" -- ", f" {QRUN_PG_FLAG} -- ", 1)
+    if stripped.startswith(pg_prefix):
+        return [QRUN_PG_FLAG], stripped[len(pg_prefix) :]
+    return [], strip_qrun_prefix(cmd)
+
+
 def qrun_runner(cmd, cwd, timeout) -> tuple[int, str]:
-    """-> (exit code, output) of one shell command run through qrun in CWD."""
-    env = {**os.environ, ENV_SCRIPT_TIMEOUT: str(timeout)}
+    """-> (exit code, output) of one shell command run through qrun in CWD (the acceptance worktree, which qrun's test_env root follows)."""
+    env = {**os.environ, ENV_SCRIPT_TIMEOUT: str(timeout), ENV_ACCEPT_ROOT: cwd}
+    flags, body = _qrun_argv(cmd)
     try:
         r = subprocess.run(
-            [sys.executable, "-I", QRUN, "--", "sh", "-c", strip_qrun_prefix(cmd)],
+            [sys.executable, "-I", QRUN, *flags, "--", "sh", "-c", body],
             cwd=cwd,
             env=env,
             capture_output=True,

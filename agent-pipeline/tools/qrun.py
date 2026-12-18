@@ -17,6 +17,7 @@ import time
 
 from pipeline import gate_record, gitx
 from pipeline.configuration import (
+    ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
     ENV_QRUN_NO_RECORD,
     GATE_KIND_FULL,
@@ -127,7 +128,9 @@ def _test_env():
     try:
         root = os.path.join(d, cfg.get("repo") or "")
         parts = os.path.relpath(os.getcwd(), d).split(os.sep)
-        if parts[0] == ".wt" and len(parts) >= 4:  # inside a job worktree `.wt/<stage>/<task>/<repo>`: that copy is the root, not the main checkout
+        if os.environ.get(ENV_ACCEPT_ROOT):  # acceptance check: its fresh worktree is the root, as a job worktree is for a gate
+            root = os.environ[ENV_ACCEPT_ROOT]
+        elif parts[0] == ".wt" and len(parts) >= 4:  # inside a job worktree `.wt/<stage>/<task>/<repo>`: that copy is the root, not the main checkout
             root = os.path.join(d, *parts[:4])
         return {k: os.path.normpath(os.path.join(root, str(v))) for k, v in (cfg.get("test_env") or {}).items() if k not in os.environ}
     except (ValueError, AttributeError):

@@ -11,6 +11,7 @@ GUARD_WRAPPERS = frozenset(
 )  # hook wrappers settings.json runs; agents never run them, so BASH_ALLOW leaves them out
 SNIP_WRAPPER = "snip"  # output-trimming wrapper; `snip run <cmd>` is judged as <cmd> by review_guard.py
 SCRATCH_ENV = "TMPDIR"  # env var naming the agent scratch dir: mkdir/mktemp may write under it (review_guard.py)
+MODE_CHANGE_TO_EXEC = "mode change 100644 => 100755"  # the `git diff --summary` line a dev's exec-bit flip prints (repair_mode_changes)
 
 
 # headless `claude -p` sessions
@@ -207,18 +208,42 @@ WEBTEST_SKIP_LINE = (
     + "` true where a browser MCP exists."
 )
 
+WEBTEST_FALLBACK_KEY = "webtest_fallback_cmd"  # pipeline.json: list of shell commands run in place of a browser check that reported BLOCKED for missing browser tools (after the UNVERIFIED-WEB skip line); [] or absent = none
+WEBTEST_TOOLS_KEY = "webtest_tools_listed"  # pipeline.json: list of the tool names a headless session lists (the preflight matches them against `webtest_requires_tools`); absent = not listed, no match is made
+WEBTEST_NO_TOOLS_RE = (
+    r"no browser tools"  # regex (case-insensitive) a web-tester report carries when it could not run the browser check because no browser tools exist
+)
 
-def webtest_tools_missing(cfg=None) -> list[str]:
-    """-> the tool-name prefixes the browser check needs that headless sessions do not have, [] when it can run. The code cannot see the session's tools, so the owner states it: `webtest_tools_available` false means none are there; `webtest_requires_tools` [] switches the check off."""
+
+def webtest_tools_missing(cfg=None, tools=None) -> list[str]:
+    """-> the tool-name prefixes the browser check needs that headless sessions do not have, [] when it can run. `webtest_tools_available` false means none are there. `tools` is the session's tool list: when given, zero tools starting with a required prefix means none are there. `webtest_requires_tools` [] switches the check off."""
     cfg = cfg or {}
     req = cfg.get(WEBTEST_REQUIRES_KEY, WEBTEST_TOOL_PREFIXES)
     need = [str(x) for x in req] if isinstance(req, (list, tuple)) else []
-    return [] if cfg.get(WEBTEST_AVAILABLE_KEY, True) is not False else need
+    if cfg.get(WEBTEST_AVAILABLE_KEY, True) is False:
+        return need
+    if tools is None:
+        tools = webtest_listed_tools(cfg)
+    if tools is None or any(str(t).startswith(p) for t in tools for p in need):
+        return []
+    return need
+
+
+def webtest_listed_tools(cfg=None) -> list[str] | None:
+    """-> the tool names the owner lists for headless sessions (`webtest_tools_listed`), None when none are listed (no tool match then)."""
+    listed = (cfg or {}).get(WEBTEST_TOOLS_KEY)
+    return None if listed is None else [str(t) for t in listed]
 
 
 def webtest_model(cfg=None) -> str:
     """-> model of the final browser check: cfg `webtest_model` or WEBTEST_MODEL."""
     return str((cfg or {}).get(WEBTEST_MODEL_KEY) or WEBTEST_MODEL)
+
+
+def webtest_fallback_cmds(cfg=None) -> list[str]:
+    """-> the fallback commands of a browser check that could not run ([] when cfg has none or the value is not a list)."""
+    cmds = (cfg or {}).get(WEBTEST_FALLBACK_KEY) or []
+    return [str(c) for c in cmds] if isinstance(cmds, (list, tuple)) else []
 
 
 def test_runners(cfg=None) -> tuple[str, ...]:
