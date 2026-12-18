@@ -31,6 +31,27 @@ def fake_runner(rc: int | None = 0, out: str = ""):
     return runner, calls
 
 
+MB = 1024 * 1024
+SYS_TMP = "/sys-tmp"  # fake system temp dir for the free-space probe (never touched on disk)
+
+
+def roomy_free(path):
+    """Fake free-space probe: every volume has room."""
+    return 10**12
+
+
+def fake_free(free_mb_by_path):
+    """Fake free-space probe: free_mb_by_path[path] MB free; a None value raises OSError (unreadable volume)."""
+
+    def free(path):
+        mb = free_mb_by_path[path]
+        if mb is None:
+            raise OSError(f"cannot stat {path}")
+        return mb * MB
+
+    return free
+
+
 def write_guards(bin_dir, names):
     """Create an executable file for each guard name in bin_dir (made if missing)."""
     os.makedirs(bin_dir, exist_ok=True)
@@ -75,10 +96,17 @@ class ProbeTest(unittest.TestCase):
         with open(os.path.join(self.stage, name), "w", encoding="utf-8") as fh:
             fh.write(text)
 
-    def run_probe(self, present=("jq", preflight.GH_TOOL), gh=None, env=NO_TMP_ENV, guards=preflight.GUARD_COMMANDS):
+    def run_probe(self, present=("jq", preflight.GH_TOOL), gh=None, env=NO_TMP_ENV, guards=preflight.GUARD_COMMANDS, free=roomy_free):
         runner, calls = gh if gh else fake_runner(rc=1)
-        problems = preflight.run(self.repo, self.stage, runner=runner, which=fake_which(tuple(present) + tuple(guards)), env=env)
+        problems = preflight.run(self.repo, self.stage, runner=runner, which=fake_which(tuple(present) + tuple(guards)), env=env, free_bytes=free)
         return problems, calls
+
+    def run_temp_probe(self, free_mb_by_path, sys_tmp=SYS_TMP):
+        """Run the probe with QRUN_TMP_BASE=/tmp and the system temp dir SYS_TMP; free space per path from free_mb_by_path (None = unreadable)."""
+        self.write_task("Needs: bin:jq\n")
+        with mock.patch.object(preflight.tempfile, "gettempdir", return_value=sys_tmp):
+            problems, _ = self.run_probe(env=NO_TMP_ENV, free=fake_free(free_mb_by_path))
+        return problems
 
     def test_missing_binary_is_a_problem_with_fix(self):
         self.write_task("Needs: bin:jq, bin:nosuchtool\n")
@@ -136,7 +164,7 @@ class ProbeTest(unittest.TestCase):
     def test_gh_missing_is_unverifiable_not_raised(self):
         self.write_task("Needs: scope:repo\n")
         runner, calls = fake_runner(out="X-OAuth-Scopes: none\n")
-        problems = preflight.run(self.repo, self.stage, runner=runner, which=fake_which(preflight.GUARD_COMMANDS), env=NO_TMP_ENV)
+        problems = preflight.run(self.repo, self.stage, runner=runner, which=fake_which(preflight.GUARD_COMMANDS), env=NO_TMP_ENV, free_bytes=roomy_free)
         self.assertEqual(problems, [])
         self.assertEqual(calls, [])
 
@@ -157,6 +185,32 @@ class ProbeTest(unittest.TestCase):
         problems, _ = self.run_probe(env={"QRUN_TMP_BASE": "/tmp"})
         self.assertEqual(problems, [])
 
+    def test_low_temp_volume_is_a_problem_with_fix(self):
+        problems = self.run_temp_probe({"/tmp": 100, SYS_TMP: 2048})
+        self.assertEqual(
+            problems,
+            [
+                (
+                    "temp volume /tmp has 100 MB free, under 512 MB",
+                    "free disk space on that volume or set QRUN_TMP_BASE to a roomier one",
+                )
+            ],
+        )
+
+    def test_low_system_temp_dir_is_a_problem(self):
+        problems = self.run_temp_probe({"/tmp": 2048, SYS_TMP: 100})
+        self.assertEqual(len(problems), 1)
+        self.assertIn(f"temp volume {SYS_TMP} has 100 MB free", problems[0][0])
+
+    def test_temp_volume_at_the_minimum_is_not_a_problem(self):
+        self.assertEqual(self.run_temp_probe({"/tmp": 512, SYS_TMP: 512}), [])
+
+    def test_roomy_temp_volumes_are_not_a_problem(self):
+        self.assertEqual(self.run_temp_probe({"/tmp": 2048, SYS_TMP: 2048}), [])
+
+    def test_unreadable_temp_volume_is_not_a_problem(self):
+        self.assertEqual(self.run_temp_probe({"/tmp": None, SYS_TMP: 2048}), [])
+
     def test_missing_guard_is_a_problem_with_fix(self):
         guards = [g for g in preflight.GUARD_COMMANDS if g != "cs-write-guard"]
         problems, _ = self.run_probe(guards=guards)
@@ -167,7 +221,7 @@ class ProbeTest(unittest.TestCase):
         bin_dir = os.path.join(self._tmp.name, "path-bin")
         write_guards(bin_dir, preflight.GUARD_COMMANDS)
         with mock.patch.dict(os.environ, {"PATH": bin_dir}):
-            problems = preflight.run(bare, self.stage, runner=fake_runner(rc=1)[0], env=NO_TMP_ENV)
+            problems = preflight.run(bare, self.stage, runner=fake_runner(rc=1)[0], env=NO_TMP_ENV, free_bytes=roomy_free)
         self.assertEqual(problems, [])
 
     def test_guard_on_path_only_reports_the_absent_guards(self):
@@ -175,7 +229,7 @@ class ProbeTest(unittest.TestCase):
         bin_dir = os.path.join(self._tmp.name, "path-bin")
         write_guards(bin_dir, preflight.GUARD_COMMANDS[1:])
         with mock.patch.dict(os.environ, {"PATH": bin_dir}):
-            problems = preflight.run(bare, self.stage, runner=fake_runner(rc=1)[0], env=NO_TMP_ENV)
+            problems = preflight.run(bare, self.stage, runner=fake_runner(rc=1)[0], env=NO_TMP_ENV, free_bytes=roomy_free)
         self.assertEqual(
             problems,
             [(f"guard not on PATH: {preflight.GUARD_COMMANDS[0]}", preflight.GUARD_INSTALL_FIX)],

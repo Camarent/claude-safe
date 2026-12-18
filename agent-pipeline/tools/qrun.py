@@ -38,7 +38,7 @@ from pipeline.configuration import (
     QRUN_TMP_PREFIX,
     TEST_ENV_KEY,
 )
-from pipeline.scratch import dead_owner_dirs
+from pipeline.scratch import dead_owner_dirs, new_scratch_dir
 from pipeline.util import script_timeout, write_text
 from qrun_parts import (
     CARGO_RES,
@@ -254,13 +254,8 @@ def _scratch_prefix():
 
 
 def _new_scratch():
-    """A fresh TMPDIR for one command: under QRUN_TMP_BASE when that dir is writable and the path fits QRUN_TMP_MAX_PATH (AF_UNIX socket paths must stay short), else the tempfile default."""
-    if os.path.isdir(QRUN_TMP_BASE) and os.access(QRUN_TMP_BASE, os.W_OK):
-        d = tempfile.mkdtemp(prefix=_scratch_prefix(), dir=QRUN_TMP_BASE)
-        if len(d) <= QRUN_TMP_MAX_PATH:
-            return d
-        shutil.rmtree(d, ignore_errors=True)  # too long for a socket path: not used
-    return tempfile.mkdtemp(prefix=_scratch_prefix())
+    """A fresh TMPDIR for one command: see new_scratch_dir (QRUN_TMP_BASE first, the tempfile default when it does not fit)."""
+    return new_scratch_dir(QRUN_TMP_BASE, QRUN_TMP_PREFIX, QRUN_TMP_MAX_PATH)
 
 
 def _prune_dead_scratch(roots):

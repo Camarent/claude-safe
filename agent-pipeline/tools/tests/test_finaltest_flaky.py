@@ -141,7 +141,7 @@ class PrReadyFlakeTest(unittest.TestCase):
         """Runs the gate once with the fake: the gate line is red (stdout names one test file); the alone rerun is red when RERUN_RED."""
         seen = []
 
-        def run(args, cwd, timeout):
+        def run(args, cwd, timeout, env=None):
             cmd = args[-1]
             seen.append(cmd)
             is_rerun = cmd.startswith("scripts/dev.sh test ")
@@ -164,7 +164,7 @@ class PrReadyFlakeTest(unittest.TestCase):
 
     def test_red_gate_naming_no_file_is_not_rerun(self):
         with self.assertRaises(pr_ops.Blocked):
-            pr_ops._gates_gate(self.d, PR_CFG, "stage/x", runner=lambda args, cwd, timeout: SimpleNamespace(returncode=1, stdout="", stderr=""))
+            pr_ops._gates_gate(self.d, PR_CFG, "stage/x", runner=lambda args, cwd, timeout, env=None: SimpleNamespace(returncode=1, stdout="", stderr=""))
 
 
 class TriagePhasesTest(unittest.TestCase):

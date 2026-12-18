@@ -24,11 +24,14 @@ from pipeline.configuration import (
     FLAKY_LINE,
     GATE_KIND_FLAKE,
     PRE_EXISTING_RED,
+    QRUN_TMP_BASE,
+    SCRATCH_ENV,
     TEST_FILE_RE,
     project,
     repo_dir,
     test_env,
 )
+from pipeline.scratch import run_tmpdir
 
 BLOCKED = "BLOCKED"  # the verdict word: red on the preflight head too (PRE_EXISTING_RED)
 
@@ -113,7 +116,10 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--report is required")
     with open(a.report, encoding="utf-8") as f:
         text = f.read()
-    verdict, reason = triage(cfg, repo_dir(a.dir, cfg), {**os.environ, **test_env(cfg, a.dir)}, text, a.base_head)
+    tenv = test_env(cfg, a.dir)
+    with run_tmpdir(QRUN_TMP_BASE) as tmp:  # the gate runs' TMPDIR: removed whole when the triage ends
+        env = {**os.environ, **({} if SCRATCH_ENV in tenv else {SCRATCH_ENV: tmp}), **tenv}
+        verdict, reason = triage(cfg, repo_dir(a.dir, cfg), env, text, a.base_head)
     print(f"VERDICT: {verdict}\n{reason}")
     return 0
 

@@ -12,10 +12,11 @@ import argparse
 import os
 import signal
 import sys
+import tempfile
 import threading
 from pathlib import Path
 
-from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, plan_start_gate, pr_ops, progress
+from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, plan_start_gate, pr_ops, progress, tmp_sweep
 from . import preflight as env_preflight
 from .branches import dirty_block, ensure_work_branch, red_base_block
 
@@ -69,6 +70,7 @@ from .configuration import (
     NO_TASKS_HINT,
     PGID_FILE_NAME,
     PLAN_FILE,
+    QRUN_TMP_BASE,
     RERUN_FROM,
     SQUASH_MSG_FILE,
     STAGE_LOCK,
@@ -160,11 +162,22 @@ def recover_unreported(c) -> int:
     return n
 
 
+def _sweep_roots() -> tuple[str, ...]:
+    """The temp roots a driver run sweeps: the qrun base and the system temp dir, each once, order kept."""
+    return tuple(dict.fromkeys((QRUN_TMP_BASE, tempfile.gettempdir())))
+
+
 def cmd_run(a) -> int:
     a = Run.of(a)  # built once here; the whole run path (branches, Ctx, loop, limits) reads the frozen state
     launcher_guard.announce(project(a.dir), a.stage, a.dry_run)  # the driver launch line; a dry run prints nothing
     if a.dry_run:
         return dry_walk(a)
+    with tmp_sweep.sweeping(_sweep_roots()):  # dead runs' temp dirs go at start, at exit and on a stop signal
+        return _run_stage(a)
+
+
+def _run_stage(a) -> int:
+    """The stage run of cmd_run once the dry run is out: the stage lock, the checkout lock, then the locked run."""
     c = Ctx(a)
     os.makedirs(c.w, exist_ok=True)
     lock = os.path.join(c.w, STAGE_LOCK)  # one driver per stage: an unreported dispatch at `next` means its session died

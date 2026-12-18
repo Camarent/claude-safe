@@ -427,6 +427,7 @@ QRUN_TMP_BASE = os.environ.get("QRUN_TMP_BASE", "/tmp")  # noqa: S108  # only th
 QRUN_TMP_MAX_PATH = int(
     os.environ.get("QRUN_TMP_MAX_PATH", "60")
 )  # bytes: a qrun TMPDIR path longer than this is not used; the tempfile default is used instead
+TMP_MIN_FREE_MB = 512  # MB: preflight refuses to start when the temp volume (QRUN_TMP_BASE or the system temp dir) has less free than this
 GITHUB_HOSTS = ("github.com",)  # PR-flow hosts (pr_mode.py); `github_hosts` in pipeline.json overrides, [] = check off
 GIT_MIN_VERSION = (2, 38)  # `git merge-tree --write-tree` (pipeline/pr_ops.py `_landed`) needs it
 PUSH_ERR_HEAD = 200  # chars from the start of a failed push's output kept in the Blocked message (pipeline/pr_ops.py) ...

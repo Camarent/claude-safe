@@ -15,9 +15,12 @@ from .configuration import (
     GIT_SAFE_ENV,
     PR_GATE_TAIL_LINES_DEFAULT,
     PR_GATE_TAIL_LINES_KEY,
+    QRUN_TMP_BASE,
+    SCRATCH_ENV,
     TEST_ENV_KEY,
     all_gates_of,
     ci_gate_env,
+    test_env,
 )
 from .configuration.pr_gates import (
     ANSI_CODE,
@@ -38,6 +41,7 @@ from .pr_base import (
 from .pr_checkruns import CiReadError  # re-exported: the gate and the tests name it from pr_ops
 from .pr_findings_brief import write_brief
 from .pr_wait import QueuedWatch, SystemClock, checks_read, ci_wait, poll, queued_unstarted
+from .scratch import run_tmpdir
 from .steps_finaltest import record_flake, rerun_cmd, test_files
 from .util import strip_qrun_prefix
 
@@ -201,9 +205,22 @@ def _red_entry(c, out1, out2, n) -> str:
     return f"`{c}`\n  first run, last {n} lines:\n{_tail(out1, n)}\n  retry, last {n} lines:\n{_tail(out2, n)}"
 
 
+def _gate_tmp_kw(kw, cfg, repo, tmp) -> dict:
+    """-> KW with the env TMPDIR = TMP, the gate run's own dir (the host env kept); a project test_env that sets TMPDIR wins and stays as it was."""
+    if SCRATCH_ENV in test_env(cfg, repo):
+        return kw
+    return {**kw, "env": {**(kw.get("env") or os.environ), SCRATCH_ENV: tmp}}
+
+
 def _red_gate(repo, cfg, g, run_cmd, tail_n) -> str | None:
-    """-> the Blocked entry of project gate G when it stays red after its retry (and no settled flake); None when it is green."""
-    c, kw = g["cmd"], _gate_kw(g.get("name"), repo)
+    """-> the Blocked entry of project gate G when it stays red after its retry (and no settled flake); None when it is green. The gate runs with its own TMPDIR, removed whole after it."""
+    with run_tmpdir(QRUN_TMP_BASE) as tmp:
+        return _red_gate_run(repo, cfg, g, run_cmd, tail_n, _gate_tmp_kw(_gate_kw(g.get("name"), repo), cfg, repo, tmp))
+
+
+def _red_gate_run(repo, cfg, g, run_cmd, tail_n, kw) -> str | None:
+    """-> the verdict of _red_gate for the runner keywords KW: run, settle as a flake, retry."""
+    c = g["cmd"]
     r = run_cmd(["sh", "-c", c], repo, PR_GATE_TIMEOUT_S, **kw)
     if not r.returncode:
         return None

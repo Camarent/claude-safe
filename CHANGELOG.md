@@ -3,6 +3,20 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.22] - 2026-12-18
+
+### Fixed
+
+- restore qrun.py mode and name the test base dir
+- driver sweeps QRUN_TMP_BASE and the tempfile dir
+- gate TMPDIR from QRUN_TMP_BASE, SCRATCH_ENV name, pin the finaltest env
+- cut a too-long VERDICT line so the script report fits
+- skip SIGHUP for container init in the tmp sweep guard
+
+### Changed
+
+- temp preflight, sweep, gate TMPDIR, pr-ready blocked reason
+
 ## [0.6.21] - 2026-12-17
 
 ### Added

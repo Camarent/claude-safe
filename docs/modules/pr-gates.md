@@ -36,6 +36,7 @@ Every check run of the PR head must be green, and every alert the PR adds must b
 - `checks_optional` names check runs only. A red required check always blocks.
 - The merge is pinned to one sha: the checks are read for that sha, and the merge names that sha with `--match-head-commit`.
 - `pr-ready` pushes the branch first, then runs the local gates beside the CI wait (`ready_text`). The PR is marked ready only after the local gates and the checks are green. A draft that had no checks gets a second CI wait after it is marked ready.
+- The pr-ready report keeps the BLOCKED reason: the CI poll lines that follow it in the report do not replace or hide it. A reader of the report sees why the step stopped, not only the last poll.
 - Gate usage and the trailing-comment check on a `Test:` line run at plan time, before any PR exists. They are not PR gates; see [scripts.md](scripts.md) (Invariants, "Gate usage").
 
 ## Depends on / used by

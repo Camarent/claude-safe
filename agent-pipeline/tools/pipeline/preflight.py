@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 
 from .configuration import (
@@ -20,9 +21,12 @@ from .configuration import (
     QRUN_TMP_BASE,
     QRUN_TMP_MAX_PATH,
     QRUN_TMP_PREFIX,
+    TMP_MIN_FREE_MB,
 )
 from .entry import write_blocked
 from .plan_files import MODE_RE
+
+BYTES_PER_MB = 1024 * 1024  # unit conversion: bytes in one MB of disk space
 
 NEEDS_RE = re.compile(r"^Needs:[ \t]*(.+?)[ \t]*$", re.M)
 TASK_GLOB = "task-*.md"
@@ -85,6 +89,31 @@ def _tmp_problem(env):
     return None
 
 
+def _free_bytes(path: str) -> int:
+    """Free bytes on the volume holding PATH (the real probe; tests pass a fake)."""
+    return shutil.disk_usage(path).free
+
+
+def _free_space_problems(env: Mapping[str, str], free_bytes: Callable[[str], int]) -> list[tuple[str, str]]:
+    """Temp volumes (QRUN_TMP_BASE, system temp dir) with less than TMP_MIN_FREE_MB free -> [(message, fix)].
+    A volume whose free space cannot be read is unverifiable and never a problem."""
+    base = env.get("QRUN_TMP_BASE", QRUN_TMP_BASE)
+    problems = []
+    for path in dict.fromkeys((base, tempfile.gettempdir())):
+        try:
+            free_mb = free_bytes(path) // BYTES_PER_MB
+        except OSError:
+            continue  # unreadable volume: unverifiable
+        if free_mb < TMP_MIN_FREE_MB:
+            problems.append(
+                (
+                    f"temp volume {path} has {free_mb} MB free, under {TMP_MIN_FREE_MB} MB",
+                    "free disk space on that volume or set QRUN_TMP_BASE to a roomier one",
+                )
+            )
+    return problems
+
+
 def _probe_need(kind, value, repo, runner, which):
     """One need -> problem tuple (message, fix) or None."""
     if kind == "bin":
@@ -136,14 +165,16 @@ def _probe_all(
     which: Callable[[str], str | None],
     env: Mapping[str, str],
     smoke: Sequence[str],
+    free_bytes: Callable[[str], int],
 ) -> list[tuple[str, str]]:
-    """Every probe -> [(message, fix)]: needs, hook guards, gate-env import smoke of each `smoke` module, scratch TMPDIR."""
+    """Every probe -> [(message, fix)]: needs, hook guards, gate-env import smoke of each `smoke` module, scratch TMPDIR, temp free space."""
     problems = [p for p in (_probe_need(k, v, repo, runner, which) for k, v in needs) if p]
     problems += [p for p in (_guard_problem(g, which) for g in GUARD_COMMANDS) if p]
     problems += [p for p in (_smoke_problem(m, repo, runner) for m in smoke) if p]
     tmp = _tmp_problem(env)
     if tmp:
         problems.append(tmp)
+    problems += _free_space_problems(env, free_bytes)
     return problems
 
 
@@ -154,11 +185,12 @@ def run(
     which: Callable[[str], str | None] = shutil.which,
     env: Mapping[str, str] | None = None,
     smoke: Sequence[str] = (),
+    free_bytes: Callable[[str], int] = _free_bytes,
 ) -> list[tuple[str, str]]:
-    """Probe the stage's needs, the gate-env import smoke of each `smoke` module and the scratch TMPDIR -> [(message, fix)];
+    """Probe the stage's needs, the gate-env import smoke of each `smoke` module, the scratch TMPDIR and the temp volumes' free space -> [(message, fix)];
     writes all of them to stage_dir/BLOCKED.md. Needs come from every task-*.md in stage_dir, each probed once. No problems: no file written."""
     env = os.environ if env is None else env
-    problems = _probe_all(_stage_needs(stage_dir), repo, runner, which, env, smoke)
+    problems = _probe_all(_stage_needs(stage_dir), repo, runner, which, env, smoke, free_bytes)
     if problems:
         body = "".join(f"- {msg}\n  fix: {fix}\n" for msg, fix in problems)
         write_blocked(stage_dir, "# Env preflight: blocked\n\n" + body)

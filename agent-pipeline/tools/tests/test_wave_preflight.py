@@ -21,12 +21,25 @@ NEEDS_MISSING_BIN = f"Goal: x\nNeeds: bin:{MISSING_BIN}\nDone: ok\n"
 NO_NEEDS = "Goal: x\nDone: ok\n"
 
 
+def roomy_free(_path):
+    return 1 << 40
+
+
 class WavePreflightTest(unittest.TestCase):
     def setUp(self):
         isolate_cwd(self)
         smoke = mock.patch.object(cli_wave, "GATE_SMOKE_MODULES", ())  # no real gate-env (uv) import in these wave-flow tests
         smoke.start()
         self.addCleanup(smoke.stop)
+        orig_run = pf.run
+
+        def run_roomy(*args, **kw):  # the real disk probe would make these tests host-dependent
+            kw.setdefault("free_bytes", roomy_free)
+            return orig_run(*args, **kw)
+
+        roomy = mock.patch.object(pf, "run", run_roomy)
+        roomy.start()
+        self.addCleanup(roomy.stop)
         for gh_probe in (
             mock.patch.object(pr_mode, "gh_auth", return_value=None),
             mock.patch.object(pr_ops, "stage_pr_merged", return_value=False),
