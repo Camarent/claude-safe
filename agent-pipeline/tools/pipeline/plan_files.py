@@ -9,6 +9,7 @@ from .configuration import (
     ACCEPTANCE_EYES_TAG,
     ACCEPTANCE_NONE_TAG,
     ORCH_LOG,
+    PINNED_TESTS_FIELD,
     QRUN_PATTERN,
     STARTED_EVENTS,
     TASKS_FILE,
@@ -354,7 +355,6 @@ def wave_conflict(m1, m2) -> tuple[str, str] | None:
 
 
 AFFECTED_RE = re.compile(r"(?im)^Affected tests:[ \t]*(.*)$")
-INPUTS_RE = re.compile(r"(?im)^Inputs:[ \t]*(.*)$")
 
 
 def task_affected_tests(text) -> str:
@@ -411,6 +411,7 @@ TASK_FIELDS = {
     "affected": "Affected tests: ",
     "inputs": "Inputs: ",
     "mode": "Mode: ",
+    "pinned": f"{PINNED_TESTS_FIELD}: ",
 }
 MODE_RE = re.compile(r"^Mode:[ \t]*(\S+)[ \t]+([0-7]{3,4})[ \t]*$", re.M)  # one `Mode: <repo-path> <octal>` line; preflight.mode_lines reads it back
 
@@ -453,7 +454,7 @@ def set_task_field(txt, tid, field, value) -> str:
     pre = TASK_FIELDS[field] or ""  # None only for "title", handled above
     if field == "affected" and not AFFECTED_RE.search(txt):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
-    if field == "inputs" and not INPUTS_RE.search(txt):  # no line yet: it goes right after the Predicted paths line
+    if field in ("inputs", "pinned") and not re.search(r"(?im)^" + re.escape(pre.strip()), txt):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
     pat = r"Predicted paths: " if field == "paths" else re.escape(pre)
     return re.sub(r"(?m)^" + pat + r".*$", lambda m: pre + value, txt, count=1)
