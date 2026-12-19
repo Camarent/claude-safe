@@ -8,7 +8,7 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -18,6 +18,7 @@ from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
     BLOCKED_FILE,
     BLOCKED_PHASE_HEADER,
+    EV_RETRY,
     EXIT_BLOCKED,
     FEATURE_OPT,
     FIX_COMMIT_CHECK_FAILED,
@@ -41,6 +42,7 @@ from pipeline.configuration import (
     FIXER_SKIP_SOME_LINE,
     FIXES_DIR,
     GATE_ARTIFACT_DIR,
+    ORCH_LOG,
     PHASES_DIR,
     RUN_MODE,
     STAGE_OPT,
@@ -49,6 +51,7 @@ from pipeline.configuration import (
     project,
 )
 from pipeline.fixer_report import FixHeader, parse_header, report_files, uncommitted, uncommitted_note
+from pipeline.util import read_jsonl
 
 RunDriver = Callable[[], int]
 RunFixer = Callable[[str, list[str], list[str]], dict | None]  # returns the session usage dict, None when none is reported
@@ -155,17 +158,36 @@ def _report_status(path: str) -> str | None:
     return None if header is None else header.status
 
 
-def no_fixer_reasons(runs: Sequence[dict], asks: Sequence[str], digest: str, max_runs: int, report_status: dict[str, str | None]) -> dict[str, str]:
+def retry_times(folder: str) -> dict[str, float]:
+    """The newest lead retry of each ask in the orch log of FOLDER: ask id -> the event time t (epoch seconds). {} when the log has none."""
+    times: dict[str, float] = {}
+    for ev in read_jsonl(os.path.join(folder, ORCH_LOG)):
+        if ev.get("ev") == EV_RETRY and ev.get("t") is not None:
+            times[ev["task"]] = max(times.get(ev["task"], 0.0), ev["t"])
+    return times
+
+
+def no_fixer_reasons(
+    runs: Sequence[dict],
+    asks: Sequence[str],
+    digest: str,
+    max_runs: int,
+    report_status: dict[str, str | None],
+    retried_at: Mapping[str, float],
+) -> dict[str, str]:
     """Why no fixer session may start on each ask that gets none: ask id -> reason. An ask not in the result may run.
 
     RUNS: the stored fixer_run rows of the block folder, oldest first. An ask that used max_runs runs gets no session.
     An ask whose last run ended needs-lead or failed on the same block text (DIGEST) gets no session, and so does an ask
     whose fix report still says needs-lead on that text (REPORT_STATUS: ask id -> the status word of its report now).
     A changed block text gets a session.
+    RETRIED_AT: ask id -> the time of its newest lead retry (see retry_times). Runs that ended before that time do not count
+    for the ask: a retry starts the ask over.
     """
     reasons: dict[str, str] = {}
     for ask in asks:
-        own = [r for r in runs if ask in r.get("ask_ids", [])]
+        since = retried_at.get(ask)
+        own = [r for r in runs if ask in r.get("ask_ids", []) and (since is None or r["end"] >= since)]
         if len(own) >= max_runs:
             reasons[ask] = FIXER_REASON_MAX_RUNS.format(ask=ask, max_runs=max_runs)
         elif own and own[-1].get("block_digest") == digest:
@@ -203,7 +225,7 @@ def supervise(
             return code
         digest = block_digest(folder)
         report_status = {ask: _report_status(report_path(folder, ask)) for ask in asks}
-        reasons = no_fixer_reasons(fixer_metrics.read_runs(folder), asks, digest, settings.max_runs, report_status)
+        reasons = no_fixer_reasons(fixer_metrics.read_runs(folder), asks, digest, settings.max_runs, report_status, retry_times(folder))
         runnable = [ask for ask in asks if ask not in reasons]
         _say_skips(asks, runnable, reasons)
         if not runnable:

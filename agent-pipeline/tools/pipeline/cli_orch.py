@@ -38,6 +38,7 @@ import sys
 
 from . import lead_context, retry_note, worktree
 from .briefs import last_report_file, lead_note_line, leads_for
+from .cli_orch_cmds import _announce_queued, _reset_fix_chain, _retry_prepare
 from .cli_orch_cmds import (
     _blocked_dev_is_green as _blocked_dev_is_green,
 )
@@ -52,10 +53,6 @@ from .cli_orch_cmds import (
 )
 from .cli_orch_cmds import (
     _lint_retry_note as _lint_retry_note,
-)
-from .cli_orch_cmds import (
-    _reset_fix_chain,
-    _retry_prepare,
 )
 from .cli_orch_cmds import (
     _verify_or_green as _verify_or_green,
@@ -392,12 +389,13 @@ def cmd_reset(a) -> None:
         **({"from": "review", "role": "reviewer"} if getattr(a, "from_step", "") == "review" else {}),
         **({"timed_out": True} if timed_out else {}),
     }
-    if a.cmd == "retry":
-        _reset_fix_chain(log, a)
+    chain = _reset_fix_chain(log, a) if a.cmd == "retry" else []
     append_event(log, ev)
     last = (read_jsonl(log) or [{}])[-1]
     if (last.get("ev"), last.get("task")) != (a.cmd, a.step):  # a silent miss made the driver report the old BLOCKED again
         sys.exit(f"orch: {a.cmd} for {a.step} was not written to {log}")
+    if a.cmd == "retry":
+        _announce_queued(a, chain)
     if a.cmd == "skip":
         print(SKIP_REMINDER.format(later=LATER_NOTES_PATH, step=a.step), file=sys.stderr)
     jprint(
