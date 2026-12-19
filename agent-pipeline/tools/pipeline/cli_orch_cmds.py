@@ -2,12 +2,23 @@
 
 import os
 import re
+import subprocess
 import sys
 
 from . import gitx, retry_note, verify_retry, worktree
 from .cli_orch_retry import _apply_addendum, _apply_task_edit, _plan_gap_report, _unmerged_prereqs
 from .cli_retry import WHY_MAX, _next_retry_id, _refresh_job, _refuse_dirty
-from .configuration import BLOCKED, EV_REPORT, RETRY_NOTE_DIR, RETRY_NOTE_MAX, WORK_DIR, project, test_env
+from .configuration import (
+    BLOCKED,
+    EV_REPORT,
+    RETRY_NOTE_DIR,
+    RETRY_NOTE_MAX,
+    RETRY_QUEUED_LINE,
+    RETRY_QUEUED_SEP,
+    WORK_DIR,
+    project,
+    test_env,
+)
 from .steps_verify import blocked_for_checks
 from .util import append_event, jprint, paths, read_jsonl, read_text, work_path, write_text
 
@@ -59,17 +70,29 @@ def _blocked_dev_is_green(a, log):
     return True
 
 
-def _reset_fix_chain(log, a):
-    """retry of merge-w{N}: its fix-gate devs and re-merges start fresh too, so the next red merge is not judged by the old g1/g2 reports."""
+def _reset_fix_chain(log, a) -> list[str]:
+    """retry of merge-w{N}: its fix-gate devs and re-merges start fresh too, so the next red merge is not judged by the old g1/g2 reports. -> the ids reset ([] for any other step)."""
     m = re.fullmatch(r"merge-w(\d+)(-late\d*|-p\d+)?", a.step)  # also a late or partial merge: the same ladder under its suffix
     if not m:
-        return
+        return []
     n, tag = m.group(1), m.group(2) or ""
     ladder = [f"fix-gate-w{n}{tag}", f"fix-gate-w{n}{tag}-2", f"merge-w{n}{tag}-g1", f"merge-w{n}{tag}-g2"]
     if tag:  # a late or partial batch is finished once ANY step of its ladder is DONE, so the merger fix and the re-merge must restart too
         ladder += [f"merge-fix-w{n}{tag}", f"merge-w{n}{tag}-2"]
     for sid in ladder:
         append_event(log, {"ev": "retry", "task": sid, "note": f"retry of {a.step}"})
+    return ladder
+
+
+def _announce_queued(a, fix_chain: list[str]) -> None:
+    """retry: one stderr line naming the dispatches the reset queues: the retried step, unless its job branch is already merged into the stage with no commit left to replay (the refresh then marks it merged and no dev runs), then the fix-chain steps. Advisory: an error counts as not merged, so the step is named. Prints nothing when none queues."""
+    try:
+        merged = worktree.is_merged(a.dir, a.stage, a.step) and not worktree.empty_job(a.dir, a.stage, a.step, by_commits=True)
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        merged = False
+    queued = ([] if merged else [a.step]) + fix_chain
+    if queued:
+        print(RETRY_QUEUED_LINE.format(step=a.step, ids=RETRY_QUEUED_SEP.join(queued)), file=sys.stderr)
 
 
 def _note_file_text(a) -> str:
