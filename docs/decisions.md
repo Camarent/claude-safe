@@ -534,3 +534,8 @@ Later items of the efficiency report (section 4 flag thresholds, Opus escalation
 - Known-red gates: `--known-red` accepts a gate name as well as a test id. Read by `_known_red_ids` in branches.py.
 - Reviewer ESCALATE: `ESCALATE: none` is no escalation; the guard is shared by every ESCALATE pattern.
 - The behaviour is described in docs/modules/pipeline.md, section Later-clear-16.
+
+## Later-clear-22: edit-task pinned field (task-2)
+
+- `cs-plan edit-task --field pinned` writes the `Pinned tests:` line of a task, so a planner or lead can name the pinning test files without editing the task file by hand. The write goes through `set_task_field` in plan_files.py, the same path as the other edit-task fields.
+- The behaviour is described in docs/modules/pipeline.md, section Later-clear-12.
