@@ -12,7 +12,7 @@ import tempfile
 import time
 from collections.abc import Callable
 
-from . import gitx, retry_note, worktree_setup
+from . import gitx, pr_body, retry_note, worktree_setup
 from .acceptance_rows import count_row_items
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
@@ -37,6 +37,7 @@ from .configuration import (
     ORCH_LOG,
     PASS_WITH_MANUAL,
     PLAN_FILE,
+    PR_BODY_FILE,
     QRUN_PG_FLAG,
     QRUN_PREFIX,
     REPORTS_DIR,
@@ -90,15 +91,21 @@ _MANUAL_VERDICT_RE = re.compile(r"^\s*(?:[-*]\s*)?MANUAL (\d+):\s*(PASS|FAIL|UNK
 _QRUN_LOG_RE = re.compile(r"^(?:FAIL|OK|SKIPPED)[^\n(]*\(log: ([^)\n]+)\)", re.MULTILINE)  # qrun summary line naming its full log
 
 
-def manual_review_brief(manual, branch, base, docs, missing=None, note="") -> str:
+def manual_review_brief(manual, branch, base, docs, missing=None, note="", body_file="") -> str:
     """-> reviewer brief for the `eyes:` texts MANUAL: check each against the diff `base...branch` and the DOCS, one `MANUAL n: PASS|FAIL|UNKNOWN` line per item.
     MISSING: the item numbers (1-based) a reply left out; the brief then asks for those items only and keeps their numbers. None = all items.
-    NOTE: the lead's retry note of the acceptance step, read first; "" = none."""
+    NOTE: the lead's retry note of the acceptance step, read first; "" = none.
+    BODY_FILE: the file holding the full PR body of the stage; the brief names it as the only source of that body. "" = no body file."""
     refs = ", ".join(f"`{d}`" for d in docs) or "none listed"
     picked = [(n, text) for n, text in enumerate(manual, 1) if missing is None or n in missing]
     items = "\n".join(f"{n}. {text}" for n, text in picked)
     lead = "" if missing is None else "Your earlier reply left these items out; answer only these items, with the same numbers.\n"
     retry = f"Retry note from the lead (read first): {note}\n" if note else ""
+    body = (
+        f"The PR body of this stage is the whole of `{body_file}`: read that file for it, never `gh pr view` or a terminal view, which cuts a long body.\n"
+        if body_file
+        else ""
+    )
     return (
         f"{retry}Check each manual item below against the code. Read the diff: `git diff {base}...{branch}`. Read these docs: {refs}. "
         "You cannot run the app: judge from the code, with file:line evidence.\n"
@@ -106,7 +113,7 @@ def manual_review_brief(manual, branch, base, docs, missing=None, note="") -> st
         "PASS = the code shows the item holds; FAIL = it does not. "
         "UNKNOWN = a human judgement the diff and docs cannot settle (UNKNOWN does not fail the step; the lead decides): give it only when the item needs a person's eyes, never as a guess. "
         "A missing line counts as MISSING and blocks.\n"
-        f"{lead}Items:\n{items}\n"
+        f"{body}{lead}Items:\n{items}\n"
     )
 
 
@@ -122,6 +129,11 @@ def manual_verdicts(reply, n) -> list[str]:
     """-> the n verdicts of the reviewer REPLY (`MANUAL i: PASS|FAIL|UNKNOWN`, first line per item wins); an item with no line is MISSING."""
     found = _verdict_lines(reply)
     return [found.get(i, MISSING) for i in range(1, n + 1)]
+
+
+def pr_body_file(workspace, stage) -> str:
+    """-> the file of the full stage PR body the acceptance reviewer reads; in the stage reports folder."""
+    return os.path.join(workspace, WORK_DIR, stage, REPORTS_DIR, PR_BODY_FILE)
 
 
 def review_file(workspace, stage) -> str:
@@ -255,22 +267,22 @@ def _populate(repo, branch, wt, cfg):
     return nested
 
 
-def _review_verdicts(manual_items, branch, cfg, reviewer, note="") -> list[str]:
+def _review_verdicts(manual_items, branch, cfg, reviewer, note="", body_file="") -> list[str]:
     """-> one verdict per MANUAL item of MANUAL_ITEMS from the REVIEWER reply; a reply with no line for an item is asked again for those items."""
     base, docs = cfg["branch_release"], cfg.get("manual_review_docs") or []
-    reply = reviewer(manual_review_brief(manual_items, branch, base, docs, note=note))
+    reply = reviewer(manual_review_brief(manual_items, branch, base, docs, note=note, body_file=body_file))
     for _ in range(cfg["manual_review_retries"]):  # a reply with no line for an item: ask for those items again, then keep both replies
         missing = [i for i in range(1, len(manual_items) + 1) if i not in _verdict_lines(reply)]
         if not missing:
             break
-        reply += "\n" + reviewer(manual_review_brief(manual_items, branch, base, docs, missing, note=note))
+        reply += "\n" + reviewer(manual_review_brief(manual_items, branch, base, docs, missing, note=note, body_file=body_file))
     return manual_verdicts(reply, len(manual_items))
 
 
-def _apply_review(lines, items, branch, cfg, reviewer, note="", scripted=None):
+def _apply_review(lines, items, branch, cfg, reviewer, note="", scripted=None, body_file=""):
     """-> (lines, blocking, human): SCRIPTED ({item index: (verdict, text)}, from acceptance_rows) decides its MANUAL items without the reviewer; with a REVIEWER the other MANUAL items get the reviewer verdicts. The MANUAL lines take those verdicts. blocking counts the items that are FAIL or MISSING; human counts the UNKNOWN items, which the lead judges and which never fail the step."""
     manual_items = [text for tag, text in items if tag == ACCEPTANCE_EYES_TAG]
-    decided = _decided(manual_items, scripted or {}, branch, cfg, reviewer, note)
+    decided = _decided(manual_items, scripted or {}, branch, cfg, reviewer, note, body_file)
     if all(v is None for v, _ in decided):
         return lines, 0, 0
     lines = _manual_lines(lines, decided)
@@ -279,10 +291,10 @@ def _apply_review(lines, items, branch, cfg, reviewer, note="", scripted=None):
     return lines, blocking, verdicts.count(UNKNOWN)
 
 
-def _decided(manual_items, scripted, branch, cfg, reviewer, note) -> list:
+def _decided(manual_items, scripted, branch, cfg, reviewer, note, body_file="") -> list:
     """-> [(verdict or None, text)] per MANUAL item: a SCRIPTED item keeps the script decision; the other items take the reviewer verdicts in order (None without a REVIEWER)."""
     asked = [text for i, text in enumerate(manual_items) if i not in scripted]
-    judged = iter(_review_verdicts(asked, branch, cfg, reviewer, note) if reviewer and asked else [])
+    judged = iter(_review_verdicts(asked, branch, cfg, reviewer, note, body_file) if reviewer and asked else [])
     return [scripted[i] if i in scripted else (next(judged, None), text) for i, text in enumerate(manual_items)]
 
 
@@ -296,6 +308,15 @@ def _manual_line(n, decision) -> str:
     """-> the MANUAL line of item N with DECISION (verdict, text); no verdict keeps the item for the lead."""
     verdict, text = decision
     return f"- {ACCEPTANCE_MANUAL} {n}: {verdict}: {text}" if verdict else f"- {ACCEPTANCE_MANUAL}: {text}"
+
+
+def _write_pr_body(workspace, stage, reviewer) -> str:
+    """-> the PR body file the reviewer reads, written before the reviewer runs; "" when no REVIEWER runs (no file is written)."""
+    if reviewer is None:
+        return ""
+    path = pr_body_file(workspace, stage)
+    write_text(path, pr_body.build(workspace, stage) + "\n")
+    return path
 
 
 def _record_slow(workspace, stage, slow):
@@ -360,7 +381,8 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
     finally:
         _drop_worktree(repo, wt, nested)
     note = retry_note.latest_note(read_jsonl(os.path.join(workspace, WORK_DIR, stage, ORCH_LOG)), ACCEPTANCE_STEP)
-    lines, not_pass, human = _apply_review(lines, items, branch, cfg, reviewer, note, scripted)
+    body_file = _write_pr_body(workspace, stage, reviewer)
+    lines, not_pass, human = _apply_review(lines, items, branch, cfg, reviewer, note, scripted, body_file)
     verdict = FAIL if bad or not_pass else BLOCKED if slow else _passed_verdict(items, reviewer, human, scripted)
     body = "\n".join(lines)
     write_text(os.path.join(workspace, WORK_DIR, stage, ACCEPTANCE_FILE), f"# Acceptance of `{branch}`: {verdict}\n\n{body}\n")

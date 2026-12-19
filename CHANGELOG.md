@@ -3,6 +3,18 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.25] - 2026-12-19
+
+### Fixed
+
+- name queued dispatches on a timed-out merge check, separator constant
+- zip strict in fixer retry reset test
+- acceptance reviewer reads the full PR body from a file
+
+### Changed
+
+- document PR body file, fixer reset on retry, retry dispatch line
+
 ## [0.6.24] - 2026-12-18
 
 ### Fixed

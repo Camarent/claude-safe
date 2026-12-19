@@ -48,6 +48,8 @@ FETCH_FAIL_MARKS = (
 FETCH_FAIL_LINE = "network/db fetch failed, retry"  # line added to a gate's output when only a fetch failure made it red
 FETCH_RETRIES = 1  # extra runs of a gate whose red output is a fetch failure
 UNTRACKED_BACKUP_SUFFIX = ".dev-untracked"  # retry refresh: a dev's untracked file that base adds is renamed to <path><this>
+RETRY_QUEUED_LINE = "retry {step}: queued dispatches: {ids}"  # stderr line after `orch.py retry`: the dispatches the reset queues (the step itself unless its branch is merged, then its fix-chain steps)
+RETRY_QUEUED_SEP = ", "  # separator between the step ids in RETRY_QUEUED_LINE
 PICK_BACKUP_REF = "refs/orch-pick-backup"  # retry --pick: the job's old tip is kept as <this>/<sha> before the branch is rebuilt
 PICK_CHECKOUT_CMD = "git -C {path} checkout {sha} -- {file}"  # retry --pick: a cherry-pick conflict left aborted; one command per conflicting file takes the job's version of it
 PICK_CONFLICT_HINT = "; take the job's version of each conflicting file: {checkouts}"  # retry --pick: appended to the BLOCKED reason; {checkouts} is the PICK_CHECKOUT_CMD lines joined by PICK_CHECKOUT_SEP
@@ -62,6 +64,7 @@ PHASES_DIR, REPORTS_DIR, AUDITS_DIR, BASE_FILE = (
     "base.txt",
 )  # feature folder layout; BASE_FILE = work branch head at a phase start
 CHANGED_FILES_FILE = "changed-files.txt"  # the stage's AUDITS_DIR file that lists the changed files when an audit brief's list is too long to inline
+PR_BODY_FILE = "pr-body.md"  # the stage's REPORTS_DIR file: the full stage PR body (pr_body.build) that the acceptance reviewer reads whole
 SCOPE_STEP_ID = "scope-list"  # the id of the scope-list step (scope_list.py): the step that lists the files a job changed outside its Predicted paths
 SCOPE_REPORT_NAME = "scope-{task}.md"  # the scope-list report of one task, written into the stage's REPORTS_DIR
 SCOPE_EMPTY_NOTE = "Scope list: the job changed no file outside the Predicted paths."  # the scope report's text when no file is outside them
