@@ -17,6 +17,7 @@ from pipeline.configuration import (
     GATE_ARTIFACT_MAX_BYTES,
     GATE_ARTIFACT_MAX_FILES,
     GATE_ARTIFACT_MAX_VISITED,
+    GATE_ARTIFACT_MTIME_SLACK_S,
     WORK_DIR,
 )
 from pipeline.util import swallowed
@@ -80,7 +81,7 @@ def _matches(worktree, globs, started):
             except OSError as ex:
                 swallowed("gate_artifacts._matches", ex)
                 continue
-            if st.st_mtime >= started:
+            if st.st_mtime >= started - GATE_ARTIFACT_MTIME_SLACK_S:
                 found[p] = st.st_size
     return sorted(found.items())
 

@@ -130,6 +130,7 @@ GATE_ARTIFACT_GLOBS_DEFAULT = [
 GATE_ARTIFACT_MAX_FILES = 200  # most files one red task gate run keeps as artifacts (gate_artifacts.py)
 GATE_ARTIFACT_MAX_BYTES = 50 * 1024 * 1024  # most bytes one red task gate run keeps as artifacts (gate_artifacts.py)
 GATE_ARTIFACT_MAX_VISITED = 10000  # most folder entries one artifact glob's walk lists in a worktree (gate_artifacts.py)
+GATE_ARTIFACT_MTIME_SLACK_S = 0.05  # seconds a file mtime may lag the gate start (coarse kernel clock)
 GATE_ARTIFACT_GLOBS_KEY = "gate_artifact_globs"  # the PROJECT_DEFAULTS key below
 GATE_ARTIFACT_KEEP_DEFAULT = 5  # the `gate_artifact_keep` default: run folders kept per task, the newest ones (gate_artifacts.py)
 GATE_ARTIFACT_KEEP_KEY = "gate_artifact_keep"  # the PROJECT_DEFAULTS key below
