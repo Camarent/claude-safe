@@ -31,6 +31,7 @@ KIND_LEVELS = {
     "scope-boundary": WARN,  # a code task names a nearby shared module as Pattern, outside its Predicted paths, with no Scope line (plan_rules_scope)
     "webtest": WARN,
     "generated": WARN,
+    "db-env": WARN,  # a DB test (Test: line matches DB_TEST_RE) whose task has no DB env field (plan_done_exist)
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
     "e2e-mock": WARN,  # an end-to-end task says mock with no Mock of: line naming a reachable consumer (plan_e2e)
@@ -63,6 +64,7 @@ KIND_LEVELS = {
     "publish-recipe": ERROR,
     "ci-drift": ERROR,
     "inputs-ignored": ERROR,  # an Inputs path git does not share (plan_report._share_problem)
+    "done-missing": ERROR,  # a Done or Test path neither in the repo nor a visible Predicted path (plan_done_exist)
     "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size
     "shared-file": ERROR,
     "late-wave": ERROR,  # a task placed in a later wave than one of its dependencies (plan_late_wave)
