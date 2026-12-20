@@ -125,5 +125,18 @@ class HasE2eTaskTest(unittest.TestCase):
         self.assertFalse(task_text.has_e2e_task(self.d, ents))
 
 
+class DoneTokensTest(unittest.TestCase):
+    FENCED = "Done: C1: a.py\n```\nDone: C2: fenced.py\n```\n"
+
+    def test_tokens_of_field_values_in_file_order(self):
+        self.assertEqual(task_text.done_tokens(TASK, ("Done",)), ["C1", "the", "thing", "works", "proven", "by", "test_x.py"])
+
+    def test_fenced_field_is_skipped_by_default(self):
+        self.assertEqual(task_text.done_tokens(self.FENCED, ("Done",)), ["C1", "a.py"])
+
+    def test_include_fences_reads_the_fenced_field_too(self):
+        self.assertEqual(task_text.done_tokens(self.FENCED, ("Done",), include_fences=True), ["C1", "a.py", "C2", "fenced.py"])
+
+
 if __name__ == "__main__":
     unittest.main()

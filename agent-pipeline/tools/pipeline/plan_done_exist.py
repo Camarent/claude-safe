@@ -6,10 +6,9 @@ import re
 from .configuration import DB_ENV_FIELD, DB_ENV_WARN_PREFIX, DB_TEST_RE, DONE_MISSING_PREFIX, DONE_PATH_EXTS
 from .plan_files import paths_in, task_paths
 from .plan_rules_gates import transitive_deps
-from .task_text import field
+from .task_text import done_tokens, field
 from .util import read_text
 
-TOKEN_RE = re.compile(r"[\w.\-/]+")  # a word of a Done or Test line; a path when _is_path accepts it
 DB_TEST = re.compile(DB_TEST_RE, re.IGNORECASE)
 
 
@@ -19,17 +18,6 @@ def _is_path(token) -> bool:
     if not dot or ext not in DONE_PATH_EXTS:
         return False
     return "/" in token or stem == stem.lower()
-
-
-def _raw_field(text, name) -> list[str]:
-    """-> the values of every `NAME:` line of TEXT, fenced code blocks included (the read the generated rule always made)."""
-    return re.findall(rf"^{re.escape(name)}:[ \t]*(.*?)[ \t]*$", text, re.M)
-
-
-def done_tokens(text, fields, *, include_fences=False) -> list[str]:
-    """-> the word tokens (TOKEN_RE) of the values of the FIELDS (task field names such as `Done`) of TEXT, in file order. Fenced code blocks are skipped unless INCLUDE_FENCES."""
-    read = _raw_field if include_fences else field
-    return [tok for name in fields for value in read(text, name) for tok in TOKEN_RE.findall(value)]
 
 
 def _targets(text) -> set[str]:

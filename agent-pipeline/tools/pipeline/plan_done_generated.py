@@ -4,8 +4,8 @@ import fnmatch
 import os
 
 from .configuration import GENERATED_LIST_GLOBS, GENERATED_WARN_PREFIX
-from .plan_done_exist import done_tokens
 from .plan_files import paths_in
+from .task_text import done_tokens
 from .util import read_text
 
 
