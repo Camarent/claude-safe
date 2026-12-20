@@ -334,11 +334,11 @@ def _sweep_phase(a, evs, n):
 
 
 def _job_gone_ids(a, evs, tasks) -> set:
-    """Worktree mode: started tasks whose job branch is gone (merged and removed by the merge script)."""
+    """Worktree mode: started tasks whose job is settled (`worktree.settled_job`) or whose job branch is gone (merged and removed by the merge script). A settled job needs no merge but the gate, so its wave is not held open by it."""
     if not project(a.dir).get("worktrees"):
         return set()
     started = {e.get("task") for e in evs if e.get("ev") in STARTED_EVENTS}
-    return {t["id"] for t in tasks if t["id"] in started and not job_info(a, t["id"], create=False)}
+    return {t["id"] for t in tasks if t["id"] in started and (not job_info(a, t["id"], create=False) or worktree.settled_job(a.dir, a.stage, t["id"]))}
 
 
 def _partial_merges(a, evs, tasks, flags, gate, n) -> dict | None:
