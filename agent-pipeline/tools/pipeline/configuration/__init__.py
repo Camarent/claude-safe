@@ -29,6 +29,7 @@ _SUBMODULES = (
     "outputs",
     "paths",
     "pipeline_src",
+    "plan_later",
     "planning",
     "planning_scope",
     "project",

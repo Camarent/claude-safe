@@ -18,6 +18,7 @@ from .plan_check_task import check_test_refs
 from .plan_check_test_lines import check_test_lines
 from .plan_finding_fmt import DONE_PATH_RE, MENTIONS_RE
 from .plan_phases import PlanError
+from .plan_pins import pinning_tests
 from .plan_rewave import rewave
 from .plan_rules_gates import predicted_weight
 from .plan_test_autofix import head_path_exists
@@ -93,9 +94,10 @@ def fix_stage_report(d, repo) -> tuple[list[str], list[str]]:
             continue
         path = os.path.join(d, name)
         grown = _with_paths(read_text(path), paths)
-        if predicted_weight(grown) > TASK_FILES_FAIL:
+        weight = predicted_weight(grown, pinning_tests(grown, repo))
+        if weight > TASK_FILES_FAIL:
             notes.append(
-                f"split: {tid} would list {predicted_weight(grown)} predicted files (> {TASK_FILES_FAIL}) with {', '.join(paths)}: left unchanged, split the task by seam"
+                f"split: {tid} would list {weight} predicted files (> {TASK_FILES_FAIL}) with {', '.join(paths)}: left unchanged, split the task by seam"
             )
             continue
         write_text(path, grown)

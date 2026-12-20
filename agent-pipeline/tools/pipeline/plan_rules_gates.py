@@ -11,11 +11,13 @@ from .configuration import (
     DOC_PATHS,
     DOCS_WAVE_DIR,
     DOCS_WAVE_PREFIX,
+    PIN_TESTS_NOT_SIZED,
     PREREQ_WARN_PREFIX,
     TASK_DIR_WEIGHT,
     TASK_FILES_FAIL,
 )
 from .plan_files import paths_in, task_type
+from .plan_pins import pinning_tests
 from .util import read_text
 from .worktree import nested_repo_of, nested_repos
 
@@ -120,15 +122,16 @@ def _bulk_warning(tid, text):
     return []
 
 
-def predicted_weight(text) -> int:
-    """-> the size of a task file's Predicted paths in files: a directory or glob entry counts as TASK_DIR_WEIGHT files."""
-    return sum(TASK_DIR_WEIGHT if p.endswith("/") or glob.has_magic(p) else 1 for p in set(paths_in(text)))
+def predicted_weight(text, pinners=frozenset()) -> int:
+    """-> the size of a task file's Predicted paths in files: a directory or glob entry counts as TASK_DIR_WEIGHT files. With PIN_TESTS_NOT_SIZED, the PINNERS test files (plan_pins.pinning_tests) are not counted."""
+    paths = set(paths_in(text)) - (pinners if PIN_TESTS_NOT_SIZED else frozenset())
+    return sum(TASK_DIR_WEIGHT if p.endswith("/") or glob.has_magic(p) else 1 for p in paths)
 
 
-def check_task_size(d, tid) -> list[str]:
-    """Problems for one task file: more than TASK_FILES_FAIL predicted files (error); a `size:` warning for a hand edit over BULK_MIN rows."""
+def check_task_size(d, tid, repo=None) -> list[str]:
+    """Problems for one task file: more than TASK_FILES_FAIL predicted files (error); a `size:` warning for a hand edit over BULK_MIN rows. REPO, when given, lets the pin tests of the task's data files go uncounted."""
     text = read_text(os.path.join(d, tid + ".md"))
-    n = predicted_weight(text)
+    n = predicted_weight(text, pinning_tests(text, repo) if repo else frozenset())
     if n > TASK_FILES_FAIL:
         return [f"{tid}: {n} predicted files (> {TASK_FILES_FAIL}): too big for one dev, architect: split by seam (one concern or module per task)"]
     return _bulk_warning(tid, text)

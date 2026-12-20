@@ -201,7 +201,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_front_config(d, e["id"], repo)
         + check_kinds(d, e, ents, repo)
         + check_worktree_paths(d, e["id"], repo)
-        + check_task_size(d, e["id"])
+        + check_task_size(d, e["id"], repo)
         + check_type_inputs(d, e["id"], repo, _workspace(d), ents if rows is None else rows)
         + check_report_validator(d, e["id"])
         + check_nested_repo_paths(d, e["id"], repo, project(_workspace(d)).get("nested_repo_dir_prefix") or "")
