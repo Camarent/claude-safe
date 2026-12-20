@@ -87,7 +87,7 @@ wheels = [
 
 [[package]]
 name = "claude-safe-pipeline"
-version = "0.6.26"
+version = "0.6.27"
 source = { virtual = "." }
 
 [package.dev-dependencies]

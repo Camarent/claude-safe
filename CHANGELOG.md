@@ -3,6 +3,33 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.27] - 2026-12-20
+
+### Added
+
+- unit gate deselects DB-fixture tests via auto-marked db marker
+
+### Fixed
+
+- copy ptest_db with ptest in the import-tree test
+- keep generated rule on raw Done lines, pin fenced Done case
+- done-missing needs a path shape; register done-missing level
+- sort plan_entry_paths imports for ruff I001
+- drop root-file branch, keep root-first regression test
+- sort plan_nonrepo import in plan_check_stage
+- pass names_limit to _run_log_tail in test_ci_log_quoted
+- lint fixes in worktree_merge, settled-job graph test
+
+### Changed
+
+- document db_fixture_notice, drop name-count pin
+- remove private _transitive_deps alias
+- migrate plan_parallel, plan_testrun, plan_wave_chain to public transitive_deps
+- call public transitive_deps in plan checks
+- name digest-pin, pin-test size exemption, db marker scope, pr_failed_names
+- name new plan checks, DB marker, merge retry and failed-test names
+- sort plan_fix import block
+
 ## [0.6.26] - 2026-12-19
 
 ### Added
