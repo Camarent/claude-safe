@@ -57,6 +57,7 @@ KIND_LEVELS = {
     "delete-split": ERROR,  # a task deletes a file that a later-wave test or docs file still names (plan_delete_users)
     "shell-syntax": ERROR,  # a Test:, phase done_when or checklist cmd that bash -n rejects (plan_shell_syntax)
     "full-gate": ERROR,  # a done_when or checklist line that runs a full project gate (plan_gate_cmd)
+    "nonrepo": ERROR,  # a code task whose Predicted paths name no repo path (plan_nonrepo.check)
     "publish": ERROR,
     "webtest-path": ERROR,  # a Type: webtest task names a Predicted path missing from the repo (plan_rules.check_webtest_paths)
     "publish-recipe": ERROR,

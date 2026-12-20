@@ -87,6 +87,7 @@ from .plan_lint import shared_file_errors, test_env_errors, ux_vars_errors
 from .plan_marker_select import check_empty_marker
 from .plan_needs import check_needs
 from .plan_no_stress import stress_problems
+from .plan_nonrepo import check as check_nonrepo
 from .plan_openapi_pin import check_openapi_pin
 from .plan_outputs import check_worktree_paths
 from .plan_parallel import parallel_candidates
@@ -202,6 +203,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_kinds(d, e, ents, repo)
         + check_worktree_paths(d, e["id"], repo)
         + check_task_size(d, e["id"], repo)
+        + check_nonrepo(d, e["id"])
         + check_type_inputs(d, e["id"], repo, _workspace(d), ents if rows is None else rows)
         + check_report_validator(d, e["id"])
         + check_nested_repo_paths(d, e["id"], repo, project(_workspace(d)).get("nested_repo_dir_prefix") or "")

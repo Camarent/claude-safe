@@ -46,19 +46,20 @@ def _stages(a_dir):
 
 def _verdict(a_dir, stage, task):
     """-> "merged", "gone" (branch deleted, worktree clean) or None (live: keep)."""
+    _cfg, repo, _root, branch = worktree.layout(a_dir, stage, task)
+    if not gitx.try_out(repo, "rev-parse", "--verify", "--quiet", branch):
+        # branch gone: is_merged falls back to the folder HEAD, which would read "merged"; the branch being gone is what makes it "gone"
+        _cfg, _branch, parts = worktree._parts(a_dir, stage, task)
+        want = worktree.work_branch(_cfg, stage)
+        for _rel, r, w in parts:
+            if worktree._dirty(w, r):
+                return None  # branch gone but uncommitted work sits in the folder: keep it for a person to look at
+            if gitx.try_out(w, "merge-base", "--is-ancestor", "HEAD", want) is None:
+                return None  # commits only this folder holds (detached): removing it would make them unreachable
+        return "gone"
     if worktree.is_merged(a_dir, stage, task):
         return "merged"
-    _cfg, repo, _root, branch = worktree.layout(a_dir, stage, task)
-    if gitx.try_out(repo, "rev-parse", "--verify", "--quiet", branch):
-        return None
-    _cfg, _branch, parts = worktree._parts(a_dir, stage, task)
-    want = worktree.work_branch(_cfg, stage)
-    for _rel, r, w in parts:
-        if worktree._dirty(w, r):
-            return None  # branch gone but uncommitted work sits in the folder: keep it for a person to look at
-        if gitx.try_out(w, "merge-base", "--is-ancestor", "HEAD", want) is None:
-            return None  # commits only this folder holds (detached): removing it would make them unreachable
-    return "gone"
+    return None
 
 
 def _newest_mtime(path):
