@@ -3,7 +3,7 @@
 from .configuration import MAX_PARALLEL_TASKS_KEY, PARALLEL_HINT_GAP_DEFAULT, PARALLEL_HINT_GAP_KEY, project
 from .plan_files import task_path_modes, wave_conflict
 from .plan_late_wave import earliest_waves
-from .plan_rules import _transitive_deps
+from .plan_rules_gates import transitive_deps
 from .stagedir import workspace_of
 
 PARALLEL_WARN_PREFIX = "parallel: "  # a warning line: never fails a check (errors_of)
@@ -12,7 +12,7 @@ PARALLEL_WARN_PREFIX = "parallel: "  # a warning line: never fails a check (erro
 def _actionable_pairs(d, ents) -> list[tuple[dict, dict]]:
     """-> (early, late) pairs in different waves with disjoint Predicted paths, no depends chain between them, and a late task whose earliest wave (plan_late_wave.earliest_waves) is at most the early task's wave: the planner can move it into that wave."""
     modes = {e["id"]: task_path_modes(d, e["id"]) for e in ents}
-    held = {e["id"]: _transitive_deps(ents, e["id"]) for e in ents}
+    held = {e["id"]: transitive_deps(ents, e["id"]) for e in ents}
     best = earliest_waves(d, ents)
     out = []
     for i, a in enumerate(ents):

@@ -4,7 +4,7 @@ import os
 import re
 
 from .plan_files import task_path_modes, wave_conflict
-from .plan_rules import _transitive_deps
+from .plan_rules_gates import transitive_deps
 
 WAVE_CHAIN_KIND = "wave-chain"
 ORPHAN_KIND = "orphan-task"
@@ -17,7 +17,7 @@ def wave_chain_problems(d, ents) -> list[str]:
     out = []
     for early in ents:
         for late in ents:
-            if early["wave"] >= late["wave"] or early["id"] in _transitive_deps(ents, late["id"]):
+            if early["wave"] >= late["wave"] or early["id"] in transitive_deps(ents, late["id"]):
                 continue
             hit = wave_conflict(modes[early["id"]], modes[late["id"]])
             if hit:
