@@ -75,6 +75,7 @@ from .plan_delete_users import delete_split_problems
 from .plan_depends import depends_line_problems
 from .plan_docs_counts import check_docs_counts
 from .plan_done_contract import done_contract_problems
+from .plan_done_generated import check as check_done_generated
 from .plan_e2e import check_e2e
 from .plan_entry_paths import check_affected_entries, report_path_problems
 from .plan_files import read_entries, task_paths, tasks_path
@@ -204,6 +205,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_worktree_paths(d, e["id"], repo)
         + check_task_size(d, e["id"], repo)
         + check_nonrepo(d, e["id"])
+        + check_done_generated(d, e["id"])
         + check_type_inputs(d, e["id"], repo, _workspace(d), ents if rows is None else rows)
         + check_report_validator(d, e["id"])
         + check_nested_repo_paths(d, e["id"], repo, project(_workspace(d)).get("nested_repo_dir_prefix") or "")
