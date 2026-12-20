@@ -47,3 +47,12 @@ class PinTestsNotSized(unittest.TestCase):
         out = self.check([DATA, *self.code_files(TASK_FILES_FAIL), PINNER])
         self.assertEqual(len(out), 1)
         self.assertIn(f"{TASK_FILES_FAIL + 1} predicted files", out[0])
+
+    def test_without_repo_pin_exemption_is_off(self):
+        # no repo: the pinning test is counted (9 files, over the cap); with repo the same task is exempt.
+        predicted = [DATA, *self.code_files(TASK_FILES_FAIL - 1), PINNER]
+        Path(self.d, TID + ".md").write_text(f"Predicted paths: {', '.join(predicted)}\n", encoding="utf-8")
+        out = plan_rules_gates.check_task_size(self.d, TID)
+        self.assertEqual(len(out), 1)
+        self.assertIn(f"{TASK_FILES_FAIL + 1} predicted files", out[0])
+        self.assertEqual(self.check(predicted), [])
