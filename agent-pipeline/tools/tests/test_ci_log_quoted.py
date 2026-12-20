@@ -17,7 +17,7 @@ class TestLogTailQuoted(unittest.TestCase):
         run = {"name": "ci", "id": 1}
         done = SimpleNamespace(returncode=0, stdout=out, stderr="")
         with mock.patch.object(pr_base, "_run", return_value=done):
-            return pr_checks._run_log_tail("repo", run, n)
+            return pr_checks._run_log_tail("repo", run, n, pr_checks.PR_FAILED_NAMES_DEFAULT)
 
     def test_every_log_line_is_quoted(self):
         lines = self.tail(INJECTED_LOG).splitlines()

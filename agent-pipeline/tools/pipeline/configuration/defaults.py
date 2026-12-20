@@ -135,6 +135,7 @@ GATE_ARTIFACT_KEEP_KEY = "gate_artifact_keep"  # the PROJECT_DEFAULTS key below
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
 GATE_SLOT_DIR = "cs-gate-slots"  # the folder under the system temp dir that holds the slot files of gate_slots.py
 PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines of each red pr-ready gate run the Blocked text names
+PR_FAILED_NAMES_DEFAULT = 10  # the `pr_failed_names` default: failed test names a red CI run names to the fixer (from its log); 0 = none
 FIXER_ENABLED_DEFAULT = True  # the `fixer` setting's `enabled` default: the fixer session runs on a paused driver's open asks
 FIXER_MAX_RUNS_DEFAULT = 2  # the `fixer` setting's `max_runs` default: fixer sessions per open ask before the lead is asked
 PROJECT_DEFAULTS: dict = {
@@ -224,6 +225,7 @@ PROJECT_DEFAULTS: dict = {
     "dev_format_cmd": None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step
     "job_check_cmd": None,  # command that checks the job worktree after a dev report (worktree_check.py); a red exit sends the dev back with its output tail; None = off
     "pr_gate_tail_lines": PR_GATE_TAIL_LINES_DEFAULT,  # last lines of each output (first run, retry) a red pr-ready gate names in its Blocked text; 0 = no tail
+    "pr_failed_names": PR_FAILED_NAMES_DEFAULT,  # failed test names a red pr-ready CI run names from its failed log (`gh run view --log-failed`); 0 = none; needs pr_gate_tail_lines above 0
     "gate_slots": GATE_SLOTS_DEFAULT,  # gate commands that may run at once across every driver on this host (gate_slots.py); 0 = no cap. Caps the load so a step's gate runs fit the 540 s budget
     "gate_heavy_slots": GATE_HEAVY_SLOTS_DEFAULT,  # heavy gate commands that may run at once on this host (gate_slots.py heavy_n); 0 = no heavy cap
     "gate_heavy": False,  # true = the stage declares every gate heavy, so each gate takes a heavy slot first
@@ -261,6 +263,7 @@ GATE_SLOTS_KEY = "gate_slots"  # the PROJECT_DEFAULTS key above: gate commands r
 GATE_HEAVY_SLOTS_KEY = "gate_heavy_slots"  # the PROJECT_DEFAULTS key above: heavy gate commands running at once on this host
 GATE_HEAVY_KEY = "gate_heavy"  # the PROJECT_DEFAULTS key above: true = the stage declares every gate heavy
 PR_GATE_TAIL_LINES_KEY = "pr_gate_tail_lines"  # the PROJECT_DEFAULTS key above: tail lines a red pr-ready gate names
+PR_FAILED_NAMES_KEY = "pr_failed_names"  # the PROJECT_DEFAULTS key above: failed test names a red pr-ready CI run names
 TEST_ENV_KEY = "test_env"  # the PROJECT_DEFAULTS key above: env vars the test commands need; the gate-run record keys on them
 REGENERATE_KEY = "regenerate_after_merge"  # the PROJECT_DEFAULTS key above: generated files a wave merge regenerates and commits
 LAUNCHER_KEY = "launcher"  # the PROJECT_DEFAULTS key above: the repo's launcher command (launcher_guard.py)

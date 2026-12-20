@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_base, pr_ready
-from pipeline.configuration import PR_GATE_TAIL_LINES_KEY
+from pipeline.configuration import PR_FAILED_NAMES_KEY, PR_GATE_TAIL_LINES_KEY
 from pipeline.pr_checks import CiRed
 
 SHA = "abc123"
@@ -101,6 +101,27 @@ class CiLogTailTest(unittest.TestCase):
         text, calls = self.red({PR_GATE_TAIL_LINES_KEY: 0}, FAILED_RUN, log="x\ny")
         self.assertIn(f"CI red on {BR} at {SHA}", text)
         self.assertFalse(any(c[1:3] == ["run", "view"] for c in calls))
+
+    def test_red_text_names_failed_pytest_and_unittest_tests(self):
+        log = "ci\tTest\tFAILED tests/test_a.py::test_x - assert 1 == 2\nci\tTest\tFAIL: test_y (tests.test_b.Case)\nrow 1"
+        text, _ = self.red({PR_GATE_TAIL_LINES_KEY: 3}, FAILED_RUN, log=log)
+        self.assertIn("failed tests: tests/test_a.py::test_x, test_y (tests.test_b.Case)", text)
+
+    def test_failed_names_are_bounded_by_setting(self):
+        log = "FAILED tests/test_a.py::test_x - a\nFAILED tests/test_a.py::test_z - b"
+        text, _ = self.red({PR_GATE_TAIL_LINES_KEY: 3, PR_FAILED_NAMES_KEY: 1}, FAILED_RUN, log=log)
+        self.assertIn("failed tests: tests/test_a.py::test_x, last 3 lines", text)
+
+    def test_zero_names_setting_gives_no_failed_tests_line(self):
+        log = "FAILED tests/test_a.py::test_x - a\nrow 1"
+        text, _ = self.red({PR_GATE_TAIL_LINES_KEY: 3, PR_FAILED_NAMES_KEY: 0}, FAILED_RUN, log=log)
+        self.assertNotIn("failed tests", text)
+        self.assertIn("row 1", text)
+
+    def test_bare_failed_word_is_not_a_test_name(self):
+        log = "FAILED test_x\nthe build FAILED somewhere"
+        text, _ = self.red({PR_GATE_TAIL_LINES_KEY: 3}, FAILED_RUN, log=log)
+        self.assertNotIn("failed tests", text)
 
 
 if __name__ == "__main__":

@@ -30,6 +30,8 @@ CHECK_RUNS_FORBIDDEN_MARKERS = (
     "resource not accessible",
 )  # lower-case gh text of a check-runs read the token may not make (403): the workflow runs stand in
 CHECK_RUNS_FALLBACK_NOTE = "workflow runs only: check runs not readable (403)"  # the source of a head read that fell back to the workflow runs (stderr of its checks, the pr-ready CI note)
+# failed test names of a red run's `gh run view --log-failed` text: a pytest summary `FAILED path::name` (group 1) or a unittest `FAIL: name (Class)` (group 2)
+FAILED_TEST_RE = re.compile(r"\bFAILED (\S+::\S+)|\bFAIL: (\w+ \([\w.]+\))")
 GH_READ_RETRIES = 1  # extra tries of one gh read (run list) that gave empty output or a transient marker, before CiReadError
 GH_TRANSIENT_MARKERS = (
     "tls handshake timeout",
