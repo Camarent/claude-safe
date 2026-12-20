@@ -16,3 +16,9 @@ DONE_MISSING_PREFIX = "done-missing:"  # error prefix: a Done or Test path is ne
 DB_TEST_RE = r"pg\.sh|postgres|\bdb[-_ ]?tests?\b"
 DB_ENV_FIELD = "DB env"  # the task-file field that names the DB env command (for example `DB env: pg.sh env`)
 DB_ENV_WARN_PREFIX = "db-env:"  # warning prefix of a DB test with no DB env field
+
+# hook-site check (plan_hook_site.check_hook_site): the task fields whose lines may claim a hook, the claim regex (group sym: the check symbol, group file: the pipeline file that should call it), the warning prefix, and the pipeline subfolder the call sites are searched in
+HOOK_SITE_FIELDS = ("Goal", "Done", "Scope")
+HOOK_SITE_CLAIM_RE = r"`(?P<sym>[A-Za-z_]\w*)\(?\)?`[^`]*?\b(?:hooked|called|wired|invoked)\b[^`]*?\b(?:in|into)\s+`?(?P<file>[\w./-]+\.py)`?"
+HOOK_SITE_PREFIX = "hook-site:"  # warning prefix: a claimed hook site that never calls the symbol
+HOOK_SITE_SUBDIR = "pipeline"  # the tools subfolder the claimed files and their call sites are read from

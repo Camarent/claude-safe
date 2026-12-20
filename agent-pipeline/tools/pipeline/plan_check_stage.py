@@ -82,6 +82,7 @@ from .plan_entry_paths import check_affected_entries, digest_pin_problems, ignor
 from .plan_files import read_entries, task_paths, tasks_path
 from .plan_gap_keys import consecutive_repeats
 from .plan_gatemode import check_gate_modes
+from .plan_hook_site import check_hook_site
 from .plan_hub_chain import hub_chain_warnings
 from .plan_kinds import check_kinds
 from .plan_late_wave import late_wave_problems
@@ -205,6 +206,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_vitest_root(d, e["id"], _workspace(d))
         + check_front_config(d, e["id"], repo)
         + check_kinds(d, e, ents, repo)
+        + check_hook_site(d, e["id"])
         + check_worktree_paths(d, e["id"], repo)
         + check_task_size(d, e["id"], repo)
         + check_nonrepo(d, e["id"])
