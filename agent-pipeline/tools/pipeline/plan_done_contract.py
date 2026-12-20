@@ -19,7 +19,7 @@ from .configuration import (
 )
 from .plan_check_task import _in_tree, is_lead_verified
 from .plan_files import paths_in, task_type
-from .plan_rules_gates import _transitive_deps
+from .plan_rules_gates import transitive_deps
 from .task_text import lines
 from .util import read_text
 
@@ -54,7 +54,7 @@ def dep_contract_problems(d, ents, repo) -> list[str]:
     probs = []
     for e in ents:
         tid = e["id"]
-        deps = [x for x in _transitive_deps(ents, tid) if x in texts]
+        deps = [x for x in transitive_deps(ents, tid) if x in texts]
         for value in _done_values(texts[tid]):
             for path, before in _cite_targets(value):
                 named = CITE_SYMBOL_BEFORE_RE.search(before)

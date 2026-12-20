@@ -5,7 +5,7 @@ import re
 
 from .configuration import NEEDS_SEP
 from .plan_files import paths_in
-from .plan_rules import _transitive_deps
+from .plan_rules_gates import transitive_deps
 from .task_text import lines
 from .util import read_text
 
@@ -43,7 +43,7 @@ def _closure_problems(d, e, universe) -> list[str]:
     if not os.path.isfile(f):
         return []
     used = _used_paths(read_text(f))
-    closure = _transitive_deps(universe, e["id"])
+    closure = transitive_deps(universe, e["id"])
     probs: list[str] = []
     for other in universe:
         of = os.path.join(d, other["id"] + ".md")
