@@ -51,6 +51,10 @@ class CollectTest(unittest.TestCase):
         self.assertTrue(folder.startswith(os.path.join(self.proj, WORK_DIR, "s", GATE_ARTIFACT_DIR)))
         self.assertEqual(_files_below(folder), [os.path.join("logs", "run.log"), os.path.join("test-results", "a", "shot.png")])
 
+    def test_file_stamped_a_few_ms_before_the_start_is_kept(self):
+        _touch(os.path.join(self.work, "logs", "run.log"), mtime=self.started - 0.005)  # coarse kernel clock reads earlier than time.time()
+        self.assertEqual(_files_below(self.collect()), [os.path.join("logs", "run.log")])
+
     def test_nothing_matched_returns_empty_text(self):
         _touch(os.path.join(self.work, "src", "app.py"))
         self.assertEqual(self.collect(), "")
