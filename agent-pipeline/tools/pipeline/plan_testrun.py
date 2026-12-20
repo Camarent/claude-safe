@@ -13,7 +13,7 @@ from .configuration import PLAN_TESTRUN_TMP_PREFIX, SETUP_FAILURE, TESTRUN_MISSI
 from .configuration.project import project, test_env
 from .plan_dryrun import run_in
 from .plan_files import paths_in, read_entries, task_type
-from .plan_rules_gates import _transitive_deps
+from .plan_rules_gates import transitive_deps
 from .util import read_text
 
 TEST_FIELD = "Test"
@@ -93,7 +93,7 @@ def _named_on_line(cmd, path, rel) -> bool:
 
 def predicted_with_deps(ents, tid, own) -> list[str]:
     """-> the Predicted paths of task TID and of every task it depends on, directly or through others (OWN maps a task id to its own paths): a module a dependency creates is not a setup failure of TID."""
-    return [p for t in [tid, *sorted(_transitive_deps(ents, tid))] for p in own.get(t, [])]
+    return [p for t in [tid, *sorted(transitive_deps(ents, tid))] for p in own.get(t, [])]
 
 
 def setup_problem(tid, cmd, output, predicted, wt=None) -> str:

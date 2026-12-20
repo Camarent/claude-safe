@@ -59,24 +59,38 @@ def _is_pinnable(p, goal):
     return any(re.search(rf"\b{re.escape(w)}\b", low) for w in PIN_PY_WORDS)
 
 
-def check_pinned_tests(d, tid, repo) -> list[str]:
-    """`pins:` error: a Predicted path that is a data or setting file is mentioned by a test file that the task does not list in its Predicted paths. Skipped for `Type: report`; a file name more than AFFECTED_MAX_TESTS tests mention is too common and gives nothing."""
-    text = read_text(os.path.join(d, tid + ".md"))
+def _file_paths(text):
+    """The Predicted paths of a task file that name one file: no directory and no glob entry."""
+    return [p for p in paths_in(text) if not p.endswith("/") and not glob.has_magic(p)]
+
+
+def _pin_requirements(text, repo) -> list[tuple[str, str]]:
+    """-> (data path, pinning test) pairs of a task file: each Predicted path that is a data or setting file, with each test file that mentions it. Empty for `Type: report`; a file name more than AFFECTED_MAX_TESTS tests mention is too common and gives nothing."""
     if task_type(text) == "report":
         return []
-    paths = [p for p in paths_in(text) if not p.endswith("/") and not glob.has_magic(p)]
-    listed = set(paths) | _pinned_tests(text)
+    paths = _file_paths(text)
     goal = _goal_lines(text)
     pins = [p for p in paths if not _is_test_path(p) and _is_pinnable(p, goal)]
     rels = ["", *nested_repos(repo)]
-    out: list[str] = []
+    pairs: list[tuple[str, str]] = []
     for p in pins:
         pinners = _referencing_tests(repo, rels, os.path.basename(p))
-        if len(pinners) > AFFECTED_MAX_TESTS:
-            continue
-        out.extend(
-            f"{PINS_PREFIX} {tid}: {t} pins {p} (a data or setting file) but the task does not list {t} under Predicted paths: add it, so the dev runs the test that pins the file"
-            for t in pinners
-            if t not in listed
-        )
-    return out
+        if len(pinners) <= AFFECTED_MAX_TESTS:
+            pairs.extend((p, t) for t in pinners)
+    return pairs
+
+
+def pinning_tests(text, repo) -> frozenset[str]:
+    """-> the test files that a task file's data or setting files need listed (the pins of _pin_requirements), in REPO and its nested repos."""
+    return frozenset(t for _, t in _pin_requirements(text, repo))
+
+
+def check_pinned_tests(d, tid, repo) -> list[str]:
+    """`pins:` error: a Predicted path that is a data or setting file is mentioned by a test file that the task does not list in its Predicted paths. Skipped for `Type: report`; a file name more than AFFECTED_MAX_TESTS tests mention is too common and gives nothing."""
+    text = read_text(os.path.join(d, tid + ".md"))
+    listed = set(_file_paths(text)) | _pinned_tests(text)
+    return [
+        f"{PINS_PREFIX} {tid}: {t} pins {p} (a data or setting file) but the task does not list {t} under Predicted paths: add it, so the dev runs the test that pins the file"
+        for p, t in _pin_requirements(text, repo)
+        if t not in listed
+    ]

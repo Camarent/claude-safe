@@ -8,6 +8,7 @@ from .util import read_text
 
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _E2E_RE = re.compile(E2E_DONE_RE)
+TOKEN_RE = re.compile(r"[\w.\-/]+")  # a word of a Done or Test line; a path when plan_done_exist._is_path accepts it
 
 
 def _outside_fences(text) -> str:
@@ -40,6 +41,17 @@ def lines(text, *names) -> list[tuple[str, str]]:
     alt = "|".join(re.escape(n) for n in names)
     pat = re.compile(rf"^({alt}):[ \t]*(.*?)[ \t]*$", re.M)
     return [(m[1], m[2]) for m in pat.finditer(_outside_fences(text))]
+
+
+def _raw_field(text, name) -> list[str]:
+    """-> the values of every `NAME:` line of TEXT, fenced code blocks included (the read the generated rule always made)."""
+    return re.findall(rf"^{re.escape(name)}:[ \t]*(.*?)[ \t]*$", text, re.M)
+
+
+def done_tokens(text, fields, *, include_fences=False) -> list[str]:
+    """-> the word tokens (TOKEN_RE) of the values of the FIELDS (task field names such as `Done`) of TEXT, in file order. Fenced code blocks are skipped unless INCLUDE_FENCES."""
+    read = _raw_field if include_fences else field
+    return [tok for name in fields for value in read(text, name) for tok in TOKEN_RE.findall(value)]
 
 
 def _is_audit_fix(text) -> bool:

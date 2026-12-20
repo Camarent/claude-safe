@@ -54,6 +54,9 @@ from .worktree_marks import (
     _job_heads as _job_heads,
 )
 from .worktree_marks import (
+    _job_tip as _job_tip,
+)
+from .worktree_marks import (
     _names_repo as _names_repo,
 )
 from .worktree_marks import (
@@ -385,21 +388,26 @@ def merge(a_dir, stage, task) -> dict:
         return {"skipped": "marked merged"}
     if holder := _driver_holder(a_dir, stage):  # fail fast: a merge under a running driver races its branch switches
         raise Blocked(f"stage {stage} driver (pid {holder}) holds {STAGE_LOCK}: merge after it stops")
+    tips = [_job_tip(r, branch, w) for _rel, r, w in parts]
     _check_merge_preconditions(a_dir, stage, parts, want)  # everything first so a refusal leaves every repo as it was
     out = {}
-    for rel, r, _w in parts:
-        if not _unmerged(r, branch, want):
+    for (rel, r, w), tip in zip(parts, tips, strict=True):
+        if not tip:
+            raise Blocked(f"job branch {branch} is gone and {w} has no commit: cannot tell whether its work is merged")
+        if tip != branch and not adds_no_content(r, want, tip):
+            raise Blocked(f"job branch {branch} is gone in {r} and {w} holds work {want} lacks: restore the branch, then merge")
+        if not _unmerged(r, tip, want):
             out[rel or "."] = "nothing"
             continue
-        _save_patch(a_dir, stage, task, rel, r, branch, want)
-        sq = gitx.run(r, "merge", "--squash", branch, timeout=GIT_LONG_TIMEOUT_S)
+        _save_patch(a_dir, stage, task, rel, r, tip, want)
+        sq = gitx.run(r, "merge", "--squash", tip, timeout=GIT_LONG_TIMEOUT_S)
         if sq.returncode:
             hunks = _conflict_hunks(r)  # read before the reset: the reset removes the conflict markers
             git(r, "reset", "--hard", "HEAD", check=False)
             done = [k for k, v in out.items() if v != "nothing"]  # repos merged before this one: their commits stay
             kept = f"\nalready merged, kept: {', '.join(done)}" if done else ""
-            raise Conflict(f"conflict merging {branch} into {want} in {r}: {(sq.stdout + sq.stderr).strip()[-300:]}\n{hunks}{kept}")
-        out[rel or "."] = _commit_squash(r, branch)
+            raise Conflict(f"conflict merging {tip} into {want} in {r}: {(sq.stdout + sq.stderr).strip()[-300:]}\n{hunks}{kept}")
+        out[rel or "."] = _commit_squash(r, tip)
     return out
 
 

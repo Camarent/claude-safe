@@ -69,10 +69,8 @@ from .plan_files import (
     paths_in,
 )
 from .plan_finding_fmt import mentions_msg
-from .plan_rules import (
-    _transitive_deps,
-    nested_repo,
-)
+from .plan_rules import nested_repo
+from .plan_rules_gates import transitive_deps
 from .shellwords import split_commands
 from .stagedir import workspace_of
 from .util import TOOLS, read_text
@@ -288,7 +286,7 @@ def check_cite_exists(d, tid, repo, ents) -> list[str]:
     """Problems for one task file: a `path:line` cite or backticked file in its Goal/Done/Pattern lines whose file is not in the tree and is not a Predicted path of this task or of a task it depends on (an earlier wave); a bare file name that is not at the tree root (`cite-short`); a cite of an existing file must hold the backticked symbol before it (cite_check._cite_msg); a `Pattern: path symbol` must name a symbol that file holds, and a Done cite that names a symbol is checked by the symbol, not its line (cite_check.named_msg)."""
     text = read_text(os.path.join(d, tid + ".md"))
     allowed = set(paths_in(text))
-    for dep in _transitive_deps(ents, tid):
+    for dep in transitive_deps(ents, tid):
         allowed |= set(paths_in(read_text(os.path.join(d, dep + ".md"))))
     probs = []
     for name, value in task_text.lines(text, *CITE_LINE_FIELDS):

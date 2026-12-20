@@ -193,11 +193,22 @@ def mark_merged(a_dir, stage, task) -> dict:
     return {"marked": task}
 
 
+def _job_tip(r, branch, w) -> str:
+    """The commit that holds one job part's work: its branch, or, once the branch is gone (deleted by hand), the job worktree's HEAD. "" when neither exists."""
+    if git(r, "rev-parse", "--verify", "--quiet", branch, check=False):
+        return branch
+    return git(w, "rev-parse", "--verify", "--quiet", "HEAD", check=False)
+
+
 def is_merged(a_dir, stage, task) -> bool:
-    """True when every job branch exists and the work branch already holds its tree (merge-tree check, uncommitted changes count as not merged). A `.merged` marker alone proves nothing (it may be stale), and a missing branch is not merged. False when it cannot tell (no worktree)."""
+    """True when every job part's work (`_job_tip`: its branch, or the worktree HEAD once the branch is gone) is already in the work branch (merge-tree check, uncommitted changes count as not merged). A `.merged` marker alone proves nothing (it may be stale). False when it cannot tell (no worktree, no commit)."""
     cfg, branch, parts = _parts(a_dir, stage, task)
     want = work_branch(cfg, stage)
-    return bool(parts) and all(git(r, "rev-parse", "--verify", "--quiet", branch, check=False) and not _unmerged(r, branch, want, w) for _rel, r, w in parts)
+    for _rel, r, w in parts:
+        tip = _job_tip(r, branch, w)
+        if not tip or _unmerged(r, tip, want, w):
+            return False
+    return bool(parts)
 
 
 def review_marker(a_dir, stage, task) -> str:

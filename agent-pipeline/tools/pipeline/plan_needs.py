@@ -4,7 +4,7 @@ import os
 
 from .configuration import NEEDS_PREFIX, NEEDS_SEP
 from .plan_files import paths_in, read_entries
-from .plan_rules import _transitive_deps
+from .plan_rules_gates import transitive_deps
 from .task_text import lines
 from .util import read_text
 
@@ -20,7 +20,7 @@ def check_needs(d, tid, workspace) -> list[str]:
     text = read_text(os.path.join(d, tid + ".md"))
     ents = read_entries(d)
     created = set()
-    for dep in _transitive_deps(ents, tid):
+    for dep in transitive_deps(ents, tid):
         created |= set(paths_in(read_text(os.path.join(d, dep + ".md"))))
     probs = []
     for _, value in lines(text, "Needs"):

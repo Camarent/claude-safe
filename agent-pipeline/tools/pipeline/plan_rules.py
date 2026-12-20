@@ -85,7 +85,6 @@ from .plan_rules_gates import (  # noqa: F401 re-export: pre-split names of pipe
     _is_docs_path,
     _repo_paths,
     _repo_state,
-    _transitive_deps,
     check_docs_target,
     check_docs_wave,
     check_gate_mentions,
@@ -94,6 +93,7 @@ from .plan_rules_gates import (  # noqa: F401 re-export: pre-split names of pipe
     check_untracked,
     git_state,
     protected_gates,
+    transitive_deps,
     untracked_problems,
 )
 from .stagedir import workspace_of

@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_base, pr_checkruns, pr_checks, pr_ready
 from pipeline.configuration import GH_CHECKS_PENDING_RC
 from pipeline.configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE
+from pipeline.pr_wait import SystemClock
 
 FORBIDDEN = "gh: Resource not accessible by integration (HTTP 403)"
 SLUG = json.dumps({"nameWithOwner": "acme/app"})
@@ -84,6 +85,40 @@ class CheckRunsFallbackTest(unittest.TestCase):
         c = self.head(table)
         self.assertEqual(c.returncode, 0)
         self.assertEqual(pr_ready._ci_note(".", {}, "br", c), "checks green")
+
+
+class NoWaitClock(SystemClock):
+    """A clock whose poll must never sleep: the first read of the checks is already final."""
+
+    @staticmethod
+    def monotonic() -> float:
+        return 0.0
+
+    @staticmethod
+    def sleep(seconds) -> None:
+        raise AssertionError(f"the checks wait slept {seconds} s on a final read")
+
+
+class MasterMergedFallbackTest(unittest.TestCase):
+    """The master-merged gate (_checks_wait) reads the checks through _pr_checks, so a 403 on the check runs decides from the Actions run list."""
+
+    def wait(self, table):
+        with mock.patch.object(pr_base, "_run", fake({"gh repo view": R(0, SLUG), "gh pr view": R(0, json.dumps({"headRefOid": "sha"})), **table})):
+            return pr_checks._checks_wait(".", {}, "br", NoWaitClock)
+
+    def test_403_with_green_workflow_runs_passes_the_merge_wait(self):
+        self.assertIsNone(self.wait({"gh api": R(1, "", FORBIDDEN), "gh run list": runs(("build", "completed", "success"))}))
+
+    def test_403_with_red_workflow_run_blocks_the_merge_wait_naming_it(self):
+        table = {"gh api": R(1, "", FORBIDDEN), "gh run list": runs(("build", "completed", "failure"))}
+        with self.assertRaises(pr_base.Blocked) as ctx:
+            self.wait(table)
+        self.assertIn("build", str(ctx.exception))
+
+    def test_non_403_check_runs_failure_still_fails_closed_in_the_merge_wait(self):
+        table = {"gh api": R(1, "", "gh: HTTP 500 server error"), "gh run list": runs(("build", "completed", "success"))}
+        with self.assertRaises(pr_checkruns.CiReadError):
+            self.wait(table)
 
 
 if __name__ == "__main__":

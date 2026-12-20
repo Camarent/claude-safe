@@ -31,6 +31,7 @@ KIND_LEVELS = {
     "scope-boundary": WARN,  # a code task names a nearby shared module as Pattern, outside its Predicted paths, with no Scope line (plan_rules_scope)
     "webtest": WARN,
     "generated": WARN,
+    "db-env": WARN,  # a DB test (Test: line matches DB_TEST_RE) whose task has no DB env field (plan_done_exist)
     "research-hint": WARN,  # planned: plan warning from task-10
     "reach": WARN,  # a Mounts: header whose Done names no entry proof (plan_wiring)
     "e2e-mock": WARN,  # an end-to-end task says mock with no Mock of: line naming a reachable consumer (plan_e2e)
@@ -57,11 +58,13 @@ KIND_LEVELS = {
     "delete-split": ERROR,  # a task deletes a file that a later-wave test or docs file still names (plan_delete_users)
     "shell-syntax": ERROR,  # a Test:, phase done_when or checklist cmd that bash -n rejects (plan_shell_syntax)
     "full-gate": ERROR,  # a done_when or checklist line that runs a full project gate (plan_gate_cmd)
+    "nonrepo": ERROR,  # a code task whose Predicted paths name no repo path (plan_nonrepo.check)
     "publish": ERROR,
     "webtest-path": ERROR,  # a Type: webtest task names a Predicted path missing from the repo (plan_rules.check_webtest_paths)
     "publish-recipe": ERROR,
     "ci-drift": ERROR,
     "inputs-ignored": ERROR,  # an Inputs path git does not share (plan_report._share_problem)
+    "done-missing": ERROR,  # a Done or Test path neither in the repo nor a visible Predicted path (plan_done_exist)
     "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size
     "shared-file": ERROR,
     "late-wave": ERROR,  # a task placed in a later wave than one of its dependencies (plan_late_wave)
@@ -107,6 +110,8 @@ KIND_LEVELS = {
     "affected-entry": ERROR,  # an Affected tests: entry is not one test file path that exists or is a stage Predicted path (plan_entry_paths)
     "repeat-gap": ERROR,  # a gap class that the last two plan reviews both hold (plan_check_stage._repeat_gap_problems)
     "report-path": ERROR,  # a report task's Test line names its work-folder or git-ignored Outputs path by a relative path (plan_entry_paths)
+    "ignored-path": ERROR,  # a non-report task Predicted path is git-ignored or outside the job worktree (plan_entry_paths.ignored_path_problems)
+    "digest-pin": ERROR,  # a Goal or Done pins a container registry digest: move it to an ops step (plan_entry_paths.digest_pin_problems)
 }
 
 KIND_RE = re.compile(r"([a-z][a-z0-9-]*):")  # a problem line starts with this token (digits allowed: kind `e2e`)

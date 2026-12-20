@@ -79,6 +79,7 @@ AUDITOR_ESCALATE_MAX_TURNS = 80  # `--max-turns` of the Opus rerun after an audi
 REMIT_MATCH_CHARS = 30  # a report line names a checklist item when it holds the first this-many characters of the item text (case-insensitive)
 GATE_TIME_WARN_DEFAULT = {"unit": 120, "merge": 300, "full": 540}  # seconds per gate kind; the `gate_time_warn_s` default
 MERGE_ONLY_TESTS_DEFAULT: list[str] = []  # the `merge_only_tests` default: test files only the merge gate runs
+DB_FIXTURE_NOTICE_DEFAULT = "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}"  # the `db_fixture_notice` default: ptest's notice line; {count}, {names} (first ones shown), {files} (their test files) are filled in
 HOME_GUARD_PATHS_DEFAULT: list[str] = [
     ".claude",
     ".local/bin",
@@ -135,6 +136,7 @@ GATE_ARTIFACT_KEEP_KEY = "gate_artifact_keep"  # the PROJECT_DEFAULTS key below
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
 GATE_SLOT_DIR = "cs-gate-slots"  # the folder under the system temp dir that holds the slot files of gate_slots.py
 PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines of each red pr-ready gate run the Blocked text names
+PR_FAILED_NAMES_DEFAULT = 10  # the `pr_failed_names` default: failed test names a red CI run names to the fixer (from its log); 0 = none
 FIXER_ENABLED_DEFAULT = True  # the `fixer` setting's `enabled` default: the fixer session runs on a paused driver's open asks
 FIXER_MAX_RUNS_DEFAULT = 2  # the `fixer` setting's `max_runs` default: fixer sessions per open ask before the lead is asked
 PROJECT_DEFAULTS: dict = {
@@ -217,6 +219,7 @@ PROJECT_DEFAULTS: dict = {
     "e2e_harness": [],  # repo files of the end-to-end harness (plan_e2e.py); [] = no harness check
     "gate_time_warn_s": GATE_TIME_WARN_DEFAULT,  # seconds per gate kind {"unit", "merge", "full"} above which a gate run is slow
     "merge_only_tests": MERGE_ONLY_TESTS_DEFAULT,  # test files run only by the merge gate (gates_merge), never by a task's Test line or the unit gates
+    "db_fixture_notice": DB_FIXTURE_NOTICE_DEFAULT,  # ptest's notice line for test functions that take the db fixture and that ptest does not run
     "dev_gate_full_cmds": DEV_GATE_FULL_CMDS_DEFAULT,  # commands the dev gate runs in full (dev_gate_audit); [] = none
     "dev_gate_repeat_max": DEV_GATE_REPEAT_MAX_DEFAULT,  # most times the dev gate repeats a red run; 1 = no repeat
     "affected_test_cmd": None,  # command that runs the task's `Affected tests:` files after its Test lines ({files} = the file names, space separated); None = the step does not run
@@ -224,6 +227,7 @@ PROJECT_DEFAULTS: dict = {
     "dev_format_cmd": None,  # command that formats the files a dev changed (named in the dev brief); None = no formatting step
     "job_check_cmd": None,  # command that checks the job worktree after a dev report (worktree_check.py); a red exit sends the dev back with its output tail; None = off
     "pr_gate_tail_lines": PR_GATE_TAIL_LINES_DEFAULT,  # last lines of each output (first run, retry) a red pr-ready gate names in its Blocked text; 0 = no tail
+    "pr_failed_names": PR_FAILED_NAMES_DEFAULT,  # failed test names a red pr-ready CI run names from its failed log (`gh run view --log-failed`); 0 = none; needs pr_gate_tail_lines above 0
     "gate_slots": GATE_SLOTS_DEFAULT,  # gate commands that may run at once across every driver on this host (gate_slots.py); 0 = no cap. Caps the load so a step's gate runs fit the 540 s budget
     "gate_heavy_slots": GATE_HEAVY_SLOTS_DEFAULT,  # heavy gate commands that may run at once on this host (gate_slots.py heavy_n); 0 = no heavy cap
     "gate_heavy": False,  # true = the stage declares every gate heavy, so each gate takes a heavy slot first
@@ -246,6 +250,7 @@ GATE_BASE_CHECK_KEY = "gate_base_check"  # the PROJECT_DEFAULTS key above
 GATE_COLLISION_RERUNS_KEY = "gate_collision_reruns"  # the PROJECT_DEFAULTS key above
 GATE_TIME_WARN_KEY = "gate_time_warn_s"  # the PROJECT_DEFAULTS key above: seconds per gate kind before a gate run is noted as slow
 MERGE_ONLY_TESTS_KEY = "merge_only_tests"  # the PROJECT_DEFAULTS key above: test files only the merge gate runs
+DB_FIXTURE_NOTICE_KEY = "db_fixture_notice"  # the PROJECT_DEFAULTS key above: ptest's notice line for db-fixture tests
 DEV_GATE_FULL_CMDS_KEY = "dev_gate_full_cmds"  # the PROJECT_DEFAULTS key above: the dev gate's full commands
 DEV_GATE_REPEAT_MAX_KEY = "dev_gate_repeat_max"  # the PROJECT_DEFAULTS key above: most repeats of a red dev gate run
 AFFECTED_TEST_CMD_KEY = "affected_test_cmd"  # the PROJECT_DEFAULTS key above: the runner of the Affected tests (testrun.py)
@@ -261,6 +266,7 @@ GATE_SLOTS_KEY = "gate_slots"  # the PROJECT_DEFAULTS key above: gate commands r
 GATE_HEAVY_SLOTS_KEY = "gate_heavy_slots"  # the PROJECT_DEFAULTS key above: heavy gate commands running at once on this host
 GATE_HEAVY_KEY = "gate_heavy"  # the PROJECT_DEFAULTS key above: true = the stage declares every gate heavy
 PR_GATE_TAIL_LINES_KEY = "pr_gate_tail_lines"  # the PROJECT_DEFAULTS key above: tail lines a red pr-ready gate names
+PR_FAILED_NAMES_KEY = "pr_failed_names"  # the PROJECT_DEFAULTS key above: failed test names a red pr-ready CI run names
 TEST_ENV_KEY = "test_env"  # the PROJECT_DEFAULTS key above: env vars the test commands need; the gate-run record keys on them
 REGENERATE_KEY = "regenerate_after_merge"  # the PROJECT_DEFAULTS key above: generated files a wave merge regenerates and commits
 LAUNCHER_KEY = "launcher"  # the PROJECT_DEFAULTS key above: the repo's launcher command (launcher_guard.py)

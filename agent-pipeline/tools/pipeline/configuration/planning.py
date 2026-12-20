@@ -326,6 +326,12 @@ IGNORED_DONE_PREFIX = "ignored-done:"  # error prefix of plan_outputs.check_outp
 WORKTREE_PATH_PREFIX = "worktree:"  # error prefix of plan_outputs.check_worktree_paths: an Outputs:/Predicted paths: entry resolves outside the job worktree
 AFFECTED_ENTRY_PREFIX = "affected-entry:"  # error prefix of plan_entry_paths.check_affected_entries: an Affected tests: entry is not one test file path that exists or is a stage Predicted path
 REPORT_PATH_PREFIX = "report-path:"  # error prefix of plan_entry_paths.report_path_problems: a report task's Test line names its work-folder or git-ignored Outputs path by a relative path
+IGNORED_PATH_PREFIX = (
+    "ignored-path:"  # error prefix of plan_entry_paths.ignored_path_problems: a non-report task Predicted path is git-ignored or outside the job worktree
+)
+DIGEST_PIN_PREFIX = (
+    "digest-pin:"  # error prefix of plan_entry_paths.digest_pin_problems: a Goal or Done pins a container registry digest (an ops step, not a code task)
+)
 ABS_PATH_PREFIX = "outputs-abs:"  # error prefix of plan_outputs.check_abs_main_paths: a report or research task's Outputs:/Test: names an absolute path under the main checkout
 IGNORED_DONE_FIELDS = ("Done", "Goal", "Test")  # the task fields whose path-like tokens plan_outputs scans
 IGNORED_DONE_EXT_RE = r"\.[A-Za-z0-9]{1,8}$"  # a token with a file extension is a path (a token with a slash is one too)

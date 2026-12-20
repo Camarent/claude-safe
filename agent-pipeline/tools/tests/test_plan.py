@@ -39,7 +39,8 @@ class PlanTest(unittest.TestCase):
         self.addCleanup(env.stop)
         self.d = tracked_mkdtemp()
         subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)  # plan_check.check_git_paths wants Predicted paths inside a git repo
-        for f in ("a/x.js", "src/core/a.js"):  # anchors in the sample tasks must point at real files (plan_check.check_refs)
+        # anchors in the sample tasks must point at real files (plan_check.check_refs); t.js is the Test target (done-missing)
+        for f in ("a/x.js", "src/core/a.js", "t.js"):
             os.makedirs(os.path.dirname(os.path.join(self.d, f)), exist_ok=True)
             Path(os.path.join(self.d, f)).write_text("\n" * 20, encoding="utf-8")
         Path(os.path.join(self.d, ".gitignore")).write_text(".work/\np.txt\npipeline.json\n", encoding="utf-8")  # files the tests write later

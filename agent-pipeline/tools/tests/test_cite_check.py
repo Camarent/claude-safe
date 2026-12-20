@@ -91,6 +91,10 @@ class CiteCheck(unittest.TestCase):
             ["core.md:9 cites progress.py:100 but progress.py is ambiguous: a/progress.py, b/progress.py"],
         )
 
+    def test_bare_name_prefers_root_file_over_nested_same_name(self):
+        wt = self.tree({"progress.py": progress_py(136), "a/progress.py": progress_py(136)})
+        self.assertEqual(cite_msgs(wt, "see progress.py:100", "core.md:9"), [])
+
     def test_bare_name_ignores_dev_cache_dir(self):
         wt = self.tree({".uv/venv/lib/progress.py": progress_py(136), "scripts/smoke/progress.py": progress_py(136)})
         self.assertEqual(cite_msgs(wt, "see progress.py:100", "core.md:9"), [])

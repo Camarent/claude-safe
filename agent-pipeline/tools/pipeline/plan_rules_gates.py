@@ -11,11 +11,13 @@ from .configuration import (
     DOC_PATHS,
     DOCS_WAVE_DIR,
     DOCS_WAVE_PREFIX,
+    PIN_TESTS_NOT_SIZED,
     PREREQ_WARN_PREFIX,
     TASK_DIR_WEIGHT,
     TASK_FILES_FAIL,
 )
 from .plan_files import paths_in, task_type
+from .plan_pins import pinning_tests
 from .util import read_text
 from .worktree import nested_repo_of, nested_repos
 
@@ -24,7 +26,7 @@ TASK_MENTION_RE = re.compile(r"(?<![\w./-])task-(\d+)(?![\w/-])")  # a path part
 OTHER_SCOPE_RE = re.compile(r"\btask-\d+\s+(?:of|in)\s+(?:phase|stage)\b", re.I)  # `task-3 of phase 01`: a task of another phase, not of this stage
 
 
-def _transitive_deps(ents, tid):
+def transitive_deps(ents, tid) -> set:
     """-> the ids TID depends on, directly or through other tasks."""
     by = {e["id"]: e for e in ents}
     seen: set = set()
@@ -46,7 +48,7 @@ def check_unlisted_prereq(d, e, ents) -> list[str]:
     ]  # a retry addendum is the lead's note of the moment, not the plan
     text = "\n".join(ln for ln in body.splitlines() if not ln.startswith(("#", "Wave:", "Pattern:", "Depends:")))
     named = {f"task-{n}" for n in TASK_MENTION_RE.findall(OTHER_SCOPE_RE.sub("", text))} - {tid}
-    held = _transitive_deps(ents, tid)
+    held = transitive_deps(ents, tid)
     late = sorted((t for t in named if t in by and by[t]["wave"] >= wave and t not in held), key=lambda t: int(t[5:]))
     return (
         [
@@ -67,7 +69,7 @@ def check_docs_wave(d, e, ents) -> list[str]:
     own = paths_in(read_text(os.path.join(d, tid + ".md")))
     if not own or not all(_is_docs_path(p) for p in own):
         return []
-    held = _transitive_deps(ents, tid)
+    held = transitive_deps(ents, tid)
     code = sorted(
         (
             x["id"]
@@ -120,15 +122,16 @@ def _bulk_warning(tid, text):
     return []
 
 
-def predicted_weight(text) -> int:
-    """-> the size of a task file's Predicted paths in files: a directory or glob entry counts as TASK_DIR_WEIGHT files."""
-    return sum(TASK_DIR_WEIGHT if p.endswith("/") or glob.has_magic(p) else 1 for p in set(paths_in(text)))
+def predicted_weight(text, pinners=frozenset()) -> int:
+    """-> the size of a task file's Predicted paths in files: a directory or glob entry counts as TASK_DIR_WEIGHT files. With PIN_TESTS_NOT_SIZED, the PINNERS test files (plan_pins.pinning_tests) are not counted."""
+    paths = set(paths_in(text)) - (pinners if PIN_TESTS_NOT_SIZED else frozenset())
+    return sum(TASK_DIR_WEIGHT if p.endswith("/") or glob.has_magic(p) else 1 for p in paths)
 
 
-def check_task_size(d, tid) -> list[str]:
-    """Problems for one task file: more than TASK_FILES_FAIL predicted files (error); a `size:` warning for a hand edit over BULK_MIN rows."""
+def check_task_size(d, tid, repo=None) -> list[str]:
+    """Problems for one task file: more than TASK_FILES_FAIL predicted files (error); a `size:` warning for a hand edit over BULK_MIN rows. REPO, when given, lets the pin tests of the task's data files go uncounted."""
     text = read_text(os.path.join(d, tid + ".md"))
-    n = predicted_weight(text)
+    n = predicted_weight(text, pinning_tests(text, repo) if repo else frozenset())
     if n > TASK_FILES_FAIL:
         return [f"{tid}: {n} predicted files (> {TASK_FILES_FAIL}): too big for one dev, architect: split by seam (one concern or module per task)"]
     return _bulk_warning(tid, text)

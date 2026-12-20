@@ -1,0 +1,18 @@
+"""Plan-size settings: how many files a task may list (plan_rules_gates.predicted_weight)."""
+
+PIN_TESTS_NOT_SIZED = True  # a test file that plan_pins requires for a data or setting file a task edits is not counted toward TASK_FILES_FAIL
+
+# fnmatch globs of generated-list paths (API exports, knip baseline, pinned lists): a gate rewrites them, so a Done that names one needs it in Predicted paths (plan_done_generated.check)
+GENERATED_LIST_GLOBS = ("*api-exports*", "*knip*baseline*.json", "*pinned*.txt")
+
+# lowercase phrases that mark a Goal or Done line as a container registry digest pin (plan_entry_paths.digest_pin_problems): a pin is an ops step
+DIGEST_PIN_WORDS = ("@sha256:", "image digest", "digest pin", "pin the digest", "digest-pinned")
+
+# Done and Test targets (plan_done_exist.check): a token ending in one of these file extensions is a path when it has a `/` or a lowercase bare name; a Done that names a missing one errors `done-missing:`
+DONE_PATH_EXTS = ("py", "md", "sh", "json", "toml", "txt", "ts", "tsx", "js", "yml", "yaml", "cfg", "ini", "sql", "html", "css")
+DONE_MISSING_PREFIX = "done-missing:"  # error prefix: a Done or Test path is neither in the repo nor a Predicted path visible to the task
+
+# a Test: line that matches DB_TEST_RE is a DB test; its task then needs a `DB env:` line (plan_done_exist.check), or the warning `db-env:` follows
+DB_TEST_RE = r"pg\.sh|postgres|\bdb[-_ ]?tests?\b"
+DB_ENV_FIELD = "DB env"  # the task-file field that names the DB env command (for example `DB env: pg.sh env`)
+DB_ENV_WARN_PREFIX = "db-env:"  # warning prefix of a DB test with no DB env field
