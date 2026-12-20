@@ -3,6 +3,21 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.28] - 2026-12-20
+
+### Added
+
+- hook-site check warns on a Goal/Done/Scope hook claim the named file never calls
+
+### Fixed
+
+- check_hook_site reads pipeline texts only when a claim exists
+- generated: Done check also flags header-marked generated files
+
+### Changed
+
+- document generated header marker and hook-site warning
+
 ## [0.6.27] - 2026-12-20
 
 ### Added
