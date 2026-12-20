@@ -9,6 +9,7 @@ Each worker gets a session dir (named with the worker id); each test gets its ow
 
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -33,6 +34,13 @@ _SUITE_ENV = {
     "PIPELINE_NO_LEADS": "1",
     "LOCALDEV_HOME": str(Path(__file__).resolve().parents[1] / "localmodel" / "data"),
 }
+
+# Unit-gate markers, deselected by `scripts/dev.sh pytest` (-m "not db and not integration"):
+# a test under the integration folder is marked `integration` by path, a test using the `db` fixture is marked `db`.
+INTEGRATION_MARKER = "integration"
+INTEGRATION_DIR = Path(__file__).resolve().parent / "integration"
+DB_MARKER = "db"
+DB_FIXTURE = "db"
 
 _session_dir: Path | None = None
 _trap_log: Path | None = None  # calls of the trapped claude and gh commands, read at session end
@@ -97,6 +105,26 @@ def _charge_trapped_calls() -> None:
     if new:
         lines = "\n".join(f"  {call[:CALL_PREVIEW]}" for call in new)
         raise RuntimeError(f"claude or gh was called for real during this test (inject a fake instead):\n{lines}")
+
+
+@pytest.fixture
+def db() -> Iterator[sqlite3.Connection]:
+    """In-memory scratch database; tests using it are auto-marked `db` and deselected from the unit gate."""
+    con = sqlite3.connect(":memory:")
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Auto-mark for the unit gate: `db` on every test using the DB fixture, `integration` on the integration folder."""
+    del config  # pytest hook signature; unused here
+    for item in items:
+        if isinstance(item, pytest.Function) and DB_FIXTURE in item.fixturenames:
+            item.add_marker(DB_MARKER)
+        if INTEGRATION_DIR in Path(item.path).parents:
+            item.add_marker(INTEGRATION_MARKER)
 
 
 @pytest.fixture(autouse=True)

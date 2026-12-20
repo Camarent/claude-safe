@@ -125,6 +125,10 @@ disable_error_code = ["func-returns-value", "method-assign"]
 testpaths = ["agent-pipeline/tools/tests"]
 python_files = ["test_*.py"]
 pythonpath = ["agent-pipeline/tools"]
+markers = [
+    "integration: tests under tests/integration, auto-marked by path (tests/conftest.py); run by scripts/dev.sh itest",
+    "db: tests using the db fixture, auto-marked by fixture use (tests/conftest.py); deselected from the unit gate",
+]
 
 [tool.coverage.run]
 source = ["agent-pipeline/tools", "scripts"]
