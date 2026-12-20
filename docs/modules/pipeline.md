@@ -196,3 +196,14 @@ Each module below keeps one job under `agent-pipeline/tools/`. Most were split o
 - Acceptance PR body: the acceptance reviewer reads the full stage PR body from the `PR_BODY_FILE` file in the stage reports folder, not from a shortened copy in its brief. `acceptance.py` writes that file before the review starts.
 - Fixer reset on retry: a lead `orch.py retry` resets the fixer `needs-lead` refusal for the ask it retries, so the auto-fixer runs again on that ask. Other asks keep their refusal.
 - Retry dispatch line: `orch.py retry` prints one stderr line per retried step, `RETRY_QUEUED_LINE`, naming the dispatches queued for that step (ids joined with `RETRY_QUEUED_SEP`). The stdout JSON is unchanged.
+
+## Later-clear-23: plan-check kinds, done paths, DB marker, merge retry
+- Non-repo task: `nonrepo:` (error, `plan_nonrepo.check`) fires on a code task whose Predicted paths hold no relative path inside the repo. Report, research and ops tasks pass. The fix is to move the work to an ops step or the request file.
+- Generated-list Done: `generated:` (warning, `plan_done_generated.check`) fires when a Done names a generated-list path (API exports, the knip baseline, pinned lists) that Predicted paths do not list. A gate rewrites such a file, so the task must list it.
+- Done and Test targets: `done-missing:` (error, `plan_done_exist`) fires when a Done or Test target must exist at run time and does not. A token needs a path shape before it counts as a path.
+- DB env field: `db-env:` (warning, `plan_done_exist._db_env`) fires when a Test line runs a DB test and the task has no non-empty DB env field.
+- Ignored path: `ignored-path:` (error, `plan_entry_paths.ignored_path_problems`) fires on a non-report task whose Predicted path is git-ignored or outside the job worktree.
+- Pin-test exemption: the pins rule (`plan_pins`) never asks for a test file to pin another file. A test path is not pinnable, so a test edit needs no pin line.
+- Root-first path resolution: a bare file name in a Done or citation resolves to the root-level file when one exists, before any nested file of the same name.
+- DB marker rule: the test conftest marks a test that uses the `db` fixture as `db`, and the unit gate deselects it (`-m "not db and not integration"`). A DB test therefore runs only in a DB-enabled gate, never in the unit gate.
+- Merge retry, gate only: with the `merge_fix_conflict_only` setting on, a merge FAIL that names no conflict dispatches no merger; it goes to the lead with a retry hint. Only a conflict reaches a merger. A red gate after a script merge still goes to the fix-gate dev.
