@@ -94,6 +94,7 @@ from .plan_rules_gates import (  # noqa: F401 re-export: pre-split names of pipe
     check_untracked,
     git_state,
     protected_gates,
+    transitive_deps,
     untracked_problems,
 )
 from .stagedir import workspace_of

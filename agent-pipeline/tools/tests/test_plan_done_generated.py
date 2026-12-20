@@ -14,6 +14,7 @@ TID = "task-1"  # one task id for every case; asserts use TID, not a literal
 LISTED = "docs/api-exports.json"  # matches a GENERATED_LIST_GLOBS entry
 PREDICTED_SRC = "src/app.py"  # a plain repo file the task edits
 UNLISTED = "src/other.py"  # a plain repo file no generated list names
+DOTTED_LISTED = "api-exports.json"  # a dotted bare name (no slash) matching the *api-exports* GENERATED_LIST_GLOBS entry
 KNIP_BASELINE = "tools/knip-baseline.json"  # matches the *knip*baseline*.json GENERATED_LIST_GLOBS entry
 
 
@@ -43,6 +44,22 @@ class DoneGeneratedCheck(unittest.TestCase):
 
     def test_done_naming_an_unlisted_path_is_silent(self):
         self.assertEqual(self.check([PREDICTED_SRC], f"`{UNLISTED}` gains a test"), [])
+
+    def test_done_naming_a_dotted_bare_listed_name_warns(self):
+        out = self.check([PREDICTED_SRC], f"`{DOTTED_LISTED}` gains the new export")
+        self.assertEqual(len(out), 1)
+        self.assertIn(DOTTED_LISTED, out[0])
+
+    def test_done_with_a_capitalised_prose_dotted_word_is_silent(self):
+        self.assertEqual(self.check([PREDICTED_SRC], "Node.js gains the new export"), [])
+
+    def test_done_line_inside_a_fenced_block_still_warns(self):
+        # Pins the generated rule's raw read: a `Done:` line in a code sample is still judged, as before the done_tokens share.
+        text = f"Predicted paths: {PREDICTED_SRC}\n```\nDone: `{LISTED}` gains the new export\n```\n"
+        Path(self.d, TID + ".md").write_text(text, encoding="utf-8")
+        out = plan_done_generated.check(self.d, TID)
+        self.assertEqual(len(out), 1)
+        self.assertIn(LISTED, out[0])
 
     def test_done_without_a_path_is_silent(self):
         self.assertEqual(self.check([PREDICTED_SRC], "the suite passes"), [])

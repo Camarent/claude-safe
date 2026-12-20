@@ -5,7 +5,7 @@ import re
 
 from .configuration import DB_ENV_FIELD, DB_ENV_WARN_PREFIX, DB_TEST_RE, DONE_MISSING_PREFIX, DONE_PATH_EXTS
 from .plan_files import paths_in, task_paths
-from .plan_rules_gates import _transitive_deps
+from .plan_rules_gates import transitive_deps
 from .task_text import field
 from .util import read_text
 
@@ -21,14 +21,24 @@ def _is_path(token) -> bool:
     return "/" in token or stem == stem.lower()
 
 
+def _raw_field(text, name) -> list[str]:
+    """-> the values of every `NAME:` line of TEXT, fenced code blocks included (the read the generated rule always made)."""
+    return re.findall(rf"^{re.escape(name)}:[ \t]*(.*?)[ \t]*$", text, re.M)
+
+
+def done_tokens(text, fields, *, include_fences=False) -> list[str]:
+    """-> the word tokens (TOKEN_RE) of the values of the FIELDS (task field names such as `Done`) of TEXT, in file order. Fenced code blocks are skipped unless INCLUDE_FENCES."""
+    read = _raw_field if include_fences else field
+    return [tok for name in fields for value in read(text, name) for tok in TOKEN_RE.findall(value)]
+
+
 def _targets(text) -> set[str]:
     """-> the repo-relative paths that the Done and Test fields of TEXT name."""
     out = set()
-    for value in field(text, "Done") + field(text, "Test"):
-        for token in TOKEN_RE.findall(value):
-            path = token.removeprefix("./").rstrip(".")
-            if _is_path(path):
-                out.add(path)
+    for token in done_tokens(text, ("Done", "Test")):
+        path = token.removeprefix("./").rstrip(".")
+        if _is_path(path):
+            out.add(path)
     return out
 
 
@@ -38,7 +48,7 @@ def _visible_ids(ents, tid) -> set[str]:
     if me is None:
         return set()
     earlier = {e["id"] for e in ents if e["wave"] < me["wave"]}
-    return earlier | _transitive_deps(ents, tid)
+    return earlier | transitive_deps(ents, tid)
 
 
 def _done_missing(d, tid, repo, ents) -> list[str]:

@@ -53,6 +53,7 @@ HEAD_DEFINED = [
     "TASK_MENTION_RE",
     "OTHER_SCOPE_RE",
     "_transitive_deps",
+    "transitive_deps",
     "check_unlisted_prereq",
     "_is_docs_path",
     "check_docs_wave",

@@ -214,6 +214,7 @@ from .plan_rules import per_file_problems as per_file_problems
 from .plan_rules import protected_gates as protected_gates
 from .plan_rules import reads_as_prose as reads_as_prose
 from .plan_rules import release_flag_problems as release_flag_problems
+from .plan_rules import transitive_deps as transitive_deps
 from .plan_testcmd import check_bare_test_runner as check_bare_test_runner
 from .plan_testcmd import check_cov_test as check_cov_test
 from .plan_testcmd import check_gate_usage as check_gate_usage

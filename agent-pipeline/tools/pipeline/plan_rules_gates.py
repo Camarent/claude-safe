@@ -26,7 +26,7 @@ TASK_MENTION_RE = re.compile(r"(?<![\w./-])task-(\d+)(?![\w/-])")  # a path part
 OTHER_SCOPE_RE = re.compile(r"\btask-\d+\s+(?:of|in)\s+(?:phase|stage)\b", re.I)  # `task-3 of phase 01`: a task of another phase, not of this stage
 
 
-def _transitive_deps(ents, tid):
+def transitive_deps(ents, tid) -> set:
     """-> the ids TID depends on, directly or through other tasks."""
     by = {e["id"]: e for e in ents}
     seen: set = set()
@@ -39,6 +39,9 @@ def _transitive_deps(ents, tid):
     return seen
 
 
+_transitive_deps = transitive_deps  # the private name the other pipeline modules import
+
+
 def check_unlisted_prereq(d, e, ents) -> list[str]:
     """`prereq:` warning (never fails a check): the task file names another task of the stage in the same wave or a later one that the task does not depend on, directly or through others. Tasks of one wave start together from the same base, so work the brief needs from such a task is not there; add it with `cs-plan edit-task --id N --depends M`, which moves the task to the wave after M (an earlier wave is merged before this task starts, so it needs no line)."""
     tid, wave = e["id"], e["wave"]
@@ -48,7 +51,7 @@ def check_unlisted_prereq(d, e, ents) -> list[str]:
     ]  # a retry addendum is the lead's note of the moment, not the plan
     text = "\n".join(ln for ln in body.splitlines() if not ln.startswith(("#", "Wave:", "Pattern:", "Depends:")))
     named = {f"task-{n}" for n in TASK_MENTION_RE.findall(OTHER_SCOPE_RE.sub("", text))} - {tid}
-    held = _transitive_deps(ents, tid)
+    held = transitive_deps(ents, tid)
     late = sorted((t for t in named if t in by and by[t]["wave"] >= wave and t not in held), key=lambda t: int(t[5:]))
     return (
         [
@@ -69,7 +72,7 @@ def check_docs_wave(d, e, ents) -> list[str]:
     own = paths_in(read_text(os.path.join(d, tid + ".md")))
     if not own or not all(_is_docs_path(p) for p in own):
         return []
-    held = _transitive_deps(ents, tid)
+    held = transitive_deps(ents, tid)
     code = sorted(
         (
             x["id"]
