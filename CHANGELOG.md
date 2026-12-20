@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.29] - 2026-12-20
+
+### Changed
+
+- document gate artifact mtime slack
+
 ## [0.6.28] - 2026-12-20
 
 ### Added
