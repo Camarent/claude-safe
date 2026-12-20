@@ -189,7 +189,6 @@ from .plan_report import check_type_inputs as check_type_inputs
 from .plan_required_checks import check_required_checks as check_required_checks
 from .plan_research_hint import check_research_hint as check_research_hint
 from .plan_rules import _same as _same
-from .plan_rules import _transitive_deps as _transitive_deps
 from .plan_rules import acceptance_problems as acceptance_problems
 from .plan_rules import check_affected_tests as check_affected_tests
 from .plan_rules import check_docs_target as check_docs_target

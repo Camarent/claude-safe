@@ -190,7 +190,6 @@ NAMES = [
     "WORK_DIR",
     "_cite_msg",
     "_resolve_bare",
-    "_transitive_deps",
     "transitive_deps",
     "cites",
     "gitx",
@@ -210,9 +209,9 @@ class PlanCheckNamesTest(unittest.TestCase):
         missing = [name for name in NAMES if not hasattr(plan_check, name)]
         self.assertEqual(missing, [])
 
-    def test_name_list_is_unique_and_has_193_entries(self):
+    def test_name_list_is_unique_and_has_192_entries(self):
         self.assertEqual(len(NAMES), len(set(NAMES)))
-        self.assertEqual(len(NAMES), 193)
+        self.assertEqual(len(NAMES), 192)
 
 
 if __name__ == "__main__":

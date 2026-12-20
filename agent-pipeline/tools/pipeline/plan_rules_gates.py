@@ -39,9 +39,6 @@ def transitive_deps(ents, tid) -> set:
     return seen
 
 
-_transitive_deps = transitive_deps  # the private name the other pipeline modules import
-
-
 def check_unlisted_prereq(d, e, ents) -> list[str]:
     """`prereq:` warning (never fails a check): the task file names another task of the stage in the same wave or a later one that the task does not depend on, directly or through others. Tasks of one wave start together from the same base, so work the brief needs from such a task is not there; add it with `cs-plan edit-task --id N --depends M`, which moves the task to the wave after M (an earlier wave is merged before this task starts, so it needs no line)."""
     tid, wave = e["id"], e["wave"]
