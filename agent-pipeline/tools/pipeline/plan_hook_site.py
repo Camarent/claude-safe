@@ -32,9 +32,12 @@ def _claims(text) -> set[tuple[str, str]]:
 
 def check_hook_site(d, tid, root=None) -> list[str]:
     """`hook-site:` warnings for task TID: each claimed (symbol, file) whose matching pipeline file never calls the symbol. ROOT defaults to the pipeline folder of the tools."""
+    claims = sorted(_claims(read_text(os.path.join(d, tid + ".md"))))
+    if not claims:
+        return []  # no claim: skip the pipeline read
     texts = _pipeline_texts(os.path.join(TOOLS_DIR, HOOK_SITE_SUBDIR) if root is None else root)
     probs: list[str] = []
-    for sym, name in sorted(_claims(read_text(os.path.join(d, tid + ".md")))):
+    for sym, name in claims:
         for rel in sorted(r for r in texts if r == name or r.endswith("/" + name)):
             if _calls(texts[rel], sym):
                 continue

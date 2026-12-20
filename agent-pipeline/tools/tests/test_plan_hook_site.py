@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_hook_site
@@ -67,6 +68,15 @@ class T(unittest.TestCase):
         self.write(self.root, HOOK, DEFINES)
         self.task(f"Notes: `{SYM}` is hooked in `{HOOK}`.")
         self.assertEqual(self.check(), [])
+
+    def test_task_without_claim_never_reads_pipeline(self):
+        def boom(_root):
+            raise AssertionError("pipeline texts read for a task with no claim")
+
+        self.write(self.root, HOOK, CALLS)
+        self.task(f"Goal: `{SYM}` lives in `{HOOK}`, nothing more.")
+        with unittest.mock.patch.object(plan_hook_site, "_pipeline_texts", boom):
+            self.assertEqual(self.check(), [])
 
     def test_claimed_file_missing_from_pipeline_stays_silent(self):
         self.write(self.root, OTHER, CALLS)
