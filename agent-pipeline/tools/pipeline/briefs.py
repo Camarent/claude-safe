@@ -180,6 +180,7 @@ from .briefs_notes import (
     stage_has_docs_task as stage_has_docs_task,
 )
 from .configuration import (
+    DONE_PROOF_NOTE,
     EV_DISPATCH,
     EV_REPORT,
     GATE_OUTPUT_CHARS,
@@ -437,6 +438,11 @@ def dev_notes(task_file, rework_file) -> str:
     )
 
 
+def done_proof_note(task_file) -> str:
+    """Reviewer and rework brief sentence: where a Done item's proof comes from, and the task file to name when that proof is not in the diff."""
+    return DONE_PROOF_NOTE.format(path=task_file)
+
+
 def scope_review_note(a, task_id) -> str:
     """Reviewer brief sentence naming the task's scope-list report in the stage's reports folder (the files changed outside the Predicted paths)."""
     path = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, REPORTS_DIR, SCOPE_REPORT_NAME.format(task=task_id))
@@ -475,9 +481,10 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             + lead_note(t)
             + guidelines_note(t, ws)
             + dev_report_prose_note(read_text(t))
+            + (done_proof_note(t) if rework_file else "")
         )
         return f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/TASKS.md).{extra} Mark nothing yourself. {_where(a, task)}{out}"
-    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{scope_review_note(a, task['id'])}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{out}"
+    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{scope_review_note(a, task['id'])}{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{out}"
 
 
 def plan_fix_prompt(a, task, rid, why, report) -> str:

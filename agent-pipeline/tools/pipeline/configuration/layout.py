@@ -71,6 +71,7 @@ SCOPE_EMPTY_NOTE = "Scope list: the job changed no file outside the Predicted pa
 SCOPE_ERROR_NOTE = "Scope list could not run: {error}"  # the scope report's text when the job's changed files cannot be read (no git, no job)
 SCOPE_WHY = "scope list: the files the job changed outside the Predicted paths, by script; the reviewer judges them, never a FAIL by itself"  # the why word of the scope-list dispatch (script_ids matches it)
 SCOPE_REVIEW_NOTE = " Scope list: {path} names the files the job changed outside its Predicted paths. A listed file is no FAIL by itself: judge it against the done criteria."  # reviewer brief: the scope report of the task
+DONE_PROOF_NOTE = " Done proof: judge each Done item by the diff and the worktree files only; the PR body and the report are not proof. A Done item whose proof is not in the diff is a task-file defect: report it with the task file path {path}, not as FAIL."  # review brief and rework brief: where a Done item's proof comes from
 OLD_RUN_DIR = "old-run"  # feature folder: cs-plan run moves the reports of an earlier run of the same feature name into <this>/reports
 OLD_RUN_NAME_FORMAT = "{base}-{n}"  # the name of a further old-run folder once <OLD_RUN_DIR> exists: n = 2, 3, ...
 CARRIED_SECTION = "Carried from earlier phases"  # TASKS.md heading of a phase after the first: each earlier item is a task line or a `not needed: reason` line
