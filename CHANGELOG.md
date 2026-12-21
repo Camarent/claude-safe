@@ -3,6 +3,27 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.31] - 2026-12-21
+
+### Added
+
+- cleanup tasks need docs-link and dead-code scan in Test
+
+### Fixed
+
+- sort plan_dryrun imports for ruff I001
+- sort import block to clear ruff I001
+- keep scope_review_note in briefs.py, done_proof_note beside it
+- join check reads the diff past the reviewer cut, skip blank pairs, literals to configuration
+- sort plan_check_task imports to clear ruff I001
+- rename solo-pass constant to clear S105 finding
+
+### Changed
+
+- document plan run lock, solo rerun, plan-check rules and Done proof
+- move test drain timeout to configuration, one run_timed runner
+- move acceptance checklist check to acceptance to keep cli_plan under the line limit
+
 ## [0.6.30] - 2026-12-21
 
 ### Fixed
