@@ -1,17 +1,27 @@
 """plan.py testrun: run each task's `Test:` line once in a throwaway worktree of the repo HEAD before dispatch, and reject a line that cannot validate its task (no test matches, bad command, a setup failure on a module or file the task does not create). Each line runs with the project's test_env. A failing test is accepted: the change it checks is the missing work. Tasks of Type webtest or report are skipped; the checkout and `.work` stay untouched."""
 
+import contextlib
 import fnmatch
 import glob
 import os
 import shlex
+import signal
+import subprocess
 import sys
 import tempfile
 import time
 
 from . import gitx, task_text
-from .configuration import PLAN_TESTRUN_TMP_PREFIX, SETUP_FAILURE, TESTRUN_MISSING_RUNNER_EXIT, TESTRUN_SYNC_SETTING
+from .configuration import (
+    DRYRUN_SHELL,
+    GATE_TIMEOUT_S,
+    PLAN_TESTRUN_TMP_PREFIX,
+    SETUP_FAILURE,
+    TEST_DRAIN_S,
+    TESTRUN_MISSING_RUNNER_EXIT,
+    TESTRUN_SYNC_SETTING,
+)
 from .configuration.project import project, test_env
-from .plan_dryrun import run_in
 from .plan_files import paths_in, read_entries, task_type
 from .plan_rules_gates import transitive_deps
 from .util import read_text
@@ -25,6 +35,30 @@ PY_EXT = ".py"  # a module file: a dotted module name maps to `<path>.py`
 INIT_FILE = "__init__.py"  # a package: a dotted module name maps to `<path>/__init__.py`
 PATH_SEP = "/"
 MODULE_SEP = "."
+TEST_TIMEOUT_EXIT = 124  # exit of a Test line the step time limit killed (the timeout(1) convention)
+
+
+def run_timed(wt, cmd, env=None, timeout_s=GATE_TIMEOUT_S) -> tuple[int, str]:
+    """-> (exit code, stdout+stderr) of one Test line CMD run by the shell in WT; ENV (a dict) is added to the environment. A line still going at TIMEOUT_S (default GATE_TIMEOUT_S) is killed with its whole process group and gives TEST_TIMEOUT_EXIT."""
+    with subprocess.Popen(
+        [*DRYRUN_SHELL, cmd],
+        cwd=wt,
+        env={**os.environ, **(env or {})},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+        start_new_session=True,
+    ) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError):  # the group already ended
+                os.killpg(proc.pid, signal.SIGKILL)
+            with contextlib.suppress(subprocess.TimeoutExpired):  # an escaped child holds the pipes
+                proc.communicate(timeout=TEST_DRAIN_S)
+            return TEST_TIMEOUT_EXIT, f"timed out after {timeout_s} s"
+    return proc.returncode, out + err
 
 
 def sync_cmd_of(repo) -> str | None:
@@ -110,9 +144,11 @@ def setup_problem(tid, cmd, output, predicted, wt=None) -> str:
 
 
 def judge(tid, cmd, code, output, predicted=(), wt=None) -> str:
-    """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the Predicted paths of the task and of its dependencies, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module the task does not create, or a missing file the Test line names, is a setup problem. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
+    """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the Predicted paths of the task and of its dependencies, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module the task does not create, or a missing file the Test line names, is a setup problem. A Test line killed at the step time limit (TEST_TIMEOUT_EXIT) is a problem: it must be narrowed. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
     if code == TESTRUN_MISSING_RUNNER_EXIT:
         return ""
+    if code == TEST_TIMEOUT_EXIT:
+        return f"{tid}: Test `{cmd}` exceeds the step time limit ({GATE_TIMEOUT_S} s): narrow it to the task's own test file(s)"
     if code == NO_MATCH_EXIT or "no test files match" in output:
         if creates_tests(cmd, predicted, wt):
             return ""
@@ -143,7 +179,7 @@ def _run_line(runner, wt, cmd, env, sync_cmd, synced) -> tuple[int, str, bool]:
     return code, out, synced
 
 
-def testrun_stage(d, repo, runner=run_in, sync_cmd=None) -> tuple[int, list[str]]:
+def testrun_stage(d, repo, runner=run_timed, sync_cmd=None) -> tuple[int, list[str]]:
     """-> (count of Test lines run, problems) over the tasks of stage D; each line runs once by RUNNER(wt, cmd) in a throwaway detached worktree of REPO HEAD (removed afterwards). A line that exits TESTRUN_MISSING_RUNNER_EXIT gets one `setup:` note on stderr, not a problem: when SYNC_CMD is set it runs once in the worktree first and the line runs again."""
     ents = read_entries(d)
     texts = {e["id"]: read_text(os.path.join(d, e["id"] + ".md")) for e in ents}
