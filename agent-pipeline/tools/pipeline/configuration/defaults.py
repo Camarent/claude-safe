@@ -1,5 +1,6 @@
 """Per-project setting defaults (PROJECT_DEFAULTS), the security audit path and word lists and the auditor remit table."""
 
+from .layout import PREFLIGHT_SOLO_DEFAULT
 from .limits import PREREVIEW_SKIP_REVIEWER
 from .pipeline_src import PIPELINE_SRC_DIR
 from .planning import GENERATED_MARKER_RE
@@ -203,6 +204,7 @@ PROJECT_DEFAULTS: dict = {
     "gate_artifact_keep": GATE_ARTIFACT_KEEP_DEFAULT,  # run folders of one task a red task gate run keeps as artifacts, the newest ones (gate_artifacts.py); older ones are removed
     "gate_watch": [],  # folders below the main checkout (e.g. ["workspace/progress"]) a task gate must not change: the gate report warns, naming the changed paths and the tests that mention them; [] = off
     "preflight_gates": True,  # plan.py run / wave.py run / wave.py feature run the gates on the base first and refuse a red base; false = no check
+    "preflight_solo_rerun": PREFLIGHT_SOLO_DEFAULT,  # command the red-base preflight runs once with only its failed test ids ({ids} = shell-quoted ids): a id green there is a load flake, red there a real red; "" = no rerun
     "serve_commands": [],  # extra command prefixes servectl may start (the project's own dev server), e.g. ["npm run serve"]; the loopback static server is always allowed (SERVE_DEFAULT_COMMANDS). A prefix ending in <port> takes exactly one port word
     "publish": {},  # {artifact_url: {"cwd": dir below the project, "build": one command, "page": file below cwd, "files": {published_path: file below cwd}}}: the republish step rebuilds the page and publishes it in place; see publish_entries
     "missing_binaries": [
@@ -272,6 +274,7 @@ TEST_ENV_KEY = "test_env"  # the PROJECT_DEFAULTS key above: env vars the test c
 REGENERATE_KEY = "regenerate_after_merge"  # the PROJECT_DEFAULTS key above: generated files a wave merge regenerates and commits
 LAUNCHER_KEY = "launcher"  # the PROJECT_DEFAULTS key above: the repo's launcher command (launcher_guard.py)
 PREFLIGHT_KEY = "preflight_gates"  # the PROJECT_DEFAULTS key above
+PREFLIGHT_SOLO_KEY = "preflight_solo_rerun"  # the PROJECT_DEFAULTS key above
 EMPTY_TEST_KEY = "empty_test_gate"  # the PROJECT_DEFAULTS key (empty_tests.py gate switch)
 EMPTY_TEST_DEFAULT = True  # the key when pipeline.json does not set it
 EMPTY_TEST_MARKER_KEY = "empty_test_marker"  # the PROJECT_DEFAULTS key

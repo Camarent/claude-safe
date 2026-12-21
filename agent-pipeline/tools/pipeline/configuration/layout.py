@@ -136,5 +136,9 @@ MISSING_BINARIES_KEY = "missing_binaries"  # the PROJECT_DEFAULTS key above
 RED_BASE_MISSING_LINE = "missing binaries: {names} (install them, then rerun)"  # red-base message line naming the missing binaries
 RED_BASE_LAST_LINE = "blocked: base is red: {gate}; fix the base first"  # the last line of the red-base message
 KNOWN_RED_FAILED_RE = r"^FAILED (\S+)"  # a pytest short-summary line; group 1 = the failed test id
+PREFLIGHT_SOLO_DEFAULT = "scripts/dev.sh pytest {ids}"  # default command of the preflight solo rerun: runs the failed test ids alone; "" = no rerun
+PREFLIGHT_SOLO_IDS_MARK = "{ids}"  # placeholder in the solo rerun command for the shell-quoted failed test ids
+SOLO_GREEN_LINE = "{id}: passes alone (load flake)"  # red-base message line: a failed test id green on its solo rerun
+SOLO_FAIL_LINE = "{id}: fails alone (real red)"  # red-base message line: a failed test id still red on its solo rerun
 KNOWN_RED_LINE = "preflight: known-red only, passing for this run: {ids} (logged in {log})"  # stderr line when every red test id is a known one
 KNOWN_RED_NOTE = "- {date} red-base preflight ({stage}) known-red: {ids}; reason: base red on known test ids; evidence: {evidence}; treatment: fix stage for these ids"  # a later-notes bullet for a known-red run
