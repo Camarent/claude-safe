@@ -479,7 +479,7 @@ SCAN_FIELD_RE = (
     r"(?im)^(?:goal|test|done)\b[^\n:]*:(.*)$"  # the Goal, Test and Done lines of a task file: only these are searched for a scan tool (a Hit list line is not)
 )
 SCAN_TOOL_LOOK_RE = (
-    r"(?<![\w./-]){tool}(?![\w./-])"  # a scan tool name as a whole word, not a longer word and not a file name (knip.json); `{tool}` is filled per tool
+    r"(?<![\w./-]){tool}(?![\w/-]|\.\w)"  # a scan tool name as a whole word, not a longer word and not a file name (knip.json); `{tool}` is filled per tool
 )
 SCAN_TOOL_MSG = "a lead or scout step runs the tool and writes the hit list into the task file under a Hit list: line; the task does not run it"
 GENERATED_MARKER_KEY = "generated_marker"  # pipeline.json: regex; a tracked file whose first GENERATED_HEAD_LINES lines match it is a generated file

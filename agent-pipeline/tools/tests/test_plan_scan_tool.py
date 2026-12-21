@@ -1,9 +1,11 @@
 """plan_scan_tool.check_scan_tool: a task whose Goal, Test or Done line runs a scan tool (vulture, knip) gets one scan-tool error."""
 
 import os
+import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_scan_tool
 from pipeline.configuration import SCAN_TOOL_PREFIX
 
@@ -31,6 +33,15 @@ class ScanToolTest(unittest.TestCase):
     def test_one_error_per_task_file(self):
         got = self.check("Test: vulture .\nDone: knip --production\n")
         self.assertEqual(len(got), 1)
+
+    def test_tool_name_before_a_sentence_final_dot_or_comma_errors(self):
+        for line in ("Done: run vulture.", "Done: knip, then stop"):
+            got = self.check(f"{line}\n")
+            self.assertEqual(len(got), 1, line)
+            self.assertTrue(got[0].startswith(SCAN_TOOL_PREFIX), got[0])
+
+    def test_script_name_after_the_tool_name_does_not_match(self):
+        self.assertEqual(self.check("Done: vulture.py reports nothing\n"), [])
 
     def test_longer_word_containing_the_tool_name_does_not_match(self):
         self.assertEqual(self.check("Test: cs-qrun -- pytest vulturesque_test.py\nDone: knippers stay green\n"), [])
