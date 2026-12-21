@@ -26,7 +26,7 @@ from .configuration import (
 from .plan_check_doc_links import check_doc_links
 from .plan_check_network import check_network_need
 from .plan_check_ops_record import check_ops_record
-from .plan_check_scope import check_done_scope
+from .plan_check_scope import check_cleanup_test, check_done_scope
 from .plan_check_task_rules import (  # the affected-pin group; re-exported, plan_check imports it from here
     AFFECTED_PIN_CAP as AFFECTED_PIN_CAP,
 )
@@ -489,4 +489,5 @@ def check_new_rules(d, tid, repo) -> list[str]:
         + check_ops_record(d, tid, repo)
         + check_network_need(d, tid, repo)
         + check_done_scope(d, tid)
+        + check_cleanup_test(d, tid, repo, is_lead_verified)
     )
