@@ -202,6 +202,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .docs_join_check import task_join_notes
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
 from .util import TOOLS, read_text, swallowed
 from .ux_flows import flows_rel, variables
@@ -364,7 +365,7 @@ def gate_output(a, task) -> str:
     evs = [e for e in (getattr(a, "orch_events", None) or []) if e.get("task") == task["id"]]
     ids = _test_run_ids(evs)
     rep = next((e for e in reversed(evs) if e["ev"] == EV_REPORT and e.get("id") in ids and e.get("file")), None)
-    return read_text(rep["file"]).strip()[-GATE_OUTPUT_CHARS:] if rep else ""
+    return "\n".join(filter(None, [read_text(rep["file"]).strip()[-GATE_OUTPUT_CHARS:] if rep else "", *task_join_notes(a, task["id"])]))
 
 
 def _review_base(a, task):

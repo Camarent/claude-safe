@@ -19,6 +19,7 @@ _SUBMODULES = (
     "cite_check",
     "cleanup",
     "defaults",
+    "docs_join",
     "env",
     "errors",
     "flags",
