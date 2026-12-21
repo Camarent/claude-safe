@@ -31,6 +31,7 @@ claude-safe/                      git repo (master is the only long-lived branch
 - A test file that imports `pipeline` or `tests` puts the tools dir on `sys.path` above that import (`sys.path.insert(0, ...)` as in `test_gate_source_guards.py`). A single test file run alone, without the pyproject pythonpath, otherwise fails with ModuleNotFoundError. The guard `test_tests_syspath_guard.py` (`EXEMPT_UNTIL_FIXED`) fails a file that breaks this rule.
 - A test with no assertion needs the `# noassert:` marker and a reason on its def line or the line above; `pipeline/empty_tests.py` (testrun gate) reports the others.
 - Merge-only tests: files in `merge_only_tests` (pipeline.json) run only in the merge gate; a bare `dev.sh test` skips them, a PATTERN that names one selects it.
+- Scan tools (vulture, knip) are not in the dev sandbox allowlist and stay out of it: a task whose Goal, Test or Done runs one fails plan check (`scan-tool:`). The lead or scout runs the tool and writes the hit list into the task file.
 - Tests clean up after themselves (temp dirs, files, sockets, processes, worktrees, env): see `.claude/CLAUDE.md`; `ptest.py` and `tests/conftest.py` set a scratch `TMPDIR` per run as a safety net.
 
 ## How to add a step / an agent
