@@ -1,15 +1,27 @@
 """plan.py dryrun: run each task's `Dry run: <cmd>  # expect > N changes` line in a temp worktree of the repo and fail when the tool is a no-op. Opt-in per task; the checkout and `.work` stay untouched."""
 
+import contextlib
 import os
 import re
+import signal
 import subprocess
 import tempfile
 
 from . import gitx
-from .configuration import DRYRUN_COUNT_RE, DRYRUN_FIELD, DRYRUN_SHELL, DRYRUN_TIMEOUT_S
+from .configuration import (
+    DRYRUN_COUNT_RE,
+    DRYRUN_FIELD,
+    DRYRUN_SHELL,
+    DRYRUN_TIMEOUT_S,
+    GATE_TIMEOUT_S,
+    TEST_DRAIN_S,
+    TEST_TIMEOUT_EXIT,
+)
 from .plan_files import read_entries
 from .plan_rules import _field, parse_dryrun
 from .util import read_text
+
+TIMED_OUT_RE = re.compile(r"timed out after (\S+) s")  # run_timed output of a killed line: the limit it names
 
 
 def effect_count(output) -> int:
@@ -18,22 +30,32 @@ def effect_count(output) -> int:
     return int(m[1]) if m else 0
 
 
+def run_timed(wt, cmd, env=None, timeout_s=GATE_TIMEOUT_S) -> tuple[int, str]:
+    """-> (exit code, stdout+stderr) of one shell line CMD run by the shell in WT; ENV (a dict) is added to the environment. A line still going at TIMEOUT_S (default GATE_TIMEOUT_S) is killed with its whole process group and gives TEST_TIMEOUT_EXIT."""
+    with subprocess.Popen(
+        [*DRYRUN_SHELL, cmd],
+        cwd=wt,
+        env={**os.environ, **(env or {})},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+        start_new_session=True,
+    ) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError):  # the group already ended
+                os.killpg(proc.pid, signal.SIGKILL)
+            with contextlib.suppress(subprocess.TimeoutExpired):  # an escaped child holds the pipes
+                proc.communicate(timeout=TEST_DRAIN_S)
+            return TEST_TIMEOUT_EXIT, f"timed out after {timeout_s} s"
+    return proc.returncode, out + err
+
+
 def run_in(wt, cmd, env=None) -> tuple[int, str]:
-    """-> (exit code, stdout+stderr) of CMD run by the shell in WT; ENV (a dict) is added to the environment of the run."""
-    try:
-        r = subprocess.run(
-            [*DRYRUN_SHELL, cmd],
-            cwd=wt,
-            env={**os.environ, **(env or {})},
-            capture_output=True,
-            text=True,
-            errors="replace",
-            timeout=DRYRUN_TIMEOUT_S,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return 124, f"timed out after {DRYRUN_TIMEOUT_S} s"
-    return r.returncode, r.stdout + r.stderr
+    """-> (exit code, stdout+stderr) of CMD run by the shell in WT with the dry-run limit; ENV (a dict) is added to the environment of the run."""
+    return run_timed(wt, cmd, env, timeout_s=DRYRUN_TIMEOUT_S)
 
 
 def judge(tid, cmd, want, code, output) -> str:

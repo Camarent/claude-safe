@@ -8,7 +8,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_testrun
+from pipeline import plan_dryrun, plan_testrun
+from pipeline.configuration import GATE_TIMEOUT_S
 
 TASK_1 = "task-1"
 TASK_2 = "task-2"
@@ -28,6 +29,15 @@ CASES = [
     ("command not found message", 2, "sh: 1: pytestx: command not found", True),
     ("missing executable", 2, "sh: 1: pytest: No such file or directory", True),
 ]
+
+
+class TimeoutMessage(unittest.TestCase):
+    def test_message_names_the_runner_limit_not_the_gate_limit(self):
+        # run_timed with a 1 s limit: the judge message must state 1 s, not GATE_TIMEOUT_S
+        code, out = plan_dryrun.run_timed(os.getcwd(), "sleep 30", timeout_s=1)
+        msg = plan_testrun.judge("task-x", "sleep 30", code, out)
+        self.assertIn("(1 s)", msg)
+        self.assertNotIn(str(GATE_TIMEOUT_S), msg)
 
 
 class Judge(unittest.TestCase):
