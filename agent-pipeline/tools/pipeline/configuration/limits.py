@@ -152,6 +152,7 @@ CODESRV_REQUEST_LIMIT_S = float(
     os.environ.get("CODESRV_REQUEST_LIMIT", "600")
 )  # server watchdog: a request running longer ends the server (the next call starts a fresh one)
 CHECKOUT_LOCK = "checkout.lock"  # per main checkout (all stages on it): in its git dir, or in WORK_DIR when not a git checkout
+PLAN_RUN_LOCK = "plan_run.lock"  # per repo, in WORK_DIR: one cs-plan run at a time (plan_run_lock); the run holds it and writes its pid and feature
 STAGE_LOCK = "wave.lock"  # per stage, in its WORK_DIR folder: the driver holds it (flock) and writes its pid; wt.py merge reads the pid
 LOCK_RETRY_MAX = 5  # cli_wave._take_lock: how many times a driver retries the flock while a probe (other_driver) holds it shared for a moment
 LOCK_RETRY_S = 0.05  # cli_wave._take_lock: seconds between those retries
