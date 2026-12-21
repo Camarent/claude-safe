@@ -28,6 +28,7 @@ KIND_LEVELS = {
     "tests-use": WARN,
     "neg": WARN,
     "skip-gate": WARN,
+    "scan-tool": ERROR,  # a task's Goal, Test or Done line runs a scan tool the dev sandbox lacks (plan_scan_tool.check_scan_tool)
     "prereq": WARN,
     "scope-boundary": WARN,  # a code task names a nearby shared module as Pattern, outside its Predicted paths, with no Scope line (plan_rules_scope)
     "webtest": WARN,

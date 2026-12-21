@@ -124,6 +124,7 @@ from .plan_rules import (
 )
 from .plan_rules_done import feat_title_problems
 from .plan_rules_scope import check_scope_boundary
+from .plan_scan_tool import check_scan_tool
 from .plan_shape_pins import shape_pin_warnings
 from .plan_shell_syntax import shell_syntax_problem
 from .plan_testcmd import (
@@ -217,6 +218,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_nested_repo_paths(d, e["id"], repo, project(_workspace(d)).get("nested_repo_dir_prefix") or "")
         + check_negative_tag(d, e["id"])
         + check_skip_gate(d, e["id"])
+        + check_scan_tool(d, e["id"])
         + check_webtest_type(d, e["id"])
         + check_webtest_paths(d, e["id"], repo)
         + check_generated_paths(d, e["id"], repo)
