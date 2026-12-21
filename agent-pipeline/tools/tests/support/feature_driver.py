@@ -61,8 +61,8 @@ class FeatureDriver(unittest.TestCase):
         return os.path.join(self.d, ".work", "F", "feature.lock")
 
     def test_live_feature_lock_refuses_a_second_driver(self):
-        self.assertTrue(cli_wave._take_lock(self.feature_lock()))  # another driver holds it
-        self.addCleanup(cli_wave._release_lock, self.feature_lock())
+        self.assertTrue(cli_wave.take_lock(self.feature_lock()))  # another driver holds it
+        self.addCleanup(cli_wave.release_lock, self.feature_lock())
         with mock.patch.object(cli_feature, "dirty_block", side_effect=AssertionError("guards ran")), redirect_stdout(StringIO()) as out:
             rc = cli_feature.cmd_feature(self.feature_args())
         self.assertEqual(rc, 4)

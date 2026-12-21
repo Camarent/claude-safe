@@ -4,7 +4,7 @@ A second run on the same repo is refused while the first one holds the lock. The
 
 import os
 
-from .cli_wave_lock import _release_lock, _take_lock
+from .cli_wave_lock import release_lock, take_lock
 from .configuration import PLAN_RUN_LOCK, WORK_DIR
 
 
@@ -17,7 +17,7 @@ def take(repo: str, feature: str) -> str | None:
     """Take the plan run lock of REPO for FEATURE. -> None when taken; else the refusal naming the run that holds it."""
     lock = lock_path(repo)
     os.makedirs(os.path.dirname(lock), exist_ok=True)
-    if _take_lock(lock):
+    if take_lock(lock):
         with open(lock, "a", encoding="utf-8") as f:  # the lock file is ours now: add the feature under the pid line
             f.write(f"{feature}\n")
         return None
@@ -26,7 +26,7 @@ def take(repo: str, feature: str) -> str | None:
 
 def release(repo: str) -> None:
     """Give back the plan run lock of REPO. A lock this process does not hold is left alone."""
-    _release_lock(lock_path(repo))
+    release_lock(lock_path(repo))
 
 
 def _refusal(lock: str) -> str:

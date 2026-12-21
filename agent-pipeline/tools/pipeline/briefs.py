@@ -149,6 +149,7 @@ from .briefs_notes import (
 from .briefs_notes import (
     docs_written as docs_written,
 )
+from .briefs_notes import done_proof_note, scope_review_note
 from .briefs_notes import (
     gates_note as gates_note,
 )
@@ -180,7 +181,6 @@ from .briefs_notes import (
     stage_has_docs_task as stage_has_docs_task,
 )
 from .configuration import (
-    DONE_PROOF_NOTE,
     EV_DISPATCH,
     EV_REPORT,
     GATE_OUTPUT_CHARS,
@@ -190,11 +190,8 @@ from .configuration import (
     PRE_EXISTING_RED,
     QRUN_CHAIN_READ_ONLY,
     QRUN_WRAPPER,
-    REPORTS_DIR,
     REVIEW_DOCS_MAX_TURNS,
     SCOPE_HINT_NOTE,
-    SCOPE_REPORT_NAME,
-    SCOPE_REVIEW_NOTE,
     SCRATCH_DIR,
     SERVE_DIR_NAME,
     TASKS_FILE,
@@ -436,17 +433,6 @@ def dev_notes(task_file, rework_file) -> str:
         + (PUBLIC_WORDS_NOTE if _mentions([task_file], ("public-words", "public words")) else "")
         + mutation_note(task_file)
     )
-
-
-def done_proof_note(task_file) -> str:
-    """Reviewer and rework brief sentence: where a Done item's proof comes from, and the task file to name when that proof is not in the diff."""
-    return DONE_PROOF_NOTE.format(path=task_file)
-
-
-def scope_review_note(a, task_id) -> str:
-    """Reviewer brief sentence naming the task's scope-list report in the stage's reports folder (the files changed outside the Predicted paths)."""
-    path = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, REPORTS_DIR, SCOPE_REPORT_NAME.format(task=task_id))
-    return SCOPE_REVIEW_NOTE.format(path=path)
 
 
 def prompt_for(a, task, role, rework_file, rid) -> str:

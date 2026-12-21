@@ -394,13 +394,13 @@ def cmd_feature(a) -> int:
         return _feature(a)
     os.makedirs(pf.feature_dir(a), exist_ok=True)
     lock = os.path.join(pf.feature_dir(a), FEATURE_LOCK)
-    if not cli_wave._take_lock(lock):
+    if not cli_wave.take_lock(lock):
         print(f"blocked: wave.py feature already runs {a.feature} ({lock})")
         return EXIT_BLOCKED
     try:
         return _feature(a)
     finally:
-        cli_wave._release_lock(lock)
+        cli_wave.release_lock(lock)
 
 
 def _feature(a):

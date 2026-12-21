@@ -25,7 +25,7 @@ def _flock_ex(fd) -> bool:
     return False
 
 
-def _take_lock(lock):
+def take_lock(lock):
     """-> True when this process now holds the lock `lock` (flock on the open file). The kernel drops it when the process dies, so there is no stale-lock check, no pid reuse and no takeover guard.
     The file holds the pid for humans. A file that was removed between our open and our lock (the holder released it) is not the lock any more: open again."""
     while True:
@@ -46,7 +46,7 @@ def _take_lock(lock):
         return True
 
 
-def _release_lock(lock):
+def release_lock(lock):
     """Give the lock back: remove the file while the lock is held, then close (drops the flock). A lock this process does not hold is left alone."""
     fd = _HELD.pop(lock, None)
     if fd is None:

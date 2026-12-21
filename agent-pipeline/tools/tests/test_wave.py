@@ -161,16 +161,16 @@ class WaveTest(unittest.TestCase):
         self.assertFalse(os.path.exists(f"{self.w}/BLOCKED.md"))
 
     def test_live_lock_blocks_the_run(self):
-        self.assertTrue(cli_wave._take_lock(f"{self.w}/wave.lock"))  # another driver holds it
-        self.addCleanup(cli_wave._release_lock, f"{self.w}/wave.lock")
+        self.assertTrue(cli_wave.take_lock(f"{self.w}/wave.lock"))  # another driver holds it
+        self.addCleanup(cli_wave.release_lock, f"{self.w}/wave.lock")
         self.script = [{"action": "done", "message": "ok"}]
         rc, out = self.run_w()
         self.assertEqual(rc, 4)
         self.assertIn("already runs", out)
 
     def test_live_lock_means_no_review_recover(self):  # review audit H2: a second driver must not reset the first one's job worktrees
-        self.assertTrue(cli_wave._take_lock(f"{self.w}/wave.lock"))  # another driver holds it
-        self.addCleanup(cli_wave._release_lock, f"{self.w}/wave.lock")
+        self.assertTrue(cli_wave.take_lock(f"{self.w}/wave.lock"))  # another driver holds it
+        self.addCleanup(cli_wave.release_lock, f"{self.w}/wave.lock")
         self.script = [{"action": "done", "message": "ok"}]
         with mock.patch.object(cli_wave, "review_recover", return_value=[]) as rec:
             rc, _out = self.run_w()
@@ -178,8 +178,8 @@ class WaveTest(unittest.TestCase):
         rec.assert_not_called()
 
     def test_checkout_lock_of_another_stage_blocks_the_run(self):  # two stages, one main checkout: the second driver is refused
-        self.assertTrue(cli_wave._take_lock(f"{self.d}/.work/checkout.lock"))  # the first stage holds the checkout
-        self.addCleanup(cli_wave._release_lock, f"{self.d}/.work/checkout.lock")
+        self.assertTrue(cli_wave.take_lock(f"{self.d}/.work/checkout.lock"))  # the first stage holds the checkout
+        self.addCleanup(cli_wave.release_lock, f"{self.d}/.work/checkout.lock")
         self.script = [{"action": "done", "message": "ok"}]
         out = io.StringIO()
         with redirect_stdout(out):
@@ -220,28 +220,28 @@ class WaveTest(unittest.TestCase):
 
     def test_lock_is_taken_once_and_leaves_no_temp_files(self):
         lock = f"{self.w}/wave.lock"
-        self.assertTrue(cli_wave._take_lock(lock))
+        self.assertTrue(cli_wave.take_lock(lock))
         self.assertEqual(Path(lock).read_text(encoding="utf-8").strip(), str(os.getpid()))
-        self.assertFalse(cli_wave._take_lock(lock))  # held: refused
-        cli_wave._release_lock(lock)
+        self.assertFalse(cli_wave.take_lock(lock))  # held: refused
+        cli_wave.release_lock(lock)
         self.assertFalse(os.path.exists(lock))
-        self.assertTrue(cli_wave._take_lock(lock))  # free again
-        cli_wave._release_lock(lock)
+        self.assertTrue(cli_wave.take_lock(lock))  # free again
+        cli_wave.release_lock(lock)
         self.assertEqual(sorted(n for n in os.listdir(self.w) if n.startswith("wave.lock")), [])
 
     def test_release_of_a_lock_not_held_leaves_it_alone(self):
         lock = f"{self.w}/wave.lock"
         Path(lock).write_text("2999999", encoding="utf-8")
-        cli_wave._release_lock(lock)
+        cli_wave.release_lock(lock)
         self.assertTrue(os.path.exists(lock))
 
     def test_lock_of_a_killed_driver_is_free(self):  # the kernel drops the flock with the process: no stale check needed
         lock = f"{self.w}/wave.lock"
-        code = f"import os,sys; sys.path.insert(0, {str(Path(cli_wave.__file__).parents[1])!r}); from pipeline import cli_wave; assert cli_wave._take_lock({lock!r}); os._exit(0)"
+        code = f"import os,sys; sys.path.insert(0, {str(Path(cli_wave.__file__).parents[1])!r}); from pipeline import cli_wave; assert cli_wave.take_lock({lock!r}); os._exit(0)"
         subprocess.run([sys.executable, "-c", code], check=True, timeout=60)
         self.assertTrue(os.path.exists(lock))  # left behind, held by nobody
-        self.assertTrue(cli_wave._take_lock(lock))
-        cli_wave._release_lock(lock)
+        self.assertTrue(cli_wave.take_lock(lock))
+        cli_wave.release_lock(lock)
 
     def test_takeover_by_four_drivers_gives_one_winner(self):
         lock = f"{self.w}/wave.lock"
@@ -251,13 +251,13 @@ class WaveTest(unittest.TestCase):
 
         def go():
             barrier.wait()
-            got.append(cli_wave._take_lock(lock))
+            got.append(cli_wave.take_lock(lock))
 
         ts = [threading.Thread(target=go) for _ in range(4)]
         [t.start() for t in ts]
         [t.join() for t in ts]
         self.assertEqual(got.count(True), 1)
-        cli_wave._release_lock(lock)
+        cli_wave.release_lock(lock)
         self.assertEqual(sorted(n for n in os.listdir(self.w) if n.startswith("wave.lock")), [])
 
     def test_limits(self):

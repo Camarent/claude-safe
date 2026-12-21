@@ -13,6 +13,7 @@ from .configuration import (
     DB_START_PREFIX,
     DEV_FORMAT_CMD_KEY,
     DEV_GATE_FULL_CMDS_KEY,
+    DONE_PROOF_NOTE,
     EV_REPORT,
     GATE_TIMEOUT_S,
     GUIDELINES_KEY,
@@ -20,6 +21,10 @@ from .configuration import (
     LEAD_NOTE_CHARS,
     MAIN_DIRT_REWORK_NOTE,
     QRUN_WRAPPER,
+    REPORTS_DIR,
+    SCOPE_REPORT_NAME,
+    SCOPE_REVIEW_NOTE,
+    WORK_DIR,
     driver_gates_on,
     gates_of,
     project,
@@ -305,3 +310,14 @@ def mutation_note(task_file) -> str:
     asked = re.search(r"\bmutation\b", done_line(text), re.I)
     tests = any(TEST_FILE.search(p) for p in paths_in(text))
     return MUTATION_NOTE if asked or tests else ""
+
+
+def done_proof_note(task_file) -> str:
+    """Reviewer and rework brief sentence: where a Done item's proof comes from, and the task file to name when that proof is not in the diff."""
+    return DONE_PROOF_NOTE.format(path=task_file)
+
+
+def scope_review_note(a, task_id) -> str:
+    """Reviewer brief sentence naming the task's scope-list report in the stage's reports folder (the files changed outside the Predicted paths)."""
+    path = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, REPORTS_DIR, SCOPE_REPORT_NAME.format(task=task_id))
+    return SCOPE_REVIEW_NOTE.format(path=path)
