@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.30] - 2026-12-21
+
+### Fixed
+
+- sort plan_check_stage import block (ruff I001)
+
+### Changed
+
+- scan-tool rule, hit-list workflow and later-notes path
+
 ## [0.6.29] - 2026-12-20
 
 ### Changed
