@@ -21,8 +21,8 @@ WARN_CONST_RE = re.compile(r'(?m)^([A-Z_]+_WARN_PREFIX)\s*=\s*"([a-z][a-z-]*):"'
 KIND_IN_TEXT_RE = re.compile(r"([a-z][a-z-]*):(?=\s|$)")
 # kinds of plan_*.py strings that are no check problem: a log line, a raised message, a header, an input value
 NOT_PROBLEMS = frozenset(
-    ("copy-input", "cycle", "depends", "hint", "model", "note", "plan", "pr-title", "rewave", "setup", "split", "tool", "warn", "warning")
-)  # depends, hint, split: fix-plan notes (plan_fix), not check problems; setup: a Test line whose runner is missing, a note (plan_testrun); rewave: a PlanError from plan_rewave, printed by the CLI (exit 2) and reported as a check problem line by check_now
+    ("blocked", "copy-input", "cycle", "depends", "hint", "model", "note", "plan", "pr-title", "rewave", "setup", "split", "tool", "warn", "warning")
+)  # blocked: a refusal of a plan run while the run lock is held (plan_run_lock._refusal), printed by the CLI, not a check problem; depends, hint, split: fix-plan notes (plan_fix), not check problems; setup: a Test line whose runner is missing, a note (plan_testrun); rewave: a PlanError from plan_rewave, printed by the CLI (exit 2) and reported as a check problem line by check_now
 
 
 def emitted_kinds(source):
