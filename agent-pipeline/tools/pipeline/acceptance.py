@@ -48,7 +48,7 @@ from .configuration import (
     repo_dir,
     work_branch,
 )
-from .plan_files import acceptance_items, checklist_items, none_line_reason
+from .plan_files import BULLET_PREFIX, PlanError, acceptance_items, checklist_items, none_line_reason
 from .slow_suite import REASON, is_timeout, record
 from .util import read_jsonl, read_text, strip_qrun_prefix, write_text
 from .worktree import _seed_build, link_private, nested_repos
@@ -182,6 +182,22 @@ def _timed_cmd(text, hint, flag) -> str:
 def _keep_timing_log(out, dest, n):
     """Write the full output of a flagged (timed) acceptance command into DEST (the stage reports folder) as timings log N, before the temp checkout is dropped; pass or fail."""
     write_text(os.path.join(dest, ACCEPTANCE_TIMINGS_LOG.format(n=n)), out + "\n")
+
+
+def checklist_lines(text) -> list[str]:
+    """The non-blank lines of an acceptance file; only `- cmd:` and `- eyes:` lines are accepted, any other line refuses the whole file."""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        raise PlanError("acceptance file has no `- cmd:` or `- eyes:` line, plan unchanged")
+    if any(none_line_reason(ln) is not None for ln in lines):
+        if len(lines) != 1 or not none_line_reason(lines[0]):
+            raise PlanError("acceptance `- none:` line must be the only line and give a reason (`- none: <reason>`), plan unchanged")
+        return lines
+    tags = (f"{BULLET_PREFIX}{ACCEPTANCE_CMD_TAG}", f"{BULLET_PREFIX}{ACCEPTANCE_EYES_TAG}")
+    refused = [ln for ln in lines if not ln.startswith(tags)]
+    if refused:
+        raise PlanError("acceptance refuses these lines (only `- cmd:` and `- eyes:` lines allowed), plan unchanged: " + " | ".join(refused))
+    return lines
 
 
 def _run_items(plan_md_text) -> list[tuple[str, str]]:

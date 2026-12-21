@@ -149,6 +149,7 @@ from .briefs_notes import (
 from .briefs_notes import (
     docs_written as docs_written,
 )
+from .briefs_notes import done_proof_note, scope_review_note
 from .briefs_notes import (
     gates_note as gates_note,
 )
@@ -189,11 +190,8 @@ from .configuration import (
     PRE_EXISTING_RED,
     QRUN_CHAIN_READ_ONLY,
     QRUN_WRAPPER,
-    REPORTS_DIR,
     REVIEW_DOCS_MAX_TURNS,
     SCOPE_HINT_NOTE,
-    SCOPE_REPORT_NAME,
-    SCOPE_REVIEW_NOTE,
     SCRATCH_DIR,
     SERVE_DIR_NAME,
     TASKS_FILE,
@@ -202,6 +200,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .docs_join_check import task_join_notes
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
 from .util import TOOLS, read_text, swallowed
 from .ux_flows import flows_rel, variables
@@ -364,7 +363,7 @@ def gate_output(a, task) -> str:
     evs = [e for e in (getattr(a, "orch_events", None) or []) if e.get("task") == task["id"]]
     ids = _test_run_ids(evs)
     rep = next((e for e in reversed(evs) if e["ev"] == EV_REPORT and e.get("id") in ids and e.get("file")), None)
-    return read_text(rep["file"]).strip()[-GATE_OUTPUT_CHARS:] if rep else ""
+    return "\n".join(filter(None, [read_text(rep["file"]).strip()[-GATE_OUTPUT_CHARS:] if rep else "", *task_join_notes(a, task["id"])]))
 
 
 def _review_base(a, task):
@@ -436,12 +435,6 @@ def dev_notes(task_file, rework_file) -> str:
     )
 
 
-def scope_review_note(a, task_id) -> str:
-    """Reviewer brief sentence naming the task's scope-list report in the stage's reports folder (the files changed outside the Predicted paths)."""
-    path = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, REPORTS_DIR, SCOPE_REPORT_NAME.format(task=task_id))
-    return SCOPE_REVIEW_NOTE.format(path=path)
-
-
 def prompt_for(a, task, role, rework_file, rid) -> str:
     ws = os.path.abspath(getattr(a, "dir", "."))
     t = os.path.join(ws, WORK_DIR, a.stage, f"{task['id']}.md")
@@ -474,9 +467,10 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
             + lead_note(t)
             + guidelines_note(t, ws)
             + dev_report_prose_note(read_text(t))
+            + (done_proof_note(t) if rework_file else "")
         )
         return f"Stage {a.stage}: take the task in {t} (read it there, not in the worktree; index .work/{a.stage}/TASKS.md).{extra} Mark nothing yourself. {_where(a, task)}{out}"
-    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{scope_review_note(a, task['id'])}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{out}"
+    return f"Review the result of the task in {t} against its done criteria ({_review_base(a, task)}). Before a FAIL on a 'still present' claim, quote the exact line from the current file.{docs_owner_note(t)}{affected_note(t, AFFECTED_REVIEW)}{guidelines_note(t, ws)}{SCOPE_HINT_NOTE}{REVIEW_DOC_FORCED_NOTE}{scope_review_note(a, task['id'])}{done_proof_note(t)}{review_report_prose_note(read_text(t))}{review_note(a, task['id'])}{out}"
 
 
 def plan_fix_prompt(a, task, rid, why, report) -> str:

@@ -43,7 +43,7 @@ from .cli_wave_dry import _dry_loop as _dry_loop
 from .cli_wave_dry import _stub_plan as _stub_plan
 from .cli_wave_dry import dry_walk
 from .cli_wave_lock import _HELD as _HELD
-from .cli_wave_lock import _checkout_lock, _release_lock, _take_lock
+from .cli_wave_lock import _checkout_lock, release_lock, take_lock
 from .cli_wave_lock import _flock_ex as _flock_ex
 from .cli_wave_status import _MERGE_STEP as _MERGE_STEP
 from .cli_wave_status import _feature_overview as _feature_overview
@@ -181,12 +181,12 @@ def _run_stage(a) -> int:
     c = Ctx(a)
     os.makedirs(c.w, exist_ok=True)
     lock = os.path.join(c.w, STAGE_LOCK)  # one driver per stage: an unreported dispatch at `next` means its session died
-    if not _take_lock(lock):
+    if not take_lock(lock):
         print(f"blocked: wave.py already runs this stage ({lock})")
         return EXIT_BLOCKED
     try:
         checkout = _checkout_lock(a)  # one driver per main checkout: stages on the same repo switch its branch
-        if not _take_lock(checkout):
+        if not take_lock(checkout):
             print(f"blocked: another stage runs in {repo_path(a.dir)}")
             return EXIT_BLOCKED
         try:  # the locks are held before the guards: a second driver is refused before it runs gates, the sweep or a branch switch
@@ -194,9 +194,9 @@ def _run_stage(a) -> int:
                 return 0
             return _run_locked(a, c)
         finally:
-            _release_lock(checkout)
+            release_lock(checkout)
     finally:
-        _release_lock(lock)
+        release_lock(lock)
 
 
 def _staged_paths(repo):

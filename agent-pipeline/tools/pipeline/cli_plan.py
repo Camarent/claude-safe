@@ -36,11 +36,13 @@ from . import (
     plan_replan,
     plan_rewave,
     plan_run_guard,
+    plan_run_lock,
     plan_stage_finished,
     plan_testrun,
     pr_mode,
 )
 from . import plan_files as pf
+from .acceptance import checklist_lines
 from .branches import dirty_block, red_base_block
 from .cli_plan_batch import (  # the batch and edit-task helpers moved here; re-exported
     _add_depends as _add_depends,
@@ -69,8 +71,6 @@ from .cli_plan_batch import (
 from .cli_plan_check import cmd_check, cmd_rewave
 from .cli_plan_check import report_check as _report_check  # re-exported: cmd_amend and the split test use the old name
 from .configuration import (
-    ACCEPTANCE_CMD_TAG,
-    ACCEPTANCE_EYES_TAG,
     BLOCKED_FILE,
     EXIT_BLOCKED,
     MODEL_HAIKU,
@@ -328,27 +328,11 @@ def cmd_amend(a) -> int:
     return _report_check(d, n, probs)
 
 
-def _checklist_lines(text) -> list[str]:
-    """The non-blank lines of an acceptance file; only `- cmd:` and `- eyes:` lines are accepted, any other line refuses the whole file."""
-    lines = [ln for ln in text.splitlines() if ln.strip()]
-    if not lines:
-        raise pf.PlanError("acceptance file has no `- cmd:` or `- eyes:` line, plan unchanged")
-    if any(pf.none_line_reason(ln) is not None for ln in lines):
-        if len(lines) != 1 or not pf.none_line_reason(lines[0]):
-            raise pf.PlanError("acceptance `- none:` line must be the only line and give a reason (`- none: <reason>`), plan unchanged")
-        return lines
-    tags = (f"{pf.BULLET_PREFIX}{ACCEPTANCE_CMD_TAG}", f"{pf.BULLET_PREFIX}{ACCEPTANCE_EYES_TAG}")
-    refused = [ln for ln in lines if not ln.startswith(tags)]
-    if refused:
-        raise pf.PlanError("acceptance refuses these lines (only `- cmd:` and `- eyes:` lines allowed), plan unchanged: " + " | ".join(refused))
-    return lines
-
-
 def cmd_acceptance(a) -> int:
     plan = pf.plan_path(a)
     if not os.path.exists(plan):
         raise pf.PlanError("Plan.md missing: run plan-init first")
-    lines = _checklist_lines(read_text(a.file))
+    lines = checklist_lines(read_text(a.file))
     write_text(plan, pf.checklist_with(read_text(plan), lines))
     return 0
 
@@ -379,6 +363,19 @@ def cmd_run(a) -> int:
     if msg := plan_run_guard.run_refusal(a):
         print(msg)
         return EXIT_BLOCKED
+    if a.dry_run:
+        return _run_checked(a)
+    if msg := plan_run_lock.take(a.dir, a.feature):
+        print(msg)
+        return EXIT_BLOCKED
+    try:
+        return _run_checked(a)
+    finally:
+        plan_run_lock.release(a.dir)
+
+
+def _run_checked(a) -> int:
+    """The run of cmd_run once the refusals and the plan run lock are settled: the preflight, the guards and the plan."""
     _preflight_model()
     if msg := dirty_block(a):
         return _blocked(a, msg)

@@ -9,9 +9,15 @@ import tempfile
 import time
 
 from . import gitx, task_text
-from .configuration import PLAN_TESTRUN_TMP_PREFIX, SETUP_FAILURE, TESTRUN_MISSING_RUNNER_EXIT, TESTRUN_SYNC_SETTING
+from .configuration import (
+    PLAN_TESTRUN_TMP_PREFIX,
+    SETUP_FAILURE,
+    TEST_TIMEOUT_EXIT,
+    TESTRUN_MISSING_RUNNER_EXIT,
+    TESTRUN_SYNC_SETTING,
+)
 from .configuration.project import project, test_env
-from .plan_dryrun import run_in
+from .plan_dryrun import TIMED_OUT_RE, run_timed
 from .plan_files import paths_in, read_entries, task_type
 from .plan_rules_gates import transitive_deps
 from .util import read_text
@@ -110,9 +116,12 @@ def setup_problem(tid, cmd, output, predicted, wt=None) -> str:
 
 
 def judge(tid, cmd, code, output, predicted=(), wt=None) -> str:
-    """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the Predicted paths of the task and of its dependencies, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module the task does not create, or a missing file the Test line names, is a setup problem. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
+    """-> problem string or '' for one Test line run once in a fresh worktree. PREDICTED are the Predicted paths of the task and of its dependencies, WT the HEAD worktree: a no-match exit on a test file the task creates is accepted. A failed run whose output names a missing module the task does not create, or a missing file the Test line names, is a setup problem. A Test line killed at the step time limit (TEST_TIMEOUT_EXIT) is a problem: it must be narrowed. A missing runner (TESTRUN_MISSING_RUNNER_EXIT) is no problem here: testrun_stage reports it as a setup note."""
     if code == TESTRUN_MISSING_RUNNER_EXIT:
         return ""
+    if code == TEST_TIMEOUT_EXIT:
+        limit = f" ({m[1]} s)" if (m := TIMED_OUT_RE.search(output)) else ""
+        return f"{tid}: Test `{cmd}` exceeds the step time limit{limit}: narrow it to the task's own test file(s)"
     if code == NO_MATCH_EXIT or "no test files match" in output:
         if creates_tests(cmd, predicted, wt):
             return ""
@@ -143,7 +152,7 @@ def _run_line(runner, wt, cmd, env, sync_cmd, synced) -> tuple[int, str, bool]:
     return code, out, synced
 
 
-def testrun_stage(d, repo, runner=run_in, sync_cmd=None) -> tuple[int, list[str]]:
+def testrun_stage(d, repo, runner=run_timed, sync_cmd=None) -> tuple[int, list[str]]:
     """-> (count of Test lines run, problems) over the tasks of stage D; each line runs once by RUNNER(wt, cmd) in a throwaway detached worktree of REPO HEAD (removed afterwards). A line that exits TESTRUN_MISSING_RUNNER_EXIT gets one `setup:` note on stderr, not a problem: when SYNC_CMD is set it runs once in the worktree first and the line runs again."""
     ents = read_entries(d)
     texts = {e["id"]: read_text(os.path.join(d, e["id"] + ".md")) for e in ents}

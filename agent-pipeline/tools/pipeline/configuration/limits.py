@@ -152,9 +152,10 @@ CODESRV_REQUEST_LIMIT_S = float(
     os.environ.get("CODESRV_REQUEST_LIMIT", "600")
 )  # server watchdog: a request running longer ends the server (the next call starts a fresh one)
 CHECKOUT_LOCK = "checkout.lock"  # per main checkout (all stages on it): in its git dir, or in WORK_DIR when not a git checkout
+PLAN_RUN_LOCK = "plan_run.lock"  # per repo, in WORK_DIR: one cs-plan run at a time (plan_run_lock); the run holds it and writes its pid and feature
 STAGE_LOCK = "wave.lock"  # per stage, in its WORK_DIR folder: the driver holds it (flock) and writes its pid; wt.py merge reads the pid
-LOCK_RETRY_MAX = 5  # cli_wave._take_lock: how many times a driver retries the flock while a probe (other_driver) holds it shared for a moment
-LOCK_RETRY_S = 0.05  # cli_wave._take_lock: seconds between those retries
+LOCK_RETRY_MAX = 5  # cli_wave.take_lock: how many times a driver retries the flock while a probe (other_driver) holds it shared for a moment
+LOCK_RETRY_S = 0.05  # cli_wave.take_lock: seconds between those retries
 INDEX_TIMEOUT_S = 900.0  # one `local.py index` run of index_step (ORCH_SCRIPT_TIMEOUT overrides)
 CI_EMPTY_POLLS = 3  # fallback CI wait: reads that may return no run (not registered yet) before "no checks" is believed, when the repo has workflows
 CI_RUNS_LIMIT = 50  # fallback CI wait: workflow runs read per commit
@@ -170,6 +171,8 @@ SCRIPT_TIMEOUT_S = 1800.0  # one no-model script step (audit_run, final_check, u
 HEARTBEAT_S = 60.0  # seconds between the heartbeat lines a running no-model script step prints to stderr (driver.run_script); the start and result lines are always printed
 AGENT_TOOL_TIMEOUT_S = 600  # the agent Bash tool kills a command after this (Claude Code maximum, 600000 ms)
 GATE_TIMEOUT_S = AGENT_TOOL_TIMEOUT_S - 60  # qrun and testrun kill a gate after this: below AGENT_TOOL_TIMEOUT_S, so the agent gets the output line
+TEST_DRAIN_S = 5  # plan_testrun: after a killed Test line, wait this long for the output pipes: a child that left the process group may hold them open
+TEST_TIMEOUT_EXIT = 124  # exit of a Test or Dry run line the step time limit killed (plan_dryrun.run_timed; the timeout(1) convention)
 MUTATION_GATE_TIMEOUT_S = 300  # qrun kills one gate run of a reviewer mutation check (ENV_GATE_KIND=mutation) after this: a mutation run is one test, not the full gate; never above GATE_TIMEOUT_S
 GIT_NETWORK_TIMEOUT_S = 300  # one git push / fetch (pipeline/pr_ops.py)
 GIT_QUICK_TIMEOUT_S = 30  # one cheap git read (configuration.gitbranch._git_out, audit_run rev-parse)

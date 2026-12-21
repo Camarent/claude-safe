@@ -412,7 +412,7 @@ def merge(a_dir, stage, task) -> dict:
 
 
 def _driver_holder(a_dir, stage):
-    """-> the pid of a live driver that holds the stage lock (STAGE_LOCK), else None. The lock file holds the driver's pid (cli_wave._take_lock);
+    """-> the pid of a live driver that holds the stage lock (STAGE_LOCK), else None. The lock file holds the driver's pid (cli_wave.take_lock);
     a dead pid, a missing or unreadable file is a free lock. Our own pid and our parent (the driver that runs `wt.py merge`) are not a rival."""
     try:
         pid = int(pathlib.Path(a_dir, WORK_DIR, stage, STAGE_LOCK).read_text(encoding="utf-8").strip())

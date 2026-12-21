@@ -201,6 +201,37 @@ SCOPE_NOTES_DIR = ".notes"  # folder of project notes (kind `notes` of `scope_al
 SCOPE_STEM_MIN = 3  # a predicted file's name stem shorter than this ties no test file to it
 SCOPE_TEST_RE = r"(?i)(?:^|[/._-])(?:tests?|spec)(?:[/._-]|$)"  # a test path
 SCOPE_HINT_NOTE = " Predicted paths are a planning hint: a file outside them is never a FAIL by itself."  # reviewer brief, every review
+
+
+class ScopePhrases(NamedTuple):
+    """Regexes (case-insensitive) of plan_check_scope: `forbid` matches a Done line that bans touching tests; `ask` matches a Goal or Done line that asks to change them."""
+
+    forbid: tuple[str, ...]
+    ask: tuple[str, ...]
+
+
+TEST_SCOPE = ScopePhrases(
+    forbid=(
+        r"\btests?\b[^.\n]{0,40}\b(?:untouchable|off[- ]limits|must not be (?:edited|touched|changed))",
+        r"\bdo not (?:edit|touch|change|modify)\s+(?:the\s+)?tests?\b",
+    ),
+    ask=(
+        r"\b(?:remove|delete|edit|rewrite|change|modify|update)\s+(?:the\s+|these\s+|existing\s+|old\s+)*(?:tests?|test_\w+|test files?|test-only functions?|test functions?)\b",
+    ),
+)  # a task whose Done bans test edits while another line asks for them is contradictory (plan_check_scope.check_done_scope)
+
+
+class CleanupPhrases(NamedTuple):
+    """Regexes (case-insensitive) of plan_check_scope.check_cleanup_test: `task` matches a title or Goal that makes a cleanup task; `dead_scan` matches the Test line that runs the dead-code scan."""
+
+    task: tuple[str, ...]
+    dead_scan: str
+
+
+CLEANUP = CleanupPhrases(
+    task=(r"\bclean[- ]?up\b", r"\bdead[- ]code\b", r"\bstale\b"),
+    dead_scan=r"\bdead\b",
+)  # a cleanup task needs the docs link check and a lead-verified dead-code scan in its Test lines (plan_check_scope.check_cleanup_test)
 HEADLESS_GREP_NOTE = " Refused in headless runs: recursive search in bash (`grep -r`, `grep -rn`; name the files, or use the Grep tool for those)."  # dev brief, every dev run: same wording as vibe_prompt TOOL_NOTES 'Refused in bash'
 TEST_BAN_KEY = "test_ban"  # pipeline.json: list of {"pattern": regex, "use": text}; a task `Test:` command part matching a pattern is an error naming `use` (plan_testcmd.check_test_ban)
 TEST_BAN_PREFIX = "testban:"  # error prefix of plan_testcmd.check_test_ban

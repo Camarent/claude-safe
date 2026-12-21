@@ -71,6 +71,7 @@ SCOPE_EMPTY_NOTE = "Scope list: the job changed no file outside the Predicted pa
 SCOPE_ERROR_NOTE = "Scope list could not run: {error}"  # the scope report's text when the job's changed files cannot be read (no git, no job)
 SCOPE_WHY = "scope list: the files the job changed outside the Predicted paths, by script; the reviewer judges them, never a FAIL by itself"  # the why word of the scope-list dispatch (script_ids matches it)
 SCOPE_REVIEW_NOTE = " Scope list: {path} names the files the job changed outside its Predicted paths. A listed file is no FAIL by itself: judge it against the done criteria."  # reviewer brief: the scope report of the task
+DONE_PROOF_NOTE = " Done proof: judge each Done item by the diff and the worktree files only; the PR body and the report are not proof. A Done item whose proof is not in the diff is a task-file defect: report it with the task file path {path}, not as FAIL."  # review brief and rework brief: where a Done item's proof comes from
 OLD_RUN_DIR = "old-run"  # feature folder: cs-plan run moves the reports of an earlier run of the same feature name into <this>/reports
 OLD_RUN_NAME_FORMAT = "{base}-{n}"  # the name of a further old-run folder once <OLD_RUN_DIR> exists: n = 2, 3, ...
 CARRIED_SECTION = "Carried from earlier phases"  # TASKS.md heading of a phase after the first: each earlier item is a task line or a `not needed: reason` line
@@ -136,5 +137,9 @@ MISSING_BINARIES_KEY = "missing_binaries"  # the PROJECT_DEFAULTS key above
 RED_BASE_MISSING_LINE = "missing binaries: {names} (install them, then rerun)"  # red-base message line naming the missing binaries
 RED_BASE_LAST_LINE = "blocked: base is red: {gate}; fix the base first"  # the last line of the red-base message
 KNOWN_RED_FAILED_RE = r"^FAILED (\S+)"  # a pytest short-summary line; group 1 = the failed test id
+PREFLIGHT_SOLO_DEFAULT = "scripts/dev.sh pytest {ids}"  # default command of the preflight solo rerun: runs the failed test ids alone; "" = no rerun
+PREFLIGHT_SOLO_IDS_MARK = "{ids}"  # placeholder in the solo rerun command for the shell-quoted failed test ids
+SOLO_GREEN_LINE = "{id}: passes alone (load flake)"  # red-base message line: a failed test id green on its solo rerun
+SOLO_FAIL_LINE = "{id}: fails alone (real red)"  # red-base message line: a failed test id still red on its solo rerun
 KNOWN_RED_LINE = "preflight: known-red only, passing for this run: {ids} (logged in {log})"  # stderr line when every red test id is a known one
 KNOWN_RED_NOTE = "- {date} red-base preflight ({stage}) known-red: {ids}; reason: base red on known test ids; evidence: {evidence}; treatment: fix stage for these ids"  # a later-notes bullet for a known-red run

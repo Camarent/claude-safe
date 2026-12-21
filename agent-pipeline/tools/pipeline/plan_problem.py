@@ -103,6 +103,8 @@ KIND_LEVELS = {
     "cite-short": ERROR,  # planned: task-7
     "docs-link": ERROR,  # plan_check_doc_links
     "done-path": ERROR,  # plan_check_test_lines
+    "test-scope": ERROR,  # a Done line bans touching tests while a Goal or Done line asks to change them (plan_check_scope)
+    "cleanup-test": ERROR,  # a cleanup task's Test lines lack the docs link check or a lead-verified dead-code scan (plan_check_scope)
     "test-line": ERROR,  # plan_check_test_lines
     "carried-notes": ERROR,
     "wiring": ERROR,  # a new module under a wiring dir with no mount (plan_wiring)

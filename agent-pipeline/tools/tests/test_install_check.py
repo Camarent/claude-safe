@@ -257,8 +257,8 @@ class OtherDriverTests(unittest.TestCase):
             return real_flock(fd, op)
 
         with mock.patch.object(cli_wave_lock.fcntl, "flock", side_effect=probe_first), mock.patch.object(cli_wave_lock.time, "sleep") as sleep:
-            self.assertTrue(cli_wave._take_lock(str(path)))
-        self.addCleanup(cli_wave._release_lock, str(path))
+            self.assertTrue(cli_wave.take_lock(str(path)))
+        self.addCleanup(cli_wave.release_lock, str(path))
         self.assertEqual(len(calls), 2)
         sleep.assert_called_once()
 
