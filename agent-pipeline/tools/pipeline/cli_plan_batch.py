@@ -5,7 +5,7 @@ import json
 import os
 from contextlib import redirect_stderr
 
-from . import plan_check, plan_insert
+from . import plan_check, plan_covers, plan_insert
 from . import plan_files as pf
 from .util import read_text
 
@@ -135,6 +135,9 @@ def _apply_fields(d, ents, e, tid, pairs, txt):
     """edit-task --field/--value: -> the task file text with every field set (an unknown field or a paths clash is a PlanError). The first `test` value replaces the first Test line; each further `test` value in the same call adds its own Test line."""
     seen_test = False
     for k, v in pairs:
+        if k == "covers":  # the Covers line is written by plan_covers, not by set_task_field
+            txt = plan_covers.set_covers_line(txt, v)
+            continue
         if k not in pf.TASK_FIELDS:
             raise pf.PlanError(f"unknown field {k}: use {', '.join(pf.TASK_FIELDS)}")
         val = v
