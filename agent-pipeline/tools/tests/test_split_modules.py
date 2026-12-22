@@ -55,6 +55,8 @@ SPLIT_MODULES = [
     "pipeline/pr_ops.py",
     "pipeline/pr_checks.py",
     "pipeline/pr_land.py",
+    "pipeline/graph.py",
+    "pipeline/graph_retro.py",
     "qrun.py",
     "qrun_parts.py",
     "pipeline/worktree.py",

@@ -2,14 +2,11 @@
 
 import os
 import re
-import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import pr_mode, worktree
-from .briefs import tail
 from .configuration import (
-    BLOCKED,
     DONE,
     EV_DISPATCH,
     EV_REPORT,
@@ -18,11 +15,8 @@ from .configuration import (
     KIND_AUDIT,
     KIND_FIX_PLAN,
     LANDING_STEPS,
-    MODEL_HAIKU,
     STARTED_EVENTS,
     TASKS_FILE,
-    allowed,
-    lead_logs,
     project,
     tool_cmd,
     work_branch,
@@ -42,11 +36,12 @@ from .graph_merge_steps import (
     _step_satisfied,
     _tag_dispatches,
 )
+from .graph_retro import retro_phases
 from .phases import final_phases
 from .plan_files import earlier_phase_tasks_mds, is_finish_phase
 from .plan_limit_rule import in_phase_dir, limit_rule_text
 from .run import Run
-from .steps import history, last_verdict, next_step, ops_as_script, run_phase, step
+from .steps import history, last_verdict, next_step, run_phase, step
 from .steps_fields import dispatch_kinds, step_kind
 from .tasks import depends_problem, parse_flags, parse_tasks
 from .util import paths, read_jsonl
@@ -210,72 +205,6 @@ def _collect_asks(a, evs, members, steps, flags, wave, n, res):
     res.opened |= {t["id"] for t in waiting}
     res.asks = steps
     res.action = _partial_merge(a, evs, [t for t in members if t not in waiting], wave, n) if flags["merge"] else None
-
-
-def _retro_phases(a, evs, n):
-    """Last, always: the numbers (script, no model) and a Haiku cost digest for the main-session retro (a failure does not stop the stage)."""
-    r = run_phase(
-        a,
-        evs,
-        [
-            step(
-                "retro-numbers",
-                "script",
-                None,
-                f"{tool_cmd('retro/retro_numbers.py')} --verdict --orch .work/{a.stage}/orch.jsonl --out .work/{a.stage}/retro/retro-numbers.md",
-                {DONE, FAIL},
-                None,
-                "stage end: transcript numbers for the retro",
-            )
-        ],
-        n,
-    )
-    if r:
-        return r
-    if is_finish_phase(os.path.join(paths(a)[0], TASKS_FILE)):  # the closing phase: one problems file over all phases for the lead
-        r = run_phase(
-            a,
-            evs,
-            [
-                step(
-                    "feature-retro",
-                    "script",
-                    None,
-                    f"{tool_cmd('retro/feature_retro.py')} --feature-dir .work/{os.path.dirname(os.path.dirname(a.stage))} --out .work/{a.stage}/feature-problems.md"
-                    + "".join(f" --lead-log {shlex.quote(p)}" for p in lead_logs(a.dir)),
-                    {DONE, FAIL},
-                    None,
-                    "feature end: tripped retro signals of all phases in one file",
-                )
-            ],
-            n,
-        )
-        if r:
-            return r
-    return run_phase(
-        a,
-        evs,
-        [
-            ops_as_script(
-                a,
-                project(a.dir),
-                step(
-                    "retro-digest",
-                    "ops",
-                    MODEL_HAIKU,
-                    f"Stage {a.stage}: cost digest for the retro. Read .work/{a.stage}/orch.jsonl, .work/{a.stage}/metrics.jsonl, .work/{a.stage}/retro/retro-numbers.md (it already holds the metrics; do not run wave.py). "
-                    f"Write .work/{a.stage}/retro/retro-digest.md (max 25 lines, facts only, no advice): cost per agent and model; the 5 costliest sessions with task and verdict; retries, ladder (blocked) sessions and their cost; steps that ran without producing work (BLOCKED, skipped); "
-                    f"any agent that ran on a different model than its frontmatter default; the LEAD-COST lines of retro-numbers.md copied as they are (lead cost by token kind, gaps, cache rewrites)."
-                    + tail(a, "{rid}", allowed(DONE, BLOCKED), "the 3 costliest lines"),
-                    {DONE, BLOCKED, FAIL},  # a failed digest never blocks the stage: the retro reads what it can
-                    None,
-                    "stage end: cost digest for the retro",
-                ),
-                "digest",
-            )
-        ],
-        n,
-    )
 
 
 def _done_message(tasks, flags, evs):
@@ -472,7 +401,7 @@ def _closing_phases(a, flags, tasks, evs, n):
         r = run_phase(a, evs, phase, n)
         if r:
             return r
-    return _retro_phases(a, evs, n) if flags["retro"] else None
+    return retro_phases(a, evs, n) if flags["retro"] else None
 
 
 def decide(a) -> dict:

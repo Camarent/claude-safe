@@ -21,6 +21,7 @@ VERDICT_FILES = (
     "pipeline/cli_wave_ask.py",
     "pipeline/triggers.py",
     "pipeline/graph.py",
+    "pipeline/graph_retro.py",
     "merge_wave.py",
     "ops_steps.py",
     "localmodel/escalation_gate.py",
@@ -58,6 +59,7 @@ FILE_FILES = (
     "pipeline/cli_wave_lock.py",
     "pipeline/cli_wave_ask.py",
     "pipeline/graph.py",
+    "pipeline/graph_retro.py",
     "pipeline/ctx.py",
     "pipeline/requests.py",
     "pipeline/triggers.py",
@@ -85,6 +87,7 @@ TIMEOUT_FILES = (
     "pipeline/pr_ops.py",
     "pipeline/extra_tools.py",
     "pipeline/graph.py",
+    "pipeline/graph_retro.py",
     "ux_run.py",
     "pipeline/cli_feature.py",
     "pipeline/briefs.py",
@@ -96,7 +99,8 @@ TIMEOUT_FILES = (
 )
 MODEL_RE = re.compile(r'"(haiku|sonnet|opus)"')
 MODEL_FILES = tuple(
-    "pipeline/" + n for n in ("requests.py", "limits.py", "cli_plan.py", "phases.py", "triggers.py", "steps.py", "plan_run.py", "graph.py", "audit_phases.py")
+    "pipeline/" + n
+    for n in ("requests.py", "limits.py", "cli_plan.py", "phases.py", "triggers.py", "steps.py", "plan_run.py", "graph.py", "graph_retro.py", "audit_phases.py")
 )
 THRESHOLD_RE = re.compile(r"10\*\*6|steps < 500|limit=14000|n > 99|> 0\.25|> 0\.2:|max_turns=25|max_tokens=2500|goal\[:(6000|3000)\]")
 THRESHOLD_FILES = (
