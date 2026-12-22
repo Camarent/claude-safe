@@ -139,6 +139,18 @@ RESEARCH_APPLY_WHY = "research apply"  # the why of the research apply step
 EVENT_CAUSE_KEY = "cause"  # dispatch event field: the cause (one of EVENT_CAUSES)
 EVENT_EXTRA_ROUND_KEY = "extra_round"  # dispatch event field: a bool, the dispatch is an extra review round
 EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (one of EVENT_REASON_CODES)
+# step kind fields: a dispatch event carries `kind` (one of EVENT_KINDS); the kind of a step reads it first, the step id prefix is the fallback (steps_fields.step_kind)
+EVENT_KIND_KEY = "kind"  # dispatch event field: the step kind (one of EVENT_KINDS)
+EVENT_KNOWN_KEY = "known"  # dispatch event field: the fix task ids the fix plan named (a list of task ids)
+KIND_FIX_PLAN = "fix-plan"  # step kind: a fix-plan architect round
+KIND_AUDIT = "audit"  # step kind: an audit step (AUDIT_STEP_PREFIX)
+KIND_MERGE = "merge"  # step kind: a wave merge step (MERGE_STEP_PREFIX)
+KIND_OTHER = "other"  # step kind: no kind word matched
+EVENT_KINDS = (KIND_FIX_PLAN, KIND_AUDIT, KIND_MERGE, KIND_OTHER)
+AUDIT_STEP_PREFIX = "audit-"  # step id prefix of an audit step (audit-sec-2, audit-arch-opus)
+# task file header: a fix task carries `Origin: fix-plan` (fix_task_ids reads it)
+ORIGIN_HEADER = "Origin"  # task file header name
+ORIGIN_FIX_PLAN = "fix-plan"  # Origin header value of a task a fix plan wrote
 CAUSE_E1A, CAUSE_E1B, CAUSE_E1C, CAUSE_E1D = "e1a", "e1b", "e1c", "e1d"  # E1 escalations, by letter (E1_WHY)
 CAUSE_ROUTE = "route"  # a logged route: the `route:` prefix or an E1 letter in the why
 CAUSE_TEST_RUN = "test_run"  # red test run step

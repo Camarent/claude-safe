@@ -1,9 +1,12 @@
 """The history readers take a dispatch's cause and extra-round flag from the event's fields, or from the old `why` text when a field is absent."""
 
+import os
+import sys
 import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps, steps_review
 from pipeline.configuration import BLOCKED, CAUSE_TEST_RUN, DONE, EV_DISPATCH, EV_REPORT, EV_RETRY, EXTRA_ROUND_WHY, FAIL, TEST_RUN_WHY
 from pipeline.configuration.verdicts import CHECK_ERROR_REASON, CODE_CHECK_ERROR, CODE_OTHER

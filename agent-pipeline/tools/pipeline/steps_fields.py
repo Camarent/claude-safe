@@ -3,7 +3,20 @@
 import os
 import re
 
-from .configuration import WORK_DIR
+from .configuration import (
+    AUDIT_STEP_PREFIX,
+    EV_DISPATCH,
+    EV_REPORT,
+    EVENT_KIND_KEY,
+    EVENT_KINDS,
+    FIX_PLAN,
+    KIND_AUDIT,
+    KIND_FIX_PLAN,
+    KIND_MERGE,
+    KIND_OTHER,
+    MERGE_STEP_PREFIX,
+    WORK_DIR,
+)
 from .plan_files import task_type
 from .util import read_text, work_path
 
@@ -26,3 +39,30 @@ def task_type_field(d, stage, tid) -> str:
     """-> the Type header of task TID's task file ("" when the file or the header is absent; plan_files.task_type gives `code` for no header)."""
     text = read_text(work_path(os.path.join(d, WORK_DIR, stage), tid + ".md"))
     return task_type(text) if TYPE_HEADER_RE.search(text) else ""
+
+
+def kind_of_task(task_id) -> str:
+    """-> the kind of a step from its id: fix-plan, audit or merge by prefix, else other; None or "" is other."""
+    tid = str(task_id or "")
+    if tid.startswith(FIX_PLAN):
+        return KIND_FIX_PLAN
+    if tid.startswith(AUDIT_STEP_PREFIX):
+        return KIND_AUDIT
+    if tid.startswith(MERGE_STEP_PREFIX):
+        return KIND_MERGE
+    return KIND_OTHER
+
+
+def dispatch_kinds(evs) -> dict:
+    """-> {dispatch id: kind} for the dispatch events whose `kind` field is a listed kind (EVENT_KINDS); other events are left out."""
+    return {e.get("id"): e[EVENT_KIND_KEY] for e in evs if e.get("ev") == EV_DISPATCH and e.get(EVENT_KIND_KEY) in EVENT_KINDS}
+
+
+def step_kind(e, kinds=None) -> str:
+    """-> the kind of event E: its `kind` field when listed, else the kind of its dispatch (KINDS from dispatch_kinds) when E is a report, else kind_of_task of its task (its id when it has no task)."""
+    field = e.get(EVENT_KIND_KEY)
+    if field in EVENT_KINDS:
+        return field
+    if e.get("ev") == EV_REPORT and kinds and e.get("id") in kinds:
+        return kinds[e["id"]]
+    return kind_of_task(e.get("task") or e.get("id"))
