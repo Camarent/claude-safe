@@ -1,0 +1,191 @@
+"""Event links of orch.jsonl: a dispatch event names the report it reacts to (its `answers` field), and the readers pair events by that id.
+
+A report event carries the id of its dispatch, so an `answers` id names a report and that report's dispatch names the
+report before it. The readers read the field first; the old position reading is the fallback for a link without a usable key.
+This module imports only the configuration package and event_cause.
+"""
+
+from . import event_cause
+from .configuration import (
+    CAUSE_ESCALATION_GATE,
+    DEV,
+    DONE,
+    ESCALATE,
+    EV_DISPATCH,
+    EV_REPORT,
+    EVENT_ANSWERS_KEY,
+    FAIL,
+    REVIEWER,
+)
+
+
+def answers_of(e):
+    """The report ids a dispatch event reacts to: a tuple for a str (empty for '') or a list of str; None when the key is absent or another type."""
+    field = e.get(EVENT_ANSWERS_KEY)
+    if isinstance(field, str):
+        return (field,) if field else ()
+    if isinstance(field, list) and all(isinstance(x, str) for x in field):
+        return tuple(field)
+    return None
+
+
+def _dispatch_by_id(full) -> dict:
+    """The dispatch events of the log by id (a later event with the same id wins)."""
+    return {e["id"]: e for e in full if e["ev"] == EV_DISPATCH and "id" in e}
+
+
+def _report_by_id(full) -> dict:
+    """The report events of the log by id (a later event with the same id wins)."""
+    return {e["id"]: e for e in full if e["ev"] == EV_REPORT and "id" in e}
+
+
+def _dispatch_of(full, report) -> dict | None:
+    """The dispatch event of a report event: the event with the same id."""
+    return _dispatch_by_id(full).get(report.get("id"))
+
+
+def reacts_to(full, disp, report_id) -> bool | None:
+    """True when the chain of answers from dispatch `disp` reaches `report_id`; False when the chain ends ('', an unknown id or a
+    repeated id); None when a link of the chain has no usable key."""
+    dispatches = _dispatch_by_id(full)
+    seen: set[str] = set()
+    unusable = False
+    todo = [disp]
+    while todo:
+        cur = todo.pop(0)
+        ids = answers_of(cur) if cur is not None else None
+        if ids is None:
+            unusable = True
+            continue
+        for rid in ids:
+            if rid == report_id:
+                return True
+            if rid in seen:
+                continue
+            seen.add(rid)
+            if rid in dispatches:
+                todo.append(dispatches[rid])
+    return None if unusable else False
+
+
+def _walk_back(full, start, want):
+    """The nearest report along the answers chain from dispatch `start` that `want` accepts, as (report, True); (None, True) when
+    the chain ends without one; (None, False) when a link has no usable key."""
+    reports = _report_by_id(full)
+    dispatches = _dispatch_by_id(full)
+    if start is None:
+        return None, False
+    seen: set[str] = set()
+    todo = [start]
+    while todo:
+        cur = todo.pop(0)
+        ids = answers_of(cur)
+        if ids is None:
+            return None, False
+        for rid in ids:
+            if rid in seen:
+                continue
+            seen.add(rid)
+            r = reports.get(rid)
+            if r is not None and want(r):
+                return r, True
+            if rid in dispatches:
+                todo.append(dispatches[rid])
+    return None, True
+
+
+def _index_of(evs, e) -> int:
+    """The position of event `e` in `evs` by its kind and id; -1 when it is not there."""
+    for i, x in enumerate(evs):
+        if x.get("ev") == e.get("ev") and x.get("id") == e.get("id"):
+            return i
+    return -1
+
+
+def _is_fail_reviewer(r) -> bool:
+    """True for a reviewer report with a FAIL or ESCALATE verdict."""
+    return r["ev"] == EV_REPORT and r.get("role") == REVIEWER and r.get("verdict") in (FAIL, ESCALATE)
+
+
+def reviewer_before(full, mine, dev_report):
+    """The reviewer report a dev report reacts to: the nearest reviewer FAIL or ESCALATE report along its answers chain that is in
+    `mine` (other roles are walked past); without a usable key, the nearest one before it in `mine`; None when there is none."""
+    mine_ids = {e.get("id") for e in mine if e["ev"] == EV_REPORT}
+
+    def want(r):
+        return r.get("id") in mine_ids and _is_fail_reviewer(r)
+
+    found, usable = _walk_back(full, _dispatch_of(full, dev_report), want)
+    if usable:
+        return found
+    idx = _index_of(mine, dev_report)
+    if idx < 0:
+        return None
+    return next((e for e in reversed(mine[:idx]) if _is_fail_reviewer(e)), None)
+
+
+def _after(mine, e, failure) -> bool:
+    """True when event `e` stands after `failure` in `mine` (both found in `mine`)."""
+    i, j = _index_of(mine, e), _index_of(mine, failure)
+    return i >= 0 and j >= 0 and i > j
+
+
+def gate_dispatch(full, mine, failure):
+    """The escalation gate dispatch in `mine` that reacts to `failure`; a gate with no usable key counts when it stands after `failure`
+    in `mine`; None when there is none."""
+    for g in mine:
+        if g["ev"] != EV_DISPATCH or event_cause.cause(g) != CAUSE_ESCALATION_GATE:
+            continue
+        r = reacts_to(full, g, failure.get("id"))
+        if r is True or (r is None and _after(mine, g, failure)):
+            return g
+    return None
+
+
+def ran_for(full, mine, report, cause) -> bool:
+    """True when a dispatch of cause `cause` in `mine` reacts to `report`; a dispatch with no usable key counts when it stands after
+    `report` in `mine`."""
+    for g in mine:
+        if g["ev"] != EV_DISPATCH or event_cause.cause(g) != cause:
+            continue
+        r = reacts_to(full, g, report.get("id"))
+        if r is True or (r is None and _after(mine, g, report)):
+            return True
+    return False
+
+
+def dispatch_links(evs, d) -> dict:
+    """The answers field of a dispatch about to be logged: for a late merge batch (d['tasks']) the list of each covered task's last
+    dev DONE report id (tasks with none left out); otherwise the id of the latest report of d['task'] that its dispatch does not
+    record as an escalation gate, '' when there is none."""
+    if d.get("tasks"):
+        ids = []
+        for t in d["tasks"]:
+            done = next((e for e in reversed(evs) if e["ev"] == EV_REPORT and e.get("task") == t and e.get("role") == DEV and e.get("verdict") == DONE), None)
+            if done is not None:
+                ids.append(done["id"])
+        return {EVENT_ANSWERS_KEY: ids}
+    disps = _dispatch_by_id(evs)
+    for e in reversed(evs):
+        if e["ev"] != EV_REPORT or e.get("task") != d["task"]:
+            continue
+        disp = disps.get(e.get("id"))
+        if disp is not None and event_cause.cause(disp) == CAUSE_ESCALATION_GATE:
+            continue
+        return {EVENT_ANSWERS_KEY: e["id"]}
+    return {EVENT_ANSWERS_KEY: ""}
+
+
+def batch_covered(evs, i, done_index) -> bool:
+    """True when the late merge batch evs[i] covers the report evs[done_index]: its list in `answers` holds the report id; without a
+    list, the position reading (the report stands before the batch). A report with no id, or no report (done_index < 0), is not covered."""
+    if done_index < 0:
+        return False
+    rid = evs[done_index].get("id")
+    if not rid:
+        return False
+    if isinstance(evs[i].get(EVENT_ANSWERS_KEY), list):
+        ids = answers_of(evs[i])
+        if ids is not None:
+            return rid in ids
+    return done_index < i

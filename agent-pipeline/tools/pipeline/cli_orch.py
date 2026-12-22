@@ -92,6 +92,7 @@ from .configuration import (
     tool_cmd,
 )
 from .event_cause import dispatch_fields, report_fields, same_ask
+from .event_links import dispatch_links
 from .graph import decide
 from .plan_files import is_last_phase, plan_digest
 from .plan_start_gate import plan_check_ask, start_blocking_problems
@@ -162,6 +163,7 @@ def _record_dispatch(a, log, evs, d):
             "head": d.get("head") or "",
             "why": (why := d.get("why") or why_from(evs, d)),  # computed once: the cause and extra_round fields read it too
             **dispatch_fields(why),
+            **dispatch_links(evs, d),  # the report this dispatch reacts to (answers)
             **({"tasks": d["tasks"]} if d.get("tasks") else {}),  # a late merge batch: the tasks it covers
             **fix_round_fields(paths(a)[0], evs, d),
         },

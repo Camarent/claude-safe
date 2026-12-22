@@ -142,6 +142,7 @@ EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (on
 # step kind fields: a dispatch event carries `kind` (one of EVENT_KINDS); the kind of a step reads it first, the step id prefix is the fallback (steps_fields.step_kind)
 EVENT_KIND_KEY = "kind"  # dispatch event field: the step kind (one of EVENT_KINDS)
 EVENT_KNOWN_KEY = "known"  # dispatch event field: the ids of the task files present when the fix-plan round started; task files outside it are the round's own (a list of task ids)
+EVENT_ANSWERS_KEY = "answers"  # dispatch event field: the report id this dispatch reacts to (a str; a late merge batch carries a list of ids); event_links.py reads it, the position reading is the fallback
 KIND_FIX_PLAN = "fix-plan"  # step kind: a fix-plan architect round
 KIND_AUDIT = "audit"  # step kind: an audit step (AUDIT_STEP_PREFIX)
 KIND_MERGE = "merge"  # step kind: a wave merge step (MERGE_STEP_PREFIX)
