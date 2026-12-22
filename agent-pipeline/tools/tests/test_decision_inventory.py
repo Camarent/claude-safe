@@ -15,8 +15,29 @@ KINDS = ("regex", "string", "order")
 STATUSES = ("open", "converted", "keep")
 PHASES = ("02-event-cause", "03-fix-origin", "04-task-covers", "05-event-links", "06-report-marks")
 NO_PHASE = "-"
+# modules each phase names; a row whose module the phase does not name is a gap (listed in GAPS_FILE)
+PHASE_MODULES = {
+    "02-event-cause": "cli_orch cli_orch_verdicts e1 steps_history steps_env steps_gate steps_review steps_dispatch briefs routing_log verdicts triggers",
+    "03-fix-origin": "triggers cli_orch graph providers audit_phases phases phases_test gate_paths plan_files task_text steps_fields",
+    "04-task-covers": "task_text configuration/planning plan_files cli_plan cli_plan_batch plan_check_publish audit_web_phases",
+    "05-event-links": "cli_orch steps steps_review steps_dispatch steps_gate audit_phases phases_test briefs graph",
+    "06-report-marks": "verdicts e1 steps_history steps_gate steps steps_review cli_orch cli_orch_retry provider_vibe plan_run plan_review phase_context triggers briefs",
+}
+REQUIRED_FRAGMENTS = (
+    "runtime-event-cause.md",
+    "runtime-fix-origin.md",
+    "runtime-event-order.md",
+    "runtime-report-marks.md",
+    "runtime-gates-publish.md",
+    "runtime-sessions.md",
+    "runtime-tools.md",
+    "lint-done-prose.md",
+    "lint-plan-check.md",
+    "lint-plan-other.md",
+)
+GAPS_FILE = "gaps.md"
 FRAGMENT_PREFIXES = ("runtime-", "lint-")
-NOT_FRAGMENTS = ("README.md", "gaps.md")
+NOT_FRAGMENTS = ("README.md", GAPS_FILE)
 SCANNED = "Scanned:"
 _SEPARATOR_CELL = re.compile(r":?-+:?")
 _UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
@@ -172,6 +193,42 @@ def check_folder(folder: Path, repo_root: Path) -> list[str]:
         text = fragment.read_text(encoding="utf-8")
         problems.extend(_fragment_problems(fragment.name, text, repo_root, seen))
     return problems
+
+
+def _open_rows(folder: Path) -> list[list[str]]:
+    """Cells of every open row of the fragments in folder, in file then row order."""
+    rows: list[list[str]] = []
+    for fragment in sorted(folder.glob("*.md")):
+        if fragment.name in NOT_FRAGMENTS:
+            continue
+        for line in fragment.read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith("|"):
+                cells = _cells(line)
+                if len(cells) == len(HEADER) and cells[6] == "open":
+                    rows.append(cells)
+    return rows
+
+
+def _module_key(path: str) -> str:
+    """Module name a phase names: the file stem, or configuration/<stem> for a configuration module."""
+    file = Path(path)
+    return f"{file.parent.name}/{file.stem}" if file.parent.name == "configuration" else file.stem
+
+
+def render_gaps(folder: Path) -> str:
+    """The gap list: per phase, each open row whose module the phase does not name, or none."""
+    lines = ["# Gap list", ""]
+    for phase in PHASES:
+        named = PHASE_MODULES[phase].split()
+        lines.append(f"## {phase}")
+        gaps = [
+            f"- {cells[0].rpartition(':')[0]} {cells[1]}: add {_module_key(cells[0].rpartition(':')[0])} to {phase}"
+            for cells in _open_rows(folder)
+            if cells[5] == phase and _module_key(cells[0].rpartition(":")[0]) not in named
+        ]
+        lines.extend(gaps or ["none"])
+        lines.append("")
+    return "\n".join(lines)
 
 
 HEADER_LINE = "| " + " | ".join(HEADER) + " |"
@@ -357,3 +414,16 @@ class DecisionInventoryFormatTest(unittest.TestCase):
 
     def test_repository_fragments_pass(self) -> None:
         self.assertEqual(check_folder(FOLDER, REPO_ROOT), [])
+
+    def test_required_fragments_and_gap_list_exist(self) -> None:
+        missing = [name for name in (*REQUIRED_FRAGMENTS, GAPS_FILE) if not (FOLDER / name).is_file()]
+        self.assertEqual(missing, [])
+
+    def test_gap_list_matches_open_rows(self) -> None:
+        self.assertEqual((FOLDER / GAPS_FILE).read_text(encoding="utf-8"), render_gaps(FOLDER))
+
+    def test_gap_list_names_a_phase_for_each_gap(self) -> None:
+        self._write("runtime-event-cause.md", [_row(phase="02-event-cause", path="src/mod.py:1", symbol="dispatch")])
+        gaps = render_gaps(self.folder).splitlines()
+        self.assertIn("- src/mod.py dispatch: add mod to 02-event-cause", gaps)
+        self.assertIn("## 06-report-marks", gaps)
