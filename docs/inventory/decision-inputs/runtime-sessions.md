@@ -22,7 +22,6 @@ Text decisions (regex, string prefix or suffix tests) in session, provider and d
 | agent-pipeline/tools/pipeline/provider_vibe.py:266 | _result | regex | counts lp calls for the run record; no route, verdict or retry depends on it | none: counts lp calls for the run record; no route, verdict or retry depends on it | - | keep |
 | agent-pipeline/tools/pipeline/provider_vibe.py:364 | _early_result | string | a stop hook blocked answer ends the vibe run early | answer text | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/provider_vibe.py:379 | _report_failure | regex | a report with no VERDICT line becomes a no-verdict failure | report text | 06-report-marks | open |
-| agent-pipeline/tools/pipeline/providers.py:56 | route_of | string | an architect with a fix-plan id gets the fix-plan route | task id | 03-fix-origin | open |
 | agent-pipeline/tools/pipeline/routed_session.py:41 | _escalate_report | string | a vibe blocked or turn-cap result becomes an ESCALATE report | result error text | 06-report-marks | open |
 | agent-pipeline/tools/pipeline/cli_retry.py:18 | _next_retry_id | regex | the next retry number of a step | retry event ids | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/verify_retry.py:35 | verify_step | regex | the next retry number of a verify step | retry event ids | 02-event-cause | open |
