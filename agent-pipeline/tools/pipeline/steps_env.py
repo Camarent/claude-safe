@@ -1,9 +1,8 @@
 """Environment repair: a red test run or red task gates that name a missing environment piece (module, config, command) get the job worktree's `worktree_setup` rerun once, then the red step runs again. An environment red is no dev try; a second one goes to the lead."""
 
-from .configuration import ENV_REPAIR_MAX, EV_DISPATCH, tool_cmd
+from .configuration import ENV_REPAIR_MAX, ENV_REPAIR_WHY, EV_DISPATCH, TASK_GATES_WHY, TEST_RUN_WHY, tool_cmd
 
-ENV_REPAIR_WHY = "environment repair (worktree_setup rerun in the job worktree)"  # `why` prefix of the repair dispatch
-TEST_KIND, GATES_KIND = "test run", "task gates"  # the red step that runs again after the repair
+TEST_KIND, GATES_KIND = TEST_RUN_WHY, TASK_GATES_WHY  # the red step that runs again after the repair
 
 
 def _repair_events(events, tid):

@@ -6,13 +6,19 @@ off_rule(events): an E1(a) dev dispatch with fewer than HAIKU_DEV_TRIES earlier 
 Both checks read the task's own events: the unit is the task id. This module imports nothing from steps.
 """
 
-import re
+from .configuration import (
+    E1_LETTER_RE,
+    ESCALATE,
+    EV_DISPATCH,
+    EV_REPORT,
+    HAIKU_DEV_TRIES,
+    MODEL_HAIKU,
+    MODEL_OPUS,
+    MODEL_SONNET,
+    ROUTE_PREFIX,
+)
+from .configuration import UNLOGGED_WHY as UNLOGGED_WHY  # re-exported: the tests import it from here
 
-from .configuration import ESCALATE, EV_DISPATCH, EV_REPORT, HAIKU_DEV_TRIES, MODEL_HAIKU, MODEL_OPUS, MODEL_SONNET
-
-E1_LETTER_RE = re.compile(r"E1\([a-d]\)")
-ROUTE_PREFIX = "route:"
-UNLOGGED_WHY = "route: unlogged: Sonnet dispatch with no E1(x) letter"  # the why _disp writes when a Sonnet route is unlogged
 E4_ESCALATES = 2  # dev ESCALATE reports of one task that keep it on Sonnet (E4)
 
 

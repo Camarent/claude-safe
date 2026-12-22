@@ -1,5 +1,7 @@
 """Verdict words, role names, the role table (allowed verdicts), auditors and merge marks."""
 
+import re
+
 # verdict words (first line of a report: `VERDICT: X`)
 # PASS_WITH_MANUAL (acceptance step: every automatic check passed, only `eyes:` (MANUAL) items remain for the human reviewer; the driver counts it as passed) is in the tuple: bandit B105 flags a string assigned to a name that contains PASS
 PASS, FAIL, DONE, ESCALATE, BLOCKED, PASS_WITH_MANUAL = "PASS", "FAIL", "DONE", "ESCALATE", "BLOCKED", "PASS-WITH-MANUAL"
@@ -109,3 +111,26 @@ RETRY_NOTE_FLAG = ' --note "edit <path>:<line> to the replacement text"'  # appe
 RETRY_NOTE_RULE = "note: --note names a repo path (edit <path>:<line> ...), or --field F --value V pairs edit a task-file line (as cs-plan edit-task); verdict words: {verdicts}"  # {verdicts}: the role's allowed verdicts
 NON_AGENT_STEP_PREFIXES = ("merge", "script")  # step-name prefixes the driver runs without an agent: no note
 REVIEW_STEP_PREFIX = "review"  # step-name prefix of a reviewer step
+
+# `why` texts of the script and dispatch reasons (the log reads them as prefixes; text is fixed, the readers match it)
+E1_WHY = {
+    "a": "E1(a): dev gate stayed red after the Haiku tries; Sonnet dev",
+    "b": "E1(b): dev escalated; Sonnet dev",
+    "c": "E1(c): reviewer escalated; Sonnet reviewer",
+    "d": "E1(d): fix-gate fix failed (BLOCKED or red re-merge); Sonnet fix",
+}  # e1.model_for: the why of an E1 escalation, by letter
+E1_LETTER_RE = re.compile(r"E1\([a-d]\)")  # routing_log: a Sonnet dispatch's why that names its E1 letter
+ROUTE_PREFIX = "route:"  # routing_log: the why prefix of a logged route
+UNLOGGED_WHY = "route: unlogged: Sonnet dispatch with no E1(x) letter"  # the why _disp writes when a Sonnet route is unlogged
+PREFLIGHT_WHY = "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev"  # report_preflight: the why of the preflight step
+DOCFIX_WHY = "docfix: repeated docs-only one-line finding applied by script, then the reviewer runs again"  # steps_docfix: the why of the docs fix
+ENV_REPAIR_WHY = "environment repair (worktree_setup rerun in the job worktree)"  # steps_env: `why` prefix of the repair dispatch
+VERIFY_WHY = (
+    "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red goes back to the dev"  # steps_verify: the why of the check step
+)
+TEST_RUN_WHY = "test run"  # steps_env: the red step kind of a test run that runs again after the repair
+TASK_GATES_WHY = "task gates"  # steps_env: the red step kind of task gates that runs again after the repair
+QUALITY_RUN_WHY = "quality run"  # the red step kind of a quality run
+ESCALATION_GATE_WHY = "escalation gate"  # the why of the escalation gate step
+PREREVIEW_WHY = "local pre-review"  # the why of the local pre-review step
+RESEARCH_APPLY_WHY = "research apply"  # the why of the research apply step

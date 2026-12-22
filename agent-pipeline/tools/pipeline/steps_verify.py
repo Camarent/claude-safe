@@ -14,9 +14,9 @@ import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
 from pipeline.configuration import BLOCKED, DONE, tool_cmd
+from pipeline.configuration import VERIFY_WHY as VERIFY_WHY  # re-exported: the tests read it from here
 from pipeline.util import read_text
 
-VERIFY_WHY = "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red goes back to the dev"
 _OWNER_WORDS = re.compile(r"owner|decision|decide|scope|unsafe|security|permission|not allowed|forbidden|ambiguous|unclear|which of", re.I)
 _CHECK_WORDS = re.compile(r"\btests?\b|environment|\benv\b|sandbox|network|install|timeout|timed out|toolchain|missing (?:tool|binary)|flaky", re.I)
 

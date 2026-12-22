@@ -12,6 +12,7 @@ import re
 
 from .configuration import (
     BLOCKED,
+    E1_WHY,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
@@ -29,12 +30,6 @@ from .providers import claude_row, route
 from .steps_fields import escalate_reason
 from .util import read_text
 
-E1_WHY = {
-    "a": "E1(a): dev gate stayed red after the Haiku tries; Sonnet dev",
-    "b": "E1(b): dev escalated; Sonnet dev",
-    "c": "E1(c): reviewer escalated; Sonnet reviewer",
-    "d": "E1(d): fix-gate fix failed (BLOCKED or red re-merge); Sonnet fix",
-}
 PLAN_ERROR_RE = re.compile(rf"^\s*{PLAN_ERROR}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the task file is wrong, not the dev
 SPEC_CONFLICT_RE = re.compile(rf"^\s*{SPEC_CONFLICT}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the Done line contradicts the plan; the lead is asked
 EXACT_FIX_RE = re.compile(EXACT_FIX_LINE, re.MULTILINE)
