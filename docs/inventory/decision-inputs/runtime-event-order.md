@@ -1,18 +1,18 @@
 # Runtime decisions from event order
 
-Decisions that pick an event, a report or a slice of the task log by its position (last, reversed, next, index, seen-after). Cause inferred from position is open for phase `05-event-links`; the latest event of a task and the retry or skip resets are keep. Fix-origin decisions are not here.
+Decisions that pick an event, a report or a slice of the task log by its position (last, reversed, next, index, seen-after). Cause inferred from position was open for phase `05-event-links`: its rows are converted to the answers key, or keep with a reason. The latest event of a task and the retry or skip resets are keep. Fix-origin decisions are not here.
 
 | path:line | symbol | kind | decides | field | phase | status |
 |---|---|---|---|---|---|---|
-| agent-pipeline/tools/pipeline/steps.py:319 | _reviewer_before | order | which reviewer FAIL or ESCALATE a dev rework answers | reviewer reports before the dev report, latest first | 05-event-links | open |
-| agent-pipeline/tools/pipeline/steps_dispatch.py:96 | _review_retry_after | order | whether a lead `retry --from review` follows the reviewer FAIL | task events after the FAIL report, retry markers not auto | 05-event-links | open |
-| agent-pipeline/tools/pipeline/steps_dispatch.py:146 | _lead_retry_prefix | order | whether the last retry is the lead's, after a dev ESCALATE | task events, last retry index, last dev or reviewer report before it | 05-event-links | open |
-| agent-pipeline/tools/pipeline/steps_gate.py:79 | _gate_after_failure | order | whether the escalation gate script runs or its FAIL vetoes, after failure F | events after the live failure F, gate dispatch and its report | 05-event-links | open |
-| agent-pipeline/tools/pipeline/steps_review.py:156 | _docfix_dispatch | order | whether the last two reviewer FAIL reports repeat | the last two failed reviewer report events of the task | 05-event-links | open |
-| agent-pipeline/tools/pipeline/graph_merge_steps.py:210 | _tried | order | whether a late merge batch covered a task after its last dev DONE | batch dispatch index against the index from _dev_done_index | 05-event-links | open |
-| agent-pipeline/tools/pipeline/graph_merge_steps.py:216 | _late_batch | order | which late merge step runs for the lost done tasks of a wave | last late batch of the wave, its ladder state, tried flags by position | 05-event-links | open |
-| agent-pipeline/tools/pipeline/phases_test.py:222 | _recorded_head | order | the stage head the first dispatch of a step recorded, which decides whether the head moved | the step's events, first dispatch index and its head | 05-event-links | open |
-| agent-pipeline/tools/pipeline/steps_review.py:322 | _prereview_done | order | whether another local pre-review is skipped, after its last failed report | the last two or last failed pre-review reports of the task | 05-event-links | open |
+| agent-pipeline/tools/pipeline/steps.py:319 | _reviewer_before | order | which reviewer FAIL or ESCALATE a dev rework answers | answers: the dev rework dispatch names its reviewer report by id; position only without the key | 05-event-links | converted |
+| agent-pipeline/tools/pipeline/steps_dispatch.py:96 | _review_retry_after | order | whether a lead `retry --from review` follows the reviewer FAIL | none: retry reset, events after the FAIL report up to the retry marker | - | keep |
+| agent-pipeline/tools/pipeline/steps_dispatch.py:146 | _lead_retry_prefix | order | whether the last retry is the lead's, after a dev ESCALATE | none: retry reset, the last retry marker starts the slice | - | keep |
+| agent-pipeline/tools/pipeline/steps_gate.py:79 | _gate_after_failure | order | whether the escalation gate script runs or its FAIL vetoes, after failure F | answers: the gate dispatch names the live failure F by id; position only without the key | 05-event-links | converted |
+| agent-pipeline/tools/pipeline/steps_review.py:156 | _docfix_dispatch | order | whether the last two reviewer FAIL reports repeat | none: latest reports of the task, the last two reviewer FAIL reports | - | keep |
+| agent-pipeline/tools/pipeline/graph_merge_steps.py:210 | _tried | order | whether a late merge batch covered a task after its last dev DONE | answers: the late batch names its dev DONE report by id; position only without the key | 05-event-links | converted |
+| agent-pipeline/tools/pipeline/graph_merge_steps.py:216 | _late_batch | order | which late merge step runs for the lost done tasks of a wave | answers: tried flags pair each late batch with its dev DONE report by id; position only without the key | 05-event-links | converted |
+| agent-pipeline/tools/pipeline/phases_test.py:222 | _recorded_head | order | the stage head the first dispatch of a step recorded, which decides whether the head moved | none: first dispatch of the step since its retry reset, no report pairing | - | keep |
+| agent-pipeline/tools/pipeline/steps_review.py:322 | _prereview_done | order | whether another local pre-review is skipped, after its last failed report | none: latest reports of the task, the last failed pre-review report | - | keep |
 | agent-pipeline/tools/pipeline/steps_dispatch.py:86 | _same_head_fail | order | whether the last reviewer FAIL is still on the same job HEAD | none: latest event of a task; its cause is the open row _review_retry_after | - | keep |
 | agent-pipeline/tools/pipeline/steps_dispatch.py:157 | _last_report_is_dev_escalate | order | whether the last dev or reviewer report is a dev ESCALATE | none: latest report of the slice; its cause is the open row _lead_retry_prefix | - | keep |
 | agent-pipeline/tools/pipeline/steps_history.py:24 | history | order | the events of one task since its last retry | none: retry reset, the owner's reset of the task log | - | keep |
@@ -29,15 +29,15 @@ Decisions that pick an event, a report or a slice of the task log by its positio
 | agent-pipeline/tools/pipeline/steps_gate.py:45 | straight_to_sonnet | order | whether the last dev ESCALATE ends the task straight to the Sonnet dev | none: latest event of a task, the last event of the task log | - | keep |
 | agent-pipeline/tools/pipeline/steps_phase.py:167 | last_verdict | order | the verdict of the step's last report | none: latest event of a step, its last report verdict | - | keep |
 | agent-pipeline/tools/pipeline/steps_research.py:53 | _next_research | order | the next research step from the task's last event | none: latest event of a task | - | keep |
-| agent-pipeline/tools/pipeline/steps_review.py:251 | _job_check_script | order | whether the job check already ran for the last dev DONE | answers: job check dispatches after the index of the last dev DONE report | 05-event-links | open |
-| agent-pipeline/tools/pipeline/steps_review.py:269 | _scope_script | order | whether the scope list already ran for the last dev DONE | answers: scope dispatches after the index of the last dev DONE report | 05-event-links | open |
+| agent-pipeline/tools/pipeline/steps_review.py:251 | _job_check_script | order | whether the job check already ran for the last dev DONE | answers: the job check dispatch names its dev DONE report by id; position only without the key | 05-event-links | converted |
+| agent-pipeline/tools/pipeline/steps_review.py:269 | _scope_script | order | whether the scope list already ran for the last dev DONE | answers: the scope dispatch names its dev DONE report by id; position only without the key | 05-event-links | converted |
 | agent-pipeline/tools/pipeline/cli_orch_cmds.py:55 | _blocked_dev_is_green | order | whether a BLOCKED dev retry runs the checks with no model call | none: latest report of the task | - | keep |
 | agent-pipeline/tools/pipeline/audit_phases.py:361 | audit_verdict | order | whether audit K has no fix round | none: skip reset, newest event of the audit | - | keep |
 | agent-pipeline/tools/pipeline/audit_phases.py:80 | last_report | order | which report file of an audit step is read | none: latest report of the step | - | keep |
 | agent-pipeline/tools/pipeline/briefs.py:365 | gate_output | order | which test run report the reviewer brief quotes | none: latest report of the task's test runs, brief text only | - | keep |
 | agent-pipeline/tools/pipeline/briefs_notes.py:163 | last_report_file | order | which report file a brief names | none: latest report of the task | - | keep |
 | agent-pipeline/tools/pipeline/steps_review.py:287 | _preflight_script | order | which dev report the preflight reads | none: latest dev report of the task | - | keep |
-| agent-pipeline/tools/pipeline/steps_gate.py:92 | _events_after | order | the events after the live failure | none: slice helper, its decision is the open row _gate_after_failure | - | keep |
+| agent-pipeline/tools/pipeline/steps_gate.py:92 | _events_after | order | the events after the live failure | answers: helper removed with the id pairing of _gate_after_failure; no position slice left | 05-event-links | converted |
 | agent-pipeline/tools/pipeline/steps.py:428 | _taskgate_fails | order | which task gate runs count as failures | none: filter of a task log that the retry reset already cut | - | keep |
 | agent-pipeline/tools/pipeline/graph.py:396 | _landing_cut | order | whether a dispatch is stopped because a landing step is satisfied | none: first satisfied step of the fixed LANDING_STEPS list | - | keep |
 | agent-pipeline/tools/pipeline/cli_orch_logs.py:42 | why_from | order | the reason line of a step that runs now | none: latest event of a task, log text only | - | keep |
@@ -49,7 +49,7 @@ Decisions that pick an event, a report or a slice of the task log by its positio
 | agent-pipeline/tools/pipeline/steps_history.py:55 | _retry_survivors | order | which events before a retry marker survive it | none: retry reset, events after the last retry marker | - | keep |
 | agent-pipeline/tools/pipeline/steps_history.py:67 | _after_retry | order | which events after a retry marker are the task's survivors | none: retry reset, events after the last retry marker | - | keep |
 | agent-pipeline/tools/pipeline/driver.py:216 | dispatch_task | order | the task id of a dispatch whose event lacks it | none: fallback log lookup, first dispatch event of the id | - | keep |
-| agent-pipeline/tools/pipeline/steps_env.py:29 | env_repair_kind | order | the red step (test or gates) a repair dispatch was made for | answers: first dispatch event with the repair id and its why | 05-event-links | open |
+| agent-pipeline/tools/pipeline/steps_env.py:29 | env_repair_kind | order | the red step (test or gates) a repair dispatch was made for | none: pairs by dispatch id, cause read by event_cause | - | keep |
 | agent-pipeline/tools/pipeline/steps_finaltest.py:84 | triage | order | the last line of a red test tail, quoted in the BLOCKED reason | none: tool output format, reason text only, the verdict does not read it | - | keep |
 | agent-pipeline/tools/pipeline/cli_orch.py:222 | _session_end_note | order | the reason text named in the note of an unreported dispatch | none: latest session_end event of the dispatch, log text only | - | keep |
 | agent-pipeline/tools/pipeline/steps_phase.py:60 | _next_webtest | order | the next web-tester step from the last event | none: latest event of a task | - | keep |
@@ -64,7 +64,7 @@ Decisions that pick an event, a report or a slice of the task log by its positio
 | agent-pipeline/tools/pipeline/graph_merge_steps.py:237 | _late_failed | order | which fix path a failed late merge takes, by its report | none: latest report of the step | - | keep |
 | agent-pipeline/tools/pipeline/graph_merge_steps.py:78 | _wave_parts | order | which dev report a merger brief names | none: latest report of the task, brief text only | - | keep |
 | agent-pipeline/tools/pipeline/graph_merge_steps.py:185 | _last_index | order | the index of the last event that matches | none: index helper, its decisions are the rows of its callers | - | keep |
-| agent-pipeline/tools/pipeline/graph_merge_steps.py:197 | _late_batches | order | the batch positions that the late merge checks compare | event index of each late batch dispatch | 05-event-links | open |
+| agent-pipeline/tools/pipeline/graph_merge_steps.py:197 | _late_batches | order | the batch positions that the late merge checks compare | answers: each late batch dispatch pairs with its dev DONE report by id; position only without the key | 05-event-links | converted |
 | agent-pipeline/tools/pipeline/graph.py:459 | _late_merge | order | whether a failed late merge goes to the fix path | none: latest event of a step, its last report verdict | - | keep |
 | agent-pipeline/tools/pipeline/cli_orch_retry.py:40 | _timed_out_unverified | order | whether a skip needs a note after an acceptance timeout | none: latest report of the step | - | keep |
 | agent-pipeline/tools/pipeline/cli_orch_retry.py:55 | _plan_gap_report | order | which dev report a retry checks for a PLAN GAP line | none: latest report of the step | - | keep |

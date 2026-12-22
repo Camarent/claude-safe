@@ -88,10 +88,7 @@ none
 none
 
 ## 05-event-links
-- agent-pipeline/tools/pipeline/graph_merge_steps.py _tried: add graph_merge_steps to 05-event-links
-- agent-pipeline/tools/pipeline/graph_merge_steps.py _late_batch: add graph_merge_steps to 05-event-links
-- agent-pipeline/tools/pipeline/steps_env.py env_repair_kind: add steps_env to 05-event-links
-- agent-pipeline/tools/pipeline/graph_merge_steps.py _late_batches: add graph_merge_steps to 05-event-links
+none
 
 ## 06-report-marks
 - agent-pipeline/tools/pipeline/steps_finaltest.py test_files: add steps_finaltest to 06-report-marks
