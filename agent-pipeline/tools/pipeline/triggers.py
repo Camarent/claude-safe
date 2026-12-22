@@ -21,6 +21,7 @@ from .configuration import (
     project,
 )
 from .e1 import missing_harness_escalate as missing_harness_escalate
+from .event_cause import ask_task
 from .limits import heavy_count, stage_limit
 from .steps import history
 from .tasks import parse_tasks
@@ -116,7 +117,7 @@ def _fix_share_signals(evs, tasks):
 def _stuck_signals(evs):
     # an ask about a sec/arch audit's FIXES is already counted by audit-fixes: not stuck (asks are "<task id>: ..." messages)
     audit_fix = set(_audit_fix_tasks(evs))
-    stuck = sum(1 for e in evs if e["ev"] == "ask" and e.get("message", "").partition(": ")[0] not in audit_fix)
+    stuck = sum(1 for e in evs if e["ev"] == "ask" and ask_task(e) not in audit_fix)
     manual = sum(1 for e in evs if e["ev"] in ("retry", "skip") and e.get("task") != "master-merged" and not e.get("auto"))
     if stuck >= 3 or manual:
         return [("stuck", f"{stuck} ask_main stop(s), {manual} retry/skip")]

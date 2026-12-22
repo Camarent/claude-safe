@@ -91,6 +91,7 @@ from .configuration import (
     WORK_DIR,
     tool_cmd,
 )
+from .event_cause import dispatch_fields, report_fields, same_ask
 from .graph import decide
 from .plan_files import is_last_phase, plan_digest
 from .plan_start_gate import start_blocking_problems
@@ -157,7 +158,8 @@ def _record_dispatch(a, log, evs, d):
             "trig": trig,
             "free": bool(d.get("free")),
             "head": d.get("head") or "",
-            "why": d.get("why") or why_from(evs, d),
+            "why": (why := d.get("why") or why_from(evs, d)),  # computed once: the cause and extra_round fields read it too
+            **dispatch_fields(why),
             **({"tasks": d["tasks"]} if d.get("tasks") else {}),  # a late merge batch: the tasks it covers
             **plan,
         },
@@ -213,8 +215,7 @@ def _retro_step(a):
 
 def _log_ask(log, evs, message):
     """Record an `ask` event unless the last event is the same ask: a lead calling `next` again before changing anything is not a new question (retro counts asks)."""
-    last = evs[-1] if evs else {}
-    if last.get("ev") == "ask" and last.get("message") == message:
+    if evs and same_ask(evs[-1], message):
         return
     append_event(log, {"ev": "ask", "message": message})
 
@@ -361,7 +362,8 @@ def cmd_report(a) -> None:
         reason = f"ignored {len(ignored)} finding(s) outside the {d['role']} remit: " + "; ".join(x[:WHY_MAX] for x in ignored)
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
     _materialize_audit(w, d, v, body)
-    append_event(log, {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason, "why": _report_why(body), "file": f})
+    rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}
+    append_event(log, {**rep, **report_fields(reason), "why": _report_why(body), "file": f})
     plan_check_after_report(w, log, evs, d, v)
     retried = _auto_retry(log, evs, d, reason)
     if d.get("trig"):
