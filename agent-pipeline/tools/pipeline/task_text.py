@@ -59,17 +59,15 @@ def _is_audit_fix(text) -> bool:
     return any(v.lower() == "yes" for _, v in lines(text, "Audit-fix"))
 
 
-def _counted_ents(texts, ents, skip_fix, skip_ids):
-    """-> ENTS without the recorded audit fix ids (SKIP_IDS) and, when SKIP_FIX, without the tasks whose text has an `Audit-fix: yes` header."""
-    if skip_ids:
-        ents = [e for e in ents if e["id"] not in skip_ids]
+def _counted_ents(texts, ents, skip_fix):
+    """-> ENTS without, when SKIP_FIX, the tasks whose text has an `Audit-fix: yes` header."""
     if skip_fix:
         ents = [e for e in ents if not _is_audit_fix(texts[e["id"]])]
     return ents
 
 
-def has_e2e_task(stage_dir, ents, skip_fix=False, skip_ids=()) -> bool:
-    """-> True when a task of ENTS, in any wave, has a Done line matching E2E_DONE_RE. ENTS are dicts with `id` and `wave`; their task files sit in STAGE_DIR. SKIP_FIX ignores every task whose file has an `Audit-fix: yes` header line; SKIP_IDS ignores the recorded audit fix task ids. An audit fix task never counts as the e2e task."""
+def has_e2e_task(stage_dir, ents, skip_fix=False) -> bool:
+    """-> True when a task of ENTS, in any wave, has a Done line matching E2E_DONE_RE. ENTS are dicts with `id` and `wave`; their task files sit in STAGE_DIR. SKIP_FIX ignores every task whose file has an `Audit-fix: yes` header line. An audit fix task never counts as the e2e task."""
     texts = {e["id"]: read_text(os.path.join(stage_dir, e["id"] + ".md")) for e in ents}
-    ents = _counted_ents(texts, ents, skip_fix, skip_ids)
+    ents = _counted_ents(texts, ents, skip_fix)
     return any(_E2E_RE.search(" ".join(value for _, value in lines(texts[e["id"]], "Done"))) for e in ents)

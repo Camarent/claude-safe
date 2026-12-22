@@ -104,17 +104,6 @@ class UiE2eFindingTest(unittest.TestCase):
         ]
         self.assertTrue((audit_phases.ui_e2e_finding(self.a, UI, tasks) or "").startswith("FAIL"))
 
-    def test_fix_wave_without_header_skipped_by_recorded_id_passes(self):
-        self.write_task("task-1", DECOY_DONE)
-        self.write_task("task-2", E2E_DONE)
-        self.write_task("task-3", DECOY_DONE)  # a fix task the planner did not mark with the header
-        tasks = [
-            {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
-            {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
-            {"id": "task-3", "wave": 3, "owner_sonnet": False, "review_sonnet": False},
-        ]
-        self.assertIsNone(audit_phases.ui_e2e_finding(self.a, UI, tasks, skip_ids={"task-3"}))
-
     def test_fix_brief_tells_architect_to_mark_fix_tasks(self):
         step = audit_phases.fix_step(self.a, self.tasks(DECOY_DONE), "fix-plan-1", [], "what", "key", "why")
         self.assertIn("Audit-fix: yes", step["prompt"])
@@ -134,11 +123,11 @@ class UiE2eFindingTest(unittest.TestCase):
         ):
             return list(audit_phases.audit_rounds(self.a, CFG, UI, tasks, list(evs)))
 
-    def test_audit_rounds_skips_fix_ids_from_event_log(self):
-        """Wiring: audit_rounds reads the fix task ids from the event log and passes them on, so a fix task without the header is not the e2e check's last wave."""
+    def replanned_steps(self, replanned_header):
+        """A fix plan, then a replanned task-3 dispatched after it: its Done names the e2e flow, task-1 and task-2 do not."""
         self.write_task("task-1", DECOY_DONE)
-        self.write_task("task-2", E2E_DONE)
-        self.write_task("task-3", DECOY_DONE)  # dispatched after the fix plan, no header
+        self.write_task("task-2", DECOY_DONE)
+        self.write_task("task-3", f"{replanned_header}{E2E_DONE}")
         tasks = [
             {"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False},
             {"id": "task-2", "wave": 2, "owner_sonnet": False, "review_sonnet": False},
@@ -149,8 +138,17 @@ class UiE2eFindingTest(unittest.TestCase):
             {"ev": EV_REPORT, "task": "fix-plan-1", "role": "architect", "verdict": "DONE"},
             {"ev": EV_DISPATCH, "task": "task-3", "role": "dev"},
         ]
-        phases = self.first_steps(tasks, evs)
+        return self.first_steps(tasks, evs)
+
+    def test_replanned_task_without_header_counts_as_e2e(self):
+        """The event log's fix ids do not skip a replanned task: only the Audit-fix: yes header excludes a task."""
+        phases = self.replanned_steps("")
         self.assertTrue(all(p[0]["id"] != "audit-ui-e2e" for p in phases))
+
+    def test_replanned_task_with_header_does_not_count_as_e2e(self):
+        phases = self.replanned_steps("Audit-fix: yes\n")
+        self.assertEqual(len(phases), 1)
+        self.assertEqual(phases[0][0]["id"], "audit-ui-e2e")
 
     def test_audit_after_cleanup_does_not_refail_e2e_stage(self):
         """Repro of the false fail: cleanup deletes task-*.md after publish; a later decide re-runs the check on the missing files. The check ran before cleanup, so it stays decided."""

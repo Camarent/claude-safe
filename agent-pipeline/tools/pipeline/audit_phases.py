@@ -63,7 +63,6 @@ from .configuration import (
 from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps import history, last_verdict, step
-from .triggers import fix_task_ids
 from .util import append_event, paths, read_text, work_path, write_text
 
 
@@ -440,7 +439,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     audit_md = read_text(os.path.join(audit_dir, cfg["audit_file"]))
     # cleanup (runs after publish) deletes the task files the e2e check reads: once it ran, the check was decided before it
     cleaned = last_verdict(evs, CLEANUP_STEP) is not None
-    finding = None if cleaned else ui_e2e_finding(a, flags, tasks, skip_ids=fix_task_ids(evs, tasks))
+    finding = None if cleaned else ui_e2e_finding(a, flags, tasks)
     if finding:  # the arch audit fails the stage: no audits run on a ui stage without an e2e task
         yield [
             step(
