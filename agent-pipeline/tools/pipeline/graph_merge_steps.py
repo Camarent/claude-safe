@@ -24,6 +24,7 @@ from .configuration import (
     tool_cmd,
 )
 from .driver_reexec import reexec_after_merge
+from .event_links import batch_covered
 from .graph_merge_fix import (
     _already_merged,
     _fix_gate,
@@ -208,9 +209,12 @@ def _ladder_done(evs, wave, tag=""):
 
 
 def _tried(evs, batches, task):
-    """True when one of the late BATCHES was dispatched for TASK after the task's last dev DONE report (a dispatch without a `tasks` list counts for every task done before it)."""
+    """True when one of the late BATCHES covers TASK's last dev DONE report (batch_covered: the batch's answers list holds the report id, else the batch stands after it). A dispatch without a `tasks` list covers every task. A task with no dev DONE report counts a covering batch as tried."""
     done = _dev_done_index(evs, task)
-    return any(done < i and (tasks is None or task in tasks) for i, _tag, tasks in batches)
+    covering = [i for i, _tag, tasks in batches if tasks is None or task in tasks]
+    if done < 0:
+        return bool(covering)
+    return any(batch_covered(evs, i, done) for i in covering)
 
 
 def _late_batch(evs, wave, lost):
