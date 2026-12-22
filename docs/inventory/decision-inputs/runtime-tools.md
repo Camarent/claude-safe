@@ -6,11 +6,11 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 |---|---|---|---|---|---|---|
 | agent-pipeline/tools/localmodel/escalation_gate.py:69 | security_escalation | regex | sends an ESCALATE to Sonnet without the judge | ESCALATE line of the failure report | 06-report-marks | open |
 | agent-pipeline/tools/ops_steps.py:45 | KEEP_REPORT_RE | regex | keeps or deletes a report file on stage cleanup | first line of the report file | 06-report-marks | open |
-| agent-pipeline/tools/ops_steps.py:49 | PUBLIC_MARK_RE | regex | decides the repo is public, which applies the publish rule | CLAUDE.md line | 04-task-covers | open |
+| agent-pipeline/tools/ops_steps.py:49 | PUBLIC_MARK_RE | regex | decides the repo is public, which applies the publish rule | none: reads a named header line | - | keep |
 | agent-pipeline/tools/research_apply.py:23 | VERDICT_PREFIX | string | picks the verdict line that is dropped from a scout report body | scout report text | 06-report-marks | open |
 | agent-pipeline/tools/audit/taskgates.py:287 | _stamp_green | string | writes the green stamp when the report starts with VERDICT: DONE | task report text | 06-report-marks | open |
 | agent-pipeline/tools/audit/taskgates.py:323 | run | string | marks the task green when the report starts with VERDICT: DONE | task report text | 06-report-marks | open |
-| agent-pipeline/tools/audit/audit_run.py:23 | BLOCK | regex | selects the audit-tools commands to run | audit-tools fenced block of project prose | 04-task-covers | open |
+| agent-pipeline/tools/audit/audit_run.py:23 | BLOCK | regex | selects the audit-tools commands to run | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/model_guard.py:22 | REASON_LINE | regex | allows a Haiku dispatch only with a MODEL-REASON line | none: guard on the Agent call prompt text | - | keep |
 | agent-pipeline/tools/model_guard.py:23 | HAIKU_ID | regex | decides a model name is Haiku | none: guard on the Agent call model field | - | keep |
 | agent-pipeline/tools/cmd_guard.py:137 | SHELL_C | regex | finds the quoted body of a shell -c command | none: command guard on the Bash command text | - | keep |
@@ -43,11 +43,11 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/docs_links.py:16 | LINK | regex | finds markdown links in docs | none: lint of prose as prose | - | keep |
 | agent-pipeline/tools/search/lsp.py:94 | DECL | regex | finds declaration names for a symbol lookup | none: navigation lookup, changes no route | - | keep |
 | agent-pipeline/tools/localmodel/agent_files.py:69 | PATH_RE | regex | picks file names from a model brief for context | none: context selection, changes no route | - | keep |
-| agent-pipeline/tools/testrun.py:421 | slots_of | regex | sends a task to the heavy gate slots | the Heavy: yes line of the task brief | 04-task-covers | open |
-| agent-pipeline/tools/testrun.py:95 | _test_cmds | regex | picks the Test lines the dev runs or the lead runs | the Test: lines of the task brief | 04-task-covers | open |
-| agent-pipeline/tools/testrun.py:105 | lead_lines | regex | strips the lead-verified marker, so the driver runs that Test line as written | the lead-verified Test: lines of the task brief | 04-task-covers | open |
+| agent-pipeline/tools/testrun.py:421 | slots_of | regex | sends a task to the heavy gate slots | none: reads a named header line | - | keep |
+| agent-pipeline/tools/testrun.py:95 | _test_cmds | regex | picks the Test lines the dev runs or the lead runs | none: reads a named header line | - | keep |
+| agent-pipeline/tools/testrun.py:105 | lead_lines | regex | strips the lead-verified marker, so the driver runs that Test line as written | none: reads a named header line | - | keep |
 | agent-pipeline/tools/testrun.py:110 | and_parts | regex | cuts a Test line at each && into the parts run one by one | none: command parse of the Test line shell chain operators | - | keep |
-| agent-pipeline/tools/testrun.py:237 | _argv_selectors | regex | picks the test-file arguments of a Test line for the affected run | the argv of a Test line of the task brief | 04-task-covers | open |
+| agent-pipeline/tools/testrun.py:237 | _argv_selectors | regex | picks the test-file arguments of a Test line for the affected run | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/testrun.py:242 | _shell_argv | regex | blocks a test-file argument from a shell-string runner | none: command guard on the Test line argv | - | keep |
 | agent-pipeline/tools/testrun.py:274 | _changed_test_files | regex | picks the changed test files the job diff runs | none: name filter on git diff output | - | keep |
 | agent-pipeline/tools/testrun.py:133 | _imported_by_changes | regex | decides whether a changed file imports a missing module, so BLOCKED or FAIL | none: reads import lines of changed Python source, code not prose | - | keep |
@@ -180,9 +180,9 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/localmodel/agent_files.py:185 | _json_items | regex | JSON items of a model reply | none: parses a model's own reply or call format | - | keep |
 | agent-pipeline/tools/localmodel/agent_files.py:270 | note_files | regex | files a brief names, via PATH_RE | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/localmodel/escalation_gate.py:63 | SECURITY_RISK | regex | which ESCALATE lines go to Sonnet without the judge | ESCALATE line of the failure report | 06-report-marks | open |
-| agent-pipeline/tools/localmodel/prereview.py:168 | file_mode | regex | which criteria the local review judges | Done: lines of the task brief | 04-task-covers | open |
+| agent-pipeline/tools/localmodel/prereview.py:168 | file_mode | regex | which criteria the local review judges | none: reads a named header line | - | keep |
 | agent-pipeline/tools/localmodel/prereview.py:69 | verified_fail | string | which cited findings keep a FAIL | none: parses a model's own reply or call format | - | keep |
-| agent-pipeline/tools/localmodel/localdev_prompt.py:31 | parse_header | regex | test command and turn settings of a local dev run | header lines of the task file | 04-task-covers | open |
+| agent-pipeline/tools/localmodel/localdev_prompt.py:31 | parse_header | regex | test command and turn settings of a local dev run | none: reads a named header line | - | keep |
 | agent-pipeline/tools/localmodel/localdev_prompt.py:48 | command_ok | string | whether a local model command is allowed | none: command guard on the command text | - | keep |
 | agent-pipeline/tools/localmodel/localdev_pack.py:52 | ID_RE | regex | identifiers quoted in text | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/localmodel/localdev_pack.py:55 | DEF_RE | regex | which hits are definitions | none: navigation or context lookup, changes no route | - | keep |

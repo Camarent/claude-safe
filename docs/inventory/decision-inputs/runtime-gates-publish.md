@@ -4,20 +4,20 @@ Text and order decisions in the gate, git, PR and release modules that change a 
 
 | path:line | symbol | kind | decides | field | phase | status |
 |---|---|---|---|---|---|---|
-| agent-pipeline/tools/pipeline/preflight.py:31 | NEEDS_RE | regex | which tools, files and gh scopes a start probes | Needs: line of the task brief | 04-task-covers | open |
-| agent-pipeline/tools/pipeline/preflight.py:52 | mode_lines | regex | which repo paths get a file mode before the merge | Mode: line of the task brief | 04-task-covers | open |
-| agent-pipeline/tools/pipeline/scopeguard.py:27 | unplanned | string | which changed files count as outside the task scope | task brief text that names the path | 04-task-covers | open |
-| agent-pipeline/tools/pipeline/scopeguard.py:18 | _allowed | regex | which changed test and doc files are no scope finding | predicted path stems and test name pattern | 04-task-covers | open |
-| agent-pipeline/tools/pipeline/worktree.py:375 | _wants_nested | string | whether a nested repo gets a real worktree for the task | task brief text that names the nested repo | 04-task-covers | open |
-| agent-pipeline/tools/pipeline/worktree_merge.py:258 | task_predicted | regex | the predicted set that the scope and merge checks read | Predicted paths of the task brief | 04-task-covers | open |
-| agent-pipeline/tools/pipeline/worktree_marks.py:106 | _plan_paths | regex | which nested repos the stage plan names | stage plan .md files and job manifest | 04-task-covers | open |
-| agent-pipeline/tools/pipeline/pr_release.py:26 | _explicit_level | regex | release bump level raised by a release line | release: line of the stage and phase TASKS.md | 04-task-covers | open |
-| agent-pipeline/tools/pipeline/pr_release.py:72 | _goal_version | regex | release version the owner named | vX.Y.Z in the first lines of the feature Plan.md | 04-task-covers | open |
-| agent-pipeline/tools/pipeline/pr_release.py:52 | _due_level | string | whether a release is due and at which level | merged PR title type from the stage pr-title line | 04-task-covers | open |
-| agent-pipeline/tools/pipeline/pr_base.py:86 | _merge_title | regex | PR title and goal text of a stage, read by release and merge | pr-title and Goal lines of the stage prose | 04-task-covers | open |
+| agent-pipeline/tools/pipeline/preflight.py:31 | NEEDS_RE | regex | which tools, files and gh scopes a start probes | none: reads a named header line | - | keep |
+| agent-pipeline/tools/pipeline/preflight.py:52 | mode_lines | regex | which repo paths get a file mode before the merge | none: reads a named header line | - | keep |
+| agent-pipeline/tools/pipeline/scopeguard.py:27 | unplanned | string | which changed files count as outside the task scope | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
+| agent-pipeline/tools/pipeline/scopeguard.py:18 | _allowed | regex | which changed test and doc files are no scope finding | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
+| agent-pipeline/tools/pipeline/worktree.py:375 | _wants_nested | string | whether a nested repo gets a real worktree for the task | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
+| agent-pipeline/tools/pipeline/worktree_merge.py:258 | task_predicted | regex | the predicted set that the scope and merge checks read | none: reads a named header line | - | keep |
+| agent-pipeline/tools/pipeline/worktree_marks.py:106 | _plan_paths | regex | which nested repos the stage plan names | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
+| agent-pipeline/tools/pipeline/pr_release.py:26 | _explicit_level | regex | release bump level raised by a release line | none: reads a named header line | - | keep |
+| agent-pipeline/tools/pipeline/pr_release.py:72 | _goal_version | regex | release version the owner named | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
+| agent-pipeline/tools/pipeline/pr_release.py:52 | _due_level | string | whether a release is due and at which level | none: reads a named header line | - | keep |
+| agent-pipeline/tools/pipeline/pr_base.py:86 | _merge_title | regex | PR title and goal text of a stage, read by release and merge | none: reads a named header line | - | keep |
 | agent-pipeline/tools/pipeline/gate_mode.py:15 | header_modes | regex | gate modes a script header lists | none: lint of human-written script header prose as prose, not a route | - | keep |
 | agent-pipeline/tools/pipeline/gate_mode.py:20 | subcommand_modes | regex | gate modes a script header gives one subcommand | none: lint of human-written script header prose as prose, not a route | - | keep |
-| agent-pipeline/tools/pipeline/phases_publish.py:67 | _republish_brief | regex | which URLs of the PUBLISH line get a build recipe in the republish brief | PUBLISH line of the stage prose | 04-task-covers | open |
+| agent-pipeline/tools/pipeline/phases_publish.py:67 | _republish_brief | regex | which URLs of the PUBLISH line get a build recipe in the republish brief | none: reads a named header line | - | keep |
 | agent-pipeline/tools/pipeline/commit_subject.py:5 | REVERT_RE | regex | whether a git revert subject is checked by its quoted text | none: git's own revert subject format, tool output | - | keep |
 | agent-pipeline/tools/pipeline/commit_subject.py:15 | subject_ok | regex | commit subject grammar check before a commit | none: checks a subject the pipeline builds, not prose | - | keep |
 | agent-pipeline/tools/pipeline/worktree_merge.py:234 | subject_ok | regex | commit subject grammar check before a merge commit | none: checks a subject the pipeline builds, not prose | - | keep |
@@ -110,7 +110,7 @@ Text and order decisions in the gate, git, PR and release modules that change a 
 | agent-pipeline/tools/pipeline/worktree_refresh.py:144 | _tracked_edits | string | which status lines are tracked edits | none: git status output format | - | keep |
 | agent-pipeline/tools/pipeline/worktree_base.py:39 | _looks_like_repo | string | whether a .git file marks a repo | none: git file format | - | keep |
 | agent-pipeline/tools/pipeline/worktrees.py:60 | deliverable_texts | string | which changed files the pre-review reads | none: file extension against configured list | - | keep |
-| agent-pipeline/tools/pipeline/worktree.py:292 | _check_named_dirs | regex | whether the start stops because a named nested repo has no git repo | task brief text that names the nested folder | 04-task-covers | open |
+| agent-pipeline/tools/pipeline/worktree.py:292 | _check_named_dirs | regex | whether the start stops because a named nested repo has no git repo | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/pipeline/branches.py:109 | _solo_rerun | regex | which failed tests rerun alone | none: tool output format | - | keep |
 | agent-pipeline/tools/pipeline/branches.py:147 | _log_known_red | string | whether a newline goes before the appended known-red note | none: own file format of this module | - | keep |
 | agent-pipeline/tools/pipeline/branches.py:188 | released | string | whether the branch cleanup already ran | none: verdict and task fields of the event log | - | keep |

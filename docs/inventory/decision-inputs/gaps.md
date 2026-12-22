@@ -85,39 +85,7 @@
 none
 
 ## 04-task-covers
-- agent-pipeline/tools/pipeline/preflight.py NEEDS_RE: add preflight to 04-task-covers
-- agent-pipeline/tools/pipeline/preflight.py mode_lines: add preflight to 04-task-covers
-- agent-pipeline/tools/pipeline/scopeguard.py unplanned: add scopeguard to 04-task-covers
-- agent-pipeline/tools/pipeline/scopeguard.py _allowed: add scopeguard to 04-task-covers
-- agent-pipeline/tools/pipeline/worktree.py _wants_nested: add worktree to 04-task-covers
-- agent-pipeline/tools/pipeline/worktree_merge.py task_predicted: add worktree_merge to 04-task-covers
-- agent-pipeline/tools/pipeline/worktree_marks.py _plan_paths: add worktree_marks to 04-task-covers
-- agent-pipeline/tools/pipeline/pr_release.py _explicit_level: add pr_release to 04-task-covers
-- agent-pipeline/tools/pipeline/pr_release.py _goal_version: add pr_release to 04-task-covers
-- agent-pipeline/tools/pipeline/pr_release.py _due_level: add pr_release to 04-task-covers
-- agent-pipeline/tools/pipeline/pr_base.py _merge_title: add pr_base to 04-task-covers
-- agent-pipeline/tools/pipeline/phases_publish.py _republish_brief: add phases_publish to 04-task-covers
-- agent-pipeline/tools/pipeline/worktree.py _check_named_dirs: add worktree to 04-task-covers
-- agent-pipeline/tools/pipeline/cli_wave_status.py _task_waves: add cli_wave_status to 04-task-covers
-- agent-pipeline/tools/pipeline/steps_fields.py task_type_field: add steps_fields to 04-task-covers
-- agent-pipeline/tools/pipeline/tasks.py parse_flags: add tasks to 04-task-covers
-- agent-pipeline/tools/pipeline/briefs_leads.py _unique_leads: add briefs_leads to 04-task-covers
-- agent-pipeline/tools/pipeline/briefs_leads.py slice_chars: add briefs_leads to 04-task-covers
-- agent-pipeline/tools/pipeline/briefs_notes.py pattern_header_note: add briefs_notes to 04-task-covers
-- agent-pipeline/tools/pipeline/briefs_notes.py db_start_note: add briefs_notes to 04-task-covers
-- agent-pipeline/tools/pipeline/briefs_notes.py complexity_note: add briefs_notes to 04-task-covers
-- agent-pipeline/tools/pipeline/briefs_notes.py docs_written: add briefs_notes to 04-task-covers
-- agent-pipeline/tools/pipeline/briefs_notes.py stage_has_docs_task: add briefs_notes to 04-task-covers
-- agent-pipeline/tools/pipeline/briefs_notes.py mutation_note: add briefs_notes to 04-task-covers
-- agent-pipeline/tools/pipeline/ux_flows.py variables: add ux_flows to 04-task-covers
-- agent-pipeline/tools/ops_steps.py PUBLIC_MARK_RE: add ops_steps to 04-task-covers
-- agent-pipeline/tools/audit/audit_run.py BLOCK: add audit_run to 04-task-covers
-- agent-pipeline/tools/testrun.py slots_of: add testrun to 04-task-covers
-- agent-pipeline/tools/testrun.py _test_cmds: add testrun to 04-task-covers
-- agent-pipeline/tools/testrun.py lead_lines: add testrun to 04-task-covers
-- agent-pipeline/tools/testrun.py _argv_selectors: add testrun to 04-task-covers
-- agent-pipeline/tools/localmodel/prereview.py file_mode: add prereview to 04-task-covers
-- agent-pipeline/tools/localmodel/localdev_prompt.py parse_header: add localdev_prompt to 04-task-covers
+none
 
 ## 05-event-links
 - agent-pipeline/tools/pipeline/graph_merge_steps.py _tried: add graph_merge_steps to 05-event-links
