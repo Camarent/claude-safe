@@ -91,12 +91,14 @@ from .configuration import (
     WORK_DIR,
     tool_cmd,
 )
+from .configuration.verdicts import EVENT_MARKS_KEY
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
 from .graph import decide
 from .plan_files import is_last_phase, plan_digest
 from .plan_start_gate import plan_check_ask, start_blocking_problems
 from .remit_split import _remit_verdict
+from .report_marks import record_marks
 from .requests import take_request
 from .steps_fields import fix_round_fields, mark_round_origin, step_kind
 from .triggers import is_trigger, log_trigger, retro_signals
@@ -355,7 +357,7 @@ def cmd_report(a) -> None:
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
     _materialize_audit(w, d, v, body)
     rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}
-    append_event(log, {**rep, **report_fields(reason), "why": _report_why(body), "file": f})
+    append_event(log, {**rep, **report_fields(reason), "why": _report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v)})
     mark_round_origin(w, d)  # a fix-plan round: the tasks it added get the Origin header, any verdict
     plan_check_after_report(w, log, evs, d, v)
     retried = _auto_retry(log, evs, d, reason)

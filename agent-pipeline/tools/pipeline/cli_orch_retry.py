@@ -8,8 +8,9 @@ import sys
 from . import worktree
 from .briefs import last_report_file
 from .configuration import ADDENDUM_HEADING, ADDENDUM_TIME_FORMAT, DONE, EV_REPORT, WORK_DIR, tool_cmd
+from .configuration.verdicts import MARK_PLAN_GAP
+from .report_marks import marks
 from .slow_suite import REASON
-from .steps import PLAN_GAP_RE
 from .util import read_jsonl, read_text
 
 
@@ -50,10 +51,12 @@ def _skip_timeout_guard(a, log) -> bool:
 
 
 def _plan_gap_report(a, log) -> str:
-    """-> the file of the step's newest dev report when that report holds a PLAN GAP line, else ''."""
+    """-> the file of the step's newest dev report when that report's marks hold a PLAN GAP, else ''. The marks come from the report event."""
     evs = read_jsonl(log) if os.path.isfile(log) else []
-    report = last_report_file([e for e in evs if e.get("role") == "dev"], a.step)
-    return report if report and PLAN_GAP_RE.search(read_text(report)) else ""
+    devs = [e for e in evs if e.get("role") == "dev"]
+    report = last_report_file(devs, a.step)
+    event = next((e for e in reversed(devs) if e.get("file") == report), None)
+    return report if report and event and marks(event)[MARK_PLAN_GAP] else ""
 
 
 def _apply_task_edit(a):
