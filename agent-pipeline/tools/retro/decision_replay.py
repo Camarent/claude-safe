@@ -11,10 +11,11 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pipeline import event_cause
+from pipeline import event_cause, steps_fields, triggers
 from pipeline.configuration import (
     CAUSE_DOCFIX,
     CAUSE_E1A,
@@ -40,9 +41,12 @@ from pipeline.configuration import (
     EV_REPORT,
     EVENT_CAUSE_KEY,
     EVENT_EXTRA_ROUND_KEY,
+    EVENT_KIND_KEY,
+    EVENT_KNOWN_KEY,
     EVENT_REASON_CODE_KEY,
     ORCH_LOG,
 )
+from pipeline.task_text import task_ids
 
 # The old reading, frozen: the why and reason texts as the logs recorded them before the cause fields. Literal on purpose,
 # so an edit of the configuration words cannot move the old side of the comparison.
@@ -78,12 +82,21 @@ OLD_UNCLEAR_REASONS = (
 )
 OLD_KILLED_RC = "rc=-"
 OLD_ASK_SEPARATOR = ": "
+OLD_FIX_PLAN_PREFIX = "fix-plan"
+OLD_AUDIT_PREFIX = "audit-"
+OLD_MERGE_PREFIX = "merge-w"
+OLD_KIND_FIX_PLAN = "fix-plan"
+OLD_KIND_AUDIT = "audit"
+OLD_KIND_MERGE = "merge"
+OLD_KIND_OTHER = "other"
 
 CHECK_CAUSE = "cause"
 CHECK_EXTRA_ROUND = "extra_round"
 CHECK_LOGGED = "logged"
 CHECK_UNCLEAR = "unclear"
 CHECK_ASK_TASK = "ask_task"
+CHECK_KIND = "kind"
+CHECK_FIX_TASKS = "fix_tasks"
 
 
 def _text(value) -> str:
@@ -129,6 +142,26 @@ def old_ask_task(message) -> str:
     return _text(message).split(OLD_ASK_SEPARATOR, 1)[0]
 
 
+def old_kind_of_task(task) -> str:
+    """The step kind the old reading gives a task id by its prefix: fix-plan, audit or merge, else other."""
+    text = _text(task)
+    if text.startswith(OLD_FIX_PLAN_PREFIX):
+        return OLD_KIND_FIX_PLAN
+    if text.startswith(OLD_AUDIT_PREFIX):
+        return OLD_KIND_AUDIT
+    if text.startswith(OLD_MERGE_PREFIX):
+        return OLD_KIND_MERGE
+    return OLD_KIND_OTHER
+
+
+def old_fix_task_ids(evs: list, task_names) -> set:
+    """The fix task ids the old reading gives a log: the dev tasks dispatched from the first report of a fix-plan task on, among TASK_NAMES."""
+    first = next((i for i, e in enumerate(evs) if e.get("ev") == EV_REPORT and old_kind_of_task(e.get("task")) == OLD_KIND_FIX_PLAN), None)
+    if first is None:
+        return set()
+    return {e.get("task") for e in evs[first:] if e.get("ev") == EV_DISPATCH and e.get("role") == "dev" and e.get("task") in task_names}
+
+
 @dataclass
 class Difference:
     """One place where the old and the new reading disagree."""
@@ -160,23 +193,49 @@ def find_logs(root: str) -> list[str]:
     return sorted(found)
 
 
-def _checks(e: dict, reader) -> list[tuple[str, object, object, bool]]:
-    """(check, old value, new value, has the named field) for one event. The reader is event_cause or a stand-in with its functions."""
+# The new reading: the event cause readers, the step kind reader with its dispatch kinds, and the fix task reader.
+NEW_READING = SimpleNamespace(
+    cause=event_cause.cause,
+    extra_round=event_cause.extra_round,
+    route_logged=event_cause.route_logged,
+    reason_code=event_cause.reason_code,
+    ask_task=event_cause.ask_task,
+    dispatch_kinds=steps_fields.dispatch_kinds,
+    step_kind=steps_fields.step_kind,
+    fix_task_ids=triggers.fix_task_ids,
+)
+
+
+def _checks(e: dict, reader, kinds: dict) -> list[tuple[str, object, object, bool]]:
+    """(check, old value, new value, has the named field) for one event. The reader is NEW_READING or a stand-in with its functions; KINDS is its dispatch_kinds of the log."""
     ev = e.get("ev")
+    checks: list[tuple[str, object, object, bool]] = []
+    if e.get("task") and ev in (EV_DISPATCH, EV_REPORT):
+        has_kind = EVENT_KIND_KEY in e or e.get("id") in kinds
+        checks.append((CHECK_KIND, old_kind_of_task(e["task"]), reader.step_kind(e, kinds), has_kind))
     if ev == EV_DISPATCH:
         why = e.get("why")
         has_cause = EVENT_CAUSE_KEY in e
         has_round = EVENT_EXTRA_ROUND_KEY in e
-        return [
+        checks += [
             (CHECK_CAUSE, old_cause(why), reader.cause(e), has_cause),
             (CHECK_EXTRA_ROUND, old_extra_round(why), reader.extra_round(e), has_round),
             (CHECK_LOGGED, old_logged(why), reader.route_logged(e), has_cause),
         ]
-    if ev == EV_REPORT:
-        return [(CHECK_UNCLEAR, old_unclear(e.get("reason")), reader.reason_code(e) != CODE_OTHER, EVENT_REASON_CODE_KEY in e)]
-    if ev == event_cause.EV_ASK:
-        return [(CHECK_ASK_TASK, old_ask_task(e.get("message")), reader.ask_task(e), False)]
-    return []
+    elif ev == EV_REPORT:
+        checks.append((CHECK_UNCLEAR, old_unclear(e.get("reason")), reader.reason_code(e) != CODE_OTHER, EVENT_REASON_CODE_KEY in e))
+    elif ev == event_cause.EV_ASK:
+        checks.append((CHECK_ASK_TASK, old_ask_task(e.get("message")), reader.ask_task(e), False))
+    return checks
+
+
+def _log_checks(path: str, evs: list, reader) -> list[tuple[str, object, object, bool]]:
+    """(check, old value, new value, has the named field) once per log: the fix task ids over the task files of the log's folder."""
+    folder = os.path.dirname(path)
+    names = task_ids(folder)
+    old = sorted(old_fix_task_ids(evs, set(names)))
+    new = sorted(reader.fix_task_ids(evs, [{"id": name} for name in names], folder))
+    return [(CHECK_FIX_TASKS, old, new, any(EVENT_KNOWN_KEY in e for e in evs))]
 
 
 def _read_events(path: str, replay: Replay):
@@ -194,16 +253,22 @@ def _read_events(path: str, replay: Replay):
             yield number, e
 
 
-def replay(root: str, reader=event_cause) -> Replay:
-    """Compare the old reading with `reader` over every log under root. Nothing is written."""
+def replay(root: str, reader=NEW_READING) -> Replay:
+    """Compare the old reading with `reader` over every log under root. Nothing is written. A per-log difference has line 0."""
     result = Replay()
     for path in find_logs(root):
         result.logs += 1
-        for number, e in _read_events(path, result):
+        numbered = list(_read_events(path, result))
+        evs = [e for _, e in numbered]
+        kinds = reader.dispatch_kinds(evs)
+        for number, e in numbered:
             result.events += 1
-            for check, old, new, has_field in _checks(e, reader):
+            for check, old, new, has_field in _checks(e, reader, kinds):
                 if old != new:
                     result.differences.append(Difference(path, number, check, old, new, has_field))
+        for check, old, new, has_field in _log_checks(path, evs, reader):
+            if old != new:
+                result.differences.append(Difference(path, 0, check, old, new, has_field))
     return result
 
 
@@ -212,7 +277,7 @@ def _report_line(d: Difference) -> str:
     return f"{d.path}:{d.line}: {d.check}: old {d.old!r} new {d.new!r}"
 
 
-def main(argv=None, reader=event_cause) -> int:
+def main(argv=None, reader=NEW_READING) -> int:
     ap = argparse.ArgumentParser(description="Read-only old against new event cause reading over recorded logs.")
     ap.add_argument("folder", help="folder searched for every ORCH_LOG file")
     args = ap.parse_args(argv)

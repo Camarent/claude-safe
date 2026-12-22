@@ -15,7 +15,11 @@ from pipeline.configuration import (
     CAUSE_TEST_RUN,
     ENV_REPAIR_WHY,
     EVENT_CAUSE_KEY,
+    EVENT_KIND_KEY,
+    EVENT_KNOWN_KEY,
     EXTRA_ROUND_WHY,
+    KIND_FIX_PLAN,
+    KIND_OTHER,
     TEST_RUN_WHY,
 )
 from retro import decision_replay as dr
@@ -40,6 +44,15 @@ class _StandInReader:
 
     def ask_task(self, _e):
         return ""
+
+    def dispatch_kinds(self, _evs):
+        return {}
+
+    def step_kind(self, e, _kinds):
+        return e.get(EVENT_KIND_KEY, KIND_OTHER)
+
+    def fix_task_ids(self, _evs, _tasks, _folder):
+        return set()
 
 
 def _snapshot(root: str) -> dict:
@@ -68,6 +81,11 @@ class _Case(unittest.TestCase):
             for e in events:
                 fh.write(json.dumps(e) + "\n")
             fh.write(raw)
+
+    def _task(self, folder: str, name: str) -> None:
+        os.makedirs(os.path.join(self.root, folder), exist_ok=True)
+        with open(os.path.join(self.root, folder, name + ".md"), "w", encoding="utf-8") as fh:
+            fh.write(f"# {name}\n")
 
     def _main(self, reader=None) -> tuple[int, str]:
         before = _snapshot(self.root)
@@ -150,6 +168,78 @@ class ReplayCases(_Case):
         code, out = self._main()
         self.assertEqual(code, 0)
         self.assertIn("2 logs, 2 events", out)
+
+    def test_task_prefixes_agree_with_real_reader(self):
+        self._log(
+            "stage/orch.jsonl",
+            [
+                {"ev": "dispatch", "id": "d1", "task": "fix-plan-1", "role": "architect"},
+                {"ev": "dispatch", "id": "d2", "task": "audit-sec", "role": "reviewer"},
+                {"ev": "dispatch", "id": "d3", "task": "merge-w1", "role": "script"},
+                {"ev": "dispatch", "id": "d4", "task": "task-1", "role": "dev"},
+            ],
+        )
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn("0 differences", out)
+
+    def test_kind_difference_with_dispatch_kind_field_is_printed_and_exits_zero(self):
+        self._log("stage/orch.jsonl", [{"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", EVENT_KIND_KEY: KIND_FIX_PLAN}])
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn(f"kind: old {KIND_OTHER!r} new {KIND_FIX_PLAN!r}", out)
+
+    def test_kind_difference_without_field_exits_one(self):
+        self._log("stage/orch.jsonl", [{"ev": "dispatch", "id": "d1", "task": "fix-plan-1", "role": "architect"}])
+        code, out = self._main(_StandInReader())
+        self.assertEqual(code, 1)
+        self.assertIn(f"kind: old {KIND_FIX_PLAN!r} new {KIND_OTHER!r}", out)
+
+    def test_report_kind_takes_the_kind_of_its_dispatch_with_field(self):
+        self._log(
+            "stage/orch.jsonl",
+            [
+                {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", EVENT_KIND_KEY: KIND_FIX_PLAN},
+                {"ev": "report", "id": "d1", "task": "task-1", "role": "dev"},
+            ],
+        )
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn(f"stage/orch.jsonl:2: kind: old {KIND_OTHER!r} new {KIND_FIX_PLAN!r}", out)
+
+    def test_report_kind_without_dispatch_kind_exits_one(self):
+        self._log("stage/orch.jsonl", [{"ev": "report", "id": "d9", "task": "fix-plan-1", "role": "architect"}])
+        code, out = self._main(_StandInReader())
+        self.assertEqual(code, 1)
+        self.assertIn(f"stage/orch.jsonl:1: kind: old {KIND_FIX_PLAN!r} new {KIND_OTHER!r}", out)
+
+    def test_fix_task_difference_with_known_key_is_printed_and_exits_zero(self):
+        self._task("stage", "task-1")
+        self._task("stage", "task-2")
+        self._log(
+            "stage/orch.jsonl",
+            [
+                {"ev": "dispatch", "id": "d1", "task": "fix-plan-1", "role": "architect", EVENT_KIND_KEY: KIND_FIX_PLAN, EVENT_KNOWN_KEY: ["task-1"]},
+                {"ev": "report", "id": "d1", "task": "fix-plan-1", "role": "architect"},
+                {"ev": "dispatch", "id": "d2", "task": "task-2", "role": "dev"},
+            ],
+        )
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn("fix_tasks: old ['task-2'] new []", out)
+
+    def test_fix_task_difference_without_known_key_exits_one(self):
+        self._task("stage", "task-2")
+        self._log(
+            "stage/orch.jsonl",
+            [
+                {"ev": "report", "id": "d0", "task": "fix-plan-1", "role": "architect"},
+                {"ev": "dispatch", "id": "d2", "task": "task-2", "role": "dev"},
+            ],
+        )
+        code, out = self._main(_StandInReader())
+        self.assertEqual(code, 1)
+        self.assertIn("stage/orch.jsonl:0: fix_tasks: old ['task-2'] new []", out)
 
 
 class CommandLine(_Case):
