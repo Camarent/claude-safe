@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pipeline import event_cause, no_line_cites, plan_e2e, plan_rules, plan_rules_done, steps_fields, task_text, triggers
+from pipeline import event_cause, event_links, no_line_cites, plan_e2e, plan_rules, plan_rules_done, steps_fields, steps_history, task_text, triggers
 from pipeline.configuration import (
     CAUSE_DOCFIX,
     CAUSE_E1A,
@@ -38,20 +38,26 @@ from pipeline.configuration import (
     CAUSE_TEST_RUN,
     CAUSE_VERIFY,
     CODE_OTHER,
+    DEV,
+    DONE,
     DRYRUN_FIELD,
     E2E_DONE_RE,
+    ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
+    EVENT_ANSWERS_KEY,
     EVENT_CAUSE_KEY,
     EVENT_EXTRA_ROUND_KEY,
     EVENT_KIND_KEY,
     EVENT_KNOWN_KEY,
     EVENT_REASON_CODE_KEY,
+    FAIL,
     LINE_CITE_ASK_RE,
     MOCK_WORD_RE,
     ORCH_LOG,
     OUTPUTS_FIELD,
     PER_FILE_PHRASES,
+    REVIEWER,
     SUBPROCESS_TASK_RE,
     TOOL_FIELD,
 )
@@ -112,6 +118,10 @@ CHECK_PER_FILE = "per_file"
 CHECK_NO_LINE_CITES = "no_line_cites"
 CHECK_MOCK = "mock"
 CHECK_SUBPROCESS = "subprocess"
+CHECK_REVIEWER_BEFORE = "reviewer_before"
+CHECK_GATE_DISPATCH = "gate_dispatch"
+CHECK_RAN_FOR = "ran_for"
+CHECK_BATCH_COVERED = "batch_covered"
 
 # The old task file reading, frozen: the regexes of the prose heuristics, read without the Covers header. Module-level compiles of
 # configuration words, so the old side keeps the words the logs were read with.
@@ -214,6 +224,32 @@ def old_subprocess(text: str) -> bool:
     return bool(re.search(SUBPROCESS_TASK_RE, text))
 
 
+# The old pairing reading, frozen: each link is read by position in a task history (or a log), never by the answers field.
+def _old_fail_reviewer(e: dict) -> bool:
+    """True for a reviewer report with a FAIL or ESCALATE verdict."""
+    return e.get("ev") == EV_REPORT and e.get("role") == REVIEWER and e.get("verdict") in (FAIL, ESCALATE)
+
+
+def old_reviewer_before(mine: list, i: int):
+    """The reviewer report the dev report at position i reacts to: the nearest FAIL or ESCALATE reviewer report before it, or None."""
+    return next((e for e in reversed(mine[:i]) if _old_fail_reviewer(e)), None)
+
+
+def old_gate_dispatch(mine: list, i: int):
+    """The escalation gate dispatch the failure at position i reacts to: the first one after it, or None."""
+    return next((g for g in mine[i + 1 :] if g.get("ev") == EV_DISPATCH and old_cause(g.get("why")) == CAUSE_ESCALATION_GATE), None)
+
+
+def old_ran_for(mine: list, i: int, cause: str) -> bool:
+    """True when a dispatch of `cause` stands after position i in `mine`."""
+    return any(g.get("ev") == EV_DISPATCH and old_cause(g.get("why")) == cause for g in mine[i + 1 :])
+
+
+def old_batch_covered(evs: list, i: int, done_index: int) -> bool:
+    """True when the late merge batch at position i covers the dev DONE report at done_index: the report stands before the batch."""
+    return done_index >= 0 and bool(evs[done_index].get("id")) and done_index < i
+
+
 @dataclass
 class Difference:
     """One place where the old and the new reading disagree."""
@@ -255,6 +291,10 @@ NEW_READING = SimpleNamespace(
     dispatch_kinds=steps_fields.dispatch_kinds,
     step_kind=steps_fields.step_kind,
     fix_task_ids=triggers.fix_task_ids,
+    reviewer_before=event_links.reviewer_before,
+    gate_dispatch=event_links.gate_dispatch,
+    ran_for=event_links.ran_for,
+    batch_covered=event_links.batch_covered,
     e2e_task=task_text.e2e_task,
     is_per_file_task=plan_rules.is_per_file_task,
     asks_no_line_cites=no_line_cites.asks_no_line_cites,
@@ -293,6 +333,72 @@ def _log_checks(path: str, evs: list, reader) -> list[tuple[str, object, object,
     old = sorted(old_fix_task_ids(evs, set(names)))
     new = sorted(reader.fix_task_ids(evs, [{"id": name} for name in names], folder))
     return [(CHECK_FIX_TASKS, old, new, any(EVENT_KNOWN_KEY in e for e in evs))]
+
+
+def _id_of(e) -> str | None:
+    """The id of an event, None when there is no event."""
+    return None if e is None else e.get("id")
+
+
+def _is_failure(e: dict, test_ids: set) -> bool:
+    """True for a report an escalation gate may react to: a reviewer FAIL or ESCALATE, a dev ESCALATE or a test-run FAIL."""
+    if e.get("ev") != EV_REPORT:
+        return False
+    role, verdict = e.get("role"), e.get("verdict")
+    return (role == REVIEWER and verdict in (FAIL, ESCALATE)) or (role == DEV and verdict == ESCALATE) or (verdict == FAIL and e.get("id") in test_ids)
+
+
+def _last_done(evs: list, task) -> int:
+    """The position in `evs` of the last dev DONE report of `task`; -1 when there is none."""
+    for j in range(len(evs) - 1, -1, -1):
+        e = evs[j]
+        if e.get("ev") == EV_REPORT and e.get("task") == task and e.get("role") == DEV and e.get("verdict") == DONE:
+            return j
+    return -1
+
+
+def _history_checks(evs: list, mine: list, reader, has_field: bool) -> list:
+    """(check, old, new, has_field) for the reports of one task history: each dev report's reviewer, each failure's gate, each DONE's runs."""
+    out: list[tuple[str, object, object, bool]] = []
+    test_ids = event_cause.script_ids(mine, CAUSE_TEST_RUN)
+    for i, e in enumerate(mine):
+        ref = e.get("id")
+        if e.get("ev") != EV_REPORT:
+            continue
+        if e.get("role") == DEV:
+            old_id = _id_of(old_reviewer_before(mine, i))
+            out.append((CHECK_REVIEWER_BEFORE, (ref, old_id), (ref, _id_of(reader.reviewer_before(evs, mine, e))), has_field))
+            if e.get("verdict") == DONE:
+                for cause in (CAUSE_JOB_CHECK, CAUSE_SCOPE):
+                    old_ran = old_ran_for(mine, i, cause)
+                    out.append((CHECK_RAN_FOR, (ref, cause, old_ran), (ref, cause, reader.ran_for(evs, mine, e, cause)), has_field))
+        if _is_failure(e, test_ids):
+            old = _id_of(old_gate_dispatch(mine, i))
+            out.append((CHECK_GATE_DISPATCH, (ref, old), (ref, _id_of(reader.gate_dispatch(evs, mine, e))), has_field))
+    return out
+
+
+def _batch_checks(evs: list, reader, has_field: bool) -> list:
+    """(check, old, new, has_field) for each late merge batch dispatch (its `tasks`) and each task it covers."""
+    out = []
+    for i, d in enumerate(evs):
+        tasks = d.get("tasks")
+        if d.get("ev") != EV_DISPATCH or not isinstance(tasks, list):
+            continue
+        for task in tasks:
+            done = _last_done(evs, task)
+            out.append((CHECK_BATCH_COVERED, (task, old_batch_covered(evs, i, done)), (task, reader.batch_covered(evs, i, done)), has_field))
+    return out
+
+
+def _pair_checks(evs: list, reader) -> list:
+    """(check, old, new, has_field) once per log: the pairing of events by report id, per task history and per late merge batch."""
+    has_field = any(EVENT_ANSWERS_KEY in e for e in evs)
+    tasks = sorted({e["task"] for e in evs if isinstance(e.get("task"), str) and e["task"]})
+    out = []
+    for task in tasks:
+        out += _history_checks(evs, steps_history.history(evs, task), reader, has_field)
+    return out + _batch_checks(evs, reader, has_field)
 
 
 def _task_checks(folder: str, reader) -> list[tuple[str, str, object, object, bool]]:
@@ -342,7 +448,7 @@ def replay(root: str, reader=NEW_READING) -> Replay:
             for check, old, new, has_field in _checks(e, reader, kinds):
                 if old != new:
                     result.differences.append(Difference(path, number, check, old, new, has_field))
-        for check, old, new, has_field in _log_checks(path, evs, reader):
+        for check, old, new, has_field in _log_checks(path, evs, reader) + _pair_checks(evs, reader):
             if old != new:
                 result.differences.append(Difference(path, 0, check, old, new, has_field))
         folder = os.path.dirname(path)

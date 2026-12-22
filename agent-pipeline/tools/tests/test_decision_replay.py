@@ -11,15 +11,22 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import (
+    CAUSE_JOB_CHECK,
     CAUSE_OTHER,
     CAUSE_TEST_RUN,
+    DEV,
+    DONE,
     ENV_REPAIR_WHY,
+    EVENT_ANSWERS_KEY,
     EVENT_CAUSE_KEY,
     EVENT_KIND_KEY,
     EVENT_KNOWN_KEY,
     EXTRA_ROUND_WHY,
+    FAIL,
+    JOB_CHECK_WHY,
     KIND_FIX_PLAN,
     KIND_OTHER,
+    REVIEWER,
     TEST_RUN_WHY,
 )
 from retro import decision_replay as dr
@@ -67,6 +74,18 @@ class _StandInReader:
         return False
 
     def says_subprocess(self, _text):
+        return False
+
+    def reviewer_before(self, _full, _mine, _dev):
+        return None
+
+    def gate_dispatch(self, _full, _mine, _failure):
+        return None
+
+    def ran_for(self, _full, _mine, _report, _cause):
+        return False
+
+    def batch_covered(self, _evs, _i, _done):
         return False
 
 
@@ -271,6 +290,56 @@ class ReplayCases(_Case):
         self.assertEqual(code, 0)
         self.assertIn("task-1.md:0: e2e: old True new False", out)
         self.assertIn("1 differences", out)
+
+    def test_reviewer_pairing_difference_without_answers_exits_one(self):
+        self._log(
+            "stage/orch.jsonl",
+            [
+                {"ev": "report", "id": "r1", "task": "task-1", "role": REVIEWER, "verdict": FAIL},
+                {"ev": "report", "id": "d2", "task": "task-1", "role": DEV, "verdict": DONE},
+            ],
+        )
+        code, out = self._main(_StandInReader())
+        self.assertEqual(code, 1)
+        self.assertIn(f"stage/orch.jsonl:0: reviewer_before: old {('d2', 'r1')!r} new {('d2', None)!r}", out)
+
+    def test_reordered_reviewer_pairing_with_answers_is_printed_and_exits_zero(self):
+        self._log(
+            "stage/orch.jsonl",
+            [
+                {"ev": "report", "id": "r1", "task": "task-1", "role": REVIEWER, "verdict": FAIL},
+                {"ev": "report", "id": "r2", "task": "task-1", "role": REVIEWER, "verdict": FAIL},
+                {"ev": "dispatch", "id": "d2", "task": "task-1", "role": DEV, EVENT_ANSWERS_KEY: "r1"},
+                {"ev": "report", "id": "d2", "task": "task-1", "role": DEV, "verdict": DONE},
+            ],
+        )
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn(f"stage/orch.jsonl:0: reviewer_before: old {('d2', 'r2')!r} new {('d2', 'r1')!r}", out)
+
+    def test_batch_covered_difference_without_answers_exits_one(self):
+        self._log(
+            "stage/orch.jsonl",
+            [
+                {"ev": "report", "id": "d1", "task": "task-1", "role": DEV, "verdict": DONE},
+                {"ev": "dispatch", "id": "m1", "task": "merge-w1", "role": "script", "tasks": ["task-1"]},
+            ],
+        )
+        code, out = self._main(_StandInReader())
+        self.assertEqual(code, 1)
+        self.assertIn(f"stage/orch.jsonl:0: batch_covered: old {('task-1', True)!r} new {('task-1', False)!r}", out)
+
+    def test_ran_for_difference_without_answers_exits_one(self):
+        self._log(
+            "stage/orch.jsonl",
+            [
+                {"ev": "report", "id": "d1", "task": "task-1", "role": DEV, "verdict": DONE},
+                {"ev": "dispatch", "id": "j1", "task": "task-1", "role": "script", "why": JOB_CHECK_WHY},
+            ],
+        )
+        code, out = self._main(_StandInReader())
+        self.assertEqual(code, 1)
+        self.assertIn(f"stage/orch.jsonl:0: ran_for: old {('d1', CAUSE_JOB_CHECK, True)!r}", out)
 
     def test_task_files_of_a_folder_without_log_are_not_read(self):
         self._task("stage", "task-1", "Done: the e2e check runs in a browser\n")
