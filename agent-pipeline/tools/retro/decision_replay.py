@@ -2,7 +2,8 @@
 
 Usage: python3 -I decision_replay.py FOLDER. Every ORCH_LOG file under FOLDER is read; nothing is written.
 Each dispatch, report and ask event is read twice: by the old reading frozen in this file, and by event_cause. A difference
-is printed. Exit 1 when a difference lies on an event without the named field the new reader needs; otherwise exit 0.
+is printed. Each task file of a log's folder is read twice too: its Covers facts by the frozen prose regexes and by the task text readers.
+Exit 1 when a difference lies on an event or a task file without the named field the new reader needs; otherwise exit 0.
 """
 
 import argparse
@@ -15,7 +16,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pipeline import event_cause, steps_fields, triggers
+from pipeline import event_cause, no_line_cites, plan_e2e, plan_rules, plan_rules_done, steps_fields, task_text, triggers
 from pipeline.configuration import (
     CAUSE_DOCFIX,
     CAUSE_E1A,
@@ -37,6 +38,8 @@ from pipeline.configuration import (
     CAUSE_TEST_RUN,
     CAUSE_VERIFY,
     CODE_OTHER,
+    DRYRUN_FIELD,
+    E2E_DONE_RE,
     EV_DISPATCH,
     EV_REPORT,
     EVENT_CAUSE_KEY,
@@ -44,9 +47,16 @@ from pipeline.configuration import (
     EVENT_KIND_KEY,
     EVENT_KNOWN_KEY,
     EVENT_REASON_CODE_KEY,
+    LINE_CITE_ASK_RE,
+    MOCK_WORD_RE,
     ORCH_LOG,
+    OUTPUTS_FIELD,
+    PER_FILE_PHRASES,
+    SUBPROCESS_TASK_RE,
+    TOOL_FIELD,
 )
 from pipeline.task_text import task_ids
+from pipeline.util import read_text
 
 # The old reading, frozen: the why and reason texts as the logs recorded them before the cause fields. Literal on purpose,
 # so an edit of the configuration words cannot move the old side of the comparison.
@@ -97,6 +107,17 @@ CHECK_UNCLEAR = "unclear"
 CHECK_ASK_TASK = "ask_task"
 CHECK_KIND = "kind"
 CHECK_FIX_TASKS = "fix_tasks"
+CHECK_E2E = "e2e"
+CHECK_PER_FILE = "per_file"
+CHECK_NO_LINE_CITES = "no_line_cites"
+CHECK_MOCK = "mock"
+CHECK_SUBPROCESS = "subprocess"
+
+# The old task file reading, frozen: the regexes of the prose heuristics, read without the Covers header. Module-level compiles of
+# configuration words, so the old side keeps the words the logs were read with.
+OLD_E2E_RE = re.compile(E2E_DONE_RE)
+OLD_MOCK_RE = re.compile(MOCK_WORD_RE, re.IGNORECASE)
+OLD_PER_FILE_SKIP_RE = re.compile(rf"(?i)({'|'.join(map(re.escape, (OUTPUTS_FIELD, TOOL_FIELD, DRYRUN_FIELD, 'Test')))}):")
 
 
 def _text(value) -> str:
@@ -162,6 +183,37 @@ def old_fix_task_ids(evs: list, task_names) -> set:
     return {e.get("task") for e in evs[first:] if e.get("ev") == EV_DISPATCH and e.get("role") == "dev" and e.get("task") in task_names}
 
 
+def _done_values(text: str) -> list[str]:
+    """The values of the Done lines of a task file text; [""] when there are none."""
+    return [value for _, value in task_text.lines(text, "Done")] or [""]
+
+
+def old_e2e(text: str) -> bool:
+    """True when the old reading finds an e2e Done line (E2E_DONE_RE) in a task file text, header not read."""
+    return bool(OLD_E2E_RE.search(" ".join(_done_values(text))))
+
+
+def old_per_file(text: str) -> bool:
+    """True when the old reading finds a per-file phrase (PER_FILE_PHRASES) outside the Outputs, Tool, Dry run and Test lines."""
+    body = "\n".join(ln for ln in text.splitlines() if not OLD_PER_FILE_SKIP_RE.match(ln))
+    return any(re.search(p, body) for p in PER_FILE_PHRASES)
+
+
+def old_no_line_cites(text: str) -> bool:
+    """True when the old reading finds a no-line-cites ask (LINE_CITE_ASK_RE) in one Done line of a task file text."""
+    return any(LINE_CITE_ASK_RE.search(value) for value in _done_values(text))
+
+
+def old_mock(text: str) -> bool:
+    """True when the old reading finds a mock word (MOCK_WORD_RE) in a Goal or Done line of a task file text."""
+    return bool(OLD_MOCK_RE.search(" ".join(value for _, value in task_text.lines(text, "Goal", "Done"))))
+
+
+def old_subprocess(text: str) -> bool:
+    """True when the old reading finds a subprocess Test or Goal line (SUBPROCESS_TASK_RE) in a task file text."""
+    return bool(re.search(SUBPROCESS_TASK_RE, text))
+
+
 @dataclass
 class Difference:
     """One place where the old and the new reading disagree."""
@@ -203,6 +255,11 @@ NEW_READING = SimpleNamespace(
     dispatch_kinds=steps_fields.dispatch_kinds,
     step_kind=steps_fields.step_kind,
     fix_task_ids=triggers.fix_task_ids,
+    e2e_task=task_text.e2e_task,
+    is_per_file_task=plan_rules.is_per_file_task,
+    asks_no_line_cites=no_line_cites.asks_no_line_cites,
+    says_mock=plan_e2e.says_mock,
+    says_subprocess=plan_rules_done.says_subprocess,
 )
 
 
@@ -238,6 +295,24 @@ def _log_checks(path: str, evs: list, reader) -> list[tuple[str, object, object,
     return [(CHECK_FIX_TASKS, old, new, any(EVENT_KNOWN_KEY in e for e in evs))]
 
 
+def _task_checks(folder: str, reader) -> list[tuple[str, str, object, object, bool]]:
+    """(task file path, check, old value, new value, has the named field) for each task file of FOLDER. The field is the Covers header: a file without a valid one has no field."""
+    out: list[tuple[str, str, object, object, bool]] = []
+    for name in task_ids(folder):
+        path = os.path.join(folder, name + ".md")
+        text = read_text(path)
+        has_header = task_text.covers(text) is not None
+        new_line_cites = any(reader.asks_no_line_cites(text, value) for value in _done_values(text))
+        out += [
+            (path, CHECK_E2E, old_e2e(text), reader.e2e_task(text), has_header),
+            (path, CHECK_PER_FILE, old_per_file(text), reader.is_per_file_task(text), has_header),
+            (path, CHECK_NO_LINE_CITES, old_no_line_cites(text), new_line_cites, has_header),
+            (path, CHECK_MOCK, old_mock(text), reader.says_mock(text), has_header),
+            (path, CHECK_SUBPROCESS, old_subprocess(text), reader.says_subprocess(text), has_header),
+        ]
+    return out
+
+
 def _read_events(path: str, replay: Replay):
     """Yield (line number, event dict) for every readable line; an unreadable line is counted and skipped."""
     with open(path, encoding="utf-8", errors="replace") as fh:
@@ -256,6 +331,7 @@ def _read_events(path: str, replay: Replay):
 def replay(root: str, reader=NEW_READING) -> Replay:
     """Compare the old reading with `reader` over every log under root. Nothing is written. A per-log difference has line 0."""
     result = Replay()
+    folders_read = set()
     for path in find_logs(root):
         result.logs += 1
         numbered = list(_read_events(path, result))
@@ -269,7 +345,18 @@ def replay(root: str, reader=NEW_READING) -> Replay:
         for check, old, new, has_field in _log_checks(path, evs, reader):
             if old != new:
                 result.differences.append(Difference(path, 0, check, old, new, has_field))
+        folder = os.path.dirname(path)
+        if folder not in folders_read:  # the task files of a folder are read once, however many logs it holds
+            folders_read.add(folder)
+            _task_differences(result, folder, reader)
     return result
+
+
+def _task_differences(result: Replay, folder: str, reader) -> None:
+    """Add to RESULT each task file check of FOLDER where the old and the new value differ; the line is 0."""
+    for path, check, old, new, has_field in _task_checks(folder, reader):
+        if old != new:
+            result.differences.append(Difference(path, 0, check, old, new, has_field))
 
 
 def _report_line(d: Difference) -> str:

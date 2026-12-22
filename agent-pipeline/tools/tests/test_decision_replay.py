@@ -54,6 +54,21 @@ class _StandInReader:
     def fix_task_ids(self, _evs, _tasks, _folder):
         return set()
 
+    def e2e_task(self, _text):
+        return False
+
+    def is_per_file_task(self, _text):
+        return False
+
+    def asks_no_line_cites(self, _text, _done):
+        return False
+
+    def says_mock(self, _text):
+        return False
+
+    def says_subprocess(self, _text):
+        return False
+
 
 def _snapshot(root: str) -> dict:
     """Relative path -> bytes of every file under root: the replay must leave it exactly so."""
@@ -82,10 +97,10 @@ class _Case(unittest.TestCase):
                 fh.write(json.dumps(e) + "\n")
             fh.write(raw)
 
-    def _task(self, folder: str, name: str) -> None:
+    def _task(self, folder: str, name: str, body: str = "") -> None:
         os.makedirs(os.path.join(self.root, folder), exist_ok=True)
         with open(os.path.join(self.root, folder, name + ".md"), "w", encoding="utf-8") as fh:
-            fh.write(f"# {name}\n")
+            fh.write(f"# {name}\n{body}")
 
     def _main(self, reader=None) -> tuple[int, str]:
         before = _snapshot(self.root)
@@ -240,6 +255,28 @@ class ReplayCases(_Case):
         code, out = self._main(_StandInReader())
         self.assertEqual(code, 1)
         self.assertIn("stage/orch.jsonl:0: fix_tasks: old ['task-2'] new []", out)
+
+    def test_task_file_difference_without_header_exits_one(self):
+        self._task("stage", "task-1", "Done: the e2e check runs in a browser\n")
+        self._log("stage/orch.jsonl", [])
+        code, out = self._main(_StandInReader())
+        self.assertEqual(code, 1)
+        self.assertIn("task-1.md:0: e2e: old True new False", out)
+        self.assertIn("1 differences", out)
+
+    def test_covers_header_overrides_prose_and_exits_zero(self):
+        self._task("stage", "task-1", "Covers: none\nDone: the e2e check runs in a browser\n")
+        self._log("stage/orch.jsonl", [])
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn("task-1.md:0: e2e: old True new False", out)
+        self.assertIn("1 differences", out)
+
+    def test_task_files_of_a_folder_without_log_are_not_read(self):
+        self._task("stage", "task-1", "Done: the e2e check runs in a browser\n")
+        code, out = self._main(_StandInReader())
+        self.assertEqual(code, 0)
+        self.assertIn("0 logs", out)
 
 
 class CommandLine(_Case):
