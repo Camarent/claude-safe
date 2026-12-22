@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.32] - 2026-12-22
+
+### Fixed
+
+- ui e2e check skips only Audit-fix header tasks
+
 ## [0.6.31] - 2026-12-21
 
 ### Added
