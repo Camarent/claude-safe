@@ -5,9 +5,10 @@ from pipeline.steps: the dispatch helper `_disp` and the test-run dispatch `_tes
 (`disp`, `test_run_script`), so a patch on steps still reaches the branch."""
 
 from .briefs import research_prompt, testrun_on
-from .configuration import DONE, EV_DISPATCH, EV_SKIP, SCOUT, SKIPPED, tool_cmd
+from .configuration import CAUSE_RESEARCH_APPLY, CAUSE_TEST_RUN, DONE, EV_DISPATCH, EV_SKIP, SCOUT, SKIPPED, tool_cmd
+from .event_cause import script_ids
 from .plan_files import task_type_of
-from .steps_history import hint, script_ids
+from .steps_history import hint
 from .steps_review import _script
 
 
@@ -45,7 +46,7 @@ def _research_after_scout(a, task, rid, last) -> dict:
 def _research_after_apply(a, task, mine, rid, last, test_run_script):
     if last["verdict"] != DONE:
         return _research_ask(a, task, f"research apply {last['verdict']}: the scout's report was not committed to the task's Outputs path", last)
-    if testrun_on(a) and not script_ids(mine, "test run"):
+    if testrun_on(a) and not script_ids(mine, CAUSE_TEST_RUN):
         return test_run_script(a, task, rid, "test run (the task's Test lines check the scout's report on the stage branch checkout)")
     return None
 
@@ -61,7 +62,7 @@ def _next_research(a, task, mine, rid, disp, test_run_script):
         return _never_reported(a, task, last)
     if last.get("role") == SCOUT:
         return _research_after_scout(a, task, rid, last)
-    if last.get("role") == "script" and last["id"] in script_ids(mine, "research apply"):
+    if last.get("role") == "script" and last["id"] in script_ids(mine, CAUSE_RESEARCH_APPLY):
         return _research_after_apply(a, task, mine, rid, last, test_run_script)
     if last["verdict"] in (DONE, SKIPPED):
         return None

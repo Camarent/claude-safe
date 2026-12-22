@@ -5,6 +5,8 @@ import os
 import re
 
 from .configuration import (
+    CAUSE_ESCALATION_GATE,
+    CAUSE_TASK_GATES,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
@@ -19,9 +21,10 @@ from .configuration import (
     repo_dir,
     tool_cmd,
 )
+from .event_cause import cause, script_ids
 from .stagedir import resolve_stage
 from .steps_dispatch import gate_on
-from .steps_history import failed_event, failing_reports, hint, script_ids
+from .steps_history import failed_event, failing_reports, hint
 from .steps_review import _script
 from .util import read_text
 from .worktrees import job_diff, job_dirty, job_heads
@@ -60,7 +63,7 @@ def _paid_dev_retry(r):
 
 def _after_task_gates_red(mine):
     """True when the last event is a task-gates report: the judge reads dev/reviewer/test failures, not gate output."""
-    return bool(mine) and mine[-1].get("id") in script_ids(mine, "task gates")
+    return bool(mine) and mine[-1].get("id") in script_ids(mine, CAUSE_TASK_GATES)
 
 
 def _judge_applies(a, task, mine, r):
@@ -79,7 +82,7 @@ def _gate(a, task, mine, rid, r):
 def _gate_after_failure(a, task, mine, rid, f, r):
     """The judge step after the live failure F: dispatch the gate script first, then veto on its FAIL, else `r` as it was."""
     after = _events_after(mine, f)
-    gate = next((e for e in after if e["ev"] == EV_DISPATCH and (e.get("why") or "").startswith("escalation gate")), None)
+    gate = next((e for e in after if e["ev"] == EV_DISPATCH and cause(e) == CAUSE_ESCALATION_GATE), None)
     if gate is None:
         return _gate_script(a, task, mine, rid)
     rep = next((e for e in after if e["ev"] == EV_REPORT and e["id"] == gate["id"]), None)
