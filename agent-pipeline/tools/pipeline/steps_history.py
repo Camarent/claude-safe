@@ -1,7 +1,5 @@
 """Event-history readers of a task: its events since the last retry, failed reports, review rounds and the per-task state (pure functions over the event list)."""
 
-import re
-
 from .configuration import (
     BLOCKED,
     CAUSE_QUALITY_RUN,
@@ -15,13 +13,13 @@ from .configuration import (
     EV_RETRY_REFRESH,
     FAIL,
     MODEL_SONNET,
-    PLAN_ERROR,
     RETRY_FROM_FLAG,
-    SPEC_CONFLICT,
 )
 from .entry import name_of_stage
 from .event_cause import extra_round, script_ids
-from .util import read_text
+from .report_marks import MARK_PLAN_ERROR, MARK_SPEC_CONFLICT, marks
+from .report_marks import PLAN_ERROR_RE as PLAN_ERROR_RE
+from .report_marks import SPEC_CONFLICT_RE as SPEC_CONFLICT_RE
 
 
 def history(evs: list[dict], tid: str) -> list[dict]:
@@ -101,26 +99,18 @@ def _reviewer_reports(mine, verdict):
     return sum(1 for e in mine if e["ev"] == EV_REPORT and e["role"] == "reviewer" and e["verdict"] == verdict)
 
 
-PLAN_ERROR_RE = re.compile(rf"^\s*{PLAN_ERROR}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the task file is wrong, not the dev
-
-
 def _plan_error(e):
     """-> the reviewer's `PLAN-ERROR:` text when report event E is a reviewer FAIL that carries one, else None."""
     if e["ev"] != EV_REPORT or e.get("role") != "reviewer" or e["verdict"] != FAIL:
         return None
-    m = PLAN_ERROR_RE.search(read_text(e["file"]))
-    return (m.group(1)[:300] or "no detail given") if m else None
-
-
-SPEC_CONFLICT_RE = re.compile(rf"^\s*{SPEC_CONFLICT}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the Done line contradicts the plan; the lead is asked
+    return marks(e)[MARK_PLAN_ERROR] or None
 
 
 def _spec_conflict(e):
     """-> the reviewer's `SPEC-CONFLICT:` text when report event E is a reviewer FAIL that carries one, else None."""
     if e["ev"] != EV_REPORT or e.get("role") != "reviewer" or e["verdict"] != FAIL:
         return None
-    m = SPEC_CONFLICT_RE.search(read_text(e["file"]))
-    return (m.group(1)[:300] or "no detail given") if m else None
+    return marks(e)[MARK_SPEC_CONFLICT] or None
 
 
 def _failed_review_reports(mine):

@@ -148,8 +148,16 @@ def _report_text(path) -> str:
 def marks(event) -> dict:
     """-> the marks of report event EVENT: its stored marks, a missing or wrong-typed field read from the report file's text. An event with no
     stored marks gets the text reading alone; its status block is not read."""
-    fallback = text_marks(_report_text(event.get("file") or ""))
     stored = event.get(EVENT_MARKS_KEY)
     if not isinstance(stored, dict):
-        return fallback
-    return {key: stored[key] if isinstance(stored.get(key), MARK_TYPES[key]) else fallback[key] for key in MARK_KEYS}
+        return text_marks(_report_text(event.get("file") or ""))
+    out = {}
+    fallback = None  # the report file is read only when a stored mark is missing or wrong-typed
+    for key in MARK_KEYS:
+        if isinstance(stored.get(key), MARK_TYPES[key]):
+            out[key] = stored[key]
+            continue
+        if fallback is None:
+            fallback = text_marks(_report_text(event.get("file") or ""))
+        out[key] = fallback[key]
+    return out
