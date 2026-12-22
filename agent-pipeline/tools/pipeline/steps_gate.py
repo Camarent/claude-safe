@@ -5,7 +5,6 @@ import os
 import re
 
 from .configuration import (
-    CAUSE_ESCALATION_GATE,
     CAUSE_TASK_GATES,
     ESCALATE,
     EV_DISPATCH,
@@ -21,7 +20,8 @@ from .configuration import (
     repo_dir,
     tool_cmd,
 )
-from .event_cause import cause, script_ids
+from .event_cause import script_ids
+from .event_links import gate_dispatch
 from .stagedir import resolve_stage
 from .steps_dispatch import gate_on
 from .steps_history import failed_event, failing_reports, hint
@@ -81,18 +81,14 @@ def _gate(a, task, mine, rid, r):
 
 def _gate_after_failure(a, task, mine, rid, f, r):
     """The judge step after the live failure F: dispatch the gate script first, then veto on its FAIL, else `r` as it was."""
-    after = _events_after(mine, f)
-    gate = next((e for e in after if e["ev"] == EV_DISPATCH and cause(e) == CAUSE_ESCALATION_GATE), None)
+    full = getattr(a, "orch_events", None) or mine
+    gate = gate_dispatch(full, mine, f)
     if gate is None:
         return _gate_script(a, task, mine, rid)
-    rep = next((e for e in after if e["ev"] == EV_REPORT and e["id"] == gate["id"]), None)
+    rep = next((e for e in full if e["ev"] == EV_REPORT and e["id"] == gate["id"]), None)
     if rep and rep["verdict"] == FAIL:
         return _gate_veto(a, task, f, rep)
     return r
-
-
-def _events_after(mine, f):
-    return mine[max(i for i, e in enumerate(mine) if e is f) + 1 :]
 
 
 def _gate_files(a):

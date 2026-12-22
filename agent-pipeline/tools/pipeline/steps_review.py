@@ -45,6 +45,7 @@ from .configuration import (
 )
 from .e1 import is_exact_fix
 from .event_cause import reason_code, script_ids
+from .event_links import ran_for
 from .plan_files import paths_in
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
 from .steps_dispatch import _disp, _disp_reviewer, _no_commit_ask, _tries, is_report, prereview_on, task_gates_on
@@ -258,7 +259,8 @@ def _job_check_script(a, task, mine, rid):
     if not project(d)[JOB_CHECK_CMD_KEY]:
         return None
     last_done = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE), default=-1)
-    if last_done < 0 or script_ids(mine[last_done + 1 :], CAUSE_JOB_CHECK) or len(_script_fails(a, task, mine, CAUSE_JOB_CHECK)) >= PREREVIEW_FREE_ROUNDS:
+    full = getattr(a, "orch_events", None) or mine
+    if last_done < 0 or ran_for(full, mine, mine[last_done], CAUSE_JOB_CHECK) or len(_script_fails(a, task, mine, CAUSE_JOB_CHECK)) >= PREREVIEW_FREE_ROUNDS:
         return None
     info = job_info(a, task["id"], create=False)
     if not info:
@@ -276,7 +278,8 @@ def _scope_script(a, task, mine, rid):
     so it never sends the task back. None when no dev DONE yet or the scope list already ran after the last dev DONE (a dev DONE that a
     preflight FAIL sent back never reaches it)."""
     last_done = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE), default=-1)
-    if last_done < 0 or script_ids(mine[last_done + 1 :], CAUSE_SCOPE):
+    full = getattr(a, "orch_events", None) or mine
+    if last_done < 0 or ran_for(full, mine, mine[last_done], CAUSE_SCOPE):
         return None
     return _script(task, rid, SCOPE_WHY, f"{tool_cmd('pipeline/scope_list.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}")
 

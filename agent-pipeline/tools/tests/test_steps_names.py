@@ -78,7 +78,6 @@ HEAD_NAMES = [
     "_docfix_dispatch",
     "_docfix_done",
     "_env_red",
-    "_events_after",
     "_evidence_green",
     "_extra_round",
     "_extra_rounds_ran",

@@ -63,6 +63,7 @@ from .configuration import tool_cmd as tool_cmd
 from .e1 import is_missing_harness as is_missing_harness
 from .e1 import model_for as model_for
 from .event_cause import is_unclear, script_ids
+from .event_links import reviewer_before
 from .plan_files import paths_in as paths_in
 from .plan_files import task_type_of as task_type_of
 from .stagedir import resolve_stage as resolve_stage
@@ -95,7 +96,6 @@ from .steps_gate import GATE_FAILURES as GATE_FAILURES
 from .steps_gate import GATE_VERDICT_RE as GATE_VERDICT_RE
 from .steps_gate import PLAN_GAP_RE as PLAN_GAP_RE
 from .steps_gate import _after_task_gates_red as _after_task_gates_red
-from .steps_gate import _events_after as _events_after
 from .steps_gate import _gate as _gate
 from .steps_gate import _gate_after_failure as _gate_after_failure
 from .steps_gate import _gate_files as _gate_files
@@ -234,7 +234,7 @@ def _after_dev_other(a, task, mine, rid, s, last):
             "action": "ask_main",
             "message": f"{task['id']}: PLAN GAP: {_gap_text(last)}; report {last['file']}" + hint(a, task["id"]),
         }
-    rev = _reviewer_before(mine, last)
+    rev = _reviewer_before(a, mine, last)
     if last["verdict"] == BLOCKED and rev and not job_diff(a, task["id"]):
         # the dev could not act on the reviewer's finding and left no change: another reviewer round would only repeat it
         return {
@@ -276,11 +276,9 @@ def _gap_text(last):
     return (m.group(1) if m else escalate_reason(read_text(last["file"])))[:300]
 
 
-def _reviewer_before(mine, dev_report):
-    """The reviewer FAIL/ESCALATE report that the dev `dev_report` was sent to rework, else None."""
-    i = next((k for k, e in enumerate(mine) if e is dev_report), 0)
-    rep = next((e for e in reversed(mine[:i]) if e["ev"] == EV_REPORT and e.get("role") == "reviewer"), None)
-    return rep if rep and rep["verdict"] in (FAIL, ESCALATE) else None
+def _reviewer_before(a, mine, dev_report):
+    """The reviewer FAIL/ESCALATE report that the dev `dev_report` was sent to rework, else None. Paired by id through event_links over the whole log."""
+    return reviewer_before(getattr(a, "orch_events", None) or mine, mine, dev_report)
 
 
 def _script_followup(a, task, mine, rid, s, last):
