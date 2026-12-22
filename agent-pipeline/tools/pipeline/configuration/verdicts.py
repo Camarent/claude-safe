@@ -134,3 +134,62 @@ QUALITY_RUN_WHY = "quality run"  # the red step kind of a quality run
 ESCALATION_GATE_WHY = "escalation gate"  # the why of the escalation gate step
 PREREVIEW_WHY = "local pre-review"  # the why of the local pre-review step
 RESEARCH_APPLY_WHY = "research apply"  # the why of the research apply step
+
+# event cause fields: a dispatch or report event carries them (event_cause.py reads them, the old why and reason text is the fallback)
+EVENT_CAUSE_KEY = "cause"  # dispatch event field: the cause (one of EVENT_CAUSES)
+EVENT_EXTRA_ROUND_KEY = "extra_round"  # dispatch event field: a bool, the dispatch is an extra review round
+EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (one of EVENT_REASON_CODES)
+CAUSE_E1A, CAUSE_E1B, CAUSE_E1C, CAUSE_E1D = "e1a", "e1b", "e1c", "e1d"  # E1 escalations, by letter (E1_WHY)
+CAUSE_ROUTE = "route"  # a logged route: the `route:` prefix or an E1 letter in the why
+CAUSE_TEST_RUN = "test_run"  # red test run step
+CAUSE_QUALITY_RUN = "quality_run"  # red quality run step
+CAUSE_TASK_GATES = "task_gates"  # red task gates step
+CAUSE_ENV_REPAIR_TEST = "env_repair_test"  # environment repair before a test run
+CAUSE_ENV_REPAIR_GATES = "env_repair_gates"  # environment repair before task gates
+CAUSE_ESCALATION_GATE = "escalation_gate"  # escalation gate step
+CAUSE_PREFLIGHT = "preflight"  # report preflight step
+CAUSE_PREREVIEW = "prereview"  # local pre-review step
+CAUSE_JOB_CHECK = "job_check"  # job check step
+CAUSE_SCOPE = "scope"  # scope list step
+CAUSE_DOCFIX = "docfix"  # docs-only fix step
+CAUSE_VERIFY = "verify"  # blocked dev checks step
+CAUSE_RESEARCH_APPLY = "research_apply"  # research apply step
+CAUSE_OTHER = "other"  # no cause word matched
+EVENT_CAUSES = (
+    CAUSE_E1A,
+    CAUSE_E1B,
+    CAUSE_E1C,
+    CAUSE_E1D,
+    CAUSE_ROUTE,
+    CAUSE_TEST_RUN,
+    CAUSE_QUALITY_RUN,
+    CAUSE_TASK_GATES,
+    CAUSE_ENV_REPAIR_TEST,
+    CAUSE_ENV_REPAIR_GATES,
+    CAUSE_ESCALATION_GATE,
+    CAUSE_PREFLIGHT,
+    CAUSE_PREREVIEW,
+    CAUSE_JOB_CHECK,
+    CAUSE_SCOPE,
+    CAUSE_DOCFIX,
+    CAUSE_VERIFY,
+    CAUSE_RESEARCH_APPLY,
+    CAUSE_OTHER,
+)
+CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER = (
+    "no_verdict",
+    "no_report",
+    "stub",
+    "check_error",
+    "killed",
+    "other",
+)  # reason codes of a report event: the unclear reasons of the auto retry, a killed run, and other
+EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER)
+NO_VERDICT_REASON = "no clear verdict"  # the reason of a report with no `VERDICT:` line that the role's safe verdict answers
+UNCLEAR_REASONS = (
+    NO_VERDICT_REASON,
+    NO_REPORT_REASON,
+    STUB_REASON,
+    CHECK_ERROR_REASON,
+)  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
+KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way

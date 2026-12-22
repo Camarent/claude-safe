@@ -19,9 +19,24 @@ from .configuration import (
     UX_REVIEWER,
     WEB_TESTER,
 )
-from .configuration.verdicts import CHECK_ERROR_REASON, DEV_COMMITS_NOTE, FINDING_SKIP_PATTERN, NO_REPORT_REASON, PLAN_ERROR, SPEC_CONFLICT, STUB_REASON
+from .configuration.verdicts import (
+    CHECK_ERROR_REASON,
+    CODE_CHECK_ERROR,
+    CODE_NO_REPORT,
+    CODE_OTHER,
+    CODE_STUB,
+    DEV_COMMITS_NOTE,
+    FINDING_SKIP_PATTERN,
+    KILLED_RC,
+    NO_VERDICT_REASON,
+    PLAN_ERROR,
+    SPEC_CONFLICT,
+    STUB_REASON,
+    UNCLEAR_REASONS,
+)
+from .event_cause import code_of_reason
 
-__all__ = ["AUDITORS"]  # re-exported for the other modules; the other imports above are used here
+__all__ = ["AUDITORS", "KILLED_RC", "UNCLEAR_REASONS"]  # re-exported for the other modules; the other imports above are used here
 
 ZERO_COUNTS_RE = re.compile(
     r"^\W*wrong\W*0\W+risky\W*0\W+nit\W*0\b", re.I | re.M
@@ -76,33 +91,27 @@ def _final_word(text):
     return m.group(1) if m else None
 
 
-UNCLEAR_REASONS = (
-    "no clear verdict",
-    NO_REPORT_REASON,
-    STUB_REASON,
-    CHECK_ERROR_REASON,
-)  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
-KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way
 FINDING_SKIP_RE = re.compile(FINDING_SKIP_PATTERN, re.I)
 
 
 def is_unclear(reason) -> bool:
     """True when the report reason is one the auto retry runs for: no verdict line, no report file, a FAIL without findings, or a run killed by a signal."""
-    return reason in UNCLEAR_REASONS or KILLED_RC in (reason or "")
+    return code_of_reason(reason) != CODE_OTHER
 
 
 def missing_note(role, reason, commits=()) -> str:
     """The retry prompt for an unclear report: names the missing line and the words the role may answer with. A dev that wrote no report also gets the commits its job branch holds."""
     allowed, _ = ROLES[role]
     words = "|".join(allowed)
-    if reason == NO_REPORT_REASON:
+    code = code_of_reason(reason)
+    if code == CODE_NO_REPORT:
         note = f"the previous run wrote no report file: write it, its first line `VERDICT: {words}`"
         if role == DEV and commits:
             note += DEV_COMMITS_NOTE.format(commits="; ".join(commits))
         return note
-    if reason == STUB_REASON:
+    if code == CODE_STUB:
         return "the previous FAIL report had no finding: list each finding as file:line, scenario, severity"
-    if reason == CHECK_ERROR_REASON:
+    if code == CODE_CHECK_ERROR:
         return "the previous FAIL report named a CHECK-ERROR and no finding: repeat that check from the job worktree, then write the verdict again"
     return f"the previous report had no `VERDICT:` line: put `VERDICT: {words}` on its own line in the report (the first line, as the brief says); no other word counts"
 
@@ -221,4 +230,4 @@ def _unlabelled_verdict(role, text, allowed, safe) -> tuple[str, str]:
         return final, "final status line"
     if _dev_heuristic_done(role, text):
         return DONE, "heuristic"
-    return safe, "no clear verdict"
+    return safe, NO_VERDICT_REASON
