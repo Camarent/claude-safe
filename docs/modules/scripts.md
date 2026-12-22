@@ -61,6 +61,7 @@ They check code, gate a branch before PR, and copy `agent-pipeline/` into `~/.cl
 - Split from [localdev.py](../../agent-pipeline/tools/localmodel/localdev.py): [localdev_pack.py](../../agent-pipeline/tools/localmodel/localdev_pack.py), [localdev_prompt.py](../../agent-pipeline/tools/localmodel/localdev_prompt.py).
 - Split from [agent_files.py](../../agent-pipeline/tools/localmodel/agent_files.py): [agent_files_rules.py](../../agent-pipeline/tools/localmodel/agent_files_rules.py).
 - Split from [plan_context.py](../../agent-pipeline/tools/localmodel/plan_context.py): [plan_context_parts.py](../../agent-pipeline/tools/localmodel/plan_context_parts.py).
+- Retro phases of the stage graph (last steps of a stage: retro numbers, feature problems file, cost digest): [graph_retro.py](../../agent-pipeline/tools/pipeline/graph_retro.py).
 - Split from [ask_code.py](../../agent-pipeline/tools/search/ask_code.py): [ask_index.py](../../agent-pipeline/tools/search/ask_index.py).
 
 ## Invariants and gotchas
