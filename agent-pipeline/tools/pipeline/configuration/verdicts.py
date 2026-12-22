@@ -141,7 +141,7 @@ EVENT_EXTRA_ROUND_KEY = "extra_round"  # dispatch event field: a bool, the dispa
 EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (one of EVENT_REASON_CODES)
 # step kind fields: a dispatch event carries `kind` (one of EVENT_KINDS); the kind of a step reads it first, the step id prefix is the fallback (steps_fields.step_kind)
 EVENT_KIND_KEY = "kind"  # dispatch event field: the step kind (one of EVENT_KINDS)
-EVENT_KNOWN_KEY = "known"  # dispatch event field: the fix task ids the fix plan named (a list of task ids)
+EVENT_KNOWN_KEY = "known"  # dispatch event field: the ids of the task files present when the fix-plan round started; task files outside it are the round's own (a list of task ids)
 KIND_FIX_PLAN = "fix-plan"  # step kind: a fix-plan architect round
 KIND_AUDIT = "audit"  # step kind: an audit step (AUDIT_STEP_PREFIX)
 KIND_MERGE = "merge"  # step kind: a wave merge step (MERGE_STEP_PREFIX)
