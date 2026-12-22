@@ -5,6 +5,7 @@ import os
 import re
 
 from .configuration import (
+    COVERS_MOCK,
     E2E_GLOBS_KEY,
     E2E_HARNESS_KEY,
     E2E_HARNESS_PREFIX,
@@ -15,10 +16,18 @@ from .configuration import (
 )
 from .plan_check_task import _workspace
 from .plan_files import task_paths
-from .task_text import field, lines
+from .task_text import declared, field, lines
 from .util import read_text
 
 MOCK_RE = re.compile(MOCK_WORD_RE, re.IGNORECASE)
+
+
+def says_mock(text) -> bool:
+    """-> True when TEXT's Covers header names `mock`, or, without a valid header, when its Goal or Done says mock, stub or fake (MOCK_WORD_RE)."""
+    decided = declared(text, COVERS_MOCK)
+    if decided is not None:
+        return decided
+    return bool(MOCK_RE.search(" ".join(value for _, value in lines(text, "Goal", "Done"))))
 
 
 def _mock_consumers(text) -> list[tuple[str, str]]:
@@ -39,7 +48,7 @@ def _reachable(repo, path, known) -> bool:
 
 def _mock_problem(tid, text, repo, known) -> str | None:
     """-> an `e2e-mock:` warning when TEXT of end-to-end task TID says mock but names no reachable consumer; None otherwise."""
-    if not MOCK_RE.search(" ".join(value for _, value in lines(text, "Goal", "Done"))):
+    if not says_mock(text):
         return None
     if any(_reachable(repo, path, known) for path, _ in _mock_consumers(text)):
         return None

@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 
+from . import task_text
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_MANUAL,
@@ -12,6 +13,7 @@ from .configuration import (
     ACCEPTANCE_PROSE_WORDS,
     CITE_SKIP_DIRS,
     CMD_REF_PREFIX,
+    COVERS_SUBPROCESS,
     DEFAULT_WORKSPACE,
     DONE_SECTION_RE,
     DONE_WHEN_EXTS,
@@ -283,10 +285,18 @@ def acceptance_problems(plan_md_text, repo=None, produced=()) -> list[str]:
     return probs
 
 
+def says_subprocess(text) -> bool:
+    """-> True when TEXT's Covers header names `subprocess`, or, without a valid header, when a Test or Goal line of TEXT names subprocess (SUBPROCESS_TASK_RE)."""
+    decided = task_text.declared(text, COVERS_SUBPROCESS)
+    if decided is not None:
+        return decided
+    return bool(re.search(SUBPROCESS_TASK_RE, text))
+
+
 def subprocess_guard_problems(d, tid) -> list[str]:
     """`subprocess-env:` error for one task: its Predicted paths add a test file and its Test or Goal names subprocess, but its Done does not name SUBPROCESS_GUARD_TEST (the subprocess env-HOME guard). A subprocess in Done text only is not a trigger."""
     text = read_text(os.path.join(d, tid + ".md"))
-    if not any(_is_test_path(p) for p in paths_in(text)) or not re.search(SUBPROCESS_TASK_RE, text):
+    if not any(_is_test_path(p) for p in paths_in(text)) or not says_subprocess(text):
         return []
     done = re.search(DONE_SECTION_RE, text)
     if done and SUBPROCESS_GUARD_TEST in done.group(1):
