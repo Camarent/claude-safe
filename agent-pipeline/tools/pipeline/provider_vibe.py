@@ -37,6 +37,7 @@ from .configuration import (
     VIBE_TURN_CAP_MARK,
     tool_setting,
 )
+from .verdicts import has_bold_verdict_line
 from .vibe_confine import PATH_KEYS
 from .vibe_guard import diff_check
 from .vibe_prompt import work_dirs
@@ -46,9 +47,6 @@ PROMPT_FILE_NAME = "prompt.txt"  # the prompt file of one run, inside its temp o
 TIME_LIMIT_EXIT = 3  # vibe exit code of a session that hit its time limit
 TRANSIENT_RE = re.compile(r"\b(429|5\d\d)\b|rate.?limit|network|connection (?:reset|refused|error|aborted|dropped)", re.IGNORECASE)
 LP_CALL_RE = re.compile(r"^\s*lp\s+(?:nav|find)\b")
-VERDICT_LINE_RE = re.compile(
-    r"^\s*\**VERDICT\**\s*:", re.M
-)  # a report line that names its verdict (plain or bold markdown); a stub such as `REPORT a182` has none
 FAIL_KIND_PREFIXES = (  # (error text prefix, failure kind): the first match names why a clean failure failed; see failure_kind
     (VIBE_BLOCKED_MARK, "blocked"),
     (VIBE_TURN_CAP_MARK, "turn_cap"),
@@ -376,7 +374,7 @@ def _report_failure(route, res, export, report_path, shape):
     if not report_path or rc == TIME_LIMIT_EXIT:  # the report file is the verdict: a time limit keeps its own signal
         return None
     report = _report_text(report_path)
-    if VERDICT_LINE_RE.search(report):
+    if has_bold_verdict_line(report):
         return None
     return _result(route, export, res["seconds"], f"vibe report has no VERDICT line: {report[:ERROR_MAX] or 'no report file'}", True, "", shape)
 

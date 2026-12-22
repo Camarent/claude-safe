@@ -206,3 +206,76 @@ UNCLEAR_REASONS = (
     CHECK_ERROR_REASON,
 )  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
 KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way
+
+# status block: one fenced JSON object in a report (report_marks.py reads it, verdicts.status_block parses it)
+STATUS_FENCE = "json status"  # info string of the fence: a line ```json status opens it, a line ``` closes it
+EVENT_MARKS_KEY = "marks"  # report event field: the marks of the report (report_marks.record_marks)
+STATUS_BLOCK_ASK = "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict (the same word as the VERDICT line) and the keys of the marks you found, then a line ```; the VERDICT line stays the first line"  # the text the briefs and agent files ask for (task-6 wires it in)
+# mark names: the keys of a report's marks (report event field EVENT_MARKS_KEY) and of its status block
+MARK_VERDICT = "verdict"  # status block only: the verdict word, one of VERDICT_STRICTNESS
+MARK_COUNTS = "counts"  # {"wrong": int, "risky": int, "nit": int}: the reviewer counts line
+MARK_PLAN_ERROR = "plan_error"  # str: the PLAN-ERROR line text
+MARK_SPEC_CONFLICT = "spec_conflict"  # str: the SPEC-CONFLICT line text
+MARK_PLAN_GAP = "plan_gap"  # {"cause": str, "text": str}: the ESCALATE PLAN GAP line
+MARK_NO_FIX = "no_fix"  # str: the NO FIX line reason
+MARK_EXACT_FIX = "exact_fix"  # bool: an EXACT-FIX line
+MARK_NEED = "need"  # str: the merger NEED line text
+NEED_MAX = 200  # the longest merger NEED text kept (verdicts merger reason, report_marks text mark)
+MARK_CHECK_ERROR = "check_error"  # bool: a CHECK-ERROR line
+MARK_DIFF_SHA = "diff_sha"  # str: the diff-sha of a pre-review FAIL
+MARK_NIT_ONLY = "nit_only"  # bool: counts with nits only
+MARK_GATES_LINE = "gates_line"  # bool: a Gates: line
+MARK_ESCALATE_REASON = "escalate_reason"  # str: the ESCALATE reason ("" when none)
+MARK_GATE = "gate"  # {"kind": str, "why": str}: the judge FAIL line
+MARK_LOCAL_DOWN = "local_down"  # bool: the local model down marker
+MARK_SOURCE = "source"  # stored marks only: where the marks came from, SOURCE_BLOCK or SOURCE_TEXT
+SOURCE_BLOCK = "block"  # the marks hold a status block of the report
+SOURCE_TEXT = "text"  # the marks were read from the report text (no status block, or an old event)
+MARK_KEYS = (
+    MARK_COUNTS,
+    MARK_PLAN_ERROR,
+    MARK_SPEC_CONFLICT,
+    MARK_PLAN_GAP,
+    MARK_NO_FIX,
+    MARK_EXACT_FIX,
+    MARK_NEED,
+    MARK_CHECK_ERROR,
+    MARK_DIFF_SHA,
+    MARK_NIT_ONLY,
+    MARK_GATES_LINE,
+    MARK_ESCALATE_REASON,
+    MARK_GATE,
+    MARK_LOCAL_DOWN,
+)
+# the Python type each block field and stored mark must have; a wrong type drops that field alone
+MARK_TYPES = {
+    MARK_COUNTS: dict,
+    MARK_PLAN_ERROR: str,
+    MARK_SPEC_CONFLICT: str,
+    MARK_PLAN_GAP: dict,
+    MARK_NO_FIX: str,
+    MARK_EXACT_FIX: bool,
+    MARK_NEED: str,
+    MARK_CHECK_ERROR: bool,
+    MARK_DIFF_SHA: str,
+    MARK_NIT_ONLY: bool,
+    MARK_GATES_LINE: bool,
+    MARK_ESCALATE_REASON: str,
+    MARK_GATE: dict,
+    MARK_LOCAL_DOWN: bool,
+}
+# verdict strictness: a higher rank is stricter; a block can only raise the rank of a report's verdict
+VERDICT_STRICTNESS = {
+    PASS: 0,
+    DONE: 0,
+    CLEAN: 0,
+    PASS_WITH_MANUAL: 0,
+    LANDED: 1,
+    SKIPPED: 2,
+    FIXES: 3,
+    FAIL: 4,
+    MISSING: 5,
+    ESCALATE: 6,
+    BLOCKED: 7,
+}
+SUCCESS_VERDICTS = (PASS, DONE, CLEAN, PASS_WITH_MANUAL)  # a block may not claim these over a report's verdict: it becomes the role's safe verdict

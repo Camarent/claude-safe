@@ -101,6 +101,7 @@ from .requests import take_request
 from .steps_fields import fix_round_fields, mark_round_origin, step_kind
 from .triggers import is_trigger, log_trigger, retro_signals
 from .util import TOOLS, add_subcommand, append_event, jprint, now, paths, read_jsonl, read_text, unreported, work_path, write_text
+from .verdicts import has_verdict_line
 
 
 def cmd_retro(a) -> None:
@@ -279,9 +280,6 @@ def _materialize_audit(w, d, v, body):
         write_text(dest, body)
 
 
-_VERDICT_LINE = re.compile(r"^\s*VERDICT\s*:", re.M)
-
-
 def _worktree_report(a, d):
     """-> the job worktree's report file of dispatch d (the dev wrote it there, not in the main checkout) when it exists, else None."""
     if not (a.dir and d.get("task")):  # no job worktree without a project dir or a task (non-dev dispatches)
@@ -293,9 +291,9 @@ def _worktree_report(a, d):
 
 def _fill_report_file(a, d, f) -> None:
     """Fill the main report F of dispatch D: take the job worktree's report when F has no VERDICT line, then --text only fills a missing/blank F."""
-    if not _VERDICT_LINE.search(read_text(f)):  # the main report has no VERDICT line: take the job worktree's report when it has one
+    if not has_verdict_line(read_text(f)):  # the main report has no VERDICT line: take the job worktree's report when it has one
         wt_f = _worktree_report(a, d)
-        if wt_f and _VERDICT_LINE.search(read_text(wt_f)):
+        if wt_f and has_verdict_line(read_text(wt_f)):
             write_text(f, read_text(wt_f))
     if a.text and not read_text(f).strip():  # --text only fills a missing/blank file
         write_text(f, a.text)
