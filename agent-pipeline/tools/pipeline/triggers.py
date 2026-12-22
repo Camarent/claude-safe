@@ -9,11 +9,16 @@ from .configuration import (
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
+    EVENT_KIND_KEY,
+    EVENT_KINDS,
     FAIL,
+    KIND_FIX_PLAN,
     METRICS_LOG,
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
+    ORIGIN_FIX_PLAN,
+    ORIGIN_HEADER,
     TASKS_FILE,
     TRIGGER_ESCALATION_PCT,
     TRIGGER_FIX_SHARE_PCT,
@@ -24,8 +29,10 @@ from .e1 import missing_harness_escalate as missing_harness_escalate
 from .event_cause import ask_task
 from .limits import heavy_count, stage_limit
 from .steps import history
+from .steps_fields import dispatch_kinds, step_kind
+from .task_text import lines
 from .tasks import parse_tasks
-from .util import append_jsonl, paths, read_jsonl, work_path
+from .util import append_jsonl, paths, read_jsonl, read_text, work_path
 from .verdicts import AUDITORS
 
 TRIGGER_AGENTS = AUDITORS
@@ -55,12 +62,25 @@ def _high_effort_signals(a):
     return [("high-effort", f"{len(high)} call(s) at effort high: " + ", ".join(f"{r['id']} {r['agent']}" for r in high))]
 
 
-def fix_task_ids(evs, tasks):
-    """Ids of the dev tasks dispatched after the fix-plan report (the event log is the stage state)."""
-    fp = next((i for i, e in enumerate(evs) if e["ev"] == EV_REPORT and str(e.get("task", "")).startswith("fix-plan")), None)
+def _has_kind_key(evs) -> bool:
+    return any(e.get(EVENT_KIND_KEY) in EVENT_KINDS for e in evs)
+
+
+def _origin_is_fix_plan(stage_dir, tid) -> bool:
+    text = read_text(os.path.join(stage_dir, tid + ".md"))
+    return any(v == ORIGIN_FIX_PLAN for _, v in lines(text, ORIGIN_HEADER))
+
+
+def fix_task_ids(evs, tasks, stage_dir):
+    """Ids of the fix tasks among TASKS. A log with a known event kind: the tasks whose file in STAGE_DIR has `Origin: fix-plan`. A log without one: the dev tasks dispatched after the first fix-plan report (the order reading)."""
+    task_ids = {t["id"] for t in tasks}
+    if _has_kind_key(evs):
+        return {tid for tid in task_ids if _origin_is_fix_plan(stage_dir, tid)}
+    kinds = dispatch_kinds(evs)
+    fp = next((i for i, e in enumerate(evs) if e["ev"] == EV_REPORT and step_kind(e, kinds) == KIND_FIX_PLAN), None)
     if fp is None:
         return set()
-    return {e["task"] for e in evs[fp:] if e["ev"] == EV_DISPATCH and e.get("role") == "dev" and e.get("task") in {t["id"] for t in tasks}}
+    return {e["task"] for e in evs[fp:] if e["ev"] == EV_DISPATCH and e.get("role") == "dev" and e.get("task") in task_ids}
 
 
 def _review_round_signals(evs, tasks):
@@ -106,8 +126,8 @@ def _audit_fix_signals(evs):
     return [("audit-fixes", "sec/arch audits asked for fixes: " + ", ".join(deep))] if deep else []
 
 
-def _fix_share_signals(evs, tasks):
-    fix_ids = fix_task_ids(evs, tasks)
+def _fix_share_signals(evs, tasks, stage_dir):
+    fix_ids = fix_task_ids(evs, tasks, stage_dir)
     base = [t for t in tasks if t["id"] not in fix_ids]
     if base and len(fix_ids) / len(base) > TRIGGER_FIX_SHARE_PCT / 100:
         return [("fix-share", f"{len(fix_ids)} fix task(s) vs {len(base)} base task(s) (>{TRIGGER_FIX_SHARE_PCT}%)")]
@@ -154,7 +174,7 @@ def retro_signals(a) -> list[tuple[str, str]]:
         + _escalation_signals(evs, tasks)
         + _useless_escalation_signals(evs)
         + _audit_fix_signals(evs)
-        + _fix_share_signals(evs, tasks)
+        + _fix_share_signals(evs, tasks, w)
         + _stuck_signals(evs)
         + _dispatch_signals(a, w, evs)
         + _number_signals(w)

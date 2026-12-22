@@ -119,6 +119,53 @@ class RetroSignalsTest(unittest.TestCase):
         self.assertIsNone(triggers.missing_harness_escalate({"file": os.path.join(self.d, "r2.md")}))
         self.assertIsNone(triggers.missing_harness_escalate({"file": os.path.join(self.d, "r3.md")}))
 
+    def fix_ids(self, evs, headed=("task-1",)):
+        tasks = [{"id": "task-1"}, {"id": "task-2"}]
+        for tid in headed:
+            self.write(os.path.join(self.w, tid + ".md"), "Origin: fix-plan\nDone: x\n")
+        return triggers.fix_task_ids(evs, tasks, self.w)
+
+    def test_header_marks_fix_task_dispatched_before_its_report(self):
+        evs = [
+            {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"},
+            {"ev": "report", "task": "fix-plan-1", "role": "architect", "kind": "fix-plan", "verdict": "DONE"},
+            {"ev": "dispatch", "id": "d2", "task": "task-2", "role": "dev", "kind": "other"},
+        ]
+        self.assertEqual(self.fix_ids(evs), {"task-1"})
+
+    def test_header_ignores_base_task_dispatched_after_report(self):
+        evs = [
+            {"ev": "report", "task": "fix-plan-1", "role": "architect", "kind": "fix-plan", "verdict": "DONE"},
+            {"ev": "dispatch", "id": "d2", "task": "task-2", "role": "dev", "kind": "other"},
+        ]
+        self.assertEqual(self.fix_ids(evs, headed=()), set())
+
+    def test_header_survives_replan_retry_and_reordered_wave(self):
+        evs = [
+            {"ev": "report", "task": "fix-plan-1", "role": "architect", "kind": "fix-plan", "verdict": "DONE"},
+            {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"},
+            {"ev": "dispatch", "id": "d2", "task": "task-1", "role": "dev", "kind": "other"},
+            {"ev": "dispatch", "id": "d3", "task": "task-2", "role": "dev", "kind": "other"},
+        ]
+        self.assertEqual(self.fix_ids(evs), {"task-1"})
+
+    def test_header_with_missing_task_file_is_not_a_fix_task(self):
+        evs = [{"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"}]
+        self.assertEqual(self.fix_ids(evs, headed=()), set())
+
+    def test_audit_fix_header_alone_is_not_a_fix_task(self):
+        self.write(os.path.join(self.w, "task-1.md"), "Audit-fix: yes\nDone: x\n")
+        evs = [{"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"}]
+        self.assertEqual(triggers.fix_task_ids(evs, [{"id": "task-1"}], self.w), set())
+
+    def test_log_without_known_key_keeps_the_order_reading(self):
+        evs = [
+            {"ev": "dispatch", "id": "d0", "task": "task-1", "role": "dev"},
+            {"ev": "report", "task": "fix-plan-1", "role": "architect", "verdict": "DONE"},
+            {"ev": "dispatch", "id": "d1", "task": "task-2", "role": "dev"},
+        ]
+        self.assertEqual(self.fix_ids(evs), {"task-2"})
+
     def test_retro_numbers_lines_are_passed_through(self):
         self.write(os.path.join(self.w, "retro", "retro-numbers.md"), "text\nRETRO context: agent a hit 150k\nRETRO cost-x: 12 usd\n")
         self.assertEqual(self.go(), [("context", "agent a hit 150k"), ("cost-x", "12 usd")])
