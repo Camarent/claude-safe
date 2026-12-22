@@ -4,18 +4,18 @@ Decisions that read the `why` of a dispatch event or the `reason` of a report ev
 
 | path:line | symbol | kind | decides | field | phase | status |
 |---|---|---|---|---|---|---|
-| agent-pipeline/tools/pipeline/e1.py:48 | _script_ids | string | script dispatch ids of a word (why startswith word) | dispatch why | 02-event-cause | open |
+| agent-pipeline/tools/pipeline/e1.py:48 | _script_ids | string | script dispatch ids of a word (why startswith word) | dispatch why | 02-event-cause | converted |
 | agent-pipeline/tools/pipeline/e1.py:91 | missing_harness_escalate | regex | escalate when a report reason names a missing harness phrase | report reason | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/e1.py:109 | _sonnet_e1_dispatched | string | a Sonnet dev dispatch already made for an E1 route (why startswith E1() | dispatch why | 02-event-cause | open |
+| agent-pipeline/tools/pipeline/e1.py:109 | _sonnet_e1_dispatched | string | a Sonnet dev dispatch already made for an E1 route (why startswith E1() | dispatch why | 02-event-cause | converted |
 | agent-pipeline/tools/pipeline/steps_history.py:79 | script_ids | string | script dispatch ids of a word (why startswith word) | dispatch why | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/steps_history.py:146 | _extra_rounds_ran | string | count of dispatches whose why contains the extra-round marker | dispatch why | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/steps_env.py:10 | _repair_events | string | environment repair dispatches of a task (why startswith repair marker) | dispatch why | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/steps_env.py:32 | env_repair_kind | string | test or gates kind of a repair (why endswith kind marker) | dispatch why | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/steps_gate.py:82 | _gate_after_failure | string | escalation gate dispatch after a failure (why startswith escalation gate) | dispatch why | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/steps_review.py:84 | _after_reviewer | string | a FAIL with the check-error reason is not a review failure | report reason | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/briefs.py:358 | _test_run_ids | string | script dispatch ids of test runs (why startswith test run) | dispatch why | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/routing_log.py:26 | _logged | regex | route counted as logged when why matches the E1 letter regex or the route prefix | dispatch why | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/routing_log.py:50 | off_rule | string | E1(a) and E1(b) routes short of their try limits (why startswith E1(a) or E1(b)) | dispatch why | 02-event-cause | open |
+| agent-pipeline/tools/pipeline/briefs.py:358 | _test_run_ids | string | script dispatch ids of test runs (why startswith test run) | dispatch why | 02-event-cause | converted |
+| agent-pipeline/tools/pipeline/routing_log.py:26 | _logged | regex | route counted as logged when why matches the E1 letter regex or the route prefix | dispatch why | 02-event-cause | converted |
+| agent-pipeline/tools/pipeline/routing_log.py:50 | off_rule | string | E1(a) and E1(b) routes short of their try limits (why startswith E1(a) or E1(b)) | dispatch why | 02-event-cause | converted |
 | agent-pipeline/tools/pipeline/verdicts.py:91 | is_unclear | string | unclear verdict when the reason is in the unclear set or contains the killed return code | report reason | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/verdicts.py:98 | missing_note | string | note text chosen by equality of the reason with the no-report, stub and check-error reasons | report reason | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/cli_orch_verdicts.py:81 | _blocks_auto_retry | string | a prior check-error reason blocks an automatic retry | report reason | 02-event-cause | open |

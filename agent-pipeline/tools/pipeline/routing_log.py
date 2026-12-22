@@ -7,7 +7,8 @@ Both checks read the task's own events: the unit is the task id. This module imp
 """
 
 from .configuration import (
-    E1_LETTER_RE,
+    CAUSE_E1A,
+    CAUSE_E1B,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
@@ -15,26 +16,16 @@ from .configuration import (
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
-    ROUTE_PREFIX,
 )
 from .configuration import UNLOGGED_WHY as UNLOGGED_WHY  # re-exported: the tests import it from here
+from .event_cause import cause, route_logged
 
 E4_ESCALATES = 2  # dev ESCALATE reports of one task that keep it on Sonnet (E4)
 
 
-def _why(e):
-    return e.get("why") or ""
-
-
-def _logged(e):
-    """True when the dispatch's `why` names an E1 letter or starts with `route:`."""
-    why = _why(e)
-    return bool(E1_LETTER_RE.search(why)) or why.startswith(ROUTE_PREFIX)
-
-
 def unlogged_routes(events):
     """Dispatches on Sonnet or Opus whose `why` carries neither an E1(x) letter nor a `route:` prefix."""
-    return [e for e in events if e["ev"] == EV_DISPATCH and e.get("model") in (MODEL_SONNET, MODEL_OPUS) and not _logged(e)]
+    return [e for e in events if e["ev"] == EV_DISPATCH and e.get("model") in (MODEL_SONNET, MODEL_OPUS) and not route_logged(e)]
 
 
 def _haiku_dev_dispatches_before(earlier, task):
@@ -51,10 +42,10 @@ def off_rule(events):
     for i, e in enumerate(events):
         if e["ev"] != EV_DISPATCH or e.get("role") != "dev":
             continue
-        why = _why(e)
+        c = cause(e)
         task = e.get("task")
-        short_haiku = why.startswith("E1(a)") and _haiku_dev_dispatches_before(events[:i], task) < HAIKU_DEV_TRIES
-        short_escalates = why.startswith("E1(b)") and _dev_escalates_before(events[:i], task) < E4_ESCALATES
+        short_haiku = c == CAUSE_E1A and _haiku_dev_dispatches_before(events[:i], task) < HAIKU_DEV_TRIES
+        short_escalates = c == CAUSE_E1B and _dev_escalates_before(events[:i], task) < E4_ESCALATES
         if short_haiku or short_escalates:
             flagged.append(e)
     return flagged

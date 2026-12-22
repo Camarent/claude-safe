@@ -181,7 +181,7 @@ from .briefs_notes import (
     stage_has_docs_task as stage_has_docs_task,
 )
 from .configuration import (
-    EV_DISPATCH,
+    CAUSE_TEST_RUN,
     EV_REPORT,
     GATE_OUTPUT_CHARS,
     GATE_SKIP_PATHS,
@@ -201,6 +201,7 @@ from .configuration import (
     work_branch,
 )
 from .docs_join_check import task_join_notes
+from .event_cause import script_ids
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
 from .util import TOOLS, read_text, swallowed
 from .ux_flows import flows_rel, variables
@@ -353,15 +354,10 @@ def docs_only(diff) -> bool:
     return bool(names) and all(any(fnmatch.fnmatch(n, g) for g in GATE_SKIP_PATHS) for n in names)
 
 
-def _test_run_ids(evs) -> set:
-    """Ids of the driver test-run script dispatches among the events."""
-    return {e["id"] for e in evs if e["ev"] == EV_DISPATCH and e.get("role") == "script" and (e.get("why") or "").startswith("test run")}
-
-
 def gate_output(a, task) -> str:
     """Tail of the report of the task's last driver test run ("" when none ran or the file is gone): the reviewer reads it in the brief instead of rerunning the gate."""
     evs = [e for e in (getattr(a, "orch_events", None) or []) if e.get("task") == task["id"]]
-    ids = _test_run_ids(evs)
+    ids = script_ids(evs, CAUSE_TEST_RUN)
     rep = next((e for e in reversed(evs) if e["ev"] == EV_REPORT and e.get("id") in ids and e.get("file")), None)
     return "\n".join(filter(None, [read_text(rep["file"]).strip()[-GATE_OUTPUT_CHARS:] if rep else "", *task_join_notes(a, task["id"])]))
 

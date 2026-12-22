@@ -12,6 +12,12 @@ import re
 
 from .configuration import (
     BLOCKED,
+    CAUSE_E1A,
+    CAUSE_E1B,
+    CAUSE_E1C,
+    CAUSE_E1D,
+    CAUSE_TASK_GATES,
+    CAUSE_TEST_RUN,
     E1_WHY,
     ESCALATE,
     EV_DISPATCH,
@@ -26,6 +32,7 @@ from .configuration import (
     PLAN_ERROR,
     SPEC_CONFLICT,
 )
+from .event_cause import cause, script_ids
 from .providers import claude_row, route
 from .steps_fields import escalate_reason
 from .util import read_text
@@ -38,11 +45,6 @@ EXACT_FIX_RE = re.compile(EXACT_FIX_LINE, re.MULTILINE)
 def is_exact_fix(report):
     """True when reviewer FAIL report REPORT carries a one-line exact fix (`EXACT-FIX: <file>:<line> <text>`), the gate for the extra Sonnet round."""
     return bool(EXACT_FIX_RE.search(read_text(report.get("file") or "")))
-
-
-def _script_ids(mine, word):
-    """Ids of this task's script dispatches whose `why` starts with `word` (test run, task gates)."""
-    return {e["id"] for e in mine if e["ev"] == EV_DISPATCH and e.get("role") == "script" and (e.get("why") or "").startswith(word)}
 
 
 def _sonnet_ids(mine, role):
@@ -73,7 +75,7 @@ def _failed_review_rounds(mine):
 
 def _red_gate_reports(mine):
     """Red FAIL reports of the test run and the task gates."""
-    ids = _script_ids(mine, "test run") | _script_ids(mine, "task gates")
+    ids = script_ids(mine, CAUSE_TEST_RUN, CAUSE_TASK_GATES)
     return sum(1 for e in mine if e["ev"] == EV_REPORT and e["verdict"] == FAIL and e["id"] in ids)
 
 
@@ -101,7 +103,8 @@ def _last_dev_escalates(mine):
 
 def _sonnet_e1_dispatched(mine):
     """A Sonnet dev was dispatched for an E1 route: the route is sticky."""
-    return any(e["ev"] == EV_DISPATCH and e["role"] == "dev" and e["model"] == MODEL_SONNET and (e.get("why") or "").startswith("E1(") for e in mine)
+    e1_causes = (CAUSE_E1A, CAUSE_E1B, CAUSE_E1C, CAUSE_E1D)
+    return any(e["ev"] == EV_DISPATCH and e["role"] == "dev" and e["model"] == MODEL_SONNET and cause(e) in e1_causes for e in mine)
 
 
 def _dev_event(mine):
