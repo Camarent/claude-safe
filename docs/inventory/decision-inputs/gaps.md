@@ -7,7 +7,6 @@
 - agent-pipeline/tools/pipeline/steps_research.py _research_after_apply: add steps_research to 02-event-cause
 - agent-pipeline/tools/pipeline/steps_research.py _next_research: add steps_research to 02-event-cause
 - agent-pipeline/tools/pipeline/steps_phase.py _next_webtest: add steps_phase to 02-event-cause
-- agent-pipeline/tools/pipeline/steps.py _evidence_green: add steps to 02-event-cause
 - agent-pipeline/tools/pipeline/claude.py limit_wait: add claude to 02-event-cause
 - agent-pipeline/tools/pipeline/driver.py _run_script: add driver to 02-event-cause
 - agent-pipeline/tools/pipeline/driver.py _auditor_turns: add driver to 02-event-cause

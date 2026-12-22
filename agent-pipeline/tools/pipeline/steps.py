@@ -16,6 +16,13 @@ from .classify import STOP, classify_test_run, env_failure
 from .configuration import (
     ARCHITECT,
     BLOCKED,
+    CAUSE_DOCFIX,
+    CAUSE_ENV_REPAIR_GATES,
+    CAUSE_ENV_REPAIR_TEST,
+    CAUSE_ESCALATION_GATE,
+    CAUSE_PREFLIGHT,
+    CAUSE_TASK_GATES,
+    CAUSE_VERIFY,
     DONE,
     ESCALATE,
     EV_DISPATCH,
@@ -46,9 +53,7 @@ from .configuration import PREREVIEW_DIFF_CHARS as PREREVIEW_DIFF_CHARS
 from .configuration import PREREVIEW_FREE_ROUNDS as PREREVIEW_FREE_ROUNDS
 from .configuration import PREREVIEW_SKIP_REVIEWER as PREREVIEW_SKIP_REVIEWER
 from .configuration import RULES_FILE as RULES_FILE
-from .configuration import (
-    SCOUT as SCOUT,
-)
+from .configuration import SCOUT as SCOUT
 from .configuration import WEB_TESTER as WEB_TESTER
 from .configuration import driver_gates_on as driver_gates_on
 from .configuration import gates_of as gates_of
@@ -57,9 +62,9 @@ from .configuration import repo_dir as repo_dir
 from .configuration import tool_cmd as tool_cmd
 from .e1 import is_missing_harness as is_missing_harness
 from .e1 import model_for as model_for
+from .event_cause import is_unclear, script_ids
 from .plan_files import paths_in as paths_in
 from .plan_files import task_type_of as task_type_of
-from .report_preflight import PREFLIGHT_WHY
 from .stagedir import resolve_stage as resolve_stage
 from .steps_dispatch import _dirty_rework as _dirty_rework
 from .steps_dispatch import _disp as _disp
@@ -78,15 +83,14 @@ from .steps_dispatch import is_report as is_report
 from .steps_dispatch import prereview_on as prereview_on
 from .steps_dispatch import prereview_skip as prereview_skip
 from .steps_dispatch import task_gates_on as task_gates_on
-from .steps_docfix import DOCFIX_WHY
+from .steps_docfix import DOCFIX_WHY as DOCFIX_WHY
 from .steps_docfix import repeated_pair as repeated_pair
-from .steps_env import ENV_REPAIR_WHY, GATES_KIND, TEST_KIND, env_repair, env_repair_kind
+from .steps_env import ENV_REPAIR_WHY as ENV_REPAIR_WHY
+from .steps_env import GATES_KIND, TEST_KIND, env_repair, env_repair_kind
 from .steps_fields import (
     escalate_reason as escalate_reason,
 )  # moved names, re-exported for driver.py and the tests of pipeline.steps
-from .steps_fields import (
-    task_type_field as task_type_field,
-)
+from .steps_fields import task_type_field as task_type_field
 from .steps_gate import GATE_FAILURES as GATE_FAILURES
 from .steps_gate import GATE_VERDICT_RE as GATE_VERDICT_RE
 from .steps_gate import PLAN_GAP_RE as PLAN_GAP_RE
@@ -105,41 +109,22 @@ from .steps_gate import straight_to_sonnet as straight_to_sonnet
 from .steps_history import (  # moved names, re-exported here (`X as X`) for the callers of pipeline.steps
     PLAN_ERROR_RE as PLAN_ERROR_RE,
 )
-from .steps_history import (
-    _after_retry as _after_retry,
-)
-from .steps_history import (
-    _extra_rounds_ran as _extra_rounds_ran,
-)
-from .steps_history import (
-    _failed_review_reports as _failed_review_reports,
-)
-from .steps_history import (
-    _failed_rounds as _failed_rounds,
-)
-from .steps_history import (
-    _is_report as _is_report,
-)
-from .steps_history import (
-    _plan_error as _plan_error,
-)
-from .steps_history import (
-    _reports as _reports,
-)
-from .steps_history import (
-    _reviewer_reports as _reviewer_reports,
-)
+from .steps_history import _after_retry as _after_retry
+from .steps_history import _extra_rounds_ran as _extra_rounds_ran
+from .steps_history import _failed_review_reports as _failed_review_reports
+from .steps_history import _failed_rounds as _failed_rounds
+from .steps_history import _is_report as _is_report
+from .steps_history import _plan_error as _plan_error
+from .steps_history import _reports as _reports
+from .steps_history import _reviewer_reports as _reviewer_reports
 from .steps_history import (
     _TaskState,
     hint,
-    script_ids,
 )
 from .steps_history import failed_event as failed_event
 from .steps_history import failing_reports as failing_reports
 from .steps_history import history as history
-from .steps_history import (
-    sonnet_dev_dispatched as sonnet_dev_dispatched,
-)
+from .steps_history import sonnet_dev_dispatched as sonnet_dev_dispatched
 from .steps_phase import ALWAYS_SCRIPT as ALWAYS_SCRIPT
 from .steps_phase import _branch_head as _branch_head
 from .steps_phase import _next_webtest as _next_webtest
@@ -153,57 +138,33 @@ from .steps_phase import last_verdict as last_verdict
 from .steps_phase import ops_as_script as ops_as_script
 from .steps_phase import run_phase as run_phase
 from .steps_phase import step as step
-from .steps_research import (
-    _never_reported as _never_reported,
-)
+from .steps_research import _never_reported as _never_reported
 
 # moved names, re-exported here (`X as X`) for the callers of pipeline.steps
-from .steps_research import (
-    _next_research as _next_research,
-)
-from .steps_research import (
-    _research_after_apply as _research_after_apply,
-)
-from .steps_research import (
-    _research_after_scout as _research_after_scout,
-)
-from .steps_research import (
-    _research_ask as _research_ask,
-)
-from .steps_research import (
-    _research_start as _research_start,
-)
-from .steps_research import (
-    is_research as is_research,
-)
+from .steps_research import _next_research as _next_research
+from .steps_research import _research_after_apply as _research_after_apply
+from .steps_research import _research_after_scout as _research_after_scout
+from .steps_research import _research_ask as _research_ask
+from .steps_research import _research_start as _research_start
+from .steps_research import is_research as is_research
 from .steps_review import DIFF_SHA_RE as DIFF_SHA_RE
 from .steps_review import GATES_LINE as GATES_LINE
 from .steps_review import _after_gate as _after_gate
 
 # moved names, re-exported here (`X as X`) for the callers of pipeline.steps
-from .steps_review import (
-    _after_reviewer as _review_branch,
-)
-from .steps_review import (
-    _docfix_dispatch as _docfix_dispatch,
-)
-from .steps_review import (
-    _extra_round as _extra_round,
-)
+from .steps_review import _after_reviewer as _review_branch
+from .steps_review import _docfix_dispatch as _docfix_dispatch
+from .steps_review import _extra_round as _extra_round
 from .steps_review import _files_unchanged as _files_unchanged
 from .steps_review import _gates_rework as _gates_rework
-from .steps_review import (
-    _plan_fix as _plan_fix,
-)
+from .steps_review import _plan_fix as _plan_fix
 from .steps_review import _pre_review_diff as _pre_review_diff
 from .steps_review import _preflight_script as _preflight_script
 from .steps_review import _prereview_done as _prereview_done
 from .steps_review import _prereview_or_review as _prereview_or_review
 from .steps_review import _quality_or_review as _quality_or_review
 from .steps_review import _scope_or_review as _scope_or_review
-from .steps_review import (
-    _script as _script,
-)
+from .steps_review import _script as _script
 from .steps_review import _script_fails as _script_fails
 from .steps_review import _taskgates_script as _taskgates_script
 from .steps_review import _test_run_script as _test_run_script
@@ -211,7 +172,6 @@ from .steps_review import _to_review as _to_review
 from .steps_verify import VERIFY_WHY, blocked_for_checks
 from .steps_verify import command as verify_command
 from .util import append_event, append_jsonl, now, paths, read_text, work_path, write_text
-from .verdicts import is_unclear
 from .worktree_repair import repair_mode_changes
 from .worktrees import deliverable_texts as deliverable_texts
 from .worktrees import files_sha as files_sha
@@ -250,7 +210,7 @@ def _test_run(a, tid):
 
 def _evidence_green(a, task, last):
     """True when the dev's unclear BLOCKED left a commit and its Test lines run green: the reviewer judges the commit, no synthetic DONE is written."""
-    if last["verdict"] != BLOCKED or not is_unclear(last.get("reason")) or not job_diff(a, task["id"]):
+    if last["verdict"] != BLOCKED or not is_unclear(last) or not job_diff(a, task["id"]):
         return False
     v, note = _test_run(a, task["id"])
     return v == DONE and "skipped" not in note
@@ -325,23 +285,22 @@ def _reviewer_before(mine, dev_report):
 
 def _script_followup(a, task, mine, rid, s, last):
     """The script steps that name a follow-up (escalation gate, checks after a BLOCKED dev, environment repair). None for the others."""
-    if last["id"] in script_ids(
-        mine, PREFLIGHT_WHY
-    ):  # FAIL -> the dev reworks, a free round (no review round); otherwise on to the pre-review and the reviewer
+    # FAIL -> the dev reworks, a free round (no review round); otherwise on to the pre-review and the reviewer
+    if last["id"] in script_ids(mine, CAUSE_PREFLIGHT):
         if last["verdict"] == FAIL:
             return _disp(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
         return _scope_or_review(a, task, mine, rid)
-    if last["id"] in script_ids(
-        mine, "escalation gate"
-    ):  # the gate only guards the step before it: plan that step again without the gate events (`_gate` then reads the verdict)
+    # the gate only guards the step before it: plan that step again without the gate events (`_gate` then reads the verdict)
+    if last["id"] in script_ids(mine, CAUSE_ESCALATION_GATE):
         return _next_step(a, task, [e for e in mine if e.get("id") != last["id"]], rid)
-    if last["id"] in script_ids(mine, VERIFY_WHY):  # the checks after a BLOCKED dev: green -> review, red -> the dev with the output
+    if last["id"] in script_ids(mine, CAUSE_VERIFY):  # the checks after a BLOCKED dev: green -> review, red -> the dev with the output
         return _after_verify(a, task, mine, rid, s, last)
-    if last["id"] in script_ids(mine, ENV_REPAIR_WHY):  # the environment repair ran: the red step (test run or task gates) runs again
+    # the environment repair ran: the red step (test run or task gates) runs again
+    if last["id"] in script_ids(mine, CAUSE_ENV_REPAIR_TEST, CAUSE_ENV_REPAIR_GATES):
         if env_repair_kind(mine, last["id"]) == TEST_KIND:
             return _test_run_script(a, task, rid)
         return _taskgates_script(a, task, rid)
-    if last["id"] in script_ids(mine, DOCFIX_WHY):
+    if last["id"] in script_ids(mine, CAUSE_DOCFIX):
         return _docfix_done(a, task, mine, rid, s, last)
     return None
 
@@ -428,7 +387,7 @@ def _after_test(a, task, mine, rid, s, last):
 def _taskgate_fails(a, task, mine):
     """Red task-gate reports of the task over the whole event log (an auto-retry does not reset the count), oldest first."""
     full = [e for e in (getattr(a, "orch_events", None) or mine) if e.get("task") == task["id"]]
-    ids = script_ids(full, "task gates")
+    ids = script_ids(full, CAUSE_TASK_GATES)
     return [e for e in full if e["ev"] == EV_REPORT and e["id"] in ids and e["verdict"] == FAIL]
 
 

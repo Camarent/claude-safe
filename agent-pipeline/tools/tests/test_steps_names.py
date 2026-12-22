@@ -166,7 +166,6 @@ HEAD_NAMES = [
     "research_prompt",
     "resolve_stage",
     "run_phase",
-    "script_ids",
     "sonnet_dev_dispatched",
     "step",
     "straight_to_sonnet",

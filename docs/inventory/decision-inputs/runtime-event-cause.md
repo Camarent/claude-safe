@@ -7,12 +7,12 @@ Decisions that read the `why` of a dispatch event or the `reason` of a report ev
 | agent-pipeline/tools/pipeline/e1.py:48 | _script_ids | string | script dispatch ids of a word (why startswith word) | dispatch why | 02-event-cause | converted |
 | agent-pipeline/tools/pipeline/e1.py:91 | missing_harness_escalate | regex | escalate when a report reason names a missing harness phrase | report reason | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/e1.py:109 | _sonnet_e1_dispatched | string | a Sonnet dev dispatch already made for an E1 route (why startswith E1() | dispatch why | 02-event-cause | converted |
-| agent-pipeline/tools/pipeline/steps_history.py:79 | script_ids | string | script dispatch ids of a word (why startswith word) | dispatch why | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/steps_history.py:146 | _extra_rounds_ran | string | count of dispatches whose why contains the extra-round marker | dispatch why | 02-event-cause | open |
+| agent-pipeline/tools/pipeline/event_cause.py:165 | script_ids | string | script dispatch ids of a cause (the cause field, else the old why word) | dispatch why | 02-event-cause | converted |
+| agent-pipeline/tools/pipeline/steps_history.py:142 | _extra_rounds_ran | string | count of dispatches the event log marks as extra review rounds (the extra_round field, else the old why marker) | dispatch why | 02-event-cause | converted |
 | agent-pipeline/tools/pipeline/steps_env.py:10 | _repair_events | string | environment repair dispatches of a task (why startswith repair marker) | dispatch why | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/steps_env.py:32 | env_repair_kind | string | test or gates kind of a repair (why endswith kind marker) | dispatch why | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/steps_gate.py:82 | _gate_after_failure | string | escalation gate dispatch after a failure (why startswith escalation gate) | dispatch why | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/steps_review.py:84 | _after_reviewer | string | a FAIL with the check-error reason is not a review failure | report reason | 02-event-cause | open |
+| agent-pipeline/tools/pipeline/steps_review.py:95 | _after_reviewer | string | a FAIL with the check-error reason is not a review failure | report reason | 02-event-cause | converted |
 | agent-pipeline/tools/pipeline/briefs.py:358 | _test_run_ids | string | script dispatch ids of test runs (why startswith test run) | dispatch why | 02-event-cause | converted |
 | agent-pipeline/tools/pipeline/routing_log.py:26 | _logged | regex | route counted as logged when why matches the E1 letter regex or the route prefix | dispatch why | 02-event-cause | converted |
 | agent-pipeline/tools/pipeline/routing_log.py:50 | off_rule | string | E1(a) and E1(b) routes short of their try limits (why startswith E1(a) or E1(b)) | dispatch why | 02-event-cause | converted |
@@ -40,7 +40,7 @@ Decisions that read the `why` of a dispatch event or the `reason` of a report ev
 | agent-pipeline/tools/pipeline/steps_phase.py:56 | _next_webtest | string | test run dispatch made when no test run is in the task log (script_ids by why) | dispatch why | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/cleanup.py:137 | cleanup | string | worktree removal forced when the verdict reason is gone | none: worktree state from _verdict, not event or report text | - | keep |
 | agent-pipeline/tools/retro/retro_gate_lines.py:15 | _script_ids | string | retro counter of script dispatches by why prefix | none: retro report only, changes no route, verdict, dispatch, retry, gate or merge | - | keep |
-| agent-pipeline/tools/pipeline/steps.py:251 | _evidence_green | string | unclear BLOCKED with a commit and green Test lines counts as evidence, no synthetic DONE | report reason | 02-event-cause | open |
+| agent-pipeline/tools/pipeline/steps.py:251 | _evidence_green | string | unclear BLOCKED with a commit and green Test lines counts as evidence, no synthetic DONE | report reason | 02-event-cause | converted |
 | agent-pipeline/tools/pipeline/vibe_log.py:83 | _refused_before | string | whether the same vibe refusal was already logged, by equal why | none: vibe blocked-log why, not a dispatch why or report reason | - | keep |
 | agent-pipeline/tools/pipeline/vibe_log.py:102 | _same_rule_rows | string | refusals grouped by rule of their why, which stops the run at VIBE_SAME_REFUSAL_STOP | none: vibe blocked-log why, not a dispatch why or report reason | - | keep |
 

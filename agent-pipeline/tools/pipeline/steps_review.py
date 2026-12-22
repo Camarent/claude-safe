@@ -11,6 +11,12 @@ import shlex
 from .briefs import ENV_DRY_NO_CCN, last_report_file, plan_fix_prompt, qualityrun_on
 from .configuration import (
     ARCHITECT,
+    CAUSE_DOCFIX,
+    CAUSE_JOB_CHECK,
+    CAUSE_PREFLIGHT,
+    CAUSE_PREREVIEW,
+    CAUSE_SCOPE,
+    CODE_CHECK_ERROR,
     DIFF_SHA_LEN,
     DONE,
     ESCALATE,
@@ -28,19 +34,22 @@ from .configuration import (
     PASS,
     PREREVIEW_DIFF_CHARS,
     PREREVIEW_FREE_ROUNDS,
+    PREREVIEW_WHY,
     SCOPE_WHY,
+    TASK_GATES_WHY,
+    TEST_RUN_WHY,
     WORK_DIR,
     gates_of,
     project,
     tool_cmd,
 )
-from .configuration.verdicts import CHECK_ERROR_REASON
 from .e1 import is_exact_fix
+from .event_cause import reason_code, script_ids
 from .plan_files import paths_in
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
 from .steps_dispatch import _disp, _disp_reviewer, _no_commit_ask, _tries, is_report, prereview_on, task_gates_on
 from .steps_docfix import DOCFIX_WHY, repeated_pair
-from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, _spec_conflict, hint, script_ids
+from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, _spec_conflict, hint
 from .util import paths, read_text, work_path, write_text
 from .verdicts import finding_lines, is_nit_only_fail
 from .worktrees import deliverable_texts, files_sha, job_diff, job_info, uncommitted_diff
@@ -81,7 +90,7 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
     if (act := _reviewer_verdict_action(a, task, mine, rid, last, disp)) is not None:
         return act
     if (
-        last["verdict"] == FAIL and last.get("reason") == CHECK_ERROR_REASON
+        last["verdict"] == FAIL and reason_code(last) == CODE_CHECK_ERROR
     ):  # the auto retry already ran (cli_orch_verdicts): a second CHECK-ERROR is no dev defect
         return {
             "action": "ask_main",
@@ -155,7 +164,7 @@ def _plan_fix(a, task, mine, rid, last, why):
 
 def _docfix_dispatch(a, task, mine, rid, last):
     """A reviewer FAIL that repeats one docs-only one-line finding (the same `old -> new` line in the last two FAIL reports): a script applies it, then the reviewer runs again. None otherwise; once per task."""
-    if script_ids(mine, DOCFIX_WHY):
+    if script_ids(mine, CAUSE_DOCFIX):
         return None
     fails = _failed_review_reports(mine)
     if len(fails) < 2 or fails[-1]["id"] != last["id"]:
@@ -169,7 +178,7 @@ def _docfix_dispatch(a, task, mine, rid, last):
     )
 
 
-def _test_run_script(a, task, rid, why="test run (the task's Test lines in its worktree); FAIL goes back to the dev"):
+def _test_run_script(a, task, rid, why=f"{TEST_RUN_WHY} (the task's Test lines in its worktree); FAIL goes back to the dev"):
     report = last_report_file(getattr(a, "orch_events", None) or [], task["id"])  # the dev report: its cites go through the cite check in testrun.py
     return _script(
         task,
@@ -202,7 +211,7 @@ def _taskgates_script(a, task, rid):
     return _script(
         task,
         rid,
-        "task gates: full gate set in the job worktree; FAIL goes back to the dev",
+        f"{TASK_GATES_WHY}: full gate set in the job worktree; FAIL goes back to the dev",
         f"{tool_cmd('audit/taskgates.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
     )
 
@@ -235,7 +244,7 @@ def _to_review(a, task, mine, rid):
 
 def _job_check_followup(a, task, mine, rid, last):
     """The job check's verdict: FAIL -> the dev reworks, a free round (no review round); DONE -> on to the preflight and the review. None for other reports."""
-    if last["id"] not in script_ids(mine, JOB_CHECK_WHY):
+    if last["id"] not in script_ids(mine, CAUSE_JOB_CHECK):
         return None
     if last["verdict"] == FAIL:
         return _disp(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
@@ -249,7 +258,7 @@ def _job_check_script(a, task, mine, rid):
     if not project(d)[JOB_CHECK_CMD_KEY]:
         return None
     last_done = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE), default=-1)
-    if last_done < 0 or script_ids(mine[last_done + 1 :], JOB_CHECK_WHY) or len(_script_fails(a, task, mine, JOB_CHECK_WHY)) >= PREREVIEW_FREE_ROUNDS:
+    if last_done < 0 or script_ids(mine[last_done + 1 :], CAUSE_JOB_CHECK) or len(_script_fails(a, task, mine, CAUSE_JOB_CHECK)) >= PREREVIEW_FREE_ROUNDS:
         return None
     info = job_info(a, task["id"], create=False)
     if not info:
@@ -267,7 +276,7 @@ def _scope_script(a, task, mine, rid):
     so it never sends the task back. None when no dev DONE yet or the scope list already ran after the last dev DONE (a dev DONE that a
     preflight FAIL sent back never reaches it)."""
     last_done = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE), default=-1)
-    if last_done < 0 or script_ids(mine[last_done + 1 :], SCOPE_WHY):
+    if last_done < 0 or script_ids(mine[last_done + 1 :], CAUSE_SCOPE):
         return None
     return _script(task, rid, SCOPE_WHY, f"{tool_cmd('pipeline/scope_list.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}")
 
@@ -275,7 +284,7 @@ def _scope_script(a, task, mine, rid):
 def _after_gate(a, task, mine, rid, last):
     """After the scope list (any verdict, it never sends the task back): the local pre-review and the reviewer. After the job check: its verdict
     (_job_check_followup). None for every other report."""
-    if last["id"] in script_ids(mine, SCOPE_WHY):
+    if last["id"] in script_ids(mine, CAUSE_SCOPE):
         return _prereview_or_review(a, task, mine, rid)
     return _job_check_followup(a, task, mine, rid, last)
 
@@ -285,7 +294,7 @@ def _preflight_script(a, task, mine, rid):
     no dev report, or the preflight already sent the task back PREREVIEW_FREE_ROUNDS times (the same cap as the pre-review)."""
     brief = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), task["id"] + ".md")
     rep = next((e["file"] for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("file")), "")  # the dev report, not a script's
-    if not rep or not done_line(read_text(brief)) or len(_script_fails(a, task, mine, PREFLIGHT_WHY)) >= PREREVIEW_FREE_ROUNDS:
+    if not rep or not done_line(read_text(brief)) or len(_script_fails(a, task, mine, CAUSE_PREFLIGHT)) >= PREREVIEW_FREE_ROUNDS:
         return None
     changed = "".join(f" --changed {shlex.quote(p)}" for p in diff_paths(_pre_review_diff(a, task)))
     return _script(
@@ -296,10 +305,10 @@ def _preflight_script(a, task, mine, rid):
     )
 
 
-def _script_fails(a, task, mine, word):
-    """The FAIL reports of this task's script dispatches whose `why` starts with `word`, over the whole event log (an auto-retry does not reset them)."""
+def _script_fails(a, task, mine, *causes):
+    """The FAIL reports of this task's script dispatches whose cause is one of `causes`, over the whole event log (an auto-retry does not reset them)."""
     full = [e for e in (getattr(a, "orch_events", None) or mine) if e.get("task") == task["id"]]
-    ids = script_ids(full, word)
+    ids = script_ids(full, *causes)
     return [e for e in full if e["ev"] == EV_REPORT and e["id"] in ids and e["verdict"] == FAIL]
 
 
@@ -310,7 +319,7 @@ def _prereview_or_review(a, task, mine, rid):
         return _script(
             task,
             rid,
-            "local pre-review (lp review); FAIL goes back to the dev",
+            f"{PREREVIEW_WHY} (lp review); FAIL goes back to the dev",
             f"{tool_cmd('localmodel/prereview.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
         )
     return _no_commit_ask(a, task, mine) or _disp_reviewer(a, task, rid, mine)
@@ -322,7 +331,7 @@ DIFF_SHA_RE = re.compile(r"^diff-sha: (\w+)", re.M)
 def _prereview_done(a, task, mine):
     """True when another pre-review is pointless: it already sent the task back PREREVIEW_FREE_ROUNDS times (counted over the whole event log, an auto-retry does
     not reset it), or the dev's rework left the diff as it was when the last pre-review FAILed (no new commit)."""
-    fails = _script_fails(a, task, mine, "local pre-review")
+    fails = _script_fails(a, task, mine, CAUSE_PREREVIEW)
     if len(fails) >= PREREVIEW_FREE_ROUNDS:
         return True
     m = DIFF_SHA_RE.search(read_text(fails[-1]["file"])) if fails else None
