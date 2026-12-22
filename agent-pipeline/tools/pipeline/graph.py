@@ -15,6 +15,8 @@ from .configuration import (
     EV_REPORT,
     EV_SKIP,
     FAIL,
+    KIND_AUDIT,
+    KIND_FIX_PLAN,
     LANDING_STEPS,
     MODEL_HAIKU,
     STARTED_EVENTS,
@@ -45,6 +47,7 @@ from .plan_files import earlier_phase_tasks_mds, is_finish_phase
 from .plan_limit_rule import in_phase_dir, limit_rule_text
 from .run import Run
 from .steps import history, last_verdict, next_step, ops_as_script, run_phase, step
+from .steps_fields import dispatch_kinds, step_kind
 from .tasks import depends_problem, parse_flags, parse_tasks
 from .util import paths, read_jsonl
 from .worktrees import job_info, tasks_merged
@@ -72,7 +75,8 @@ def _limit_problem(a, tasks, evs):
         return None
     began = {e.get("task") for e in evs if e.get("ev") in STARTED_EVENTS}
     waiting = [t for t in tasks if t["id"] not in began]
-    if len(waiting) <= limit or any(e["ev"] == EV_REPORT and str(e.get("task", "")).startswith("fix-plan") for e in evs):
+    kinds = dispatch_kinds(evs)
+    if len(waiting) <= limit or any(e["ev"] == EV_REPORT and step_kind(e, kinds) == KIND_FIX_PLAN for e in evs):
         return None
     msg = f"TASKS.md has {len(waiting)} tasks not yet started, the limit is {limit} (max_tasks in pipeline.json): split the stage into phases (Plan.md) or two stages; {limit_rule_text(cfg, in_phase_dir(a.dir))}"
     return {"action": "ask_main", "message": msg}
@@ -275,10 +279,11 @@ def _retro_phases(a, evs, n):
 
 
 def _done_message(tasks, flags, evs):
+    kinds = dispatch_kinds(evs)
     clean = (
         "; "
         + " and ".join(
-            w for w, on in (("tests", flags["test"]), ("audits", any(e["ev"] == EV_REPORT and str(e.get("task", "")).startswith("audit-") for e in evs))) if on
+            w for w, on in (("tests", flags["test"]), ("audits", any(e["ev"] == EV_REPORT and step_kind(e, kinds) == KIND_AUDIT for e in evs))) if on
         )
         + " clean"
         if flags["test"] or flags["audit"]
