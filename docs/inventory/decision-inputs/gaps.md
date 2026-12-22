@@ -82,7 +82,7 @@
 - agent-pipeline/tools/pipeline/shellwords.py short_flag: add shellwords to 02-event-cause
 
 ## 03-fix-origin
-none
+- agent-pipeline/tools/pipeline/plan_start_gate.py plan_check_ask: add plan_start_gate to 03-fix-origin
 
 ## 04-task-covers
 - agent-pipeline/tools/pipeline/plan_rules_done.py subprocess_guard_problems: add plan_rules_done to 04-task-covers

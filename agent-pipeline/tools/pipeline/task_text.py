@@ -3,8 +3,9 @@
 import os
 import re
 
+from .configuration import KIND_FIX_PLAN, TASK_FILE_RE
 from .configuration.planning import E2E_DONE_RE
-from .util import read_text
+from .util import read_text, write_text
 
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _E2E_RE = re.compile(E2E_DONE_RE)
@@ -71,3 +72,34 @@ def has_e2e_task(stage_dir, ents, skip_fix=False) -> bool:
     texts = {e["id"]: read_text(os.path.join(stage_dir, e["id"] + ".md")) for e in ents}
     ents = _counted_ents(texts, ents, skip_fix)
     return any(_E2E_RE.search(" ".join(value for _, value in lines(texts[e["id"]], "Done"))) for e in ents)
+
+
+def task_ids(stage_dir) -> list:
+    """-> the sorted ids (file names without .md) of the task files of STAGE_DIR; [] when the folder is missing."""
+    if not os.path.isdir(stage_dir):
+        return []
+    return sorted(name[: -len(".md")] for name in os.listdir(stage_dir) if re.fullmatch(TASK_FILE_RE, name))
+
+
+ORIGIN_LINE = f"Origin: {KIND_FIX_PLAN}"  # header a fix-plan round writes into each task file it adds
+_ORIGIN_RE = re.compile(rf"^{re.escape(ORIGIN_LINE)}[ \t]*$", re.M)
+
+
+def mark_fix_origin(stage_dir, known) -> list:
+    """Add the header ORIGIN_LINE after the title line (the first line, when it starts with `#`) of every task file of STAGE_DIR whose id is not in KNOWN. A file that already has the header is left alone, and so is a file in KNOWN. -> the ids written."""
+    written = []
+    for tid in task_ids(stage_dir):
+        if tid in known:
+            continue
+        path = os.path.join(stage_dir, tid + ".md")
+        text = read_text(path)
+        if _ORIGIN_RE.search(text):
+            continue
+        lines_ = text.splitlines(keepends=True)
+        at = 1 if lines_ and lines_[0].startswith("#") else 0
+        if at and not lines_[0].endswith("\n"):
+            lines_[0] += "\n"
+        lines_.insert(at, ORIGIN_LINE + "\n")
+        write_text(path, "".join(lines_))
+        written.append(tid)
+    return written

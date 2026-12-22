@@ -75,12 +75,12 @@ from .configuration import (
     ENV_NO_INDEX,
     ESCALATE,
     EV_DISPATCH,
-    EV_REPORT,
     EV_RETRY,
     EV_SESSION_END,
     FAIL,
-    FIX_PLAN,
     FIXES,
+    KIND_AUDIT,
+    KIND_FIX_PLAN,
     LATER_NOTES_PATH,
     PASS,
     RETRY_DISCARD_FLAG,
@@ -94,9 +94,10 @@ from .configuration import (
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .graph import decide
 from .plan_files import is_last_phase, plan_digest
-from .plan_start_gate import start_blocking_problems
+from .plan_start_gate import plan_check_ask, start_blocking_problems
 from .remit_split import _remit_verdict
 from .requests import take_request
+from .steps_fields import fix_round_fields, mark_round_origin, step_kind
 from .triggers import is_trigger, log_trigger, retro_signals
 from .util import TOOLS, add_subcommand, append_event, jprint, now, paths, read_jsonl, read_text, unreported, work_path, write_text
 
@@ -144,7 +145,7 @@ def _record_dispatch(a, log, evs, d):
     note = retry_note.latest_note(evs, d["task"])
     if note and d["agent"] != "script":
         d["prompt"] = f"{lead_note_line(note, last_report_file(evs, d['task']))}\n{d['prompt']}"
-    plan = {"plan": plan_digest(paths(a)[0])} if d["role"] == ARCHITECT and d["task"].startswith(FIX_PLAN) else {}
+    d["kind"] = step_kind(d)
     trig = is_trigger(d)
     append_event(
         log,
@@ -155,13 +156,14 @@ def _record_dispatch(a, log, evs, d):
             "role": d["role"],
             "agent": d["agent"],
             "model": d["model"],
+            "kind": d["kind"],
             "trig": trig,
             "free": bool(d.get("free")),
             "head": d.get("head") or "",
             "why": (why := d.get("why") or why_from(evs, d)),  # computed once: the cause and extra_round fields read it too
             **dispatch_fields(why),
             **({"tasks": d["tasks"]} if d.get("tasks") else {}),  # a late merge batch: the tasks it covers
-            **plan,
+            **fix_round_fields(paths(a)[0], evs, d),
         },
     )
     if trig:
@@ -268,7 +270,7 @@ def cmd_chain(a) -> None:
 
 def _materialize_audit(w, d, v, body):
     """Auditors have no Write tool: copy the report to audits/<step>.md when a FIXES/CLEAN audit left no such file. Never overwrites."""
-    if d["role"] not in AUDITORS or v not in (CLEAN, FIXES) or not d["task"].startswith("audit-"):
+    if d["role"] not in AUDITORS or v not in (CLEAN, FIXES) or step_kind(d) != KIND_AUDIT:
         return
     dest = work_path(w, f"{d['task']}.md", create=True)
     if not os.path.exists(dest):
@@ -316,23 +318,13 @@ PLAN_CHECK_RETRY = "plan_check"  # key of a retry event that carries the start-c
 
 def plan_check_after_report(w, log, evs, d, v) -> None:
     """A fix-plan architect report DONE: the start checks run on stage folder W at once. Problems go back as the note of one more fix-plan run (one retry event, the retry note path); a clean plan changes nothing."""
-    if d["role"] != ARCHITECT or not d["task"].startswith(FIX_PLAN) or v != DONE:
+    if d["role"] != ARCHITECT or step_kind(d) != KIND_FIX_PLAN or v != DONE:
         return
     if d.get("plan") == plan_digest(w):  # the round wrote no task: the stage plan is unchanged, nothing new to check
         return
     probs = start_blocking_problems(w, fix_plan=True)
     if probs and not any(e["ev"] == EV_RETRY and e.get(PLAN_CHECK_RETRY) and e["task"] == d["task"] for e in evs):
         append_event(log, {"ev": EV_RETRY, "task": d["task"], "note": "\n".join(probs), PLAN_CHECK_RETRY: True})
-
-
-def plan_check_ask(w, evs) -> str:
-    """-> the ask message when a fix-plan step's last event is a DONE report that still fails the start checks (its one more run came after the note); "" otherwise."""
-    last = {e["task"]: e for e in evs if str(e.get("task") or "").startswith(FIX_PLAN)}
-    stuck = [t for t, e in last.items() if e["ev"] == EV_REPORT and e["verdict"] == DONE]
-    probs = start_blocking_problems(w, fix_plan=True) if stuck else []
-    if not probs:
-        return ""
-    return f"fix plan {', '.join(stuck)} still fails the plan check; the stage does not start: " + "; ".join(probs)
 
 
 def cmd_report(a) -> None:
@@ -364,6 +356,7 @@ def cmd_report(a) -> None:
     _materialize_audit(w, d, v, body)
     rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}
     append_event(log, {**rep, **report_fields(reason), "why": _report_why(body), "file": f})
+    mark_round_origin(w, d)  # a fix-plan round: the tasks it added get the Origin header, any verdict
     plan_check_after_report(w, log, evs, d, v)
     retried = _auto_retry(log, evs, d, reason)
     if d.get("trig"):
