@@ -4,7 +4,7 @@ import os
 import re
 
 from .configuration import ORIGIN_FIX_PLAN, ORIGIN_HEADER, TASK_FILE_RE
-from .configuration.planning import E2E_DONE_RE
+from .configuration.planning import COVERS_E2E, COVERS_FIELD, COVERS_NONE, COVERS_VALUES, E2E_DONE_RE
 from .util import read_text, write_text
 
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
@@ -67,11 +67,40 @@ def _counted_ents(texts, ents, skip_fix):
     return ents
 
 
+def covers(text) -> set[str] | None:
+    """-> the set of Covers values of TEXT's `Covers:` header lines (outside fences; comma separated), or None when the header is absent, empty, names a value outside COVERS_VALUES, or mixes `none` with another value. `none` alone gives an empty set. Never raises."""
+    values = field(text, COVERS_FIELD)
+    if not values:
+        return None
+    tokens = [tok.strip() for value in values for tok in value.split(",")]
+    if any(tok not in COVERS_VALUES for tok in tokens):
+        return None
+    if COVERS_NONE in tokens:
+        return set() if set(tokens) == {COVERS_NONE} else None
+    return set(tokens)
+
+
+def declared(text, value) -> bool | None:
+    """-> True when the Covers header of TEXT names VALUE, False when it names other values, None when covers(TEXT) is None (the reader then reads prose)."""
+    names = covers(text)
+    if names is None:
+        return None
+    return value in names
+
+
+def e2e_task(text) -> bool:
+    """-> the Covers e2e fact of TEXT when its header decides (declared), else True when a Done line of TEXT matches E2E_DONE_RE."""
+    decided = declared(text, COVERS_E2E)
+    if decided is not None:
+        return decided
+    return bool(_E2E_RE.search(" ".join(value for _, value in lines(text, "Done"))))
+
+
 def has_e2e_task(stage_dir, ents, skip_fix=False) -> bool:
-    """-> True when a task of ENTS, in any wave, has a Done line matching E2E_DONE_RE. ENTS are dicts with `id` and `wave`; their task files sit in STAGE_DIR. SKIP_FIX ignores every task whose file has an `Audit-fix: yes` header line. An audit fix task never counts as the e2e task."""
+    """-> True when a task of ENTS, in any wave, is an e2e task (e2e_task). ENTS are dicts with `id` and `wave`; their task files sit in STAGE_DIR. SKIP_FIX ignores every task whose file has an `Audit-fix: yes` header line. An audit fix task never counts as the e2e task."""
     texts = {e["id"]: read_text(os.path.join(stage_dir, e["id"] + ".md")) for e in ents}
     ents = _counted_ents(texts, ents, skip_fix)
-    return any(_E2E_RE.search(" ".join(value for _, value in lines(texts[e["id"]], "Done"))) for e in ents)
+    return any(e2e_task(texts[e["id"]]) for e in ents)
 
 
 def task_ids(stage_dir) -> list:
