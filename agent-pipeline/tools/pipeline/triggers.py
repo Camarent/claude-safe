@@ -9,16 +9,13 @@ from .configuration import (
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
-    EVENT_KIND_KEY,
-    EVENT_KINDS,
+    EVENT_KNOWN_KEY,
     FAIL,
     KIND_FIX_PLAN,
     METRICS_LOG,
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
-    ORIGIN_FIX_PLAN,
-    ORIGIN_HEADER,
     TASKS_FILE,
     TRIGGER_ESCALATION_PCT,
     TRIGGER_FIX_SHARE_PCT,
@@ -30,7 +27,7 @@ from .event_cause import ask_task
 from .limits import heavy_count, stage_limit
 from .steps import history
 from .steps_fields import dispatch_kinds, step_kind
-from .task_text import lines
+from .task_text import has_fix_origin
 from .tasks import parse_tasks
 from .util import append_jsonl, paths, read_jsonl, read_text, work_path
 from .verdicts import AUDITORS
@@ -62,19 +59,18 @@ def _high_effort_signals(a):
     return [("high-effort", f"{len(high)} call(s) at effort high: " + ", ".join(f"{r['id']} {r['agent']}" for r in high))]
 
 
-def _has_kind_key(evs) -> bool:
-    return any(e.get(EVENT_KIND_KEY) in EVENT_KINDS for e in evs)
+def _has_known_key(evs) -> bool:
+    return any(EVENT_KNOWN_KEY in e for e in evs)
 
 
 def _origin_is_fix_plan(stage_dir, tid) -> bool:
-    text = read_text(os.path.join(stage_dir, tid + ".md"))
-    return any(v == ORIGIN_FIX_PLAN for _, v in lines(text, ORIGIN_HEADER))
+    return has_fix_origin(read_text(os.path.join(stage_dir, tid + ".md")))
 
 
 def fix_task_ids(evs, tasks, stage_dir):
-    """Ids of the fix tasks among TASKS. A log with a known event kind: the tasks whose file in STAGE_DIR has `Origin: fix-plan`. A log without one: the dev tasks dispatched after the first fix-plan report (the order reading)."""
+    """Ids of the fix tasks among TASKS. A log whose events carry the known key: the tasks whose file in STAGE_DIR has the `Origin: fix-plan` header. A log without it: the dev tasks dispatched after the first fix-plan report (the order reading)."""
     task_ids = {t["id"] for t in tasks}
-    if _has_kind_key(evs):
+    if _has_known_key(evs):
         return {tid for tid in task_ids if _origin_is_fix_plan(stage_dir, tid)}
     kinds = dispatch_kinds(evs)
     fp = next((i for i, e in enumerate(evs) if e["ev"] == EV_REPORT and step_kind(e, kinds) == KIND_FIX_PLAN), None)

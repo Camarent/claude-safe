@@ -23,6 +23,7 @@ from pipeline.configuration import (
     ORCH_LOG,
     WORK_DIR,
 )
+from pipeline.task_text import has_fix_origin, mark_fix_origin
 from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -209,6 +210,22 @@ class FixOriginTest(unittest.TestCase):
         text = Path(self.w, TASK_2_FILE).read_text(encoding="utf-8")
         self.assertEqual(text.count("Audit-fix: yes\n"), 1)
         self.assertIn(ORIGIN, text)
+
+    def test_fenced_origin_quote_is_not_a_header_so_the_file_gets_one(self):
+        fenced = "```\nOrigin: fix-plan\n```\n"
+        self.record("a1")
+        Path(self.w, TASK_2_FILE).write_text(task_text(TASK_2, extra=fenced), encoding="utf-8")  # written by the round, after its dispatch
+        self.report("a1")
+        text = Path(self.w, TASK_2_FILE).read_text(encoding="utf-8")
+        self.assertTrue(has_fix_origin(text))
+        self.assertIn(fenced, text)
+
+    def test_mark_fix_origin_writes_nothing_on_second_call_with_same_known(self):
+        Path(self.w, TASK_2_FILE).write_text(task_text(TASK_2), encoding="utf-8")
+        self.assertEqual(mark_fix_origin(self.w, ["task-1"]), [TASK_2])
+        before = Path(self.w, TASK_2_FILE).read_bytes()
+        self.assertEqual(mark_fix_origin(self.w, ["task-1"]), [])
+        self.assertEqual(Path(self.w, TASK_2_FILE).read_bytes(), before)
 
 
 if __name__ == "__main__":

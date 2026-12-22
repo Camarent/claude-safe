@@ -3,7 +3,7 @@
 import os
 import re
 
-from .configuration import KIND_FIX_PLAN, TASK_FILE_RE
+from .configuration import ORIGIN_FIX_PLAN, ORIGIN_HEADER, TASK_FILE_RE
 from .configuration.planning import E2E_DONE_RE
 from .util import read_text, write_text
 
@@ -81,8 +81,12 @@ def task_ids(stage_dir) -> list:
     return sorted(name[: -len(".md")] for name in os.listdir(stage_dir) if re.fullmatch(TASK_FILE_RE, name))
 
 
-ORIGIN_LINE = f"Origin: {KIND_FIX_PLAN}"  # header a fix-plan round writes into each task file it adds
-_ORIGIN_RE = re.compile(rf"^{re.escape(ORIGIN_LINE)}[ \t]*$", re.M)
+ORIGIN_LINE = f"{ORIGIN_HEADER}: {ORIGIN_FIX_PLAN}"  # header a fix-plan round writes into each task file it adds
+
+
+def has_fix_origin(text) -> bool:
+    """-> True when TEXT has the header line `Origin: fix-plan` outside its fenced code blocks (the one predicate both the writer and the fix task reader use)."""
+    return any(v == ORIGIN_FIX_PLAN for _, v in lines(text, ORIGIN_HEADER))
 
 
 def mark_fix_origin(stage_dir, known) -> list:
@@ -93,7 +97,7 @@ def mark_fix_origin(stage_dir, known) -> list:
             continue
         path = os.path.join(stage_dir, tid + ".md")
         text = read_text(path)
-        if _ORIGIN_RE.search(text):
+        if has_fix_origin(text):
             continue
         lines_ = text.splitlines(keepends=True)
         at = 1 if lines_ and lines_[0].startswith("#") else 0

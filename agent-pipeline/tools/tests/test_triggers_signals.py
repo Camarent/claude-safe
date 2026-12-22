@@ -9,9 +9,12 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import triggers
+from pipeline.configuration import EVENT_KIND_KEY, EVENT_KNOWN_KEY
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1 = "task-1"  # task id; asserts use this name, not the literal (path-dependent check)
+# a fix-plan dispatch that carries the known key: a log with it reads the Origin header
+KNOWN_FIX_DISPATCH = {"ev": "dispatch", "id": "d0", "task": "fix-plan-1", "role": "architect", EVENT_KIND_KEY: "fix-plan", EVENT_KNOWN_KEY: []}
 
 
 def table(n):
@@ -127,6 +130,7 @@ class RetroSignalsTest(unittest.TestCase):
 
     def test_header_marks_fix_task_dispatched_before_its_report(self):
         evs = [
+            KNOWN_FIX_DISPATCH,
             {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"},
             {"ev": "report", "task": "fix-plan-1", "role": "architect", "kind": "fix-plan", "verdict": "DONE"},
             {"ev": "dispatch", "id": "d2", "task": "task-2", "role": "dev", "kind": "other"},
@@ -135,6 +139,7 @@ class RetroSignalsTest(unittest.TestCase):
 
     def test_header_ignores_base_task_dispatched_after_report(self):
         evs = [
+            KNOWN_FIX_DISPATCH,
             {"ev": "report", "task": "fix-plan-1", "role": "architect", "kind": "fix-plan", "verdict": "DONE"},
             {"ev": "dispatch", "id": "d2", "task": "task-2", "role": "dev", "kind": "other"},
         ]
@@ -142,6 +147,7 @@ class RetroSignalsTest(unittest.TestCase):
 
     def test_header_survives_replan_retry_and_reordered_wave(self):
         evs = [
+            KNOWN_FIX_DISPATCH,
             {"ev": "report", "task": "fix-plan-1", "role": "architect", "kind": "fix-plan", "verdict": "DONE"},
             {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"},
             {"ev": "dispatch", "id": "d2", "task": "task-1", "role": "dev", "kind": "other"},
@@ -150,13 +156,22 @@ class RetroSignalsTest(unittest.TestCase):
         self.assertEqual(self.fix_ids(evs), {"task-1"})
 
     def test_header_with_missing_task_file_is_not_a_fix_task(self):
-        evs = [{"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"}]
+        evs = [KNOWN_FIX_DISPATCH, {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"}]
         self.assertEqual(self.fix_ids(evs, headed=()), set())
 
     def test_audit_fix_header_alone_is_not_a_fix_task(self):
         self.write(os.path.join(self.w, "task-1.md"), "Audit-fix: yes\nDone: x\n")
-        evs = [{"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"}]
+        evs = [KNOWN_FIX_DISPATCH, {"ev": "dispatch", "id": "d1", "task": "task-1", "role": "dev", "kind": "other"}]
         self.assertEqual(triggers.fix_task_ids(evs, [{"id": "task-1"}], self.w), set())
+
+    def test_mixed_log_with_kind_but_no_known_keeps_the_order_reading(self):
+        # events carry kind, none carries known: the header on task-1 must not decide; the order reading gives task-2
+        evs = [
+            {"ev": "dispatch", "id": "d0", "task": "task-1", "role": "dev", EVENT_KIND_KEY: "other"},
+            {"ev": "report", "task": "fix-plan-1", "role": "architect", EVENT_KIND_KEY: "fix-plan", "verdict": "DONE"},
+            {"ev": "dispatch", "id": "d1", "task": "task-2", "role": "dev", EVENT_KIND_KEY: "other"},
+        ]
+        self.assertEqual(self.fix_ids(evs), {"task-2"})
 
     def test_log_without_known_key_keeps_the_order_reading(self):
         evs = [
