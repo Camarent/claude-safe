@@ -4,10 +4,10 @@ import os
 import re
 
 from .plan_files import task_affected_tests, task_paths
-from .task_text import lines
+from .task_text import done_block, lines
 from .util import read_text
 
-REPLY_FORMAT_RE = re.compile(r"reply format|report format|reply line", re.I)  # the trigger phrases of a reply format change
+REPLY_FORMAT_RE = re.compile(r"(?:reply|report)[- ]format|reply line", re.I)  # the trigger phrases of a reply format change, with a space or a dash
 MARKER_RE = re.compile(r"`([^`\n]*:)`")  # a backticked marker that ends in ':'
 TEST_FILE_RE = re.compile(r"test_[^/]*\.py$")  # a test file name, repo-relative
 PREFIX = "reply-stubs:"
@@ -40,7 +40,7 @@ def reply_stubs_problems(d, ents, repo, tracked) -> list[str]:
     probs: list[str] = []
     for e in ents:
         text = read_text(os.path.join(d, e["id"] + ".md"))
-        goal_done = " ".join(value for _, value in lines(text, "Goal", "Done"))
+        goal_done = " ".join([value for _, value in lines(text, "Goal")] + done_block(text))
         if not REPLY_FORMAT_RE.search(goal_done):
             continue
         markers = _markers(goal_done)

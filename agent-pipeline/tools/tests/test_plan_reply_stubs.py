@@ -61,6 +61,21 @@ class ReplyStubsTest(unittest.TestCase):
         self._write_task(task_text(GOAL_FORMAT, DONE_MARKER, predicted=TEST_FILE))
         self.assertEqual(self._problems(), [])
 
+    def test_trigger_and_marker_on_criterion_line_of_multiline_done_is_flagged(self):
+        done = f"Done: C1: the checker runs.\nC2: the reply format starts with `{MARKER}`."
+        self._write_task(task_text("Goal: change the checker.", done))
+        probs = self._problems()
+        self.assertEqual(len(probs), 1)
+        self.assertIn(TEST_FILE, probs[0])
+
+    def test_one_line_done_with_marker_is_flagged(self):
+        self._write_task(task_text(GOAL_FORMAT, DONE_MARKER))
+        self.assertEqual(len(self._problems()), 1)
+
+    def test_hyphenated_reply_format_spelling_triggers(self):
+        self._write_task(task_text("Goal: change the reply-format of the checker.", DONE_MARKER))
+        self.assertEqual(len(self._problems()), 1)
+
     def test_no_trigger_phrase_gives_nothing(self):
         self._write_task(task_text("Goal: change the checker output.", f"Done: C1: the output starts with `{MARKER}`."))
         self.assertEqual(self._problems(), [])

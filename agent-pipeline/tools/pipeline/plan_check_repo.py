@@ -7,14 +7,10 @@ import subprocess
 
 from . import gitx
 from .plan_files import MODE_RE, task_paths
-from .task_text import _outside_fences
+from .task_text import done_block
 from .util import read_text
 
 DONE_ASSIGN_RE = re.compile(r"\b([A-Z][A-Z0-9_]*)='([^'\n]*)'")  # `NAME='value'` in a Done line
-DONE_HEAD_RE = re.compile(r"^Done:")  # the Done field line; its block runs on the continuation lines below it
-CRITERION_RE = re.compile(r"^C\d+:")  # a criterion line under Done: a field-like line that stays in the block
-FIELD_RE = re.compile(r"^[A-Za-z][\w ]*:")  # any other field line ends the Done block
-TURNS_RE = re.compile(r"^turns <=")  # the turns field ends the Done block
 TEMPLATE_LINE_RE = re.compile(r"^(?:turns <=|Reply in )")  # task template lines: their words quote no value
 PLAIN_FILE_MODE = "100644"  # the index mode of a tracked file without the executable bit
 
@@ -62,25 +58,9 @@ def mode_644_problems(d, ents, repo, tracked) -> list[str]:
     return probs
 
 
-def _done_lines(text) -> list[str]:
-    """-> the lines of every Done block of TEXT, outside fences: the Done line's value, then its continuation lines up to a blank line, the turns field or the next field line."""
-    out, on = [], False
-    for line in _outside_fences(text).splitlines():
-        if DONE_HEAD_RE.match(line):
-            on = True
-            out.append(line[len("Done:") :])
-        elif not on:
-            continue
-        elif not line.strip() or TURNS_RE.match(line) or (FIELD_RE.match(line) and not CRITERION_RE.match(line)):
-            on = False
-        else:
-            out.append(line)
-    return out
-
-
 def _done_assignments(text) -> list[tuple[str, str]]:
     """-> (NAME, value) for each `NAME='value'` in the Done block of TEXT, in file order."""
-    return [(m[1], m[2]) for line in _done_lines(text) for m in DONE_ASSIGN_RE.finditer(line)]
+    return [(m[1], m[2]) for line in done_block(text) for m in DONE_ASSIGN_RE.finditer(line)]
 
 
 def _quotes(old, text) -> bool:
