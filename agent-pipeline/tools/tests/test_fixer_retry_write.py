@@ -142,6 +142,15 @@ class HookRetryTest(unittest.TestCase):
             report = fh.read()
         self.assertIn(FIXER_RETRY_REFUSED_NOTE.format(reason=reason), report.splitlines())
 
+    def test_orch_exit_without_stderr_gives_exit_code_reason(self):
+        def run_orch(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 3, stdout="", stderr="")
+
+        retry = fixer_retry.retry_step_in(self.stage, run=run_orch)
+        written, reason = retry(self.stage, "a1", "note")
+        self.assertFalse(written)
+        self.assertEqual(reason, "orch exit code 3")
+
     def test_hook_retry_does_not_reset_max_runs(self):
         # one fixed run ended at t=100; the hook's retry (note with the prefix) comes after it at t=200.
         # Only the run count of max_runs=1 may stop the ask: the hook retry must not start it over.

@@ -9,6 +9,7 @@ import sys
 from collections.abc import Callable
 
 from pipeline.configuration import (
+    FIXER_RETRY_EXIT_REASON,
     ORCH_DIR_FLAG,
     ORCH_NOTE_FLAG,
     ORCH_RETRY_CMD,
@@ -50,6 +51,6 @@ def retry_step_in(cwd: str, run: RetryRunner = subprocess.run) -> Callable[[str,
         if done.returncode == 0:
             return True, ""
         lines = [line.strip() for line in (done.stderr or "").splitlines() if line.strip()]
-        return False, lines[-1] if lines else f"orch exit code {done.returncode}"
+        return False, lines[-1] if lines else FIXER_RETRY_EXIT_REASON.format(code=done.returncode)
 
     return retry
