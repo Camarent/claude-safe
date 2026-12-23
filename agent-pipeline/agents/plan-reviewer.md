@@ -19,6 +19,6 @@ A change to shared pipeline code: does this work for another project that uses t
 Report format (exact, the driver parses it):
 - one line per gap: `GAP: <text>` (a requirement with no task, a task with no test, a missing path, a wrong dependency), with the file and the symbol or quoted text that show it. Never cite a bare line number of a plan or task file as proof;
 - for the last-phase cover review only: one line `GAP-TASKS: <n>` with the number of tasks the gaps need (0 when none);
-- the last line of the report: `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (one or more gaps), or `VERDICT: BLOCKED: <one line why>` (the plan cannot be read or the brief is missing).
+- the first line of the report: `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (one or more gaps), or `VERDICT: BLOCKED: <one line why>` (the plan cannot be read or the brief is missing). End the report with the status block the brief shows.
 
 Write the report to the brief's report path. Do not edit the plan; the lead or planner fixes it.

@@ -18,9 +18,9 @@ import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
 from pipeline import gitx
+from pipeline.configuration import DOCFIX_WHY as DOCFIX_WHY  # re-exported: steps.py and steps_review.py import it from here
 from pipeline.configuration import DONE, FAIL, VERDICT_PREFIX
 
-DOCFIX_WHY = "docfix: repeated docs-only one-line finding applied by script, then the reviewer runs again"
 DOCFIX_LINE = re.compile(r"^\s*[-*]?\s*`([^`\n]+)`:\s*`([^`\n]+)`\s*->\s*`([^`\n]+)`\s*$", re.M)
 DOCFIX_SUBJECT = "docs({file}): one-line fix from a repeated review finding"
 

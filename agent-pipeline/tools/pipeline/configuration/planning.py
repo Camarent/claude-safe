@@ -392,6 +392,21 @@ MOCK_OF_FIELD = "Mock of"  # task field: `Mock of: <path> <symbol>` names the co
 MOCK_WORD_RE = r"\b(?:mock|stub|fake)s?\b"  # a Goal or Done line with one of these words is a mock claim (plan_e2e.check_e2e)
 E2E_PREFIX = "e2e:"  # error prefix of plan_check.ui_e2e_problems: a `flags: ui` stage where no task in any wave has a Done line naming an end-to-end flow
 E2E_DONE_RE = r"(?is)(?=.*\b(?:e2e|end-to-end)\b)(?=.*\b(?:server|browser)\b)"  # a Done line naming an end-to-end flow against a real server or browser (not only mock or unit tests)
+COVERS_FIELD = "Covers"  # task header that names the facts about a task (task_text.covers); a reader lets it decide and reads prose only when it is absent
+COVERS_E2E = "e2e"  # Covers value: the task is an end-to-end flow against a real server or browser (task_text.e2e_task)
+COVERS_PER_FILE = "per_file"  # Covers value: the task is a per-file task (the per-file prose phrases)
+COVERS_NO_LINE_CITES = "no_line_cites"  # Covers value: the task cites no path:line
+COVERS_MOCK = "mock"  # Covers value: the task is a mock claim (MOCK_WORD_RE)
+COVERS_SUBPROCESS = "subprocess"  # Covers value: the task runs a subprocess
+COVERS_NONE = "none"  # Covers value: the task has none of the facts; alone it gives an empty set, mixed with another value it is invalid
+COVERS_VALUES = (
+    COVERS_E2E,
+    COVERS_PER_FILE,
+    COVERS_NO_LINE_CITES,
+    COVERS_MOCK,
+    COVERS_SUBPROCESS,
+    COVERS_NONE,
+)  # every value a Covers header may name, e2e first
 START_BLOCKING_KINDS = ("e2e",)  # plan check error kinds (the word before the colon) that stop cs-wave run from starting a stage (plan_start_gate)
 START_DONE_WORDING = {
     "e2e": "Done: an end-to-end flow runs in a browser against the running server and passes"

@@ -12,42 +12,31 @@ import re
 
 from .configuration import (
     BLOCKED,
+    CAUSE_E1A,
+    CAUSE_E1B,
+    CAUSE_E1C,
+    CAUSE_E1D,
+    CAUSE_TASK_GATES,
+    CAUSE_TEST_RUN,
+    E1_WHY,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
-    EXACT_FIX_LINE,
     FAIL,
     HAIKU_DEV_TRIES,
     HAIKU_REWORK_TRIES,
     MISSING_HARNESS_PHRASES,
     MODEL_HAIKU,
     MODEL_SONNET,
-    PLAN_ERROR,
-    SPEC_CONFLICT,
 )
+from .event_cause import cause, script_ids
 from .providers import claude_row, route
-from .steps_fields import escalate_reason
-from .util import read_text
-
-E1_WHY = {
-    "a": "E1(a): dev gate stayed red after the Haiku tries; Sonnet dev",
-    "b": "E1(b): dev escalated; Sonnet dev",
-    "c": "E1(c): reviewer escalated; Sonnet reviewer",
-    "d": "E1(d): fix-gate fix failed (BLOCKED or red re-merge); Sonnet fix",
-}
-PLAN_ERROR_RE = re.compile(rf"^\s*{PLAN_ERROR}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the task file is wrong, not the dev
-SPEC_CONFLICT_RE = re.compile(rf"^\s*{SPEC_CONFLICT}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the Done line contradicts the plan; the lead is asked
-EXACT_FIX_RE = re.compile(EXACT_FIX_LINE, re.MULTILINE)
+from .report_marks import MARK_ESCALATE_REASON, MARK_EXACT_FIX, MARK_PLAN_ERROR, MARK_SPEC_CONFLICT, marks
 
 
 def is_exact_fix(report):
     """True when reviewer FAIL report REPORT carries a one-line exact fix (`EXACT-FIX: <file>:<line> <text>`), the gate for the extra Sonnet round."""
-    return bool(EXACT_FIX_RE.search(read_text(report.get("file") or "")))
-
-
-def _script_ids(mine, word):
-    """Ids of this task's script dispatches whose `why` starts with `word` (test run, task gates)."""
-    return {e["id"] for e in mine if e["ev"] == EV_DISPATCH and e.get("role") == "script" and (e.get("why") or "").startswith(word)}
+    return bool(marks(report)[MARK_EXACT_FIX])
 
 
 def _sonnet_ids(mine, role):
@@ -56,12 +45,12 @@ def _sonnet_ids(mine, role):
 
 def _is_plan_error(report):
     """True when reviewer FAIL report REPORT carries a `PLAN-ERROR:` line (the task file is wrong, no dev round)."""
-    return bool(PLAN_ERROR_RE.search(read_text(report.get("file") or "")))
+    return bool(marks(report)[MARK_PLAN_ERROR])
 
 
 def _is_spec_conflict(report):
     """True when reviewer FAIL report REPORT carries a `SPEC-CONFLICT:` line (the lead is asked, no dev round)."""
-    return bool(SPEC_CONFLICT_RE.search(read_text(report.get("file") or "")))
+    return bool(marks(report)[MARK_SPEC_CONFLICT])
 
 
 def _failed_review_rounds(mine):
@@ -78,7 +67,7 @@ def _failed_review_rounds(mine):
 
 def _red_gate_reports(mine):
     """Red FAIL reports of the test run and the task gates."""
-    ids = _script_ids(mine, "test run") | _script_ids(mine, "task gates")
+    ids = script_ids(mine, CAUSE_TEST_RUN, CAUSE_TASK_GATES)
     return sum(1 for e in mine if e["ev"] == EV_REPORT and e["verdict"] == FAIL and e["id"] in ids)
 
 
@@ -87,7 +76,7 @@ def missing_harness_escalate(report) -> str | None:
 
     The one per-task signal for that reason: the dispatch path reads it via is_missing_harness (one Haiku retry, then a plan gap for the lead, no Sonnet).
     """
-    reason = escalate_reason(read_text(report.get("file") or "")).lower()
+    reason = marks(report)[MARK_ESCALATE_REASON].lower()
     if any(re.search(rf"\b{re.escape(phrase)}\b", reason) for phrase in MISSING_HARNESS_PHRASES):
         return reason
     return None
@@ -106,7 +95,8 @@ def _last_dev_escalates(mine):
 
 def _sonnet_e1_dispatched(mine):
     """A Sonnet dev was dispatched for an E1 route: the route is sticky."""
-    return any(e["ev"] == EV_DISPATCH and e["role"] == "dev" and e["model"] == MODEL_SONNET and (e.get("why") or "").startswith("E1(") for e in mine)
+    e1_causes = (CAUSE_E1A, CAUSE_E1B, CAUSE_E1C, CAUSE_E1D)
+    return any(e["ev"] == EV_DISPATCH and e["role"] == "dev" and e["model"] == MODEL_SONNET and cause(e) in e1_causes for e in mine)
 
 
 def _dev_event(mine):

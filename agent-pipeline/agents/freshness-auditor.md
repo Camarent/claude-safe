@@ -21,7 +21,7 @@ Remit: the docs folder and the tests the brief names. For each changed behaviour
 
 Do not judge style, security or architecture: those are the sec and arch audits.
 
-Write the report to the path the brief names: first lines `VERDICT: CLEAN` or `VERDICT: FIXES` or `VERDICT: BLOCKED`, then the findings ranked blocker / should-fix / nit. Reply in ≤ 3 lines: the verdict, the counts, the report path.
+Write the report to the path the brief names: first lines `VERDICT: CLEAN` or `VERDICT: FIXES` or `VERDICT: BLOCKED`, then the findings ranked blocker / should-fix / nit. Reply in ≤ 3 lines: the verdict, the counts, the report path. End the report with the status block the brief shows.
 
 <!-- caveman:begin -->
 Style: your own prose and your reply use the terse voice below. Code, paths, commands, numbers, `path:line` cites and everything you write into files stay exact; only filler dies. Markers like `ESCALATE:` keep their exact form.

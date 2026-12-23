@@ -21,11 +21,12 @@ Design task: constraints, at most 2 options, a recommendation, failure modes, th
 Preflight (`/root/.claude/practices/audits.md` "Extra tools", list `/root/.claude/EXTRA-TOOLS.md`): check every tool named in AUDIT.md or practices is installed. If one is missing or unlisted, reply `TOOL-REQUEST: <tool> - <why> - <install command> - <licence/cost>` lines only and run NO pass.
 
 Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
-- Plans ONLY through `cs-plan ...` (`stage-init`, `task`, `cs-plan batch` for several task files in one call, `plan-init`, `phase`, `check`; usage in --help).
+- Plans ONLY through `cs-plan ...` (`stage-init`, `task`, `cs-plan batch` for several files, `plan-init`, `phase`, `check`; usage in --help).
 - Never hand-write TASKS.md, Plan.md or task-N.md.
-- Each call is its own Bash call, never in a shell script (headless sessions cannot approve `bash /tmp/x.sh`).
-- Run `cs-plan check` (runs brieflint on every task file) before handback. Each finding is marked `[error]` or `[advisory]`: clear every `[error]` before the report; fix an `[advisory]` only when cheap.
-- Lint rules next to the `cs-plan check` rule, each an `[error]`: `wave-share:` (same-wave tasks share a file), `delete-split:` (a deletion whose tests or docs sit in another task), `full-gate:` (a done_when or acceptance line runs the full project gate), `shell-syntax:` (a done_when or Test line fails `bash -n`).
+- Covers: pass `--covers` (batch key `covers`) per task, value `e2e`, `per_file`, `no_line_cites`, `mock`, `subprocess` or `none`. The `Covers:` header decides; Goal or Done prose is read only without it.
+- Each call is its own Bash call, never a shell script (headless sessions cannot approve `bash /tmp/x.sh`).
+- Run `cs-plan check` before handback. Clear every `[error]`; fix an `[advisory]` only when cheap.
+- Lint rules, each an `[error]`: `wave-share:` (same-wave tasks share a file), `delete-split:` (a deletion whose tests or docs sit in another task), `full-gate:` (a done_when or acceptance line runs the full project gate), `shell-syntax:` (a done_when or Test line fails `bash -n`).
 - A deletion and the removal of its tests and docs belong to one task.
 - Loop: run `cs-plan check`, `cs-plan rewave` and `cs-plan check --fix` until the check exits 0 before the plan review and before the report.
 - Repair: `cs-plan rewave --stage S [--id N]` moves late tasks to their earliest wave; `cs-plan check --stage S --fix` repairs the mechanical findings first, then checks.
@@ -35,8 +36,8 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Re-reviews check only earlier findings; no review after PASS with nits (nits go to a final cleanup list).
 - `task-N.md`: one concern, small enough for a cheap developer. Goal; exact files/functions; `Pattern:` (see Pattern rule); `Predicted paths:` (a prediction, not a limit; dev reports extras under `Extra files:`; also list every existing test that asserts the behaviour the task changes); test command and tests to add (incl. one mutation check, run through the task's own `Test:`); `Done when:`; `turns: N`; reply format (3 lines).
 - The brief names the UNIT of a check (per reading, file or item). Paths are repo-relative to the worktree root (an absolute path makes the dev edit the real repo; `cs-plan check` rejects a repo-folder prefix). Plan.md `paths` and `done_when` stay workspace-relative.
-- A docs task lists docs files only in `Predicted paths:`; code and test files go in their own tasks. Why: the final-docs step writes the docs, not the devs. Its leftover grep and cite regex cover `[,:][0-9]+`.
-- Pattern: `Pattern: path symbol`, no line, the FULL repo-relative path; a new file: `Pattern: none, new file`. Every Done line names symbols, not line numbers. Find the symbol with `lp nav def` or `grep -n` before writing the task. Why: line numbers go stale when another task merges first in the stage; `cs-plan check` accepts `path symbol` (CITE_PATTERN_SYMBOL_RE, configuration/cite_check.py).
+- A docs task lists docs files only in `Predicted paths:`; code and test files go in their own tasks. Why: the final-docs step writes docs. Its leftover grep and cite regex cover `[,:][0-9]+`.
+- Pattern: `Pattern: path symbol`, no line, the FULL repo-relative path; a new file: `Pattern: none, new file`. Every Done line names symbols, not line numbers. Find the symbol first (`lp nav def`). Why: line numbers go stale when another task merges first in the stage; `cs-plan check` accepts `path symbol` (CITE_PATTERN_SYMBOL_RE, configuration/cite_check.py).
 - Line cites: a Done line that asks for `no line cites` is checked by the shared line-cite check (`find_line_cites`, pipeline/no_line_cites.py); it flags `file.ext:N` and `line N` prose.
 - Conventions: read the `## Conventions` section (CONVENTIONS_HEADING, configuration/limits.py) that cs-prepare-repo writes into CLAUDE.md when the repo has a docs folder; shape tasks by it. Why: it decides where code lives and which test command runs.
 - Opt-in tests: a `Test:` relying on `skipif` or `pytest.skip` is wrong (cs-qrun exits 3; `cs-plan check` warns `skip-gate:`). Use a registered marker the conftest deselects.

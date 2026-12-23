@@ -71,7 +71,6 @@ HEAD_DEFINED = [
     "_judge_applies",
     "_gate",
     "_gate_after_failure",
-    "_events_after",
     "_gate_files",
     "_gate_script",
     "GATE_VERDICT_RE",

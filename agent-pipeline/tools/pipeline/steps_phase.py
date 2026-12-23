@@ -7,6 +7,7 @@ import os
 from . import gitx, webtest_report
 from .briefs import ENV_DRY_NO_CCN, testrun_on, webtest_prompt
 from .configuration import (
+    CAUSE_TEST_RUN,
     DONE,
     EV_DISPATCH,
     EV_REPORT,
@@ -18,8 +19,9 @@ from .configuration import (
     project,
     tool_cmd,
 )
+from .event_cause import script_ids
 from .steps_dispatch import _disp, _task_type
-from .steps_history import hint, history, script_ids
+from .steps_history import hint, history
 from .steps_review import _test_run_script
 from .util import read_text
 
@@ -74,7 +76,7 @@ def _next_webtest(a, task, mine, rid):
         why = _stale_web_report(a, last)
         if why:
             return {"action": "ask_main", "message": f"{why}; report {last['file']}" + hint(a, task["id"])}
-        if testrun_on(a) and not script_ids(mine, "test run"):
+        if testrun_on(a) and not script_ids(mine, CAUSE_TEST_RUN):
             return _test_run_script(a, task, rid, "test run (the task's Test lines check the web-tester's report on the stage branch checkout)")
         return None
     if last["verdict"] in (DONE, SKIPPED):

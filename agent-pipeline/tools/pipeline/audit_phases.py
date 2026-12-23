@@ -44,6 +44,7 @@ from .configuration import (
     FIX_ROUNDS_MAX,
     FIXES,
     FRESHNESS_AUDITOR,
+    KIND_AUDIT,
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
@@ -63,6 +64,7 @@ from .configuration import (
 from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps import history, last_verdict, step
+from .steps_fields import kind_of_task
 from .util import append_event, paths, read_text, work_path, write_text
 
 
@@ -115,7 +117,7 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
 
 def audit_report_name(task) -> str | None:
     """-> the report file name of audit step TASK (`audit-sec-2`, `audit-arch-opus` -> audit-arch.md; the Opus rerun writes the first pass file), or None for a step that is no audit."""
-    if not task or not task.startswith("audit-"):
+    if kind_of_task(task) != KIND_AUDIT:
         return None
     return task.removesuffix(AUDIT_ESCALATE_SUFFIX) + ".md"
 

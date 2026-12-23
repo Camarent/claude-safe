@@ -1,6 +1,8 @@
 """Agent roles, their allowed verdicts and the verdict parser for a report."""
 
+import json
 import re
+from typing import Any
 
 from .configuration import (
     AUDITORS,
@@ -19,9 +21,34 @@ from .configuration import (
     UX_REVIEWER,
     WEB_TESTER,
 )
-from .configuration.verdicts import CHECK_ERROR_REASON, DEV_COMMITS_NOTE, FINDING_SKIP_PATTERN, NO_REPORT_REASON, PLAN_ERROR, SPEC_CONFLICT, STUB_REASON
+from .configuration.verdicts import (
+    CHECK_ERROR_REASON,
+    CODE_CHECK_ERROR,
+    CODE_NO_REPORT,
+    CODE_OTHER,
+    CODE_STUB,
+    DEV_COMMITS_NOTE,
+    FINDING_SKIP_PATTERN,
+    KILLED_RC,
+    MARK_COUNTS,
+    MARK_GATE,
+    MARK_NEED,
+    MARK_PLAN_GAP,
+    MARK_TYPES,
+    MARK_VERDICT,
+    NEED_MAX,
+    NO_VERDICT_REASON,
+    PLAN_ERROR,
+    SPEC_CONFLICT,
+    STATUS_FENCE,
+    STUB_REASON,
+    SUCCESS_VERDICTS,
+    UNCLEAR_REASONS,
+    VERDICT_STRICTNESS,
+)
+from .event_cause import code_of_reason
 
-__all__ = ["AUDITORS"]  # re-exported for the other modules; the other imports above are used here
+__all__ = ["AUDITORS", "KILLED_RC", "UNCLEAR_REASONS"]  # re-exported for the other modules; the other imports above are used here
 
 ZERO_COUNTS_RE = re.compile(
     r"^\W*wrong\W*0\W+risky\W*0\W+nit\W*0\b", re.I | re.M
@@ -62,6 +89,21 @@ PLAN_OR_SPEC_RE = re.compile(
     rf"^\W*(?:{re.escape(PLAN_ERROR)}|{re.escape(SPEC_CONFLICT)})\W*:", re.I | re.M
 )  # a plan or spec line routes elsewhere (steps_review)
 FINAL_WORD_RE = re.compile(r"^\W*([A-Z]+)\W*$")  # a bare status word alone on the last non-empty line, e.g. `DONE` or `**FAIL**`
+STATUS_FENCE_RE = re.compile(
+    rf"^```{re.escape(STATUS_FENCE)}[ \t]*\n(.*?)^```[ \t]*$", re.M | re.S
+)  # the one fenced status block of a report: its opening line, the JSON body, the closing line
+VERDICT_LINE_PLAIN_RE = re.compile(r"^\s*VERDICT\s*:", re.M)  # a report line that names its verdict, plain
+VERDICT_LINE_BOLD_RE = re.compile(r"^\s*\**VERDICT\**\s*:", re.M)  # the same line, plain or bold markdown (`**VERDICT**:`)
+
+
+def has_verdict_line(text) -> bool:
+    """True when a report has a plain `VERDICT:` line (the cli_orch reading of a report file)."""
+    return bool(VERDICT_LINE_PLAIN_RE.search(text))
+
+
+def has_bold_verdict_line(text) -> bool:
+    """True when a report has a `VERDICT:` line, plain or bold markdown (the provider_vibe reading: a stub has none)."""
+    return bool(VERDICT_LINE_BOLD_RE.search(text))
 
 
 UNVERIFIED_RE = re.compile(
@@ -76,33 +118,27 @@ def _final_word(text):
     return m.group(1) if m else None
 
 
-UNCLEAR_REASONS = (
-    "no clear verdict",
-    NO_REPORT_REASON,
-    STUB_REASON,
-    CHECK_ERROR_REASON,
-)  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
-KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way
 FINDING_SKIP_RE = re.compile(FINDING_SKIP_PATTERN, re.I)
 
 
 def is_unclear(reason) -> bool:
     """True when the report reason is one the auto retry runs for: no verdict line, no report file, a FAIL without findings, or a run killed by a signal."""
-    return reason in UNCLEAR_REASONS or KILLED_RC in (reason or "")
+    return code_of_reason(reason) != CODE_OTHER
 
 
 def missing_note(role, reason, commits=()) -> str:
     """The retry prompt for an unclear report: names the missing line and the words the role may answer with. A dev that wrote no report also gets the commits its job branch holds."""
     allowed, _ = ROLES[role]
     words = "|".join(allowed)
-    if reason == NO_REPORT_REASON:
+    code = code_of_reason(reason)
+    if code == CODE_NO_REPORT:
         note = f"the previous run wrote no report file: write it, its first line `VERDICT: {words}`"
         if role == DEV and commits:
             note += DEV_COMMITS_NOTE.format(commits="; ".join(commits))
         return note
-    if reason == STUB_REASON:
+    if code == CODE_STUB:
         return "the previous FAIL report had no finding: list each finding as file:line, scenario, severity"
-    if reason == CHECK_ERROR_REASON:
+    if code == CODE_CHECK_ERROR:
         return "the previous FAIL report named a CHECK-ERROR and no finding: repeat that check from the job worktree, then write the verdict again"
     return f"the previous report had no `VERDICT:` line: put `VERDICT: {words}` on its own line in the report (the first line, as the brief says); no other word counts"
 
@@ -149,8 +185,9 @@ def _reviewer_undefined_escalate(role, m, text):
 
 
 def finding_lines(text):
-    """The findings of a report: its non-blank lines that are no VERDICT, counts or REPORT line, stripped, in order."""
-    return [ln.strip() for ln in text.splitlines() if ln.strip() and not FINDING_SKIP_RE.match(ln.strip())]
+    """The findings of a report: its non-blank lines that are no VERDICT, counts or REPORT line, stripped, in order. The status block is no finding."""
+    body = STATUS_FENCE_RE.sub("", text)
+    return [ln.strip() for ln in body.splitlines() if ln.strip() and not FINDING_SKIP_RE.match(ln.strip())]
 
 
 def _has_finding(text):
@@ -179,31 +216,127 @@ def _reviewer_stub(role, m, text):
     return bool(m) and m.group(1) == FAIL and role == REVIEWER and not _has_finding(text)
 
 
+def status_block(text) -> dict | None:
+    """-> the report's status block: its JSON object with only the well-typed fields, or None. None for no fence, two or more fences, not an object, a verdict that is missing or unknown."""
+    fences = STATUS_FENCE_RE.findall(text or "")
+    if len(fences) != 1:
+        return None
+    try:
+        data = json.loads(fences[0])
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    word = data.get(MARK_VERDICT)
+    if not isinstance(word, str) or word not in VERDICT_STRICTNESS:
+        return None
+    block: dict[str, Any] = {MARK_VERDICT: word}
+    for key, kind in MARK_TYPES.items():
+        value: Any = data.get(key)
+        if not isinstance(value, kind):
+            continue
+        if key == MARK_COUNTS and not _int_counts(value):
+            continue
+        if not mark_shape_ok(key, value):
+            continue
+        block[key] = value
+    return block
+
+
+def _int_counts(counts: object) -> bool:
+    """True when every count of a counts mark is an int (a bool is no count)."""
+    return isinstance(counts, dict) and all(isinstance(n, int) and not isinstance(n, bool) for n in counts.values())
+
+
+def mark_shape_ok(key, value) -> bool:
+    """True when a dict mark has the keys its readers index: plan_gap {cause, text} (or {} for no gap), gate {kind, why}, both str. Other marks: True. Call after the type check."""
+    if key == MARK_PLAN_GAP:
+        return value == {} or (isinstance(value.get("cause"), str) and isinstance(value.get("text"), str))
+    if key == MARK_GATE:
+        return isinstance(value.get("kind"), str) and isinstance(value.get("why"), str)
+    return True
+
+
+def block_int(text, key) -> int | None:
+    """-> the int the status block of TEXT gives for KEY (a bool is no int), or None when there is no block or no such int."""
+    block = status_block(text)
+    value = block.get(key) if block else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def stricter_verdict(word, text, allowed=tuple(VERDICT_STRICTNESS)) -> str:
+    """-> WORD, the verdict read from the report text, or the status block's word when that word is in ALLOWED and stricter. An empty WORD (no
+    verdict line) takes the block's word when that word is in ALLOWED. No block, a bad block or a WORD outside VERDICT_STRICTNESS: WORD. A block
+    word that differs and is not stricter keeps WORD."""
+    block = status_block(text)
+    if block is None:
+        return word
+    block_word = block[MARK_VERDICT]
+    if block_word not in allowed:
+        return word
+    if not word:  # no verdict line: the block's word is the only verdict the text gives, unless it cannot raise the rank (DONE)
+        return block_word if VERDICT_STRICTNESS[block_word] > VERDICT_STRICTNESS[DONE] else word
+    if block_word == word or word not in VERDICT_STRICTNESS:
+        return word
+    return max(word, block_word, key=VERDICT_STRICTNESS.__getitem__)
+
+
+def block_defects(block) -> bool:
+    """True when a status block counts a wrong or a risky finding: the zero-count downgrades are then off."""
+    counts = block.get(MARK_COUNTS, {}) if block else {}
+    return counts.get("wrong", 0) > 0 or counts.get("risky", 0) > 0
+
+
+def _with_block(result, block, allowed, safe, report_word) -> tuple[str, str]:
+    """The status block's verdict against the report's: the stricter one wins. A success word, or a word the role may not use, counts as the role's safe verdict. A block never loosens. A block repeating the report's `VERDICT:` word changes nothing, whatever the guards made of it; an unlabelled report is compared on the word read from it."""
+    line_word, _ = result
+    block_word = block[MARK_VERDICT]
+    # checked on the block's own word, before a success word turns into the safe verdict; the report's word and the line word (a downgraded ESCALATE) both count
+    if block_word in (report_word, line_word):
+        return result
+    if block_word in SUCCESS_VERDICTS or block_word not in allowed:
+        block_word = safe
+    if block_word == line_word:
+        return result
+    kept = max(line_word, block_word, key=VERDICT_STRICTNESS.__getitem__)
+    if kept == line_word:  # the block did not raise the rank: the original result, with its reason, stays
+        return result
+    return kept, f"status block {block_word} vs report line {line_word}: {kept} kept, the stricter"
+
+
 def verdict(role, text, report_id="") -> tuple[str, str]:
-    """-> (verdict, reason). `VERDICT: X` on its own line wins; else ESCALATE:/dev heuristics; unclear = the role's safe verdict."""
+    """-> (verdict, reason). `VERDICT: X` on its own line wins; else ESCALATE:/dev heuristics; unclear = the role's safe verdict. A status block can only make the result stricter."""
     allowed, safe = ROLES[role]
+    block = status_block(text)
     if role == MERGER:
         need = NEED_LINE_RE.search(text)
         if need:  # a NEED line flags the stage even when the report also says FAIL or DONE: never a silent pass or a merge-fix
-            return BLOCKED, f"merger {NEED}: {need.group(1).strip()[:200]}"
+            return BLOCKED, f"merger {NEED}: {need.group(1).strip()[:NEED_MAX]}"
+        if block is not None and block.get(MARK_NEED):
+            return BLOCKED, f"merger {NEED} (status block): {block[MARK_NEED][:NEED_MAX]}"
     m = re.search(rf"^\s*VERDICT\s*:\s*({re.escape(PASS_WITH_MANUAL)}|[A-Z]+)", text, re.M)  # the hyphenated word first: `[A-Z]+` alone would read it as PASS
     if _unverified_clean(role, m, text):
-        return FIXES, "UX audit CLEAN with UNVERIFIED screens: the missing flow or check is a fix item"
-    if _partial_ui_pass(role, m, text):
-        return BLOCKED, "UI check partial or not run: a PASS needs every checklist item verified"
-    if m:  # an explicit line decides, even a wrong one (then the safe verdict)
-        return _explicit_verdict(role, m, text, report_id, allowed, safe)
-    return _unlabelled_verdict(role, text, allowed, safe)
+        result = FIXES, "UX audit CLEAN with UNVERIFIED screens: the missing flow or check is a fix item"
+    elif _partial_ui_pass(role, m, text):
+        result = BLOCKED, "UI check partial or not run: a PASS needs every checklist item verified"
+    elif m:  # an explicit line decides, even a wrong one (then the safe verdict)
+        result = _explicit_verdict(role, m, text, report_id, allowed, safe, block_defects(block))
+    else:
+        result = _unlabelled_verdict(role, text, allowed, safe)
+    if block is None:
+        return result
+    return _with_block(result, block, allowed, safe, m.group(1) if m else None)
 
 
-def _explicit_verdict(role, m, text, report_id, allowed, safe) -> tuple[str, str]:
-    """Verdict of a report with a `VERDICT: X` line: the downgrade, stub and allowed-set checks."""
-    if _zero_wrong_downgrade(role, m, text):
+def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False) -> tuple[str, str]:
+    """Verdict of a report with a `VERDICT: X` line: the downgrade, stub and allowed-set checks. A status block with a wrong or risky count
+    turns the zero-count downgrade off."""
+    if not block_defect and _zero_wrong_downgrade(role, m, text):
         return (
             "PASS",
             f"escalate_downgraded: ESCALATE with wrong 0, risky 0, nit 0 and no security line: PASS with notes, report {report_id or '-'}",
         )  # nothing to fix: a second paid review would only repeat it
-    if _check_error_only(role, m, text):
+    if not block_defect and _check_error_only(role, m, text):
         return FAIL, CHECK_ERROR_REASON  # the harness check did not run: unclear, the auto retry reruns the reviewer once (cli_orch_verdicts._auto_retry)
     if _reviewer_stub(role, m, text) or _reviewer_undefined_escalate(role, m, text):
         return FAIL, STUB_REASON  # no finding line (FAIL) or no defect at file:line (ESCALATE): unclear, the auto retry runs the reviewer once more
@@ -221,4 +354,4 @@ def _unlabelled_verdict(role, text, allowed, safe) -> tuple[str, str]:
         return final, "final status line"
     if _dev_heuristic_done(role, text):
         return DONE, "heuristic"
-    return safe, "no clear verdict"
+    return safe, NO_VERDICT_REASON

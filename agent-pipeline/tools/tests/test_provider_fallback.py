@@ -23,6 +23,7 @@ from pipeline.configuration import (
     FINAL_DOCS,
     FIX_PLAN,
     HAIKU_DEV_TRIES,
+    KIND_FIX_PLAN,
     MODEL_HAIKU,
     MODEL_SONNET,
     PLAN_REVIEWER,
@@ -289,7 +290,9 @@ class RunOneRouteTest(unittest.TestCase):
         self.assertEqual(self.role_of_session(step(PLAN_REVIEWER, MODEL_SONNET, "plan-review")), (PLAN_REVIEWER, None))
 
     def test_fix_plan_architect_is_fix_plan_role(self):
-        self.assertEqual(self.role_of_session(step(ARCHITECT, None, "fix-plan-2")), (FIX_PLAN, None))
+        # a real dispatch carries its dispatch id and the kind field, not a fix-plan step id
+        fix_plan_dispatch = {**step(ARCHITECT, None, "a7"), "kind": KIND_FIX_PLAN}
+        self.assertEqual(self.role_of_session(fix_plan_dispatch), (FIX_PLAN, None))
 
     def test_reviewer_and_auditors_pass_no_role(self):
         for agent in (REVIEWER, "sec-auditor", "arch-auditor"):

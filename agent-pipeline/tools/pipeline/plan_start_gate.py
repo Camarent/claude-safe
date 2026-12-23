@@ -6,8 +6,9 @@ Only the rules in START_RULES run here, not the whole check_stage: they read TAS
 import os
 
 from . import plan_check_publish
-from .configuration import START_BLOCKING_KINDS, START_DONE_WORDING
+from .configuration import DONE, EV_REPORT, KIND_FIX_PLAN, START_BLOCKING_KINDS, START_DONE_WORDING
 from .plan_files import read_entries, tasks_path
+from .steps_fields import dispatch_kinds, step_kind
 
 START_RULES = (plan_check_publish.ui_e2e_problems,)  # each rule: (stage folder, task entries, fix_plan flag) -> problem lines with a `kind:` prefix
 
@@ -34,3 +35,14 @@ def start_block_lines(d) -> list[str]:
     kinds = dict.fromkeys(_kind(p) for p in probs)
     wording = [f"  a Done line must read: {START_DONE_WORDING[k]}" for k in kinds if k in START_DONE_WORDING]
     return [f"plan check fails for stage folder {d}, the stage does not start", *(f"  {p}" for p in probs), *wording]
+
+
+def plan_check_ask(w, evs) -> str:
+    """-> the ask message when a fix-plan step's last event is a DONE report that still fails the start checks (its one more run came after the note); "" otherwise."""
+    kinds = dispatch_kinds(evs)
+    last = {e["task"]: e for e in evs if e.get("task") and step_kind(e, kinds) == KIND_FIX_PLAN}
+    stuck = [t for t, e in last.items() if e["ev"] == EV_REPORT and e["verdict"] == DONE]
+    probs = start_blocking_problems(w, fix_plan=True) if stuck else []
+    if not probs:
+        return ""
+    return f"fix plan {', '.join(stuck)} still fails the plan check; the stage does not start: " + "; ".join(probs)

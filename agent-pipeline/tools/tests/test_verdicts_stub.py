@@ -24,6 +24,10 @@ class VerdictStub(unittest.TestCase):
         self.assertEqual((v, reason), ("FAIL", "report line"))
         self.assertFalse(verdicts.is_unclear(reason))
 
+    def test_same_word_escalate_block_keeps_stub_guard(self):
+        text = 'VERDICT: ESCALATE\nwrong 1, risky 0, nit 0\n\n```json status\n{"verdict": "ESCALATE"}\n```\n'
+        self.assertEqual(verdicts.verdict("reviewer", text), ("FAIL", STUB_REASON))
+
     def test_pass_with_counts_only_is_not_unclear(self):
         v, reason = verdicts.verdict("reviewer", "VERDICT: PASS\nwrong 0, risky 0, nit 0\nREPORT a11")
         self.assertEqual((v, reason), ("PASS", "report line"))

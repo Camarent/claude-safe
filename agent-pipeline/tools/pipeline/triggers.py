@@ -1,7 +1,6 @@
 """Trigger log (every Opus-class or high-effort call, with its outcome) and the retro signals."""
 
 import os
-import re
 import time
 
 from .configuration import (
@@ -9,7 +8,9 @@ from .configuration import (
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
+    EVENT_KNOWN_KEY,
     FAIL,
+    KIND_FIX_PLAN,
     METRICS_LOG,
     MODEL_HAIKU,
     MODEL_OPUS,
@@ -21,10 +22,14 @@ from .configuration import (
     project,
 )
 from .e1 import missing_harness_escalate as missing_harness_escalate
+from .event_cause import ask_task
 from .limits import heavy_count, stage_limit
+from .report_marks import retro_lines
 from .steps import history
+from .steps_fields import dispatch_kinds, step_kind
+from .task_text import has_fix_origin
 from .tasks import parse_tasks
-from .util import append_jsonl, paths, read_jsonl, work_path
+from .util import append_jsonl, paths, read_jsonl, read_text, work_path
 from .verdicts import AUDITORS
 
 TRIGGER_AGENTS = AUDITORS
@@ -54,12 +59,24 @@ def _high_effort_signals(a):
     return [("high-effort", f"{len(high)} call(s) at effort high: " + ", ".join(f"{r['id']} {r['agent']}" for r in high))]
 
 
-def fix_task_ids(evs, tasks):
-    """Ids of the dev tasks dispatched after the fix-plan report (the event log is the stage state)."""
-    fp = next((i for i, e in enumerate(evs) if e["ev"] == EV_REPORT and str(e.get("task", "")).startswith("fix-plan")), None)
+def _has_known_key(evs) -> bool:
+    return any(EVENT_KNOWN_KEY in e for e in evs)
+
+
+def _origin_is_fix_plan(stage_dir, tid) -> bool:
+    return has_fix_origin(read_text(os.path.join(stage_dir, tid + ".md")))
+
+
+def fix_task_ids(evs, tasks, stage_dir):
+    """Ids of the fix tasks among TASKS. A log whose events carry the known key: the tasks whose file in STAGE_DIR has the `Origin: fix-plan` header. A log without it: the dev tasks dispatched after the first fix-plan report (the order reading)."""
+    task_ids = {t["id"] for t in tasks}
+    if _has_known_key(evs):
+        return {tid for tid in task_ids if _origin_is_fix_plan(stage_dir, tid)}
+    kinds = dispatch_kinds(evs)
+    fp = next((i for i, e in enumerate(evs) if e["ev"] == EV_REPORT and step_kind(e, kinds) == KIND_FIX_PLAN), None)
     if fp is None:
         return set()
-    return {e["task"] for e in evs[fp:] if e["ev"] == EV_DISPATCH and e.get("role") == "dev" and e.get("task") in {t["id"] for t in tasks}}
+    return {e["task"] for e in evs[fp:] if e["ev"] == EV_DISPATCH and e.get("role") == "dev" and e.get("task") in task_ids}
 
 
 def _review_round_signals(evs, tasks):
@@ -105,8 +122,8 @@ def _audit_fix_signals(evs):
     return [("audit-fixes", "sec/arch audits asked for fixes: " + ", ".join(deep))] if deep else []
 
 
-def _fix_share_signals(evs, tasks):
-    fix_ids = fix_task_ids(evs, tasks)
+def _fix_share_signals(evs, tasks, stage_dir):
+    fix_ids = fix_task_ids(evs, tasks, stage_dir)
     base = [t for t in tasks if t["id"] not in fix_ids]
     if base and len(fix_ids) / len(base) > TRIGGER_FIX_SHARE_PCT / 100:
         return [("fix-share", f"{len(fix_ids)} fix task(s) vs {len(base)} base task(s) (>{TRIGGER_FIX_SHARE_PCT}%)")]
@@ -116,7 +133,7 @@ def _fix_share_signals(evs, tasks):
 def _stuck_signals(evs):
     # an ask about a sec/arch audit's FIXES is already counted by audit-fixes: not stuck (asks are "<task id>: ..." messages)
     audit_fix = set(_audit_fix_tasks(evs))
-    stuck = sum(1 for e in evs if e["ev"] == "ask" and e.get("message", "").partition(": ")[0] not in audit_fix)
+    stuck = sum(1 for e in evs if e["ev"] == "ask" and ask_task(e) not in audit_fix)
     manual = sum(1 for e in evs if e["ev"] in ("retry", "skip") and e.get("task") != "master-merged" and not e.get("auto"))
     if stuck >= 3 or manual:
         return [("stuck", f"{stuck} ask_main stop(s), {manual} retry/skip")]
@@ -132,14 +149,10 @@ def _dispatch_signals(a, w, evs):
 
 def _number_signals(w):
     rn = work_path(w, "retro-numbers.md")  # context / turns / cost signals computed from the transcripts by the final Haiku step
-    sig = []
-    if os.path.exists(rn):
-        with open(rn, encoding="utf-8") as fh:
-            for line in fh:
-                m = re.match(r"RETRO ([a-z-]+): (.*)", line.strip())
-                if m:
-                    sig.append((m.group(1), m.group(2)))
-    return sig
+    if not os.path.exists(rn):
+        return []
+    with open(rn, encoding="utf-8") as fh:
+        return retro_lines(fh.read())
 
 
 def retro_signals(a) -> list[tuple[str, str]]:
@@ -153,7 +166,7 @@ def retro_signals(a) -> list[tuple[str, str]]:
         + _escalation_signals(evs, tasks)
         + _useless_escalation_signals(evs)
         + _audit_fix_signals(evs)
-        + _fix_share_signals(evs, tasks)
+        + _fix_share_signals(evs, tasks, w)
         + _stuck_signals(evs)
         + _dispatch_signals(a, w, evs)
         + _number_signals(w)

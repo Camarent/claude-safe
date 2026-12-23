@@ -28,7 +28,6 @@ HEAD_DEFINED = [
     "cmd_leads",
     "cmd_chain",
     "_materialize_audit",
-    "_VERDICT_LINE",
     "_worktree_report",
     "_fill_report_file",
     "_OVERRIDE_VERDICT",

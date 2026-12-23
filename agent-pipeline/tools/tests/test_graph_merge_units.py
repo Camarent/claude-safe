@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import driver_reexec, graph, graph_merge_fix, graph_merge_steps
+from pipeline import driver_reexec, graph, graph_merge_fix, graph_merge_steps, graph_retro
 from pipeline.configuration import DONE, MERGE_CONFLICT_MARK, MERGE_RED_MARK, REEXEC_ENV
 from pipeline.configuration.paths import TOOLS_DIR
 from pipeline.tasks import parse_tasks
@@ -429,7 +429,11 @@ class FinishPhase(Base):
     def test_feature_retro_step_runs_in_the_finish_phase(self):
         self.tasks("no-merge no-test no-audit no-index no-push no-clean")
         self.log(*passed("task-1", "a1"), *passed("task-2", "a3"), *done("retro-numbers", "a5", "script", "DONE"))
-        with mock.patch.object(graph, "is_finish_phase", return_value=True), mock.patch.object(graph, "earlier_phase_tasks_mds", return_value=[]):
+        with (
+            mock.patch.object(graph, "is_finish_phase", return_value=True),
+            mock.patch.object(graph_retro, "is_finish_phase", return_value=True),
+            mock.patch.object(graph, "earlier_phase_tasks_mds", return_value=[]),
+        ):
             (d,) = graph.decide(self.a)["dispatches"]
         self.assertEqual((d["task"], d["agent"]), ("feature-retro", "script"))
         self.assertIn("feature_retro.py --feature-dir .work/", d["prompt"])
@@ -439,7 +443,11 @@ class FinishPhase(Base):
     def _feature_retro_prompt(self):
         self.tasks("no-merge no-test no-audit no-index no-push no-clean")
         self.log(*passed("task-1", "a1"), *passed("task-2", "a3"), *done("retro-numbers", "a5", "script", "DONE"))
-        with mock.patch.object(graph, "is_finish_phase", return_value=True), mock.patch.object(graph, "earlier_phase_tasks_mds", return_value=[]):
+        with (
+            mock.patch.object(graph, "is_finish_phase", return_value=True),
+            mock.patch.object(graph_retro, "is_finish_phase", return_value=True),
+            mock.patch.object(graph, "earlier_phase_tasks_mds", return_value=[]),
+        ):
             (d,) = graph.decide(self.a)["dispatches"]
         return d["prompt"]
 

@@ -5,8 +5,9 @@ import re
 
 from . import gitx, worktree, worktree_merge
 from .cli_retry import WHY_MAX
-from .configuration import EV_RETRY, METRICS_LOG
-from .configuration.verdicts import CHECK_ERROR_REASON, DEV, NO_REPORT_REASON, WIP_SUBJECT
+from .configuration import EV_RETRY, EVENT_REASON_CODE_KEY, METRICS_LOG
+from .configuration.verdicts import CODE_CHECK_ERROR, DEV, NO_REPORT_REASON, WIP_SUBJECT
+from .event_cause import code_of_reason, reason_code, report_fields
 from .util import append_event, append_jsonl, now
 from .verdicts import ROLES, is_unclear, missing_note, verdict
 
@@ -78,7 +79,9 @@ def _report_why(text):
 def _blocks_auto_retry(e, d, reason) -> bool:
     if not (e["ev"] == EV_RETRY and e.get("auto") and e.get("task") == d["task"] and e.get("role") == d["role"]):
         return False
-    return reason != CHECK_ERROR_REASON or e.get("reason", reason) == reason
+    if code_of_reason(reason) != CODE_CHECK_ERROR:
+        return True
+    return not ("reason" in e or EVENT_REASON_CODE_KEY in e) or reason_code(e) == CODE_CHECK_ERROR
 
 
 def _auto_retry(log, evs, d, reason):
@@ -94,6 +97,7 @@ def _auto_retry(log, evs, d, reason):
             "auto": True,
             "role": d["role"],
             "reason": reason,
+            **report_fields(reason),
             "note": missing_note(d["role"], reason, commits),
             **({"from": "review"} if d["role"] == "reviewer" else {}),
         },

@@ -16,8 +16,8 @@ import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
 from pipeline.configuration import DONE, FAIL, MUTATION_LABEL, VERDICT_PREFIX, VERIFY_REPORT_FILE_PATTERN
+from pipeline.configuration import PREFLIGHT_WHY as PREFLIGHT_WHY  # re-exported: steps_review.py and the tests import it from here
 
-PREFLIGHT_WHY = "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev"
 PREFLIGHT_TOOLS = ("vulture", "lizard", "madge", "knip")  # the audit tools of AUDIT.md: a Done line naming one needs its output in the report
 DONE_LINE = re.compile(r"^Done:.*$", re.M)
 MUTATION_NAMED = re.compile(

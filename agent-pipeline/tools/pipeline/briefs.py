@@ -181,7 +181,7 @@ from .briefs_notes import (
     stage_has_docs_task as stage_has_docs_task,
 )
 from .configuration import (
-    EV_DISPATCH,
+    CAUSE_TEST_RUN,
     EV_REPORT,
     GATE_OUTPUT_CHARS,
     GATE_SKIP_PATHS,
@@ -200,7 +200,9 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .configuration.verdicts import STATUS_BLOCK_ASK
 from .docs_join_check import task_join_notes
+from .event_cause import script_ids
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
 from .util import TOOLS, read_text, swallowed
 from .ux_flows import flows_rel, variables
@@ -223,7 +225,7 @@ NAV = (
 def tail(a, rid, allowed, what="your full report") -> str:
     return (
         f" Scratchpad for temp files and logs: {WORK_DIR}/{a.stage}/{SCRATCH_DIR}/ (write nothing temporary elsewhere; delete what you no longer need when you finish)."
-        f" Write {what} to .work/{a.stage}/reports/report-{rid}.md, its FIRST line `VERDICT: {allowed}`, then reply with exactly: REPORT {rid}"
+        f" Write {what} to .work/{a.stage}/reports/report-{rid}.md, its FIRST line `VERDICT: {allowed}`; {STATUS_BLOCK_ASK}. Then reply with exactly: REPORT {rid}"
     )
 
 
@@ -283,6 +285,7 @@ def research_prompt(a, task, rid) -> str:
         " Your reply is the document the task names, not a file: you have no Write tool, so the lead saves your reply as the report."
         " Cite upstream files (outside the repo) as `file.go line 87`: the word line goes between the name and the number, never a colon (`file.go:87`), because the docs cite check fails on a colon cite of a file that is not in the repo."
         " The first line of your reply is `VERDICT: DONE|BLOCKED` (BLOCKED when the question cannot be answered from the tree; then say why in the body), then the document body."
+        f" Finally, {STATUS_BLOCK_ASK}."
         f" Scratchpad for temp files: {WORK_DIR}/{a.stage}/{SCRATCH_DIR}/ (write nothing temporary elsewhere). Report id: {rid}."
     )
 
@@ -353,15 +356,10 @@ def docs_only(diff) -> bool:
     return bool(names) and all(any(fnmatch.fnmatch(n, g) for g in GATE_SKIP_PATHS) for n in names)
 
 
-def _test_run_ids(evs) -> set:
-    """Ids of the driver test-run script dispatches among the events."""
-    return {e["id"] for e in evs if e["ev"] == EV_DISPATCH and e.get("role") == "script" and (e.get("why") or "").startswith("test run")}
-
-
 def gate_output(a, task) -> str:
     """Tail of the report of the task's last driver test run ("" when none ran or the file is gone): the reviewer reads it in the brief instead of rerunning the gate."""
     evs = [e for e in (getattr(a, "orch_events", None) or []) if e.get("task") == task["id"]]
-    ids = _test_run_ids(evs)
+    ids = script_ids(evs, CAUSE_TEST_RUN)
     rep = next((e for e in reversed(evs) if e["ev"] == EV_REPORT and e.get("id") in ids and e.get("file")), None)
     return "\n".join(filter(None, [read_text(rep["file"]).strip()[-GATE_OUTPUT_CHARS:] if rep else "", *task_join_notes(a, task["id"])]))
 

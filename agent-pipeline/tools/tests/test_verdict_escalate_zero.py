@@ -52,6 +52,14 @@ class EscalateZero(unittest.TestCase):
     def test_escalate_without_defect_line_is_fail_stub(self):
         self.assertEqual(verdicts.verdict("reviewer", "- the loop may leak\nVERDICT: ESCALATE"), ("FAIL", verdicts.STUB_REASON))
 
+    def test_same_word_escalate_block_with_zero_counts_is_pass(self):
+        text = 'VERDICT: ESCALATE\nwrong 0, risky 0, nit 0\n\n```json status\n{"verdict": "ESCALATE"}\n```\n'
+        self.assertEqual(self.v(text), "PASS")
+
+    def test_escalate_zero_counts_with_pass_block_is_pass(self):
+        text = 'VERDICT: ESCALATE\nwrong 0, risky 0, nit 0\n\n```json status\n{"verdict": "PASS"}\n```\n'
+        self.assertEqual(self.v(text), "PASS")
+
     def test_dev_escalate_with_wrong_zero_untouched(self):
         self.assertEqual(verdicts.verdict("dev", "wrong 0, risky 0, nit 0\nVERDICT: ESCALATE")[0], "ESCALATE")
 

@@ -3,6 +3,75 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.33] - 2026-12-23
+
+### Added
+
+- dispatch events carry answers; event_links readers pair by report id
+- read task Covers header before Done prose for the e2e fact
+- add decision_replay, a read-only old against new cause reading
+
+### Fixed
+
+- strip status fence of any JSON length from scout report
+- reviewer_before chain path restores the FAIL-only rule
+- a status block repeating the report or line word changes nothing; brief negation check reads the verdict sentence
+- prompts name the status block keys and put VERDICT first
+- body_of drops the trailing status block
+- sort import block in test_event_links.py
+- ESCALATE line and ESCALATE block agree without a downgrade; test pins the reason
+- replay reads report text with replace and pins every frozen reading
+- one blank line after import block in test_report_marks_briefs.py
+- steps read stored report marks, not report text
+- read stored marks without opening the report file
+- sort cli_orch import block for ruff I001
+- marks() reads an undecodable or unreadable report file without raising
+- replay ran_for and reviewer checks keep separate types for mypy
+- late merge batches pair with the dev DONE report by id
+- pair reviewer, gate, job-check and scope scans by report id
+- annotate _task_checks out for mypy invariance
+- sort plan_e2e configuration imports for ruff I001
+- sort cli_plan imports for ruff I001
+- sort test_fix_origin imports for ruff I001
+- annotate decision_replay check list so mypy accepts it
+- sort audit_phases import block for ruff I001
+- fix_task_ids reads the Origin header, order reading only without a known key
+- drop unused EV_REPORT import failing ruff F401
+- sort imports in briefs and routing_log
+- sort imports in event cause step modules
+- sort imports in event_cause and verdicts
+- restore file mode 644 on three moved modules
+- close review findings in decision inventory format test
+
+### Changed
+
+- state the same-word ESCALATE rule and the reviewer_before fallback
+- later-clear-29 headings match replay_old, mark rules and reviewer_before chain
+- mark the uncovered runtime-sessions rows keep with a reason
+- status block, marks reader, stricter verdict, test list
+- answers key in event links doc, phase 05 inventory rows settled
+- list the later-clear-29 Covers test file
+- document the task Covers header and graph_retro
+- mark phase 04 runtime rows keep with a reason
+- settle phase 04 lint rows as converted or keep, sync gap list
+- add Covers planner rule to architect within byte cap
+- correct the known field description in verdicts and pipeline doc
+- move the retro phases of graph.py to graph_retro.py
+- record fix-origin step kind, known ids and Origin header rows
+- list the event-cause and replay tests of phase 02
+- mark event cause rows converted and document the cause fields
+- add the rows the task-11 review found missing
+- add the rows the task-9 review found missing
+- add the rows the task-8 review found missing
+- add the gate, git, PR and release rows the second task-6 review found missing
+- add the event-order rows the second task-4 review found missing
+- add the rows the task-2 review found missing
+- drop the duplicate route_of row from runtime-sessions
+- list brieflint and plan_check_task constant decisions
+- add runtime-sessions decision fragment
+- add report-mark rows for FINDING_SKIP_RE and plan review, acceptance verdicts
+- add graph.py _done_message audits-word row to runtime-fix-origin
+
 ## [0.6.32] - 2026-12-22
 
 ### Fixed

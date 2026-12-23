@@ -19,6 +19,8 @@ from .configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
+from .configuration.verdicts import MARK_GAP_TASKS, STATUS_BLOCK_ASK
+from .verdicts import block_int, stricter_verdict
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +29,7 @@ REVIEW_KINDS = (KIND_PHASE, KIND_TASK, KIND_COVER, KIND_SINGLE)
 
 VERDICT_DONE, VERDICT_FAIL, VERDICT_BLOCKED = "DONE", "FAIL", "BLOCKED"
 VERDICT_EMPTY, VERDICT_ERROR = "", "ERROR"
+_REVIEW_VERDICTS = (VERDICT_DONE, VERDICT_FAIL, VERDICT_BLOCKED)
 
 _VERDICT_RE = re.compile(r"^VERDICT:\s*(DONE|FAIL|BLOCKED)\b", re.M)
 _GAP_TASKS_RE = re.compile(r"^GAP-TASKS:\s*(\d+)", re.M)
@@ -50,9 +53,9 @@ class ReviewResult:
 
 
 def parse_verdict(text: str | None) -> str:
-    """-> DONE | FAIL | BLOCKED from the last `VERDICT:` line that starts a line; '' when there is none."""
+    """-> DONE | FAIL | BLOCKED from the last `VERDICT:` line that starts a line, raised to the status block's word when that is stricter; '' when there is none."""
     found = _VERDICT_RE.findall(text or "")
-    return found[-1] if found else VERDICT_EMPTY
+    return stricter_verdict(found[-1] if found else VERDICT_EMPTY, text or "", _REVIEW_VERDICTS)
 
 
 def parse_gaps(text: str | None) -> list[str]:
@@ -61,9 +64,11 @@ def parse_gaps(text: str | None) -> list[str]:
 
 
 def parse_gap_tasks(text: str | None) -> int:
-    """-> n from the `GAP-TASKS: n` line; without it, the count of `GAP:` lines."""
+    """-> n from the `GAP-TASKS: n` line, else the count of `GAP:` lines; the status block's gap_tasks when it is larger (the count never goes down)."""
     m = _GAP_TASKS_RE.findall(text or "")
-    return int(m[-1]) if m else len(parse_gaps(text))
+    count = int(m[-1]) if m else len(parse_gaps(text))
+    block = block_int(text or "", MARK_GAP_TASKS)
+    return max(count, block) if block is not None else count
 
 
 def review_model(kind: str, n_tasks: int = 0) -> str:
@@ -103,7 +108,8 @@ def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) ->
         "An Inputs path that is the Outputs of a task the reader lists in Depends: is not missing: the plan makes it. Do not report it.\n"
         f"{ui_check}"
         f"Write your report to {report_path}. For each problem write one line `GAP: <what is missing or wrong, and where>`.{gap_tasks}\n"
-        "End with exactly one line `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (gaps the architect can fix) or `VERDICT: BLOCKED` (the request cannot be planned as written)."
+        "Put exactly one line as the first line of the report: `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (gaps the architect can fix) or `VERDICT: BLOCKED` (the request cannot be planned as written).\n"
+        f"{STATUS_BLOCK_ASK}"
     )
 
 

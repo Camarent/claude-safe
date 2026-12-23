@@ -5,7 +5,8 @@ provider is not enabled in PROVIDERS. A setting that names a provider
 the code does not know raises ProviderConfigError: a config error, never a silent run on claude."""
 
 from .configuration.literals import CLAUDE_PROVIDER, KNOWN_PROVIDERS, tool_setting
-from .configuration.verdicts import ARCHITECT, DEV, DOCS_WRITER, FINAL_DOCS, FIX_PLAN, MODEL_SONNET, PLAN_REVIEWER
+from .configuration.verdicts import ARCHITECT, DEV, DOCS_WRITER, FINAL_DOCS, FIX_PLAN, KIND_FIX_PLAN, MODEL_SONNET, PLAN_REVIEWER
+from .steps_fields import step_kind
 
 ROUTE_FIELDS = ("role", "tier", "provider", "model", "reasoning", "max_turns", "max_price", "time_limit")
 
@@ -53,7 +54,7 @@ def route_of(d):
         return FINAL_DOCS, None
     if agent == PLAN_REVIEWER:
         return PLAN_REVIEWER, None
-    if agent == ARCHITECT and str(d.get("id", "")).startswith(FIX_PLAN):
+    if agent == ARCHITECT and step_kind(d) == KIND_FIX_PLAN:
         return FIX_PLAN, None
     return None, None
 

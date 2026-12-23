@@ -84,6 +84,7 @@ from .fixer_hook import read_open_asks
 from .plan_affected_set import expected_tests
 from .plan_amend import amend_phase
 from .plan_backup import backup_root_plan
+from .plan_covers import check_pairs as check_covers_pairs
 from .plan_phases import PHASE_PREFIX
 from .plan_report import cmd_copy_input
 from .plan_run import run
@@ -290,6 +291,7 @@ def _check_edit_args(a):
     """edit-task needs --field/--value pairs of equal count, or --depends, or --wave; none of them is an error."""
     if a.field and len(a.field) != len(a.value) or a.depends is None and not a.field and a.wave is None:
         raise pf.PlanError("edit-task needs matching --field/--value pairs, --depends or --wave")
+    check_covers_pairs(a.field, a.value)  # a bad covers value is refused before --wave or --depends write anything
 
 
 def cmd_edit_task(a) -> int:
@@ -435,6 +437,7 @@ def build() -> argparse.ArgumentParser:
         type="",
         outputs="",
         inputs="",
+        covers="",
     )
     for act in sub.choices["task"]._actions:
         if act.dest == "wave":

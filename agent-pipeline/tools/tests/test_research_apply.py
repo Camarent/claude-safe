@@ -93,6 +93,14 @@ class ResearchApply(unittest.TestCase):
     def test_verdict_line_dropped_only_first(self):
         self.assertEqual(research_apply.body_of("VERDICT: DONE\nA\nVERDICT: DONE\n\n"), "A\nVERDICT: DONE")
 
+    def test_status_block_dropped_from_end(self):
+        report = 'VERDICT: DONE\n# Scout report\nbody line\n```json status\n{"verdict": "DONE"}\n```\n'
+        self.assertEqual(research_apply.body_of(report), "# Scout report\nbody line")
+
+    def test_multi_line_status_block_dropped_from_end(self):
+        report = 'VERDICT: DONE\n# Scout report\nbody line\n```json\n{"verdict": "DONE",\n"wrong": 0,\n"risky": 0}\n```\n'
+        self.assertEqual(research_apply.body_of(report), "# Scout report\nbody line")
+
     def test_empty_body_fails(self):
         self._write_report("VERDICT: DONE\n\n")
         code, line = self._apply()

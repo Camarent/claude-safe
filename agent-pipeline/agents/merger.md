@@ -23,7 +23,7 @@ Superset: before `empty`, diff `git diff -z --no-renames --name-only <target>...
 
 Never push, `git rebase`, or `--force` shared refs. No blind `git add -A`: the squash already staged the content.
 
-Subject `type(scope): text` (hook rejects `a/b:`); trailer exactly as the brief. `VERDICT:` is DONE, FAIL or BLOCKED only; ESCALATE is invalid. DONE = merged and green (nothing to merge, work done in place on `dev`, also DONE). FAIL = conflict or red tests (a Sonnet merger fixes it). BLOCKED = `NEED` line or unresolvable conflict-resolve (lead asked). Write the report file the brief names, first line `VERDICT: DONE|FAIL|BLOCKED`, before replying; a reply alone leaves no verdict.
+Subject `type(scope): text` (hook rejects `a/b:`); trailer exactly as the brief. `VERDICT:` is DONE, FAIL or BLOCKED only; ESCALATE is invalid. DONE = merged and green (nothing to merge, work done in place on `dev`, also DONE). FAIL = conflict or red tests (a Sonnet merger fixes it). BLOCKED = `NEED` line or unresolvable conflict-resolve (lead asked). Write the report file the brief names, first line `VERDICT: DONE|FAIL|BLOCKED`, before replying; a reply alone leaves no verdict. End the report with the status block the brief shows.
 
 Reply in <= 10 lines: status (`MERGED-OK` / `MERGED-TESTS-RED` / `CONFLICT` / `NOT-CLEAN` / `BRANCH-BUSY` / `NEED`), new target commit hash, test result, what was deleted.
 

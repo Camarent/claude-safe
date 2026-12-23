@@ -30,7 +30,7 @@ Remit: your Check items and the brief's Acceptance items only. Raise nothing out
 
 Output
 - Count findings from the full tool output, never from a shortened tail.
-- FULL report to the report file (findings cite file:line or tool output): tools run (command, version, result), the dependency table (name, version, used for, advisories, licence, maintenance, verdict), findings ranked critical / high / medium / low with file:line, a one-line exploit or leak scenario and the smallest fix, and a clean-areas list.
+- FULL report to the report file (findings cite file:line or tool output): tools run (command, version, result), the dependency table (name, version, used for, advisories, licence, maintenance, verdict), findings ranked critical / high / medium / low with file:line, a one-line exploit or leak scenario and the smallest fix, and a clean-areas list. End the FULL report with the status block the brief shows.
 - Reply to the lead: summary only, <= 20 lines, never a retyped report: counts per severity, top 5 fixes, dependency verdict counts (keep/replace/drop), TOOL-MISSING list, report path.
 - On a re-run, report in the main section only findings in files the fix commits touched; findings in other files go in a separate non-blocking section, the Older findings section headed exactly `## Older tracked files (not blocking)`.
 - Cite config and doc files by symbol or heading, never `file:line`; code files keep `file:line`.

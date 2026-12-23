@@ -15,6 +15,7 @@ from .configuration import (
     AFFECTED_TEST_NAME_RE,
     AFFECTED_WARN_PREFIX,
     BARE_TAG_RE,
+    COVERS_PER_FILE,
     DRYRUN_FIELD,
     DRYRUN_FLAGS,
     GENERATED_WARN_PREFIX,
@@ -302,7 +303,10 @@ def _field(text, name):
 
 
 def is_per_file_task(text) -> bool:
-    """Heuristic (phrases in configuration PER_FILE_PHRASES): the Goal/Done text says to decide or process each file. The Test, Outputs, Tool and Dry run lines are not searched."""
+    """The Covers header decides (`per_file` named or not); without a valid header, heuristic (phrases in configuration PER_FILE_PHRASES): the Goal/Done text says to decide or process each file. The Test, Outputs, Tool and Dry run lines are not searched."""
+    decided = task_text.declared(text, COVERS_PER_FILE)
+    if decided is not None:
+        return decided
     body = "\n".join(
         ln for ln in text.splitlines() if not re.match(rf"(?i)({'|'.join(map(re.escape, (OUTPUTS_FIELD, TOOL_FIELD, DRYRUN_FIELD, 'Test')))}):", ln)
     )

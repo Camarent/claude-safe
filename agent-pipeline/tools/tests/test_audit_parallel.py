@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, graph
+from pipeline import audit_phases, graph_retro
 
 
 class DocsOverlapTest(unittest.TestCase):
@@ -79,6 +79,6 @@ class RetroDigestTest(unittest.TestCase):
                 seen["ok"] = steps[0]["ok"]
                 return None
 
-            with mock.patch.object(graph, "run_phase", side_effect=fake), mock.patch.object(graph, "is_finish_phase", return_value=False):
-                graph._retro_phases(a, evs, 0)
+            with mock.patch.object(graph_retro, "run_phase", side_effect=fake), mock.patch.object(graph_retro, "is_finish_phase", return_value=False):
+                graph_retro.retro_phases(a, evs, 0)
             self.assertIn("FAIL", seen["ok"])

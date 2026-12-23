@@ -1,24 +1,25 @@
 """Event-history readers of a task: its events since the last retry, failed reports, review rounds and the per-task state (pure functions over the event list)."""
 
-import re
-
 from .configuration import (
     BLOCKED,
+    CAUSE_QUALITY_RUN,
+    CAUSE_TASK_GATES,
+    CAUSE_TEST_RUN,
     DONE,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
     EV_RETRY,
     EV_RETRY_REFRESH,
-    EXTRA_ROUND_WHY,
     FAIL,
     MODEL_SONNET,
-    PLAN_ERROR,
     RETRY_FROM_FLAG,
-    SPEC_CONFLICT,
 )
 from .entry import name_of_stage
-from .util import read_text
+from .event_cause import extra_round, script_ids
+from .report_marks import MARK_PLAN_ERROR, MARK_SPEC_CONFLICT, marks
+from .report_marks import PLAN_ERROR_RE as PLAN_ERROR_RE
+from .report_marks import SPEC_CONFLICT_RE as SPEC_CONFLICT_RE
 
 
 def history(evs: list[dict], tid: str) -> list[dict]:
@@ -74,14 +75,9 @@ def hint(a, tid: str, from_step: str = "") -> str:
     return f"; fix the cause, then `orch.py retry {name_of_stage(a.stage)} --step {tid}{step}` (or `skip`)"
 
 
-def script_ids(mine: list[dict], word: str) -> set[str]:
-    """Ids of this task's script dispatches whose `why` starts with `word` (pre-review, test run)."""
-    return {e["id"] for e in mine if e["ev"] == EV_DISPATCH and e.get("role") == "script" and (e.get("why") or "").startswith(word)}
-
-
 def failing_reports(mine: list[dict]) -> list[dict]:
     """Every dev ESCALATE, reviewer FAIL/ESCALATE and red test-run FAIL report of the task, oldest first."""
-    test_ids = script_ids(mine, "test run")
+    test_ids = script_ids(mine, CAUSE_TEST_RUN)
     return [
         e
         for e in mine
@@ -103,26 +99,18 @@ def _reviewer_reports(mine, verdict):
     return sum(1 for e in mine if e["ev"] == EV_REPORT and e["role"] == "reviewer" and e["verdict"] == verdict)
 
 
-PLAN_ERROR_RE = re.compile(rf"^\s*{PLAN_ERROR}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the task file is wrong, not the dev
-
-
 def _plan_error(e):
     """-> the reviewer's `PLAN-ERROR:` text when report event E is a reviewer FAIL that carries one, else None."""
     if e["ev"] != EV_REPORT or e.get("role") != "reviewer" or e["verdict"] != FAIL:
         return None
-    m = PLAN_ERROR_RE.search(read_text(e["file"]))
-    return (m.group(1)[:300] or "no detail given") if m else None
-
-
-SPEC_CONFLICT_RE = re.compile(rf"^\s*{SPEC_CONFLICT}:\s*(.*)$", re.MULTILINE)  # reviewer report line: the Done line contradicts the plan; the lead is asked
+    return marks(e)[MARK_PLAN_ERROR] or None
 
 
 def _spec_conflict(e):
     """-> the reviewer's `SPEC-CONFLICT:` text when report event E is a reviewer FAIL that carries one, else None."""
     if e["ev"] != EV_REPORT or e.get("role") != "reviewer" or e["verdict"] != FAIL:
         return None
-    m = SPEC_CONFLICT_RE.search(read_text(e["file"]))
-    return (m.group(1)[:300] or "no detail given") if m else None
+    return marks(e)[MARK_SPEC_CONFLICT] or None
 
 
 def _failed_review_reports(mine):
@@ -142,8 +130,8 @@ def _failed_rounds(mine):
 
 
 def _extra_rounds_ran(mine):
-    """Extra dev rounds the task already got (dispatches with the EXTRA_ROUND_WHY reason)."""
-    return sum(1 for e in mine if e["ev"] == EV_DISPATCH and EXTRA_ROUND_WHY in (e.get("why") or ""))
+    """Extra dev rounds the task already got (dispatches the event log marks as extra review rounds)."""
+    return sum(1 for e in mine if e["ev"] == EV_DISPATCH and extra_round(e))
 
 
 def _reports(mine, role, verdict, ids=None):
@@ -161,9 +149,9 @@ class _TaskState:
     def __init__(self, a, task, mine):
         self.rounds = _failed_rounds(mine)
         self.dev_esc = _reports(mine, "dev", ESCALATE)
-        self.test_ids = script_ids(mine, "test run")
-        self.qual_ids = script_ids(mine, "quality run")
-        self.gate_ids = script_ids(mine, "task gates")
+        self.test_ids = script_ids(mine, CAUSE_TEST_RUN)
+        self.qual_ids = script_ids(mine, CAUSE_QUALITY_RUN)
+        self.gate_ids = script_ids(mine, CAUSE_TASK_GATES)
         self.test_fails = _reports(mine, None, FAIL, self.test_ids)
         self.dev_done = _reports(mine, "dev", DONE)
         self.sonnet_dev = sonnet_dev_dispatched(mine)

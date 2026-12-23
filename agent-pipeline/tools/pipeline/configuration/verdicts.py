@@ -1,5 +1,7 @@
 """Verdict words, role names, the role table (allowed verdicts), auditors and merge marks."""
 
+import re
+
 # verdict words (first line of a report: `VERDICT: X`)
 # PASS_WITH_MANUAL (acceptance step: every automatic check passed, only `eyes:` (MANUAL) items remain for the human reviewer; the driver counts it as passed) is in the tuple: bandit B105 flags a string assigned to a name that contains PASS
 PASS, FAIL, DONE, ESCALATE, BLOCKED, PASS_WITH_MANUAL = "PASS", "FAIL", "DONE", "ESCALATE", "BLOCKED", "PASS-WITH-MANUAL"
@@ -109,3 +111,183 @@ RETRY_NOTE_FLAG = ' --note "edit <path>:<line> to the replacement text"'  # appe
 RETRY_NOTE_RULE = "note: --note names a repo path (edit <path>:<line> ...), or --field F --value V pairs edit a task-file line (as cs-plan edit-task); verdict words: {verdicts}"  # {verdicts}: the role's allowed verdicts
 NON_AGENT_STEP_PREFIXES = ("merge", "script")  # step-name prefixes the driver runs without an agent: no note
 REVIEW_STEP_PREFIX = "review"  # step-name prefix of a reviewer step
+
+# `why` texts of the script and dispatch reasons (the log reads them as prefixes; text is fixed, the readers match it)
+E1_WHY = {
+    "a": "E1(a): dev gate stayed red after the Haiku tries; Sonnet dev",
+    "b": "E1(b): dev escalated; Sonnet dev",
+    "c": "E1(c): reviewer escalated; Sonnet reviewer",
+    "d": "E1(d): fix-gate fix failed (BLOCKED or red re-merge); Sonnet fix",
+}  # e1.model_for: the why of an E1 escalation, by letter
+E1_LETTER_RE = re.compile(r"E1\([a-d]\)")  # routing_log: a Sonnet dispatch's why that names its E1 letter
+ROUTE_PREFIX = "route:"  # routing_log: the why prefix of a logged route
+UNLOGGED_WHY = "route: unlogged: Sonnet dispatch with no E1(x) letter"  # the why _disp writes when a Sonnet route is unlogged
+PREFLIGHT_WHY = "report preflight: the dev report checked against the task's Done line by script; FAIL goes back to the dev"  # report_preflight: the why of the preflight step
+DOCFIX_WHY = "docfix: repeated docs-only one-line finding applied by script, then the reviewer runs again"  # steps_docfix: the why of the docs fix
+ENV_REPAIR_WHY = "environment repair (worktree_setup rerun in the job worktree)"  # steps_env: `why` prefix of the repair dispatch
+VERIFY_WHY = (
+    "blocked dev checks: Test lines and gates in the job worktree; green goes to review, red goes back to the dev"  # steps_verify: the why of the check step
+)
+TEST_RUN_WHY = "test run"  # steps_env: the red step kind of a test run that runs again after the repair
+TASK_GATES_WHY = "task gates"  # steps_env: the red step kind of task gates that runs again after the repair
+QUALITY_RUN_WHY = "quality run"  # the red step kind of a quality run
+ESCALATION_GATE_WHY = "escalation gate"  # the why of the escalation gate step
+PREREVIEW_WHY = "local pre-review"  # the why of the local pre-review step
+RESEARCH_APPLY_WHY = "research apply"  # the why of the research apply step
+
+# event cause fields: a dispatch or report event carries them (event_cause.py reads them, the old why and reason text is the fallback)
+EVENT_CAUSE_KEY = "cause"  # dispatch event field: the cause (one of EVENT_CAUSES)
+EVENT_EXTRA_ROUND_KEY = "extra_round"  # dispatch event field: a bool, the dispatch is an extra review round
+EVENT_REASON_CODE_KEY = "reason_code"  # report event field: the reason code (one of EVENT_REASON_CODES)
+# step kind fields: a dispatch event carries `kind` (one of EVENT_KINDS); the kind of a step reads it first, the step id prefix is the fallback (steps_fields.step_kind)
+EVENT_KIND_KEY = "kind"  # dispatch event field: the step kind (one of EVENT_KINDS)
+EVENT_KNOWN_KEY = "known"  # dispatch event field: the ids of the task files present when the fix-plan round started; task files outside it are the round's own (a list of task ids)
+EVENT_ANSWERS_KEY = "answers"  # dispatch event field: the report id this dispatch reacts to (a str; a late merge batch carries a list of ids); event_links.py reads it, the position reading is the fallback
+KIND_FIX_PLAN = "fix-plan"  # step kind: a fix-plan architect round
+KIND_AUDIT = "audit"  # step kind: an audit step (AUDIT_STEP_PREFIX)
+KIND_MERGE = "merge"  # step kind: a wave merge step (MERGE_STEP_PREFIX)
+KIND_OTHER = "other"  # step kind: no kind word matched
+EVENT_KINDS = (KIND_FIX_PLAN, KIND_AUDIT, KIND_MERGE, KIND_OTHER)
+AUDIT_STEP_PREFIX = "audit-"  # step id prefix of an audit step (audit-sec-2, audit-arch-opus)
+# task file header: a fix task carries `Origin: fix-plan` (fix_task_ids reads it)
+ORIGIN_HEADER = "Origin"  # task file header name
+ORIGIN_FIX_PLAN = "fix-plan"  # Origin header value of a task a fix plan wrote
+CAUSE_E1A, CAUSE_E1B, CAUSE_E1C, CAUSE_E1D = "e1a", "e1b", "e1c", "e1d"  # E1 escalations, by letter (E1_WHY)
+CAUSE_ROUTE = "route"  # a logged route: the `route:` prefix or an E1 letter in the why
+CAUSE_TEST_RUN = "test_run"  # red test run step
+CAUSE_QUALITY_RUN = "quality_run"  # red quality run step
+CAUSE_TASK_GATES = "task_gates"  # red task gates step
+CAUSE_ENV_REPAIR_TEST = "env_repair_test"  # environment repair before a test run
+CAUSE_ENV_REPAIR_GATES = "env_repair_gates"  # environment repair before task gates
+CAUSE_ESCALATION_GATE = "escalation_gate"  # escalation gate step
+CAUSE_PREFLIGHT = "preflight"  # report preflight step
+CAUSE_PREREVIEW = "prereview"  # local pre-review step
+CAUSE_JOB_CHECK = "job_check"  # job check step
+CAUSE_SCOPE = "scope"  # scope list step
+CAUSE_DOCFIX = "docfix"  # docs-only fix step
+CAUSE_VERIFY = "verify"  # blocked dev checks step
+CAUSE_RESEARCH_APPLY = "research_apply"  # research apply step
+CAUSE_OTHER = "other"  # no cause word matched
+EVENT_CAUSES = (
+    CAUSE_E1A,
+    CAUSE_E1B,
+    CAUSE_E1C,
+    CAUSE_E1D,
+    CAUSE_ROUTE,
+    CAUSE_TEST_RUN,
+    CAUSE_QUALITY_RUN,
+    CAUSE_TASK_GATES,
+    CAUSE_ENV_REPAIR_TEST,
+    CAUSE_ENV_REPAIR_GATES,
+    CAUSE_ESCALATION_GATE,
+    CAUSE_PREFLIGHT,
+    CAUSE_PREREVIEW,
+    CAUSE_JOB_CHECK,
+    CAUSE_SCOPE,
+    CAUSE_DOCFIX,
+    CAUSE_VERIFY,
+    CAUSE_RESEARCH_APPLY,
+    CAUSE_OTHER,
+)
+CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER = (
+    "no_verdict",
+    "no_report",
+    "stub",
+    "check_error",
+    "killed",
+    "other",
+)  # reason codes of a report event: the unclear reasons of the auto retry, a killed run, and other
+EVENT_REASON_CODES = (CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER)
+NO_VERDICT_REASON = "no clear verdict"  # the reason of a report with no `VERDICT:` line that the role's safe verdict answers
+UNCLEAR_REASONS = (
+    NO_VERDICT_REASON,
+    NO_REPORT_REASON,
+    STUB_REASON,
+    CHECK_ERROR_REASON,
+)  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
+KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way
+
+# status block: one fenced JSON object in a report (report_marks.py reads it, verdicts.status_block parses it)
+STATUS_FENCE = "json status"  # info string of the fence: a line ```json status opens it, a line ``` closes it
+EVENT_MARKS_KEY = "marks"  # report event field: the marks of the report (report_marks.record_marks)
+STATUS_BLOCK_ASK = (  # the text the briefs and agent files ask for (task-6 wires it in)
+    "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict "
+    "(the same word as the VERDICT line) and the keys of the marks you found, then a line ```; "
+    "the VERDICT line stays the first line. "
+    'Mark keys and shapes: counts {"wrong": int, "risky": int, "nit": int}; plan_error str; '
+    'spec_conflict str; plan_gap {"cause": str, "text": str}; no_fix str; exact_fix bool; need str; '
+    'check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {"kind": str, "why": str}; '
+    "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str. Leave out a mark you did not find."
+)
+# mark names: the keys of a report's marks (report event field EVENT_MARKS_KEY) and of its status block
+MARK_VERDICT = "verdict"  # status block only: the verdict word, one of VERDICT_STRICTNESS
+MARK_COUNTS = "counts"  # {"wrong": int, "risky": int, "nit": int}: the reviewer counts line
+MARK_PLAN_ERROR = "plan_error"  # str: the PLAN-ERROR line text
+MARK_SPEC_CONFLICT = "spec_conflict"  # str: the SPEC-CONFLICT line text
+MARK_PLAN_GAP = "plan_gap"  # {"cause": str, "text": str}: the ESCALATE PLAN GAP line
+MARK_NO_FIX = "no_fix"  # str: the NO FIX line reason
+MARK_EXACT_FIX = "exact_fix"  # bool: an EXACT-FIX line
+MARK_NEED = "need"  # str: the merger NEED line text
+NEED_MAX = 200  # the longest merger NEED text kept (verdicts merger reason, report_marks text mark)
+MARK_CHECK_ERROR = "check_error"  # bool: a CHECK-ERROR line
+MARK_DIFF_SHA = "diff_sha"  # str: the diff-sha of a pre-review FAIL
+MARK_NIT_ONLY = "nit_only"  # bool: counts with nits only
+MARK_GATES_LINE = "gates_line"  # bool: a Gates: line
+MARK_ESCALATE_REASON = "escalate_reason"  # str: the ESCALATE reason ("" when none)
+MARK_GATE = "gate"  # {"kind": str, "why": str}: the judge FAIL line
+MARK_LOCAL_DOWN = "local_down"  # bool: the local model down marker
+MARK_GAP_TASKS = "gap_tasks"  # status block only: int, the GAP-TASKS count of a plan review
+MARK_RETRO = "retro"  # status block only: list of [kind, text] pairs, the RETRO signals of retro-numbers.md
+MARK_SOURCE = "source"  # stored marks only: where the marks came from, SOURCE_BLOCK or SOURCE_TEXT
+SOURCE_BLOCK = "block"  # the marks hold a status block of the report
+SOURCE_TEXT = "text"  # the marks were read from the report text (no status block, or an old event)
+MARK_KEYS = (
+    MARK_COUNTS,
+    MARK_PLAN_ERROR,
+    MARK_SPEC_CONFLICT,
+    MARK_PLAN_GAP,
+    MARK_NO_FIX,
+    MARK_EXACT_FIX,
+    MARK_NEED,
+    MARK_CHECK_ERROR,
+    MARK_DIFF_SHA,
+    MARK_NIT_ONLY,
+    MARK_GATES_LINE,
+    MARK_ESCALATE_REASON,
+    MARK_GATE,
+    MARK_LOCAL_DOWN,
+)
+# the Python type each block field and stored mark must have; a wrong type drops that field alone
+MARK_TYPES = {
+    MARK_COUNTS: dict,
+    MARK_PLAN_ERROR: str,
+    MARK_SPEC_CONFLICT: str,
+    MARK_PLAN_GAP: dict,
+    MARK_NO_FIX: str,
+    MARK_EXACT_FIX: bool,
+    MARK_NEED: str,
+    MARK_CHECK_ERROR: bool,
+    MARK_DIFF_SHA: str,
+    MARK_NIT_ONLY: bool,
+    MARK_GATES_LINE: bool,
+    MARK_ESCALATE_REASON: str,
+    MARK_GATE: dict,
+    MARK_LOCAL_DOWN: bool,
+    MARK_GAP_TASKS: int,
+    MARK_RETRO: list,
+}
+# verdict strictness: a higher rank is stricter; a block can only raise the rank of a report's verdict
+VERDICT_STRICTNESS = {
+    PASS: 0,
+    DONE: 0,
+    CLEAN: 0,
+    PASS_WITH_MANUAL: 0,
+    LANDED: 1,
+    SKIPPED: 2,
+    FIXES: 3,
+    FAIL: 4,
+    MISSING: 5,
+    ESCALATE: 6,
+    BLOCKED: 7,
+}
+SUCCESS_VERDICTS = (PASS, DONE, CLEAN, PASS_WITH_MANUAL)  # a block may not claim these over a report's verdict: it becomes the role's safe verdict

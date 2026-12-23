@@ -3,8 +3,16 @@
 import os
 
 from . import task_text
-from .configuration import LINE_CITE_ASK_RE, LINE_CITE_PREFIX, LINE_CITE_RE
+from .configuration import COVERS_NO_LINE_CITES, LINE_CITE_ASK_RE, LINE_CITE_PREFIX, LINE_CITE_RE
 from .util import read_text
+
+
+def asks_no_line_cites(text, done_value) -> bool:
+    """-> True when TEXT's Covers header names `no_line_cites`, or, without a valid header, when DONE_VALUE (one Done line) asks for no line cites (LINE_CITE_ASK_RE)."""
+    decided = task_text.declared(text, COVERS_NO_LINE_CITES)
+    if decided is not None:
+        return decided
+    return bool(LINE_CITE_ASK_RE.search(done_value))
 
 
 def find_line_cites(text) -> list[str]:
@@ -17,7 +25,7 @@ def check_no_line_cites(d, tid) -> list[str]:
     text = read_text(os.path.join(d, tid + ".md"))
     problems = []
     for _, value in task_text.lines(text, "Done"):
-        if not LINE_CITE_ASK_RE.search(value):
+        if not asks_no_line_cites(text, value):
             continue
         hits = find_line_cites(value)
         if hits:

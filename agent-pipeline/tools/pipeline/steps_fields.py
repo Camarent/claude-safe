@@ -3,8 +3,24 @@
 import os
 import re
 
-from .configuration import WORK_DIR
-from .plan_files import task_type
+from .configuration import (
+    ARCHITECT,
+    AUDIT_STEP_PREFIX,
+    EV_DISPATCH,
+    EV_REPORT,
+    EVENT_KIND_KEY,
+    EVENT_KINDS,
+    EVENT_KNOWN_KEY,
+    FIX_PLAN,
+    KIND_AUDIT,
+    KIND_FIX_PLAN,
+    KIND_MERGE,
+    KIND_OTHER,
+    MERGE_STEP_PREFIX,
+    WORK_DIR,
+)
+from .plan_files import plan_digest, task_type
+from .task_text import mark_fix_origin, task_ids
 from .util import read_text, work_path
 
 ESCALATE_COLON_RE = re.compile(r"^\s*(?:VERDICT:\s*)?ESCALATE:[ \t]*(.*)$", re.MULTILINE)  # `ESCALATE: <reason>`, text after the colon
@@ -26,3 +42,57 @@ def task_type_field(d, stage, tid) -> str:
     """-> the Type header of task TID's task file ("" when the file or the header is absent; plan_files.task_type gives `code` for no header)."""
     text = read_text(work_path(os.path.join(d, WORK_DIR, stage), tid + ".md"))
     return task_type(text) if TYPE_HEADER_RE.search(text) else ""
+
+
+def kind_of_task(task_id) -> str:
+    """-> the kind of a step from its id: fix-plan, audit or merge by prefix, else other; None or "" is other."""
+    tid = str(task_id or "")
+    if tid.startswith(FIX_PLAN):
+        return KIND_FIX_PLAN
+    if tid.startswith(AUDIT_STEP_PREFIX):
+        return KIND_AUDIT
+    if tid.startswith(MERGE_STEP_PREFIX):
+        return KIND_MERGE
+    return KIND_OTHER
+
+
+def dispatch_kinds(evs) -> dict:
+    """-> {dispatch id: kind} for the dispatch events whose `kind` field is a listed kind (EVENT_KINDS); other events are left out."""
+    return {e.get("id"): e[EVENT_KIND_KEY] for e in evs if e.get("ev") == EV_DISPATCH and e.get(EVENT_KIND_KEY) in EVENT_KINDS}
+
+
+def fix_plan_known(evs, stage_dir) -> list:
+    """-> the known task ids a fix-plan architect dispatch carries: the first `known` of a fix-plan dispatch that has no fix-plan report after it (a killed round), else the task ids of STAGE_DIR now."""
+    kinds = dispatch_kinds(evs)
+    carried = None
+    for e in evs:
+        if step_kind(e, kinds) != KIND_FIX_PLAN:
+            continue
+        if e.get("ev") == EV_REPORT:
+            carried = None
+        elif e.get("ev") == EV_DISPATCH and carried is None and e.get(EVENT_KNOWN_KEY) is not None:
+            carried = e[EVENT_KNOWN_KEY]
+    return list(carried) if carried is not None else task_ids(stage_dir)
+
+
+def step_kind(e, kinds=None) -> str:
+    """-> the kind of event E: its `kind` field when listed, else the kind of its dispatch (KINDS from dispatch_kinds) when E is a report, else kind_of_task of its task (its id when it has no task)."""
+    field = e.get(EVENT_KIND_KEY)
+    if field in EVENT_KINDS:
+        return field
+    if e.get("ev") == EV_REPORT and kinds and e.get("id") in kinds:
+        return kinds[e["id"]]
+    return kind_of_task(e.get("task") or e.get("id"))
+
+
+def fix_round_fields(w, evs, d) -> dict:
+    """-> the event fields of dispatch D of stage folder W: a fix-plan architect round carries its plan digest and its known task ids (EVENT_KNOWN_KEY); any other dispatch carries none."""
+    if d["role"] != ARCHITECT or step_kind(d) != KIND_FIX_PLAN:
+        return {}
+    return {"plan": plan_digest(w), EVENT_KNOWN_KEY: fix_plan_known(evs, w)}
+
+
+def mark_round_origin(w, d) -> None:
+    """A fix-plan round's dispatch D (of stage folder W) with a known list marks the task files it added with the Origin header; any other dispatch writes nothing."""
+    if EVENT_KNOWN_KEY in d and step_kind(d) == KIND_FIX_PLAN:
+        mark_fix_origin(w, d[EVENT_KNOWN_KEY])

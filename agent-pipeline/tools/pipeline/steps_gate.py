@@ -2,15 +2,14 @@
 and the reading of its verdict. Moved out of steps.py; steps.py re-exports the names. This module never imports pipeline.steps."""
 
 import os
-import re
 
 from .configuration import (
+    CAUSE_TASK_GATES,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
     FAIL,
     GATE_PLAN_ERROR,
-    LOCAL_MODEL_DOWN_MARKER,
     MODEL_SONNET,
     PHASES_DIR,
     PLAN_NOTES_FILE,
@@ -19,20 +18,20 @@ from .configuration import (
     repo_dir,
     tool_cmd,
 )
+from .configuration.verdicts import MARK_GATE, MARK_LOCAL_DOWN, MARK_PLAN_GAP
+from .event_cause import script_ids
+from .event_links import gate_dispatch
+from .report_marks import marks
 from .stagedir import resolve_stage
 from .steps_dispatch import gate_on
-from .steps_history import failed_event, failing_reports, hint, script_ids
+from .steps_history import failed_event, failing_reports, hint
 from .steps_review import _script
 from .util import read_text
 from .worktrees import job_diff, job_dirty, job_heads
 
-PLAN_GAP_RE = re.compile(
-    r"^\s*(?:VERDICT:\s*)?ESCALATE: PLAN GAP ?[:\-\u2013\u2014](?:\s*(missing|wrong-name|test-line|other)\s*:)?", re.MULTILINE
-)  # a dev report line: the plan lacks something the task depends on (any separator: a Haiku dev wrote "PLAN GAP -"); group 1 is the optional cause tag of the new format, None on an old line
-
 
 def _plan_gap(last):
-    return last["verdict"] == ESCALATE and bool(PLAN_GAP_RE.search(read_text(last["file"])))
+    return last["verdict"] == ESCALATE and bool(marks(last)[MARK_PLAN_GAP])
 
 
 def _no_edit_first_run(a, task, mine, last):
@@ -60,7 +59,7 @@ def _paid_dev_retry(r):
 
 def _after_task_gates_red(mine):
     """True when the last event is a task-gates report: the judge reads dev/reviewer/test failures, not gate output."""
-    return bool(mine) and mine[-1].get("id") in script_ids(mine, "task gates")
+    return bool(mine) and mine[-1].get("id") in script_ids(mine, CAUSE_TASK_GATES)
 
 
 def _judge_applies(a, task, mine, r):
@@ -78,18 +77,14 @@ def _gate(a, task, mine, rid, r):
 
 def _gate_after_failure(a, task, mine, rid, f, r):
     """The judge step after the live failure F: dispatch the gate script first, then veto on its FAIL, else `r` as it was."""
-    after = _events_after(mine, f)
-    gate = next((e for e in after if e["ev"] == EV_DISPATCH and (e.get("why") or "").startswith("escalation gate")), None)
+    full = getattr(a, "orch_events", None) or mine
+    gate = gate_dispatch(full, mine, f)
     if gate is None:
         return _gate_script(a, task, mine, rid)
-    rep = next((e for e in after if e["ev"] == EV_REPORT and e["id"] == gate["id"]), None)
+    rep = next((e for e in full if e["ev"] == EV_REPORT and e["id"] == gate["id"]), None)
     if rep and rep["verdict"] == FAIL:
         return _gate_veto(a, task, f, rep)
     return r
-
-
-def _events_after(mine, f):
-    return mine[max(i for i, e in enumerate(mine) if e is f) + 1 :]
 
 
 def _gate_files(a):
@@ -114,9 +109,6 @@ def _gate_script(a, task, mine, rid):
     )
 
 
-GATE_VERDICT_RE = re.compile(r"^judge FAIL(?: \[(\w+)\])?: ?(.*)$")
-
-
 GATE_FALLBACK_TAG = "gate-veto-fallback"  # session tag and metrics id of the Haiku answer when the judge report marks the local model down
 
 
@@ -128,11 +120,10 @@ def _haiku_veto(a):
 
 
 def _gate_veto(a, task, f, rep, haiku=None):
-    text = read_text(rep["file"])
-    line = [*text.split("\n", 2), "", ""][1]
-    m = GATE_VERDICT_RE.match(line)
-    kind, why = (m[1] or "", m[2]) if m else ("", line)
-    if LOCAL_MODEL_DOWN_MARKER in text:  # the judge report marks the local model down: one metered Haiku session confirms the veto reason
+    got = marks(rep)
+    kind, why = got[MARK_GATE]["kind"], got[MARK_GATE]["why"]
+    if got[MARK_LOCAL_DOWN]:  # the judge report marks the local model down: one metered Haiku session confirms the veto reason
+        text = read_text(rep["file"])  # the Haiku prompt reads the report text; the route above does not
         filled = (haiku if haiku is not None else _haiku_veto(a))(f"Escalation gate FAIL report:\n{text[:2000]}")
         if filled:
             why = filled[:300]

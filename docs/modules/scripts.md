@@ -40,6 +40,7 @@ They check code, gate a branch before PR, and copy `agent-pipeline/` into `~/.cl
 - [qrun_parts.py](../../agent-pipeline/tools/qrun_parts.py) - summary and excerpt parsers of a finished test command's output, used by the qrun wrapper. [cmd_guard_rules.py](../../agent-pipeline/tools/cmd_guard_rules.py) and [review_guard_rules.py](../../agent-pipeline/tools/review_guard_rules.py) hold the rules their guard scripts call; the guards keep the entry points.
 - [worktree_setup.py](../../agent-pipeline/tools/pipeline/worktree_setup.py), [worktree_refresh.py](../../agent-pipeline/tools/pipeline/worktree_refresh.py) and [worktree_marks.py](../../agent-pipeline/tools/pipeline/worktree_marks.py) - seed, refresh and merged-state of a job worktree, split from the worktree module. `refresh` keeps the untracked files of the job worktree; a file that would collide with the rebase is moved aside, never deleted.
 - [gate_slots.py](../../agent-pipeline/tools/pipeline/gate_slots.py) - the host-wide gate cap (`gate_slots`, 0 = no cap).
+- [event_links.py](../../agent-pipeline/tools/pipeline/event_links.py) - the answers key of a dispatch event: `answers_of` reads it, and the readers pair the reviewer, gate, late merge and scope events by report id, with the position reading as fallback.
 - [graph_merge_steps.py](../../agent-pipeline/tools/pipeline/graph_merge_steps.py) - the merge steps of a wave. [graph.py](../../agent-pipeline/tools/pipeline/graph.py) decides when they run.
 - [cli_orch_verdicts.py](../../agent-pipeline/tools/pipeline/cli_orch_verdicts.py) - report verdicts for `orch.py`: the verdict of a finished agent, its reason, and one automatic retry of an unclear report. `wip_commit` commits the live job worktree under a WIP subject before a cut dev session is retried; `_auto_retry` runs the agent once more for an unclear verdict.
 - [audit_format.py](../../agent-pipeline/tools/pipeline/audit_format.py) - audit brief builders: the audit prompt, its checklist and the re-audit clause.
@@ -61,6 +62,7 @@ They check code, gate a branch before PR, and copy `agent-pipeline/` into `~/.cl
 - Split from [localdev.py](../../agent-pipeline/tools/localmodel/localdev.py): [localdev_pack.py](../../agent-pipeline/tools/localmodel/localdev_pack.py), [localdev_prompt.py](../../agent-pipeline/tools/localmodel/localdev_prompt.py).
 - Split from [agent_files.py](../../agent-pipeline/tools/localmodel/agent_files.py): [agent_files_rules.py](../../agent-pipeline/tools/localmodel/agent_files_rules.py).
 - Split from [plan_context.py](../../agent-pipeline/tools/localmodel/plan_context.py): [plan_context_parts.py](../../agent-pipeline/tools/localmodel/plan_context_parts.py).
+- Retro phases of the stage graph (last steps of a stage: retro numbers, feature problems file, cost digest): [graph_retro.py](../../agent-pipeline/tools/pipeline/graph_retro.py).
 - Split from [ask_code.py](../../agent-pipeline/tools/search/ask_code.py): [ask_index.py](../../agent-pipeline/tools/search/ask_index.py).
 
 ## Invariants and gotchas

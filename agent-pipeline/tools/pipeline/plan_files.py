@@ -17,6 +17,7 @@ from .configuration import (
     is_ui_path,
     tool_cmd,
 )
+from .plan_covers import covers_text
 from .plan_phases import (
     FINISH_RE as FINISH_RE,
 )
@@ -493,6 +494,6 @@ def render_task(e, a, paths, cfg=None) -> str:
     modes = "".join(mode_line(m)[1] + "\n" for m in getattr(a, "mode", None) or [])  # one Mode line per --mode value; none when absent
     return (
         f"# {e['id']}: {e['title']}\nUI: {ui}\nWave: W{e['wave']}\n{depends_line(e.get('depends', []))}{kind}{outs}{ins}{modes}\n"  # no Goal line: it would repeat the title
-        f"Predicted paths: {', '.join(paths)}\nPattern: {pat}\n{aff}\n"
+        f"Predicted paths: {', '.join(paths)}\n{covers_text(getattr(a, 'covers', ''))}Pattern: {pat}\n{aff}\n"
         f"Test: {cmd}\nDone: {a.done}\nturns <= {a.turns}\nReply in 3 lines: files changed, test result, ESCALATE.\n"
     )
