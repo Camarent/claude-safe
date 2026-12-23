@@ -415,6 +415,13 @@ class DecisionInventoryFormatTest(unittest.TestCase):
     def test_repository_fragments_pass(self) -> None:
         self.assertEqual(check_folder(FOLDER, REPO_ROOT), [])
 
+    def test_repository_fragments_have_no_open_row(self) -> None:
+        self.assertEqual(_open_rows(FOLDER), [])
+
+    def test_open_row_is_returned_and_converted_row_is_not(self) -> None:
+        self._write("runtime-event-cause.md", [_row(), _row(path="src/mod.py:5", symbol="Router.route", phase="03-fix-origin", status="converted")])
+        self.assertEqual(_open_rows(self.folder), [_cells(_row())])
+
     def test_required_fragments_and_gap_list_exist(self) -> None:
         missing = [name for name in (*REQUIRED_FRAGMENTS, GAPS_FILE) if not (FOLDER / name).is_file()]
         self.assertEqual(missing, [])
