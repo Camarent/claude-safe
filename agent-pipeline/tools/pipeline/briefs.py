@@ -200,6 +200,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .configuration.verdicts import STATUS_BLOCK_ASK
 from .docs_join_check import task_join_notes
 from .event_cause import script_ids
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
@@ -224,7 +225,7 @@ NAV = (
 def tail(a, rid, allowed, what="your full report") -> str:
     return (
         f" Scratchpad for temp files and logs: {WORK_DIR}/{a.stage}/{SCRATCH_DIR}/ (write nothing temporary elsewhere; delete what you no longer need when you finish)."
-        f" Write {what} to .work/{a.stage}/reports/report-{rid}.md, its FIRST line `VERDICT: {allowed}`, then reply with exactly: REPORT {rid}"
+        f" Write {what} to .work/{a.stage}/reports/report-{rid}.md, its FIRST line `VERDICT: {allowed}`; {STATUS_BLOCK_ASK}. Then reply with exactly: REPORT {rid}"
     )
 
 
@@ -284,6 +285,7 @@ def research_prompt(a, task, rid) -> str:
         " Your reply is the document the task names, not a file: you have no Write tool, so the lead saves your reply as the report."
         " Cite upstream files (outside the repo) as `file.go line 87`: the word line goes between the name and the number, never a colon (`file.go:87`), because the docs cite check fails on a colon cite of a file that is not in the repo."
         " The first line of your reply is `VERDICT: DONE|BLOCKED` (BLOCKED when the question cannot be answered from the tree; then say why in the body), then the document body."
+        f" Finally, {STATUS_BLOCK_ASK}."
         f" Scratchpad for temp files: {WORK_DIR}/{a.stage}/{SCRATCH_DIR}/ (write nothing temporary elsewhere). Report id: {rid}."
     )
 
