@@ -82,7 +82,7 @@ def ready_text(a_dir, repo, cfg, stage, br, final, rnd, *, open_and_note, mark_r
         red = _red(repo, cfg, br, ci[1]) if ci_err is None else None
         if red is None:
             raise gate_err
-        _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)  # new alerts (FAIL) win over both reds
+        _findings_gate(a_dir, repo, cfg, stage, br, final, rnd, str(red))  # new alerts (FAIL) win over both reds
         raise Blocked(f"{red}; {gate_err}")
     if ci_err is not None:  # the PR did not open: nothing to mark ready
         raise ci_err
@@ -95,6 +95,6 @@ def ready_text(a_dir, repo, cfg, stage, br, final, rnd, *, open_and_note, mark_r
     try:
         note = _ci_note(repo, cfg, br, checks)
     except CiRed as red:
-        _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)
+        _findings_gate(a_dir, repo, cfg, stage, br, final, rnd, str(red))
         raise red
     return _with_findings(a_dir, repo, cfg, stage, br, final, rnd, f"{gates}; {opened}; {ready}; {note}")
