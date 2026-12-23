@@ -176,6 +176,7 @@ class BuildPromptTest(unittest.TestCase):
             self.assertIn(name, text)
         self.assertIn("GAP:", text)
         self.assertIn("VERDICT:", text)
+        self.assertIn("as the first line of the report", text)
 
     def test_cover_asks_for_gap_tasks_line(self):
         self.assertIn("GAP-TASKS: n", pr.build_prompt(pr.KIND_COVER, "feat", "r.md"))

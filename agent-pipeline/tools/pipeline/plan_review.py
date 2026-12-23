@@ -108,7 +108,7 @@ def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) ->
         "An Inputs path that is the Outputs of a task the reader lists in Depends: is not missing: the plan makes it. Do not report it.\n"
         f"{ui_check}"
         f"Write your report to {report_path}. For each problem write one line `GAP: <what is missing or wrong, and where>`.{gap_tasks}\n"
-        "End with exactly one line `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (gaps the architect can fix) or `VERDICT: BLOCKED` (the request cannot be planned as written).\n"
+        "Put exactly one line as the first line of the report: `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (gaps the architect can fix) or `VERDICT: BLOCKED` (the request cannot be planned as written).\n"
         f"{STATUS_BLOCK_ASK}"
     )
 

@@ -82,6 +82,32 @@ class StatusBlockAskTest(unittest.TestCase):
         self.assertIsNone(verdicts.status_block(copied))
         self.assertEqual(verdicts.verdict(REVIEWER, copied)[0], FAIL)
 
+    def test_ask_names_every_mark_key_and_shape(self):
+        for key in (
+            "verdict",
+            "counts",
+            "plan_error",
+            "spec_conflict",
+            "plan_gap",
+            "no_fix",
+            "exact_fix",
+            "need",
+            "check_error",
+            "nit_only",
+            "gates_line",
+            "escalate_reason",
+            "gate",
+            "local_down",
+            "gap_tasks",
+            "retro",
+            "diff_sha",
+        ):
+            with self.subTest(key=key):
+                self.assertIn(key, STATUS_BLOCK_ASK)
+        for shape in ('{"wrong": int, "risky": int, "nit": int}', '{"cause": str, "text": str}', '{"kind": str, "why": str}'):
+            with self.subTest(shape=shape):
+                self.assertIn(shape, STATUS_BLOCK_ASK)
+
 
 if __name__ == "__main__":
     unittest.main()

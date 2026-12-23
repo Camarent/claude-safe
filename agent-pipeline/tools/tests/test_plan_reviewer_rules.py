@@ -33,6 +33,7 @@ class PlanReviewerRules(unittest.TestCase):
     def test_report_format_lines_unchanged(self):
         self.assertIn("- one line per gap: `GAP: <text>`", self.text)
         self.assertIn("`VERDICT: DONE` (no gaps), `VERDICT: FAIL` (one or more gaps)", self.text)
+        self.assertIn("- the first line of the report: `VERDICT: DONE`", self.text)
 
     def test_test_line_gate_usage_rule(self):
         self.assertIn("Check each `Test:` line against the usage of its gate script (`gate_usage`)", self.text)

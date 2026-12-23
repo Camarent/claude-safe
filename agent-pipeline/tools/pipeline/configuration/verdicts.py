@@ -210,7 +210,15 @@ KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as 
 # status block: one fenced JSON object in a report (report_marks.py reads it, verdicts.status_block parses it)
 STATUS_FENCE = "json status"  # info string of the fence: a line ```json status opens it, a line ``` closes it
 EVENT_MARKS_KEY = "marks"  # report event field: the marks of the report (report_marks.record_marks)
-STATUS_BLOCK_ASK = "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict (the same word as the VERDICT line) and the keys of the marks you found, then a line ```; the VERDICT line stays the first line"  # the text the briefs and agent files ask for (task-6 wires it in)
+STATUS_BLOCK_ASK = (  # the text the briefs and agent files ask for (task-6 wires it in)
+    "end the report with one fenced block: a line ```json status, then one JSON object with the key verdict "
+    "(the same word as the VERDICT line) and the keys of the marks you found, then a line ```; "
+    "the VERDICT line stays the first line. "
+    'Mark keys and shapes: counts {"wrong": int, "risky": int, "nit": int}; plan_error str; '
+    'spec_conflict str; plan_gap {"cause": str, "text": str}; no_fix str; exact_fix bool; need str; '
+    'check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {"kind": str, "why": str}; '
+    "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str. Leave out a mark you did not find."
+)
 # mark names: the keys of a report's marks (report event field EVENT_MARKS_KEY) and of its status block
 MARK_VERDICT = "verdict"  # status block only: the verdict word, one of VERDICT_STRICTNESS
 MARK_COUNTS = "counts"  # {"wrong": int, "risky": int, "nit": int}: the reviewer counts line
