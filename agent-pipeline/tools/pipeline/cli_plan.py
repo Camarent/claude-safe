@@ -9,7 +9,7 @@
     cs-plan next-phase --feature F                        JSON of the first open phase whose depends are done
     cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished stage's folder aside first)
     cs-plan task --stage S --id N --title T --paths p1,p2 --test CMD --done TEXT [--wave W] [--depends N,M]
-                 [--pattern file:line] [--affected "tests|none"] [--turns 25]
+                 [--pattern file:line] [--affected "tests|none" (adds to the computed importer list)] [--turns 25]
                  [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...   task-N.md + TASKS.md entry + Graph (same-wave tasks must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are merged
     cs-plan edit-task --stage S --id N --wave W           move task-N to wave W; refused when it shares Predicted paths with a task of W or goes ahead of a depends target
@@ -81,7 +81,7 @@ from .configuration import (
     project,
 )
 from .fixer_hook import read_open_asks
-from .plan_affected_set import expected_tests
+from .plan_affected_set import with_computed
 from .plan_amend import amend_phase
 from .plan_backup import backup_root_plan
 from .plan_covers import check_pairs as check_covers_pairs
@@ -235,10 +235,8 @@ def _known_deps(a, ents):
 
 
 def _affected_value(a, paths) -> str:
-    """The `Affected tests:` value: --affected when given; else the test files that import the predicted paths (affected.importers over the repo's AFFECTED_SOURCE_ROOT)."""
-    if a.affected:
-        return a.affected
-    return ",".join(expected_tests(a.dir, paths))
+    """The `Affected tests:` value: the --affected entries (`none` adds nothing), then every test file that imports the predicted paths (expected_tests) not already listed by path or bare name; `none` when both are empty."""
+    return with_computed(a.affected, a.dir, paths)
 
 
 def _check_room(d, ents):

@@ -20,7 +20,7 @@ from .configuration import (
     SNAPSHOT_SUFFIXES_KEY,
     project,
 )
-from .plan_files import paths_in, task_affected_tests
+from .plan_files import csv, paths_in, task_affected_tests
 from .plan_ptest import runs_ptest
 from .util import read_text
 
@@ -56,6 +56,15 @@ def expected_tests(repo, paths) -> list[str]:
         run=gitx.run,
     )
     return sorted(set(py_tests) | set(markup))
+
+
+def with_computed(given, repo, paths) -> str:
+    """-> the `Affected tests:` value: the GIVEN csv entries (`none` adds nothing), then each expected_tests file of PATHS not listed by path or bare name; GIVEN as written when both are empty."""
+    kept = [w for w in csv(given) if w.lower().rstrip(".") != "none"]
+    listed = {n for w in kept for n in (w, os.path.basename(w))}
+    extra = [t for t in expected_tests(repo, paths) if t not in listed and os.path.basename(t) not in listed]
+    items = kept + extra
+    return ",".join(items) if items else (given or "")
 
 
 def _listed_items(text) -> list[str]:
