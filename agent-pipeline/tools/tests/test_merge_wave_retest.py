@@ -91,6 +91,27 @@ class MergedTestsRerunTest(unittest.TestCase):
         self.assertIn(MERGE_RED_MARK, text)
         self.assertIn("check-one", calls)  # the settled task's line runs on the merged tree too
 
+    def test_later_call_with_one_task_runs_the_line_of_the_task_merged_earlier(self):
+        self._briefs(["check-one"], ["check-two"])
+        self._job(T1, "a")
+        first = merge_wave.run(self.t, "s", [T1], runner=self._runner([]))  # T1 alone: merged, its worktree is removed
+        self.assertEqual(first[0], "DONE", first[1])
+        self._job(T2, "b")
+        calls: list[str] = []
+        v, text = merge_wave.run(self.t, "s", [T2], runner=self._runner(calls, red={"check-two"}))
+        self.assertEqual(v, "FAIL", text)
+        self.assertIn(MERGE_RED_MARK, text)
+        self.assertIn("check-one", calls)  # T1 is no longer on the stage, but its merge is recorded: the pair check still runs
+
+    def test_corrupt_merged_task_record_blocks_with_a_verdict(self):
+        self._briefs(["check-one"], ["check-two"])
+        self._job(T1, "a")
+        with open(merge_wave._merged_log(self.t, "s"), "w") as f:
+            f.write("{")  # not JSON: the merge cannot record its task
+        v, text = merge_wave.run(self.t, "s", [T1], runner=self._runner([]))
+        self.assertEqual(v, "BLOCKED", text)
+        self.assertIn("unreadable", text)
+
     def test_test_line_that_times_out_blocks_and_keeps_the_worktrees(self):
         self._briefs(["check-one"], ["check-two"])
         self._job(T1, "a")
