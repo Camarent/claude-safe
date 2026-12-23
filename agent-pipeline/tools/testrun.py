@@ -22,7 +22,6 @@ import wt
 from localmodel.prereview import job_diff
 from pipeline import (
     dev_gate_audit,
-    empty_tests,
     gate_artifacts,
     gate_paths,
     gate_record,
@@ -34,26 +33,29 @@ from pipeline import (
     maincheck,
     worktree,
 )
+from pipeline.changed_select import (
+    _affected_file,
+    _argv_selectors,
+    _changed_test_files,
+    _not_run_note,
+    _red_verdict,
+    _runner_prefixes,
+    _shell_argv,
+    _split,
+    _split_by_runner,
+)
+
+# re-exported: tests read testrun._imported_by_changes
+from pipeline.changed_select import _imported_by_changes as _imported_by_changes
 from pipeline.configuration import (
     ADD_REPO_CMD,
-    AFFECTED_NOT_TEST_PATHS,
     AFFECTED_RUN_MAX,
-    AFFECTED_SKIP_DIRS,
-    AFFECTED_SKIP_FILE,
     AFFECTED_TEST_CMD_KEY,
-    AFFECTED_TEST_DIRS,
-    AFFECTED_TEST_NAME_RE,
     BLOCKED,
     CHAIN_AND,
     CHAIN_SPLIT_RE,
     CITE_DIFF_MAX_CHARS,
     DONE,
-    EMPTY_TEST_DEFAULT,
-    EMPTY_TEST_FILE_KEY,
-    EMPTY_TEST_FILE_RE,
-    EMPTY_TEST_KEY,
-    EMPTY_TEST_MARKER_DEFAULT,
-    EMPTY_TEST_MARKER_KEY,
     FAIL,
     GATE_ARTIFACT_LINE,
     GATE_HEAVY_KEY,
@@ -62,15 +64,9 @@ from pipeline.configuration import (
     GATE_SLOTS_DEFAULT,
     GATE_SLOTS_KEY,
     GATE_TIMEOUT_S,
-    GIT_TIMEOUT_S,
     MARKER_NODE_SEP,
-    NO_DIFF_NOTE,
     NO_TEST_NOTE,
-    REPO_PATH_SEP,
-    SHELL_COMMAND_FLAG_RE,
-    SHELL_RUNNER_WORDS,
     TEST_ENV_KEY,
-    TEST_EXT_CLASS,
     WORK_DIR,
     project,
     repo_dir,
@@ -78,17 +74,24 @@ from pipeline.configuration import (
     work_branch,
 )
 from pipeline.configuration import (
+    JOB_CHECK_TAIL_LINES as TAIL_LINES,
+)
+from pipeline.configuration import (
+    NO_DIFF_NOTE as NO_DIFF_NOTE,  # re-exported: tests read testrun.NO_DIFF_NOTE
+)
+from pipeline.configuration import (
     NOT_GREEN_SKIP_NOTES as NOT_GREEN_SKIP_NOTES,  # re-exported: callers read testrun.NOT_GREEN_SKIP_NOTES
 )
 from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
+
+# re-exported: tests read testrun._import_reader and testrun._empty_test_findings
+from pipeline.empty_tests import _empty_test_findings as _empty_test_findings
+from pipeline.empty_tests import _import_reader as _import_reader
 from pipeline.plan_check import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
 from pipeline.plan_testcmd import bare_part
-from pipeline.util import read_text
 
 TIMEOUT_S = GATE_TIMEOUT_S
-TAIL_LINES = 40
-BLOCKED_EXIT = (126, 127)  # not executable / command not found
 SCAN_NOTE_PREFIXES = ("secret scan error:", "gitleaks exit ")  # gate_secrets.scan_diff reports its own failures as lines of these forms: notes, never findings
 # a `Heavy: yes` line in the task brief: its gate runs take a heavy slot first (_slots_of)
 HEAVY_YES_RE = re.compile(r"^[ \t]*Heavy[ \t]*:[ \t]*yes\b", re.I | re.M)
@@ -130,25 +133,6 @@ def workdir(d, stage, task):
 def _webtest(d, stage, task):
     """True for a `Type: webtest` task: the web-tester made no change, so its Test lines (a check of the report file) run on the stage branch checkout."""
     return task_type_of(d, stage, task) == "webtest"
-
-
-def _imported_by_changes(cwd, top):
-    """True when a changed or new .py file under cwd has `import top` / `from top`. Git status lists the changes; no git -> False."""
-    try:
-        st = gitx.run(cwd, "status", "--porcelain", "-z", "-uall", timeout=GIT_TIMEOUT_S)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    pat = re.compile(rf"^\s*(import|from)\s+{re.escape(top)}\b", re.M)
-    for ln in st.stdout.split("\0"):  # -z: raw names, NUL-separated (a rename lists its old name as its own entry, harmless here)
-        path = os.path.join(cwd, ln[3:])
-        if path.endswith(".py") and os.path.isfile(path):
-            try:
-                with open(path, encoding="utf-8", errors="replace") as f:
-                    if pat.search(f.read()):
-                        return True
-            except OSError:
-                continue
-    return False
 
 
 def outside_writes(d, stage, task):
@@ -228,66 +212,6 @@ def _guard_red(cwd, d, stage, runner, slots):
     return _run_line(cwd, cmd, runner, slots) if cmd else None
 
 
-def _split(line):
-    """-> the argv of a Test line part LINE; [] when its quoting does not parse (such a line names no test file)."""
-    try:
-        return shlex.split(line)
-    except ValueError:
-        return []
-
-
-def _argv_selectors(argv):
-    """-> the test-file arguments of ARGV: tokens whose path (before a pytest `::` node id) has a test file name (AFFECTED_TEST_NAME_RE on the basename)."""
-    return [t for t in argv if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(t.split(MARKER_NODE_SEP)[0]))]
-
-
-def _shell_argv(argv):
-    """-> True when ARGV runs a shell string: a SHELL_RUNNER_WORDS word (by basename) with a SHELL_COMMAND_FLAG_RE word (-c, -lc, -xc) somewhere after it, before the first test-file argument. Options may sit between the two (`bash -e -c`). Such a string is opaque, so no test file can be handed to it as an argument."""
-    for i, word in enumerate(argv):
-        if os.path.basename(word) not in SHELL_RUNNER_WORDS:
-            continue
-        for later in argv[i + 1 :]:
-            if _argv_selectors([later]):
-                break
-            if re.fullmatch(SHELL_COMMAND_FLAG_RE, later):
-                return True
-    return False
-
-
-def _test_class(name):
-    """-> the runner class of the test file NAME (a pytest node id is cut off): its extension's class in TEST_EXT_CLASS, else the bare extension."""
-    ext = os.path.splitext(name.split(MARKER_NODE_SEP)[0])[1].lstrip(".")
-    return TEST_EXT_CLASS.get(ext, ext)
-
-
-def _runner_prefixes(parts):
-    """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. A shell-string part (_shell_argv) is never a runner."""
-    out = []
-    for part in parts:
-        argv = _split(part)
-        if _shell_argv(argv):
-            continue
-        sel = _argv_selectors(argv)
-        if sel and argv.index(sel[0]):
-            out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], _test_class(sel[0])))
-    return out
-
-
-def _changed_test_files(cwd, base):
-    """-> (runnable, skipped): the test files the job diff against BASE changes or adds and that exist in CWD, as sorted repo paths. A file under an AFFECTED_SKIP_DIRS folder is skipped (the runner cannot discover it). Deleted files and helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
-    tracked = gitx.try_out(cwd, "diff", "--name-only", "--diff-filter=d", base, timeout=GIT_TIMEOUT_S) or ""
-    new = gitx.try_out(cwd, "ls-files", "--others", "--exclude-standard", timeout=GIT_TIMEOUT_S) or ""
-    names = {n for n in (*tracked.splitlines(), *new.splitlines()) if n and os.path.isfile(os.path.join(cwd, n))}
-    runnable: list[str] = []
-    skipped: list[str] = []
-    for name in sorted(names):
-        if name in AFFECTED_NOT_TEST_PATHS or not re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(name)):
-            continue
-        in_skipped_dir = any(p in AFFECTED_SKIP_DIRS for p in name.split(REPO_PATH_SEP)[:-1])
-        (skipped if in_skipped_dir else runnable).append(name)
-    return runnable, skipped
-
-
 def _changed_tests(cwd, d, stage, parts, runner, slots):
     """-> (red verdict or None, notes). Runs the changed or new test files of the job diff that no Test line PARTS selects: each file with the Test line runner whose named test file has the same runner class (_test_class), the rest with the project's affected_test_cmd. A file no runner covers is a note only ('left to the phase gate'), never a new failure."""
     runnable, skipped = _changed_test_files(cwd, job_base(cwd, d, stage))
@@ -308,19 +232,6 @@ def _changed_tests(cwd, d, stage, parts, runner, slots):
             reds.append(red)
         notes.append(note)
     return (reds[0] if reds else None), notes
-
-
-def _split_by_runner(todo, runners):
-    """-> (groups, rest): TODO files grouped by their runner class when RUNNERS (class -> prefix) holds that class, the rest in REST."""
-    groups: dict[str, list[str]] = {}
-    rest: list[str] = []
-    for n in todo:
-        cls = _test_class(n)
-        if cls in runners:
-            groups.setdefault(cls, []).append(n)
-        else:
-            rest.append(n)
-    return groups, rest
 
 
 def _run_by_class(cwd, groups, runners, runner, slots):
@@ -356,52 +267,6 @@ def _gate(cwd, d, stage, scan):
     return [x for x in lines if not x.startswith(SCAN_NOTE_PREFIXES)], notes
 
 
-def _in_tree(cwd, top):
-    """True when the job tree under cwd holds a package folder or a module file named TOP. AFFECTED_SKIP_DIRS (.git, .wt, ...) are not searched."""
-    for _root, dirs, files in os.walk(cwd):
-        dirs[:] = [x for x in dirs if x not in AFFECTED_SKIP_DIRS]
-        if top in dirs or f"{top}.py" in files:
-            return True
-    return False
-
-
-def _red_verdict(cwd, c, p):
-    """-> (BLOCKED or FAIL, note) of a Test line C that exited non-zero in process P: a missing third-party module or command is BLOCKED; a repo module missing from the import (in the job tree, or imported by the change), or a red test, is FAIL."""
-    full = (p.stdout + p.stderr).strip()
-    out = "\n".join(full.splitlines()[-TAIL_LINES:])
-    missing = re.search(r"No module named '?([\w.]+)", full)
-    top = missing.group(1).split(".")[0] if missing else ""
-    if missing and not (_in_tree(cwd, top) or _imported_by_changes(cwd, top)):
-        return BLOCKED, f"`{c}` cannot run (module {missing.group(1)} not installed):\n{out}"
-    if missing:  # a repo module or the dev's own bad import: a red test
-        return FAIL, f"`{c}` exited {p.returncode}: repo-local or changed-code import {missing.group(1)} fails:\n{out}"
-    if p.returncode in BLOCKED_EXIT or "command not found" in full:
-        return BLOCKED, f"`{c}` cannot run (exit {p.returncode}; missing command):\n{out}"
-    return FAIL, f"`{c}` exited {p.returncode}:\n{out}"
-
-
-def _affected_file(cwd, item):
-    """-> the repo path of one `Affected tests:` entry in CWD, or "" when it is no test file to run: prose after the path is dropped, `conftest.py` and a path that is not a file are skipped, a bare name is looked up under the tree."""
-    words = item.replace("`", " ").split()
-    name = words[0] if words else ""
-    if not name.endswith(".py") or os.path.basename(name) == AFFECTED_SKIP_FILE:
-        return ""
-    if os.path.isfile(os.path.join(cwd, name)):
-        return name
-    if "/" in name:
-        return ""
-    for root, dirs, files in os.walk(cwd):
-        dirs[:] = [x for x in dirs if x not in AFFECTED_SKIP_DIRS]
-        if name in files:
-            return os.path.relpath(os.path.join(root, name), cwd)
-    return ""
-
-
-def _not_run_note(n):
-    """-> the note for N `Affected tests:` entries that are no runnable test file."""
-    return f"{n} Affected entry(ies) not run: no such test file in the job tree, or conftest.py"
-
-
 def _affected_cmd(text, d, cwd="."):
     """-> (command, note): the project's `affected_test_cmd` with {files} set to the first AFFECTED_RUN_MAX runnable files of the task's `Affected tests:` line (see _affected_file), and a note when entries are left out: over the cap, or not a test file. No runnable file at all gives no command and the not-run note."""
     template = project(d).get(AFFECTED_TEST_CMD_KEY)
@@ -435,63 +300,6 @@ def _run_line(cwd, c, runner, slots):
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         return BLOCKED, f"`{c}` could not run: {e}"
     return _red_verdict(cwd, c, p) if p.returncode != 0 else None
-
-
-def _import_reader(cwd, path, file_re):
-    """-> ImportReader for the test file PATH in the repo CWD: a dotted module resolves to its `.py` or package `__init__.py` under CWD (leading dots: relative to PATH's folder; no dots: each ancestor folder of PATH up to the repo root, nearest first). Reads the text only, never imports, and only of a test source: the resolved file must sit under a tests folder or match FILE_RE (the `empty_test_file_re` setting). Missing, outside CWD, not a test source or unreadable -> None."""
-    root = os.path.realpath(cwd)
-    test_dir = os.path.dirname(os.path.join(root, path))
-
-    def bases(level):
-        if level:
-            base = test_dir
-            for _ in range(level - 1):
-                base = os.path.dirname(base)
-            return [base]
-        folders = []
-        base = test_dir
-        while base != root and base.startswith(root + os.sep):
-            folders.append(base)
-            base = os.path.dirname(base)
-        return [*folders, root]
-
-    def read(module, _name):
-        level = len(module) - len(module.lstrip("."))
-        rel = module[level:].replace(".", os.sep)
-        if not rel:
-            return None
-        for base in bases(level):
-            for cand in (f"{rel}.py", os.path.join(rel, "__init__.py")):
-                full = os.path.realpath(os.path.join(base, cand))
-                rel_repo = os.path.relpath(full, root).replace(os.sep, "/")
-                if full.startswith(root + os.sep) and os.path.isfile(full) and (AFFECTED_TEST_DIRS & set(rel_repo.split("/")[:-1]) or file_re.search(rel_repo)):
-                    try:
-                        return read_text(full)
-                    except (OSError, UnicodeDecodeError):
-                        return None
-        return None
-
-    return read
-
-
-def _empty_test_findings(cwd, d, diff):
-    """-> (FAIL note naming each test function the job diff's test files hold with no assertion, skip note). The test files are the changed files matching `empty_test_file_re` that exist in cwd. Off when the `empty_test_gate` key of pipeline.json is false; no job diff -> no finding, the skip note NO_DIFF_NOTE."""
-    cfg = project(d)
-    if not cfg.get(EMPTY_TEST_KEY, EMPTY_TEST_DEFAULT):
-        return "", ""
-    if diff is None:
-        return "", NO_DIFF_NOTE
-    if not diff:
-        return "", ""
-    file_re, marker = re.compile(cfg.get(EMPTY_TEST_FILE_KEY, EMPTY_TEST_FILE_RE)), cfg.get(EMPTY_TEST_MARKER_KEY, EMPTY_TEST_MARKER_DEFAULT)
-    msgs = []
-    for path in gitx.added_lines(diff):
-        full = os.path.join(cwd, path)
-        if not file_re.search(path) or not os.path.isfile(full):
-            continue
-        for name, line in empty_tests.find(read_text(full), path, marker, _import_reader(cwd, path, file_re)):
-            msgs.append(f"FAIL empty test: {path}:{line} {name} has no assert, raises check or mock assertion")
-    return "\n".join(msgs), ""
 
 
 def _extra_checks(cwd, d, stage, text, lines, runner, slots):
