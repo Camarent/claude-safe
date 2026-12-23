@@ -112,6 +112,17 @@ class MergedTestsRerunTest(unittest.TestCase):
         self.assertEqual(v, "BLOCKED", text)
         self.assertIn("unreadable", text)
 
+    def test_valid_json_that_is_not_a_list_of_names_blocks_with_a_verdict(self):
+        self._briefs(["check-one"], ["check-two"])
+        self._job(T1, "a")
+        for record in ("{}", '"x"'):
+            with self.subTest(record=record):
+                with open(merge_wave._merged_log(self.t, "s"), "w") as f:
+                    f.write(record)  # parses, but is not a list of task names
+                v, text = merge_wave.run(self.t, "s", [T1], runner=self._runner([]))
+                self.assertEqual(v, "BLOCKED", text)
+                self.assertIn("unreadable", text)
+
     def test_test_line_that_times_out_blocks_and_keeps_the_worktrees(self):
         self._briefs(["check-one"], ["check-two"])
         self._job(T1, "a")
