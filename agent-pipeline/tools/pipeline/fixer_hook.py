@@ -5,6 +5,7 @@ Everything the loop touches is injected (driver, fixer, ask reader, metrics reco
 
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import time
@@ -26,6 +27,7 @@ from pipeline.configuration import (
     FEATURE_OPT,
     FIX_COMMIT_CHECK_FAILED,
     FIX_FIXED,
+    FIX_GATE_STEP_PREFIX,
     FIX_NEEDS_LEAD,
     FIX_PARTIAL,
     FIX_REPORT_NAME,
@@ -256,17 +258,11 @@ def _say_skips(asks: Sequence[str], runnable: Sequence[str], reasons: dict[str, 
 
 
 def _close_covers(ask: str, closed: set) -> bool:
-    """True when a DONE report in CLOSED closes ASK: a merge step by its own report; a fix-gate step of wave N by the merge-w<N> report (close_wave records only merge-w<N>)."""
+    """True when a DONE report in CLOSED closes ASK: a merge step by its own report; a fix-gate step of wave N by the merge-w<N> report, a late fix-gate step (fix-gate-w<N>-late<k>) by the merge-w<N>-late<k> report (close_wave records the repaired ladder's step)."""
     if ask.startswith(MERGE_STEP_PREFIX):
         return ask in closed
-    if ask.startswith("fix-gate-w"):
-        wave = ""
-        for ch in ask[len("fix-gate-w") :]:
-            if not ch.isdigit():
-                break
-            wave += ch
-        return bool(wave) and f"{MERGE_STEP_PREFIX}{wave}" in closed
-    return False
+    m = re.match(rf"{FIX_GATE_STEP_PREFIX}(\d+)(-late\d*)?", ask)
+    return m is not None and f"{MERGE_STEP_PREFIX}{m[1]}{m[2] or ''}" in closed
 
 
 def _missing_retries(folder: str, asks: Sequence[str], since: float) -> list[str]:

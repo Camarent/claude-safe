@@ -55,7 +55,7 @@ from pipeline.configuration import (
     test_env,
     work_branch,
 )
-from pipeline.graph_merge_steps import _step_satisfied
+from pipeline.graph_merge_steps import _ladder_done, _late_batches
 from pipeline.tasks import parse_tasks
 from pipeline.util import add_common_args, append_event, read_jsonl, write_text
 from pipeline.worktree_merge import subject_ok
@@ -299,9 +299,9 @@ def _commit_files(repo, nested, files, subject) -> list[str]:
     return done
 
 
-def _ladder(evs, wave) -> list[dict]:
-    """The merge-wN ladder reports of the stage log, in log order."""
-    return [e for e in evs if e["ev"] == EV_REPORT and re.fullmatch(rf"{MERGE_STEP_PREFIX}{wave}{MERGE_REPEAT_SUFFIX}", str(e.get("task", "")))]
+def _ladder(evs, wave, tag="") -> list[dict]:
+    """The reports of the merge ladder of wave WAVE in the stage log, in log order. TAG "" is the wave merge, `-late<k>` a late batch."""
+    return [e for e in evs if e["ev"] == EV_REPORT and re.fullmatch(rf"{MERGE_STEP_PREFIX}{wave}{tag}{MERGE_REPEAT_SUFFIX}", str(e.get("task", "")))]
 
 
 def _wave_blocker(a_dir, stage, wave, evs) -> tuple[list[str], str]:
@@ -353,9 +353,28 @@ def _close_gates(a_dir, stage, members, cfg, repo, runner, lines) -> tuple[str, 
     return _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines)
 
 
-def _record_close(log, wave, evs, file) -> None:
-    """Append the report event that records step `merge-wN` DONE for the repaired wave."""
-    sid = f"{MERGE_STEP_PREFIX}{wave}"
+def _open_tag(evs, wave) -> str | None:
+    """The ladder tag --close-wave repairs: the newest late batch whose ladder has reports and is not done, else the wave ladder (""). None when no ladder of the wave is open."""
+    for _index, tag, _tasks in reversed(_late_batches(evs, wave)):
+        if _ladder(evs, wave, tag) and not _ladder_done(evs, wave, tag):
+            return tag
+    return None if _ladder_done(evs, wave) else ""
+
+
+def _already_closed(repo, wave, files) -> tuple[str, str]:
+    """No ladder of WAVE is open: DONE when no --files path has a change left, else BLOCKED naming the retry route (nothing is committed)."""
+    dirty = _dirty_paths(repo, wt.nested_repos(repo))
+    left = [f for f in files if f in dirty]
+    if left:
+        return (
+            BLOCKED,
+            f"merge-w{wave}: already closed, but {', '.join(left)} still has changes: nothing committed. Run `orch.py retry` for the step that holds the fix.",
+        )
+    return DONE, f"merge-w{wave}: already closed"
+
+
+def _record_close(log, sid, evs, file) -> None:
+    """Append the report event that records step SID DONE for the repaired ladder."""
     append_event(
         log,
         {
@@ -372,14 +391,15 @@ def _record_close(log, wave, evs, file) -> None:
 
 
 def close_wave(a_dir, stage, wave, subject, files, runner=None):
-    """Close the red wave merge WAVE after the fixer's repair: commit FILES with SUBJECT, run the merge gates and the merged-test lines, then record step `merge-wN` DONE in the stage log. -> (verdict, text); nothing is committed or recorded on BLOCKED."""
-    sid = f"{MERGE_STEP_PREFIX}{wave}"
+    """Close the red merge ladder of WAVE after the fixer's repair: the newest open late batch, else the wave merge. Commit FILES with SUBJECT, run the merge gates and the merged-test lines, then record that ladder's first step DONE in the stage log. -> (verdict, text); nothing is committed or recorded on BLOCKED."""
     cfg = project(a_dir)
     repo = repo_dir(a_dir, cfg)
     log = os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG)
     evs = read_jsonl(log)
-    if _step_satisfied(evs, sid):  # closed already: a second call changes nothing
-        return DONE, f"{sid}: already closed"
+    tag = _open_tag(evs, wave)
+    if tag is None:  # no ladder open: a second call changes nothing, unless a --files path still has a change
+        return _already_closed(repo, wave, files)
+    sid = f"{MERGE_STEP_PREFIX}{wave}{tag}"
     try:
         members, why = _wave_blocker(a_dir, stage, wave, evs)
     except RuntimeError as e:
@@ -397,7 +417,7 @@ def close_wave(a_dir, stage, wave, subject, files, runner=None):
     stop = _close_gates(a_dir, stage, members, cfg, repo, runner, lines)
     if stop:
         return stop
-    _record_close(log, wave, evs, _ladder(evs, wave)[-1].get("file", ""))
+    _record_close(log, sid, evs, _ladder(evs, wave, tag)[-1].get("file", ""))
     return DONE, "\n".join(lines)
 
 

@@ -207,6 +207,14 @@ class MissingRetriesTest(unittest.TestCase):
         self._report(f"{MERGE_STEP_PREFIX}2", DONE, self.SINCE + 1)
         self.assertEqual(fixer_hook._missing_retries(self.folder, ["fix-gate-w1"], self.SINCE), ["fix-gate-w1"])
 
+    def test_wave_merge_done_alone_does_not_cover_late_fix_gate_ask(self):
+        self._report(f"{MERGE_STEP_PREFIX}1", DONE, self.SINCE + 1)
+        self.assertEqual(fixer_hook._missing_retries(self.folder, ["fix-gate-w1-late1"], self.SINCE), ["fix-gate-w1-late1"])
+
+    def test_late_merge_done_covers_late_fix_gate_ask(self):
+        self._report(f"{MERGE_STEP_PREFIX}1-late1", DONE, self.SINCE + 1)
+        self.assertEqual(fixer_hook._missing_retries(self.folder, ["fix-gate-w1-late1"], self.SINCE), [])
+
 
 class RealOrchRetryTest(unittest.TestCase):
     def test_real_orch_writes_retry_event_with_note(self):

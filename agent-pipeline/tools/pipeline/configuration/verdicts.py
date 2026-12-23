@@ -83,6 +83,7 @@ MERGE_RED_MARK = (
 GATE_NOT_START_RC = 127  # final_check result rc of a gate that did not start (shell "cannot run" code): with GATE_NOT_START_MARK at the start of its text
 GATE_NOT_START_MARK = "gate could not start"  # final_check result text of a gate whose pipeline script is missing or cannot be spawned: an infrastructure block, never "tests are red" (merge_wave._gate_step)
 MERGE_STEP_PREFIX = "merge-w"  # wave merge step id: merge-w<N>, the first step of the wave's merge ladder
+FIX_GATE_STEP_PREFIX = "fix-gate-w"  # fix-gate dev step id: fix-gate-w<N>[<tag>], the fix of a red merge gate of wave N
 MERGE_REPEAT_SUFFIX = r"(?:-\d+|-g\d+)*"  # repeat merge ids after the first step: -<k> (merger re-merge) or -g<k> (fix-gate dev), any number, repeated; -p<k> and -late<k> never match
 CLOSE_WHY_REPAIR = "repair"  # why of the report event that merge_wave --close-wave records after a committed repair
 CLOSE_ID_PREFIX = "close-"  # id prefix of that report event: close-merge-w<N>-<k>

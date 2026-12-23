@@ -218,6 +218,48 @@ class CloseWaveTest(unittest.TestCase):
         self.assertIn("true", calls)
         self.assertEqual(len(self._done_events()), 1)
 
+    def _late_red(self):
+        """The wave merge DONE, then a late batch whose merge ladder is red."""
+        append_event(self.log, {"ev": "report", "id": "m0", "task": f"{MERGE_STEP_PREFIX}1", "role": "script", "verdict": DONE, "file": ""})
+        append_event(self.log, {"ev": "dispatch", "id": "d1", "task": f"{MERGE_STEP_PREFIX}1-late", "tasks": [T2]})
+        rep = f"{self.t}/.work/s/merge-w1-late.md"
+        with open(rep, "w") as f:
+            f.write("tests are red after the merge\n")
+        append_event(self.log, {"ev": "report", "id": "m2", "task": f"{MERGE_STEP_PREFIX}1-late", "role": "script", "verdict": "FAIL", "file": rep})
+        return rep
+
+    def test_late_red_ladder_is_closed_under_its_own_step(self):
+        rep = self._late_red()
+        self._repair()
+        v, text = self._close()
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(self._head(), SUBJ)
+        ev = [e for e in read_jsonl(self.log) if e["ev"] == "report" and e.get("task") == f"{MERGE_STEP_PREFIX}1-late" and e.get("verdict") == DONE]
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["file"], rep)
+        self.assertTrue(_step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1-late"))
+
+    def test_second_call_after_late_close_is_done_without_change(self):
+        self._late_red()
+        self._repair()
+        self._close()
+        events, head = len(read_jsonl(self.log)), self._head()
+        v, text = self._close(files=())
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(len(read_jsonl(self.log)), events)
+        self.assertEqual(self._head(), head)
+
+    def test_already_closed_with_a_pending_file_is_blocked_and_nothing_committed(self):
+        self._repair()
+        self._close()
+        with open(f"{self.m}/repair.txt", "w") as f:  # a second edit of the same file after the close
+            f.write("again\n")
+        before = self._head()
+        v, text = self._close()
+        self.assertEqual(v, "BLOCKED", text)
+        self.assertIn("orch.py retry", text)
+        self.assertEqual(self._head(), before)
+
 
 if __name__ == "__main__":
     unittest.main()
