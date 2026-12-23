@@ -5,7 +5,6 @@ stay in steps.py and are passed in as arguments (`disp`, `extra_rounds`) to the 
 
 import hashlib
 import os
-import re
 import shlex
 
 from .briefs import ENV_DRY_NO_CCN, last_report_file, plan_fix_prompt, qualityrun_on
@@ -43,16 +42,18 @@ from .configuration import (
     project,
     tool_cmd,
 )
+from .configuration.verdicts import MARK_DIFF_SHA, MARK_GATES_LINE, MARK_NIT_ONLY
 from .e1 import is_exact_fix
 from .event_cause import reason_code, script_ids
 from .event_links import ran_for
 from .plan_files import paths_in
+from .report_marks import marks
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
 from .steps_dispatch import _disp, _disp_reviewer, _no_commit_ask, _tries, is_report, prereview_on, task_gates_on
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, _spec_conflict, hint
 from .util import paths, read_text, work_path, write_text
-from .verdicts import finding_lines, is_nit_only_fail
+from .verdicts import finding_lines
 from .worktrees import deliverable_texts, files_sha, job_diff, job_info, uncommitted_diff
 
 
@@ -104,7 +105,7 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
         if last["verdict"] == FAIL and (d := _docfix_dispatch(a, task, mine, rid, last)) is not None:
             return d
         if (
-            last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and is_nit_only_fail(read_text(last["file"]))
+            last["verdict"] == FAIL and s.rounds >= NIT_TIER_ROUNDS and marks(last)[MARK_NIT_ONLY]
         ):  # nits only after N failed rounds: no defect left, PASS with the nits as notes
             return _nit_pass(a, task, mine, rid, last, log)
         if s.rounds > MAX_ROUNDS - 1:
@@ -189,15 +190,12 @@ def _test_run_script(a, task, rid, why=f"{TEST_RUN_WHY} (the task's Test lines i
     )
 
 
-GATES_LINE = re.compile(r"^\s*Gates:", re.MULTILINE)  # the dev report line: each configured gate RAN/SKIPPED + result
-
-
 def _gates_rework(a, task, mine, rid):
     """A dev DONE report without a `Gates:` line while the project configures gates: back to the dev (a try, like any rework) with a note; None otherwise."""
     if os.environ.get(ENV_DRY_NO_CCN) or task_gates_on(a) or not gates_of(project(getattr(a, "dir", "."))):  # the dry run writes no real dev reports
         return None
     rep = next((e for e in reversed(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e["verdict"] == DONE), None)
-    if rep is None or GATES_LINE.search(read_text(rep["file"])):
+    if rep is None or marks(rep)[MARK_GATES_LINE]:
         return None
     f = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), f"gates-{task['id']}-{rid}.md", create=True)
     write_text(
@@ -328,22 +326,19 @@ def _prereview_or_review(a, task, mine, rid):
     return _no_commit_ask(a, task, mine) or _disp_reviewer(a, task, rid, mine)
 
 
-DIFF_SHA_RE = re.compile(r"^diff-sha: (\w+)", re.M)
-
-
 def _prereview_done(a, task, mine):
     """True when another pre-review is pointless: it already sent the task back PREREVIEW_FREE_ROUNDS times (counted over the whole event log, an auto-retry does
     not reset it), or the dev's rework left the diff as it was when the last pre-review FAILed (no new commit)."""
     fails = _script_fails(a, task, mine, CAUSE_PREREVIEW)
     if len(fails) >= PREREVIEW_FREE_ROUNDS:
         return True
-    m = DIFF_SHA_RE.search(read_text(fails[-1]["file"])) if fails else None
-    if not m:
+    sha = marks(fails[-1])[MARK_DIFF_SHA] if fails else ""
+    if not sha:
         return False
     diff = _pre_review_diff(a, task)
-    if diff and hashlib.sha256(diff.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN] == m.group(1):
+    if diff and hashlib.sha256(diff.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN] == sha:
         return True
-    return _files_unchanged(a, task, m.group(1))
+    return _files_unchanged(a, task, sha)
 
 
 def _pre_review_diff(a, task) -> str:

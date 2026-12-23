@@ -1,7 +1,6 @@
 """Per-task state machine (dev -> reviewer rounds), step dicts and the parallel-phase runner."""
 
 import os
-import re
 
 from . import maincheck
 from .briefs import ENV_DRY_NO_CCN as ENV_DRY_NO_CCN
@@ -60,12 +59,19 @@ from .configuration import gates_of as gates_of
 from .configuration import project as project
 from .configuration import repo_dir as repo_dir
 from .configuration import tool_cmd as tool_cmd
+from .configuration.verdicts import MARK_ESCALATE_REASON, MARK_NO_FIX, MARK_PLAN_GAP
 from .e1 import is_missing_harness as is_missing_harness
 from .e1 import model_for as model_for
 from .event_cause import is_unclear, script_ids
 from .event_links import reviewer_before
 from .plan_files import paths_in as paths_in
 from .plan_files import task_type_of as task_type_of
+from .report_marks import DIFF_SHA_RE as DIFF_SHA_RE  # moved names, re-exported from the marks module
+from .report_marks import GATE_VERDICT_RE as GATE_VERDICT_RE
+from .report_marks import GATES_LINE as GATES_LINE
+from .report_marks import NO_FIX_RE as NO_FIX_RE
+from .report_marks import PLAN_GAP_RE as PLAN_GAP_RE
+from .report_marks import marks
 from .stagedir import resolve_stage as resolve_stage
 from .steps_dispatch import _dirty_rework as _dirty_rework
 from .steps_dispatch import _disp as _disp
@@ -93,8 +99,6 @@ from .steps_fields import (
 )  # moved names, re-exported for driver.py and the tests of pipeline.steps
 from .steps_fields import task_type_field as task_type_field
 from .steps_gate import GATE_FAILURES as GATE_FAILURES
-from .steps_gate import GATE_VERDICT_RE as GATE_VERDICT_RE
-from .steps_gate import PLAN_GAP_RE as PLAN_GAP_RE
 from .steps_gate import _after_task_gates_red as _after_task_gates_red
 from .steps_gate import _gate as _gate
 from .steps_gate import _gate_after_failure as _gate_after_failure
@@ -147,8 +151,6 @@ from .steps_research import _research_after_scout as _research_after_scout
 from .steps_research import _research_ask as _research_ask
 from .steps_research import _research_start as _research_start
 from .steps_research import is_research as is_research
-from .steps_review import DIFF_SHA_RE as DIFF_SHA_RE
-from .steps_review import GATES_LINE as GATES_LINE
 from .steps_review import _after_gate as _after_gate
 
 # moved names, re-exported here (`X as X`) for the callers of pipeline.steps
@@ -190,15 +192,10 @@ def _after_dev(a, task, mine, rid, s, last):
     return _after_dev_other(a, task, mine, rid, s, last)
 
 
-NO_FIX_RE = re.compile(
-    r"^\s*(?:VERDICT:\s*)?(?:BLOCKED|ESCALATE): NO FIX ?[:\-\u2013\u2014]\s*(.*)$", re.MULTILINE
-)  # a dev report line: no model can fix this by editing (the cause is outside the repo, e.g. an upstream package with no fixed version)
-
-
 def _no_fix(last):
     """-> the dev's reason when its BLOCKED or ESCALATE report carries the `NO FIX:` marker, else None."""
-    m = NO_FIX_RE.search(read_text(last["file"])) if last["verdict"] in (BLOCKED, ESCALATE) else None
-    return (m.group(1)[:300] or "no reason given") if m else None
+    why = marks(last)[MARK_NO_FIX] if last["verdict"] in (BLOCKED, ESCALATE) else ""
+    return why or None
 
 
 def _test_run(a, tid):
@@ -272,8 +269,8 @@ def _after_verify(a, task, mine, rid, s, last):
 
 
 def _gap_text(last):
-    m = re.search(r"^\s*(?:VERDICT:\s*)?ESCALATE: PLAN GAP ?[:\-\u2013\u2014]\s*(.*)$", read_text(last["file"]), re.MULTILINE)
-    return (m.group(1) if m else escalate_reason(read_text(last["file"])))[:300]
+    got = marks(last)
+    return (got[MARK_PLAN_GAP]["text"] if got[MARK_PLAN_GAP] else got[MARK_ESCALATE_REASON])[:300]
 
 
 def _reviewer_before(a, mine, dev_report):
