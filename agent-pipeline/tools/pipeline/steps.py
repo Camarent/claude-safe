@@ -207,10 +207,12 @@ def _test_run(a, tid):
 
 def _evidence_green(a, task, last):
     """True when the dev's unclear BLOCKED left a commit and its Test lines run green: the reviewer judges the commit, no synthetic DONE is written."""
+    import testrun  # lazy: testrun imports wt, which imports this package
+
     if last["verdict"] != BLOCKED or not is_unclear(last) or not job_diff(a, task["id"]):
         return False
     v, note = _test_run(a, task["id"])
-    return v == DONE and "skipped" not in note
+    return v == DONE and not any(n in note for n in testrun.NOT_GREEN_SKIP_NOTES)
 
 
 def _after_dev_other(a, task, mine, rid, s, last):

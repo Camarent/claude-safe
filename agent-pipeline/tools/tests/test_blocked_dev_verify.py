@@ -7,6 +7,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps, steps_verify
+from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
+from testrun import NO_TEST_NOTE
 from tests.support.no_fix_webtest import _Base
 
 TID = "task-1"  # task id; asserts use this name, not the literal (path-dependent check)
@@ -78,10 +80,20 @@ class VerifyRunTest(unittest.TestCase):
         tg.assert_not_called()
 
     def test_skipped_test_line_is_blocked_not_green(self):
-        with mock.patch("testrun.run", return_value=("DONE", "skipped: no Test line")), mock.patch("audit.taskgates.run") as tg:
+        with mock.patch("testrun.run", return_value=("DONE", NO_TEST_NOTE)), mock.patch("audit.taskgates.run") as tg:
             v, _ = steps_verify.run("s", "task-1", "/d")
         self.assertEqual(v, "BLOCKED")
         tg.assert_not_called()
+
+    def test_identical_passed_tree_skip_is_green_and_runs_the_gates(self):
+        cached = CACHED_GREEN_NOTE.format(c="true", how="identical passed tree abc, record r passed at 2026-01-01T00:00:00Z")
+        with (
+            mock.patch("testrun.run", return_value=("DONE", f"1 Test line(s) green\n{cached}")),
+            mock.patch("audit.taskgates.run", return_value=("DONE", "gates green")) as tg,
+        ):
+            v, _ = steps_verify.run("s", "task-1", "/d")
+        self.assertEqual(v, "DONE")
+        tg.assert_called_once()
 
     def test_green_tests_then_red_gates_return_the_gate_output(self):
         with mock.patch("testrun.run", return_value=("DONE", "ok")), mock.patch("audit.taskgates.run", return_value=("FAIL", "ruff: F401")):
