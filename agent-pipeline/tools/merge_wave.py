@@ -109,7 +109,7 @@ def _recorded_merged(a_dir, stage) -> list[str]:
 
 
 def _record_merged(a_dir, stage, task) -> None:
-    """Add TASK to the stage's merged-task record: it stays there after its job worktree is removed."""
+    """Add TASK to the stage's merged-task record. An entry means "merged once in this stage": it stays after the job worktree is removed and is never pruned."""
     recorded = _recorded_merged(a_dir, stage)
     if task not in recorded:
         write_text(_merged_log(a_dir, stage), json.dumps([*recorded, task]) + "\n")
@@ -159,7 +159,7 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
 
 
 def _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines):
-    """Run the Test lines of the MERGED tasks (this call's and the ones merged earlier) once on the merged tree of REPO: each task passed alone, not together. Only for two or more merged tasks; the union keeps brief order, lead-verified lines are not run. -> (verdict, text) on a red line (FAIL) or a line that could not run (BLOCKED), else None."""
+    """Run the Test lines of the MERGED tasks (this call's and the ones merged earlier) once on the merged tree of REPO: each task passed alone, not together. Only for two or more merged tasks; the union follows the order of MERGED, lead-verified lines are not run. -> (verdict, text) on a red line (FAIL) or a line that could not run (BLOCKED), else None."""
     if len(merged) < 2:
         return None
     briefs = [Path(a_dir, WORK_DIR, stage, f"{t}.md") for t in merged]
@@ -226,9 +226,8 @@ def run(a_dir, stage, tasks, runner=None):
         merged = _merged_set(a_dir, stage, tasks)
     except RuntimeError as e:
         return BLOCKED, f"{e}\n" + "\n".join(lines)
-    stop = _merged_tests_step(
-        a_dir, stage, merged, cfg, repo, runner, lines
-    )  # two tasks can break a test neither broke alone; settled and earlier-merged tasks too, the merged tree is new
+    # two tasks can break a test neither broke alone; settled and earlier-merged tasks too, the merged tree is new
+    stop = _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines)
     if stop:
         return stop
     stop = _remove_all(a_dir, stage, tasks, lines)
