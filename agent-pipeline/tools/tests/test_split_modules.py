@@ -83,6 +83,8 @@ SPLIT_MODULES = [
     "retro/retro_numbers.py",
     "retro/retro_waves.py",
     "retro/retro_gate_lines.py",
+    "retro/decision_replay.py",
+    "retro/replay_old.py",
     "cmd_guard.py",
     "cmd_guard_rules.py",
     "review_guard.py",

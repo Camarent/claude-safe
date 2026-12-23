@@ -12,6 +12,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import report_marks as marks_reader
 from pipeline.configuration import (
+    BLOCKED,
     CAUSE_JOB_CHECK,
     CAUSE_OTHER,
     CAUSE_TEST_RUN,
@@ -29,12 +30,14 @@ from pipeline.configuration import (
     KIND_FIX_PLAN,
     KIND_OTHER,
     MARK_PLAN_ERROR,
+    PASS,
     REVIEWER,
     TEST_RUN_WHY,
 )
 from retro import decision_replay as dr
 
 TOOL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "retro", "decision_replay.py")
+FIX_TASK = "task-2"  # a fix task id that the dispatch log names; fixed text, not a path
 
 
 class _StandInReader:
@@ -273,7 +276,7 @@ class ReplayCases(_Case):
         )
         code, out = self._main()
         self.assertEqual(code, 0)
-        self.assertIn("fix_tasks: old ['task-2'] new []", out)
+        self.assertIn(f"fix_tasks: old [{FIX_TASK!r}] new []", out)
 
     def test_fix_task_difference_without_known_key_exits_one(self):
         self._task("stage", "task-2")
@@ -286,7 +289,7 @@ class ReplayCases(_Case):
         )
         code, out = self._main(_StandInReader())
         self.assertEqual(code, 1)
-        self.assertIn("stage/orch.jsonl:0: fix_tasks: old ['task-2'] new []", out)
+        self.assertIn(f"stage/orch.jsonl:0: fix_tasks: old [{FIX_TASK!r}] new []", out)
 
     def test_task_file_difference_without_header_exits_one(self):
         self._task("stage", "task-1", "Done: the e2e check runs in a browser\n")
@@ -315,6 +318,19 @@ class ReplayCases(_Case):
         code, out = self._main(_StandInReader())
         self.assertEqual(code, 1)
         self.assertIn(f"stage/orch.jsonl:0: reviewer_before: old {('d2', 'r1')!r} new {('d2', None)!r}", out)
+
+    def test_probed_log_reviewer_pairing_gives_none_on_both_sides(self):
+        self._log(
+            "stage/orch.jsonl",
+            [
+                {"ev": "report", "id": "rv1", "task": "task-1", "role": REVIEWER, "verdict": FAIL},
+                {"ev": "report", "id": "rv2", "task": "task-1", "role": REVIEWER, "verdict": PASS},
+                {"ev": "report", "id": "dv1", "task": "task-1", "role": DEV, "verdict": BLOCKED},
+            ],
+        )
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertNotIn("reviewer_before", out)
 
     def test_reordered_reviewer_pairing_with_answers_is_printed_and_exits_zero(self):
         self._log(

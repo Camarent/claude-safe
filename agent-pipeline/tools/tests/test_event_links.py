@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import event_links
 from pipeline.configuration import (
+    BLOCKED,
     CAUSE_ESCALATION_GATE,
     CAUSE_TEST_RUN,
     DEV,
@@ -18,6 +19,7 @@ from pipeline.configuration import (
     EVENT_ANSWERS_KEY,
     FAIL,
     ORCH_LOG,
+    PASS,
     REVIEWER,
 )
 from tests.orch_harness import PhaseHarness
@@ -93,6 +95,29 @@ class TestReviewerBefore(unittest.TestCase):
         dev = rep("dv2", DEV, DONE)
         mine = [dev]  # the reviewer reports are cut from mine
         self.assertIsNone(event_links.reviewer_before(full, mine, dev))
+
+    def test_later_pass_on_chain_gives_none_not_the_older_fail(self):
+        full = [
+            disp("rv1", REVIEWER, answers=""),
+            rep("rv1", REVIEWER, FAIL),
+            disp("rv2", REVIEWER, answers="rv1"),
+            rep("rv2", REVIEWER, PASS),
+            disp("dv2", DEV, answers="rv2"),
+        ]
+        dev = rep("dv2", DEV, DONE)
+        self.assertIsNone(event_links.reviewer_before(full, full, dev))
+
+    def test_probed_log_without_key_gives_none_after_a_pass(self):
+        mine = [
+            disp("rv1", REVIEWER),
+            rep("rv1", REVIEWER, FAIL),
+            disp("rv2", REVIEWER),
+            rep("rv2", REVIEWER, PASS),
+            disp("dv1", DEV),
+            rep("dv1", DEV, BLOCKED),
+        ]
+        dev = rep("dv1", DEV, BLOCKED)
+        self.assertIsNone(event_links.reviewer_before(mine, mine, dev))
 
     def test_replan_escalate_is_found_by_key(self):
         full = [disp("re1", REVIEWER, answers=""), rep("re1", REVIEWER, ESCALATE), disp("dv2", DEV, answers="re1")]

@@ -102,26 +102,37 @@ def _index_of(evs, e) -> int:
     return -1
 
 
+def _is_reviewer_report(r) -> bool:
+    """True for a report event of the reviewer role."""
+    return r["ev"] == EV_REPORT and r.get("role") == REVIEWER
+
+
 def _is_fail_reviewer(r) -> bool:
     """True for a reviewer report with a FAIL or ESCALATE verdict."""
-    return r["ev"] == EV_REPORT and r.get("role") == REVIEWER and r.get("verdict") in (FAIL, ESCALATE)
+    return _is_reviewer_report(r) and r.get("verdict") in (FAIL, ESCALATE)
+
+
+def _fail_or_none(r):
+    """The reviewer report `r` when it is a FAIL or ESCALATE one; None for a PASS, another role or no report."""
+    return r if r is not None and _is_fail_reviewer(r) else None
 
 
 def reviewer_before(full, mine, dev_report):
-    """The reviewer report a dev report reacts to: the nearest reviewer FAIL or ESCALATE report along its answers chain that is in
-    `mine` (other roles are walked past); without a usable key, the nearest one before it in `mine`; None when there is none."""
+    """The reviewer report a dev report reacts to: the nearest reviewer report along its answers chain that is in `mine` (other
+    roles are walked past), returned only when its verdict is FAIL or ESCALATE; without a usable key, the nearest reviewer report
+    before it in `mine`, with the same verdict rule; None otherwise."""
     mine_ids = {e.get("id") for e in mine if e["ev"] == EV_REPORT}
 
     def want(r):
-        return r.get("id") in mine_ids and _is_fail_reviewer(r)
+        return r.get("id") in mine_ids and _is_reviewer_report(r)
 
     found, usable = _walk_back(full, _dispatch_of(full, dev_report), want)
     if usable:
-        return found
+        return _fail_or_none(found)
     idx = _index_of(mine, dev_report)
     if idx < 0:
         return None
-    return next((e for e in reversed(mine[:idx]) if _is_fail_reviewer(e)), None)
+    return _fail_or_none(next((e for e in reversed(mine[:idx]) if _is_reviewer_report(e)), None))
 
 
 def _after(mine, e, failure) -> bool:
