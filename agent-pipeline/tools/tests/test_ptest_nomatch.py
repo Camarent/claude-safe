@@ -66,6 +66,7 @@ class ImportTreeTest(unittest.TestCase):
         tools = os.path.join(tmp.name, "tools")
         os.makedirs(os.path.join(tools, "tests"))
         shutil.copy(ptest.__file__, tools)
+        shutil.copy(os.path.join(TOOLS, "ptest_unit.py"), tools)  # ptest runs each file through it
         shutil.copy(os.path.join(TOOLS, "ptest_db.py"), tools)  # ptest imports it
         shutil.copytree(os.path.join(TOOLS, "pipeline"), os.path.join(tools, "pipeline"), ignore=shutil.ignore_patterns("__pycache__"))
         with open(os.path.join(tools, "tests", "test_ok.py"), "w", encoding="utf-8") as f:
