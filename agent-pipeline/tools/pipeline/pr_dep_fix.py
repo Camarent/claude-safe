@@ -113,8 +113,18 @@ def _at_least(version, patched: str) -> bool:
     return have + (0,) * (width - len(have)) >= want + (0,) * (width - len(want))
 
 
+def highest_patched(versions: list[str]) -> str:
+    """-> the highest of the first patched VERSIONS of every vulnerable range of one advisory and package: the version HEAD must reach. "" when a range has none (fail closed); a non-numeric one is returned as is, so the check fails closed."""
+    if not versions or not all(versions):
+        return ""
+    for v in versions:
+        if _release(v) is None:
+            return v
+    return max(versions, key=lambda v: _release(v) or ())
+
+
 def fixed_on_branch(repo: str, head: str, path: str, package: str, patched: str) -> bool:
-    """-> True when every entry of PACKAGE in the manifest PATH at HEAD is at PATCHED or later. False (keep the alert new) on any problem: unknown manifest type, git error, parse error, package not found, non-numeric version."""
+    """-> True when every entry of PACKAGE in the manifest PATH at HEAD is at PATCHED or later (pass highest_patched for an advisory with several ranges). False (keep the alert new) on any problem: unknown manifest type, git error, parse error, package not found, non-numeric version."""
     parse = _parser(path)
     if parse is None or not package or not patched:
         return False

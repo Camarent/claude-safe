@@ -133,6 +133,28 @@ class TomlLockTest(unittest.TestCase):
         self.assertFalse(_fixed("uv.lock", "requests", "2.31.0", "[[package"))
 
 
+class MultiRangeTest(unittest.TestCase):
+    """An advisory with a second vulnerable range: HEAD must clear the highest first patched version, not only the alert's own range."""
+
+    def test_head_in_second_range_is_not_fixed(self):
+        patched = pr_dep_fix.highest_patched(["4.2.10", "5.0.3"])
+        self.assertFalse(_fixed("requirements.txt", "requests", patched, "requests==5.0.0\n"))
+
+    def test_head_at_highest_patched_version_is_fixed(self):
+        patched = pr_dep_fix.highest_patched(["4.2.10", "5.0.3"])
+        self.assertTrue(_fixed("requirements.txt", "requests", patched, "requests==5.0.3\n"))
+
+    def test_highest_patched_picks_the_largest_release(self):
+        self.assertEqual(pr_dep_fix.highest_patched(["4.2.10", "5.0.3", "2.31"]), "5.0.3")
+
+    def test_highest_patched_with_a_missing_range_is_empty(self):
+        self.assertEqual(pr_dep_fix.highest_patched(["4.2.10", ""]), "")
+
+    def test_highest_patched_with_a_non_numeric_range_is_that_version(self):
+        self.assertEqual(pr_dep_fix.highest_patched(["4.2.10", "5.0.3rc1"]), "5.0.3rc1")
+        self.assertFalse(_fixed("requirements.txt", "requests", "5.0.3rc1", "requests==5.0.3rc1\n"))
+
+
 class FailClosedTest(unittest.TestCase):
     def test_unknown_manifest_type_is_not_fixed_and_not_read(self):
         with _show("x") as git:

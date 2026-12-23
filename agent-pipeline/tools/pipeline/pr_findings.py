@@ -103,6 +103,15 @@ def _package(x) -> str:
     return ((x.get("dependency") or {}).get("package") or {}).get("name") or ""
 
 
+def _range_patched(x) -> list[str]:
+    """-> the first patched version of every vulnerable range of Dependabot alert X for its package; "" for a range that names none."""
+    name = _package(x)
+    vulns = (x.get("security_advisory") or {}).get("vulnerabilities") or []
+    return [
+        ((v.get("first_patched_version") or {}).get("identifier") or "") for v in vulns if isinstance(v, dict) and (v.get("package") or {}).get("name") == name
+    ]
+
+
 def _secret_alert(x) -> Alert:
     return Alert(
         kind="secret-scanning",
@@ -185,7 +194,11 @@ def _dependabot_split(items, diff, repo, head, say):
             old.append(a)
         elif diff is not None and a.path and a.path not in diff:
             old.append(a)
-        elif diff is not None and a.path and pr_dep_fix.fixed_on_branch(repo, head, a.path, _package(x), patched):
+        elif (
+            diff is not None
+            and a.path
+            and pr_dep_fix.fixed_on_branch(repo, head, a.path, _package(x), pr_dep_fix.highest_patched([patched, *_range_patched(x)]))
+        ):
             say(f"dependabot alert {a.number} on {a.path}: fixed on {head}, kept old")
             old.append(a)
         else:
