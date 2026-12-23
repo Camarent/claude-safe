@@ -8,7 +8,7 @@ from typing import Any
 from .configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE
 from .pr_base import Blocked
 from .pr_checkruns import CiReadError
-from .pr_checks import CI_OFF_NOTE, CiRed, _failing, _findings_gate, _gates_gate, _pr_checks, checks_timeout, ci_off, red_log_tails
+from .pr_checks import CI_OFF_NOTE, CiRed, FindingsRun, _failing, _findings_gate, _gates_gate, _pr_checks, checks_timeout, ci_off, red_log_tails
 from .pr_wait import SystemClock, head_pushed
 
 CONCURRENT_STEPS = 2  # the local gates and the CI wait: one worker each
@@ -60,19 +60,20 @@ def _ci_note(repo, cfg, br, checks) -> str:
     return f"checks green ({CHECK_RUNS_FALLBACK_NOTE})" if CHECK_RUNS_FALLBACK_NOTE in checks.stderr else "checks green"
 
 
-def _with_findings(a_dir, repo, cfg, stage, br, final, rnd, text) -> str:
+def _with_findings(run: FindingsRun, text) -> str:
     """-> TEXT, plus the findings note when the findings gate reports new alerts (it raises FindingsFound on FAIL)."""
-    findings = _findings_gate(a_dir, repo, cfg, stage, br, final, rnd)
+    findings = _findings_gate(run)
     return f"{text}; {findings}" if findings else text
 
 
 def ready_text(a_dir, repo, cfg, stage, br, final, rnd, *, open_and_note, mark_ready) -> str:
     """-> the pr-ready text. The local gates and the CI part (open, then the check wait) run at once; `mark_ready()` runs only after green gates.
     Raises Blocked for red gates, CiRed for red CI (after the findings gate), and the Blocked of an unopened PR or unfinished checks."""
+    run = FindingsRun(a_dir, repo, cfg, stage, br, final, rnd)
     if ci_off(cfg):  # no CI: the local gates are the only gates, then the PR is opened and marked ready
         gates = _gates_gate(repo, cfg, br)
         opened = open_and_note()
-        return _with_findings(a_dir, repo, cfg, stage, br, final, rnd, f"{gates}; {opened}; {mark_ready()}; {CI_OFF_NOTE}")
+        return _with_findings(run, f"{gates}; {opened}; {mark_ready()}; {CI_OFF_NOTE}")
     with ThreadPoolExecutor(max_workers=CONCURRENT_STEPS) as pool:
         gates_future = pool.submit(_gates_gate, repo, cfg, br)
         ci_future = pool.submit(_ci_part, open_and_note, repo, cfg, br)
@@ -82,7 +83,7 @@ def ready_text(a_dir, repo, cfg, stage, br, final, rnd, *, open_and_note, mark_r
         red = _red(repo, cfg, br, ci[1]) if ci_err is None else None
         if red is None:
             raise gate_err
-        _findings_gate(a_dir, repo, cfg, stage, br, final, rnd, str(red))  # new alerts (FAIL) win over both reds
+        _findings_gate(run, str(red))  # new alerts (FAIL) win over both reds
         raise Blocked(f"{red}; {gate_err}")
     if ci_err is not None:  # the PR did not open: nothing to mark ready
         raise ci_err
@@ -95,6 +96,6 @@ def ready_text(a_dir, repo, cfg, stage, br, final, rnd, *, open_and_note, mark_r
     try:
         note = _ci_note(repo, cfg, br, checks)
     except CiRed as red:
-        _findings_gate(a_dir, repo, cfg, stage, br, final, rnd, str(red))
+        _findings_gate(run, str(red))
         raise red
-    return _with_findings(a_dir, repo, cfg, stage, br, final, rnd, f"{gates}; {opened}; {ready}; {note}")
+    return _with_findings(run, f"{gates}; {opened}; {ready}; {note}")
