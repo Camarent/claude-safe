@@ -42,6 +42,18 @@ def agent_text(name):
 
 CAVEMAN_BEGIN = "<!-- caveman:begin -->"
 
+# One phrase per trigger-only architect bullet moved to architect/rare-rules.md (not in architect.md).
+ARCHITECT_MOVED_ANCHORS = (
+    "New real path (provider, API, binary)",
+    "Scan tool (vulture, knip)",
+    "`qrun-op:`: a shell operator",
+    "`qrun-glob:`",
+    "Lint lines name",
+    "Find-then-edit: split into a list task",
+    "Pipeline change: the plan names",
+    "Headless dev: every command in a task",
+)
+
 # Per-agent ceilings on bullets longer than 400 chars (before the caveman block); the ceilings only go down.
 LONG_BULLET_CEILINGS = {
     "architect.md": 3,
@@ -59,12 +71,13 @@ def long_bullet_count(text):
 
 
 def over_cap_message(caps, agents_dir):
-    """One line per agent file over its cap in caps (name, size, cap); empty when all fit."""
+    """One line per agent file over its cap in caps (name, size, cap), naming the remedy; empty when all fit."""
     lines = []
     for name, cap in caps.items():
         size = os.path.getsize(os.path.join(agents_dir, name))
         if size > cap:
-            lines.append(f"{name}: {size} bytes > cap {cap}")
+            stem = os.path.splitext(name)[0]
+            lines.append(f"{name}: {size} bytes > cap {cap}; move a trigger-only rule to {stem}/rare-rules.md")
     return "\n".join(lines)
 
 
@@ -83,6 +96,10 @@ class AgentRules(unittest.TestCase):
         self.assertIn("a.md", msg)
         self.assertIn("b.md", msg)
         self.assertNotIn("c.md", msg)
+        for line in msg.splitlines():
+            self.assertIn("move a trigger-only rule to", line)
+        self.assertIn("a/rare-rules.md", msg)
+        self.assertIn("b/rare-rules.md", msg)
 
     def test_gate_keywords_survive_the_split(self):
         text = "\n".join(agent_text(name) for name in agent_caps())
@@ -111,6 +128,14 @@ class AgentRules(unittest.TestCase):
         self.assertIn("Needs: <path> :: <literal>", text)
         self.assertIn("plan-gap: check", text)
         self.assertIn("`test_wrap` wrapper", text)
+
+    def test_architect_trigger_rules_live_in_rare_rules(self):
+        rare = read(os.path.join(AGENTS, "architect", "rare-rules.md"))
+        main = read(os.path.join(AGENTS, "architect.md"))
+        for anchor in ARCHITECT_MOVED_ANCHORS:
+            with self.subTest(anchor=anchor):
+                self.assertIn(anchor, rare)
+                self.assertNotIn(anchor, main)
 
     def test_reviewer_pass_report_is_counts_only(self):
         text = read(os.path.join(AGENTS, "reviewer.md"))

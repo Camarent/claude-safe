@@ -87,3 +87,17 @@
 - Pin tests: a task that adds a CLI argument names in Affected tests every test that builds that args namespace (e.g. the `cmd_report` tests). Why: a new flag breaks those namespaces otherwise.
 
 - Pin tests: a task that adds a step or a public def, or edits an agent file, names in Affected tests the snapshot pin (test_split_snapshots.py), the public-def count pin (test_typing_g2.py) and the size-cap pin (test_agent_rules.py). `cs-plan check` warns `affected-pin:` when an Outputs path or new public name appears in a tests/ file that no Test or Affected line runs.
+
+- Lint lines name `.js`/`.mjs` paths (ESLint exits 2 on none). Audit tools run as `cs-audit <repo> --only <tool>`, never a bare tool name or `npx`. Tests reach files outside their repo depth-independently (walk-up helper); no hard-coded skips.
+
+- New real path (provider, API, binary): Done names the entry point that enables it and the tests that reach it.
+
+- Scan tool (vulture, knip) in a task's Goal, Test or Done: the dev sandbox lacks it, so `cs-plan check` fails it (`scan-tool:`). The hit list comes from a lead step or scout and is written into the task file; the apply task then edits from that list. The allowlist is not widened.
+
+- Find-then-edit: split into a list task (scout/Haiku writes the exact list) and an apply task (`dev`). Task price: 1 narrow, 1.5 medium/guard test, 2 large. A warning-fix task covers at most ~25 warnings: state the count in the Goal, never "fix all warnings in X" (`size:`).
+
+- `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_x.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the project pytest runner, `scripts/dev.sh pytest <paths>`.
+
+- Pipeline change: the plan names which projects get it; it works for another project that uses the shared pipeline.
+
+- Headless dev: every command in a task must match the allow list (`configuration/` plus pipeline.json `allow`); a command outside it goes to the lead as an `ops-N` step.
