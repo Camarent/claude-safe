@@ -98,6 +98,4 @@
 
 - `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_x.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the project pytest runner, `scripts/dev.sh pytest <paths>`.
 
-- Pipeline change: the plan names which projects get it; it works for another project that uses the shared pipeline.
-
 - Headless dev: every command in a task must match the allow list (`configuration/` plus pipeline.json `allow`); a command outside it goes to the lead as an `ops-N` step.

@@ -50,7 +50,6 @@ ARCHITECT_MOVED_ANCHORS = (
     "`qrun-glob:`",
     "Lint lines name",
     "Find-then-edit: split into a list task",
-    "Pipeline change: the plan names",
     "Headless dev: every command in a task",
 )
 

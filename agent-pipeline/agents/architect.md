@@ -64,6 +64,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Red base: a fix-plan step whose gate is red on a test the stage diff did not touch (flake or old failure on the base) plans a fix task for that test, or names a fix stage with `cs-plan run --known-red <id>`. Never reply BLOCKED `no fix tasks planned` for it: a red base blocks the next `cs-plan run` preflight.
 - Test commands: `cs-qrun -- <cmd>`, one per step, globs not directories, relative paths, run from the job worktree root (never `git -C <repo>` in a nested-repo project), never `| tail`.
 - Quote `node -e`/`python -c` expressions in double quotes. Inputs outside the worktree: absolute path in the brief. No `VAR=value` or `env` prefix (qrun applies `test_env`; practices/bash.md).
+- Pipeline change: the plan names which projects get it; it works for another project that uses the shared pipeline.
 - Test selection: a `Test:` line runs narrow tests only and every test file the task adds (ptest file patterns or a pytest selector; end a ptest selector with .py or *). The full suite runs once at the merge gate (`practices/gate-selection.md`).
 - Before any `Test:` or `Done:` line, read the `Notes` section of the project CLAUDE.md and use the test command it names; a bare `pytest` is wrong when notes name another runner (`cs-plan check` fails `testcmd:`).
 - A fix step (`fix-plan-*`) reading a failing report compares its head with the stage branch HEAD: when the stage moved on, plan nothing and request a rerun (`orch.py retry --step final-test`); do not reply BLOCKED.
