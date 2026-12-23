@@ -16,6 +16,7 @@ from pipeline.configuration.verdicts import (
     MARK_COUNTS,
     MARK_NEED,
     MARK_PLAN_ERROR,
+    MARK_PLAN_GAP,
     MARK_SOURCE,
     MARK_VERDICT,
     SOURCE_BLOCK,
@@ -63,6 +64,12 @@ class StatusBlockTest(unittest.TestCase):
         block = verdicts.status_block(_block(verdict="FAIL", counts="two", need="missing brief"))
         self.assertEqual(block, {MARK_VERDICT: "FAIL", MARK_NEED: "missing brief"})
 
+    def test_wrong_shape_plan_gap_and_gate_drop_alone(self):
+        block = verdicts.status_block(_block(verdict="FAIL", plan_gap="oops", gate={}, need="x"))
+        self.assertEqual(block, {MARK_VERDICT: "FAIL", MARK_NEED: "x"})
+        block = verdicts.status_block(_block(verdict="FAIL", plan_gap={"cause": 1, "text": "t"}))
+        self.assertEqual(block, {MARK_VERDICT: "FAIL"})
+
 
 class StricterVerdictTest(unittest.TestCase):
     def test_block_fail_raises_line_pass(self):
@@ -97,6 +104,14 @@ class StricterVerdictTest(unittest.TestCase):
         text = "VERDICT: ESCALATE\nwrong 0, risky 0, nit 0\n"
         self.assertEqual(verdicts.verdict(REVIEWER, text)[0], PASS)
         self.assertEqual(verdicts.verdict(REVIEWER, text + _block(verdict="ESCALATE", counts={"wrong": 1, "risky": 0, "nit": 0}))[0], ESCALATE)
+
+    def test_escalate_line_and_escalate_block_stay_escalate(self):
+        text = "VERDICT: ESCALATE\nwrong 0, risky 0, nit 0\n" + _block(verdict="ESCALATE")
+        self.assertEqual(verdicts.verdict(REVIEWER, text), (ESCALATE, "report line and status block agree"))
+
+    def test_fail_stub_and_fail_block_change_nothing(self):
+        plain = verdicts.verdict(REVIEWER, "VERDICT: FAIL\n")
+        self.assertEqual(verdicts.verdict(REVIEWER, "VERDICT: FAIL\n" + _block(verdict="FAIL")), plain)
 
     def test_merger_block_need_is_blocked(self):
         text = "VERDICT: DONE\n" + _block(verdict="DONE", need="denied commit")
@@ -138,6 +153,12 @@ class RecordAndReadMarksTest(unittest.TestCase):
         self.assertTrue(marks["exact_fix"])
         self.assertEqual(marks[MARK_SOURCE], SOURCE_BLOCK)
 
+    def test_empty_block_value_keeps_text_mark(self):
+        text = "VERDICT: FAIL\nPLAN-ERROR: fix task 2\n" + _block(verdict="FAIL", plan_error="", no_fix="")
+        marks = report_marks.record_marks(text, FAIL)
+        self.assertEqual(marks[MARK_PLAN_ERROR], "fix task 2")
+        self.assertEqual(marks["no_fix"], "")
+
     def test_block_alone_never_sets_nit_only(self):
         marks = report_marks.record_marks("VERDICT: PASS\n" + _block(verdict="PASS", nit_only=True), PASS)
         self.assertFalse(marks["nit_only"])
@@ -152,6 +173,14 @@ class RecordAndReadMarksTest(unittest.TestCase):
         marks = report_marks.marks(event)
         self.assertEqual(marks[MARK_PLAN_ERROR], "from text")
         self.assertTrue(marks["exact_fix"])
+
+    def test_stored_wrong_shape_plan_gap_and_gate_fall_back_to_text(self):
+        path = _report(self.tmp, "r3.md", "VERDICT: FAIL\nESCALATE: PLAN GAP - missing: x\njudge FAIL [kind]: why\n")
+        event = {"file": str(path), EVENT_MARKS_KEY: {MARK_PLAN_GAP: "oops", "gate": {}}}
+        marks = report_marks.marks(event)
+        text_read = report_marks.text_marks(path.read_text(encoding="utf-8"))
+        self.assertEqual(marks[MARK_PLAN_GAP], text_read[MARK_PLAN_GAP])
+        self.assertEqual(marks["gate"], text_read["gate"])
 
     def test_undecodable_report_file_is_read_not_raised(self):
         path = self.tmp / "bytes.md"

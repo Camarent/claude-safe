@@ -31,7 +31,9 @@ from .configuration.verdicts import (
     FINDING_SKIP_PATTERN,
     KILLED_RC,
     MARK_COUNTS,
+    MARK_GATE,
     MARK_NEED,
+    MARK_PLAN_GAP,
     MARK_TYPES,
     MARK_VERDICT,
     NEED_MAX,
@@ -183,8 +185,9 @@ def _reviewer_undefined_escalate(role, m, text):
 
 
 def finding_lines(text):
-    """The findings of a report: its non-blank lines that are no VERDICT, counts or REPORT line, stripped, in order."""
-    return [ln.strip() for ln in text.splitlines() if ln.strip() and not FINDING_SKIP_RE.match(ln.strip())]
+    """The findings of a report: its non-blank lines that are no VERDICT, counts or REPORT line, stripped, in order. The status block is no finding."""
+    body = STATUS_FENCE_RE.sub("", text)
+    return [ln.strip() for ln in body.splitlines() if ln.strip() and not FINDING_SKIP_RE.match(ln.strip())]
 
 
 def _has_finding(text):
@@ -234,6 +237,8 @@ def status_block(text) -> dict | None:
             continue
         if key == MARK_COUNTS and not _int_counts(value):
             continue
+        if not mark_shape_ok(key, value):
+            continue
         block[key] = value
     return block
 
@@ -241,6 +246,15 @@ def status_block(text) -> dict | None:
 def _int_counts(counts: object) -> bool:
     """True when every count of a counts mark is an int (a bool is no count)."""
     return isinstance(counts, dict) and all(isinstance(n, int) and not isinstance(n, bool) for n in counts.values())
+
+
+def mark_shape_ok(key, value) -> bool:
+    """True when a dict mark has the keys its readers index: plan_gap {cause, text} (or {} for no gap), gate {kind, why}, both str. Other marks: True. Call after the type check."""
+    if key == MARK_PLAN_GAP:
+        return value == {} or (isinstance(value.get("cause"), str) and isinstance(value.get("text"), str))
+    if key == MARK_GATE:
+        return isinstance(value.get("kind"), str) and isinstance(value.get("why"), str)
+    return True
 
 
 def block_int(text, key) -> int | None:
@@ -305,7 +319,8 @@ def verdict(role, text, report_id="") -> tuple[str, str]:
     elif _partial_ui_pass(role, m, text):
         result = BLOCKED, "UI check partial or not run: a PASS needs every checklist item verified"
     elif m:  # an explicit line decides, even a wrong one (then the safe verdict)
-        result = _explicit_verdict(role, m, text, report_id, allowed, safe, block_defects(block))
+        block_escalates = block is not None and m.group(1) == ESCALATE and block[MARK_VERDICT] == ESCALATE
+        result = _explicit_verdict(role, m, text, report_id, allowed, safe, block_defects(block), block_escalates)
     else:
         result = _unlabelled_verdict(role, text, allowed, safe)
     if block is None:
@@ -313,8 +328,11 @@ def verdict(role, text, report_id="") -> tuple[str, str]:
     return _with_block(result, block, allowed, safe)
 
 
-def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False) -> tuple[str, str]:
-    """Verdict of a report with a `VERDICT: X` line: the downgrade, stub and allowed-set checks. A status block with a wrong or risky count turns the zero-count downgrades off."""
+def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False, block_escalates=False) -> tuple[str, str]:
+    """Verdict of a report with a `VERDICT: X` line: the downgrade, stub and allowed-set checks. A status block with a wrong or risky count, or one that
+    repeats an ESCALATE line, turns the zero-count downgrade off."""
+    if block_escalates and ESCALATE in allowed:  # report line and status block agree on ESCALATE: no downgrade, no stub check
+        return ESCALATE, "report line and status block agree"
     if not block_defect and _zero_wrong_downgrade(role, m, text):
         return (
             "PASS",

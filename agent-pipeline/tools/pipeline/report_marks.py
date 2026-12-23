@@ -44,6 +44,7 @@ from .verdicts import (
     NEED_LINE_RE,
     block_defects,
     is_nit_only_fail,
+    mark_shape_ok,
     status_block,
 )
 
@@ -133,7 +134,7 @@ def record_marks(text, verdict) -> dict:
         return {**found, MARK_VERDICT: verdict, MARK_SOURCE: SOURCE_TEXT}
     out = dict(found)
     for key in MARK_KEYS:
-        if key in block:
+        if key in block and block[key] not in ("", {}):  # an empty block value never erases the text reading
             out[key] = block[key]
     for key in FLAG_MARKS:
         out[key] = found[key] or bool(block.get(key, False))
@@ -183,7 +184,7 @@ def marks(event) -> dict:
     out = {}
     fallback = None  # the report file is read only when a stored mark is missing or wrong-typed
     for key in MARK_KEYS:
-        if isinstance(stored.get(key), MARK_TYPES[key]):
+        if isinstance(stored.get(key), MARK_TYPES[key]) and mark_shape_ok(key, stored[key]):
             out[key] = stored[key]
             continue
         if fallback is None:
