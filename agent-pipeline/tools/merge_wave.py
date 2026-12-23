@@ -12,8 +12,10 @@ import argparse
 import os
 import shlex
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
+import testrun
 import wt
 from audit import final_check
 from pipeline import gate_record, merge_regen
@@ -122,6 +124,23 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
     return None
 
 
+def _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines):
+    """Run the Test lines of the MERGED tasks once on the merged tree of REPO: each task passed alone, not together. Only for two or more tasks; the union keeps brief order, lead-verified lines are not run. -> (verdict, text) on a red line, else None."""
+    if len(merged) < 2:
+        return None
+    briefs = [Path(a_dir, WORK_DIR, stage, f"{t}.md") for t in merged]
+    texts = [b.read_text(encoding="utf-8", errors="replace") for b in briefs if b.is_file()]  # no brief (a task with no dev work): no Test lines
+    cmds = list(dict.fromkeys(c for text in texts for c in testrun.test_lines(text)))
+    if not cmds:
+        return None
+    red, skipped = testrun.run_merged_lines(repo, cmds, runner, testrun.slots_of("\n".join(texts), cfg), cfg.get(TEST_ENV_KEY) or {})
+    lines += skipped
+    if red:
+        lines += _drop_merged(a_dir, stage, merged)  # the same as a red gate: the work is in the stage branch
+        return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + red[1]
+    return None
+
+
 def _remove_all(a_dir, stage, tasks, lines):
     """Remove the worktree of each task, notes into LINES. -> (BLOCKED, text) when a removal is refused, else None."""
     for t in tasks:
@@ -133,14 +152,29 @@ def _remove_all(a_dir, stage, tasks, lines):
     return None
 
 
-def run(a_dir, stage, tasks, runner=None):
-    """-> (verdict, report text)."""
-    lines: list[str] = []
+def _settle_and_refresh(a_dir, stage, tasks, lines):
+    """Note the settled tasks and rebase the stale job branches, notes into LINES. -> the settled tasks."""
     settled = [t for t in tasks if wt.settled_job(a_dir, stage, t)]  # nothing left to merge: no rebase, never a conflict
     lines += [f"{t}: skipped, already on the stage branch" for t in settled]
     refreshed, stale = wt.refresh_stale(a_dir, stage, [t for t in tasks if t not in settled])
     lines += [f"{t}: job branch rebased onto the stage branch (its base was behind)" for t in refreshed]
     lines += [f"{t}: job branch is behind the stage branch and the rebase conflicts: {why}" for t, why in stale.items()]
+    return settled
+
+
+def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
+    """Run the merge gate commands of the merged tree, notes into LINES. -> (verdict, text) to stop with, else None."""
+    cmds = final_check.commands(cfg, repo, merge=True)  # the merge gate also runs `gates_merge`
+    if not cmds:
+        lines.append("no `gates` in pipeline.json: nothing was run")
+        return None
+    return _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
+
+
+def run(a_dir, stage, tasks, runner=None):
+    """-> (verdict, report text)."""
+    lines: list[str] = []
+    settled = _settle_and_refresh(a_dir, stage, tasks, lines)
     stop = _merge_all(a_dir, stage, tasks, lines)
     if stop:
         return stop
@@ -149,13 +183,12 @@ def run(a_dir, stage, tasks, runner=None):
     stop = merge_regen.run(a_dir, cfg, repo, lines)  # generated files the merge made stale: regenerated and committed before the gate
     if stop:
         return stop
-    cmds = final_check.commands(cfg, repo, merge=True)  # the merge gate also runs `gates_merge`
-    if cmds:
-        stop = _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
-        if stop:
-            return stop
-    else:
-        lines.append("no `gates` in pipeline.json: nothing was run")
+    stop = _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines)
+    if stop:
+        return stop
+    stop = _merged_tests_step(a_dir, stage, [t for t in tasks if t not in settled], cfg, repo, runner, lines)  # two tasks can break a test neither broke alone
+    if stop:
+        return stop
     stop = _remove_all(a_dir, stage, tasks, lines)
     if stop:
         return stop
