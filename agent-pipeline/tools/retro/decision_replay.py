@@ -16,7 +16,19 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pipeline import event_cause, event_links, no_line_cites, plan_e2e, plan_rules, plan_rules_done, steps_fields, steps_history, task_text, triggers
+from pipeline import (
+    event_cause,
+    event_links,
+    no_line_cites,
+    plan_e2e,
+    plan_rules,
+    plan_rules_done,
+    report_marks,
+    steps_fields,
+    steps_history,
+    task_text,
+    triggers,
+)
 from pipeline.configuration import (
     CAUSE_DOCFIX,
     CAUSE_E1A,
@@ -50,6 +62,7 @@ from pipeline.configuration import (
     EVENT_EXTRA_ROUND_KEY,
     EVENT_KIND_KEY,
     EVENT_KNOWN_KEY,
+    EVENT_MARKS_KEY,
     EVENT_REASON_CODE_KEY,
     FAIL,
     LINE_CITE_ASK_RE,
@@ -63,6 +76,8 @@ from pipeline.configuration import (
 )
 from pipeline.task_text import task_ids
 from pipeline.util import read_text
+
+from retro import replay_marks
 
 # The old reading, frozen: the why and reason texts as the logs recorded them before the cause fields. Literal on purpose,
 # so an edit of the configuration words cannot move the old side of the comparison.
@@ -300,6 +315,7 @@ NEW_READING = SimpleNamespace(
     asks_no_line_cites=no_line_cites.asks_no_line_cites,
     says_mock=plan_e2e.says_mock,
     says_subprocess=plan_rules_done.says_subprocess,
+    report_marks=report_marks.marks,
 )
 
 
@@ -333,6 +349,18 @@ def _log_checks(path: str, evs: list, reader) -> list[tuple[str, object, object,
     old = sorted(old_fix_task_ids(evs, set(names)))
     new = sorted(reader.fix_task_ids(evs, [{"id": name} for name in names], folder))
     return [(CHECK_FIX_TASKS, old, new, any(EVENT_KNOWN_KEY in e for e in evs))]
+
+
+def _mark_checks(e: dict, reader) -> list[tuple[str, object, object, bool]]:
+    """(mark name, old value, new value, has the marks field) for a report event whose report file exists; [] for any other event.
+    The old side is the frozen text reading of the report file; the new side is the reader's report_marks of the event."""
+    path = e.get("file") or ""
+    if e.get("ev") != EV_REPORT or not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8", errors="replace") as fh:  # undecodable bytes replaced, as report_marks reads them
+        old = replay_marks.old_marks(fh.read())
+    new = reader.report_marks(e)
+    return [(key, old[key], new[key], EVENT_MARKS_KEY in e) for key in replay_marks.OLD_MARK_KEYS]
 
 
 def _id_of(e) -> str | None:
@@ -445,7 +473,7 @@ def replay(root: str, reader=NEW_READING) -> Replay:
         kinds = reader.dispatch_kinds(evs)
         for number, e in numbered:
             result.events += 1
-            for check, old, new, has_field in _checks(e, reader, kinds):
+            for check, old, new, has_field in _checks(e, reader, kinds) + _mark_checks(e, reader):
                 if old != new:
                     result.differences.append(Difference(path, number, check, old, new, has_field))
         for check, old, new, has_field in _log_checks(path, evs, reader) + _pair_checks(evs, reader):

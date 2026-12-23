@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import report_marks as marks_reader
 from pipeline.configuration import (
     CAUSE_JOB_CHECK,
     CAUSE_OTHER,
@@ -21,11 +22,13 @@ from pipeline.configuration import (
     EVENT_CAUSE_KEY,
     EVENT_KIND_KEY,
     EVENT_KNOWN_KEY,
+    EVENT_MARKS_KEY,
     EXTRA_ROUND_WHY,
     FAIL,
     JOB_CHECK_WHY,
     KIND_FIX_PLAN,
     KIND_OTHER,
+    MARK_PLAN_ERROR,
     REVIEWER,
     TEST_RUN_WHY,
 )
@@ -87,6 +90,16 @@ class _StandInReader:
 
     def batch_covered(self, _evs, _i, _done):
         return False
+
+    def report_marks(self, e):
+        return marks_reader.marks(e)
+
+
+class _DifferentMarksReader(_StandInReader):
+    """The stand-in with a PLAN-ERROR mark that never matches the old text reading: a difference on every report with a file."""
+
+    def report_marks(self, e):
+        return {**marks_reader.marks(e), MARK_PLAN_ERROR: "a reading the old text never gives"}
 
 
 def _snapshot(root: str) -> dict:
@@ -356,6 +369,67 @@ class CommandLine(_Case):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("1 logs", done.stdout)
         self.assertEqual(_snapshot(self.root), before)
+
+
+REPORT_TEXT = (
+    "PLAN-ERROR: task file names the wrong path\n"
+    "SPEC-CONFLICT: the brief and the task file disagree\n"
+    "EXACT-FIX: agent-pipeline/tools/retro/decision_replay.py:12 rename the constant\n"
+    "ESCALATE: PLAN GAP: missing: no such symbol\n"
+    "BLOCKED: NO FIX: the tool is not installed\n"
+    "Gates: check RAN pass\n"
+    "diff-sha: 0a1b2c3d\n"
+    "VERDICT: FAIL\n"
+    "wrong 0, risky 0, nit 2\n"
+)
+
+
+class ReportMarkCases(_Case):
+    def _report(self, rel: str, text: str) -> str:
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return path
+
+    def test_real_readers_agree_with_old_text_reading(self):
+        report = self._report("stage/r1.md", REPORT_TEXT)
+        self._log("stage/orch.jsonl", [{"ev": "report", "id": "d1", "task": "task-1", "role": "reviewer", "verdict": FAIL, "file": report}])
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn("0 differences", out)
+
+    def test_mark_difference_on_event_without_marks_exits_one(self):
+        report = self._report("stage/r1.md", REPORT_TEXT)
+        self._log("stage/orch.jsonl", [{"ev": "report", "id": "d1", "task": "task-1", "role": "reviewer", "verdict": FAIL, "file": report}])
+        code, out = self._main(_DifferentMarksReader())
+        self.assertEqual(code, 1)
+        self.assertIn(f"{MARK_PLAN_ERROR}: old 'task file names the wrong path' new 'a reading the old text never gives'", out)
+
+    def test_mark_difference_on_event_with_marks_is_printed_and_exits_zero(self):
+        report = self._report("stage/r1.md", REPORT_TEXT)
+        event = {"ev": "report", "id": "d1", "task": "task-1", "role": "reviewer", "verdict": FAIL, "file": report, EVENT_MARKS_KEY: {}}
+        self._log("stage/orch.jsonl", [event])
+        code, out = self._main(_DifferentMarksReader())
+        self.assertEqual(code, 0)
+        self.assertIn(f"{MARK_PLAN_ERROR}: old 'task file names the wrong path'", out)
+
+    def test_report_file_with_undecodable_byte_does_not_crash(self):
+        report = os.path.join(self.root, "stage", "bad.md")
+        os.makedirs(os.path.dirname(report), exist_ok=True)
+        with open(report, "wb") as fh:
+            fh.write(b"VERDICT: FAIL\n\xff\n")
+        self._log("stage/orch.jsonl", [{"ev": "report", "id": "d1", "task": "task-1", "role": "reviewer", "verdict": FAIL, "file": report}])
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn("0 differences", out)
+
+    def test_report_file_missing_is_skipped(self):
+        missing = os.path.join(self.root, "stage", "gone.md")
+        self._log("stage/orch.jsonl", [{"ev": "report", "id": "d1", "task": "task-1", "role": "reviewer", "verdict": FAIL, "file": missing}])
+        code, out = self._main(_DifferentMarksReader())
+        self.assertEqual(code, 0)
+        self.assertIn("0 differences", out)
 
 
 if __name__ == "__main__":
