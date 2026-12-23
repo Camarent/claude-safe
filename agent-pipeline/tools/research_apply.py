@@ -23,7 +23,6 @@ SUBJECT = "docs(research): scout report"  # commit subject of the applied report
 VERDICT_PREFIX = "VERDICT:"
 FENCE_STATUS_OPEN = "```json"  # opening line of the status block the scout ends its reply with
 FENCE_CLOSE = "```"
-STATUS_FENCE_LINES = 3  # the opening fence, the one JSON object line, the closing fence
 
 
 def body_of(text: str) -> str:
@@ -35,8 +34,11 @@ def body_of(text: str) -> str:
             break
     while lines and not lines[-1].strip():
         lines.pop()
-    if len(lines) >= STATUS_FENCE_LINES and lines[-1].strip() == FENCE_CLOSE and lines[-STATUS_FENCE_LINES].strip().startswith(FENCE_STATUS_OPEN):
-        del lines[-STATUS_FENCE_LINES:]  # the opening fence, the JSON object, the closing fence
+    if lines and lines[-1].strip() == FENCE_CLOSE:
+        # the status block runs from its last opening fence line to the closing fence, whatever the JSON length (multi-line JSON is allowed)
+        opens = [i for i in range(len(lines) - 1) if lines[i].strip().startswith(FENCE_STATUS_OPEN)]
+        if opens:
+            del lines[opens[-1] :]
     return "\n".join(lines).strip("\n")
 
 
