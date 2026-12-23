@@ -103,11 +103,26 @@ class StricterVerdictTest(unittest.TestCase):
     def test_block_defect_turns_zero_count_downgrade_off(self):
         text = "VERDICT: ESCALATE\nwrong 0, risky 0, nit 0\n"
         self.assertEqual(verdicts.verdict(REVIEWER, text)[0], PASS)
-        self.assertEqual(verdicts.verdict(REVIEWER, text + _block(verdict="ESCALATE", counts={"wrong": 1, "risky": 0, "nit": 0}))[0], ESCALATE)
+        self.assertEqual(
+            verdicts.verdict(REVIEWER, text + _block(verdict="ESCALATE", counts={"wrong": 1, "risky": 0, "nit": 0})),
+            (FAIL, verdicts.STUB_REASON),
+        )
 
-    def test_escalate_line_and_escalate_block_stay_escalate(self):
+    def test_escalate_line_and_escalate_block_zero_counts_take_the_downgrade(self):
         text = "VERDICT: ESCALATE\nwrong 0, risky 0, nit 0\n" + _block(verdict="ESCALATE")
-        self.assertEqual(verdicts.verdict(REVIEWER, text), (ESCALATE, "report line and status block agree"))
+        verdict, reason = verdicts.verdict(REVIEWER, text)
+        self.assertEqual(verdict, PASS)
+        self.assertTrue(reason.startswith("escalate_downgraded:"), reason)
+
+    def test_unlabelled_dev_done_and_done_block_stay_done(self):
+        text = "All tests passed.\n" + _block(verdict=DONE)
+        self.assertEqual(verdicts.verdict(DEV, text)[0], DONE)
+
+    def test_unlabelled_reviewer_pass_and_pass_block_stay_pass(self):
+        plain = verdicts.verdict(REVIEWER, "All checked.\nPASS\n")
+        self.assertEqual(plain[0], PASS)
+        # the block goes before the bare word: after it, the fence is the last line and no final word is read
+        self.assertEqual(verdicts.verdict(REVIEWER, "All checked.\n" + _block(verdict=PASS) + "PASS\n"), plain)
 
     def test_fail_stub_and_fail_block_change_nothing(self):
         plain = verdicts.verdict(REVIEWER, "VERDICT: FAIL\n")

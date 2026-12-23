@@ -287,11 +287,12 @@ def block_defects(block) -> bool:
     return counts.get("wrong", 0) > 0 or counts.get("risky", 0) > 0
 
 
-def _with_block(result, block, allowed, safe) -> tuple[str, str]:
-    """The status block's verdict against the report's: the stricter one wins. A success word, or a word the role may not use, counts as the role's safe verdict. A block never loosens."""
+def _with_block(result, block, allowed, safe, report_word) -> tuple[str, str]:
+    """The status block's verdict against the report's: the stricter one wins. A success word, or a word the role may not use, counts as the role's safe verdict. A block never loosens. A block repeating the report's `VERDICT:` word changes nothing, whatever the guards made of it; an unlabelled report is compared on the word read from it."""
     line_word, _ = result
     block_word = block[MARK_VERDICT]
-    if block_word == line_word:  # agreement is checked on the block's own word, before a success word turns into the safe verdict
+    # checked on the block's own word, before a success word turns into the safe verdict; the report's word and the line word (a downgraded ESCALATE) both count
+    if block_word in (report_word, line_word):
         return result
     if block_word in SUCCESS_VERDICTS or block_word not in allowed:
         block_word = safe
@@ -319,20 +320,17 @@ def verdict(role, text, report_id="") -> tuple[str, str]:
     elif _partial_ui_pass(role, m, text):
         result = BLOCKED, "UI check partial or not run: a PASS needs every checklist item verified"
     elif m:  # an explicit line decides, even a wrong one (then the safe verdict)
-        block_escalates = block is not None and m.group(1) == ESCALATE and block[MARK_VERDICT] == ESCALATE
-        result = _explicit_verdict(role, m, text, report_id, allowed, safe, block_defects(block), block_escalates)
+        result = _explicit_verdict(role, m, text, report_id, allowed, safe, block_defects(block))
     else:
         result = _unlabelled_verdict(role, text, allowed, safe)
     if block is None:
         return result
-    return _with_block(result, block, allowed, safe)
+    return _with_block(result, block, allowed, safe, m.group(1) if m else None)
 
 
-def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False, block_escalates=False) -> tuple[str, str]:
-    """Verdict of a report with a `VERDICT: X` line: the downgrade, stub and allowed-set checks. A status block with a wrong or risky count, or one that
-    repeats an ESCALATE line, turns the zero-count downgrade off."""
-    if block_escalates and ESCALATE in allowed:  # report line and status block agree on ESCALATE: no downgrade, no stub check
-        return ESCALATE, "report line and status block agree"
+def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False) -> tuple[str, str]:
+    """Verdict of a report with a `VERDICT: X` line: the downgrade, stub and allowed-set checks. A status block with a wrong or risky count
+    turns the zero-count downgrade off."""
     if not block_defect and _zero_wrong_downgrade(role, m, text):
         return (
             "PASS",
