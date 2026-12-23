@@ -21,15 +21,22 @@ from pipeline.util import read_text, work_path
 
 SUBJECT = "docs(research): scout report"  # commit subject of the applied report
 VERDICT_PREFIX = "VERDICT:"
+FENCE_STATUS_OPEN = "```json"  # opening line of the status block the scout ends its reply with
+FENCE_CLOSE = "```"
+STATUS_FENCE_LINES = 3  # the opening fence, the one JSON object line, the closing fence
 
 
 def body_of(text: str) -> str:
-    """The report text without its first `VERDICT:` line, stripped of surrounding blank lines."""
+    """The report text without its first `VERDICT:` line and without a trailing status block (the fenced json object the scout ends with), stripped of surrounding blank lines."""
     lines = text.splitlines()
     for i, line in enumerate(lines):
         if line.strip().startswith(VERDICT_PREFIX):
             del lines[i]
             break
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if len(lines) >= STATUS_FENCE_LINES and lines[-1].strip() == FENCE_CLOSE and lines[-STATUS_FENCE_LINES].strip().startswith(FENCE_STATUS_OPEN):
+        del lines[-STATUS_FENCE_LINES:]  # the opening fence, the JSON object, the closing fence
     return "\n".join(lines).strip("\n")
 
 
