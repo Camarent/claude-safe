@@ -102,6 +102,10 @@ class FixerAgent(unittest.TestCase):
         self.assertIn("\nfiles: <repo-relative", self.text)
         self.assertIn("wt.py commit", self.text)
 
+    def test_red_wave_merge_closes_through_close_wave(self):
+        self.assertIn("--close-wave", self.text)
+        self.assertIn("no orch retry", self.text)
+
     def test_names_no_allowlist_or_denylist(self):
         lowered = self.text.lower()
         self.assertNotIn("allowlist", lowered)

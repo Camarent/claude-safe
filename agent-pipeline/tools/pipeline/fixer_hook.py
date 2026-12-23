@@ -18,6 +18,8 @@ from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
     BLOCKED_FILE,
     BLOCKED_PHASE_HEADER,
+    DONE,
+    EV_REPORT,
     EV_RETRY,
     EV_SKIP,
     EXIT_BLOCKED,
@@ -47,6 +49,7 @@ from pipeline.configuration import (
     FIXER_SKIP_SOME_LINE,
     FIXES_DIR,
     GATE_ARTIFACT_DIR,
+    MERGE_STEP_PREFIX,
     ORCH_LOG,
     PHASES_DIR,
     RUN_MODE,
@@ -252,14 +255,30 @@ def _say_skips(asks: Sequence[str], runnable: Sequence[str], reasons: dict[str, 
     sys.stderr.write((FIXER_SKIP_SOME_LINE if runnable else FIXER_SKIP_ALL_LINE).format(reason=joined) + "\n")
 
 
+def _close_covers(ask: str, closed: set) -> bool:
+    """True when a DONE report in CLOSED closes ASK: a merge step by its own report; a fix-gate step of wave N by the merge-w<N> report (close_wave records only merge-w<N>)."""
+    if ask.startswith(MERGE_STEP_PREFIX):
+        return ask in closed
+    if ask.startswith("fix-gate-w"):
+        wave = ""
+        for ch in ask[len("fix-gate-w") :]:
+            if not ch.isdigit():
+                break
+            wave += ch
+        return bool(wave) and f"{MERGE_STEP_PREFIX}{wave}" in closed
+    return False
+
+
 def _missing_retries(folder: str, asks: Sequence[str], since: float) -> list[str]:
-    """The asks of ASKS (the fallback ask excepted) with no retry or skip event of time >= SINCE in the orch log of FOLDER."""
-    answered = {
-        ev.get("task")
-        for ev in read_jsonl(os.path.join(folder, ORCH_LOG))
-        if ev.get("ev") in (EV_RETRY, EV_SKIP) and ev.get("t") is not None and ev["t"] >= since
-    }
-    return [ask for ask in asks if ask != FIXER_FALLBACK_ASK and ask not in answered]
+    """The asks of ASKS (the fallback ask excepted) with no retry or skip event of time >= SINCE in the orch log of FOLDER.
+
+    A wave merge ask (id starting with MERGE_STEP_PREFIX) also counts as answered by a DONE report event of time >= SINCE for it,
+    and a fix-gate ask (fix-gate-w<N>...) by the DONE report of its wave merge step: a retry written after --close-wave would forget the close record.
+    """
+    evs = read_jsonl(os.path.join(folder, ORCH_LOG))
+    answered = {ev.get("task") for ev in evs if ev.get("ev") in (EV_RETRY, EV_SKIP) and ev.get("t") is not None and ev["t"] >= since}
+    closed = {ev.get("task") for ev in evs if ev.get("ev") == EV_REPORT and ev.get("verdict") == DONE and ev.get("t") is not None and ev["t"] >= since}
+    return [ask for ask in asks if ask != FIXER_FALLBACK_ASK and ask not in answered and not _close_covers(ask, closed)]
 
 
 def _write_missing_retries(folder: str, asks: Sequence[str], since: float, retry_step: RetryStep, work_dir: str) -> list[tuple[str, str]]:
