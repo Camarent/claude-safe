@@ -53,7 +53,7 @@ from .steps_dispatch import _disp, _disp_reviewer, _no_commit_ask, _tries, is_re
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, _spec_conflict, hint
 from .util import paths, read_text, work_path, write_text
-from .verdicts import finding_lines
+from .verdicts import nit_items
 from .worktrees import deliverable_texts, files_sha, job_diff, job_info, uncommitted_diff
 
 
@@ -118,9 +118,9 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
 
 
 def _later_nits(a, task, rid, text):
-    """Append each finding line of a nit-only report to the later-notes file as a `- task-N` bullet; the file is created when missing."""
+    """Append each finding of a nit-only report (verdicts.nit_items) to the later-notes file as a `- task-N` bullet; the file is created when missing."""
     path = os.path.join(getattr(a, "dir", "."), LATER_NOTES_PATH)
-    lines = [f"- {task['id']} nit ({rid}): {x.removeprefix('- ')}\n" for x in finding_lines(text)]
+    lines = [f"- {task['id']} nit ({rid}): {x}\n" for x in nit_items(text)]
     if lines:
         old = read_text(path)
         write_text(path, (old if not old or old.endswith("\n") else old + "\n") + "".join(lines))

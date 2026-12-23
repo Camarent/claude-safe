@@ -190,6 +190,31 @@ def finding_lines(text):
     return [ln.strip() for ln in body.splitlines() if ln.strip() and not FINDING_SKIP_RE.match(ln.strip())]
 
 
+FINDINGS_HEADING_RE = re.compile(r"^\W*findings\W*$", re.I)  # the `Findings:` heading line of a reviewer report, plain or markdown
+LIST_ITEM_RE = re.compile(r"^(?:[-*]|\d+\.)\s+(.*)$")  # an unindented list item: dash, star or `N.`; group 1 is its text
+
+
+def nit_items(text) -> list[str]:
+    """One string per finding of a report: the list items after its `Findings:` heading, or every list item when there is none. An indented line joins the item above it; a non-indented or blank line ends it. A report with no list item gives one string, its finding_lines joined by spaces; a report with no finding gives []."""
+    lines = STATUS_FENCE_RE.sub("", text).splitlines()
+    heading = next((i for i, ln in enumerate(lines) if FINDINGS_HEADING_RE.match(ln.strip())), None)
+    items: list[str] = []
+    open_item = False
+    for ln in lines if heading is None else lines[heading + 1 :]:
+        m = LIST_ITEM_RE.match(ln)
+        if m:
+            items.append(m.group(1).strip())
+            open_item = True
+        elif open_item and ln.strip() and ln[0].isspace():
+            items[-1] = f"{items[-1]} {ln.strip()}"
+        else:
+            open_item = False
+    if items:
+        return items
+    flat = finding_lines(text)
+    return [" ".join(flat)] if flat else []
+
+
 def _has_finding(text):
     """True when a report holds a non-blank line that is no VERDICT, counts or REPORT line."""
     return bool(finding_lines(text))
