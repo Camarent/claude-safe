@@ -18,6 +18,8 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - [fixer](modules/fixer.md) - auto-fixer pause hook: one fixer session clears a driver block with open asks, then the driver relaunches; fix reports, later.md line, metrics.
 - [haiku.py](../agent-pipeline/tools/haiku.py) - Haiku fallback of the local-model call sites: a pipeline-side module (it imports `pipeline.*`); `search/local.py` lazy-imports its `haiku_fn` for the default fallback.
 - [report marks](../agent-pipeline/tools/pipeline/report_marks.py) - the facts a report carries (counts, PLAN-ERROR, NO FIX, gate veto), read from its text or its status block and kept on the report event; `marks` is the one reader.
+- [changed_select](../agent-pipeline/tools/pipeline/changed_select.py) - test-line and changed-test selection for testrun: split a Test line into argv, find the test files a job diff changed, read a red command's verdict.
+- [fixer_retry](../agent-pipeline/tools/pipeline/fixer_retry.py) - the retry writer of the fixer hook: runs `orch retry` for the step of a fixed ask when the fixer session did not write it.
 - [tests](modules/tests.md) - unit tests of the pipeline tools in `agent-pipeline/tools/tests/`, run through ptest.py with per-test scratch TMPDIR and a suite hygiene guard.
 
 ## Flow

@@ -65,7 +65,7 @@ Phase gate: a UI phase that has no owner step or real-data run is not done. Its 
 - Prevent big shared data files: when a plan creates or restructures data, prefer several small files (per topic, unit or id range) over one growing file, where the loader reads a directory or glob. Do not impose it when the loader needs one file or the file is generated.
 - Registry files (ids, lock, registry, edited, list names): each task adds only its own fragment file (`tests/<registry>/<task-id>.js|json`), which the registry's glob reads.
 - Per-wave sharing: the `shared:` warning covers registry and data files too and never fails; see `orch-pipeline.md`.
-- Affected tests: a path in `Affected tests:` must be a repo file, a bare name found under the repo, or a Predicted path of the task (`check_affected_missing`, `plan_check_task.py`). `cs-plan edit-task --affected` sets it.
+- Affected tests: a path in `Affected tests:` must be a repo file, a bare name found under the repo, or a Predicted path of the task (`check_affected_missing`, `plan_check_task.py`). `cs-plan task --affected` adds its entries to the importer tests the tool computes; `cs-plan edit-task --affected` replaces the whole list.
 
 ## Levels and repair (`cs-plan check`)
 - Each finding is marked `[error]` or `[advisory]`. An error blocks the plan: clear every error before the report, and the check must print `OK`. An advisory never blocks: fix it only when cheap.
@@ -79,7 +79,7 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - `testrunner:` a bare `pytest` Test line does not import with python3. Fix: use the project's working form (`uv run --with pytest python -m pytest ...`) or name the test command.
 - `openapi-pin:` a task adds an API route, and the OpenAPI pin test runs before the regeneration in an earlier wave. Fix: add a script step after each route task, or deselect the pin in the Test line.
 - `mode-644:` (error) a Predicted script is tracked as 100644 and starts with `#!`, and its task file has no Mode line for it. Fix: add the Mode line the message prints (`--mode "<path> 644"`), or drop the shebang.
-- `const-drift:` (error) a Done line sets an UPPER_NAME to a new string, a tracked Python file assigns that name a different string, and no line of the task quotes the old value. Fix: quote the existing value in the task, or use it.
+- `const-drift:` (error) a Done line sets an UPPER_NAME to a new string, a module-level assignment of that name in a Predicted file of the task gives a different string, and no line of the task quotes the old value. Fix: quote the existing value in the task, or use it.
 - `reply-stubs:` (warning, never fails the check) a Goal or Done names a reply format change and quotes a reply marker (a backticked token ending in `:`) that a tracked test file holds, and the task neither predicts that file nor lists it in `Affected tests:`. Fix: predict the test file or list it in `Affected tests:`, so the task updates the stub it would leave red.
 - `research-web:` a research task Goal needs web access, which scout lacks. Fix: split it into an ops-N step where the lead runs the researcher agent, and make the code tasks depend on that step.
 - Public-words baseline: a hit whose key is in the baseline file is old, and `public_words.diff` (in `agent-pipeline/tools/pipeline/public_words.py`) leaves it out; only new hits count. Write the task's public-words Done against the new hits.
