@@ -118,13 +118,14 @@ def _fail_or_none(r):
 
 
 def reviewer_before(full, mine, dev_report):
-    """The reviewer report a dev report reacts to: the nearest reviewer report along its answers chain that is in `mine` (other
-    roles are walked past), returned only when its verdict is FAIL or ESCALATE; without a usable key, the nearest reviewer report
-    before it in `mine`, with the same verdict rule; None otherwise."""
+    """The reviewer report a dev report reacts to, returned only when its verdict is FAIL or ESCALATE; None otherwise.
+    Chain path (the dev report has a usable key): walk its answers chain and take the nearest reviewer FAIL or ESCALATE report in
+    `mine`; other roles and reviewer PASS reports are walked past. Fallback (no usable key): the nearest reviewer report before
+    `dev_report` in `mine`; if that one is a PASS, the result is None and older reports are not looked at."""
     mine_ids = {e.get("id") for e in mine if e["ev"] == EV_REPORT}
 
     def want(r):
-        return r.get("id") in mine_ids and _is_reviewer_report(r)
+        return r.get("id") in mine_ids and _is_fail_reviewer(r)
 
     found, usable = _walk_back(full, _dispatch_of(full, dev_report), want)
     if usable:

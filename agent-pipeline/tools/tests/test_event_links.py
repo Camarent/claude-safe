@@ -97,6 +97,19 @@ class TestReviewerBefore(unittest.TestCase):
         self.assertIsNone(event_links.reviewer_before(full, mine, dev))
 
     def test_later_pass_on_chain_gives_none_not_the_older_fail(self):
+        # fallback path: the dev dispatch has no usable key, so the nearest reviewer report before the dev report (the PASS) ends the read
+        mine = [
+            disp("rv1", REVIEWER, answers=""),
+            rep("rv1", REVIEWER, FAIL),
+            disp("rv2", REVIEWER, answers="rv1"),
+            rep("rv2", REVIEWER, PASS),
+            disp("dv2", DEV),
+            rep("dv2", DEV, DONE),
+        ]
+        dev = mine[-1]
+        self.assertIsNone(event_links.reviewer_before(mine, mine, dev))
+
+    def test_chain_walks_past_later_pass_to_the_fail(self):
         full = [
             disp("rv1", REVIEWER, answers=""),
             rep("rv1", REVIEWER, FAIL),
@@ -104,8 +117,8 @@ class TestReviewerBefore(unittest.TestCase):
             rep("rv2", REVIEWER, PASS),
             disp("dv2", DEV, answers="rv2"),
         ]
-        dev = rep("dv2", DEV, DONE)
-        self.assertIsNone(event_links.reviewer_before(full, full, dev))
+        dev = rep("dv2", DEV, BLOCKED)
+        self.assertEqual(event_links.reviewer_before(full, full, dev)["id"], "rv1")
 
     def test_probed_log_without_key_gives_none_after_a_pass(self):
         mine = [
