@@ -6,11 +6,18 @@
 Per task: `wt.merge` (squash, one commit per repo, nested repos too). Then the project's `gates` and `each` checks on the main checkout.
 Only when all are green are the tasks' worktrees and branches removed. Safe to re-run: merged tasks are skipped.
 First output line: `VERDICT: DONE` (merged, green, removed), `VERDICT: FAIL` (a conflict, or red tests: the lead hands it to a dev) or
-`VERDICT: BLOCKED` (the merge cannot start: dirty or wrong-branch main checkout, uncommitted job work)."""
+`VERDICT: BLOCKED` (the merge cannot start: dirty or wrong-branch main checkout, uncommitted job work).
+
+    python3 -I /root/.claude/tools/merge_wave.py --dir WORKSPACE --stage S --close-wave N [--subject SUBJ --files a,b]
+
+`--close-wave N` (mutually exclusive with `--tasks`) closes a red wave merge after a fixer's repair: it commits only the `--files` paths
+with SUBJ (a nested repo's path in that repo), runs the merge gates, then records the wave step `merge-wN` DONE in the stage log.
+Same VERDICT line; BLOCKED when a wave member is not merged, no `merge-wN` ladder report exists, or the main checkout is off the work branch."""
 
 import argparse
 import json
 import os
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -19,26 +26,39 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the s
 import testrun
 import wt
 from audit import final_check
-from pipeline import gate_record, merge_regen
+from pipeline import gate_record, gitx, merge_regen
 from pipeline.configuration import (
     BLOCKED,
+    CLOSE_ID_PREFIX,
+    CLOSE_WHY_REPAIR,
     DONE,
     ENV_GATE_KIND,
+    EV_REPORT,
+    EV_SKIP,
     FAIL,
     GATE_KIND_MERGE,
     GATE_NOT_START_MARK,
     MERGE_CONFLICT_MARK,
     MERGE_RED_MARK,
+    MERGE_REPEAT_SUFFIX,
+    MERGE_STEP_PREFIX,
     MERGED_TASKS_LOG,
     METRICS_LOG,
+    ORCH_LOG,
+    SCRIPT,
+    TASKS_FILE,
     TEST_ENV_KEY,
     WORK_DIR,
     all_gates_of,
     project,
     repo_dir,
     test_env,
+    work_branch,
 )
-from pipeline.util import add_common_args, write_text
+from pipeline.graph_merge_steps import _step_satisfied
+from pipeline.tasks import parse_tasks
+from pipeline.util import add_common_args, append_event, read_jsonl, write_text
+from pipeline.worktree_merge import subject_ok
 
 
 def _drop_merged(a_dir, stage, tasks):
@@ -239,12 +259,161 @@ def run(a_dir, stage, tasks, runner=None):
     return DONE, "\n".join(lines)
 
 
+def _wave_members(a_dir, stage, wave, evs) -> list[str]:
+    """The tasks of wave WAVE in the stage task table: not `manual`, not skipped (a skip event). -> task ids in table order."""
+    skipped = {e.get("task") for e in evs if e["ev"] == EV_SKIP}
+    rows = parse_tasks(os.path.join(a_dir, WORK_DIR, stage, TASKS_FILE))
+    return [r["id"] for r in rows if r.get("wave") == wave and "manual" not in r and r["id"] not in skipped]
+
+
+def _unmerged_member(a_dir, stage, members) -> str | None:
+    """The first member that is neither in the merged-task record nor settled, else None."""
+    recorded = _recorded_merged(a_dir, stage)
+    return next((t for t in members if t not in recorded and not wt.settled_job(a_dir, stage, t)), None)
+
+
+def _dirty_paths(repo, nested) -> list[str]:
+    """Changed paths of the main checkout REPO, and of each nested repo as `<nested>/<path>`."""
+    out = [ln[3:] for ln in wt._dirty(repo, repo, nested)]
+    for n in nested:
+        p = os.path.join(repo, n)
+        out += [f"{n}/{ln[3:]}" for ln in wt._dirty(p, p, [])]
+    return out
+
+
+def _commit_files(repo, nested, files, subject) -> list[str]:
+    """Commit FILES only (paths of REPO or `<nested>/<path>`), each in its own repo, with SUBJECT. Groups commit in sorted order, the main repo ("") first. -> the repos that got a commit. A git failure raises RuntimeError naming the repos committed before it."""
+    groups: dict[str, list[str]] = {}
+    for f in files:
+        n = next((x for x in nested if f.startswith(x + "/")), "")
+        groups.setdefault(n, []).append(f[len(n) + 1 :] if n else f)
+    done: list[str] = []
+    for n, rels in sorted(groups.items()):
+        d = os.path.join(repo, n) if n else repo
+        try:
+            gitx.out(d, "add", "--", *rels)
+            gitx.out(d, "commit", "-q", "-m", subject, "--", *rels)
+        except RuntimeError as e:
+            raise RuntimeError(f"{e}. Commits made before the failure: {', '.join(done) or 'none'}") from e
+        done.append(n or ".")
+    return done
+
+
+def _ladder(evs, wave) -> list[dict]:
+    """The merge-wN ladder reports of the stage log, in log order."""
+    return [e for e in evs if e["ev"] == EV_REPORT and re.fullmatch(rf"{MERGE_STEP_PREFIX}{wave}{MERGE_REPEAT_SUFFIX}", str(e.get("task", "")))]
+
+
+def _wave_blocker(a_dir, stage, wave, evs) -> tuple[list[str], str]:
+    """The members of wave WAVE and why the wave cannot close yet ('' when it can). Raises RuntimeError from the worktree manifest."""
+    members = _wave_members(a_dir, stage, wave, evs)
+    stuck = _unmerged_member(a_dir, stage, members)
+    if stuck:
+        return members, f"{stuck}: not merged into the stage branch and not settled: the wave cannot be closed, nothing committed"
+    if not _ladder(evs, wave):
+        return members, f"no {MERGE_STEP_PREFIX}{wave} ladder report in the stage log: the wave merge never ran, nothing committed"
+    return members, ""
+
+
+def _tree_blocker(repo, cfg, stage, files, nested) -> tuple[list[str], str]:
+    """The --files paths that have a change to commit, and why the main checkout cannot be committed ('' when it can)."""
+    want = work_branch(cfg, stage)
+    cur = gitx.out(repo, "branch", "--show-current", check=False)
+    if cur != want:
+        return [], f"main checkout {repo} is on `{cur}`, not `{want}`: check it out, nothing committed"
+    dirty = _dirty_paths(repo, nested)
+    stray = [p for p in dirty if p not in files]
+    if stray:
+        return [], "uncommitted changes outside --files: " + ", ".join(stray[:8]) + ". Nothing committed."
+    return [f for f in files if f in dirty], ""
+
+
+def _commit_step(repo, nested, pending, subject, lines) -> str:
+    """Commit PENDING with SUBJECT and append the report lines to LINES. -> '' or the BLOCKED text (bad subject, git failure)."""
+    if not pending:
+        return ""
+    if not subject_ok(subject):
+        return f"--subject must look like `<type>(<area>): <what>`: {subject!r}. Nothing committed."
+    try:
+        lines += [f"committed in {r}: {subject}" for r in _commit_files(repo, nested, pending, subject)]
+    except RuntimeError as e:
+        return f"commit failed: {e}"
+    return ""
+
+
+def _close_gates(a_dir, stage, members, cfg, repo, runner, lines) -> tuple[str, str] | None:
+    """The merge gates, then the merged-test lines of MEMBERS. -> the stop verdict, or None when both are green."""
+    stop = _gates_step(a_dir, stage, members, cfg, repo, runner, lines)
+    if stop:
+        return stop
+    try:
+        merged = _merged_set(a_dir, stage, members)
+    except RuntimeError as e:
+        return BLOCKED, f"{e}\n" + "\n".join(lines)
+    return _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines)
+
+
+def _record_close(log, wave, evs, file) -> None:
+    """Append the report event that records step `merge-wN` DONE for the repaired wave."""
+    sid = f"{MERGE_STEP_PREFIX}{wave}"
+    append_event(
+        log,
+        {
+            "ev": EV_REPORT,
+            "id": f"{CLOSE_ID_PREFIX}{sid}-{len(evs) + 1}",
+            "task": sid,
+            "role": SCRIPT,
+            "verdict": DONE,
+            "reason": "repair committed by --close-wave",
+            "why": CLOSE_WHY_REPAIR,
+            "file": file,
+        },
+    )
+
+
+def close_wave(a_dir, stage, wave, subject, files, runner=None):
+    """Close the red wave merge WAVE after the fixer's repair: commit FILES with SUBJECT, run the merge gates and the merged-test lines, then record step `merge-wN` DONE in the stage log. -> (verdict, text); nothing is committed or recorded on BLOCKED."""
+    sid = f"{MERGE_STEP_PREFIX}{wave}"
+    cfg = project(a_dir)
+    repo = repo_dir(a_dir, cfg)
+    log = os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG)
+    evs = read_jsonl(log)
+    if _step_satisfied(evs, sid):  # closed already: a second call changes nothing
+        return DONE, f"{sid}: already closed"
+    try:
+        members, why = _wave_blocker(a_dir, stage, wave, evs)
+    except RuntimeError as e:
+        return BLOCKED, str(e)
+    if why:
+        return BLOCKED, why
+    nested = wt.nested_repos(repo)
+    pending, why = _tree_blocker(repo, cfg, stage, files, nested)
+    if why:
+        return BLOCKED, why
+    lines: list[str] = []
+    why = _commit_step(repo, nested, pending, subject, lines)
+    if why:
+        return BLOCKED, why
+    stop = _close_gates(a_dir, stage, members, cfg, repo, runner, lines)
+    if stop:
+        return stop
+    _record_close(log, wave, evs, _ladder(evs, wave)[-1].get("file", ""))
+    return DONE, "\n".join(lines)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     add_common_args(ap, stage=True)
-    ap.add_argument("--tasks", required=True)
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--tasks")
+    mode.add_argument("--close-wave", type=int, metavar="N")
+    ap.add_argument("--subject", default="")
+    ap.add_argument("--files", default="")
     a = ap.parse_args(argv)
-    v, text = run(a.dir, a.stage, [t for t in a.tasks.split(",") if t])
+    if a.close_wave is not None:
+        v, text = close_wave(a.dir, a.stage, a.close_wave, a.subject, [f for f in a.files.split(",") if f])
+    else:
+        v, text = run(a.dir, a.stage, [t for t in a.tasks.split(",") if t])
     print(f"VERDICT: {v}\n{text}")
     return 0
 
