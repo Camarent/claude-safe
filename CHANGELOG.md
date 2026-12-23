@@ -3,6 +3,19 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.36] - 2026-12-23
+
+### Fixed
+
+- sort imports for ruff I001
+- tag-aware _close_covers for late fix-gate asks
+- fix-gate-wN ask counts as closed by a DONE merge-wN report; doc names both asks
+- merge_wave close names the repos committed before a git failure
+
+### Changed
+
+- document --close-wave and the fixer rule for a red wave merge
+
 ## [0.6.35] - 2026-12-23
 
 ### Fixed
