@@ -64,6 +64,8 @@ from pipeline.configuration import (
     GATE_TIMEOUT_S,
     GIT_TIMEOUT_S,
     MARKER_NODE_SEP,
+    NO_DIFF_NOTE,
+    NO_TEST_NOTE,
     REPO_PATH_SEP,
     SHELL_COMMAND_FLAG_RE,
     SHELL_RUNNER_WORDS,
@@ -75,6 +77,9 @@ from pipeline.configuration import (
     tool_cmd,
     work_branch,
 )
+from pipeline.configuration import (
+    NOT_GREEN_SKIP_NOTES as NOT_GREEN_SKIP_NOTES,  # re-exported: callers read testrun.NOT_GREEN_SKIP_NOTES
+)
 from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
 from pipeline.plan_check import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
@@ -85,11 +90,8 @@ TIMEOUT_S = GATE_TIMEOUT_S
 TAIL_LINES = 40
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 SCAN_NOTE_PREFIXES = ("secret scan error:", "gitleaks exit ")  # gate_secrets.scan_diff reports its own failures as lines of these forms: notes, never findings
-NO_DIFF_NOTE = "job-diff checks skipped: the job diff is unavailable"  # the skip note of every job-diff check when the diff cannot be read
-NO_TEST_NOTE = "test run skipped: the task has no Test line"  # the note of a task with no Test line: nothing ran
 # a `Heavy: yes` line in the task brief: its gate runs take a heavy slot first (_slots_of)
 HEAVY_YES_RE = re.compile(r"^[ \t]*Heavy[ \t]*:[ \t]*yes\b", re.I | re.M)
-NOT_GREEN_SKIP_NOTES = (NO_TEST_NOTE, NO_DIFF_NOTE)  # skip notes that mean no green check: a task with no Test line, an unreadable job diff
 
 
 def _test_cmds(text, lead):

@@ -11,6 +11,7 @@ from .cli_retry import WHY_MAX, _next_retry_id, _refresh_job, _refuse_dirty
 from .configuration import (
     BLOCKED,
     EV_REPORT,
+    NOT_GREEN_SKIP_NOTES,
     RETRY_NOTE_DIR,
     RETRY_NOTE_MAX,
     RETRY_QUEUED_LINE,
@@ -31,7 +32,7 @@ def _checks_green(a):
     v, note = testrun.run(a.stage, a.step, os.path.abspath(a.dir))
     cwd = testrun.workdir(a.dir, a.stage, a.step)
     # a cached pass of the same tree (CACHED_GREEN_NOTE) still counts green; only the NOT_GREEN_SKIP_NOTES do not
-    if v != "DONE" or any(n in note for n in testrun.NOT_GREEN_SKIP_NOTES) or not cwd:
+    if v != "DONE" or any(n in note for n in NOT_GREEN_SKIP_NOTES) or not cwd:
         return None
     cfg = project(a.dir)
     cmds = final_check.commands(cfg, cwd)

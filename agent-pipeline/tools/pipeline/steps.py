@@ -45,6 +45,7 @@ from .configuration import EXTRA_ROUND_WHY as EXTRA_ROUND_WHY
 from .configuration import GATE_PLAN_ERROR as GATE_PLAN_ERROR
 from .configuration import MAX_ROUNDS as MAX_ROUNDS
 from .configuration import MODEL_SONNET as MODEL_SONNET
+from .configuration import NOT_GREEN_SKIP_NOTES as NOT_GREEN_SKIP_NOTES
 from .configuration import PHASES_DIR as PHASES_DIR
 from .configuration import PLAN_ERROR as PLAN_ERROR
 from .configuration import PLAN_NOTES_FILE as PLAN_NOTES_FILE
@@ -207,12 +208,10 @@ def _test_run(a, tid):
 
 def _evidence_green(a, task, last):
     """True when the dev's unclear BLOCKED left a commit and its Test lines run green: the reviewer judges the commit, no synthetic DONE is written."""
-    import testrun  # lazy: testrun imports wt, which imports this package
-
     if last["verdict"] != BLOCKED or not is_unclear(last) or not job_diff(a, task["id"]):
         return False
     v, note = _test_run(a, task["id"])
-    return v == DONE and not any(n in note for n in testrun.NOT_GREEN_SKIP_NOTES)
+    return v == DONE and not any(n in note for n in NOT_GREEN_SKIP_NOTES)
 
 
 def _after_dev_other(a, task, mine, rid, s, last):
