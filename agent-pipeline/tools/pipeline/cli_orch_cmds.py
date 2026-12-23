@@ -11,6 +11,7 @@ from .cli_retry import WHY_MAX, _next_retry_id, _refresh_job, _refuse_dirty
 from .configuration import (
     BLOCKED,
     EV_REPORT,
+    FIX_GATE_STEP_PREFIX,
     NOT_GREEN_SKIP_NOTES,
     RETRY_NOTE_DIR,
     RETRY_NOTE_MAX,
@@ -77,7 +78,7 @@ def _reset_fix_chain(log, a) -> list[str]:
     if not m:
         return []
     n, tag = m.group(1), m.group(2) or ""
-    ladder = [f"fix-gate-w{n}{tag}", f"fix-gate-w{n}{tag}-2", f"merge-w{n}{tag}-g1", f"merge-w{n}{tag}-g2"]
+    ladder = [f"{FIX_GATE_STEP_PREFIX}{n}{tag}", f"{FIX_GATE_STEP_PREFIX}{n}{tag}-2", f"merge-w{n}{tag}-g1", f"merge-w{n}{tag}-g2"]
     if tag:  # a late or partial batch is finished once ANY step of its ladder is DONE, so the merger fix and the re-merge must restart too
         ladder += [f"merge-fix-w{n}{tag}", f"merge-w{n}{tag}-2"]
     for sid in ladder:

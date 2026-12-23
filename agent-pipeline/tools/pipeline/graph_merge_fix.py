@@ -11,6 +11,7 @@ from .configuration import (
     DONE,
     EV_REPORT,
     FAIL,
+    FIX_GATE_STEP_PREFIX,
     GIT_ENTRY,
     MERGE_CONFLICT_MARK,
     MERGE_FIX_TRIES,
@@ -206,7 +207,7 @@ def _fix_gate(a, evs, members, wave, n, parts, cmd, rep, merger_ok=True, tag="")
     merger_ok=False (after a merger fix already): a conflict on the re-merge goes to the lead, not to a second merger. tag: the late-merge suffix, so step ids stay unique."""
     mine: list = []  # the events of the earlier fix-gate steps of this wave: E1(d) reads them
     for i in (1, 2):
-        fid = f"fix-gate-w{wave}{tag}" + ("" if i == 1 else f"-{i}")
+        fid = f"{FIX_GATE_STEP_PREFIX}{wave}{tag}" + ("" if i == 1 else f"-{i}")
         model, why = model_for("fix-gate", None, mine)
         r = run_phase(a, evs, [step(fid, "dev", model, _fix_gate_prompt(a, wave, rep), {DONE, BLOCKED}, None, why or "merge gate red")], n)
         if r:
