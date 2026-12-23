@@ -84,6 +84,7 @@ DIGEST_TASKS_CAP = 60  # earlier task lines kept in a phase digest
 DIGEST_STAT_CAP = 40  # `git diff --stat` lines kept per repo in a phase digest
 DIGEST_CHARS_CAP = 12000  # hard cap of the whole digest text in a phase context
 METRICS_LOG = "metrics.jsonl"  # a stage's session metrics inside WORK_DIR
+MERGED_TASKS_LOG = "merged-tasks.json"  # the tasks merge_wave merged into a stage's work branch, a JSON list, inside WORK_DIR/<stage>; kept after the job worktrees are removed
 BASE_TIERS_LOCK_DIR = "base-tiers-lock"  # the folder under WORK_DIR/<stage> holding the one slot file that serializes the skipped-tier base runs of taskgates
 EV_FIXER_RUN = "fixer_run"  # metrics.jsonl event: one fixer session run on a paused driver's open ask
 USAGE_TOKEN_KEYS = ("input", "output", "cache_read", "cache_write")  # claude usage keys that count as tokens (claude.usage)

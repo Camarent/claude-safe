@@ -1,5 +1,6 @@
 """decision_replay: the frozen old reading against event_cause over recorded logs; read only, exit 1 only on a difference with no field."""
 
+import builtins
 import contextlib
 import io
 import json
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import report_marks as marks_reader
@@ -444,6 +446,34 @@ class ReportMarkCases(_Case):
         missing = os.path.join(self.root, "stage", "gone.md")
         self._log("stage/orch.jsonl", [{"ev": "report", "id": "d1", "task": "task-1", "role": "reviewer", "verdict": FAIL, "file": missing}])
         code, out = self._main(_DifferentMarksReader())
+        self.assertEqual(code, 0)
+        self.assertIn("0 differences", out)
+
+    def test_gate_line_agrees_with_old_text_reading(self):
+        report = self._report("stage/r1.md", "VERDICT: FAIL\njudge FAIL [test_run]: the check failed\n")
+        self._log("stage/orch.jsonl", [{"ev": "report", "id": "d1", "task": "task-1", "role": "reviewer", "verdict": FAIL, "file": report}])
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn("0 differences", out)
+
+    def test_nit_only_counts_with_cited_bullet_agree_with_old_text_reading(self):
+        report = self._report("stage/r1.md", "VERDICT: PASS\nwrong 0, risky 0, nit 1\n- agent-pipeline/tools/retro/decision_replay.py:12 rename the constant\n")
+        self._log("stage/orch.jsonl", [{"ev": "report", "id": "d1", "task": "task-1", "role": "reviewer", "verdict": PASS, "file": report}])
+        code, out = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn("0 differences", out)
+
+    def test_report_file_that_cannot_be_opened_is_skipped(self):
+        report = self._report("stage/r1.md", REPORT_TEXT)
+        self._log("stage/orch.jsonl", [{"ev": "report", "id": "d1", "task": "task-1", "role": "reviewer", "verdict": FAIL, "file": report}])
+
+        def guarded_open(path, *args, **kwargs):
+            if path == report:
+                raise PermissionError(13, "Permission denied", path)
+            return builtins.open(path, *args, **kwargs)
+
+        with mock.patch.object(dr, "open", guarded_open, create=True):
+            code, out = self._main(_DifferentMarksReader())
         self.assertEqual(code, 0)
         self.assertIn("0 differences", out)
 

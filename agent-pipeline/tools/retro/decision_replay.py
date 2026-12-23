@@ -183,8 +183,11 @@ def _mark_checks(e: dict, reader) -> list[tuple[str, object, object, bool]]:
     path = e.get("file") or ""
     if e.get("ev") != EV_REPORT or not os.path.isfile(path):
         return []
-    with open(path, encoding="utf-8", errors="replace") as fh:  # undecodable bytes replaced, as report_marks reads them
-        old = replay_marks.old_marks(fh.read())
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:  # undecodable bytes replaced, as report_marks reads them
+            old = replay_marks.old_marks(fh.read())
+    except OSError:  # an unreadable report file gives no mark checks; the replay reads on
+        return []
     new = reader.report_marks(e)
     return [(key, old[key], new[key], EVENT_MARKS_KEY in e) for key in replay_marks.OLD_MARK_KEYS]
 

@@ -49,6 +49,7 @@ LOG_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".work", "ptest"
 )  # default when the env is unset: inside the repo's ignored .work/
 HERE = os.path.dirname(os.path.abspath(__file__))
+UNIT_RUNNER = os.path.join(HERE, "ptest_unit.py")  # bound at import: a test that patches HERE to a temp repo still runs the real runner
 # Test repos never need background housekeeping: each commit would otherwise start `git maintenance` (404 runs per suite).
 QUIET_GIT = {
     "GIT_CONFIG_COUNT": "2",
@@ -98,7 +99,9 @@ def run_file(tests_dir, name, cov_dir=None):
         cmd = [sys.executable, "-I", "-X", f"pycache_prefix={scratch}"]
         if cov_dir:
             cmd += ["-m", "coverage", "run", f"--rcfile={cov_dir}/rc"]
-        cmd += ["-m", "unittest", "discover", "-s", ".", "-p", name]
+        # ptest_unit.py puts the tools folder (the tests dir's parent) on sys.path first, as pytest does, then runs unittest discovery
+        tools_dir = os.path.dirname(os.path.abspath(tests_dir))
+        cmd += [UNIT_RUNNER, tools_dir, "discover", "-s", ".", "-p", name]
         # ORCH_NO_INDEX: no detached background indexer may outlive the file and rewrite its removed temp dir
         env = {**QUIET_GIT, "ORCH_NO_INDEX": "1", **os.environ, "TMPDIR": scratch}
         # claude and gh are trapped: a real call from the file is logged, and the file fails (see pipeline/cmd_trap.py)

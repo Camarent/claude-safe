@@ -22,6 +22,7 @@ from .plan_check_publish import (
     ui_flag_problems,
     ux_flows_findings,
 )
+from .plan_check_repo import const_drift_problems, mode_644_problems, tracked_files
 from .plan_check_task import (
     _lint as _lint,
 )
@@ -97,6 +98,7 @@ from .plan_parallel import parallel_candidates
 from .plan_ptest import ptest_selector_problems
 from .plan_quotes import check_quotes
 from .plan_regex_clause import check_regex_clause
+from .plan_reply_stubs import reply_stubs_problems
 from .plan_report import check_report_validator, check_type_inputs
 from .plan_report_claims import report_claim_problems
 from .plan_required_checks import check_required_checks
@@ -294,6 +296,9 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += _test_syntax_problems(d, ents)
     probs += feat_title_problems(d, read_text(tasks_path(d)))
     probs += shape_pin_warnings(d, ents, _workspace(d))
+    tracked = tracked_files(repo)  # one git call for both repo rules
+    probs += mode_644_problems(d, ents, repo, tracked) + const_drift_problems(d, ents, repo, tracked)
+    probs += reply_stubs_problems(d, ents, repo, tracked)
     return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
     ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + late_wave_problems(d, ents) + wave_chain_problems(d, ents) + orphan_problems(

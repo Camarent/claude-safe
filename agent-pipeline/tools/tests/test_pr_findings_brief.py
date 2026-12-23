@@ -43,6 +43,39 @@ class WriteBriefTest(unittest.TestCase):
         self.assertIn("real new findings of this PR", text.splitlines()[2])
         self.assertIn("must be fixed by a task", text.splitlines()[2])
 
+    def test_green_ci_brief_has_no_failing_ci_section(self):
+        _, text = self._write()
+        self.assertEqual(
+            text,
+            "\n".join(
+                [
+                    "# PR findings of stage pr-findings, round 2",
+                    "",
+                    pr_findings_brief.BRIEF_HEADER,
+                    "",
+                    "## py/sql (error)",
+                    f"- path: {self.src}:10",
+                    "- symbol: put",
+                    "- message: tainted query",
+                    "- rule help: Avoid SQL built from input",
+                    "",
+                    "## CVE-1 (high)",
+                    "- path: requirements.txt",
+                    "- symbol: unknown",
+                    "- message: old lib",
+                    "- rule help: Upgrade the lib",
+                    "",
+                ]
+            ),
+        )
+
+    def test_red_ci_text_goes_in_a_failing_ci_section_before_the_alerts(self):
+        path = pr_findings_brief.write_brief(self.dir, "pr-findings", _alerts(self.src), 2, "CI red on b at sha: pytest, failed tests: test_x")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("## Failing CI\n" + pr_findings_brief.CI_SECTION_NOTE + "\nCI red on b at sha: pytest, failed tests: test_x\n", text)
+        self.assertLess(text.index("## Failing CI"), text.index("## py/sql (error)"))
+
     def test_block_holds_rule_severity_path_symbol_message_and_help(self):
         _, text = self._write()
         self.assertIn("## py/sql (error)", text)

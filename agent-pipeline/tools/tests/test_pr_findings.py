@@ -52,13 +52,14 @@ def _diff(paths):
     return (0, "".join(f"{p}\0" for p in paths), "")
 
 
-def _dep(number, manifest):
+def _dep(number, manifest, patched: str | None = "2.31.0", package="requests"):
     return {
         "number": number,
         "created_at": "2026-11-20T00:00:00Z",
         "html_url": f"u{number}",
         "security_advisory": {"ghsa_id": "GHSA-1", "severity": "high", "summary": "bad"},
-        "dependency": {"manifest_path": manifest},
+        "security_vulnerability": {"first_patched_version": {"identifier": patched} if patched else None},
+        "dependency": {"manifest_path": manifest, "package": {"name": package}},
     }
 
 
@@ -183,6 +184,73 @@ class PrAlertsTest(unittest.TestCase):
         result, _ = self._run(answers)
         self.assertEqual([a.rule for a in result["new"]], ["GHSA-1"])
         self.assertEqual(result["old"], [])
+
+    def test_dependabot_without_patched_version_is_old_and_said(self):
+        answers = {"--name-only": _diff(["requirements.txt"]), "dependabot/alerts": _ok([_dep(5, "requirements.txt", patched=None)])}
+        result, said = self._run(answers)
+        self.assertEqual(result["new"], [])
+        self.assertEqual([a.rule for a in result["old"]], ["GHSA-1"])
+        self.assertEqual(len(said), 1)
+        self.assertIn("no patched version", said[0])
+
+    def test_dependabot_alert_without_path_stays_new(self):
+        answers = {"--name-only": _diff(["requirements.txt"]), "dependabot/alerts": _ok([_dep(5, "")])}
+        result, _ = self._run(answers)
+        self.assertEqual([a.rule for a in result["new"]], ["GHSA-1"])
+        self.assertEqual(result["old"], [])
+
+    def test_dependabot_fixed_on_pr_head_is_old_and_said(self):
+        answers = {
+            "--name-only": _diff(["requirements.txt"]),
+            "dependabot/alerts": _ok([_dep(5, "requirements.txt")]),
+            f"{HEAD}:requirements.txt": (0, "requests==2.31.0\n", ""),
+        }
+        result, said = self._run(answers)
+        self.assertEqual(result["new"], [])
+        self.assertEqual([a.rule for a in result["old"]], ["GHSA-1"])
+        self.assertIn("fixed on", said[0])
+
+    def _two_range_dep(self):
+        """An alert whose advisory has a second vulnerable range (>= 5.0, < 5.0.3) besides its own (< 4.2.10)."""
+        alert = _dep(5, "requirements.txt", patched="4.2.10")
+        alert["security_advisory"]["vulnerabilities"] = [
+            {"package": {"name": "requests"}, "first_patched_version": {"identifier": "4.2.10"}},
+            {"package": {"name": "requests"}, "first_patched_version": {"identifier": "5.0.3"}},
+            {"package": {"name": "other"}, "first_patched_version": {"identifier": "9.9.9"}},
+        ]
+        return alert
+
+    def test_dependabot_head_in_second_range_stays_new(self):
+        answers = {
+            "--name-only": _diff(["requirements.txt"]),
+            "dependabot/alerts": _ok([self._two_range_dep()]),
+            f"{HEAD}:requirements.txt": (0, "requests==5.0.0\n", ""),
+        }
+        result, _ = self._run(answers)
+        self.assertEqual([a.rule for a in result["new"]], ["GHSA-1"])
+        self.assertEqual(result["old"], [])
+
+    def test_dependabot_head_past_every_range_is_old_and_said(self):
+        answers = {
+            "--name-only": _diff(["requirements.txt"]),
+            "dependabot/alerts": _ok([self._two_range_dep()]),
+            f"{HEAD}:requirements.txt": (0, "requests==5.0.3\n", ""),
+        }
+        result, said = self._run(answers)
+        self.assertEqual(result["new"], [])
+        self.assertEqual([a.rule for a in result["old"]], ["GHSA-1"])
+        self.assertIn("fixed on", said[0])
+
+    def test_dependabot_unknown_diff_stays_new_without_reading_manifest_even_when_patched(self):
+        answers = {
+            "--name-only": (1, "", "fatal: bad revision"),
+            "dependabot/alerts": _ok([_dep(5, "requirements.txt")]),
+            f"{HEAD}:requirements.txt": (0, "requests==2.31.0\n", ""),
+        }
+        result, _ = self._run(answers)
+        self.assertEqual([a.rule for a in result["new"]], ["GHSA-1"])
+        self.assertEqual(result["old"], [])
+        self.assertEqual([c for c, _ in self.fake.calls if c[1:2] == ["show"]], [])
 
     def test_secret_location_in_pr_diff_is_new(self):
         answers = {

@@ -3,6 +3,31 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.34] - 2026-12-23
+
+### Fixed
+
+- merged-tree record errors block with a verdict, not a traceback
+- reply-stubs reads the whole Done block and accepts reply-format spelling
+- nit_items keeps nits and ends findings at prose
+- merged-wave rerun runs every task's Test lines and reports BLOCKED as BLOCKED
+- fixed_on_branch checks every vulnerable range of an advisory
+- restore importers pointer in architect audit-fix rule
+- reply-stubs import order for ruff I001
+- const-drift reads annotated constants and skips template lines, mode-644 reads non-ASCII paths
+- fail closed on oversized version parts, pin no-path alerts
+- verify step treats only no-Test-line and unreadable-diff skips as not green
+- explicit strict in inventory candidate compare zip
+- decision replay skips an unreadable report and pins gate and nit-only marks
+- nit-only pass writes one later.md bullet per finding
+
+### Changed
+
+- wave rerun bullet covers the merged-task record
+- pr-gates documents the no-patched-version Dependabot rule
+- document later-clear-30 steps, rules and tools
+- split merge_wave run to meet the ccn limit
+
 ## [0.6.33] - 2026-12-23
 
 ### Added

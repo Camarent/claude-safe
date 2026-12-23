@@ -150,6 +150,33 @@ class ReadyStepTest(unittest.TestCase):
             self.step({"new": [alert()], "old": []})
         self.assertIn("brief: ", str(cm.exception))
 
+    def test_red_ci_with_new_alert_puts_the_failed_tests_in_the_brief(self):
+        tails = "CodeQL (run 9), failed tests: tests/test_login.py::test_redirect_loop, last 2 lines:\n> assert 1 == 2"
+        with mock.patch.object(pr_ready, "red_log_tails", return_value=tails), self.red_ci(), self.assertRaises(pr_ops.FindingsFound) as cm:
+            self.step({"new": [alert()], "old": []})
+        brief = str(cm.exception).split("brief: ")[1].split("\n")[0]
+        with open(brief, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("## Failing CI", text)
+        self.assertIn("test_redirect_loop", text)
+        self.assertIn("CI red on b at sha: CodeQL", text)
+
+    def test_red_gates_and_red_ci_with_new_alert_put_the_failed_tests_in_the_brief(self):
+        tails = "CodeQL (run 9), failed tests: tests/test_login.py::test_redirect_loop, last 2 lines:\n> assert 1 == 2"
+        with (
+            mock.patch.object(pr_ready, "red_log_tails", return_value=tails),
+            mock.patch.object(pr_ready, "_gates_gate", side_effect=pr_base.Blocked("gates red")),
+            self.red_ci(),
+            self.assertRaises(pr_ops.FindingsFound) as cm,
+        ):
+            self.step({"new": [alert()], "old": []})
+        brief = str(cm.exception).split("brief: ")[1].split("\n")[0]
+        with open(brief, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("## Failing CI", text)
+        self.assertIn("test_redirect_loop", text)
+        self.assertIn("CI red on b at sha: CodeQL", text)
+
     def test_red_ci_without_new_alert_stays_ci_red(self):
         with self.red_ci(), self.assertRaises(pr_ops.CiRed) as cm:
             self.step({"new": [], "old": []})

@@ -58,6 +58,9 @@ KIND_LEVELS = {
     # errors
     "wave-share": ERROR,  # two tasks of one wave: one lists a tracked file the other names without listing it (plan_wave_share)
     "delete-split": ERROR,  # a task deletes a file that a later-wave test or docs file still names (plan_delete_users)
+    "mode-644": ERROR,  # a Predicted script tracked as 100644 with no Mode line for it (plan_check_repo.mode_644_problems)
+    "reply-stubs": WARN,  # a Goal or Done names a reply format change and a marker a tracked test file holds, unpredicted and unlisted (plan_reply_stubs)
+    "const-drift": ERROR,  # a Done sets an UPPER_NAME a tracked .py file assigns a different string to, unquoted (plan_check_repo.const_drift_problems)
     "shell-syntax": ERROR,  # a Test:, phase done_when or checklist cmd that bash -n rejects (plan_shell_syntax)
     "full-gate": ERROR,  # a done_when or checklist line that runs a full project gate (plan_gate_cmd)
     "nonrepo": ERROR,  # a code task whose Predicted paths name no repo path (plan_nonrepo.check)

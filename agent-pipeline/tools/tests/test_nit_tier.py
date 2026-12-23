@@ -13,6 +13,22 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 NITS = "wrong 0, risky 0, nit 2\n- rename the helper foo\n- drop the unused import bar\n"
 REAL = "wrong 1, risky 0, nit 1\n- pipeline/x.py:12 returns the wrong value\n- rename the helper foo\n"
+REVIEW_REPORT = (
+    "VERDICT: FAIL\n"
+    "Criteria:\n"
+    "- C1: the helper is named\n"
+    "- C2: the tests pass\n"
+    "- C3: the docs match\n"
+    "wrong 0, risky 0, nit 2\n"
+    "Findings:\n"
+    "1. nit: a\n"
+    "2. nit: b\n"
+    "\n"
+    "```json status\n"
+    '{"verdict": "FAIL", "counts": {"wrong": 0, "risky": 0, "nit": 2}}\n'
+    "```\n"
+)
+PROSE_NITS = "VERDICT: FAIL\nwrong 0, risky 0, nit 2\nrename the helper foo\nand drop bar\n"
 
 
 class NitTierTest(unittest.TestCase):
@@ -56,6 +72,16 @@ class NitTierTest(unittest.TestCase):
         self.assertIsNone(self._run(MAX_ROUNDS, NITS))
         with open(self.later, encoding="utf-8") as f:
             self.assertTrue(f.read().startswith("- older note\n- nit-task nit (r9): rename the helper foo\n"))
+
+    def test_reviewer_report_writes_one_bullet_per_finding_not_per_line(self):
+        self.assertIsNone(self._run(MAX_ROUNDS, REVIEW_REPORT))
+        with open(self.later, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "- nit-task nit (r9): nit: a\n- nit-task nit (r9): nit: b\n")
+
+    def test_nit_report_without_list_item_writes_one_bullet(self):
+        self.assertIsNone(self._run(MAX_ROUNDS, PROSE_NITS))
+        with open(self.later, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "- nit-task nit (r9): rename the helper foo and drop bar\n")
 
     def test_real_finding_is_never_closed(self):
         out = self._run(MAX_ROUNDS, REAL)

@@ -32,6 +32,8 @@ They check code, gate a branch before PR, and copy `agent-pipeline/` into `~/.cl
 - [sync-claude-config.sh](../../scripts/sync-claude-config.sh) - runs the install from a detached worktree of a git ref.
 - [pipeline_auto.py](../../scripts/pipeline_auto.py) - starts a planned stage or feature in auto permission mode. It imports `pipeline.configuration` from `agent-pipeline/tools`.
 - [ptest.py](../../agent-pipeline/tools/ptest.py) - the test runner for both `scripts/dev.sh` and `scripts/image_test.sh`. It imports the `pipeline` package from its own `agent-pipeline/tools`, so a job worktree runs its own pipeline code.
+- [ptest_unit.py](../../agent-pipeline/tools/ptest_unit.py) - the unit runner `ptest` starts for one test file: it puts the tools folder first on `sys.path` before unittest discovery, as pytest's pythonpath setting does, so a test that imports a sibling module passes the same under both runners.
+- [inventory_candidates.py](../../agent-pipeline/tools/inventory_candidates.py) - prints the decision candidates of Python files (`path:line symbol kind`): regex, string and order sites found with ast, stdlib only. The candidate list feeds the decision inventory fragments in `docs/inventory/decision-inputs`.
 - [gitx.py](../../agent-pipeline/tools/pipeline/gitx.py) - `ignored(repo, paths)`: the paths git ignores. Shared by the plan checks.
 - [task_text.py](../../agent-pipeline/tools/pipeline/task_text.py) - the shared task-file field parser (`field`, `lines`). It skips fenced code blocks.
 - [plan_problem.py](../../agent-pipeline/tools/pipeline/plan_problem.py) - `Problem(kind, level, text)`. A str equal to its text that also carries its kind and level. `KIND_LEVELS` maps each kind to `ERROR` or `WARN`; an unknown kind is an error.

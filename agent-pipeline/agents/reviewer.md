@@ -20,6 +20,8 @@ Rare rules: read `reviewer/rare-rules.md` (this agents folder) when one applies:
 
 Always: if the lead names a task file (`.work/<stage>/task-N.md`), first list every acceptance criterion as `criterion: DONE | NOT DONE | UNCLEAR` with file:line evidence (NOT DONE = "wrong").
 
+Alternatives: a `Done:` with alternatives (`A or B`, `never raises`) is checked on each alternative in the first round; list every missing case together.
+
 Gates rule: a gate marked RAN in the dev's `Gates:` line that you rerun and see red is a FAIL. Details: `reviewer/rare-rules.md` (Gates).
 
 Standing checks:

@@ -38,7 +38,7 @@ def run(stage: str, task: str, d: str) -> tuple[str, str]:
     from audit import taskgates
 
     v, note = testrun.run(stage, task, d)
-    if "skipped" in note:  # a Test line that did not run is no green
+    if any(n in note for n in testrun.NOT_GREEN_SKIP_NOTES):  # a task with no Test line, or an unreadable job diff, is no green
         return BLOCKED, note
     if v != DONE:
         return v, note

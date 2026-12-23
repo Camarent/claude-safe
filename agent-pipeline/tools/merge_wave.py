@@ -9,11 +9,14 @@ First output line: `VERDICT: DONE` (merged, green, removed), `VERDICT: FAIL` (a 
 `VERDICT: BLOCKED` (the merge cannot start: dirty or wrong-branch main checkout, uncommitted job work)."""
 
 import argparse
+import json
 import os
 import shlex
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
+import testrun
 import wt
 from audit import final_check
 from pipeline import gate_record, merge_regen
@@ -26,6 +29,7 @@ from pipeline.configuration import (
     GATE_NOT_START_MARK,
     MERGE_CONFLICT_MARK,
     MERGE_RED_MARK,
+    MERGED_TASKS_LOG,
     METRICS_LOG,
     TEST_ENV_KEY,
     WORK_DIR,
@@ -34,7 +38,7 @@ from pipeline.configuration import (
     repo_dir,
     test_env,
 )
-from pipeline.util import add_common_args
+from pipeline.util import add_common_args, write_text
 
 
 def _drop_merged(a_dir, stage, tasks):
@@ -89,6 +93,34 @@ def _gate_results(a_dir, stage, tasks, cfg, repo, cmds, gates, runner, lines):
     return results
 
 
+def _merged_log(a_dir, stage) -> Path:
+    return Path(a_dir, WORK_DIR, stage, MERGED_TASKS_LOG)
+
+
+def _recorded_merged(a_dir, stage) -> list[str]:
+    """The tasks recorded as merged into the stage branch by earlier calls, in order. No record yet: []."""
+    p = _merged_log(a_dir, stage)
+    if not p.is_file():
+        return []
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise RuntimeError(f"merged-task record {p} unreadable ({e}): restore it or remove it") from e
+
+
+def _record_merged(a_dir, stage, task) -> None:
+    """Add TASK to the stage's merged-task record. An entry means "merged once in this stage": it stays after the job worktree is removed and is never pruned."""
+    recorded = _recorded_merged(a_dir, stage)
+    if task not in recorded:
+        write_text(_merged_log(a_dir, stage), json.dumps([*recorded, task]) + "\n")
+
+
+def _merged_set(a_dir, stage, tasks) -> list[str]:
+    """The tasks whose content is in the stage branch: the recorded ones, the settled ones still on the stage (a hand merge or a job already merged), and this call's TASKS. -> task names, no repeats."""
+    settled = [t for t in wt.read_manifest(a_dir, stage) if wt.settled_job(a_dir, stage, t)]
+    return list(dict.fromkeys([*_recorded_merged(a_dir, stage), *settled, *tasks]))
+
+
 def _merge_all(a_dir, stage, tasks, lines):
     """Merge each task into the stage branch, notes into LINES. -> (verdict, text) when a merge stops the run, else None."""
     for t in tasks:
@@ -97,6 +129,10 @@ def _merge_all(a_dir, stage, tasks, lines):
         except wt.Conflict as e:
             return FAIL, f"{t}: {MERGE_CONFLICT_MARK}, main checkout reset to its last commit. {e}\n" + "\n".join(lines)
         except wt.Blocked as e:
+            return BLOCKED, f"{t}: {e}\n" + "\n".join(lines)
+        try:
+            _record_merged(a_dir, stage, t)
+        except RuntimeError as e:
             return BLOCKED, f"{t}: {e}\n" + "\n".join(lines)
         lines.append(f"{t}: {res}")
     return None
@@ -122,6 +158,26 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
     return None
 
 
+def _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines):
+    """Run the Test lines of the MERGED tasks (this call's and the ones merged earlier) once on the merged tree of REPO: each task passed alone, not together. Only for two or more merged tasks; the union follows the order of MERGED, lead-verified lines are not run. -> (verdict, text) on a red line (FAIL) or a line that could not run (BLOCKED), else None."""
+    if len(merged) < 2:
+        return None
+    briefs = [Path(a_dir, WORK_DIR, stage, f"{t}.md") for t in merged]
+    texts = [b.read_text(encoding="utf-8", errors="replace") for b in briefs if b.is_file()]  # no brief (a task with no dev work): no Test lines
+    cmds = list(dict.fromkeys(c for text in texts for c in testrun.test_lines(text)))
+    if not cmds:
+        return None
+    red, skipped = testrun.run_merged_lines(repo, cmds, runner, testrun.slots_of("\n".join(texts), cfg), cfg.get(TEST_ENV_KEY) or {})
+    lines += skipped
+    if red:
+        verdict, detail = red
+        if verdict == BLOCKED:  # a line that could not run is not red tests: the job branches stay for the lead
+            return BLOCKED, "\n".join(lines) + "\n" + detail
+        lines += _drop_merged(a_dir, stage, merged)  # the same as a red gate: the work is in the stage branch
+        return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + detail
+    return None
+
+
 def _remove_all(a_dir, stage, tasks, lines):
     """Remove the worktree of each task, notes into LINES. -> (BLOCKED, text) when a removal is refused, else None."""
     for t in tasks:
@@ -133,14 +189,28 @@ def _remove_all(a_dir, stage, tasks, lines):
     return None
 
 
-def run(a_dir, stage, tasks, runner=None):
-    """-> (verdict, report text)."""
-    lines: list[str] = []
+def _settle_and_refresh(a_dir, stage, tasks, lines):
+    """Note the settled tasks and rebase the stale job branches, notes into LINES."""
     settled = [t for t in tasks if wt.settled_job(a_dir, stage, t)]  # nothing left to merge: no rebase, never a conflict
     lines += [f"{t}: skipped, already on the stage branch" for t in settled]
     refreshed, stale = wt.refresh_stale(a_dir, stage, [t for t in tasks if t not in settled])
     lines += [f"{t}: job branch rebased onto the stage branch (its base was behind)" for t in refreshed]
     lines += [f"{t}: job branch is behind the stage branch and the rebase conflicts: {why}" for t, why in stale.items()]
+
+
+def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
+    """Run the merge gate commands of the merged tree, notes into LINES. -> (verdict, text) to stop with, else None."""
+    cmds = final_check.commands(cfg, repo, merge=True)  # the merge gate also runs `gates_merge`
+    if not cmds:
+        lines.append("no `gates` in pipeline.json: nothing was run")
+        return None
+    return _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
+
+
+def run(a_dir, stage, tasks, runner=None):
+    """-> (verdict, report text)."""
+    lines: list[str] = []
+    _settle_and_refresh(a_dir, stage, tasks, lines)
     stop = _merge_all(a_dir, stage, tasks, lines)
     if stop:
         return stop
@@ -149,13 +219,17 @@ def run(a_dir, stage, tasks, runner=None):
     stop = merge_regen.run(a_dir, cfg, repo, lines)  # generated files the merge made stale: regenerated and committed before the gate
     if stop:
         return stop
-    cmds = final_check.commands(cfg, repo, merge=True)  # the merge gate also runs `gates_merge`
-    if cmds:
-        stop = _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
-        if stop:
-            return stop
-    else:
-        lines.append("no `gates` in pipeline.json: nothing was run")
+    stop = _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines)
+    if stop:
+        return stop
+    try:
+        merged = _merged_set(a_dir, stage, tasks)
+    except RuntimeError as e:
+        return BLOCKED, f"{e}\n" + "\n".join(lines)
+    # two tasks can break a test neither broke alone; settled and earlier-merged tasks too, the merged tree is new
+    stop = _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines)
+    if stop:
+        return stop
     stop = _remove_all(a_dir, stage, tasks, lines)
     if stop:
         return stop

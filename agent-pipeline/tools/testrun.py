@@ -596,6 +596,11 @@ def _run_cmds(cwd, cmds, tree, runner, slots, env):
     return None, skipped
 
 
+def run_merged_lines(cwd, cmds, runner, slots, env):
+    """-> (red verdict or None, skip notes): the Test lines CMDS of several merged tasks, run once on the merged tree CWD. Same slots, test_env ENV and identical-tree skip as a task's own run; RUNNER None runs them for real."""
+    return _run_cmds(cwd, cmds, _tree(cwd), runner or _run_group, slots, env)
+
+
 def _diff_findings(cwd, d, stage, task, diff_fn):
     """-> (FAIL note, skip notes). The job diff is fetched once here and read by the empty-test check. The skip notes are deduplicated."""
     diff = diff_fn(stage, task, d, CITE_DIFF_MAX_CHARS)

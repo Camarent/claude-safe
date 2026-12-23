@@ -44,6 +44,28 @@ def lines(text, *names) -> list[tuple[str, str]]:
     return [(m[1], m[2]) for m in pat.finditer(_outside_fences(text))]
 
 
+DONE_HEAD_RE = re.compile(r"^Done:")  # the Done field line; its block runs on the continuation lines below it
+CRITERION_RE = re.compile(r"^C\d+:")  # a criterion line under Done: a field-like line that stays in the block
+FIELD_RE = re.compile(r"^[A-Za-z][\w ]*:")  # any other field line ends the Done block
+TURNS_RE = re.compile(r"^turns <=")  # the turns field ends the Done block
+
+
+def done_block(text) -> list[str]:
+    """-> the lines of every Done block of TEXT, outside fences: the Done line's value, then its continuation lines up to a blank line, the turns field or the next field line. A `C1:` / `C2:` criterion line stays in the block."""
+    out, on = [], False
+    for line in _outside_fences(text).splitlines():
+        if DONE_HEAD_RE.match(line):
+            on = True
+            out.append(line[len("Done:") :])
+        elif not on:
+            continue
+        elif not line.strip() or TURNS_RE.match(line) or (FIELD_RE.match(line) and not CRITERION_RE.match(line)):
+            on = False
+        else:
+            out.append(line)
+    return out
+
+
 def _raw_field(text, name) -> list[str]:
     """-> the values of every `NAME:` line of TEXT, fenced code blocks included (the read the generated rule always made)."""
     return re.findall(rf"^{re.escape(name)}:[ \t]*(.*?)[ \t]*$", text, re.M)

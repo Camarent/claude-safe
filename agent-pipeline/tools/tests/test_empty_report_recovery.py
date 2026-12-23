@@ -9,8 +9,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import testrun
 from pipeline import steps
 from pipeline.configuration import BLOCKED, DONE, FAIL, METRICS_LOG
+from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
@@ -70,9 +72,16 @@ class EvidenceTest(unittest.TestCase):
         r, _ = self.nxt(self.dev_blocked("no clear verdict"), DIFF, (FAIL, "`pytest` exited 1"))
         self.assertEqual(r["action"], "ask_main")
 
-    def test_skipped_test_run_asks_the_owner(self):
-        r, _ = self.nxt(self.dev_blocked("no clear verdict"), DIFF, (DONE, "skipped pytest: identical passed tree, run r1"))
-        self.assertEqual(r["action"], "ask_main")
+    def test_skip_that_is_no_green_asks_the_owner(self):
+        for note in testrun.NOT_GREEN_SKIP_NOTES:
+            with self.subTest(note=note):
+                r, _ = self.nxt(self.dev_blocked("no clear verdict"), DIFF, (DONE, note))
+                self.assertEqual(r["action"], "ask_main")
+
+    def test_identical_passed_tree_skip_dispatches_the_reviewer(self):
+        note = CACHED_GREEN_NOTE.format(c="pytest", how="run r1")
+        r, _ = self.nxt(self.dev_blocked("no clear verdict"), DIFF, (DONE, note))
+        self.assertEqual((r["action"], r["role"]), ("dispatch", "reviewer"))
 
     def test_real_blocked_reason_asks_the_owner_unchanged(self):
         r, run = self.nxt(self.dev_blocked("the brief names a file that does not exist"), DIFF, (DONE, "1 Test line(s) green"))

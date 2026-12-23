@@ -327,8 +327,8 @@ class FindingsFound(Blocked):
     """New PR alerts before the final round: run maps it to FAIL (the message names the brief), not BLOCKED."""
 
 
-def _findings_gate(a_dir, repo, cfg, stage, br, final, rnd) -> str:
-    """Alerts of the PR -> note. None new: the note lists the old ones. New ones: FindingsFound with the brief of round RND, or Blocked when FINAL. Off without CI or origin."""
+def _findings_gate(a_dir, repo, cfg, stage, br, final, rnd, ci_red: str = "") -> str:
+    """Alerts of the PR -> note. None new: the note lists the old ones. New ones: FindingsFound with the brief of round RND, or Blocked when FINAL. Off without CI or origin. `ci_red` (the CiRed text, "" when CI is not red) goes into the brief."""
     if ci_off(cfg) or not _has_origin(repo):
         return ""
     number, base_ref = (pr_base._view(repo, br, f) for f in ("number", "baseRefName"))
@@ -341,7 +341,7 @@ def _findings_gate(a_dir, repo, cfg, stage, br, final, rnd) -> str:
         return f"no new findings; old: {', '.join(pr_findings.alert_urls(old, repo)) or 'none'}"
     if final:
         raise Blocked(pr_findings.blocked_text(new, repo))
-    path = write_brief(a_dir, stage, new, rnd)
+    path = write_brief(a_dir, stage, new, rnd, ci_red)
     raise FindingsFound(f"{len(new)} new finding(s) on {br}; brief: {path}\n{pr_findings.blocked_text(new, repo)}")
 
 
