@@ -96,7 +96,7 @@ class LaunchTests(unittest.TestCase):
 
             def retry(folder, ask, note):
                 retry_calls.append((folder, ask))
-                return True
+                return True, ""
 
             return retry
 
