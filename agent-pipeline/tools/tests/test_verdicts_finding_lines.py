@@ -33,5 +33,25 @@ class FindingLinesStatusFence(unittest.TestCase):
         )
 
 
+class NitItemsSection(unittest.TestCase):
+    def test_nit_after_criteria_bullets_without_heading_is_kept(self):
+        text = "- criteria one\n- criteria two\nnit: b.py:3 wrong name\n"
+        self.assertEqual(
+            verdicts.nit_items(text),
+            ["criteria one", "criteria two", "nit: b.py:3 wrong name"],
+        )
+
+    def test_section_ends_at_non_item_line_after_items(self):
+        text = "Findings:\n1. nit: a.py:7 unused import\n\nScope checked:\n- read a.py\n"
+        self.assertEqual(verdicts.nit_items(text), ["nit: a.py:7 unused import"])
+
+    def test_bold_heading_with_unbulleted_nit_and_criteria_bullet_gives_two_items(self):
+        text = "**Findings:** \nnit: c.py:9 wrong name\n- criteria bullet\n"
+        self.assertEqual(
+            verdicts.nit_items(text),
+            ["nit: c.py:9 wrong name", "criteria bullet"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
