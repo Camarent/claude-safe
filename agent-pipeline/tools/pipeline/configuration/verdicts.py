@@ -228,6 +228,8 @@ MARK_GATES_LINE = "gates_line"  # bool: a Gates: line
 MARK_ESCALATE_REASON = "escalate_reason"  # str: the ESCALATE reason ("" when none)
 MARK_GATE = "gate"  # {"kind": str, "why": str}: the judge FAIL line
 MARK_LOCAL_DOWN = "local_down"  # bool: the local model down marker
+MARK_GAP_TASKS = "gap_tasks"  # status block only: int, the GAP-TASKS count of a plan review
+MARK_RETRO = "retro"  # status block only: list of [kind, text] pairs, the RETRO signals of retro-numbers.md
 MARK_SOURCE = "source"  # stored marks only: where the marks came from, SOURCE_BLOCK or SOURCE_TEXT
 SOURCE_BLOCK = "block"  # the marks hold a status block of the report
 SOURCE_TEXT = "text"  # the marks were read from the report text (no status block, or an old event)
@@ -263,6 +265,8 @@ MARK_TYPES = {
     MARK_ESCALATE_REASON: str,
     MARK_GATE: dict,
     MARK_LOCAL_DOWN: bool,
+    MARK_GAP_TASKS: int,
+    MARK_RETRO: list,
 }
 # verdict strictness: a higher rank is stricter; a block can only raise the rank of a report's verdict
 VERDICT_STRICTNESS = {

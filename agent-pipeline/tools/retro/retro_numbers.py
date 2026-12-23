@@ -29,6 +29,7 @@ from pipeline.configuration import (
     SESS_SEARCH_CALLS,
 )
 from pipeline.metrics import session_totals
+from pipeline.report_marks import retro_block
 from pipeline.util import append_jsonl, now
 
 from retro import lead_cost, ledger
@@ -324,7 +325,7 @@ def collapse(sig):
 
 
 def render(sig, rows, total):
-    out = [f"RETRO {n}: {t}" for n, t in collapse(sig)] or ["RETRO-NUMBERS: nothing tripped"]
+    out = [*(f"RETRO {n}: {t}" for n, t in collapse(sig)), *retro_block(collapse(sig))] or ["RETRO-NUMBERS: nothing tripped"]
     out.append(f"-- {len(rows)} transcript(s), total {total / 1000:.1f}k weighted units; top 8 by cost (kind, description, turns, peak context, units):")
     for kind, desc, r in sorted(rows, key=lambda x: -x[2]["units"])[:8]:
         out.append(f"   {kind:<13} {desc[:40]:<40} {r['turns']:>4} turns  {r['peak_ctx'] // 1000:>4}k ctx  {r['units'] / 1000:>7.1f}k")

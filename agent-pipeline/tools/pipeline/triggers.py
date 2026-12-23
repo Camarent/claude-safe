@@ -1,7 +1,6 @@
 """Trigger log (every Opus-class or high-effort call, with its outcome) and the retro signals."""
 
 import os
-import re
 import time
 
 from .configuration import (
@@ -25,6 +24,7 @@ from .configuration import (
 from .e1 import missing_harness_escalate as missing_harness_escalate
 from .event_cause import ask_task
 from .limits import heavy_count, stage_limit
+from .report_marks import retro_lines
 from .steps import history
 from .steps_fields import dispatch_kinds, step_kind
 from .task_text import has_fix_origin
@@ -149,14 +149,10 @@ def _dispatch_signals(a, w, evs):
 
 def _number_signals(w):
     rn = work_path(w, "retro-numbers.md")  # context / turns / cost signals computed from the transcripts by the final Haiku step
-    sig = []
-    if os.path.exists(rn):
-        with open(rn, encoding="utf-8") as fh:
-            for line in fh:
-                m = re.match(r"RETRO ([a-z-]+): (.*)", line.strip())
-                if m:
-                    sig.append((m.group(1), m.group(2)))
-    return sig
+    if not os.path.exists(rn):
+        return []
+    with open(rn, encoding="utf-8") as fh:
+        return retro_lines(fh.read())
 
 
 def retro_signals(a) -> list[tuple[str, str]]:

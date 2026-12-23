@@ -4,10 +4,11 @@ text_marks reads the report text with the old rules. record_marks merges that re
 or raises a mark, its strings and counts win over the text). marks reads a report event: its stored marks, a missing or wrong-typed
 field from the text of the report file, and the text reading alone for an event that has no stored marks."""
 
+import json
 import re
 from pathlib import Path
 
-from .configuration import LOCAL_MODEL_DOWN_MARKER
+from .configuration import DONE, LOCAL_MODEL_DOWN_MARKER
 from .configuration.verdicts import (
     EVENT_MARKS_KEY,
     EXACT_FIX_LINE,
@@ -25,6 +26,7 @@ from .configuration.verdicts import (
     MARK_NO_FIX,
     MARK_PLAN_ERROR,
     MARK_PLAN_GAP,
+    MARK_RETRO,
     MARK_SOURCE,
     MARK_SPEC_CONFLICT,
     MARK_TYPES,
@@ -34,6 +36,7 @@ from .configuration.verdicts import (
     SOURCE_BLOCK,
     SOURCE_TEXT,
     SPEC_CONFLICT,
+    STATUS_FENCE,
 )
 from .steps_fields import escalate_reason
 from .verdicts import (
@@ -57,6 +60,7 @@ GATE_VERDICT_RE = re.compile(r"^judge FAIL(?: \[(\w+)\])?: ?(.*)$")  # the judge
 NO_FIX_RE = re.compile(
     r"^\s*(?:VERDICT:\s*)?(?:BLOCKED|ESCALATE): NO FIX ?[:\-\u2013\u2014]\s*(.*)$", re.MULTILINE
 )  # a dev report line: no model can fix this by editing (the cause is outside the repo)
+RETRO_LINE_RE = re.compile(r"^\s*RETRO ([a-z-]+): (.*)$", re.M)  # retro-numbers file line: one tripped signal, `RETRO <kind>: <text>`
 GATES_LINE = re.compile(r"^\s*Gates:", re.MULTILINE)  # the dev report line: each configured gate RAN/SKIPPED + result
 DIFF_SHA_RE = re.compile(r"^diff-sha: (\w+)", re.M)  # the pre-review FAIL line: the sha of the diff it reviewed
 COUNTS_RE = re.compile(r"^\W*wrong\W*(\d+)\W+risky\W*(\d+)\W+nit\W*(\d+)", re.I | re.M)  # the reviewer counts line: `wrong N, risky N, nit N`
@@ -135,6 +139,31 @@ def record_marks(text, verdict) -> dict:
         out[key] = found[key] or bool(block.get(key, False))
     out[MARK_NIT_ONLY] = found[MARK_NIT_ONLY] and not block_defects(block)
     return {**out, MARK_VERDICT: verdict, MARK_SOURCE: SOURCE_BLOCK}
+
+
+def retro_block(signals) -> list[str]:
+    """-> the status block of the tripped retro SIGNALS as a list of lines, [] when none tripped: retro_lines reads it."""
+    if not signals:
+        return []
+    return [status_fence({MARK_VERDICT: DONE, MARK_RETRO: [[n, t] for n, t in signals]})]
+
+
+def status_fence(fields) -> str:
+    """-> the status block of FIELDS as text: the fence line, one JSON object line, the closing fence."""
+    return f"```{STATUS_FENCE}\n{json.dumps(fields)}\n```"
+
+
+def _is_pair(row) -> bool:
+    return isinstance(row, list) and len(row) == 2 and all(isinstance(x, str) for x in row)
+
+
+def retro_lines(text) -> list[tuple[str, str]]:
+    """-> (kind, text) of each tripped retro signal of a retro-numbers file: the status block's retro list when the block is valid, else its RETRO lines."""
+    block = status_block(text)
+    rows = block.get(MARK_RETRO) if block else None
+    if isinstance(rows, list) and all(_is_pair(r) for r in rows):
+        return [(r[0], r[1]) for r in rows]
+    return [(m[1], m[2].rstrip()) for m in RETRO_LINE_RE.finditer(text)]
 
 
 def _report_text(path) -> str:

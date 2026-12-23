@@ -28,6 +28,7 @@ from .configuration import (
     repo_dir,
     tool_cmd,
 )
+from .configuration.verdicts import STATUS_BLOCK_ASK
 from .context_fallback import context_fallback
 from .ctx import Ctx
 from .phase_context import brief_digest
@@ -43,6 +44,7 @@ from .plan_testrun import sync_cmd_of, testrun_stage
 from .run import Run
 from .tasks import parse_flags
 from .util import TOOLS, read_text, swallowed, write_text
+from .verdicts import stricter_verdict
 
 PLAN = tool_cmd("plan.py")
 PLAN_FIX = "plan-fix"  # plan-step name and session tag of one plan-fix architect round; the summary counts them
@@ -85,15 +87,20 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
         f"Write the plan ONLY through plan.py commands; reply VERDICT: DONE|BLOCKED|ESCALATE (ESCALATE with a reason only on Sonnet, when the request touches a contract, data format, schema, migration, save/progress format or scheduling logic: Opus then plans it). "
         f"Before replying ESCALATE write .work/{F}/ESCALATE.md for Opus: why you escalate, the files and facts you found (path and one line each), the decisions you already made, what is still open. Opus will not repeat your exploration. "
-        f"Never hand-write TASKS.md, Plan.md or task-N.md. {VIBE_PATH_RULE}\n{BRIEF_CHECKLIST}{brief_rules(project(a.dir))}\n{extra}\nREQUEST:\n{goal}"
+        f"Never hand-write TASKS.md, Plan.md or task-N.md. {VIBE_PATH_RULE}\n{BRIEF_CHECKLIST}{brief_rules(project(a.dir))}\n{extra}\n{STATUS_BLOCK_ASK}\nREQUEST:\n{goal}"
     )
+
+
+PLAN_VERDICTS = ("DONE", "BLOCKED", "ESCALATE")  # the words verdict_of returns
 
 
 def verdict_of(text) -> str:
     if re.search(r"^ESCALATE\b", text or "", re.M):
-        return "ESCALATE"
-    m = re.findall(r"VERDICT:\s*(DONE|BLOCKED|ESCALATE)", text or "")
-    return m[-1] if m else ""
+        word = "ESCALATE"
+    else:
+        m = re.findall(r"VERDICT:\s*(DONE|BLOCKED|ESCALATE)", text or "")
+        word = m[-1] if m else ""
+    return stricter_verdict(word, text or "", PLAN_VERDICTS)
 
 
 def session(a, c, model, prompt, tag) -> str:

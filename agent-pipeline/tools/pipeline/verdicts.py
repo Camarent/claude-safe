@@ -243,6 +243,30 @@ def _int_counts(counts: object) -> bool:
     return isinstance(counts, dict) and all(isinstance(n, int) and not isinstance(n, bool) for n in counts.values())
 
 
+def block_int(text, key) -> int | None:
+    """-> the int the status block of TEXT gives for KEY (a bool is no int), or None when there is no block or no such int."""
+    block = status_block(text)
+    value = block.get(key) if block else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def stricter_verdict(word, text, allowed=tuple(VERDICT_STRICTNESS)) -> str:
+    """-> WORD, the verdict read from the report text, or the status block's word when that word is in ALLOWED and stricter. An empty WORD (no
+    verdict line) takes the block's word when that word is in ALLOWED. No block, a bad block or a WORD outside VERDICT_STRICTNESS: WORD. A block
+    word that differs and is not stricter keeps WORD."""
+    block = status_block(text)
+    if block is None:
+        return word
+    block_word = block[MARK_VERDICT]
+    if block_word not in allowed:
+        return word
+    if not word:  # no verdict line: the block's word is the only verdict the text gives, unless it cannot raise the rank (DONE)
+        return block_word if VERDICT_STRICTNESS[block_word] > VERDICT_STRICTNESS[DONE] else word
+    if block_word == word or word not in VERDICT_STRICTNESS:
+        return word
+    return max(word, block_word, key=VERDICT_STRICTNESS.__getitem__)
+
+
 def block_defects(block) -> bool:
     """True when a status block counts a wrong or a risky finding: the zero-count downgrades are then off."""
     counts = block.get(MARK_COUNTS, {}) if block else {}

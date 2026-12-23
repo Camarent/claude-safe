@@ -30,6 +30,7 @@ from pipeline.configuration import (
     repo_dirs,
 )
 from pipeline.util import swallowed
+from pipeline.verdicts import stricter_verdict
 
 NOTES_CAP = 8000  # chars of plan-notes.md kept in a phase context (the real notes are about 5000)
 BRIEF_DIGEST_BYTES = 1024  # bytes of request.md + plan-context.md a fix architect gets (brief_digest)
@@ -79,8 +80,10 @@ def earlier_rows(fdir, phase) -> list:
 
 
 def _verdict(path):
-    m = VERDICT_RE.match(_read(path).split("\n", 1)[0].strip())
-    return m[1] if m else ""
+    """-> the verdict of a report or audit file: its first line's word, raised to the status block's word when that is stricter; '' when none."""
+    text = _read(path)
+    m = VERDICT_RE.match(text.split("\n", 1)[0].strip())
+    return stricter_verdict(m[1] if m else "", text)
 
 
 def _md_files(folder):
