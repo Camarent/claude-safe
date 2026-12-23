@@ -59,7 +59,7 @@ For cause pipeline and code, the files line is required: commit every changed fi
 
 Then a short body: what the block said, what you changed (file names), the proof result, and what is still open.
 
-Statuses: fixed means the proof command passed and the driver can run again. partial means some of the cause is cleared and one part is open; name the open part. needs-lead means you did not fix it; name the decision or outside cause.
+Statuses: fixed means the proof command passed and the driver can run again. For a fixed report whose ask has no retry or skip event, the driver writes the retry event itself; you still run `orch retry` yourself when the dev needs a note. partial means some of the cause is cleared and one part is open; name the open part. needs-lead means you did not fix it; name the decision or outside cause.
 
 Honesty rules:
 - Report only what you ran. Quote the proof result exactly.

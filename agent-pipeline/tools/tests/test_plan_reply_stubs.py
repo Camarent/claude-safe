@@ -68,6 +68,13 @@ class ReplyStubsTest(unittest.TestCase):
         self.assertEqual(len(probs), 1)
         self.assertIn(TEST_FILE, probs[0])
 
+    def test_marker_on_second_line_of_multiline_goal_is_flagged(self):
+        goal = f"Goal: change the reply format of the checker.\nC2: the reply line starts with `{MARKER}`."
+        self._write_task(task_text(goal, "Done: C1: the checker runs."))
+        probs = self._problems()
+        self.assertEqual(len(probs), 1)
+        self.assertIn(TEST_FILE, probs[0])
+
     def test_one_line_done_with_marker_is_flagged(self):
         self._write_task(task_text(GOAL_FORMAT, DONE_MARKER))
         self.assertEqual(len(self._problems()), 1)

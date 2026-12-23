@@ -154,6 +154,28 @@ class ConstDriftTest(_StageTest):
         self.task("Predicted paths: other.py\nDone: LIMIT='new' is set\n")
         self.assertEqual(self.drift_problems(), [])
 
+    def test_local_assignment_inside_a_function_gives_nothing(self):
+        self.track("config.py", 'def f():\n    LIMIT = "old"\n    return LIMIT\n')
+        self.task("Predicted paths: config.py\nDone: LIMIT='new' is set\n")
+        self.assertEqual(self.drift_problems(), [])
+
+    def test_same_constant_in_a_file_the_task_does_not_predict_gives_nothing(self):
+        self.track("config.py", 'LIMIT = "old"\n')
+        self.track("other.py", 'LIMIT = "zeta"\n')
+        self.task("Predicted paths: other.py\nDone: LIMIT='new' is set\n")
+        got = self.drift_problems()
+        self.assertEqual(len(got), 1)
+        self.assertIn("other.py", got[0])
+        self.assertNotIn("config.py", got[0])
+        self.assertIn("LIMIT='zeta'", got[0])
+
+    def test_constant_in_a_predicted_folder_is_read(self):
+        self.track("pkg/config.py", 'LIMIT = "old"\n')
+        self.task("Predicted paths: pkg\nDone: LIMIT='new' is set\n")
+        got = self.drift_problems()
+        self.assertEqual(len(got), 1)
+        self.assertIn("pkg/config.py", got[0])
+
     def test_unparsable_python_file_is_skipped(self):
         self.track("broken.py", "LIMIT = (\n")
         self.task("Predicted paths: broken.py\nDone: LIMIT='new' is set\n")

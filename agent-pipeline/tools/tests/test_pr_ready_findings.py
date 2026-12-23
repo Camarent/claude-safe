@@ -17,6 +17,10 @@ VIEW = {"number": 7, "baseRefName": "master", "createdAt": "2026-01-01T00:00:00Z
 HEAD_VIEW = {**VIEW, "headRefOid": "sha", "isDraft": False}
 
 
+def findings_run(a_dir, cfg, final, rnd=1):
+    return pr_checks.FindingsRun(a_dir=a_dir, repo=a_dir, cfg=cfg, stage="s", br="b", final=final, rnd=rnd)
+
+
 _NO_LOG_TAILS = mock.patch.object(pr_ready, "red_log_tails", return_value="")  # the real read runs gh; test_pr_ci_log_tail covers it
 
 
@@ -69,7 +73,7 @@ class FindingsGateTest(unittest.TestCase):
 
     def gate(self, found, final=False):
         self.enter(mock.patch.object(pr_findings, "pr_alerts", return_value=found))
-        return pr_ops._findings_gate(self.tmp.name, self.tmp.name, CFG, "s", "b", final, 1)
+        return pr_ops._findings_gate(findings_run(self.tmp.name, CFG, final))
 
     def test_new_alert_is_found_and_brief_written(self):
         with self.assertRaises(pr_ops.FindingsFound) as cm:
@@ -93,12 +97,12 @@ class FindingsGateTest(unittest.TestCase):
     def test_unreadable_alerts_block(self):
         self.enter(mock.patch.object(pr_findings, "pr_alerts", side_effect=pr_findings.FindingsReadError("gh api failed")))
         with self.assertRaises(pr_base.Blocked) as cm:
-            pr_ops._findings_gate(self.tmp.name, self.tmp.name, CFG, "s", "b", False, 1)
+            pr_ops._findings_gate(findings_run(self.tmp.name, CFG, False))
         self.assertIsInstance(cm.exception, pr_findings.FindingsReadError)
 
     def test_off_without_ci_or_origin_checks_nothing(self):
         self.enter(mock.patch.object(pr_findings, "pr_alerts", side_effect=AssertionError("must not be called")))
-        self.assertEqual(pr_ops._findings_gate(self.tmp.name, self.tmp.name, {"ci_available": False}, "s", "b", False, 1), "")
+        self.assertEqual(pr_ops._findings_gate(findings_run(self.tmp.name, {"ci_available": False}, False)), "")
 
 
 class ReadyStepTest(unittest.TestCase):

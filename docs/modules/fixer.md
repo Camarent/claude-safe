@@ -31,6 +31,7 @@ A stage step can block the driver on a cause the driver cannot pass alone. The d
 - In-place repair: the fixer repairs the cause where it sits (the job worktree for code, the stage files for a plan cause) and does not rebuild the task. It runs the proof command and writes `fixed` only when that command ran and passed.
 - Plan causes: a wrong phase done_when is fixed with `cs-plan amend --done-when`, and the fixer runs the proof command on the new check. A replan goes through `cs-plan replan` with the lesson as its note: the plan files move into a backup folder ([plan_backup.py](../../agent-pipeline/tools/pipeline/plan_backup.py)) and the phase plans again.
 - A code fix edits the job worktree and then calls `orch retry`. That retry is refused while the job worktree holds uncommitted tracked edits, unless `--discard` is given, which drops them. Uncommitted edits left by a fix are therefore lost on that flag, or block the retry without it.
+- Missing retry: when a fixed ask has no `orch retry` event for its step, the fixer hook writes one ([fixer_retry.py](../../agent-pipeline/tools/pipeline/fixer_retry.py), through `orch retry` with a note marked as the hook's). That retry does not reset the run cap: the fixer runs of the ask still count toward `max_runs`.
 
 ## Fix report
 - Path: `<stage>/fixes/fix-<ask-id>.md`. The folder is `FIXES_DIR` (`fixes`); the file name is `FIX_REPORT_NAME`. One file per ask.

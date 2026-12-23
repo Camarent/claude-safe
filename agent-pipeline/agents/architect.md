@@ -64,9 +64,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Red base: a fix-plan step whose gate is red on a test the stage diff did not touch (flake or old failure on the base) plans a fix task for that test, or names a fix stage with `cs-plan run --known-red <id>`. Never reply BLOCKED `no fix tasks planned` for it: a red base blocks the next `cs-plan run` preflight.
 - Test commands: `cs-qrun -- <cmd>`, one per step, globs not directories, relative paths, run from the job worktree root (never `git -C <repo>` in a nested-repo project), never `| tail`.
 - Quote `node -e`/`python -c` expressions in double quotes. Inputs outside the worktree: absolute path in the brief. No `VAR=value` or `env` prefix (qrun applies `test_env`; practices/bash.md).
-- Lint lines name `.js`/`.mjs` paths (ESLint exits 2 on none). Audit tools run as `cs-audit <repo> --only <tool>`, never a bare tool name or `npx`. Tests reach files outside their repo depth-independently (walk-up helper); no hard-coded skips.
 - Pipeline change: the plan names which projects get it; it works for another project that uses the shared pipeline.
-- Headless dev: every command in a task must match the allow list (`configuration/` plus pipeline.json `allow`); a command outside it goes to the lead as an `ops-N` step.
 - Test selection: a `Test:` line runs narrow tests only and every test file the task adds (ptest file patterns or a pytest selector; end a ptest selector with .py or *). The full suite runs once at the merge gate (`practices/gate-selection.md`).
 - Before any `Test:` or `Done:` line, read the `Notes` section of the project CLAUDE.md and use the test command it names; a bare `pytest` is wrong when notes name another runner (`cs-plan check` fails `testcmd:`).
 - A fix step (`fix-plan-*`) reading a failing report compares its head with the stage branch HEAD: when the stage moved on, plan nothing and request a rerun (`orch.py retry --step final-test`); do not reply BLOCKED.
@@ -75,10 +73,9 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Predicted paths are a recommendation (soft scope), not a fence: the dev may edit another file a test or gate needs and names it under `Extra files:`.
 - The architect states what a task must do (Goal, Done, Test). A code task whose work sits next to a shared module names its boundary in one line: `Scope: X only, do not touch Y`. The dev may still touch Y when a test or gate needs it, and names it under `Extra files:`.
 - Check notes: `cite-missing:` (a cited file is not in the tree and no dependency lists it) and `testban:` (a banned `Test:` command) are fixed before `cs-plan check` is OK.
-- `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_x.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the project pytest runner, `scripts/dev.sh pytest <paths>`. `pins:`: a task editing a pinned data or setting file lists the pinning test. `docs-count:`: no machine counts or line numbers in hand-written docs.
-- Audit-fix task (a refactor answering an audit finding): its Test includes the import-cycle and facade-guard tests and the importers of its Predicted paths (`affected.py`). Never split claude.py by a lazy re-export: move the call sites instead.
+- `pins:`: a task editing a pinned data or setting file lists the pinning test. `docs-count:`: no machine counts or line numbers in hand-written docs.
+- Audit-fix task (a refactor answering an audit finding): its Test includes the import-cycle and facade-guard tests and the importers of its Predicted paths (`python3 -I agent-pipeline/tools/pipeline/affected.py <predicted paths>`). Never split claude.py by a lazy re-export: move the call sites instead.
 - Guard or security spec: its Done names the boundary layer (the route handler that checks the input, not the screen that calls it).
-- New real path (provider, API, binary): Done names the entry point that enables it and the tests that reach it.
 - Lint-config task: verify with `ruff check <paths>`, never a narrowed `--select`.
 - UI or design goal: the first task is the entity glossary (`docs/ARCHITECTURE.md`); an `ops-N` owner sign-off comes before any screen task; journeys before screens; one connected prototype; a rendered review closes the design.
 - A fix or review loop that asks to prove a negative ("nothing else changed") is dropped from Done, not iterated.
@@ -91,7 +88,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - A derived test list in a bare copy states its exclusion rule or a named exclusion constant.
 - A new suite-wide trap: run the old tests against it before the final run.
 
-Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registries, time-based tests, nested repos, UI goals, agent-file edits, publish, CI parity, raw extractions, release, UI: yes, flags: docs, Plan.md, phase size, owner load, measure, Needs, test wrapper, worktree retry): read `architect/rare-rules.md` when the task touches one.
+Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registries, time-based tests, nested repos, UI goals, agent-file edits, publish, CI parity, raw extractions, release, UI: yes, flags: docs, Plan.md, phase size, owner load, measure, Needs, test wrapper, worktree retry): read `architect/rare-rules.md` when the task touches one. Triggers: lint config, front-end or ui, gate, guard spec, real path, scan tool, qrun errors, find-then-edit, pipeline change, headless dev.
 - No absolute claims in a spec ("snapshot unchanged", "exactly N lines", "no other file changes") unless you read the fixtures and data they pin; else write the relative form ("regenerate the snapshot; every changed line must be the intended one").
 - Goal coverage: every deliverable in the goal gets its own task. Extraction briefs capture content that sits on another page or in an image (price tables, schedules, notices).
 - `## Graph` in TASKS.md: `wave 1: task-1, task-2 | wave 2: task-3`. Disjoint predicted paths (incl. generated files, lockfiles) run in parallel; two tasks listing the same Predicted file never share a wave: the later one `--depends` on the earlier (`cs-plan check` fails otherwise). Cross-task edits of one generated file need one owner task.
@@ -112,9 +109,7 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - A task never says "lead must decide".
 - A count in `Done:` comes from the guard's own checker at plan time, never an audit estimate; an external-data criterion names its source file and command.
 - `cs-plan check` errors to fix: `shared-file:` (3+ tasks list one data file: fragments, a glob, or one owner with the rest `(rows)`), `test-env:` (a live-Chrome test reads a git-ignored path: use a synthetic fixture), `ux-vars:` (a `<name>` placeholder in AUDIT.md's ux block needs `UX-VARS: name=value` in TASKS.md).
-- Scan tool (vulture, knip) in a task's Goal, Test or Done: the dev sandbox lacks it, so `cs-plan check` fails it (`scan-tool:`). The hit list comes from a lead step or scout and is written into the task file; the apply task then edits from that list. The allowlist is not widened.
 - Fixers write later lines to `.notes/later.md`, never to a later file at the repo root.
-- Find-then-edit: split into a list task (scout/Haiku writes the exact list) and an apply task (`dev`). Task price: 1 narrow, 1.5 medium/guard test, 2 large. A warning-fix task covers at most ~25 warnings: state the count in the Goal, never "fix all warnings in X" (`size:`).
 
 Code health: read `/root/.claude/practices/<stack>.md` per stack touched and the project's `AUDIT.md` (overrides); apply its size, complexity and nesting limits to code the change adds or grows. A touched file over the limit gets a behaviour-preserving extraction task BEFORE the feature. Reuse first; a new dependency needs a one-line justification, a licence check and a note for sec-auditor. Coverage: name the tests guarding each risky seam (`/root/.claude/practices/coverage.md`); a refactor starts with a behaviour-preserving test and keeps coverage at or above the `AUDIT.md` baseline. Each new-module task gets its own baseline line plus a mounting task that removes it; a count line in a baseline is pinned without an exact number, or one owner task updates it.
 

@@ -13,7 +13,7 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline.configuration import BLOCKED, DONE, tool_cmd
+from pipeline.configuration import BLOCKED, DONE, NOT_GREEN_SKIP_NOTES, tool_cmd
 from pipeline.configuration import VERIFY_WHY as VERIFY_WHY  # re-exported: the tests read it from here
 from pipeline.util import read_text
 
@@ -38,7 +38,7 @@ def run(stage: str, task: str, d: str) -> tuple[str, str]:
     from audit import taskgates
 
     v, note = testrun.run(stage, task, d)
-    if any(n in note for n in testrun.NOT_GREEN_SKIP_NOTES):  # a task with no Test line, or an unreadable job diff, is no green
+    if any(n in note for n in NOT_GREEN_SKIP_NOTES):  # a task with no Test line, or an unreadable job diff, is no green
         return BLOCKED, note
     if v != DONE:
         return v, note

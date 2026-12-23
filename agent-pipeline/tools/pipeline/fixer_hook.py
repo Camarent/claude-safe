@@ -19,6 +19,7 @@ from pipeline.configuration import (
     BLOCKED_FILE,
     BLOCKED_PHASE_HEADER,
     EV_RETRY,
+    EV_SKIP,
     EXIT_BLOCKED,
     FEATURE_OPT,
     FIX_COMMIT_CHECK_FAILED,
@@ -38,6 +39,10 @@ from pipeline.configuration import (
     FIXER_REASON_MAX_RUNS,
     FIXER_REASON_REPORT,
     FIXER_REASON_SEP,
+    FIXER_RETRY_FAILED_LINE,
+    FIXER_RETRY_NOTE,
+    FIXER_RETRY_NOTE_PREFIX,
+    FIXER_RETRY_REFUSED_NOTE,
     FIXER_SKIP_ALL_LINE,
     FIXER_SKIP_SOME_LINE,
     FIXES_DIR,
@@ -57,11 +62,15 @@ RunDriver = Callable[[], int]
 RunFixer = Callable[[str, list[str], list[str]], dict | None]  # returns the session usage dict, None when none is reported
 ReadAsks = Callable[[str], Sequence[str]]
 Record = Callable[[str, list[str], float, float, str, dict | None, str], None]  # the usage: the fixer session usage (RunFixer); the last: the block digest
+RetryStep = Callable[
+    [str, str, str], tuple[bool, str]
+]  # (folder, ask id, note) -> (True, "") when the retry event was written, else (False, orch's reason) (fixer_retry.retry_step_in)
 
 
 class FixerSettings(NamedTuple):
     enabled: bool  # false: the driver exits blocked as before and no fixer runs
     max_runs: int  # fixer runs per ask id before the lead is asked
+    retry_step: RetryStep | None = None  # writes the retry of a fixed ask when its session did not; None: no retry is written
 
 
 def report_path(stage: str, ask_id: str) -> str:
@@ -162,7 +171,7 @@ def retry_times(folder: str) -> dict[str, float]:
     """The newest lead retry of each ask in the orch log of FOLDER: ask id -> the event time t (epoch seconds). {} when the log has none."""
     times: dict[str, float] = {}
     for ev in read_jsonl(os.path.join(folder, ORCH_LOG)):
-        if ev.get("ev") == EV_RETRY and ev.get("t") is not None:
+        if ev.get("ev") == EV_RETRY and ev.get("t") is not None and not str(ev.get("note") or "").startswith(FIXER_RETRY_NOTE_PREFIX):
             times[ev["task"]] = max(times.get(ev["task"], 0.0), ev["t"])
     return times
 
@@ -230,7 +239,7 @@ def supervise(
         _say_skips(asks, runnable, reasons)
         if not runnable:
             return code
-        status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir)
+        status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings.retry_step)
         if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
             return code
 
@@ -243,8 +252,39 @@ def _say_skips(asks: Sequence[str], runnable: Sequence[str], reasons: dict[str, 
     sys.stderr.write((FIXER_SKIP_SOME_LINE if runnable else FIXER_SKIP_ALL_LINE).format(reason=joined) + "\n")
 
 
-def _run_fixer_once(folder: str, runnable: list[str], digest: str, run_fixer: RunFixer, record: Record, work_dir: str) -> str:
-    """Run one fixer session on RUNNABLE and record it; -> the status of the run. A run that raises is recorded as failed first."""
+def _missing_retries(folder: str, asks: Sequence[str], since: float) -> list[str]:
+    """The asks of ASKS (the fallback ask excepted) with no retry or skip event of time >= SINCE in the orch log of FOLDER."""
+    answered = {
+        ev.get("task")
+        for ev in read_jsonl(os.path.join(folder, ORCH_LOG))
+        if ev.get("ev") in (EV_RETRY, EV_SKIP) and ev.get("t") is not None and ev["t"] >= since
+    }
+    return [ask for ask in asks if ask != FIXER_FALLBACK_ASK and ask not in answered]
+
+
+def _write_missing_retries(folder: str, asks: Sequence[str], since: float, retry_step: RetryStep, work_dir: str) -> list[tuple[str, str]]:
+    """Write a retry, through RETRY_STEP, for each ask of ASKS that has none since SINCE; -> (ask, reason) for each refused retry.
+
+    The refused ask's fix report gets a note line with orch's reason, so the next fixer session sees why.
+    The note names the fix report relative to WORK_DIR: orch retry refuses a note whose path is absolute.
+    """
+    refused: list[tuple[str, str]] = []
+    for ask in _missing_retries(folder, asks, since):
+        path = report_path(folder, ask)
+        written, reason = retry_step(folder, ask, FIXER_RETRY_NOTE.format(report=os.path.relpath(path, work_dir)))
+        if written:
+            continue
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(FIXER_RETRY_REFUSED_NOTE.format(reason=reason) + "\n")
+        refused.append((ask, reason))
+    return refused
+
+
+def _run_fixer_once(folder: str, runnable: list[str], digest: str, run_fixer: RunFixer, record: Record, work_dir: str, retry_step: RetryStep | None) -> str:
+    """Run one fixer session on RUNNABLE and record it; -> the status of the run. A run that raises is recorded as failed first.
+
+    A fixed run gets a retry event from RETRY_STEP for each ask the session left with no retry or skip; a refused one makes the run partial.
+    """
     reports = [report_path(folder, ask) for ask in runnable]
     start = time.time()
     try:
@@ -253,6 +293,12 @@ def _run_fixer_once(folder: str, runnable: list[str], digest: str, run_fixer: Ru
         record(folder, runnable, start, time.time(), FIX_RUN_FAILED, None, digest)
         raise
     status = _run_status(reports, work_dir)
+    if status == FIX_FIXED and retry_step is not None:
+        refused = _write_missing_retries(folder, runnable, start, retry_step, work_dir)
+        if refused:
+            reasons = "; ".join(dict.fromkeys(reason for _ask, reason in refused))
+            sys.stderr.write(FIXER_RETRY_FAILED_LINE.format(asks=", ".join(ask for ask, _reason in refused), reason=reasons) + "\n")
+            status = FIX_PARTIAL
     record(folder, runnable, start, time.time(), status, usage, digest)
     return status
 

@@ -4,7 +4,7 @@ import os
 import re
 
 from .plan_files import task_affected_tests, task_paths
-from .task_text import done_block, lines
+from .task_text import done_block, field_block
 from .util import read_text
 
 REPLY_FORMAT_RE = re.compile(r"(?:reply|report)[- ]format|reply line", re.I)  # the trigger phrases of a reply format change, with a space or a dash
@@ -40,7 +40,7 @@ def reply_stubs_problems(d, ents, repo, tracked) -> list[str]:
     probs: list[str] = []
     for e in ents:
         text = read_text(os.path.join(d, e["id"] + ".md"))
-        goal_done = " ".join([value for _, value in lines(text, "Goal")] + done_block(text))
+        goal_done = " ".join(field_block(text, "Goal") + done_block(text))
         if not REPLY_FORMAT_RE.search(goal_done):
             continue
         markers = _markers(goal_done)

@@ -8,7 +8,7 @@ import signal
 import subprocess
 import sys
 
-from pipeline import fixer_hook
+from pipeline import fixer_hook, fixer_retry
 from pipeline.configuration import ENV_FIXER_CHILD, FIXER_CHILD_ON, NO_FIXER_FLAG, WAVE_MODES
 from pipeline.util import default_dir
 
@@ -41,11 +41,11 @@ def with_dir(args, work_dir) -> list:
     return out
 
 
-def launch(args, script, environ, spawn=None, make_fixer=fixer_hook.run_fixer_in):
+def launch(args, script, environ, spawn=None, make_fixer=fixer_hook.run_fixer_in, make_retry=fixer_retry.retry_step_in):
     """-> the exit code of the supervised run of ARGS (the wave arguments), or None when the run goes in process.
 
     None when environ has the ENV_FIXER_CHILD marker, the args are not a run or feature call, no stage name is given, the call is a dry run, the --no-fixer option is set, or the fixer setting of the --dir folder is off.
-    SCRIPT is the file the parent runs (made absolute here, the child runs in the --dir folder, and the child --dir is that absolute folder, so a relative --dir resolves once); SPAWN starts the child (Popen-like: wait, send_signal; None -> subprocess.Popen, looked up at call time) and MAKE_FIXER(work_dir) -> the fixer runner. Both are injected.
+    SCRIPT is the file the parent runs (made absolute here, the child runs in the --dir folder, and the child --dir is that absolute folder, so a relative --dir resolves once); SPAWN starts the child (Popen-like: wait, send_signal; None -> subprocess.Popen, looked up at call time), MAKE_FIXER(work_dir) -> the fixer runner and MAKE_RETRY(work_dir) -> the retry writer of the fixed asks. All are injected.
     """
     if environ.get(ENV_FIXER_CHILD) or DRY_RUN_FLAG in args or not args or args[0] not in WAVE_MODES:
         return None
@@ -56,6 +56,7 @@ def launch(args, script, environ, spawn=None, make_fixer=fixer_hook.run_fixer_in
     settings = fixer_hook.fixer_settings(work_dir, NO_FIXER_FLAG not in args)
     if not settings.enabled:
         return None
+    settings = settings._replace(retry_step=make_retry(work_dir))
     stage = os.path.join(work_dir, fixer_hook.stage_dir_of(name))
     cmd = [sys.executable, "-I", os.path.abspath(script), *with_dir(args, work_dir)]
     child_env = {**environ, ENV_FIXER_CHILD: FIXER_CHILD_ON}

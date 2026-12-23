@@ -3,6 +3,28 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.35] - 2026-12-23
+
+### Fixed
+
+- name the orch exit-code refusal reason in layout
+- retry fake in fixer launch test returns (written, reason)
+- refused hook retry carries orch's reason
+- restore shared-project bullet in architect.md
+- move trigger-only architect rules to rare-rules to free size headroom
+- sort imports after the not-green skip notes move
+- const-drift reads module-level constants of predicted files only
+- read multi-line Goal in reply-stubs through field_block
+- reject a merged-task record that is not a list of names
+- use set comprehension in affected union test
+- fixer hook writes the retry a fixed report did not record
+
+### Changed
+
+- document later-clear-31 changes and open doc nits
+- re-export NO_DIFF_NOTE from testrun for its tests
+- pass the findings gate its run context as one object
+
 ## [0.6.34] - 2026-12-23
 
 ### Fixed

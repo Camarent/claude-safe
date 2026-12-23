@@ -103,9 +103,12 @@ def _recorded_merged(a_dir, stage) -> list[str]:
     if not p.is_file():
         return []
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        recorded = json.loads(p.read_text(encoding="utf-8"))
     except ValueError as e:
         raise RuntimeError(f"merged-task record {p} unreadable ({e}): restore it or remove it") from e
+    if not (isinstance(recorded, list) and all(isinstance(t, str) for t in recorded)):
+        raise RuntimeError(f"merged-task record {p} unreadable (not a list of task names): restore it or remove it")
+    return recorded
 
 
 def _record_merged(a_dir, stage, task) -> None:

@@ -71,7 +71,7 @@ def _quotes(old, text) -> bool:
 
 
 def _py_string_constants(repo, tracked, names) -> dict[str, list[tuple[str, str]]]:
-    """-> {NAME: [(path, value)]}: each tracked .py file's string assignment to a NAME in NAMES, parsed with ast. A file that cannot be read or parsed is skipped."""
+    """-> {NAME: [(path, value)]}: each tracked .py file's module-level string assignment to a NAME in NAMES, parsed with ast. Locals and nested assignments are not read. A file that cannot be read or parsed is skipped."""
     found: dict[str, list[tuple[str, str]]] = {}
     for _, path in tracked:
         if not path.endswith(".py"):
@@ -81,7 +81,7 @@ def _py_string_constants(repo, tracked, names) -> dict[str, list[tuple[str, str]
                 tree = ast.parse(f.read(), filename=path)
         except (OSError, SyntaxError, ValueError):  # ValueError covers UnicodeDecodeError and NUL bytes
             continue
-        for node in ast.walk(tree):
+        for node in tree.body:
             if not (isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)):
                 continue
             for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
@@ -90,8 +90,13 @@ def _py_string_constants(repo, tracked, names) -> dict[str, list[tuple[str, str]
     return found
 
 
+def _is_predicted(path, predicted) -> bool:
+    """-> True when PATH is one of PREDICTED paths, or lies under a predicted folder prefix."""
+    return any(path == p or path.startswith(p.rstrip("/") + "/") for p in predicted)
+
+
 def const_drift_problems(d, ents, repo, tracked) -> list[str]:
-    """`const-drift:` errors: a Done block of ENTS sets `NAME='new'`, a tracked .py file (from TRACKED, the tracked_files of REPO) assigns NAME a different string `old`, and no line of that task file quotes `old`. The message names the file and both values."""
+    """`const-drift:` errors: a Done block of ENTS sets `NAME='new'`, a tracked .py file (from TRACKED, the tracked_files of REPO) that the task's Predicted paths name assigns NAME at module level a different string `old`, and no line of that task file quotes `old`. The message names the file and both values."""
     if tracked is None:
         return []
     texts = {e["id"]: read_text(os.path.join(d, e["id"] + ".md")) for e in ents}
@@ -103,8 +108,11 @@ def const_drift_problems(d, ents, repo, tracked) -> list[str]:
     probs = []
     for e in ents:
         quotable = "\n".join(line for line in texts[e["id"]].splitlines() if not TEMPLATE_LINE_RE.match(line))
+        predicted = task_paths(d, e["id"])
         for name, new in assigned[e["id"]]:
             for path, old in consts.get(name, []):
+                if not _is_predicted(path, predicted):
+                    continue
                 if old == new or _quotes(old, quotable):
                     continue
                 probs.append(

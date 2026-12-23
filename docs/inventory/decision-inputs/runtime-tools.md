@@ -47,12 +47,12 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/testrun.py:95 | _test_cmds | regex | picks the Test lines the dev runs or the lead runs | none: reads a named header line | - | keep |
 | agent-pipeline/tools/testrun.py:105 | lead_lines | regex | strips the lead-verified marker, so the driver runs that Test line as written | none: reads a named header line | - | keep |
 | agent-pipeline/tools/testrun.py:110 | and_parts | regex | cuts a Test line at each && into the parts run one by one | none: command parse of the Test line shell chain operators | - | keep |
-| agent-pipeline/tools/testrun.py:237 | _argv_selectors | regex | picks the test-file arguments of a Test line for the affected run | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
-| agent-pipeline/tools/testrun.py:242 | _shell_argv | regex | blocks a test-file argument from a shell-string runner | none: command guard on the Test line argv | - | keep |
-| agent-pipeline/tools/testrun.py:274 | _changed_test_files | regex | picks the changed test files the job diff runs | none: name filter on git diff output | - | keep |
-| agent-pipeline/tools/testrun.py:133 | _imported_by_changes | regex | decides whether a changed file imports a missing module, so BLOCKED or FAIL | none: reads import lines of changed Python source, code not prose | - | keep |
-| agent-pipeline/tools/testrun.py:366 | _red_verdict | regex | picks BLOCKED or FAIL for a red Test line from its output | none: parses the test run's own output (missing-module message) | - | keep |
-| agent-pipeline/tools/testrun.py:475 | _empty_test_findings | regex | picks the test files the empty-test check reads, and the FAIL it gives | none: file-name filter on git diff output and test source code | - | keep |
+| agent-pipeline/tools/pipeline/changed_select.py:38 | _argv_selectors | regex | picks the test-file arguments of a Test line for the affected run | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
+| agent-pipeline/tools/pipeline/changed_select.py:43 | _shell_argv | regex | blocks a test-file argument from a shell-string runner | none: command guard on the Test line argv | - | keep |
+| agent-pipeline/tools/pipeline/changed_select.py:75 | _changed_test_files | regex | picks the changed test files the job diff runs | none: name filter on git diff output | - | keep |
+| agent-pipeline/tools/pipeline/changed_select.py:125 | _imported_by_changes | regex | decides whether a changed file imports a missing module, so BLOCKED or FAIL | none: reads import lines of changed Python source, code not prose | - | keep |
+| agent-pipeline/tools/pipeline/changed_select.py:153 | _red_verdict | regex | picks BLOCKED or FAIL for a red Test line from its output | none: parses the test run's own output (missing-module message) | - | keep |
+| agent-pipeline/tools/pipeline/empty_tests.py:237 | _empty_test_findings | regex | picks the test files the empty-test check reads, and the FAIL it gives | none: file-name filter on git diff output and test source code | - | keep |
 | agent-pipeline/tools/commit.py:18 | SUBJECT_RE | regex | accepts or refuses a commit subject | none: format check of the commit subject passed as an argument | - | keep |
 | agent-pipeline/tools/audit/audit_run.py:25 | REQUIRED_VAR | regex | refuses a tool command whose required variable is unset | none: command text parsing, not prose | - | keep |
 | agent-pipeline/tools/audit/audit_run.py:146 | SUPPRESSION | regex | which added lines are suppression findings | none: source code of added diff lines, not prose | - | keep |

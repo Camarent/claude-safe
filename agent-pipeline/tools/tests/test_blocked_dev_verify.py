@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps, steps_verify
+from pipeline import configuration, steps, steps_verify
 from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
 from testrun import NO_TEST_NOTE
 from tests.support.no_fix_webtest import _Base
@@ -69,6 +69,14 @@ class BlockedDevVerifyTest(_Base):
         r = self.nxt(self.verify_run("BLOCKED", "VERDICT: BLOCKED\nno job worktree\n"))
         self.assertEqual(r["action"], "ask_main")
         self.assertIn("checks cannot run", r["message"])
+
+
+class NotGreenNotesTest(unittest.TestCase):
+    def test_testrun_skip_notes_are_the_configuration_object(self):
+        import testrun
+
+        self.assertIs(testrun.NOT_GREEN_SKIP_NOTES, configuration.NOT_GREEN_SKIP_NOTES)
+        self.assertIs(steps.NOT_GREEN_SKIP_NOTES, configuration.NOT_GREEN_SKIP_NOTES)
 
 
 class VerifyRunTest(unittest.TestCase):

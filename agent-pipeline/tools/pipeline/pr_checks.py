@@ -4,6 +4,7 @@ import functools
 import json
 import os
 import subprocess
+from typing import Any, NamedTuple
 
 from audit.gate_tail import _is_warning, gate_tail
 
@@ -327,8 +328,21 @@ class FindingsFound(Blocked):
     """New PR alerts before the final round: run maps it to FAIL (the message names the brief), not BLOCKED."""
 
 
-def _findings_gate(a_dir, repo, cfg, stage, br, final, rnd, ci_red: str = "") -> str:
+class FindingsRun(NamedTuple):
+    """The run context of the findings gate: the stage dir, repo, config, stage name, PR branch, final-round flag and round number."""
+
+    a_dir: str
+    repo: str
+    cfg: Any
+    stage: str
+    br: str
+    final: bool
+    rnd: int
+
+
+def _findings_gate(run: FindingsRun, ci_red: str = "") -> str:
     """Alerts of the PR -> note. None new: the note lists the old ones. New ones: FindingsFound with the brief of round RND, or Blocked when FINAL. Off without CI or origin. `ci_red` (the CiRed text, "" when CI is not red) goes into the brief."""
+    a_dir, repo, cfg, stage, br, final, rnd = run
     if ci_off(cfg) or not _has_origin(repo):
         return ""
     number, base_ref = (pr_base._view(repo, br, f) for f in ("number", "baseRefName"))

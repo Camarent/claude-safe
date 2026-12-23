@@ -147,12 +147,11 @@ class TaskAffectedTest(unittest.TestCase):
         self.assertEqual(rc, 0, err)
         self.assertIn("Affected tests: test_mod.py\n", self.task_text(d))
 
-    def test_given_affected_is_kept(self):
+    def test_given_affected_is_kept_and_adds_to_computed(self):
         d = self.repo()
         self.init(d)
         self.assertEqual(self.p(d, *self.task_argv("--affected", "test_other.py"))[0], 0)
-        self.assertIn("Affected tests: test_other.py\n", self.task_text(d))
-        self.assertNotIn("test_mod.py", self.task_text(d))
+        self.assertIn("Affected tests: test_other.py,test_mod.py\n", self.task_text(d))
 
     def test_no_importer_writes_no_affected_line(self):
         d = self.repo()

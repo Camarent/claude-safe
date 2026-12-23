@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import fixer_launch
-from pipeline.configuration import ENV_FIXER_CHILD, EXIT_BLOCKED, EXIT_OK, FIX_REPORT_NAME, FIXER_KEY, FIXES_DIR, WORK_DIR
+from pipeline.configuration import ENV_FIXER_CHILD, EXIT_BLOCKED, EXIT_OK, FIX_REPORT_NAME, FIXER_KEY, FIXES_DIR, ORCH_LOG, WORK_DIR
 
 WAVE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "wave.py")
 FIXED_HEADER = "ask id: blocked\nstep: blocked\ncause: code\nstatus: fixed\nproof command: pytest\n\nbody\n"
@@ -81,6 +81,30 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(fixer.calls, [(self.stage, ["blocked"])])
         with open(os.path.join(self.repo, "runs.log"), encoding="utf-8") as fh:
             self.assertEqual(fh.read().count("run"), 2)
+
+    def test_launch_wires_the_retry_writer_into_the_hook(self):
+        # the block names a known step: the fallback ask "blocked" gets no retry, so the retry writer would not run
+        os.makedirs(self.stage, exist_ok=True)
+        with open(os.path.join(self.stage, ORCH_LOG), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"ev": "start", "task": "T1"}) + "\n")
+        with open(self.script, "w", encoding="utf-8") as fh:
+            fh.write(CHILD_SCRIPT.replace("blocked: dev asked", "T1: dev asked"))
+        retry_dirs, retry_calls = [], []
+
+        def make_retry(work_dir):
+            retry_dirs.append(work_dir)
+
+            def retry(folder, ask, note):
+                retry_calls.append((folder, ask))
+                return True, ""
+
+            return retry
+
+        fixer = FakeFixer()
+        code = fixer_launch.launch(["run", "F", "--dir", self.repo], self.script, {}, make_fixer=lambda cwd: fixer, make_retry=make_retry)
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual(retry_dirs, [self.repo])
+        self.assertEqual(retry_calls, [(self.stage, "T1")])
 
     def test_relative_script_path_reaches_child_in_dir_folder(self):
         fixer = FakeFixer()
