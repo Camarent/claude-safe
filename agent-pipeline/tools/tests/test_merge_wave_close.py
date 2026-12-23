@@ -158,6 +158,31 @@ class CloseWaveTest(unittest.TestCase):
         self.assertEqual(self._head(), before)
         self.assertEqual(self._done_events(), [])
 
+    def test_file_in_new_folder_is_committed_by_its_file_name(self):
+        os.makedirs(f"{self.m}/newpkg")
+        self._repair("newpkg/a.py")
+        v, text = self._close(files=("newpkg/a.py",))
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(git_out(self.m, "show", "--name-only", "--format=", "HEAD"), "newpkg/a.py")
+
+    def test_staged_rename_is_committed_with_both_names(self):
+        sh("-C", self.m, "mv", "f", "g")
+        v, text = self._close(files=("f", "g"))
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(set(git_out(self.m, "show", "--name-only", "--no-renames", "--format=", "HEAD").split()), {"f", "g"})
+
+    def test_staged_deletion_is_committed(self):
+        sh("-C", self.m, "rm", "-q", "f")
+        v, text = self._close(files=("f",))
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(git_out(self.m, "show", "--name-only", "--format=", "HEAD"), "f")
+
+    def test_path_with_space_matches_its_files_entry(self):
+        self._repair("my file.txt")
+        v, text = self._close(files=("my file.txt",))
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(git_out(self.m, "show", "--name-only", "--format=", "HEAD"), "my file.txt")
+
     def test_unmerged_wave_member_is_blocked_and_named(self):
         os.remove(merge_wave._merged_log(self.t, "s"))  # task-2 stays out of the merged-task record
         self._record(T1)

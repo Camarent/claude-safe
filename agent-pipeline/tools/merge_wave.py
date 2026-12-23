@@ -58,6 +58,7 @@ from pipeline.configuration import (
 from pipeline.graph_merge_steps import _ladder_done, _late_batches
 from pipeline.tasks import parse_tasks
 from pipeline.util import add_common_args, append_event, read_jsonl, write_text
+from pipeline.worktree_base import LINK
 from pipeline.worktree_merge import subject_ok
 
 
@@ -272,12 +273,33 @@ def _unmerged_member(a_dir, stage, members) -> str | None:
     return next((t for t in members if t not in recorded and not wt.settled_job(a_dir, stage, t)), None)
 
 
+def _status_entries(path, nested) -> list[tuple[str, list[str]]]:
+    """(XY, names) per changed entry of checkout PATH, from `git status --porcelain -z --untracked-files=all`: raw names (no quoting, a new folder lists its files), a rename carries its new and its old name. Untracked nested repos (NESTED) and wt.py's links do not count."""
+    recs = gitx.run(path, "status", "--porcelain", "-z", "--untracked-files=all").stdout.split("\0")
+    skip = {n.rstrip("/") for n in nested} | {n for n in LINK if os.path.islink(os.path.join(path, n))}
+    entries: list[tuple[str, list[str]]] = []
+    i = 0
+    while i < len(recs):
+        rec = recs[i]
+        i += 1
+        if len(rec) < 4:  # the empty tail after the last NUL
+            continue
+        xy, names = rec[:2], [rec[3:]]
+        if "R" in xy or "C" in xy:  # -z: the old name follows as its own record
+            names.append(recs[i])
+            i += 1
+        if xy == "??" and names[0].rstrip("/") in skip:
+            continue
+        entries.append((xy, names))
+    return entries
+
+
 def _dirty_paths(repo, nested) -> list[str]:
     """Changed paths of the main checkout REPO, and of each nested repo as `<nested>/<path>`."""
-    out = [ln[3:] for ln in wt._dirty(repo, repo, nested)]
+    out = [p for _, names in _status_entries(repo, nested) for p in names]
     for n in nested:
         p = os.path.join(repo, n)
-        out += [f"{n}/{ln[3:]}" for ln in wt._dirty(p, p, [])]
+        out += [f"{n}/{x}" for _, names in _status_entries(p, []) for x in names]
     return out
 
 
@@ -290,8 +312,12 @@ def _commit_files(repo, nested, files, subject) -> list[str]:
     done: list[str] = []
     for n, rels in sorted(groups.items()):
         d = os.path.join(repo, n) if n else repo
+        # a path staged as removed (`git rm`, or the old name of `git mv`) has no file to add: it is only committed
+        gone = {names[-1] for xy, names in _status_entries(d, []) if xy[0] in "DR"}
         try:
-            gitx.out(d, "add", "--", *rels)
+            adds = [r for r in rels if r not in gone]
+            if adds:
+                gitx.out(d, "add", "--", *adds)
             gitx.out(d, "commit", "-q", "-m", subject, "--", *rels)
         except RuntimeError as e:
             raise RuntimeError(f"{e}. Commits made before the failure: {', '.join(done) or 'none'}") from e
