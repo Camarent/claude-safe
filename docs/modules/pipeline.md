@@ -263,3 +263,10 @@ Each module below keeps one job under `agent-pipeline/tools/`. Most were split o
 - Plan review counts: `parse_gap_tasks` takes the block's `gap_tasks` when it is larger than the count of the report's gap lines; the count never goes down.
 - RETRO: `retro_block` (retro_numbers) writes the tripped signals as the block's `retro` list; `retro_lines` (report_marks, read by `triggers`) reads it back. A block without `retro` gives no signal.
 - Record-time parsers: the regexes and checks of verdicts.py that pick a verdict from the text stay as they are. The block only adds to them in `verdict`. First-line VERDICT checks and the tools' own outputs stay text too. Each is a keep row in the `runtime-*.md` inventory fragments with its reason.
+
+## Later-clear-30: wave rerun, identical-tree skip, nit notes, dependency alerts
+
+- Wave rerun: `_merged_tests_step` in [merge_wave.py](../../agent-pipeline/tools/merge_wave.py) runs the Test lines of the merged tasks once on the merged tree, for two or more tasks: each task passed alone, not together. The union keeps brief order, and a line the lead verified is not run again. A red line removes the merged job branches and sends the merge to a fix, as a red gate does.
+- Identical-tree skip: a Test line already green on the identical tree is skipped with its run id (`run` in [testrun.py](../../agent-pipeline/tools/testrun.py)). The verify step reads that skip as green. Only the notes of `NOT_GREEN_SKIP_NOTES` (no Test line, unreadable job diff) make a task not green.
+- Nit-only PASS: `_later_nits` in [steps_review.py](../../agent-pipeline/tools/pipeline/steps_review.py) appends one `- task-N nit (<report id>): <finding>` line per finding of a nit-only report to the later-notes file, then `_nit_pass` writes the PASS event. A report with no finding writes no line.
+- Dependency alerts: a Dependabot alert gates a PR only when the PR can fix it: `fixed_on_branch` in [pr_dep_fix.py](../../agent-pipeline/tools/pipeline/pr_dep_fix.py) reads the head manifest and fails closed. See [pr-gates.md](pr-gates.md).
