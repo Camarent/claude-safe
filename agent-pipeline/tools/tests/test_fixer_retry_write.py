@@ -6,6 +6,7 @@ A hook retry never resets the max_runs counter of its ask.
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -24,6 +25,7 @@ from pipeline.configuration import (
     FIX_PARTIAL,
     FIXER_RETRY_NOTE,
     FIXER_RETRY_NOTE_PREFIX,
+    FIXER_RETRY_REFUSED_NOTE,
     FIXES_DIR,
     ORCH_LOG,
     WORK_DIR,
@@ -37,9 +39,9 @@ def _header(ask_id, status):
 
 
 class _RetryFake:
-    """A retry writer that records its calls and returns RESULT."""
+    """A retry writer that records its calls and returns RESULT, a (written, reason) pair."""
 
-    def __init__(self, result=True):
+    def __init__(self, result=(True, "")):
         self.result = result
         self.calls = []
 
@@ -115,7 +117,7 @@ class HookRetryTest(unittest.TestCase):
                 self.assertEqual(retry.calls, [])
 
     def test_refused_retry_makes_run_partial_with_one_stderr_line(self):
-        retry = _RetryFake(result=False)
+        retry = _RetryFake(result=(False, "rebase conflict"))
         code, err = self._supervise(retry, max_runs=1, driver_codes=(EXIT_BLOCKED, EXIT_BLOCKED))
         self.assertEqual(code, EXIT_BLOCKED)
         self.assertEqual(len(retry.calls), 1)
@@ -124,6 +126,21 @@ class HookRetryTest(unittest.TestCase):
         self.assertIn("a1", refusals[0])
         runs = fixer_metrics.read_runs(self.stage)
         self.assertEqual([r["status"] for r in runs], [FIX_PARTIAL])
+
+    def test_refused_orch_reason_reaches_stderr_and_fix_report(self):
+        def run_orch(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 1, stdout="", stderr="orch: uncommitted edits\nretry refused: uncommitted edits in src/x.py\n")
+
+        retry = fixer_retry.retry_step_in(self.stage, run=run_orch)
+        code, err = self._supervise(retry, max_runs=1, driver_codes=(EXIT_BLOCKED, EXIT_BLOCKED))
+        self.assertEqual(code, EXIT_BLOCKED)
+        reason = "retry refused: uncommitted edits in src/x.py"
+        refusals = [line for line in err.splitlines() if "could not write the retry" in line]
+        self.assertEqual(len(refusals), 1)
+        self.assertIn(reason, refusals[0])
+        with open(fixer_hook.report_path(self.stage, "a1"), encoding="utf-8") as fh:
+            report = fh.read()
+        self.assertIn(FIXER_RETRY_REFUSED_NOTE.format(reason=reason), report.splitlines())
 
     def test_hook_retry_does_not_reset_max_runs(self):
         # one fixed run ended at t=100; the hook's retry (note with the prefix) comes after it at t=200.
@@ -147,6 +164,6 @@ class RealOrchRetryTest(unittest.TestCase):
         report = os.path.join(WORK_DIR, "s", FIXES_DIR, "fix-a1.md")
         note = FIXER_RETRY_NOTE.format(report=report)
         retry = fixer_retry.retry_step_in(tmp.name)
-        self.assertTrue(retry(stage, "a1", note))
+        self.assertEqual(retry(stage, "a1", note), (True, ""))
         retries = [ev for ev in read_jsonl(os.path.join(stage, ORCH_LOG)) if ev.get("ev") == EV_RETRY]
         self.assertEqual([(ev["task"], ev["note"]) for ev in retries], [("a1", note)])

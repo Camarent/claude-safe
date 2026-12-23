@@ -42,6 +42,7 @@ from pipeline.configuration import (
     FIXER_RETRY_FAILED_LINE,
     FIXER_RETRY_NOTE,
     FIXER_RETRY_NOTE_PREFIX,
+    FIXER_RETRY_REFUSED_NOTE,
     FIXER_SKIP_ALL_LINE,
     FIXER_SKIP_SOME_LINE,
     FIXES_DIR,
@@ -61,7 +62,9 @@ RunDriver = Callable[[], int]
 RunFixer = Callable[[str, list[str], list[str]], dict | None]  # returns the session usage dict, None when none is reported
 ReadAsks = Callable[[str], Sequence[str]]
 Record = Callable[[str, list[str], float, float, str, dict | None, str], None]  # the usage: the fixer session usage (RunFixer); the last: the block digest
-RetryStep = Callable[[str, str, str], bool]  # (folder, ask id, note) -> True when the retry event was written (fixer_retry.retry_step_in)
+RetryStep = Callable[
+    [str, str, str], tuple[bool, str]
+]  # (folder, ask id, note) -> (True, "") when the retry event was written, else (False, orch's reason) (fixer_retry.retry_step_in)
 
 
 class FixerSettings(NamedTuple):
@@ -259,16 +262,21 @@ def _missing_retries(folder: str, asks: Sequence[str], since: float) -> list[str
     return [ask for ask in asks if ask != FIXER_FALLBACK_ASK and ask not in answered]
 
 
-def _write_missing_retries(folder: str, asks: Sequence[str], since: float, retry_step: RetryStep, work_dir: str) -> list[str]:
-    """Write a retry, through RETRY_STEP, for each ask of ASKS that has none since SINCE; -> the asks whose retry was refused.
+def _write_missing_retries(folder: str, asks: Sequence[str], since: float, retry_step: RetryStep, work_dir: str) -> list[tuple[str, str]]:
+    """Write a retry, through RETRY_STEP, for each ask of ASKS that has none since SINCE; -> (ask, reason) for each refused retry.
 
+    The refused ask's fix report gets a note line with orch's reason, so the next fixer session sees why.
     The note names the fix report relative to WORK_DIR: orch retry refuses a note whose path is absolute.
     """
-    refused: list[str] = []
+    refused: list[tuple[str, str]] = []
     for ask in _missing_retries(folder, asks, since):
-        report = os.path.relpath(report_path(folder, ask), work_dir)
-        if not retry_step(folder, ask, FIXER_RETRY_NOTE.format(report=report)):
-            refused.append(ask)
+        path = report_path(folder, ask)
+        written, reason = retry_step(folder, ask, FIXER_RETRY_NOTE.format(report=os.path.relpath(path, work_dir)))
+        if written:
+            continue
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(FIXER_RETRY_REFUSED_NOTE.format(reason=reason) + "\n")
+        refused.append((ask, reason))
     return refused
 
 
@@ -288,7 +296,8 @@ def _run_fixer_once(folder: str, runnable: list[str], digest: str, run_fixer: Ru
     if status == FIX_FIXED and retry_step is not None:
         refused = _write_missing_retries(folder, runnable, start, retry_step, work_dir)
         if refused:
-            sys.stderr.write(FIXER_RETRY_FAILED_LINE.format(asks=", ".join(refused)) + "\n")
+            reasons = "; ".join(dict.fromkeys(reason for _ask, reason in refused))
+            sys.stderr.write(FIXER_RETRY_FAILED_LINE.format(asks=", ".join(ask for ask, _reason in refused), reason=reasons) + "\n")
             status = FIX_PARTIAL
     record(folder, runnable, start, time.time(), status, usage, digest)
     return status
