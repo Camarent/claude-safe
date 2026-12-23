@@ -91,28 +91,4 @@ none
 none
 
 ## 06-report-marks
-- agent-pipeline/tools/pipeline/steps_finaltest.py test_files: add steps_finaltest to 06-report-marks
-- agent-pipeline/tools/pipeline/steps_verify.py blocked_for_checks: add steps_verify to 06-report-marks
-- agent-pipeline/tools/pipeline/steps_docfix.py DOCFIX_LINE: add steps_docfix to 06-report-marks
-- agent-pipeline/tools/pipeline/webtest_report.py SHA_RE: add webtest_report to 06-report-marks
-- agent-pipeline/tools/pipeline/report_preflight.py MUTATION_NAMED: add report_preflight to 06-report-marks
-- agent-pipeline/tools/pipeline/report_preflight.py VERIFY_DONE_LINE: add report_preflight to 06-report-marks
-- agent-pipeline/tools/pipeline/report_preflight.py CANDIDATE_WORD: add report_preflight to 06-report-marks
-- agent-pipeline/tools/pipeline/fixer_report.py parse_header: add fixer_report to 06-report-marks
-- agent-pipeline/tools/pipeline/audit_format.py _header_sha: add audit_format to 06-report-marks
-- agent-pipeline/tools/pipeline/acceptance.py _MANUAL_VERDICT_RE: add acceptance to 06-report-marks
-- agent-pipeline/tools/pipeline/claude.py report_done: add claude to 06-report-marks
-- agent-pipeline/tools/pipeline/driver.py _report_text: add driver to 06-report-marks
-- agent-pipeline/tools/pipeline/routed_session.py _escalate_report: add routed_session to 06-report-marks
-- agent-pipeline/tools/pipeline/vibe_guard.py report_verdict_ok: add vibe_guard to 06-report-marks
-- agent-pipeline/tools/pipeline/cli_wave_ask.py _ask_tail: add cli_wave_ask to 06-report-marks
-- agent-pipeline/tools/pipeline/steps_fields.py escalate_reason: add steps_fields to 06-report-marks
-- agent-pipeline/tools/pipeline/remit_split.py out_of_remit_split: add remit_split to 06-report-marks
-- agent-pipeline/tools/pipeline/remit_split.py roadmap_split: add remit_split to 06-report-marks
-- agent-pipeline/tools/pipeline/remit_split.py older_split: add remit_split to 06-report-marks
-- agent-pipeline/tools/localmodel/escalation_gate.py security_escalation: add escalation_gate to 06-report-marks
-- agent-pipeline/tools/ops_steps.py KEEP_REPORT_RE: add ops_steps to 06-report-marks
-- agent-pipeline/tools/research_apply.py VERDICT_PREFIX: add research_apply to 06-report-marks
-- agent-pipeline/tools/audit/taskgates.py _stamp_green: add taskgates to 06-report-marks
-- agent-pipeline/tools/audit/taskgates.py run: add taskgates to 06-report-marks
-- agent-pipeline/tools/localmodel/escalation_gate.py SECURITY_RISK: add escalation_gate to 06-report-marks
+none

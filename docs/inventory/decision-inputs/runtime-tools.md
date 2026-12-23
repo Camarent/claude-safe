@@ -4,12 +4,12 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 
 | path:line | symbol | kind | decides | field | phase | status |
 |---|---|---|---|---|---|---|
-| agent-pipeline/tools/localmodel/escalation_gate.py:69 | security_escalation | regex | sends an ESCALATE to Sonnet without the judge | ESCALATE line of the failure report | 06-report-marks | open |
-| agent-pipeline/tools/ops_steps.py:45 | KEEP_REPORT_RE | regex | keeps or deletes a report file on stage cleanup | first line of the report file | 06-report-marks | open |
+| agent-pipeline/tools/localmodel/escalation_gate.py:69 | security_escalation | regex | sends an ESCALATE to Sonnet without the judge | none: ESCALATE line of a failure report checked against risk words; the Sonnet route without the judge | - | keep |
+| agent-pipeline/tools/ops_steps.py:45 | KEEP_REPORT_RE | regex | keeps or deletes a report file on stage cleanup | none: first line of a report file for stage cleanup; the tool's own output | - | keep |
 | agent-pipeline/tools/ops_steps.py:49 | PUBLIC_MARK_RE | regex | decides the repo is public, which applies the publish rule | none: reads a named header line | - | keep |
-| agent-pipeline/tools/research_apply.py:23 | VERDICT_PREFIX | string | picks the verdict line that is dropped from a scout report body | scout report text | 06-report-marks | open |
-| agent-pipeline/tools/audit/taskgates.py:287 | _stamp_green | string | writes the green stamp when the report starts with VERDICT: DONE | task report text | 06-report-marks | open |
-| agent-pipeline/tools/audit/taskgates.py:323 | run | string | marks the task green when the report starts with VERDICT: DONE | task report text | 06-report-marks | open |
+| agent-pipeline/tools/research_apply.py:23 | VERDICT_PREFIX | string | picks the verdict line that is dropped from a scout report body | none: VERDICT line dropped from a scout report body; a text filter, not a route | - | keep |
+| agent-pipeline/tools/audit/taskgates.py:287 | _stamp_green | string | writes the green stamp when the report starts with VERDICT: DONE | none: green stamp on a VERDICT: DONE first line; the required first line check | - | keep |
+| agent-pipeline/tools/audit/taskgates.py:323 | run | string | marks the task green when the report starts with VERDICT: DONE | none: task marked green on a VERDICT: DONE first line; the required first line check | - | keep |
 | agent-pipeline/tools/audit/audit_run.py:23 | BLOCK | regex | selects the audit-tools commands to run | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/model_guard.py:22 | REASON_LINE | regex | allows a Haiku dispatch only with a MODEL-REASON line | none: guard on the Agent call prompt text | - | keep |
 | agent-pipeline/tools/model_guard.py:23 | HAIKU_ID | regex | decides a model name is Haiku | none: guard on the Agent call model field | - | keep |
@@ -179,7 +179,7 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/search/leads_docs.py:126 | _refs_in | regex | whether a test names a source file | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/localmodel/agent_files.py:185 | _json_items | regex | JSON items of a model reply | none: parses a model's own reply or call format | - | keep |
 | agent-pipeline/tools/localmodel/agent_files.py:270 | note_files | regex | files a brief names, via PATH_RE | none: navigation or context lookup, changes no route | - | keep |
-| agent-pipeline/tools/localmodel/escalation_gate.py:63 | SECURITY_RISK | regex | which ESCALATE lines go to Sonnet without the judge | ESCALATE line of the failure report | 06-report-marks | open |
+| agent-pipeline/tools/localmodel/escalation_gate.py:63 | SECURITY_RISK | regex | which ESCALATE lines go to Sonnet without the judge | none: risk-word list for the ESCALATE route without the judge; not a report mark | - | keep |
 | agent-pipeline/tools/localmodel/prereview.py:168 | file_mode | regex | which criteria the local review judges | none: reads a named header line | - | keep |
 | agent-pipeline/tools/localmodel/prereview.py:69 | verified_fail | string | which cited findings keep a FAIL | none: parses a model's own reply or call format | - | keep |
 | agent-pipeline/tools/localmodel/localdev_prompt.py:31 | parse_header | regex | test command and turn settings of a local dev run | none: reads a named header line | - | keep |

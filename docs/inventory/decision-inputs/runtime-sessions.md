@@ -4,12 +4,12 @@ Text decisions (regex, string prefix or suffix tests) in session, provider and d
 
 | path:line | symbol | kind | decides | field | phase | status |
 |---|---|---|---|---|---|---|
-| agent-pipeline/tools/pipeline/claude.py:137 | report_done | string | a dispatch report counts as done when its first line is a VERDICT line | report file first line | 06-report-marks | open |
+| agent-pipeline/tools/pipeline/claude.py:137 | report_done | string | a dispatch report counts as done when its first line is a VERDICT line | none: first line VERDICT check of the dispatch report file; the required first line | - | keep |
 | agent-pipeline/tools/pipeline/claude.py:420 | limit_wait | regex | a session result is a usage limit, so the run waits | session result text | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/claude.py:404 | _absolute_wait | regex | parses the absolute reset clock of the usage notice the claude tool prints | none: parses the absolute reset clock of the usage notice the claude tool prints | - | keep |
 | agent-pipeline/tools/pipeline/claude.py:396 | _relative_s | regex | parses the relative reset duration of the usage notice the claude tool prints | none: parses the relative reset duration of the usage notice the claude tool prints | - | keep |
 | agent-pipeline/tools/pipeline/driver.py:155 | _run_script | string | a gate command runs as a script (SCRIPT_PREFIX) or not | gate command text | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/driver.py:200 | _report_text | string | the VERDICT line of a long script output is kept when the output is elided | first stdout line | 06-report-marks | open |
+| agent-pipeline/tools/pipeline/driver.py:200 | _report_text | string | the VERDICT line of a long script output is kept when the output is elided | none: first stdout line of a script output kept when elided; a tool's own output | - | keep |
 | agent-pipeline/tools/pipeline/driver.py:224 | _auditor_turns | string | the auditor turn cap is the escalate cap when the dispatch result ends with the escalate suffix | dispatch result text | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/driver.py:295 | output_env | string | an output path outside the main work dir is refused | output path | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/driver.py:329 | session_end_reason | regex | the reason a session ended without report: claude exit code | session result text | 02-event-cause | open |
@@ -21,14 +21,14 @@ Text decisions (regex, string prefix or suffix tests) in session, provider and d
 | agent-pipeline/tools/pipeline/provider_vibe.py:228 | failure_kind | string | the failure kind of a clean failure, by error prefix | vibe error text | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/provider_vibe.py:266 | _result | regex | counts lp calls for the run record; no route, verdict or retry depends on it | none: counts lp calls for the run record; no route, verdict or retry depends on it | - | keep |
 | agent-pipeline/tools/pipeline/provider_vibe.py:364 | _early_result | string | a stop hook blocked answer ends the vibe run early | answer text | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/provider_vibe.py:379 | _report_failure | regex | a report with no VERDICT line becomes a no-verdict failure | report text | 06-report-marks | open |
-| agent-pipeline/tools/pipeline/routed_session.py:41 | _escalate_report | string | a vibe blocked or turn-cap result becomes an ESCALATE report | result error text | 06-report-marks | open |
+| agent-pipeline/tools/pipeline/provider_vibe.py:379 | _report_failure | regex | a report with no VERDICT line becomes a no-verdict failure | none: no-VERDICT failure check of a vibe report file; the required VERDICT line | - | keep |
+| agent-pipeline/tools/pipeline/routed_session.py:41 | _escalate_report | string | a vibe blocked or turn-cap result becomes an ESCALATE report | none: error text of a vibe stop becomes an ESCALATE report; a failure text, not a mark | - | keep |
 | agent-pipeline/tools/pipeline/cli_retry.py:18 | _next_retry_id | regex | the next retry number of a step | retry event ids | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/verify_retry.py:35 | verify_step | regex | the next retry number of a verify step | retry event ids | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/classify.py:22 | env_failure | regex | a failed test run is an environment failure, not a code failure | test output | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/classify.py:31 | classify_test_run | regex | an infra marker (cannot run, exit 126 or 127) classes the test run | test output | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/vibe_guard.py:199 | _is_report | regex | a changed file is a report, so its write is allowed | file basename | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/vibe_guard.py:209 | report_verdict_ok | string | a report whose first line starts with VERDICT passes the verdict check | report first line | 06-report-marks | open |
+| agent-pipeline/tools/pipeline/vibe_guard.py:209 | report_verdict_ok | string | a report whose first line starts with VERDICT passes the verdict check | none: first line VERDICT check of the report file; the required first line | - | keep |
 | agent-pipeline/tools/pipeline/vibe_guard.py:213 | _allowed | string | a changed path is inside an allowed path | changed path | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/vibe_guard.py:225 | _claude_folder | string | a path inside the pipeline source folder is refused | path | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/vibe_guard.py:70 | frontmatter_tools | string | reads the tools line of a role file the pipeline writes itself; no verdict changes | none: reads the tools line of a role file the pipeline writes itself; no verdict changes | - | keep |
@@ -73,16 +73,16 @@ Text decisions (regex, string prefix or suffix tests) in session, provider and d
 | agent-pipeline/tools/pipeline/vibe_log.py:99 | rule_of | regex | replaces path parts for the log key; no route changes | none: replaces path parts for the log key; no route changes | - | keep |
 | agent-pipeline/tools/pipeline/cli_wave_ask.py:31 | _is_detail | regex | an ask line is a detail line of a step cause | ask line | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/cli_wave_ask.py:49 | _ask_groups | regex | asks are grouped by step and cause | ask line | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/cli_wave_ask.py:79 | _ask_tail | regex | a report file named in the ask is the one shown | ask line | 06-report-marks | open |
+| agent-pipeline/tools/pipeline/cli_wave_ask.py:79 | _ask_tail | regex | a report file named in the ask is the one shown | none: ask line names the report file to show; a file pointer, not a route | - | keep |
 | agent-pipeline/tools/pipeline/cli_wave_ask.py:101 | _ask_text | regex | a suggested retry command is shown from the ask | ask line | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/cli_wave_status.py:71 | _task_waves | regex | the wave graph line of the tasks file is read | none: reads a named header line | - | keep |
 | agent-pipeline/tools/pipeline/cli_wave_status.py:38 | _MERGE_STEP | regex | a merge step id is not a stage task | step id | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/steps_fields.py:18 | escalate_reason | regex | an ESCALATE line gives the step reason | report text | 06-report-marks | open |
+| agent-pipeline/tools/pipeline/steps_fields.py:18 | escalate_reason | regex | an ESCALATE line gives the step reason | none: record-time ESCALATE reader; text_marks stores its result as the escalate_reason mark | - | keep |
 | agent-pipeline/tools/pipeline/steps_fields.py:28 | task_type_field | regex | a Type or Kind header routes the task type | none: reads a named header line | - | keep |
 | agent-pipeline/tools/pipeline/steps_phase.py:39 | _only_docs_since | regex | a sha that is not a commit sha is refused | sha text | 02-event-cause | open |
-| agent-pipeline/tools/pipeline/remit_split.py:50 | out_of_remit_split | regex | a severe line is out of remit | finding line | 06-report-marks | open |
-| agent-pipeline/tools/pipeline/remit_split.py:66 | roadmap_split | regex | a line without a severe mark is roadmap | finding line | 06-report-marks | open |
-| agent-pipeline/tools/pipeline/remit_split.py:82 | older_split | regex | a severe line ends the older split | finding line | 06-report-marks | open |
+| agent-pipeline/tools/pipeline/remit_split.py:50 | out_of_remit_split | regex | a severe line is out of remit | none: severity of a finding line; a finding-text split, not a verdict or mark | - | keep |
+| agent-pipeline/tools/pipeline/remit_split.py:66 | roadmap_split | regex | a line without a severe mark is roadmap | none: severity of a finding line; a finding-text split, not a verdict or mark | - | keep |
+| agent-pipeline/tools/pipeline/remit_split.py:82 | older_split | regex | a severe line ends the older split | none: severity of a finding line; a finding-text split, not a verdict or mark | - | keep |
 | agent-pipeline/tools/pipeline/requests.py:37 | _invalid_reason | regex | an agent name that is not a lowercase slug is invalid | agent name | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/requests.py:45 | _invalid_reason | string | a path outside the work dir is invalid | path | 02-event-cause | open |
 | agent-pipeline/tools/pipeline/tasks.py:15 | _task_row | regex | parses task rows from the planner's own table format | none: parses task rows from the planner's own table format | - | keep |
