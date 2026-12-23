@@ -125,7 +125,7 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
 
 
 def _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines):
-    """Run the Test lines of the MERGED tasks once on the merged tree of REPO: each task passed alone, not together. Only for two or more tasks; the union keeps brief order, lead-verified lines are not run. -> (verdict, text) on a red line, else None."""
+    """Run the Test lines of the MERGED tasks once on the merged tree of REPO: each task passed alone, not together. Only for two or more tasks; the union keeps brief order, lead-verified lines are not run. -> (verdict, text) on a red line (FAIL) or a line that could not run (BLOCKED), else None."""
     if len(merged) < 2:
         return None
     briefs = [Path(a_dir, WORK_DIR, stage, f"{t}.md") for t in merged]
@@ -136,8 +136,11 @@ def _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines):
     red, skipped = testrun.run_merged_lines(repo, cmds, runner, testrun.slots_of("\n".join(texts), cfg), cfg.get(TEST_ENV_KEY) or {})
     lines += skipped
     if red:
+        verdict, detail = red
+        if verdict == BLOCKED:  # a line that could not run is not red tests: the job branches stay for the lead
+            return BLOCKED, "\n".join(lines) + "\n" + detail
         lines += _drop_merged(a_dir, stage, merged)  # the same as a red gate: the work is in the stage branch
-        return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + red[1]
+        return FAIL, f"{MERGE_RED_MARK} (merged job branches removed)\n" + "\n".join(lines) + "\n" + detail
     return None
 
 
@@ -153,13 +156,12 @@ def _remove_all(a_dir, stage, tasks, lines):
 
 
 def _settle_and_refresh(a_dir, stage, tasks, lines):
-    """Note the settled tasks and rebase the stale job branches, notes into LINES. -> the settled tasks."""
+    """Note the settled tasks and rebase the stale job branches, notes into LINES."""
     settled = [t for t in tasks if wt.settled_job(a_dir, stage, t)]  # nothing left to merge: no rebase, never a conflict
     lines += [f"{t}: skipped, already on the stage branch" for t in settled]
     refreshed, stale = wt.refresh_stale(a_dir, stage, [t for t in tasks if t not in settled])
     lines += [f"{t}: job branch rebased onto the stage branch (its base was behind)" for t in refreshed]
     lines += [f"{t}: job branch is behind the stage branch and the rebase conflicts: {why}" for t, why in stale.items()]
-    return settled
 
 
 def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
@@ -174,7 +176,7 @@ def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
 def run(a_dir, stage, tasks, runner=None):
     """-> (verdict, report text)."""
     lines: list[str] = []
-    settled = _settle_and_refresh(a_dir, stage, tasks, lines)
+    _settle_and_refresh(a_dir, stage, tasks, lines)
     stop = _merge_all(a_dir, stage, tasks, lines)
     if stop:
         return stop
@@ -186,7 +188,9 @@ def run(a_dir, stage, tasks, runner=None):
     stop = _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines)
     if stop:
         return stop
-    stop = _merged_tests_step(a_dir, stage, [t for t in tasks if t not in settled], cfg, repo, runner, lines)  # two tasks can break a test neither broke alone
+    stop = _merged_tests_step(
+        a_dir, stage, tasks, cfg, repo, runner, lines
+    )  # two tasks can break a test neither broke alone; settled tasks too, the merged tree is new
     if stop:
         return stop
     stop = _remove_all(a_dir, stage, tasks, lines)

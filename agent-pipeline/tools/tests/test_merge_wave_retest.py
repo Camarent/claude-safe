@@ -79,6 +79,35 @@ class MergedTestsRerunTest(unittest.TestCase):
         self.assertFalse(os.path.exists(f"{self.t}/.wt/s/task-1"))
         self.assertFalse(os.path.exists(f"{self.t}/.wt/s/task-2"))
 
+    def test_rerun_after_a_settled_task_still_runs_every_merged_test_line(self):
+        self._briefs(["check-one"], ["check-two"])
+        self._job(T1, "a")
+        first = merge_wave.run(self.t, "s", [T1], runner=self._runner([]))  # T1 alone: merged and settled, no extra line
+        self.assertEqual(first[0], "DONE", first[1])
+        self._job(T2, "b")
+        calls: list[str] = []
+        v, text = merge_wave.run(self.t, "s", [T1, T2], runner=self._runner(calls, red={"check-two"}))
+        self.assertEqual(v, "FAIL", text)
+        self.assertIn(MERGE_RED_MARK, text)
+        self.assertIn("check-one", calls)  # the settled task's line runs on the merged tree too
+
+    def test_test_line_that_times_out_blocks_and_keeps_the_worktrees(self):
+        self._briefs(["check-one"], ["check-two"])
+        self._job(T1, "a")
+        self._job(T2, "b")
+
+        def runner(argv, **_):
+            if argv[0] == "check-two":
+                raise subprocess.TimeoutExpired(argv, 1)
+            return subprocess.CompletedProcess(argv, 0, "out", "")
+
+        v, text = merge_wave.run(self.t, "s", [T1, T2], runner=runner)
+        self.assertEqual(v, "BLOCKED", text)
+        self.assertNotIn(MERGE_RED_MARK, text)
+        self.assertIn("check-two", text)
+        self.assertTrue(os.path.exists(f"{self.t}/.wt/s/task-1"))
+        self.assertTrue(os.path.exists(f"{self.t}/.wt/s/task-2"))
+
     def test_single_merged_task_runs_no_extra_test_line(self):
         self._briefs(["check-one"], ["check-two"])
         self._job(T1, "a")
