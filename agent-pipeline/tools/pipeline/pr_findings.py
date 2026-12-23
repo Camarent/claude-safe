@@ -1,9 +1,9 @@
-"""pr-ready alerts of a PR, split into new (the PR adds them) and old (the base has them too). Code scanning is compared with the base branch by (rule, path, message); Dependabot and secret-scanning are repo-level with no per-branch view, so they count as new when their file (manifest path, secret location) is in the PR diff. The alerts API is read through `gh api`; the status codes in ALERTS_OFF_STATUS mean the API is off for the repo and are skipped, any other failure blocks."""
+"""pr-ready alerts of a PR, split into new (the PR adds them) and old (the base has them too). Code scanning is compared with the base branch by (rule, path, message); Dependabot and secret-scanning are repo-level with no per-branch view, so they count as new when their file (manifest path, secret location) is in the PR diff; a Dependabot alert also counts as old when it has no patched version or the PR head already holds it (pr_dep_fix). The alerts API is read through `gh api`; the status codes in ALERTS_OFF_STATUS mean the API is off for the repo and are skipped, any other failure blocks."""
 
 import re
 from dataclasses import dataclass
 
-from . import pr_base
+from . import pr_base, pr_dep_fix
 from .configuration.pr_gates import ALERTS_OFF_STATUS, ALERTS_PER_PAGE
 
 
@@ -93,6 +93,16 @@ def _dependabot_alert(x) -> Alert:
     )
 
 
+def _patched(x) -> str:
+    """-> the first patched version of Dependabot alert X, "" when GitHub names none."""
+    return ((x.get("security_vulnerability") or {}).get("first_patched_version") or {}).get("identifier") or ""
+
+
+def _package(x) -> str:
+    """-> the package name of Dependabot alert X, "" when missing."""
+    return ((x.get("dependency") or {}).get("package") or {}).get("name") or ""
+
+
 def _secret_alert(x) -> Alert:
     return Alert(
         kind="secret-scanning",
@@ -164,8 +174,27 @@ def _time_split(pairs, diff):
     return new, old
 
 
+def _dependabot_split(items, diff, repo, head, say):
+    """-> (new, old) of the Dependabot alerts ITEMS. Old when the alert has no patched version (said), or when its manifest is in DIFF and HEAD already holds the patched version (said). Otherwise new: an unknown DIFF or missing path counts as new (fail closed)."""
+    new, old = [], []
+    for x in items:
+        a = _dependabot_alert(x)
+        patched = _patched(x)
+        if not patched:
+            say(f"dependabot alert {a.number} on {a.path}: no patched version, kept old")
+            old.append(a)
+        elif diff is not None and a.path and a.path not in diff:
+            old.append(a)
+        elif diff is not None and a.path and pr_dep_fix.fixed_on_branch(repo, head, a.path, _package(x), patched):
+            say(f"dependabot alert {a.number} on {a.path}: fixed on {head}, kept old")
+            old.append(a)
+        else:
+            new.append(a)
+    return new, old
+
+
 def pr_alerts(repo, pr_number, base_ref, head, run=pr_base._run, say=print) -> dict:
-    """-> {new: [Alert], old: [Alert], diff: set | None} of the alerts of PR_NUMBER whose branch is HEAD. Dependabot and secret alerts are new when their file is in the PR diff; DIFF is the paths of that diff (None when git cannot tell), one `git diff` per call. Raises FindingsReadError when a read fails."""
+    """-> {new: [Alert], old: [Alert], diff: set | None} of the alerts of PR_NUMBER whose branch is HEAD. Dependabot alerts are new when their manifest is in the PR diff and not yet fixed on HEAD; secret alerts are new when their file is in the PR diff. DIFF is the paths of that diff (None when git cannot tell), one `git diff` per call. Raises FindingsReadError when a read fails."""
     new, old = [], []
     code = _code_scanning(run, repo, pr_number, base_ref, say)
     if code is not None:
@@ -174,7 +203,7 @@ def pr_alerts(repo, pr_number, base_ref, head, run=pr_base._run, say=print) -> d
     diff = _pr_diff(repo, base_ref, head)
     dependabot = _read(run, repo, "repos/{owner}/{repo}/dependabot/alerts?state=open", "dependabot", say)
     if dependabot is not None:
-        n, o = _time_split([(a, [a.path]) for a in (_dependabot_alert(x) for x in dependabot)], diff)
+        n, o = _dependabot_split(dependabot, diff, repo, head, say)
         new.extend(n)
         old.extend(o)
     secrets = _read(run, repo, "repos/{owner}/{repo}/secret-scanning/alerts?state=open", "secret-scanning", say)
