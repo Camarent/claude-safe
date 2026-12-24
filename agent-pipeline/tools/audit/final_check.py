@@ -326,7 +326,7 @@ def run_final(cfg, repo, env, base=None, runner=run_group):
 
 
 def validate_growth(cfg, gates):
-    """Raises ConfigError when `gate_time_growth` has a bad shape, before any gate runs: it is an object, `baseline_s` an object whose names are gates of GATES (gate name -> gate names of gate_names), `max_pct` a number when set. GATES = {cmd: name}."""
+    """Raises ConfigError when `gate_time_growth` has a bad shape, before any gate runs: it is an object, `baseline_s` an object whose names are gates of GATES (gate name -> gate names of gate_names) and whose values are positive numbers, `max_pct` a number when set. GATES = {cmd: name}."""
     growth = cfg[GATE_TIME_GROWTH_KEY]
     if not isinstance(growth, dict):
         raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}` must be an object, got {growth!r}")
@@ -339,6 +339,9 @@ def validate_growth(cfg, gates):
     unknown = sorted(name for name in baseline if name not in known)
     if unknown:
         raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}.baseline_s` names no gate: {', '.join(unknown)}")
+    for name, seconds in baseline.items():
+        if type(seconds) not in (int, float) or seconds <= 0:
+            raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}.baseline_s.{name}` must be a positive number of seconds, got {seconds!r}")
 
 
 def growth_check(cfg, results, gates):

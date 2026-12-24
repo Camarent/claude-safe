@@ -217,6 +217,38 @@ class GrowthGateTest(unittest.TestCase):
         self.assertIn("`gate_time_growth.max_pct` must be a number", out)
         run.assert_not_called()
 
+    def test_zero_baseline_is_blocked_and_run_all_never_called(self):
+        out, run, _d = self._blocked({"baseline_s": {"full": 0}})
+        self.assertTrue(out.startswith("VERDICT: BLOCKED\n"))
+        self.assertIn("`gate_time_growth.baseline_s.full` must be a positive number", out)
+        run.assert_not_called()
+
+    def test_string_baseline_is_blocked_and_run_all_never_called(self):
+        out, run, _d = self._blocked({"baseline_s": {"full": "300"}})
+        self.assertTrue(out.startswith("VERDICT: BLOCKED\n"))
+        self.assertIn("`gate_time_growth.baseline_s.full` must be a positive number", out)
+        run.assert_not_called()
+
+    def test_bool_baseline_is_blocked_and_run_all_never_called(self):
+        out, run, _d = self._blocked({"baseline_s": {"full": True}})
+        self.assertTrue(out.startswith("VERDICT: BLOCKED\n"))
+        run.assert_not_called()
+
+    def test_string_max_pct_value_is_blocked_and_run_all_never_called(self):
+        out, run, _d = self._blocked({"baseline_s": {"full": 100}, "max_pct": "x"})
+        self.assertTrue(out.startswith("VERDICT: BLOCKED\n"))
+        self.assertIn("`gate_time_growth.max_pct` must be a number", out)
+        run.assert_not_called()
+
+    def test_valid_setting_reaches_growth_check_unchanged(self):
+        out, _d = self._main(
+            [("full", "exit 0")],
+            [("exit 0", 0, 110, "")],
+            growth={"baseline_s": {"full": 100.5}, "max_pct": 25},
+        )
+        self.assertTrue(out.startswith("VERDICT: DONE"))
+        self.assertIn("gate time full: 110s, baseline 100.5s, +9% (max +25%)", out)
+
     def test_unknown_baseline_name_is_blocked_and_run_all_never_called(self):
         out, run, _d = self._blocked({"baseline_s": {"fulll": 100}})
         self.assertTrue(out.startswith("VERDICT: BLOCKED\n"))
