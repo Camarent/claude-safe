@@ -43,12 +43,27 @@ FALLBACK_ASK = (
 )
 
 
-def _file_line(f, added, new):
-    """`path +ranges  new: name@line ...` for one changed file; tests only get a `(test)` mark."""
+def _changed_defs(defs, added):
+    """[(line, name)] of definitions whose span (up to the next definition) holds an added line: the nearest definition at or before each added line."""
+    out = []
+    defs = sorted(defs)  # spans need line order; the outline is not always sorted
+    for i, (ln, name) in enumerate(defs):
+        nxt = defs[i + 1][0] if i + 1 < len(defs) else float("inf")
+        if any(x < nxt and y >= ln for x, y in added):
+            out.append((ln, name))
+    return out
+
+
+def _defs_text(defs):
+    return " ".join(f"{n}@{ln}" for ln, n in defs[:MAX_DEFS])
+
+
+def _file_line(f, added, new, changed):
+    """`path +ranges  new: name@line ...  changed: name@line ...` for one changed file; tests only get a `(test)` mark."""
     ranges = ",".join(f"{x}-{y}" if x != y else str(x) for x, y in added[:6]) or "none"
     if is_test(f):
         return f"{f} +{ranges}  (test)"
-    return f"{f} +{ranges}" + (f"  new: {' '.join(f'{n}@{ln}' for ln, n in new[:MAX_DEFS])}" if new else "")
+    return f"{f} +{ranges}" + (f"  new: {_defs_text(new)}" if new else "") + (f"  changed: {_defs_text(changed)}" if changed else "")
 
 
 def _sym_line(repo, f, sym):
@@ -66,10 +81,14 @@ def _file_section(repo, f, added, nsym, syms=None):
     if not outline:
         return None, nsym
     new = definitions(outline, lambda ln: any(x <= ln <= y for x, y in added))  # definitions that start on an added line
-    lines = [_file_line(f, added, new)]
+    new_names = {n for _ln, n in new}
+    changed = (
+        [] if is_test(f) else [d for d in _changed_defs(definitions(outline), added) if d[1] not in new_names]
+    )  # existing definitions with an added line in their body
+    lines = [_file_line(f, added, new, changed)]
     if syms is not None:
         syms[f] = [n for _ln, n in new]
-    for _ln, sym in new:
+    for _ln, sym in [*new, *changed]:
         if nsym >= MAX_SYMS or is_test(f):
             break
         nsym += 1
