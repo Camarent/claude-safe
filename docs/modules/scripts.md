@@ -60,7 +60,7 @@ They check code, gate a branch before PR, and copy `agent-pipeline/` into `~/.cl
 - Split from [audit_phases.py](../../agent-pipeline/tools/pipeline/audit_phases.py): [audit_web_phases.py](../../agent-pipeline/tools/pipeline/audit_web_phases.py).
 - Split from [briefs.py](../../agent-pipeline/tools/pipeline/briefs.py): [briefs_leads.py](../../agent-pipeline/tools/pipeline/briefs_leads.py), [briefs_notes.py](../../agent-pipeline/tools/pipeline/briefs_notes.py). `commit_early_note` (`briefs.py`) is the dev brief line that tells the dev to commit each part that passes its Test line at once.
 - Split from [claude.py](../../agent-pipeline/tools/pipeline/claude.py): [claude_proc.py](../../agent-pipeline/tools/pipeline/claude_proc.py).
-- Split from [vibe_confine.py](../../agent-pipeline/tools/pipeline/vibe_confine.py): [vibe_confine_rules.py](../../agent-pipeline/tools/pipeline/vibe_confine_rules.py).
+- Split from [vibe_confine.py](../../agent-pipeline/tools/pipeline/vibe_confine.py): [vibe_confine_rules.py](../../agent-pipeline/tools/pipeline/vibe_confine_rules.py), [vibe_brace.py](../../agent-pipeline/tools/pipeline/vibe_brace.py).
 - Split from [retro_numbers.py](../../agent-pipeline/tools/retro/retro_numbers.py): [retro_gate_lines.py](../../agent-pipeline/tools/retro/retro_gate_lines.py), [retro_waves.py](../../agent-pipeline/tools/retro/retro_waves.py).
 - Split from [localdev.py](../../agent-pipeline/tools/localmodel/localdev.py): [localdev_pack.py](../../agent-pipeline/tools/localmodel/localdev_pack.py), [localdev_prompt.py](../../agent-pipeline/tools/localmodel/localdev_prompt.py).
 - Split from [agent_files.py](../../agent-pipeline/tools/localmodel/agent_files.py): [agent_files_rules.py](../../agent-pipeline/tools/localmodel/agent_files_rules.py).

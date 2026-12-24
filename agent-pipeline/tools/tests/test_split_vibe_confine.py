@@ -113,6 +113,7 @@ class VibeConfineSplitTest(unittest.TestCase):
             Path(TOOLS) / "pipeline" / "vibe_confine.py",
             Path(TOOLS) / "pipeline" / "vibe_confine_rules.py",
             Path(TOOLS) / "pipeline" / "vibe_cd.py",
+            Path(TOOLS) / "pipeline" / "vibe_brace.py",
         ):
             with self.subTest(path.name):
                 self.assertLess(len(path.read_text(encoding="utf-8").splitlines()), 500)

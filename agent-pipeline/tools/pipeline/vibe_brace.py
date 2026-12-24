@@ -1,0 +1,79 @@
+"""vibe_brace: the words of a shell command the shell may expand after the guard reads them (a `$`, a brace list, an unquoted glob, a backtick substitution).
+
+_find_hidden_word and _find_brace_list find such a word in a `find` call; _find_hidden_deny is its deny text; _commands cuts a command line without cutting a brace list.
+_backtick_read finds a tree read beside a backtick substitution (the segment split cuts it out of the read), _backtick_deny is its deny text.
+"""
+
+import os
+import re
+
+from .vibe_deny import _retryable
+from .vibe_git import _split_words, unquoted_text
+
+BRACE_LIST_RE = re.compile(r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")  # a brace list bash expands (`{a,b}`, `{a..b}`)
+COMMAND_END_RE = re.compile(
+    r"[;\n]|(?<!>)\||(?<![<>|])&(?!>)"
+)  # where one command of an unquoted_text mask ends: a redirect (`2>&1`, `>|`) and a brace or paren do not end it
+LINE_JOIN_RE = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")  # a backslash-newline the shell removes: the two lines are one command
+SHELL_EXPANSION_CHAR = "$"  # a word holding this may expand into words the guard does not see
+RECURSIVE_READ_CMD_RE = re.compile(r"(?:^|[\s;&|(])(grep|ls)\b[^;&|]*\s(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive|--dereference-recursive)\b")
+GLOB_CHARS_RE = re.compile(r"[*?[]")  # a glob the shell expands when the word is unquoted (`-d*`, `-d?lete`, `-[d]elete`)
+
+
+def _find_hidden_word(argv, unquoted=None) -> str:
+    """-> the find word of ARGV holding a `$` or a brace list, else the word of the raw segment holding an unquoted glob (`*`, `?`, `[`), which the shell expands into words the guard does not see (an action word may hide there); '' when none. UNQUOTED are the words of the raw segment that hold a glob outside quotes and escapes, and that is the test: shlex may read the raw words differently (a comment with an apostrophe), so an argv word is not required to match (None: all argv words are unquoted)."""
+    hidden = next((w for w in argv[1:] if SHELL_EXPANSION_CHAR in w or BRACE_LIST_RE.search(w)), "")
+    if hidden:
+        return hidden
+    if unquoted is None:
+        return next((w for w in argv[1:] if GLOB_CHARS_RE.search(w)), "")
+    return sorted(unquoted)[0] if unquoted else ""
+
+
+def _find_hidden_deny(word, worktree) -> str:
+    """-> the deny text for a find call with the WORD holding a `$`, a brace list or an unquoted glob: the shell may expand it into an action word the guard does not check."""
+    return _retryable(
+        f"`find` with the word `{word}`, which holds a `$`, a brace list or an unquoted glob the shell expands, may hide an action such as `-delete`, so it is refused. "
+        "Quote a pattern (`-name '*.md'`), write the other path and predicate words with no `$` and no `{...,...}`, then find the files with `find DIR -name PATTERN`.",
+        f"`find {worktree} -name '*.md'`, a find with literal words inside the worktree.",
+    )
+
+
+def _commands(cmd) -> list:
+    """-> [(text, mask)] of each command of CMD: continuation lines joined, cut only at the separators outside quotes. Unlike segments_of, a brace list stays with its command."""
+    cmd = LINE_JOIN_RE.sub(r"\1", cmd)
+    mask = unquoted_text(cmd)
+    ends = [m.span() for m in COMMAND_END_RE.finditer(mask)]
+    starts = [0, *(end for _, end in ends)]
+    stops = [*(start for start, _ in ends), len(cmd)]
+    return [(cmd[a:b], mask[a:b]) for a, b in zip(starts, stops, strict=True)]
+
+
+def _find_brace_list(cmd) -> str:
+    """-> the first brace list outside quotes in a command of CMD that names `find` as a word (`/usr/bin/find`, `\\find` and `'find'` too), '' when none."""
+    for text, mask in _commands(cmd):
+        brace = BRACE_LIST_RE.search(mask)
+        if brace and any(os.path.basename(w.lstrip("({`")) == "find" for w in _split_words(text)):
+            return text[brace.start() : brace.end()]
+    return ""
+
+
+def _backtick_read(cmd) -> str:
+    """-> the tree reader (`find`, recursive `grep` or `ls`) of a command of CMD that also holds a backtick substitution outside single quotes and escapes, '' when none. Its output becomes words of the command (a `find` action, an outside path), and no segment holds both."""
+    for text, mask in _commands(cmd):
+        if "`" not in mask:
+            continue
+        if any(os.path.basename(w.lstrip("({`")) == "find" for w in _split_words(text)):
+            return "find"
+        if match := RECURSIVE_READ_CMD_RE.search(text):
+            return match.group(1)
+    return ""
+
+
+def _backtick_deny(name, worktree) -> str:
+    """-> the deny text for the tree reader NAME in a command with a backtick substitution."""
+    return _retryable(
+        f"`{name}` in a command with a backtick substitution is refused: its output becomes words the guard does not see (an action such as `-delete`, an outside path). "
+        "Write the words out literally.",
+        f"`find {worktree} -name '*.md'`, a find with literal words inside the worktree.",
+    )

@@ -263,6 +263,30 @@ class ReadOnlyFormsTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self._reason(cmd), "", cmd)
 
+    # a bare backtick substitution can expand into an action word or an outside path
+
+    def test_a_backtick_word_in_find_is_refused(self):
+        for cmd in (
+            "find . -name '*.py' `echo -delete`",
+            "find d -name x `echo -delete`",
+            "find `echo ..`/.. -name x",
+            'find . "`echo -delete`"',
+            'find . "`echo -delete | cat`"',
+            "find . `echo -delete; true`",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_a_backtick_path_operand_of_a_recursive_read_is_refused(self):
+        for cmd in ("ls -R `echo ..`/..", "grep -rn x `echo ..`/.."):
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_a_backtick_away_from_a_tree_read_is_allowed(self):
+        for cmd in ("echo `date`", "find . -name x && echo `date`", "grep -rn '`x`' .", "find . -name '*.md'"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self._reason(cmd), "", cmd)
+
 
 if __name__ == "__main__":
     unittest.main()

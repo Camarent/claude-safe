@@ -12,6 +12,17 @@ import shlex
 import sys
 
 from .configuration import PRACTICES_DIR, TOOLS_DIR
+from .vibe_brace import (
+    BRACE_LIST_RE,
+    GLOB_CHARS_RE,
+    RECURSIVE_READ_CMD_RE,
+    _backtick_deny,
+    _backtick_read,
+    _commands,
+    _find_brace_list,
+    _find_hidden_deny,
+    _find_hidden_word,
+)
 from .vibe_cd import (
     BELOW_SHELL_RE,
     CD_NAMES,
@@ -64,14 +75,12 @@ from .vibe_confine_rules import (
 )
 from .vibe_deny import CD_EXAMPLE, RECURSIVE_ALLOWED_FORM, RETRY_MARK, _recursive_deny, _retryable
 from .vibe_git import (
-    _split_words,
     argv_of,
     env_config_reason,
     git_reason,
     is_git_call,
     segments_of,
     shell_c_body,
-    unquoted_text,
 )
 from .vibe_log import (
     BLOCKED_LOG,
@@ -141,14 +150,6 @@ BASH_TOOLS = (
 )  # the pre_tool `tool_name` of a shell command: Vibe sends the qualified name (its reference: hooks, wire protocol)
 PATH_KEYS = ("path", "file_path")
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
-BRACE_LIST_RE = re.compile(r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")  # a brace list bash expands (`{a,b}`, `{a..b}`)
-COMMAND_END_RE = re.compile(
-    r"[;\n]|(?<!>)\||(?<![<>|])&(?!>)"
-)  # where one command of an unquoted_text mask ends: a redirect (`2>&1`, `>|`) and a brace or paren do not end it
-LINE_JOIN_RE = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")  # a backslash-newline the shell removes: the two lines are one command
-SHELL_EXPANSION_CHAR = "$"  # a word holding this may expand into words the guard does not see
-GLOB_CHARS_RE = re.compile(r"[*?[]")  # a glob the shell expands when the word is unquoted (`-d*`, `-d?lete`, `-[d]elete`)
-RECURSIVE_READ_CMD_RE = re.compile(r"(?:^|[\s;&|(])(grep|ls)\b[^;&|]*\s(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive|--dereference-recursive)\b")
 REPORT_ARG = "report="  # the pre-tool hook's named argument carrying the report path: `report=<path>` (not a positional slot)
 READ_ARG = "read="  # the pre-tool hook's named argument carrying the project work dir: `read=<dir>`, a read root for recursive reads only (writes stay denied)
 PIPELINE_READ_DIRS = (
@@ -237,16 +238,6 @@ def _find_action(argv) -> str:
     return next((w for w in argv[1:] if w in FIND_ACTIONS), "")
 
 
-def _find_hidden_word(argv, unquoted=None) -> str:
-    """-> the find word of ARGV holding a `$` or a brace list, else the word of the raw segment holding an unquoted glob (`*`, `?`, `[`), which the shell expands into words the guard does not see (an action word may hide there); '' when none. UNQUOTED are the words of the raw segment that hold a glob outside quotes and escapes, and that is the test: shlex may read the raw words differently (a comment with an apostrophe), so an argv word is not required to match (None: all argv words are unquoted)."""
-    hidden = next((w for w in argv[1:] if SHELL_EXPANSION_CHAR in w or BRACE_LIST_RE.search(w)), "")
-    if hidden:
-        return hidden
-    if unquoted is None:
-        return next((w for w in argv[1:] if GLOB_CHARS_RE.search(w)), "")
-    return sorted(unquoted)[0] if unquoted else ""
-
-
 def _tree_read_inside(name, argv, roots, cwd, quoted=frozenset()) -> bool:
     """True when the ls -R or find call ARGV walks only paths inside one of ROOTS, relative to CWD (False when CWD is unknown), and follows no link. QUOTED are the words the raw segment quoted."""
     if cwd is None or _follows_links(argv):
@@ -261,15 +252,6 @@ def _find_action_deny(action, worktree) -> str:
         f"`find` with `{action}` runs a command or writes a file, which the guard does not check, so it is refused. "
         "Find the files with `find DIR -name PATTERN` and no action, then read them with `grep` or `cat` on literal paths inside the worktree.",
         f"`find {worktree} -name '*.md'`, a find with no action inside the worktree.",
-    )
-
-
-def _find_hidden_deny(word, worktree) -> str:
-    """-> the deny text for a find call with the WORD holding a `$`, a brace list or an unquoted glob: the shell may expand it into an action word the guard does not check."""
-    return _retryable(
-        f"`find` with the word `{word}`, which holds a `$`, a brace list or an unquoted glob the shell expands, may hide an action such as `-delete`, so it is refused. "
-        "Quote a pattern (`-name '*.md'`), write the other path and predicate words with no `$` and no `{...,...}`, then find the files with `find DIR -name PATTERN`.",
-        f"`find {worktree} -name '*.md'`, a find with literal words inside the worktree.",
     )
 
 
@@ -302,30 +284,13 @@ def _again_reason(why) -> str:
     return short.rstrip() if found else why
 
 
-def _commands(cmd) -> list:
-    """-> [(text, mask)] of each command of CMD: continuation lines joined, cut only at the separators outside quotes. Unlike segments_of, a brace list stays with its command."""
-    cmd = LINE_JOIN_RE.sub(r"\1", cmd)
-    mask = unquoted_text(cmd)
-    ends = [m.span() for m in COMMAND_END_RE.finditer(mask)]
-    starts = [0, *(end for _, end in ends)]
-    stops = [*(start for start, _ in ends), len(cmd)]
-    return [(cmd[a:b], mask[a:b]) for a, b in zip(starts, stops, strict=True)]
-
-
-def _find_brace_list(cmd) -> str:
-    """-> the first brace list outside quotes in a command of CMD that names `find` as a word (`/usr/bin/find`, `\\find` and `'find'` too), '' when none."""
-    for text, mask in _commands(cmd):
-        brace = BRACE_LIST_RE.search(mask)
-        if brace and any(os.path.basename(w.lstrip("({`")) == "find" for w in _split_words(text)):
-            return text[brace.start() : brace.end()]
-    return ""
-
-
 def _brace_read_reason(cmd, worktree="") -> str:
-    """'' when CMD has no brace list in a recursive `grep` or `ls`, or in a `find` call; else the deny text. The segment split cuts a brace list at its commas and braces, so `grep -rh x docs/{../..,x}` passes with only `docs/` checked, and `find . -name x {-delete,-print}` leaves no find segment with the list; the raw command is checked here."""
+    """'' when CMD has no brace list and no backtick substitution in a recursive `grep` or `ls`, or in a `find` call; else the deny text. The segment split cuts a brace list at its commas and braces, so `grep -rh x docs/{../..,x}` passes with only `docs/` checked, and `find . -name x {-delete,-print}` leaves no find segment with the list; the raw command is checked here."""
     match = RECURSIVE_READ_CMD_RE.search(cmd)
     if match and BRACE_LIST_RE.search(cmd):
         return _recursive_deny(match.group(1))
+    if name := _backtick_read(cmd):
+        return _backtick_deny(name, worktree)
     brace = _find_brace_list(cmd)
     return _find_hidden_deny(brace, worktree) if brace else ""
 
