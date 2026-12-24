@@ -197,7 +197,7 @@ def newest_findings(a, audit_dir) -> str:
 
 def diff_slice_names(a) -> list[str]:
     """-> the file names of the diff slices audit-context cut into the stage audits folder, sorted; [] when none."""
-    folder = os.path.join(glob.escape(os.path.join(a.dir, WORK_DIR, a.stage, AUDITS_DIR)), AUDIT_DIFF_SLICE_NAME.format("*"))
+    folder = os.path.join(glob.escape(os.path.join(a.dir, WORK_DIR, a.stage, AUDITS_DIR)), AUDIT_DIFF_SLICE_NAME.format(part="*"))
     return sorted(os.path.basename(p) for p in glob.glob(folder))
 
 

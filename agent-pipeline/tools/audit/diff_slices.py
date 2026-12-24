@@ -98,7 +98,7 @@ def _pack(pieces: list[tuple[str, str]], part_chars: int) -> list[tuple[list[str
 
 
 def _remove_stale(out_dir: str) -> None:
-    for old in glob.glob(os.path.join(glob.escape(out_dir), AUDIT_DIFF_SLICE_NAME.format("*"))):
+    for old in glob.glob(os.path.join(glob.escape(out_dir), AUDIT_DIFF_SLICE_NAME.format(part="*"))):
         os.remove(old)
 
 
@@ -108,7 +108,7 @@ def _write_parts(out_dir: str, parts: list[tuple[list[str], str]]) -> list[tuple
     try:
         os.makedirs(out_dir, exist_ok=True)
         for n, (paths, body) in enumerate(parts, start=1):
-            name = AUDIT_DIFF_SLICE_NAME.format(f"{n:02d}")
+            name = AUDIT_DIFF_SLICE_NAME.format(part=f"{n:02d}")
             Path(out_dir, name).write_text(body, encoding="utf-8")
             written.append((name, paths))
     except OSError as ex:
@@ -122,7 +122,7 @@ def write_slices(repo: str, base: str, head: str, out_dir: str, part_chars: int,
         _remove_stale(out_dir)
     except OSError as ex:
         swallowed("diff_slices.stale", ex)
-    text = git_text(["-c", "core.quotepath=false", "diff", "--no-color", f"{base}..{head}"], repo, GIT_DIFF_TIMEOUT_S)
+    text = git_text(["-c", "core.quotepath=false", "diff", "--no-color", f"{base}...{head}"], repo, GIT_DIFF_TIMEOUT_S)
     pieces = _file_pieces(text)
     if not pieces:
         return Slices()

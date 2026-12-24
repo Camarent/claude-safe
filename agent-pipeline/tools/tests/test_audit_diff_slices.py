@@ -50,13 +50,13 @@ class SliceTestCase(unittest.TestCase):
 class WriterOrderTest(SliceTestCase):
     def test_writes_code_files_before_test_files(self):
         got = self.slices()
-        self.assertEqual(got.parts, [(AUDIT_DIFF_SLICE_NAME.format("01"), ["src/app.py", "a_test.py"])])
+        self.assertEqual(got.parts, [(AUDIT_DIFF_SLICE_NAME.format(part="01"), ["src/app.py", "a_test.py"])])
         self.assertEqual(got.left_out, [])
-        self.assertEqual(sorted(os.listdir(self.out)), [AUDIT_DIFF_SLICE_NAME.format("01")])
+        self.assertEqual(sorted(os.listdir(self.out)), [AUDIT_DIFF_SLICE_NAME.format(part="01")])
 
     def test_removes_stale_slices_first(self):
         os.makedirs(self.out)
-        stale = os.path.join(self.out, AUDIT_DIFF_SLICE_NAME.format("09"))
+        stale = os.path.join(self.out, AUDIT_DIFF_SLICE_NAME.format(part="09"))
         Path(stale).write_text("old\n")
         self.slices(base="nope")  # git fails: nothing new is written, the stale file is still removed
         self.assertFalse(os.path.exists(stale))
@@ -81,7 +81,7 @@ class PartSizeTest(SliceTestCase):
         git(self.repo, "commit", "-qm", "big")
         got = self.slices(max_chars=400, base="master", head="HEAD")
         self.assertEqual(got.left_out, ["src/big.py"])
-        self.assertEqual(got.parts, [(AUDIT_DIFF_SLICE_NAME.format("01"), ["src/app.py", "a_test.py"])])
+        self.assertEqual(got.parts, [(AUDIT_DIFF_SLICE_NAME.format(part="01"), ["src/app.py", "a_test.py"])])
 
     def test_part_and_total_sizes_come_from_the_workspace_pipeline_json(self):
         ws = os.path.join(self.d, "ws")
@@ -104,6 +104,18 @@ class GitFailureTest(SliceTestCase):
         self.assertFalse(os.path.isdir(self.out) and os.listdir(self.out))
 
 
+class RangeTest(SliceTestCase):
+    def test_commit_on_base_after_branch_point_is_left_out(self):
+        git(self.repo, "switch", "-q", "master")
+        Path(self.repo, "base_only.py").write_text("y = 3\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-qm", "base moves on")
+        got = self.slices()
+        listed = [path for _, paths in got.parts for path in paths]
+        self.assertIn("src/app.py", listed)
+        self.assertNotIn("base_only.py", listed)
+
+
 class ContextLinesTest(SliceTestCase):
     def test_context_lists_each_slice_with_its_files_near_the_top(self):
         Path(self.out).mkdir()
@@ -113,7 +125,7 @@ class ContextLinesTest(SliceTestCase):
         self.assertEqual(rc, 0)
         text = Path(out_file).read_text(encoding="utf-8").splitlines()
         self.assertEqual(text[2], "Diff slices, beside this file (the whole stage diff, code files first, test files last; read these instead of git diff):")
-        self.assertEqual(text[3], f"- {AUDIT_DIFF_SLICE_NAME.format('01')}: src/app.py, a_test.py")
+        self.assertEqual(text[3], f"- {AUDIT_DIFF_SLICE_NAME.format(part='01')}: src/app.py, a_test.py")
 
 
 if __name__ == "__main__":

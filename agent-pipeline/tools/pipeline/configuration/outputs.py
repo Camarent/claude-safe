@@ -4,7 +4,7 @@ import importlib
 import pkgutil
 import re
 
-from .layout import AUDIT_FILE_RE, FIX_REPORT_NAME, SCOPE_FILE_RE, TASK_FILE_RE, TASKGATES_FILE_RE, VERDICT_FILE_RE
+from .layout import AUDIT_DIFF_SLICE_NAME, AUDIT_FILE_RE, FIX_REPORT_NAME, SCOPE_FILE_RE, TASK_FILE_RE, TASKGATES_FILE_RE, VERDICT_FILE_RE
 from .limits import ACCEPTANCE_TIMINGS_LOG
 
 STATE_NAME_SUFFIXES = ("_FILE", "_LOG", "_NAME", "_MARKER", "_LOCK")  # constant name endings that name a driver state file in a configuration module
@@ -52,6 +52,10 @@ OUTPUT_EXEMPT_NAMES = (
     ("DRIVER_CMD_NAME", "command name, not a file name"),
     ("PYTEST_NAME", "test runner name, not a file name"),
     ("RULES_FILE", "AGENTS.md: repo rules file the dev may edit"),
+    (
+        "AUDIT_HISTORY_NAME",
+        "archived stage report in AUDIT_HISTORY_DIR (.audits, gitignored), written by the driver only; a name pattern would match every dashed .md",
+    ),
 )  # bare file name constants that are no driver state: name, one-line reason (the guard test checks each)
 
 OUTPUT_PROTECTED_NAMES = tuple(
@@ -65,4 +69,5 @@ OUTPUT_PROTECTED_RES = (
     TASKGATES_FILE_RE,
     _name_re(ACCEPTANCE_TIMINGS_LOG),
     _name_re(FIX_REPORT_NAME),
-)  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, and the timing and fix report names (from their format constants)
+    _name_re(AUDIT_DIFF_SLICE_NAME),
+)  # the same, by file name pattern: task files, verdict, audit, scope and task gate reports, the timing and fix report names and the diff slices (from their format constants)
