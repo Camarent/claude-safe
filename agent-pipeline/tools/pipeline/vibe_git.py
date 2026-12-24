@@ -56,6 +56,17 @@ WRAPPER_WORDS = (
     "sudo",
     "time",
 )  # words that run the next word as the command
+SHELL_KEYWORDS = (
+    "if",
+    "then",
+    "do",
+    "else",
+    "elif",
+    "while",
+    "until",
+    "!",
+    "coproc",
+)  # shell reserved words that run the next word; `time` is a wrapper word instead (its -p option is skipped)
 WRAPPER_POSITIONAL = {"timeout": 1}  # wrapper words that take N positional words before the command (timeout DURATION)
 WRAPPER_VALUE_OPTS = {  # per wrapper: the options that take the next token as their value
     "env": ("-u", "--unset", "-C", "--chdir"),
@@ -231,13 +242,13 @@ def _split_words(seg) -> list[str]:
 
 
 def argv_of(seg) -> list[str]:
-    """-> the words of SEG as the shell runs them: VAR=value words, wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`."""
+    """-> the words of SEG as the shell runs them: VAR=value words, shell keywords (SHELL_KEYWORDS), wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`."""
     argv = _split_words(seg)
     owner, pending = "", 0  # owner: the wrapper word the loop is inside; pending: its positional words still to skip
     while argv:
         raw = argv[0]
         head = os.path.basename(raw)
-        if ENV_ASSIGN_RE.match(raw):
+        if ENV_ASSIGN_RE.match(raw) or raw in SHELL_KEYWORDS:
             argv = argv[1:]
         elif head in WRAPPER_WORDS:
             owner, pending = head, WRAPPER_POSITIONAL.get(head, 0)
