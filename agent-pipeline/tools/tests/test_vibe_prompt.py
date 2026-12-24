@@ -88,6 +88,12 @@ class RenderTest(unittest.TestCase):
             "dropped only when the command is rewritten; do not `cd` elsewhere, since a `cd` to another directory is kept",
             vibe_prompt.tool_notes(),
         )
+        self.assertNotIn(
+            "in a command with a `cd`",
+            vibe_prompt.tool_notes(),
+            "the guard refuses grep -r after a cd only when it cannot follow the cd, not for every command with a cd",
+        )
+        self.assertIn("reads. Do not retry", vibe_prompt.tool_notes())
         self.assertIn("absolute paths inside the worktree work", vibe_prompt.tool_notes())
         self.assertIn(
             "Allowed forms: name the files",
