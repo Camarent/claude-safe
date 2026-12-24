@@ -42,7 +42,6 @@ from pipeline.configuration import (
     MERGE_RED_MARK,
     MERGE_REPEAT_SUFFIX,
     MERGE_STEP_PREFIX,
-    MERGED_TASKS_LOG,
     METRICS_LOG,
     ORCH_LOG,
     SCRIPT,
@@ -59,6 +58,7 @@ from pipeline.graph_merge_steps import _ladder_done, _late_batches
 from pipeline.tasks import parse_tasks
 from pipeline.util import add_common_args, append_event, read_jsonl, write_text
 from pipeline.worktree_base import LINK
+from pipeline.worktree_marks import _merged_log, _recorded_merged
 from pipeline.worktree_merge import subject_ok
 
 
@@ -112,24 +112,6 @@ def _gate_results(a_dir, stage, tasks, cfg, repo, cmds, gates, runner, lines):
     for g, tail in accepted:
         lines.append(f"gate {g}: red, accepted by pipeline.json `gate_warn_ok` for this stage\n" + "\n".join("  " + x for x in tail.splitlines()))
     return results
-
-
-def _merged_log(a_dir, stage) -> Path:
-    return Path(a_dir, WORK_DIR, stage, MERGED_TASKS_LOG)
-
-
-def _recorded_merged(a_dir, stage) -> list[str]:
-    """The tasks recorded as merged into the stage branch by earlier calls, in order. No record yet: []."""
-    p = _merged_log(a_dir, stage)
-    if not p.is_file():
-        return []
-    try:
-        recorded = json.loads(p.read_text(encoding="utf-8"))
-    except ValueError as e:
-        raise RuntimeError(f"merged-task record {p} unreadable ({e}): restore it or remove it") from e
-    if not (isinstance(recorded, list) and all(isinstance(t, str) for t in recorded)):
-        raise RuntimeError(f"merged-task record {p} unreadable (not a list of task names): restore it or remove it")
-    return recorded
 
 
 def _record_merged(a_dir, stage, task) -> None:

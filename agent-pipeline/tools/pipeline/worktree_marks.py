@@ -8,7 +8,7 @@ import subprocess
 import time
 
 from . import gitx, util
-from .configuration import GIT_LONG_TIMEOUT_S, MERGE_TREE_MIN_GIT, WORK_DIR, work_branch
+from .configuration import GIT_LONG_TIMEOUT_S, MERGE_TREE_MIN_GIT, MERGED_TASKS_LOG, WORK_DIR, work_branch
 from .plan_files import paths_in
 from .worktree_base import LINK, _base_branch, git, layout, nested_repos, read_manifest
 
@@ -198,6 +198,24 @@ def _job_tip(r, branch, w) -> str:
     if git(r, "rev-parse", "--verify", "--quiet", branch, check=False):
         return branch
     return git(w, "rev-parse", "--verify", "--quiet", "HEAD", check=False)
+
+
+def _merged_log(a_dir, stage) -> pathlib.Path:
+    return pathlib.Path(a_dir, WORK_DIR, stage, MERGED_TASKS_LOG)
+
+
+def _recorded_merged(a_dir, stage) -> list[str]:
+    """The tasks recorded as merged into the stage branch by earlier calls, in order. No record yet: []. An unreadable record raises RuntimeError."""
+    p = _merged_log(a_dir, stage)
+    if not p.is_file():
+        return []
+    try:
+        recorded = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise RuntimeError(f"merged-task record {p} unreadable ({e}): restore it or remove it") from e
+    if not (isinstance(recorded, list) and all(isinstance(t, str) for t in recorded)):
+        raise RuntimeError(f"merged-task record {p} unreadable (not a list of task names): restore it or remove it")
+    return recorded
 
 
 def is_merged(a_dir, stage, task) -> bool:
