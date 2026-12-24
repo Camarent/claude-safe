@@ -1,10 +1,14 @@
 """The wt.py path in the vibe messages comes from the installed tools folder (tool_cmd), not a repo-relative literal."""
 
 import os
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest import mock
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, TOOLS)
 
 from pipeline import cli_retry, vibe_git, vibe_prompt
 from pipeline.configuration import paths
