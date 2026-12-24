@@ -1,16 +1,19 @@
 """Format guard for the decision inventory fragments in docs/inventory/decision-inputs."""
 
-import ast
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from collections.abc import Iterator
 from pathlib import Path
 
+from decision_cites import _UNESCAPED_PIPE, HEADER, _cells, _is_repo_file, _symbol_defined, line_problem
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
+SUPPORT = Path(__file__).resolve().with_name("decision_cites.py")
 FOLDER_RELATIVE = "docs/inventory/decision-inputs"
 FOLDER = REPO_ROOT / FOLDER_RELATIVE
-HEADER = ["path:line", "symbol", "kind", "decides", "field", "phase", "status"]
 KINDS = ("regex", "string", "order")
 STATUSES = ("open", "converted", "keep")
 PHASES = ("02-event-cause", "03-fix-origin", "04-task-covers", "05-event-links", "06-report-marks")
@@ -40,74 +43,7 @@ FRAGMENT_PREFIXES = ("runtime-", "lint-")
 NOT_FRAGMENTS = ("README.md", GAPS_FILE)
 SCANNED = "Scanned:"
 _SEPARATOR_CELL = re.compile(r":?-+:?")
-_UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 _KEEP_FIELD = re.compile(r"none: .+")
-
-
-def _cells(line: str) -> list[str]:
-    """Split one table line into stripped cells; an escaped pipe stays inside its cell."""
-    body = line.strip()[1:]
-    if body.endswith("|") and not body.endswith("\\|"):
-        body = body[:-1]
-    return [cell.strip().strip("`").strip() for cell in _UNESCAPED_PIPE.split(body)]
-
-
-_BLOCKS = (ast.If, ast.Try, ast.With, ast.AsyncWith)
-
-
-def _flatten(body: list[ast.stmt]) -> Iterator[ast.stmt]:
-    """Statements of body, descending into if, try and with blocks."""
-    for node in body:
-        yield node
-        if isinstance(node, _BLOCKS):
-            for field in ("body", "orelse", "finalbody"):
-                yield from _flatten(getattr(node, field, []))
-            for handler in getattr(node, "handlers", []):
-                yield from _flatten(handler.body)
-
-
-def _bound_names(target: ast.expr) -> set[str]:
-    """Names an assignment target binds, tuple, list and starred unpacking included."""
-    if isinstance(target, ast.Name):
-        return {target.id}
-    if isinstance(target, (ast.Tuple, ast.List)):
-        return set().union(*(_bound_names(elt) for elt in target.elts))
-    if isinstance(target, ast.Starred):
-        return _bound_names(target.value)
-    return set()
-
-
-def _symbol_defined(path: Path, symbol: str) -> bool:
-    """True when symbol is a def, class or assigned name in a Python file (Class.member allowed), or a whole word elsewhere."""
-    if not symbol:
-        return False
-    text = path.read_text(encoding="utf-8")
-    if path.suffix != ".py":
-        return re.search(rf"(?<!\w){re.escape(symbol)}(?!\w)", text) is not None
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return False
-    scope: list[ast.stmt] = tree.body
-    *classes, name = symbol.split(".")
-    for class_name in classes:
-        owner = next((n for n in _flatten(scope) if isinstance(n, ast.ClassDef) and n.name == class_name), None)
-        if owner is None:
-            return False
-        scope = owner.body
-    for node in _flatten(scope):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name:
-            return True
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
-        if any(name in _bound_names(t) for t in targets):
-            return True
-    return False
-
-
-def _is_repo_file(path: str, repo_root: Path) -> bool:
-    """True when path is a repo-relative name of a file inside the repo."""
-    file = repo_root / path
-    return not Path(path).is_absolute() and file.resolve().is_relative_to(repo_root.resolve()) and file.is_file()
 
 
 def _row_problems(name: str, cells: list[str], repo_root: Path, seen: set[tuple[str, ...]]) -> list[str]:
@@ -434,3 +370,63 @@ class DecisionInventoryFormatTest(unittest.TestCase):
         gaps = render_gaps(self.folder).splitlines()
         self.assertIn("- src/mod.py dispatch: add mod to 02-event-cause", gaps)
         self.assertIn("## 06-report-marks", gaps)
+
+    def _run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, "-I", str(SUPPORT), *args], cwd=self.repo, capture_output=True, text=True, check=False)
+
+    def test_cite_inside_body_passes(self) -> None:
+        self.assertIsNone(line_problem(_cells(_row(path="src/mod.py:5", symbol="Router.route")), self.repo))
+
+    def test_cite_on_decorator_passes(self) -> None:
+        (self.repo / "src" / "deco.py").write_text("@staticmethod\ndef pick():\n    return 1\n", encoding="utf-8")
+        self.assertIsNone(line_problem(_cells(_row(path="src/deco.py:1", symbol="pick")), self.repo))
+
+    def test_cite_above_span_fails_and_names_span_and_repoint(self) -> None:
+        problem = line_problem(_cells(_row(path="src/mod.py:2", symbol="Router.route")), self.repo) or ""
+        self.assertIn("outside the span of Router.route (lines 4-5)", problem)
+        self.assertIn("decision_cites.py --fix FRAGMENT", problem)
+
+    def test_cite_below_span_fails(self) -> None:
+        problem = line_problem(_cells(_row(path="src/mod.py:7", symbol="Router.route")), self.repo) or ""
+        self.assertIn("outside the span of Router.route (lines 4-5)", problem)
+
+    def test_cite_non_numeric_fails(self) -> None:
+        problem = line_problem(_cells(_row(path="src/mod.py:abc", symbol="Router.route")), self.repo) or ""
+        self.assertIn("is not a line number", problem)
+
+    def test_non_python_cite_must_hold_the_symbol_word(self) -> None:
+        self.assertIsNone(line_problem(_cells(_row(path="notes.txt:1", symbol="retry")), self.repo))
+        problem = line_problem(_cells(_row(path="notes.txt:1", symbol="absentword")), self.repo) or ""
+        self.assertIn("does not hold the symbol absentword", problem)
+
+    def test_converted_row_is_not_line_checked(self) -> None:
+        self.assertIsNone(line_problem(_cells(_row(path="src/mod.py:99", symbol="Router.route", status="converted")), self.repo))
+
+    def test_check_lists_cite_problem_and_exits_nonzero(self) -> None:
+        self._write(
+            "runtime-event-cause.md",
+            [_row(path="src/mod.py:2", symbol="Router.route"), _row(path="src/mod.py:5", symbol="Router.route", phase="03-fix-origin")],
+        )
+        result = self._run_cli(str(self.folder / "runtime-event-cause.md"))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(len(result.stdout.splitlines()), 1)
+        self.assertIn("outside the span of Router.route", result.stdout)
+
+    def test_fix_repoints_first_cell_only_and_second_run_changes_nothing(self) -> None:
+        self._write(
+            "runtime-event-cause.md",
+            [
+                _row(path="src/mod.py:2", symbol="Router.route", decides="see src/mod.py:99"),
+                _row(path="src/mod.py:5", symbol="Router.route", phase="03-fix-origin"),
+                _row(path="src/gone.py:1", symbol="nope", phase="06-report-marks", status="converted"),
+            ],
+        )
+        fragment = self.folder / "runtime-event-cause.md"
+        before = fragment.read_text(encoding="utf-8")
+        first = self._run_cli("--fix", str(fragment))
+        self.assertEqual(first.returncode, 0, first.stdout)
+        expected = before.replace("| src/mod.py:2 | Router.route", "| src/mod.py:4 | Router.route", 1)
+        self.assertEqual(fragment.read_text(encoding="utf-8"), expected)
+        second = self._run_cli("--fix", str(fragment))
+        self.assertEqual((second.returncode, second.stdout), (0, ""))
+        self.assertEqual(fragment.read_text(encoding="utf-8"), expected)

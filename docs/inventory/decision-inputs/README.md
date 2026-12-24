@@ -15,7 +15,7 @@ Header, exact:
 | path:line | symbol | kind | decides | field | phase | status |
 |---|---|---|---|---|---|---|
 
-- `path:line`: repo-relative path, a colon, then the line number. The test checks the path, not the number.
+- `path:line`: repo-relative path, a colon, then the line number. The format test checks the path; the line number is checked by the cite rule below.
 - `symbol`: the def, class or assigned name that holds the decision. A class member is `Class.member`.
 - `kind`: `regex`, `string` or `order`.
 - `decides`: what the decision chooses.
@@ -45,5 +45,6 @@ Scanned line, repo-relative paths, comma separated:
 - Plan lint that blocks a start or the plan check by reading prose for a fact the planner knows is open, phase `04-task-covers`.
 - Lint of prose as prose, and parsing of a tool's own output format, are keep.
 - Open and keep rows: the test checks that the path exists and that the symbol is defined in it. Python files: a def, class or assigned name, with `Class.member` for members. Other files: the symbol appears as a whole word.
-- Converted rows skip the path and symbol check.
+- Line cite: for an open or keep row in a Python file, the number is a line inside a span of the symbol: from its first decorator line to its last body line. For another file, the cited line holds the symbol as a whole word. Converted rows skip the path, symbol and line check.
+- Repoint: from the repo root, `python3 -I agent-pipeline/tools/tests/decision_cites.py FRAGMENT...` lists the wrong cites and exits 1 when there is one. With `--fix` it moves each wrong numeric Python cite to the def line of the nearest span; it changes only the number after the last colon of the first cell, and a second run changes nothing. A non-numeric cite or a cite in a non-Python file is set by hand.
 - Keep rows need `none: <reason>` in field and a dash as phase.
