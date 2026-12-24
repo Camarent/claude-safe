@@ -65,6 +65,20 @@ class StageArchiveTest(unittest.TestCase):
         with open(os.path.join(self.history, "2026-12-24-abcdef1-sec.md"), encoding="utf-8") as fh:
             self.assertIn("rerun findings", fh.read())
 
+    def test_c2_unterminated_last_index_line_is_not_glued_to_the_new_entry(self):
+        os.makedirs(self.history)
+        with open(self.index, "w", encoding="utf-8") as fh:
+            fh.write("- hand-written first line\n- hand-written last line")
+        self.archive(verdict="ESCALATE")
+        with open(self.report, "w", encoding="utf-8") as fh:
+            fh.write("# sec-auditor, dev (abcdef1234)\n\nrerun findings\n")
+        self.archive(verdict="PASS")
+        lines = self.index_lines()
+        self.assertEqual(lines[0], "- hand-written first line")
+        self.assertEqual(lines[1], "- hand-written last line")
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(lines[2], "- 2026-12-24 sec-auditor S1 abcdef1234 PASS 2026-12-24-abcdef1-sec.md")
+
     def test_c2_only_stage_auditors_are_archived(self):
         self.assertIsNone(self.archive(agent="dev-agent"))
         self.assertFalse(os.path.exists(self.history))

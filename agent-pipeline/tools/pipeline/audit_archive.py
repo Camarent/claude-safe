@@ -38,6 +38,8 @@ def archive_stage_report(agent, stage_dir, task, stage, verdict, audit_dir: Call
         history = os.path.join(audit_dir(), AUDIT_HISTORY_DIR)
         index = os.path.join(history, AUDIT_HISTORY_INDEX)
         lines = read_text(index).splitlines(keepends=True)
+        if lines and not lines[-1].endswith("\n"):  # an unterminated last line: end it, so the appended entry never glues onto it
+            lines[-1] += "\n"
         hit = next((i for i, ln in enumerate(lines) if f" {agent} {stage} {sha} " in ln), None)
         if hit is None:
             day = when.strftime(AUDIT_HISTORY_DATE)
