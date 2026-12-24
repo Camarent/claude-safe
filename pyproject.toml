@@ -1,6 +1,6 @@
 [project]
 name = "claude-safe-pipeline"
-version = "0.6.36"
+version = "0.6.37"
 description = "Agent pipeline tools. Stdlib only at runtime; the dev group holds the checks."
 license = "MIT"
 authors = [{ name = "Camarent" }]
