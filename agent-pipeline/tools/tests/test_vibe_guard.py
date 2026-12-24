@@ -730,7 +730,6 @@ class RecursiveSearchTest(unittest.TestCase):
             "cd project-x || grep -rn needle worker",
             "cd project-x && grep -R needle worker",
             "(cd project-x; grep -rn needle ..)",
-            "cd project-x && cat a | grep -rn needle worker",
             "cd project-x && grep -rn needle $HOME",
         ):
             self.assertNotEqual(self._reason(cmd), "", cmd)

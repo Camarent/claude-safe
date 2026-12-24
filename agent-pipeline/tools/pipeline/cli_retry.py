@@ -5,7 +5,7 @@ import re
 import sys
 
 from . import driver_probe, gitx, worktree
-from .configuration import BLOCKED, RETRY_DISCARD_FLAG, project, repo_dir, work_branch
+from .configuration import BLOCKED, RETRY_DISCARD_FLAG, project, repo_dir, tool_cmd, work_branch
 from .entry import resolve_open_phase
 from .util import append_event, jprint, paths, read_jsonl, stage_root, work_path, write_text
 
@@ -73,7 +73,7 @@ def _refuse_dirty(a) -> None:
     if edits and not getattr(a, "discard", False):
         sys.exit(
             f"orch: retry {a.step} BLOCKED: uncommitted edits would be discarded: {'; '.join(edits)}. "
-            f"Keep them: commit with agent-pipeline/tools/wt.py commit, or pass {RETRY_DISCARD_FLAG} to drop them."
+            f"Keep them: commit with {tool_cmd('wt.py')} commit, or pass {RETRY_DISCARD_FLAG} to drop them."
         )
 
 

@@ -70,7 +70,7 @@ PROVIDER_FALLBACK = (
 PROVIDER_ROUTES = (
     # (role, tier, provider, model, reasoning, max_turns, max_price USD, time_limit s); tier None = n/a; seeded from docs/trials/mistral-routing.md
     ("dev", 2, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 60, 1.00, 1500),
-    ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 40, 0.60, 900),
+    ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 70, 1.00, 1500),
     ("plan-reviewer", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 25, 0.40, 600),
     ("fix-plan", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 45, 0.80, 1500),
     ("plan-fix", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 45, 0.80, 1500),  # architect fix rounds: the fix-plan row

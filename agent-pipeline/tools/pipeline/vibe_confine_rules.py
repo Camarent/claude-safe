@@ -8,10 +8,24 @@ import glob
 import os
 import re
 import shlex
+from dataclasses import dataclass
 
 from .configuration import test_runners
 from .vibe_deny import _retryable
-from .vibe_git import argv_of, split_with_separators
+from .vibe_git import argv_of, split_with_separators, unquoted_text
+
+
+@dataclass(frozen=True, slots=True)
+class GuardContext:
+    """The guard settings one bash call passes down together: the job WORKTREE, the READ_DIRS a read may reach (the pipeline dirs plus READ, only when the command only reads), the READ project work dir, the REPORT path, the SCRATCH dir and the STAGE_REPORT dir a cd may enter (set only when the command only reads)."""
+
+    worktree: str
+    read_dirs: tuple[str, ...]
+    read: str
+    report: str
+    scratch: str
+    stage_report: str
+
 
 RECURSIVE_GREPS = ("grep", "egrep", "fgrep", "zgrep", "rgrep")
 RECURSIVE_OPT_RE = re.compile(r"^(--(dereference-)?recursive|-[A-Za-z0-9]*[rR][A-Za-z0-9]*)$")  # -r, -R, -rn, -nR, -rA3, --recursive
@@ -36,7 +50,18 @@ WRITE_WORDS = (
     "unlink",
     "shred",
 )  # shell words that write or delete the files they name; `sed -i` is checked on its own
-READ_ONLY_WORDS = ("ls", "cat", "grep", "head", "tail", "wc", "test")  # words that read files and write none
+READ_ONLY_WORDS = (
+    "ls",
+    "cat",
+    "grep",
+    "egrep",
+    "fgrep",
+    "find",
+    "head",
+    "tail",
+    "wc",
+    "test",
+)  # words that read files and write none (a find with an action is refused on its own)
 NO_WRITE_WORDS = ("printf", "echo", "true", "false", "cd")  # shell words that write no file themselves (a redirect is checked on its own)
 SUBSHELL_MARKS = ("$(", "`", "<(", ">(")  # substitutions: a command run inside a word that the segment split does not show
 CD_SEGMENT_RE = re.compile(rf"^cd\s+(?P<target>[^;&|<>]+?)(?:\s+2>{re.escape(DEV_NULL)})?$")  # `cd TARGET`, optional stderr redirect to DEV_NULL
@@ -91,6 +116,18 @@ def quoted_words(seg) -> set:
     except ValueError:  # unbalanced quotes: the words found so far are still the quoted ones
         pass
     return quoted
+
+
+def unquoted_words(seg, glob_re) -> set:
+    """-> the words of SEG with a GLOB_RE match outside quotes and escapes (`-d*` for `'-d'*`): the shell expands such a glob, even when the same text is also quoted elsewhere in SEG."""
+    bare = set()
+    for span in re.finditer(r"\S+", unquoted_text(seg)):
+        if glob_re.search(span.group()):
+            try:
+                bare.update(shlex.split(seg[span.start() : span.end()]))
+            except ValueError:  # an ANSI-C or substitution run shlex cannot read: its `$` refuses the word anyway
+                continue
+    return bare
 
 
 def _without_redirect_words(argv, quoted=frozenset()) -> list:

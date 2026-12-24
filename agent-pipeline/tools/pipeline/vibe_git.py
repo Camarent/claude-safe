@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 
+from .configuration import tool_cmd
 from .vibe_deny import _retryable
 
 GIT_VALUE_OPTS = (
@@ -37,6 +38,8 @@ SEGMENT_SPLIT_RE = re.compile(
     r"&&|;|&|\n|[(){}`]"
 )  # subshell, group and backtick bodies split too: a git or test call inside them is its own segment; a pipe or `||` is found by _scan_unquoted, not here (a quoted `a||b` stays one segment)
 COMMENT_WORD_BREAK = " \t\n;&|("  # the characters that let a following unquoted `#` start a shell comment
+CASE_WORD_RE = re.compile(r"\bcase\b")
+BACKTICK_ESCAPE_RE = re.compile(r"\\([\\`$])")  # the backslash the shell removes inside a backtick body
 SHELL_WORDS = ("bash", "sh", "zsh", "dash")  # shells whose `-c` string is a command line of its own
 EVAL_WORD = "eval"  # the shell builtin whose words form a command line of their own
 SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")  # `-c`, `-lc`, `-ec`
@@ -170,6 +173,36 @@ def _scan_unquoted(cmd) -> tuple[list[tuple[int, int]], str]:
 def unquoted_text(cmd) -> str:
     """-> CMD with every character outside quotes, comments and escapes kept and every other character `_`: a metacharacter test reads this, so a quoted `|`, `(` or `&` is not one."""
     return _scan_unquoted(cmd)[1]
+
+
+def substitution_bodies(cmd) -> list[str]:
+    """-> the body of each outermost `$(...)` and backtick substitution of CMD, inside double quotes too; single quotes, comments and escapes make it text. A backtick body loses one level of backslashes, as the shell removes it. An unclosed body runs to the end of CMD, and so does one with the word `case`, whose pattern `)` does not close it."""
+    bodies: list[str] = []
+    quote = None
+    stack: list[tuple[str | None, str]] = []
+    opened: list[tuple[int, bool]] = []  # per open STACK entry: (body start, True for a substitution)
+    i = 0
+    while i < len(cmd):
+        j, quote, _, _ = _step(cmd, i, quote, stack)
+        if len(stack) > len(opened):
+            opened.append((j, stack[-1][1] == "`" or cmd[i:j] == "$(" or (i > 0 and cmd[i - 1] == "$" and not _escaped(cmd, i - 1))))
+        elif len(stack) < len(opened):
+            start, substitution = opened.pop()
+            if substitution and not any(outer for _, outer in opened):
+                bodies.append(_body(cmd, start, i, cmd[i]))
+        i = j
+    unclosed = next((n for n, (_, substitution) in enumerate(opened) if substitution), None)
+    if unclosed is not None:
+        bodies.append(_body(cmd, opened[unclosed][0], len(cmd), stack[unclosed][1]))
+    return bodies
+
+
+def _body(cmd, start, end, closer) -> str:
+    """-> the command of the substitution body of CMD from START to its CLOSER at END (see substitution_bodies)."""
+    body = cmd[start:end]
+    if CASE_WORD_RE.search(body):
+        body = cmd[start:]
+    return BACKTICK_ESCAPE_RE.sub(r"\1", body) if closer == "`" else body
 
 
 def split_with_separators(cmd) -> list[str]:
@@ -362,7 +395,7 @@ def git_reason(argv) -> str:
         )
     if sub == "commit":
         return _retryable(
-            "git commit is not allowed except through `wt.py commit`. Use `python3 -I agent-pipeline/tools/wt.py commit`.",
-            '`python3 -I agent-pipeline/tools/wt.py commit --stage S --task T --subject "feat(area): what"`.',
+            f"git commit is not allowed except through `wt.py commit`. Use `{tool_cmd('wt.py')} commit`.",
+            f'`{tool_cmd("wt.py")} commit --stage S --task T --subject "feat(area): what"`.',
         )
     return ""
