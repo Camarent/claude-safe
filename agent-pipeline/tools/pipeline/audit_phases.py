@@ -320,7 +320,9 @@ def stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, rnd) -> list[dict]
         e = {"ev": EV_RETRY, "task": k + suffix, STALE_AUDIT_KEY: True, "note": f"{k}{suffix}.md names an older stage head: re-run on the current head"}
         append_event(log, e)
         evs.append(e)
-    return [
+    # the context and plan-vs-changes slices rebuild on the current head first, so the re-run auditor reads them, not the older head's
+    context = reaudit_context_steps(a, cfg, audit_dir_of(a, cfg), has_audit_md, suffix)
+    return context + [
         _audit_step(a, cfg, flags, has_audit_md, small, k, ag, {CLEAN, FIXES}, suffix, "fix plan needs a report of the current stage head: re-run")
         for k, ag in bad
         if k in keys
