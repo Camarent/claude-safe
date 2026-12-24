@@ -11,6 +11,7 @@ from .briefs import NAV, leads_for, read_head, tail, ux_flows_note
 from .configuration import (
     ACCEPTANCE_FILE,
     AUDIT_DIFF_SLICE_NAME,
+    AUDIT_HISTORY_AGENTS,
     AUDIT_RAW_FINDINGS_GLOB,
     AUDITOR_ESCALATE,
     AUDITOR_MAX_LIST_FILES,
@@ -100,6 +101,7 @@ ANGLE = {
 
 # report line 1 `# <name>, <branch> (<sha>)`: the audited sha the re-audit diff starts from (first line only)
 _HEADER_SHA_RE = re.compile(r"^# .*\(([0-9a-f]{7,40})\)")
+STAGE_ARCHIVE_NOTE = " The driver archives this report into the audit history: write only this stage report; do not read or write history reports or the index."  # the stage auditor brief clause (sec and arch)
 
 
 def checklist_clause(a, cfg, ag) -> str:
@@ -220,6 +222,10 @@ def _stage_run_clause(a, ag) -> str:
     return slices + RUN_BOUNDARY
 
 
+def _archive_note(ag):
+    return STAGE_ARCHIVE_NOTE if ag in AUDIT_HISTORY_AGENTS else ""
+
+
 def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False, rng=None, findings=""):
     if rng is None:
         rng = StageRange("", "", [])
@@ -228,6 +234,7 @@ def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False,
     return (
         f"Stage {S} audit ({ag}) of all stage changes on branch `{_wb(a, cfg)}`, per {PRACTICES_DIR}/audits.md. Full report to .work/{S}/audits/{k}{suffix}.md "
         f"(findings ranked blocker / should-fix / nit). Its first line is exactly `# {ag}, {_wb(a, cfg)} (<short sha of the audited HEAD>)`; the re-audit reads the sha from there."
+        + _archive_note(ag)
         + (
             f" The tool run is done for you: read {findings_ref} only through `{tool_cmd('audit/audit_report.py')} <findings.json> [--top N] [--tool X] [--group file|rule] [--list]` (`--list` shows each finding; unused-code claims carry a `[check: ...]` from `lp nav refs`, a hint not proof), do not rerun or grep the tools."
             if ag != "ux-reviewer" and has_audit_md
