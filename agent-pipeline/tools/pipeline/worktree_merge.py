@@ -8,17 +8,14 @@ import shutil
 
 from . import commit_subject, gitx, util
 from .configuration import (
-    DONE,
     EV_FORCED_REMOVE,
     EV_MAIN_RESTORED,
-    EV_REPORT,
     FORCED_WHY_MAX,
     GIT_LONG_TIMEOUT_S,
     JOB_DIFF_MAX_CHARS,
     LINK_BASE_FILE,
     METRICS_LOG,
     ORCH_LOG,
-    SCRIPT,
     STAGE_LOCK,
     WORK_DIR,
     work_branch,
@@ -80,6 +77,7 @@ from .worktree_marks import (
 from .worktree_marks import (
     _untracked_skipped as _untracked_skipped,
 )
+from .worktree_marks import dev_done_last
 from .worktree_marks import (
     dirty_report as dirty_report,
 )
@@ -163,9 +161,8 @@ def empty_job(a_dir, stage, task, by_commits=False) -> bool:
 def settled_job(a_dir, stage, task) -> bool:
     """True when nothing of the task's job worktrees is left to merge: its content already in the stage branch (`is_merged`, also after a red merge gate left the branch behind) or hand-merged (`marked_merged`), or empty (`empty_job`). A job with no commit of its own is settled only after a DONE report of its task (the report scan in this function), so a job never dispatched keeps its worktree. A done task like this needs no merge: its worktree may go."""
     if empty_job(a_dir, stage, task, by_commits=True):
-        log = util.read_jsonl(os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG))  # a DONE report by a dev or reviewer, not a script
-        done = any(e.get("ev") == EV_REPORT and e.get("task") == task and e.get("verdict") == DONE and e.get("role") != SCRIPT for e in log)
-        return marked_merged(a_dir, stage, task) or done
+        log = util.read_jsonl(os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG))
+        return marked_merged(a_dir, stage, task) or dev_done_last(log, task)
     return empty_job(a_dir, stage, task) or is_merged(a_dir, stage, task) or marked_merged(a_dir, stage, task)
 
 

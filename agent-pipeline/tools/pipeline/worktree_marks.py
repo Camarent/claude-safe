@@ -8,8 +8,21 @@ import subprocess
 import time
 
 from . import gitx, util
-from .configuration import GIT_LONG_TIMEOUT_S, MERGE_TREE_MIN_GIT, MERGED_TASKS_LOG, WORK_DIR, work_branch
+from .configuration import (
+    BLOCKED,
+    DONE,
+    ESCALATE,
+    EV_REPORT,
+    FAIL,
+    GIT_LONG_TIMEOUT_S,
+    MERGE_TREE_MIN_GIT,
+    MERGED_TASKS_LOG,
+    SCRIPT,
+    WORK_DIR,
+    work_branch,
+)
 from .plan_files import paths_in
+from .steps_history import history
 from .worktree_base import LINK, _base_branch, git, layout, nested_repos, read_manifest
 
 _GIT_VERSION: list = []  # one entry once `git --version` was read in this process
@@ -178,6 +191,13 @@ def marker_state(a_dir, stage, task) -> str:
     heads = _job_heads(a_dir, stage, task)
     same = isinstance(recorded, dict) and set(recorded) == set(heads) and all(_same_head(recorded[k], heads[k]) for k in heads)
     return "valid" if heads and same else "stale"
+
+
+def dev_done_last(log: list[dict], task: str) -> bool:
+    """True when the task's events since its last retry hold a DONE report by a dev or reviewer (not a script) and no FAIL, BLOCKED or ESCALATE report (script reports included) after it. The job of an empty task is settled only by this."""
+    reports = [e for e in history(log, task) if e.get("ev") == EV_REPORT]
+    last_done = max((i for i, e in enumerate(reports) if e.get("verdict") == DONE and e.get("role") != SCRIPT), default=-1)
+    return last_done >= 0 and not any(e.get("verdict") in (FAIL, BLOCKED, ESCALATE) for e in reports[last_done + 1 :])
 
 
 def marked_merged(a_dir, stage, task) -> bool:

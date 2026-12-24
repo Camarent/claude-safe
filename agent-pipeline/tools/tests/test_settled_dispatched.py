@@ -10,7 +10,7 @@ sys.path.insert(0, TOOLS)
 import merge_wave
 import wt
 from pipeline import util
-from pipeline.configuration import DEV, DONE, EV_DISPATCH, EV_REPORT, ORCH_LOG, SCRIPT, WORK_DIR
+from pipeline.configuration import DEV, DONE, EV_DISPATCH, EV_REPORT, EV_RETRY, FAIL, ORCH_LOG, SCRIPT, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1, T2 = "task-1", "task-2"  # task ids; asserts use these names, not literals (path-dependent check)
@@ -78,6 +78,37 @@ class SettledJobTest(unittest.TestCase):
         self._log({"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": DONE})
         self.assertTrue(wt.settled_job(self.t, STAGE, T1))
 
+    def test_dev_done_then_later_script_fail_does_not_settle_empty_job(self):
+        wt.create(self.t, STAGE, T1)
+        self._log({"ev": EV_DISPATCH, "id": "d1", "task": T1, "role": DEV})
+        self._log({"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": DONE})
+        self._log({"ev": EV_REPORT, "id": "s1", "task": T1, "role": SCRIPT, "verdict": FAIL})
+        self.assertFalse(wt.settled_job(self.t, STAGE, T1))
+
+    def test_dev_done_then_retry_then_dev_done_settles_empty_job(self):
+        wt.create(self.t, STAGE, T1)
+        self._log({"ev": EV_DISPATCH, "id": "d1", "task": T1, "role": DEV})
+        self._log({"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": DONE})
+        self._log({"ev": EV_REPORT, "id": "s1", "task": T1, "role": SCRIPT, "verdict": FAIL})
+        self._log({"ev": EV_RETRY, "id": "k1", "task": T1})
+        self._log({"ev": EV_DISPATCH, "id": "d2", "task": T1, "role": DEV})
+        self._log({"ev": EV_REPORT, "id": "r2", "task": T1, "role": DEV, "verdict": DONE})
+        self.assertTrue(wt.settled_job(self.t, STAGE, T1))
+
+    def test_dev_done_then_script_fail_keeps_empty_job_worktree_through_wave_merge(self):
+        self._job_with_commit(T1, "a")
+        wt.create(self.t, STAGE, T2)
+        with open(f"{self.t}/{WORK_DIR}/{STAGE}/{T2}.md", "w") as f:
+            f.write("Predicted paths: src/x\nTest: test -f src/x")
+        self._log({"ev": EV_DISPATCH, "id": "d2", "task": T2, "role": DEV})
+        self._log({"ev": EV_REPORT, "id": "r2", "task": T2, "role": DEV, "verdict": DONE})
+        self._log({"ev": EV_REPORT, "id": "s2", "task": T2, "role": SCRIPT, "verdict": FAIL})
+        self.assertFalse(wt.settled_job(self.t, STAGE, T2))
+        t2_root = f"{self.t}/.wt/{STAGE}/{T2}"
+        v, text = merge_wave.run(self.t, STAGE, [T1])
+        self.assertEqual(v, DONE, text)
+        self.assertTrue(os.path.isdir(t2_root))
+
     def test_content_squashed_into_stage_branch_is_settled_without_log(self):
         self._job_with_commit(T1, "a")
         with open(f"{self.m}/a", "w") as f:
@@ -94,6 +125,8 @@ class SettledJobTest(unittest.TestCase):
     def test_wave_merge_keeps_undispatched_empty_job_worktree(self):
         self._job_with_commit(T1, "a")
         wt.create(self.t, STAGE, T2)
+        with open(f"{self.t}/{WORK_DIR}/{STAGE}/{T2}.md", "w") as f:
+            f.write("Predicted paths: src/x\nTest: test -f src/x")
         t2_root = f"{self.t}/.wt/{STAGE}/{T2}"
         t2_head = subprocess.run(
             ["git", "-C", t2_root, "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True, text=True, check=False
