@@ -3,6 +3,20 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.39] - 2026-12-24
+
+### Added
+
+- gate_time_growth setting and growth_lines check
+
+### Fixed
+
+- reject non-positive or non-numeric gate_time_growth baseline before gates run
+- match growth line as report() indents it
+- validate gate_time_growth before the final gates run
+- final-test triage fails a growth-red report without rerun
+- zip strict in growth_check for ruff B905
+
 ## [0.6.38] - 2026-12-24
 
 ### Fixed
