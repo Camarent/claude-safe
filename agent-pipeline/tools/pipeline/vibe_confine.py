@@ -23,6 +23,7 @@ from .vibe_cd import (
     _cd_target,
     _segment_cwds,
     _stage_dir,
+    _xargs_argv,
 )
 from .vibe_confine_rules import (
     CD_JOINERS,
@@ -61,12 +62,14 @@ from .vibe_confine_rules import (
 )
 from .vibe_deny import CD_EXAMPLE, RECURSIVE_ALLOWED_FORM, RETRY_MARK, _recursive_deny, _retryable
 from .vibe_git import (
+    _split_words,
     argv_of,
     env_config_reason,
     git_reason,
     is_git_call,
     segments_of,
     shell_c_body,
+    unquoted_text,
 )
 from .vibe_log import (
     BLOCKED_LOG,
@@ -137,6 +140,11 @@ BASH_TOOLS = (
 PATH_KEYS = ("path", "file_path")
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
 BRACE_LIST_RE = re.compile(r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")  # a brace list bash expands (`{a,b}`, `{a..b}`)
+COMMAND_END_RE = re.compile(
+    r"[;\n]|(?<!>)\||(?<![<>|])&(?!>)"
+)  # where one command of an unquoted_text mask ends: a redirect (`2>&1`, `>|`) and a brace or paren do not end it
+LINE_JOIN_RE = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")  # a backslash-newline the shell removes: the two lines are one command
+SHELL_EXPANSION_CHAR = "$"  # a word holding this may expand into words the guard does not see
 RECURSIVE_READ_CMD_RE = re.compile(r"(?:^|[\s;&|(])(grep|ls)\b[^;&|]*\s(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive|--dereference-recursive)\b")
 REPORT_ARG = "report="  # the pre-tool hook's named argument carrying the report path: `report=<path>` (not a positional slot)
 READ_ARG = "read="  # the pre-tool hook's named argument carrying the project work dir: `read=<dir>`, a read root for recursive reads only (writes stay denied)
@@ -226,6 +234,11 @@ def _find_action(argv) -> str:
     return next((w for w in argv[1:] if w in FIND_ACTIONS), "")
 
 
+def _find_hidden_word(argv) -> str:
+    """-> the first find word of ARGV holding a `$` or a brace list, which the shell expands into words the guard does not see (an action word may hide there); '' when none."""
+    return next((w for w in argv[1:] if SHELL_EXPANSION_CHAR in w or BRACE_LIST_RE.search(w)), "")
+
+
 def _tree_read_inside(name, argv, roots, cwd, quoted=frozenset()) -> bool:
     """True when the ls -R or find call ARGV walks only paths inside one of ROOTS, relative to CWD (False when CWD is unknown), and follows no link. QUOTED are the words the raw segment quoted."""
     if cwd is None or _follows_links(argv):
@@ -243,6 +256,15 @@ def _find_action_deny(action, worktree) -> str:
     )
 
 
+def _find_hidden_deny(word, worktree) -> str:
+    """-> the deny text for a find call with the WORD holding a `$` or a brace list: the shell may expand it into an action word the guard does not check."""
+    return _retryable(
+        f"`find` with the word `{word}`, which holds a `$` or a brace list the shell expands, may hide an action such as `-delete`, so it is refused. "
+        "Write the literal path and predicate words with no `$` and no `{...,...}`, then find the files with `find DIR -name PATTERN`.",
+        f"`find {worktree} -name '*.md'`, a find with literal words inside the worktree.",
+    )
+
+
 def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset()) -> str:
     """'' when ARGV is no tree read, or a read that stays inside WORKTREE, the read-only PIPELINE_READ_DIRS or the project work dir READ (when named), relative to CWD (the directory the shell runs it in; None when the shell may be
     elsewhere), with no link followed: a `grep -r` (no `-R`), an `ls -R DIR` or a `find DIR` with no action (TREE_READERS). Else the deny text, naming the refused segment: an outside `grep -r`, `grep -R`, an `ls -R` or `find` outside
@@ -257,6 +279,8 @@ def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset()) -> str:
             return ""
     elif name not in TREE_READERS or (name == "ls" and not _ls_recursive(argv)):
         return ""
+    elif name == "find" and (hidden := _find_hidden_word(argv)):
+        return _find_hidden_deny(hidden, worktree)
     elif name == "find" and (action := _find_action(argv)):
         return _find_action_deny(action, worktree)
     elif _tree_read_inside(name, argv, roots, cwd, quoted):
@@ -270,11 +294,39 @@ def _again_reason(why) -> str:
     return short.rstrip() if found else why
 
 
-def _brace_read_reason(cmd) -> str:
-    """'' when CMD has no brace list in a recursive `grep` or `ls`; else the deny text. The segment split cuts a brace list at its commas, so `grep -rh x docs/{../..,x}` passes with only `docs/` checked; the raw command is checked here."""
+def _commands(cmd) -> list:
+    """-> [(text, mask)] of each command of CMD: continuation lines joined, cut only at the separators outside quotes. Unlike segments_of, a brace list stays with its command."""
+    cmd = LINE_JOIN_RE.sub(r"\1", cmd)
+    mask = unquoted_text(cmd)
+    ends = [m.span() for m in COMMAND_END_RE.finditer(mask)]
+    starts = [0, *(end for _, end in ends)]
+    stops = [*(start for start, _ in ends), len(cmd)]
+    return [(cmd[a:b], mask[a:b]) for a, b in zip(starts, stops, strict=True)]
+
+
+def _find_brace_list(cmd) -> str:
+    """-> the first brace list outside quotes in a command of CMD that names `find` as a word (`/usr/bin/find`, `\\find` and `'find'` too), '' when none."""
+    for text, mask in _commands(cmd):
+        brace = BRACE_LIST_RE.search(mask)
+        if brace and any(os.path.basename(w.lstrip("({`")) == "find" for w in _split_words(text)):
+            return text[brace.start() : brace.end()]
+    return ""
+
+
+def _brace_read_reason(cmd, worktree="") -> str:
+    """'' when CMD has no brace list in a recursive `grep` or `ls`, or in a `find` call; else the deny text. The segment split cuts a brace list at its commas and braces, so `grep -rh x docs/{../..,x}` passes with only `docs/` checked, and `find . -name x {-delete,-print}` leaves no find segment with the list; the raw command is checked here."""
     match = RECURSIVE_READ_CMD_RE.search(cmd)
     if match and BRACE_LIST_RE.search(cmd):
         return _recursive_deny(match.group(1))
+    brace = _find_brace_list(cmd)
+    return _find_hidden_deny(brace, worktree) if brace else ""
+
+
+def _xargs_brace_reason(cmd, worktree) -> str:
+    """'' unless an unquoted brace (`xargs -I{} find . {}`) sits in a command that runs a recursive reader through xargs: the segment split cuts that command at the brace, so no segment holds both words."""
+    for text, mask in _commands(cmd):
+        if "{" in mask and (why := _recursive_reason(_xargs_argv(text), worktree, None)):
+            return why
     return ""
 
 
@@ -301,7 +353,7 @@ def _redirect_reason(cmd, worktree, scratch, report="") -> str:
 def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
     segs = segments_of(cmd)
-    why = env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd)
+    why = env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd, worktree) or _xargs_brace_reason(cmd, worktree)
     if why:
         return why
     only_reads = _reads_only(cmd, segs)  # a cd into the stage dir or a read dir only when nothing else in CMD can write there
@@ -310,22 +362,27 @@ def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
     read_cwds = _segment_cwds(cmd, segs, worktree, read_dirs, keep_pipe=True)  # the dir a read or cd is checked in
     write_cwds = _segment_cwds(cmd, segs, worktree, read_dirs)  # the write rules keep the unknown dir after a pipe
     for seg, cwd, write_cwd in zip(segs, read_cwds, write_cwds, strict=True):
-        argv = argv_of(seg)
-        body = shell_c_body(argv)
-        if body is not None:
-            why = _bash_reason(body, worktree, scratch, read, report)
-            if why:
-                return why
-        why = _cd_reason(argv, cwd, worktree, stage_report, read_dirs) or git_reason(argv) or _recursive_reason(argv, worktree, cwd, read, quoted_words(seg))
-        if why:
-            return why
-        why = _relative_redirect_reason(seg, write_cwd, worktree) or _relative_write_reason(argv, write_cwd, worktree)
-        if why:
-            return why
-        why = _runner_reason(argv)
+        why = _seg_bash_reason(seg, cwd, write_cwd, worktree, scratch, read, report, stage_report, read_dirs)
         if why:
             return why
     return _redirect_reason(cmd, worktree, scratch, report)
+
+
+def _seg_bash_reason(seg, cwd, write_cwd, worktree, scratch, read, report, stage_report, read_dirs) -> str:
+    """-> '' when segment SEG is allowed in the directory CWD (WRITE_CWD for the write rules), else the deny text of the first rule it breaks. A shell `-c` body is checked as a command of its own."""
+    argv = _xargs_argv(seg) or argv_of(seg)
+    body = shell_c_body(argv)
+    if body is not None:
+        why = _bash_reason(body, worktree, scratch, read, report)
+        if why:
+            return why
+    why = _cd_reason(argv, cwd, worktree, stage_report, read_dirs) or git_reason(argv) or _recursive_reason(argv, worktree, cwd, read, quoted_words(seg))
+    if why:
+        return why
+    why = _relative_redirect_reason(seg, write_cwd, worktree) or _relative_write_reason(argv, write_cwd, worktree)
+    if why:
+        return why
+    return _runner_reason(argv)
 
 
 def check(data, worktree, scratch, report="", read="", outputs=()) -> str:

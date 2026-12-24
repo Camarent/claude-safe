@@ -10,6 +10,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 
 from pipeline import vibe_guard as vg
+from pipeline.configuration import TOOLS_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -120,6 +121,106 @@ class ReadOnlyFormsTest(unittest.TestCase):
     def test_cd_into_a_read_dir_then_a_recursive_grep_climbing_out_is_refused(self):
         cmd = f"cd {self.read} && grep -rn x ../.."
         self.assertIn("recursive", self._reason(cmd), cmd)
+
+    # C6: xargs after a pipe or `||` reads its words from stdin, so the directory is unknown after the pipe
+
+    def test_xargs_find_after_a_pipe_is_refused(self):
+        cmd = f"echo -delete | xargs find {TOOLS_DIR}"
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_xargs_find_after_a_pipe_in_the_worktree_is_refused(self):
+        cmd = "echo -delete | xargs find d"
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_xargs_find_after_a_pipe_with_a_leading_cd_is_refused(self):
+        cmd = f"cd {TOOLS_DIR} && printf -- -delete | xargs find ."
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_xargs_grep_after_a_pipe_is_refused(self):
+        cmd = "echo /etc | xargs grep -rn needle d"
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_xargs_find_behind_env_after_a_pipe_is_refused(self):
+        cmd = "echo -delete | env xargs find ."
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_xargs_find_behind_nice_after_a_pipe_is_refused(self):
+        cmd = "echo -delete | nice xargs find ."
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_xargs_find_behind_sudo_after_a_pipe_is_refused(self):
+        cmd = "echo -delete | sudo xargs find ."
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_find_with_a_brace_list_in_another_call_of_the_command_is_allowed(self):
+        cmd = "ls {a,b} && find . -name x"
+        self.assertEqual(self._reason(cmd), "", cmd)
+
+    # C7: a find call whose words hold a shell expansion or a brace list may hide its action word
+
+    def test_find_with_a_quoted_dollar_word_standing_for_delete_is_refused(self):
+        cmd = f"cd {TOOLS_DIR} && find . -name x $'-delete'"
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_find_with_a_parameter_default_standing_for_delete_is_refused(self):
+        cmd = f"find {TOOLS_DIR} -name x ${{Z:--delete}}"
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_find_with_a_brace_list_holding_delete_is_refused(self):
+        cmd = "find . -name x {-delete,-print}"
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    # C8: a grep after a pipe with a relative or outside operand stays refused
+
+    def test_grep_after_a_pipe_with_a_climbing_operand_is_refused(self):
+        cmd = "cat a | grep -rn x .."
+        self.assertIn("recursive", self._reason(cmd), cmd)
+
+    def test_grep_after_a_pipe_with_a_leading_cd_and_an_outside_operand_is_refused(self):
+        cmd = f"cd {self.sub} && cat a | grep -rn x /etc"
+        self.assertIn("recursive", self._reason(cmd), cmd)
+
+    # C9: a find named by a path, a backslash or quotes, or behind a quoted separator, keeps its brace list in view
+
+    def test_find_brace_list_is_seen_however_find_is_named_or_the_command_is_cut(self):
+        for cmd in (
+            "/usr/bin/find . ! -name 'a' {-delete,-print}",
+            "find . ! -name 'a|b' {-delete,-print}",
+            "find . -name 'a;b' {-delete,-print}",
+            "\\find . -name x {-delete,-print}",
+            "'find' . -name x {-delete,-print}",
+            "find . -name x \\\n {-delete,-print}",
+            "find . 2>&1 {-delete,-print}",
+            "find . -name x {-delete,'a b'}",
+            "/usr/bin/find . -name '{a,b}'",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_a_find_brace_refusal_names_the_brace_list(self):
+        self.assertIn("brace list", self._reason("/usr/bin/find . {-delete,-print}"))
+
+    # C10: xargs feeding a find or a recursive grep is refused inside a group, a compound command or a shell -c string
+
+    def test_xargs_tree_read_is_refused_wherever_it_appears(self):
+        for cmd in (
+            "echo -delete | { xargs find .; }",
+            "echo -delete | { true; xargs find .; }",
+            "echo -delete | (true; xargs find .)",
+            "echo -delete | if true; then xargs find .; fi",
+            "echo -delete | sh -c 'xargs find .'",
+            "echo x | while read a; do xargs find .; done",
+            "echo /etc | { xargs grep -rn x d; }",
+            "echo -delete | xargs -I{} find . {}",
+            "echo -delete | xargs -I {} find . {}",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_xargs_as_a_search_word_or_before_a_plain_grep_is_allowed(self):
+        for cmd in ("grep -rn xargs d", "echo a | xargs grep -n x"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self._reason(cmd), "", cmd)
 
 
 if __name__ == "__main__":

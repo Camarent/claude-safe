@@ -8,9 +8,9 @@ import os
 import re
 import shlex
 
-from .vibe_confine_rules import CD_SEGMENT_RE, REDIRECT_WORD_RE, _under
+from .vibe_confine_rules import CD_SEGMENT_RE, RECURSIVE_GREPS, REDIRECT_WORD_RE, TREE_READERS, _under
 from .vibe_deny import CD_EXAMPLE, _retryable
-from .vibe_git import split_with_separators, unquoted_text
+from .vibe_git import _split_words, argv_of, split_with_separators, unquoted_text
 
 GLOB_OR_BRACE_RE = re.compile(r"[*?\[{]")  # a shell pattern or brace list the guard does not expand: its operand is not checked as a literal path
 SHELL_DIR_RE = re.compile(
@@ -38,11 +38,23 @@ def _cd_dir(seg, cur, roots):
     return path if os.path.isdir(path) and any(_under(path, root) for root in roots) else None
 
 
+def _xargs_argv(seg) -> list:
+    """-> the words SEG runs through `xargs` (argv_of from that word on), [] when it runs none. `xargs` counts as any word, behind a wrapper or a shell keyword (`env xargs`, `then xargs`), unless a tree reader comes first (`grep -rn xargs d` searches for it). The words xargs adds come from stdin, which the guard cannot see."""
+    words = _split_words(seg)
+    for k, word in enumerate(words):
+        name = os.path.basename(word)
+        if name == "xargs":
+            return argv_of(shlex.join(words[k:]))
+        if name in RECURSIVE_GREPS or name in TREE_READERS:
+            break
+    return []
+
+
 def _segment_cwds(cmd, segs, worktree, read_dirs=(), keep_pipe=False) -> list:
     """-> for each of SEGS the directory the shell runs it in: WORKTREE, or the directory that a leading `cd` before it moved the shell to (under WORKTREE, or under one of READ_DIRS
     when the caller checked that the command only reads). None when the shell may run it elsewhere: a cd, pushd or popd that is not a plain `cd DIR` under those roots, a cd in a
     command with a subshell, group or background job, a cd beside a pipe or `||` (the cd may not persist to the next command), or a segment after a pipe or `||`. A `cd DIR && grep ... | head`
-    keeps the directory for the grep before the pipe. KEEP_PIPE: a non-cd segment after a pipe or `||` keeps the directory too, when no cd follows the leading one (for reads only)."""
+    keeps the directory for the grep before the pipe. KEEP_PIPE: a non-cd segment after a pipe or `||` keeps the directory too, when no cd follows the leading one (for reads only). An xargs segment has no known directory, piped or not: its words come from stdin."""
     if SHELL_DIR_RE.search(cmd) is not None and BELOW_SHELL_RE.search(unquoted_text(cmd)):
         return [None] * len(segs)
     parts = split_with_separators(cmd)
@@ -53,14 +65,20 @@ def _segment_cwds(cmd, segs, worktree, read_dirs=(), keep_pipe=False) -> list:
         seg = parts[k].strip()
         if not seg:
             continue
-        is_cd = SHELL_DIR_RE.search(seg) is not None
-        left = parts[k - 1] if k else ""
-        right = parts[k + 1] if k + 1 < len(parts) else ""
-        in_pipe = left in PIPE_OPS or (is_cd and right in PIPE_OPS)
-        keeps = keep_pipe and not is_cd and only_leading_cd
-        cwds.append(None if in_pipe and not keeps else cur)
-        cur = _cwd_after(seg, k, is_cd, in_pipe, cur, worktree, read_dirs)
+        cwd, cur = _seg_cwd(seg, parts, k, cur, worktree, read_dirs, keep_pipe, only_leading_cd)
+        cwds.append(cwd)
     return cwds
+
+
+def _seg_cwd(seg, parts, k, cur, worktree, read_dirs, keep_pipe, only_leading_cd):
+    """-> (the directory segment SEG (part k of PARTS) runs in, the directory after it). A cd beside a pipe or `||` may not persist, so the dir is unknown after it; a non-cd segment after a pipe keeps the dir only with KEEP_PIPE and no cd after the leading one; an xargs segment has no known dir, piped or not."""
+    is_cd = SHELL_DIR_RE.search(seg) is not None
+    left = parts[k - 1] if k else ""
+    right = parts[k + 1] if k + 1 < len(parts) else ""
+    in_pipe = left in PIPE_OPS or (is_cd and right in PIPE_OPS)
+    keeps = keep_pipe and not is_cd and only_leading_cd  # a read after a pipe keeps the directory
+    cwd = None if _xargs_argv(seg) or (in_pipe and not keeps) else cur
+    return cwd, _cwd_after(seg, k, is_cd, in_pipe, cur, worktree, read_dirs)
 
 
 def _cwd_after(seg, k, is_cd, in_pipe, cur, worktree, read_dirs) -> str | None:
