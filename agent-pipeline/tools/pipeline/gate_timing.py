@@ -2,6 +2,8 @@
 `warn` gives the warning line of one run; `check` reads the gate-run records of a repo (gate_record.records) and warns on each run over its limit.
 Warnings only: never a verdict, never a changed exit code."""
 
+from collections.abc import Mapping
+
 from . import gate_record
 from .configuration import (
     GATE_KIND_FULL,
@@ -10,6 +12,7 @@ from .configuration import (
     GATE_LEVEL_FULL,
     GATE_LEVEL_MERGE,
     GATE_LEVEL_UNIT,
+    GATE_TIME_GROWTH_DEFAULT,
     GATE_TIME_WARN_KEY,
     ConfigError,
     project,
@@ -24,6 +27,7 @@ LEVEL_OF_KIND = {
     GATE_KIND_FULL: LEVEL_FULL,
 }  # gate-run record `kind` (PIPELINE_GATE_KIND at the run) -> level
 LINES_MAX = 15  # warning lines check returns at most (the newest)
+GROWTH_LINE = "gate time "  # line prefix of a growth_lines line (trailing space: never the warn line's "gate time:")
 
 
 def warn(level, secs, limits) -> str:
@@ -32,6 +36,28 @@ def warn(level, secs, limits) -> str:
     if secs is None or limit is None or secs <= limit:
         return ""
     return f"gate time: {level} gate run {secs:.0f}s over the {limit}s limit (gate_time_warn_s.{level})"
+
+
+def growth_lines(secs_by_gate: Mapping[str, float], growth: Mapping) -> list[tuple[str, bool]]:
+    """-> one (line, over) per gate in growth["baseline_s"] (gate_time_growth), in baseline order: line states the gate's seconds against its baseline, over is True when the seconds exceed the baseline by more than max_pct percent. Raises ConfigError when a baseline names a gate missing from SECS_BY_GATE, a baseline is not a positive number, or max_pct is not a number."""
+    max_pct = growth.get("max_pct", GATE_TIME_GROWTH_DEFAULT["max_pct"])
+    if not _is_number(max_pct):
+        raise ConfigError(f"gate_time_growth.max_pct must be a number, got {max_pct!r}")
+    out = []
+    for name, baseline in growth.get("baseline_s", {}).items():
+        if name not in secs_by_gate:
+            raise ConfigError(f"gate_time_growth.baseline_s names gate {name!r}, which the run has no seconds for")
+        if not _is_number(baseline) or baseline <= 0:
+            raise ConfigError(f"gate_time_growth.baseline_s.{name} must be a positive number of seconds, got {baseline!r}")
+        secs = secs_by_gate[name]
+        pct = (secs - baseline) * 100 / baseline
+        over = secs > baseline * (1 + max_pct / 100)
+        out.append((f"{GROWTH_LINE}{name}: {secs:.0f}s, baseline {baseline:g}s, {pct:+.0f}% (max +{max_pct:g}%)", over))
+    return out
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def check(cwd, level) -> list[str]:
