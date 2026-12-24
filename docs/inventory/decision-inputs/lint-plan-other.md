@@ -26,22 +26,22 @@
 | agent-pipeline/tools/pipeline/plan_entry_paths.py:41 | _covered | string | True when path TOK is one of PATHS (repo-relative, no trailing slash) or lies under one of them. | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_entry_paths.py:46 | _entry_fault | regex | why the one item TOK of an `Affected tests:` line is wrong (not one test file path, a conftest module, or not a test file name), or "" when the stage or the repo holds it. STAGE: the Predicted paths of every task of the stage. | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_entry_paths.py:75 | _report_path_problem | string | the `report-path:` error for output P named on a Test line, or "" when P lies inside the job worktree. | none: Test line shell words, a structured command field, not prose | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:117 | section_body | string | The text after the first line `is_head` accepts (that line must end with a newline), up to the next line that starts with `stop_prefix`; None when there is no such heading. | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:131 | checklist_items | regex | Bullet lines under `## Acceptance checklist` (up to the next `## `); [] when the section is missing or empty. | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:137 | checklist_with | string | plan_md_text with the body of `## Acceptance checklist` replaced by LINES, then one blank line before the next `## ` heading; a plan without the section gets it appended. | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:152 | acceptance_items | regex | [(tag, text)] of the checklist lines, tag `cmd:`, `eyes:`, or "" for a line with neither; a cmd text loses surrounding backticks and a trailing `(expected result)`. | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:165 | none_line_reason | regex | The reason of a `- none: <reason>` checklist line, stripped ("" when blank); None when LINE is not a none line. | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:182 | overlap | string | first (a, b) pair of paths of two lists that are equal or nested, else None. | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:246 | _sections_after_graph | regex | the `## ...` sections that follow the Graph section of TASKS.md (for example `## Carried from earlier phases`) | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:323 | path_modes | regex | The `Predicted paths:` list of a task file's text as [(path, mode)], mode `rows`, `mass` or "" (whole file, the default); backticks dropped. | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:344 | is_line_based | string | True when the path ends with a LINE_EXTS extension (case-insensitive). | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:370 | task_type | regex | The `Type:` (or `Kind:`) header of a task file's text, lowercased; `code` when absent; `report`, `webtest` and `research` are the non-code kinds. | none: Test line shell words, a structured command field, not prose | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:386 | task_inputs | regex | The `Inputs:` header lines of a task file's text, comma separated: [] when absent. | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:391 | task_outputs | regex | The `Outputs:` header lines of a task file's text, comma separated: [] when absent. | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:433 | set_mode_line | regex | task-N.md text with the Mode line of PATH set to LINE: the lines of that path are replaced, else LINE follows the last Mode line or the Predicted paths line. | none: rewrites a task field, the decision is made upstream | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:444 | set_task_field | regex | task-N.md text with one field replaced (title also updates the Goal line; mode sets the Mode line of its path) | none: reads a named header line | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:463 | add_test_line | regex | task-N.md text with one more `Test: ` line after the last existing one; a PlanError when the task has no Test line to follow. | none: Test line shell words, a structured command field, not prose | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:477 | set_depends_line | regex | task-N.md text whose `Depends:` line equals DEPS: the old line goes, the new one follows the `Wave:` line. | none: rewrites a task field, the decision is made upstream | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:118 | section_body | string | The text after the first line `is_head` accepts (that line must end with a newline), up to the next line that starts with `stop_prefix`; None when there is no such heading. | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:132 | checklist_items | regex | Bullet lines under `## Acceptance checklist` (up to the next `## `); [] when the section is missing or empty. | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:138 | checklist_with | string | plan_md_text with the body of `## Acceptance checklist` replaced by LINES, then one blank line before the next `## ` heading; a plan without the section gets it appended. | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:153 | acceptance_items | regex | [(tag, text)] of the checklist lines, tag `cmd:`, `eyes:`, or "" for a line with neither; a cmd text loses surrounding backticks and a trailing `(expected result)`. | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:166 | none_line_reason | regex | The reason of a `- none: <reason>` checklist line, stripped ("" when blank); None when LINE is not a none line. | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:183 | overlap | string | first (a, b) pair of paths of two lists that are equal or nested, else None. | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:247 | _sections_after_graph | regex | the `## ...` sections that follow the Graph section of TASKS.md (for example `## Carried from earlier phases`) | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:324 | path_modes | regex | The `Predicted paths:` list of a task file's text as [(path, mode)], mode `rows`, `mass` or "" (whole file, the default); backticks dropped. | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:345 | is_line_based | string | True when the path ends with a LINE_EXTS extension (case-insensitive). | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:371 | task_type | regex | The `Type:` (or `Kind:`) header of a task file's text, lowercased; `code` when absent; `report`, `webtest` and `research` are the non-code kinds. | none: Test line shell words, a structured command field, not prose | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:387 | task_inputs | regex | The `Inputs:` header lines of a task file's text, comma separated: [] when absent. | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:392 | task_outputs | regex | The `Outputs:` header lines of a task file's text, comma separated: [] when absent. | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:434 | set_mode_line | regex | task-N.md text with the Mode line of PATH set to LINE: the lines of that path are replaced, else LINE follows the last Mode line or the Predicted paths line. | none: rewrites a task field, the decision is made upstream | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:445 | set_task_field | regex | task-N.md text with one field replaced (title also updates the Goal line; mode sets the Mode line of its path) | none: reads a named header line | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:464 | add_test_line | regex | task-N.md text with one more `Test: ` line after the last existing one; a PlanError when the task has no Test line to follow. | none: Test line shell words, a structured command field, not prose | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:478 | set_depends_line | regex | task-N.md text whose `Depends:` line equals DEPS: the old line goes, the new one follows the `Wave:` line. | none: rewrites a task field, the decision is made upstream | - | keep |
 | agent-pipeline/tools/pipeline/plan_fix.py:35 | _task_findings | string | (paths that Predicted paths of TID must list, hint lines for the Done names not added): each test file of a mentions finding and each tracked file of a done-path finding. | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/pipeline/plan_fix.py:83 | fix_stage_report | regex | (ids of the tasks of stage folder D whose Predicted paths grew, in file order; the report lines `split:`, `hint:`, `depends:` and `note:`); then rewave runs on D. | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_gatemode.py:25 | _subcommand | string | the first word after the script in the command CMD when it is not a flag (`dev.sh check` gives `check`); "" when none. | none: path or file-format check, no task prose read | - | keep |
@@ -157,26 +157,26 @@
 | agent-pipeline/tools/pipeline/plan_done_exist.py:55 | _db_env | regex | db-env warning | none: warning only, never fails a check | - | keep |
 | agent-pipeline/tools/pipeline/plan_dryrun.py:24 | TIMED_OUT_RE | regex | whether a dry run timed out | none: command output the tool writes | - | keep |
 | agent-pipeline/tools/pipeline/plan_entry_paths.py:29 | AFFECTED_PATH_RE | regex | paths of the affected tests line | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:111 | QRUN_HEAD | regex | whether a command already runs through qrun | none: command syntax, not prose | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:149 | _EXPECTED_RE | regex | expected value of a task line | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:217 | ROW_TYPE | regex | type of a TASKS.md row | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:218 | BULLET | regex | task rows of TASKS.md | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:263 | FLAGS_LINE_RE | regex | the flags line of TASKS.md | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:264 | UI_TOKEN_RE | regex | the ui token of a row | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:265 | NO_UI_RE | regex | the no-ui token of a flags line | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:266 | UI_YES_RE | regex | the UI: yes header of a task | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:267 | UI_NO_RE | regex | the UI: no header of a task | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:316 | PATH_ITEM_RE | regex | items of a path list | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:320 | ANNOT_RE | regex | annotations of a path item | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:357 | AFFECTED_RE | regex | the Affected tests header | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:416 | MODE_RE | regex | format of a mode value | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:208 | started_tasks | string | which tasks have started | none: event kind enum of the log | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:223 | read_entries | regex | task entries of TASKS.md | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:273 | declared_ui | regex | the UI header value | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:287 | mark_ui | regex | whether the ui flag is added | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:360 | task_affected_tests | regex | the Affected tests header value | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:419 | with_qrun | regex | whether qrun is prefixed | none: command syntax, not prose | - | keep |
-| agent-pipeline/tools/pipeline/plan_files.py:424 | mode_line | regex | whether a mode value is accepted | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:112 | QRUN_HEAD | regex | whether a command already runs through qrun | none: command syntax, not prose | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:150 | _EXPECTED_RE | regex | expected value of a task line | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:218 | ROW_TYPE | regex | type of a TASKS.md row | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:219 | BULLET | regex | task rows of TASKS.md | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:264 | FLAGS_LINE_RE | regex | the flags line of TASKS.md | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:265 | UI_TOKEN_RE | regex | the ui token of a row | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:266 | NO_UI_RE | regex | the no-ui token of a flags line | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:267 | UI_YES_RE | regex | the UI: yes header of a task | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:268 | UI_NO_RE | regex | the UI: no header of a task | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:317 | PATH_ITEM_RE | regex | items of a path list | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:321 | ANNOT_RE | regex | annotations of a path item | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:358 | AFFECTED_RE | regex | the Affected tests header | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:417 | MODE_RE | regex | format of a mode value | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:209 | started_tasks | string | which tasks have started | none: event kind enum of the log | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:224 | read_entries | regex | task entries of TASKS.md | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:274 | declared_ui | regex | the UI header value | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:288 | mark_ui | regex | whether the ui flag is added | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:361 | task_affected_tests | regex | the Affected tests header value | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:420 | with_qrun | regex | whether qrun is prefixed | none: command syntax, not prose | - | keep |
+| agent-pipeline/tools/pipeline/plan_files.py:425 | mode_line | regex | whether a mode value is accepted | none: parses the planner's own task or plan file format | - | keep |
 | agent-pipeline/tools/pipeline/plan_finding_fmt.py:5 | MENTIONS_RE | regex | task mentions of a finding | none: plan check finding text the tool writes | - | keep |
 | agent-pipeline/tools/pipeline/plan_finding_fmt.py:6 | DONE_PATH_RE | regex | path named by a finding | none: plan check finding text the tool writes | - | keep |
 | agent-pipeline/tools/pipeline/plan_fix.py:27 | PREDICTED_LINE_RE | regex | the Predicted paths line that gets new paths | none: parses the planner's own task or plan file format | - | keep |
@@ -195,8 +195,8 @@
 | agent-pipeline/tools/pipeline/plan_phases.py:72 | FINISH_RE | regex | whether a folder is the finish phase | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_phases.py:75 | is_finish_dir | regex | whether a folder is the finish phase | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_phases.py:178 | write_phases | string | plan text before the phases heading | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_problem.py:121 | KIND_RE | regex | kind of a plan check problem | none: problem text the plan check writes | - | keep |
-| agent-pipeline/tools/pipeline/plan_problem.py:147 | Problem.parse | regex | kind of a plan check problem | none: problem text the plan check writes | - | keep |
+| agent-pipeline/tools/pipeline/plan_problem.py:124 | KIND_RE | regex | kind of a plan check problem | none: problem text the plan check writes | - | keep |
+| agent-pipeline/tools/pipeline/plan_problem.py:150 | Problem.parse | regex | kind of a plan check problem | none: problem text the plan check writes | - | keep |
 | agent-pipeline/tools/pipeline/plan_quotes.py:13 | QUOTE_RE | regex | quoted messages of a Done line | none: warning only, never fails a check | - | keep |
 | agent-pipeline/tools/pipeline/plan_quotes.py:23 | _quoted | regex | distinct quoted messages | none: warning only, never fails a check | - | keep |
 | agent-pipeline/tools/pipeline/plan_regex_clause.py:42 | _is_recursive | string | whether a grep flag is recursive | none: command syntax, not prose | - | keep |
@@ -204,8 +204,8 @@
 | agent-pipeline/tools/pipeline/plan_shell_syntax.py:9 | WORD_RE | regex | words of a command | none: command syntax, not prose | - | keep |
 | agent-pipeline/tools/pipeline/plan_shell_syntax.py:14 | _words | regex | words of a command | none: command syntax, not prose | - | keep |
 | agent-pipeline/tools/pipeline/plan_shell_syntax.py:19 | _empty_loop_word | string | whether a loop list is empty | none: command syntax, not prose | - | keep |
-| agent-pipeline/tools/pipeline/plan_start_gate.py:20 | start_blocking_problems | string | which problems block a start | none: problem kinds the plan check writes | - | keep |
-| agent-pipeline/tools/pipeline/plan_start_gate.py:29 | start_block_lines | string | wording shown for a blocked start | none: problem kinds the plan check writes | - | keep |
+| agent-pipeline/tools/pipeline/plan_start_gate.py:21 | start_blocking_problems | string | which problems block a start | none: problem kinds the plan check writes | - | keep |
+| agent-pipeline/tools/pipeline/plan_start_gate.py:30 | start_block_lines | string | wording shown for a blocked start | none: problem kinds the plan check writes | - | keep |
 | agent-pipeline/tools/pipeline/plan_test_autofix.py:19 | TEST_FIELD_RE | regex | the Test line that is rewritten | none: parses the planner's own task or plan file format | - | keep |
 | agent-pipeline/tools/pipeline/plan_testcmd.py:62 | TEST_LINE_RE | regex | which lines are Test lines | none: parses the planner's own task or plan file format | - | keep |
 | agent-pipeline/tools/pipeline/plan_testcmd.py:63 | PYTEST_RE | regex | which command parts run pytest | none: command syntax, not prose | - | keep |
@@ -226,7 +226,7 @@
 | agent-pipeline/tools/pipeline/plan_wiring.py:77 | _reach_problems | regex | reach warning for a Mounts task | none: warning only, never fails a check | - | keep |
 | agent-pipeline/tools/pipeline/plan_wiring_orphans.py:71 | _file_key | string | key of a source file | none: file extension | - | keep |
 | agent-pipeline/tools/pipeline/cite_check.py:19 | cites | regex | URLs removed before cites are read | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/no_line_cites.py:10 | find_line_cites | regex | line cites in a text | none: lint of prose as prose | - | keep |
+| agent-pipeline/tools/pipeline/no_line_cites.py:18 | find_line_cites | regex | line cites in a text | none: lint of prose as prose | - | keep |
 | agent-pipeline/tools/pipeline/no_line_cites.py:15 | check_no_line_cites | regex | whether a Done line that asks for no line cites holds one | Covers: no_line_cites | 04-task-covers | converted |
 | agent-pipeline/tools/pipeline/plan_e2e.py:21 | MOCK_RE | regex | which mock words make the e2e check run | Covers: mock | 04-task-covers | converted |
 | agent-pipeline/tools/pipeline/plan_e2e.py:40 | _mock_problem | regex | whether an end-to-end task with a mock names a consumer | Covers: mock | 04-task-covers | converted |
