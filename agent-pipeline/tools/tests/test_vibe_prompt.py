@@ -229,7 +229,7 @@ class SessionInputsTest(unittest.TestCase):
         args = ["-p", "--agent", "fixture", "--", "TASK TEXT"]
         prompt, _, _ = vibe_prompt.session_inputs(args, self.tmp.name)
         self.assertIn("Role rule: never edit docs.", prompt)
-        self.assertIn(vibe_prompt.STOP_RULE, prompt)
+        self.assertIn(vibe_prompt.stop_rule(), prompt)
         self.assertTrue(prompt.rstrip().endswith("TASK TEXT"))
 
     def test_the_tools_are_the_agent_frontmatter_tools(self):

@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 
+from .configuration import tool_cmd
 from .vibe_deny import _retryable
 
 GIT_VALUE_OPTS = (
@@ -362,7 +363,7 @@ def git_reason(argv) -> str:
         )
     if sub == "commit":
         return _retryable(
-            "git commit is not allowed except through `wt.py commit`. Use `python3 -I agent-pipeline/tools/wt.py commit`.",
-            '`python3 -I agent-pipeline/tools/wt.py commit --stage S --task T --subject "feat(area): what"`.',
+            f"git commit is not allowed except through `wt.py commit`. Use `{tool_cmd('wt.py')} commit`.",
+            f'`{tool_cmd("wt.py")} commit --stage S --task T --subject "feat(area): what"`.',
         )
     return ""

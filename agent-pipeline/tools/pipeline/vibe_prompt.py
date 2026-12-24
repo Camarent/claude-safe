@@ -17,6 +17,7 @@ from .configuration import (
     VIBE_CLAUDE_ONLY_TOOLS,
     VIBE_PATH_RULE,
     WORK_DIR,
+    tool_cmd,
     tool_setting,
 )
 from .report_preflight import done_line
@@ -51,10 +52,12 @@ def tool_notes() -> str:
     )
 
 
-STOP_RULE = (
-    "Stop rule: fix the bug, run the Test line once. When it passes, commit the work with `python3 -I agent-pipeline/tools/wt.py commit` if the assignment asks for a commit, "
-    "give the report as your final answer, and stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
-)
+def stop_rule() -> str:
+    """-> the stop rule, naming wt.py in the installed tools folder (read at call time, so a patched TOOLS_DIR shows)."""
+    return (
+        f"Stop rule: fix the bug, run the Test line once. When it passes, commit the work with `{tool_cmd('wt.py')} commit` if the assignment asks for a commit, "
+        "give the report as your final answer, and stop. If it cannot pass, reply `ESCALATE: <one line>` or `BLOCKED: <one line>` and stop."
+    )
 
 
 def _drop_claude_sentences(line):
@@ -83,7 +86,7 @@ def render(agent_text, task_prompt, repo, changed_paths, guidelines_dir=GUIDELIN
         tool_notes(),
         report_lines(task_prompt),
         VIBE_PATH_RULE,
-        STOP_RULE,
+        stop_rule(),
         "Assignment:\n" + task_prompt.strip(),
     ]
     prompt = "\n\n".join(section for section in sections if section.strip())
