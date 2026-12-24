@@ -11,7 +11,7 @@ import shlex
 
 from .configuration import test_runners
 from .vibe_deny import _retryable
-from .vibe_git import argv_of, split_with_separators
+from .vibe_git import argv_of, split_with_separators, unquoted_text
 
 RECURSIVE_GREPS = ("grep", "egrep", "fgrep", "zgrep", "rgrep")
 RECURSIVE_OPT_RE = re.compile(r"^(--(dereference-)?recursive|-[A-Za-z0-9]*[rR][A-Za-z0-9]*)$")  # -r, -R, -rn, -nR, -rA3, --recursive
@@ -102,6 +102,18 @@ def quoted_words(seg) -> set:
     except ValueError:  # unbalanced quotes: the words found so far are still the quoted ones
         pass
     return quoted
+
+
+def unquoted_words(seg, glob_re) -> set:
+    """-> the words of SEG with a GLOB_RE match outside quotes and escapes (`-d*` for `'-d'*`): the shell expands such a glob, even when the same text is also quoted elsewhere in SEG."""
+    bare = set()
+    for span in re.finditer(r"\S+", unquoted_text(seg)):
+        if glob_re.search(span.group()):
+            try:
+                bare.update(shlex.split(seg[span.start() : span.end()]))
+            except ValueError:  # an ANSI-C or substitution run shlex cannot read: its `$` refuses the word anyway
+                continue
+    return bare
 
 
 def _without_redirect_words(argv, quoted=frozenset()) -> list:

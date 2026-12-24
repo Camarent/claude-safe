@@ -170,6 +170,47 @@ class ReadOnlyFormsTest(unittest.TestCase):
         cmd = "find . -name x {-delete,-print}"
         self.assertNotEqual(self._reason(cmd), "", cmd)
 
+    def test_find_with_an_unquoted_glob_standing_for_delete_is_refused(self):
+        open(os.path.join(self.wt, "-delete"), "w").close()
+        for cmd in (f"find {TOOLS_DIR} -name x -d*", "find . -name x -d?lete"):
+            with self.subTest(cmd=cmd):
+                self.assertIn("may hide", self._reason(cmd))
+
+    def test_find_with_a_word_quoted_once_and_unquoted_as_a_glob_is_refused(self):
+        open(os.path.join(self.wt, "-delete"), "w").close()
+        cmd = "find . -name '-d*' -d*"
+        self.assertIn("may hide", self._reason(cmd), cmd)
+
+    def test_find_with_a_partly_quoted_or_bracket_glob_is_refused(self):
+        open(os.path.join(self.wt, "-delete"), "w").close()
+        for cmd in (
+            "find . -name x '-d'*",
+            'find . -name x "-d"?lete',
+            "find . -name x '-'[d]elete",
+            "find . -name x '-d'*''",
+            "find . -name x -[d]elete",
+            "find . -name x '-d'* # it's",
+            'find . -name x "-d"?lete # it\'s',
+            "find . -name x '-'[d]elete # it's",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertIn("may hide", self._reason(cmd))
+
+    def test_xargs_find_with_a_quoted_glob_name_is_not_refused_as_unquoted(self):
+        cmd = "echo a | xargs -I{} find . -name '*.md' {}"
+        self.assertNotIn("unquoted glob", self._reason(cmd), cmd)
+
+    def test_find_glob_refusal_says_to_quote_the_pattern(self):
+        self.assertIn("Quote a pattern", self._reason("find . -name *.md"))
+
+    def test_find_with_a_quoted_glob_name_is_allowed(self):
+        cmd = f"find {self.wt} -name '*.md'"
+        self.assertEqual(self._reason(cmd), "", cmd)
+
+    def test_find_with_an_escaped_glob_name_is_allowed(self):
+        cmd = f"find {self.wt} -name \\*.md"
+        self.assertEqual(self._reason(cmd), "", cmd)
+
     # C8: a grep after a pipe with a relative or outside operand stays refused
 
     def test_grep_after_a_pipe_with_a_climbing_operand_is_refused(self):

@@ -59,6 +59,7 @@ from .vibe_confine_rules import (
     _without_redirect_words,
     quoted_words,
     rewrite_command,
+    unquoted_words,
 )
 from .vibe_deny import CD_EXAMPLE, RECURSIVE_ALLOWED_FORM, RETRY_MARK, _recursive_deny, _retryable
 from .vibe_git import (
@@ -145,6 +146,7 @@ COMMAND_END_RE = re.compile(
 )  # where one command of an unquoted_text mask ends: a redirect (`2>&1`, `>|`) and a brace or paren do not end it
 LINE_JOIN_RE = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")  # a backslash-newline the shell removes: the two lines are one command
 SHELL_EXPANSION_CHAR = "$"  # a word holding this may expand into words the guard does not see
+GLOB_CHARS_RE = re.compile(r"[*?[]")  # a glob the shell expands when the word is unquoted (`-d*`, `-d?lete`, `-[d]elete`)
 RECURSIVE_READ_CMD_RE = re.compile(r"(?:^|[\s;&|(])(grep|ls)\b[^;&|]*\s(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive|--dereference-recursive)\b")
 REPORT_ARG = "report="  # the pre-tool hook's named argument carrying the report path: `report=<path>` (not a positional slot)
 READ_ARG = "read="  # the pre-tool hook's named argument carrying the project work dir: `read=<dir>`, a read root for recursive reads only (writes stay denied)
@@ -234,9 +236,14 @@ def _find_action(argv) -> str:
     return next((w for w in argv[1:] if w in FIND_ACTIONS), "")
 
 
-def _find_hidden_word(argv) -> str:
-    """-> the first find word of ARGV holding a `$` or a brace list, which the shell expands into words the guard does not see (an action word may hide there); '' when none."""
-    return next((w for w in argv[1:] if SHELL_EXPANSION_CHAR in w or BRACE_LIST_RE.search(w)), "")
+def _find_hidden_word(argv, unquoted=None) -> str:
+    """-> the find word of ARGV holding a `$` or a brace list, else the word of the raw segment holding an unquoted glob (`*`, `?`, `[`), which the shell expands into words the guard does not see (an action word may hide there); '' when none. UNQUOTED are the words of the raw segment that hold a glob outside quotes and escapes, and that is the test: shlex may read the raw words differently (a comment with an apostrophe), so an argv word is not required to match (None: all argv words are unquoted)."""
+    hidden = next((w for w in argv[1:] if SHELL_EXPANSION_CHAR in w or BRACE_LIST_RE.search(w)), "")
+    if hidden:
+        return hidden
+    if unquoted is None:
+        return next((w for w in argv[1:] if GLOB_CHARS_RE.search(w)), "")
+    return sorted(unquoted)[0] if unquoted else ""
 
 
 def _tree_read_inside(name, argv, roots, cwd, quoted=frozenset()) -> bool:
@@ -257,15 +264,15 @@ def _find_action_deny(action, worktree) -> str:
 
 
 def _find_hidden_deny(word, worktree) -> str:
-    """-> the deny text for a find call with the WORD holding a `$` or a brace list: the shell may expand it into an action word the guard does not check."""
+    """-> the deny text for a find call with the WORD holding a `$`, a brace list or an unquoted glob: the shell may expand it into an action word the guard does not check."""
     return _retryable(
-        f"`find` with the word `{word}`, which holds a `$` or a brace list the shell expands, may hide an action such as `-delete`, so it is refused. "
-        "Write the literal path and predicate words with no `$` and no `{...,...}`, then find the files with `find DIR -name PATTERN`.",
+        f"`find` with the word `{word}`, which holds a `$`, a brace list or an unquoted glob the shell expands, may hide an action such as `-delete`, so it is refused. "
+        "Quote a pattern (`-name '*.md'`), write the other path and predicate words with no `$` and no `{...,...}`, then find the files with `find DIR -name PATTERN`.",
         f"`find {worktree} -name '*.md'`, a find with literal words inside the worktree.",
     )
 
 
-def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset()) -> str:
+def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset(), unquoted=None) -> str:
     """'' when ARGV is no tree read, or a read that stays inside WORKTREE, the read-only PIPELINE_READ_DIRS or the project work dir READ (when named), relative to CWD (the directory the shell runs it in; None when the shell may be
     elsewhere), with no link followed: a `grep -r` (no `-R`), an `ls -R DIR` or a `find DIR` with no action (TREE_READERS). Else the deny text, naming the refused segment: an outside `grep -r`, `grep -R`, an `ls -R` or `find` outside
     the worktree, a `find` action. Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"), and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
@@ -279,7 +286,7 @@ def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset()) -> str:
             return ""
     elif name not in TREE_READERS or (name == "ls" and not _ls_recursive(argv)):
         return ""
-    elif name == "find" and (hidden := _find_hidden_word(argv)):
+    elif name == "find" and (hidden := _find_hidden_word(argv, unquoted)):
         return _find_hidden_deny(hidden, worktree)
     elif name == "find" and (action := _find_action(argv)):
         return _find_action_deny(action, worktree)
@@ -325,7 +332,7 @@ def _brace_read_reason(cmd, worktree="") -> str:
 def _xargs_brace_reason(cmd, worktree) -> str:
     """'' unless an unquoted brace (`xargs -I{} find . {}`) sits in a command that runs a recursive reader through xargs: the segment split cuts that command at the brace, so no segment holds both words."""
     for text, mask in _commands(cmd):
-        if "{" in mask and (why := _recursive_reason(_xargs_argv(text), worktree, None)):
+        if "{" in mask and (why := _recursive_reason(_xargs_argv(text), worktree, None, unquoted=unquoted_words(text, GLOB_CHARS_RE))):
             return why
     return ""
 
@@ -376,7 +383,11 @@ def _seg_bash_reason(seg, cwd, write_cwd, worktree, scratch, read, report, stage
         why = _bash_reason(body, worktree, scratch, read, report)
         if why:
             return why
-    why = _cd_reason(argv, cwd, worktree, stage_report, read_dirs) or git_reason(argv) or _recursive_reason(argv, worktree, cwd, read, quoted_words(seg))
+    why = (
+        _cd_reason(argv, cwd, worktree, stage_report, read_dirs)
+        or git_reason(argv)
+        or _recursive_reason(argv, worktree, cwd, read, quoted_words(seg), unquoted_words(seg, GLOB_CHARS_RE))
+    )
     if why:
         return why
     why = _relative_redirect_reason(seg, write_cwd, worktree) or _relative_write_reason(argv, write_cwd, worktree)
