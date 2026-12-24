@@ -76,7 +76,7 @@ class RenderTest(unittest.TestCase):
         """A live final-docs session spent its turns on recursive greps Vibe refuses in a headless run: the prompt says so first."""
         prompt, _ = self.render()
         self.assertIn(vibe_prompt.tool_notes(), prompt)
-        for refused in ("grep -r", "ls -R", "sh -c", "xargs", "git push"):
+        for refused in ("grep -r", "ls -R", "sh -c", "git push"):
             self.assertIn(refused, vibe_prompt.tool_notes())
         self.assertNotIn("cd DIR && ...", vibe_prompt.tool_notes(), "a leading cd is dropped, not refused")
         self.assertNotIn(
@@ -112,6 +112,17 @@ class RenderTest(unittest.TestCase):
             vibe_prompt.tool_notes(),
             "the prompt names the allowed .work/ files (the task's Outputs), not a flat ban",
         )
+
+    def test_xargs_wording_agrees_with_the_guard(self):
+        """The prompt says xargs is refused only for a refused read it runs; the guard allows `echo a | xargs grep -n x`."""
+        self.assertIn(
+            "`xargs` is refused only when the words it runs are refused: a recursive read outside the worktree and the read roots, "
+            "or a `find` with a hidden action word",
+            vibe_prompt.tool_notes(),
+        )
+        self.assertNotIn("`xargs`, brace expansion", vibe_prompt.tool_notes(), "xargs is not a bare refusal any more")
+        data = {"tool_name": "file_system.bash", "tool_input": {"command": "echo a | xargs grep -n x"}}
+        self.assertEqual(vibe_confine.check(data, self.repo, self.gdir), "")
 
     def test_role_rules_and_stop_rule_present(self):
         prompt, _ = self.render()
