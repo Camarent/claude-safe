@@ -8,6 +8,9 @@ PLAN_FILE = "Plan.md"  # a feature's plan inside WORK_DIR
 TASK_FILE_RE = r"^task-.*\.md$"  # a stage's task file inside WORK_DIR (task-N.md): never a vibe output, even when listed
 VERDICT_FILE_RE = r"^report-.*\.md$"  # a verdict file (report-<id>.md): the driver reads its VERDICT line; never a vibe output, even when listed (the dev's own report goes by ENV_REPORT_FILE)
 AUDIT_FILE_RE = r"^audit-.*\.md$"  # an audit verdict file (audit-<kind>.md) the driver reads: never a vibe output, even when listed
+AUDIT_DIFF_SLICE_NAME = (
+    "audit-diff-{}.patch"  # a diff slice the auditors read (audit-diff-<NN>.patch, diff_slices.py), beside the audit context file; format with the part number
+)
 SCOPE_FILE_RE = r"^scope-.*\.md$"  # a scope-list report (scope-<task>.md, SCOPE_REPORT_NAME) the driver writes: never a vibe output, even when listed
 TASKGATES_PREFIX = "taskgates-"  # the file name start of every task gate file: report and green marker
 TASKGATES_SHA_NAME = (
