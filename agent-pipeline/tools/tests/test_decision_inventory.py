@@ -74,6 +74,9 @@ def _row_problems(name: str, cells: list[str], repo_root: Path, seen: set[tuple[
             problems.append(f"{where}: path {rel} is absent or outside the repo")
         elif not _symbol_defined(repo_root / rel, symbol):
             problems.append(f"{where}: symbol {symbol!r} is not defined in {rel}")
+    cite = line_problem(cells, repo_root)
+    if cite is not None:
+        problems.append(f"{name}: {cite}")
     return problems
 
 
@@ -210,7 +213,7 @@ class DecisionInventoryFormatTest(unittest.TestCase):
         self._write(
             "runtime-event-cause.md",
             [
-                _row(),
+                _row(path="src/mod.py:7"),
                 _row(path="src/mod.py:5", symbol="Router.route", kind="string", phase="03-fix-origin"),
                 _row(decides="a \\| b", symbol="RETRY_LIMIT", kind="order", phase="05-event-links"),
                 _row(symbol="RETRY_LIMIT", kind="string", phase="-", field="none: latest event of a task", status="keep"),
@@ -268,8 +271,8 @@ class DecisionInventoryFormatTest(unittest.TestCase):
         self._write(
             "runtime-event-cause.md",
             [
-                _row(path="src/bound.py:1", symbol="LEFT"),
-                _row(path="src/bound.py:1", symbol="B", phase="03-fix-origin"),
+                _row(path="src/bound.py:2", symbol="LEFT"),
+                _row(path="src/bound.py:3", symbol="B", phase="03-fix-origin"),
             ],
         )
         self.assertEqual(self._problems(), [])
@@ -334,7 +337,7 @@ class DecisionInventoryFormatTest(unittest.TestCase):
         self.assertTrue(any("symbol 'absentword' is not defined" in p for p in self._problems()))
 
     def test_dotted_class_member_passes_and_missing_member_fails(self) -> None:
-        self._write("runtime-event-cause.md", [_row(symbol="Router.route")])
+        self._write("runtime-event-cause.md", [_row(path="src/mod.py:4", symbol="Router.route")])
         self.assertEqual(self._problems(), [])
         self._write("runtime-event-cause.md", [_row(symbol="Router.missing")])
         self.assertTrue(any("symbol 'Router.missing'" in p for p in self._problems()))
@@ -401,6 +404,18 @@ class DecisionInventoryFormatTest(unittest.TestCase):
 
     def test_converted_row_is_not_line_checked(self) -> None:
         self.assertIsNone(line_problem(_cells(_row(path="src/mod.py:99", symbol="Router.route", status="converted")), self.repo))
+
+    def test_check_folder_fails_wrong_line_cite(self) -> None:
+        self._write("runtime-event-cause.md", [_row(path="src/mod.py:2", symbol="Router.route")])
+        self.assertTrue(any("line 2 is outside the span of Router.route" in p for p in self._problems()))
+
+    def test_check_folder_passes_inside_body_cite(self) -> None:
+        self._write("runtime-event-cause.md", [_row(path="src/mod.py:5", symbol="Router.route")])
+        self.assertEqual(self._problems(), [])
+
+    def test_check_folder_passes_converted_row_with_wrong_cite(self) -> None:
+        self._write("runtime-event-cause.md", [_row(path="src/mod.py:2", symbol="Router.route", status="converted")])
+        self.assertEqual(self._problems(), [])
 
     def test_check_lists_cite_problem_and_exits_nonzero(self) -> None:
         self._write(
