@@ -10,6 +10,9 @@ from datetime import UTC, datetime
 
 from . import gitx, worktree
 from .configuration import (
+    ENV_GATE_KIND,
+    ENV_SCRIPT_TIMEOUT,
+    GATE_KIND_MERGE,
     GATE_NOT_START_MARK,
     KNOWN_RED_FAILED_RE,
     KNOWN_RED_LINE,
@@ -26,8 +29,10 @@ from .configuration import (
     PREFLIGHT_SOLO_KEY,
     RED_BASE_LAST_LINE,
     RED_BASE_MISSING_LINE,
+    RED_BASE_TIMEOUT_LAST_LINE,
     SOLO_FAIL_LINE,
     SOLO_GREEN_LINE,
+    TEST_TIMEOUT_EXIT,
     WORK_DIR,
     project,
     repo_dir,
@@ -81,7 +86,7 @@ def _run_preflight(a, cfg, repo, folder, head):
         return ""
     names = final_check.gate_names(cfg, merge=True)
     print(f"preflight: running {len(cmds)} gates on the base before planning (same commands as final-test)", file=sys.stderr, flush=True)
-    env = {**os.environ, **test_env(cfg, a.dir)}
+    env = {**os.environ, **test_env(cfg, a.dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
     results = final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True))
     bad = [r for r in results if r[1] != 0]
     if not bad:
@@ -154,10 +159,11 @@ def _log_known_red(a, ids):
 
 
 def _red_base_message(bad, names, cfg, solo=None):
-    """-> the blocked text for the failed gates BAD: last lines per gate, then one line per SOLO id (its solo rerun verdict), the missing-binaries line and the fix hint (kept within PREFLIGHT_MSG_MAX)."""
+    """-> the blocked text for the failed gates BAD: last lines per gate (TIMED OUT when rc is TEST_TIMEOUT_EXIT), then one line per SOLO id (its solo rerun verdict), the missing-binaries line and the fix hint (kept within PREFLIGHT_MSG_MAX). The last line names the first gate that failed, not timed out; only when every bad gate timed out it is the timeout line."""
     detail = []
-    for c, _rc, secs, text in bad:
-        detail.append(f"gate {names.get(c, c)}: FAILED ({secs}s)")
+    for c, rc, secs, text in bad:
+        verdict = "TIMED OUT" if rc == TEST_TIMEOUT_EXIT else "FAILED"
+        detail.append(f"gate {names.get(c, c)}: {verdict} ({secs}s)")
         detail.extend("  " + line for line in text.splitlines()[-PREFLIGHT_DETAIL_LINES:])
     tail = []
     missing = _missing_binaries("\n".join(r[3] for r in bad), cfg.get(MISSING_BINARIES_KEY, []))
@@ -165,7 +171,11 @@ def _red_base_message(bad, names, cfg, solo=None):
         tail.append(RED_BASE_MISSING_LINE.format(names=", ".join(missing)))
     for test_id, passed in (solo or {}).items():
         tail.append((SOLO_GREEN_LINE if passed else SOLO_FAIL_LINE).format(id=test_id))
-    tail.append(RED_BASE_LAST_LINE.format(gate=names.get(bad[0][0], bad[0][0])))
+    failed = [r for r in bad if r[1] != TEST_TIMEOUT_EXIT]
+    if failed:
+        tail.append(RED_BASE_LAST_LINE.format(gate=names.get(failed[0][0], failed[0][0])))
+    else:
+        tail.append(RED_BASE_TIMEOUT_LAST_LINE.format(gate=names.get(bad[0][0], bad[0][0]), env=ENV_SCRIPT_TIMEOUT))
     tail_text = "\n".join(tail)
     head = "\n".join(detail)[: max(PREFLIGHT_MSG_MAX - len(tail_text) - 1, 0)]
     return f"{head}\n{tail_text}" if head else tail_text

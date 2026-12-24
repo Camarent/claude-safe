@@ -71,7 +71,7 @@ class RedBaseKnownRedTest(unittest.TestCase):
     def test_timeout_gate_with_known_failed_line_blocks(self):
         self.set_gates([("unit", f"echo 'FAILED {KNOWN} - x' >&2; exit 124")])
         msg, _err = self.run_block()
-        self.assertIn("gate unit: FAILED", msg)
+        self.assertIn("gate unit: TIMED OUT", msg)
         self.assertFalse(os.path.exists(os.path.join(self.d, LATER_NOTES_PATH)))
 
     def test_empty_known_red_blocks(self):
