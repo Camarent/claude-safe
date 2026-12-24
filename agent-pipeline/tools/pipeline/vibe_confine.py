@@ -304,18 +304,22 @@ def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
     why = env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd)
     if why:
         return why
-    stage_report = report if _reads_only(cmd, segs) else ""  # a cd into the stage dir only when nothing else in CMD can write there
-    for seg, cwd in zip(segs, _segment_cwds(cmd, segs, worktree), strict=True):
+    only_reads = _reads_only(cmd, segs)  # a cd into the stage dir or a read dir only when nothing else in CMD can write there
+    stage_report = report if only_reads else ""
+    read_dirs = (*PIPELINE_READ_DIRS, *([read] if read else [])) if only_reads else ()
+    read_cwds = _segment_cwds(cmd, segs, worktree, read_dirs, keep_pipe=True)  # the dir a read or cd is checked in
+    write_cwds = _segment_cwds(cmd, segs, worktree, read_dirs)  # the write rules keep the unknown dir after a pipe
+    for seg, cwd, write_cwd in zip(segs, read_cwds, write_cwds, strict=True):
         argv = argv_of(seg)
         body = shell_c_body(argv)
         if body is not None:
             why = _bash_reason(body, worktree, scratch, read, report)
             if why:
                 return why
-        why = _cd_reason(argv, cwd, worktree, stage_report) or git_reason(argv) or _recursive_reason(argv, worktree, cwd, read, quoted_words(seg))
+        why = _cd_reason(argv, cwd, worktree, stage_report, read_dirs) or git_reason(argv) or _recursive_reason(argv, worktree, cwd, read, quoted_words(seg))
         if why:
             return why
-        why = _relative_redirect_reason(seg, cwd, worktree) or _relative_write_reason(argv, cwd, worktree)
+        why = _relative_redirect_reason(seg, write_cwd, worktree) or _relative_write_reason(argv, write_cwd, worktree)
         if why:
             return why
         why = _runner_reason(argv)

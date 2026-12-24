@@ -23,8 +23,8 @@ PIPE_OPS = ("|", "||")  # the operators that run the cd beside them in a pipelin
 CD_NAMES = ("cd", "pushd", "popd")  # the shell words that move the shell's directory
 
 
-def _cd_dir(seg, cur, worktree):
-    """-> the real directory that the `cd TARGET` segment SEG moves the shell to, from CUR, when TARGET is one plain word naming an existing directory under WORKTREE; else None."""
+def _cd_dir(seg, cur, roots):
+    """-> the real directory that the `cd TARGET` segment SEG moves the shell to, from CUR, when TARGET is one plain word naming an existing directory under one of ROOTS; else None."""
     m = CD_SEGMENT_RE.match(seg.strip())
     if cur is None or not m:
         return None
@@ -35,16 +35,19 @@ def _cd_dir(seg, cur, worktree):
     if "~" in target or "$" in target or GLOB_OR_BRACE_RE.search(target):
         return None
     path = os.path.realpath(os.path.join(cur, target))
-    return path if os.path.isdir(path) and _under(path, worktree) else None
+    return path if os.path.isdir(path) and any(_under(path, root) for root in roots) else None
 
 
-def _segment_cwds(cmd, segs, worktree) -> list:
-    """-> for each of SEGS the directory the shell runs it in: WORKTREE, or the directory inside it that a leading `cd` before it moved the shell to. None when the shell may run
-    it elsewhere: a cd, pushd or popd that is not a plain `cd DIR` under WORKTREE, a cd in a command with a subshell, group or background job, a cd beside a pipe or `||`
-    (the cd may not persist to the next command), or a segment after a pipe or `||`. A `cd DIR && grep ... | head` keeps the directory for the grep before the pipe."""
+def _segment_cwds(cmd, segs, worktree, read_dirs=(), keep_pipe=False) -> list:
+    """-> for each of SEGS the directory the shell runs it in: WORKTREE, or the directory that a leading `cd` before it moved the shell to (under WORKTREE, or under one of READ_DIRS
+    when the caller checked that the command only reads). None when the shell may run it elsewhere: a cd, pushd or popd that is not a plain `cd DIR` under those roots, a cd in a
+    command with a subshell, group or background job, a cd beside a pipe or `||` (the cd may not persist to the next command), or a segment after a pipe or `||`. A `cd DIR && grep ... | head`
+    keeps the directory for the grep before the pipe. KEEP_PIPE: a non-cd segment after a pipe or `||` keeps the directory too, when no cd follows the leading one (for reads only)."""
     if SHELL_DIR_RE.search(cmd) is not None and BELOW_SHELL_RE.search(unquoted_text(cmd)):
         return [None] * len(segs)
     parts = split_with_separators(cmd)
+    cd_at = [k for k in range(0, len(parts), 2) if SHELL_DIR_RE.search(parts[k])]
+    only_leading_cd = cd_at in ([], [0])
     cwds, cur = [], worktree
     for k in range(0, len(parts), 2):
         seg = parts[k].strip()
@@ -54,12 +57,21 @@ def _segment_cwds(cmd, segs, worktree) -> list:
         left = parts[k - 1] if k else ""
         right = parts[k + 1] if k + 1 < len(parts) else ""
         in_pipe = left in PIPE_OPS or (is_cd and right in PIPE_OPS)
-        cwds.append(None if in_pipe else cur)
-        if is_cd and in_pipe:
-            cur = None  # a cd beside a pipe or `||` may not run or persist: the shell dir is unknown after it
-        elif is_cd:
-            cur = _cd_dir(seg, cur, worktree)
+        keeps = keep_pipe and not is_cd and only_leading_cd
+        cwds.append(None if in_pipe and not keeps else cur)
+        cur = _cwd_after(seg, k, is_cd, in_pipe, cur, worktree, read_dirs)
     return cwds
+
+
+def _cwd_after(seg, k, is_cd, in_pipe, cur, worktree, read_dirs) -> str | None:
+    """-> the directory the shell is in after segment SEG (the k-th part, CUR before it). Only a cd changes it: a cd beside a pipe or `||` may not run or persist, so the dir is
+    unknown (None) after it; a read dir counts only for the leading cd (k == 0)."""
+    if not is_cd:
+        return cur
+    if in_pipe:
+        return None
+    roots = (worktree, *read_dirs) if k == 0 else (worktree,)
+    return _cd_dir(seg, cur, roots)
 
 
 def _stage_dir(report) -> str:
@@ -76,9 +88,10 @@ def _cd_target(argv):
     return target
 
 
-def _cd_reason(argv, cwd, worktree, report="") -> str:
+def _cd_reason(argv, cwd, worktree, report="", reads=()) -> str:
     """'' when ARGV is no cd, pushd or popd, or one that moves the shell to a plain path inside WORKTREE (relative to CWD, None when the shell may be elsewhere: then only an
-    absolute path counts), or into the stage work dir of REPORT (when named). Else the deny text: a directory outside the worktree (`..`, `/etc`, a link out) or one the guard cannot resolve (`~`, `$`, a glob, `-`, no target)."""
+    absolute path counts), into the stage work dir of REPORT (when named) or into one of READS (the read-only dirs; the caller passes them only when the whole command only reads).
+    Else the deny text: a directory outside the worktree (`..`, `/etc`, a link out) or one the guard cannot resolve (`~`, `$`, a glob, `-`, no target)."""
     if not argv:
         return ""
     name = argv[0].lstrip("({")
@@ -100,7 +113,7 @@ def _cd_reason(argv, cwd, worktree, report="") -> str:
             CD_EXAMPLE,
         )
     path = target if os.path.isabs(target) or cwd is None else os.path.join(cwd, target)
-    if _under(path, worktree) or (report and _under(path, _stage_dir(report))):
+    if _under(path, worktree) or (report and _under(path, _stage_dir(report))) or any(_under(path, d) for d in reads):
         return ""
     return _retryable(
         f"`cd {target}` leaves the job worktree {worktree}. Work inside the worktree; name files there with relative paths.",

@@ -36,7 +36,18 @@ WRITE_WORDS = (
     "unlink",
     "shred",
 )  # shell words that write or delete the files they name; `sed -i` is checked on its own
-READ_ONLY_WORDS = ("ls", "cat", "grep", "head", "tail", "wc", "test")  # words that read files and write none
+READ_ONLY_WORDS = (
+    "ls",
+    "cat",
+    "grep",
+    "egrep",
+    "fgrep",
+    "find",
+    "head",
+    "tail",
+    "wc",
+    "test",
+)  # words that read files and write none (a find with an action is refused on its own)
 NO_WRITE_WORDS = ("printf", "echo", "true", "false", "cd")  # shell words that write no file themselves (a redirect is checked on its own)
 SUBSHELL_MARKS = ("$(", "`", "<(", ">(")  # substitutions: a command run inside a word that the segment split does not show
 CD_SEGMENT_RE = re.compile(rf"^cd\s+(?P<target>[^;&|<>]+?)(?:\s+2>{re.escape(DEV_NULL)})?$")  # `cd TARGET`, optional stderr redirect to DEV_NULL
