@@ -81,6 +81,7 @@ from .vibe_git import (
     is_git_call,
     segments_of,
     shell_c_body,
+    substitution_bodies,
 )
 from .vibe_log import (
     BLOCKED_LOG,
@@ -324,7 +325,7 @@ def _redirect_reason(cmd, worktree, scratch, report="") -> str:
 
 
 def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
-    """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string is checked as a command of its own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
+    """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string and the body of a `$(...)` or backtick substitution (inside double quotes too) are checked as commands of their own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
     segs = segments_of(cmd)
     why = env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd, worktree) or _xargs_brace_reason(cmd, worktree)
     if why:
@@ -337,6 +338,10 @@ def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
     write_cwds = _segment_cwds(cmd, segs, ctx)  # the write rules keep the unknown dir after a pipe
     for seg, cwd, write_cwd in zip(segs, read_cwds, write_cwds, strict=True):
         why = _seg_bash_reason(seg, cwd, write_cwd, ctx)
+        if why:
+            return why
+    for body in substitution_bodies(cmd):
+        why = _bash_reason(body, worktree, scratch, read, report)
         if why:
             return why
     return _redirect_reason(cmd, worktree, scratch, report)

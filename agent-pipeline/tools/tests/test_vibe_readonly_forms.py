@@ -287,6 +287,43 @@ class ReadOnlyFormsTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self._reason(cmd), "", cmd)
 
+    # a substitution runs its body as a command, also inside double quotes
+
+    def test_a_find_action_inside_a_substitution_is_refused(self):
+        for cmd in (
+            'echo "`find . -delete`"',
+            'echo "$(find . -delete)"',
+            'echo "x `find . -name x -delete`"',
+            'echo "it\'s $(find . -delete)"',
+            'x="$(find . -delete)"',
+            'echo "${x:-$(find . -delete)}"',
+            'echo "$(echo "$(find . -delete)")"',
+            'echo "`echo \\`find . -delete\\``"',
+            "echo `echo \\`find . -delete\\``",
+            'echo "$(case x in *) find . -delete;; esac)"',
+            'echo "$(find . -delete',
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_the_other_rules_apply_inside_a_double_quoted_substitution(self):
+        for cmd in ('echo "$(git push)"', 'echo "`git push`"', 'echo "$(grep -rn x /etc)"'):
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_a_literal_or_harmless_substitution_is_allowed(self):
+        for cmd in (
+            "echo '`find . -delete`'",
+            "echo '$(find . -delete)'",
+            'echo "\\$(find . -delete)"',
+            'echo "\\`find . -delete\\`"',
+            'echo "(find . -delete)"',
+            'echo "$(date)" "`date`" "$((1 + 2))"',
+            'echo "$(find . -name x)"',
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self._reason(cmd), "", cmd)
+
 
 if __name__ == "__main__":
     unittest.main()
