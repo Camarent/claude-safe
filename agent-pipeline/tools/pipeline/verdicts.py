@@ -193,6 +193,12 @@ def finding_lines(text):
 FINDINGS_HEADING_RE = re.compile(r"^\W*findings\W*$", re.I)  # the `Findings:` heading line of a reviewer report, plain or markdown
 LIST_ITEM_RE = re.compile(r"^(?:[-*]|\d+\.)\s+(.*)$")  # an unindented list item: dash, star or `N.`; group 1 is its text
 FINDING_START_RE = re.compile(r"^(?:nit|risky)\b", re.I)  # an unbulleted line that opens a finding, matched on the stripped line
+FINISHED_WORK_RE = re.compile(  # a later-notes line that reports a criterion as finished: no open follow-up (reports_finished_work)
+    r"^\W*(?:task-\d+(?:\s+(?:nit|risky))?(?:\s*\([^)]*\))?\s*:?\s*)?"  # optional task label: `task-8 nit (x):`
+    r"(?:(?:nit|risky)\s*:?\s*)?"  # optional nit or risky prefix
+    r"C\d+\b"  # criterion label
+    r"(?:[^\n]*?:\s*(?:DONE|PASS|MET)(?=\s*(?:$|[.\[]))|[^\n]*(?<![Nn][Oo][Tt] )\bDONE\s*$)"  # status right after a colon, or a criterion line ending in a whole word DONE (UNDONE never matches); NOT DONE never matches
+)
 
 
 def nit_items(text) -> list[str]:
@@ -220,6 +226,11 @@ def nit_items(text) -> list[str]:
         return items
     flat = finding_lines(text)
     return [" ".join(flat)] if flat else []
+
+
+def reports_finished_work(line: str) -> bool:
+    """True when a later-notes line reports a criterion as finished (`C<n>: DONE|PASS|MET` followed by the end, a full stop or `[`, or a criterion line ending in DONE), so it is no open follow-up. `NOT DONE` never matches."""
+    return FINISHED_WORK_RE.match(" ".join(line.split())) is not None
 
 
 def _has_finding(text):

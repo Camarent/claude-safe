@@ -19,6 +19,9 @@ from pipeline.fixer_report import FixHeader, add_later_line, parse_header, repor
 HEADER = "ask id: a2\nstep: merge\ncause: code\nstatus: fixed\nproof command: cs-qrun -- pytest x\n"
 
 
+INCIDENT_LINE = "task-8 nit (x): C1 the helper is wired, DONE"  # a finished-work line from the later-notes incident
+
+
 def _tmp_dir(test: unittest.TestCase) -> str:
     tmp = tempfile.mkdtemp()
     test.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
@@ -125,6 +128,21 @@ class AddLaterLineTest(unittest.TestCase):
         with open(self.later, encoding="utf-8") as fh:
             return fh.read().splitlines()
 
+    def test_finished_work_sentence_raises_and_leaves_file_unchanged(self):
+        with self.assertRaises(ValueError):
+            add_later_line(self.later, "2026-12-10", "code", INCIDENT_LINE, "fixes/fix-a2.md")
+        self.assertFalse(os.path.exists(self.later))
+
+    def test_finished_work_sentence_keeps_existing_file_bytes(self):
+        with open(self.later, "wb") as fh:
+            fh.write(b"- 2026-12-09 [code] older open follow-up | reports: fixes/fix-a1.md\n")
+        with open(self.later, "rb") as fh:
+            before = fh.read()
+        with self.assertRaises(ValueError):
+            add_later_line(self.later, "2026-12-10", "code", INCIDENT_LINE, "fixes/fix-a2.md")
+        with open(self.later, "rb") as fh:
+            self.assertEqual(fh.read(), before)
+
     def test_missing_file_is_created_with_one_line(self):
         added = add_later_line(self.later, "2026-12-10", "code", "retry wipes the branch", "fixes/fix-a2.md")
         self.assertTrue(added)
@@ -194,6 +212,13 @@ class FixReportCliTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             code, out = _run_cli(["later", "--cause", "code", "--sentence", "", "--report", "r1", "--date", "2026-12-10", "--later", later])
         self.assertEqual((code, out), (1, ""))
+
+    def test_later_rejects_finished_work_line_and_leaves_file_unchanged(self):
+        later = os.path.join(self.dir, "later.md")
+        with contextlib.redirect_stderr(io.StringIO()):
+            code, out = _run_cli(["later", "--cause", "code", "--sentence", INCIDENT_LINE, "--report", "r1", "--date", "2026-12-10", "--later", later])
+        self.assertEqual((code, out), (1, ""))
+        self.assertFalse(os.path.exists(later))
 
     def test_later_rejects_unknown_cause_in_argparse(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

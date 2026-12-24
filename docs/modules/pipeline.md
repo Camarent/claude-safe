@@ -272,7 +272,7 @@ Each module below keeps one job under `agent-pipeline/tools/`. Most were split o
 - Identical-tree skip: a Test line already green on the identical tree is skipped with its run id (`run` in [testrun.py](../../agent-pipeline/tools/testrun.py)). The verify step reads that skip as green. Only the notes of `NOT_GREEN_SKIP_NOTES` (no Test line, unreadable job diff) make a task not green.
 ## Review and PR gates
 
-- Nit-only PASS: `_later_nits` in [steps_review.py](../../agent-pipeline/tools/pipeline/steps_review.py) appends one `- task-N nit (<report id>): <finding>` line per finding of a nit-only report to the later-notes file, then `_nit_pass` writes the PASS event. A report with no finding writes no line.
+- Nit-only PASS: `_later_nits` in [steps_review.py](../../agent-pipeline/tools/pipeline/steps_review.py) appends one `- task-N nit (<report id>): <finding>` line per finding of a nit-only report to the later-notes file, then `_nit_pass` writes the PASS event. A report with no finding writes no line. A finding that reports finished work (`reports_finished_work` in `verdicts.py`: a criterion marked DONE, PASS or MET, or a criterion line ending in DONE) is skipped: it is no open follow-up.
 - Dependency alerts: a Dependabot alert gates a PR only when the PR can fix it: `fixed_on_branch` in [pr_dep_fix.py](../../agent-pipeline/tools/pipeline/pr_dep_fix.py) reads the head manifest and fails closed. See [pr-gates.md](pr-gates.md).
 
 ## Later-clear-35: final gate growth check

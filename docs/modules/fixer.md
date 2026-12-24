@@ -50,7 +50,7 @@ A pipeline-cause or code-cause fix edits files. Before this rule, those edits co
 - `--close-wave` is BLOCKED, and records nothing, when a wave member is not merged, no `merge-wN` ladder report exists, the main checkout is off the work branch, uncommitted changes lie outside `--files`, the `--subject` is not `<type>(<area>): <what>`, or a git commit fails. A red gate stops it too, and then the wave stays open.
 
 ## later.md line
-One line per fix: date, cause category, one sentence of cause, the report path. `add_later_line` (`pipeline/fixer_report.py`) adds the line once per cause: when a line with the same cause already exists, it adds the report path to that line instead of a new one.
+One line per fix: date, cause category, one sentence of cause, the report path. `add_later_line` (`pipeline/fixer_report.py`) adds the line once per cause: when a line with the same cause already exists, it adds the report path to that line instead of a new one. `add_later_line` rejects a line that reports finished work (`reports_finished_work`: a criterion marked DONE, PASS or MET, or a criterion line ending in DONE) with a ValueError, and the `later` command exits 1 with the file unchanged.
 
 ## Metrics
 Each fixer run writes one `fixer_run` row (`EV_FIXER_RUN`) to the stage's metrics log through `record_run` in `pipeline/fixer_metrics.py`. The row holds the stage, the ask ids, start and end, the run status (`fixed`, `partial`, `needs-lead` or `failed`), and tokens and cost when the session reports them. `summary_line` prints the counts for the feature retro, so the retro shows how many blocks the fixer cleared and how many came back to the lead.

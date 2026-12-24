@@ -23,6 +23,7 @@ from pipeline.configuration import (
     FIX_UNCOMMITTED_NOTE,
     LATER_NOTES_PATH,
 )
+from pipeline.verdicts import reports_finished_work
 
 HEADER_FIELDS = ("ask id", "step", "cause", "status", "proof command")
 REPORTS_SEP = ", "
@@ -124,6 +125,8 @@ def add_later_line(path: str | None, date: str, cause: str, sentence: str, repor
         raise ValueError(f"unknown fix cause: {cause!r}")
     if not _is_one_line(sentence) or not _is_one_line(report_path):
         raise ValueError("a later line takes one line of text")
+    if reports_finished_work(sentence):
+        raise ValueError(f"a later line is an open follow-up, not finished work: {sentence!r}")
     target = Path(path or LATER_NOTES_PATH)
     lines = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
     for i, line in enumerate(lines):
