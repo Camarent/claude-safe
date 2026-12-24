@@ -241,8 +241,8 @@ def _split_words(seg) -> list[str]:
         return re.findall(r"[^\s\"']+", seg)
 
 
-def argv_of(seg) -> list[str]:
-    """-> the words of SEG as the shell runs them: VAR=value words, shell keywords (SHELL_KEYWORDS), wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`."""
+def argv_of(seg, keep_path=False) -> list[str]:
+    """-> the words of SEG as the shell runs them: VAR=value words, shell keywords (SHELL_KEYWORDS), wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`; KEEP_PATH leaves argv[0] as written."""
     argv = _split_words(seg)
     owner, pending = "", 0  # owner: the wrapper word the loop is inside; pending: its positional words still to skip
     while argv:
@@ -254,7 +254,7 @@ def argv_of(seg) -> list[str]:
             owner, pending = head, WRAPPER_POSITIONAL.get(head, 0)
             argv = argv[1:]
         elif owner == "env" and (raw in ENV_SPLIT_OPTS or raw.startswith(ENV_SPLIT_PREFIXES)):
-            return _env_split(raw, argv)
+            return _env_split(raw, argv, keep_path)
         elif owner and raw.startswith("-"):
             argv = argv[2:] if raw in WRAPPER_VALUE_OPTS.get(owner, ()) else argv[1:]
         elif owner and pending:
@@ -262,17 +262,17 @@ def argv_of(seg) -> list[str]:
             argv = argv[1:]
         else:
             break
-    if argv:
+    if argv and not keep_path:
         argv = [os.path.basename(argv[0]), *argv[1:]]
     return argv
 
 
-def _env_split(raw, argv) -> list[str]:
+def _env_split(raw, argv, keep_path=False) -> list[str]:
     """-> the words of an `env -S` call: the split string (a command line of its own) then the words after it. RAW is argv[0] of ARGV."""
     if raw in ENV_SPLIT_OPTS:  # the value is the next word
-        return argv_of(argv[1] if len(argv) > 1 else "") + argv[2:]
+        return argv_of(argv[1] if len(argv) > 1 else "", keep_path) + argv[2:]
     text = raw.split("=", 1)[1] if raw.startswith("--split-string=") else raw[2:]  # the value is attached to the option
-    return argv_of(text) + argv[1:]
+    return argv_of(text, keep_path) + argv[1:]
 
 
 def shell_c_body(argv):

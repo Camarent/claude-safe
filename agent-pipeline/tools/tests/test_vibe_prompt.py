@@ -113,6 +113,12 @@ class RenderTest(unittest.TestCase):
             "the prompt names the allowed .work/ files (the task's Outputs), not a flat ban",
         )
 
+    def test_prompt_names_the_refused_dollar_command_word(self):
+        """The guard refuses a command name holding a `$`; the prompt names that refusal and the way out (a literal name, write_file for a script body)."""
+        self.assertIn("A command name holding a `$` (`$cmd f`", vibe_prompt.tool_notes())
+        self.assertIn("is refused in bash: write the command name literally", vibe_prompt.tool_notes())
+        self.assertIn("put a script body in a file with the write_file tool", vibe_prompt.tool_notes())
+
     def test_xargs_wording_agrees_with_the_guard(self):
         """The prompt says xargs is refused only for a refused read it runs; the guard allows `echo a | xargs grep -n x`."""
         self.assertIn(

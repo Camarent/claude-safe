@@ -39,13 +39,13 @@ def _cd_dir(seg, cur, roots):
     return path if os.path.isdir(path) and any(_under(path, root) for root in roots) else None
 
 
-def _xargs_argv(seg) -> list:
+def _xargs_argv(seg, keep_path=False) -> list:
     """-> the words SEG runs through `xargs` (argv_of from that word on), [] when it runs none. `xargs` counts as any word, behind a wrapper or a shell keyword (`env xargs`, `then xargs`), unless a tree reader comes first (`grep -rn xargs d` searches for it). The words xargs adds come from stdin, which the guard cannot see."""
     words = _split_words(seg)
     for k, word in enumerate(words):
         name = os.path.basename(word)
         if name == "xargs":
-            return argv_of(shlex.join(words[k:]))
+            return argv_of(shlex.join(words[k:]), keep_path)
         if name in RECURSIVE_GREPS or name in TREE_READERS:
             break
     return []
