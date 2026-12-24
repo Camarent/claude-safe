@@ -38,6 +38,10 @@ The cover review returns `BLOCKED` when:
 
 A `BLOCKED` result stops the feature with the message `plan-review BLOCKED: another phase needed`. The lead decides.
 
+## Variant check (every review kind)
+
+`VARIANT_CHECK` in the review brief (`build_prompt`) asks the reviewer to list, from the code, every existing user-facing variant of a path that a task or phase replaces or moves from the user to the server: option, flag, setting, input form or command form. Variants the request never names count too. Each variant without a test gets one `GAP: variant <name> of <path> has no test (<task or phase>)` line. The plan-reviewer agent file carries the same check in its own words.
+
 ## Verdict format
 
 The reviewer writes its report to the report path named in the prompt. A `VERDICT:` line ends the report (the parser takes the last one). It is one of:

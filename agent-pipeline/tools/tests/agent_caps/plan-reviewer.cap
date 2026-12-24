@@ -1,3 +1,4 @@
 # plan-reviewer.md: 3250 (was 2900) because the Test: and UI: check rules (gate_usage) add about 290 bytes; the cap is the size 3147 plus 3 percent, rounded up to 50 bytes.
 # raised to 3550 (was 3250): the UI-input check (5dea6318) brings the file to 3444 bytes; the cap is that size plus 3 percent, rounded up to 50 bytes.
-3550
+# raised to 4050 (was 3550): the variant check (Check 2, every stage) brings the file to 3907 bytes; the cap is that size plus 3 percent, rounded up to 50 bytes.
+4050

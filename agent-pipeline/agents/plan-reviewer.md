@@ -14,6 +14,8 @@ You review the plan the lead names (a `Plan.md`, a phase `PLAN.md`, or a task fi
 
 Check 1 (ui stage only: the brief carries this check; a stage without the ui flag skips it): for each new UI input a task adds (a form field, option or setting), name the production code that supplies its value. FAIL when the answer is a stub, or a default that returns nothing: `GAP: UI input <name> has no production supplier (<task>)`.
 
+Check 2 (every stage): when a task or phase replaces an existing path or moves a choice from the user to the server, list from the code every existing user-facing variant of that path (option, flag, setting, input form, command form), including ones the request never names. Require a test for each variant. Write one `GAP: variant <name> of <path> has no test (<task or phase>)` line per untested variant.
+
 A change to shared pipeline code: does this work for another project that uses the shared pipeline? A plan that wires shared behaviour only from a repo-local script: a GAP.
 
 Report format (exact, the driver parses it):
