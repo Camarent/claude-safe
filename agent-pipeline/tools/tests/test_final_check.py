@@ -177,6 +177,58 @@ class GrowthGateTest(unittest.TestCase):
         out, _d = self._main([("full", "exit 0")], [("exit 0", 0, 200, "")], growth={"baseline_s": {}})
         self.assertEqual(out, "VERDICT: DONE\n1 of 1 commands passed\nok (200s) exit 0\n")
 
+    def _blocked(self, growth, stage=""):
+        """-> (stdout, run_all mock) of main with a raw `gate_time_growth` value (may be null or a list): the run must never start."""
+        d = tracked_mkdtemp()
+        cfg = {"gates": [{"name": "full", "cmd": "exit 0"}], "gate_time_growth": growth}
+        with open(f"{d}/pipeline.json", "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        out = io.StringIO()
+        run = unittest.mock.Mock(return_value=[("exit 0", 0, 200, "")])
+        with (
+            unittest.mock.patch.object(fc, "run_all", run),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(fc.main(["--dir", d, *(["--stage", stage] if stage else [])]), 0)
+        return out.getvalue(), run, d
+
+    def test_null_growth_is_blocked_not_a_traceback(self):
+        out, run, _d = self._blocked(None)
+        self.assertTrue(out.startswith("VERDICT: BLOCKED\n"))
+        self.assertIn("`gate_time_growth` must be an object", out)
+        run.assert_not_called()
+
+    def test_list_growth_is_blocked(self):
+        out, run, _d = self._blocked([{"baseline_s": {"full": 100}}])
+        self.assertTrue(out.startswith("VERDICT: BLOCKED\n"))
+        self.assertIn("`gate_time_growth` must be an object", out)
+        run.assert_not_called()
+
+    def test_list_baseline_is_blocked(self):
+        out, run, _d = self._blocked({"baseline_s": ["full"]})
+        self.assertTrue(out.startswith("VERDICT: BLOCKED\n"))
+        self.assertIn("`gate_time_growth.baseline_s` must be an object", out)
+        run.assert_not_called()
+
+    def test_string_max_pct_is_blocked(self):
+        out, run, _d = self._blocked({"baseline_s": {"full": 100}, "max_pct": "25"})
+        self.assertTrue(out.startswith("VERDICT: BLOCKED\n"))
+        self.assertIn("`gate_time_growth.max_pct` must be a number", out)
+        run.assert_not_called()
+
+    def test_unknown_baseline_name_is_blocked_and_run_all_never_called(self):
+        out, run, _d = self._blocked({"baseline_s": {"fulll": 100}})
+        self.assertTrue(out.startswith("VERDICT: BLOCKED\n"))
+        self.assertIn("names no gate: fulll", out)
+        run.assert_not_called()
+
+    def test_blocked_run_writes_no_growth_line_or_gate_metric(self):
+        out, run, d = self._blocked({"baseline_s": {"nope": 100}}, stage="s")
+        self.assertNotIn("gate time", out)
+        self.assertFalse(os.path.exists(os.path.join(d, fc.WORK_DIR, "s", fc.METRICS_LOG)))
+        run.assert_not_called()
+
 
 class FinalStepChoice(OrchHarness):
     def run_to_final(self):

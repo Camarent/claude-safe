@@ -325,6 +325,22 @@ def run_final(cfg, repo, env, base=None, runner=run_group):
     return res, cleared
 
 
+def validate_growth(cfg, gates):
+    """Raises ConfigError when `gate_time_growth` has a bad shape, before any gate runs: it is an object, `baseline_s` an object whose names are gates of GATES (gate name -> gate names of gate_names), `max_pct` a number when set. GATES = {cmd: name}."""
+    growth = cfg[GATE_TIME_GROWTH_KEY]
+    if not isinstance(growth, dict):
+        raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}` must be an object, got {growth!r}")
+    baseline = growth.get("baseline_s", {})
+    if not isinstance(baseline, dict):
+        raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}.baseline_s` must be an object {{gate: seconds}}, got {baseline!r}")
+    if "max_pct" in growth and type(growth["max_pct"]) not in (int, float):
+        raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}.max_pct` must be a number, got {growth['max_pct']!r}")
+    known = set(gates.values())
+    unknown = sorted(name for name in baseline if name not in known)
+    if unknown:
+        raise ConfigError(f"pipeline.json: `{GATE_TIME_GROWTH_KEY}.baseline_s` names no gate: {', '.join(unknown)}")
+
+
 def growth_check(cfg, results, gates):
     """-> (results, lines): with every command green (a red run's time means nothing), each gate over its gate_time_growth baseline turned red (rc 1, its growth line as the text); lines = the growth lines of the gates still within their baseline. GATES = {cmd: name}. Results unchanged when no baseline is set."""
     growth = cfg[GATE_TIME_GROWTH_KEY]
@@ -421,6 +437,11 @@ def main(argv=None):
         print("VERDICT: FAIL\nno `gates`, `gates_merge` or `gates_final` in pipeline.json: nothing to run")
         return 0
     gates = gate_names(cfg, merge=True, final=True)
+    try:
+        validate_growth(cfg, gates)
+    except ConfigError as err:
+        print(f"VERDICT: BLOCKED\n{err}")  # a bad setting is found before any gate runs: nothing to time or record
+        return 0
     env = final_env(cfg, a.dir, repo)
     if a.stage:
         env[ENV_GATE_KIND] = GATE_KIND_FULL  # qrun records the run as a full gate run (gate_timing: full limit)
