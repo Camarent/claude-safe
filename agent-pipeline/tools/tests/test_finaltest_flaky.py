@@ -8,6 +8,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from audit import final_check
 from pipeline import gate_record, phases, pr_ops, steps_finaltest
 from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, PRE_EXISTING_RED
 from tests.support.gitrepo import git
@@ -73,7 +74,9 @@ class TriageRunTest(unittest.TestCase):
 
     def test_growth_red_report_is_fix_without_a_rerun(self):
         run, seen = runner_red_where(set())
-        text = REPORT + "gate time unit: 300s, baseline 100s, +200% (max +25%)\n"
+        cmd = "scripts/dev.sh check"
+        growth = "gate time unit: 300s, baseline 100s, +200% (max +25%)"
+        text = final_check.report([(cmd, 1, 5, growth)], gates={cmd: "unit"})  # the exact text final_check prints
         verdict, reason = steps_finaltest.triage(CFG, self.d, {}, text, self.head, runner=run)
         self.assertEqual((verdict, seen), (FAIL, []))
         self.assertIn("gate time growth", reason)
