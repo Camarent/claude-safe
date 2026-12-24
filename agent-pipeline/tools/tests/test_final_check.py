@@ -122,6 +122,62 @@ class FinalCheckTest(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.join(d, fc.WORK_DIR)), [])
 
 
+class GrowthGateTest(unittest.TestCase):
+    def _main(self, gates, results, growth=None, stage=""):
+        d = tracked_mkdtemp()
+        cfg = {"gates": [{"name": n, "cmd": c} for n, c in gates]}
+        if growth is not None:
+            cfg["gate_time_growth"] = growth
+        with open(f"{d}/pipeline.json", "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        out = io.StringIO()
+        with (
+            unittest.mock.patch.object(fc, "run_all", return_value=results),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(fc.main(["--dir", d, *(["--stage", stage] if stage else [])]), 0)
+        return out.getvalue(), d
+
+    def test_red_gate_plus_slow_gate_adds_no_growth_failure(self):
+        out, _d = self._main(
+            [("a", "exit 3"), ("b", "exit 0")],
+            [("exit 3", 3, 5, "boom"), ("exit 0", 0, 900, "")],
+            growth={"baseline_s": {"b": 100}, "max_pct": 25},
+        )
+        self.assertTrue(out.startswith("VERDICT: FAIL"))
+        self.assertIn("gate a: FAILED (5s) exit 3", out)
+        self.assertNotIn("gate time", out)  # b is 900s over its 100s baseline, but the run is red: no growth check
+
+    def test_over_baseline_gate_turns_red_with_growth_line_and_red_metric(self):
+        out, d = self._main(
+            [("full", "exit 0")],
+            [("exit 0", 0, 200, "")],
+            growth={"baseline_s": {"full": 100}, "max_pct": 25},
+            stage="s",
+        )
+        self.assertTrue(out.startswith("VERDICT: FAIL"))
+        self.assertIn("gate full: FAILED (200s) exit 0", out)
+        self.assertIn("gate time full: 200s, baseline 100s, +100% (max +25%)", out)
+        with open(os.path.join(d, fc.WORK_DIR, "s", fc.METRICS_LOG), encoding="utf-8") as f:
+            recs = [json.loads(x) for x in f]
+        self.assertEqual([(r["gate"], r["rc"]) for r in recs], [("full", 1)])
+
+    def test_within_baseline_gate_stays_green_and_line_follows_report(self):
+        out, _d = self._main(
+            [("full", "exit 0")],
+            [("exit 0", 0, 110, "")],
+            growth={"baseline_s": {"full": 100}, "max_pct": 25},
+        )
+        self.assertTrue(out.startswith("VERDICT: DONE"))
+        line = "gate time full: 110s, baseline 100s, +10% (max +25%)"
+        self.assertGreater(out.index(line), out.index("commands passed"))
+
+    def test_empty_baseline_keeps_report_as_before(self):
+        out, _d = self._main([("full", "exit 0")], [("exit 0", 0, 200, "")], growth={"baseline_s": {}})
+        self.assertEqual(out, "VERDICT: DONE\n1 of 1 commands passed\nok (200s) exit 0\n")
+
+
 class FinalStepChoice(OrchHarness):
     def run_to_final(self):
         self.answer(self.next(), "VERDICT: DONE")  # dev

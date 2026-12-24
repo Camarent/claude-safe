@@ -40,6 +40,7 @@ from pipeline.configuration import (
     GATE_NOT_START_MARK,
     GATE_NOT_START_RC,
     GATE_PARALLEL_KEY,
+    GATE_TIME_GROWTH_KEY,
     GATE_TIME_WARN_KEY,
     METRICS_LOG,
     WORK_DIR,
@@ -324,6 +325,23 @@ def run_final(cfg, repo, env, base=None, runner=run_group):
     return res, cleared
 
 
+def growth_check(cfg, results, gates):
+    """-> (results, lines): with every command green (a red run's time means nothing), each gate over its gate_time_growth baseline turned red (rc 1, its growth line as the text); lines = the growth lines of the gates still within their baseline. GATES = {cmd: name}. Results unchanged when no baseline is set."""
+    growth = cfg[GATE_TIME_GROWTH_KEY]
+    baseline = growth.get("baseline_s") or {}
+    if not baseline or any(rc for _c, rc, _s, _t in results):
+        return results, []
+    secs = {gates.get(c, c): s for c, _rc, s, _t in results}
+    where = {gates.get(c, c): c for c, *_rest in results}
+    out, within = list(results), []
+    for name, (line, over) in zip(baseline, gate_timing.growth_lines(secs, growth), strict=True):  # growth_lines: one line per baseline, in its order
+        if over:
+            out = [(c, 1, s, line) if c == where[name] else (c, rc, s, t) for c, rc, s, t in out]
+        else:
+            within.append(line)
+    return out, within
+
+
 def base_red_lines(cleared, gates=None, base=""):
     """One `red on base` line per command CLEARED against the stage base: red there too, not this stage's fault."""
     gates = gates or {}
@@ -411,13 +429,14 @@ def main(argv=None):
             results, cleared = run_final(cfg, repo, env, base=base)
     else:
         results, cleared = run_final(cfg, repo, env)
+    results, growth_ok = growth_check(cfg, results, gates)
     if a.stage:
         for w in log_gate_cmds(
             os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, base_red=cleared, limits=cfg[GATE_TIME_WARN_KEY]
         ):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
     out = report(results, gates)
-    lines = base_red_lines(cleared, gates, a.base_head[:12] or repo)
+    lines = [*growth_ok, *base_red_lines(cleared, gates, a.base_head[:12] or repo)]
     print("\n".join([out, *lines]) if lines else out)
     return 0
 

@@ -68,7 +68,7 @@ Cache: every dev.sh tool lives in `./.uv` (or `DEV_UV_DIR`; worktrees share one 
 
 The CI-like PATH (`ci_gate_path`) is the project venv bin, then the system dirs of the setting `CI_PATH` (env `CS_CI_PATH`). The CI-like PATH prefixes the project venv bin. The old `ci_like_path` key in `pipeline.json` is ignored with a warning (test `test_legacy_ci_like_path_key_is_ignored_with_a_warning`). The old env `CS_CI_LIKE_PATH` is still read as a fallback, with a warning that names `CS_CI_PATH`.
 
-Gate timing: each gate run is timed against `gate_time_warn_s` in pipeline.json (`unit` 120, `merge` 300, `full` 540 s); an overrun warns in the metrics, never changes the exit code. `dev_gate_audit` warns on full-gate runs, repeats, slow Bash calls; the DONE verdict stands.
+Gate timing: each gate run is timed against `gate_time_warn_s` in pipeline.json (`unit` 120, `merge` 300, `full` 540 s); an overrun warns in the metrics, never changes the exit code. `dev_gate_audit` warns on full-gate runs, repeats, slow Bash calls; the DONE verdict stands. Gate growth: `gate_time_growth` in pipeline.json (`{"baseline_s": {gate name: seconds}, "max_pct": 25}`) turns a final-gate command red when its run grows over its baseline by more than `max_pct` percent; the report names the gate and the growth. Default: no baseline, so off. Final gate only, not the merge or task gates. Set each baseline from a green run with the same `gate_slots`; raise it by hand when the growth is intended.
 
 In the container the full suite also runs as `cs-ptest`; after a stage-sequence change add a case to `tests/test_stage_sequence.py`.
 
