@@ -3,6 +3,13 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.42] - 2026-12-24
+
+### Changed
+
+- comments say do_wave sets the test worker env
+- state test worker env names have no caller yet
+
 ## [0.6.41] - 2026-12-24
 
 ### Added

@@ -37,6 +37,7 @@ from pipeline.configuration import (
     project,
 )
 from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
+from pipeline.gate_workers import jobs_default
 from pipeline.session_procs import kill_members, session_members
 from ptest_db import db_fixture_tests
 
@@ -405,7 +406,7 @@ def skips_fail_run(skipped):
 def build_parser():
     """-> the argument parser of the ptest command line."""
     ap = argparse.ArgumentParser()
-    ap.add_argument("--jobs", type=int, default=min(32, os.cpu_count() or 4))
+    ap.add_argument("--jobs", type=int, default=jobs_default(os.environ, min(32, os.cpu_count() or 4)))
     ap.add_argument("--dir", default=os.path.join(HERE, "tests"))
     ap.add_argument("--cov", action="store_true", help="measure coverage (parallel data files, combined, reported against pyproject fail_under)")
     ap.add_argument("--cov-xml", metavar="PATH", help="also write the combined coverage as XML to PATH (implies --cov)")

@@ -22,6 +22,7 @@ class Ctx:
         self.sessions = sum(1 for e in evs if e.get("ev") == EV_DISPATCH and e.get("agent") != "script")  # loop guard (all model sessions)
         self.cost = sum(r.get("cost_usd", 0.0) for r in sessions if r.get("ev") == "session")  # budget covers the whole stage, also after a restart
         self.sess = []  # session lines of the current wave
+        self.test_workers = {}  # test worker env of the current wave (set by do_wave from gate_workers.env); {}: no cap
 
     def tasks(self) -> dict[str, str]:
         """-> {dispatch id: task id} from orch.jsonl."""

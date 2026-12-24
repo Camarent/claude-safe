@@ -115,7 +115,7 @@ Plan lint (`plan_lint.py`, constants in `configuration/planning.py`): errors `sh
 ORCH_MAX_DISPATCH (example value 40; unset: the task-based formula in `pipeline/limits.py` `heavy_limit`: a fixed part from the stage flags plus a per-task share, Sonnet-owned and Haiku-owned tasks weighted differently) | ORCH_MAX_OPUS=3 | ORCH_GATED=publisher (outward-facing agents need the owner via the main session).
 
 ## Running the pipeline's own tests (ptest)
-`cs-ptest [--jobs N] [--dir D] [PATTERN...]` runs the test files in parallel, prints the slowest files and `N files, F failed, T s`. Exit 0 = every file passes. Patterns select files by name.
+`cs-ptest [--jobs N] [--dir D] [PATTERN...]` runs the test files in parallel, prints the slowest files and `N files, F failed, T s`. Exit 0 = every file passes. Patterns select files by name. `--jobs` defaults to the CPU count (max 32), lowered to `PIPELINE_TEST_WORKERS` when that is a positive integer.
 
 ## Caveman (terse output)
 Only the full skill text saves tokens; a compact paragraph did not. ON for all agents except docs-writer and publisher. The skill is inlined in agent files between `<!-- caveman:begin/end -->` (frontmatter `skills:` does not preload here). Edit `skills/caveman/SKILL.md`, then `python3 tools/sync_caveman.py`. To turn one agent off: delete its block and its `sync_caveman.py` entry.
