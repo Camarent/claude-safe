@@ -12,7 +12,8 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
 import wt
-from pipeline import graph
+from pipeline import graph, util
+from pipeline.configuration import DEV, DONE, EV_REPORT, ORCH_LOG, WORK_DIR
 from pipeline.worktree_base import layout
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -78,6 +79,9 @@ class RetryGateOnlyTest(unittest.TestCase):
     def test_settled_job_with_branch_kept_is_not_held_open(self):
         """graph: a settled job (content already merged) counts as job-gone, so the wave merge is not held open by it."""
         self._job()
+        util.append_event(
+            os.path.join(self.t, WORK_DIR, "s", ORCH_LOG), {"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": DONE}
+        )  # a commit-less settled job needs its dev DONE report
         self.assertEqual(wt.merge(self.t, "s", T1)["."], "merged")
         a = SimpleNamespace(stage="s", dir=self.t)
         ev = sorted(graph.STARTED_EVENTS)[0]

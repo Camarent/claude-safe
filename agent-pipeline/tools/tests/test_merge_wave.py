@@ -9,7 +9,8 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
 import wt
-from pipeline import gate_record
+from pipeline import gate_record, util
+from pipeline.configuration import DEV, DONE, EV_REPORT, ORCH_LOG, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1, T2 = "task-1", "task-2"  # task ids; asserts use these names, not literals (path-dependent check)
@@ -80,6 +81,9 @@ class MergeWaveTest(unittest.TestCase):
             f.write("task-1")
         wt.commit(self.t, "s", T1, "feat(x): add a")
         job_sha = subprocess.run(["git", "-C", r["root"], "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        util.append_event(
+            os.path.join(self.t, WORK_DIR, "s", ORCH_LOG), {"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": DONE}
+        )  # a commit-less settled job needs its dev DONE report
         sh("-C", self.m, "merge", "--ff-only", job_sha)  # the job's own commit on the stage branch (a cherry-pick kept the sha only within one second)
         with open(f"{self.m}/a", "w") as f:
             f.write("later")
