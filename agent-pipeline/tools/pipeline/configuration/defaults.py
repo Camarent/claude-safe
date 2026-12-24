@@ -79,6 +79,10 @@ AUDITOR_MAX_LIST_FILES = (
 AUDITOR_ESCALATE_MAX_TURNS = 80  # `--max-turns` of the Opus rerun after an auditor ESCALATE; pipeline.json `auditor_escalate_max_turns`, 0 = no cap
 REMIT_MATCH_CHARS = 30  # a report line names a checklist item when it holds the first this-many characters of the item text (case-insensitive)
 GATE_TIME_WARN_DEFAULT = {"unit": 120, "merge": 300, "full": 540}  # seconds per gate kind; the `gate_time_warn_s` default
+GATE_TIME_GROWTH_DEFAULT = {
+    "baseline_s": {},
+    "max_pct": 25,
+}  # the `gate_time_growth` default: baseline_s {gate name: seconds} (empty = no check); max_pct = most a gate may grow over its baseline, in percent
 MERGE_ONLY_TESTS_DEFAULT: list[str] = []  # the `merge_only_tests` default: test files only the merge gate runs
 DB_FIXTURE_NOTICE_DEFAULT = "ptest: {count} db-fixture test(s) not run by ptest, e.g. {names}; run them with: scripts/dev.sh pytest {files}"  # the `db_fixture_notice` default: ptest's notice line; {count}, {names} (first ones shown), {files} (their test files) are filled in
 HOME_GUARD_PATHS_DEFAULT: list[str] = [
@@ -221,6 +225,7 @@ PROJECT_DEFAULTS: dict = {
     "e2e_globs": [],  # globs of Predicted paths that make a task end-to-end (plan_e2e.py); [] = no check
     "e2e_harness": [],  # repo files of the end-to-end harness (plan_e2e.py); [] = no harness check
     "gate_time_warn_s": GATE_TIME_WARN_DEFAULT,  # seconds per gate kind {"unit", "merge", "full"} above which a gate run is slow
+    "gate_time_growth": GATE_TIME_GROWTH_DEFAULT,  # {"baseline_s": {gate name: seconds}, "max_pct": percent}: a gate over its baseline by more than max_pct is flagged; empty baseline_s = no check
     "merge_only_tests": MERGE_ONLY_TESTS_DEFAULT,  # test files run only by the merge gate (gates_merge), never by a task's Test line or the unit gates
     "db_fixture_notice": DB_FIXTURE_NOTICE_DEFAULT,  # ptest's notice line for test functions that take the db fixture and that ptest does not run
     "dev_gate_full_cmds": DEV_GATE_FULL_CMDS_DEFAULT,  # commands the dev gate runs in full (dev_gate_audit); [] = none
@@ -252,6 +257,7 @@ GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
 GATE_BASE_CHECK_KEY = "gate_base_check"  # the PROJECT_DEFAULTS key above
 GATE_COLLISION_RERUNS_KEY = "gate_collision_reruns"  # the PROJECT_DEFAULTS key above
 GATE_TIME_WARN_KEY = "gate_time_warn_s"  # the PROJECT_DEFAULTS key above: seconds per gate kind before a gate run is noted as slow
+GATE_TIME_GROWTH_KEY = "gate_time_growth"  # the PROJECT_DEFAULTS key above: per-gate baseline seconds and the most growth over it
 MERGE_ONLY_TESTS_KEY = "merge_only_tests"  # the PROJECT_DEFAULTS key above: test files only the merge gate runs
 DB_FIXTURE_NOTICE_KEY = "db_fixture_notice"  # the PROJECT_DEFAULTS key above: ptest's notice line for db-fixture tests
 DEV_GATE_FULL_CMDS_KEY = "dev_gate_full_cmds"  # the PROJECT_DEFAULTS key above: the dev gate's full commands
