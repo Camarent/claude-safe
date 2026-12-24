@@ -149,6 +149,7 @@ MISSING_BINARY_MARK = "must be installed"  # a failing gate line with this text 
 MISSING_BINARIES_KEY = "missing_binaries"  # the PROJECT_DEFAULTS key above
 RED_BASE_MISSING_LINE = "missing binaries: {names} (install them, then rerun)"  # red-base message line naming the missing binaries
 RED_BASE_LAST_LINE = "blocked: base is red: {gate}; fix the base first"  # the last line of the red-base message
+RED_BASE_TIMEOUT_LAST_LINE = "blocked: base gates timed out: {gate}; raise {env} (seconds per gate) or speed the gate up"  # the last line of the red-base message when every bad gate hit its time limit (no red test on the base)
 KNOWN_RED_FAILED_RE = r"^FAILED (\S+)"  # a pytest short-summary line; group 1 = the failed test id
 PREFLIGHT_SOLO_DEFAULT = "scripts/dev.sh pytest {ids}"  # default command of the preflight solo rerun: runs the failed test ids alone; "" = no rerun
 PREFLIGHT_SOLO_IDS_MARK = "{ids}"  # placeholder in the solo rerun command for the shell-quoted failed test ids

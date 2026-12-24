@@ -98,7 +98,8 @@ class RedBasePreflightTest(unittest.TestCase):
         self.set_gates([("slow", "sh -c 'exit 124'")])
         self.a.known_red = ["slow"]
         msg = branches.red_base_block(self.a)
-        self.assertEqual(msg.splitlines()[-1], "blocked: base is red: slow; fix the base first", msg)
+        self.assertIn("gate slow: TIMED OUT", msg)
+        self.assertNotIn("base is red", msg.splitlines()[-1])
 
     def test_missing_binary_line_names_binaries_above_last_line(self):
         assertion = "AssertionError: ffmpeg and ffprobe must be installed to run these tests"

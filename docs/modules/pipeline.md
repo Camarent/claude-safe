@@ -272,3 +272,7 @@ Each module below keeps one job under `agent-pipeline/tools/`. Most were split o
 
 - Nit-only PASS: `_later_nits` in [steps_review.py](../../agent-pipeline/tools/pipeline/steps_review.py) appends one `- task-N nit (<report id>): <finding>` line per finding of a nit-only report to the later-notes file, then `_nit_pass` writes the PASS event. A report with no finding writes no line.
 - Dependency alerts: a Dependabot alert gates a PR only when the PR can fix it: `fixed_on_branch` in [pr_dep_fix.py](../../agent-pipeline/tools/pipeline/pr_dep_fix.py) reads the head manifest and fails closed. See [pr-gates.md](pr-gates.md).
+
+## Later-clear-34: preflight gate limit and timeout message
+- Preflight gate limit: `branches._run_preflight` runs the base gates and the solo rerun with `ENV_GATE_KIND` set to `GATE_KIND_MERGE`, so qrun gives each gate the script time limit (`ORCH_SCRIPT_TIMEOUT`, default `SCRIPT_TIMEOUT_S`) and not the agent-tool cap `GATE_TIMEOUT_S`. The test is `test_preflight_timeout.py`.
+- Timeout message: a gate that exits `TEST_TIMEOUT_EXIT` (124) is named `TIMED OUT` in the red-base message, not `FAILED`. When every bad gate timed out, the last line is `RED_BASE_TIMEOUT_LAST_LINE`: it says the base gates timed out, names the gate and `ORCH_SCRIPT_TIMEOUT`, and does not say the base is red. When a failed gate is also bad, the last line stays `RED_BASE_LAST_LINE` and names that failed gate. A timed-out base writes no preflight marker and a known-red id does not let it through.
