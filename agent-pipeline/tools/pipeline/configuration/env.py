@@ -74,10 +74,8 @@ SCRATCH_ADD_AGENTS = (
 SCRATCH_ADD_DIR = "/tmp"  # noqa: S108  # a read permission for the container scratch space, not a file the pipeline creates  # nosec B108  # the one extra dir SCRATCH_ADD_AGENTS may read (a read permission for the container scratch space, not a file the pipeline creates)
 ADD_DIR_FLAG = "--add-dir"  # lets the session cd and read below the project root, outside its cwd; inserted before the prompt's `--`
 ENV_PROJECT_ROOT = "PIPELINE_PROJECT_ROOT"  # project dir the driver was started with; default DEFAULT_WORKSPACE
-ENV_TEST_WORKERS = "PIPELINE_TEST_WORKERS"  # test worker count of ptest (--jobs default, lowered to it when positive); gate_workers.env builds its value, no step sets it yet (pipeline/gate_workers.py)
-PYTEST_XDIST_WORKERS_ENV = (
-    "PYTEST_XDIST_AUTO_NUM_WORKERS"  # pytest-xdist worker count; same value as ENV_TEST_WORKERS from gate_workers.env, no step sets it yet
-)
+ENV_TEST_WORKERS = "PIPELINE_TEST_WORKERS"  # test worker count of ptest (--jobs default, lowered to it when positive); gate_workers.env builds its value; driver do_wave sets it for every step of the wave (pipeline/gate_workers.py)
+PYTEST_XDIST_WORKERS_ENV = "PYTEST_XDIST_AUTO_NUM_WORKERS"  # pytest-xdist worker count; same value as ENV_TEST_WORKERS from gate_workers.env; driver do_wave sets it for every step of the wave
 TEST_WORKER_ENV_NAMES = (ENV_TEST_WORKERS, PYTEST_XDIST_WORKERS_ENV)  # every env name that caps the test workers of one step
 ADD_DIRS_KEY = "add_dirs"  # pipeline.json key: list of dirs replacing the project root for ADD_DIR_AGENTS
 DEFAULT_GATED = "publisher"
