@@ -3,6 +3,27 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.43] - 2026-12-24
+
+### Fixed
+
+- check substitution bodies as commands, also inside double quotes
+- refuse a tree read beside a backtick; split vibe_brace from vibe_confine
+- refuse a partly quoted glob in a find word, also behind a comment; no unquoted glob flag on xargs pattern
+- prompt says xargs refused only when its words are refused
+- repoint inventory rows to vibe_cd and insert tools dir in wt path test
+
+### Changed
+
+- bundle guard settings into GuardContext for the bash segment rules
+- providers.md names the write and redirect guards, not _cd_reason
+- repoint stale line cites in runtime-sessions rows
+- split per-segment loop bodies out of _segment_cwds and _bash_reason to clear CCN gate
+- move read-dir cd allowance out of Command rewrites
+- extract _cwd_after from _segment_cwds to clear CCN
+- move the cd rules from vibe_confine to vibe_cd
+- move final-docs note out of the routing table
+
 ## [0.6.42] - 2026-12-24
 
 ### Changed
