@@ -9,6 +9,7 @@ import fnmatch
 import json
 import os
 import time
+from pathlib import Path
 
 from . import gitx, util
 from .configuration import (
@@ -25,10 +26,13 @@ from .configuration import (
     MAIN_UNSAVED_STATE,
     MAIN_WRITE_NOTE,
     MAIN_WRITE_PATCH,
+    NO_COMMIT_NOTE,
     WORK_DIR,
 )
 from .linkguard import ERRORS, PATHSPEC_LITERAL, _revert, merging
-from .worktree import git, layout
+from .plan_files import paths_in
+from .worktree import empty_job, git, layout, live_job, marked_merged
+from .worktree_marks import _recorded_merged
 
 RENAME_CODES = ("R", "C")  # a porcelain rename/copy entry is followed by the source path as its own entry
 GUARD_GLOBS_KEY = "main_guard_ignore_globs"  # pipeline.json key that replaces MAIN_GUARD_IGNORE_GLOBS (read like cfg "gate_watch" in audit/taskgates.py)
@@ -188,3 +192,13 @@ def _check_inputs(a_dir, stage, task):
 def dirt(note) -> bool:
     """True when NOTE is a check() note about the main checkout (not a dev's own failure)."""
     return note.startswith(MAIN_DIRT_PREFIX)
+
+
+def no_commit(a_dir, stage, task, text) -> str:
+    """-> "" or NO_COMMIT_NOTE (the job worktree root named) when a DONE dev's job holds no commit although the brief TEXT predicts a path outside WORK_DIR. Exempt: no live job worktree, only WORK_DIR paths predicted, a job marked merged by hand, or a task in the merged-task record. Raises RuntimeError on an unreadable merged-task record."""
+    job = live_job(a_dir, stage, task)
+    if job is None or not any(Path(p).parts[:1] != (WORK_DIR,) for p in paths_in(text)):
+        return ""
+    if task in _recorded_merged(a_dir, stage) or marked_merged(a_dir, stage, task):
+        return ""
+    return NO_COMMIT_NOTE.format(root=job["root"]) if empty_job(a_dir, stage, task, by_commits=True) else ""

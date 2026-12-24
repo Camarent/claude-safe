@@ -8,8 +8,21 @@ import subprocess
 import time
 
 from . import gitx, util
-from .configuration import GIT_LONG_TIMEOUT_S, MERGE_TREE_MIN_GIT, WORK_DIR, work_branch
+from .configuration import (
+    BLOCKED,
+    DONE,
+    ESCALATE,
+    EV_REPORT,
+    FAIL,
+    GIT_LONG_TIMEOUT_S,
+    MERGE_TREE_MIN_GIT,
+    MERGED_TASKS_LOG,
+    SCRIPT,
+    WORK_DIR,
+    work_branch,
+)
 from .plan_files import paths_in
+from .steps_history import history
 from .worktree_base import LINK, _base_branch, git, layout, nested_repos, read_manifest
 
 _GIT_VERSION: list = []  # one entry once `git --version` was read in this process
@@ -180,6 +193,13 @@ def marker_state(a_dir, stage, task) -> str:
     return "valid" if heads and same else "stale"
 
 
+def dev_done_last(log: list[dict], task: str) -> bool:
+    """True when the task's events since its last retry hold a DONE report by a dev or reviewer (not a script) and no FAIL, BLOCKED or ESCALATE report (script reports included) after it. The job of an empty task is settled only by this."""
+    reports = [e for e in history(log, task) if e.get("ev") == EV_REPORT]
+    last_done = max((i for i, e in enumerate(reports) if e.get("verdict") == DONE and e.get("role") != SCRIPT), default=-1)
+    return last_done >= 0 and not any(e.get("verdict") in (FAIL, BLOCKED, ESCALATE) for e in reports[last_done + 1 :])
+
+
 def marked_merged(a_dir, stage, task) -> bool:
     """True while the task's `.merged` marker is valid (`marker_state`): it records the job branch head of every repo and counts only while each head is unchanged, so a rework commit made after a hand merge is merged and guarded again. Mark a hand merge last, right before the branch and worktree are removed."""
     return marker_state(a_dir, stage, task) == "valid"
@@ -198,6 +218,24 @@ def _job_tip(r, branch, w) -> str:
     if git(r, "rev-parse", "--verify", "--quiet", branch, check=False):
         return branch
     return git(w, "rev-parse", "--verify", "--quiet", "HEAD", check=False)
+
+
+def _merged_log(a_dir, stage) -> pathlib.Path:
+    return pathlib.Path(a_dir, WORK_DIR, stage, MERGED_TASKS_LOG)
+
+
+def _recorded_merged(a_dir, stage) -> list[str]:
+    """The tasks recorded as merged into the stage branch by earlier calls, in order. No record yet: []. An unreadable record raises RuntimeError."""
+    p = _merged_log(a_dir, stage)
+    if not p.is_file():
+        return []
+    try:
+        recorded = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise RuntimeError(f"merged-task record {p} unreadable ({e}): restore it or remove it") from e
+    if not (isinstance(recorded, list) and all(isinstance(t, str) for t in recorded)):
+        raise RuntimeError(f"merged-task record {p} unreadable (not a list of task names): restore it or remove it")
+    return recorded
 
 
 def is_merged(a_dir, stage, task) -> bool:

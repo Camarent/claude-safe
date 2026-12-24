@@ -355,6 +355,12 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff,
     outside = outside_writes(d, stage, task)
     if outside:
         return outside_verdict(outside)
+    try:
+        no_commit = maincheck.no_commit(d, stage, task, text)
+    except RuntimeError as e:
+        return BLOCKED, str(e)
+    if no_commit:
+        return FAIL, no_commit
     if not cmds and not leads:
         return DONE, NO_TEST_NOTE
     bare = _bare_refusals(cmds)

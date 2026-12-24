@@ -3,6 +3,14 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.40] - 2026-12-24
+
+### Fixed
+
+- move dev_done_last import into sorted block for ruff isort
+- sort merge_wave imports for ruff isort
+- assert C3 no-Test-line and fix settled_job docstring cite
+
 ## [0.6.39] - 2026-12-24
 
 ### Added
