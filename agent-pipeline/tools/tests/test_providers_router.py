@@ -158,6 +158,12 @@ class TrialSeedTest(unittest.TestCase):
         for key in (("dev", 2), ("final-docs", None), ("plan-reviewer", None), ("fix-plan", None)):
             self.assertIn(key, routed)
 
+    def test_final_docs_route_allows_seventy_turns_within_the_time_cap(self):
+        final_docs = next(row for row in literals.PROVIDER_ROUTES if row[0] == "final-docs")
+        max_turns, time_limit = final_docs[5], final_docs[7]  # the max_turns and time_limit positions of ROUTE_FIELDS
+        self.assertGreaterEqual(max_turns, 70)
+        self.assertLess(time_limit, literals.VIBE_TIME_CAP_S)
+
     def test_plan_fix_copies_fix_plan(self):
         rows = {r[0]: r[2:] for r in literals.PROVIDER_ROUTES}
         self.assertEqual(rows["plan-fix"], rows["fix-plan"])

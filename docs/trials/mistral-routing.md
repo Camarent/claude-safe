@@ -5,11 +5,13 @@ Units: max-price in USD, time-limit in seconds, max-turns in assistant turns.
 | role | tier | model | reasoning | max-turns | max-price | time-limit |
 |---|---|---|---|---|---|---|
 | dev | 2 | mistral-large-4-0 | medium | 60 | 1.00 | 1500 |
-| final-docs | n/a | mistral-large-4-0 | low | 40 | 0.60 | 900 |
+| final-docs | n/a | mistral-large-4-0 | low | 70 | 1.00 | 1500 |
 | plan-reviewer | n/a | mistral-large-4-0 | medium | 25 | 0.40 | 600 |
 | fix-plan | n/a | mistral-large-4-0 | medium | 45 | 0.80 | 1500 |
 | plan-fix | n/a | mistral-large-4-0 | medium | 45 | 0.80 | 1500 |
 | usage-limit fallback | n/a | mistral-large-4-0 | same as the role it replaces | same as the role it replaces | same as the role it replaces | same as the role it replaces |
+
+The final-docs cap rose from 40 to 70 turns because 9 of 17 runs hit 40 (successful runs: median 33, max 39); price and time follow so the new turns are not cut short.
 
 Basis:
 - dev tier 2 limits come from the measured pr-findings task-1 runs: 33 steps and 296 s on the second run, 45 steps at the cap on the first, about $0.10 to $0.16 per run.
