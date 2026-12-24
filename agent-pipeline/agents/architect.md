@@ -54,6 +54,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
   | Goal/Done says `unknown`, `check whether`, `verify that X supports`, `investigate`, `find out` | the same; else `cs-plan check` warns `research-hint:` |
 - Done that reuses a cache names the record writer that fills it. A sha256 pin names the exact asset file it hashes.
 - A `Done:` with cases or alternatives: each is its own numbered item with the test that proves it.
+- A task that replaces an existing path or moves a choice from the user to the server lists every existing user-facing variant of that path from the code, also those the brief never names, in `Done:`: one numbered item each with the test that proves it.
 - A reply-format change lists every test fixture stubbing that reply (`reply-stubs:`). A Haiku inventory brief gets the `inventory_candidates.py` list.
 - Read the full tool output before counting findings; never count from a shortened tail.
 - Write the acceptance checklist with `cs-plan acceptance --feature F --file P`.
