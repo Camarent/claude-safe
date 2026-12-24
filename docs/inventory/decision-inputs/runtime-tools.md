@@ -28,10 +28,10 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/localmodel/prereview.py:83 | decide | string | maps the lp review exit code and output to pass, fail or skip | none: parses the lp review tool's own output | - | keep |
 | agent-pipeline/tools/localmodel/prereview.py:190 | haiku_review | string | reads the verdict word from the model reply | none: parses the model's own reply format | - | keep |
 | agent-pipeline/tools/audit/gate_tail.py:7 | _FAIL | regex | keeps gate output lines that name a failure | none: tool-output parsing of the gate output | - | keep |
-| agent-pipeline/tools/audit/final_check.py:122 | _fetch_failed | string | reads a fetch failure from gate output | none: tool-output parsing of the gate output | - | keep |
-| agent-pipeline/tools/audit/final_check.py:171 | not_started | string | reads a gate that could not start from its result text | none: tool-output parsing of the gate result text | - | keep |
-| agent-pipeline/tools/audit/final_check.py:266 | _is_warning | regex | accepts a known warning line in gate output | none: tool-output parsing of the gate output | - | keep |
-| agent-pipeline/tools/audit/final_check.py:333 | failing_ids | regex | reads failing test ids from gate output | none: tool-output parsing of the gate output | - | keep |
+| agent-pipeline/tools/audit/final_check.py:123 | _fetch_failed | string | reads a fetch failure from gate output | none: tool-output parsing of the gate output | - | keep |
+| agent-pipeline/tools/audit/final_check.py:172 | not_started | string | reads a gate that could not start from its result text | none: tool-output parsing of the gate result text | - | keep |
+| agent-pipeline/tools/audit/final_check.py:267 | _is_warning | regex | accepts a known warning line in gate output | none: tool-output parsing of the gate output | - | keep |
+| agent-pipeline/tools/audit/final_check.py:370 | failing_ids | regex | reads failing test ids from gate output | none: tool-output parsing of the gate output | - | keep |
 | agent-pipeline/tools/audit/audit_run.py:24 | MISSING | regex | reads a missing-tool message from command output | none: tool-output parsing of command output | - | keep |
 | agent-pipeline/tools/retro/block_causes.py:14 | CAUSE_PATTERNS | regex | classifies a block reason into a cause for the retro | none: retro analysis, changes no route | - | keep |
 | agent-pipeline/tools/retro/block_causes.py:18 | PLAN_GAP_RE | regex | reads the plan gap kind for the retro | none: retro analysis, changes no route | - | keep |
@@ -43,10 +43,10 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/docs_links.py:16 | LINK | regex | finds markdown links in docs | none: lint of prose as prose | - | keep |
 | agent-pipeline/tools/search/lsp.py:94 | DECL | regex | finds declaration names for a symbol lookup | none: navigation lookup, changes no route | - | keep |
 | agent-pipeline/tools/localmodel/agent_files.py:69 | PATH_RE | regex | picks file names from a model brief for context | none: context selection, changes no route | - | keep |
-| agent-pipeline/tools/testrun.py:421 | slots_of | regex | sends a task to the heavy gate slots | none: reads a named header line | - | keep |
-| agent-pipeline/tools/testrun.py:95 | _test_cmds | regex | picks the Test lines the dev runs or the lead runs | none: reads a named header line | - | keep |
-| agent-pipeline/tools/testrun.py:105 | lead_lines | regex | strips the lead-verified marker, so the driver runs that Test line as written | none: reads a named header line | - | keep |
-| agent-pipeline/tools/testrun.py:110 | and_parts | regex | cuts a Test line at each && into the parts run one by one | none: command parse of the Test line shell chain operators | - | keep |
+| agent-pipeline/tools/testrun.py:288 | slots_of | regex | sends a task to the heavy gate slots | none: reads a named header line | - | keep |
+| agent-pipeline/tools/testrun.py:100 | _test_cmds | regex | picks the Test lines the dev runs or the lead runs | none: reads a named header line | - | keep |
+| agent-pipeline/tools/testrun.py:110 | lead_lines | regex | strips the lead-verified marker, so the driver runs that Test line as written | none: reads a named header line | - | keep |
+| agent-pipeline/tools/testrun.py:115 | and_parts | regex | cuts a Test line at each && into the parts run one by one | none: command parse of the Test line shell chain operators | - | keep |
 | agent-pipeline/tools/pipeline/changed_select.py:38 | _argv_selectors | regex | picks the test-file arguments of a Test line for the affected run | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/pipeline/changed_select.py:43 | _shell_argv | regex | blocks a test-file argument from a shell-string runner | none: command guard on the Test line argv | - | keep |
 | agent-pipeline/tools/pipeline/changed_select.py:75 | _changed_test_files | regex | picks the changed test files the job diff runs | none: name filter on git diff output | - | keep |
@@ -164,8 +164,8 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/qrun_parts.py:127 | node_excerpts | string | where node failures start | none: tool-output parsing | - | keep |
 | agent-pipeline/tools/qrun_parts.py:154 | _cargo_failure_names | string | cargo failed test names | none: tool-output parsing | - | keep |
 | agent-pipeline/tools/qrun_parts.py:167 | cargo_excerpts | string | cargo failed result lines | none: tool-output parsing | - | keep |
-| agent-pipeline/tools/ptest.py:204 | count_skipped | regex | number of skipped tests in the output | none: tool-output parsing | - | keep |
-| agent-pipeline/tools/ptest.py:394 | skips_fail_run | string | whether skips fail the run | none: environment variable value | - | keep |
+| agent-pipeline/tools/ptest.py:208 | count_skipped | regex | number of skipped tests in the output | none: tool-output parsing | - | keep |
+| agent-pipeline/tools/ptest.py:398 | skips_fail_run | string | whether skips fail the run | none: environment variable value | - | keep |
 | agent-pipeline/tools/ui_inventory_check.py:18 | WORD_RE | regex | words of UI labels compared with terms | none: lint of prose as prose | - | keep |
 | agent-pipeline/tools/ux_run.py:37 | block | regex | which ux block of the plan is run | none: file format parsing | - | keep |
 | agent-pipeline/tools/search/ctx_config.py:55 | pick_roots | regex | which repo roots a text names | none: navigation or context lookup, changes no route | - | keep |
@@ -200,7 +200,7 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/retro/feature_retro.py:32 | ASK_PATH_RE | regex | report file of an ask | none: retro analysis, changes no route | - | keep |
 | agent-pipeline/tools/retro/ledger.py:35 | TASK_RE | regex | task id of a session | none: retro analysis, changes no route | - | keep |
 | agent-pipeline/tools/retro/ledger.py:36 | DONE_RE | regex | done tasks of a task file | none: retro analysis, changes no route | - | keep |
-| agent-pipeline/tools/retro/retro_numbers.py:366 | digest_check | regex | digest total line | none: retro analysis, changes no route | - | keep |
+| agent-pipeline/tools/retro/retro_numbers.py:367 | digest_check | regex | digest total line | none: retro analysis, changes no route | - | keep |
 | agent-pipeline/tools/retro/retro_gate_lines.py:126 | _count_review_round | string | review round outcome | none: retro analysis, changes no route | - | keep |
 | agent-pipeline/tools/retro/retro_gate_lines.py:171 | _gate_rows | string | gate veto rows | none: retro analysis, changes no route | - | keep |
 | agent-pipeline/tools/retro/stale_findings.py:19 | CITE_RE | regex | cited lines of a finding | none: retro analysis, changes no route | - | keep |
