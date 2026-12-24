@@ -92,6 +92,13 @@ UI_INPUT_CHECK = (
     "Check 1 (ui stage only): for each new UI input a task adds (a form field, option or setting), name the production code that supplies its value. "
     "FAIL when the answer is a stub, or a default that returns nothing: `GAP: UI input <name> has no production supplier (<task>)`."
 )
+# the numbered check every review kind runs; the plan-reviewer agent file carries the same check in its own words
+VARIANT_CHECK = (
+    "Check 2 (every stage): when a task or phase replaces an existing path or moves a choice from the user to the server, "
+    "list from the code every existing user-facing variant of that path (option, flag, setting, input form, command form), "
+    "including ones the request never names. Require a test for each variant. "
+    "Write one `GAP: variant <name> of <path> has no test (<task or phase>)` line per untested variant."
+)
 
 
 def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) -> str:
@@ -106,7 +113,7 @@ def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) ->
         f"Review the plan of feature {feature}. Scope: {_KIND_SCOPE[kind]}.\n"
         f"Read {os.path.join(folder, REQUEST_FILE)}, {os.path.join(folder, PLAN_FILE)} and {os.path.join(folder, TASKS_FILE)}.\n"
         "An Inputs path that is the Outputs of a task the reader lists in Depends: is not missing: the plan makes it. Do not report it.\n"
-        f"{ui_check}"
+        f"{ui_check}{VARIANT_CHECK}\n"
         f"Write your report to {report_path}. For each problem write one line `GAP: <what is missing or wrong, and where>`.{gap_tasks}\n"
         "Put exactly one line as the first line of the report: `VERDICT: DONE` (no gaps), `VERDICT: FAIL` (gaps the architect can fix) or `VERDICT: BLOCKED` (the request cannot be planned as written).\n"
         f"{STATUS_BLOCK_ASK}"
