@@ -71,6 +71,13 @@ class TriageRunTest(unittest.TestCase):
         (verdict, _), _seen = self.triage({self.d}, base_head="")
         self.assertEqual(verdict, FAIL)
 
+    def test_growth_red_report_is_fix_without_a_rerun(self):
+        run, seen = runner_red_where(set())
+        text = REPORT + "gate time unit: 300s, baseline 100s, +200% (max +25%)\n"
+        verdict, reason = steps_finaltest.triage(CFG, self.d, {}, text, self.head, runner=run)
+        self.assertEqual((verdict, seen), (FAIL, []))
+        self.assertIn("gate time growth", reason)
+
     def test_red_only_on_stage_head_goes_to_fix(self):
         (verdict, reason), seen = self.triage({self.d})
         self.assertEqual(verdict, FAIL)

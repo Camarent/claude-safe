@@ -27,6 +27,7 @@ LEVEL_OF_KIND = {
     GATE_KIND_FULL: LEVEL_FULL,
 }  # gate-run record `kind` (PIPELINE_GATE_KIND at the run) -> level
 LINES_MAX = 15  # warning lines check returns at most (the newest)
+GROWTH_LINE = "gate time "  # line prefix of a growth_lines line (trailing space: never the warn line's "gate time:")
 
 
 def warn(level, secs, limits) -> str:
@@ -51,7 +52,7 @@ def growth_lines(secs_by_gate: Mapping[str, float], growth: Mapping) -> list[tup
         secs = secs_by_gate[name]
         pct = (secs - baseline) * 100 / baseline
         over = secs > baseline * (1 + max_pct / 100)
-        out.append((f"gate time {name}: {secs:.0f}s, baseline {baseline:g}s, {pct:+.0f}% (max +{max_pct:g}%)", over))
+        out.append((f"{GROWTH_LINE}{name}: {secs:.0f}s, baseline {baseline:g}s, {pct:+.0f}% (max +{max_pct:g}%)", over))
     return out
 
 

@@ -31,6 +31,7 @@ from pipeline.configuration import (
     repo_dir,
     test_env,
 )
+from pipeline.gate_timing import GROWTH_LINE
 from pipeline.scratch import run_tmpdir
 
 BLOCKED = "BLOCKED"  # the verdict word: red on the preflight head too (PRE_EXISTING_RED)
@@ -82,7 +83,9 @@ class _BaseTree:
 
 
 def triage(cfg: dict, repo: str, env: dict, report_text: str, base_head: str = "", runner=final_check.run_group) -> tuple[str, str]:
-    """-> (verdict, reason line). DONE flaky; FAIL the fix plan (red on the stage head only, or nothing to rerun); BLOCKED PRE_EXISTING_RED."""
+    """-> (verdict, reason line). DONE flaky; FAIL the fix plan (red on the stage head only, or nothing to rerun, or a growth-red report: never a rerun); BLOCKED PRE_EXISTING_RED."""
+    if any(line.startswith(GROWTH_LINE) for line in report_text.splitlines()):
+        return FAIL, "gate time growth over the baseline: the fix plan, no rerun can clear it"
     files = test_files(report_text)
     cmd = rerun_cmd(cfg, files)
     if not cmd:
