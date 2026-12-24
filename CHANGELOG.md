@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.38] - 2026-12-24
+
+### Fixed
+
+- base gates get script limit, timeout named apart from red
+
+### Changed
+
+- red-base preflight bullet names timeout line and script limit
+
 ## [0.6.37] - 2026-12-24
 
 ### Fixed
