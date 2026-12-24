@@ -13,7 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, metrics, slow_suite, util
+from . import claude, claude_proc, gate_workers, metrics, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
 from .audit_phases import audit_dir_of, save_audit_reply
@@ -141,18 +141,18 @@ def _wait(p, limit: float, cmd: str) -> tuple:
             _say(f"script heartbeat: {waited:.0f}s of {limit:.0f}s, still running: {cmd[:80]}")
 
 
-def run_script(cmd, cwd, timeout=None, step=None, stage_dir=None) -> dict:
-    """A no-model step: only commands under tools/ run. timeout: this step's own limit (None = script_timeout()). step: the driver step id; a timed-out ACCEPTANCE_STEP is BLOCKED `timed out, not verified` and gets a slow-suite row in STAGE_DIR, any other timeout is FAIL. -> session dict with the output as result. Prints a start line, heartbeat lines while it runs, and a result line (verdict, seconds) to stderr."""
+def run_script(cmd, cwd, timeout=None, step=None, stage_dir=None, env_extra=None) -> dict:
+    """A no-model step: only commands under tools/ run. timeout: this step's own limit (None = script_timeout()). step: the driver step id; a timed-out ACCEPTANCE_STEP is BLOCKED `timed out, not verified` and gets a slow-suite row in STAGE_DIR, any other timeout is FAIL. env_extra: env names set for the command over the process env (they replace an inherited value). -> session dict with the output as result. Prints a start line, heartbeat lines while it runs, and a result line (verdict, seconds) to stderr."""
     limit = timeout or script_timeout()
     t0 = time.time()
     _say(f"script start: step {step or '-'} at {time.strftime('%H:%M:%S')}, timeout {limit:.0f}s: {cmd[:80]}")
-    res = _run_script(cmd, cwd, limit, step, stage_dir, t0)
+    res = _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra)
     verdict = res.get("result", "").split("\n", 1)[0].removeprefix(VERDICT_PREFIX).strip()
     _say(f"script result: {verdict or 'none'} in {time.time() - t0:.0f}s: {cmd[:80]}")
     return res
 
 
-def _run_script(cmd, cwd, limit, step, stage_dir, t0) -> dict:
+def _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra) -> dict:
     """The step itself: the command runs in its own session, the limit kills it. -> session dict (see run_script)."""
     if not cmd.startswith(SCRIPT_PREFIX):
         return dict(claude.usage({}), error=True, result=f"{VERDICT_PREFIX}FAIL\nwave: refused script {cmd[:80]}")
@@ -160,7 +160,15 @@ def _run_script(cmd, cwd, limit, step, stage_dir, t0) -> dict:
         return dict(claude.usage({}), seconds=0, error=True, result=f"{VERDICT_PREFIX}FAIL\nwave: script could not run: non-finite limit {limit}")
     try:
         p = claude.track(
-            subprocess.Popen(shlex.split(cmd), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+            subprocess.Popen(
+                shlex.split(cmd),
+                cwd=cwd,
+                env={**os.environ, **(env_extra or {})},
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                start_new_session=True,
+            )
         )  # own group: a timeout kills servers and builds the script started too
         try:
             stdout, stderr = _wait(p, limit, cmd)
@@ -224,6 +232,11 @@ def _auditor_turns(c, d):
     """-> the `--max-turns` of an auditor session: the larger escalation cap for the Opus rerun (step id ends with the escalate suffix), else the normal cap."""
     cfg = project(c.dir)
     return cfg.get("auditor_escalate_max_turns" if (dispatch_task(c, d) or "").endswith(AUDIT_ESCALATE_SUFFIX) else "auditor_max_turns")
+
+
+def _test_worker_env(c) -> dict[str, str]:
+    """-> the test worker env of the current wave (c.test_workers, set by do_wave); a context without it, or one that has none, means no cap."""
+    return dict(getattr(c, "test_workers", None) or {})
 
 
 def scratch_env(c) -> dict[str, str]:
@@ -374,7 +387,14 @@ def _dev_session(c, d, f, args) -> dict:
         args,
         session_cwd(c, d),
         done_file=f,
-        env_extra={**scratch_env(c), ENV_AGENT_KIND: d["agent"], ENV_REPORT_FILE: os.path.abspath(f), **guard_env(c, d), **output_env(c, d)},
+        env_extra={
+            **scratch_env(c),
+            **_test_worker_env(c),
+            ENV_AGENT_KIND: d["agent"],
+            ENV_REPORT_FILE: os.path.abspath(f),
+            **guard_env(c, d),
+            **output_env(c, d),
+        },
         pgid_file=os.path.join(c.w, PGID_FILE_NAME),
         role=role,
         tier=tier,
@@ -396,6 +416,7 @@ def _review_session(c, d, f, args) -> tuple[dict, bool]:
             done_file=f,
             env_extra={
                 **scratch_env(c),
+                **_test_worker_env(c),
                 **reviewer_env(c),
                 ENV_AGENT_KIND: d["agent"],
                 ENV_REVIEW_DIR: review_root(c, task),
@@ -414,7 +435,7 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
     f = work_path(c.w, f"report-{d['id']}.md", create=True)
     reset_failed = False
     if d["agent"] == "script":
-        u = run_script(d["prompt"], c.dir, timeout=script_step_limit(project(c.dir)), step=dispatch_task(c, d), stage_dir=c.w)
+        u = run_script(d["prompt"], c.dir, timeout=script_step_limit(project(c.dir)), step=dispatch_task(c, d), stage_dir=c.w, env_extra=_test_worker_env(c))
     else:
         turns = _auditor_turns(c, d) if d["agent"] in AUDITORS else None
         dev_dirs = (
@@ -451,6 +472,7 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
 def do_wave(c, ds) -> None:
     t0 = time.time()
     tasks = c.tasks()
+    c.test_workers = gate_workers.env(len(ds))  # the steps of this wave run at once: each one gets its share of the host CPUs
     with claude.kill_on_signal(), ThreadPoolExecutor(max_workers=max(1, len(ds))) as ex:
         outs = list(ex.map(lambda d: safe_run_one(c, d), ds))
     for d, u, rep in outs:
