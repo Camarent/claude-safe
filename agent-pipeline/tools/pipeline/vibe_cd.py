@@ -1,14 +1,15 @@
 """vibe_cd: the cd rules of the vibe bash guard: the directory each shell segment runs in, and whether a `cd` may move the shell there.
 
-- _segment_cwds(cmd, segs, worktree): for each segment the directory it runs in, None when the guard cannot tell.
+- _segment_cwds(cmd, segs, ctx): for each segment the directory it runs in, None when the guard cannot tell.
 - _cd_reason(argv, cwd, worktree, report): '' when a cd, pushd or popd may run, else the deny text. vibe_confine calls it per segment.
 """
 
 import os
 import re
 import shlex
+from dataclasses import dataclass
 
-from .vibe_confine_rules import CD_SEGMENT_RE, RECURSIVE_GREPS, REDIRECT_WORD_RE, TREE_READERS, _under
+from .vibe_confine_rules import CD_SEGMENT_RE, RECURSIVE_GREPS, REDIRECT_WORD_RE, TREE_READERS, GuardContext, _under
 from .vibe_deny import CD_EXAMPLE, _retryable
 from .vibe_git import _split_words, argv_of, split_with_separators, unquoted_text
 
@@ -50,8 +51,19 @@ def _xargs_argv(seg) -> list:
     return []
 
 
-def _segment_cwds(cmd, segs, worktree, read_dirs=(), keep_pipe=False) -> list:
-    """-> for each of SEGS the directory the shell runs it in: WORKTREE, or the directory that a leading `cd` before it moved the shell to (under WORKTREE, or under one of READ_DIRS
+@dataclass(frozen=True, slots=True)
+class _Segment:
+    """One shell segment and its place in the command, so the cwd rules take one value. SEG: the stripped text. IS_CD: a cd, pushd or popd. IN_PIPE: a pipe or `||` beside it that the dir does not survive. KEEPS: a read after a pipe that keeps the dir. LEADING: the first segment."""
+
+    seg: str
+    is_cd: bool
+    in_pipe: bool
+    keeps: bool
+    leading: bool
+
+
+def _segment_cwds(cmd, segs, ctx: GuardContext, keep_pipe=False) -> list:
+    """-> for each of SEGS the directory the shell runs it in: CTX.worktree, or the directory that a leading `cd` before it moved the shell to (under CTX.worktree, or under one of CTX.read_dirs
     when the caller checked that the command only reads). None when the shell may run it elsewhere: a cd, pushd or popd that is not a plain `cd DIR` under those roots, a cd in a
     command with a subshell, group or background job, a cd beside a pipe or `||` (the cd may not persist to the next command), or a segment after a pipe or `||`. A `cd DIR && grep ... | head`
     keeps the directory for the grep before the pipe. KEEP_PIPE: a non-cd segment after a pipe or `||` keeps the directory too, when no cd follows the leading one (for reads only). An xargs segment has no known directory, piped or not: its words come from stdin."""
@@ -60,36 +72,40 @@ def _segment_cwds(cmd, segs, worktree, read_dirs=(), keep_pipe=False) -> list:
     parts = split_with_separators(cmd)
     cd_at = [k for k in range(0, len(parts), 2) if SHELL_DIR_RE.search(parts[k])]
     only_leading_cd = cd_at in ([], [0])
-    cwds, cur = [], worktree
+    cwds, cur = [], ctx.worktree
     for k in range(0, len(parts), 2):
-        seg = parts[k].strip()
-        if not seg:
+        if not parts[k].strip():
             continue
-        cwd, cur = _seg_cwd(seg, parts, k, cur, worktree, read_dirs, keep_pipe, only_leading_cd)
+        cwd, cur = _seg_cwd(_segment(parts, k, keep_pipe, only_leading_cd), cur, ctx)
         cwds.append(cwd)
     return cwds
 
 
-def _seg_cwd(seg, parts, k, cur, worktree, read_dirs, keep_pipe, only_leading_cd):
-    """-> (the directory segment SEG (part k of PARTS) runs in, the directory after it). A cd beside a pipe or `||` may not persist, so the dir is unknown after it; a non-cd segment after a pipe keeps the dir only with KEEP_PIPE and no cd after the leading one; an xargs segment has no known dir, piped or not."""
+def _segment(parts, k, keep_pipe, only_leading_cd) -> _Segment:
+    """-> the _Segment of part K of PARTS: the stripped text and its neighbours (a pipe or `||` on either side). KEEPS: a non-cd segment keeps the dir after a pipe with KEEP_PIPE and no cd after the leading one."""
+    seg = parts[k].strip()
     is_cd = SHELL_DIR_RE.search(seg) is not None
     left = parts[k - 1] if k else ""
     right = parts[k + 1] if k + 1 < len(parts) else ""
     in_pipe = left in PIPE_OPS or (is_cd and right in PIPE_OPS)
-    keeps = keep_pipe and not is_cd and only_leading_cd  # a read after a pipe keeps the directory
-    cwd = None if _xargs_argv(seg) or (in_pipe and not keeps) else cur
-    return cwd, _cwd_after(seg, k, is_cd, in_pipe, cur, worktree, read_dirs)
+    return _Segment(seg, is_cd, in_pipe, keep_pipe and not is_cd and only_leading_cd, k == 0)
 
 
-def _cwd_after(seg, k, is_cd, in_pipe, cur, worktree, read_dirs) -> str | None:
-    """-> the directory the shell is in after segment SEG (the k-th part, CUR before it). Only a cd changes it: a cd beside a pipe or `||` may not run or persist, so the dir is
-    unknown (None) after it; a read dir counts only for the leading cd (k == 0)."""
-    if not is_cd:
+def _seg_cwd(hop: _Segment, cur, ctx: GuardContext):
+    """-> (the directory segment HOP runs in, the directory after it). A cd beside a pipe or `||` may not persist, so the dir is unknown after it; a non-cd segment after a pipe keeps the dir only when HOP.keeps; an xargs segment has no known dir, piped or not."""
+    cwd = None if _xargs_argv(hop.seg) or (hop.in_pipe and not hop.keeps) else cur
+    return cwd, _cwd_after(hop, cur, ctx)
+
+
+def _cwd_after(hop: _Segment, cur, ctx: GuardContext) -> str | None:
+    """-> the directory the shell is in after segment HOP (CUR before it). Only a cd changes it: a cd beside a pipe or `||` may not run or persist, so the dir is
+    unknown (None) after it; a read dir counts only for the leading cd."""
+    if not hop.is_cd:
         return cur
-    if in_pipe:
+    if hop.in_pipe:
         return None
-    roots = (worktree, *read_dirs) if k == 0 else (worktree,)
-    return _cd_dir(seg, cur, roots)
+    roots = (ctx.worktree, *ctx.read_dirs) if hop.leading else (ctx.worktree,)
+    return _cd_dir(hop.seg, cur, roots)
 
 
 def _stage_dir(report) -> str:

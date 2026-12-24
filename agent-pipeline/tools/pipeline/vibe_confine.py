@@ -40,6 +40,7 @@ from .vibe_confine_rules import (
     REDIRECT_RE,
     REDIRECT_WORD_RE,
     TREE_READERS,
+    GuardContext,
     _all_files,
     _apply_edits,
     _cd_to_cwd,
@@ -366,31 +367,32 @@ def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
     only_reads = _reads_only(cmd, segs)  # a cd into the stage dir or a read dir only when nothing else in CMD can write there
     stage_report = report if only_reads else ""
     read_dirs = (*PIPELINE_READ_DIRS, *([read] if read else [])) if only_reads else ()
-    read_cwds = _segment_cwds(cmd, segs, worktree, read_dirs, keep_pipe=True)  # the dir a read or cd is checked in
-    write_cwds = _segment_cwds(cmd, segs, worktree, read_dirs)  # the write rules keep the unknown dir after a pipe
+    ctx = GuardContext(worktree, read_dirs, read, report, scratch, stage_report)
+    read_cwds = _segment_cwds(cmd, segs, ctx, keep_pipe=True)  # the dir a read or cd is checked in
+    write_cwds = _segment_cwds(cmd, segs, ctx)  # the write rules keep the unknown dir after a pipe
     for seg, cwd, write_cwd in zip(segs, read_cwds, write_cwds, strict=True):
-        why = _seg_bash_reason(seg, cwd, write_cwd, worktree, scratch, read, report, stage_report, read_dirs)
+        why = _seg_bash_reason(seg, cwd, write_cwd, ctx)
         if why:
             return why
     return _redirect_reason(cmd, worktree, scratch, report)
 
 
-def _seg_bash_reason(seg, cwd, write_cwd, worktree, scratch, read, report, stage_report, read_dirs) -> str:
+def _seg_bash_reason(seg, cwd, write_cwd, ctx: GuardContext) -> str:
     """-> '' when segment SEG is allowed in the directory CWD (WRITE_CWD for the write rules), else the deny text of the first rule it breaks. A shell `-c` body is checked as a command of its own."""
     argv = _xargs_argv(seg) or argv_of(seg)
     body = shell_c_body(argv)
     if body is not None:
-        why = _bash_reason(body, worktree, scratch, read, report)
+        why = _bash_reason(body, ctx.worktree, ctx.scratch, ctx.read, ctx.report)
         if why:
             return why
     why = (
-        _cd_reason(argv, cwd, worktree, stage_report, read_dirs)
+        _cd_reason(argv, cwd, ctx.worktree, ctx.stage_report, ctx.read_dirs)
         or git_reason(argv)
-        or _recursive_reason(argv, worktree, cwd, read, quoted_words(seg), unquoted_words(seg, GLOB_CHARS_RE))
+        or _recursive_reason(argv, ctx.worktree, cwd, ctx.read, quoted_words(seg), unquoted_words(seg, GLOB_CHARS_RE))
     )
     if why:
         return why
-    why = _relative_redirect_reason(seg, write_cwd, worktree) or _relative_write_reason(argv, write_cwd, worktree)
+    why = _relative_redirect_reason(seg, write_cwd, ctx.worktree) or _relative_write_reason(argv, write_cwd, ctx.worktree)
     if why:
         return why
     return _runner_reason(argv)

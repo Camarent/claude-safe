@@ -8,10 +8,24 @@ import glob
 import os
 import re
 import shlex
+from dataclasses import dataclass
 
 from .configuration import test_runners
 from .vibe_deny import _retryable
 from .vibe_git import argv_of, split_with_separators, unquoted_text
+
+
+@dataclass(frozen=True, slots=True)
+class GuardContext:
+    """The guard settings one bash call passes down together: the job WORKTREE, the READ_DIRS a read may reach (the pipeline dirs plus READ, only when the command only reads), the READ project work dir, the REPORT path, the SCRATCH dir and the STAGE_REPORT dir a cd may enter (set only when the command only reads)."""
+
+    worktree: str
+    read_dirs: tuple[str, ...]
+    read: str
+    report: str
+    scratch: str
+    stage_report: str
+
 
 RECURSIVE_GREPS = ("grep", "egrep", "fgrep", "zgrep", "rgrep")
 RECURSIVE_OPT_RE = re.compile(r"^(--(dereference-)?recursive|-[A-Za-z0-9]*[rR][A-Za-z0-9]*)$")  # -r, -R, -rn, -nR, -rA3, --recursive
