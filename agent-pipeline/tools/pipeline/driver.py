@@ -11,10 +11,12 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 
 from . import claude, claude_proc, metrics, slow_suite, util
 from . import session as session_mod
-from .audit_phases import save_audit_reply
+from .audit_archive import archive_stage_report
+from .audit_phases import audit_dir_of, save_audit_reply
 from .cli_orch_verdicts import wip_commit
 from .configuration import (
     ACCEPTANCE_STEP,
@@ -439,6 +441,8 @@ def run_one(c, d) -> tuple[dict, dict, dict]:
     if d["agent"] in AUDITORS:
         save_audit_reply(c.w, dispatch_task(c, d), u["result"])
     rep = orch("report", c.stage, c.dir, "--id", d["id"])
+    if d["agent"] in AUDITORS:  # the driver archives a stage sec or arch report (audit_archive); the auditor never writes history
+        archive_stage_report(d["agent"], c.w, dispatch_task(c, d), c.stage, rep.get("verdict", ""), lambda: audit_dir_of(c, project(c.dir)), datetime.now(UTC))
     if rep.get("verdict") == ESCALATE:  # the session row names the escalation (session fields, metrics._add_optional)
         u = {**u, "escalate_reason": escalate_reason(read_text(f))}
     return d, u, rep

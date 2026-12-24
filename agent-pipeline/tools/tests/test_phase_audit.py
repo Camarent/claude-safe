@@ -198,5 +198,27 @@ class ReauditBaseFromHeader(unittest.TestCase):
         self.assertIn("Its first line is exactly `# sec-auditor, HEAD (<short sha of the audited HEAD>)`", prompt)
 
 
+class AuditStepFindingsWiring(unittest.TestCase):
+    """_audit_step passes the newest findings file of the audit run to _audit_prompt (the findings= wiring)."""
+
+    def setUp(self):
+        self.d = tracked_mkdtemp(prefix="synthetic-project-")
+        self.a = SimpleNamespace(dir=self.d, stage="f", branch=None)
+        raw = os.path.join(self.d, ".audits", "raw")
+        os.makedirs(raw)
+        for name, when in (("20260101-old-findings.json", 1_000_000), ("20260102-new-findings.json", 2_000_000)):
+            path = os.path.join(raw, name)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("[]\n")
+            os.utime(path, (when, when))
+
+    def test_step_prompt_gets_the_newest_findings_file(self):
+        findings = os.path.join(".audits", "raw", "20260102-new-findings.json")
+        flags = {"effort": None, "why": "", "ui": False}
+        with patch.object(audit_phases, "_audit_prompt", wraps=audit_phases._audit_prompt) as prompt:
+            audit_phases._audit_step(self.a, project(self.d), flags, False, False, "audit-sec", "sec-auditor", {CLEAN})
+        self.assertEqual(prompt.call_args.kwargs["findings"], findings)
+
+
 if __name__ == "__main__":
     unittest.main()

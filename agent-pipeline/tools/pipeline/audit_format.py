@@ -1,5 +1,6 @@
 """Audit brief builders: the audit prompt and its clauses (checklist, freshness, re-audit scope, tail), the fix-touched files and the work-branch and audit-base helpers."""
 
+import glob
 import os
 import re
 from datetime import datetime
@@ -9,6 +10,9 @@ from . import gitx
 from .briefs import NAV, leads_for, read_head, tail, ux_flows_note
 from .configuration import (
     ACCEPTANCE_FILE,
+    AUDIT_DIFF_SLICE_NAME,
+    AUDIT_HISTORY_AGENTS,
+    AUDIT_RAW_FINDINGS_GLOB,
     AUDITOR_ESCALATE,
     AUDITOR_MAX_LIST_FILES,
     AUDITOR_REMIT,
@@ -97,6 +101,7 @@ ANGLE = {
 
 # report line 1 `# <name>, <branch> (<sha>)`: the audited sha the re-audit diff starts from (first line only)
 _HEADER_SHA_RE = re.compile(r"^# .*\(([0-9a-f]{7,40})\)")
+STAGE_ARCHIVE_NOTE = " The driver archives this report into the audit history: write only this stage report; do not read or write history reports or the index."  # the stage auditor brief clause (sec and arch)
 
 
 def checklist_clause(a, cfg, ag) -> str:
@@ -184,15 +189,54 @@ def _freshness_clause(a, cfg, ag) -> str:
     )
 
 
-def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False, rng=None):
+def newest_findings(a, audit_dir) -> str:
+    """-> the newest consolidated findings JSON of the audit tool run in AUDIT_DIR, as a path below the run dir `a.dir`; "" when the run left none."""
+    found = glob.glob(os.path.join(glob.escape(audit_dir), AUDIT_RAW_FINDINGS_GLOB))
+    return os.path.relpath(max(found, key=os.path.getmtime), a.dir) if found else ""
+
+
+def diff_slice_names(a) -> list[str]:
+    """-> the file names of the diff slices audit-context cut into the stage audits folder, sorted; [] when none."""
+    folder = os.path.join(glob.escape(os.path.join(a.dir, WORK_DIR, a.stage, AUDITS_DIR)), AUDIT_DIFF_SLICE_NAME.format(part="*"))
+    return sorted(os.path.basename(p) for p in glob.glob(folder))
+
+
+RUN_BOUNDARY = (
+    " The check gate and the tests already ran on this head: run no test suite, no gate and no mutation copy, do not list folders; a missing test is a finding."
+    " Run coverage only when AUDIT.md names a coverage command, once."
+)
+
+
+def _stage_run_clause(a, ag) -> str:
+    """The sec and arch briefs: the diff slice files to read instead of git diff (when the stage has any), and the run boundary. "" for the other auditors."""
+    if ag not in ("sec-auditor", "arch-auditor"):
+        return ""
+    names = diff_slice_names(a)
+    slices = (
+        " The stage diff is cut into slice files: read "
+        + ", ".join(f"`{os.path.join(WORK_DIR, a.stage, AUDITS_DIR, n)}`" for n in names)
+        + " instead of running `git diff`."
+        if names
+        else ""
+    )
+    return slices + RUN_BOUNDARY
+
+
+def _archive_note(ag):
+    return STAGE_ARCHIVE_NOTE if ag in AUDIT_HISTORY_AGENTS else ""
+
+
+def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False, rng=None, findings=""):
     if rng is None:
         rng = StageRange("", "", [])
     S = a.stage
+    findings_ref = f"`{findings}`" if findings else AUDIT_RAW_FINDINGS_GLOB
     return (
         f"Stage {S} audit ({ag}) of all stage changes on branch `{_wb(a, cfg)}`, per {PRACTICES_DIR}/audits.md. Full report to .work/{S}/audits/{k}{suffix}.md "
         f"(findings ranked blocker / should-fix / nit). Its first line is exactly `# {ag}, {_wb(a, cfg)} (<short sha of the audited HEAD>)`; the re-audit reads the sha from there."
+        + _archive_note(ag)
         + (
-            f" The tool run is done for you: read .audits/raw/*findings.json only through `{tool_cmd('audit/audit_report.py')} <findings.json> [--top N] [--tool X] [--group file|rule] [--list]` (`--list` shows each finding; unused-code claims carry a `[check: ...]` from `lp nav refs`, a hint not proof), do not rerun or grep the tools."
+            f" The tool run is done for you: read {findings_ref} only through `{tool_cmd('audit/audit_report.py')} <findings.json> [--top N] [--tool X] [--group file|rule] [--list]` (`--list` shows each finding; unused-code claims carry a `[check: ...]` from `lp nav refs`, a hint not proof), do not rerun or grep the tools."
             if ag != "ux-reviewer" and has_audit_md
             else ""
         )
@@ -220,6 +264,7 @@ def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False,
         )
         + range_note(a, cfg, rng)
         + _freshness_clause(a, cfg, ag)
+        + _stage_run_clause(a, ag)
         + _arch_clause(a, flags, ag, suffix)
         + _reaudit_clause(a, cfg, k, suffix)
         + checklist_clause(a, cfg, ag)

@@ -23,6 +23,8 @@ from pipeline.util import swallowed
 from search.leadparts import definitions, is_test, uses_of
 from search.lpcall import added_ranges, lp
 
+from audit.diff_slices import Slices, slice_settings, write_slices
+
 MAX_FILES, MAX_SYMS, MAX_DEFS, MAX_REFS, BUDGET_S, MAX_CHARS = (
     40,
     30,
@@ -41,12 +43,27 @@ FALLBACK_ASK = (
 )
 
 
-def _file_line(f, added, new):
-    """`path +ranges  new: name@line ...` for one changed file; tests only get a `(test)` mark."""
+def _changed_defs(defs, added):
+    """[(line, name)] of definitions whose span (up to the next definition) holds an added line: the nearest definition at or before each added line."""
+    out = []
+    defs = sorted(defs)  # spans need line order; the outline is not always sorted
+    for i, (ln, name) in enumerate(defs):
+        nxt = defs[i + 1][0] if i + 1 < len(defs) else float("inf")
+        if any(x < nxt and y >= ln for x, y in added):
+            out.append((ln, name))
+    return out
+
+
+def _defs_text(defs):
+    return " ".join(f"{n}@{ln}" for ln, n in defs[:MAX_DEFS])
+
+
+def _file_line(f, added, new, changed):
+    """`path +ranges  new: name@line ...  changed: name@line ...` for one changed file; tests only get a `(test)` mark."""
     ranges = ",".join(f"{x}-{y}" if x != y else str(x) for x, y in added[:6]) or "none"
     if is_test(f):
         return f"{f} +{ranges}  (test)"
-    return f"{f} +{ranges}" + (f"  new: {' '.join(f'{n}@{ln}' for ln, n in new[:MAX_DEFS])}" if new else "")
+    return f"{f} +{ranges}" + (f"  new: {_defs_text(new)}" if new else "") + (f"  changed: {_defs_text(changed)}" if changed else "")
 
 
 def _sym_line(repo, f, sym):
@@ -64,10 +81,14 @@ def _file_section(repo, f, added, nsym, syms=None):
     if not outline:
         return None, nsym
     new = definitions(outline, lambda ln: any(x <= ln <= y for x, y in added))  # definitions that start on an added line
-    lines = [_file_line(f, added, new)]
+    new_names = {n for _ln, n in new}
+    changed = (
+        [] if is_test(f) else [d for d in _changed_defs(definitions(outline), added) if d[1] not in new_names]
+    )  # existing definitions with an added line in their body
+    lines = [_file_line(f, added, new, changed)]
     if syms is not None:
         syms[f] = [n for _ln, n in new]
-    for _ln, sym in new:
+    for _ln, sym in [*new, *changed]:
         if nsym >= MAX_SYMS or is_test(f):
             break
         nsym += 1
@@ -214,6 +235,17 @@ def _related(repo, changed, syms, workspace, run=None, meter=lambda u: None):
     ), "ok" if found else "none"
 
 
+def _slice_lines(slices: Slices) -> list[str]:
+    """The diff slice files beside this file, each with the paths it holds, and the paths left out; [] when there are none."""
+    if not slices.parts and not slices.left_out:
+        return []
+    lines = ["Diff slices, beside this file (the whole stage diff, code files first, test files last; read these instead of git diff):"]
+    lines += [f"- {name}: {', '.join(paths)}" for name, paths in slices.parts]
+    if slices.left_out:
+        lines.append("Left out of the slices (past the total size; read them with git diff): " + ", ".join(slices.left_out))
+    return lines
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("repo")
@@ -228,11 +260,14 @@ def main(argv=None):
     a = ap.parse_args(argv)
     _refresh_index(a.workspace)
     ch = added_ranges(a.repo, a.base, a.head)
+    part_chars, max_chars = slice_settings(a.workspace)
+    slices = write_slices(a.repo, a.base, a.head, os.path.dirname(os.path.abspath(a.out)), part_chars, max_chars)
     code, noout = sorted(ch), []
     lines = [
         f"# Audit context ({a.base}..{a.head}): {len(ch)} changed files",
         "Exact `lp nav` answers, no model. new = definitions on added lines (name@line); `sym`: refs in other files; `~` = word search, not verified as the same symbol.",
     ]
+    lines += _slice_lines(slices)
     syms: dict = {}
     nsym, t0, cut = 0, time.time(), False
     for f in code[:MAX_FILES]:

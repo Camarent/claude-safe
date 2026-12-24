@@ -1,5 +1,6 @@
 """Edges not covered elsewhere: driver.run_script refusal and output cut, driver.orch failure."""
 
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -8,7 +9,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pipeline import cli_wave, driver, graph, graph_batch
-from pipeline.configuration import SCRIPT_OUTPUT_MAX
+from pipeline.configuration import AUDIT_HISTORY_DIR, AUDIT_HISTORY_INDEX, SCRIPT_OUTPUT_MAX
+from tests.support.tmpdirs import tracked_mkdtemp
+
+AUDITOR_HEADER = "# sec-auditor, dev (abcdef1234)\n\nfindings\n"
 
 
 class TestDriver(unittest.TestCase):
@@ -164,6 +168,38 @@ class BlockedTaskRun(unittest.TestCase):
             rc = cli_wave.run_loop(a, c)
         run_wave.assert_called_once_with(c, [{"task": "t2", "agent": "dev"}])
         self.assertEqual(rc, cli_wave.EXIT_BLOCKED)
+
+
+class StageArchiveWiring(unittest.TestCase):
+    """run_one archives a finished stage auditor report into the audited repo's history (the archive_stage_report call)."""
+
+    def setUp(self):
+        self.a_dir = tracked_mkdtemp(prefix="synthetic-project-")
+        self.w = os.path.join(self.a_dir, ".work", "s")
+        os.makedirs(self.w)
+        with open(os.path.join(self.a_dir, "AUDIT.md"), "w", encoding="utf-8") as fh:
+            fh.write("audit\n")
+        self.c = SimpleNamespace(dir=self.a_dir, stage="s", w=self.w, log=os.path.join(self.w, "orch.jsonl"))
+
+    def finished_auditor(self, c, d, f, args):
+        """A finished sec-auditor session: it writes its report to the report path and returns the same text."""
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write(AUDITOR_HEADER)
+        return {"result": AUDITOR_HEADER}
+
+    def test_finished_stage_auditor_report_lands_in_history_and_is_indexed(self):
+        dispatch = {"id": "a1", "agent": "sec-auditor", "model": "sonnet", "prompt": "p", "task": "audit-sec"}
+        with (
+            mock.patch.object(driver, "_dev_session", side_effect=self.finished_auditor),
+            mock.patch.object(driver, "orch", return_value={"verdict": "PASS"}),
+        ):
+            driver.run_one(self.c, dispatch)
+        history = os.path.join(self.a_dir, AUDIT_HISTORY_DIR)
+        with open(os.path.join(history, AUDIT_HISTORY_INDEX), encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn(" sec-auditor s abcdef1234 PASS ", lines[0])
+        self.assertEqual([n for n in os.listdir(history) if n != AUDIT_HISTORY_INDEX], [lines[0].split()[-1]])
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ class FixPlanFreshTest(unittest.TestCase):
     def test_stale_report_reruns_the_audit_before_the_fix_plan(self):
         self.report(self.old)
         rerun = audit_phases.stale_rerun(self.a, CFG, FLAGS, False, False, self.evs, BAD, 1)
-        self.assertEqual([s["id"] for s in rerun], ["audit-sec"])
+        self.assertEqual([s["id"] for s in rerun], ["plan-vs-changes", "audit-sec"])  # the slice rebuilds first
         self.assertEqual([e["task"] for e in self.logged_retries()], ["audit-sec"])
 
     def test_stale_rerun_is_bounded_to_one_retry_per_audit(self):
@@ -58,6 +58,12 @@ class FixPlanFreshTest(unittest.TestCase):
         again = audit_phases.stale_rerun(self.a, CFG, FLAGS, False, False, self.evs, BAD, 1)
         self.assertEqual(again, [])  # the re-run already ran for this round: the fix plan may run on its report
         self.assertEqual(len(self.logged_retries()), 1)
+
+    def test_stale_rerun_rebuilds_the_plan_slice_before_the_audit(self):
+        self.report(self.old)
+        rerun = audit_phases.stale_rerun(self.a, CFG, FLAGS, False, False, self.evs, BAD, 1)
+        ids = [s["id"] for s in rerun]
+        self.assertEqual(ids, ["plan-vs-changes", "audit-sec"])  # no audit-context: AUDIT.md has no audit tools here
 
     def test_current_report_lets_the_fix_plan_run(self):
         self.report(self.cur)

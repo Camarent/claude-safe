@@ -8,6 +8,14 @@ PLAN_FILE = "Plan.md"  # a feature's plan inside WORK_DIR
 TASK_FILE_RE = r"^task-.*\.md$"  # a stage's task file inside WORK_DIR (task-N.md): never a vibe output, even when listed
 VERDICT_FILE_RE = r"^report-.*\.md$"  # a verdict file (report-<id>.md): the driver reads its VERDICT line; never a vibe output, even when listed (the dev's own report goes by ENV_REPORT_FILE)
 AUDIT_FILE_RE = r"^audit-.*\.md$"  # an audit verdict file (audit-<kind>.md) the driver reads: never a vibe output, even when listed
+AUDIT_DIFF_SLICE_NAME = "audit-diff-{part}.patch"  # a diff slice the auditors read (audit-diff-<NN>.patch, diff_slices.py), beside the audit context file; format with part=<part number>
+AUDIT_HISTORY_DIR = ".audits"  # the audited repo's audit history folder (local, gitignored): the archived stage reports and the index
+AUDIT_HISTORY_INDEX = "LATEST.md"  # the history index inside AUDIT_HISTORY_DIR: one line per archived stage report (audit_archive.py)
+AUDIT_HISTORY_NAME = "{date}-{sha}-{kind}.md"  # an archived stage report's file name in AUDIT_HISTORY_DIR: UTC date, short sha, sec or arch
+AUDIT_HISTORY_DATE = "%Y-%m-%d"  # the UTC date format of an archived stage report's file name and index line (audit_archive.py)
+AUDIT_HISTORY_SHA_LEN = 7  # the short sha length in an archived stage report's file name
+AUDIT_HISTORY_AGENTS = {"sec-auditor": "sec", "arch-auditor": "arch"}  # the stage auditors whose report the driver archives, with the kind in its history name
+AUDIT_RAW_FINDINGS_GLOB = ".audits/raw/*findings.json"  # the audit tool run's consolidated findings in the audited repo (audit_run writes <stamp>-findings.json); the newest one is named in the audit brief
 SCOPE_FILE_RE = r"^scope-.*\.md$"  # a scope-list report (scope-<task>.md, SCOPE_REPORT_NAME) the driver writes: never a vibe output, even when listed
 TASKGATES_PREFIX = "taskgates-"  # the file name start of every task gate file: report and green marker
 TASKGATES_SHA_NAME = (

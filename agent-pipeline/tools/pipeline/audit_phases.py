@@ -5,7 +5,7 @@ import shlex
 from collections.abc import Iterator
 
 from . import gitx, plan_files, pr_mode
-from .audit_format import _audit_prompt, _wb, audit_base, stage_range
+from .audit_format import _audit_prompt, _wb, audit_base, newest_findings, stage_range
 from .audit_sec import (  # re-exported: the sec trigger moved to audit_sec; callers and tests import these from audit_phases
     _is_code_path as _is_code_path,
 )
@@ -170,11 +170,12 @@ def _audit_step(a, cfg, flags, has_audit_md, small, k, ag, ok, suffix="", why="a
         model = AUDITOR_ESCALATE_MODEL
     elif model == MODEL_OPUS:  # Opus from the effort flag: a logged route too (routing_log.unlogged_routes)
         why = f"route: audit effort high -> opus; {why}"
+    audit_dir = audit_dir_of(a, cfg)
     return step(
         k + suffix + (AUDIT_ESCALATE_SUFFIX if esc else ""),
         ag,
         model,
-        _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir_of(a, cfg))),
+        _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir), findings=newest_findings(a, audit_dir)),
         ok,
         effort,
         why
@@ -319,7 +320,9 @@ def stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, rnd) -> list[dict]
         e = {"ev": EV_RETRY, "task": k + suffix, STALE_AUDIT_KEY: True, "note": f"{k}{suffix}.md names an older stage head: re-run on the current head"}
         append_event(log, e)
         evs.append(e)
-    return [
+    # the context and plan-vs-changes slices rebuild on the current head first, so the re-run auditor reads them, not the older head's
+    context = reaudit_context_steps(a, cfg, audit_dir_of(a, cfg), has_audit_md, suffix)
+    return context + [
         _audit_step(a, cfg, flags, has_audit_md, small, k, ag, {CLEAN, FIXES}, suffix, "fix plan needs a report of the current stage head: re-run")
         for k, ag in bad
         if k in keys

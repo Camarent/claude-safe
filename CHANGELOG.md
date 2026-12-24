@@ -3,6 +3,22 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.41] - 2026-12-24
+
+### Added
+
+- list changed definitions with their callers in audit context
+
+### Fixed
+
+- stale audit rerun rebuilds the audit context and slices first
+- end an unterminated index line before appending an archive entry
+- diff slice names are protected and slices diff base...head
+- stage audit clause restored verbatim, agent files still fit caps
+- stage archive guards the audit dir lookup, reruns keep the final verdict, agents say no history
+- sec and arch briefs name the diff slices, findings file and run boundary
+- sort the audit_context import block for ruff I001
+
 ## [0.6.40] - 2026-12-24
 
 ### Fixed
