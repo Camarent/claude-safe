@@ -5,7 +5,7 @@ import shlex
 from collections.abc import Iterator
 
 from . import gitx, plan_files, pr_mode
-from .audit_format import _audit_prompt, _wb, audit_base, stage_range
+from .audit_format import _audit_prompt, _wb, audit_base, newest_findings, stage_range
 from .audit_sec import (  # re-exported: the sec trigger moved to audit_sec; callers and tests import these from audit_phases
     _is_code_path as _is_code_path,
 )
@@ -170,11 +170,12 @@ def _audit_step(a, cfg, flags, has_audit_md, small, k, ag, ok, suffix="", why="a
         model = AUDITOR_ESCALATE_MODEL
     elif model == MODEL_OPUS:  # Opus from the effort flag: a logged route too (routing_log.unlogged_routes)
         why = f"route: audit effort high -> opus; {why}"
+    audit_dir = audit_dir_of(a, cfg)
     return step(
         k + suffix + (AUDIT_ESCALATE_SUFFIX if esc else ""),
         ag,
         model,
-        _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir_of(a, cfg))),
+        _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir), findings=newest_findings(a, audit_dir)),
         ok,
         effort,
         why

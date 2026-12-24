@@ -11,6 +11,7 @@ AUDIT_FILE_RE = r"^audit-.*\.md$"  # an audit verdict file (audit-<kind>.md) the
 AUDIT_DIFF_SLICE_NAME = (
     "audit-diff-{}.patch"  # a diff slice the auditors read (audit-diff-<NN>.patch, diff_slices.py), beside the audit context file; format with the part number
 )
+AUDIT_RAW_FINDINGS_GLOB = ".audits/raw/*findings.json"  # the audit tool run's consolidated findings in the audited repo (audit_run writes <stamp>-findings.json); the newest one is named in the audit brief
 SCOPE_FILE_RE = r"^scope-.*\.md$"  # a scope-list report (scope-<task>.md, SCOPE_REPORT_NAME) the driver writes: never a vibe output, even when listed
 TASKGATES_PREFIX = "taskgates-"  # the file name start of every task gate file: report and green marker
 TASKGATES_SHA_NAME = (
