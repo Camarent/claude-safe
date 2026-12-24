@@ -67,6 +67,23 @@ class RunScriptCapTest(unittest.TestCase):
         self.assertEqual(env[PYTEST_XDIST_WORKERS_ENV], "4")
 
 
+class RunOneScriptCapTest(unittest.TestCase):
+    def test_script_branch_passes_the_wave_cap_to_run_script(self):
+        with tempfile.TemporaryDirectory() as root:
+            c = _fake_ctx(root, os.path.join(root, "orch.jsonl"))
+            c.test_workers = gate_workers.env(2, HOST_CPUS)
+            dispatch = {"id": "d3", "agent": "script", "model": "", "prompt": "run.py"}
+            with (
+                mock.patch.object(driver, "run_script", return_value=claude.usage({})) as run_script,
+                mock.patch.object(driver, "wip_commit"),
+                mock.patch.object(driver, "orch"),
+            ):
+                driver.run_one(c, dispatch)
+        env = run_script.call_args.kwargs["env_extra"]
+        self.assertEqual(env[ENV_TEST_WORKERS], "4")
+        self.assertEqual(env[PYTEST_XDIST_WORKERS_ENV], "4")
+
+
 class SessionCapTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
