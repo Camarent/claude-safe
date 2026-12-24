@@ -12,6 +12,18 @@ import shlex
 import sys
 
 from .configuration import PRACTICES_DIR, TOOLS_DIR
+from .vibe_cd import (
+    BELOW_SHELL_RE,
+    CD_NAMES,
+    GLOB_OR_BRACE_RE,
+    PIPE_OPS,
+    SHELL_DIR_RE,
+    _cd_dir,
+    _cd_reason,
+    _cd_target,
+    _segment_cwds,
+    _stage_dir,
+)
 from .vibe_confine_rules import (
     CD_JOINERS,
     CD_SEGMENT_RE,
@@ -55,8 +67,6 @@ from .vibe_git import (
     is_git_call,
     segments_of,
     shell_c_body,
-    split_with_separators,
-    unquoted_text,
 )
 from .vibe_log import (
     BLOCKED_LOG,
@@ -107,6 +117,16 @@ __all__ = [  # the re-exports: callers reach the rewrite rules through vibe_conf
     "_refused_before",
     "refused_calls",
     "stop_reason",
+    "_cd_dir",
+    "_segment_cwds",
+    "_stage_dir",
+    "_cd_target",
+    "_cd_reason",
+    "CD_NAMES",
+    "SHELL_DIR_RE",
+    "BELOW_SHELL_RE",
+    "PIPE_OPS",
+    "GLOB_OR_BRACE_RE",
 ]
 
 WRITE_TOOLS = ("file_system.write_file", "file_system.edit")  # Vibe tools that write a file (the tool_input path key is PATH_KEYS)
@@ -115,24 +135,15 @@ BASH_TOOLS = (
     "process_start",
 )  # the pre_tool `tool_name` of a shell command: Vibe sends the qualified name (its reference: hooks, wire protocol)
 PATH_KEYS = ("path", "file_path")
-GLOB_OR_BRACE_RE = re.compile(r"[*?\[{]")  # a shell pattern or brace list the guard does not expand: its operand is not checked as a literal path
 LS_RECURSIVE_RE = re.compile(r"^(--recursive|-[A-Za-z]*R[A-Za-z]*)$")
 BRACE_LIST_RE = re.compile(r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")  # a brace list bash expands (`{a,b}`, `{a..b}`)
 RECURSIVE_READ_CMD_RE = re.compile(r"(?:^|[\s;&|(])(grep|ls)\b[^;&|]*\s(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive|--dereference-recursive)\b")
-SHELL_DIR_RE = re.compile(
-    r"(?:^|[\s;&|(){}])(?:cd|pushd|popd)(?=[\s;&|(){}]|$)"
-)  # a word that moves the shell: a recursive grep after it may read outside the worktree
-BELOW_SHELL_RE = re.compile(
-    r"[(){}`]|(?<![&<>])&(?![&>])"
-)  # a group, subshell or background job, read from unquoted_text: a cd inside it may not reach the next command; `&&`, `>&` and `<&` are not background jobs. A pipe or `||` is checked per cd in _segment_cwds
-PIPE_OPS = ("|", "||")  # the operators that run the cd beside them in a pipeline or as a fallback: the shell dir may not carry on past them
 REPORT_ARG = "report="  # the pre-tool hook's named argument carrying the report path: `report=<path>` (not a positional slot)
 READ_ARG = "read="  # the pre-tool hook's named argument carrying the project work dir: `read=<dir>`, a read root for recursive reads only (writes stay denied)
 PIPELINE_READ_DIRS = (
     PRACTICES_DIR,
     TOOLS_DIR,
 )  # the pipeline home a read-only session may read: the guidelines and the tools (vibe --add-dir); writes there stay denied
-CD_NAMES = ("cd", "pushd", "popd")  # the shell words that move the shell's directory
 
 
 def _write_reason(path, worktree, scratch, report="", outputs=()) -> str:
@@ -251,91 +262,6 @@ def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset()) -> str:
     elif _tree_read_inside(name, argv, roots, cwd, quoted):
         return ""
     return _recursive_deny(name, worktree, shlex.join(argv), argv)
-
-
-def _cd_dir(seg, cur, worktree):
-    """-> the real directory that the `cd TARGET` segment SEG moves the shell to, from CUR, when TARGET is one plain word naming an existing directory under WORKTREE; else None."""
-    m = CD_SEGMENT_RE.match(seg.strip())
-    if cur is None or not m:
-        return None
-    try:
-        (target,) = shlex.split(m.group("target"))
-    except ValueError:
-        return None
-    if "~" in target or "$" in target or GLOB_OR_BRACE_RE.search(target):
-        return None
-    path = os.path.realpath(os.path.join(cur, target))
-    return path if os.path.isdir(path) and _under(path, worktree) else None
-
-
-def _segment_cwds(cmd, segs, worktree) -> list:
-    """-> for each of SEGS the directory the shell runs it in: WORKTREE, or the directory inside it that a leading `cd` before it moved the shell to. None when the shell may run
-    it elsewhere: a cd, pushd or popd that is not a plain `cd DIR` under WORKTREE, a cd in a command with a subshell, group or background job, a cd beside a pipe or `||`
-    (the cd may not persist to the next command), or a segment after a pipe or `||`. A `cd DIR && grep ... | head` keeps the directory for the grep before the pipe."""
-    if SHELL_DIR_RE.search(cmd) is not None and BELOW_SHELL_RE.search(unquoted_text(cmd)):
-        return [None] * len(segs)
-    parts = split_with_separators(cmd)
-    cwds, cur = [], worktree
-    for k in range(0, len(parts), 2):
-        seg = parts[k].strip()
-        if not seg:
-            continue
-        is_cd = SHELL_DIR_RE.search(seg) is not None
-        left = parts[k - 1] if k else ""
-        right = parts[k + 1] if k + 1 < len(parts) else ""
-        in_pipe = left in PIPE_OPS or (is_cd and right in PIPE_OPS)
-        cwds.append(None if in_pipe else cur)
-        if is_cd and in_pipe:
-            cur = None  # a cd beside a pipe or `||` may not run or persist: the shell dir is unknown after it
-        elif is_cd:
-            cur = _cd_dir(seg, cur, worktree)
-    return cwds
-
-
-def _stage_dir(report) -> str:
-    """-> the stage work dir that the REPORT file sits in (`<stage>/reports/report-aN.md` gives `<stage>`). A cd there is allowed when a report is named and the rest of the command only reads (_reads_only): each write is still checked on its own, so only the report file is writable."""
-    return os.path.dirname(os.path.dirname(report))
-
-
-def _cd_target(argv):
-    """-> the one target word of `cd ARGV` (redirects dropped), or None when there is no single target or the guard cannot resolve it (`-`, `~`, `$`, a glob or a brace list)."""
-    targets = [w for w in argv[1:] if not REDIRECT_WORD_RE.match(w)]
-    target = targets[0] if len(targets) == 1 else None
-    if target is None or target == "-" or "~" in target or "$" in target or GLOB_OR_BRACE_RE.search(target):
-        return None
-    return target
-
-
-def _cd_reason(argv, cwd, worktree, report="") -> str:
-    """'' when ARGV is no cd, pushd or popd, or one that moves the shell to a plain path inside WORKTREE (relative to CWD, None when the shell may be elsewhere: then only an
-    absolute path counts), or into the stage work dir of REPORT (when named). Else the deny text: a directory outside the worktree (`..`, `/etc`, a link out) or one the guard cannot resolve (`~`, `$`, a glob, `-`, no target)."""
-    if not argv:
-        return ""
-    name = argv[0].lstrip("({")
-    if name not in CD_NAMES:
-        return ""
-    if name != "cd":
-        return _retryable(
-            f"`{name}` moves the shell in a way the guard does not follow. Move with `cd DIR` to a plain path under the worktree {worktree}.", CD_EXAMPLE
-        )
-    target = _cd_target(argv)
-    if target is None:
-        return _retryable(
-            f"`cd` target cannot be resolved by the guard, so the shell may leave the job worktree {worktree}. Move with `cd DIR` to a plain path under the worktree.",
-            CD_EXAMPLE,
-        )
-    if cwd is None and not os.path.isabs(target):
-        return _retryable(
-            f"`cd {target}` runs after a pipe, group or `||`, where the guard cannot tell the directory. Use an absolute path under the worktree {worktree}.",
-            CD_EXAMPLE,
-        )
-    path = target if os.path.isabs(target) or cwd is None else os.path.join(cwd, target)
-    if _under(path, worktree) or (report and _under(path, _stage_dir(report))):
-        return ""
-    return _retryable(
-        f"`cd {target}` leaves the job worktree {worktree}. Work inside the worktree; name files there with relative paths.",
-        f"`ls {worktree}`, the worktree as an absolute path, with no cd.",
-    )
 
 
 def _again_reason(why) -> str:

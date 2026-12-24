@@ -1,5 +1,5 @@
 ---
-paths: [agent-pipeline/tools/pipeline/providers.py, agent-pipeline/tools/pipeline/provider_vibe.py, agent-pipeline/tools/pipeline/vibe_prompt.py, agent-pipeline/tools/pipeline/vibe_guard.py, agent-pipeline/tools/pipeline/vibe_confine.py, agent-pipeline/tools/pipeline/configuration/literals.py]
+paths: [agent-pipeline/tools/pipeline/providers.py, agent-pipeline/tools/pipeline/provider_vibe.py, agent-pipeline/tools/pipeline/vibe_prompt.py, agent-pipeline/tools/pipeline/vibe_guard.py, agent-pipeline/tools/pipeline/vibe_confine.py, agent-pipeline/tools/pipeline/vibe_cd.py, agent-pipeline/tools/pipeline/configuration/literals.py]
 summary: provider routing per role: the claude and Mistral Vibe providers, the route table, the usage-limit and clean-failure fallback, the vibe confinement, and the runbook
 ---
 # providers
