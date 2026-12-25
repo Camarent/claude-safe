@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 from pipeline.cmd_trap import CALL_PREVIEW, logged_calls, trapped_path, write_trap
+from pipeline.configuration import ENV_NO_INDEX
 from tests.support.child_leak import install_start_recorder, live_children, remove_start_recorder, started_pids
 
 # No background `git maintenance` / gc in test repos (same as ptest.py QUIET_GIT).
@@ -30,9 +31,11 @@ _GIT_QUIET = {
 
 # Suite-wide env, set once per session in pytest_configure (not at test-module import time).
 # PIPELINE_NO_LEADS: skip the first code search in pipeline runs; LOCALDEV_HOME: local model data dir.
+# ENV_NO_INDEX: no detached background indexer (warm_index) may start during the suite.
 _SUITE_ENV = {
     "PIPELINE_NO_LEADS": "1",
     "LOCALDEV_HOME": str(Path(__file__).resolve().parents[1] / "localmodel" / "data"),
+    ENV_NO_INDEX: "1",
 }
 
 # Unit-gate markers, deselected by `scripts/dev.sh pytest` (-m "not db and not integration"):
