@@ -7,6 +7,7 @@ LATER_LOOP_LOCK_FILE = "loop.lock"  # the lock that keeps two loop runs from wor
 LATER_LOOP_HISTORY_FILE = "history.jsonl"  # one line per finished batch: its id, its phase and its counts
 LATER_LOOP_LAST_SKIP_FILE = "last-skip.json"  # the reason the last wake skipped its run
 LATER_LOOP_OUTBOX_FILE = "outbox.jsonl"  # notifications not yet sent; a failed send stays here for the next wake
+LATER_LOOP_STATE_VERSION = 1  # the version written into each single-object loop state file; another value is refused
 LATER_PHASE_PREPARED = "prepared"  # the batch folder holds its feedback and prompt; no plan yet
 LATER_PHASE_PLANNED = "planned"  # the batch has a plan and its tasks run
 LATER_PHASE_LANDED = "landed"  # every batch task landed on the batch branch
