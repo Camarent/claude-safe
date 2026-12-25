@@ -113,8 +113,8 @@ class HistoryTest(unittest.TestCase):
     def test_rows_read_back_in_append_order(self):
         state = _state()
         rows = [
-            HistoryRow(batch="b1", result="synced", ids=("L1",), self_fed=False, cost=1.5, chain_cost=1.5),
-            HistoryRow(batch="b2", result="giving_up", ids=("L2", "L3"), self_fed=True, cost=0.25, chain_cost=1.75),
+            HistoryRow(batch="b1", result="synced", ids=("L1",), self_fed=0, cost=1.5, chain_cost=1.5),
+            HistoryRow(batch="b2", result="giving_up", ids=("L2", "L3"), self_fed=2, cost=0.25, chain_cost=1.75),
         ]
         for row in rows:
             state.append_history(row)

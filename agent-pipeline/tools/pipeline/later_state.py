@@ -47,7 +47,7 @@ class HistoryRow:
     batch: str
     result: str
     ids: tuple[str, ...]
-    self_fed: bool
+    self_fed: int
     cost: float
     chain_cost: float
 
