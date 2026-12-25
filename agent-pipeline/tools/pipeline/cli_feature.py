@@ -42,7 +42,6 @@ from .configuration import (
     SLOW_SUITE_FILE,
     project,
     repo_dir,
-    repo_path,
     test_env,
     work_branch,
 )
@@ -401,7 +400,7 @@ def cmd_feature(a) -> int:
         print(f"blocked: wave.py feature already runs {a.feature} ({lock})")
         return EXIT_BLOCKED
     try:
-        if msg := loop_lock_refusal(repo_path(a.dir), os.environ.get(ENV_BACKLOG_BATCH)):
+        if msg := loop_lock_refusal(a.dir, os.environ.get(ENV_BACKLOG_BATCH)):  # the loop locks the project folder, not its `repo` subfolder
             print(msg)
             return EXIT_BLOCKED
         return _feature(a)

@@ -192,7 +192,7 @@ def _run_stage(a) -> int:
             print(f"blocked: another stage runs in {repo_path(a.dir)}")
             return EXIT_BLOCKED
         try:  # the locks are held before the guards: a second driver is refused before it runs gates, the sweep or a branch switch
-            if msg := loop_lock_refusal(repo_path(a.dir), os.environ.get(ENV_BACKLOG_BATCH)):
+            if msg := loop_lock_refusal(a.dir, os.environ.get(ENV_BACKLOG_BATCH)):  # the loop locks the project folder, not its `repo` subfolder
                 print(msg)
                 return EXIT_BLOCKED
             if _closed_by_merged_pr(a):  # a merged PR closes the stage out before the plan is read or a step runs

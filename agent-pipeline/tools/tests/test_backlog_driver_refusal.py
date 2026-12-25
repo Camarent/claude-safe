@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import io
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -95,6 +96,36 @@ class StageRunRefusalTest(_Loop):
 class FeatureRunRefusalTest(_Loop):
     def test_hand_started_feature_run_is_refused(self):  # C2
         self.hold(_batch())
+        a = argparse.Namespace(feature="F", dir=self.root, dry_run=False)
+        out = io.StringIO()
+        with mock.patch.object(cli_feature, "_feature") as feature, contextlib.redirect_stdout(out):
+            rc = cli_feature.cmd_feature(a)
+        self.assertEqual(rc, EXIT_BLOCKED)
+        self.assertIn("backlog loop holds", out.getvalue())
+        feature.assert_not_called()
+
+
+class RepoSettingRefusalTest(unittest.TestCase):
+    """With `repo` set to a subfolder, the loop keeps its lock under the project folder: a run refuses there, not under the subfolder."""
+
+    def setUp(self):
+        self.root = tracked_mkdtemp()
+        Path(self.root, "sub").mkdir()
+        Path(self.root, "pipeline.json").write_text(json.dumps({"repo": "sub"}), encoding="utf-8")
+        self.state = LoopState(Path(self.root))
+        self.assertTrue(self.state.take_lock())
+        self.addCleanup(self.state.give_lock)
+        self.state.save_batch(_batch())
+
+    def test_held_project_lock_refuses_hand_started_stage_run(self):
+        out = io.StringIO()
+        with mock.patch.object(cli_wave, "_run_locked") as run_locked, contextlib.redirect_stdout(out):
+            rc = cli_wave.main(["run", "--stage", "S", "--dir", self.root])
+        self.assertEqual(rc, EXIT_BLOCKED)
+        self.assertIn("backlog loop holds", out.getvalue())
+        run_locked.assert_not_called()
+
+    def test_held_project_lock_refuses_hand_started_feature_run(self):
         a = argparse.Namespace(feature="F", dir=self.root, dry_run=False)
         out = io.StringIO()
         with mock.patch.object(cli_feature, "_feature") as feature, contextlib.redirect_stdout(out):
