@@ -24,6 +24,7 @@ from pipeline.configuration import (
     LATER_PLAN_CMD_NAME,
     LATER_RETRO_DIR,
     LATER_RETRO_NUMBERS_FILE,
+    TASKS_FILE,
     WORK_DIR,
 )
 from pipeline.later_state import LoopState
@@ -108,6 +109,25 @@ class LaterWakeTest(unittest.TestCase):
         history = LoopState(repo).read_history()
         self.assertEqual([(row.batch, row.result, row.ids) for row in history], [(folder.name, LATER_PHASE_SYNCED, (first, second))])
         self.assertEqual(len(ports.sent), 1)
+
+    def test_closed_entry_message_names_the_task_title_of_its_batch(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "first bug")
+
+        def land_with_tasks(cwd):
+            _land(repo)
+            (_batch_dir(repo) / TASKS_FILE).write_text(
+                "- task-1 Fix the first gate - review: wave W1 - covers: L1\n- task-2 Unrelated work - review: wave W1 - covers: L9\n",
+                encoding="utf-8",
+            )
+
+        ports = FakePorts(on_driver=land_with_tasks)
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual(len(ports.sent), 1)
+        self.assertIn("Landed: Fix the first gate.", ports.sent[0])
+        self.assertNotIn("Unrelated work", ports.sent[0])
 
     def test_batch_that_gives_up_blocks_its_ids_and_the_next_wake_starts_nothing(self):
         repo = _project(self.tmp_path)

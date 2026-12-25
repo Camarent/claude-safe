@@ -6,13 +6,14 @@ import os
 import re
 import tempfile
 import time
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypeVar
 
 from .configuration import (
+    ENV_LATER_BATCH,
     LATER_DONE_MAX,
     LATER_FIELD_BLOCKED,
     LATER_FIELD_DONE,
@@ -22,6 +23,7 @@ from .configuration import (
     LATER_KINDS,
     LATER_LOCK_WAIT_S,
     LATER_NEXT_ID_MARK,
+    LATER_NOTES_PATH,
     LATER_PROBLEM_MAX,
     LOCK_RETRY_S,
 )
@@ -312,3 +314,9 @@ class LaterStore:
             return [*lines[:index], render_line(replace(entry, blocked=reason)), *lines[index + 1 :]], None
 
         self.mutate(change)
+
+
+def later_store(folder: str | os.PathLike[str], environ: Mapping[str, str], path: str | os.PathLike[str] | None = None) -> LaterStore:
+    """The later file of the main checkout that holds `folder` (or the file at `path` when given). The origin is the checkout name, plus the batch of ENV_LATER_BATCH in `environ`."""
+    main = main_checkout(folder)
+    return LaterStore(path or main / LATER_NOTES_PATH, main.name, environ.get(ENV_LATER_BATCH) or None)

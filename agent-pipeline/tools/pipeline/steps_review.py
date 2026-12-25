@@ -26,7 +26,6 @@ from .configuration import (
     FAIL,
     JOB_CHECK_CMD_KEY,
     JOB_CHECK_WHY,
-    LATER_NOTES_PATH,
     LATER_PROBLEM_MAX,
     MAX_ROUNDS,
     MAX_TRIES,
@@ -50,7 +49,7 @@ from .configuration.verdicts import MARK_DIFF_SHA, MARK_GATES_LINE, MARK_NIT_ONL
 from .e1 import is_exact_fix
 from .event_cause import reason_code, script_ids
 from .event_links import ran_for
-from .later_file import LaterError, LaterStore, fit_text, main_checkout
+from .later_file import LaterError, fit_text, later_store
 from .plan_files import paths_in
 from .report_marks import marks
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
@@ -126,7 +125,7 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
 
 def _later_nits(a, rid, text):
     """File each open finding of a nit-only report (verdicts.nit_items) as an open `nit` entry of the later file, its src the review id. A finding that reports finished work is no open follow-up: nit_items drops it, and each dropped line is logged. A finding the store refuses, or a store error, is logged as a warning and the review goes on. A finding already filed adds no second entry."""
-    store = LaterStore(os.path.join(getattr(a, "dir", "."), LATER_NOTES_PATH), main_checkout(getattr(a, "dir", ".")).name)
+    store = later_store(getattr(a, "dir", "."), os.environ)
     skipped: list[str] = []
     items = nit_items(text, skipped)
     for ln in skipped:

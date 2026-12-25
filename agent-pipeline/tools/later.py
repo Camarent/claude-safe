@@ -20,9 +20,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline.configuration import ENV_LATER_BATCH, LATER_KINDS, LATER_NOTES_PATH
+from pipeline.configuration import LATER_KINDS
 from pipeline.later_convert import convert, load_map
-from pipeline.later_file import LaterError, LaterStore, main_checkout, render_line
+from pipeline.later_file import LaterError, LaterStore, later_store, main_checkout, render_line
 from pipeline.later_state import LoopState
 
 
@@ -34,7 +34,7 @@ def _repo(repo_arg: str | None, cwd: Path) -> Path:
 
 
 def _store(repo: Path, environ: Mapping[str, str]) -> LaterStore:
-    return LaterStore(repo / LATER_NOTES_PATH, repo.name, environ.get(ENV_LATER_BATCH) or None)
+    return later_store(repo, environ)
 
 
 def _add(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:

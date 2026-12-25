@@ -4,11 +4,12 @@ import os
 import sys
 import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps_review
-from pipeline.configuration import EV_REPORT, FAIL, LATER_NOTES_PATH, LATER_PROBLEM_MAX, MAX_ROUNDS, PASS
+from pipeline.configuration import ENV_LATER_BATCH, EV_REPORT, FAIL, LATER_NOTES_PATH, LATER_PROBLEM_MAX, MAX_ROUNDS, PASS
 from pipeline.later_file import LaterStore
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -69,6 +70,12 @@ class NitTierTest(unittest.TestCase):
         self.log.assert_called_once()
         self.assertEqual(self.log.call_args.args[1]["verdict"], PASS)
         self.assertEqual(_filed(self.later), [("nit", "rename the helper foo", ("r9",)), ("nit", "drop the unused import bar", ("r9",))])
+
+    def test_driver_filed_nits_carry_the_batch_of_the_environment(self):
+        with mock.patch.dict(os.environ, {ENV_LATER_BATCH: "later-auto-3"}):
+            self.assertIsNone(self._run(MAX_ROUNDS, NITS))
+        origins = [e.origin for e in LaterStore(self.later, "proj").entries()]
+        self.assertEqual(origins, [f"{Path(self.dir).resolve().name}@later-auto-3"] * 2)
 
     def test_nits_append_to_existing_later_notes(self):
         os.makedirs(os.path.dirname(self.later))

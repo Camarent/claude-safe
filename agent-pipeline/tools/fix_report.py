@@ -13,15 +13,14 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pipeline.configuration import ENV_LATER_BATCH, FIX_CAUSES, LATER_NOTES_PATH
+from pipeline.configuration import FIX_CAUSES
 from pipeline.fixer_report import add_later_line, parse_header
-from pipeline.later_file import LaterStore, main_checkout
+from pipeline.later_file import LaterStore, later_store
 
 
 def _store(later: str | None) -> LaterStore:
     """The later file: the one --later names, else the notes file of the main checkout. The origin is the checkout folder name, plus the batch of the env var."""
-    main = main_checkout(Path.cwd())
-    return LaterStore(later or main / LATER_NOTES_PATH, main.name, batch=os.environ.get(ENV_LATER_BATCH) or None)
+    return later_store(Path.cwd(), os.environ, path=later)
 
 
 def _cmd_later(args: argparse.Namespace) -> int:

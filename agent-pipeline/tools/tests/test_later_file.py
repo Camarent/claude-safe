@@ -13,7 +13,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
-from pipeline.later_file import LaterError, LaterLockError, LaterStore, main_checkout, parse_line, render_line
+from pipeline.configuration import ENV_LATER_BATCH
+from pipeline.later_file import LaterError, LaterLockError, LaterStore, later_store, main_checkout, parse_line, render_line
 
 FULL = "- L42 2026-12-25 [change] Fix the thing | done: tests pass | src: a.md,b.md | from: claude-safe | blocked: waits for L7"
 PLAIN = "- L3 2026-12-25 [nit] Small wording | done: wording fixed | from: claude-safe"
@@ -136,6 +137,15 @@ class LaterFileTest(unittest.TestCase):
             batched = _store(self.folder / "b", batch="later-auto-3").add("nit", "Batch origin", "done")
         self.assertEqual(batched.origin, "claude-safe@later-auto-3")
 
+    def test_later_store_files_under_the_batch_of_the_given_environment(self):
+        folder = self._new_folder()
+        repo = folder / "claude-safe"
+        repo.mkdir()
+        self.assertEqual(later_store(repo, {ENV_LATER_BATCH: "later-auto-3"}).add("nit", "Batch nit", "done").origin, "claude-safe@later-auto-3")
+        self.assertEqual(later_store(repo, {}).add("nit", "Plain nit", "done").origin, "claude-safe")
+        self.assertEqual(later_store(repo, {}, path=folder / "other.md").add("nit", "Other nit", "done").id, "L1")
+        self.assertTrue((folder / "other.md").is_file())
+
     def test_unparsed_line_stays_byte_for_byte(self):
         odd = "* an old line   with  spaces | and a pipe"
         _file(self.folder).parent.mkdir(parents=True)
@@ -209,6 +219,18 @@ class LaterFileTest(unittest.TestCase):
         _git(main, "worktree", "add", "-q", str(worktree))
         self.assertEqual(main_checkout(worktree), main.resolve())
         self.assertEqual(main_checkout(main), main.resolve())
+
+    def test_later_store_of_worktree_files_in_main_checkout(self):
+        main = self.folder / "main"
+        main.mkdir()
+        _git(main, "init", "-q")
+        _git(main, "commit", "-q", "--allow-empty", "-m", "init")
+        worktree = self.folder / "wt"
+        _git(main, "worktree", "add", "-q", str(worktree))
+        entry = later_store(worktree, {}).add("nit", "Worktree nit", "done")
+        self.assertEqual(entry.origin, "main")
+        self.assertTrue((main.resolve() / ".notes" / "later.md").is_file())
+        self.assertFalse((worktree / ".notes" / "later.md").exists())
 
 
 if __name__ == "__main__":

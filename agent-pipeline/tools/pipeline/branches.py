@@ -41,7 +41,7 @@ from .configuration import (
     repo_dir,
     test_env,
 )
-from .later_file import LaterError, LaterStore, fit_text, main_checkout
+from .later_file import LaterError, fit_text, later_store
 
 logger = logging.getLogger(__name__)
 
@@ -158,7 +158,7 @@ def _log_known_red(a, ids):
     print(KNOWN_RED_LINE.format(ids=ids_text, log=LATER_NOTES_PATH), file=sys.stderr, flush=True)
     evidence = " | ".join(ev for _, ev in ids)
     problem = fit_text(KNOWN_RED_LATER_PROBLEM.format(stage=getattr(a, "stage", ""), ids=ids_text, evidence=evidence), LATER_PROBLEM_MAX)
-    store = LaterStore(os.path.join(a.dir, LATER_NOTES_PATH), main_checkout(a.dir).name)
+    store = later_store(a.dir, os.environ)
     try:
         store.add_or_extend(KNOWN_RED_LATER_KIND, problem, KNOWN_RED_LATER_DONE)
     except (LaterError, OSError) as err:

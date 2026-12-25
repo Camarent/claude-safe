@@ -1,6 +1,7 @@
 """One wake of the later.md loop on one project: the checks, the lock, the waiting texts, then resume the open batch or start a new one, and finish it. Every outside call comes through LoopPorts or WakeSettings; this module imports no real client. Contract: docs/modules/later.md (C4 to C7)."""
 
 import logging
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -9,19 +10,19 @@ from typing import Protocol
 from .configuration import (
     LATER_BATCH_ENTRIES_FILE,
     LATER_BATCH_FEEDBACK_DIR,
-    LATER_NOTES_PATH,
     LATER_PHASE_GIVING_UP,
     LATER_PHASE_LANDED,
     LATER_PHASE_PLANNED,
     LATER_PHASE_PREPARED,
     LATER_PHASE_SYNCED,
     LATER_REASON_RESUME_LIMIT,
+    TASKS_FILE,
     WORK_DIR,
 )
 from .later_batch import batch_name, write_batch
 from .later_checks import Wake, WakeFacts, plan_run_held, wake_decision, wave_held
 from .later_drive import DriveSettings, drive, recorded_session
-from .later_file import LaterStore, parse_line
+from .later_file import LaterStore, later_store, parse_line
 from .later_finish import FinishResult, close_ids, finish_given_up, finish_landed
 from .later_message import BLOCKED, CLOSED, LEFT, BatchEnd, Outcome, batch_cost, chain_cost, end_message, self_fed, short_title, skip_message
 from .later_ports import LoopPorts
@@ -30,6 +31,8 @@ from .later_send import deliver, flush
 from .later_state import BatchState, HistoryRow, LoopState
 
 logger = logging.getLogger(__name__)
+
+TASK_LINE = re.compile(r"^- (task-\S+) (.+?)(?: - |$)")  # a TASKS.md task line: its id, then its title up to the metadata
 
 RESUMABLE_PHASES = (LATER_PHASE_PREPARED, LATER_PHASE_PLANNED)  # phases a resume past resume_max gives up on
 SKIP_ENDING_DECISIONS = (
@@ -88,7 +91,7 @@ def wake(repo: Path, ports: LoopPorts, settings: WakeSettings) -> None:
     if not state.take_lock():
         return
     try:
-        _wake_locked(_Run(repo, state, LaterStore(repo / LATER_NOTES_PATH, repo.name), ports, settings))
+        _wake_locked(_Run(repo, state, later_store(repo, {}), ports, settings))  # the loop owns no batch: origin is the project
     finally:
         state.give_lock()
 
@@ -246,14 +249,22 @@ def _retro_session(repo: Path, ports: LoopPorts, batch: BatchState) -> Callable[
     return run
 
 
+def _landed_titles(tasks: str, entry_id: str) -> tuple[str, ...]:
+    """The titles of the TASKS.md task lines that name the entry id as a whole word, in file order."""
+    named = re.compile(rf"\b{re.escape(entry_id)}\b")
+    return tuple(match.group(2) for line in tasks.splitlines() if (match := TASK_LINE.match(line)) and named.search(line))
+
+
 def _outcomes(folder: Path, batch: BatchState, finish: FinishResult) -> tuple[Outcome, ...]:
-    """One outcome per entry of the batch, read from its feedback file: closed ids of a synced batch, blocked ids of a given-up one, the rest left."""
+    """One outcome per entry of the batch, read from its feedback file: closed ids of a synced batch, blocked ids of a given-up one, the rest left. A closed entry gets the titles of the batch's TASKS.md lines that name it."""
     feedback = folder / LATER_BATCH_FEEDBACK_DIR / LATER_BATCH_ENTRIES_FILE
     entries = [parsed for line in feedback.read_text(encoding="utf-8").splitlines() if (parsed := parse_line(line)) is not None]
+    tasks_file = folder / TASKS_FILE
+    tasks = tasks_file.read_text(encoding="utf-8") if tasks_file.is_file() else ""
     outcomes = []
     for entry in entries:
         if entry.id in finish.ids and finish.phase == LATER_PHASE_SYNCED:
-            outcomes.append(Outcome(entry=entry, status=CLOSED, reason="", landed=()))
+            outcomes.append(Outcome(entry=entry, status=CLOSED, reason="", landed=_landed_titles(tasks, entry.id)))
         elif entry.id in finish.ids:
             outcomes.append(Outcome(entry=entry, status=BLOCKED, reason=batch.note, landed=()))
         else:
