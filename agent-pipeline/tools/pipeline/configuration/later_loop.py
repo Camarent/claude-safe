@@ -21,9 +21,12 @@ LATER_SECRETS_PATH = ".config/claude-safe/later-telegram.env"  # the file, below
 LATER_SECRET_TOKEN_KEY = "TELEGRAM_BOT_TOKEN"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
 LATER_SECRET_CHAT_KEY = "TELEGRAM_CHAT_ID"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
 LATER_SENDER_TELEGRAM = "telegram"  # the sender value that sends notifications through the Telegram bot
+LATER_SENDER_NONE = "none"  # the sender value that only logs notifications and sends nothing
 LATER_TELEGRAM_API = "https://api.telegram.org"  # the Telegram Bot API base URL
 LATER_TELEGRAM_TIMEOUT_S = 10.0  # seconds one Telegram request may take
 LATER_TELEGRAM_MAX_CHARS = 4096  # most characters Telegram accepts in one message
+LATER_TELEGRAM_METHOD = "sendMessage"  # the only Bot API method the sender calls; incoming bot messages are never read
+LATER_TELEGRAM_OK_STATUS = 200  # the HTTP status of an accepted Telegram request
 LATER_WIP_SUBJECT = "wip(later-loop): save the batch before the loop stops"  # the commit subject of work the loop saves before it stops
 LATER_RETRY_PROMPT = (  # the prompt of a retry session: one fixer session on the red gate of the open batch
     "The later-loop batch is red. Read the gate output below, change only what it names, and stop. Do not start a new task."
