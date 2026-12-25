@@ -84,7 +84,8 @@ The backlog file holds the work that waits for a later batch: one line per item.
 5. A batch is open: resume it.
 6. No open entry: exit.
 7. Dirty checkout, or not on the release branch: skip, and notify once per reason.
-8. Else start a batch.
+8. GitHub origin and gh not logged in: skip, and notify once per reason. No batch starts or resumes.
+9. Else start a batch.
 
 No step before the resume or the start call runs a model. Entries added during a batch wait for the next wake.
 
@@ -127,6 +128,7 @@ No step before the resume or the start call runs a model. Entries added during a
   - an open batch exists: the next loop wake resumes it;
   - a `cs-plan` run holds the plan run lock, or a wave driver runs in this checkout;
   - the checkout is dirty, or not on the release branch;
+  - a GitHub origin with gh not logged in;
   - an id is unknown, blocked, or given twice.
 - A run without ports refuses too: nothing runs.
 
@@ -165,7 +167,7 @@ No step before the resume or the start call runs a model. Entries added during a
 ## How to set up and run the loop
 1. Sync the Claude home: `scripts/sync-claude-config.sh --apply` from master.
 2. Fold an existing queue file into the backlog: `cs-backlog move --from PATH`. Convert old unparsed entries: `cs-backlog convert --map PATH`. The map file follows C2.
-3. Set up the Telegram bot. Create the untracked secrets file `~/.config/secrets.env` and put two keys in it: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Run `chmod 600` on it. Neither key goes into the repo, a log or a command line.
+3. Set up the Telegram bot. Create the untracked secrets file `~/.config/secrets.env` and put the two Telegram keys in it: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Run `chmod 600` on it. Neither key goes into the repo, a log or a command line. The same file also holds `GH_TOKEN`: the token the batch uses for gh (push and pull requests on the project repo). It stays out of the repo, the log and the command line too. Check it with the live test and the journal in steps 6 and 7.
 4. Install the timer for the project: `python3 -I agent-pipeline/tools/backlog_loop.py install --project PATH`. It writes the units and enables the timer.
 5. Let the user services run after logout: `loginctl enable-linger $USER`.
 6. Run a live test from the timer itself: `systemctl --user start cs-backlog-loop.service`.
