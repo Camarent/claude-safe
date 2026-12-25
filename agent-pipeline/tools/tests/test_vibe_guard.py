@@ -356,6 +356,35 @@ class CheckTest(unittest.TestCase):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": 'echo x > "out.txt"'}})
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "echo x > 'out dir/x.txt'"}})
 
+    def test_fd_dup_before_find_delete_denied(self):
+        """`2>&1` is a redirect: its `&` is no background cut, so `find` is the command word and its `-delete` is checked."""
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "2>&1 find . -delete"}})
+
+    def test_out_dup_before_find_delete_denied(self):
+        """`>&2` is a redirect: its `&` is no background cut, so `find` is the command word and its `-delete` is checked."""
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": ">&2 find . -delete"}})
+
+    def test_both_redirect_before_find_delete_denied(self):
+        """`&>o` is a redirect: its `&` is no background cut, so `find` is the command word and its `-delete` is checked."""
+        self.assertEqual(vibe_git.segments_of("&>o find . -delete"), ["&>o find . -delete"])
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "&>o find . -delete"}})
+
+    def test_stderr_null_redirect_before_find_delete_denied(self):
+        """`2>/dev/null` before `find` keeps `find` the command word: its `-delete` is checked and denied."""
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "2>/dev/null find . -delete"}})
+
+    def test_bare_out_redirect_before_find_delete_denied(self):
+        """`>o` before `find` keeps `find` the command word: its `-delete` is checked and denied."""
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": ">o find . -delete"}})
+
+    def test_redirect_then_fd_dup_before_find_delete_denied(self):
+        """`>x 2>&1` are redirect words: `find` after them is the command word and its `-delete` is checked."""
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": ">x 2>&1 find . -delete"}})
+
+    def test_background_amp_still_splits_before_find_delete(self):
+        """A `&` between two commands is a background cut: the first `find .` and the second `find . -delete` are two segments, the second is denied."""
+        self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "find . & find . -delete"}})
+
     def test_git_push_denied(self):
         self._ok({"tool_name": "file_system.bash", "tool_input": {"command": "git status"}})
         self._denied({"tool_name": "file_system.bash", "tool_input": {"command": "git push origin HEAD"}})

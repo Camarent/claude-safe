@@ -34,14 +34,16 @@ GIT_CONFIG_WRITE_SUBS = ("set", "add", "unset", "unset-all", "replace-all", "ren
 GIT_CONFIG_FILE_OPTS = ("-f", "--file", "--blob")  # `git config` options that take the next word as value
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
 ASSIGN_WORD_RE = re.compile(r"^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=")  # a leading assignment word: `name=`, `name+=`, `name[i]=`
-REDIRECT_WORD_RE = re.compile(r"^\d*[<>]")  # a leading redirect word: `>o`, `2>/dev/null`, `<docs`; its target is the next word when the operator stands alone
-REDIRECT_OP_ALONE_RE = re.compile(r"^\d*(?:[<>]{1,2}&?|[<>]\|)$")  # a redirect operator with its target in the next word: `>`, `2>`, `>>`, `>&`
+REDIRECT_WORD_RE = re.compile(
+    r"^(?:\d*|&)[<>]"
+)  # a leading redirect word: `>o`, `2>/dev/null`, `<docs`, `&>o`; its target is the next word when the operator stands alone
+REDIRECT_OP_ALONE_RE = re.compile(r"^(?:\d*|&)(?:[<>]{1,2}&?|[<>]\|)$")  # a redirect operator with its target in the next word: `>`, `2>`, `>>`, `>&`, `&>`
 CASE_PATTERN_RE = re.compile(r"^[^$(`]*\)$")  # a case arm pattern: `a)`, `*)`, `a|b)`; a `$(` substitution is not one
 GROUP_OPENERS = ("{", "(")  # a brace group or subshell opener: argv_of drops it, the command word follows it (`{ $x f; }`, `( $x f )`)
 
 SEGMENT_SPLIT_RE = re.compile(
-    r"&&|;|&|\n|[(){}`]"
-)  # subshell, group and backtick bodies split too: a git or test call inside them is its own segment; a pipe or `||` is found by _scan_unquoted, not here (a quoted `a||b` stays one segment)
+    r"&&|;|(?<![<>])&(?!>)|\n|[(){}`]"
+)  # a `&` that follows `<` or `>` (`2>&1`, `>&2`) or precedes `>` (`&>o`) is a redirect, not a background cut; subshell, group and backtick bodies split too: a git or test call inside them is its own segment; a pipe or `||` is found by _scan_unquoted, not here (a quoted `a||b` stays one segment)
 COMMENT_WORD_BREAK = " \t\n;&|("  # the characters that let a following unquoted `#` start a shell comment
 CASE_WORD_RE = re.compile(r"\bcase\b")
 BACKTICK_ESCAPE_RE = re.compile(r"\\([\\`$])")  # the backslash the shell removes inside a backtick body
