@@ -3,6 +3,7 @@
 from .paths import cs_names
 
 BACKLOG_KINDS = ("bug", "change", "lesson", "nit", "docs")  # the kinds a backlog.md entry may carry; `cs-backlog add` refuses any other
+BACKLOG_FEATURE_KIND = "feature"  # the kind of a queued feature: a big job with its own brief, run alone; not one of BACKLOG_KINDS
 BACKLOG_PROBLEM_MAX = 200  # most characters of an entry's problem text
 BACKLOG_DONE_MAX = 200  # most characters of an entry's done text
 BACKLOG_FIELD_SEP = " | "  # the text between two fields of one rendered entry line
