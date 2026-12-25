@@ -50,3 +50,14 @@ LATER_LOOP_DEFAULT = {  # the later_loop setting when pipeline.json does not set
     LATER_LOOP_RETRY_KEY: 2,
     LATER_LOOP_RESUME_KEY: 3,
 }
+LATER_BATCH_TIME_FORMAT = "%Y%m%d-%H%M%S"  # the strftime format of the time part of a batch folder name, after LATER_BATCH_PREFIX
+LATER_BATCH_FEEDBACK_DIR = "feedback"  # the folder under a batch folder that holds the open entries file
+LATER_BATCH_ENTRIES_FILE = "entries.md"  # the open later entries of a batch, one line each, unchanged from the later file
+LATER_BATCH_PROMPT_FILE = "prompt.md"  # the prompt the planner reads for a batch
+LATER_BATCH_GAPS_HEADING = "## Gaps from the plan run"  # the heading that holds the gaps of a plan run in the batch prompt
+LATER_BATCH_PROMPT = (  # the batch prompt: names the entries file and the rules for planning its entries
+    "Plan the later-loop batch of this folder. The open entries are in {entries}. "
+    "Read each src file that an entry names. "
+    "Plan every entry, and use its done sentence as the proof that it is finished. "
+    "File each follow-up with cs-later add. Do not start work outside the entries."
+)
