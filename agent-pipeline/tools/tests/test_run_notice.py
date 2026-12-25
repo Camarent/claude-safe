@@ -238,14 +238,15 @@ class RunNoticeTest(unittest.TestCase):
 
     def test_one_secret_key_sends_nothing(self):
         secrets = Path(self.project, "secrets.env")
-        secrets.write_text(f"{BACKLOG_SECRET_TOKEN_KEY}=abc\n", encoding="utf-8")
+        secrets.write_text("=".join((BACKLOG_SECRET_TOKEN_KEY, "abc")) + "\n", encoding="utf-8")
         self.assertIsNone(run_notice.make_notice_sender(self.project, secrets, lambda _url, _body: 200))
-        secrets.write_text(f"{BACKLOG_SECRET_CHAT_KEY}=42\n", encoding="utf-8")
+        secrets.write_text("=".join((BACKLOG_SECRET_CHAT_KEY, "42")) + "\n", encoding="utf-8")
         self.assertIsNone(run_notice.make_notice_sender(self.project, secrets, lambda _url, _body: 200))
 
     def test_both_secret_keys_give_a_sender(self):
         secrets = Path(self.project, "secrets.env")
-        secrets.write_text(f"{BACKLOG_SECRET_TOKEN_KEY}=abc\n{BACKLOG_SECRET_CHAT_KEY}=42\n", encoding="utf-8")
+        lines = ["=".join((BACKLOG_SECRET_TOKEN_KEY, "abc")), "=".join((BACKLOG_SECRET_CHAT_KEY, "42"))]
+        secrets.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
         self.assertIsNotNone(run_notice.make_notice_sender(self.project, secrets, lambda _url, _body: 200))
 
     def test_sender_that_raises_keeps_exit_code_and_logs_class_only(self):
