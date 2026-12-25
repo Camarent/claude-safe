@@ -539,3 +539,11 @@ Later items of the efficiency report (section 4 flag thresholds, Opus escalation
 
 - `cs-plan edit-task --field pinned` writes the `Pinned tests:` line of a task, so a planner or lead can name the pinning test files without editing the task file by hand. The write goes through `set_task_field` in plan_files.py, the same path as the other edit-task fields.
 - The behaviour is described in docs/modules/pipeline.md, section Later-clear-12.
+
+## Later-loop: file format, folder lock, map conversion, agent limit (later-loop, task-18)
+
+- Line format `- L42 date [kind] problem | done: check | src: path | from: project`: one line per item keeps the file greppable and mergeable, and a `done:` check lets a batch prove each item is finished without the owner reading it.
+- Writes hold an exclusive flock on the open notes folder: two writers in different worktrees and the loop would otherwise race on one file and lose an id.
+- Old entries convert through a JSON map file, not a rewrite: each `match` must name exactly one unparsed line, so no old text is changed or lost by a guess, and a line the map does not name stays as it was.
+- Agents may run `cs-later add` and `list` only: an agent may file a finding, but closing, blocking, pausing or running the loop stays with the lead, who decides what the batch takes.
+- The behaviour is described in docs/modules/later.md, sections C1 and C3.
