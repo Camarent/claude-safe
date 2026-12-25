@@ -12,11 +12,11 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 ## Modules
 - [scripts](modules/scripts.md) - host-side dev checks, pre-PR gate, config install and sync, agent rendering.
 - [profiles](modules/profiles.md) - optional toolchain layers (`profiles/*.Dockerfile`) stacked on the base image.
-- [later](modules/later.md) - the later file and its entry format, the cs-later tool, the agent permissions on it, the unattended later.md loop with its state, wake order, giving up, notification, timer and the setup how-to.
+- [backlog](modules/backlog.md) - the backlog file and its entry format, the cs-backlog tool (add, move, run ID...), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal, wake order, giving up, notification, timer and the setup how-to.
 - [pipeline](modules/pipeline.md) - the pipeline's module map: the split tool modules and what each part of a planned stage does.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
-- [fixer](modules/fixer.md) - auto-fixer pause hook: one fixer session clears a driver block with open asks, then the driver relaunches; fix reports, later.md line, metrics.
+- [fixer](modules/fixer.md) - auto-fixer pause hook: one fixer session clears a driver block with open asks, then the driver relaunches; fix reports, backlog.md line, metrics.
 - [haiku.py](../agent-pipeline/tools/haiku.py) - Haiku fallback of the local-model call sites: a pipeline-side module (it imports `pipeline.*`); `search/local.py` lazy-imports its `haiku_fn` for the default fallback.
 - [report marks](../agent-pipeline/tools/pipeline/report_marks.py) - the facts a report carries (counts, PLAN-ERROR, NO FIX, gate veto), read from its text or its status block and kept on the report event; `marks` is the one reader.
 - [changed_select](../agent-pipeline/tools/pipeline/changed_select.py) - test-line and changed-test selection for testrun: split a Test line into argv, find the test files a job diff changed, read a red command's verdict.

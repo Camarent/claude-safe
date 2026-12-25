@@ -56,7 +56,7 @@ class OpsPreflightTest(unittest.TestCase):
         self.assertIn("orch.py", steps[0]["skip"])
         self.assertIn("skip --step ops-1", steps[0]["skip"])
 
-    def test_later_ops_lists_the_step_that_waits_for_a_task(self):
+    def test_backlog_ops_lists_the_step_that_waits_for_a_task(self):
         later = ops_preflight.later_ops(self.c)
         self.assertEqual([(s["id"], s["after"]) for s in later], [("ops-2", [FIRST_TASK])])
 

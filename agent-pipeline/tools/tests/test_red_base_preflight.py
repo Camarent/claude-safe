@@ -13,8 +13,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
 from pipeline import branches, cli_feature, cli_plan, cli_wave
+from pipeline.backlog_file import BacklogStore
 from pipeline.configuration import PREFLIGHT_MARKER, ConfigError
-from pipeline.later_file import LaterStore
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -83,7 +83,7 @@ class RedBasePreflightTest(unittest.TestCase):
         self.set_gates([("green", "true"), ("broken", "false")])
         self.a.known_red = ["broken"]
         self.assertEqual(branches.red_base_block(self.a), "")
-        entries = LaterStore(os.path.join(self.d, ".notes", "later.md"), "proj").entries()
+        entries = BacklogStore(os.path.join(self.d, ".notes", "backlog.md"), "proj").entries()
         self.assertEqual([e.kind for e in entries], ["bug"])
         self.assertIn("known-red on the base", entries[0].problem)
         self.assertIn("broken", entries[0].problem.split(";")[0])

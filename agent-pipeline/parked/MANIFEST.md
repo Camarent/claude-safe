@@ -5,7 +5,7 @@ Parked = switched off on purpose, kept in the repo, with a way back. Nothing loa
 Rules:
 - One folder per parked feature: `parked/<name>/`. It holds the code, its tests and its notes.
 - Every parked feature has one entry below with all four fields. An item without an entry is not parked; delete it (git history is the archive).
-- A parked feature that should come back also gets one line in `practices/pipeline-backlog.md`.
+- A parked feature that should come back also gets a backlog entry filed with `cs-backlog add`.
 - Dead experiments are deleted, not parked.
 
 Entry template:

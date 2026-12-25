@@ -19,7 +19,7 @@ def rule_lines(text, *terms):
     return [line for line in text.splitlines() if all(t.lower() in line.lower() for t in terms)]
 
 
-class LaterAgentRules(unittest.TestCase):
+class BacklogAgentRules(unittest.TestCase):
     def setUp(self):
         self.architect = read("architect.md")
         self.dev = read("dev.md")

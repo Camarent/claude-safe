@@ -9,18 +9,19 @@ import subprocess
 import sys
 
 from . import gitx, worktree
+from .backlog_file import BacklogError, backlog_store, fit_text
 from .configuration import (
+    BACKLOG_NOTES_PATH,
+    BACKLOG_PROBLEM_MAX,
     ENV_GATE_KIND,
     ENV_SCRIPT_TIMEOUT,
     GATE_KIND_MERGE,
     GATE_NOT_START_MARK,
+    KNOWN_RED_BACKLOG_DONE,
+    KNOWN_RED_BACKLOG_KIND,
+    KNOWN_RED_BACKLOG_PROBLEM,
     KNOWN_RED_FAILED_RE,
-    KNOWN_RED_LATER_DONE,
-    KNOWN_RED_LATER_KIND,
-    KNOWN_RED_LATER_PROBLEM,
     KNOWN_RED_LINE,
-    LATER_NOTES_PATH,
-    LATER_PROBLEM_MAX,
     MISSING_BINARIES_KEY,
     MISSING_BINARY_MARK,
     ORCH_LOG,
@@ -41,7 +42,6 @@ from .configuration import (
     repo_dir,
     test_env,
 )
-from .later_file import LaterError, fit_text, later_store
 
 logger = logging.getLogger(__name__)
 
@@ -153,16 +153,16 @@ def _known_red_ids(bad, known, names):
 
 
 def _log_known_red(a, ids):
-    """Known-red run: one stderr line names the ids and the later-notes file, and one open entry of the later file holds the ids and the evidence. A second run on the same ids adds no second entry. IDS = (label, evidence) pairs. The preflight marker is not written by the caller. A store error is logged as a warning and the run goes on."""
+    """Known-red run: one stderr line names the ids and the backlog-notes file, and one open entry of the backlog file holds the ids and the evidence. A second run on the same ids adds no second entry. IDS = (label, evidence) pairs. The preflight marker is not written by the caller. A store error is logged as a warning and the run goes on."""
     ids_text = ", ".join(label for label, _ in ids)
-    print(KNOWN_RED_LINE.format(ids=ids_text, log=LATER_NOTES_PATH), file=sys.stderr, flush=True)
+    print(KNOWN_RED_LINE.format(ids=ids_text, log=BACKLOG_NOTES_PATH), file=sys.stderr, flush=True)
     evidence = " | ".join(ev for _, ev in ids)
-    problem = fit_text(KNOWN_RED_LATER_PROBLEM.format(stage=getattr(a, "stage", ""), ids=ids_text, evidence=evidence), LATER_PROBLEM_MAX)
-    store = later_store(a.dir, os.environ)
+    problem = fit_text(KNOWN_RED_BACKLOG_PROBLEM.format(stage=getattr(a, "stage", ""), ids=ids_text, evidence=evidence), BACKLOG_PROBLEM_MAX)
+    store = backlog_store(a.dir, os.environ)
     try:
-        store.add_or_extend(KNOWN_RED_LATER_KIND, problem, KNOWN_RED_LATER_DONE)
-    except (LaterError, OSError) as err:
-        logger.warning("known-red run %s: later entry not filed: %s", ids_text, err)
+        store.add_or_extend(KNOWN_RED_BACKLOG_KIND, problem, KNOWN_RED_BACKLOG_DONE)
+    except (BacklogError, OSError) as err:
+        logger.warning("known-red run %s: backlog entry not filed: %s", ids_text, err)
 
 
 def _red_base_message(bad, names, cfg, solo=None):

@@ -24,7 +24,7 @@ UI_SHOTS = "GAP: the Done line has no gate that checks the built shots"
 WRONG_PATH = "GAP: task-4 Predicted paths miss configuration/planning.py"
 
 # later-clear-3 round 1: five gaps in one review
-LATER_ROUND_1 = [
+BACKLOG_ROUND_1 = [
     "GAP: no task runs the gates: task-7 is missing the check, ccn and cov run",
     "GAP: task-4 Predicted paths miss configuration/planning.py",
     "GAP: request item 9 has no owner task",
@@ -101,7 +101,7 @@ class RepeatGapTest(unittest.TestCase):
         self.assertEqual(plan_gap_keys.consecutive_repeats(self.folder), [])
 
     def test_first_review_with_five_gaps_gives_no_repeat(self):
-        plan_gap_keys.record_gaps(self.folder, LATER_ROUND_1)
+        plan_gap_keys.record_gaps(self.folder, BACKLOG_ROUND_1)
         self.assertEqual(_repeat_gap_problems(self.folder), [])
 
     def test_different_classes_in_two_reviews_do_not_repeat(self):

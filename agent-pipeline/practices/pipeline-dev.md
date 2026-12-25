@@ -26,7 +26,7 @@ claude-safe/                      git repo (master is the only long-lived branch
 - Values (branches, paths, timeouts, tool lists, flags) come from `pipeline.configuration` as named settings with a `pipeline.json`/env override; a literal in code is a design smell.
 - Local-model-only code goes in `tools/localmodel/`; core must work with Strata down.
 - Parked = `parked/<name>/` + a MANIFEST entry; dead experiments are deleted (history and tags are the archive).
-- Open work goes only in `practices/pipeline-backlog.md`.
+- Open pipeline work is filed with `cs-backlog add` then listed with `cs-backlog list`; a parked feature gets a backlog entry, not a line in a practice file.
 - Tests that start real processes or wait on clocks/sockets carry `@timing_sensitive` (`tests/support/timing.py`), off by default (`TIMING_TESTS=1`); the gate must not depend on them.
 - A test file that imports `pipeline` or `tests` puts the tools dir on `sys.path` above that import (`sys.path.insert(0, ...)` as in `test_gate_source_guards.py`). A single test file run alone, without the pyproject pythonpath, otherwise fails with ModuleNotFoundError. The guard `test_tests_syspath_guard.py` (`EXEMPT_UNTIL_FIXED`) fails a file that breaks this rule.
 - A test with no assertion needs the `# noassert:` marker and a reason on its def line or the line above; `pipeline/empty_tests.py` (testrun gate) reports the others.
@@ -140,3 +140,20 @@ Moves, renames, rewrites: a script with a dry run first, `--apply` to execute; t
 - Cause: screens drawn without a glossary or inventory: dead links, invented terms.
 - Rule: a UI job starts from a glossary (owner-approved terms), journeys and an inventory (every screen and link); owner signs off the glossary, then again before the prototype.
 - Proof: `ui_inventory_check.py` flags dead links and glossary-missing terms.
+
+## Standing lessons
+- `wt.py remove` refuses a branch whose hand-made commit was squashed (`differs in X`): run `wt.py mark-merged` first. Hand merges use `wt.py merge` / `merge_wave.py`.
+- A task that writes `.git/info/exclude` cannot be a dev job in a job worktree: plan it as a lead/script step.
+- Tests must pass `dir=` to the code under test so a project `pipeline.json` in the cwd cannot leak in.
+- Soft scope: failures caused by the dev's own change in any file are the dev's to fix and are reported under `Extra files:`. Watch the conflict rate per wave; many conflicts mean the task split is wrong.
+- Lead does the merge to `master` (stage-branch squash, PR squash-merge without asking); the `vX.Y.Z` tag needs no confirm. Push is possible via `gh`.
+- Never wait with `until [ -z "$(pgrep -f X)" ]`: pgrep -f matches the waiting shell. Use a Monitor until-loop on a file/ls-remote result, or the backgrounded command's own notification.
+- Retro carry-over: architect verifies every CLI, path and count in a plan with a scout; bulk-data briefs state a text pre-filter, never "all rows"; watcher scripts never pgrep/pkill the driver; the lead delegates debugging to dev/ops/scout; briefs name the interpreter/env and whether `-I` is allowed.
+- `orch.py retry` needs a driver relaunch; stop the old Monitor first, or stale BLOCKED lines read as current.
+- Node unit tests through `qrun.py` use the `unittest discover` form; scoped eslint uses the Test form. The audit mirror (`audit_run._mirror`) can hide worktree changes if its symlinks point at the wrong repo. jscpd lives in `/opt/jstools/node_modules/.bin`, `npx --no-install` cannot see it: use `audit_run.py <repo> --only jscpd`.
+- The merger in conflict mode resolves by taking the dev side: review those merges.
+- Artifact tool republish rules: read the page, then read each changed published file with `path`, in an earlier turn than the publish. After an "identical content" refusal on a deliberate replacement, publish again unchanged. The claude-artifacts MCP stays disconnected after `/login` (HTTP 404).
+- A hand-dispatched dev leaves work uncommitted in the main checkout; the dirty preflight catches it at the next pipeline start.
+
+## Guard decision record
+- The guards (`review_guard.py`, `cmd_guard.py`) allow-list was widened on purpose to cut denials, so add no new denials without measured harm; if a reviewer or dev is seen damaging files outside its worktree, prefer a read-only mount over more deny rules.

@@ -64,7 +64,7 @@ class StageRangeTest(unittest.TestCase):
         self.assertEqual(rng.base, self.base)
         self.assertEqual(rng.files, ["b.txt"])
 
-    def test_later_commit_naming_the_stage_in_a_word_is_not_the_head(self):
+    def test_backlog_commit_naming_the_stage_in_a_word_is_not_the_head(self):
         self.squash_and_delete_dev()
         squash = git(self.repo, "rev-parse", "master")
         git(self.repo, "commit", "-q", "--allow-empty", "-m", "docs(readme): fix typo")

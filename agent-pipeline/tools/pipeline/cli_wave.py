@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, plan_start_gate, pr_ops, progress, tmp_sweep
 from . import preflight as env_preflight
+from .backlog_checks import loop_lock_refusal
 from .branches import dirty_block, ensure_work_branch, red_base_block
 
 # The split: these names moved to cli_wave_status, cli_wave_dry, cli_wave_lock and cli_wave_ask. Re-exported here (`X as X`) so cli_wave.X keeps working for the tests and cli_feature.
@@ -61,6 +62,7 @@ from .cli_wave_status import _wave_status as _wave_status
 from .cli_wave_status import cmd_metrics, cmd_status
 from .configuration import (
     BLOCKED_FILE,
+    ENV_BACKLOG_BATCH,
     EV_DISPATCH,
     EV_RETRY,
     EXIT_BLOCKED,
@@ -190,6 +192,9 @@ def _run_stage(a) -> int:
             print(f"blocked: another stage runs in {repo_path(a.dir)}")
             return EXIT_BLOCKED
         try:  # the locks are held before the guards: a second driver is refused before it runs gates, the sweep or a branch switch
+            if msg := loop_lock_refusal(a.dir, os.environ.get(ENV_BACKLOG_BATCH)):  # the loop locks the project folder, not its `repo` subfolder
+                print(msg)
+                return EXIT_BLOCKED
             if _closed_by_merged_pr(a):  # a merged PR closes the stage out before the plan is read or a step runs
                 return 0
             return _run_locked(a, c)

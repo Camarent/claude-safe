@@ -46,10 +46,10 @@ class RefreshTest(unittest.TestCase):
     def test_rebases_onto_moved_base(self):
         root = self.info["root"]
         self.put(root, "own", "1")
-        self.put(self.m, "later", "2")  # a merge landed on the stage branch after dispatch
+        self.put(self.m, "backlog", "2")  # a merge landed on the stage branch after dispatch
         res = worktree.refresh(self.t, "s", "task-1")
         self.assertEqual(res["rebased"], ["main"])
-        self.assertTrue(os.path.isfile(f"{root}/later") and os.path.isfile(f"{root}/own"))
+        self.assertTrue(os.path.isfile(f"{root}/backlog") and os.path.isfile(f"{root}/own"))
 
     def test_conflict_aborts(self):
         root = self.info["root"]
@@ -75,7 +75,7 @@ class RefreshTest(unittest.TestCase):
     def test_retry_refreshes_before_dev(self):
         root = self.info["root"]
         self.put(root, "own", "1")
-        self.put(self.m, "later", "2")  # stage moved after dispatch
+        self.put(self.m, "backlog", "2")  # stage moved after dispatch
         with open(f"{root}/f", "w") as f:  # leftover of the dead dev
             f.write("changed")
         a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="", verify=False, discard=True)
@@ -100,14 +100,14 @@ class RefreshTest(unittest.TestCase):
             cli_orch.cmd_reset(a)  # the retry path: refresh, then the retry event the driver dispatches on
         self.assertIn(("refresh", True), order)
         self.assertLess(order.index(("refresh", True)), order.index(("event", "retry")))
-        self.assertTrue(os.path.isfile(f"{root}/later") and os.path.isfile(f"{root}/own"))
+        self.assertTrue(os.path.isfile(f"{root}/backlog") and os.path.isfile(f"{root}/own"))
         self.assertEqual(sh(root, "status", "--porcelain"), "")
 
     def test_review_retry_keeps_refresh_out_of_last_event(self):
         # retry --from review: the rebase record is written before the marker, and the driver's next step reads the log after it
         root = self.info["root"]
         self.put(root, "own", "1")
-        self.put(self.m, "later", "2")  # stage moved after dispatch
+        self.put(self.m, "backlog", "2")  # stage moved after dispatch
         a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="review", verify=False)
         log = cli_orch.paths(a)[1]
         cli_orch.append_event(
@@ -129,7 +129,7 @@ class RefreshTest(unittest.TestCase):
         # the rebase is made to fail (a hang, say) while the job's own commit re-applies cleanly on the moved stage
         root = self.info["root"]
         self.put(root, "own", "1")
-        self.put(self.m, "later", "2")  # stage moved after dispatch
+        self.put(self.m, "backlog", "2")  # stage moved after dispatch
         own = sh(root, "rev-parse", "HEAD")
         a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="", verify=False)
 
@@ -146,7 +146,7 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual([e["ev"] for e in evs if e["ev"] in ("report", "retry")], ["retry"])
         self.assertEqual([e["picked"] for e in evs if e["ev"] == "retry_refresh"], [[own]])  # the job's own commit, re-applied on the moved stage
         self.assertNotEqual(sh(root, "rev-parse", "HEAD"), own)
-        self.assertTrue(os.path.isfile(f"{root}/later") and os.path.isfile(f"{root}/own"))
+        self.assertTrue(os.path.isfile(f"{root}/backlog") and os.path.isfile(f"{root}/own"))
         self.assertEqual(sh(root, "status", "--porcelain"), "")
 
     def test_moved_stage_conflicting_pick_stops_blocked_tip_unchanged(self):

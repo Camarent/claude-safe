@@ -25,7 +25,7 @@ class UnreportedTest(unittest.TestCase):
         evs = [dispatch("a1", "alpha"), {"ev": "report", "id": "a1", "task": "alpha"}]
         self.assertEqual(unreported(evs), [])
 
-    def test_later_dispatch_of_same_task_clears_stale_one(self):
+    def test_backlog_dispatch_of_same_task_clears_stale_one(self):
         # a stale dispatch then a request dispatch of the same task: only the newer one may stay pending
         evs = [dispatch("a1", "alpha"), dispatch("a2", "alpha")]
         self.assertEqual(unreported(evs), ["a2"])

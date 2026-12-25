@@ -11,8 +11,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import branches
-from pipeline.configuration import KNOWN_RED_LATER_DONE, LATER_NOTES_PATH, PREFLIGHT_MARKER
-from pipeline.later_file import LaterStore
+from pipeline.backlog_file import BacklogStore
+from pipeline.configuration import BACKLOG_NOTES_PATH, KNOWN_RED_BACKLOG_DONE, PREFLIGHT_MARKER
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -38,8 +38,8 @@ class RedBaseKnownRedTest(unittest.TestCase):
         return os.path.join(self.d, ".work", "s1", PREFLIGHT_MARKER)
 
     def filed(self):
-        """-> (kind, problem, done) of each open entry of the later file."""
-        return [(e.kind, e.problem, e.done) for e in LaterStore(os.path.join(self.d, LATER_NOTES_PATH), "proj").entries()]
+        """-> (kind, problem, done) of each open entry of the backlog file."""
+        return [(e.kind, e.problem, e.done) for e in BacklogStore(os.path.join(self.d, BACKLOG_NOTES_PATH), "proj").entries()]
 
     def run_block(self):
         err = io.StringIO()
@@ -51,8 +51,8 @@ class RedBaseKnownRedTest(unittest.TestCase):
         msg, err = self.run_block()
         self.assertEqual(msg, "")
         self.assertIn(KNOWN, err)
-        self.assertIn(LATER_NOTES_PATH, err)
-        self.assertEqual(self.filed(), [("bug", f"known-red on the base (s1): {KNOWN}; evidence: FAILED {KNOWN}", KNOWN_RED_LATER_DONE)])
+        self.assertIn(BACKLOG_NOTES_PATH, err)
+        self.assertEqual(self.filed(), [("bug", f"known-red on the base (s1): {KNOWN}; evidence: FAILED {KNOWN}", KNOWN_RED_BACKLOG_DONE)])
         self.assertFalse(os.path.exists(self.marker()))
 
     def test_second_run_on_the_same_ids_adds_no_second_entry(self):
@@ -67,7 +67,7 @@ class RedBaseKnownRedTest(unittest.TestCase):
         with self.assertLogs(level="WARNING") as logs:
             msg, _err = self.run_block()
         self.assertEqual(msg, "")
-        self.assertIn("later entry not filed", "".join(logs.output))
+        self.assertIn("backlog entry not filed", "".join(logs.output))
 
     def test_one_id_outside_known_list_blocks(self):
         other = "tests/test_y.py::test_other"

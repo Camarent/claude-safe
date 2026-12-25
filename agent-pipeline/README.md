@@ -27,7 +27,7 @@ The agent pipeline turns a goal into planned work and runs it. A planner splits 
    cs-orch skip --step STEP --note "why"
    ```
 
-   A retry note names the file and what to change; the driver ignores a note that only states an intent. Every skip gets a later entry through `cs-later add` in the same pass, with the step, the reason and the evidence.
+   A retry note names the file and what to change; the driver ignores a note that only states an intent. Every skip gets a backlog entry through `cs-backlog add` in the same pass, with the step, the reason and the evidence.
 
 In this repo, `python3 -I scripts/pipeline_auto.py run NAME` starts the driver in auto permission mode. Use it for stages you run without a prompt for each command. The default permission mode blocks a task's test command with another prefix in headless sessions.
 

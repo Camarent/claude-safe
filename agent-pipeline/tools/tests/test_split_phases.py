@@ -71,7 +71,7 @@ class WebTestIdTest(unittest.TestCase):
     def test_first_batch_keeps_webtest_step(self):
         self.assertEqual(phases._web_test_id(0), WEBTEST_STEP)
 
-    def test_later_batch_numbered_from_two(self):
+    def test_backlog_batch_numbered_from_two(self):
         self.assertEqual(phases._web_test_id(1), WEBTEST_STEP + WEBTEST_BATCH_SUFFIX + "2")
 
     def test_fix_batch_numbered_apart(self):
@@ -117,7 +117,7 @@ class RecordedHeadTest(unittest.TestCase):
 
 class ReleaseMessageTest(unittest.TestCase):
     def test_plain_merge_message_when_no_pr_flow(self):
-        a = types.SimpleNamespace(stage="later-batch-12", feature=None, dir=".")
+        a = types.SimpleNamespace(stage="backlog-batch-12", feature=None, dir=".")
         cfg = {"branch_release": "release", "branch_prefix": "stage/"}
         with mock.patch.object(pr_mode, "derived", return_value=False), mock.patch.object(pr_mode, "gh_down", return_value=False):
             msg = phases._release_message(a, cfg, "master-merged")

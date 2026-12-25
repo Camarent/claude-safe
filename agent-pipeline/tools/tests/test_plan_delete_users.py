@@ -13,7 +13,7 @@ SCRIPT = "scripts/old_tool.py"
 TEST = "tests/test_old_tool_caller.py"
 UNRELATED = "tests/test_unrelated.py"
 EARLY_TASK = "task-1"
-LATER_TASK = "task-2"
+BACKLOG_TASK = "task-2"
 
 
 class DeleteSplitTest(unittest.TestCase):
@@ -26,8 +26,8 @@ class DeleteSplitTest(unittest.TestCase):
 
     def tasks(self, first_text, second_text):
         Path(self.d, f"{EARLY_TASK}.md").write_text(first_text, encoding="utf-8")
-        Path(self.d, f"{LATER_TASK}.md").write_text(second_text, encoding="utf-8")
-        ents = [{"id": EARLY_TASK, "wave": 1}, {"id": LATER_TASK, "wave": 2}]
+        Path(self.d, f"{BACKLOG_TASK}.md").write_text(second_text, encoding="utf-8")
+        ents = [{"id": EARLY_TASK, "wave": 1}, {"id": BACKLOG_TASK, "wave": 2}]
         return plan_delete_users.delete_split_problems(self.d, ents, self.repo)
 
     def test_wave1_deletes_script_wave2_deletes_its_test_errors(self):
@@ -38,7 +38,7 @@ class DeleteSplitTest(unittest.TestCase):
         self.assertEqual(len(probs), 1)
         self.assertTrue(probs[0].startswith("delete-split:"))
         self.assertIn(EARLY_TASK, probs[0])
-        self.assertIn(LATER_TASK, probs[0])
+        self.assertIn(BACKLOG_TASK, probs[0])
         self.assertIn(TEST, probs[0])
 
     def test_same_task_owning_script_and_test_is_clean(self):
@@ -55,7 +55,7 @@ class DeleteSplitTest(unittest.TestCase):
         )
         self.assertEqual(probs, [])
 
-    def test_later_wave_task_with_unrelated_test_is_clean(self):
+    def test_backlog_wave_task_with_unrelated_test_is_clean(self):
         probs = self.tasks(
             f"# T1\nPredicted paths: {SCRIPT}\nGoal: delete `{SCRIPT}`.\n",
             f"# T2\nPredicted paths: {UNRELATED}\nGoal: edit `{UNRELATED}`.\n",

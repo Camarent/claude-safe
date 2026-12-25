@@ -1,4 +1,4 @@
-"""The later-notes file (workspace root) joins the Carried check: an item naming a path of a stage task needs a `task-N` or `not needed:` line in `## Carried from earlier phases`."""
+"""The backlog-notes file (workspace root) joins the Carried check: an item naming a path of a stage task needs a `task-N` or `not needed:` line in `## Carried from earlier phases`."""
 
 import os
 import shutil
@@ -9,8 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_plan, plan_check
-from pipeline.configuration import CARRIED_SECTION, LATER_NOTES_PATH
-from pipeline.later_file import LaterStore
+from pipeline.backlog_file import BacklogStore
+from pipeline.configuration import BACKLOG_NOTES_PATH, CARRIED_SECTION
 from tests.support.tmpdirs import tracked_mkdtemp
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "safe.directory=*"]
@@ -24,7 +24,7 @@ def git(d, *a):
     subprocess.run([*GIT, *a], cwd=d, check=True, capture_output=True)
 
 
-class LaterNotes(unittest.TestCase):
+class BacklogNotes(unittest.TestCase):
     def setUp(self):
         self.d = tracked_mkdtemp()
         self.addCleanup(lambda: shutil.rmtree(self.d, ignore_errors=True))
@@ -41,7 +41,7 @@ class LaterNotes(unittest.TestCase):
         Path(self.folder, "task-1.md").write_text(f"# task-1\nPredicted paths: {ROUTER}\n")
 
     def _notes(self, text):
-        path = os.path.join(self.d, LATER_NOTES_PATH)
+        path = os.path.join(self.d, BACKLOG_NOTES_PATH)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         Path(path).write_text(text)
 
@@ -73,12 +73,12 @@ class LaterNotes(unittest.TestCase):
         self.assertFalse(self._notes_probs(probs), probs)
 
     def test_new_format_entry_naming_a_stage_path_without_carried_bullet_is_rejected(self):
-        LaterStore(os.path.join(self.d, LATER_NOTES_PATH), "proj").add("nit", f"rename the helper in {ROUTER}", "check the nit", ("r9",))
+        BacklogStore(os.path.join(self.d, BACKLOG_NOTES_PATH), "proj").add("nit", f"rename the helper in {ROUTER}", "check the nit", ("r9",))
         probs = self._check(CARRIED_EMPTY)
         self.assertTrue(self._notes_probs(probs), probs)
 
     def test_new_format_entry_naming_a_stage_path_with_task_bullet_passes(self):
-        LaterStore(os.path.join(self.d, LATER_NOTES_PATH), "proj").add("nit", f"rename the helper in {ROUTER}", "check the nit", ("r9",))
+        BacklogStore(os.path.join(self.d, BACKLOG_NOTES_PATH), "proj").add("nit", f"rename the helper in {ROUTER}", "check the nit", ("r9",))
         probs = self._check(CARRIED_TASK)
         self.assertFalse(self._notes_probs(probs), probs)
 

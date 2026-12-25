@@ -1,10 +1,10 @@
-"""plan.py check: carried-over and later notes, and the max_tasks and phase_size limits of a stage."""
+"""plan.py check: carried-over and backlog notes, and the max_tasks and phase_size limits of a stage."""
 
 import os
 import re
 from pathlib import Path
 
-from .configuration import CARRIED_NOT_NEEDED, CARRIED_SECTION, LATER_NOTES_PATH, project
+from .configuration import BACKLOG_NOTES_PATH, CARRIED_NOT_NEEDED, CARRIED_SECTION, project
 from .plan_check_task import _workspace as _workspace
 from .plan_files import is_later_phase, started_tasks, task_paths, tasks_path
 from .plan_limit_rule import in_phase_dir, limit_rule_text
@@ -42,14 +42,14 @@ def limit_problem(d, waiting_count) -> str:
 
 def _carried_problems(d, ents):
     """A phase after the first: TASKS.md needs a `## Carried from earlier phases` section; each bullet in it names a task of this stage or says `not needed: reason`.
-    The later-notes file (workspace root) adds: each of its bullets naming a path of this stage needs such a bullet too (`carried-notes:`)."""
+    The backlog-notes file (workspace root) adds: each of its bullets naming a path of this stage needs such a bullet too (`carried-notes:`)."""
     if not is_later_phase(tasks_path(d)):
         return []
     heading = f"## {CARRIED_SECTION}"
     lines = Path(tasks_path(d)).read_text(encoding="utf-8", errors="replace").splitlines()
     if heading not in lines:
         missing = f"{heading} section missing: list each item carried from earlier phases as a task or `{CARRIED_NOT_NEEDED} reason`"
-        return [missing, *_later_notes_problems(d, ents, [])]
+        return [missing, *_backlog_notes_problems(d, ents, [])]
     body = []
     for x in lines[lines.index(heading) + 1 :]:
         if x.startswith("## "):
@@ -58,10 +58,10 @@ def _carried_problems(d, ents):
             body.append(x)
     if not body:
         empty = f"{heading} section has no items: write one `- task-N ...` or `- {CARRIED_NOT_NEEDED} reason` line per carried item"
-        return [empty, *_later_notes_problems(d, ents, [])]
+        return [empty, *_backlog_notes_problems(d, ents, [])]
     ids = {e["id"] for e in ents}
     probs = [f"{heading}: `{x[2:]}` is neither a task of this stage nor `{CARRIED_NOT_NEEDED} reason`" for x in body if not _carried_ok(x, ids)]
-    return probs + _later_notes_problems(d, ents, [x for x in body if _carried_ok(x, ids)])
+    return probs + _backlog_notes_problems(d, ents, [x for x in body if _carried_ok(x, ids)])
 
 
 def _carried_ok(x, ids) -> bool:
@@ -71,10 +71,10 @@ def _carried_ok(x, ids) -> bool:
     return any(t in ids for t in re.findall(r"task-\d+", x))
 
 
-def _later_notes_problems(d, ents, ok_bullets) -> list[str]:
-    """Each bullet of the later-notes file that names a path (or its file name) of this stage's tasks needs one valid Carried bullet (OK_BULLETS); the file absent gives none.
+def _backlog_notes_problems(d, ents, ok_bullets) -> list[str]:
+    """Each bullet of the backlog-notes file that names a path (or its file name) of this stage's tasks needs one valid Carried bullet (OK_BULLETS); the file absent gives none.
     The match is count-based: Carried bullets name no path, so N valid bullets cover N notes items and the rest are flagged."""
-    path = os.path.join(_workspace(d), LATER_NOTES_PATH)
+    path = os.path.join(_workspace(d), BACKLOG_NOTES_PATH)
     if not os.path.isfile(path):
         return []
     items = [x for x in Path(path).read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith("- ")]
@@ -86,7 +86,7 @@ def _later_notes_problems(d, ents, ok_bullets) -> list[str]:
 
 
 def _notes_naming_paths(d, ents, items) -> list[str]:
-    """-> the later-notes bullets that name a path (or its file name) of this stage's tasks, in file order."""
+    """-> the backlog-notes bullets that name a path (or its file name) of this stage's tasks, in file order."""
     paths = {p for e in ents for p in task_paths(d, e["id"]) if p}
     # whole-token match of the path or its file name, never a substring (`a` must not match `data`)
     names = {n for p in paths for n in (p, os.path.basename(p)) if n}

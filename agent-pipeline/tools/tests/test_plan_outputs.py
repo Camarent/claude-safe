@@ -72,7 +72,7 @@ class OutputPathsTest(unittest.TestCase):
         self.assertIn("output `.work/s/out.md` is under the work folder", probs[0])
 
     def test_done_ignored_path_fails_ignored_done(self):
-        self.task(f"{TID}.md", "Predicted paths: src/a.py\nDone: write the later notes to build/notes.md\n")
+        self.task(f"{TID}.md", "Predicted paths: src/a.py\nDone: write the backlog notes to build/notes.md\n")
         probs = plan_outputs.check_output_paths(self.d, TID, self.root)
         self.assertEqual(len(probs), 1)
         self.assertTrue(probs[0].startswith(f"ignored-done: {TID}: path `build/notes.md`"))

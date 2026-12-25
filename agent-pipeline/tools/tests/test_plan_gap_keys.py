@@ -18,7 +18,7 @@ UI_OWNER = "GAP: no task owns tests/harness.ts, the shared harness file; name on
 UI_SHOTS = "GAP: the Done line has no gate that checks the built shots"
 
 # later-clear-3 round 1: five gaps, rebuilt from the plan-last.md prose (the verbatim lines are not in the tree)
-LATER_ROUND_1 = [
+BACKLOG_ROUND_1 = [
     "GAP: no task runs the gates: task-7 is missing the check, ccn and cov run",
     "GAP: task-4 Predicted paths miss configuration/planning.py",
     "GAP: request item 9 has no owner task",
@@ -58,10 +58,10 @@ class GapKeyTest(unittest.TestCase):
         self.assertIn(UI_OWNER, checklist)
         self.assertIn(UI_SHOTS, checklist)
 
-    def test_later_clear_3_round_1_gaps_become_the_checklist(self):
-        plan_gap_keys.record_gaps(self.d, LATER_ROUND_1)
+    def test_backlog_clear_3_round_1_gaps_become_the_checklist(self):
+        plan_gap_keys.record_gaps(self.d, BACKLOG_ROUND_1)
         checklist = plan_gap_keys.gap_checklist(self.d)
-        for gap in LATER_ROUND_1:
+        for gap in BACKLOG_ROUND_1:
             self.assertIn(gap, checklist)
         round_2 = ["GAP: task-4 Predicted paths still miss configuration/planning.py"]
         self.assertEqual(plan_gap_keys.repeated_keys(self.d, round_2), [WRONG_PATH])

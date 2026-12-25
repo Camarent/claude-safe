@@ -197,12 +197,12 @@ class PrepareExtrasTest(unittest.TestCase):
 
     def test_gitattributes_appended_once_idempotent(self):
         os.makedirs(os.path.join(self.repo, ".notes"))
-        write(self.repo, os.path.join(".notes", "later.md"), "")
+        write(self.repo, os.path.join(".notes", "backlog.md"), "")
         write(self.repo, "CHANGELOG.md", "# log\n")
         self.run_main()
         with open(os.path.join(self.repo, GITATTRIBUTES_FILE)) as fh:
             got = fh.read().splitlines()
-        self.assertEqual(got, [".notes/later.md merge=union", "CHANGELOG.md merge=union"])
+        self.assertEqual(got, [".notes/backlog.md merge=union", "CHANGELOG.md merge=union"])
         before = snapshot(self.repo)
         self.assertEqual(self.run_main().splitlines()[0], "already prepared")
         self.assertEqual(snapshot(self.repo), before)
@@ -217,7 +217,7 @@ class PrepareExtrasTest(unittest.TestCase):
         self.run_main()
         with open(os.path.join(self.repo, GITATTRIBUTES_FILE)) as fh:
             got = fh.read().splitlines()
-        self.assertEqual(got, ["CHANGELOG.md merge=ours", "", ".notes/later.md merge=union"])  # the owner's line kept, no second CHANGELOG.md line
+        self.assertEqual(got, ["CHANGELOG.md merge=ours", "", ".notes/backlog.md merge=union"])  # the owner's line kept, no second CHANGELOG.md line
 
     def test_gitattributes_changelog_file_setting_names_the_line(self):
         write(self.repo, "pipeline.json", '{"changelog_file": "NEWS.md"}')
@@ -226,7 +226,7 @@ class PrepareExtrasTest(unittest.TestCase):
         self.run_main()
         with open(os.path.join(self.repo, GITATTRIBUTES_FILE)) as fh:
             got = fh.read().splitlines()
-        self.assertEqual(got, [".notes/later.md merge=union", "NEWS.md merge=union"])
+        self.assertEqual(got, [".notes/backlog.md merge=union", "NEWS.md merge=union"])
 
     def test_docs_section_written_excluded_and_idempotent(self):
         os.makedirs(os.path.join(self.repo, "docs"))

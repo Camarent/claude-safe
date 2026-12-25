@@ -112,7 +112,7 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - A task never says "lead must decide".
 - A count in `Done:` comes from the guard's own checker at plan time, never an audit estimate; an external-data criterion names its source file and command.
 - `cs-plan check` errors to fix: `shared-file:` (3+ tasks list one data file: fragments, a glob, or one owner with the rest `(rows)`), `test-env:` (a live-Chrome test reads a git-ignored path: use a synthetic fixture), `ux-vars:` (a `<name>` placeholder in AUDIT.md's ux block needs `UX-VARS: name=value` in TASKS.md).
-- Fixers write later lines to `.notes/later.md`, never to a later file at the repo root.
+- Fixers write backlog lines to `.notes/backlog.md`, never to a backlog file at the repo root.
 
 Code health: read `/root/.claude/practices/<stack>.md` per stack touched and the project's `AUDIT.md` (overrides); apply its size, complexity and nesting limits to code the change adds or grows. A touched file over the limit gets a behaviour-preserving extraction task BEFORE the feature. Reuse first; a new dependency needs a one-line justification, a licence check and a note for sec-auditor. Coverage: name the tests guarding each risky seam (`/root/.claude/practices/coverage.md`); a refactor starts with a behaviour-preserving test and keeps coverage at or above the `AUDIT.md` baseline. Each new-module task gets its own baseline line plus a mounting task that removes it; a count line in a baseline is pinned without an exact number, or one owner task updates it.
 

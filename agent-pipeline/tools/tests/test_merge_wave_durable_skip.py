@@ -80,8 +80,8 @@ class FirstPassSkip(DurableSkip):
         self.run_phase.assert_not_called()
 
 
-class LaterPassSkip(DurableSkip):
-    def test_later_pass_after_squash_merge_stays_skipped(self):
+class BacklogPassSkip(DurableSkip):
+    def test_backlog_pass_after_squash_merge_stays_skipped(self):
         evs = dev_done("task-1", "a1")
         self.write_log(evs)
         self.merge_wave(evs)  # first pass: git says merged, skip written

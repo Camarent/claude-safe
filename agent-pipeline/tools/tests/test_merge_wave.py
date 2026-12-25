@@ -70,7 +70,7 @@ class MergeWaveTest(unittest.TestCase):
         with open(f"{self.m}/c", "w") as f:
             f.write("c")
         sh("-C", self.m, "add", "c")
-        sh("-C", self.m, "commit", "-qm", "later")
+        sh("-C", self.m, "commit", "-qm", "backlog")
         v, text = merge_wave.run(self.t, "s", ["task-1"])
         self.assertEqual(v, "DONE", text)
         self.assertIn("rebased onto the stage branch", text)
@@ -86,7 +86,7 @@ class MergeWaveTest(unittest.TestCase):
         )  # a commit-less settled job needs its dev DONE report
         sh("-C", self.m, "merge", "--ff-only", job_sha)  # the job's own commit on the stage branch (a cherry-pick kept the sha only within one second)
         with open(f"{self.m}/a", "w") as f:
-            f.write("later")
+            f.write("backlog")
         sh("-C", self.m, "add", "a")
         sh("-C", self.m, "commit", "-qm", "later, touches the same file")
         v, text = merge_wave.run(self.t, "s", [T1])
@@ -97,7 +97,7 @@ class MergeWaveTest(unittest.TestCase):
     def test_hand_merged_job_is_skipped_not_rebased_into_a_conflict(self):  # settled, but not on the stage branch: only the filter keeps it out of the rebase
         self._job("task-1", "a")
         with open(f"{self.m}/a", "w") as f:
-            f.write("later")
+            f.write("backlog")
         sh("-C", self.m, "add", "a")
         sh("-C", self.m, "commit", "-qm", "later, touches the same file")
         wt.mark_merged(self.t, "s", "task-1")
@@ -109,7 +109,7 @@ class MergeWaveTest(unittest.TestCase):
     def test_real_new_commit_with_a_conflict_still_reports_the_conflict(self):  # decoy: the skip must not hide real conflicts
         self._job("task-1", "a")
         with open(f"{self.m}/a", "w") as f:
-            f.write("later")
+            f.write("backlog")
         sh("-C", self.m, "add", "a")
         sh("-C", self.m, "commit", "-qm", "later, touches the same file")
         _, text = merge_wave.run(self.t, "s", ["task-1"])

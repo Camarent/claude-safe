@@ -21,7 +21,7 @@ ACTION_PHRASES = (
 READ_PHRASES = ("BLOCKED and ESCALATE files", "`ask` event", "ask report files", "TASKS.md", "metrics file")
 HONESTY_PHRASES = ("Report only what you ran", "Never mark a test skipped to pass it", "Never write fixed")
 STOP_PHRASES = ("The proof command passes", "A second cause shows up", "needs a redesign")
-LATER_PHRASE = "One entry per cause"
+BACKLOG_PHRASE = "One entry per cause"
 
 
 def read(path):
@@ -94,10 +94,10 @@ class FixerAgent(unittest.TestCase):
         for phrase in STOP_PHRASES:
             self.assertIn(phrase, self.text, f"stop rule missing: {phrase}")
 
-    def test_later_line_rule_present(self):
-        self.assertIn(LATER_PHRASE, self.text)
-        self.assertIn("later.md", self.text)
-        self.assertIn("fix_report.py later --cause C --sentence S --done D --report R", self.text)
+    def test_backlog_line_rule_present(self):
+        self.assertIn(BACKLOG_PHRASE, self.text)
+        self.assertIn("backlog.md", self.text)
+        self.assertIn("fix_report.py backlog --cause C --sentence S --done D --report R", self.text)
 
     def test_report_names_changed_files_and_commits_them(self):
         self.assertIn("\nfiles: <repo-relative", self.text)

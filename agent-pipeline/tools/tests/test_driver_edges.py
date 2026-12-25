@@ -128,7 +128,7 @@ class BlockedTaskRun(unittest.TestCase):
         self.assertEqual(r["action"], "ask_main")
         self.assertIn("t1 BLOCKED: boom", r["message"])
 
-    def test_later_wave_merge_waits_for_the_blocked_task(self):
+    def test_backlog_wave_merge_waits_for_the_blocked_task(self):
         self.done |= {"t2", "t3"}  # every independent task is finished; t1 is still blocked
         with mock.patch.object(graph, "_merge_tail", return_value=None) as tail:
             r = self._run_until_settled()

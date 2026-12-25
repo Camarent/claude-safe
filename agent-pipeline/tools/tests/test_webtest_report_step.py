@@ -95,7 +95,7 @@ class WebtestReportStepTest(unittest.TestCase):
         for name in names:
             Path(self.d, name).write_text("y\n", encoding="utf-8")
         _git(self.d, "add", *names)
-        _git(self.d, "commit", "-q", "-m", "later")
+        _git(self.d, "commit", "-q", "-m", "backlog")
         step = {"id": "final-webtest", "agent": WEB_TESTER, "ok": {PASS}}
         evs = [
             {"ev": EV_DISPATCH, "id": "a1", "task": "final-webtest", "agent": WEB_TESTER, "t": 1},

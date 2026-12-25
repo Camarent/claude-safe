@@ -3,7 +3,7 @@
 import fnmatch
 import os
 
-from .later import LATER_AGENT_SUBCOMMANDS, LATER_WRAPPER
+from .backlog import BACKLOG_AGENT_SUBCOMMANDS, BACKLOG_WRAPPER
 from .paths import QRUN_PATTERN, TOOLS_DIR, cs_names
 from .serve import SERVE_HOST, SERVE_SUBCOMMANDS, SERVE_WRAPPER
 
@@ -89,14 +89,14 @@ BASH_ALLOW = (  # `Bash(<pattern>)` entries of the headless allowlist; a compoun
     '"snip" *',  # harmless: a live `claude -p` test (2026-11-09) shows a quoted head already matches the unquoted pattern, so these two entries fix nothing
     '"/usr/local/bin/snip" *',
     *(
-        f"{n} *" for n in cs_names() if n not in GUARD_WRAPPERS and n not in (SERVE_WRAPPER, LATER_WRAPPER)
+        f"{n} *" for n in cs_names() if n not in GUARD_WRAPPERS and n not in (SERVE_WRAPPER, BACKLOG_WRAPPER)
     ),  # every cs-* wrapper of paths.json except the guard hooks; a new tool needs no edit here
     *(
         f"{SERVE_WRAPPER} {s}{arg}" for s in SERVE_SUBCOMMANDS for arg in ("", " *")
     ),  # servectl: only its start/stop/list subcommands (the server wrapper, see SERVE_SUBCOMMANDS)
     *(
-        f"{LATER_WRAPPER} {s}{arg}" for s in LATER_AGENT_SUBCOMMANDS for arg in ("", " *")
-    ),  # cs-later: agents run only its add and list subcommands (LATER_AGENT_SUBCOMMANDS); cmd_guard_rules.later_why denies the rest
+        f"{BACKLOG_WRAPPER} {s}{arg}" for s in BACKLOG_AGENT_SUBCOMMANDS for arg in ("", " *")
+    ),  # cs-backlog: agents run only its add and list subcommands (BACKLOG_AGENT_SUBCOMMANDS); cmd_guard_rules.backlog_why denies the rest
 )
 SERVE_ALLOW = (  # localhost-only static serve for web-tester / ux-reviewer; pipeline.json `serve_allow` replaces it (e.g. the project's own serve command)
     f"python3 -m http.server --bind {SERVE_HOST} *",

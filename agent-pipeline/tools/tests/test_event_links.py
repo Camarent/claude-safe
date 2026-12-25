@@ -96,7 +96,7 @@ class TestReviewerBefore(unittest.TestCase):
         mine = [dev]  # the reviewer reports are cut from mine
         self.assertIsNone(event_links.reviewer_before(full, mine, dev))
 
-    def test_later_pass_on_chain_gives_none_not_the_older_fail(self):
+    def test_backlog_pass_on_chain_gives_none_not_the_older_fail(self):
         # fallback path: the dev dispatch has no usable key, so the nearest reviewer report before the dev report (the PASS) ends the read
         mine = [
             disp("rv1", REVIEWER, answers=""),

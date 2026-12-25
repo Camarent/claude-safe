@@ -1,6 +1,6 @@
 # Thin pipeline: cs-plan run (entry) -> cs-wave (loop) + tools/orch.py; the main session does NOT run the loop, cs-wave does
 
-Changing the pipeline code itself (tools, tests, layout, checks): read `practices/pipeline-dev.md` first; open work is in `practices/pipeline-backlog.md`.
+Changing the pipeline code itself (tools, tests, layout, checks): read `practices/pipeline-dev.md` first; open work is listed by `cs-backlog list`.
 
 Goal: the lead's cost is turns x context. The main session is a thin executor; `orch.py` (no model calls) decides everything; agents talk through files. Only the main session talks to the owner.
 
@@ -219,7 +219,7 @@ Script steps, task gates, quality run, preflights and the `pipeline.json` keys t
 - `cs-wave` and `orch.py` print `lead context high: Nk tokens, ...` to stderr past 150k tokens (`pipeline/lead_context.py`). Hand off and start the next phase fresh.
 
 ## Auto-fixer pause
-`cs-wave run` and `cs-wave feature` start the hook in every repo (`pipeline/fixer_launch.py`). When the driver exits blocked with open asks, `pipeline/fixer_hook.py` runs one fixer session (`agent-pipeline/agents/fixer.md`) and relaunches the driver. The fixer writes one fix report per ask in `fixes/` (header: ask id, step, cause, status, proof) and one `later.md` line per cause. The lead gets the asks back only on `needs-lead`, a failed run, an ask that blocks again, or `max_runs` used up. Off by `--no-fixer` or project key `fixer.enabled` false. Details: `docs/modules/fixer.md`.
+`cs-wave run` and `cs-wave feature` start the hook in every repo (`pipeline/fixer_launch.py`). When the driver exits blocked with open asks, `pipeline/fixer_hook.py` runs one fixer session (`agent-pipeline/agents/fixer.md`) and relaunches the driver. The fixer writes one fix report per ask in `fixes/` (header: ask id, step, cause, status, proof) and one `backlog.md` line per cause. The lead gets the asks back only on `needs-lead`, a failed run, an ask that blocks again, or `max_runs` used up. Off by `--no-fixer` or project key `fixer.enabled` false. Details: `docs/modules/fixer.md`.
 
 ## Tools layout
 Layout: see `practices/pipeline-dev.md` (Layout). Each moved tool keeps a thin shim at its old path, so agent files, briefs, `lp` and permission allowlists keep working; `tests/test_entry_shims.py` covers the shims.

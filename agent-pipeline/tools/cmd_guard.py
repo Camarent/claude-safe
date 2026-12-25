@@ -40,7 +40,7 @@ __all__ = [  # the names moved to cmd_guard_rules.py: re-exported here so the en
     "sed_why",
     "_sed_bad",
     "servectl_why",
-    "later_why",
+    "backlog_why",
     "BENIGN_REDIRECT",
     "busy_loop_why",
 ]
@@ -55,8 +55,8 @@ try:
         _quiet_flag,
         _sed_bad,
         _sed_scripts,
+        backlog_why,
         busy_loop_why,
-        later_why,
         parse,
         sed_why,
         servectl_why,
@@ -429,7 +429,7 @@ def segments_why(segs):
 
 
 def verdict_rule(cmd, agent=False):
-    """-> (rule, deny reason) or ('', '') when allowed; the rule names the check that denied (denial log). AGENT: the call comes from an agent session (the hook payload has agent_type), so the cs-later rule applies."""
+    """-> (rule, deny reason) or ('', '') when allowed; the rule names the check that denied (denial log). AGENT: the call comes from an agent session (the hook payload has agent_type), so the cs-backlog rule applies."""
     if IMPORT_FAILURE:
         return "import", IMPORT_FAILURE
     for body in shell_c_bodies(cmd):
@@ -444,7 +444,7 @@ def verdict_rule(cmd, agent=False):
         ("servectl", lambda: servectl_why(segs)),
         ("sed", lambda: sed_why(unquoted_segments(cmd, text))),
         ("busy_loop", lambda: busy_loop_why(text)),
-    ) + ((("later", lambda: later_why(segs)),) if agent else ()):
+    ) + ((("backlog", lambda: backlog_why(segs)),) if agent else ()):
         reason = why()
         if reason:
             return rule, reason
