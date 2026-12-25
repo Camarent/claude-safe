@@ -3,6 +3,21 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.50] - 2026-12-25
+
+### Added
+
+- loop batch sends one start message, run notice sends none for a batch
+
+### Fixed
+
+- an empty Predicted paths line does not read the next line
+- end cost is the feature folder total, no start cost
+
+### Changed
+
+- document batch cost and loop batch start message
+
 ## [0.6.49] - 2026-12-25
 
 ### Fixed
