@@ -10,7 +10,7 @@ from typing import Protocol
 from .backlog_batch import batch_name, write_batch
 from .backlog_checks import Wake, WakeFacts, plan_run_held, wake_decision, wave_held
 from .backlog_drive import DriveSettings, drive, recorded_session
-from .backlog_file import BacklogStore, backlog_store, parse_line
+from .backlog_file import BacklogError, BacklogStore, Entry, backlog_store, parse_line
 from .backlog_finish import FinishResult, close_ids, finish_given_up, finish_landed
 from .backlog_message import BLOCKED, CLOSED, LEFT, BatchEnd, Outcome, batch_cost, chain_cost, end_message, self_fed, short_title, skip_message
 from .backlog_ports import LoopPorts
@@ -75,6 +75,10 @@ class WakeSettings:
     message_limit: int
 
 
+class RunRefused(BacklogError):
+    """A cs-backlog run refused before anything ran: the message names what holds the checkout or which id is wrong."""
+
+
 @dataclass(frozen=True, slots=True)
 class _Run:
     """The parts one wake of a project works with."""
@@ -95,6 +99,34 @@ def wake(repo: Path, ports: LoopPorts, settings: WakeSettings) -> None:
         _wake_locked(_Run(repo, state, backlog_store(repo, {}), ports, settings))  # the loop owns no batch: origin is the project
     finally:
         state.give_lock()
+
+
+def run_chosen(repo: Path, ids: Sequence[str], ports: LoopPorts, settings: WakeSettings) -> None:
+    """Run the open entries IDS of the project at REPO as one batch, now, under the loop lock that a wake takes. The pause flag does not stop it. Raises RunRefused before any batch folder, state or model call when the loop lock is held, a batch is open, a plan run or wave holds the checkout, the checkout is dirty or off the release branch, or an id is unknown, blocked or given twice. An exception from a step propagates as in wake; the saved batch state stays, and the lock is released."""
+    state = LoopState(repo)
+    if not state.take_lock():
+        raise RunRefused("the loop lock is held: another batch runs; run again when it has finished")
+    try:
+        _run_chosen_locked(_Run(repo, state, backlog_store(repo, {}), ports, settings), ids)
+    finally:
+        state.give_lock()
+
+
+def _run_chosen_locked(run: _Run, ids: Sequence[str]) -> None:
+    repo, state, settings = run.repo, run.state, run.settings
+    batch = state.load_batch()
+    if batch is not None:
+        raise RunRefused(f"batch {batch.batch} is open: the next loop wake resumes it; run again after it has finished")
+    if plan_run_held(repo):
+        raise RunRefused("a cs-plan run holds the plan run lock of this checkout: run again when it has finished")
+    if wave_held(repo):
+        raise RunRefused("a wave driver runs in this checkout: run again when it has finished")
+    if settings.git.is_dirty():
+        raise RunRefused("the checkout is dirty: commit or stash its changes, then run again")
+    branch, release = settings.git.branch(), settings.git.release_branch()
+    if branch != release:
+        raise RunRefused(f"the checkout is on branch {branch}, not the release branch {release}: switch to {release}, then run again")
+    _start(run, _chosen_entries(run.store, ids))
 
 
 def _wake_locked(run: _Run) -> None:
@@ -127,7 +159,7 @@ def _wake_locked(run: _Run) -> None:
     if decision is Wake.RESUME and batch is not None:
         _resume(run, batch)
     elif decision is Wake.START:
-        _start(run)
+        _start(run, run.store.entries())
 
 
 def _skip(run: _Run, reason: str, open_count: int) -> None:
@@ -150,16 +182,31 @@ def _resume(run: _Run, batch: BatchState) -> None:
     _advance(run, batch)
 
 
-def _start(run: _Run) -> None:
-    """Open a batch of the open entries: its folder with the feedback and prompt, its state saved in phase prepared, then advance it."""
+def _chosen_entries(store: BacklogStore, ids: Sequence[str]) -> list[Entry]:
+    """-> the open entries named by IDS, in the order given. Raises RunRefused for an id that is unknown, blocked or given twice."""
+    by_id = {entry.id: entry for entry in store.entries(include_blocked=True)}
+    chosen: list[Entry] = []
+    for entry_id in ids:
+        entry = by_id.get(entry_id)
+        if entry is None:
+            raise RunRefused(f"no entry {entry_id} in the backlog: the id is unknown")
+        if entry.blocked is not None:
+            raise RunRefused(f"entry {entry_id} is blocked ({entry.blocked}): release it first, then run again")
+        if any(picked.id == entry_id for picked in chosen):
+            raise RunRefused(f"entry {entry_id} is given twice: name each id once")
+        chosen.append(entry)
+    return chosen
+
+
+def _start(run: _Run, entries: Sequence[Entry]) -> None:
+    """Open a batch of ENTRIES (open entries only): its folder with the feedback and prompt, its state saved in phase prepared, then advance it."""
     now = run.ports.now()
     work_root = run.repo / WORK_DIR
     taken = {path.name for path in work_root.iterdir()} if work_root.is_dir() else set()
     name = batch_name(now, taken)
-    entries = run.store.entries()
     folder = work_root / name
     folder.mkdir(parents=True)
-    write_batch(folder, run.store.entries(include_blocked=True))
+    write_batch(folder, entries)
     batch = BatchState(
         batch=name,
         ids=tuple(entry.id for entry in entries),

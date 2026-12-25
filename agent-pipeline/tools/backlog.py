@@ -9,14 +9,16 @@
     cs-backlog pause | resume [--repo R]                                          set or clear the loop's pause flag
     cs-backlog convert --map PATH [--repo R]                                      convert old unparsed lines through a JSON map file
     cs-backlog move --from PATH [--repo R]                                        fold an existing queue file into the backlog file, then remove it
+    cs-backlog run ID... [--repo R]                                               run the chosen entries as one batch through the loop, under the loop lock
 
 --repo defaults to the main checkout of the current directory, so a worktree writes to the main checkout's file.
-The batch name comes from the ENV_BACKLOG_BATCH variable: with it, the origin of an added entry is project@batch."""
+The batch name comes from the ENV_BACKLOG_BATCH variable: with it, the origin of an added entry is project@batch.
+run takes its ports from the port builder that main is given; without one it refuses."""
 
 import argparse
 import os
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -24,7 +26,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the s
 from pipeline.backlog_convert import convert, load_map
 from pipeline.backlog_file import BacklogError, BacklogStore, backlog_store, main_checkout, render_line
 from pipeline.backlog_move import move
+from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_state import LoopState
+from pipeline.backlog_wake import WakeSettings, run_chosen
 from pipeline.configuration import BACKLOG_KINDS
 
 
@@ -88,6 +92,13 @@ def _move(args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) -> 
         print(line)
 
 
+def _run(args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) -> None:
+    if args.build is None:
+        raise BacklogError("cs-backlog run has no ports to run with: refused, nothing ran")
+    ports, settings = args.build(repo)
+    run_chosen(repo, args.ids, ports, settings)
+
+
 def _pause(_args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) -> None:
     LoopState(repo).pause()
     print("paused")
@@ -133,6 +144,9 @@ def _parser() -> argparse.ArgumentParser:
     move_sub = command("move", _move, "fold an existing queue file into the backlog file, then remove it")
     move_sub.add_argument("--from", dest="source", required=True, metavar="PATH", help="the queue file to move, relative to the repo")
 
+    run_sub = command("run", _run, "run the chosen entries as one batch through the loop, under the loop lock")
+    run_sub.add_argument("ids", nargs="+", metavar="ID", help="the entry ids to run, for example L3 L4; each once")
+
     command("pause", _pause, "stop the loop from starting a batch")
     command("resume", _resume, "let the loop start batches again")
     return ap
@@ -142,9 +156,11 @@ def main(
     argv: Sequence[str] | None = None,
     environ: Mapping[str, str] | None = None,
     cwd: Path | None = None,
+    build: Callable[[Path], tuple[LoopPorts, WakeSettings]] | None = None,
 ) -> int:
-    """Run one cs-backlog command. -> 0 on success; 1 and a reason on stderr when the store refuses the change."""
+    """Run one cs-backlog command. BUILD gives the loop ports and settings of a repo for run; without it run refuses. -> 0 on success; 1 and a reason on stderr when the store or a run refuses the change."""
     args = _parser().parse_args(argv)
+    args.build = build
     repo = _repo(args.repo, cwd or Path.cwd())
     try:
         args.run(args, repo, os.environ if environ is None else environ)
@@ -155,4 +171,6 @@ def main(
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    from backlog_loop import real_ports  # the real ports of the loop tool: passed to main from this block only
+
+    sys.exit(main(sys.argv[1:], build=real_ports))
