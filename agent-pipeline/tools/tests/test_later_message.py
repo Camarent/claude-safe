@@ -220,6 +220,24 @@ class SecretTest(unittest.TestCase):
     def test_skip_reason_url_is_removed(self):
         self.assert_clean(later_message.skip_message(f"cannot reach {SECRET_URL}", 1, PAUSE, LIMIT), TOKEN)
 
+    def assert_plain_removes(self, secret: str) -> None:
+        text = later_message.plain(f"git error near {secret} here")
+        self.assertNotIn(secret, text)
+        self.assertIn(later_message.REMOVED, text)
+
+    def test_github_app_and_user_tokens_are_removed(self):
+        self.assert_plain_removes("ghs_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8")
+        self.assert_plain_removes("ghu_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8")
+
+    def test_gitlab_personal_access_token_is_removed(self):
+        self.assert_plain_removes("glpat-" + "aB3dE5fG7hI9jK1lM3nO")
+
+    def test_aws_access_key_id_is_removed(self):
+        self.assert_plain_removes("AKIA" + "IOSFODNN7EXAMPLE")
+
+    def test_google_api_key_is_removed(self):
+        self.assert_plain_removes("AIza" + "0123456789abcdefghijklmnopqrstuvwxy")
+
 
 class TracebackTest(unittest.TestCase):
     def test_traceback_shows_its_last_line_only(self):
