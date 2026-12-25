@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import backlog_timer, claude
 from pipeline import session as session_mod
+from pipeline.backlog_file import BacklogError
 from pipeline.backlog_git import BacklogGit
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_send import http_post, make_sender
@@ -31,6 +32,8 @@ from pipeline.configuration.backlog import BACKLOG_WRAPPER
 from pipeline.configuration.backlog_loop import (
     BACKLOG_LOOP_AGENT,
     BACKLOG_LOOP_BLOCK_FILES,
+    BACKLOG_LOOP_CAP,
+    BACKLOG_LOOP_CAP_KEY,
     BACKLOG_LOOP_DEFAULT,
     BACKLOG_LOOP_KEY,
     BACKLOG_LOOP_REPLANS_KEY,
@@ -64,6 +67,9 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
     """The real ports and settings of the project at REPO. Called only from the __main__ block."""
     cfg = project_config(repo)
     loop_cfg = cfg.get(BACKLOG_LOOP_KEY, BACKLOG_LOOP_DEFAULT)
+    cap = loop_cfg.get(BACKLOG_LOOP_CAP_KEY, BACKLOG_LOOP_CAP)
+    if cap < 1:  # refused here, once per wake, with the setting named: the picker would raise without it
+        raise BacklogError(f"{BACKLOG_LOOP_KEY}.{BACKLOG_LOOP_CAP_KEY} must be at least 1, got {cap}: set it in pipeline.json")
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
     ports = LoopPorts(
         command=_command_exit,
@@ -81,6 +87,7 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
         retro_command=lambda batch: _retro_command(repo, batch),
         pause_command=f"{BACKLOG_WRAPPER} pause",
         message_limit=BACKLOG_TELEGRAM_MAX_CHARS,
+        batch_cap=cap,
     )
     return ports, settings
 

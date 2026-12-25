@@ -2,25 +2,28 @@
 
 import logging
 import re
+import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from .backlog_batch import batch_name, write_batch
+from .backlog_batch import batch_name, write_batch, write_feature_batch
 from .backlog_checks import Wake, WakeFacts, plan_run_held, wake_decision, wave_held
 from .backlog_drive import DriveSettings, drive, recorded_session
-from .backlog_file import BacklogError, BacklogStore, Entry, backlog_store, parse_line
+from .backlog_file import BacklogError, BacklogStore, Entry, backlog_store, brief_path, parse_line
 from .backlog_finish import FinishResult, close_ids, finish_given_up, finish_landed
 from .backlog_message import BLOCKED, CLOSED, LEFT, BatchEnd, Outcome, batch_cost, chain_cost, end_message, self_fed, short_title, skip_message
 from .backlog_ports import LoopPorts
+from .backlog_queue import held_features, next_batch, queue_order
 from .backlog_retro import run_retro
 from .backlog_send import deliver, flush
 from .backlog_state import BatchState, HistoryRow, LoopState
 from .configuration import (
     BACKLOG_BATCH_ENTRIES_FILE,
     BACKLOG_BATCH_FEEDBACK_DIR,
+    BACKLOG_FEATURE_KIND,
     BACKLOG_PHASE_GIVING_UP,
     BACKLOG_PHASE_LANDED,
     BACKLOG_PHASE_PLANNED,
@@ -63,7 +66,7 @@ class WakeGit(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class WakeSettings:
-    """What one wake of a project needs: its checkout, its launcher and its limits, the block files of a batch, the retro numbers command of a batch, the command the skip message names to pause the loop, and the most characters of one message."""
+    """What one wake of a project needs: its checkout, its launcher and its limits, the block files of a batch, the retro numbers command of a batch, the command the skip message names to pause the loop, the most characters of one message, and the most queue entries one batch of a wake takes."""
 
     git: WakeGit
     launcher: str | None
@@ -74,6 +77,7 @@ class WakeSettings:
     retro_command: Callable[[str], Sequence[str]]
     pause_command: str
     message_limit: int
+    batch_cap: int
 
 
 class RunRefused(BacklogError):
@@ -127,7 +131,28 @@ def _run_chosen_locked(run: _Run, ids: Sequence[str]) -> None:
     branch, release = settings.git.branch(), settings.git.release_branch()
     if branch != release:
         raise RunRefused(f"the checkout is on branch {branch}, not the release branch {release}: switch to {release}, then run again")
-    _start(run, _chosen_entries(run.store, ids))
+    _start_chosen(run, _chosen_entries(run.store, ids))
+
+
+def _start_chosen(run: _Run, chosen: Sequence[Entry]) -> None:
+    """Start the hand-picked CHOSEN entries as one batch; the batch cap does not cut them. A feature runs alone: RunRefused before any folder when it is given with other ids, is held back, or has no readable brief."""
+    features = [entry for entry in chosen if entry.kind == BACKLOG_FEATURE_KIND]
+    if not features:
+        _start(run, chosen)
+        return
+    feature = features[0]
+    if len(chosen) > 1:
+        raise RunRefused(f"feature {feature.id} runs alone: run it with no other id, then run the rest")
+    entries = run.store.entries(include_blocked=True)
+    if any(held.id == feature.id for held in held_features(entries)):
+        raise RunRefused(
+            f"feature {feature.id} is held back by blocked feature {_holding_feature(entries, feature.id)}: release that one first, then run again"
+        )
+    try:
+        brief = brief_path(run.repo, feature)
+    except BacklogError as err:
+        raise RunRefused(str(err)) from err
+    _start_feature(run, feature, brief)
 
 
 def _wake_locked(run: _Run) -> None:
@@ -137,7 +162,8 @@ def _wake_locked(run: _Run) -> None:
     flush(run.ports.send, state)
     batch = state.load_batch()
     entries = run.store.entries(include_blocked=True)
-    open_count = sum(1 for entry in entries if entry.blocked is None)
+    held_ids = {entry.id for entry in held_features(entries)}  # a held feature waits behind a blocked one: it counts as blocked
+    open_count = sum(1 for entry in entries if entry.blocked is None and entry.id not in held_ids)
     branch = settings.git.branch()
     release = settings.git.release_branch()
     facts = WakeFacts(
@@ -160,7 +186,7 @@ def _wake_locked(run: _Run) -> None:
     if decision is Wake.RESUME and batch is not None:
         _resume(run, batch)
     elif decision is Wake.START:
-        _start(run, run.store.entries())
+        _start_queued(run, next_batch(entries, settings.batch_cap))
 
 
 def _skip(run: _Run, reason: str, open_count: int) -> None:
@@ -199,15 +225,56 @@ def _chosen_entries(store: BacklogStore, ids: Sequence[str]) -> list[Entry]:
     return chosen
 
 
+def _holding_feature(entries: Sequence[Entry], entry_id: str) -> str:
+    """-> the id of the first blocked feature before the feature ENTRY_ID in queue order: the one that holds it back. Empty when none does."""
+    holder = ""
+    for entry in queue_order(entries):
+        if entry.id == entry_id:
+            return holder
+        if not holder and entry.blocked is not None and entry.kind == BACKLOG_FEATURE_KIND:
+            holder = entry.id
+    return holder
+
+
+def _start_queued(run: _Run, picked: Sequence[Entry]) -> None:
+    """Start the batch that next_batch picked: one feature alone, or small entries together. A feature whose brief is missing is blocked with the reason, and one message names it; no folder or state is written."""
+    head = picked[0]
+    if head.kind != BACKLOG_FEATURE_KIND:
+        _start(run, picked)
+        return
+    try:
+        brief = brief_path(run.repo, head)
+    except BacklogError as err:
+        run.store.block(head.id, str(err))
+        text = skip_message(run.repo.name, str(err), len(run.store.entries()), run.settings.pause_command, run.settings.message_limit)
+        deliver(text, run.ports.send, run.state)
+        return
+    _start_feature(run, head, brief)
+
+
 def _start(run: _Run, entries: Sequence[Entry]) -> None:
-    """Open a batch of ENTRIES (open entries only): its folder with the feedback and prompt, its state saved in phase prepared, then advance it."""
+    """Open a batch of ENTRIES (open entries only): its folder with the feedback and prompt, then advance it."""
+    _open(run, entries, lambda folder: write_batch(folder, entries))
+
+
+def _start_feature(run: _Run, entry: Entry, brief: Path) -> None:
+    """Open a batch of the feature ENTRY alone, with the brief at BRIEF as its prompt, then advance it."""
+    _open(run, (entry,), lambda folder: write_feature_batch(folder, entry, brief))
+
+
+def _open(run: _Run, entries: Sequence[Entry], write: Callable[[Path], None]) -> None:
+    """Make the batch folder, fill it through WRITE, save the batch state in phase prepared, then advance it. Any failed write, OSError included, removes the folder again and re-raises."""
     now = run.ports.now()
     work_root = run.repo / WORK_DIR
     taken = {path.name for path in work_root.iterdir()} if work_root.is_dir() else set()
     name = batch_name(now, taken)
     folder = work_root / name
     folder.mkdir(parents=True)
-    write_batch(folder, entries)
+    try:
+        write(folder)
+    except BaseException:  # cleanup on every failure, then re-raise: a stray folder would look like an open batch to the next wake
+        shutil.rmtree(folder)
+        raise
     batch = BatchState(
         batch=name,
         ids=tuple(entry.id for entry in entries),
@@ -284,6 +351,7 @@ def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
         stale=finish.stale,
         unparsed=len(store.unparsed()),
         pause_command=settings.pause_command,
+        held=tuple(entry.id for entry in held_features(store.entries(include_blocked=True))),
     )
     deliver(end_message(end, settings.message_limit), ports.send, state)
     state.append_history(HistoryRow(batch=batch.batch, result=finish.phase, ids=finish.ids, self_fed=fed, cost=cost, chain_cost=chained))

@@ -13,6 +13,7 @@ from pipeline.backlog_state import BatchState, LoopState
 from pipeline.backlog_wake import WakeSettings
 from pipeline.configuration import (
     BACKLOG_BATCH_PREFIX,
+    BACKLOG_LOOP_CAP,
     BACKLOG_NOTES_PATH,
     BACKLOG_PLAN_CMD_NAME,
     BACKLOG_RETRO_DIR,
@@ -98,7 +99,7 @@ class FakePorts:
         return LoopPorts(command=self.command, session=self.session, send=self.send, now=self.now)
 
 
-def _settings(git: FakeGit, *, resume_max: int = 3, retries: int = 0) -> WakeSettings:
+def _settings(git: FakeGit, *, resume_max: int = 3, retries: int = 0, batch_cap: int = BACKLOG_LOOP_CAP) -> WakeSettings:
     return WakeSettings(
         git=git,
         launcher=None,
@@ -109,6 +110,7 @@ def _settings(git: FakeGit, *, resume_max: int = 3, retries: int = 0) -> WakeSet
         retro_command=lambda _batch: ("never-run",),
         pause_command="cs-backlog pause",
         message_limit=4096,
+        batch_cap=batch_cap,
     )
 
 
