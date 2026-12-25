@@ -42,6 +42,9 @@ LATER_RETRO_PROMPT = (  # the prompt of a retro session: names the numbers files
 )
 LATER_SYNC_CMD = "scripts/sync-claude-config.sh --apply"  # the command that syncs ~/.claude from the repo
 LATER_LIST_STALE_CMD = "scripts/sync-claude-config.sh --list-stale"  # the command that prints the ~/.claude files a sync would replace
+LATER_LIST_STALE_EXIT = 10  # the exit code of LATER_LIST_STALE_CMD when stale files exist; a failure, not a reason to stop
+LATER_SYNC_LOG_FILE = "sync.log"  # the state-folder file that keeps the output of LATER_SYNC_CMD
+LATER_LIST_STALE_LOG_FILE = "list-stale.log"  # the state-folder file that keeps the output of LATER_LIST_STALE_CMD: one stale file per line
 LATER_LOOP_KEY = "later_loop"  # the PROJECT_DEFAULTS key of the loop's settings
 LATER_LOOP_SENDER_KEY = "sender"  # the setting that names the notification sender
 LATER_LOOP_REPLANS_KEY = "replans"  # the setting of the most re-plans one batch may get
