@@ -33,10 +33,17 @@ GIT_CONFIG_READ_SUBS = ("get", "get-all", "get-regexp", "get-urlmatch", "list") 
 GIT_CONFIG_WRITE_SUBS = ("set", "add", "unset", "unset-all", "replace-all", "rename-section", "remove-section")  # `git config <subcommand>` forms that write
 GIT_CONFIG_FILE_OPTS = ("-f", "--file", "--blob")  # `git config` options that take the next word as value
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
+ASSIGN_WORD_RE = re.compile(r"^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=")  # a leading assignment word: `name=`, `name+=`, `name[i]=`
+REDIRECT_WORD_RE = re.compile(
+    r"^(?:\d*|&)[<>]"
+)  # a leading redirect word: `>o`, `2>/dev/null`, `<docs`, `&>o`; its target is the next word when the operator stands alone
+REDIRECT_OP_ALONE_RE = re.compile(r"^(?:\d*|&)(?:[<>]{1,2}&?|[<>]\|)$")  # a redirect operator with its target in the next word: `>`, `2>`, `>>`, `>&`, `&>`
+CASE_PATTERN_RE = re.compile(r"^[^$(`]*\)$")  # a case arm pattern: `a)`, `*)`, `a|b)`; a `$(` substitution is not one
+GROUP_OPENERS = ("{", "(")  # a brace group or subshell opener: argv_of drops it, the command word follows it (`{ $x f; }`, `( $x f )`)
 
 SEGMENT_SPLIT_RE = re.compile(
-    r"&&|;|&|\n|[(){}`]"
-)  # subshell, group and backtick bodies split too: a git or test call inside them is its own segment; a pipe or `||` is found by _scan_unquoted, not here (a quoted `a||b` stays one segment)
+    r"&&|;|(?<![<>])&(?!>)|\n|[(){}`]"
+)  # a `&` that follows `<` or `>` (`2>&1`, `>&2`) or precedes `>` (`&>o`) is a redirect, not a background cut; subshell, group and backtick bodies split too: a git or test call inside them is its own segment; a pipe or `||` is found by _scan_unquoted, not here (a quoted `a||b` stays one segment)
 COMMENT_WORD_BREAK = " \t\n;&|("  # the characters that let a following unquoted `#` start a shell comment
 CASE_WORD_RE = re.compile(r"\bcase\b")
 BACKTICK_ESCAPE_RE = re.compile(r"\\([\\`$])")  # the backslash the shell removes inside a backtick body
@@ -56,6 +63,17 @@ WRAPPER_WORDS = (
     "sudo",
     "time",
 )  # words that run the next word as the command
+SHELL_KEYWORDS = (
+    "if",
+    "then",
+    "do",
+    "else",
+    "elif",
+    "while",
+    "until",
+    "!",
+    "coproc",
+)  # shell reserved words that run the next word; `time` is a wrapper word instead (its -p option is skipped)
 WRAPPER_POSITIONAL = {"timeout": 1}  # wrapper words that take N positional words before the command (timeout DURATION)
 WRAPPER_VALUE_OPTS = {  # per wrapper: the options that take the next token as their value
     "env": ("-u", "--unset", "-C", "--chdir"),
@@ -230,20 +248,33 @@ def _split_words(seg) -> list[str]:
         return re.findall(r"[^\s\"']+", seg)
 
 
-def argv_of(seg) -> list[str]:
-    """-> the words of SEG as the shell runs them: VAR=value words, wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`."""
+def _after_shell_word(argv):
+    """-> ARGV without the shell word it starts with (an assignment, a shell keyword, a group opener, a case arm pattern, a redirect with its target, or a `case WORD in` header), None when it starts with none of them."""
+    raw = argv[0]
+    if ASSIGN_WORD_RE.match(raw) or raw in SHELL_KEYWORDS or raw in GROUP_OPENERS or CASE_PATTERN_RE.match(raw):
+        return argv[1:]
+    if REDIRECT_WORD_RE.match(raw):
+        return argv[2:] if REDIRECT_OP_ALONE_RE.match(raw) else argv[1:]
+    if raw == "case" and "in" in argv[1:]:
+        return argv[argv.index("in", 1) + 1 :]
+    return None
+
+
+def argv_of(seg, keep_path=False) -> list[str]:
+    """-> the words of SEG as the shell runs them: VAR=value words, shell keywords (SHELL_KEYWORDS), redirects with their targets, group openers, case arm patterns, wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`; KEEP_PATH leaves argv[0] as written."""
     argv = _split_words(seg)
     owner, pending = "", 0  # owner: the wrapper word the loop is inside; pending: its positional words still to skip
     while argv:
         raw = argv[0]
         head = os.path.basename(raw)
-        if ENV_ASSIGN_RE.match(raw):
-            argv = argv[1:]
+        rest = _after_shell_word(argv)
+        if rest is not None:
+            argv = rest
         elif head in WRAPPER_WORDS:
             owner, pending = head, WRAPPER_POSITIONAL.get(head, 0)
             argv = argv[1:]
         elif owner == "env" and (raw in ENV_SPLIT_OPTS or raw.startswith(ENV_SPLIT_PREFIXES)):
-            return _env_split(raw, argv)
+            return _env_split(raw, argv, keep_path)
         elif owner and raw.startswith("-"):
             argv = argv[2:] if raw in WRAPPER_VALUE_OPTS.get(owner, ()) else argv[1:]
         elif owner and pending:
@@ -251,17 +282,17 @@ def argv_of(seg) -> list[str]:
             argv = argv[1:]
         else:
             break
-    if argv:
+    if argv and not keep_path:
         argv = [os.path.basename(argv[0]), *argv[1:]]
     return argv
 
 
-def _env_split(raw, argv) -> list[str]:
+def _env_split(raw, argv, keep_path=False) -> list[str]:
     """-> the words of an `env -S` call: the split string (a command line of its own) then the words after it. RAW is argv[0] of ARGV."""
     if raw in ENV_SPLIT_OPTS:  # the value is the next word
-        return argv_of(argv[1] if len(argv) > 1 else "") + argv[2:]
+        return argv_of(argv[1] if len(argv) > 1 else "", keep_path) + argv[2:]
     text = raw.split("=", 1)[1] if raw.startswith("--split-string=") else raw[2:]  # the value is attached to the option
-    return argv_of(text) + argv[1:]
+    return argv_of(text, keep_path) + argv[1:]
 
 
 def shell_c_body(argv):

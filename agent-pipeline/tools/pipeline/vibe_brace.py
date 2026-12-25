@@ -20,6 +20,11 @@ RECURSIVE_READ_CMD_RE = re.compile(r"(?:^|[\s;&|(])(grep|ls)\b[^;&|]*\s(?:-[A-Za
 GLOB_CHARS_RE = re.compile(r"[*?[]")  # a glob the shell expands when the word is unquoted (`-d*`, `-d?lete`, `-[d]elete`)
 
 
+PLAIN_VARIABLE_RE = re.compile(r"\$\{[A-Za-z_]\w*\}")  # `${name}` with no operator: the same as `$name`
+PLAIN_PREFIX_RE = re.compile(r"^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/")  # a command word that starts with a plain `$NAME/` or `${NAME}/` directory prefix
+HIDING_FORMS = ("${", "$(", "`")  # expansions that can carry a whole command inside the directory part of a path
+
+
 def _find_hidden_word(argv, unquoted=None) -> str:
     """-> the find word of ARGV holding a `$` or a brace list, else the word of the raw segment holding an unquoted glob (`*`, `?`, `[`), which the shell expands into words the guard does not see (an action word may hide there); '' when none. UNQUOTED are the words of the raw segment that hold a glob outside quotes and escapes, and that is the test: shlex may read the raw words differently (a comment with an apostrophe), so an argv word is not required to match (None: all argv words are unquoted)."""
     hidden = next((w for w in argv[1:] if SHELL_EXPANSION_CHAR in w or BRACE_LIST_RE.search(w)), "")
@@ -36,6 +41,25 @@ def _find_hidden_deny(word, worktree) -> str:
         f"`find` with the word `{word}`, which holds a `$`, a brace list or an unquoted glob the shell expands, may hide an action such as `-delete`, so it is refused. "
         "Quote a pattern (`-name '*.md'`), write the other path and predicate words with no `$` and no `{...,...}`, then find the files with `find DIR -name PATTERN`.",
         f"`find {worktree} -name '*.md'`, a find with literal words inside the worktree.",
+    )
+
+
+def _command_word_reason(argv, cmd="") -> str:
+    """-> '' when the command word of ARGV (the first word of ARGV: argv_of drops the leading assignments, redirects and group openers) holds no `$` and no backtick in its basename and no `${...}` operator form, `$(` or backtick in its directory part, else the deny text: the shell may expand the name into another command the guard does not check. A plain `$NAME/` or `${NAME}/` prefix is refused only when NAME appears elsewhere in CMD, the whole command (an assignment or a read of it can set the directory to a command); CMD '' skips that test."""
+    word = argv[0] if argv else ""
+    base = os.path.basename(word) if word else ""
+    directory = PLAIN_VARIABLE_RE.sub("", word[: len(word) - len(base)]) if base else ""
+    if not base:
+        return ""
+    prefix = PLAIN_PREFIX_RE.match(word)
+    plain_name = prefix and (prefix.group(1) or prefix.group(2))
+    hidden = SHELL_EXPANSION_CHAR in base or "`" in base or any(f in directory for f in HIDING_FORMS)
+    if not hidden and not (plain_name and len(re.findall(rf"\b{re.escape(plain_name)}\b", cmd)) > 1):
+        return ""
+    return _retryable(
+        f"the command name `{word}` holds a `$` or a backtick substitution that can hide a command, so the shell may run another command than the guard checks, and it is refused. "
+        "Write the command name literally, and for a script body use the write_file tool, then run the script by its name.",
+        "`grep needle docs/a.md`, the command name written out.",
     )
 
 

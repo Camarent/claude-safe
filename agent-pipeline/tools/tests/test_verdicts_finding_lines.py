@@ -17,6 +17,8 @@ FENCED_REPORT = (
     "VERDICT: FAIL\n"
 )
 
+FINISHED_ITEM_TEXT = "task-1 nit (x): C1: DONE"  # a finished-work nit item: its label is a fixed value, never a path-dependent task id
+
 
 class FindingLinesStatusFence(unittest.TestCase):
     def test_status_fence_lines_are_not_findings(self):
@@ -44,6 +46,21 @@ class NitItemsSection(unittest.TestCase):
     def test_section_ends_at_non_item_line_after_items(self):
         text = "Findings:\n1. nit: a.py:7 unused import\n\nScope checked:\n- read a.py\n"
         self.assertEqual(verdicts.nit_items(text), ["nit: a.py:7 unused import"])
+
+    def test_finished_item_drops_its_indented_lines_too(self):
+        finished = FINISHED_ITEM_TEXT
+        text = f"Findings:\n- {finished}\n  the wiring note\n- rename the helper foo\n"
+        skipped: list[str] = []
+        self.assertEqual(verdicts.nit_items(text, skipped), ["rename the helper foo"])
+        self.assertEqual(skipped, [f"{finished} the wiring note"])
+
+    def test_all_finished_prose_under_heading_gives_no_item(self):
+        self.assertEqual(verdicts.nit_items("Findings:\nC1: DONE.\n"), [])
+
+    def test_all_finished_items_under_heading_ignore_lines_outside_section(self):
+        skipped: list[str] = []
+        self.assertEqual(verdicts.nit_items("Findings:\n- C1: DONE\n\nNotes: all fine\n", skipped), [])
+        self.assertEqual(skipped, ["C1: DONE"])
 
     def test_bold_heading_with_unbulleted_nit_and_criteria_bullet_gives_two_items(self):
         text = "**Findings:** \nnit: c.py:9 wrong name\n- criteria bullet\n"

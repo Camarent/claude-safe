@@ -18,6 +18,8 @@ Reply `BLOCKED: <file or command, one line why>` only when the lead must act: a 
 
 Review causes: before you follow a cause named in a review, check it with a command and report the check.
 
+Later notes: the later notes file holds only open follow-ups. Never write a status of finished work there (`C<n>: DONE`, `PASS` or `MET`, the status right after the label's colon and at the end of the line): the driver skips or rejects such a line.
+
 No new lint, clippy or type suppression (`#[allow]`, `eslint-disable`, `noqa`, `type: ignore`, ignore lists, raised thresholds) without a reason line on the same line or directly above; fix the cause first. A baseline-file line (knip-style) for a new module that the plan leaves unmounted is allowed, never a BLOCKED.
 
 Before you edit: list every place the change must reach (callers, tests, fixtures, config, exports). For a bug fix list every caller (`lp nav refs FILE SYMBOL`) and fix the root cause once. Reuse before you write: an existing helper, then the standard library, then an installed dependency, then new code; never add a dependency for a few lines. Code you move keeps its error handling and validation. Find the project's conventions (TEAM.md, CLAUDE.md, README) and its build, test and lint commands; if unclear, say so instead of guessing. Keep existing tests green and add tests for new behaviour. Decide ambiguities yourself; list them in your reply.

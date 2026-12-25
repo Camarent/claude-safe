@@ -18,6 +18,7 @@ from .vibe_brace import (
     RECURSIVE_READ_CMD_RE,
     _backtick_deny,
     _backtick_read,
+    _command_word_reason,
     _commands,
     _find_brace_list,
     _find_hidden_deny,
@@ -324,10 +325,20 @@ def _redirect_reason(cmd, worktree, scratch, report="") -> str:
     return ""
 
 
+def _command_words_reason(cmd) -> str:
+    """-> '' when no command of CMD has a `$` in its command word, else the deny text. Each command is cut at its separators as a whole (not per segment), so a substitution in quotes stays one word."""
+    for text, _ in _commands(cmd):
+        for argv in (_xargs_argv(text, keep_path=True), argv_of(text, keep_path=True)):
+            why = _command_word_reason(argv, cmd)
+            if why:
+                return why
+    return ""
+
+
 def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string and the body of a `$(...)` or backtick substitution (inside double quotes too) are checked as commands of their own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
     segs = segments_of(cmd)
-    why = env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd, worktree) or _xargs_brace_reason(cmd, worktree)
+    why = _command_words_reason(cmd) or env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd, worktree) or _xargs_brace_reason(cmd, worktree)
     if why:
         return why
     only_reads = _reads_only(cmd, segs)  # a cd into the stage dir or a read dir only when nothing else in CMD can write there

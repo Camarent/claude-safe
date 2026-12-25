@@ -193,33 +193,83 @@ def finding_lines(text):
 FINDINGS_HEADING_RE = re.compile(r"^\W*findings\W*$", re.I)  # the `Findings:` heading line of a reviewer report, plain or markdown
 LIST_ITEM_RE = re.compile(r"^(?:[-*]|\d+\.)\s+(.*)$")  # an unindented list item: dash, star or `N.`; group 1 is its text
 FINDING_START_RE = re.compile(r"^(?:nit|risky)\b", re.I)  # an unbulleted line that opens a finding, matched on the stripped line
+FINISHED_WORK_RE = re.compile(  # a later-notes line that reports a criterion as finished: no open follow-up (reports_finished_work)
+    r"^\W*(?:task-\d+(?:\s+(?:nit|risky))?(?:\s*\([^)]*\))?\s*:?\s*)?"  # optional task label: `task-8 nit (x):`
+    r"(?:(?:nit|risky)\s*:?\s*)?"  # optional nit or risky prefix
+    r"C\d+\b\s*:\s*(?:DONE|PASS|MET)\.?(?:\s*\[[^\]\n]*\])?\s*$"  # the status directly after the label's colon, then at most a full stop and one `[...]` note, then the end of the line; NOT DONE, text between the label and the status, and a line ending in a bare DONE never match
+)
 
 
-def nit_items(text) -> list[str]:
-    """One string per finding of a report: the list items after its `Findings:` heading, or every list item when there is none. A line starting with `nit` or `risky` is an item too. An indented line joins the item above it; a blank line ends that join. The findings section ends at the first non-indented line that is no item and follows an item. A report with no list item gives one string, its finding_lines joined by spaces; a report with no finding gives []."""
-    lines = STATUS_FENCE_RE.sub("", text).splitlines()
-    heading = next((i for i, ln in enumerate(lines) if FINDINGS_HEADING_RE.match(ln.strip())), None)
-    items: list[str] = []
+def _section_items(lines, start):
+    """The findings section from lines[start:]: list items and `nit`/`risky` lines open an item, an indented line joins the item above, a blank line ends the join, a non-indented non-item line after an item ends the section. -> (items, owned): items are (first line, item with its joined lines), owned the line indexes an item holds."""
+    items: list[tuple[str, str]] = []
+    owned: set[int] = set()
     open_item = False
-    for ln in lines if heading is None else lines[heading + 1 :]:
+    for i in range(start, len(lines)):
+        ln = lines[i]
         stripped = ln.strip()
         m = LIST_ITEM_RE.match(ln)
         if m:
-            items.append(m.group(1).strip())
+            head = m.group(1).strip()
+            items.append((head, head))
+            owned.add(i)
             open_item = True
         elif open_item and stripped and ln[0].isspace():
-            items[-1] = f"{items[-1]} {stripped}"
+            head, body = items[-1]
+            items[-1] = (head, f"{body} {stripped}")
+            owned.add(i)
         elif FINDING_START_RE.match(stripped):
-            items.append(stripped)
+            items.append((stripped, stripped))
+            owned.add(i)
             open_item = True
         elif not stripped:
             open_item = False
         elif items and not ln[0].isspace():
             break
-    if items:
-        return items
-    flat = finding_lines(text)
+    return items, owned
+
+
+def _open_items(items, skipped: list[str] | None) -> list[str]:
+    """The bodies of the items whose first line reports no finished work (reports_finished_work); a dropped item's whole body (first line and joined lines) is appended to `skipped` when given."""
+    kept: list[str] = []
+    for head, body in items:
+        if reports_finished_work(head):
+            if skipped is not None:
+                skipped.append(body)
+        else:
+            kept.append(body)
+    return kept
+
+
+def _flat_item(lines, owned, skipped: list[str] | None) -> list[str]:
+    """The no-item fallback: one string, the open finding lines (no owned, blank, heading, skipped or finished-work line) joined by spaces; [] when none is left."""
+    flat: list[str] = []
+    for i, ln in enumerate(lines):
+        stripped = ln.strip()
+        if i in owned or not stripped or FINDINGS_HEADING_RE.match(stripped) or FINDING_SKIP_RE.match(stripped):
+            continue
+        if reports_finished_work(stripped):
+            if skipped is not None:
+                skipped.append(stripped)
+            continue
+        flat.append(stripped)
     return [" ".join(flat)] if flat else []
+
+
+def nit_items(text, skipped: list[str] | None = None) -> list[str]:
+    """One string per open finding of a report: the list items after its `Findings:` heading, or every list item when there is none. A line starting with `nit` or `risky` is an item too. An indented line joins the item above it; a blank line ends that join. The findings section ends at the first non-indented line that is no item and follows an item. An item whose first line reports finished work (reports_finished_work) is dropped whole, its indented lines too; its first line is appended to `skipped` when given. The `Findings:` heading line is never a finding. A report with no list item gives one string, its open finding_lines joined by spaces; a report with no open finding gives []. Under a `Findings:` heading the fallback runs only when the section holds no item, so lines after the section are never findings."""
+    lines = STATUS_FENCE_RE.sub("", text).splitlines()
+    heading = next((i for i, ln in enumerate(lines) if FINDINGS_HEADING_RE.match(ln.strip())), None)
+    items, owned = _section_items(lines, 0 if heading is None else heading + 1)
+    kept = _open_items(items, skipped)
+    if kept or (items and heading is not None):
+        return kept
+    return _flat_item(lines, owned, skipped)
+
+
+def reports_finished_work(line: str) -> bool:
+    """True when a later-notes line reports a criterion as finished: the status (DONE, PASS or MET) must follow the criterion label's colon directly, then at most a full stop and one `[...]` note, then the end of the line. So it is no open follow-up. `NOT DONE`, text between the label and the status, a bare line ending in DONE and any text after the status never match."""
+    return FINISHED_WORK_RE.match(" ".join(line.split())) is not None
 
 
 def _has_finding(text):
