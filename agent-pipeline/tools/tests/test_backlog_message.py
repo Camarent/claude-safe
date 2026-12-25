@@ -295,6 +295,12 @@ class StartMessageTest(unittest.TestCase):
         self.assertEqual(text, "proj planner: started\nTasks: 3")
 
 
+class BatchStartMessageTest(unittest.TestCase):
+    def test_batch_start_message_lists_each_entry_then_count_and_pause(self):
+        text = backlog_message.batch_start_message("proj", "b1", ["e1", "e2"], ["first bug", "second bug"], PAUSE, LIMIT)
+        self.assertEqual(text, f"proj Later batch b1: started\n- e1: first bug\n- e2: second bug\nEntries: 2\nPause: {PAUSE}")
+
+
 class RunEndMessageTest(unittest.TestCase):
     def test_run_end_message_gives_result_duration_cost_and_summary(self):
         end = backlog_message.RunEnd(project="proj", name="planner", result="done", seconds=3661, cost=1.5, summary=("Plan written",))

@@ -239,7 +239,7 @@ def driver_run(
     now: Clock,
     cost_of: CostOf = batch_cost,
 ) -> int:
-    """-> the exit code of RUN, the whole entry script, with one start and one end message for a run ARGS names. The start sets the ENV_RUN_NOTICE marker (its pid and start time) in ENVIRON for the child processes; `send` gives the sender of the folder of the run (None: nothing is sent). The end cost is the batch cost of the feature folder of the run at the end, with no start cost subtracted: it counts every stage and phase of the feature, earlier runs included. A marker of another pid means a child: it runs without a notice. A batch (ENV_BACKLOG_BATCH) sends no end: the loop sends its own."""
+    """-> the exit code of RUN, the whole entry script, with one start and one end message for a run ARGS names. The start sets the ENV_RUN_NOTICE marker (its pid and start time) in ENVIRON for the child processes; `send` gives the sender of the folder of the run (None: nothing is sent). The end cost is the batch cost of the feature folder of the run at the end, with no start cost subtracted: it counts every stage and phase of the feature, earlier runs included. A marker of another pid means a child: it runs without a notice. A batch (ENV_BACKLOG_BATCH) sends neither start nor end: the loop sends its own start and end."""
     call = _call_of(args)
     marker = _marker_of(environ.get(ENV_RUN_NOTICE))
     if call is None or (marker is not None and marker.pid != os.getpid()):
@@ -249,7 +249,8 @@ def driver_run(
     if marker is None:
         start = now()
         environ[ENV_RUN_NOTICE] = _marker_text(os.getpid(), start)
-        _notify(sender, lambda: _start_text(work_dir, name))
+        if not environ.get(ENV_BACKLOG_BATCH):
+            _notify(sender, lambda: _start_text(work_dir, name))
     else:
         start = marker.start
     code = UNCAUGHT_EXIT

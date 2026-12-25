@@ -236,12 +236,11 @@ class RunNoticeTest(unittest.TestCase):
         self.assertEqual(ran, [1])
         self.assertEqual(self.sender.texts, [])
 
-    def test_batch_sends_start_but_no_end(self):
+    def test_batch_sends_neither_start_nor_end(self):
         self.seed_stages()
         self.environ[ENV_BACKLOG_BATCH] = "b1"
         self.drive(["run", "--stage", "S", "--dir", self.project])
-        self.assertEqual(len(self.sender.texts), 1)
-        self.assertIn("started", self.sender.texts[0])
+        self.assertEqual(self.sender.texts, [])
 
     def test_dry_run_status_and_no_name_send_nothing(self):
         self.seed_stages()
