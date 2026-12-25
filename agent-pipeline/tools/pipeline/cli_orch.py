@@ -81,7 +81,7 @@ from .configuration import (
     FIXES,
     KIND_AUDIT,
     KIND_FIX_PLAN,
-    LATER_NOTES_PATH,
+    LATER_WRAPPER,
     PASS,
     RETRY_DISCARD_FLAG,
     RETRY_FROM_FLAG,
@@ -394,7 +394,7 @@ def cmd_reset(a) -> None:
     if a.cmd == "retry":
         _announce_queued(a, chain)
     if a.cmd == "skip":
-        print(SKIP_REMINDER.format(later=LATER_NOTES_PATH, step=a.step), file=sys.stderr)
+        print(SKIP_REMINDER.format(later=LATER_WRAPPER, step=a.step), file=sys.stderr)
     jprint(
         {
             "recorded": a.cmd,

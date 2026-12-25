@@ -15,6 +15,7 @@ import ptest
 OK = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n"
 SKIP = "import unittest\nclass T(unittest.TestCase):\n    @unittest.skip('x')\n    def test_a(self):\n        pass\n"
 RED = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.fail('boom')\n"
+PYTEST_ONLY = "def test_a():\n    assert True\n"  # no TestCase: unittest collects 0 tests from it
 
 
 class PtestTest(unittest.TestCase):
@@ -66,6 +67,12 @@ class PtestTest(unittest.TestCase):
         rc, out = self.run_ptest({"test_b.py": SKIP}, env={"CI": "1"})
         self.assertEqual(rc, 1)
         self.assertIn("skipped tests fail the run", out)
+
+    def test_file_with_no_testcase_fails_the_run(self):
+        # a pytest-only function is not collected by unittest: the file ran 0 tests and must fail, not pass silently
+        rc, out = self.run_ptest({"test_p.py": PYTEST_ONLY})
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL test_p.py", out)
 
     def test_summary_names_failing_files_and_keeps_log(self):
         with tempfile.TemporaryDirectory() as logs:

@@ -1,5 +1,6 @@
 """Per-project setting defaults (PROJECT_DEFAULTS), the security audit path and word lists and the auditor remit table."""
 
+from .later_loop import LATER_LOOP_DEFAULT, LATER_LOOP_KEY
 from .layout import PREFLIGHT_SOLO_DEFAULT
 from .limits import PREREVIEW_SKIP_REVIEWER
 from .pipeline_src import PIPELINE_SRC_DIR
@@ -253,6 +254,7 @@ PROJECT_DEFAULTS: dict = {
     "home_guard_paths": HOME_GUARD_PATHS_DEFAULT,  # paths below $HOME that ptest hashes before and after a run (a changed one fails the run); a missing path hashes as absent
     "home_guard_ignore": HOME_GUARD_IGNORE_DEFAULT,  # globs of home files ptest leaves out of the home hash (session-written state)
     "home_guard_relink": HOME_GUARD_RELINK_DEFAULT,  # launcher path below $HOME -> glob of link targets an updater may relink it to; a project setting replaces it
+    LATER_LOOP_KEY: LATER_LOOP_DEFAULT,  # the unattended later.md loop settings: {"sender", "replans", "retry_sessions", "resume_max"}; a project value replaces the whole object
     "fixer": {
         "enabled": FIXER_ENABLED_DEFAULT,
         "max_runs": FIXER_MAX_RUNS_DEFAULT,

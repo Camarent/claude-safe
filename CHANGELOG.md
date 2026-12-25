@@ -3,6 +3,53 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.46] - 2026-12-25
+
+### Added
+
+- install cs-later as a wrapper command
+- cs-later command line; drop the match-based later clear
+
+### Fixed
+
+- keep another project's later.py denied, owner decision open
+- judge later.py reader calls on unquoted text only
+- repoint runtime-tools decision cites after guard rules moved
+- deny reader commands that write output files
+- landed titles name the entry id in the title and read phase lists
+- repoint stale decision cites in runtime-tools fragment
+- guard denies here-string into shell and env or alias prefixed cs-later words
+- merge task-21 and run later tests under unittest
+- shared FakeGit matches WakeGit
+- fail a test file that runs 0 unittest tests
+- add cs-later script entry to pyproject
+- secrets path is the owner's file; how-to corrected
+- redact GitHub, GitLab, AWS and Google key forms
+- sort later_drive import block for ruff I001
+- drop unused noqa directives in loop entry tests
+- sort import blocks of the loop entry and timer
+- report every synced id, shared outbox flush, wake context
+- bound URL scheme, anchor sk prefix, redact named and basic secrets
+- sync failure prefix past resume_max, reboot tests reload from disk
+- combine nested with statements in test_later_drive.py
+- convert refuses duplicate problems, accepts leftover detail files, names id constants
+- Telegram post over http.client to clear S310 and B310
+- park undoes the save on a failed switch and refuses detached HEAD
+- batch test entries narrowed to Entry for mypy
+- sort imports in branches and steps_review for ruff I001
+- fixer later line reports whether it appended; default file test from linked worktree
+- KEEP reason on the session-boundary broad catch for BLE001
+- cs-later guard catches command substitution and backtick forms
+- datetime.UTC alias and import order in later file
+- nosec the Telegram key names in later_loop settings
+
+### Changed
+
+- repoint moved decision cites and drop deleted scanned path
+- run retro numbers through the command port
+- cs-later and loop how-to, changed rules and decisions
+- contract of the later file and its loop
+
 ## [0.6.45] - 2026-12-25
 
 ### Changed

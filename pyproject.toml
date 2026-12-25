@@ -1,6 +1,6 @@
 [project]
 name = "claude-safe-pipeline"
-version = "0.6.45"
+version = "0.6.46"
 description = "Agent pipeline tools. Stdlib only at runtime; the dev group holds the checks."
 license = "MIT"
 authors = [{ name = "Camarent" }]
@@ -25,6 +25,7 @@ cs-context-eval = "localmodel.context_eval:main"
 cs-devtools = "audit.dev_tools:main"
 cs-final-check = "audit.final_check:main"
 cs-index-step = "index_step:main"
+cs-later = "later:main"
 cs-lead-cost = "retro.lead_cost:main"
 cs-ledger = "retro.ledger:main"
 cs-localdev = "localmodel.localdev:main"

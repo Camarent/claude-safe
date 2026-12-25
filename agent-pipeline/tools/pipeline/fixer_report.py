@@ -1,10 +1,8 @@
-"""Fix reports of the auto-fixer: parse the header of a fix report, and add or extend the one later.md line per cause."""
+"""Fix reports of the auto-fixer: parse the header of a fix report, and file or extend the one later entry per cause through the later store."""
 
-import contextlib
 import os
 import re
 import subprocess
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,6 +11,8 @@ from pipeline.configuration import (
     FIX_FILES_KEY,
     FIX_FILES_SEP,
     FIX_GIT_CMD,
+    FIX_LATER_KIND,
+    FIX_LATER_SEP,
     FIX_PORCELAIN_COPY,
     FIX_PORCELAIN_NUL,
     FIX_PORCELAIN_PATH_AT,
@@ -21,14 +21,12 @@ from pipeline.configuration import (
     FIX_STATUSES,
     FIX_TOPLEVEL_CMD,
     FIX_UNCOMMITTED_NOTE,
-    LATER_NOTES_PATH,
 )
+from pipeline.later_file import LaterStore
 from pipeline.verdicts import reports_finished_work
 
 HEADER_FIELDS = ("ask id", "step", "cause", "status", "proof command")
-REPORTS_SEP = ", "
 _FIELD_RE = re.compile(r"^(?P<key>[a-z ]+):[ \t]*(?P<value>.*?)[ \t]*$")
-_LATER_RE = re.compile(r"^- (?P<date>\S+) \[(?P<cause>[^\]]+)\] (?P<sentence>.*?) \| reports: (?P<reports>.*)$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,47 +113,22 @@ def uncommitted_note(files: list[str]) -> str:
     return FIX_UNCOMMITTED_NOTE.format(files=FIX_FILES_SEP.join(files))
 
 
-def add_later_line(path: str | None, date: str, cause: str, sentence: str, report_path: str) -> bool:
-    """Add one later.md line for a cause, or add report_path to the existing line of the same cause and sentence.
+def add_later_line(store: LaterStore, cause: str, sentence: str, done: str, report_path: str) -> bool:
+    """File the later entry of a cause through the store: a new entry, or report_path added to the entry of the same cause and sentence.
 
-    Returns True when a new line was appended, False when an existing line was kept or extended.
-    A None path means LATER_NOTES_PATH, relative to the working directory. A missing file is created.
+    The problem text is the cause, FIX_LATER_SEP and the sentence; done is the checkable sentence of the open work.
+    Returns True when a new entry was added, False when an existing entry was extended or kept. Refusals come as ValueError from the store.
     """
     if cause not in FIX_CAUSES:
         raise ValueError(f"unknown fix cause: {cause!r}")
-    if not _is_one_line(sentence) or not _is_one_line(report_path):
+    if not all(_is_one_line(text) for text in (sentence, done, report_path)):
         raise ValueError("a later line takes one line of text")
-    if reports_finished_work(sentence):
+    if reports_finished_work(sentence):  # checked on the sentence alone: the cause prefix would hide the finished-work form
         raise ValueError(f"a later line is an open follow-up, not finished work: {sentence!r}")
-    target = Path(path or LATER_NOTES_PATH)
-    lines = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
-    for i, line in enumerate(lines):
-        m = _LATER_RE.match(line)
-        if m is None or m["cause"] != cause or m["sentence"] != sentence:
-            continue
-        if report_path not in m["reports"].split(REPORTS_SEP):
-            lines[i] = f"{line}{REPORTS_SEP}{report_path}"
-            _write(target, lines)
-        return False
-    lines.append(f"- {date} [{cause}] {sentence} | reports: {report_path}")
-    _write(target, lines)
-    return True
+    _, is_new = store.add_or_extend_flagged(FIX_LATER_KIND, f"{cause}{FIX_LATER_SEP}{sentence}", done, (report_path,))
+    return is_new
 
 
 def _is_one_line(text: str) -> bool:
     """True when text has no line break of any kind (str.splitlines splits on \\r, \\x0b, \\x1c-\\x1e, \\x85, \\u2028, \\u2029 too)."""
     return text.splitlines() == [text]
-
-
-def _write(target: Path, lines: list[str]) -> None:
-    """Replace the file with lines through a temp file in the same directory, so a crash never leaves a half-written file."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write("\n".join(lines) + "\n")
-        os.replace(tmp, target)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise

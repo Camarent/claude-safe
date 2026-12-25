@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch
-from pipeline.configuration import LATER_NOTES_PATH, SKIP_REMINDER
+from pipeline.configuration import LATER_WRAPPER, SKIP_REMINDER
 from tests.support.tmpdirs import tracked_mkdtemp
 
 STEP = "skip-step"
@@ -35,8 +35,8 @@ class OrchSkipReminderTest(unittest.TestCase):
 
     def test_skip_prints_the_reminder_on_stderr_only(self):
         out, err = self.run_skip(STEP)
-        self.assertEqual(err.strip(), SKIP_REMINDER.format(later=LATER_NOTES_PATH, step=STEP))
-        self.assertIn(LATER_NOTES_PATH, err)
+        self.assertEqual(err.strip(), SKIP_REMINDER.format(later=LATER_WRAPPER, step=STEP))
+        self.assertIn(f"{LATER_WRAPPER} add --kind lesson --problem TEXT --done TEXT --src {STEP}", err)
         self.assertNotIn("reminder", out)
         self.assertEqual(json.loads(out)["recorded"], "skip")
 

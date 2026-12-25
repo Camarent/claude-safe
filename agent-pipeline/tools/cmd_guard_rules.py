@@ -6,10 +6,36 @@ import os
 import re
 import shlex
 
-from pipeline.configuration import BUSY_LOOP_NOOP, BUSY_LOOP_WAIT, SED_PRINT_SCRIPT, SERVE_SCRIPT, SERVE_SUBCOMMANDS, SERVE_WRAPPER
+from pipeline.configuration import (
+    BUSY_LOOP_NOOP,
+    BUSY_LOOP_WAIT,
+    LATER_AGENT_SUBCOMMANDS,
+    LATER_EXPANSIONS,
+    LATER_FIND_RUN,
+    LATER_GIT_DIR_OPT,
+    LATER_GIT_FLAG_OPTS,
+    LATER_GIT_READERS,
+    LATER_GLOB_CHARS,
+    LATER_GLOB_READERS,
+    LATER_LOOP_SCRIPT,
+    LATER_READERS,
+    LATER_RUN_OPTS,
+    LATER_RUN_SHORT,
+    LATER_RUN_SUBS,
+    LATER_SCRIPT,
+    LATER_WRAPPER,
+    LATER_WRITE_MARKS,
+    LATER_WRITE_OPTS,
+    QRUN_WRAPPER,
+    SED_PRINT_SCRIPT,
+    SERVE_SCRIPT,
+    SERVE_SUBCOMMANDS,
+    SERVE_WRAPPER,
+)
 from pipeline.qrun_chain import strip_prefix
 from pipeline.serve_rule import start_refusal
 
+BENIGN_REDIRECT = re.compile(r"\s\d?>&\d\b|\s\d?>\s*/dev/null\b")  # a redirect that writes no file
 ASSIGN_WORDS = {"export", "declare", "typeset", "local", "readonly"}
 # a while, until or C-style for loop: its head, then its body between `do` and `done`; head and body stop at the next `do`, so a nested loop is matched on its own
 BUSY_LOOP = re.compile(
@@ -70,12 +96,7 @@ def _sed_bad(seg):
         return "sed" in seg
     if len(words) > 2 and os.path.basename(words[0]) == "snip" and words[1] == "run":
         words = words[3:] if words[2] == "--" else words[2:]
-    if not words or os.path.basename(words[0]) != "sed" or not any(_quiet_flag(w) for w in words[1:]):
-        return False
-    scripts = _sed_scripts(words[1:])
-    return scripts is None or not all(
-        re.fullmatch(SED_PRINT_SCRIPT, s) for s in scripts
-    )  # print commands only, joined by ; or newline; any other command denies
+    return _sed_call(words) and not _sed_is_print(words)
 
 
 def busy_loop_why(text):
@@ -111,4 +132,141 @@ def servectl_why(segs):
             why = start_refusal(inner, os.getcwd())  # same rule as servectl.py start
             if why:
                 return f"{why} Denied by cmd_guard before it reaches servectl."
+    return ""
+
+
+LATER_TOKEN = re.compile(r"[^\s()`'\"$;&|<>{}]+")  # a shell word, cut at quotes, substitution and operator characters
+LATER_SUBSTITUTIONS = ("$(", "`", "<(", ">(", "<<")  # text that runs a command from inside an argument, or feeds a here-string or heredoc into one
+LATER_QUOTED = re.compile(r'''\\.|'[^']*'|"(?:\\.|[^"\\])*"''')  # an escaped character or a quoted span
+LATER_REFLOG = re.compile(r"@\{\d+\}")  # a git reflog selector (HEAD@{1}): no brace expansion
+
+
+def _git_sub(words):
+    """-> the git subcommand of WORDS (`git ...`), past the global options LATER_GIT_DIR_OPT (with its path) and LATER_GIT_FLAG_OPTS; "" when none. `git -c` is not skipped: it stays the subcommand, so it is denied."""
+    at = 1
+    while at < len(words):
+        if words[at] == LATER_GIT_DIR_OPT:
+            at += 2
+        elif words[at] in LATER_GIT_FLAG_OPTS:
+            at += 1
+        else:
+            break
+    return words[at] if at < len(words) else ""
+
+
+def _sed_call(words):
+    """-> True when WORDS (`sed ...`, quotes already removed by shlex) is a `sed -n` call: a quiet flag among its options."""
+    return bool(words) and os.path.basename(words[0]) == "sed" and any(_quiet_flag(w) for w in words[1:])
+
+
+def _sed_is_print(words):
+    """-> True when WORDS (`sed ...`) is a `sed -n` call whose scripts are print commands only (SED_PRINT_SCRIPT): it reads its files and changes none.
+    Any other sed call gives False."""
+    if not _sed_call(words):
+        return False
+    scripts = _sed_scripts(words[1:])
+    return scripts is not None and all(
+        re.fullmatch(SED_PRINT_SCRIPT, s) for s in scripts
+    )  # print commands only, joined by ; or newline; any other command denies
+
+
+def _runs_program(key, words):
+    """-> True when WORDS, a call of KEY (a command name, or `git SUB`), holds an option that makes it run a program or rewrite files: a long option with a LATER_RUN_OPTS prefix, a short cluster holding a LATER_RUN_SHORT letter, or a LATER_RUN_SUBS subcommand."""
+    longs, shorts = LATER_RUN_OPTS.get(key, ()), LATER_RUN_SHORT.get(key, "")
+    if any(w in LATER_RUN_SUBS.get(key, ()) for w in words[1:]):  # any position: global options may come before the subcommand
+        return True
+    return any(w.startswith(longs) if w.startswith("--") else w.startswith("-") and any(c in w for c in shorts) for w in words[1:])
+
+
+def _unwrap_wrappers(words):
+    """-> WORDS past a leading `snip`, `snip run [--]` or `cs-qrun --` wrapper; WORDS unchanged when none."""
+    if words[:2] == ["snip", "run"]:
+        return words[3:] if words[2:3] == ["--"] else words[2:]
+    if words[:1] == ["snip"]:
+        return words[1:]
+    if words[:2] == [QRUN_WRAPPER, "--"]:
+        return words[2:]
+    return words
+
+
+def _shell_text(seg):
+    """-> SEG as far as the shell still rewrites it: quoted spans, escaped characters, reflog selectors and BENIGN_REDIRECT redirects blanked; a double-quoted span that holds `$` stays as `$`."""
+
+    def blank(m):
+        span = m.group(0)
+        return "$" if span[0] == '"' and "$" in re.sub(r"\\.", "", span) else "_"
+
+    return BENIGN_REDIRECT.sub(" ", LATER_REFLOG.sub("_", LATER_QUOTED.sub(blank, seg)))
+
+
+def _writes_output(words, bare):
+    """-> True when BARE (`_shell_text`) holds an output redirect (LATER_WRITE_MARKS) or WORDS an option naming an output file (LATER_WRITE_OPTS, `--output=FILE` too)."""
+    return any(mark in bare for mark in LATER_WRITE_MARKS) or any(w.split("=")[0] in LATER_WRITE_OPTS for w in words)
+
+
+def _command_is_data(words, bare):
+    """-> True when WORDS (at least a command word and a second word, wrappers removed) is an agent's own cs-later call or a reader call
+    that runs no program, writes no output (LATER_WRITE_MARKS, LATER_WRITE_OPTS) and leaves no LATER_EXPANSIONS character in BARE (`_shell_text`),
+    nor a LATER_GLOB_CHARS one unless it is a LATER_GLOB_READERS command. Any other command gives False."""
+    name, sub = os.path.basename(words[0]), words[1]
+    if name == LATER_WRAPPER:
+        return sub in LATER_AGENT_SUBCOMMANDS
+    marks = LATER_EXPANSIONS if name in LATER_GLOB_READERS else LATER_EXPANSIONS + LATER_GLOB_CHARS
+    if any(mark in bare for mark in marks):
+        return False
+    if _writes_output(words, bare):
+        return False
+    if name == "git":
+        git_sub = _git_sub(words)
+        return git_sub in LATER_GIT_READERS and not _runs_program(f"git {git_sub}", words)
+    if name == "sed":
+        return _sed_is_print(words)
+    if name == "find":
+        return not any(w in LATER_FIND_RUN for w in words)
+    return name in LATER_READERS and not _runs_program(name, words)
+
+
+def _words_are_data(seg):
+    """-> True when the later.md tool names in SEG are only arguments: SEG holds no substitution and its command is a known reader
+    (LATER_READERS, `git` with a LATER_GIT_READERS subcommand, `sed -n` print-only, `find` without a LATER_FIND_RUN option; none of them runs a program
+    through a LATER_RUN_OPTS or LATER_RUN_SHORT option, and the shell rewrites nothing that matters, see `_command_is_data`) or an agent's own cs-later call,
+    each optionally behind `snip`, `snip run [--]` or `cs-qrun --`. The words come from shlex, so quotes and escapes resolve as the shell resolves them; unbalanced quotes give False."""
+    if any(mark in seg for mark in LATER_SUBSTITUTIONS):
+        return False
+    try:
+        words = _unwrap_wrappers(shlex.split(seg))
+    except ValueError:  # unbalanced quotes: the segment is judged as a command
+        return False
+    return len(words) >= 2 and _command_is_data(words, _shell_text(seg))
+
+
+def _later_words(segs):
+    """-> (basename, text after the word) for every word of SEGS naming cs-later, its script or the loop script, unless the segment only reads them (`_words_are_data`). Fails closed: an unknown command counts as running them."""
+    names = (LATER_WRAPPER, LATER_SCRIPT, LATER_LOOP_SCRIPT)
+    for seg in segs:
+        if _words_are_data(seg):
+            continue
+        for m in LATER_TOKEN.finditer(seg):
+            word = m.group(0).rsplit("=", 1)[-1].lstrip("!")  # `NAME=cs-later` env or git -c value, `!cs-later` git alias
+            name = os.path.basename(word)
+            if name in names:
+                yield name, seg[m.end() :]
+
+
+def later_why(segs):
+    """-> deny reason for an agent's cs-later call (LATER_WRAPPER or LATER_SCRIPT) whose subcommand is not in LATER_AGENT_SUBCOMMANDS, or for any call of the unattended loop script (LATER_LOOP_SCRIPT); else ''. Every such word counts wherever it stands, except in a reading command (`_later_words`). cmd_guard runs it for agent sessions only."""
+    allowed = ", ".join(LATER_AGENT_SUBCOMMANDS)
+    found = list(_later_words(segs))
+    if any(name == LATER_LOOP_SCRIPT for name, _ in found):
+        return (
+            "The later.md loop runs only from its timer, never from an agent session. Leave the loop alone and file the entry with `" + LATER_WRAPPER + " add`."
+        )
+    for _, rest in found:
+        sub = re.split(r"[\s\"'`)]", rest.lstrip(" \t\"'`"), maxsplit=1)[0]  # the word after the name: quotes, backticks and `)` cut off
+        if sub not in LATER_AGENT_SUBCOMMANDS:
+            return (
+                f"An agent may run only {allowed} of cs-later: `{LATER_WRAPPER} add ...` files a later.md entry, `{LATER_WRAPPER} list` shows the open ones. "
+                "Other subcommands belong to the lead. A search or read that names these files passes only without `$`, a redirect to a file, "
+                "a run or output option, or an unquoted glob outside " + ", ".join(LATER_GLOB_READERS) + "."
+            )
     return ""

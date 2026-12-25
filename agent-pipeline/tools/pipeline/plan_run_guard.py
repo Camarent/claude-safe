@@ -6,7 +6,7 @@ from .configuration import OLD_RUN_DIR, OLD_RUN_NAME_FORMAT, PHASES_DIR, PLAN_FI
 from .plan_files import feature_dir
 
 
-def _holds_job(d: str) -> bool:
+def holds_job(d: str) -> bool:
     """-> True when `d` holds a plan file, a tasks file, a phases folder or a non-empty reports folder. Input files (feedback, prompt) do not count."""
     if any(os.path.exists(os.path.join(d, name)) for name in (PLAN_FILE, TASKS_FILE, PHASES_DIR)):
         return True
@@ -16,7 +16,7 @@ def _holds_job(d: str) -> bool:
 
 def refusal(d: str) -> str | None:
     """-> None when `d` holds no job (missing, input files only, or an empty reports folder). Else -> the message cmd_run prints: the folder, and the option that runs it again."""
-    if not _holds_job(d):
+    if not holds_job(d):
         return None
     return f"{d} already holds a job (plan, tasks, phases or reports): pass {REUSE_OPT} to run it again"
 

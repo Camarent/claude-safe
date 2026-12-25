@@ -42,7 +42,7 @@ Text and order decisions in the gate, git, PR and release modules that change a 
 | agent-pipeline/tools/pipeline/gate_paths.py:59 | _job_task_id | regex | task id of a job branch | none: job branch name the pipeline writes | - | keep |
 | agent-pipeline/tools/pipeline/gate_paths.py:68 | _is_flagged | string | whether a test fixture literal marks a test path dependent | none: string literals of Python test code read by ast | - | keep |
 | agent-pipeline/tools/pipeline/gate_mode.py:9 | mode_of | regex | gate mode of a gate command | none: configured gate command text, not prose | - | keep |
-| agent-pipeline/tools/pipeline/branches.py:127 | _known_red_ids | regex | whether a red base gate is a known red | none: pytest FAILED line format matched against known ids passed in | - | keep |
+| agent-pipeline/tools/pipeline/branches.py:132 | _known_red_ids | regex | whether a red base gate is a known red | none: pytest FAILED line format matched against known ids passed in | - | keep |
 | agent-pipeline/tools/pipeline/worktree_marks.py:179 | marker_state | string | whether a merged marker still matches the job heads | none: the pipeline's own marker JSON and job heads, not prose | - | keep |
 | agent-pipeline/tools/pipeline/worktree_marks.py:74 | _base_deleted_all | string | whether a merge conflict list is a base deletion | none: git merge output CONFLICT line format | - | keep |
 | agent-pipeline/tools/pipeline/worktree_merge.py:386 | merge | string | outcome word per repo of a merge | none: outcome word the pipeline writes per repo | - | keep |
@@ -111,9 +111,9 @@ Text and order decisions in the gate, git, PR and release modules that change a 
 | agent-pipeline/tools/pipeline/worktree_base.py:39 | _looks_like_repo | string | whether a .git file marks a repo | none: git file format | - | keep |
 | agent-pipeline/tools/pipeline/worktrees.py:60 | deliverable_texts | string | which changed files the pre-review reads | none: file extension against configured list | - | keep |
 | agent-pipeline/tools/pipeline/worktree.py:292 | _check_named_dirs | regex | whether the start stops because a named nested repo has no git repo | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
-| agent-pipeline/tools/pipeline/branches.py:109 | _solo_rerun | regex | which failed tests rerun alone | none: tool output format | - | keep |
-| agent-pipeline/tools/pipeline/branches.py:150 | _log_known_red | string | whether a newline goes before the appended known-red note | none: own file format of this module | - | keep |
-| agent-pipeline/tools/pipeline/branches.py:193 | released | string | whether the branch cleanup already ran | none: verdict and task fields of the event log | - | keep |
+| agent-pipeline/tools/pipeline/branches.py:112 | _solo_rerun | regex | which failed tests rerun alone | none: tool output format | - | keep |
+| agent-pipeline/tools/pipeline/branches.py:155 | _log_known_red | string | whether a newline goes before the appended known-red note | none: own file format of this module | - | keep |
+| agent-pipeline/tools/pipeline/branches.py:200 | released | string | whether the branch cleanup already ran | none: verdict and task fields of the event log | - | keep |
 | agent-pipeline/tools/pipeline/ci_clean.py:23 | _inside | string | whether a folder is inside the CI root | none: path or name match, no prose fact | - | keep |
 | agent-pipeline/tools/pipeline/ci_clean.py:43 | _prune_empty_parents | string | how far empty parent folders are removed | none: path or name match, no prose fact | - | keep |
 | agent-pipeline/tools/pipeline/ci_drift.py:48 | _track_block | regex | which compound shell block a command opens or closes | none: shell syntax | - | keep |

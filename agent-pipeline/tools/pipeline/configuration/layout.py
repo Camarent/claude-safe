@@ -85,7 +85,7 @@ OLD_RUN_NAME_FORMAT = "{base}-{n}"  # the name of a further old-run folder once 
 CARRIED_SECTION = "Carried from earlier phases"  # TASKS.md heading of a phase after the first: each earlier item is a task line or a `not needed: reason` line
 CARRIED_NOT_NEEDED = "not needed:"
 LATER_NOTES_PATH = ".notes/later.md"  # the later-notes file in the workspace root (git-ignored): its bullets naming a stage's paths need a Carried line
-SKIP_REMINDER = "reminder: log this skip in {later}: step {step}, reason, evidence, treatment"  # stderr line after `orch.py skip`: the lead writes the skip into the later-notes file
+SKIP_REMINDER = "reminder: log this skip with `{later} add --kind lesson --problem TEXT --done TEXT --src {step}`: reason, evidence, treatment"  # stderr line after `orch.py skip`: the lead files the skip as a later entry with the cs-later add command
 DEVIATION_TAG, DOCS_STALE_TAG = "DEVIATION", "DOCS-STALE"  # line starts in reports and audits that the next phase must read
 DIGEST_LINES_CAP = 40  # open-item lines (FAIL, DEVIATION, DOCS-STALE, open FIXES) kept in a phase digest
 DIGEST_TASKS_CAP = 60  # earlier task lines kept in a phase digest
@@ -113,6 +113,8 @@ FIX_PORCELAIN_PATH_AT = 3  # index where the path starts in a porcelain entry: a
 FIX_PORCELAIN_RENAME = "R"  # status letter of a renamed entry: its origin path follows as the next NUL field
 FIX_PORCELAIN_COPY = "C"  # status letter of a copied entry: its origin path follows as the next NUL field
 FIX_GIT_CMD = ("git", "status", "--porcelain", "-z", "--untracked-files=all")  # git call listing the paths of a repo with uncommitted changes (run in the repo)
+FIX_LATER_KIND = "bug"  # the later.md kind of every line the fixer files
+FIX_LATER_SEP = ": "  # joins the cause and the sentence into the problem text of a fixer later line
 FIX_UNCOMMITTED_NOTE = "not committed: {files}"  # text naming the fixed files that are not committed; {files} is the comma-joined paths
 FIX_COMMIT_CHECK_FAILED = "commit check failed in {work_dir}, run status partial: {error}"  # stderr line when git cannot list the uncommitted files of WORK_DIR; {error} is the git error
 NO_FIXER_FLAG = "--no-fixer"  # pipeline_auto option: run the wave with the fixer pause hook off (stripped before the wave args)
@@ -164,4 +166,8 @@ PREFLIGHT_SOLO_IDS_MARK = "{ids}"  # placeholder in the solo rerun command for t
 SOLO_GREEN_LINE = "{id}: passes alone (load flake)"  # red-base message line: a failed test id green on its solo rerun
 SOLO_FAIL_LINE = "{id}: fails alone (real red)"  # red-base message line: a failed test id still red on its solo rerun
 KNOWN_RED_LINE = "preflight: known-red only, passing for this run: {ids} (logged in {log})"  # stderr line when every red test id is a known one
-KNOWN_RED_NOTE = "- {date} red-base preflight ({stage}) known-red: {ids}; reason: base red on known test ids; evidence: {evidence}; treatment: fix stage for these ids"  # a later-notes bullet for a known-red run
+NIT_LATER_KIND = "nit"  # kind of the later-file entry that one nit-only review finding becomes
+NIT_LATER_DONE = "check the nit from review {rid} is fixed or dropped"  # done text of such an entry; {rid} = the review id, which is also its src
+KNOWN_RED_LATER_KIND = "bug"  # kind of the later-file entry of a known-red preflight run
+KNOWN_RED_LATER_PROBLEM = "known-red on the base ({stage}): {ids}; evidence: {evidence}"  # problem text of that entry: the ids first, so the cut keeps them
+KNOWN_RED_LATER_DONE = "fix the base so these known-red tests pass"  # done text of that entry; one entry per ids set, a second run adds nothing

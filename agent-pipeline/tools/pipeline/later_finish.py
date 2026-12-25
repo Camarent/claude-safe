@@ -1,0 +1,104 @@
+"""Finish a batch of the later.md loop. A landed batch: update the release branch, sync ~/.claude, list the stale files, then close the batch ids. A given-up batch: block its ids, then park the checkout. Both repeat safely: a second call after a reboot gives the same end state. Contract: docs/modules/later.md (C4, C6)."""
+
+from collections.abc import Callable, Collection, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from .configuration import (
+    LATER_LIST_STALE_CMD,
+    LATER_LIST_STALE_EXIT,
+    LATER_LIST_STALE_LOG_FILE,
+    LATER_PHASE_LANDED,
+    LATER_PHASE_SYNCED,
+    LATER_SYNC_CMD,
+    LATER_SYNC_LOG_FILE,
+)
+from .later_file import LaterStore
+from .later_ports import LoopPorts
+from .later_state import BatchState, LoopState
+
+Update = Callable[[], str]  # fast-forwards the release branch; gives "" or the reason
+Park = Callable[[], str]  # saves the leftover changes and leaves the checkout on the release branch; gives "" or the reason
+
+
+@dataclass(frozen=True, slots=True)
+class FinishResult:
+    """The end of one finish call: the phase the batch is in, the reason it did not finish ("" when it did), the stale files a sync left, the ids it closed or blocked, and a note on a skipped step."""
+
+    phase: str
+    reason: str
+    stale: tuple[str, ...] = ()
+    ids: tuple[str, ...] = ()
+    note: str = ""
+
+
+def _present(store: LaterStore, ids: Collection[str]) -> list[str]:
+    """-> the ids of `ids` that the later file still holds, open or blocked, in their order. An id already gone is left out."""
+    held = {entry.id for entry in store.entries(include_blocked=True)}
+    return [entry_id for entry_id in ids if entry_id in held]
+
+
+def _sync_and_list(ports: LoopPorts, state: LoopState, repo: Path, release: str) -> tuple[str, tuple[str, ...], str]:
+    """Run the sync of ~/.claude from `release`, then list its stale files. -> (reason, stale files, note). The sync is skipped, with a note, when the project has no sync script."""
+    sync_cmd = LATER_SYNC_CMD.split()
+    if not (repo / sync_cmd[0]).is_file():
+        return "", (), f"no sync script {sync_cmd[0]} in {repo}: sync skipped"
+    sync_log = state.folder / LATER_SYNC_LOG_FILE
+    code = ports.command([*sync_cmd, release], repo, None, sync_log)
+    if code != 0:
+        return f"sync failed: exit {code}, see {sync_log}", (), ""
+    stale_log = state.folder / LATER_LIST_STALE_LOG_FILE
+    stale_log.unlink(missing_ok=True)  # the command log is appended to, and every line of this one is read as a stale file
+    code = ports.command([*LATER_LIST_STALE_CMD.split(), release], repo, None, stale_log)
+    if code == 0:
+        return "", (), ""
+    if code != LATER_LIST_STALE_EXIT:
+        return f"sync failed: list-stale exit {code}, see {stale_log}", (), ""
+    stale = tuple(line for line in stale_log.read_text(encoding="utf-8").splitlines() if line.strip())
+    return "", stale, ""
+
+
+def finish_landed(
+    batch: BatchState,
+    state: LoopState,
+    store: LaterStore,
+    ports: LoopPorts,
+    repo: Path,
+    release: str,
+    resume_max: int,
+    update: Update,
+) -> FinishResult:
+    """Finish a landed batch: update the release branch, sync, list the stale files, save phase synced, close the batch ids.
+    A failed update or sync keeps phase landed and gives the reason, so the next wake tries again. Past `resume_max` resumes the ids are closed anyway and the reason says the sync failed."""
+    state.save_batch(batch)  # the phase and counters are saved before the action
+    failure = update()
+    stale: tuple[str, ...] = ()
+    note = ""
+    if failure:
+        failure = f"sync failed: update: {failure}"  # the update is the first step of the sync, so its failure says so
+    else:
+        failure, stale, note = _sync_and_list(ports, state, repo, release)
+    if failure and batch.resumes <= resume_max:
+        return FinishResult(phase=LATER_PHASE_LANDED, reason=failure)
+    state.save_batch(replace(batch, phase=LATER_PHASE_SYNCED))
+    closed = tuple(close_ids(store, batch.ids))
+    return FinishResult(phase=LATER_PHASE_SYNCED, reason=failure, stale=stale, ids=closed, note=note)
+
+
+def close_ids(store: LaterStore, ids: Sequence[str]) -> list[str]:
+    """Close each id of `ids` that the later file still holds; -> the ids closed. An id already gone is no error."""
+    closed = _present(store, ids)
+    for entry_id in closed:
+        store.close(entry_id)
+    return closed
+
+
+def finish_given_up(batch: BatchState, state: LoopState, store: LaterStore, park: Park) -> FinishResult:
+    """Finish a batch that gave up: block every batch id with the note of the batch, then park the checkout (`park`). The ids stay blocked when park gives a reason, and the reason is in the result. The branch is kept."""
+    state.save_batch(batch)  # the phase and counters are saved before the action
+    reason = batch.note or batch.phase
+    blocked = _present(store, batch.ids)
+    for entry_id in blocked:
+        store.block(entry_id, reason)
+    failure = park()
+    return FinishResult(phase=batch.phase, reason=failure, ids=tuple(blocked))
