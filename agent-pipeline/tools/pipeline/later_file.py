@@ -105,11 +105,11 @@ def parse_line(line: str) -> Entry | None:
     return entry if render_line(entry) == line else None
 
 
-def _is_mark(line: str) -> bool:
+def is_mark(line: str) -> bool:
     return _MARK_RE.fullmatch(line) is not None
 
 
-def _next_number(lines: Sequence[str]) -> int:
+def next_number(lines: Sequence[str]) -> int:
     """-> the next free entry number: the highest next-id mark and one past the highest entry id; 1 when neither exists."""
     marks = [int(m.group(1)) for m in map(_MARK_RE.fullmatch, lines) if m is not None]
     ids = [_number(e.id) + 1 for e in map(parse_line, lines) if e is not None]
@@ -135,7 +135,8 @@ def _check_value(name: str, value: str, limit: int | None = None) -> None:
         raise LaterError(f"{name} holds the field separator or a line break")
 
 
-def _norm(problem: str) -> str:
+def norm_problem(problem: str) -> str:
+    """-> the problem text in the form a duplicate check compares: lower case, whitespace runs as one space."""
     return " ".join(problem.lower().split())
 
 
@@ -177,8 +178,8 @@ def _read_lines(path: Path) -> list[str]:
 
 def _write_body(path: Path, body: Sequence[str], floor: int) -> None:
     """Atomic replace of the file: the next-id mark on top (never below `floor`), then `body`."""
-    text_lines = [line for line in body if not _is_mark(line)]
-    mark = f"<!-- {LATER_NEXT_ID_MARK}: L{max(floor, _next_number(text_lines))} -->"
+    text_lines = [line for line in body if not is_mark(line)]
+    mark = f"<!-- {LATER_NEXT_ID_MARK}: L{max(floor, next_number(text_lines))} -->"
     text = "\n".join([mark, *text_lines]) + "\n"
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
@@ -219,14 +220,14 @@ class LaterStore:
 
     def unparsed(self) -> list[str]:
         """-> the lines that are no entry and no next-id mark, byte for byte."""
-        return [line for line in self._lines() if parse_line(line) is None and not _is_mark(line)]
+        return [line for line in self._lines() if parse_line(line) is None and not is_mark(line)]
 
-    def _mutate(self, change: Callable[[list[str]], tuple[list[str], T]]) -> T:
+    def mutate(self, change: Callable[[list[str]], tuple[list[str], T]]) -> T:
         """Run `change(lines)` under the lock, write the body it returns and give back its result. The next-id mark never goes back."""
         with _folder_lock(self.path.parent, self._wait_s):
             lines = self._lines()
             body, result = change(lines)
-            _write_body(self.path, body, _next_number(lines))
+            _write_body(self.path, body, next_number(lines))
         return result
 
     def _find(self, lines: Sequence[str], entry_id: str) -> int:
@@ -236,7 +237,7 @@ class LaterStore:
                 return i
         raise LaterError(f"no later entry {entry_id} in {self.path}")
 
-    def _check_new(self, kind: str, problem: str, done: str, src: Sequence[str]) -> None:
+    def check_new(self, kind: str, problem: str, done: str, src: Sequence[str]) -> None:
         if kind not in LATER_KINDS:
             raise LaterError(f"kind {kind!r} is not one of {', '.join(LATER_KINDS)}")
         _check_value("problem", problem, LATER_PROBLEM_MAX)
@@ -249,21 +250,21 @@ class LaterStore:
             raise LaterError("the entry reports finished work; file open work only")
 
     def _append(self, lines: list[str], kind: str, problem: str, done: str, src: Sequence[str]) -> tuple[list[str], Entry]:
-        number = _next_number(lines)
+        number = next_number(lines)
         new = Entry(f"L{number}", self._clock().date().isoformat(), kind, problem, done, tuple(src), self.origin)
         return [*lines, render_line(new)], new
 
     def add(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> Entry:
         """-> the new open entry with the next id. Refuses bad values, a duplicate problem (names the existing id) and finished work."""
-        self._check_new(kind, problem, done, src)
+        self.check_new(kind, problem, done, src)
 
         def change(lines: list[str]) -> tuple[list[str], Entry]:
             for entry in filter(None, map(parse_line, lines)):
-                if _norm(entry.problem) == _norm(problem):
+                if norm_problem(entry.problem) == norm_problem(problem):
                     raise LaterError(f"duplicate of later entry {entry.id}: {entry.problem}")
             return self._append(lines, kind, problem, done, src)
 
-        return self._mutate(change)
+        return self.mutate(change)
 
     def add_or_extend(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> Entry:
         """-> the entry with the same problem, its src values extended by the new ones; a new entry when none has the problem."""
@@ -271,18 +272,18 @@ class LaterStore:
 
     def add_or_extend_flagged(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> tuple[Entry, bool]:
         """-> the same entry as add_or_extend, and True when it appended a new entry, False when it extended or kept one. Decided under the lock."""
-        self._check_new(kind, problem, done, src)
+        self.check_new(kind, problem, done, src)
 
         def change(lines: list[str]) -> tuple[list[str], tuple[Entry, bool]]:
             for i, line in enumerate(lines):
                 entry = parse_line(line)
-                if entry is not None and _norm(entry.problem) == _norm(problem):
+                if entry is not None and norm_problem(entry.problem) == norm_problem(problem):
                     updated = replace(entry, src=tuple(dict.fromkeys([*entry.src, *src])))
                     return [*lines[:i], render_line(updated), *lines[i + 1 :]], (updated, False)
             body, new = self._append(lines, kind, problem, done, src)
             return body, (new, True)
 
-        return self._mutate(change)
+        return self.mutate(change)
 
     def close(self, entry_id: str) -> None:
         """Remove the entry `entry_id`; its number is not reused. Raises LaterError naming the id when absent."""
@@ -291,7 +292,7 @@ class LaterStore:
             index = self._find(lines, entry_id)
             return [line for i, line in enumerate(lines) if i != index], None
 
-        self._mutate(change)
+        self.mutate(change)
 
     def block(self, entry_id: str, reason: str) -> None:
         """Hold the entry back from a batch with `reason`. Raises LaterError naming the id when absent."""
@@ -310,4 +311,4 @@ class LaterStore:
                 raise LaterError(f"later entry {entry_id} does not parse")
             return [*lines[:index], render_line(replace(entry, blocked=reason)), *lines[index + 1 :]], None
 
-        self._mutate(change)
+        self.mutate(change)

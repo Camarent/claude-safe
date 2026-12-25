@@ -7,6 +7,7 @@
     cs-later block ID --why TEXT [--repo R]                                     hold the entry ID back from a batch
     cs-later block ID --clear [--repo R]                                        release the entry ID
     cs-later pause | resume [--repo R]                                          set or clear the loop's pause flag
+    cs-later convert --map PATH [--repo R]                                      convert old unparsed lines through a JSON map file
 
 --repo defaults to the main checkout of the current directory, so a worktree writes to the main checkout's file.
 The batch name comes from the ENV_LATER_BATCH variable: with it, the origin of an added entry is project@batch."""
@@ -15,10 +16,12 @@ import argparse
 import os
 import sys
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline.configuration import ENV_LATER_BATCH, LATER_KINDS, LATER_NOTES_PATH
+from pipeline.later_convert import convert, load_map
 from pipeline.later_file import LaterError, LaterStore, main_checkout, render_line
 from pipeline.later_state import LoopState
 
@@ -68,6 +71,16 @@ def _block(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> 
         print(f"blocked {args.id}")
 
 
+def _convert(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
+    store = _store(repo, environ)
+    entries = convert(store, load_map(Path(args.map)), datetime.now(UTC).date())
+    for entry in entries:
+        print(render_line(entry))
+        print(f"detail: {entry.src[0]}")
+    for line in store.unparsed():
+        print(f"unparsed: {line}")
+
+
 def _pause(_args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) -> None:
     LoopState(repo).pause()
     print("paused")
@@ -106,6 +119,9 @@ def _parser() -> argparse.ArgumentParser:
     action = block.add_mutually_exclusive_group(required=True)
     action.add_argument("--why", metavar="TEXT", help="the reason the entry is held back")
     action.add_argument("--clear", action="store_true", help="release the entry")
+
+    convert_sub = command("convert", _convert, "convert old unparsed lines through a JSON map file")
+    convert_sub.add_argument("--map", required=True, metavar="PATH", help="the JSON map file: a list of {match, kind, problem, done} items")
 
     command("pause", _pause, "stop the loop from starting a batch")
     command("resume", _resume, "let the loop start batches again")
