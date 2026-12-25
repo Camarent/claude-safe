@@ -52,7 +52,10 @@ class FakeGit:
         self.updates += 1
         return ""
 
-    def park(self) -> str:
+    def work_branch(self, batch: str) -> str:
+        return f"stage/{batch}"
+
+    def park(self, work: str) -> str:
         self.parks += 1
         return ""
 
