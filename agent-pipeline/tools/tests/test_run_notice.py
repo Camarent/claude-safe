@@ -1,19 +1,45 @@
 """The run notice: one start and one end message per driver run, the forms that name a run, the marker of the process, the batch and dry-run cases, and every error case that must not change the exit code."""
 
+import fcntl
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, TOOLS_DIR)
 from pipeline import run_notice
-from pipeline.configuration import BACKLOG_SECRET_CHAT_KEY, BACKLOG_SECRET_TOKEN_KEY, BLOCKED_FILE, ENV_BACKLOG_BATCH, ENV_RUN_NOTICE
+from pipeline.configuration import (
+    BACKLOG_LOOP_LOCK_FILE,
+    BACKLOG_LOOP_STATE_DIR,
+    BACKLOG_SECRET_CHAT_KEY,
+    BACKLOG_SECRET_TOKEN_KEY,
+    BLOCKED_FILE,
+    ENV_BACKLOG_BATCH,
+    ENV_RUN_NOTICE,
+    EXIT_BLOCKED,
+    FIXER_ENABLED_KEY,
+    FIXER_KEY,
+    FIXER_MAX_RUNS_DEFAULT,
+    FIXER_MAX_RUNS_KEY,
+    NO_FIXER_FLAG,
+    WORK_DIR,
+)
 
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)  # the start of every fake run
 T1 = T0 + timedelta(seconds=90)  # the end of every fake run
+# The wrapper configures INFO logging, then runs wave as __main__ through runpy without changing sys.argv[0]: the supervised child is started from sys.argv[0], so it is the wrapper too and logs INFO.
+WRAPPER_SOURCE = (
+    "import logging, runpy, sys\n"
+    "logging.basicConfig(level=logging.INFO, format='%(levelname)s:%(name)s:%(message)s')\n"
+    f"sys.path.insert(0, {TOOLS_DIR!r})\n"
+    "runpy.run_module('wave', run_name='__main__')\n"
+)
+NOTICE_MARK = "notification:"  # the logger text of the sender of the `none` setting (backlog_send._log_sender)
 
 
 class _Clock:
@@ -324,6 +350,60 @@ class RunNoticeTest(unittest.TestCase):
     def test_call_that_names_both_or_a_phase_as_name_is_unread(self):
         self.assertIsNone(run_notice._call_of(["run", "F", "--stage", "S", "--dir", self.project]))
         self.assertIsNone(run_notice._call_of(["run", "F/phases/01-a", "--dir", self.project]))
+
+
+class RunNoticeEntryTest(unittest.TestCase):
+    """The composition root end to end: wave.py runs in a child process with INFO logging, a scratch HOME and a scratch project whose loop lock is held, so the driver is refused before any step."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = os.path.join(tmp.name, "home")
+        self.project = os.path.join(tmp.name, "proj")
+        os.makedirs(self.home)
+        os.makedirs(self.project)
+        self.wrapper = os.path.join(tmp.name, "wave_entry.py")
+        Path(self.wrapper).write_text(WRAPPER_SOURCE, encoding="utf-8")
+        _task(Path(self.project, WORK_DIR, "S"), "task-2", "stage task")
+        self.hold_loop_lock()
+
+    def hold_loop_lock(self) -> None:
+        """Hold the backlog loop lock exclusively, so the driver's loop lock check refuses the run."""
+        folder = Path(self.project, WORK_DIR, BACKLOG_LOOP_STATE_DIR)
+        folder.mkdir(parents=True)
+        fd = os.open(folder / BACKLOG_LOOP_LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+        self.addCleanup(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def write_settings(self, settings: dict) -> None:
+        Path(self.project, "pipeline.json").write_text(json.dumps(settings), encoding="utf-8")
+
+    def run_entry(self, extra: list[str]) -> subprocess.CompletedProcess:
+        """-> the finished wave.py run of `run --stage S` in the scratch project, its own HOME and no inherited environment."""
+        env = {"HOME": self.home, "PATH": os.environ.get("PATH", "")}
+        cmd = [sys.executable, "-I", self.wrapper, "run", "--stage", "S", "--dir", self.project, *extra]
+        return subprocess.run(cmd, env=env, cwd=self.project, capture_output=True, text=True, timeout=120, check=False)
+
+    def notices(self, proc: subprocess.CompletedProcess) -> list[str]:
+        return [line for line in proc.stderr.splitlines() if NOTICE_MARK in line]
+
+    def test_refused_in_process_sends_one_start_and_one_blocked_end(self):
+        self.write_settings({"backlog_loop": {"sender": "none"}})
+        proc = self.run_entry([NO_FIXER_FLAG])
+        notices = self.notices(proc)
+        self.assertEqual(proc.returncode, EXIT_BLOCKED, proc.stderr)
+        self.assertEqual(len(notices), 2, proc.stderr)
+        self.assertEqual(sum("proj S: started" in line for line in notices), 1, proc.stderr)
+        self.assertEqual(sum("proj S: blocked" in line for line in notices), 1, proc.stderr)
+
+    def test_refused_supervised_sends_one_start_and_one_blocked_end_from_the_parent(self):
+        self.write_settings({"backlog_loop": {"sender": "none"}, FIXER_KEY: {FIXER_ENABLED_KEY: True, FIXER_MAX_RUNS_KEY: FIXER_MAX_RUNS_DEFAULT}})
+        proc = self.run_entry([])
+        notices = self.notices(proc)
+        self.assertEqual(proc.returncode, EXIT_BLOCKED, proc.stderr)
+        self.assertEqual(len(notices), 2, proc.stderr)
+        self.assertEqual(sum("proj S: started" in line for line in notices), 1, proc.stderr)
+        self.assertEqual(sum("proj S: blocked" in line for line in notices), 1, proc.stderr)
 
 
 if __name__ == "__main__":
