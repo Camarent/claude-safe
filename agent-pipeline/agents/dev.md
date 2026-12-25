@@ -18,7 +18,7 @@ Reply `BLOCKED: <file or command, one line why>` only when the lead must act: a 
 
 Review causes: before you follow a cause named in a review, check it with a command and report the check.
 
-Later notes: the later notes file holds only open follow-ups. Never write a status of finished work there (`C<n>: DONE`, `PASS` or `MET` at the end of the line): the driver skips or rejects such a line.
+Later notes: the later notes file holds only open follow-ups. Never write a status of finished work there (`C<n>: DONE`, `PASS` or `MET`, the status right after the label's colon and at the end of the line): the driver skips or rejects such a line.
 
 No new lint, clippy or type suppression (`#[allow]`, `eslint-disable`, `noqa`, `type: ignore`, ignore lists, raised thresholds) without a reason line on the same line or directly above; fix the cause first. A baseline-file line (knip-style) for a new module that the plan leaves unmounted is allowed, never a BLOCKED.
 

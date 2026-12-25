@@ -196,8 +196,7 @@ FINDING_START_RE = re.compile(r"^(?:nit|risky)\b", re.I)  # an unbulleted line t
 FINISHED_WORK_RE = re.compile(  # a later-notes line that reports a criterion as finished: no open follow-up (reports_finished_work)
     r"^\W*(?:task-\d+(?:\s+(?:nit|risky))?(?:\s*\([^)]*\))?\s*:?\s*)?"  # optional task label: `task-8 nit (x):`
     r"(?:(?:nit|risky)\s*:?\s*)?"  # optional nit or risky prefix
-    r"C\d+\b"  # criterion label
-    r"[^\n]*?:\s*(?:DONE|PASS|MET)\.?(?:\s*\[[^\]\n]*\])?\s*$"  # the status right after a colon, then at most a full stop and one `[...]` note, then the end of the line; NOT DONE and a line ending in a bare DONE never match
+    r"C\d+\b\s*:\s*(?:DONE|PASS|MET)\.?(?:\s*\[[^\]\n]*\])?\s*$"  # the status directly after the label's colon, then at most a full stop and one `[...]` note, then the end of the line; NOT DONE, text between the label and the status, and a line ending in a bare DONE never match
 )
 
 
@@ -269,7 +268,7 @@ def nit_items(text, skipped: list[str] | None = None) -> list[str]:
 
 
 def reports_finished_work(line: str) -> bool:
-    """True when a later-notes line reports a criterion as finished (`C<n>: DONE|PASS|MET`, then at most a full stop and one `[...]` note, then the end of the line), so it is no open follow-up. `NOT DONE`, a bare line ending in DONE and any text after the status never match."""
+    """True when a later-notes line reports a criterion as finished: the status (DONE, PASS or MET) must follow the criterion label's colon directly, then at most a full stop and one `[...]` note, then the end of the line. So it is no open follow-up. `NOT DONE`, text between the label and the status, a bare line ending in DONE and any text after the status never match."""
     return FINISHED_WORK_RE.match(" ".join(line.split())) is not None
 
 

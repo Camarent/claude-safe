@@ -128,6 +128,8 @@ class NitTierTest(unittest.TestCase):
             "C1: DONE. But the wiring is missing",
             "C1: not yet DONE",
             "C1: the flag is never set to DONE",
+            "C1 is open, the probe must print: MET",
+            "C1 is open, the wiring: DONE",
             "C2: PASS [a.py:1], yet the helper name misleads",
         )
         for decoy in decoys:
