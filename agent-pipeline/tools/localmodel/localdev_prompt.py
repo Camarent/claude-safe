@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from pipeline.configuration import tool_cmd
+from pipeline.plan_files import paths_in
 
 LD_HOME = os.environ.get("LOCALDEV_HOME", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
 
@@ -31,17 +32,22 @@ def load_policy():
 def parse_header(text):
     """Settings from the task file's header lines (pipeline task format); backticks around commands are stripped."""
     out: dict = {}
-    for line in text.splitlines()[:40]:
-        m = re.match(r"\s*[-*]?\s*([A-Za-z() ]+?)\s*:\s*(.+)$", line)
+    head = [re.sub(r"^\s*[-*]?\s*", "", line) for line in text.splitlines()[:40]]  # bullets and indent dropped, as the shared reader needs the line start
+    for line in head:
+        m = re.match(r"([A-Za-z() ]+?)\s*:\s*(.+)$", line)
         if m and m.group(1).strip().lower() in TEST_PREFIX_KEYS:
             k, v = TEST_PREFIX_KEYS[m.group(1).strip().lower()], m.group(2).strip()
             bt = re.search(r"`([^`]+)`", v)
             if k in ("test", "run_also") and bt:
                 v = bt.group(1)
-            out.setdefault(k, v)
+            if k != "paths":  # the Predicted paths come from the shared reader below
+                out.setdefault(k, v)
         t = re.search(r"(?i)\bturns:\s*(\d+)", line)
         if t:
             out.setdefault("turns", int(t.group(1)))
+    paths = paths_in("\n".join(head))
+    if paths:
+        out["paths"] = ", ".join(paths)
     return out
 
 

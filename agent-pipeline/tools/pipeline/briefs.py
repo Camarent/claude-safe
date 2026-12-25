@@ -15,9 +15,6 @@ from .briefs_leads import (
     PATTERN_RE as PATTERN_RE,
 )
 from .briefs_leads import (
-    PREDICTED_RE as PREDICTED_RE,
-)
-from .briefs_leads import (
     _drop_stale_leads as _drop_stale_leads,
 )
 from .briefs_leads import (

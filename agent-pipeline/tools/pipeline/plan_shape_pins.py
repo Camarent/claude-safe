@@ -7,13 +7,12 @@ from . import task_text
 from .configuration import project
 from .configuration.errors import ConfigError
 from .configuration.release import RELEASE_HOST_TEMPLATE, release_entries
-from .plan_files import task_paths
+from .plan_files import task_affected_tests, task_paths
 from .util import read_text
 
 SHAPE_PINS_KEY = "shape_pins"  # project setting: rows {source: glob of source paths, tests: [test files that pin their output shape]}
 CONFIG_REFERENCE_KEY = "config_reference"  # project setting: rows {source: glob of config source paths, doc: the reference doc of its keys}
 ROW_SOURCE, ROW_TESTS, ROW_DOC = "source", "tests", "doc"  # keys of one row of the two settings above
-AFFECTED_FIELD = "Affected tests"  # the task-file line that names the affected tests
 DEPLOY_FIELD = "Deploy"  # the task-file line that says how a new required key reaches a kept host config
 SHAPE_PIN_PREFIX = "shape-pin: "  # warning prefix: a pinned-shape test is neither in Predicted paths nor in Affected tests
 CONFIG_DOC_PREFIX = "config-doc: "  # warning prefix: the reference doc of a config source is predicted by no task that this one leads to
@@ -33,11 +32,10 @@ def _rows(cfg, key, want, kind) -> list[dict]:
 def _listed_tests(text) -> set[str]:
     """-> every name the task's `Affected tests:` line lists: each item's first word, as written and by its bare file name."""
     names: set[str] = set()
-    for _, value in task_text.lines(text, AFFECTED_FIELD):
-        for item in value.split(","):
-            words = item.replace("`", " ").split()
-            if words:
-                names.update({words[0], os.path.basename(words[0])})
+    for item in task_affected_tests(text).split(","):
+        words = item.replace("`", " ").split()
+        if words:
+            names.update({words[0], os.path.basename(words[0])})
     return names
 
 

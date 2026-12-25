@@ -12,7 +12,7 @@ from pipeline.configuration import LEAD_SLICE_CHARS, LEAD_SLICE_CHARS_WITH_PATTE
 
 PUBLIC_AND_PRIVATE_NAMES = (
     "BASH_NOTE NAV tail UNVERIFIED_RULE serve_dir webtest_build_note head_note ux_flows_note webtest_prompt research_prompt "
-    "extra_leads ENV_DRY_NO_CCN LEAD_RE _lead_lines PREDICTED_RE slice_chars _unique_leads _lead_body _fit_block lead_slices "
+    "extra_leads ENV_DRY_NO_CCN LEAD_RE _lead_lines slice_chars _unique_leads _lead_body _fit_block lead_slices "
     "_led_files related_files _drop_stale_leads _search_leads leads_for read_head leads _where _lint_left docs_only "
     "gate_output _review_base NO_CHECKOUT_NOTE DEV_SCOPE_NOTE WORKTREE_NOTE PATTERN_RE pattern_header_note TASK_GATES_NOTE "
     "BUILD_FIRST_NOTE gates_note DEV_FULL_GATE_NOTE DEV_TIMEOUT_NOTE dev_gate_note DEV_FORMAT_NOTE dev_format_note AFFECTED_DEV "

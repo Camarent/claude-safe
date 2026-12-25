@@ -396,7 +396,7 @@ def check_warning_count(d, tid) -> list[str]:
     return [f"size: {tid}: Goal names {n} warnings (> {MAX_WARNINGS}): split the task by file or module"] if n > MAX_WARNINGS else []
 
 
-PATH_FIELD_RE = re.compile(r"(?im)^(?:Predicted paths|Pattern|Test):\s*(.*)$")
+PATH_FIELD_RE = re.compile(r"(?im)^(?:Pattern|Test):\s*(.*)$")
 
 
 def _repo_prefixed(line, name):
@@ -418,18 +418,18 @@ def check_repo_prefix(d, tid, repo) -> list[str]:
     if not name or os.path.normpath(repo) == os.path.normpath(_workspace(d)):
         return []
     text = read_text(os.path.join(d, tid + ".md"))
-    hits = [h for line in PATH_FIELD_RE.findall(text) for h in [_repo_prefixed(line, name)] if h]
+    hits = [h for line in [", ".join(paths_in(text)), *PATH_FIELD_RE.findall(text)] for h in [_repo_prefixed(line, name)] if h]
     return [f"{tid}: path starts with `{name}/` ({hits[0]}...): the dev runs in the {name} root, use repo-relative paths without that prefix"] if hits else []
 
 
-WORK_OUTPUT_RE = re.compile(r"(?im)^(?:Predicted paths|Done):\s*(.*)$")
+WORK_OUTPUT_RE = re.compile(r"(?im)^Done:\s*(.*)$")
 RELATIVE_WORK_RE = re.compile(r"(?<![\w./-])\.work/[\w./-]+")
 
 
 def check_work_paths(d, tid) -> list[str]:
     """Problems for one task file: a relative `.work/` output path in Predicted paths / Done. A scout or dev task runs in a job worktree that is deleted afterwards, so such an output is lost; the absolute main-tree path is required."""
     text = read_text(os.path.join(d, tid + ".md"))
-    hits = [m[0] for line in WORK_OUTPUT_RE.findall(text) for m in [RELATIVE_WORK_RE.search(line)] if m]
+    hits = [m[0] for line in [", ".join(paths_in(text)), *WORK_OUTPUT_RE.findall(text)] for m in [RELATIVE_WORK_RE.search(line)] if m]
     if not hits:
         return []
     stage = os.path.basename(os.path.normpath(d))

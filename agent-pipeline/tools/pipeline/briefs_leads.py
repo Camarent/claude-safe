@@ -48,12 +48,9 @@ def _lead_lines(root, path, start, end, cap):
     return [f"{n}: {lines[n - 1]}" for n in range(start, hi + 1)]
 
 
-PREDICTED_RE = re.compile(r"(?m)^Predicted paths:[ \t]*\S")
-
-
 def slice_chars(text) -> int:
     """Char cap of the code slices under the leads: the smaller one when the task names a Pattern file and its Predicted paths, else the larger one."""
-    return LEAD_SLICE_CHARS_WITH_PATTERN if PATTERN_RE.search(text) and PREDICTED_RE.search(text) else LEAD_SLICE_CHARS
+    return LEAD_SLICE_CHARS_WITH_PATTERN if PATTERN_RE.search(text) and paths_in(text) else LEAD_SLICE_CHARS
 
 
 def _unique_leads(leads_text):

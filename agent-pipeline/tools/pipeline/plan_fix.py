@@ -10,7 +10,6 @@ import os
 import re
 
 from . import plan_files as pf
-from . import task_text
 from .cli_plan_batch import _add_depends, _after_depends
 from .configuration import TASK_FILE_RE, TASK_FILES_FAIL
 from .plan_check_task import check_test_refs
@@ -27,7 +26,7 @@ PREDICTED_LINE_RE = re.compile(r"^(Predicted paths:[ \t]*)(.*)$", re.MULTILINE) 
 def _task_findings(d, tid, repo) -> list[str]:
     """-> the paths that Predicted paths of TID must list: each test file that a `mentions` finding names."""
     text = read_text(os.path.join(d, tid + ".md"))
-    listed = set(" ".join(task_text.field(text, "Predicted paths")).replace(",", " ").split())
+    listed = set(pf.paths_in(text))
     added = [m[2] for msg in check_test_refs(d, tid, repo) if (m := MENTIONS_RE.match(msg)) and m[1] == tid and m[2] not in listed]
     return list(dict.fromkeys(added))
 
