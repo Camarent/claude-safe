@@ -3,6 +3,31 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.51] - 2026-12-25
+
+### Added
+
+- add gh login probe that takes the batch GH_TOKEN
+
+### Fixed
+
+- scan only stage layouts for BLOCKED.md, not rglob of .work
+- one gh_needed predicate for the loop refusal
+- keep the remedy sentence of the gh refusal reason
+- stuck reminder sanitizes text, filters stop layouts and history, writes state atomically
+- stuck reminder keeps sent flags under a live driver, skips corrupt state
+- blocked driver run sends no end message
+- anchor abbreviation match to a word start; rename long-failure test
+- refuse a batch before planning when gh is not logged in
+- skip empty GH_TOKEN and isolate the gh token tests from the ambient env
+
+### Changed
+
+- run notice end message only on exit 0
+- repoint stale pr_mode cites in runtime-gates-publish
+- document loop message layout, silent blocks and the 8 hour stuck reminder
+- document GH_TOKEN and gh login refusal of the loop
+
 ## [0.6.50] - 2026-12-25
 
 ### Added
