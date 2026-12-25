@@ -18,7 +18,7 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/cmd_guard.py:178 | OPERATORS | regex | splits a command into segments at shell operators | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/cmd_guard.py:267 | UNSAFE_DIR | regex | refuses a cd target the git -C rewrite cannot carry | none: command guard on the cd target text | - | keep |
 | agent-pipeline/tools/cmd_guard.py:270 | BENIGN_REDIRECT | regex | lets a harmless fd redirect pass the command guard | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:26 | BUSY_LOOP | regex | blocks a busy wait loop in a Bash command | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:28 | BUSY_LOOP | regex | blocks a busy wait loop in a Bash command | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/review_guard_rules.py:95 | GIT_REDIRECT_CONFIG | regex | blocks git config that moves the worktree | none: command guard on the git argv | - | keep |
 | agent-pipeline/tools/review_guard_rules.py:101 | GIT_EXPORT | regex | blocks an export of a GIT_ variable | none: command guard on the shell command text | - | keep |
 | agent-pipeline/tools/review_guard_rules.py:102 | GIT_ENV | regex | blocks a GIT_ variable prefix on a command | none: command guard on the shell word | - | keep |
@@ -90,14 +90,14 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/cmd_guard.py:319 | _segment_rows | regex | whether a command can be split into segments | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/cmd_guard.py:403 | segments_why | regex | why a command segment is refused | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/cmd_guard.py:459 | check | string | whether a command is allowed or rewritten | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:30 | BUSY_LOOP_QUOTED | regex | blocks a busy loop inside a quoted shell body | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:34 | BUSY_LOOP_HEAD_WAIT | regex | whether a loop head waits | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:37 | parse | string | which words are assignments | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:46 | _quiet_flag | string | whether a grep or sed call is quiet | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:51 | _sed_scripts | string | which words are sed scripts | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:76 | _sed_bad | string | whether a sed call is refused | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:92 | busy_loop_why | regex | why a loop is refused | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:107 | servectl_why | string | why a servectl call is refused | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:32 | BUSY_LOOP_QUOTED | regex | blocks a busy loop inside a quoted shell body | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:36 | BUSY_LOOP_HEAD_WAIT | regex | whether a loop head waits | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:39 | parse | string | which words are assignments | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:48 | _quiet_flag | string | whether a grep or sed call is quiet | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:53 | _sed_scripts | string | which words are sed scripts | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:78 | _sed_bad | string | whether a sed call is refused | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:94 | busy_loop_why | regex | why a loop is refused | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:109 | servectl_why | string | why a servectl call is refused | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/review_guard.py:146 | mktemp_verdict | string | whether a mktemp call is allowed | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/review_guard.py:160 | write_files | string | which files a command writes | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/review_guard.py:183 | xargs_denied | string | whether an xargs call is refused | none: command guard on the Bash command text | - | keep |
