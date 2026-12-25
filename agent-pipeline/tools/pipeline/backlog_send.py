@@ -1,6 +1,7 @@
 """The notification sender of the backlog.md loop: reads the Telegram secrets file, posts one sendMessage per text through an injected post function, and keeps unsent texts in the outbox. It only sends; it never reads incoming bot messages."""
 
 import http.client
+import json
 import logging
 import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
@@ -12,6 +13,7 @@ from .configuration import (
     BACKLOG_SECRET_TOKEN_KEY,
     BACKLOG_SENDER_NONE,
     BACKLOG_SENDER_TELEGRAM,
+    BACKLOG_TAIL_COMMAND,
     BACKLOG_TELEGRAM_API,
     BACKLOG_TELEGRAM_MAX_CHARS,
     BACKLOG_TELEGRAM_METHOD,
@@ -47,8 +49,22 @@ def read_secrets(path: Path, keys: Sequence[str] = SECRET_KEYS) -> dict[str, str
     return found
 
 
+def _utf16_len(text: str) -> int:
+    """-> the length of text in UTF-16 units, the unit Telegram counts entity offsets in (a character outside the BMP counts 2)."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _tail_entities(text: str) -> str | None:
+    """-> the JSON list of one `pre` entity over the last line of text when that line starts with the tail command and a space; None otherwise. Offset and length are in UTF-16 units."""
+    start = text.rfind("\n") + 1
+    line = text[start:]
+    if not line.startswith(f"{BACKLOG_TAIL_COMMAND} "):
+        return None
+    return json.dumps([{"type": "pre", "offset": _utf16_len(text[:start]), "length": _utf16_len(line)}])
+
+
 def telegram_sender(secrets: Mapping[str, str], post: Post) -> Sender:
-    """-> a sender that posts each text to the chat of `secrets` through `post`. A missing key, a network error or a status other than the OK status gives False and one log line with the error class or the status only."""
+    """-> a sender that posts each text to the chat of `secrets` through `post`. A text whose last line is the tail command also sends its `pre` entities; the text itself is unchanged. A missing key, a network error or a status other than the OK status gives False and one log line with the error class or the status only."""
     missing = [key for key in SECRET_KEYS if not secrets.get(key)]
 
     def send(text: str) -> bool:
@@ -56,7 +72,11 @@ def telegram_sender(secrets: Mapping[str, str], post: Post) -> Sender:
             logger.error("telegram send skipped: the secrets file lacks %s", ", ".join(missing))
             return False
         url = f"{BACKLOG_TELEGRAM_API}/bot{secrets[BACKLOG_SECRET_TOKEN_KEY]}/{BACKLOG_TELEGRAM_METHOD}"
-        body = urllib.parse.urlencode({"chat_id": secrets[BACKLOG_SECRET_CHAT_KEY], "text": text[:BACKLOG_TELEGRAM_MAX_CHARS]})
+        sent = text[:BACKLOG_TELEGRAM_MAX_CHARS]
+        fields = {"chat_id": secrets[BACKLOG_SECRET_CHAT_KEY], "text": sent}
+        if (entities := _tail_entities(sent)) is not None:
+            fields["entities"] = entities
+        body = urllib.parse.urlencode(fields)
         try:
             status = post(url, body.encode("utf-8"))
         except (OSError, http.client.HTTPException) as err:

@@ -31,6 +31,9 @@ BACKLOG_TELEGRAM_TIMEOUT_S = 10.0  # seconds one Telegram request may take
 BACKLOG_TELEGRAM_MAX_CHARS = 4096  # most characters Telegram accepts in one message
 BACKLOG_TELEGRAM_METHOD = "sendMessage"  # the only Bot API method the sender calls; incoming bot messages are never read
 BACKLOG_TELEGRAM_OK_STATUS = 200  # the HTTP status of an accepted Telegram request
+BACKLOG_TAIL_COMMAND = "tail -f"  # the command a start message gives to follow the live log of a run; the sender marks its line monospace
+LIVE_LOG_FILE = "driver.log"  # the live log file of a run, in the run's work folder; it grows while the run works
+LIVE_LOG_TEE = ("tee", "-i", "-a")  # the tee command and options that copy a run's output into LIVE_LOG_FILE, interrupts ignored, appended
 BACKLOG_WIP_SUBJECT = "wip(backlog-loop): save the batch before the loop stops"  # the commit subject of work the loop saves before it stops
 BACKLOG_RETRY_PROMPT = (  # the prompt of a retry session: one fixer session on the red gate of the open batch
     "The backlog-loop batch is red. Read the gate output below, change only what it names, and stop. Do not start a new task."

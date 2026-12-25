@@ -1,6 +1,7 @@
 """The notification sender: the secrets file, the Telegram post, the sender choice and the outbox delivery."""
 
 import io
+import json
 import os
 import sys
 import unittest
@@ -92,6 +93,32 @@ class TelegramSenderTest(unittest.TestCase):
         telegram_sender(_secrets(), post)("x" * 5000)
         _, body = post.calls[0]
         self.assertEqual(len(parse_qs(body.decode("utf-8"))["text"][0]), 4096)
+
+    def test_tail_last_line_gets_one_pre_entity_in_utf16_units(self):
+        post = FakePost()
+        text = "🟡 proj\nTasks: 2\ntail -f /x/driver.log"
+        telegram_sender(_secrets(), post)(text)
+        _, body = post.calls[0]
+        fields = parse_qs(body.decode("utf-8"))
+        self.assertEqual(fields["text"], [text])
+        self.assertNotIn("parse_mode", fields)
+        # the emoji is 2 UTF-16 units: 2 + " proj" 5 + "\n" 1 + "Tasks: 2" 8 + "\n" 1 = 17; the tail line is 21 units
+        self.assertEqual(json.loads(fields["entities"][0]), [{"type": "pre", "offset": 17, "length": 21}])
+
+    def test_text_without_tail_last_line_posts_chat_and_text_only(self):
+        post = FakePost()
+        telegram_sender(_secrets(), post)("tail -f /x/driver.log\nlast body line")
+        _, body = post.calls[0]
+        self.assertEqual(set(parse_qs(body.decode("utf-8"))), {"chat_id", "text"})
+
+    def test_outbox_text_flushed_later_gets_the_entity_too(self):
+        post = FakePost()
+        state = _loop_state()
+        state.save_outbox(["🟡 proj batch b1: started\ntail -f /x/loop.log"])
+        self.assertTrue(deliver("tail -f /y/loop.log", telegram_sender(_secrets(), post), state))
+        self.assertEqual(len(post.calls), 2)
+        for _, body in post.calls:
+            self.assertIn("entities", parse_qs(body.decode("utf-8")))
 
     def test_environment_is_unchanged(self):
         before = dict(os.environ)
