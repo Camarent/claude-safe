@@ -1,21 +1,22 @@
 """Conversion of old later-file lines through a map file: in-place entries with new ids, detail files, all-or-nothing faults, idempotent reruns, the store lock, and the cs-later convert command."""
 
-import contextlib
 import fcntl
 import io
 import json
 import os
 import sys
-import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # the tool lives one folder up
 import later
 from pipeline.configuration import LATER_DETAIL_DIR
 from pipeline.later_convert import MapItem, convert, load_map
 from pipeline.later_file import LaterError, LaterLockError, LaterStore
+from tests.support.tmpdirs import tracked_mkdtemp
 
 TODAY = date(2026, 12, 25)
 OLD_PARSER = "- old parser note from 2026-03-02 about the parser"
@@ -38,45 +39,53 @@ def _detail(folder: Path, entry_id: str) -> Path:
     return folder / ".notes" / LATER_DETAIL_DIR / f"{entry_id}.md"
 
 
-class LaterConvertTest(unittest.TestCase):
-    def setUp(self):
-        self.folder = self._new_folder()
+class TestLaterConvert(unittest.TestCase):
+    def setUp(self) -> None:
+        self.folder = Path(tracked_mkdtemp()).resolve()
+        self.out = io.StringIO()
+        self.err = io.StringIO()
+        self.enterContext(redirect_stdout(self.out))
+        self.enterContext(redirect_stderr(self.err))
 
-    def _new_folder(self) -> Path:
-        return Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+    def readouterr(self) -> SimpleNamespace:
+        """What was printed since the last call; the buffers are cleared."""
+        captured = SimpleNamespace(out=self.out.getvalue(), err=self.err.getvalue())
+        self.out.seek(0)
+        self.out.truncate()
+        self.err.seek(0)
+        self.err.truncate()
+        return captured
 
-    def test_matched_line_becomes_entry_at_same_place_with_new_id(self):
+    def test_matched_line_becomes_entry_at_same_place_with_new_id(self) -> None:
         path = _seed(self.folder)
-
         entries = convert(_store(self.folder), [PARSER_ITEM], TODAY)
-
-        self.assertEqual([e.id for e in entries], ["L10"])
+        assert [e.id for e in entries] == ["L10"]
         lines = path.read_text(encoding="utf-8").split("\n")
-        self.assertEqual(lines[1], "- L10 2026-03-02 [nit] Old parser note | done: parser fixed | src: .notes/later-detail/L10.md | from: proj")
-        self.assertEqual(lines[2], SEED.split("\n")[2])
+        assert lines[1] == "- L10 2026-03-02 [nit] Old parser note | done: parser fixed | src: .notes/later-detail/L10.md | from: proj"
+        assert lines[2] == SEED.split("\n")[2]
 
-    def test_detail_file_holds_full_old_text_and_src_names_it(self):
+    def test_detail_file_holds_full_old_text_and_src_names_it(self) -> None:
         _seed(self.folder)
-
         entries = convert(_store(self.folder), [PARSER_ITEM], TODAY)
+        assert _detail(self.folder, "L10").read_text(encoding="utf-8") == OLD_PARSER + "\n"
+        assert entries[0].src == (".notes/later-detail/L10.md",)
 
-        self.assertEqual(_detail(self.folder, "L10").read_text(encoding="utf-8"), OLD_PARSER + "\n")
-        self.assertEqual(entries[0].src, (".notes/later-detail/L10.md",))
+    def test_entry_date_is_first_iso_date(self) -> None:
+        _seed(self.folder, "- old parser note from 2026-03-02 and 2026-04-01\n")
+        entries = convert(_store(self.folder), [PARSER_ITEM], TODAY)
+        assert entries[0].date == "2026-03-02"
 
-    def test_entry_date_is_first_iso_date_else_today(self):
-        cases = [
-            ("first-iso-date", "- old parser note from 2026-03-02 and 2026-04-01", "2026-03-02"),
-            ("skips-invalid-date", "- old parser note dated 2026-02-30 then 2026-05-05", "2026-05-05"),
-            ("no-date-is-today", "- old parser note with no date", "2026-12-25"),
-        ]
-        for name, old, expected in cases:
-            with self.subTest(name):
-                folder = self._new_folder()
-                _seed(folder, f"{old}\n")
-                entries = convert(_store(folder), [PARSER_ITEM], TODAY)
-                self.assertEqual(entries[0].date, expected)
+    def test_entry_date_is_first_iso_date_skips_invalid_date(self) -> None:
+        _seed(self.folder, "- old parser note dated 2026-02-30 then 2026-05-05\n")
+        entries = convert(_store(self.folder), [PARSER_ITEM], TODAY)
+        assert entries[0].date == "2026-05-05"
 
-    def test_faults_are_all_listed_and_nothing_is_written(self):
+    def test_entry_date_is_first_iso_date_no_date_is_today(self) -> None:
+        _seed(self.folder, "- old parser note with no date\n")
+        entries = convert(_store(self.folder), [PARSER_ITEM], TODAY)
+        assert entries[0].date == "2026-12-25"
+
+    def test_faults_are_all_listed_and_nothing_is_written(self) -> None:
         path = _seed(self.folder, f"{OLD_PARSER}\n- dup line\n- dup line\n- bad kind line\n")
         before = path.read_bytes()
         items = [
@@ -85,36 +94,33 @@ class LaterConvertTest(unittest.TestCase):
             MapItem("- bad kind line", "nope", "C", "c"),
             PARSER_ITEM,
         ]
-
         with self.assertRaises(LaterError) as caught:
             convert(_store(self.folder), items, TODAY)
-
         message = str(caught.exception)
-        for part in ("3 fault(s)", "map item 1", "hits no unparsed line", "map item 2", "hits 2 lines", "map item 3", "nope"):
-            self.assertIn(part, message)
-        self.assertEqual(path.read_bytes(), before)
-        self.assertFalse((self.folder / ".notes" / LATER_DETAIL_DIR).exists())
+        assert "3 fault(s)" in message
+        assert "map item 1" in message and "hits no unparsed line" in message
+        assert "map item 2" in message and "hits 2 lines" in message
+        assert "map item 3" in message and "nope" in message
+        assert path.read_bytes() == before
+        assert not (self.folder / ".notes" / LATER_DETAIL_DIR).exists()
 
-    def test_unmapped_line_stays_byte_for_byte_and_is_reported(self):
+    def test_unmapped_line_stays_byte_for_byte_and_is_reported(self) -> None:
         odd = "- keep  this\tline  "
         path = _seed(self.folder, f"{OLD_PARSER}\n{odd}\n")
         store = _store(self.folder)
-
         convert(store, [PARSER_ITEM], TODAY)
+        assert odd in path.read_text(encoding="utf-8").split("\n")
+        assert store.unparsed() == [odd]
 
-        self.assertIn(odd, path.read_text(encoding="utf-8").split("\n"))
-        self.assertEqual(store.unparsed(), [odd])
-
-    def test_rerun_with_same_map_changes_nothing(self):
+    def test_rerun_with_same_map_changes_nothing(self) -> None:
         path = _seed(self.folder)
         store = _store(self.folder)
         convert(store, [PARSER_ITEM], TODAY)
         after_first = path.read_bytes()
+        assert convert(store, [PARSER_ITEM], TODAY) == []
+        assert path.read_bytes() == after_first
 
-        self.assertEqual(convert(store, [PARSER_ITEM], TODAY), [])
-        self.assertEqual(path.read_bytes(), after_first)
-
-    def test_locked_folder_refuses_and_writes_nothing(self):
+    def test_locked_folder_refuses_and_writes_nothing(self) -> None:
         path = _seed(self.folder)
         before = path.read_bytes()
         fd = os.open(self.folder / ".notes", os.O_RDONLY)
@@ -124,69 +130,63 @@ class LaterConvertTest(unittest.TestCase):
                 convert(_store(self.folder, lock_wait_s=0.0), [PARSER_ITEM], TODAY)
         finally:
             os.close(fd)
-        self.assertEqual(path.read_bytes(), before)
+        assert path.read_bytes() == before
 
-    def test_existing_detail_file_refuses_and_writes_nothing(self):
+    def test_existing_detail_file_refuses_and_writes_nothing(self) -> None:
         path = _seed(self.folder)
         before = path.read_bytes()
         _detail(self.folder, "L10").parent.mkdir(parents=True)
         _detail(self.folder, "L10").write_text("kept from a closed entry\n", encoding="utf-8")
-
         with self.assertRaisesRegex(LaterError, "already exists"):
             convert(_store(self.folder), [PARSER_ITEM], TODAY)
+        assert path.read_bytes() == before
+        assert _detail(self.folder, "L10").read_text(encoding="utf-8") == "kept from a closed entry\n"
 
-        self.assertEqual(path.read_bytes(), before)
-        self.assertEqual(_detail(self.folder, "L10").read_text(encoding="utf-8"), "kept from a closed entry\n")
-
-    def test_problem_of_open_entry_refuses_and_writes_nothing(self):
+    def test_problem_of_open_entry_refuses_and_writes_nothing(self) -> None:
         path = _seed(self.folder)
         before = path.read_bytes()
         same_problem = MapItem(match="- old parser note", kind="nit", problem="  OTHER ", done="fixed")
-
         with self.assertRaisesRegex(LaterError, "duplicate of later entry L9"):
             convert(_store(self.folder), [same_problem], TODAY)
+        assert path.read_bytes() == before
+        assert not _detail(self.folder, "L10").exists()
 
-        self.assertEqual(path.read_bytes(), before)
-        self.assertFalse(_detail(self.folder, "L10").exists())
-
-    def test_leftover_identical_detail_file_lets_conversion_proceed(self):
+    def test_leftover_identical_detail_file_lets_conversion_proceed(self) -> None:
         path = _seed(self.folder)
         _detail(self.folder, "L10").parent.mkdir(parents=True)
         _detail(self.folder, "L10").write_text(OLD_PARSER + "\n", encoding="utf-8")
-
         entries = convert(_store(self.folder), [PARSER_ITEM], TODAY)
+        assert [e.id for e in entries] == ["L10"]
+        assert _detail(self.folder, "L10").read_text(encoding="utf-8") == OLD_PARSER + "\n"
+        assert "- L10 2026-03-02 [nit] Old parser note" in path.read_text(encoding="utf-8")
 
-        self.assertEqual([e.id for e in entries], ["L10"])
-        self.assertEqual(_detail(self.folder, "L10").read_text(encoding="utf-8"), OLD_PARSER + "\n")
-        self.assertIn("- L10 2026-03-02 [nit] Old parser note", path.read_text(encoding="utf-8"))
-
-    def test_load_map_refuses_bad_shape(self):
-        cases = [
-            ("missing-field", {"match": "- x", "kind": "nit", "problem": "p"}),
-            ("extra-field", {"match": "- x", "kind": "nit", "problem": "p", "done": "d", "extra": "e"}),
-            ("non-string", {"match": "- x", "kind": "nit", "problem": "p", "done": 3}),
-            ("not-a-list", "not a list"),
-        ]
+    def _assert_refused(self, payload: object) -> None:
         path = self.folder / "map.json"
-        for name, payload in cases:
-            with self.subTest(name):
-                path.write_text(json.dumps([payload] if isinstance(payload, dict) else payload), encoding="utf-8")
-                with self.assertRaises(LaterError):
-                    load_map(path)
+        path.write_text(json.dumps([payload] if isinstance(payload, dict) else payload), encoding="utf-8")
+        with self.assertRaises(LaterError):
+            load_map(path)
 
-    def test_cli_convert_prints_entry_and_detail_and_unparsed(self):
+    def test_load_map_refuses_bad_shape_missing_field(self) -> None:
+        self._assert_refused({"match": "- x", "kind": "nit", "problem": "p"})
+
+    def test_load_map_refuses_bad_shape_extra_field(self) -> None:
+        self._assert_refused({"match": "- x", "kind": "nit", "problem": "p", "done": "d", "extra": "e"})
+
+    def test_load_map_refuses_bad_shape_non_string(self) -> None:
+        self._assert_refused({"match": "- x", "kind": "nit", "problem": "p", "done": 3})
+
+    def test_load_map_refuses_bad_shape_not_a_list(self) -> None:
+        self._assert_refused("not a list")
+
+    def test_cli_convert_prints_entry_and_detail_and_unparsed(self) -> None:
         path = _seed(self.folder, f"{OLD_PARSER}\n- keep me\n")
         map_path = self.folder / "map.json"
         map_path.write_text(json.dumps([{"match": "- old parser note", "kind": "nit", "problem": "Old parser note", "done": "parser fixed"}]), encoding="utf-8")
-        captured = io.StringIO()
-
-        with contextlib.redirect_stdout(captured):
-            code = later.main(["convert", "--map", str(map_path), "--repo", str(self.folder)], {}, self.folder)
-
-        self.assertEqual(code, 0)
-        self.assertIn("detail: .notes/later-detail/L1.md", captured.getvalue())
-        self.assertIn("unparsed: - keep me", captured.getvalue())
-        self.assertIn("- L1 2026-03-02", path.read_text(encoding="utf-8"))
+        assert later.main(["convert", "--map", str(map_path), "--repo", str(self.folder)], {}, self.folder) == 0
+        out = self.readouterr().out
+        assert "detail: .notes/later-detail/L1.md" in out
+        assert "unparsed: - keep me" in out
+        assert "- L1 2026-03-02" in path.read_text(encoding="utf-8")
 
 
 if __name__ == "__main__":

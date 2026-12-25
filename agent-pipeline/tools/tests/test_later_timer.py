@@ -19,7 +19,6 @@ REPO = Path(__file__).resolve().parents[3]
 SCRIPT = TOOLS / "later_loop.py"
 CALLER_PATH = "/usr/local/bin:/usr/bin"
 SECRET_WORDS = ("TELEGRAM", "chat", "token", "dangerously", "permission", "bypass")
-CLAUDE_SAFE_SCRIPTS = ("run.sh", "Dockerfile", "entrypoint.sh", "scripts/install-claude-config.sh", "scripts/sync-claude-config.sh")
 
 
 class FakeSystemctl:
@@ -219,14 +218,27 @@ class LaterTimerTest(unittest.TestCase):
         self.assertIn("no git checkout", err)
         self.assertFalse(ports.units_dir.exists())
 
-    def test_claude_safe_script_names_neither_unit_nor_loop_script(self):
-        for rel in CLAUDE_SAFE_SCRIPTS:
-            with self.subTest(rel):
-                text = (REPO / rel).read_text(encoding="utf-8")
+    def _assert_names_no_loop(self, rel: str) -> None:
+        text = (REPO / rel).read_text(encoding="utf-8")
 
-                self.assertNotRegex(text, re.compile(r"cs-later-loop|later_loop\.py"))
-                self.assertNotIn(LATER_UNIT_SERVICE, text)
-                self.assertNotIn(LATER_UNIT_TIMER, text)
+        self.assertNotRegex(text, re.compile(r"cs-later-loop|later_loop\.py"))
+        self.assertNotIn(LATER_UNIT_SERVICE, text)
+        self.assertNotIn(LATER_UNIT_TIMER, text)
+
+    def test_run_sh_names_neither_unit_nor_loop_script(self):
+        self._assert_names_no_loop("run.sh")
+
+    def test_dockerfile_names_neither_unit_nor_loop_script(self):
+        self._assert_names_no_loop("Dockerfile")
+
+    def test_entrypoint_names_neither_unit_nor_loop_script(self):
+        self._assert_names_no_loop("entrypoint.sh")
+
+    def test_install_config_names_neither_unit_nor_loop_script(self):
+        self._assert_names_no_loop("scripts/install-claude-config.sh")
+
+    def test_sync_config_names_neither_unit_nor_loop_script(self):
+        self._assert_names_no_loop("scripts/sync-claude-config.sh")
 
 
 if __name__ == "__main__":
