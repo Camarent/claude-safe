@@ -64,3 +64,17 @@ LATER_BATCH_PROMPT = (  # the batch prompt: names the entries file and the rules
     "Plan every entry, and use its done sentence as the proof that it is finished. "
     "File each follow-up with cs-later add. Do not start work outside the entries."
 )
+LATER_PLAN_CMD_NAME = "cs-plan"  # the plan command the loop runs for a batch
+LATER_PLAN_RUN_ARG = "run"  # the cs-plan subcommand word of a plan run
+LATER_PROMPT_OPT = "--prompt-file"  # the cs-plan run option that names the prompt file of the batch
+LATER_LOOP_LOG_FILE = "loop.log"  # the batch folder file that holds the output of the commands the loop runs for the batch
+LATER_RETRY_BRIEF = (  # the prompt of a retry session of a batch: names the batch, its block files and the sessions so far
+    "The later-loop batch {batch} is blocked. Block files: {blocks}. Retry sessions so far: {attempts}. "
+    "Find another approach to the block, change only what it needs, and stop. Do not start a new task."
+)
+LATER_NO_BLOCKS = "none"  # the block file text of a retry prompt when the batch names no block file
+LATER_USAGE_COST_KEY = "cost_usd"  # the session usage key that holds the cost in dollars
+LATER_REASON_PLAN_EXIT = "plan run exit {code}"  # the block reason of a plan run that failed; {code} its exit code
+LATER_REASON_DRIVER_EXIT = "driver exit {code}"  # the block reason of a driver run that failed; {code} its exit code
+LATER_REASON_NO_LANDING = "driver exit 0 without a landing step"  # the block reason of a driver run that exited 0 but landed nothing
+LATER_REASON_NO_GAPS = "re-plan has no gaps: {error}"  # the block reason of a re-plan whose gaps file is missing; {error} the error text
