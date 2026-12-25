@@ -50,7 +50,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
   - `retry_sessions`: retry sessions of one batch before the failed step runs again (default 2).
   - `resume_max`: resumes of one unfinished batch before it is given up (default 3).
   - `batch_cap`: most small queue entries in one batch (default 30); at least 1.
-- The watched projects are the `--project` arguments that install writes, not a setting.
+- `watch` (the project folders the stuck reminder reads) and `stuck_hours` (the hours before it sends) are settings too: see C17.
 
 ## C5 Loop state
 - The state folder `backlog-loop-state` sits in the work folder. It holds:
@@ -103,6 +103,28 @@ No step before the resume or the start call runs a model. Entries added during a
 - An error shows its class and HTTP status. It never shows the URL, the token or the chat id.
 - Telegram accepts a bounded message size; a longer text is trimmed before it is sent.
 - The bot is send-only. The loop never reads or acts on incoming messages.
+
+## C16 Message layout and state marks
+- Every loop message starts with a title line built by `header`: the state mark, the project, the name, a colon and the result.
+- The state marks, one per title or item line at most:
+  - 🟡 started: a run or batch that is under way (result `started`);
+  - ✅ done: a result in the done set (`done`, `synced`, `planned`);
+  - ⛔ blocked: any other result, a failure or a skip.
+  - 🆕 marks an entry filed by the batch; it shows on the item line of that entry under `Filed by this batch:`.
+- The body follows the title. `fit` keeps the title and the closing lines whole, keeps as many leading body lines as fit the message limit, and adds a line `... N more lines left out` for the rest. A line is never cut.
+- A message that cannot fit its title and closing lines in the limit is an error, not a trimmed message.
+- Secrets and URLs never reach a message (see the secret patterns of `backlog_message.py`).
+
+## C17 Silent blocks and the stuck reminder
+- A blocked driver run sends no end message when it stops. Only a run that exits done sends its end message (`run_end_message`); a blocked exit, an exception or another exit code sends nothing. The start message is unchanged.
+- The stuck reminder (`stuck_reminder.py`, called from each loop wake) sends one message for a stop that stayed blocked at one point for `stuck_hours`. Its title carries the blocked mark (C16).
+- A stop is a stage with a `BLOCKED.md` file, or the open batch of the loop, with no live driver.
+- The clock of a stop restarts when its step moves or its stage log grows (progress). A live driver holds the clock still.
+- Each stop sends at most one reminder until it moves or progresses again. The sent flag and the clock live in the loop's state file `stuck-reminder.json`.
+- Settings under the `backlog_loop` key:
+  - `watch`: the project folders the reminder reads. Absent, it reads the loop's own project.
+  - `stuck_hours`: the hours a stop may stay blocked before the reminder sends (default 8).
+- The reminder message names the reason (`stuck <hours> h at <where>: no progress and no live driver`) and the stage. A folder that raises is logged, and the other folders still run.
 
 ## C9 Timer
 - A oneshot service `cs-backlog-loop.service` and an hourly persistent timer `cs-backlog-loop.timer` live in the systemd user units folder.
