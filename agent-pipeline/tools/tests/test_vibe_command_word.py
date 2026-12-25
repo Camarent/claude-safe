@@ -81,6 +81,91 @@ class CommandWordDenyTest(unittest.TestCase):
         self.assertIn("write_file", reason)
         self.assertIn("`$cmd`", reason)
 
+    def test_plain_prefix_of_a_variable_assigned_a_command_is_refused(self):
+        """`$X/ls` with X set to a command in the same line: the directory part runs the assigned words."""
+        cmd = "X='grep -r secret ./ '; $X/ls"
+        self.assertIn("`$X/ls`", self._reason(cmd), cmd)
+
+    def test_plain_prefix_of_a_variable_assigned_find_is_refused(self):
+        """`$X/ls` with X assigned a `find` call that deletes: a regression that only breaks find-valued assignments is caught here."""
+        cmd = "X='find . -delete -name '; $X/ls"
+        self.assertIn("`$X/ls`", self._reason(cmd), cmd)
+
+    def test_plain_braced_prefix_of_a_variable_assigned_a_command_is_refused(self):
+        """`${X}/ls` with X assigned a command: the braced plain form is refused the same as `$X/ls`."""
+        cmd = "X='find . -delete '; ${X}/ls"
+        self.assertIn("`${X}/ls`", self._reason(cmd), cmd)
+
+    def test_plain_prefix_split_by_ifs_into_a_command_is_refused(self):
+        """`IFS=_` splits the value of X into `find . -delete -name`: the assigned X makes the prefix refused."""
+        cmd = "IFS=_; X=find_.._-delete_-name_; $X/ls"
+        self.assertIn("`$X/ls`", self._reason(cmd), cmd)
+
+    def test_variable_behind_an_attached_redirect_is_refused(self):
+        """`>o` is a redirect word, not the command word: the `$c` after it is the command word."""
+        cmd = ">o $c . -delete"
+        self.assertIn("`$c`", self._reason(cmd), cmd)
+
+    def test_variable_behind_a_redirect_with_a_fd_is_refused(self):
+        """`2>/dev/null` is a redirect word: the `$x` after it is the command word."""
+        cmd = "2>/dev/null $x . -delete"
+        self.assertIn("`$x`", self._reason(cmd), cmd)
+
+    def test_variable_behind_an_input_redirect_is_refused(self):
+        """`<docs` is a redirect word: the `$x` after it is the command word."""
+        cmd = "<docs $x f"
+        self.assertIn("`$x`", self._reason(cmd), cmd)
+
+    def test_variable_in_a_case_arm_is_refused(self):
+        """`a)` is a case pattern, not the command word: the `$c` after it is the command word."""
+        cmd = "case a in a) $c . -delete;; esac"
+        self.assertIn("`$c`", self._reason(cmd), cmd)
+
+    def test_find_behind_a_redirect_word_is_refused(self):
+        """`>/dev/null` is a redirect word: `find` after it is the command word and its `-delete` is checked."""
+        cmd = ">/dev/null find . -delete"
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_find_behind_an_append_assignment_is_refused(self):
+        """`x+=1` is an assignment word: `find` after it is the command word and its `-delete` is checked."""
+        cmd = "x+=1 find . -delete"
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_find_behind_an_array_assignment_is_refused(self):
+        """`a[0]=1` is an assignment word: `find` after it is the command word and its `-delete` is checked."""
+        cmd = "a[0]=1 find . -delete"
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_find_behind_an_append_assignment_in_an_if_is_refused(self):
+        """`then` and `x+=1` are dropped: `find` is the command word inside the if body and its `-delete` is checked."""
+        cmd = "if true; then x+=1 find . -delete; fi"
+        self.assertNotEqual(self._reason(cmd), "", cmd)
+
+    def test_variable_as_xargs_command_is_refused(self):
+        """`$x xargs cat`: the `$x` word runs the command, xargs is an argument of it."""
+        cmd = "$x xargs cat"
+        self.assertIn("`$x`", self._reason(cmd), cmd)
+
+    def test_variable_before_xargs_with_a_find_is_refused(self):
+        """`$x . -delete -name xargs cat`: the `$x` word is the command word, xargs after it does not hide it."""
+        cmd = "$x . -delete -name xargs cat"
+        self.assertIn("`$x`", self._reason(cmd), cmd)
+
+    def test_variable_behind_a_brace_group_and_env_is_refused(self):
+        """`{ env $x . -delete; }`: the group opener is dropped and env is a wrapper, so `$x` is the command word."""
+        cmd = "{ env $x . -delete; }"
+        self.assertIn("`$x`", self._reason(cmd), cmd)
+
+    def test_variable_behind_a_subshell_and_time_is_refused(self):
+        """`( time $x . -delete )`: the subshell opener is dropped, time is a wrapper, so `$x` is the command word."""
+        cmd = "( time $x . -delete )"
+        self.assertIn("`$x`", self._reason(cmd), cmd)
+
+    def test_variable_behind_a_brace_group_and_nice_is_refused(self):
+        """`{ nice $x f; }`: the group opener is dropped and nice is a wrapper, so `$x` is the command word."""
+        cmd = "{ nice $x f; }"
+        self.assertIn("`$x`", self._reason(cmd), cmd)
+
 
 class CommandWordAllowTest(unittest.TestCase):
     def setUp(self):

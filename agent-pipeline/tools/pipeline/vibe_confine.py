@@ -328,9 +328,10 @@ def _redirect_reason(cmd, worktree, scratch, report="") -> str:
 def _command_words_reason(cmd) -> str:
     """-> '' when no command of CMD has a `$` in its command word, else the deny text. Each command is cut at its separators as a whole (not per segment), so a substitution in quotes stays one word."""
     for text, _ in _commands(cmd):
-        why = _command_word_reason(_xargs_argv(text, keep_path=True) or argv_of(text, keep_path=True))
-        if why:
-            return why
+        for argv in (_xargs_argv(text, keep_path=True), argv_of(text, keep_path=True)):
+            why = _command_word_reason(argv, cmd)
+            if why:
+                return why
     return ""
 
 

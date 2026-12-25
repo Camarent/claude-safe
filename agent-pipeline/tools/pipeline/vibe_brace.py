@@ -18,11 +18,10 @@ LINE_JOIN_RE = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")  # a backslash-newline the 
 SHELL_EXPANSION_CHAR = "$"  # a word holding this may expand into words the guard does not see
 RECURSIVE_READ_CMD_RE = re.compile(r"(?:^|[\s;&|(])(grep|ls)\b[^;&|]*\s(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive|--dereference-recursive)\b")
 GLOB_CHARS_RE = re.compile(r"[*?[]")  # a glob the shell expands when the word is unquoted (`-d*`, `-d?lete`, `-[d]elete`)
-ASSIGN_WORD_RE = re.compile(r"^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=")  # a leading assignment word: `name=`, `name+=`, `name[i]=` (argv_of drops only `name=`)
-GROUP_OPENERS = ("{", "(")  # a brace group or subshell opener: argv_of keeps it as a word, and the command word follows it (`{ $x f; }`, `( $x f )`)
 
 
 PLAIN_VARIABLE_RE = re.compile(r"\$\{[A-Za-z_]\w*\}")  # `${name}` with no operator: the same as `$name`
+PLAIN_PREFIX_RE = re.compile(r"^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/")  # a command word that starts with a plain `$NAME/` or `${NAME}/` directory prefix
 HIDING_FORMS = ("${", "$(", "`")  # expansions that can carry a whole command inside the directory part of a path
 
 
@@ -45,12 +44,17 @@ def _find_hidden_deny(word, worktree) -> str:
     )
 
 
-def _command_word_reason(argv) -> str:
-    """-> '' when the command word of ARGV (the first word after the leading assignments and group openers) holds no `$` and no backtick in its basename and no `${...}` operator form, `$(` or backtick in its directory part, else the deny text: the shell may expand the name into another command the guard does not check. A plain `$NAME/` or `${NAME}/` prefix stays allowed."""
-    word = next((w for w in argv if not ASSIGN_WORD_RE.match(w) and w not in GROUP_OPENERS), "")
+def _command_word_reason(argv, cmd="") -> str:
+    """-> '' when the command word of ARGV (the first word of ARGV: argv_of drops the leading assignments, redirects and group openers) holds no `$` and no backtick in its basename and no `${...}` operator form, `$(` or backtick in its directory part, else the deny text: the shell may expand the name into another command the guard does not check. A plain `$NAME/` or `${NAME}/` prefix is refused only when NAME appears elsewhere in CMD, the whole command (an assignment or a read of it can set the directory to a command); CMD '' skips that test."""
+    word = argv[0] if argv else ""
     base = os.path.basename(word) if word else ""
     directory = PLAIN_VARIABLE_RE.sub("", word[: len(word) - len(base)]) if base else ""
-    if not base or not (SHELL_EXPANSION_CHAR in base or "`" in base or any(f in directory for f in HIDING_FORMS)):
+    if not base:
+        return ""
+    prefix = PLAIN_PREFIX_RE.match(word)
+    plain_name = prefix and (prefix.group(1) or prefix.group(2))
+    hidden = SHELL_EXPANSION_CHAR in base or "`" in base or any(f in directory for f in HIDING_FORMS)
+    if not hidden and not (plain_name and len(re.findall(rf"\b{re.escape(plain_name)}\b", cmd)) > 1):
         return ""
     return _retryable(
         f"the command name `{word}` holds a `$` or a backtick substitution that can hide a command, so the shell may run another command than the guard checks, and it is refused. "

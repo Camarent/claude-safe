@@ -33,6 +33,11 @@ GIT_CONFIG_READ_SUBS = ("get", "get-all", "get-regexp", "get-urlmatch", "list") 
 GIT_CONFIG_WRITE_SUBS = ("set", "add", "unset", "unset-all", "replace-all", "rename-section", "remove-section")  # `git config <subcommand>` forms that write
 GIT_CONFIG_FILE_OPTS = ("-f", "--file", "--blob")  # `git config` options that take the next word as value
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
+ASSIGN_WORD_RE = re.compile(r"^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=")  # a leading assignment word: `name=`, `name+=`, `name[i]=`
+REDIRECT_WORD_RE = re.compile(r"^\d*[<>]")  # a leading redirect word: `>o`, `2>/dev/null`, `<docs`; its target is the next word when the operator stands alone
+REDIRECT_OP_ALONE_RE = re.compile(r"^\d*(?:[<>]{1,2}&?|[<>]\|)$")  # a redirect operator with its target in the next word: `>`, `2>`, `>>`, `>&`
+CASE_PATTERN_RE = re.compile(r"^[^$(`]*\)$")  # a case arm pattern: `a)`, `*)`, `a|b)`; a `$(` substitution is not one
+GROUP_OPENERS = ("{", "(")  # a brace group or subshell opener: argv_of drops it, the command word follows it (`{ $x f; }`, `( $x f )`)
 
 SEGMENT_SPLIT_RE = re.compile(
     r"&&|;|&|\n|[(){}`]"
@@ -241,15 +246,28 @@ def _split_words(seg) -> list[str]:
         return re.findall(r"[^\s\"']+", seg)
 
 
+def _after_shell_word(argv):
+    """-> ARGV without the shell word it starts with (an assignment, a shell keyword, a group opener, a case arm pattern, a redirect with its target, or a `case WORD in` header), None when it starts with none of them."""
+    raw = argv[0]
+    if ASSIGN_WORD_RE.match(raw) or raw in SHELL_KEYWORDS or raw in GROUP_OPENERS or CASE_PATTERN_RE.match(raw):
+        return argv[1:]
+    if REDIRECT_WORD_RE.match(raw):
+        return argv[2:] if REDIRECT_OP_ALONE_RE.match(raw) else argv[1:]
+    if raw == "case" and "in" in argv[1:]:
+        return argv[argv.index("in", 1) + 1 :]
+    return None
+
+
 def argv_of(seg, keep_path=False) -> list[str]:
-    """-> the words of SEG as the shell runs them: VAR=value words, shell keywords (SHELL_KEYWORDS), wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`; KEEP_PATH leaves argv[0] as written."""
+    """-> the words of SEG as the shell runs them: VAR=value words, shell keywords (SHELL_KEYWORDS), redirects with their targets, group openers, case arm patterns, wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`; KEEP_PATH leaves argv[0] as written."""
     argv = _split_words(seg)
     owner, pending = "", 0  # owner: the wrapper word the loop is inside; pending: its positional words still to skip
     while argv:
         raw = argv[0]
         head = os.path.basename(raw)
-        if ENV_ASSIGN_RE.match(raw) or raw in SHELL_KEYWORDS:
-            argv = argv[1:]
+        rest = _after_shell_word(argv)
+        if rest is not None:
+            argv = rest
         elif head in WRAPPER_WORDS:
             owner, pending = head, WRAPPER_POSITIONAL.get(head, 0)
             argv = argv[1:]
