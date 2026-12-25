@@ -341,7 +341,15 @@ def brief_file(repo: Path, brief: str | os.PathLike[str]) -> Path:
         raise BacklogError(f"brief {path} is a folder, not a file")
     if not path.is_file():
         raise BacklogError(f"brief {path} is missing")
-    if not path.read_bytes().strip():
+    try:
+        data = path.read_bytes()
+    except OSError as err:
+        raise BacklogError(f"brief {path} cannot be read: {err.strerror or err}") from err
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError as err:
+        raise BacklogError(f"brief {path} is not UTF-8 text") from err
+    if not data.strip():
         raise BacklogError(f"brief {path} is empty")
     return path
 

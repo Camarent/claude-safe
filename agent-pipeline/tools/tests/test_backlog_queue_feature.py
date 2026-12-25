@@ -92,6 +92,16 @@ class QueueFeatureTest(unittest.TestCase):
         self.assertIn("empty", err)
         self.assertEqual(self._file_text(), before)
 
+    def test_c3_non_utf8_brief_refused_naming_path_file_unchanged(self):
+        (self.repo / "briefs" / "bad.md").write_bytes(b"\xff\xfe x")
+        before = self._file_text()
+        code, _, err = _queue(self.repo, "briefs/bad.md")
+
+        self.assertEqual(code, 1)
+        self.assertIn("briefs/bad.md", err)
+        self.assertIn("UTF-8", err)
+        self.assertEqual(self._file_text(), before)
+
     def test_c2_folder_refused_naming_path_file_unchanged(self):
         before = self._file_text()
         code, _, err = _queue(self.repo, "briefs")

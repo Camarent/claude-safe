@@ -158,6 +158,22 @@ class BacklogWakeTest(unittest.TestCase):
         self.assertIn("Landed: fixed.", ports.sent[0])
         self.assertNotIn("no task title recorded", ports.sent[0])
 
+    def test_feature_with_non_utf8_brief_is_blocked_with_one_message(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        (repo / "briefs").mkdir()
+        (repo / "briefs" / "bad.md").write_bytes(b"ok brief\n")
+        entry = store.add_feature("Bad brief", "runs", "briefs/bad.md", repo)
+        (repo / "briefs" / "bad.md").write_bytes(b"\xff\xfe x")
+        ports = FakePorts()
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        blocked = store.entries(include_blocked=True)
+        self.assertEqual([(e.id, e.blocked is not None) for e in blocked], [(entry.id, True)])
+        self.assertEqual(ports.commands, [])
+        self.assertEqual(len(ports.sent), 1)
+
     def test_batch_that_gives_up_blocks_its_ids_and_the_next_wake_starts_nothing(self):
         repo = _project(self.tmp_path)
         store = _store(repo)
