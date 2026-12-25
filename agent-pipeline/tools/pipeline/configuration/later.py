@@ -18,8 +18,56 @@ LATER_DETAIL_SUFFIX = ".md"  # the extension of a detail file, named by the id o
 ENV_LATER_BATCH = "CS_LATER_BATCH"  # env var that overrides the batch folder name (LATER_BATCH)
 LATER_BATCH = "later-batch"  # the batch folder name when neither the flag nor the env var names one
 LATER_AGENT_SUBCOMMANDS = ("add", "list")  # the only cs-later subcommands an agent may run (cmd_guard denies the rest)
-LATER_READERS = ("cat", "grep", "head", "lp", "ls", "tail", "wc")  # commands whose arguments may name a later.md tool: cmd_guard reads the names as data
-LATER_GIT_READERS = ("add", "blame", "diff", "log", "show", "status")  # the git subcommands read the same way
+LATER_READERS = (
+    "cat",
+    "diff",
+    "find",
+    "grep",
+    "head",
+    "lp",
+    "ls",
+    "mypy",
+    "rg",
+    "ruff",
+    "sed",
+    "stat",
+    "tail",
+    "wc",
+)  # commands whose arguments may name a later.md tool: cmd_guard reads the names as data (`sed` and `find` only without their run forms: LATER_FIND_RUN, sed -n print scripts)
+LATER_GIT_READERS = ("add", "blame", "checkout", "commit", "diff", "grep", "log", "restore", "show", "status")  # the git subcommands read the same way
+LATER_GIT_DIR_OPT = "-C"  # a git global option that takes a path before the subcommand: cmd_guard skips it and the path
+LATER_GIT_FLAG_OPTS = ("--no-pager",)  # git global options with no value before the subcommand: cmd_guard skips them (`-c` is not one: it runs config values)
+LATER_FIND_RUN = (
+    "-exec",
+    "-execdir",
+    "-ok",
+    "-okdir",
+    "-delete",
+    "-fls",
+    "-fprint",
+    "-fprint0",
+    "-fprintf",
+)  # find options that run a command per file or write a file: a find that holds one is no reader
+LATER_RUN_OPTS = {
+    "rg": ("--pre",),
+    "mypy": ("--python-e",),
+    "git grep": ("--op",),
+    "ruff": ("--fix", "--unsafe-fixes", "--add-noqa"),
+}  # long option prefixes that make a reader run a program or rewrite files: rg --pre COMMAND, mypy's unique abbreviations of --python-executable, git grep's abbreviations of --open-files-in-pager, ruff --fix and --add-noqa
+LATER_RUN_SUBS = {"ruff": ("format",)}  # subcommands that make a reader rewrite files: `ruff format` (cmd_guard denies it, `ruff check` stays a reader)
+LATER_RUN_SHORT = {"git grep": "O"}  # short option letters that make a reader run a program: git grep -O<cmd>, also inside a cluster (-nO<cmd>)
+LATER_EXPANSIONS = (
+    "$",
+    "{",
+    "*",
+    "?",
+    "[",
+)  # characters a shell rewrites in a word (variables, brace expansion, glob patterns): cmd_guard cannot read such a word as data
+LATER_WRITE_MARKS = (">",)  # a word holding one of these is an output redirect (`> file`, `2>file`, `&>file`): a reader that writes a file is no reader
+LATER_WRITE_OPTS = (
+    "--output",
+    "--output-file",
+)  # long options that name an output file (git diff --output=FILE, ruff --output-file FILE): cmd_guard denies them on a reader
 LATER_SCRIPT = "later.py"  # the tool file of cs-later
 LATER_LOOP_SCRIPT = "later_loop.py"  # the tool file of the unattended later.md loop
 LATER_WRAPPER = next((n for n in cs_names() if n.endswith("later")), "cs-later")  # the wrapper name of later.py, resolved like SERVE_WRAPPER
