@@ -164,6 +164,9 @@ class TaskTextFixtureTest(unittest.TestCase):
         text = 'Predicted paths: a.jsonl (rows), "b, c.tsv (mass)", d.py\n'
         self.assertEqual(plan_files.path_modes(text), [("a.jsonl", "rows"), ("b, c.tsv", "mass"), ("d.py", "")])
 
+    def test_empty_predicted_paths_does_not_read_the_next_line(self):
+        self.assertEqual(plan_files.path_modes("Predicted paths: \nAffected tests: test_a.py\n"), [])
+
     def test_graph_line_groups_by_wave(self):
         entries = [{"id": "alpha", "wave": 1}, {"id": "beta", "wave": 1}, {"id": "gamma", "wave": 2}]
         self.assertEqual(plan_files.graph_line(entries), "wave 1: alpha, beta | wave 2: gamma")

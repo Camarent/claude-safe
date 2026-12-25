@@ -109,7 +109,9 @@ class BacklogWakeTest(unittest.TestCase):
         self.assertIsNone(LoopState(repo).load_batch())
         history = LoopState(repo).read_history()
         self.assertEqual([(row.batch, row.result, row.ids) for row in history], [(folder.name, BACKLOG_PHASE_SYNCED, (first, second))])
-        self.assertEqual(len(ports.sent), 1)
+        self.assertEqual(len(ports.sent), 2)
+        self.assertIn("started", ports.sent[0])
+        self.assertIn("Landed", ports.sent[1])
 
     def test_closed_entry_message_names_the_task_title_of_its_batch(self):
         repo = _project(self.tmp_path)
@@ -126,9 +128,9 @@ class BacklogWakeTest(unittest.TestCase):
 
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
-        self.assertEqual(len(ports.sent), 1)
-        self.assertIn(f"Landed: Fix the first gate for {entry_id}.", ports.sent[0])
-        self.assertNotIn("Unrelated work", ports.sent[0])
+        self.assertEqual(len(ports.sent), 2)
+        self.assertIn(f"Landed: Fix the first gate for {entry_id}.", ports.sent[1])
+        self.assertNotIn("Unrelated work", ports.sent[1])
 
     def test_phased_batch_closed_entry_names_the_titles_of_its_phase_lists(self):
         repo = _project(self.tmp_path)
@@ -144,8 +146,8 @@ class BacklogWakeTest(unittest.TestCase):
 
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
-        self.assertEqual(len(ports.sent), 1)
-        self.assertIn(f"Landed: Fix the phased gate for {entry_id}.", ports.sent[0])
+        self.assertEqual(len(ports.sent), 2)
+        self.assertIn(f"Landed: Fix the phased gate for {entry_id}.", ports.sent[1])
 
     def test_closed_entry_without_a_naming_task_line_states_its_done_sentence(self):
         repo = _project(self.tmp_path)
@@ -154,9 +156,9 @@ class BacklogWakeTest(unittest.TestCase):
 
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
-        self.assertEqual(len(ports.sent), 1)
-        self.assertIn("Landed: fixed.", ports.sent[0])
-        self.assertNotIn("no task title recorded", ports.sent[0])
+        self.assertEqual(len(ports.sent), 2)
+        self.assertIn("Landed: fixed.", ports.sent[1])
+        self.assertNotIn("no task title recorded", ports.sent[1])
 
     def test_feature_with_non_utf8_brief_is_blocked_with_one_message(self):
         repo = _project(self.tmp_path)
@@ -190,8 +192,8 @@ class BacklogWakeTest(unittest.TestCase):
         self.assertEqual([(e.id, e.blocked is not None) for e in blocked], [(entry_id, True)])
         self.assertEqual(LoopState(repo).read_history()[0].result, BACKLOG_PHASE_GIVING_UP)
         self.assertEqual(git.parks, 1)
-        self.assertEqual(sent_after_first, 1)
-        self.assertEqual(len(ports.sent), 1)
+        self.assertEqual(sent_after_first, 2)
+        self.assertEqual(len(ports.sent), 2)
         self.assertEqual(len(ports.commands), commands_after_first)
 
     def test_resume_runs_the_open_batch_from_each_saved_phase(self):
@@ -216,6 +218,7 @@ class BacklogWakeTest(unittest.TestCase):
                 self.assertEqual([c[0] for c in ports.commands if BACKLOG_PLAN_CMD_NAME in c], plan_calls)
                 self.assertIsNone(LoopState(repo).load_batch())
                 self.assertEqual(len(ports.sent), 1)
+                self.assertFalse(any("started" in text for text in ports.sent))
                 self.assertEqual([row.batch for row in LoopState(repo).read_history()], [BATCH])
                 self.assertEqual(store.entries(), [])
 

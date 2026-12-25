@@ -1,6 +1,6 @@
 """The run notice of a driver run: one start and one end message to the project's sender, sent by the process that runs the driver.
 
-driver_run wraps the whole entry script (the fixer launch and the in-process main). The first process of a run writes its pid, start time and start cost into the ENV_RUN_NOTICE marker and sends the start. A restart of the same pid (a re-exec) sends no second start; a child with another pid (the fixer child) sends nothing, its parent reports. The end is sent when run ends, also after an exception or SystemExit. Every error of the notice is logged by class and never changes the exit code.
+driver_run wraps the whole entry script (the fixer launch and the in-process main). The first process of a run writes its pid and start time into the ENV_RUN_NOTICE marker and sends the start. The end cost is the batch cost of the feature folder of the run (all its stages and phases), read at the end, with no start cost subtracted. A restart of the same pid (a re-exec) sends no second start; a child with another pid (the fixer child) sends nothing, its parent reports. The end is sent when run ends, also after an exception or SystemExit. Every error of the notice is logged by class and never changes the exit code.
 
 planner_run wraps the plan entry script the same way, for a plan `run` call only: no start, one end message (planned, or plan failed) at the end.
 """
@@ -70,11 +70,10 @@ class _Parser(argparse.ArgumentParser):
 
 
 class _Marker(NamedTuple):
-    """The ENV_RUN_NOTICE marker: the pid of the run, its start time and its start cost."""
+    """The ENV_RUN_NOTICE marker: the pid of the run and its start time. A third field written by older code is ignored."""
 
     pid: int
     start: datetime
-    cost: float
 
 
 def utc_now() -> datetime:
@@ -82,18 +81,18 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _marker_text(pid: int, start: datetime, cost: float) -> str:
-    """-> the marker value `pid start cost`: the pid, the ISO start time and the cost as repr."""
-    return f"{pid} {start.isoformat()} {cost!r}"
+def _marker_text(pid: int, start: datetime) -> str:
+    """-> the marker value `pid start`: the pid and the ISO start time."""
+    return f"{pid} {start.isoformat()}"
 
 
 def _marker_of(value: str | None) -> _Marker | None:
-    """-> the marker that `value` holds, or None when it is missing or not a marker."""
+    """-> the marker that `value` holds, or None when it is missing or not a marker. Fields after the start are ignored."""
     if not value:
         return None
     try:
-        pid, start, cost = value.split(" ")
-        return _Marker(int(pid), datetime.fromisoformat(start), float(cost))
+        pid, start, *_ = value.split(" ")
+        return _Marker(int(pid), datetime.fromisoformat(start))
     except ValueError:
         return None
 
@@ -218,10 +217,10 @@ def _task_folders_titles(work_dir: str, name: str) -> tuple[list[str], int]:
     return _titles(folders), estimate
 
 
-def _end_text(work_dir: str, name: str, start: datetime, start_cost: float, now: Clock, cost_of: CostOf, code: int) -> str:
-    """-> the end message of the run NAME: done with the task titles when code is 0, else blocked with the exit code and the first line of the newest block file since the start."""
+def _end_text(work_dir: str, name: str, start: datetime, now: Clock, cost_of: CostOf, code: int) -> str:
+    """-> the end message of the run NAME: done with the task titles when code is 0, else blocked with the exit code and the first line of the newest block file since the start. The cost is the batch cost of the feature folder of NAME at the end, the whole of it."""
     seconds = (now() - start).total_seconds()
-    cost = cost_of(Path(work_dir)) - start_cost
+    cost = cost_of(Path(_folder_of(work_dir, entry.name_of_stage(name))))
     if code == 0:
         folders, _ = _task_folders(work_dir, name)
         result, summary = DONE_RESULT, tuple(_titles(folders))
@@ -240,7 +239,7 @@ def driver_run(
     now: Clock,
     cost_of: CostOf = batch_cost,
 ) -> int:
-    """-> the exit code of RUN, the whole entry script, with one start and one end message for a run ARGS names. The start sets the ENV_RUN_NOTICE marker in ENVIRON for the child processes; `send` gives the sender of the folder of the run (None: nothing is sent). A marker of another pid means a child: it runs without a notice. A batch (ENV_BACKLOG_BATCH) sends no end: the loop sends its own."""
+    """-> the exit code of RUN, the whole entry script, with one start and one end message for a run ARGS names. The start sets the ENV_RUN_NOTICE marker (its pid and start time) in ENVIRON for the child processes; `send` gives the sender of the folder of the run (None: nothing is sent). The end cost is the batch cost of the feature folder of the run at the end, with no start cost subtracted: it counts every stage and phase of the feature, earlier runs included. A marker of another pid means a child: it runs without a notice. A batch (ENV_BACKLOG_BATCH) sends neither start nor end: the loop sends its own start and end."""
     call = _call_of(args)
     marker = _marker_of(environ.get(ENV_RUN_NOTICE))
     if call is None or (marker is not None and marker.pid != os.getpid()):
@@ -248,11 +247,12 @@ def driver_run(
     name, work_dir = call
     sender = send(work_dir)
     if marker is None:
-        start, start_cost = now(), _start_cost(work_dir, cost_of)
-        environ[ENV_RUN_NOTICE] = _marker_text(os.getpid(), start, start_cost)
-        _notify(sender, lambda: _start_text(work_dir, name))
+        start = now()
+        environ[ENV_RUN_NOTICE] = _marker_text(os.getpid(), start)
+        if not environ.get(ENV_BACKLOG_BATCH):
+            _notify(sender, lambda: _start_text(work_dir, name))
     else:
-        start, start_cost = marker.start, marker.cost
+        start = marker.start
     code = UNCAUGHT_EXIT
     try:
         code = run()
@@ -262,7 +262,7 @@ def driver_run(
         raise
     finally:
         if not environ.get(ENV_BACKLOG_BATCH):
-            _notify(sender, lambda: _end_text(work_dir, name, start, start_cost, now, cost_of, code))
+            _notify(sender, lambda: _end_text(work_dir, name, start, now, cost_of, code))
 
 
 def _plan_call_of(args: list[str]) -> tuple[str, str] | None:

@@ -146,6 +146,17 @@ def start_message(project: str, name: str, tasks: int, limit: int) -> str:
     return fit([header(project, name, "started")], [], [f"Tasks: {tasks}"], limit)
 
 
+def batch_start_message(project: str, batch: str, ids: Sequence[str], titles: Sequence[str], pause_command: str, limit: int) -> str:
+    """-> the text sent when a loop batch starts: the header, one plain line per entry (its id and title), the number of entries and the pause command."""
+    body = [f"- {plain(entry_id)}: {plain(title)}" for entry_id, title in zip(ids, titles, strict=True)]
+    return fit(
+        [header(project, f"Later batch {batch}", "started")],
+        body,
+        [f"Entries: {len(ids)}", f"Pause: {pause_command}"],
+        limit,
+    )
+
+
 def run_end_message(end: RunEnd, limit: int) -> str:
     """-> the text sent when a run ends: the header, one plain line per summary line, the duration and the cost."""
     body = [_cut(plain(line), SUMMARY_CHARS) for line in end.summary]

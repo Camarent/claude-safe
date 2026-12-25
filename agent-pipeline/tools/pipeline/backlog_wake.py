@@ -14,7 +14,20 @@ from .backlog_checks import Wake, WakeFacts, plan_run_held, wake_decision, wave_
 from .backlog_drive import DriveSettings, drive, recorded_session
 from .backlog_file import BacklogError, BacklogStore, Entry, backlog_store, brief_path, parse_line
 from .backlog_finish import FinishResult, close_ids, finish_given_up, finish_landed
-from .backlog_message import BLOCKED, CLOSED, LEFT, BatchEnd, Outcome, batch_cost, chain_cost, end_message, self_fed, short_title, skip_message
+from .backlog_message import (
+    BLOCKED,
+    CLOSED,
+    LEFT,
+    BatchEnd,
+    Outcome,
+    batch_cost,
+    batch_start_message,
+    chain_cost,
+    end_message,
+    self_fed,
+    short_title,
+    skip_message,
+)
 from .backlog_ports import LoopPorts
 from .backlog_queue import held_features, next_batch, queue_order
 from .backlog_retro import run_retro
@@ -288,6 +301,8 @@ def _open(run: _Run, entries: Sequence[Entry], write: Callable[[Path], None]) ->
         note="",
     )
     run.state.save_batch(batch)
+    start = batch_start_message(run.repo.name, name, batch.ids, batch.titles, run.settings.pause_command, run.settings.message_limit)
+    deliver(start, run.ports.send, run.state)
     _advance(run, batch)
 
 

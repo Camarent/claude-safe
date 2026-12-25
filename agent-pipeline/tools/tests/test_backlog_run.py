@@ -176,7 +176,9 @@ class RunChosenTest(unittest.TestCase):
         self.assertEqual([entry.id for entry in self.store.entries()], [self.second])
         history = LoopState(self.repo).read_history()
         self.assertEqual([set(row.ids) for row in history], [{third, self.first}])
-        self.assertEqual(len(ports.sent), 1)
+        self.assertEqual(len(ports.sent), 2)
+        self.assertIn("started", ports.sent[0])
+        self.assertIn("Closed", ports.sent[-1])
 
     def test_pause_flag_does_not_stop_a_chosen_run(self):
         LoopState(self.repo).pause()

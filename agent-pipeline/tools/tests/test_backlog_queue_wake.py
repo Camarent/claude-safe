@@ -113,8 +113,8 @@ class BacklogQueueWakeTest(unittest.TestCase):
 
         blocked = {entry.id: entry.blocked is not None for entry in store.entries(include_blocked=True)}
         self.assertEqual(blocked, {blocking: True, held: False, small: False})
-        self.assertEqual(len(ports.sent), 1)
-        self.assertIn(f"Held back: {held}", ports.sent[0])
+        self.assertEqual(len(ports.sent), 2)
+        self.assertIn(f"Held back: {held}", ports.sent[-1])
 
         ports.driver_code = 0
         ports.on_driver = lambda cwd: _land_current(repo)
