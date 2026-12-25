@@ -1,6 +1,8 @@
 """The run notice of a driver run: one start and one end message to the project's sender, sent by the process that runs the driver.
 
 driver_run wraps the whole entry script (the fixer launch and the in-process main). The first process of a run writes its pid, start time and start cost into the ENV_RUN_NOTICE marker and sends the start. A restart of the same pid (a re-exec) sends no second start; a child with another pid (the fixer child) sends nothing, its parent reports. The end is sent when run ends, also after an exception or SystemExit. Every error of the notice is logged by class and never changes the exit code.
+
+planner_run wraps the plan entry script the same way, for a plan `run` call only: no start, one end message (planned, or plan failed) at the end.
 """
 
 import argparse
@@ -24,6 +26,9 @@ from .configuration import (
     BLOCKED_FILE,
     ENV_BACKLOG_BATCH,
     ENV_RUN_NOTICE,
+    EXIT_LIMIT,
+    EXIT_OK,
+    GAPS_FILE,
     PHASES_DIR,
     WORK_DIR,
 )
@@ -42,6 +47,11 @@ BLOCKED_RESULT = "blocked"  # the result word of an end message for any other ex
 UNCAUGHT_EXIT = 1  # the exit code of a run that raised an exception (the interpreter's own code)
 NO_BLOCK_LINE = "no block file written since the start"  # the summary when no block file is newer than the start
 EXIT_LINE = "exit code {code}"  # the first summary line of a blocked end: the exit code of the run
+PLANNED_RESULT = "planned"  # the result word of a plan end message when the plan is written (exit 0, or EXIT_LIMIT with gaps)
+PLAN_FAILED_RESULT = "plan failed"  # the result word of a plan end message for any other exit
+TASKS_LINE = "Tasks: {count}"  # the summary line of a planned plan: its task count
+GAPS_LINE = "Gaps: {count}"  # the summary line of a plan that ends with gaps left: the gap count of GAPS_FILE
+GAPS_HEADER = "GAPS:"  # the first line of GAPS_FILE; it is no gap
 
 SenderFor = Callable[[str], Sender | None]  # the sender of the project folder, or None when nothing is sent
 Clock = Callable[[], datetime]  # the current time, aware, in UTC
@@ -253,6 +263,76 @@ def driver_run(
     finally:
         if not environ.get(ENV_BACKLOG_BATCH):
             _notify(sender, lambda: _end_text(work_dir, name, start, start_cost, now, cost_of, code))
+
+
+def _plan_call_of(args: list[str]) -> tuple[str, str] | None:
+    """-> (feature, absolute project folder) of a plan `run` call that is not a dry run. None for any other plan command, a dry run, a call with no feature, or arguments the notice cannot read."""
+    if not args or args[0] != RUN_CMD:
+        return None
+    parser = _Parser(add_help=False)
+    parser.add_argument("--feature", required=True)
+    parser.add_argument(DIR_OPT)
+    parser.add_argument("--dry-run", action="store_true")
+    try:
+        ns, _ = parser.parse_known_args(args[1:])  # the other run options (model, prompt file, ...) do not change the notice
+    except _NoticeArgsError:
+        return None
+    if ns.dry_run:
+        return None
+    return ns.feature, os.path.abspath(getattr(ns, "dir", None) or default_dir())
+
+
+def _gap_count(folder: str) -> int:
+    """-> the gap lines of GAPS_FILE in FOLDER: its non-blank lines but the GAPS_HEADER line; 0 when the file is missing."""
+    path = Path(folder, GAPS_FILE)
+    if not path.is_file():
+        return 0
+    lines = [line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines()]
+    return len([line for line in lines if line and line != GAPS_HEADER])
+
+
+def _plan_end_text(work_dir: str, name: str, start: datetime, start_cost: float, now: Clock, cost_of: CostOf, code: int) -> str:
+    """-> the end message of the plan NAME: planned with its task count (and its gap count when EXIT_LIMIT), else plan failed with the first line of the newest block file since the start, or the exit code when there is none."""
+    seconds = (now() - start).total_seconds()
+    cost = cost_of(Path(work_dir)) - start_cost
+    folder = _folder_of(work_dir, name)
+    if code in (EXIT_OK, EXIT_LIMIT):
+        titles, estimate = _task_folders_titles(work_dir, name)
+        summary: tuple[str, ...] = (TASKS_LINE.format(count=len(titles) + estimate),)
+        if code == EXIT_LIMIT:
+            summary = (*summary, GAPS_LINE.format(count=_gap_count(folder)))
+        result = PLANNED_RESULT
+    else:
+        block = _newest_block_line(folder, start)
+        summary = (block,) if block != NO_BLOCK_LINE else (EXIT_LINE.format(code=code),)
+        result = PLAN_FAILED_RESULT
+    end = RunEnd(os.path.basename(work_dir), name, result, seconds, cost, summary)
+    return run_end_message(end, BACKLOG_TELEGRAM_MAX_CHARS)
+
+
+def planner_run(
+    args: list[str],
+    run: Callable[[], int],
+    send: SenderFor,
+    now: Clock,
+    cost_of: CostOf = batch_cost,
+) -> int:
+    """-> the exit code of RUN, the planner's main, with one end message for a plan `run` call ARGS names (not a dry run). The planner sends no start; the end is sent when run ends, also after an exception or SystemExit, and a loop batch sends it too. `send` gives the sender of the project folder (None: nothing is sent)."""
+    call = _plan_call_of(args)
+    if call is None:
+        return run()
+    name, work_dir = call
+    sender = send(work_dir)
+    start, start_cost = now(), _start_cost(work_dir, cost_of)
+    code = UNCAUGHT_EXIT
+    try:
+        code = run()
+        return code
+    except SystemExit as err:
+        code = _exit_code(err.code)
+        raise
+    finally:
+        _notify(sender, lambda: _plan_end_text(work_dir, name, start, start_cost, now, cost_of, code))
 
 
 def make_notice_sender(work_dir: str, secrets_path: Path, post: Post) -> Sender | None:
