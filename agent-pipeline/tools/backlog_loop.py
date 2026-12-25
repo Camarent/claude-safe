@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the s
 from pipeline import backlog_timer, claude
 from pipeline import session as session_mod
 from pipeline.backlog_file import BacklogError
+from pipeline.backlog_gh import gh_login_refusal
 from pipeline.backlog_git import BacklogGit
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_send import http_post, make_sender, read_secrets
@@ -92,6 +93,7 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
         pause_command=f"{BACKLOG_WRAPPER} pause",
         message_limit=BACKLOG_TELEGRAM_MAX_CHARS,
         batch_cap=cap,
+        gh_refusal=lambda: gh_login_refusal(str(repo), gh_env),
     )
     return ports, settings
 

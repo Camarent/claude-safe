@@ -79,7 +79,7 @@ class WakeGit(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class WakeSettings:
-    """What one wake of a project needs: its checkout, its launcher and its limits, the block files of a batch, the retro numbers command of a batch, the command the skip message names to pause the loop, the most characters of one message, and the most queue entries one batch of a wake takes."""
+    """What one wake of a project needs: its checkout, its launcher and its limits, the block files of a batch, the retro numbers command of a batch, the command the skip message names to pause the loop, the most characters of one message, the most queue entries one batch of a wake takes, and the gh login refusal text ('' when gh is logged in) that holds a new batch or a resume."""
 
     git: WakeGit
     launcher: str | None
@@ -91,6 +91,7 @@ class WakeSettings:
     pause_command: str
     message_limit: int
     batch_cap: int
+    gh_refusal: Callable[[], str]
 
 
 class RunRefused(BacklogError):
@@ -120,7 +121,7 @@ def wake(repo: Path, ports: LoopPorts, settings: WakeSettings) -> None:
 
 
 def run_chosen(repo: Path, ids: Sequence[str], ports: LoopPorts, settings: WakeSettings) -> None:
-    """Run the open entries IDS of the project at REPO as one batch, now, under the loop lock that a wake takes. The pause flag does not stop it. Raises RunRefused before any batch folder, state or model call when the loop lock is held, a batch is open, a plan run or wave holds the checkout, the checkout is dirty or off the release branch, or an id is unknown, blocked or given twice. An exception from a step propagates as in wake; the saved batch state stays, and the lock is released."""
+    """Run the open entries IDS of the project at REPO as one batch, now, under the loop lock that a wake takes. The pause flag does not stop it. Raises RunRefused before any batch folder, state or model call when the loop lock is held, a batch is open, a plan run or wave holds the checkout, the checkout is dirty or off the release branch, gh is not logged in, or an id is unknown, blocked or given twice. An exception from a step propagates as in wake; the saved batch state stays, and the lock is released."""
     state = LoopState(repo)
     if not state.take_lock():
         raise RunRefused("the loop lock is held: another batch runs; run again when it has finished")
@@ -144,6 +145,9 @@ def _run_chosen_locked(run: _Run, ids: Sequence[str]) -> None:
     branch, release = settings.git.branch(), settings.git.release_branch()
     if branch != release:
         raise RunRefused(f"the checkout is on branch {branch}, not the release branch {release}: switch to {release}, then run again")
+    refusal = settings.gh_refusal()
+    if refusal:
+        raise RunRefused(refusal)
     _start_chosen(run, _chosen_entries(run.store, ids))
 
 
@@ -194,6 +198,11 @@ def _wake_locked(run: _Run) -> None:
     if decision in (Wake.DIRTY, Wake.WRONG_BRANCH, Wake.FOREIGN_BRANCH):
         _skip(run, decision.value, open_count)
         return
+    if decision in (Wake.START, Wake.RESUME):
+        refusal = settings.gh_refusal()
+        if refusal:
+            _skip(run, refusal, open_count)
+            return
     if decision in SKIP_ENDING_DECISIONS:
         state.clear_last_skip()
     if decision is Wake.RESUME and batch is not None:
