@@ -20,9 +20,10 @@ BACKLOG_BATCH_PREFIX = "backlog-auto"  # the name prefix of a batch that the loo
 BACKLOG_UNIT_SERVICE = "cs-backlog-loop.service"  # the systemd user unit that runs one loop wake
 BACKLOG_UNIT_TIMER = "cs-backlog-loop.timer"  # the systemd user timer that starts the service
 BACKLOG_TIMER_CALENDAR = "hourly"  # the systemd OnCalendar value of the timer
-BACKLOG_SECRETS_PATH = ".config/secrets.env"  # the file, below $HOME, that holds the Telegram secrets (mode 600)
+BACKLOG_SECRETS_PATH = ".config/secrets.env"  # the file, below $HOME, that holds the Telegram secrets and GH_TOKEN (mode 600)
 BACKLOG_SECRET_TOKEN_KEY = "TELEGRAM_BOT_TOKEN"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
 BACKLOG_SECRET_CHAT_KEY = "TELEGRAM_CHAT_ID"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
+BACKLOG_GH_TOKEN_KEY = "GH_TOKEN"  # noqa: S105  # a key name in the secrets file, not a credential  # nosec B105  # a key name in the secrets file, not a credential
 BACKLOG_SENDER_TELEGRAM = "telegram"  # the sender value that sends notifications through the Telegram bot
 BACKLOG_SENDER_NONE = "none"  # the sender value that only logs notifications and sends nothing
 BACKLOG_TELEGRAM_API = "https://api.telegram.org"  # the Telegram Bot API base URL
@@ -55,6 +56,18 @@ BACKLOG_LOOP_REPLANS_KEY = "replans"  # the setting of the most re-plans one bat
 BACKLOG_LOOP_RETRY_KEY = "retry_sessions"  # the setting of the most retry sessions one batch may get
 BACKLOG_LOOP_RESUME_KEY = "resume_max"  # the setting of the most resumes of one paused batch
 BACKLOG_LOOP_CAP_KEY = "batch_cap"  # the setting of the most queue entries one batch may take
+BACKLOG_LOOP_WATCH_KEY = "watch"  # the setting of the project folders the stuck reminder reads; absent means the loop's own project
+BACKLOG_LOOP_STUCK_HOURS_KEY = "stuck_hours"  # the setting of the hours a run may stay blocked at one point before the reminder sends
+BACKLOG_LOOP_STUCK_HOURS = 8  # the stuck_hours value when the backlog_loop setting does not set it
+BACKLOG_STUCK_STATE_FILE = "stuck-reminder.json"  # the loop state file that keeps the stuck reminder's clock per watched stage
+BACKLOG_STUCK_NAME = "backlog loop"  # the name in the title line of a stuck reminder
+BACKLOG_STUCK_REASON = (
+    "stuck {hours} h at {where}: no progress and no live driver"  # the reason of a stuck reminder; {hours} the limit, {where} the stage and step
+)
+BACKLOG_STUCK_REASON_LABEL = "Reason: "  # the label that starts the reason line of a stuck reminder
+BACKLOG_STUCK_STAGE_LABEL = "Stage: "  # the label that starts the stage line of a stuck reminder
+BACKLOG_STUCK_STEP_KEYS = ("task", "step")  # the keys of a stage log event that name the step it is at, the first one set wins
+BACKLOG_STUCK_NO_STEP = ""  # the step text of a stop whose log names no step
 BACKLOG_LOOP_CAP = 30  # the batch_cap value when pipeline.json does not set it
 BACKLOG_LOOP_DEFAULT = {  # the backlog_loop setting when pipeline.json does not set it; a project value replaces the whole object
     BACKLOG_LOOP_SENDER_KEY: BACKLOG_SENDER_TELEGRAM,
@@ -112,3 +125,4 @@ BACKLOG_TIMER_PERSISTENT = "true"  # the systemd Persistent value: a missed wake
 BACKLOG_TIMER_TARGET = "timers.target"  # the systemd target that the timer is wanted by
 BACKLOG_CHECKOUT_MARK = ".git"  # the entry that marks a project folder as a git checkout
 BACKLOG_PATH_VAR = "PATH"  # the environment variable the service copies from the caller
+BACKLOG_GH_REFUSAL = "The backlog loop refused the batch: gh is not logged in. Set GH_TOKEN in ~/.config/secrets.env (mode 600), then the loop plans again."  # the refusal text the loop sends when the gh login probe fails

@@ -3,7 +3,7 @@
 import http.client
 import logging
 import urllib.parse
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from .backlog_state import LoopState
@@ -34,15 +34,15 @@ def _unquote(value: str) -> str:
     return value
 
 
-def read_secrets(path: Path) -> dict[str, str]:
-    """-> the Telegram keys of the KEY=value file at `path`, with or without `export` and quotes; {} when the file is missing. The text is read as data, never run by a shell."""
+def read_secrets(path: Path, keys: Sequence[str] = SECRET_KEYS) -> dict[str, str]:
+    """-> the KEYS (default: the Telegram keys) of the KEY=value file at `path`, with or without `export` and quotes; {} when the file is missing. The text is read as data, never run by a shell."""
     if not path.exists():
         return {}
     found: dict[str, str] = {}
     for raw in path.read_text(encoding="utf-8").splitlines():
         key, sep, value = raw.strip().removeprefix("export ").partition("=")
         key = key.strip()
-        if sep and key in SECRET_KEYS:
+        if sep and key in keys:
             found[key] = _unquote(value.strip())
     return found
 

@@ -32,8 +32,8 @@ Text and order decisions in the gate, git, PR and release modules that change a 
 | agent-pipeline/tools/pipeline/pr_checks.py:170 | _failed_names | regex | failed test names in a CI log | none: failed-test lines of CI log output, tool format | - | keep |
 | agent-pipeline/tools/pipeline/pr_checks.py:315 | HEAD_BEHIND_TEXT | string | whether a squash refusal means the PR head is behind | none: gh refusal text, tool output format | - | keep |
 | agent-pipeline/tools/pipeline/pr_findings.py:27 | _http_status | regex | HTTP status of a failed gh read | none: HTTP status line of gh output, tool format | - | keep |
-| agent-pipeline/tools/pipeline/pr_mode.py:47 | parse_remote | regex | owner and repo of the origin remote | none: git remote URL format, tool output | - | keep |
-| agent-pipeline/tools/pipeline/pr_mode.py:79 | git_too_old | regex | whether the git version is too old | none: git version output, tool format | - | keep |
+| agent-pipeline/tools/pipeline/pr_mode.py:50 | parse_remote | regex | owner and repo of the origin remote | none: git remote URL format, tool output | - | keep |
+| agent-pipeline/tools/pipeline/pr_mode.py:82 | git_too_old | regex | whether the git version is too old | none: git version output, tool format | - | keep |
 | agent-pipeline/tools/pipeline/pr_body.py:64 | _goal_and_tasks | string | goal and task lines of the PR body | none: builds PR body text, changes no route | - | keep |
 | agent-pipeline/tools/pipeline/pr_ready.py:44 | _red | string | whether a CI check run set counts as red | none: gh output text "no checks reported", tool output format | - | keep |
 | agent-pipeline/tools/pipeline/pr_ready.py:69 | ready_text | string | whether the checks are read again before the CI note is written | none: gh output text "no checks reported", tool output format | - | keep |
@@ -91,7 +91,7 @@ Text and order decisions in the gate, git, PR and release modules that change a 
 | agent-pipeline/tools/pipeline/pr_ops.py:362 | _mergeable_gate | string | whether a conflicting PR stops the merge | none: GitHub mergeable enum | - | keep |
 | agent-pipeline/tools/pipeline/pr_ops.py:294 | _empty | string | whether a stage branch has no commits | none: git rev-list count | - | keep |
 | agent-pipeline/tools/pipeline/pr_ops.py:233 | skipped_notes | string | which skip events are listed in the PR text | none: event kind enum of the log | - | keep |
-| agent-pipeline/tools/pipeline/pr_mode.py:66 | origin_parts | string | whether the origin remote is a URL or a local path | none: git remote URL format | - | keep |
+| agent-pipeline/tools/pipeline/pr_mode.py:69 | origin_parts | string | whether the origin remote is a URL or a local path | none: git remote URL format | - | keep |
 | agent-pipeline/tools/pipeline/gitx.py:88 | _ESCAPE_RE | regex | escapes of a quoted git path | none: git path quoting, tool output | - | keep |
 | agent-pipeline/tools/pipeline/gitx.py:107 | _diff_path | string | whether a diff path is quoted | none: git diff format, tool output | - | keep |
 | agent-pipeline/tools/pipeline/preflight.py:117 | _probe_need | string | which probe a parsed need runs | none: need kind parsed by NEEDS_RE, its open row is above | - | keep |
@@ -133,7 +133,7 @@ Text and order decisions in the gate, git, PR and release modules that change a 
 | agent-pipeline/tools/pipeline/pr_body.py:136 | _effects | string | which added diff lines count as effects | none: git output or path format | - | keep |
 | agent-pipeline/tools/pipeline/pr_checks.py:158 | _quoted | regex | how check output is quoted in a report | none: tool output format | - | keep |
 | agent-pipeline/tools/pipeline/pr_findings_brief.py:17 | _enclosing_symbol | string | whether a finding gets an enclosing symbol name | none: path or name match, no prose fact | - | keep |
-| agent-pipeline/tools/pipeline/pr_mode.py:30 | derived | string | whether the stage branch name is derived from the feature | none: placeholder in the branch setting | - | keep |
+| agent-pipeline/tools/pipeline/pr_mode.py:31 | derived | string | whether the stage branch name is derived from the feature | none: placeholder in the branch setting | - | keep |
 | agent-pipeline/tools/pipeline/pr_ops.py:148 | _ends | regex | how credentials are masked in a report | none: tool output format | - | keep |
 | agent-pipeline/tools/pipeline/pr_ops.py:405 | _no_push_note | string | whether a PR verb is skipped without origin or after merge | none: tool output format | - | keep |
 | agent-pipeline/tools/pipeline/pr_ops.py:434 | _pr_step | string | which PR step runs for the verb and state | none: command line argument of the pipeline tool | - | keep |

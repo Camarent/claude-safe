@@ -99,7 +99,18 @@ class FakePorts:
         return LoopPorts(command=self.command, session=self.session, send=self.send, now=self.now)
 
 
-def _settings(git: FakeGit, *, resume_max: int = 3, retries: int = 0, batch_cap: int = BACKLOG_LOOP_CAP) -> WakeSettings:
+def _no_refusal() -> str:
+    return ""
+
+
+def _settings(
+    git: FakeGit,
+    *,
+    resume_max: int = 3,
+    retries: int = 0,
+    batch_cap: int = BACKLOG_LOOP_CAP,
+    gh_refusal: Callable[[], str] = _no_refusal,
+) -> WakeSettings:
     return WakeSettings(
         git=git,
         launcher=None,
@@ -111,6 +122,7 @@ def _settings(git: FakeGit, *, resume_max: int = 3, retries: int = 0, batch_cap:
         pause_command="cs-backlog pause",
         message_limit=4096,
         batch_cap=batch_cap,
+        gh_refusal=gh_refusal,
     )
 
 

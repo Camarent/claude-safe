@@ -1,0 +1,184 @@
+"""The stuck reminder of the backlog loop: one message for a watched project whose run stayed blocked at the same point for the limit.
+
+Each timer wake reads the watched project folders and nothing else: a stage folder with a BLOCKED.md, or the open batch of the loop, that has no live driver. A stop is a stage and its last step; its clock restarts when the step moves or the stage log grows (progress). The clock and the sent flag live in the loop's own state file. The clock, the sender and the driver check come through StuckPorts."""
+
+import json
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from .backlog_message import BLOCKED, fit, header, plain
+from .backlog_send import deliver
+from .backlog_state import LoopState
+from .configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, ORCH_LOG, PHASES_DIR, WORK_DIR
+from .configuration.backlog_loop import (
+    BACKLOG_PHASE_GIVING_UP,
+    BACKLOG_STUCK_NAME,
+    BACKLOG_STUCK_NO_STEP,
+    BACKLOG_STUCK_REASON,
+    BACKLOG_STUCK_REASON_LABEL,
+    BACKLOG_STUCK_STAGE_LABEL,
+    BACKLOG_STUCK_STATE_FILE,
+    BACKLOG_STUCK_STEP_KEYS,
+)
+from .util import write_text
+
+logger = logging.getLogger(__name__)
+
+STATE_KEY_SEPARATOR = "::"  # joins a watched folder and a stage into the key of one stop in the state file
+
+
+@dataclass(frozen=True, slots=True)
+class StuckPorts:
+    """The outside calls of one reminder: the clock, the sender and the driver check of a watched folder (True while a driver runs there)."""
+
+    now: Callable[[], datetime]
+    send: Callable[[str], bool]
+    driver_live: Callable[[Path], bool]
+
+
+def no_driver(folder: Path) -> bool:
+    """The harmless driver check: no driver runs anywhere, so a stop is never held back by one."""
+    return False
+
+
+@dataclass(frozen=True, slots=True)
+class _Stop:
+    """Where a watched stage is blocked: its stage folder name, the step of its last log event, and the number of log lines."""
+
+    stage: str
+    step: str
+    lines: int
+
+
+def remind(loop: LoopState, folders: Sequence[Path], ports: StuckPorts, hours: float, message_limit: int) -> None:
+    """Send one message for each stop of each of FOLDERS that stayed at the same point for HOURS, and keep the clock in LOOP's state file. A folder that raises is logged and the next folder still runs."""
+    now = ports.now()
+    old = _read_state(loop)
+    new: dict[str, dict] = {}
+    for folder in folders:
+        try:
+            new.update(_remind_folder(folder, loop, old, ports, now, hours, message_limit))
+        except Exception:  # one watched folder's failure must not stop the others or the wake; the traceback is logged here
+            logger.exception("stuck reminder of %s failed", folder)
+            new.update(_carry(folder, old))
+    _write_state(loop, new)
+
+
+def _carry(folder: Path, old: dict[str, dict]) -> dict[str, dict]:
+    """-> the clock records of FOLDER unchanged, so a wake that does not judge the folder keeps its sent flags."""
+    return {key: record for key, record in old.items() if key.startswith(_folder_prefix(folder))}
+
+
+def _remind_folder(folder: Path, loop: LoopState, old: dict[str, dict], ports: StuckPorts, now: datetime, hours: float, message_limit: int) -> dict[str, dict]:
+    """-> the clock records of the stops of FOLDER that are still open; a stop past HOURS gets its one message here. A live driver holds the clock: the records wait unchanged."""
+    if ports.driver_live(folder):
+        return _carry(folder, old)
+    kept: dict[str, dict] = {}
+    for stop in _stops(folder):
+        key = _key(folder, stop.stage)
+        record = old.get(key)
+        if record is None or record["point"] != [stop.stage, stop.step] or record["lines"] != stop.lines:  # moved or progressed: the clock restarts
+            record = {"point": [stop.stage, stop.step], "lines": stop.lines, "since": now.isoformat(), "sent": False}
+        if not record["sent"] and now - datetime.fromisoformat(record["since"]) >= timedelta(hours=hours):
+            deliver(_message(folder.name, stop, hours, message_limit), ports.send, loop)
+            record = {**record, "sent": True}
+        kept[key] = record
+    return kept
+
+
+def _stops(folder: Path) -> list[_Stop]:
+    """-> the stops of FOLDER: each stage folder with a BLOCKED.md, and the open batch of the loop of FOLDER. A batch the history records as given up is no stop, and neither is a feature's BLOCKED.md copy of a phase block (the phase sends it). Reads only."""
+    root = folder / WORK_DIR
+    loop = LoopState(folder)
+    given_up = {row.batch for row in loop.read_history() if row.result == BACKLOG_PHASE_GIVING_UP}
+    stage_dirs = _stop_dirs(root)
+    batch = loop.load_batch()
+    if batch is not None:
+        stage_dirs.add(root / batch.batch)
+    stops = []
+    for stage_dir in sorted(stage_dirs):
+        stage = stage_dir.relative_to(root).as_posix()
+        if stage in given_up or _is_phase_copy(stage_dir, stage_dirs):
+            continue
+        lines = _log_lines(stage_dir / ORCH_LOG)
+        stops.append(_Stop(stage, _last_step(lines), len(lines)))
+    return stops
+
+
+def _stop_dirs(root: Path) -> set[Path]:
+    """-> the folders under ROOT with a BLOCKED.md in a stage layout: `<stage>` or `<feature>/phases/<NN>`. Only those two depths are read; scratch folders of other layouts and deeper paths are never scanned, so they never send."""
+    if not root.is_dir():
+        return set()
+    layouts = (f"*/{BLOCKED_FILE}", f"*/{PHASES_DIR}/*/{BLOCKED_FILE}")
+    return {path.parent for pattern in layouts for path in root.glob(pattern) if path.is_file()}
+
+
+def _is_phase_copy(stage_dir: Path, stage_dirs: set[Path]) -> bool:
+    """-> True when STAGE_DIR is a feature whose BLOCKED.md starts with the header of a phase that has its own stop among STAGE_DIRS."""
+    blocked = stage_dir / BLOCKED_FILE
+    if not blocked.is_file():
+        return False
+    first = blocked.read_text(encoding="utf-8").split("\n", 1)[0]
+    phases = stage_dir / PHASES_DIR
+    return any(d.parent == phases and first == BLOCKED_PHASE_HEADER.format(phase=d.name) for d in stage_dirs)
+
+
+def _log_lines(path: Path) -> list[str]:
+    """-> the non-empty lines of the stage log at PATH; [] when it is missing."""
+    if not path.is_file():
+        return []
+    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def _last_step(lines: Sequence[str]) -> str:
+    """-> the step named by the last event of a stage log, or BACKLOG_STUCK_NO_STEP when it names none or is not an object."""
+    if not lines:
+        return BACKLOG_STUCK_NO_STEP
+    try:
+        event = json.loads(lines[-1])
+    except ValueError:
+        return BACKLOG_STUCK_NO_STEP
+    if not isinstance(event, dict):
+        return BACKLOG_STUCK_NO_STEP
+    for key in BACKLOG_STUCK_STEP_KEYS:
+        if event.get(key):
+            return str(event[key])
+    return BACKLOG_STUCK_NO_STEP
+
+
+def _message(project: str, stop: _Stop, hours: float, limit: int) -> str:
+    """-> the reminder text in the loop's message layout: the title line, the reason, and the stage."""
+    where = plain(" ".join(part for part in (stop.stage, stop.step) if part))
+    return fit(
+        [header(project, BACKLOG_STUCK_NAME, BLOCKED)],
+        [f"{BACKLOG_STUCK_REASON_LABEL}{BACKLOG_STUCK_REASON.format(hours=f'{hours:g}', where=where)}"],
+        [f"{BACKLOG_STUCK_STAGE_LABEL}{plain(stop.stage)}"],
+        limit,
+    )
+
+
+def _key(folder: Path, stage: str) -> str:
+    return f"{_folder_prefix(folder)}{stage}"
+
+
+def _folder_prefix(folder: Path) -> str:
+    return f"{folder}{STATE_KEY_SEPARATOR}"
+
+
+def _read_state(loop: LoopState) -> dict[str, dict]:
+    """-> the clock records of the loop's state file; {} when it does not exist yet or is not valid JSON (the bad file is logged and replaced by the next write)."""
+    path = loop.folder / BACKLOG_STUCK_STATE_FILE
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:  # a crash mid-write leaves a truncated file; one bad file must not stop every later wake
+        logger.exception("stuck reminder state %s is not valid JSON; starting the clocks again", path)
+        return {}
+
+
+def _write_state(loop: LoopState, state: dict[str, dict]) -> None:
+    write_text(loop.folder / BACKLOG_STUCK_STATE_FILE, json.dumps(state, sort_keys=True))

@@ -156,19 +156,18 @@ class RunNoticeTest(unittest.TestCase):
     def test_exit_zero_reports_done_with_titles(self):
         self.seed_stages()
         self.drive(["run", "--stage", "S", "--dir", self.project], run=self.ends(0))
+        self.assertEqual(len(self.sender.texts), 2)
         self.assertIn("proj S: done", self.sender.texts[1])
         self.assertIn("stage task", self.sender.texts[1])
 
-    def test_other_exit_reports_blocked_with_newest_block_line(self):
+    def test_other_exit_sends_start_only_and_keeps_exit_code(self):
         self.seed_stages()
         _block(self.work / "S" / "phases" / "01-old", "old reason\n", T0 - timedelta(hours=1))
         _block(self.work / "S", "new reason\nmore\n", T0 + timedelta(seconds=5))
         code = self.drive(["run", "--stage", "S", "--dir", self.project], run=self.ends(3))
         self.assertEqual(code, 3)
-        self.assertIn("proj S: blocked", self.sender.texts[1])
-        self.assertIn("exit code 3", self.sender.texts[1])
-        self.assertIn("new reason", self.sender.texts[1])
-        self.assertNotIn("old reason", self.sender.texts[1])
+        self.assertEqual(len(self.sender.texts), 1)
+        self.assertIn("proj S: start", self.sender.texts[0])
 
     def test_end_cost_is_the_stage_folder_total_with_no_start_cost(self):
         self.seed_stages()
@@ -191,7 +190,7 @@ class RunNoticeTest(unittest.TestCase):
         self.drive_metrics(["run", "--stage", "F/phases/01-a", "--dir", self.project], self.ends(0))
         self.assertIn("Run cost $3.00", self.sender.texts[1])
 
-    def test_exception_still_sends_end_then_propagates(self):
+    def test_exception_sends_no_end_then_propagates(self):
         self.seed_stages()
 
         def boom() -> int:
@@ -199,10 +198,9 @@ class RunNoticeTest(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             self.drive(["run", "--stage", "S", "--dir", self.project], run=boom)
-        self.assertEqual(len(self.sender.texts), 2)
-        self.assertIn("blocked", self.sender.texts[1])
+        self.assertEqual(len(self.sender.texts), 1)
 
-    def test_system_exit_still_sends_end_then_exits_with_its_code(self):
+    def test_system_exit_sends_no_end_and_exits_with_its_code(self):
         self.seed_stages()
 
         def leave() -> int:
@@ -211,7 +209,7 @@ class RunNoticeTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             self.drive(["run", "--stage", "S", "--dir", self.project], run=leave)
         self.assertEqual(caught.exception.code, 4)
-        self.assertIn("exit code 4", self.sender.texts[1])
+        self.assertEqual(len(self.sender.texts), 1)
 
     def test_marker_of_this_process_is_written_at_start(self):
         self.seed_stages()
@@ -281,7 +279,7 @@ class RunNoticeTest(unittest.TestCase):
         with self.assertLogs("pipeline.run_notice", level="ERROR") as logs:
             code = self.drive(["run", "--stage", "S", "--dir", self.project], run=lambda: 5)
         self.assertEqual(code, 5)
-        self.assertEqual(logs.output, ["ERROR:pipeline.run_notice:run notice failed: RuntimeError"] * 2)
+        self.assertEqual(logs.output, ["ERROR:pipeline.run_notice:run notice failed: RuntimeError"])
         self.assertNotIn("123456", "".join(logs.output))
 
     def test_unreadable_secrets_file_gives_no_sender_and_class_only(self):
@@ -320,7 +318,7 @@ class RunNoticeTest(unittest.TestCase):
         self.sender = _Sent(ok=False)
         code = self.drive(["run", "--stage", "S", "--dir", self.project], run=lambda: 2)
         self.assertEqual(code, 2)
-        self.assertEqual(len(self.sender.texts), 2)
+        self.assertEqual(len(self.sender.texts), 1)
 
     def test_unknown_sender_name_gives_no_sender_and_class_only(self):
         self.seed_stages()
@@ -344,8 +342,7 @@ class RunNoticeTest(unittest.TestCase):
         self.assertEqual(code, 7)
         self.assertEqual(ran, [1])
         self.assertEqual(logs.output, ["ERROR:pipeline.run_notice:run notice failed: IsADirectoryError"])
-        self.assertEqual(len(self.sender.texts), 1)  # the start text is lost; the blocked end does not read the plan
-        self.assertIn("proj F: blocked", self.sender.texts[0])
+        self.assertEqual(self.sender.texts, [])  # the start text is lost: it reads the plan folder, and a blocked end sends nothing
 
     def test_end_cost_error_keeps_exit_code_and_run(self):
         self.seed_stages()
@@ -356,11 +353,12 @@ class RunNoticeTest(unittest.TestCase):
         ran: list[int] = []
         with self.assertLogs("pipeline.run_notice", level="ERROR") as logs:
             code = run_notice.driver_run(
-                ["run", "--stage", "S", "--dir", self.project], self.environ, lambda: ran.append(1) or 4, lambda _work: self.sender, self.clock, cost_of=broken
+                ["run", "--stage", "S", "--dir", self.project], self.environ, lambda: ran.append(1) or 0, lambda _work: self.sender, self.clock, cost_of=broken
             )
-        self.assertEqual(code, 4)
+        self.assertEqual(code, 0)
         self.assertEqual(ran, [1])
         self.assertEqual(logs.output[0], "ERROR:pipeline.run_notice:run notice failed: OSError")
+        self.assertEqual(len(self.sender.texts), 1)  # the done end is lost; the start went out
         self.assertIn("proj S: started", self.sender.texts[0])
 
     def test_phase_form_counts_only_that_phase(self):
@@ -414,23 +412,21 @@ class RunNoticeEntryTest(unittest.TestCase):
     def notices(self, proc: subprocess.CompletedProcess) -> list[str]:
         return [line for line in proc.stderr.splitlines() if NOTICE_MARK in line]
 
-    def test_refused_in_process_sends_one_start_and_one_blocked_end(self):
+    def test_refused_in_process_sends_start_only_no_blocked_end(self):
         self.write_settings({"backlog_loop": {"sender": "none"}})
         proc = self.run_entry([NO_FIXER_FLAG])
         notices = self.notices(proc)
         self.assertEqual(proc.returncode, EXIT_BLOCKED, proc.stderr)
-        self.assertEqual(len(notices), 2, proc.stderr)
+        self.assertEqual(len(notices), 1, proc.stderr)
         self.assertEqual(sum("proj S: started" in line for line in notices), 1, proc.stderr)
-        self.assertEqual(sum("proj S: blocked" in line for line in notices), 1, proc.stderr)
 
-    def test_refused_supervised_sends_one_start_and_one_blocked_end_from_the_parent(self):
+    def test_refused_supervised_sends_start_only_from_the_parent(self):
         self.write_settings({"backlog_loop": {"sender": "none"}, FIXER_KEY: {FIXER_ENABLED_KEY: True, FIXER_MAX_RUNS_KEY: FIXER_MAX_RUNS_DEFAULT}})
         proc = self.run_entry([])
         notices = self.notices(proc)
         self.assertEqual(proc.returncode, EXIT_BLOCKED, proc.stderr)
-        self.assertEqual(len(notices), 2, proc.stderr)
+        self.assertEqual(len(notices), 1, proc.stderr)
         self.assertEqual(sum("proj S: started" in line for line in notices), 1, proc.stderr)
-        self.assertEqual(sum("proj S: blocked" in line for line in notices), 1, proc.stderr)
 
 
 if __name__ == "__main__":

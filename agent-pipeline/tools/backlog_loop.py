@@ -21,15 +21,19 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline import backlog_timer, claude
 from pipeline import session as session_mod
+from pipeline.backlog_checks import wave_held
 from pipeline.backlog_file import BacklogError
+from pipeline.backlog_gh import gh_login_refusal
 from pipeline.backlog_git import BacklogGit
 from pipeline.backlog_ports import LoopPorts
-from pipeline.backlog_send import http_post, make_sender
+from pipeline.backlog_send import http_post, make_sender, read_secrets
+from pipeline.backlog_state import LoopState
 from pipeline.backlog_timer import TimerError, TimerPorts
 from pipeline.backlog_wake import WakeSettings, wake
 from pipeline.configuration import LAUNCHER_KEY, ORCH_LOG, WORK_DIR, tool_cmd
 from pipeline.configuration.backlog import BACKLOG_WRAPPER
 from pipeline.configuration.backlog_loop import (
+    BACKLOG_GH_TOKEN_KEY,
     BACKLOG_LOOP_AGENT,
     BACKLOG_LOOP_BLOCK_FILES,
     BACKLOG_LOOP_CAP,
@@ -41,6 +45,9 @@ from pipeline.configuration.backlog_loop import (
     BACKLOG_LOOP_RETRY_KEY,
     BACKLOG_LOOP_RUN_CMD,
     BACKLOG_LOOP_SENDER_KEY,
+    BACKLOG_LOOP_STUCK_HOURS,
+    BACKLOG_LOOP_STUCK_HOURS_KEY,
+    BACKLOG_LOOP_WATCH_KEY,
     BACKLOG_PATH_VAR,
     BACKLOG_PROJECT_OPT,
     BACKLOG_RETRO_DIR,
@@ -53,6 +60,7 @@ from pipeline.configuration.backlog_loop import (
     BACKLOG_UNITS_DIR,
 )
 from pipeline.configuration.project import project as project_config
+from pipeline.stuck_reminder import StuckPorts, remind
 
 logger = logging.getLogger(__name__)
 
@@ -71,9 +79,12 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
     if cap < 1:  # refused here, once per wake, with the setting named: the picker would raise without it
         raise BacklogError(f"{BACKLOG_LOOP_KEY}.{BACKLOG_LOOP_CAP_KEY} must be at least 1, got {cap}: set it in pipeline.json")
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
+    gh_env = {
+        k: v for k, v in read_secrets(secrets_path, (BACKLOG_GH_TOKEN_KEY,)).items() if v
+    }  # the batch's GH_TOKEN: {} when the file, the key or its value is missing
     ports = LoopPorts(
-        command=_command_exit,
-        session=_session_usage,
+        command=lambda args, cwd, env, log_path: _command_exit(args, cwd, _with_env(gh_env, env), log_path),
+        session=lambda prompt, cwd, env: _session_usage(prompt, cwd, {**gh_env, **env}),
         send=make_sender(loop_cfg[BACKLOG_LOOP_SENDER_KEY], secrets_path, http_post),
         now=lambda: datetime.now(UTC),
     )
@@ -88,8 +99,19 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
         pause_command=f"{BACKLOG_WRAPPER} pause",
         message_limit=BACKLOG_TELEGRAM_MAX_CHARS,
         batch_cap=cap,
+        gh_refusal=lambda: gh_login_refusal(str(repo), gh_env),
+        watched=tuple(Path(folder) for folder in loop_cfg[BACKLOG_LOOP_WATCH_KEY]) if BACKLOG_LOOP_WATCH_KEY in loop_cfg else (repo,),
+        stuck_hours=loop_cfg.get(BACKLOG_LOOP_STUCK_HOURS_KEY, BACKLOG_LOOP_STUCK_HOURS),
+        driver_live=wave_held,
     )
     return ports, settings
+
+
+def _with_env(extra: Mapping[str, str], env: Mapping[str, str] | None) -> Mapping[str, str] | None:
+    """-> ENV with EXTRA added under it (ENV wins on a shared key); None stays None when EXTRA is empty."""
+    if not extra:
+        return env
+    return {**extra, **(env or {})}
 
 
 def real_timer_ports() -> TimerPorts:
@@ -158,6 +180,15 @@ def _uninstall(timer: TimerPorts | None) -> int:
     return 0
 
 
+def _remind_stuck(repo: Path, ports: LoopPorts, settings: WakeSettings) -> None:
+    """Run the stuck reminder over the watched folders of the loop at REPO. A failure is logged here and never stops the wake."""
+    stuck_ports = StuckPorts(now=ports.now, send=ports.send, driver_live=settings.driver_live)
+    try:
+        remind(LoopState(repo), settings.watched, stuck_ports, settings.stuck_hours, settings.message_limit)
+    except Exception:
+        logger.exception("stuck reminder of the loop at %s failed", repo)
+
+
 def main(
     argv: Sequence[str],
     build: Callable[[Path], tuple[LoopPorts, WakeSettings]] | None = None,
@@ -187,10 +218,16 @@ def main(
         repo = Path(name).resolve()
         try:
             ports, settings = build(repo)
-            wake(repo, ports, settings)
-        except Exception:  # one project's failure must not stop the others; the traceback is logged here, the batch state stays saved
+        except Exception:  # one project's failure must not stop the others; the traceback is logged here
             logger.exception("loop wake of %s failed", repo)
             code = FAILED_EXIT
+            continue
+        try:
+            wake(repo, ports, settings)
+        except Exception:  # the traceback is logged here, the batch state stays saved
+            logger.exception("loop wake of %s failed", repo)
+            code = FAILED_EXIT
+        _remind_stuck(repo, ports, settings)  # also while the loop is paused: the wake returns early then
     return code
 
 

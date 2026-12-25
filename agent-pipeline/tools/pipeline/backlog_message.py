@@ -17,12 +17,22 @@ LEFT = "left"
 SHORT_TITLE_CHARS = 60  # the most characters of an entry problem shown as its short title
 FAILURE_CHARS = 200  # the most characters of a batch failure shown; the rest of a log is left out
 REASON_CHARS = 200  # the most characters of an entry reason shown
-PROBLEM_CHARS = 400  # the most characters of an entry problem shown in a closed summary
 SUMMARY_CHARS = 200  # the most characters of one run summary line shown
-ELLIPSIS = "..."
+LEFT_OUT_RESERVE = 40  # characters kept free in a batch message for the line counting the body lines left out
+LANDED_CHARS = 600  # the most characters of a batch's landed sentence with every title; more titles are counted only
+STARTED = "started"  # the result word of a message about a run or batch that is under way
+DONE_RESULTS = frozenset({"done", "synced", "planned"})  # result words that end well; any other result is blocked
+EMOJI_STARTED = "🟡"  # state marks: at most one per line, and only on a title or an item line
+EMOJI_DONE = "✅"
+EMOJI_BLOCKED = "⛔"
+EMOJI_NEW = "🆕"
+SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")  # a whole sentence ends where this matches
+ABBREVIATION_END_RE = re.compile(r"(?<![A-Za-z])(?:e\.g|i\.e|vs|cf|viz|etc)\.?$", re.IGNORECASE)  # a period that ends an abbreviation, not a sentence
+CLAUSE_END_RE = re.compile(r"(?<=[,;:])\s+")  # a clause ends where this matches, when no sentence fits
 ORIGIN_SEPARATOR = "@"  # an origin is `project@batch`, or the bare project when no batch filed it
 REMOVED = "[removed]"
 NO_REASON = "no reason recorded"
+SEE_LOG = "see the batch log."  # shown for a failure or reason with no sentence or clause that fits
 TRACEBACK_HEADER = "Traceback (most recent call last):"
 SECRET_PATTERNS = (  # what never reaches a message: URLs, bot tokens, bearer values, named secrets and long opaque keys
     re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^\s'\"<>]*[^\s'\"<>.,;:)]", re.IGNORECASE),
@@ -121,8 +131,15 @@ def fit(head: Sequence[str], body: Sequence[str], tail: Sequence[str], limit: in
 
 
 def header(project: str, name: str, result: str) -> str:
-    """-> the first line of every loop notification: the project, the name, a colon and the result."""
-    return f"{plain(project)} {plain(name)}: {plain(result)}"
+    """-> the title line of every loop notification: the state mark of the result, the project, the name, a colon and the result."""
+    return f"{_state_emoji(result)} {plain(project)} {plain(name)}: {plain(result)}"
+
+
+def _state_emoji(result: str) -> str:
+    """-> the mark of a result: started, done (finished) or blocked (anything else, a failure or a skip)."""
+    if result == STARTED:
+        return EMOJI_STARTED
+    return EMOJI_DONE if result in DONE_RESULTS else EMOJI_BLOCKED
 
 
 def duration_line(seconds: float) -> str:
@@ -148,9 +165,9 @@ def start_message(project: str, name: str, tasks: int, limit: int) -> str:
 
 def batch_start_message(project: str, batch: str, ids: Sequence[str], titles: Sequence[str], pause_command: str, limit: int) -> str:
     """-> the text sent when a loop batch starts: the header, one plain line per entry (its id and title), the number of entries and the pause command."""
-    body = [f"- {plain(entry_id)}: {plain(title)}" for entry_id, title in zip(ids, titles, strict=True)]
+    body = [_item_line(f"- {plain(entry_id)}", plain(title)) for entry_id, title in zip(ids, titles, strict=True)]
     return fit(
-        [header(project, f"Later batch {batch}", "started")],
+        [header(project, f"batch {batch}", STARTED)],
         body,
         [f"Entries: {len(ids)}", f"Pause: {pause_command}"],
         limit,
@@ -159,15 +176,16 @@ def batch_start_message(project: str, batch: str, ids: Sequence[str], titles: Se
 
 def run_end_message(end: RunEnd, limit: int) -> str:
     """-> the text sent when a run ends: the header, one plain line per summary line, the duration and the cost."""
-    body = [_cut(plain(line), SUMMARY_CHARS) for line in end.summary]
+    body = [line for summary in end.summary if (line := _sentence(summary, SUMMARY_CHARS))]
     return fit([header(end.project, end.name, end.result)], body, [duration_line(end.seconds), cost_line(end.cost)], limit)
 
 
 def skip_message(project: str, reason: str, open_count: int, pause_command: str, limit: int) -> str:
     """-> the text sent when a wake starts no batch: the header, the reason, the number of open entries and the pause command."""
+    sentence = _sentence(_first_line(reason) or NO_REASON, REASON_CHARS) or SEE_LOG
     return fit(
         [header(project, "backlog loop", "skipped")],
-        [f"Reason: {_cut(_first_line(reason) or NO_REASON, REASON_CHARS)}"],
+        [f"Reason: {sentence}"],
         [f"Open entries: {open_count}", f"Pause: {pause_command}"],
         limit,
     )
@@ -175,31 +193,48 @@ def skip_message(project: str, reason: str, open_count: int, pause_command: str,
 
 def end_message(end: BatchEnd, limit: int) -> str:
     """-> the text sent when a batch ends: the result, the counts, one summary per entry, the filed entries, stale files, unparsed lines, the self-fed chain and the cost."""
-    head = [header(end.project, f"Later batch {end.batch}", end.result), duration_line(end.seconds)]
-    body = [] if end.failure is None else [f"Failure: {_cut(_first_line(end.failure), FAILURE_CHARS)}"]
-    body.append(_counts_line(end.outcomes))
+    head = [header(end.project, f"batch {end.batch}", end.result), duration_line(end.seconds), cost_line(end.run_cost)]
+    counts = _counts_line(end.outcomes)
+    tail = [
+        f"Self-fed: {end.self_fed}, chain cost ${end.chain_cost:.2f}",
+        *([f"Held back: {', '.join(plain(entry_id) for entry_id in end.held)}"] if end.held else []),
+        f"Pause: {end.pause_command}",
+    ]
+    room = limit - len("\n".join([*head, counts, *tail])) - len("\n") - LEFT_OUT_RESERVE
+    body = [_landed_sentence(end.outcomes, min(LANDED_CHARS, room))]
+    if end.failure is not None:
+        body.append(f"Failure: {_sentence(_first_line(end.failure), FAILURE_CHARS) or SEE_LOG}")
+    body.append(counts)
     for outcome in end.outcomes:
         body.extend(_outcome_lines(outcome))
     if end.filed:
         body.append("Filed by this batch:")
-        body.extend(f"- {entry.id}: {short_title(entry.problem)}" for entry in end.filed)
+        body.extend(_item_line(f"- {EMOJI_NEW} {entry.id}", short_title(entry.problem)) for entry in end.filed)
     if end.stale:
         body.append("Stale files: " + ", ".join(end.stale))
     if end.unparsed:
         body.append(f"Unparsed lines: {end.unparsed}")
-    held = [f"Held back: {', '.join(plain(entry_id) for entry_id in end.held)}"] if end.held else []
-    tail = [
-        f"Self-fed: {end.self_fed}, chain cost ${end.chain_cost:.2f}",
-        cost_line(end.run_cost),
-        *held,
-        f"Pause: {end.pause_command}",
-    ]
     return fit(head, body, tail, limit)
 
 
+def _landed_sentence(outcomes: Sequence[Outcome], chars: int) -> str:
+    """-> one sentence naming every landed task title in full when it fits chars, else a count-only sentence; or saying that none landed."""
+    titles = [plain(title).rstrip(".") for outcome in outcomes for title in outcome.landed]
+    if not titles:
+        return "No task landed."
+    noun = "task" if len(titles) == 1 else "tasks"
+    full = f"Landed {len(titles)} {noun}: {'; '.join(titles)}."
+    return full if len(full) <= chars else f"Landed {len(titles)} {noun}."
+
+
 def short_title(problem: str) -> str:
-    """-> the first line of an entry problem, plain, cut to SHORT_TITLE_CHARS with an ellipsis."""
-    return _cut(_first_line(problem), SHORT_TITLE_CHARS)
+    """-> the first line of an entry problem, plain, as its first whole sentence or clause (SHORT_TITLE_CHARS) without a trailing comma; "" when neither fits."""
+    return _first_fitting(_first_line(problem), SHORT_TITLE_CHARS).rstrip(",;:")
+
+
+def _item_line(label: str, title: str) -> str:
+    """-> the line of one entry: its label and title, or the label alone when the title is empty."""
+    return f"{label}: {title}" if title else label
 
 
 def plain(text: str) -> str:
@@ -216,15 +251,47 @@ def _first_line(text: str) -> str:
     return plain(lines[-1] if lines[0].startswith(TRACEBACK_HEADER) else lines[0])
 
 
-def _cut(text: str, chars: int) -> str:
-    """-> text when it fits chars, else its first chars - len(ELLIPSIS) characters and the ellipsis."""
-    return text if len(text) <= chars else text[: chars - len(ELLIPSIS)] + ELLIPSIS
+def _first_sentence(text: str) -> str:
+    """-> the text up to its first whole sentence end; the period of a common abbreviation does not end a sentence."""
+    for match in SENTENCE_END_RE.finditer(text):
+        head = text[: match.start()]
+        if ABBREVIATION_END_RE.search(head):
+            continue
+        return head
+    return text
+
+
+def _first_fitting(text: str, chars: int) -> str:
+    """-> the first whole sentence of text; when it is longer than chars, its first whole clause; "" when neither fits. Never cut inside a word or sentence."""
+    sentence = _first_sentence(text)
+    if len(sentence) <= chars:
+        return sentence
+    clause = CLAUSE_END_RE.split(sentence, maxsplit=1)[0]
+    return clause if len(clause) <= chars else ""
+
+
+def _brief(text: str, chars: int) -> str:
+    """-> the first whole sentence of text (see _first_fitting), then each following whole sentence that still fits chars; "" when none fits. Never cut inside a word or sentence."""
+    sentence = _first_sentence(text)
+    kept = _first_fitting(text, chars)
+    if kept != sentence:
+        return kept
+    rest = text[len(sentence) :].lstrip()
+    while rest:
+        following = _first_sentence(rest)
+        if len(kept) + 1 + len(following) > chars:
+            break
+        kept = f"{kept} {following}"
+        rest = rest[len(following) :].lstrip()
+    return kept
 
 
 def _sentence(text: str, chars: int) -> str:
-    """-> the plain text cut to chars, ending with a period unless it already ends with one."""
-    body = _cut(plain(text), chars)
-    return body if body.endswith(".") else body + "."
+    """-> the first whole sentence or clause of the plain text (see _brief), ending with a period; "" when none fits chars."""
+    body = _brief(plain(text), chars).rstrip(",;:")
+    if not body:
+        return ""
+    return body if body.endswith((".", "!", "?")) else body + "."
 
 
 def _counts_line(outcomes: Sequence[Outcome]) -> str:
@@ -236,6 +303,8 @@ def _outcome_lines(outcome: Outcome) -> list[str]:
     entry = outcome.entry
     if outcome.status == CLOSED:
         landed = "; ".join(plain(title) for title in outcome.landed) if outcome.landed else "no task title recorded"
-        return [f"Closed {entry.id}: {short_title(entry.problem)}", f"{_sentence(entry.problem, PROBLEM_CHARS)} Landed: {landed}."]
-    label = "Blocked" if outcome.status == BLOCKED else "Left"
-    return [f"{label} {entry.id}: {short_title(entry.problem)}", f"Why: {_sentence(_first_line(outcome.reason) or NO_REASON, REASON_CHARS)}"]
+        return [_item_line(f"{EMOJI_DONE} Closed {entry.id}", short_title(entry.problem)), f"Landed: {landed}."]
+    why_line = f"Why: {_sentence(_first_line(outcome.reason) or NO_REASON, REASON_CHARS) or SEE_LOG}"
+    if outcome.status == BLOCKED:
+        return [_item_line(f"{EMOJI_BLOCKED} Blocked {entry.id}", short_title(entry.problem)), why_line]
+    return [_item_line(f"Left {entry.id}", short_title(entry.problem)), why_line]
