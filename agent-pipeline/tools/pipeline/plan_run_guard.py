@@ -2,7 +2,8 @@
 
 import os
 
-from .configuration import OLD_RUN_DIR, OLD_RUN_NAME_FORMAT, PHASES_DIR, PLAN_FILE, REPORTS_DIR, REUSE_OPT, TASKS_FILE
+from .backlog_file import backlog_store
+from .configuration import BACKLOG_FEATURE_KIND, OLD_RUN_DIR, OLD_RUN_NAME_FORMAT, PHASES_DIR, PLAN_FILE, REPORTS_DIR, REUSE_OPT, TASKS_FILE
 from .plan_files import feature_dir
 from .prompt_move import move_prompt_notes
 
@@ -29,9 +30,15 @@ def run_refusal(a) -> str | None:
     return refusal(feature_dir(a))
 
 
+def queued_briefs(d: str) -> frozenset[str]:
+    """-> the src paths of the open feature entries of the project's backlog file (the briefs still queued, repo-relative)."""
+    store = backlog_store(d, os.environ)
+    return frozenset(src for e in store.entries() if e.kind == BACKLOG_FEATURE_KIND for src in e.src)
+
+
 def move_earlier_run_files(a) -> None:
-    """Move the batch prompt notes of the project into their work folders (printed old and new path), then the entries of the feature's reports dir into a new old-run folder; nothing is deleted. A missing or empty dir does nothing."""
-    for line in move_prompt_notes(a.dir, a.prompt_file):
+    """Move the batch prompt notes of the project into their work folders (printed old and new path), except the briefs of open feature entries, then the entries of the feature's reports dir into a new old-run folder; nothing is deleted. A missing or empty dir does nothing."""
+    for line in move_prompt_notes(a.dir, a.prompt_file, queued_briefs(a.dir)):
         print(line)
     reports = os.path.join(feature_dir(a), REPORTS_DIR)
     if not os.path.isdir(reports) or not os.listdir(reports):

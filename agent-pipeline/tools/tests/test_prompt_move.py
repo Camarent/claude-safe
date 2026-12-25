@@ -7,11 +7,13 @@ import os
 import shutil
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_plan, plan_run_guard, prompt_move
-from pipeline.configuration import BACKLOG_BATCH_PROMPT_FILE, SCOPE_NOTES_DIR, WORK_DIR
+from pipeline.backlog_file import BacklogStore
+from pipeline.configuration import BACKLOG_BATCH_PROMPT_FILE, BACKLOG_NOTES_PATH, SCOPE_NOTES_DIR, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -141,6 +143,28 @@ class PromptMoveRunEntryTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.note))
         self.assertTrue(os.path.exists(os.path.join(self.d, WORK_DIR, "f", BACKLOG_BATCH_PROMPT_FILE)))
         self.assertIn(self.note, out.getvalue())
+
+    def test_queued_feature_brief_note_stays_for_another_feature_run(self):
+        BacklogStore(os.path.join(self.d, BACKLOG_NOTES_PATH), "p").add_feature("problem", "done", self.note, Path(self.d))
+        args = cli_plan.build().parse_args(["run", "--feature", "g", "--prompt-file", self.pf, "--dir", self.d])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            plan_run_guard.move_earlier_run_files(args)
+        self.assertIn(f"kept {self.note}: named by an open feature entry", out.getvalue().splitlines())
+        self.assertTrue(os.path.exists(self.note))
+        self.assertFalse(os.path.exists(os.path.join(self.d, WORK_DIR, "f", BACKLOG_BATCH_PROMPT_FILE)))
+
+    def test_note_no_open_feature_entry_names_still_moves(self):
+        queued = os.path.join(self.notes, "other-prompt.md")
+        with open(queued, "w", encoding="utf-8") as f:
+            f.write("other brief\n")
+        BacklogStore(os.path.join(self.d, BACKLOG_NOTES_PATH), "p").add_feature("problem", "done", queued, Path(self.d))
+        args = cli_plan.build().parse_args(["run", "--feature", "g", "--prompt-file", self.pf, "--dir", self.d])
+        with contextlib.redirect_stdout(io.StringIO()):
+            plan_run_guard.move_earlier_run_files(args)
+        self.assertFalse(os.path.exists(self.note))
+        self.assertTrue(os.path.exists(os.path.join(self.d, WORK_DIR, "f", BACKLOG_BATCH_PROMPT_FILE)))
+        self.assertTrue(os.path.exists(queued))
 
     def test_dry_run_never_reaches_move_earlier_run_files(self):
         a = argparse.Namespace(dir=self.d, feature="g", prompt_file=self.pf, dry_run=True, model="sonnet", reuse=False, known_red=[])
