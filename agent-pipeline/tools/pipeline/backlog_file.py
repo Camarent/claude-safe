@@ -14,6 +14,7 @@ from typing import TypeVar
 
 from .configuration import (
     BACKLOG_DONE_MAX,
+    BACKLOG_FEATURE_KIND,
     BACKLOG_FIELD_BLOCKED,
     BACKLOG_FIELD_DONE,
     BACKLOG_FIELD_FROM,
@@ -242,23 +243,15 @@ class BacklogStore:
     def check_new(self, kind: str, problem: str, done: str, src: Sequence[str]) -> None:
         if kind not in BACKLOG_KINDS:
             raise BacklogError(f"kind {kind!r} is not one of {', '.join(BACKLOG_KINDS)}")
-        _check_value("problem", problem, BACKLOG_PROBLEM_MAX)
-        _check_value("done", done, BACKLOG_DONE_MAX)
-        for item in src:
-            _check_value("src", item)
-            if _SRC_SEP in item:
-                raise BacklogError(f"src {item!r} holds the src separator {_SRC_SEP!r}")
-        if reports_finished_work(problem) or reports_finished_work(done):
-            raise BacklogError("the entry reports finished work; file open work only")
+        _check_text(problem, done, src)
 
     def _append(self, lines: list[str], kind: str, problem: str, done: str, src: Sequence[str]) -> tuple[list[str], Entry]:
         number = next_number(lines)
         new = Entry(f"L{number}", self._clock().date().isoformat(), kind, problem, done, tuple(src), self.origin)
         return [*lines, render_line(new)], new
 
-    def add(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> Entry:
-        """-> the new open entry with the next id. Refuses bad values, a duplicate problem (names the existing id) and finished work."""
-        self.check_new(kind, problem, done, src)
+    def _add_unique(self, kind: str, problem: str, done: str, src: Sequence[str]) -> Entry:
+        """-> the new open entry under the lock; BacklogError naming the id when another entry has the same problem."""
 
         def change(lines: list[str]) -> tuple[list[str], Entry]:
             for entry in filter(None, map(parse_line, lines)):
@@ -267,6 +260,17 @@ class BacklogStore:
             return self._append(lines, kind, problem, done, src)
 
         return self.mutate(change)
+
+    def add(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> Entry:
+        """-> the new open entry with the next id. Refuses bad values, a duplicate problem (names the existing id) and finished work."""
+        self.check_new(kind, problem, done, src)
+        return self._add_unique(kind, problem, done, src)
+
+    def add_feature(self, problem: str, done: str, brief: str | os.PathLike[str], repo: Path) -> Entry:
+        """-> the new open feature entry whose one src is the repo-relative path of `brief` (relative to `repo`, or absolute inside it). Refuses a brief brief_file refuses, and what add refuses."""
+        src = (brief_file(repo, brief).relative_to(repo.resolve()).as_posix(),)
+        _check_text(problem, done, src)
+        return self._add_unique(BACKLOG_FEATURE_KIND, problem, done, src)
 
     def add_or_extend(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> Entry:
         """-> the entry with the same problem, its src values extended by the new ones; a new entry when none has the problem."""
@@ -314,6 +318,41 @@ class BacklogStore:
             return [*lines[:index], render_line(replace(entry, blocked=reason)), *lines[index + 1 :]], None
 
         self.mutate(change)
+
+
+def _check_text(problem: str, done: str, src: Sequence[str]) -> None:
+    _check_value("problem", problem, BACKLOG_PROBLEM_MAX)
+    _check_value("done", done, BACKLOG_DONE_MAX)
+    for item in src:
+        _check_value("src", item)
+        if _SRC_SEP in item:
+            raise BacklogError(f"src {item!r} holds the src separator {_SRC_SEP!r}")
+    if reports_finished_work(problem) or reports_finished_work(done):
+        raise BacklogError("the entry reports finished work; file open work only")
+
+
+def brief_file(repo: Path, brief: str | os.PathLike[str]) -> Path:
+    """-> the brief at `brief` (relative to `repo`, or absolute) as a resolved path inside `repo`. BacklogError naming the path when it is outside `repo`, a folder, missing or empty."""
+    root = repo.resolve()
+    path = (root / brief).resolve()
+    if not path.is_relative_to(root):
+        raise BacklogError(f"brief {path} is outside the repo {root}")
+    if path.is_dir():
+        raise BacklogError(f"brief {path} is a folder, not a file")
+    if not path.is_file():
+        raise BacklogError(f"brief {path} is missing")
+    if not path.read_bytes().strip():
+        raise BacklogError(f"brief {path} is empty")
+    return path
+
+
+def brief_path(repo: Path, entry: Entry) -> Path:
+    """-> the brief of the feature `entry`: its one src value, checked as brief_file checks it. BacklogError when `entry` is no feature or its src does not hold exactly one path."""
+    if entry.kind != BACKLOG_FEATURE_KIND:
+        raise BacklogError(f"entry {entry.id} is a {entry.kind} entry, not a {BACKLOG_FEATURE_KIND}: it has no brief")
+    if len(entry.src) != 1:
+        raise BacklogError(f"feature {entry.id} needs exactly one src, its brief path; it has {len(entry.src)}")
+    return brief_file(repo, entry.src[0])
 
 
 def backlog_store(folder: str | os.PathLike[str], environ: Mapping[str, str], path: str | os.PathLike[str] | None = None) -> BacklogStore:
