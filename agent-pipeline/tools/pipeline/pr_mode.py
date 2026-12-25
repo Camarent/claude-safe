@@ -126,9 +126,14 @@ def direct_flow(a) -> bool:
     return project(a.dir).get("pr") is False or not has_origin(a)
 
 
+def gh_needed(a) -> bool:
+    """True when the PR flow needs `gh` (derived branch, a GitHub `origin`, no `"pr": false` in pipeline.json). One predicate for every gh check, so no caller decides on its own."""
+    return project(a.dir).get("pr") is not False and derived(a) and has_origin(a) and github_origin(a)
+
+
 def gh_down(a) -> bool:
-    """True when the PR flow is wanted (derived branch, an `origin`, no `"pr": false`) and `gh auth status` explicitly fails: nothing merges the stage branch, the lead must. A probe that could not run is not a failure."""
-    return not getattr(a, "dry_run", False) and project(a.dir).get("pr") is not False and derived(a) and has_origin(a) and gh_auth(a) is False
+    """True when the PR flow is wanted (`gh_needed`) and `gh auth status` explicitly fails: nothing merges the stage branch, the lead must. A probe that could not run is not a failure."""
+    return not getattr(a, "dry_run", False) and gh_needed(a) and gh_auth(a) is False
 
 
 def sweep_active(a) -> bool:

@@ -95,6 +95,16 @@ class GhLoginRefusalTest(unittest.TestCase):
 
         self.assertEqual(refusal, "")
 
+    def test_pr_false_on_github_origin_gives_no_refusal_and_runs_no_probe(self):
+        self.use_origin(GITHUB_ORIGIN)
+        self.gh_returns(1)
+        self.enterContext(mock.patch.object(pr_mode, "project", return_value={"pr": False}))
+
+        refusal = gh_login_refusal(self.repo, {"GH_TOKEN": FAKE_GH_TOKEN})
+
+        self.assertEqual(refusal, "")
+        self.assertEqual(self.probe.calls, [])
+
     def test_probe_that_cannot_run_gives_no_refusal(self):
         self.use_origin(GITHUB_ORIGIN)
         self.probe.result = None
