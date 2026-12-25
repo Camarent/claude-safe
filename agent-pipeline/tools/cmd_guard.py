@@ -41,6 +41,7 @@ __all__ = [  # the names moved to cmd_guard_rules.py: re-exported here so the en
     "_sed_bad",
     "servectl_why",
     "later_why",
+    "BENIGN_REDIRECT",
     "busy_loop_why",
 ]
 
@@ -50,6 +51,7 @@ try:
     import denial_log
     from cmd_guard_rules import (
         ASSIGN_WORDS,
+        BENIGN_REDIRECT,
         _quiet_flag,
         _sed_bad,
         _sed_scripts,
@@ -267,7 +269,6 @@ def cd_git_why(segs):
 UNSAFE_DIR = re.compile(r"[~$`\"'\\*?\[\]{}()<>|&;!#=%]")  # a cd target the rewrite cannot carry over to `git -C` unchanged
 ANY_ARGS_OK = {"echo", "true", "false", ":", "printf"}  # never read the cwd by themselves
 STDIN_FILTERS = {"head", "tail", "wc", "sort", "uniq", "cat", "tac", "rev"}  # after a pipe with no file argument they read stdin
-BENIGN_REDIRECT = re.compile(r"\s\d?>&\d\b|\s\d?>\s*/dev/null\b")
 REDIRECT_SUBST = re.compile(f"{REDIRECT.pattern}|{SUBSTITUTION.pattern}")
 
 

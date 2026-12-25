@@ -52,22 +52,22 @@ LATER_RUN_OPTS = {
     "rg": ("--pre",),
     "mypy": ("--python-e",),
     "git grep": ("--op",),
-    "ruff": ("--fix", "--unsafe-fixes", "--add-noqa"),
-}  # long option prefixes that make a reader run a program or rewrite files: rg --pre COMMAND, mypy's unique abbreviations of --python-executable, git grep's abbreviations of --open-files-in-pager, ruff --fix and --add-noqa
+    "ruff": ("--fix", "--unsafe-fixes", "--add-noqa", "--add-ignore"),
+}  # long option prefixes that make a reader run a program or rewrite files: rg --pre COMMAND, mypy's unique abbreviations of --python-executable, git grep's abbreviations of --open-files-in-pager, ruff --fix, --add-noqa and --add-ignore
 LATER_RUN_SUBS = {"ruff": ("format",)}  # subcommands that make a reader rewrite files: `ruff format` (cmd_guard denies it, `ruff check` stays a reader)
-LATER_RUN_SHORT = {"git grep": "O"}  # short option letters that make a reader run a program: git grep -O<cmd>, also inside a cluster (-nO<cmd>)
-LATER_EXPANSIONS = (
-    "$",
-    "{",
-    "*",
-    "?",
-    "[",
-)  # characters a shell rewrites in a word (variables, brace expansion, glob patterns): cmd_guard cannot read such a word as data
-LATER_WRITE_MARKS = (">",)  # a word holding one of these is an output redirect (`> file`, `2>file`, `&>file`): a reader that writes a file is no reader
+LATER_RUN_SHORT = {
+    "git grep": "O",
+    "ruff": "o",
+}  # short option letters that make a reader run a program or write a file: git grep -O<cmd> (also inside a cluster, -nO<cmd>), ruff -o FILE
+LATER_GLOB_CHARS = ("{", "*", "?", "[")  # brace expansion and glob characters: unquoted, only a LATER_GLOB_READERS command may hold them
+LATER_GLOB_READERS = ("cat", "diff", "grep", "head", "ls", "stat", "tail", "wc")  # readers with no option that runs a program or writes a file
+LATER_EXPANSIONS = ("$",)  # characters that make any reader call unreadable for cmd_guard, unquoted or inside double quotes
+LATER_WRITE_MARKS = (">",)  # unquoted text holding one of these is an output redirect (`> file`, `2>file`, `&>file`): a reader that writes a file is no reader
 LATER_WRITE_OPTS = (
     "--output",
     "--output-file",
-)  # long options that name an output file (git diff --output=FILE, ruff --output-file FILE): cmd_guard denies them on a reader
+    "--junit-xml",
+)  # long options that name an output file (git diff --output=FILE, ruff --output-file FILE, mypy --junit-xml FILE): cmd_guard denies them on a reader
 LATER_SCRIPT = "later.py"  # the tool file of cs-later
 LATER_LOOP_SCRIPT = "later_loop.py"  # the tool file of the unattended later.md loop
 LATER_WRAPPER = next((n for n in cs_names() if n.endswith("later")), "cs-later")  # the wrapper name of later.py, resolved like SERVE_WRAPPER

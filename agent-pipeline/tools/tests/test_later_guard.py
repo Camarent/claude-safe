@@ -5,10 +5,12 @@ import io
 import json
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, TOOLS_DIR)
 import cmd_guard
 from cmd_guard_rules import later_why
 from pipeline.configuration import BASH_ALLOW, DEFAULT_FLAGS, LATER_AGENT_SUBCOMMANDS, LATER_LOOP_SCRIPT, LATER_SCRIPT, LATER_WRAPPER
@@ -196,6 +198,64 @@ class LaterGuardTest(unittest.TestCase):
             f"ruff check --output-file=agent-pipeline/tools/{LATER_SCRIPT} agent-pipeline/tools/{LATER_SCRIPT}",
         ):
             self.assertNotEqual(later_why([cmd]), "", cmd)
+
+    def test_quoted_patterns_harmless_redirects_and_reader_globs_pass(self):
+        script = f"agent-pipeline/tools/{LATER_SCRIPT}"
+        for cmd in (
+            f'grep -n "def .*store" {script}',
+            f"grep -n 'def ' {script} 2>/dev/null",
+            f"grep -n main {script} 2>&1",
+            f"git diff -- {script} 2>&1 | head -50",
+            f"git diff -- {script} 2>/dev/null",
+            f"grep -n '^def [a-z]' {script}",
+            f"grep -n '^def .*' {script}",
+            f"grep -n 'end$' {script}",
+            f"grep -n 'x$' {script}",
+            f'grep -n "[a-z]" {script}',
+            f"grep -n '-> int' {script}",
+            f"grep -c '{{' {script}",
+            f'lp find "what does {LATER_SCRIPT} do?"',
+            f"cat {script} 2>&1",
+            f"ls {script} agent-pipeline/tools/pipeline/later_*.py",
+            f"grep -rn '{LATER_SCRIPT}' agent-pipeline --include='*.py'",
+            f"git diff HEAD@'{{1}}' -- {script}",
+            f"git diff HEAD@{{1}} -- {script}",
+            f"git commit -m 'fix({LATER_SCRIPT}): a -> b' -- {script}",
+            f"git commit -m 'fix {LATER_SCRIPT}\n\nCo-Authored-By: A Name <a@example.com>' -- {script}",
+        ):
+            self.assertEqual(cmd_guard.verdict(cmd, True), "", cmd)
+
+    def test_unquoted_expansions_and_file_redirects_stay_denied(self):
+        script = f"agent-pipeline/tools/{LATER_SCRIPT}"
+        for cmd in (
+            f'grep "$(x)" {script}',
+            f'grep "$X" {script}',
+            f"rg x* {script}",
+            f"git diff {{--output=x,--stat}} -- {script}",
+            f"wc -l {script} > x.txt",
+            f"grep 'a' {script} 2>/dev/null >x",
+            f"grep \\' {script} > x \\'",
+            f"ruff check -o x {script}",
+            f"ruff check --add-ignore {script}",
+            f"mypy --junit-xml x {script}",
+        ):
+            self.assertNotEqual(later_why([cmd]), "", cmd)
+
+    def test_a_projects_own_later_script_may_run(self):
+        with tempfile.TemporaryDirectory() as project:
+            os.mkdir(os.path.join(project, "src"))
+            own = os.path.join(project, "src", LATER_SCRIPT)
+            with open(own, "w"):
+                pass
+            self.assertEqual(later_why([f"python3 {own} close"]), "")
+            self.addCleanup(os.chdir, os.getcwd())
+            os.chdir(project)
+            self.assertEqual(later_why([f"python3 src/{LATER_SCRIPT} close"]), "")
+            self.assertNotEqual(later_why(["cd /x", f"python3 src/{LATER_SCRIPT} close"]), "")
+            os.chdir(os.path.join(project, "src"))
+            self.assertNotEqual(later_why([f"python3 {LATER_SCRIPT} close"]), "")
+            os.chdir(TOOLS_DIR)
+            self.assertNotEqual(later_why([f"python3 ./{LATER_SCRIPT} close"]), "")
 
     def test_reader_chained_to_lead_call_denied(self):
         for cmd in (

@@ -15,6 +15,8 @@ from pipeline.configuration import (
     LATER_GIT_DIR_OPT,
     LATER_GIT_FLAG_OPTS,
     LATER_GIT_READERS,
+    LATER_GLOB_CHARS,
+    LATER_GLOB_READERS,
     LATER_LOOP_SCRIPT,
     LATER_READERS,
     LATER_RUN_OPTS,
@@ -33,6 +35,7 @@ from pipeline.configuration import (
 from pipeline.qrun_chain import strip_prefix
 from pipeline.serve_rule import start_refusal
 
+BENIGN_REDIRECT = re.compile(r"\s\d?>&\d\b|\s\d?>\s*/dev/null\b")  # a redirect that writes no file
 ASSIGN_WORDS = {"export", "declare", "typeset", "local", "readonly"}
 # a while, until or C-style for loop: its head, then its body between `do` and `done`; head and body stop at the next `do`, so a nested loop is matched on its own
 BUSY_LOOP = re.compile(
@@ -134,6 +137,8 @@ def servectl_why(segs):
 
 LATER_TOKEN = re.compile(r"[^\s()`'\"$;&|<>{}]+")  # a shell word, cut at quotes, substitution and operator characters
 LATER_SUBSTITUTIONS = ("$(", "`", "<(", ">(", "<<")  # text that runs a command from inside an argument, or feeds a here-string or heredoc into one
+LATER_QUOTED = re.compile(r'''\\.|'[^']*'|"(?:\\.|[^"\\])*"''')  # an escaped character or a quoted span
+LATER_REFLOG = re.compile(r"@\{\d+\}")  # a git reflog selector (HEAD@{1}): no brace expansion
 
 
 def _git_sub(words):
@@ -184,20 +189,32 @@ def _unwrap_wrappers(words):
     return words
 
 
-def _writes_output(words):
-    """-> True when WORDS holds an output redirect (LATER_WRITE_MARKS) or an option naming an output file (LATER_WRITE_OPTS, `--output=FILE` too)."""
-    return any(mark in w for w in words for mark in LATER_WRITE_MARKS) or any(w.split("=")[0] in LATER_WRITE_OPTS for w in words)
+def _shell_text(seg):
+    """-> SEG as far as the shell still rewrites it: quoted spans, escaped characters, reflog selectors and BENIGN_REDIRECT redirects blanked; a double-quoted span that holds `$` stays as `$`."""
+
+    def blank(m):
+        span = m.group(0)
+        return "$" if span[0] == '"' and "$" in re.sub(r"\\.", "", span) else "_"
+
+    return BENIGN_REDIRECT.sub(" ", LATER_REFLOG.sub("_", LATER_QUOTED.sub(blank, seg)))
 
 
-def _command_is_data(words):
+def _writes_output(words, bare):
+    """-> True when BARE (`_shell_text`) holds an output redirect (LATER_WRITE_MARKS) or WORDS an option naming an output file (LATER_WRITE_OPTS, `--output=FILE` too)."""
+    return any(mark in bare for mark in LATER_WRITE_MARKS) or any(w.split("=")[0] in LATER_WRITE_OPTS for w in words)
+
+
+def _command_is_data(words, bare):
     """-> True when WORDS (at least a command word and a second word, wrappers removed) is an agent's own cs-later call or a reader call
-    that runs no program, writes no output (LATER_WRITE_MARKS, LATER_WRITE_OPTS) and names no LATER_EXPANSIONS character. Any other command gives False."""
+    that runs no program, writes no output (LATER_WRITE_MARKS, LATER_WRITE_OPTS) and leaves no LATER_EXPANSIONS character in BARE (`_shell_text`),
+    nor a LATER_GLOB_CHARS one unless it is a LATER_GLOB_READERS command. Any other command gives False."""
     name, sub = os.path.basename(words[0]), words[1]
     if name == LATER_WRAPPER:
         return sub in LATER_AGENT_SUBCOMMANDS
-    if any(mark in w for w in words for mark in LATER_EXPANSIONS):
+    marks = LATER_EXPANSIONS if name in LATER_GLOB_READERS else LATER_EXPANSIONS + LATER_GLOB_CHARS
+    if any(mark in bare for mark in marks):
         return False
-    if _writes_output(words):
+    if _writes_output(words, bare):
         return False
     if name == "git":
         git_sub = _git_sub(words)
@@ -212,7 +229,7 @@ def _command_is_data(words):
 def _words_are_data(seg):
     """-> True when the later.md tool names in SEG are only arguments: SEG holds no substitution and its command is a known reader
     (LATER_READERS, `git` with a LATER_GIT_READERS subcommand, `sed -n` print-only, `find` without a LATER_FIND_RUN option; none of them runs a program
-    through a LATER_RUN_OPTS or LATER_RUN_SHORT option, and no word holds a LATER_EXPANSIONS character) or an agent's own cs-later call,
+    through a LATER_RUN_OPTS or LATER_RUN_SHORT option, and the shell rewrites nothing that matters, see `_command_is_data`) or an agent's own cs-later call,
     each optionally behind `snip`, `snip run [--]` or `cs-qrun --`. The words come from shlex, so quotes and escapes resolve as the shell resolves them; unbalanced quotes give False."""
     if any(mark in seg for mark in LATER_SUBSTITUTIONS):
         return False
@@ -220,7 +237,17 @@ def _words_are_data(seg):
         words = _unwrap_wrappers(shlex.split(seg))
     except ValueError:  # unbalanced quotes: the segment is judged as a command
         return False
-    return len(words) >= 2 and _command_is_data(words)
+    return len(words) >= 2 and _command_is_data(words, _shell_text(seg))
+
+
+def _foreign_script(word, segs):
+    """-> True when WORD is a path to an existing file of another project that only shares the script name: it has a folder part, that folder does not
+    hold this module, and no segment of SEGS changes the folder a relative WORD is read from."""
+    if not os.path.dirname(word) or not os.path.isfile(word):
+        return False
+    if not os.path.isabs(word) and any(seg.lstrip("({ ").split()[:1] in (["cd"], ["pushd"]) for seg in segs):
+        return False
+    return not os.path.isfile(os.path.join(os.path.dirname(os.path.realpath(word)), os.path.basename(__file__)))
 
 
 def _later_words(segs):
@@ -232,7 +259,8 @@ def _later_words(segs):
         for m in LATER_TOKEN.finditer(seg):
             word = m.group(0).rsplit("=", 1)[-1].lstrip("!")  # `NAME=cs-later` env or git -c value, `!cs-later` git alias
             name = os.path.basename(word)
-            if name in names:
+            whole = m.start() == 0 or seg[m.start() - 1].isspace()  # not the tail of `$DIR/...`
+            if name in names and not (name != LATER_WRAPPER and whole and _foreign_script(word, segs)):
                 yield name, seg[m.end() :]
 
 
@@ -249,6 +277,7 @@ def later_why(segs):
         if sub not in LATER_AGENT_SUBCOMMANDS:
             return (
                 f"An agent may run only {allowed} of cs-later: `{LATER_WRAPPER} add ...` files a later.md entry, `{LATER_WRAPPER} list` shows the open ones. "
-                "Other subcommands belong to the lead."
+                "Other subcommands belong to the lead. A search or read that names these files passes only without `$`, a redirect to a file, "
+                "a run or output option, or an unquoted glob outside " + ", ".join(LATER_GLOB_READERS) + "."
             )
     return ""
