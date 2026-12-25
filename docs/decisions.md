@@ -547,3 +547,10 @@ Later items of the efficiency report (section 4 flag thresholds, Opus escalation
 - Old entries convert through a JSON map file, not a rewrite: each `match` must name exactly one unparsed line, so no old text is changed or lost by a guess, and a line the map does not name stays as it was.
 - Agents may run `cs-later add` and `list` only: an agent may file a finding, but closing, blocking, pausing or running the loop stays with the lead, who decides what the batch takes.
 - The behaviour is described in docs/modules/later.md, sections C1 and C3.
+
+## Loop queue, features and run notices (loop-queue, task-11)
+
+- Features get a separate subcommand, `queue-feature`, not a new kind of `add`: a feature needs its own brief and runs alone, so it stays a lead-only command that a loop session is refused. Small entries keep `add`.
+- One roadmap per project: the queue of a project is one FIFO queue, so the loop never runs two queues for one checkout and the owner reads one order of work.
+- The planner reports inside a loop batch, the driver does not: the loop sends the driver's end message, since it knows the batch result. The planner has no batch-level end, so it sends its own end (planned, or plan failed) also inside a batch.
+- The behaviour is described in docs/modules/backlog.md, sections C14 and C15, and the run notices in docs/modules/scripts.md.
