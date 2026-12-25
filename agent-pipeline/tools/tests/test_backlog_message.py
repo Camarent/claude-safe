@@ -34,6 +34,8 @@ def write_metrics(folder: Path, rows: list[dict]) -> None:
 def end_of(**changes) -> backlog_message.BatchEnd:
     base = backlog_message.BatchEnd(
         batch="backlog-auto-1",
+        project="proj",
+        seconds=0.0,
         result="synced",
         failure=None,
         outcomes=(),
@@ -215,10 +217,10 @@ class SecretTest(unittest.TestCase):
             ("dXNlcjpwYXNz", "Authorization: Basic dXNlcjpwYXNz"),
         ):
             with self.subTest(reason=reason):
-                self.assertNotIn(secret, backlog_message.skip_message(reason, 1, PAUSE, LIMIT))
+                self.assertNotIn(secret, backlog_message.skip_message("proj", reason, 1, PAUSE, LIMIT))
 
     def test_skip_reason_url_is_removed(self):
-        self.assert_clean(backlog_message.skip_message(f"cannot reach {SECRET_URL}", 1, PAUSE, LIMIT), TOKEN)
+        self.assert_clean(backlog_message.skip_message("proj", f"cannot reach {SECRET_URL}", 1, PAUSE, LIMIT), TOKEN)
 
     def assert_plain_removes(self, secret: str) -> None:
         text = backlog_message.plain(f"git error near {secret} here")
@@ -258,15 +260,80 @@ class EmptyReasonTest(unittest.TestCase):
 
 class SkipMessageTest(unittest.TestCase):
     def test_long_multi_line_reason_is_cut_to_its_first_line(self):
-        text = backlog_message.skip_message("x" * 5000 + "\nlog line", 1, PAUSE, LIMIT)
+        text = backlog_message.skip_message("proj", "x" * 5000 + "\nlog line", 1, PAUSE, LIMIT)
         self.assertIn("Reason: " + "x" * 197 + "...", text)
         self.assertNotIn("log line", text)
 
     def test_skip_gives_reason_open_count_and_pause(self):
-        text = backlog_message.skip_message("working tree is dirty", 4, PAUSE, LIMIT)
+        text = backlog_message.skip_message("proj", "working tree is dirty", 4, PAUSE, LIMIT)
         self.assertIn("Reason: working tree is dirty", text)
         self.assertIn("Open entries: 4", text)
         self.assertIn(f"Pause: {PAUSE}", text)
+
+
+class HeaderTest(unittest.TestCase):
+    def test_end_message_opens_with_the_header(self):
+        text = backlog_message.end_message(end_of(), LIMIT)
+        self.assertTrue(text.startswith("proj Later batch backlog-auto-1: synced\n"), text)
+
+    def test_skip_message_opens_with_the_header(self):
+        text = backlog_message.skip_message("proj", "working tree is dirty", 1, PAUSE, LIMIT)
+        self.assertTrue(text.startswith("proj backlog loop: skipped\n"), text)
+
+    def test_start_message_opens_with_the_header(self):
+        text = backlog_message.start_message("proj", "planner", 2, LIMIT)
+        self.assertTrue(text.startswith("proj planner: started\n"), text)
+
+    def test_run_end_message_opens_with_the_header(self):
+        end = backlog_message.RunEnd(project="proj", name="planner", result="failed", seconds=5, cost=0.5, summary=())
+        self.assertTrue(backlog_message.run_end_message(end, LIMIT).startswith("proj planner: failed\n"))
+
+
+class StartMessageTest(unittest.TestCase):
+    def test_start_message_gives_project_name_and_task_count(self):
+        text = backlog_message.start_message("proj", "planner", 3, LIMIT)
+        self.assertEqual(text, "proj planner: started\nTasks: 3")
+
+
+class RunEndMessageTest(unittest.TestCase):
+    def test_run_end_message_gives_result_duration_cost_and_summary(self):
+        end = backlog_message.RunEnd(project="proj", name="planner", result="done", seconds=3661, cost=1.5, summary=("Plan written",))
+        text = backlog_message.run_end_message(end, LIMIT)
+        self.assertEqual(text, "proj planner: done\nPlan written\nDuration: 1h 1m\nRun cost $1.50 (list-price estimate)")
+
+    def test_summary_drops_urls_and_tokens(self):
+        token = "123456:" + "A" * 35
+        url = "https://api.example.test/bot123"
+        end = backlog_message.RunEnd(project="proj", name="planner", result="failed", seconds=1, cost=0.0, summary=(f"sent to {url} with {token}",))
+        text = backlog_message.run_end_message(end, LIMIT)
+        self.assertNotIn(token, text)
+        self.assertNotIn(url, text)
+
+    def test_over_long_summary_stays_within_limit(self):
+        end = backlog_message.RunEnd(project="proj", name="planner", result="done", seconds=1, cost=0.0, summary=("word " * 2000,))
+        text = backlog_message.run_end_message(end, 600)
+        self.assertLessEqual(len(text), 600)
+        self.assertIn("Duration: 1s", text)
+
+
+class DurationLineTest(unittest.TestCase):
+    def test_duration_reads_as_seconds_minutes_or_hours_and_minutes(self):
+        cases = ((0, "Duration: 0s"), (59, "Duration: 59s"), (60, "Duration: 1m"), (3661, "Duration: 1h 1m"))
+        for seconds, expected in cases:
+            with self.subTest(seconds=seconds):
+                self.assertEqual(backlog_message.duration_line(seconds), expected)
+
+
+class HeldLineTest(unittest.TestCase):
+    def test_held_line_is_listed_only_when_a_feature_is_held(self):
+        text = backlog_message.end_message(end_of(), LIMIT)
+        self.assertNotIn("Held back", text)
+        text = backlog_message.end_message(end_of(held=("L4", "L5")), LIMIT)
+        self.assertIn("Held back: L4, L5", text)
+
+    def test_end_message_adds_the_duration(self):
+        text = backlog_message.end_message(end_of(seconds=125), LIMIT)
+        self.assertIn("Duration: 2m", text)
 
 
 class FitTest(unittest.TestCase):

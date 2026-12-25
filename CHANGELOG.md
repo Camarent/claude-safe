@@ -3,6 +3,32 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.48] - 2026-12-25
+
+### Added
+
+- write a feature batch with its brief as the prompt
+- add the queue picker with batch cap, features alone and held features
+- queue a feature with its brief, lead only
+- add batch cap, feature kind, run notice and manual block settings
+
+### Fixed
+
+- refuse a non-UTF-8 or unreadable brief instead of raising
+- sort configuration imports in backlog_finish
+- add KEEP reason to the three BLE001 suppressions
+- sort the loop imports and combine the nested with in the wake test for ruff
+- type the planner notice summary so mypy passes
+- guard run notice start cost and cover C10 and C13 sends
+- a stale manual block file does not give up a new block
+- sort the datetime import in backlog_wake
+
+### Changed
+
+- missing-key notice sentence matches make_notice_sender
+- repoint stale cli_feature cite in runtime-sessions
+- fix notice sender, message builder and batch_cap pointers
+
 ## [0.6.47] - 2026-12-25
 
 ### Added

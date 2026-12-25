@@ -54,12 +54,17 @@ BACKLOG_LOOP_SENDER_KEY = "sender"  # the setting that names the notification se
 BACKLOG_LOOP_REPLANS_KEY = "replans"  # the setting of the most re-plans one batch may get
 BACKLOG_LOOP_RETRY_KEY = "retry_sessions"  # the setting of the most retry sessions one batch may get
 BACKLOG_LOOP_RESUME_KEY = "resume_max"  # the setting of the most resumes of one paused batch
+BACKLOG_LOOP_CAP_KEY = "batch_cap"  # the setting of the most queue entries one batch may take
+BACKLOG_LOOP_CAP = 30  # the batch_cap value when pipeline.json does not set it
 BACKLOG_LOOP_DEFAULT = {  # the backlog_loop setting when pipeline.json does not set it; a project value replaces the whole object
     BACKLOG_LOOP_SENDER_KEY: BACKLOG_SENDER_TELEGRAM,
     BACKLOG_LOOP_REPLANS_KEY: 1,
     BACKLOG_LOOP_RETRY_KEY: 2,
     BACKLOG_LOOP_RESUME_KEY: 3,
+    BACKLOG_LOOP_CAP_KEY: BACKLOG_LOOP_CAP,
 }
+BACKLOG_MANUAL_BLOCK = "manual check for the lead"  # the block file text a feature phase writes when it waits for a person
+BACKLOG_REASON_MANUAL = "a person must check: {check}"  # the block reason of a phase that waits for a person; {check} is the check the person makes
 BACKLOG_BATCH_TIME_FORMAT = "%Y%m%d-%H%M%S"  # the strftime format of the time part of a batch folder name, after BACKLOG_BATCH_PREFIX
 BACKLOG_BATCH_FEEDBACK_DIR = "feedback"  # the folder under a batch folder that holds the open entries file
 BACKLOG_BATCH_ENTRIES_FILE = "entries.md"  # the open backlog entries of a batch, one line each, unchanged from the backlog file

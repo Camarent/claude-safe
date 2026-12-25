@@ -19,6 +19,7 @@ from .briefs import NAV
 from .cli_plan import mark_phase_done
 from .configuration import (
     AUDITS_DIR,
+    BACKLOG_MANUAL_BLOCK,
     BLOCKED_FILE,
     CARRIED_NOT_NEEDED,
     CARRIED_SECTION,
@@ -367,7 +368,7 @@ def _run_phase(a, phase):
         return rc  # 3 limit, 4 asks the lead (also the last phase's master-merge pause)
     manual = manual_tag(phase["done_when"])
     if manual is not None:
-        return block(a, f"phase {phase['dir']}: manual check for the lead (not run by the driver): {manual}\nWhen it holds, mark the phase done and rerun.")
+        return block(a, f"phase {phase['dir']}: {BACKLOG_MANUAL_BLOCK} (not run by the driver): {manual}\nWhen it holds, mark the phase done and rerun.")
     ok, out = run_done_when(a, phase)
     if not ok:
         return block(a, f"phase {phase['dir']}: done_when failed: `{phase['done_when']}`\n{out}")

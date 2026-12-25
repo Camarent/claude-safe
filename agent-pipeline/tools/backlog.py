@@ -9,6 +9,7 @@
     cs-backlog pause | resume [--repo R]                                          set or clear the loop's pause flag
     cs-backlog convert --map PATH [--repo R]                                      convert old unparsed lines through a JSON map file
     cs-backlog move --from PATH [--repo R]                                        fold an existing queue file into the backlog file, then remove it
+    cs-backlog queue-feature --problem TEXT --done TEXT --prompt-file PATH [--repo R]   file a feature with its brief (relative to the repo); lead only, refused in a batch
     cs-backlog run ID... [--repo R]                                               run the chosen entries as one batch through the loop, under the loop lock
 
 --repo defaults to the main checkout of the current directory, so a worktree writes to the main checkout's file.
@@ -29,7 +30,7 @@ from pipeline.backlog_move import move
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_state import LoopState
 from pipeline.backlog_wake import WakeSettings, run_chosen
-from pipeline.configuration import BACKLOG_KINDS
+from pipeline.configuration import BACKLOG_KINDS, ENV_BACKLOG_BATCH
 
 
 def _repo(repo_arg: str | None, cwd: Path) -> Path:
@@ -45,6 +46,13 @@ def _store(repo: Path, environ: Mapping[str, str]) -> BacklogStore:
 
 def _add(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
     entry = _store(repo, environ).add(args.kind, args.problem, args.done, args.src or [])
+    print(render_line(entry))
+
+
+def _queue_feature(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
+    if environ.get(ENV_BACKLOG_BATCH):
+        raise BacklogError(f"queue-feature is refused in a batch ({ENV_BACKLOG_BATCH} is set): a loop session never queues a feature, nothing written")
+    entry = _store(repo, environ).add_feature(args.problem, args.done, args.prompt_file, repo)
     print(render_line(entry))
 
 
@@ -126,6 +134,11 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--problem", required=True, help="the open problem, in one line")
     add.add_argument("--done", required=True, help="what done looks like, in one line")
     add.add_argument("--src", action="append", metavar="S", help="a source the entry came from; repeat for each")
+
+    queue_feature = command("queue-feature", _queue_feature, "file a feature with its own brief; the lead only")
+    queue_feature.add_argument("--problem", required=True, help="the feature, in one line")
+    queue_feature.add_argument("--done", required=True, help="what done looks like, in one line")
+    queue_feature.add_argument("--prompt-file", required=True, metavar="PATH", help="the brief of the feature, relative to the repo or absolute inside it")
 
     command("list", _list, "show the open, blocked and unparsed lines")
 

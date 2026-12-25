@@ -1,6 +1,6 @@
 ---
 paths: [agent-pipeline/tools/backlog.py, agent-pipeline/tools/backlog_loop.py, agent-pipeline/tools/pipeline/backlog_*.py, agent-pipeline/tools/pipeline/configuration/backlog*.py]
-summary: the backlog file (.notes/backlog.md), its entry format and cs-backlog tool (add, list, close, block, convert, move, run ID...), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal while a batch holds the loop lock, wake order, giving up, notification, timer and how-to
+summary: the backlog file (.notes/backlog.md), its entry format and cs-backlog tool (add, list, close, block, convert, move, run ID..., queue-feature), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal while a batch holds the loop lock, wake order, giving up, notification, timer, the queue of features with its batch cap and held features, and how-to
 ---
 # backlog
 
@@ -37,7 +37,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
 - A problem that duplicates an open entry is refused, so a second run of the map does not double the entries.
 
 ## C3 Agents and permissions
-- A caller with an agent type may run `add` and `list` only. It never runs `close`, `block`, `pause`, `resume`, `convert`, `move`, `run` or the loop tool.
+- A caller with an agent type may run `add` and `list` only. It never runs `close`, `block`, `pause`, `resume`, `convert`, `move`, `run`, `queue-feature` or the loop tool.
 - The lead may run all subcommands.
 - The loop calls the library directly. It uses the launcher setting of the project and adds no permission flag.
 - The guard that enforces this reads the command text, including command substitution and backtick forms.
@@ -49,6 +49,7 @@ The backlog file holds the work that waits for a later batch: one line per item.
   - `replans`: re-plans of one batch after plan-review gaps (default 1).
   - `retry_sessions`: retry sessions of one batch before the failed step runs again (default 2).
   - `resume_max`: resumes of one unfinished batch before it is given up (default 3).
+  - `batch_cap`: most small queue entries in one batch (default 30); at least 1.
 - The watched projects are the `--project` arguments that install writes, not a setting.
 
 ## C5 Loop state
@@ -107,6 +108,7 @@ No step before the resume or the start call runs a model. Entries added during a
 - Only `install` writes the units and enables the timer. `uninstall` disables it and removes the units.
 - No other script installs or starts the timer: `run.sh`, the Dockerfile, the entrypoint and the config sync never do.
 - Install needs `systemctl` on `PATH`. A project that is not a git checkout is refused before any file is written.
+- The queue rules (C14, C15) must be in place before the timer is installed: a timer that runs an older loop starts batches the queue rules would hold back.
 
 ## C10 Line cites
 - This contract names symbols only. It has no line cites.
@@ -131,6 +133,23 @@ No step before the resume or the start call runs a model. Entries added during a
 - While the loop lock is held and the open batch is not the batch the driver runs for (`CS_BACKLOG_BATCH`), a hand-started driver is refused: its message says the backlog loop holds the lock and only the batch's own driver may run.
 - The check runs before the driver starts any step. A free lock, or the batch's own name, lets the run go on.
 - An unreadable batch state refuses the run; it names no batch.
+
+## C14 Queue of a project and features
+- The queue of a project is one FIFO queue of small entries and features, read in queue order (`queue_order`). A project has one roadmap: the queue is that roadmap, and no second queue runs beside it.
+- `batch_cap` (the `backlog_loop` setting, default 30, see the C4 keys) is the most small entries one batch takes.
+- `next_batch` picks the next batch: a ready feature alone, or up to `batch_cap` small entries, oldest first. The next ready feature stops the pick, so a feature never shares a batch with other entries.
+- A feature is held when a blocked feature comes before it in queue order (`held_features`). A held feature waits until the blocked feature before it is released.
+- Blocked entries are skipped, never picked.
+- `cs-backlog queue-feature --problem TEXT --done TEXT --prompt-file PATH` files a feature with its own brief. The brief is relative to the repo, or absolute inside it. The lead only runs it. A loop session never runs it: it is refused when `CS_BACKLOG_BATCH` is set, and nothing is written.
+- A feature has the kind `feature`, which is not one of the small kinds of C1.
+- A feature batch writes its brief as the batch prompt (`write_feature_batch`). A feature whose brief cannot be read is blocked with its reason. The loop sends one message that names it, and no batch folder or state is written.
+- A feature phase that waits for a person writes the block text `manual check for the lead`. The batch then gives up with the reason `a person must check: <check>` and its ids are blocked. The lead does the check, then releases the entry with `cs-backlog block ID --clear`.
+- `cs-backlog run ID` runs one feature as its own batch under the loop lock (see C12). Given with other ids, a feature refuses the run before any folder is written.
+- The wake, the give-up and the skip texts, and the run notices of docs/modules/scripts.md, share one message format: the message builders of backlog_message.py (`skip_message`, `end_message`) and the run notices (`run_end_message`, `start_message`), each with counts, ids, short titles and the reason, so one reader can follow every message.
+
+## C15 Released features and batch rules
+- A released feature starts a new batch. Its old work stays on the parked branch of the giving-up step (C7); the new batch never reuses that branch.
+- The queue rules of C14 must be in place before the timer is installed (see C9).
 
 ## Invariants and gotchas
 - A batch never starts on a dirty checkout or off the release branch.

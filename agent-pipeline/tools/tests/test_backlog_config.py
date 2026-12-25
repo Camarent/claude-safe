@@ -13,6 +13,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 BACKLOG_NAMES = (
     "BACKLOG_KINDS",
+    "BACKLOG_FEATURE_KIND",
     "BACKLOG_PROBLEM_MAX",
     "BACKLOG_DONE_MAX",
     "BACKLOG_FIELD_SEP",
@@ -64,9 +65,13 @@ LOOP_NAMES = (
     "BACKLOG_LOOP_REPLANS_KEY",
     "BACKLOG_LOOP_RETRY_KEY",
     "BACKLOG_LOOP_RESUME_KEY",
+    "BACKLOG_LOOP_CAP_KEY",
+    "BACKLOG_LOOP_CAP",
     "BACKLOG_LOOP_DEFAULT",
+    "BACKLOG_MANUAL_BLOCK",
+    "BACKLOG_REASON_MANUAL",
 )
-LOOP_SETTINGS = {"sender": "telegram", "replans": 1, "retry_sessions": 2, "resume_max": 3}
+LOOP_SETTINGS = {"sender": "telegram", "replans": 1, "retry_sessions": 2, "resume_max": 3, "batch_cap": 30}
 
 
 def _project_with(workspace: str, loop_setting: dict) -> dict:
@@ -84,6 +89,10 @@ class BacklogConfigValuesTest(unittest.TestCase):
         self.assertTrue(backlog.BACKLOG_WRAPPER.endswith("backlog"))
         self.assertEqual(backlog.BACKLOG_AGENT_SUBCOMMANDS, ("add", "list"))
 
+    def test_feature_kind_is_not_an_entry_kind(self):
+        self.assertEqual(backlog.BACKLOG_FEATURE_KIND, "feature")
+        self.assertNotIn(backlog.BACKLOG_FEATURE_KIND, backlog.BACKLOG_KINDS)
+
     def test_loop_values(self):
         self.assertEqual(backlog_loop.BACKLOG_LOOP_STATE_DIR, "backlog-loop-state")
         self.assertEqual(backlog_loop.BACKLOG_TELEGRAM_MAX_CHARS, 4096)
@@ -94,6 +103,8 @@ class BacklogConfigValuesTest(unittest.TestCase):
             ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"),
         )
         self.assertEqual(backlog_loop.BACKLOG_LOOP_DEFAULT, LOOP_SETTINGS)
+        self.assertEqual((backlog_loop.BACKLOG_LOOP_CAP_KEY, backlog_loop.BACKLOG_LOOP_CAP), ("batch_cap", 30))
+        self.assertEqual(backlog_loop.BACKLOG_LOOP_DEFAULT[backlog_loop.BACKLOG_LOOP_CAP_KEY], backlog_loop.BACKLOG_LOOP_CAP)
 
 
 class BacklogLoopProjectDefaultsTest(unittest.TestCase):
@@ -105,7 +116,7 @@ class BacklogLoopProjectDefaultsTest(unittest.TestCase):
         self.assertEqual(cfg.project(tracked_mkdtemp())[backlog_loop.BACKLOG_LOOP_KEY], LOOP_SETTINGS)
 
     def test_each_project_value_replaces_its_default(self):
-        for key, new in (("sender", "none"), ("replans", 4), ("retry_sessions", 5), ("resume_max", 6)):
+        for key, new in (("sender", "none"), ("replans", 4), ("retry_sessions", 5), ("resume_max", 6), ("batch_cap", 7)):
             with self.subTest(key=key):
                 workspace = tracked_mkdtemp()
                 setting = {**LOOP_SETTINGS, key: new}

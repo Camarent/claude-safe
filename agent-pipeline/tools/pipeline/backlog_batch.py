@@ -33,14 +33,27 @@ def batch_name(now: datetime, taken: Collection[str] = ()) -> str:
     return name
 
 
+def _write_feedback(folder: Path, entries: Sequence[Entry]) -> None:
+    """Write the entries, one rendered line each, to the feedback file of the batch folder."""
+    feedback = folder / BACKLOG_BATCH_FEEDBACK_DIR / BACKLOG_BATCH_ENTRIES_FILE
+    write_text(feedback, "".join(f"{render_line(entry)}\n" for entry in entries))
+
+
 def write_batch(folder: Path, entries: Sequence[Entry]) -> None:
     """Write the open entries (blocked ones are left out) to the feedback file, and the batch prompt that cites it."""
-    open_entries = [entry for entry in entries if entry.blocked is None]
-    feedback = folder / BACKLOG_BATCH_FEEDBACK_DIR / BACKLOG_BATCH_ENTRIES_FILE
-    text = "".join(f"{render_line(entry)}\n" for entry in open_entries)
-    write_text(feedback, text)
+    _write_feedback(folder, [entry for entry in entries if entry.blocked is None])
     cited = f"{BACKLOG_BATCH_FEEDBACK_DIR}/{BACKLOG_BATCH_ENTRIES_FILE}"
     write_text(folder / BACKLOG_BATCH_PROMPT_FILE, BACKLOG_BATCH_PROMPT.format(entries=cited) + "\n")
+
+
+def write_feature_batch(folder: Path, entry: Entry, brief: Path) -> None:
+    """Write the feature `entry` to the feedback file, and the brief at `brief` as the batch prompt, byte for byte. The brief itself is not changed. BacklogBatchError when the brief cannot be read as UTF-8 text."""
+    try:
+        text = brief.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as err:
+        raise BacklogBatchError(f"brief {brief} cannot be read as UTF-8 text: {err}") from err
+    _write_feedback(folder, [entry])
+    write_text(folder / BACKLOG_BATCH_PROMPT_FILE, text)
 
 
 def add_gaps(folder: Path) -> None:

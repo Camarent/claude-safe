@@ -121,7 +121,7 @@ Text decisions (regex, string prefix or suffix tests) in session, provider and d
 | agent-pipeline/tools/pipeline/stage_recall.py:29 | covered | string | a file is covered by a recall pattern | none: containment or name check on a file path, not on prose | - | keep |
 | agent-pipeline/tools/pipeline/shellwords.py:23 | short_flag | string | an argument starting with a dash is a flag | none: guard check of the command line a session typed, which no pipeline producer can tag with a field | - | keep |
 | agent-pipeline/tools/pipeline/lead_context.py:13 | project_dir | regex | encodes a path into a folder name; no verdict changes | none: encodes a path into a folder name; no verdict changes | - | keep |
-| agent-pipeline/tools/pipeline/cli_feature.py:86 | repo_phase | string | maps phase paths to repo-relative names; no verdict changes | none: maps phase paths to repo-relative names; no verdict changes | - | keep |
+| agent-pipeline/tools/pipeline/cli_feature.py:87 | repo_phase | string | maps phase paths to repo-relative names; no verdict changes | none: maps phase paths to repo-relative names; no verdict changes | - | keep |
 | agent-pipeline/tools/pipeline/extra_tools.py:185 | outdated | regex | parses the version text of a tool's own output | none: parses the version text of a tool's own output | - | keep |
 | agent-pipeline/tools/pipeline/tool_probe.py:16 | TOKEN | regex | parses version tokens of a tool's own output | none: parses version tokens of a tool's own output | - | keep |
 | agent-pipeline/tools/pipeline/ux_flows.py:13 | variables | regex | a UX-VARS line in the tasks file is read | none: reads a named header line | - | keep |

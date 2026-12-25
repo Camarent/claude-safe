@@ -14,6 +14,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the tool modules by name
 
 import backlog_loop  # needs the sys.path insert above
+from pipeline.backlog_file import BacklogError
 from pipeline.backlog_state import LoopState
 from pipeline.configuration import BACKLOG_RETRO_DIR, BACKLOG_RETRO_NUMBERS_FILE, BLOCKED_FILE, GAPS_FILE, ORCH_LOG, WORK_DIR
 from tests.backlog_test_fakes import FakeGit, FakePorts, _add, _land, _project, _settings, _store
@@ -90,6 +91,39 @@ class LoopEntryTest(unittest.TestCase):
 
         self.assertEqual(settings.block_files(batch.name), (BLOCKED_FILE, GAPS_FILE))
         self.assertEqual(settings.block_files("backlog-auto-missing"), ())
+
+    def test_real_settings_take_the_batch_cap_of_the_project(self):
+        repo = _project(self.tmp_path)
+        (repo / "pipeline.json").write_text(
+            json.dumps({"branch_release": "main", "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3, "batch_cap": 7}}),
+            encoding="utf-8",
+        )
+
+        _ports, settings = backlog_loop.real_ports(repo)
+
+        self.assertEqual(settings.batch_cap, 7)
+
+    def test_real_settings_use_the_default_batch_cap_when_the_project_object_lacks_it(self):
+        repo = _project(self.tmp_path)
+        (repo / "pipeline.json").write_text(
+            json.dumps({"branch_release": "main", "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3}}),
+            encoding="utf-8",
+        )
+
+        _ports, settings = backlog_loop.real_ports(repo)
+
+        self.assertEqual(settings.batch_cap, backlog_loop.BACKLOG_LOOP_CAP)
+        self.assertEqual(settings.batch_cap, 30)
+
+    def test_real_settings_refuse_a_batch_cap_below_one_and_name_the_setting(self):
+        repo = _project(self.tmp_path)
+        (repo / "pipeline.json").write_text(
+            json.dumps({"branch_release": "main", "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3, "batch_cap": 0}}),
+            encoding="utf-8",
+        )
+
+        with self.assertRaisesRegex(BacklogError, "backlog_loop.batch_cap must be at least 1, got 0"):
+            backlog_loop.real_ports(repo)
 
     def test_real_ports_are_built_only_in_the_main_block(self):
         tree = ast.parse(ENTRY.read_text(encoding="utf-8"))
