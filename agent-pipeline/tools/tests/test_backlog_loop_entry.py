@@ -15,6 +15,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the tool modules by name
 
 import backlog_loop  # needs the sys.path insert above
+from pipeline.backlog_checks import wave_held
 from pipeline.backlog_file import BacklogError
 from pipeline.backlog_state import LoopState
 from pipeline.configuration import BACKLOG_RETRO_DIR, BACKLOG_RETRO_NUMBERS_FILE, BLOCKED_FILE, GAPS_FILE, ORCH_LOG, WORK_DIR
@@ -126,6 +127,52 @@ class LoopEntryTest(unittest.TestCase):
 
         with self.assertRaisesRegex(BacklogError, "backlog_loop.batch_cap must be at least 1, got 0"):
             backlog_loop.real_ports(repo)
+
+    def test_real_settings_wire_the_stuck_reminder_of_the_project(self):
+        repo = _project(self.tmp_path)
+        alpha = repo / "alpha"
+        beta = repo / "beta"
+        (repo / "pipeline.json").write_text(
+            json.dumps(
+                {
+                    "branch_release": "main",
+                    "backlog_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3, "watch": [str(alpha), str(beta)], "stuck_hours": 5},
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        _ports, settings = backlog_loop.real_ports(repo)
+
+        self.assertEqual(settings.watched, (alpha, beta))
+        self.assertEqual(settings.stuck_hours, 5)
+        self.assertIs(settings.driver_live, wave_held)
+
+    def test_stuck_reminder_failure_in_one_project_does_not_stop_the_next_project(self):
+        crashing = _project(self.tmp_path / "crashing")
+        healthy = _project(self.tmp_path / "healthy")
+        _add(_store(crashing), "a bug")
+        _add(_store(healthy), "another bug")
+        reminded = []
+
+        def fake_remind(loop, _folders, _ports, _hours, _message_limit):
+            reminded.append(loop.repo)
+            if loop.repo == crashing.resolve():
+                raise RuntimeError("reminder crashed")
+
+        def build(repo: Path):
+            return FakePorts(on_driver=lambda cwd: _land(repo)).as_ports(), _settings(FakeGit())
+
+        with (
+            mock.patch.object(backlog_loop, "remind", side_effect=fake_remind),
+            self.assertLogs(backlog_loop.logger, level="ERROR") as logs,
+        ):
+            code = backlog_loop.main(["run", "--project", str(crashing), "--project", str(healthy)], build)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(reminded, [crashing.resolve(), healthy.resolve()])
+        self.assertIn(f"stuck reminder of the loop at {crashing.resolve()} failed", [record.getMessage() for record in logs.records])
+        self.assertEqual([row.result for row in LoopState(healthy).read_history()], ["synced"])
 
     def test_real_ports_are_built_only_in_the_main_block(self):
         tree = ast.parse(ENTRY.read_text(encoding="utf-8"))
