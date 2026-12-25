@@ -1,6 +1,6 @@
 """The run notice of a driver run: one start and one end message to the project's sender, sent by the process that runs the driver.
 
-driver_run wraps the whole entry script (the fixer launch and the in-process main). The first process of a run writes its pid and start time into the ENV_RUN_NOTICE marker and sends the start. The end cost is the batch cost of the feature folder of the run (all its stages and phases), read at the end, with no start cost subtracted. A restart of the same pid (a re-exec) sends no second start; a child with another pid (the fixer child) sends nothing, its parent reports. The end is sent when run ends, also after an exception or SystemExit. Every error of the notice is logged by class and never changes the exit code.
+driver_run wraps the whole entry script (the fixer launch and the in-process main). The first process of a run writes its pid and start time into the ENV_RUN_NOTICE marker and sends the start. The end cost is the batch cost of the feature folder of the run (all its stages and phases), read at the end, with no start cost subtracted. A restart of the same pid (a re-exec) sends no second start; a child with another pid (the fixer child) sends nothing, its parent reports. The end is sent only when the run exits 0 (done); a blocked exit, an exception or a SystemExit with another code sends no end. Every error of the notice is logged by class and never changes the exit code.
 
 planner_run wraps the plan entry script the same way, for a plan `run` call only: no start, one end message (planned, or plan failed) at the end.
 """
@@ -43,7 +43,6 @@ FEATURE_CMD = "feature"  # the subcommand of a feature run: --feature F
 NOTICE_CMDS = (RUN_CMD, FEATURE_CMD)  # the subcommands that report a run; every other call runs unchanged
 DIR_OPT = "--dir"  # the option naming the project folder (only its value is read here)
 DONE_RESULT = "done"  # the result word of an end message when the run exits 0
-BLOCKED_RESULT = "blocked"  # the result word of an end message for any other exit
 UNCAUGHT_EXIT = 1  # the exit code of a run that raised an exception (the interpreter's own code)
 NO_BLOCK_LINE = "no block file written since the start"  # the summary when no block file is newer than the start
 EXIT_LINE = "exit code {code}"  # the first summary line of a blocked end: the exit code of the run
@@ -217,17 +216,12 @@ def _task_folders_titles(work_dir: str, name: str) -> tuple[list[str], int]:
     return _titles(folders), estimate
 
 
-def _end_text(work_dir: str, name: str, start: datetime, now: Clock, cost_of: CostOf, code: int) -> str:
-    """-> the end message of the run NAME: done with the task titles when code is 0, else blocked with the exit code and the first line of the newest block file since the start. The cost is the batch cost of the feature folder of NAME at the end, the whole of it."""
+def _end_text(work_dir: str, name: str, start: datetime, now: Clock, cost_of: CostOf) -> str:
+    """-> the done end message of the run NAME with the task titles. The cost is the batch cost of the feature folder of NAME at the end, the whole of it."""
     seconds = (now() - start).total_seconds()
     cost = cost_of(Path(_folder_of(work_dir, entry.name_of_stage(name))))
-    if code == 0:
-        folders, _ = _task_folders(work_dir, name)
-        result, summary = DONE_RESULT, tuple(_titles(folders))
-    else:
-        result = BLOCKED_RESULT
-        summary = (EXIT_LINE.format(code=code), _newest_block_line(_folder_of(work_dir, name), start))
-    end = RunEnd(os.path.basename(work_dir), name, result, seconds, cost, summary)
+    folders, _ = _task_folders(work_dir, name)
+    end = RunEnd(os.path.basename(work_dir), name, DONE_RESULT, seconds, cost, tuple(_titles(folders)))
     return run_end_message(end, BACKLOG_TELEGRAM_MAX_CHARS)
 
 
@@ -239,7 +233,7 @@ def driver_run(
     now: Clock,
     cost_of: CostOf = batch_cost,
 ) -> int:
-    """-> the exit code of RUN, the whole entry script, with one start and one end message for a run ARGS names. The start sets the ENV_RUN_NOTICE marker (its pid and start time) in ENVIRON for the child processes; `send` gives the sender of the folder of the run (None: nothing is sent). The end cost is the batch cost of the feature folder of the run at the end, with no start cost subtracted: it counts every stage and phase of the feature, earlier runs included. A marker of another pid means a child: it runs without a notice. A batch (ENV_BACKLOG_BATCH) sends neither start nor end: the loop sends its own start and end."""
+    """-> the exit code of RUN, the whole entry script, with one start message for a run ARGS names and one end message when it exits 0 (done). A blocked exit (any other code, or an exception) sends no end message. The start sets the ENV_RUN_NOTICE marker (its pid and start time) in ENVIRON for the child processes; `send` gives the sender of the folder of the run (None: nothing is sent). The end cost is the batch cost of the feature folder of the run at the end, with no start cost subtracted: it counts every stage and phase of the feature, earlier runs included. A marker of another pid means a child: it runs without a notice. A batch (ENV_BACKLOG_BATCH) sends neither start nor end: the loop sends its own start and end."""
     call = _call_of(args)
     marker = _marker_of(environ.get(ENV_RUN_NOTICE))
     if call is None or (marker is not None and marker.pid != os.getpid()):
@@ -261,8 +255,8 @@ def driver_run(
         code = _exit_code(err.code)
         raise
     finally:
-        if not environ.get(ENV_BACKLOG_BATCH):
-            _notify(sender, lambda: _end_text(work_dir, name, start, now, cost_of, code))
+        if code == EXIT_OK and not environ.get(ENV_BACKLOG_BATCH):
+            _notify(sender, lambda: _end_text(work_dir, name, start, now, cost_of))
 
 
 def _plan_call_of(args: list[str]) -> tuple[str, str] | None:
