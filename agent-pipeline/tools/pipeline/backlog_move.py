@@ -19,10 +19,12 @@ from .backlog_file import (
     render_line,
     write_body,
 )
+from .backlog_state import BacklogStateError, LoopState
 from .configuration import (
     BACKLOG_DETAIL_DIR,
     BACKLOG_ID_PREFIX,
     BACKLOG_LOCK_WAIT_S,
+    BACKLOG_LOOP_LOCK_FILE,
     BACKLOG_MERGE_ATTR,
     BACKLOG_MOVE_DETAIL_SUFFIX,
     BACKLOG_NOTES_PATH,
@@ -150,8 +152,18 @@ def _retarget_attrs(repo: Path, source: str) -> str | None:
     return f"tracked file changed: {GITATTRIBUTES_FILE}"
 
 
+def _refuse_open_batch(state: LoopState) -> None:
+    """Raise BacklogError when a batch is open or its state cannot be read: the loop owns the queue then."""
+    try:
+        batch = state.load_batch()
+    except BacklogStateError as err:
+        raise BacklogError(f"blocked: {err}") from err
+    if batch is not None:
+        raise BacklogError(f"blocked: batch {batch.batch} is open; move again after the batch has finished")
+
+
 def move(repo: Path, source: str) -> list[str]:
-    """Move the queue file at `source` (relative to `repo`) into the backlog file. -> the lines to print. Raises BacklogError before any write when the move is refused."""
+    """Move the queue file at `source` (relative to `repo`) into the backlog file. -> the lines to print. Raises BacklogError before any write when the move is refused: the loop lock is held or a batch is open."""
     if Path(source).is_absolute():
         raise BacklogError(f"--from takes a path relative to the repo: {source}")
     src = repo / source
@@ -164,28 +176,35 @@ def move(repo: Path, source: str) -> list[str]:
     rel = rel_path.as_posix()
     old_dir = (rel_path.parent / _detail_name(rel_path.stem)).as_posix()
     new_dir = _DETAIL_REL.as_posix()
-    with folder_lock(backlog.parent, BACKLOG_LOCK_WAIT_S):
-        if not src.is_file():
-            return ["nothing to move"]
-        details = _detail_files(repo / old_dir)
-        present = _detail_files(repo / new_dir)
-        src_lines = read_lines(src)
-        merge = _merge_lines(read_lines(backlog), src_lines, old_dir, new_dir, present)
-        _refuse_clash(new_dir, present, merge, details)
-        for old, new in merge.renames.items():
-            os.replace(repo / new_dir / old, repo / new_dir / new)
-        write_body(backlog, merge.lines, merge.floor)
-        report = [*merge.report, f"merged {len(src_lines)} lines of {source} into {BACKLOG_NOTES_PATH}"]
-        if details:
-            (repo / new_dir).mkdir(parents=True, exist_ok=True)
-            for name in details:
-                os.replace(repo / old_dir / name, repo / new_dir / name)
-            if not any((repo / old_dir).iterdir()):
-                (repo / old_dir).rmdir()
-            report.append(f"moved {len(details)} detail files to {new_dir}")
-        attrs = _retarget_attrs(repo, rel)
-        if attrs is not None:
-            report.append(attrs)
-        os.remove(src)
-        report.append(f"removed {source}")
-    return report
+    state = LoopState(repo)
+    if not state.take_lock():
+        raise BacklogError(f"blocked: the loop lock {state.folder / BACKLOG_LOOP_LOCK_FILE} is held; move again when the backlog loop has finished")
+    try:
+        _refuse_open_batch(state)
+        with folder_lock(backlog.parent, BACKLOG_LOCK_WAIT_S):
+            if not src.is_file():
+                return ["nothing to move"]
+            details = _detail_files(repo / old_dir)
+            present = _detail_files(repo / new_dir)
+            src_lines = read_lines(src)
+            merge = _merge_lines(read_lines(backlog), src_lines, old_dir, new_dir, present)
+            _refuse_clash(new_dir, present, merge, details)
+            for old, new in merge.renames.items():
+                os.replace(repo / new_dir / old, repo / new_dir / new)
+            write_body(backlog, merge.lines, merge.floor)
+            report = [*merge.report, f"merged {len(src_lines)} lines of {source} into {BACKLOG_NOTES_PATH}"]
+            if details:
+                (repo / new_dir).mkdir(parents=True, exist_ok=True)
+                for name in details:
+                    os.replace(repo / old_dir / name, repo / new_dir / name)
+                if not any((repo / old_dir).iterdir()):
+                    (repo / old_dir).rmdir()
+                report.append(f"moved {len(details)} detail files to {new_dir}")
+            attrs = _retarget_attrs(repo, rel)
+            if attrs is not None:
+                report.append(attrs)
+            os.remove(src)
+            report.append(f"removed {source}")
+        return report
+    finally:
+        state.give_lock()

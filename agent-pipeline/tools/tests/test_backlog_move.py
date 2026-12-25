@@ -1,6 +1,7 @@
 """cs-backlog move: a queue file folds into the backlog file, its detail folder and its tracked attributes line follow, and the queue file goes last. Runs through main(argv, environ, cwd) in a temp folder; the source is a file named old-queue, never a real queue."""
 
 import contextlib
+import fcntl
 import io
 import os
 import sys
@@ -11,7 +12,14 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # the tool lives one folder up
 import backlog
 from cmd_guard_rules import backlog_why
-from pipeline.configuration import BACKLOG_AGENT_SUBCOMMANDS, BACKLOG_DETAIL_DIR, BACKLOG_NOTES_PATH, BACKLOG_SCRIPT
+from pipeline.backlog_state import BatchState, LoopState
+from pipeline.configuration import (
+    BACKLOG_AGENT_SUBCOMMANDS,
+    BACKLOG_DETAIL_DIR,
+    BACKLOG_LOOP_LOCK_FILE,
+    BACKLOG_NOTES_PATH,
+    BACKLOG_SCRIPT,
+)
 
 TOOLS = "/root/.claude/tools"  # a path only: the rule matches the script name, nothing is run
 NOTES = Path(BACKLOG_NOTES_PATH)
@@ -87,6 +95,48 @@ class MoveTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("backlog file itself", err)
         self.assertEqual(dest.read_text(encoding="utf-8"), before)
+
+    def test_loop_lock_held_refuses_the_move_and_the_queue_file_is_unchanged(self) -> None:
+        dest = self._dest(KEPT)
+        before = dest.read_text(encoding="utf-8")
+        src = self._source(SHARED)
+        lock = LoopState(self.repo).folder / BACKLOG_LOOP_LOCK_FILE
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(lock, os.O_CREAT | os.O_RDWR)
+        self.addCleanup(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        code, _, err = _move(self.repo)
+        self.assertEqual(code, 1)
+        self.assertIn(str(lock), err)
+        self.assertEqual(dest.read_text(encoding="utf-8"), before)
+        self.assertTrue(src.exists())
+
+    def test_open_batch_refuses_the_move_and_the_queue_file_is_unchanged(self) -> None:
+        dest = self._dest(KEPT)
+        before = dest.read_text(encoding="utf-8")
+        src = self._source(SHARED)
+        LoopState(self.repo).save_batch(
+            BatchState(
+                batch="batch-open",
+                ids=("L5",),
+                origins=("proj",),
+                titles=("kept one",),
+                phase="build",
+                replans=0,
+                retries=0,
+                resumes=0,
+                started="2026-01-02",
+                note="",
+            )
+        )
+        code, _, err = _move(self.repo)
+        self.assertEqual(code, 1)
+        self.assertIn("batch-open", err)
+        self.assertEqual(dest.read_text(encoding="utf-8"), before)
+        self.assertTrue(src.exists())
+        LoopState(self.repo).drop_batch()
+        code, _, err = _move(self.repo)
+        self.assertEqual((code, err), (0, ""))
 
     def test_c4_collision_renumbers_destination_entry_shared_line_not_added_twice_and_rerun_is_safe(self) -> None:
         dest = self._dest(KEPT, SHARED)
