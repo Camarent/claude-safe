@@ -18,6 +18,7 @@ from pipeline.backlog_state import BatchState, LoopState
 from pipeline.configuration import (
     BACKLOG_BATCH_PROMPT_FILE,
     BACKLOG_LOOP_LOG_FILE,
+    BACKLOG_MANUAL_BLOCK,
     BACKLOG_NO_BLOCKS,
     BACKLOG_PHASE_GIVING_UP,
     BACKLOG_PHASE_LANDED,
@@ -25,12 +26,15 @@ from pipeline.configuration import (
     BACKLOG_PHASE_PREPARED,
     BACKLOG_PLAN_CMD_NAME,
     BACKLOG_REASON_DRIVER_EXIT,
+    BACKLOG_REASON_MANUAL,
     BACKLOG_REASON_NO_LANDING,
     BACKLOG_REASON_PLAN_EXIT,
+    BLOCKED_FILE,
     DONE,
     DRIVER_CMD_NAME,
     ENV_BACKLOG_BATCH,
     EV_REPORT,
+    EXIT_BLOCKED,
     EXIT_LIMIT,
     FIX_FIXED,
     FIX_RUN_FAILED,
@@ -189,6 +193,46 @@ class DriveTest(unittest.TestCase):
         self.assertEqual(final.phase, BACKLOG_PHASE_GIVING_UP)
         self.assertEqual(final.note, BACKLOG_REASON_NO_LANDING)
         self.assertEqual(fakes.session_count, 2)
+
+    def _driver_writes_block(self, fakes: _Fakes, text: str) -> None:
+        """Make the driver run write the block file, as the feature phase does when it blocks."""
+        driver_command = fakes.command
+
+        def command(args, cwd, env, log_path) -> int:
+            if list(args)[0] != BACKLOG_PLAN_CMD_NAME:
+                (self.folder / BLOCKED_FILE).write_text(text, encoding="utf-8")
+            return driver_command(args, cwd, env, log_path)
+
+        fakes.command = command
+
+    def test_a_manual_block_gives_up_at_once_with_retries_left(self) -> None:
+        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False)])
+        self._driver_writes_block(fakes, f"phase p1: {BACKLOG_MANUAL_BLOCK} (not run by the driver): `make x`\nWhen it holds, mark the phase done and rerun.\n")
+        final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+        self.assertEqual(final.phase, BACKLOG_PHASE_GIVING_UP)
+        self.assertEqual(final.note, BACKLOG_REASON_MANUAL.format(check=f"phase p1: {BACKLOG_MANUAL_BLOCK} (not run by the driver): `make x`"))
+        self.assertEqual(fakes.session_count, 0)
+        self.assertEqual(fakes.kinds(), ["driver"])
+
+    def test_another_block_with_an_unrelated_block_file_still_retries(self) -> None:
+        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (0, True)])
+        self._driver_writes_block(fakes, "phase p1: done_when failed\n")
+        final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+        self.assertEqual(final.phase, BACKLOG_PHASE_LANDED)
+        self.assertEqual(fakes.session_count, 1)
+
+    def test_a_stale_manual_block_file_does_not_give_up_a_new_block(self) -> None:
+        (self.folder / BLOCKED_FILE).write_text(f"phase p1: {BACKLOG_MANUAL_BLOCK} (not run by the driver): `make x`\n", encoding="utf-8")
+        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (0, True)])
+        final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+        self.assertEqual(final.phase, BACKLOG_PHASE_LANDED)
+        self.assertEqual(fakes.session_count, 1)
+
+    def test_a_blocked_exit_without_a_block_file_still_retries(self) -> None:
+        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (0, True)])
+        final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+        self.assertEqual(final.phase, BACKLOG_PHASE_LANDED)
+        self.assertEqual(fakes.session_count, 1)
 
     def test_resume_in_planned_runs_the_driver_only(self) -> None:
         fakes = _Fakes(self.folder, plan=[], driver=[(0, True)])

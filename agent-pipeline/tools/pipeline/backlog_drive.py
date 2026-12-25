@@ -12,6 +12,7 @@ from .backlog_state import BatchState, LoopState
 from .configuration import (
     BACKLOG_BATCH_PROMPT_FILE,
     BACKLOG_LOOP_LOG_FILE,
+    BACKLOG_MANUAL_BLOCK,
     BACKLOG_NO_BLOCKS,
     BACKLOG_PHASE_GIVING_UP,
     BACKLOG_PHASE_LANDED,
@@ -21,13 +22,16 @@ from .configuration import (
     BACKLOG_PLAN_RUN_ARG,
     BACKLOG_PROMPT_OPT,
     BACKLOG_REASON_DRIVER_EXIT,
+    BACKLOG_REASON_MANUAL,
     BACKLOG_REASON_NO_GAPS,
     BACKLOG_REASON_NO_LANDING,
     BACKLOG_REASON_PLAN_EXIT,
     BACKLOG_RETRY_BRIEF,
     BACKLOG_USAGE_COST_KEY,
+    BLOCKED_FILE,
     DRIVER_CMD_NAME,
     ENV_BACKLOG_BATCH,
+    EXIT_BLOCKED,
     EXIT_LIMIT,
     FEATURE_OPT,
     FIX_FIXED,
@@ -84,10 +88,14 @@ def _plan(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: 
 
 
 def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings) -> BatchState:
-    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block."""
-    code = ports.command(_driver_argv(settings.launcher, state.batch), settings.repo, _env(state), _folder(settings, state) / BACKLOG_LOOP_LOG_FILE)
+    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person gives up at once: no retry session can answer it."""
+    folder = _folder(settings, state)
+    (folder / BLOCKED_FILE).unlink(missing_ok=True)  # a block file from an earlier run must not read as this run's block
+    code = ports.command(_driver_argv(settings.launcher, state.batch), settings.repo, _env(state), folder / BACKLOG_LOOP_LOG_FILE)
     if code == 0 and backlog_landed.landed(settings.repo, state.batch):
         return _save(loop_state, state, phase=BACKLOG_PHASE_LANDED, note="")
+    if code == EXIT_BLOCKED and (check := _manual_check(folder)) is not None:
+        return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_MANUAL.format(check=check))
     reason = BACKLOG_REASON_NO_LANDING if code == 0 else BACKLOG_REASON_DRIVER_EXIT.format(code=code)
     return _block(state, loop_state, ports, settings, reason)
 
@@ -99,6 +107,17 @@ def _block(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings:
     state = _save(loop_state, state, retries=state.retries + 1, note=reason)
     _retry_session(state, ports, settings)
     return state
+
+
+def _manual_check(folder: Path) -> str | None:
+    """The first line of the batch folder's block file when it waits for a person (it holds BACKLOG_MANUAL_BLOCK), else None. A missing block file is not a manual block."""
+    try:
+        text = (folder / BLOCKED_FILE).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    if BACKLOG_MANUAL_BLOCK not in text:
+        return None
+    return text.splitlines()[0]
 
 
 def _retry_session(state: BatchState, ports: LoopPorts, settings: DriveSettings) -> None:
