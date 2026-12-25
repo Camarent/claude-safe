@@ -116,7 +116,8 @@ def settle_wave(ents, new, paths, old_paths, given, fallback) -> None:
     if given is not None:
         return
     _chain_overlaps(ents, new, paths, old_paths)
-    new["wave"] = max(e["wave"] for e in [*ents, new] if e["id"] in new["depends"]) + 1 if new["depends"] else fallback
+    dep_wave = max((e["wave"] for e in [*ents, new] if e["id"] in new["depends"]), default=0) + 1 if new["depends"] else 0
+    new["wave"] = max(fallback, dep_wave)
 
 
 def _check_overlap(ents, new, paths, old_paths):
