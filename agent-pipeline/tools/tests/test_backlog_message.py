@@ -124,17 +124,38 @@ class EndMessageTest(unittest.TestCase):
             end_of(outcomes=(self.closed, self.blocked, self.left), filed=(self.filed,)),
             LIMIT,
         )
-        self.assertIn("Later batch backlog-auto-1: synced", text)
+        self.assertIn("batch backlog-auto-1: synced", text)
         self.assertIn("Closed: 1, blocked: 1, left open: 1", text)
         self.assertIn("Closed L1: The gate check stayed red.", text)
         self.assertIn("Blocked L2: Lint warning in parser", text)
-        self.assertIn("- L4: New follow-up item", text)
+        self.assertIn("- 🆕 L4: New follow-up item", text)
 
     def test_summary_gives_problem_and_landed_titles_for_closed_and_why_for_left(self):
         text = backlog_message.end_message(end_of(outcomes=(self.closed, self.blocked, self.left)), LIMIT)
-        self.assertIn("The gate check stayed red. Second line. Landed: Fix the gate.", text)
+        self.assertEqual(text.splitlines()[3], "Landed 1 task: Fix the gate.")
+        self.assertIn("Landed 1 task: Fix the gate.", text)
+        self.assertIn("Landed: Fix the gate.", text)
         self.assertIn("Why: the fixer gave up.", text)
         self.assertIn("Why: not picked this batch.", text)
+
+    def test_long_title_is_its_first_whole_clause_with_no_ellipsis(self):
+        long_problem = "Fix the parser, " + "w" * 80 + " in the module."
+        text = backlog_message.end_message(end_of(outcomes=(backlog_message.Outcome(entry("L7", long_problem), backlog_message.LEFT, "", ()),)), LIMIT)
+        self.assertIn("Left L7: Fix the parser\n", text)
+        self.assertNotIn("...", text)
+
+    def test_unbreakable_problem_and_reason_leave_the_id_alone_and_a_log_pointer(self):
+        long_word = "w" * 300 + " in the module."
+        outcomes = tuple(
+            backlog_message.Outcome(entry(f"L{i}", long_word), status, long_word, ())
+            for i, status in enumerate((backlog_message.CLOSED, backlog_message.BLOCKED, backlog_message.LEFT))
+        )
+        text = backlog_message.end_message(end_of(outcomes=outcomes, filed=(entry("L9", long_word),)), LIMIT)
+        lines = text.splitlines()
+        for line in ("✅ Closed L0", "⛔ Blocked L1", "Left L2", "- 🆕 L9"):
+            self.assertIn(line, lines)
+        self.assertEqual(lines.count("Why: see the batch log."), 2)
+        self.assertFalse([line for line in lines if line.endswith(": ")])
 
     def test_summary_has_no_code_marks(self):
         text = backlog_message.end_message(end_of(outcomes=(self.closed,)), LIMIT)
@@ -149,11 +170,21 @@ class EndMessageTest(unittest.TestCase):
         self.assertNotIn("Traceback", text)
         self.assertNotIn("SystemExit", text)
 
-    def test_long_failure_is_cut_and_the_counts_and_entries_stay(self):
+    def test_long_failure_is_its_first_sentence_and_the_counts_and_entries_stay(self):
+        outcomes = (self.closed, self.left)
+        text = backlog_message.end_message(end_of(failure="Gate red. " + "x" * 5000, outcomes=outcomes), LIMIT)
+        self.assertLessEqual(len(text), LIMIT)
+        self.assertIn("Failure: Gate red.", text)
+        self.assertNotIn("x" * 10, text)
+        self.assertIn("Closed: 1, blocked: 0, left open: 1", text)
+        self.assertIn("Closed L1: The gate check stayed red.", text)
+
+    def test_unbreakable_long_failure_is_replaced_by_a_log_pointer_and_the_counts_and_entries_stay(self):
         outcomes = (self.closed, self.left)
         text = backlog_message.end_message(end_of(failure="x" * 5000, outcomes=outcomes), LIMIT)
         self.assertLessEqual(len(text), LIMIT)
-        self.assertIn("Failure: " + "x" * 197 + "...", text)
+        self.assertNotIn("x" * 10, text)
+        self.assertIn("Failure: see the batch log.", text)
         self.assertIn("Closed: 1, blocked: 0, left open: 1", text)
         self.assertIn("Closed L1: The gate check stayed red.", text)
 
@@ -177,15 +208,26 @@ class EndMessageTest(unittest.TestCase):
         self.assertIn("Unparsed lines: 2", text)
         self.assertIn(f"Pause: {PAUSE}", text)
 
+    def test_many_long_landed_titles_fall_back_to_a_count_and_keep_counts_and_entries(self):
+        outcomes = tuple(backlog_message.Outcome(entry(f"L{i}", f"Problem {i}"), backlog_message.CLOSED, "", (f"Fix item {i} " + "w" * 80,)) for i in range(40))
+        text = backlog_message.end_message(end_of(outcomes=outcomes), LIMIT)
+        lines = text.splitlines()
+        self.assertLessEqual(len(text), LIMIT)
+        self.assertEqual(lines[3], "Landed 40 tasks.")
+        self.assertEqual(lines[4], "Closed: 40, blocked: 0, left open: 0")
+        self.assertIn("✅ Closed L0: Problem 0", text)
+        self.assertRegex(text, r"\.\.\. \d+ more lines left out")
+        self.assertNotIn("Landed 40 tasks: ", text)
+
     def test_over_limit_cuts_body_at_a_line_end_and_keeps_result_cost_and_pause(self):
         outcomes = tuple(backlog_message.Outcome(entry(f"L{i}", f"Problem number {i}"), backlog_message.LEFT, "waiting", ()) for i in range(200))
         text = backlog_message.end_message(end_of(outcomes=outcomes, run_cost=2.0), 600)
         self.assertLessEqual(len(text), 600)
-        self.assertIn("Later batch backlog-auto-1: synced", text)
+        self.assertIn("batch backlog-auto-1: synced", text)
         self.assertIn("Run cost $2.00 (list-price estimate)", text)
         self.assertIn(f"Pause: {PAUSE}", text)
         self.assertRegex(text, r"\.\.\. \d+ more lines left out")
-        self.assertTrue(text.splitlines()[-3].startswith("Self-fed:"))
+        self.assertTrue(text.splitlines()[-2].startswith("Self-fed:"))
 
 
 TOKEN = "123456789:" + "AAbbCCdd" * 4
@@ -259,10 +301,23 @@ class EmptyReasonTest(unittest.TestCase):
 
 
 class SkipMessageTest(unittest.TestCase):
-    def test_long_multi_line_reason_is_cut_to_its_first_line(self):
-        text = backlog_message.skip_message("proj", "x" * 5000 + "\nlog line", 1, PAUSE, LIMIT)
-        self.assertIn("Reason: " + "x" * 197 + "...", text)
+    def test_unbreakable_reason_is_replaced_by_a_log_pointer(self):
+        text = backlog_message.skip_message("proj", "x" * 5000, 1, PAUSE, LIMIT)
+        self.assertIn("Reason: see the batch log.", text)
+
+    def test_long_multi_line_reason_shows_its_first_whole_sentence_and_no_log_line(self):
+        text = backlog_message.skip_message("proj", "Gate red. " + "x" * 5000 + "\nlog line", 1, PAUSE, LIMIT)
+        self.assertIn("Reason: Gate red.", text)
+        self.assertNotIn("x" * 10, text)
         self.assertNotIn("log line", text)
+
+    def test_abbreviation_period_does_not_end_the_reason_sentence(self):
+        text = backlog_message.skip_message("proj", "Fails e.g. when the gate is red. Try again.", 1, PAUSE, LIMIT)
+        self.assertIn("Reason: Fails e.g. when the gate is red.", text)
+        self.assertNotIn("Try again", text)
+
+    def test_word_ending_in_an_abbreviation_still_ends_the_title_sentence(self):
+        self.assertEqual(backlog_message.short_title("Fix the cvs. Then rerun."), "Fix the cvs.")
 
     def test_skip_gives_reason_open_count_and_pause(self):
         text = backlog_message.skip_message("proj", "working tree is dirty", 4, PAUSE, LIMIT)
@@ -274,38 +329,42 @@ class SkipMessageTest(unittest.TestCase):
 class HeaderTest(unittest.TestCase):
     def test_end_message_opens_with_the_header(self):
         text = backlog_message.end_message(end_of(), LIMIT)
-        self.assertTrue(text.startswith("proj Later batch backlog-auto-1: synced\n"), text)
+        self.assertTrue(text.startswith("✅ proj batch backlog-auto-1: synced\n"), text)
 
     def test_skip_message_opens_with_the_header(self):
         text = backlog_message.skip_message("proj", "working tree is dirty", 1, PAUSE, LIMIT)
-        self.assertTrue(text.startswith("proj backlog loop: skipped\n"), text)
+        self.assertTrue(text.startswith("⛔ proj backlog loop: skipped\n"), text)
 
     def test_start_message_opens_with_the_header(self):
         text = backlog_message.start_message("proj", "planner", 2, LIMIT)
-        self.assertTrue(text.startswith("proj planner: started\n"), text)
+        self.assertTrue(text.startswith("🟡 proj planner: started\n"), text)
 
     def test_run_end_message_opens_with_the_header(self):
         end = backlog_message.RunEnd(project="proj", name="planner", result="failed", seconds=5, cost=0.5, summary=())
-        self.assertTrue(backlog_message.run_end_message(end, LIMIT).startswith("proj planner: failed\n"))
+        self.assertTrue(backlog_message.run_end_message(end, LIMIT).startswith("⛔ proj planner: failed\n"))
 
 
 class StartMessageTest(unittest.TestCase):
     def test_start_message_gives_project_name_and_task_count(self):
         text = backlog_message.start_message("proj", "planner", 3, LIMIT)
-        self.assertEqual(text, "proj planner: started\nTasks: 3")
+        self.assertEqual(text, "🟡 proj planner: started\nTasks: 3")
 
 
 class BatchStartMessageTest(unittest.TestCase):
+    def test_entry_with_an_empty_title_is_its_id_alone(self):
+        text = backlog_message.batch_start_message("proj", "b1", ["e1"], [""], PAUSE, LIMIT)
+        self.assertEqual(text.splitlines()[1], "- e1")
+
     def test_batch_start_message_lists_each_entry_then_count_and_pause(self):
         text = backlog_message.batch_start_message("proj", "b1", ["e1", "e2"], ["first bug", "second bug"], PAUSE, LIMIT)
-        self.assertEqual(text, f"proj Later batch b1: started\n- e1: first bug\n- e2: second bug\nEntries: 2\nPause: {PAUSE}")
+        self.assertEqual(text, f"🟡 proj batch b1: started\n- e1: first bug\n- e2: second bug\nEntries: 2\nPause: {PAUSE}")
 
 
 class RunEndMessageTest(unittest.TestCase):
     def test_run_end_message_gives_result_duration_cost_and_summary(self):
         end = backlog_message.RunEnd(project="proj", name="planner", result="done", seconds=3661, cost=1.5, summary=("Plan written",))
         text = backlog_message.run_end_message(end, LIMIT)
-        self.assertEqual(text, "proj planner: done\nPlan written\nDuration: 1h 1m\nRun cost $1.50 (list-price estimate)")
+        self.assertEqual(text, "✅ proj planner: done\nPlan written.\nDuration: 1h 1m\nRun cost $1.50 (list-price estimate)")
 
     def test_summary_drops_urls_and_tokens(self):
         token = "123456:" + "A" * 35
@@ -320,6 +379,15 @@ class RunEndMessageTest(unittest.TestCase):
         text = backlog_message.run_end_message(end, 600)
         self.assertLessEqual(len(text), 600)
         self.assertIn("Duration: 1s", text)
+
+    def test_unbreakable_long_summary_line_is_dropped_whole_and_the_count_says_so(self):
+        summary = ("x" * 5000, *(f"note number {i} with some detail" for i in range(50)))
+        end = backlog_message.RunEnd(project="proj", name="planner", result="done", seconds=1, cost=0.0, summary=summary)
+        text = backlog_message.run_end_message(end, 600)
+        self.assertLessEqual(len(text), 600)
+        self.assertNotIn("x" * 10, text)
+        self.assertIn("note number 0 with some detail.", text)
+        self.assertRegex(text, r"\.\.\. \d+ more lines left out")
 
 
 class DurationLineTest(unittest.TestCase):
