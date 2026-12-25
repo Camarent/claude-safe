@@ -8,7 +8,7 @@ When N itself has started the new task cannot go ahead of it: it takes the next 
 import os
 import re
 
-from . import plan_check
+from . import plan_check, plan_derive
 from . import plan_files as pf
 from .configuration import project
 from .util import read_text, write_text
@@ -110,6 +110,15 @@ def _chain_overlaps(ents, new, paths, old_paths):
             new["depends"] = [*new["depends"], e["id"]]
 
 
+def settle_wave(ents, new, paths, old_paths, given, fallback) -> None:
+    """Set the wave and depends of NEW (a task whose derived PATHS are known). With GIVEN (--wave) the wave is GIVEN and no edge is added: the wave-chain and same-wave rules of plan check decide. Without it, every earlier task sharing a path becomes a dependency and NEW lands after the latest of them; with none, NEW takes FALLBACK (its default wave)."""
+    new["wave"] = given if given is not None else max([e["wave"] for e in ents], default=0) + 1  # provisional: every task so far is earlier
+    if given is not None:
+        return
+    _chain_overlaps(ents, new, paths, old_paths)
+    new["wave"] = max(e["wave"] for e in [*ents, new] if e["id"] in new["depends"]) + 1 if new["depends"] else fallback
+
+
 def _check_overlap(ents, new, paths, old_paths):
     """The new task must not share paths with another task of its (final) wave: the rule of plan check (pf.wave_conflict, so a shared `(rows)` file is fine). PATHS = the new task's `--paths` items, OLD_PATHS = {id: path_modes}."""
     new_modes = pf.path_modes(f"{pf.TASK_FIELDS['paths']}{', '.join(paths)}")
@@ -137,14 +146,14 @@ def _default_wave(ents, by, deps, target, started) -> int:
     return by[target]["wave"]
 
 
-def _plan(a, d, ents, before):
-    """-> (new entry, renumber map, old wave per new id); changes ENTS in memory, raises on a bad request. Nothing is written."""
+def _plan(a, d, ents, before, paths):
+    """-> (new entry, renumber map, old wave per new id); changes ENTS in memory, raises on a bad request. Nothing is written. PATHS = the derived Predicted paths of the new task."""
     target, started = f"task-{before}", pf.started_tasks(d)
     deps = _validate(a, ents, target, started)
     ren = _renumber_map(ents, before, started)
     new_id = target if ren else f"task-{max(int(e['id'][5:]) for e in ents) + 1}"
     by = {e["id"]: e for e in ents}
-    wave = a.wave or _default_wave(ents, by, deps, target, started)
+    fallback = _default_wave(ents, by, deps, target, started)
     old_paths = {ren.get(e["id"], e["id"]): pf.task_path_modes(d, e["id"]) for e in ents}
     old_wave = {ren.get(e["id"], e["id"]): e["wave"] for e in ents}
     for e in ents:
@@ -156,14 +165,14 @@ def _plan(a, d, ents, before):
         "id": new_id,
         "title": a.title,
         "owner": a.model,
-        "wave": wave,
+        "wave": fallback,
         "review": a.model,
         "type": getattr(a, "type", "") or "",
         "depends": [ren.get(x, x) for x in deps],
     }
+    settle_wave(ents, new, paths, old_paths, a.wave, fallback)
     _shift_waves([*ents, new], started)
-    _chain_overlaps(ents, new, pf.csv(a.paths), old_paths)
-    _check_overlap(ents, new, pf.csv(a.paths), old_paths)
+    _check_overlap(ents, new, paths, old_paths)
     return new, ren, old_wave
 
 
@@ -175,7 +184,9 @@ def insert_task(a) -> tuple[int, list[str]]:
     if a.id:
         raise pf.PlanError("--before picks the id itself: leave out --id")
     ents = pf.read_entries(d)
-    new, ren, old_wave = _plan(a, d, ents, int(a.before))
+    paths = plan_derive.task_paths(a, plan_check.repo_of(d))
+    new, ren, old_wave = _plan(a, d, ents, int(a.before), paths)
+    a.affected = plan_derive.affected_value(a, paths)
     began = sorted((t for t in pf.started_tasks(pf.stage_dir(a)) if TASK_ID.fullmatch(t) and t != new["id"]), key=lambda t: int(t[5:]))
     if f"task-{a.before}" in began:
         print(
@@ -186,11 +197,11 @@ def insert_task(a) -> tuple[int, list[str]]:
             f"note: a task from task-{a.before} up has started, so nothing is renumbered; the new task is {new['id']} and task-{a.before} waits for it; started before it: {', '.join(began)}"
         )
     _rename_files(d, ren)
-    write_text(os.path.join(d, new["id"] + ".md"), pf.render_task(new, a, pf.csv(a.paths), project(a.dir)))
+    write_text(os.path.join(d, new["id"] + ".md"), plan_derive.render_task(new, a, paths, project(a.dir)))
     for e in ents:
         if e["wave"] != old_wave[e["id"]]:
             _set_wave(d, e)
         _set_depends(d, e)  # renumbering rewrote the ids in TASKS.md depends: the file lines follow
     pf.write_tasks(d, [*ents, new])
-    pf.mark_ui(d, pf.csv(a.paths), project(a.dir))
+    pf.mark_ui(d, paths, project(a.dir))
     return plan_check.check_stage(d)

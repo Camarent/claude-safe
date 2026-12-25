@@ -17,7 +17,6 @@ from .configuration import (
     is_ui_path,
     tool_cmd,
 )
-from .plan_covers import covers_text
 from .plan_phases import (
     FINISH_RE as FINISH_RE,
 )
@@ -405,6 +404,7 @@ def task_path_modes(d, tid) -> list[tuple[str, str]]:
 TASK_FIELDS = {
     "title": None,
     "paths": "Predicted paths: ",
+    "also": "Also: ",
     "pattern": "Pattern: ",
     "test": "Test: ",
     "done": "Done: ",
@@ -481,19 +481,3 @@ def set_depends_line(txt, deps) -> str:
     head = re.sub(r"(?m)^Depends: .*\n", "", head, count=1)
     head = re.sub(r"(?m)^Wave: W\d+\n", lambda m: m[0] + depends_line(deps), head, count=1)
     return head + "".join(rest)
-
-
-def render_task(e, a, paths, cfg=None) -> str:
-    cmd = with_qrun(a.test)
-    ui = "yes" if any(is_ui_path(p, cfg) for p in paths) else "no"  # the UI line agrees with the Predicted paths (plan_check.ui_flag_problems)
-    pat = a.pattern or (paths[0] + ":1" if paths else "")
-    aff = f"Affected tests: {a.affected}\n" if getattr(a, "affected", "") else ""
-    kind = f"Type: {a.type}\n" if getattr(a, "type", "") else ""  # headers only when given: an absent Type: reads as `code`
-    outs = f"Outputs: {a.outputs}\n" if getattr(a, "outputs", "") else ""
-    ins = f"Inputs: {a.inputs}\n" if getattr(a, "inputs", "") else ""
-    modes = "".join(mode_line(m)[1] + "\n" for m in getattr(a, "mode", None) or [])  # one Mode line per --mode value; none when absent
-    return (
-        f"# {e['id']}: {e['title']}\nUI: {ui}\nWave: W{e['wave']}\n{depends_line(e.get('depends', []))}{kind}{outs}{ins}{modes}\n"  # no Goal line: it would repeat the title
-        f"Predicted paths: {', '.join(paths)}\n{covers_text(getattr(a, 'covers', ''))}Pattern: {pat}\n{aff}\n"
-        f"Test: {cmd}\nDone: {a.done}\nturns <= {a.turns}\nReply in 3 lines: files changed, test result, ESCALATE.\n"
-    )

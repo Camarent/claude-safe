@@ -97,7 +97,6 @@ NAMES = (
     "add_test_line",
     "depends_line",
     "set_depends_line",
-    "render_task",
 )
 
 PHASES_TEXT = (

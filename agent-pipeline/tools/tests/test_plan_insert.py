@@ -97,9 +97,11 @@ class InsertBefore(unittest.TestCase):
     def test_adding_a_task_uses_the_plan_check_overlap_rule(self):
         self.assertEqual(self.task(1, "data/k.jsonl (rows)")[0], 0)
         self.assertEqual(self.task(2, "data/k.jsonl (rows)")[0], 0)  # a shared (rows) file is fine in one wave
-        rc, _, err = self.task(3, "data/k.jsonl")  # the whole file clashes with the rows owners
+        rc, _, err = self.task(3, "data/k.jsonl", wave=1)  # the whole file clashes with the rows owners in wave 1
         self.assertEqual(rc, 2, err)
         self.assertIn("share paths", err)
+        self.assertEqual(self.task(3, "data/k.jsonl")[0], 0)  # without --wave the sharing tasks become its dependencies
+        self.assertEqual(self.parsed()[T3][0], 2)
 
     def test_a_started_step_that_is_not_a_task_does_not_break_the_note(self):
         self.chain()
@@ -134,7 +136,7 @@ class InsertBefore(unittest.TestCase):
         self.assertEqual(self.before(2, "n/new.py", depends="9")[0], 2)
         self.assertEqual(self.before(9, "n/new.py")[0], 2)
         self.task(4, "d/q.py")
-        rc, _, err = self.before(4, "a/x.py")
+        rc, _, err = self.before(4, "a/x.py", wave=1)
         self.assertEqual((rc, "share paths" in err), (2, True))
         self.assertEqual(sorted(self.parsed()), [T1, T2, T3, T4])
 

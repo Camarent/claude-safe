@@ -1,4 +1,4 @@
-"""cs-plan task --affected adds to the computed importer tests; it never replaces them (cli_plan._affected_value)."""
+"""cs-plan task --affected adds to the computed importer tests; it never replaces them (plan_derive.affected_value)."""
 
 import os
 import sys
@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan
+from pipeline import plan_derive
 from pipeline.configuration.pipeline_src import PIPELINE_SRC_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -28,7 +28,7 @@ class AffectedUnionTest(unittest.TestCase):
 
     def value(self, affected):
         a = SimpleNamespace(affected=affected, dir=self.repo)
-        return cli_plan._affected_value(a, [PREDICTED])
+        return plan_derive.affected_value(a, [PREDICTED])
 
     def test_given_entry_is_kept_and_computed_tests_are_added(self):
         got = self.value("test_extra.py").split(",")
@@ -39,7 +39,7 @@ class AffectedUnionTest(unittest.TestCase):
 
     def test_none_with_empty_computed_list_stays_none(self):
         a = SimpleNamespace(affected="none", dir=self.repo)
-        self.assertEqual(cli_plan._affected_value(a, ["docs/notes.md"]), "none")
+        self.assertEqual(plan_derive.affected_value(a, ["docs/notes.md"]), "none")
 
     def test_computed_test_already_listed_by_bare_name_is_not_repeated(self):
         got = self.value("tests/test_widget_00.py").split(",")

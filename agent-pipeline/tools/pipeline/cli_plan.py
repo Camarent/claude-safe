@@ -31,6 +31,7 @@ from . import (
     cli_plan_batch,
     launcher_guard,
     plan_check,
+    plan_derive,
     plan_dryrun,
     plan_insert,
     plan_replan,
@@ -81,7 +82,6 @@ from .configuration import (
     project,
 )
 from .fixer_hook import read_open_asks
-from .plan_affected_set import with_computed
 from .plan_amend import amend_phase
 from .plan_backup import backup_root_plan
 from .plan_covers import check_pairs as check_covers_pairs
@@ -234,11 +234,6 @@ def _known_deps(a, ents):
     return deps
 
 
-def _affected_value(a, paths) -> str:
-    """The `Affected tests:` value: the --affected entries (`none` adds nothing), then every test file that imports the predicted paths (expected_tests) not already listed by path or bare name; `none` when both are empty."""
-    return with_computed(a.affected, a.dir, paths)
-
-
 def _check_room(d, ents):
     """Refuse the task when the tasks not yet started, this one included, would pass max_tasks."""
     began = pf.started_tasks(d)
@@ -257,7 +252,7 @@ def _check_wave(d, tid, ents, wave, paths):
 
 
 def _add_task(a):
-    d, paths = pf.stage_dir(a), pf.csv(a.paths)
+    d = pf.stage_dir(a)
     if not os.path.exists(pf.tasks_path(d)):
         raise pf.PlanError(f"{pf.tasks_path(d)} missing: run stage-init first")
     tid = f"task-{int(a.id)}"
@@ -266,12 +261,13 @@ def _add_task(a):
     ents = [e for e in pf.read_entries(d) if e["id"] != tid]
     _check_room(d, ents)
     deps = _known_deps(a, ents)
-    by_id = {e["id"]: e for e in ents}
-    wave = a.wave or max([by_id[x]["wave"] for x in deps] or [0]) + 1
-    _check_wave(d, tid, ents, wave, paths)
-    e = {"id": tid, "title": a.title, "owner": a.model, "wave": wave, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
-    a.affected = _affected_value(a, paths)
-    write_text(os.path.join(d, tid + ".md"), pf.render_task(e, a, paths, project(a.dir)))
+    paths = plan_derive.task_paths(a, plan_check.repo_of(d))
+    e = {"id": tid, "title": a.title, "owner": a.model, "wave": 0, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
+    fallback = max([x["wave"] for x in ents if x["id"] in deps] or [0]) + 1
+    plan_insert.settle_wave(ents, e, paths, {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents}, a.wave, fallback)
+    _check_wave(d, tid, ents, e["wave"], paths)
+    a.affected = plan_derive.affected_value(a, paths)
+    write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])
     pf.mark_ui(d, paths, project(a.dir))
     return 0
@@ -423,7 +419,8 @@ def build() -> argparse.ArgumentParser:
         id="",
         before="",
         title=True,
-        paths=True,
+        paths="",
+        also="",
         test=True,
         done=True,
         model=MODEL_HAIKU,

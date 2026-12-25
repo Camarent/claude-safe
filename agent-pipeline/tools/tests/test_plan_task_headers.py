@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_files
+from pipeline import cli_plan, plan_derive, plan_files
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -26,7 +26,7 @@ class RenderTaskHeaders(unittest.TestCase):
         return SimpleNamespace(**{**base, **kw})
 
     def test_headers_written_when_given(self):
-        text = plan_files.render_task(ENTRY, self.args(type="research", outputs=OUT, inputs="a/y.md"), [OUT])
+        text = plan_derive.render_task(ENTRY, self.args(type="research", outputs=OUT, inputs="a/y.md"), [OUT])
         self.assertIn("Type: research\n", text)
         self.assertIn(f"Outputs: {OUT}\n", text)
         self.assertIn("Inputs: a/y.md\n", text)
@@ -35,7 +35,7 @@ class RenderTaskHeaders(unittest.TestCase):
         self.assertEqual(plan_files.task_inputs(text), ["a/y.md"])
 
     def test_no_header_lines_when_absent(self):
-        text = plan_files.render_task(ENTRY, self.args(), ["a/x.js"])
+        text = plan_derive.render_task(ENTRY, self.args(), ["a/x.js"])
         for head in ("Type:", "Outputs:", "Inputs:"):
             self.assertNotIn(head, text)
         self.assertEqual(plan_files.task_type(text), "code")
