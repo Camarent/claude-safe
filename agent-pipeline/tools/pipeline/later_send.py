@@ -86,8 +86,15 @@ def make_sender(sender: str, secrets_path: Path, post: Post) -> Sender:
 
 
 def deliver(text: str, send: Sender, loop_state: LoopState) -> bool:
-    """Send the outbox texts, oldest first, then `text`. The first text that fails stays in the outbox with the texts after it. -> True when every text was sent."""
-    queued = [*loop_state.read_outbox(), text]
+    """Send the outbox texts, oldest first, then `text`. -> True when every text was sent."""
+    return flush(send, loop_state, text)
+
+
+def flush(send: Sender, loop_state: LoopState, *texts: str) -> bool:
+    """Send the outbox texts, oldest first, then `texts`. The first text that fails stays in the outbox with the texts after it. -> True when every text was sent."""
+    queued = [*loop_state.read_outbox(), *texts]
+    if not queued:
+        return True
     for index, pending in enumerate(queued):
         if not send(pending):
             loop_state.save_outbox(queued[index:])

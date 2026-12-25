@@ -70,7 +70,7 @@ class _Fakes:
             _write_orch(self.folder, [{"ev": EV_REPORT, "task": LAND_STEP, "verdict": DONE}])
         return code
 
-    def session(self, prompt, cwd) -> dict[str, float]:
+    def session(self, prompt, cwd, env) -> dict[str, float]:
         self.session_count += 1
         self.prompts.append(prompt)
         if self.session_error is not None:

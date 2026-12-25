@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from pipeline.configuration import LATER_LIST_STALE_CMD, LATER_LIST_STALE_EXIT, LATER_PHASE_LANDED, LATER_SYNC_CMD
+from pipeline.configuration import LATER_LIST_STALE_CMD, LATER_LIST_STALE_EXIT, LATER_LIST_STALE_LOG_FILE, LATER_PHASE_LANDED, LATER_SYNC_CMD
 from pipeline.later_file import LaterStore
 from pipeline.later_finish import finish_given_up, finish_landed
 from pipeline.later_ports import LoopPorts
@@ -40,7 +40,7 @@ def _ports(calls: Calls) -> LoopPorts:
     def git(args: Sequence[str], cwd: Path) -> str:
         return ""
 
-    def session(prompt: str, cwd: Path) -> dict[str, float]:
+    def session(prompt: str, cwd: Path, env: Mapping[str, str]) -> dict[str, float]:
         return {}
 
     def send(text: str) -> bool:
@@ -169,6 +169,23 @@ class FinishTest(unittest.TestCase):
         again = self._landed(_batch(ids=self.ids, phase="landed"))
         self.assertEqual(again.phase, "synced")
         self.assertEqual(self._open_ids(), [])
+
+    def test_stale_names_of_an_earlier_run_are_not_read_again(self):
+        self.state.folder.mkdir(parents=True, exist_ok=True)
+        (self.state.folder / LATER_LIST_STALE_LOG_FILE).write_text("claude/old-run.md\n", encoding="utf-8")
+
+        def appending(args, cwd, env, log):
+            if "--list-stale" not in args:
+                return 0
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write("claude/new.md\n")
+            return LATER_LIST_STALE_EXIT
+
+        self.calls.command = appending
+
+        result = self._landed(_batch(ids=self.ids))
+
+        self.assertEqual(result.stale, ("claude/new.md",))
 
     def test_failed_list_stale_keeps_landed(self):
         self.calls.codes["--list-stale"] = 2

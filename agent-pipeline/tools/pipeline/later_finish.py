@@ -48,6 +48,7 @@ def _sync_and_list(ports: LoopPorts, state: LoopState, repo: Path, release: str)
     if code != 0:
         return f"sync failed: exit {code}, see {sync_log}", (), ""
     stale_log = state.folder / LATER_LIST_STALE_LOG_FILE
+    stale_log.unlink(missing_ok=True)  # the command log is appended to, and every line of this one is read as a stale file
     code = ports.command([*LATER_LIST_STALE_CMD.split(), release], repo, None, stale_log)
     if code == 0:
         return "", (), ""
@@ -80,11 +81,11 @@ def finish_landed(
     if failure and batch.resumes <= resume_max:
         return FinishResult(phase=LATER_PHASE_LANDED, reason=failure)
     state.save_batch(replace(batch, phase=LATER_PHASE_SYNCED))
-    closed = tuple(_close(store, batch.ids))
+    closed = tuple(close_ids(store, batch.ids))
     return FinishResult(phase=LATER_PHASE_SYNCED, reason=failure, stale=stale, ids=closed, note=note)
 
 
-def _close(store: LaterStore, ids: Sequence[str]) -> list[str]:
+def close_ids(store: LaterStore, ids: Sequence[str]) -> list[str]:
     """Close each id of `ids` that the later file still holds; -> the ids closed. An id already gone is no error."""
     closed = _present(store, ids)
     for entry_id in closed:

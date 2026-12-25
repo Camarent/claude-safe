@@ -8,10 +8,10 @@ from pathlib import Path
 
 @dataclass(frozen=True, slots=True)
 class LoopPorts:
-    """git(args, cwd) gives the stdout text; command(args, cwd, env, log_path) gives the exit code; session(prompt, cwd) gives the usage dict; send(text) gives True when the text was sent; now() gives the current aware datetime."""
+    """git(args, cwd) gives the stdout text; command(args, cwd, env, log_path) gives the exit code; session(prompt, cwd, env) runs one model session with env added to its environment and gives the usage dict; send(text) gives True when the text was sent; now() gives the current aware datetime."""
 
     git: Callable[[Sequence[str], Path], str]
     command: Callable[[Sequence[str], Path, Mapping[str, str] | None, Path], int]
-    session: Callable[[str, Path], dict[str, float]]
+    session: Callable[[str, Path, Mapping[str, str]], dict[str, float]]
     send: Callable[[str], bool]
     now: Callable[[], datetime]

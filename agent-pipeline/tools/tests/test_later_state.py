@@ -166,13 +166,13 @@ class LoopPortsTest(unittest.TestCase):
         ports = LoopPorts(
             git=lambda args, cwd: "out",
             command=lambda args, cwd, env, log_path: 0,
-            session=lambda prompt, cwd: {"input": 1.0},
+            session=lambda prompt, cwd, env: {"input": 1.0},
             send=lambda text: True,
             now=lambda: now,
         )
         self.assertEqual(ports.git(["status"], Path(".")), "out")
         self.assertEqual(ports.command(["true"], Path("."), None, Path("log")), 0)
-        self.assertEqual(ports.session("p", Path(".")), {"input": 1.0})
+        self.assertEqual(ports.session("p", Path("."), {}), {"input": 1.0})
         self.assertTrue(ports.send("hi"))
         self.assertEqual(ports.now(), now)
 

@@ -102,13 +102,18 @@ def _block(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings:
 
 
 def _retry_session(state: BatchState, ports: LoopPorts, settings: DriveSettings) -> None:
-    """One model session on the blocked batch, recorded as a fixer run of the batch folder. A session that raises is recorded as failed, then the error goes on."""
+    """One model session on the blocked batch."""
     blocks = ", ".join(settings.block_files(state.batch)) or LATER_NO_BLOCKS
     prompt = LATER_RETRY_BRIEF.format(batch=state.batch, blocks=blocks, attempts=state.retries)
-    folder = _folder(settings, state)
+    recorded_session(state, ports, settings.repo, prompt)
+
+
+def recorded_session(state: BatchState, ports: LoopPorts, repo: Path, prompt: str) -> None:
+    """One model session of the loop for the batch, with the batch in its environment, recorded as a fixer run of the batch folder. A session that raises is recorded as failed, then the error goes on."""
+    folder = repo / WORK_DIR / state.batch
     start = ports.now().timestamp()
     try:
-        usage = ports.session(prompt, settings.repo)
+        usage = ports.session(prompt, repo, _env(state))
     except Exception:
         fixer_metrics.record_run(folder, ask_ids=state.ids, start=start, end=ports.now().timestamp(), status=FIX_RUN_FAILED)
         raise

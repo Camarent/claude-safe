@@ -1,5 +1,8 @@
 """Named settings of the unattended later.md loop (tools/later_loop.py): the state folder and its files, batch phases, the systemd timer, the Telegram sender and the loop's project setting."""
 
+from .layout import BLOCKED_FILE, GAPS_FILE
+
+LATER_LOOP_BLOCK_FILES = (BLOCKED_FILE, GAPS_FILE)  # the block files of a batch folder, in the order a retry prompt names them, when present
 LATER_LOOP_STATE_DIR = "later-loop-state"  # the state folder under the work dir that holds the loop's files
 LATER_LOOP_BATCH_FILE = "batch.json"  # the open batch: its id, its phase and its tasks
 LATER_LOOP_PAUSE_FILE = "paused"  # the pause flag: while it exists the loop starts no batch
@@ -80,4 +83,9 @@ LATER_USAGE_COST_KEY = "cost_usd"  # the session usage key that holds the cost i
 LATER_REASON_PLAN_EXIT = "plan run exit {code}"  # the block reason of a plan run that failed; {code} its exit code
 LATER_REASON_DRIVER_EXIT = "driver exit {code}"  # the block reason of a driver run that failed; {code} its exit code
 LATER_REASON_NO_LANDING = "driver exit 0 without a landing step"  # the block reason of a driver run that exited 0 but landed nothing
+LATER_REASON_RESUME_LIMIT = "resume limit {resume_max} passed before the batch landed"  # the note of a batch given up because its wakes went past resume_max; {resume_max} is the setting
+LATER_RETRO_NUMBERS_SCRIPT = (
+    "retro/retro_numbers.py"  # the shared tool, under the tools folder, that writes the retro numbers of a batch when its numbers file is missing
+)
+LATER_LOOP_AGENT = "fixer"  # the agent type of the loop's own headless sessions (the retro and the retry); the composition root passes it to claude_args
 LATER_REASON_NO_GAPS = "re-plan has no gaps: {error}"  # the block reason of a re-plan whose gaps file is missing; {error} the error text
