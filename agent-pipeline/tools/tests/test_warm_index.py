@@ -14,8 +14,10 @@ from pipeline.configuration import ENV_NO_INDEX
 
 class SuiteEnvTest(unittest.TestCase):
     def test_pytest_session_sets_no_index(self):
-        # conftest _SUITE_ENV: the suite never starts the detached indexer (a routing test leaked one before)
-        self.assertEqual(os.environ[ENV_NO_INDEX], "1")
+        # conftest _SUITE_ENV: the suite never starts the detached indexer
+        from tests import conftest
+
+        self.assertEqual(conftest._SUITE_ENV[ENV_NO_INDEX], "1")
 
 
 class WarmIndexTest(unittest.TestCase):
