@@ -1,0 +1,50 @@
+"""The queue picker of the backlog loop: one FIFO queue of small entries and features, a batch cap, a feature that runs alone, and features held behind a blocked feature. Pure: it takes the parsed entries and touches no file; the wake task mounts it. Contract: docs/modules/backlog.md."""
+
+from collections.abc import Sequence
+
+from .backlog_file import Entry
+from .configuration import BACKLOG_FEATURE_KIND
+
+
+def _is_feature(entry: Entry) -> bool:
+    return entry.kind == BACKLOG_FEATURE_KIND
+
+
+def queue_order(entries: Sequence[Entry]) -> list[Entry]:
+    """-> every entry, blocked ones included, oldest first: by date, then by the number of the id (L9 before L10)."""
+    return sorted(entries, key=lambda entry: (entry.date, int(entry.id.removeprefix("L"))))
+
+
+def held_features(entries: Sequence[Entry]) -> list[Entry]:
+    """-> the open features that come after a blocked feature in queue order. A blocked feature holds every later feature."""
+    held: list[Entry] = []
+    blocked_feature_seen = False
+    for entry in queue_order(entries):
+        if entry.blocked is not None:
+            if _is_feature(entry):
+                blocked_feature_seen = True
+        elif _is_feature(entry) and blocked_feature_seen:
+            held.append(entry)
+    return held
+
+
+def next_batch(entries: Sequence[Entry], cap: int) -> list[Entry]:
+    """-> the next batch: a ready feature alone, or up to `cap` small entries, oldest first, stopped by the next ready feature.
+
+    Blocked entries and held features are skipped, never returned. Empty when nothing is ready. Raises ValueError when `cap` is below 1.
+    """
+    if cap < 1:
+        raise ValueError(f"batch_cap must be at least 1, got {cap}")
+    held_ids = {entry.id for entry in held_features(entries)}
+    batch: list[Entry] = []
+    for entry in queue_order(entries):
+        if entry.blocked is not None or entry.id in held_ids:
+            continue
+        if _is_feature(entry):
+            if batch:
+                break
+            return [entry]
+        if len(batch) == cap:
+            break
+        batch.append(entry)
+    return batch
