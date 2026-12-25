@@ -327,18 +327,41 @@ def path_modes(text) -> list[tuple[str, str]]:
         return []
     out = []
     for a, b, c in PATH_ITEM_RE.findall(m[1]):
-        item = (a or b or c).strip().strip("` ")
-        am = ANNOT_RE.search(item)
-        mode = am[1].lower() if am else ""
-        path = ANNOT_RE.sub("", item).strip("` ")
+        path, mode = split_mark((a or b or c).strip().strip("` "))
         if path:
             out.append((path, mode))
     return out
 
 
+def split_mark(item) -> tuple[str, str]:
+    """One path item `path (rows)` or `path (mass)` -> (path, mode); mode "" when the item has no mark."""
+    am = ANNOT_RE.search(item)
+    return ANNOT_RE.sub("", item).strip("` "), (am[1].lower() if am else "")
+
+
+def mark_item(path, mode) -> str:
+    """(path, mode) -> the path item as it is written in a task file: `path (rows)`, or the bare path when MODE is ""."""
+    return f"{path} ({mode})" if mode else path
+
+
+def dedup_marked(items) -> list[str]:
+    """The path items ITEMS (each maybe marked) once per mark-free path, in first-seen order; a marked copy wins over an unmarked one."""
+    out: dict[str, str] = {}
+    for item in items:
+        path, mode = split_mark(item)
+        if path and (path not in out or (mode and not split_mark(out[path])[1])):
+            out[path] = mark_item(path, mode)
+    return list(out.values())
+
+
 def paths_in(text) -> list[str]:
     """The `Predicted paths:` list of a task file's text (backticks and `(rows)`/`(mass)` marks dropped), [] when absent."""
     return [p for p, _ in path_modes(text)]
+
+
+def predicted_items(text) -> list[str]:
+    """The `Predicted paths:` list of a task file's text as path items: each path keeps its `(rows)`/`(mass)` mark."""
+    return [mark_item(p, m) for p, m in path_modes(text)]
 
 
 def is_line_based(path) -> bool:

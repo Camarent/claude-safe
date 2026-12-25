@@ -77,6 +77,14 @@ class RecomputeOnEdit(EditBase):
         self.assertEqual(self.predicted("task-1"), ["lib/b.py", TESTFILE, "lib/c.py"])
         self.assertIn(f"Affected tests: {OTHER_TEST}\n", self.task_text("task-1"))
 
+    def test_done_edit_keeps_the_rows_mark_of_a_named_line_file(self):
+        Path(self.d, "data.jsonl").write_text("{}\n", encoding="utf-8")
+        subprocess.run(["git", "-C", self.d, "add", "-A"], check=True)
+        self.task(1, paths="data.jsonl (rows)", done="append rows to lib/a.py")
+        rc, _, _ = self.edit(1, ("done", "append rows to data.jsonl"))
+        self.assertEqual(rc, 0)
+        self.assertIn("Predicted paths: data.jsonl (rows), " + TESTFILE + "\n", self.task_text("task-1"))
+
     def test_old_format_file_without_derivation_keeps_its_paths(self):
         self.task(1, paths="lib/a.py")
         self.write_text_of("task-1", self.old_format_text())

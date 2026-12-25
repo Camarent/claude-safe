@@ -59,6 +59,16 @@ class DerivedPaths(DeriveBase):
         self.assertEqual(self.predicted("task-1"), ["lib/a.py", "lib/b.py", TESTFILE])
         self.assertIn("Also: lib/b.py\n", self.task_text("task-1"))
 
+    def test_marked_path_and_done_basename_dedup_to_the_marked_form(self):
+        Path(self.d, "data.jsonl").write_text("{}\n", encoding="utf-8")
+        subprocess.run(["git", "-C", self.d, "add", "-A"], check=True)
+        self.task(1, paths="data.jsonl (rows)", done="append rows to data.jsonl")
+        self.assertIn("Predicted paths: data.jsonl (rows), " + TESTFILE + "\n", self.task_text("task-1"))
+
+    def test_unmarked_duplicates_still_dedup(self):
+        self.task(1, paths="lib/a.py", done="edit lib/a.py only")
+        self.assertIn("Predicted paths: lib/a.py, " + TESTFILE + "\n", self.task_text("task-1"))
+
     def test_done_tracked_path_counts(self):
         self.task(1, done="edit lib/c.py only")
         self.assertIn("lib/c.py", self.predicted("task-1"))
