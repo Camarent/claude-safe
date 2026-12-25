@@ -113,3 +113,4 @@ BACKLOG_TIMER_PERSISTENT = "true"  # the systemd Persistent value: a missed wake
 BACKLOG_TIMER_TARGET = "timers.target"  # the systemd target that the timer is wanted by
 BACKLOG_CHECKOUT_MARK = ".git"  # the entry that marks a project folder as a git checkout
 BACKLOG_PATH_VAR = "PATH"  # the environment variable the service copies from the caller
+BACKLOG_GH_REFUSAL = "The backlog loop refused the batch: gh is not logged in. Set GH_TOKEN in ~/.config/secrets.env (mode 600), then the loop plans again."  # the refusal text the loop sends when the gh login probe fails

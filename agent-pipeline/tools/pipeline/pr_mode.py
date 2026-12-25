@@ -5,6 +5,7 @@ import re
 import shlex
 import shutil
 import subprocess
+from collections.abc import Mapping
 from urllib.parse import urlparse
 
 from . import gitx
@@ -17,9 +18,11 @@ GH_CRED = "credential.helper=!gh auth git-credential"
 _git = gitx.try_run  # tests patch pr_mode._git
 
 
-def _run(args, cwd):
+def _run(args, cwd, env: Mapping[str, str] | None = None):
     try:
-        return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env={**os.environ, **GIT_SAFE_ENV}, timeout=GIT_TIMEOUT_S, check=False)
+        return subprocess.run(
+            args, cwd=cwd, capture_output=True, text=True, env={**os.environ, **(env or {}), **GIT_SAFE_ENV}, timeout=GIT_TIMEOUT_S, check=False
+        )
     except (OSError, subprocess.SubprocessError) as e:
         swallowed("pr_mode._run", e)  # caller reads None as "unknown", not as a failed command
         return None
@@ -95,14 +98,14 @@ def down_reason(a) -> str:
 _GH_OK: set[str] = set()  # repo paths whose `gh auth status` passed in this process: a later probe that cannot run does not undo it
 
 
-def gh_auth(a) -> bool | None:
-    """-> True when `gh auth status` passes, False on an explicit auth failure, None when the probe could not run (timeout, network blip). A pass is cached per repo."""
+def gh_auth(a, env: Mapping[str, str] | None = None) -> bool | None:
+    """-> True when `gh auth status` passes, False on an explicit auth failure, None when the probe could not run (timeout, network blip). ENV is added to the probe's environment (gh reads GH_TOKEN from it). A pass is cached per repo."""
     key = repo_path(a.dir)
     if key in _GH_OK:
         return True
     if shutil.which("gh") is None:  # not installed: an explicit failure, not a blip
         return False
-    r = _run(["gh", "auth", "status"], key)
+    r = _run(["gh", "auth", "status"], key, env)
     if r is None:
         return None
     if r.returncode == 0:
