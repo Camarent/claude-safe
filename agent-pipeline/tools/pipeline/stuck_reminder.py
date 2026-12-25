@@ -9,11 +9,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .backlog_message import BLOCKED, fit, header
+from .backlog_message import BLOCKED, fit, header, plain
 from .backlog_send import deliver
 from .backlog_state import LoopState
-from .configuration import BLOCKED_FILE, ORCH_LOG, WORK_DIR
+from .configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, ORCH_LOG, PHASES_DIR, WORK_DIR
 from .configuration.backlog_loop import (
+    BACKLOG_PHASE_GIVING_UP,
     BACKLOG_STUCK_NAME,
     BACKLOG_STUCK_NO_STEP,
     BACKLOG_STUCK_REASON,
@@ -22,6 +23,7 @@ from .configuration.backlog_loop import (
     BACKLOG_STUCK_STATE_FILE,
     BACKLOG_STUCK_STEP_KEYS,
 )
+from .util import write_text
 
 logger = logging.getLogger(__name__)
 
@@ -88,17 +90,46 @@ def _remind_folder(folder: Path, loop: LoopState, old: dict[str, dict], ports: S
 
 
 def _stops(folder: Path) -> list[_Stop]:
-    """-> the stops of FOLDER: each stage folder with a BLOCKED.md, and the open batch of the loop of FOLDER. Reads only."""
+    """-> the stops of FOLDER: each stage folder with a BLOCKED.md, and the open batch of the loop of FOLDER. A batch the history records as given up is no stop, and neither is a feature's BLOCKED.md copy of a phase block (the phase sends it). Reads only."""
     root = folder / WORK_DIR
-    stages = {path.parent for path in root.rglob(BLOCKED_FILE) if path.is_file()} if root.is_dir() else set()
-    batch = LoopState(folder).load_batch()
+    loop = LoopState(folder)
+    given_up = {row.batch for row in loop.read_history() if row.result == BACKLOG_PHASE_GIVING_UP}
+    stage_dirs = _stop_dirs(root)
+    batch = loop.load_batch()
     if batch is not None:
-        stages.add(root / batch.batch)
+        stage_dirs.add(root / batch.batch)
     stops = []
-    for stage_dir in sorted(stages):
+    for stage_dir in sorted(stage_dirs):
+        stage = stage_dir.relative_to(root).as_posix()
+        if stage in given_up or _is_phase_copy(stage_dir, stage_dirs):
+            continue
         lines = _log_lines(stage_dir / ORCH_LOG)
-        stops.append(_Stop(stage_dir.relative_to(root).as_posix(), _last_step(lines), len(lines)))
+        stops.append(_Stop(stage, _last_step(lines), len(lines)))
     return stops
+
+
+def _stop_dirs(root: Path) -> set[Path]:
+    """-> the folders under ROOT with a BLOCKED.md in a stage layout: `<stage>` or `<feature>/phases/<NN>`. Scratch folders of other layouts never send."""
+    if not root.is_dir():
+        return set()
+    dirs = set()
+    for path in root.rglob(BLOCKED_FILE):
+        if not path.is_file():
+            continue
+        parts = path.parent.relative_to(root).parts
+        if len(parts) == 1 or (len(parts) == 3 and parts[1] == PHASES_DIR):
+            dirs.add(path.parent)
+    return dirs
+
+
+def _is_phase_copy(stage_dir: Path, stage_dirs: set[Path]) -> bool:
+    """-> True when STAGE_DIR is a feature whose BLOCKED.md starts with the header of a phase that has its own stop among STAGE_DIRS."""
+    blocked = stage_dir / BLOCKED_FILE
+    if not blocked.is_file():
+        return False
+    first = blocked.read_text(encoding="utf-8").split("\n", 1)[0]
+    phases = stage_dir / PHASES_DIR
+    return any(d.parent == phases and first == BLOCKED_PHASE_HEADER.format(phase=d.name) for d in stage_dirs)
 
 
 def _log_lines(path: Path) -> list[str]:
@@ -126,11 +157,11 @@ def _last_step(lines: Sequence[str]) -> str:
 
 def _message(project: str, stop: _Stop, hours: float, limit: int) -> str:
     """-> the reminder text in the loop's message layout: the title line, the reason, and the stage."""
-    where = " ".join(part for part in (stop.stage, stop.step) if part)
+    where = plain(" ".join(part for part in (stop.stage, stop.step) if part))
     return fit(
         [header(project, BACKLOG_STUCK_NAME, BLOCKED)],
         [f"{BACKLOG_STUCK_REASON_LABEL}{BACKLOG_STUCK_REASON.format(hours=f'{hours:g}', where=where)}"],
-        [f"{BACKLOG_STUCK_STAGE_LABEL}{stop.stage}"],
+        [f"{BACKLOG_STUCK_STAGE_LABEL}{plain(stop.stage)}"],
         limit,
     )
 
@@ -156,5 +187,4 @@ def _read_state(loop: LoopState) -> dict[str, dict]:
 
 
 def _write_state(loop: LoopState, state: dict[str, dict]) -> None:
-    loop.folder.mkdir(parents=True, exist_ok=True)
-    (loop.folder / BACKLOG_STUCK_STATE_FILE).write_text(json.dumps(state, sort_keys=True), encoding="utf-8")
+    write_text(loop.folder / BACKLOG_STUCK_STATE_FILE, json.dumps(state, sort_keys=True))

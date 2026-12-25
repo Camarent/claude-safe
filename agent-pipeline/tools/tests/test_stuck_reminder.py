@@ -12,9 +12,9 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the tool modules by name
 
 import backlog_loop  # needs the sys.path insert above
-from pipeline.backlog_state import LoopState
-from pipeline.configuration import BLOCKED_FILE, ORCH_LOG, WORK_DIR
-from pipeline.configuration.backlog_loop import BACKLOG_LOOP_PAUSE_FILE, BACKLOG_STUCK_STATE_FILE
+from pipeline.backlog_state import BatchState, HistoryRow, LoopState
+from pipeline.configuration import BLOCKED_FILE, BLOCKED_PHASE_HEADER, ORCH_LOG, WORK_DIR
+from pipeline.configuration.backlog_loop import BACKLOG_LOOP_PAUSE_FILE, BACKLOG_PHASE_GIVING_UP, BACKLOG_STUCK_STATE_FILE
 from pipeline.stuck_reminder import StuckPorts, remind
 from tests.backlog_test_fakes import FakeGit, FakePorts, _settings
 
@@ -228,6 +228,71 @@ class StuckReminderTest(unittest.TestCase):
         self.clock.after(LIMIT_HOURS)
         backlog_loop.main(["run", "--project", str(self.loop.repo)], build)
         self.assertEqual(len(fake.sent), 1)
+
+    def test_the_reason_and_stage_are_plain_text_with_one_line_each(self):
+        self.watched.log({"ev": "report", "task": "token=s3cret\nINJECTED line `code`"})
+        self.watched.block()
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(len(self.sent), 1)
+        self.assertNotIn("s3cret", self.sent[0])
+        self.assertEqual(len(self.sent[0].splitlines()), 3)
+        self.assertNotIn("`", self.sent[0])
+
+    def test_a_stop_in_a_scratch_folder_sends_nothing(self):
+        scratch = Watched(self.watched.folder, "s/tmp/x")
+        scratch.log({"ev": "report", "task": "task-1"})
+        scratch.block()
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(self.sent, [])
+
+    def test_a_feature_blocked_in_a_phase_sends_one_message_for_the_phase(self):
+        phase = Watched(self.watched.folder, "feat/phases/01")
+        phase.log({"ev": "report", "task": "task-1"})
+        phase.block()
+        feature_dir = self.watched.folder / WORK_DIR / "feat"
+        (feature_dir / BLOCKED_FILE).write_text(BLOCKED_PHASE_HEADER.format(phase="01") + "\nsee phase\n", encoding="utf-8")
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("feat/phases/01", self.sent[0])
+
+    def test_a_batch_the_history_records_as_given_up_sends_nothing(self):
+        given_up = Watched(self.watched.folder, "b-gone")
+        given_up.log({"ev": "report", "task": "task-1"})
+        given_up.block()
+        LoopState(self.watched.folder).append_history(HistoryRow(batch="b-gone", result=BACKLOG_PHASE_GIVING_UP, ids=(), self_fed=0, cost=0.0, chain_cost=0.0))
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(self.sent, [])
+
+    def test_an_open_batch_without_a_blocked_file_sends_one_message_after_the_limit(self):
+        LoopState(self.watched.folder).save_batch(
+            BatchState(
+                batch="b-open",
+                ids=("x-1",),
+                origins=("o",),
+                titles=("t",),
+                phase="running",
+                replans=0,
+                retries=0,
+                resumes=0,
+                started=START.isoformat(),
+                note="",
+            )
+        )
+        self._remind()
+        self.assertEqual(self.sent, [])
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self._remind()
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("b-open", self.sent[0])
 
 
 if __name__ == "__main__":
