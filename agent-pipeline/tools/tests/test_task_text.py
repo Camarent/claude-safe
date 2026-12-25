@@ -14,10 +14,10 @@ Test: cs-qrun -- pytest x.py
 Done: C1: the thing works; proven by test_x.py
 """
 
-# a Done line whose value names a later-notes file, as a planned task carries it
+# a Done line whose value names a backlog-notes file, as a planned task carries it
 M25_TASK = """# task-4: Notes
 Goal: record the notes
-Done: C1: notes written to .work/retro-m25/phases/01-helpers-plan-checks/later-notes.md; the file lists every decision
+Done: C1: notes written to .work/retro-m25/phases/01-helpers-plan-checks/backlog-notes.md; the file lists every decision
 Test: cs-qrun -- scripts/dev.sh test test_task_text.py
 """
 
@@ -62,7 +62,7 @@ class FieldTest(unittest.TestCase):
     def test_m25_done_line_parses_to_one_value(self):
         values = task_text.field(M25_TASK, "Done")
         self.assertEqual(len(values), 1)
-        self.assertIn("later-notes.md", values[0])
+        self.assertIn("backlog-notes.md", values[0])
 
 
 class LinesTest(unittest.TestCase):

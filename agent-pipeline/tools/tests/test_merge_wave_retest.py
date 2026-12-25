@@ -91,7 +91,7 @@ class MergedTestsRerunTest(unittest.TestCase):
         self.assertIn(MERGE_RED_MARK, text)
         self.assertIn("check-one", calls)  # the settled task's line runs on the merged tree too
 
-    def test_later_call_with_one_task_runs_the_line_of_the_task_merged_earlier(self):
+    def test_backlog_call_with_one_task_runs_the_line_of_the_task_merged_earlier(self):
         self._briefs(["check-one"], ["check-two"])
         self._job(T1, "a")
         first = merge_wave.run(self.t, "s", [T1], runner=self._runner([]))  # T1 alone: merged, its worktree is removed

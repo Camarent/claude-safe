@@ -43,8 +43,8 @@
     "servectl": {
       "script": "tools/servectl.py"
     },
-    "later": {
-      "script": "tools/later.py"
+    "backlog": {
+      "script": "tools/backlog.py"
     },
     "brieflint": {
       "script": "tools/brieflint.py"

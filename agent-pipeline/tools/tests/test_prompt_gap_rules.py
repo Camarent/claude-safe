@@ -1,4 +1,4 @@
-"""The agent prompts keep the later.md gap rules: fixer repair, reviewer evidence, dev review check, architect brief lint."""
+"""The agent prompts keep the backlog.md gap rules: fixer repair, reviewer evidence, dev review check, architect brief lint."""
 
 import unittest
 from pathlib import Path

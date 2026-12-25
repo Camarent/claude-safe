@@ -1,0 +1,75 @@
+"""Named settings of `cs-backlog` (tools/backlog.py): the backlog.md entry kinds, field labels, size limits, the lock wait, the agent subcommands and the tool names."""
+
+from .paths import cs_names
+
+BACKLOG_KINDS = ("bug", "change", "lesson", "nit", "docs")  # the kinds a backlog.md entry may carry; `cs-backlog add` refuses any other
+BACKLOG_PROBLEM_MAX = 200  # most characters of an entry's problem text
+BACKLOG_DONE_MAX = 200  # most characters of an entry's done text
+BACKLOG_FIELD_SEP = " | "  # the text between two fields of one rendered entry line
+BACKLOG_FIELD_DONE = "done"  # the label of the done field in a rendered entry
+BACKLOG_FIELD_SRC = "src"  # the label of the source field (where the entry was filed from)
+BACKLOG_FIELD_FROM = "from"  # the label of the field that names the filing agent or task
+BACKLOG_FIELD_BLOCKED = "blocked"  # the label of the field that marks an entry held back from a batch
+BACKLOG_NEXT_ID_MARK = "next-id"  # the marker line that holds the next free entry id
+BACKLOG_LOCK_WAIT_S = 10.0  # seconds a writer waits for the backlog.md lock before it gives up
+BACKLOG_DETAIL_DIR = "backlog-detail"  # the folder under .notes that holds the long text of an entry
+BACKLOG_ID_PREFIX = "L"  # the letter that opens every entry id (L12)
+BACKLOG_DETAIL_SUFFIX = ".md"  # the extension of a detail file, named by the id of its entry
+ENV_BACKLOG_BATCH = "CS_BACKLOG_BATCH"  # env var that overrides the batch folder name (BACKLOG_BATCH)
+BACKLOG_BATCH = "backlog-batch"  # the batch folder name when neither the flag nor the env var names one
+BACKLOG_AGENT_SUBCOMMANDS = ("add", "list")  # the only cs-backlog subcommands an agent may run (cmd_guard denies the rest)
+BACKLOG_READERS = (
+    "cat",
+    "diff",
+    "find",
+    "grep",
+    "head",
+    "lp",
+    "ls",
+    "mypy",
+    "rg",
+    "ruff",
+    "sed",
+    "stat",
+    "tail",
+    "wc",
+)  # commands whose arguments may name a backlog.md tool: cmd_guard reads the names as data (`sed` and `find` only without their run forms: BACKLOG_FIND_RUN, sed -n print scripts)
+BACKLOG_GIT_READERS = ("add", "blame", "checkout", "commit", "diff", "grep", "log", "restore", "show", "status")  # the git subcommands read the same way
+BACKLOG_GIT_DIR_OPT = "-C"  # a git global option that takes a path before the subcommand: cmd_guard skips it and the path
+BACKLOG_GIT_FLAG_OPTS = ("--no-pager",)  # git global options with no value before the subcommand: cmd_guard skips them (`-c` is not one: it runs config values)
+BACKLOG_FIND_RUN = (
+    "-exec",
+    "-execdir",
+    "-ok",
+    "-okdir",
+    "-delete",
+    "-fls",
+    "-fprint",
+    "-fprint0",
+    "-fprintf",
+)  # find options that run a command per file or write a file: a find that holds one is no reader
+BACKLOG_RUN_OPTS = {
+    "rg": ("--pre",),
+    "mypy": ("--python-e",),
+    "git grep": ("--op",),
+    "ruff": ("--fix", "--unsafe-fixes", "--add-noqa", "--add-ignore"),
+}  # long option prefixes that make a reader run a program or rewrite files: rg --pre COMMAND, mypy's unique abbreviations of --python-executable, git grep's abbreviations of --open-files-in-pager, ruff --fix, --add-noqa and --add-ignore
+BACKLOG_RUN_SUBS = {"ruff": ("format",)}  # subcommands that make a reader rewrite files: `ruff format` (cmd_guard denies it, `ruff check` stays a reader)
+BACKLOG_RUN_SHORT = {
+    "git grep": "O",
+    "ruff": "o",
+}  # short option letters that make a reader run a program or write a file: git grep -O<cmd> (also inside a cluster, -nO<cmd>), ruff -o FILE
+BACKLOG_GLOB_CHARS = ("{", "*", "?", "[")  # brace expansion and glob characters: unquoted, only a BACKLOG_GLOB_READERS command may hold them
+BACKLOG_GLOB_READERS = ("cat", "diff", "grep", "head", "ls", "stat", "tail", "wc")  # readers with no option that runs a program or writes a file
+BACKLOG_EXPANSIONS = ("$",)  # characters that make any reader call unreadable for cmd_guard, unquoted or inside double quotes
+BACKLOG_WRITE_MARKS = (
+    ">",
+)  # unquoted text holding one of these is an output redirect (`> file`, `2>file`, `&>file`): a reader that writes a file is no reader
+BACKLOG_WRITE_OPTS = (
+    "--output",
+    "--output-file",
+    "--junit-xml",
+)  # long options that name an output file (git diff --output=FILE, ruff --output-file FILE, mypy --junit-xml FILE): cmd_guard denies them on a reader
+BACKLOG_SCRIPT = "backlog.py"  # the tool file of cs-backlog
+BACKLOG_LOOP_SCRIPT = "backlog_loop.py"  # the tool file of the unattended backlog.md loop
+BACKLOG_WRAPPER = next((n for n in cs_names() if n.endswith("backlog")), "cs-backlog")  # the wrapper name of backlog.py, resolved like SERVE_WRAPPER

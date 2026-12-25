@@ -14,7 +14,7 @@ WEB_RE = re.compile(RESEARCH_WEB_RE, re.I)
 
 
 def _consumed(d, tid, out, ents) -> bool:
-    """True when a later entry of ENTS depends on TID and its task text names the output path OUT."""
+    """True when a backlog entry of ENTS depends on TID and its task text names the output path OUT."""
     ids = [x["id"] for x in ents]
     later = ents[ids.index(tid) + 1 :] if tid in ids else []
     return any(tid in x["depends"] and out in read_text(os.path.join(d, x["id"] + ".md")) for x in later)

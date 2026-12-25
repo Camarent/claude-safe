@@ -16,7 +16,7 @@ REVIEW_EXTRA_ROUNDS = 1  # extra dev rounds after the last failed review round (
 EXTRA_ROUND_WHY = "extra review round: the dev reworks the verbatim text of every failed review"  # dispatch reason of an extra dev round (counted from the log)
 NIT_PASS_WHY = "nit-only review FAIL after the failed rounds: PASS with the nits as notes"  # noqa: S105  # a log reason text, not a password  # nosec B105  # a log reason text, not a password; reason of the PASS report that closes such a task (its file names the nits)
 NIT_TIER_ROUNDS = (
-    MAX_ROUNDS  # failed review rounds after which a nit-only review FAIL closes as PASS, its nits appended to LATER_NOTES_PATH; before it the dev reworks
+    MAX_ROUNDS  # failed review rounds after which a nit-only review FAIL closes as PASS, its nits appended to BACKLOG_NOTES_PATH; before it the dev reworks
 )
 REVIEW_SKIP_RC = 3  # `lp review` exit code for "skipped: diff too big"; callers treat it as no review, never as FAIL
 LOCAL_CONTEXT_TOKENS = 131072  # the Strata launch `--max-context`: one request must fit it
@@ -56,7 +56,7 @@ LANG_IGNORES = (
 )  # prepare_repo.py: marker files in the repo root -> .gitignore lines for that language (only detected languages get lines; untracked build output stops the dirty-tree preflight)
 GITATTRIBUTES_FILE = ".gitattributes"  # prepare_repo.py: the repo's tracked attributes file, gets GITATTRIBUTES_LINES when a notes or changelog file exists
 GITATTRIBUTES_LINES = (
-    ".notes/later.md merge=union",
+    ".notes/backlog.md merge=union",
     "{changelog} merge=union",
 )  # prepare_repo.py: union merge keeps both sides of parallel appends; {changelog} = the changelog_file setting
 AUDIT_TOOLS_TAG = "audit-tools"  # prepare_repo.py: info string of the AUDIT.md fenced block checked for malformed lines

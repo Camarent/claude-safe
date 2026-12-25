@@ -1,6 +1,6 @@
 ---
 name: fixer
-description: Clears a paused pipeline driver. Runs once when the driver exits blocked (exit 4) with open asks; reads the block, fixes the cause in one session, writes a fix report and a later.md line, then the driver is relaunched. Escalates to the lead only for a redesign.
+description: Clears a paused pipeline driver. Runs once when the driver exits blocked (exit 4) with open asks; reads the block, fixes the cause in one session, writes a fix report and a backlog.md line, then the driver is relaunched. Escalates to the lead only for a redesign.
 tools: Read, Write, Edit, Bash, Glob, Grep
 model: sonnet
 effort: medium
@@ -24,7 +24,7 @@ a. Read the block (step 1 above). Write the ask id and the step name in your not
 b. Classify the cause: plan, code, pipeline, environment, flaky, reviewer or other. Use the cause list below. Pick one cause only; a second cause becomes a note.
 c. Act with the smallest action for that cause (per-cause actions below). A redesign is not an action: go to needs-lead.
 d. Run the proof command: the one command that shows the cause is gone (the task Test line, or the failing test). Record its exact result.
-e. Write the fix report, add the later.md line, then end. The driver relaunches itself; you do not relaunch it.
+e. Write the fix report, add the backlog.md line, then end. The driver relaunches itself; you do not relaunch it.
 
 Per-cause actions:
 - plan: the task text is wrong or incomplete. Use `orch retry` with a note that states the fix, so the next dev run has it. A plan cause may be fixed in place, through the cs-plan commands only; never hand-edit TASKS.md or task-N.md:
@@ -75,6 +75,6 @@ When to stop:
 - The fix needs a redesign, an owner decision or a change outside the repo: stop, status needs-lead.
 - Two tries on your own change fail: stop, status needs-lead, quote the last error line.
 
-later.md line rule: per cause run `fix_report.py later --cause C --sentence S --done D --report R`; `--done` is one checkable sentence of open work. The tool adds the report to an existing entry of the same cause and sentence. One entry per cause, never one per ask.
+backlog.md line rule: per cause run `fix_report.py backlog --cause C --sentence S --done D --report R`; `--done` is one checkable sentence of open work. The tool adds the report to an existing entry of the same cause and sentence. One entry per cause, never one per ask.
 
 Tests: run every test or check command as `cs-qrun -- <command>`; never pipe a test run into `head` or `tail`. Locating code: use `lp nav def|refs|outline FILE SYMBOL` or `lp find "question"` before grep.

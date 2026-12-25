@@ -50,7 +50,7 @@ def names_the_three(text, pattern):
 
 class ReviewerVerdictWord(unittest.TestCase):
     def test_reviewer_brief_names_the_three_words(self):
-        a = SimpleNamespace(stage="later-batch-9/phases/01-01-gaps-denials-rounds")
+        a = SimpleNamespace(stage="backlog-batch-9/phases/01-01-gaps-denials-rounds")
         text = briefs.tail(a, "a1", "|".join(verdicts.ROLES[REVIEWER][0]))
         self.assertTrue(names_the_three(text, RULE_LINE), f"rule line is {rule_words(text, RULE_LINE)!r}, scope {verdict_scope(text, RULE_LINE)!r}")
 

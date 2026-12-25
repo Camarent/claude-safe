@@ -1,0 +1,398 @@
+"""The wake of the backlog.md loop run end to end on a temp project with fake ports: the checks, the batch start, resume, finish, notification and the locks."""
+
+import fcntl
+import os
+import sys
+import tempfile
+import unittest
+from collections.abc import Callable
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
+
+from pipeline import backlog_wake, fixer_metrics, plan_run_lock
+from pipeline.backlog_state import LoopState
+from pipeline.backlog_wake import wake
+from pipeline.configuration import (
+    BACKLOG_BATCH_ENTRIES_FILE,
+    BACKLOG_BATCH_FEEDBACK_DIR,
+    BACKLOG_PHASE_GIVING_UP,
+    BACKLOG_PHASE_LANDED,
+    BACKLOG_PHASE_PLANNED,
+    BACKLOG_PHASE_PREPARED,
+    BACKLOG_PHASE_SYNCED,
+    BACKLOG_PLAN_CMD_NAME,
+    BACKLOG_RETRO_DIR,
+    BACKLOG_RETRO_NUMBERS_FILE,
+    ENV_BACKLOG_BATCH,
+    PHASES_DIR,
+    TASKS_FILE,
+    WORK_DIR,
+)
+from tests.backlog_test_fakes import (
+    BATCH,
+    FakeGit,
+    FakePorts,
+    _add,
+    _batch_dir,
+    _land,
+    _open_batch,
+    _project,
+    _settings,
+    _store,
+    _write_numbers,
+)
+
+
+class BacklogWakeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp_path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_paused_wake_runs_nothing_and_sends_nothing(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
+        LoopState(repo).pause()
+        ports = FakePorts()
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual((ports.commands, ports.sessions, ports.sent), ([], [], []))
+
+    def test_held_loop_lock_wake_runs_nothing_and_sends_nothing(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
+        self.assertTrue(LoopState(repo).take_lock())
+        ports = FakePorts()
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual((ports.commands, ports.sent), ([], []))
+
+    def test_plan_run_lock_held_wake_runs_nothing_and_sends_nothing(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
+        lock = Path(plan_run_lock.lock_path(str(repo)))
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(lock, os.O_CREAT | os.O_RDWR)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            ports = FakePorts()
+            wake(repo, ports.as_ports(), _settings(FakeGit()))
+        finally:
+            os.close(fd)
+
+        self.assertEqual((ports.commands, ports.sent), ([], []))
+
+    def test_no_open_entry_wake_runs_nothing_and_sends_nothing(self):
+        repo = _project(self.tmp_path)
+        ports = FakePorts()
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual((ports.commands, ports.sessions, ports.sent), ([], [], []))
+
+    def test_open_entries_start_one_batch_that_lands_and_closes_its_ids(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        first = _add(store, "first bug")
+        second = _add(store, "second bug")
+        ports = FakePorts(on_driver=lambda cwd: _land(repo))
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        folder = _batch_dir(repo)
+        self.assertTrue((folder / BACKLOG_BATCH_FEEDBACK_DIR / BACKLOG_BATCH_ENTRIES_FILE).is_file())
+        self.assertEqual(len(ports.commands), 2)
+        self.assertEqual(ports.commands[0][0], BACKLOG_PLAN_CMD_NAME)
+        self.assertEqual(store.entries(include_blocked=True), [])
+        self.assertIsNone(LoopState(repo).load_batch())
+        history = LoopState(repo).read_history()
+        self.assertEqual([(row.batch, row.result, row.ids) for row in history], [(folder.name, BACKLOG_PHASE_SYNCED, (first, second))])
+        self.assertEqual(len(ports.sent), 1)
+
+    def test_closed_entry_message_names_the_task_title_of_its_batch(self):
+        repo = _project(self.tmp_path)
+        entry_id = _add(_store(repo), "first bug")
+
+        def land_with_tasks(cwd):
+            _land(repo)
+            (_batch_dir(repo) / TASKS_FILE).write_text(
+                f"- task-1 Fix the first gate for {entry_id} - review: wave W1 - covers: L9\n- task-2 Unrelated work - review: wave W1 - covers: {entry_id}\n",
+                encoding="utf-8",
+            )
+
+        ports = FakePorts(on_driver=land_with_tasks)
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual(len(ports.sent), 1)
+        self.assertIn(f"Landed: Fix the first gate for {entry_id}.", ports.sent[0])
+        self.assertNotIn("Unrelated work", ports.sent[0])
+
+    def test_phased_batch_closed_entry_names_the_titles_of_its_phase_lists(self):
+        repo = _project(self.tmp_path)
+        entry_id = _add(_store(repo), "first bug")
+
+        def land_with_phase_tasks(cwd):
+            _land(repo)
+            phase = _batch_dir(repo) / PHASES_DIR / "p1"
+            phase.mkdir(parents=True)
+            (phase / TASKS_FILE).write_text(f"- task-1 Fix the phased gate for {entry_id} - review: wave W1\n", encoding="utf-8")
+
+        ports = FakePorts(on_driver=land_with_phase_tasks)
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual(len(ports.sent), 1)
+        self.assertIn(f"Landed: Fix the phased gate for {entry_id}.", ports.sent[0])
+
+    def test_closed_entry_without_a_naming_task_line_states_its_done_sentence(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "first bug")
+        ports = FakePorts(on_driver=lambda cwd: _land(repo))
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual(len(ports.sent), 1)
+        self.assertIn("Landed: fixed.", ports.sent[0])
+        self.assertNotIn("no task title recorded", ports.sent[0])
+
+    def test_batch_that_gives_up_blocks_its_ids_and_the_next_wake_starts_nothing(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        entry_id = _add(store, "a bug")
+        ports = FakePorts(driver_code=1)
+        git = FakeGit()
+
+        wake(repo, ports.as_ports(), _settings(git))
+        sent_after_first = len(ports.sent)
+        commands_after_first = len(ports.commands)
+        wake(repo, ports.as_ports(), _settings(git))
+
+        blocked = store.entries(include_blocked=True)
+        self.assertEqual([(e.id, e.blocked is not None) for e in blocked], [(entry_id, True)])
+        self.assertEqual(LoopState(repo).read_history()[0].result, BACKLOG_PHASE_GIVING_UP)
+        self.assertEqual(git.parks, 1)
+        self.assertEqual(sent_after_first, 1)
+        self.assertEqual(len(ports.sent), 1)
+        self.assertEqual(len(ports.commands), commands_after_first)
+
+    def test_resume_runs_the_open_batch_from_each_saved_phase(self):
+        cases = [
+            (BACKLOG_PHASE_PREPARED, [BACKLOG_PLAN_CMD_NAME], True),
+            (BACKLOG_PHASE_PLANNED, [], True),
+            (BACKLOG_PHASE_LANDED, [], False),
+            (BACKLOG_PHASE_SYNCED, [], False),
+            (BACKLOG_PHASE_GIVING_UP, [], False),
+        ]
+        for phase, plan_calls, lands in cases:
+            with self.subTest(phase):
+                repo = _project(self.tmp_path / phase)
+                store = _store(repo)
+                _add(store, "a bug")
+                _open_batch(repo, store, phase)
+                on_driver: Callable[[Path], None] | None = (lambda cwd, r=repo: _land(r)) if lands else None
+                ports = FakePorts(on_driver=on_driver)
+
+                wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+                self.assertEqual([c[0] for c in ports.commands if BACKLOG_PLAN_CMD_NAME in c], plan_calls)
+                self.assertIsNone(LoopState(repo).load_batch())
+                self.assertEqual(len(ports.sent), 1)
+                self.assertEqual([row.batch for row in LoopState(repo).read_history()], [BATCH])
+                self.assertEqual(store.entries(), [])
+
+    def test_resume_past_resume_max_gives_up_a_batch_before_landed(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        entry_id = _add(store, "a bug")
+        _open_batch(repo, store, BACKLOG_PHASE_PREPARED, resumes=1)
+        ports = FakePorts()
+
+        wake(repo, ports.as_ports(), _settings(FakeGit(), resume_max=1))
+
+        self.assertEqual(ports.commands, [["never-run"]])  # the retro's numbers command, through the command port; no batch command
+        self.assertEqual([(e.id, e.blocked is not None) for e in store.entries(include_blocked=True)], [(entry_id, True)])
+        self.assertEqual(LoopState(repo).read_history()[0].result, BACKLOG_PHASE_GIVING_UP)
+
+    def test_skip_message_is_sent_once_for_the_same_reason(self):
+        for name, git in (("dirty", FakeGit(dirty=True)), ("wrong_branch", FakeGit(current="feature"))):
+            with self.subTest(name):
+                repo = _project(self.tmp_path / name)
+                _add(_store(repo), "a bug")
+                ports = FakePorts()
+
+                wake(repo, ports.as_ports(), _settings(git))
+                wake(repo, ports.as_ports(), _settings(git))
+
+                self.assertEqual(len(ports.sent), 1)
+                self.assertEqual(ports.commands, [])
+
+    def test_open_batch_on_foreign_branch_is_skipped_and_notified_once_without_a_resume(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        _add(store, "a bug")
+        _open_batch(repo, store, BACKLOG_PHASE_PREPARED)
+        ports = FakePorts()
+
+        wake(repo, ports.as_ports(), _settings(FakeGit(current="other")))
+        wake(repo, ports.as_ports(), _settings(FakeGit(current="other")))
+
+        self.assertEqual(len(ports.sent), 1)
+        self.assertEqual(ports.commands, [])
+        batch = LoopState(repo).load_batch()
+        assert batch is not None
+        self.assertEqual(batch.resumes, 0)
+
+    def test_changed_skip_reason_sends_one_more_message(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
+        ports = FakePorts()
+
+        wake(repo, ports.as_ports(), _settings(FakeGit(dirty=True)))
+        wake(repo, ports.as_ports(), _settings(FakeGit(current="feature")))
+
+        self.assertEqual(len(ports.sent), 2)
+
+    def test_entry_added_during_a_batch_stays_open_and_starts_the_next_batch_self_fed(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "first bug")
+
+        def file_during_batch(cwd):
+            _store(repo, BATCH).add("bug", "a follow-up", "fixed")
+            _land(repo)
+
+        wake(repo, FakePorts(on_driver=file_during_batch).as_ports(), _settings(FakeGit()))
+        open_after_first = [e.problem for e in _store(repo).entries()]
+
+        wake(repo, FakePorts(on_driver=lambda cwd: _land(repo)).as_ports(), _settings(FakeGit()))
+
+        history = LoopState(repo).read_history()
+        self.assertEqual(open_after_first, ["a follow-up"])
+        self.assertEqual([row.self_fed for row in history], [0, 1])
+        self.assertEqual(_store(repo).entries(), [])
+
+    def test_failed_send_keeps_the_text_in_the_outbox_for_the_next_wake(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
+        ports = FakePorts(send_ok=False)
+
+        wake(repo, ports.as_ports(), _settings(FakeGit(dirty=True)))
+
+        self.assertEqual(len(LoopState(repo).read_outbox()), 1)
+
+    def test_exception_keeps_the_batch_state_and_releases_the_loop_lock(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        _add(store, "a bug")
+
+        def crash(cwd):
+            raise RuntimeError("driver crashed")
+
+        with self.assertRaisesRegex(RuntimeError, "driver crashed"):
+            wake(repo, FakePorts(driver_code=0, on_driver=crash).as_ports(), _settings(FakeGit()))
+
+        self.assertIsNotNone(LoopState(repo).load_batch())
+        self.assertTrue(LoopState(repo).take_lock())
+        LoopState(repo).give_lock()
+
+    def test_wave_lock_held_wake_runs_nothing_and_sends_nothing(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
+        ports = FakePorts()
+
+        with mock.patch.object(backlog_wake, "wave_held", autospec=True, return_value=True):
+            wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual((ports.commands, ports.sessions, ports.sent), ([], [], []))
+
+    def test_resume_of_a_partly_closed_synced_batch_reports_every_id(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        first = _add(store, "first bug")
+        second = _add(store, "second bug")
+        _open_batch(repo, store, BACKLOG_PHASE_SYNCED)
+        store.close(first)
+
+        wake(repo, FakePorts().as_ports(), _settings(FakeGit()))
+
+        self.assertEqual(store.entries(), [])
+        self.assertEqual(LoopState(repo).read_history()[0].ids, (first, second))
+
+    def test_retry_and_retro_sessions_carry_the_batch_and_are_recorded(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
+
+        def signal(cwd):
+            numbers = _batch_dir(repo) / BACKLOG_RETRO_DIR / BACKLOG_RETRO_NUMBERS_FILE
+            numbers.parent.mkdir(parents=True, exist_ok=True)
+            numbers.write_text("RETRO blocked: one block\n", encoding="utf-8")
+
+        ports = FakePorts(driver_code=1, on_driver=signal)
+
+        wake(repo, ports.as_ports(), _settings(FakeGit(), retries=1))
+
+        folder = _batch_dir(repo)
+        self.assertEqual(ports.session_envs, [{ENV_BACKLOG_BATCH: folder.name}] * 2)
+        self.assertEqual(len(fixer_metrics.read_runs(folder)), 2)
+
+    def test_wake_behind_a_running_driver_does_not_repeat_the_skip_message(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
+        ports = FakePorts()
+
+        wake(repo, ports.as_ports(), _settings(FakeGit(dirty=True)))
+        with mock.patch.object(backlog_wake, "wave_held", autospec=True, return_value=True):
+            wake(repo, ports.as_ports(), _settings(FakeGit(dirty=True)))
+        wake(repo, ports.as_ports(), _settings(FakeGit(dirty=True)))
+
+        self.assertEqual(len(ports.sent), 1)
+
+    def test_resume_of_a_landed_batch_reports_an_id_closed_earlier_as_closed(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        first = _add(store, "first bug")
+        second = _add(store, "second bug")
+        _open_batch(repo, store, BACKLOG_PHASE_LANDED)
+        _write_numbers(repo / WORK_DIR / BATCH)
+        store.close(first)
+        ports = FakePorts()
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual(LoopState(repo).read_history()[0].ids, (first, second))
+        self.assertIn("Closed: 2, blocked: 0, left open: 0", ports.sent[0])
+
+    def test_resume_past_resume_max_gives_up_only_before_landed(self):
+        cases = [
+            ("planned_gives_up", BACKLOG_PHASE_PLANNED, BACKLOG_PHASE_GIVING_UP),
+            ("landed_finishes", BACKLOG_PHASE_LANDED, BACKLOG_PHASE_SYNCED),
+        ]
+        for name, phase, result in cases:
+            with self.subTest(name):
+                repo = _project(self.tmp_path / name)
+                store = _store(repo)
+                _add(store, "a bug")
+                _open_batch(repo, store, phase, resumes=1)
+                _write_numbers(repo / WORK_DIR / BATCH)
+
+                wake(repo, FakePorts().as_ports(), _settings(FakeGit(), resume_max=1))
+
+                self.assertEqual(LoopState(repo).read_history()[0].result, result)
+
+    def test_open_batch_resumes_before_a_new_batch_starts(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        first = _add(store, "first bug")
+        _open_batch(repo, store, BACKLOG_PHASE_SYNCED)
+        second = _add(store, "second bug")
+
+        wake(repo, FakePorts().as_ports(), _settings(FakeGit()))
+
+        self.assertEqual([(row.batch, row.ids) for row in LoopState(repo).read_history()], [(BATCH, (first,))])
+        self.assertEqual([entry.id for entry in store.entries()], [second])
+
+
+if __name__ == "__main__":
+    unittest.main()

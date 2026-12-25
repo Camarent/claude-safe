@@ -1,4 +1,4 @@
-"""Fix report header parser, later.md line writer, and the fix_report.py CLI over both."""
+"""Fix report header parser, backlog.md line writer, and the fix_report.py CLI over both."""
 
 import contextlib
 import io
@@ -15,9 +15,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import fix_report
-from pipeline.configuration import ENV_LATER_BATCH, FIX_FILES_SEP, FIX_UNCOMMITTED_NOTE, LATER_NOTES_PATH, LATER_PROBLEM_MAX
-from pipeline.fixer_report import FixHeader, add_later_line, parse_header, report_files, uncommitted, uncommitted_note
-from pipeline.later_file import LaterStore
+from pipeline.backlog_file import BacklogStore
+from pipeline.configuration import BACKLOG_NOTES_PATH, BACKLOG_PROBLEM_MAX, ENV_BACKLOG_BATCH, FIX_FILES_SEP, FIX_UNCOMMITTED_NOTE
+from pipeline.fixer_report import FixHeader, add_backlog_line, parse_header, report_files, uncommitted, uncommitted_note
 
 HEADER = "ask id: a2\nstep: merge\ncause: code\nstatus: fixed\nproof command: cs-qrun -- pytest x\n"
 
@@ -128,13 +128,13 @@ def _fixed_clock() -> datetime:
 
 
 class _NoBatchEnvTest(unittest.TestCase):
-    """Runs each test with CS_LATER_BATCH unset; the patched environment is restored on cleanup."""
+    """Runs each test with CS_BACKLOG_BATCH unset; the patched environment is restored on cleanup."""
 
     def setUp(self):
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop(ENV_LATER_BATCH, None)
+        os.environ.pop(ENV_BACKLOG_BATCH, None)
 
     def _chdir(self, path: str) -> None:
         old = os.getcwd()
@@ -142,30 +142,30 @@ class _NoBatchEnvTest(unittest.TestCase):
         self.addCleanup(os.chdir, old)
 
 
-class AddLaterLineTest(_NoBatchEnvTest):
+class AddBacklogLineTest(_NoBatchEnvTest):
     def setUp(self):
         super().setUp()
-        self.later = os.path.join(_tmp_dir(self), "later.md")
-        self.store = LaterStore(self.later, "proj", clock=_fixed_clock)
+        self.backlog = os.path.join(_tmp_dir(self), "backlog.md")
+        self.store = BacklogStore(self.backlog, "proj", clock=_fixed_clock)
 
     def _file_bytes(self) -> bytes:
-        with open(self.later, "rb") as fh:
+        with open(self.backlog, "rb") as fh:
             return fh.read()
 
     def test_finished_work_sentence_raises_and_leaves_file_unchanged(self):
         with self.assertRaises(ValueError):
-            add_later_line(self.store, "code", INCIDENT_LINE, "fix the branch", "fixes/fix-a2.md")
-        self.assertFalse(os.path.exists(self.later))
+            add_backlog_line(self.store, "code", INCIDENT_LINE, "fix the branch", "fixes/fix-a2.md")
+        self.assertFalse(os.path.exists(self.backlog))
 
     def test_finished_work_sentence_keeps_existing_file_bytes(self):
-        add_later_line(self.store, "code", "older open follow-up", "check the branch", "fixes/fix-a1.md")
+        add_backlog_line(self.store, "code", "older open follow-up", "check the branch", "fixes/fix-a1.md")
         before = self._file_bytes()
         with self.assertRaises(ValueError):
-            add_later_line(self.store, "code", INCIDENT_LINE, "fix the branch", "fixes/fix-a2.md")
+            add_backlog_line(self.store, "code", INCIDENT_LINE, "fix the branch", "fixes/fix-a2.md")
         self.assertEqual(self._file_bytes(), before)
 
     def test_new_line_files_bug_entry_with_cause_prefix_done_and_report(self):
-        added = add_later_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md")
+        added = add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md")
         self.assertTrue(added)
         (entry,) = self.store.entries()
         self.assertEqual(
@@ -174,110 +174,110 @@ class AddLaterLineTest(_NoBatchEnvTest):
         )
 
     def test_same_cause_and_sentence_adds_only_report_path(self):
-        add_later_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md")
-        added = add_later_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a3.md")
+        add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md")
+        added = add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a3.md")
         self.assertFalse(added)
         (entry,) = self.store.entries()
         self.assertEqual(entry.src, ("fixes/fix-a2.md", "fixes/fix-a3.md"))
 
     def test_same_report_twice_changes_nothing(self):
-        add_later_line(self.store, "flaky", "gate flakes", "rerun the gate", "fixes/fix-a2.md")
+        add_backlog_line(self.store, "flaky", "gate flakes", "rerun the gate", "fixes/fix-a2.md")
         before = self._file_bytes()
-        added = add_later_line(self.store, "flaky", "gate flakes", "rerun the gate", "fixes/fix-a2.md")
+        added = add_backlog_line(self.store, "flaky", "gate flakes", "rerun the gate", "fixes/fix-a2.md")
         self.assertFalse(added)
         self.assertEqual(self._file_bytes(), before)
 
     def test_other_sentence_of_same_cause_adds_entry(self):
-        add_later_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md")
-        add_later_line(self.store, "code", "test line unpassable", "test line passes", "fixes/fix-a3.md")
+        add_backlog_line(self.store, "code", "retry wipes the branch", "retry keeps the branch", "fixes/fix-a2.md")
+        add_backlog_line(self.store, "code", "test line unpassable", "test line passes", "fixes/fix-a3.md")
         self.assertEqual(len(self.store.entries()), 2)
 
     def test_unknown_cause_raises_and_leaves_file_unchanged(self):
         with self.assertRaises(ValueError):
-            add_later_line(self.store, "magic", "x", "y", "fixes/fix-a2.md")
-        self.assertFalse(os.path.exists(self.later))
+            add_backlog_line(self.store, "magic", "x", "y", "fixes/fix-a2.md")
+        self.assertFalse(os.path.exists(self.backlog))
 
     def test_line_break_or_empty_text_raises_and_leaves_file_unchanged(self):
         cases = (("a\rb", "d", "r"), ("a b", "d", "r\rx"), ("a\u2028b", "d", "r"), ("a\nb", "d", "r"), ("", "d", "r"), ("a", "", "r"), ("a", "d\nx", "r"))
         for sentence, done, report in cases:
             with self.subTest(sentence=sentence, done=done, report=report), self.assertRaises(ValueError):
-                add_later_line(self.store, "code", sentence, done, report)
-        self.assertFalse(os.path.exists(self.later))
+                add_backlog_line(self.store, "code", sentence, done, report)
+        self.assertFalse(os.path.exists(self.backlog))
 
     def test_over_length_sentence_raises_and_names_the_limit(self):
         with self.assertRaises(ValueError) as ctx:
-            add_later_line(self.store, "code", "x" * LATER_PROBLEM_MAX, "retry keeps the branch", "fixes/fix-a2.md")
-        self.assertIn(str(LATER_PROBLEM_MAX), str(ctx.exception))
-        self.assertFalse(os.path.exists(self.later))
+            add_backlog_line(self.store, "code", "x" * BACKLOG_PROBLEM_MAX, "retry keeps the branch", "fixes/fix-a2.md")
+        self.assertIn(str(BACKLOG_PROBLEM_MAX), str(ctx.exception))
+        self.assertFalse(os.path.exists(self.backlog))
 
     def test_write_leaves_no_temp_file_behind(self):
-        add_later_line(self.store, "code", "s", "d", "fixes/fix-a2.md")
-        add_later_line(self.store, "code", "s", "d", "fixes/fix-a3.md")
-        self.assertEqual(os.listdir(os.path.dirname(self.later)), [os.path.basename(self.later)])
+        add_backlog_line(self.store, "code", "s", "d", "fixes/fix-a2.md")
+        add_backlog_line(self.store, "code", "s", "d", "fixes/fix-a3.md")
+        self.assertEqual(os.listdir(os.path.dirname(self.backlog)), [os.path.basename(self.backlog)])
 
 
 class FixReportCliTest(_NoBatchEnvTest):
     def setUp(self):
         super().setUp()
         self.dir = _tmp_dir(self)
-        self.later = os.path.join(self.dir, "later.md")
+        self.backlog = os.path.join(self.dir, "backlog.md")
 
-    def _later_argv(self, sentence: str, report: str, later: str | None = None) -> list[str]:
-        argv = ["later", "--cause", "code", "--sentence", sentence, "--done", "retry keeps the branch", "--report", report]
-        return [*argv, "--later", later] if later is not None else argv
+    def _backlog_argv(self, sentence: str, report: str, backlog: str | None = None) -> list[str]:
+        argv = ["backlog", "--cause", "code", "--sentence", sentence, "--done", "retry keeps the branch", "--report", report]
+        return [*argv, "--backlog", backlog] if backlog is not None else argv
 
-    def test_later_subcommand_adds_then_extends_with_done(self):
-        code, out = _run_cli(self._later_argv("s", "r1", self.later))
+    def test_backlog_subcommand_adds_then_extends_with_done(self):
+        code, out = _run_cli(self._backlog_argv("s", "r1", self.backlog))
         self.assertEqual((code, out.strip()), (0, "added"))
-        code, out = _run_cli(self._later_argv("s", "r2", self.later))
+        code, out = _run_cli(self._backlog_argv("s", "r2", self.backlog))
         self.assertEqual((code, out.strip()), (0, "extended"))
-        (entry,) = LaterStore(self.later, "proj").entries()
+        (entry,) = BacklogStore(self.backlog, "proj").entries()
         self.assertEqual((entry.problem, entry.done, entry.src), ("code: s", "retry keeps the branch", ("r1", "r2")))
 
     def test_same_report_twice_changes_nothing_in_file(self):
-        _run_cli(self._later_argv("s", "r1", self.later))
-        with open(self.later, "rb") as fh:
+        _run_cli(self._backlog_argv("s", "r1", self.backlog))
+        with open(self.backlog, "rb") as fh:
             before = fh.read()
-        code, out = _run_cli(self._later_argv("s", "r1", self.later))
+        code, out = _run_cli(self._backlog_argv("s", "r1", self.backlog))
         self.assertEqual((code, out.strip()), (0, "extended"))
-        with open(self.later, "rb") as fh:
+        with open(self.backlog, "rb") as fh:
             self.assertEqual(fh.read(), before)
 
-    def test_later_empty_sentence_exits_one_with_empty_stdout(self):
+    def test_backlog_empty_sentence_exits_one_with_empty_stdout(self):
         with contextlib.redirect_stderr(io.StringIO()):
-            code, out = _run_cli(self._later_argv("", "r1", self.later))
+            code, out = _run_cli(self._backlog_argv("", "r1", self.backlog))
         self.assertEqual((code, out), (1, ""))
 
-    def test_later_rejects_finished_work_line_and_leaves_file_unchanged(self):
+    def test_backlog_rejects_finished_work_line_and_leaves_file_unchanged(self):
         with contextlib.redirect_stderr(io.StringIO()):
-            code, out = _run_cli(self._later_argv(INCIDENT_LINE, "r1", self.later))
+            code, out = _run_cli(self._backlog_argv(INCIDENT_LINE, "r1", self.backlog))
         self.assertEqual((code, out), (1, ""))
-        self.assertFalse(os.path.exists(self.later))
+        self.assertFalse(os.path.exists(self.backlog))
 
-    def test_later_rejects_over_length_sentence_and_names_the_limit(self):
+    def test_backlog_rejects_over_length_sentence_and_names_the_limit(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            code, out = _run_cli(self._later_argv("x" * LATER_PROBLEM_MAX, "r1", self.later))
+            code, out = _run_cli(self._backlog_argv("x" * BACKLOG_PROBLEM_MAX, "r1", self.backlog))
         self.assertEqual((code, out), (1, ""))
-        self.assertIn(str(LATER_PROBLEM_MAX), err.getvalue())
-        self.assertFalse(os.path.exists(self.later))
+        self.assertIn(str(BACKLOG_PROBLEM_MAX), err.getvalue())
+        self.assertFalse(os.path.exists(self.backlog))
 
-    def test_later_without_done_is_refused_by_argparse(self):
-        argv = ["later", "--cause", "code", "--sentence", "s", "--report", "r1", "--later", self.later]
+    def test_backlog_without_done_is_refused_by_argparse(self):
+        argv = ["backlog", "--cause", "code", "--sentence", "s", "--report", "r1", "--backlog", self.backlog]
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             _run_cli(argv)
-        self.assertFalse(os.path.exists(self.later))
+        self.assertFalse(os.path.exists(self.backlog))
 
-    def test_later_rejects_unknown_cause_in_argparse(self):
+    def test_backlog_rejects_unknown_cause_in_argparse(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            _run_cli(["later", "--cause", "magic", "--sentence", "s", "--done", "d", "--report", "r1", "--later", self.later])
+            _run_cli(["backlog", "--cause", "magic", "--sentence", "s", "--done", "d", "--report", "r1", "--backlog", self.backlog])
 
     def test_default_file_is_notes_file_of_main_checkout(self):
         tmp = _tmp_dir(self)
         self._chdir(tmp)
-        code, out = _run_cli(self._later_argv("s", "r1"))
+        code, out = _run_cli(self._backlog_argv("s", "r1"))
         self.assertEqual((code, out.strip()), (0, "added"))
-        (entry,) = LaterStore(os.path.join(tmp, LATER_NOTES_PATH), "proj").entries()
+        (entry,) = BacklogStore(os.path.join(tmp, BACKLOG_NOTES_PATH), "proj").entries()
         self.assertEqual(entry.origin, Path(tmp).resolve().name)
 
     def test_default_file_from_linked_worktree_is_main_checkout_notes(self):
@@ -292,19 +292,19 @@ class FixReportCliTest(_NoBatchEnvTest):
         ):
             subprocess.run(["git", *identity, *args], cwd=main, check=True, capture_output=True)
         self._chdir(str(wt))
-        code, out = _run_cli(self._later_argv("s", "r1"))
+        code, out = _run_cli(self._backlog_argv("s", "r1"))
         self.assertEqual((code, out.strip()), (0, "added"))
-        self.assertFalse((wt / LATER_NOTES_PATH).exists())
-        (entry,) = LaterStore(main / LATER_NOTES_PATH, "proj").entries()
+        self.assertFalse((wt / BACKLOG_NOTES_PATH).exists())
+        (entry,) = BacklogStore(main / BACKLOG_NOTES_PATH, "proj").entries()
         self.assertEqual(entry.origin, "main-proj")
 
     def test_batch_env_sets_the_origin_batch(self):
         tmp = _tmp_dir(self)
         self._chdir(tmp)
-        os.environ[ENV_LATER_BATCH] = "later-auto-7"
-        _run_cli(self._later_argv("s", "r1"))
-        (entry,) = LaterStore(os.path.join(tmp, LATER_NOTES_PATH), "proj").entries()
-        self.assertEqual(entry.origin, f"{Path(tmp).resolve().name}@later-auto-7")
+        os.environ[ENV_BACKLOG_BATCH] = "backlog-auto-7"
+        _run_cli(self._backlog_argv("s", "r1"))
+        (entry,) = BacklogStore(os.path.join(tmp, BACKLOG_NOTES_PATH), "proj").entries()
+        self.assertEqual(entry.origin, f"{Path(tmp).resolve().name}@backlog-auto-7")
 
     def test_check_subcommand_prints_header_json(self):
         path = os.path.join(self.dir, "fix-a2.md")

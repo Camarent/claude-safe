@@ -14,7 +14,7 @@ from pipeline import briefs
 from pipeline.configuration import ENV_SCRATCH_DIR, WORK_DIR
 
 GUARD = os.path.abspath(review_guard.__file__)
-PHASE_STAGE = "later-batch-9/phases/01-01-gaps-denials-rounds"
+PHASE_STAGE = "backlog-batch-9/phases/01-01-gaps-denials-rounds"
 
 
 def web_tester_report(main):

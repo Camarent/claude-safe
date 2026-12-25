@@ -1,4 +1,4 @@
-"""Fix reports of the auto-fixer: parse the header of a fix report, and file or extend the one later entry per cause through the later store."""
+"""Fix reports of the auto-fixer: parse the header of a fix report, and file or extend the one backlog entry per cause through the later store."""
 
 import os
 import re
@@ -6,13 +6,14 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from pipeline.backlog_file import BacklogStore
 from pipeline.configuration import (
+    FIX_BACKLOG_KIND,
+    FIX_BACKLOG_SEP,
     FIX_CAUSES,
     FIX_FILES_KEY,
     FIX_FILES_SEP,
     FIX_GIT_CMD,
-    FIX_LATER_KIND,
-    FIX_LATER_SEP,
     FIX_PORCELAIN_COPY,
     FIX_PORCELAIN_NUL,
     FIX_PORCELAIN_PATH_AT,
@@ -22,7 +23,6 @@ from pipeline.configuration import (
     FIX_TOPLEVEL_CMD,
     FIX_UNCOMMITTED_NOTE,
 )
-from pipeline.later_file import LaterStore
 from pipeline.verdicts import reports_finished_work
 
 HEADER_FIELDS = ("ask id", "step", "cause", "status", "proof command")
@@ -109,23 +109,23 @@ def _porcelain_paths(out: str) -> set[str]:
 
 
 def uncommitted_note(files: list[str]) -> str:
-    """Text naming the files that are not committed, for a later line or a stderr line."""
+    """Text naming the files that are not committed, for a backlog line or a stderr line."""
     return FIX_UNCOMMITTED_NOTE.format(files=FIX_FILES_SEP.join(files))
 
 
-def add_later_line(store: LaterStore, cause: str, sentence: str, done: str, report_path: str) -> bool:
-    """File the later entry of a cause through the store: a new entry, or report_path added to the entry of the same cause and sentence.
+def add_backlog_line(store: BacklogStore, cause: str, sentence: str, done: str, report_path: str) -> bool:
+    """File the backlog entry of a cause through the store: a new entry, or report_path added to the entry of the same cause and sentence.
 
-    The problem text is the cause, FIX_LATER_SEP and the sentence; done is the checkable sentence of the open work.
+    The problem text is the cause, FIX_BACKLOG_SEP and the sentence; done is the checkable sentence of the open work.
     Returns True when a new entry was added, False when an existing entry was extended or kept. Refusals come as ValueError from the store.
     """
     if cause not in FIX_CAUSES:
         raise ValueError(f"unknown fix cause: {cause!r}")
     if not all(_is_one_line(text) for text in (sentence, done, report_path)):
-        raise ValueError("a later line takes one line of text")
+        raise ValueError("a backlog line takes one line of text")
     if reports_finished_work(sentence):  # checked on the sentence alone: the cause prefix would hide the finished-work form
-        raise ValueError(f"a later line is an open follow-up, not finished work: {sentence!r}")
-    _, is_new = store.add_or_extend_flagged(FIX_LATER_KIND, f"{cause}{FIX_LATER_SEP}{sentence}", done, (report_path,))
+        raise ValueError(f"a backlog line is an open follow-up, not finished work: {sentence!r}")
+    _, is_new = store.add_or_extend_flagged(FIX_BACKLOG_KIND, f"{cause}{FIX_BACKLOG_SEP}{sentence}", done, (report_path,))
     return is_new
 
 

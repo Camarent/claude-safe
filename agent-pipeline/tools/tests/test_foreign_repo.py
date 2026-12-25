@@ -94,7 +94,7 @@ NEEDS_CLAUDE_SAFE = (
     "test_gate_time_config.py",
     "test_gates_final.py",
     "test_install_check.py",
-    "test_later_clear_7_gates.py",
+    "test_backlog_clear_7_gates.py",
     "test_lead_returns.py",
     "test_lp_wiring.py",
     "test_ops_preflight.py",

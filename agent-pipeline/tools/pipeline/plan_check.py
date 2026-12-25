@@ -15,6 +15,7 @@ from .cite_check import _cite_msg as _cite_msg
 from .cite_check import _resolve_bare as _resolve_bare
 from .cite_check import cites as cites
 from .configuration import AFFECTED_WARN_PREFIX as AFFECTED_WARN_PREFIX
+from .configuration import BACKLOG_NOTES_PATH as BACKLOG_NOTES_PATH
 from .configuration import CARRIED_NOT_NEEDED as CARRIED_NOT_NEEDED
 from .configuration import CARRIED_SECTION as CARRIED_SECTION
 from .configuration import CITE_BACKTICK_FILE_RE as CITE_BACKTICK_FILE_RE
@@ -23,7 +24,6 @@ from .configuration import FINAL_GATES_KEY as FINAL_GATES_KEY
 from .configuration import GATE_LABELS as GATE_LABELS
 from .configuration import GATES_KEY as GATES_KEY
 from .configuration import GENERATED_WARN_PREFIX as GENERATED_WARN_PREFIX
-from .configuration import LATER_NOTES_PATH as LATER_NOTES_PATH
 from .configuration import MERGE_GATES_KEY as MERGE_GATES_KEY
 from .configuration import NEG_WARN_PREFIX as NEG_WARN_PREFIX
 from .configuration import PHASES_DIR as PHASES_DIR
@@ -73,9 +73,9 @@ from .plan_check_feature import ci_drift_warnings as ci_drift_warnings
 from .plan_check_feature import is_shell as is_shell
 from .plan_check_feature import phase_size_problems as phase_size_problems
 from .plan_check_feature import request_problems as request_problems
+from .plan_check_notes import _backlog_notes_problems as _backlog_notes_problems
 from .plan_check_notes import _carried_ok as _carried_ok
 from .plan_check_notes import _carried_problems as _carried_problems
-from .plan_check_notes import _later_notes_problems as _later_notes_problems
 from .plan_check_notes import _limit_problems as _limit_problems
 from .plan_check_notes import _notes_naming_paths as _notes_naming_paths
 from .plan_check_notes import limit_problem as limit_problem

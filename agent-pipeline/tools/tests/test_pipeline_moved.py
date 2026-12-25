@@ -124,7 +124,7 @@ class ToolsChangeTest(unittest.TestCase):
                 return {"action": "dispatch", "dispatches": []}
             return {"action": "done", "message": ""}
 
-        a = types.SimpleNamespace(dir=self.root, stage="later", max_budget_usd=None)
+        a = types.SimpleNamespace(dir=self.root, stage="backlog", max_budget_usd=None)
         c = types.SimpleNamespace(w=self.stage, cost=0.0, mwave=0)
         with (
             unittest.mock.patch.object(driver, "orch_inproc", side_effect=step),

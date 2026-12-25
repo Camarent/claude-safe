@@ -53,7 +53,7 @@ class _Base(unittest.TestCase):
 
 
 class PlannerPrompt(_Base):
-    def test_later_phase_prompt_reads_earlier_reports_audits_and_tasks(self):
+    def test_backlog_phase_prompt_reads_earlier_reports_audits_and_tasks(self):
         prompt = cli_feature.plan_prompt(argparse.Namespace(dir=self.d, feature="F"), self.phase("02-b"))
         self.assertIn("phases/01-a/reports", prompt)
         self.assertIn("FAIL", prompt)
@@ -75,11 +75,11 @@ class CarriedSection(_Base):
         Path(folder, "TASKS.md").write_text(text)
         return plan_check.check_stage(folder, self.d)[1]
 
-    def test_later_phase_without_section_is_rejected(self):
+    def test_backlog_phase_without_section_is_rejected(self):
         probs = self._check("02-b", TASK_LINE)
         self.assertTrue(any(CARRIED_SECTION in p for p in probs), probs)
 
-    def test_later_phase_with_task_and_not_needed_lines_passes(self):
+    def test_backlog_phase_with_task_and_not_needed_lines_passes(self):
         text = TASK_LINE + f"\n## {CARRIED_SECTION}\n- task-1 covers the a module gap\n- not needed: a is only read here\n"
         probs = self._check("02-b", text)
         self.assertFalse(any(CARRIED_SECTION in p for p in probs), probs)

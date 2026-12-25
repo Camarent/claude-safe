@@ -129,7 +129,7 @@ def _claude_sections(repo, dry):
 
 
 def _gitattributes(repo, dry):
-    """-> the GITATTRIBUTES_LINES to append to the repo's .gitattributes, the changelog named by the changelog_file setting: none unless the repo has one of their files (`.notes/later.md`, the changelog). A path that already has a line (with any attribute) is left as the owner wrote it."""
+    """-> the GITATTRIBUTES_LINES to append to the repo's .gitattributes, the changelog named by the changelog_file setting: none unless the repo has one of their files (`.notes/backlog.md`, the changelog). A path that already has a line (with any attribute) is left as the owner wrote it."""
     lines = [ln.format(changelog=project(repo)["changelog_file"]) for ln in GITATTRIBUTES_LINES]
     if not any(os.path.exists(os.path.join(repo, ln.split()[0])) for ln in lines):
         return []

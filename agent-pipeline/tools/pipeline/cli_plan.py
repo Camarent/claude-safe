@@ -481,7 +481,7 @@ def build() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="TEST_ID_OR_GATE",
-        help="a test id or a gate name that may fail on the base: a red base whose FAILED lines all match a given id (or start with it), or a failed gate named here without FAILED lines, is let through; each id or gate is logged to .notes/later.md",
+        help="a test id or a gate name that may fail on the base: a red base whose FAILED lines all match a given id (or start with it), or a failed gate named here without FAILED lines, is let through; each id or gate is logged to .notes/backlog.md",
     )
     return ap
 

@@ -51,7 +51,7 @@ class RetryDirtyRefuseTest(unittest.TestCase):
             cli_retry._refresh_job(a, self.log)
 
     def test_dirty_tracked_refused_without_discard(self):
-        self.put(self.m, "later", "2")  # the stage moved: a refresh would rebase now
+        self.put(self.m, "backlog", "2")  # the stage moved: a refresh would rebase now
         with open(f"{self.root}/f", "w") as f:
             f.write("mine")
         with self.assertRaises(SystemExit) as cm:
@@ -60,7 +60,7 @@ class RetryDirtyRefuseTest(unittest.TestCase):
         self.assertIn("--discard", str(cm.exception))
         with open(f"{self.root}/f") as f:
             self.assertEqual(f.read(), "mine")  # nothing reset
-        self.assertFalse(os.path.exists(f"{self.root}/later"))  # nothing rebased
+        self.assertFalse(os.path.exists(f"{self.root}/backlog"))  # nothing rebased
 
     def test_discard_resets_tracked_edit_and_lists_it(self):
         with open(f"{self.root}/f", "w") as f:
