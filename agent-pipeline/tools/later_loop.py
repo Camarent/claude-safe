@@ -2,6 +2,8 @@
 """cs-later-loop: one wake of the unattended later.md loop for each project named with --project.
 
     cs-later-loop run --project PATH [--project PATH ...]    one wake per project, in the order given
+    cs-later-loop install --project PATH [...]               write the user timer units for the projects and enable the timer
+    cs-later-loop uninstall                                  disable the timer and remove its units
 
 Each project gets its own wake; a failure in one is logged and the next still runs, and the exit code is then 1. The real command, session, sender and clock are built only in the __main__ block, through real_ports; main without a port builder refuses to run."""
 
@@ -9,13 +11,14 @@ import argparse
 import logging
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pipeline import claude
+from pipeline import claude, later_timer
 from pipeline import session as session_mod
 from pipeline.configuration import LAUNCHER_KEY, ORCH_LOG, WORK_DIR, tool_cmd
 from pipeline.configuration.later import LATER_WRAPPER
@@ -27,25 +30,33 @@ from pipeline.configuration.later_loop import (
     LATER_LOOP_REPLANS_KEY,
     LATER_LOOP_RESUME_KEY,
     LATER_LOOP_RETRY_KEY,
+    LATER_LOOP_RUN_CMD,
     LATER_LOOP_SENDER_KEY,
+    LATER_PATH_VAR,
+    LATER_PROJECT_OPT,
     LATER_RETRO_DIR,
     LATER_RETRO_NUMBERS_FILE,
     LATER_RETRO_NUMBERS_SCRIPT,
     LATER_SECRETS_PATH,
+    LATER_SYSTEMCTL,
+    LATER_SYSTEMCTL_USER,
     LATER_TELEGRAM_MAX_CHARS,
+    LATER_UNITS_DIR,
 )
 from pipeline.configuration.project import project as project_config
 from pipeline.later_git import LaterGit
 from pipeline.later_ports import LoopPorts
 from pipeline.later_send import http_post, make_sender
+from pipeline.later_timer import TimerError, TimerPorts
 from pipeline.later_wake import WakeSettings, wake
 
 logger = logging.getLogger(__name__)
 
-PROJECT_OPT = "--project"  # option that names one project checkout; repeat it for each project
 NO_PROJECT_EXIT = 2  # exit code when no --project is named
 REFUSED_EXIT = 1  # exit code when no port builder is given: nothing ran
 FAILED_EXIT = 1  # exit code when one project's wake raised
+TIMER_INSTALL_CMD = "install"  # subcommand that writes the user timer units and enables the timer
+TIMER_UNINSTALL_CMD = "uninstall"  # subcommand that disables the timer and removes its units
 
 
 def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
@@ -72,6 +83,17 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
         message_limit=LATER_TELEGRAM_MAX_CHARS,
     )
     return ports, settings
+
+
+def real_timer_ports() -> TimerPorts:
+    """The real units folder, systemctl check and systemctl of the user timer. Called only from the __main__ block."""
+    return TimerPorts(units_dir=Path.home() / LATER_UNITS_DIR, has_systemctl=shutil.which(LATER_SYSTEMCTL) is not None, systemctl=_systemctl)
+
+
+def _systemctl(args: Sequence[str]) -> tuple[int, str]:
+    """Run systemctl --user with ARGS -> (exit code, stderr text)."""
+    done = subprocess.run([LATER_SYSTEMCTL, LATER_SYSTEMCTL_USER, *args], check=False, capture_output=True, text=True)
+    return done.returncode, done.stderr
 
 
 def _block_files(repo: Path, batch: str) -> tuple[str, ...]:
@@ -104,18 +126,56 @@ def _session_usage(prompt: str, cwd: Path, env: Mapping[str, str]) -> dict[str, 
     return session_mod.session(claude.claude_args(LATER_LOOP_AGENT, None, None, prompt, cwd), cwd, None, env_extra=dict(env))
 
 
+def _install(names: Sequence[str], timer: TimerPorts | None) -> int:
+    """Write the timer units for the projects NAMES and enable the timer. -> 0, or 1 when a timer command refuses or fails."""
+    if not names:
+        print(f"name the project the timer wakes with {LATER_PROJECT_OPT} PATH (repeat it for each project)", file=sys.stderr)
+        return NO_PROJECT_EXIT
+    if timer is None:
+        print("cs-later-loop has no timer ports to install with: refused", file=sys.stderr)
+        return REFUSED_EXIT
+    try:
+        later_timer.install(timer, Path(__file__).resolve(), [Path(name).resolve() for name in names], os.environ.get(LATER_PATH_VAR, ""))
+    except TimerError as err:
+        print(f"cs-later-loop install: {err}", file=sys.stderr)
+        return FAILED_EXIT
+    return 0
+
+
+def _uninstall(timer: TimerPorts | None) -> int:
+    """Disable the timer and remove its units. -> 0 (also when none was installed), or 1 when a timer command refuses or fails."""
+    if timer is None:
+        print("cs-later-loop has no timer ports to uninstall with: refused", file=sys.stderr)
+        return REFUSED_EXIT
+    try:
+        removed = later_timer.uninstall(timer)
+    except TimerError as err:
+        print(f"cs-later-loop uninstall: {err}", file=sys.stderr)
+        return FAILED_EXIT
+    print("timer removed" if removed else "no timer installed: nothing to remove")
+    return 0
+
+
 def main(
     argv: Sequence[str],
     build: Callable[[Path], tuple[LoopPorts, WakeSettings]] | None = None,
+    timer: TimerPorts | None = None,
 ) -> int:
-    """Run the wake of each --project in order. -> 0 when every wake ran, 1 when one raised, 2 when no project is named. BUILD gives the ports and settings of a project; without it nothing runs and the exit code is 1."""
+    """Run the wake of each --project in order, or install or uninstall the user timer. -> 0 when done, 1 when a wake raised or a timer command failed or had no ports, 2 when no project is named. BUILD gives the ports and settings of a project; TIMER gives the timer ports. Without a port argument nothing runs and the exit code is 1."""
     parser = argparse.ArgumentParser(prog="cs-later-loop")
     commands = parser.add_subparsers(dest="command", required=True)
-    run = commands.add_parser("run", help="one wake per project")
-    run.add_argument(PROJECT_OPT, action="append", default=[], dest="projects", metavar="PATH")
+    run = commands.add_parser(LATER_LOOP_RUN_CMD, help="one wake per project")
+    run.add_argument(LATER_PROJECT_OPT, action="append", default=[], dest="projects", metavar="PATH")
+    install_cmd = commands.add_parser(TIMER_INSTALL_CMD, help="write the user timer units and enable the timer")
+    install_cmd.add_argument(LATER_PROJECT_OPT, action="append", default=[], dest="projects", metavar="PATH")
+    commands.add_parser(TIMER_UNINSTALL_CMD, help="disable the timer and remove its units")
     args = parser.parse_args(argv)
+    if args.command == TIMER_INSTALL_CMD:
+        return _install(args.projects, timer)
+    if args.command == TIMER_UNINSTALL_CMD:
+        return _uninstall(timer)
     if not args.projects:
-        print(f"name the project to wake with {PROJECT_OPT} PATH (repeat it for each project)", file=sys.stderr)
+        print(f"name the project to wake with {LATER_PROJECT_OPT} PATH (repeat it for each project)", file=sys.stderr)
         return NO_PROJECT_EXIT
     if build is None:
         print("cs-later-loop has no ports to run with: refused", file=sys.stderr)
@@ -133,4 +193,4 @@ def main(
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], real_ports))
+    sys.exit(main(sys.argv[1:], real_ports, real_timer_ports()))

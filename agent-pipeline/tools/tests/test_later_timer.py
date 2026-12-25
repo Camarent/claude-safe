@@ -1,0 +1,235 @@
+"""The systemd user timer of the later.md loop: install and uninstall write and remove the units in a temp folder through a fake systemctl, and the claude-safe scripts name no unit or loop script."""
+
+import re
+import tempfile
+from collections.abc import Iterator
+from pathlib import Path
+
+import later_loop
+import pytest
+from pipeline.configuration.later_loop import LATER_UNIT_SERVICE, LATER_UNIT_TIMER
+from pipeline.later_timer import TimerError, TimerPorts, install, render_service, uninstall, unit_word
+
+TOOLS = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
+SCRIPT = TOOLS / "later_loop.py"
+CALLER_PATH = "/usr/local/bin:/usr/bin"
+SECRET_WORDS = ("TELEGRAM", "chat", "token", "dangerously", "permission", "bypass")
+CLAUDE_SAFE_SCRIPTS = ("run.sh", "Dockerfile", "entrypoint.sh", "scripts/install-claude-config.sh", "scripts/sync-claude-config.sh")
+
+
+class FakeSystemctl:
+    """Records each systemctl call and answers with CODE and ERR."""
+
+    def __init__(self, code: int = 0, err: str = "") -> None:
+        self.calls: list[list[str]] = []
+        self.code = code
+        self.err = err
+
+    def __call__(self, args):
+        self.calls.append(list(args))
+        return self.code, self.err
+
+
+@pytest.fixture
+def tmp_dir() -> Iterator[Path]:
+    with tempfile.TemporaryDirectory() as tmp:
+        yield Path(tmp)
+
+
+def _checkout(root: Path, name: str = "project") -> Path:
+    project = root / name
+    (project / ".git").mkdir(parents=True)
+    return project
+
+
+def _ports(root: Path, *, has_systemctl: bool = True, fake: FakeSystemctl | None = None) -> tuple[TimerPorts, FakeSystemctl]:
+    fake = fake or FakeSystemctl()
+    return TimerPorts(units_dir=root / "units", has_systemctl=has_systemctl, systemctl=fake), fake
+
+
+def _units(ports: TimerPorts) -> dict[str, str]:
+    return {name: (ports.units_dir / name).read_text(encoding="utf-8") for name in (LATER_UNIT_SERVICE, LATER_UNIT_TIMER) if (ports.units_dir / name).exists()}
+
+
+def test_install_writes_both_units_then_reloads_and_enables_the_timer(tmp_dir):
+    project = _checkout(tmp_dir)
+    ports, fake = _ports(tmp_dir)
+
+    install(ports, SCRIPT, [project], CALLER_PATH)
+
+    assert set(_units(ports)) == {LATER_UNIT_SERVICE, LATER_UNIT_TIMER}
+    assert fake.calls == [["daemon-reload"], ["enable", "--now", LATER_UNIT_TIMER]]
+
+
+def test_service_is_oneshot_runs_the_tool_isolated_with_the_caller_path(tmp_dir):
+    project = _checkout(tmp_dir)
+    ports, _ = _ports(tmp_dir)
+
+    install(ports, SCRIPT, [project], CALLER_PATH)
+    service = _units(ports)[LATER_UNIT_SERVICE]
+
+    assert "Type=oneshot" in service
+    assert f'Environment="PATH={CALLER_PATH}"' in service
+    exec_line = next(line for line in service.splitlines() if line.startswith("ExecStart="))
+    assert exec_line == f'ExecStart="python3" "-I" "{SCRIPT}" "run" "--project" "{project}"'
+
+
+def test_timer_is_hourly_and_persistent(tmp_dir):
+    ports, _ = _ports(tmp_dir)
+    install(ports, SCRIPT, [_checkout(tmp_dir)], CALLER_PATH)
+    timer = _units(ports)[LATER_UNIT_TIMER]
+
+    assert "OnCalendar=hourly" in timer
+    assert "Persistent=true" in timer
+    assert "WantedBy=timers.target" in timer
+
+
+def test_path_with_spaces_and_percent_signs_is_escaped_for_systemd(tmp_dir):
+    project = _checkout(tmp_dir, "my 100% project")
+    ports, _ = _ports(tmp_dir)
+
+    install(ports, SCRIPT, [project], "/opt/a b:/x%y")
+    service = _units(ports)[LATER_UNIT_SERVICE]
+
+    assert f'"{project}"' not in service
+    assert '"--project" "' + str(project).replace("%", "%%") + '"' in service
+    assert 'Environment="PATH=/opt/a b:/x%%y"' in service
+
+
+def test_unit_word_escapes_quotes_backslashes_percent_and_dollar():
+    assert unit_word('a "b" \\c %d $e') == '"a \\"b\\" \\\\c %%d $$e"'
+
+
+def test_units_hold_no_token_chat_id_or_permission_flag(tmp_dir):
+    ports, _ = _ports(tmp_dir)
+    install(ports, SCRIPT, [_checkout(tmp_dir)], CALLER_PATH)
+
+    for text in _units(ports).values():
+        for word in SECRET_WORDS:
+            assert word.lower() not in text.lower(), word
+
+
+def test_second_install_with_other_projects_replaces_the_units(tmp_dir):
+    first = _checkout(tmp_dir, "first")
+    second = _checkout(tmp_dir, "second")
+    ports, _ = _ports(tmp_dir)
+    install(ports, SCRIPT, [first], CALLER_PATH)
+
+    install(ports, SCRIPT, [second], CALLER_PATH)
+    service = _units(ports)[LATER_UNIT_SERVICE]
+
+    assert str(second) in service
+    assert str(first) not in service
+
+
+def test_uninstall_disables_the_timer_removes_both_units_and_reloads(tmp_dir):
+    ports, fake = _ports(tmp_dir)
+    install(ports, SCRIPT, [_checkout(tmp_dir)], CALLER_PATH)
+    fake.calls.clear()
+
+    assert uninstall(ports) is True
+
+    assert _units(ports) == {}
+    assert fake.calls == [["disable", "--now", LATER_UNIT_TIMER], ["daemon-reload"]]
+    assert not any("stop" in call for call in fake.calls)
+
+
+def test_uninstall_removes_the_timer_file(tmp_dir):
+    ports, _ = _ports(tmp_dir)
+    install(ports, SCRIPT, [_checkout(tmp_dir)], CALLER_PATH)
+
+    uninstall(ports)
+
+    assert not (ports.units_dir / LATER_UNIT_TIMER).exists()
+
+
+def test_second_uninstall_is_no_error_and_calls_nothing(tmp_dir):
+    ports, fake = _ports(tmp_dir)
+    install(ports, SCRIPT, [_checkout(tmp_dir)], CALLER_PATH)
+    uninstall(ports)
+    fake.calls.clear()
+
+    assert uninstall(ports) is False
+    assert fake.calls == []
+
+
+def test_missing_systemctl_refuses_and_writes_no_file(tmp_dir):
+    ports, fake = _ports(tmp_dir, has_systemctl=False)
+
+    with pytest.raises(TimerError, match="systemctl"):
+        install(ports, SCRIPT, [_checkout(tmp_dir)], CALLER_PATH)
+
+    assert not ports.units_dir.exists()
+    assert fake.calls == []
+
+
+def test_project_that_is_no_git_checkout_refuses_and_writes_no_file(tmp_dir):
+    plain = tmp_dir / "plain"
+    plain.mkdir()
+    ports, fake = _ports(tmp_dir)
+
+    with pytest.raises(TimerError, match="no git checkout"):
+        install(ports, SCRIPT, [plain], CALLER_PATH)
+
+    assert not ports.units_dir.exists()
+    assert fake.calls == []
+
+
+def test_failed_systemctl_raises_with_its_exit_and_stderr(tmp_dir):
+    ports, _ = _ports(tmp_dir, fake=FakeSystemctl(code=1, err="Failed to connect to bus\n"))
+
+    with pytest.raises(TimerError, match="daemon-reload failed with exit 1: Failed to connect to bus"):
+        install(ports, SCRIPT, [_checkout(tmp_dir)], CALLER_PATH)
+
+
+def test_render_service_names_each_project_in_order(tmp_dir):
+    a, b = tmp_dir / "a", tmp_dir / "b"
+    text = render_service(SCRIPT, [a, b], CALLER_PATH)
+
+    assert text.index(str(a)) < text.index(str(b))
+
+
+def test_main_install_without_project_exits_2(tmp_dir, capsys):
+    ports, fake = _ports(tmp_dir)
+
+    code = later_loop.main(["install"], timer=ports)
+
+    assert code == 2
+    assert "--project" in capsys.readouterr().err
+    assert fake.calls == []
+
+
+def test_main_install_without_timer_ports_refuses_with_exit_1(tmp_dir, capsys):
+    code = later_loop.main(["install", "--project", str(_checkout(tmp_dir))])
+
+    assert code == 1
+    assert "refused" in capsys.readouterr().err
+
+
+def test_main_install_then_uninstall_exit_0_and_second_uninstall_too(tmp_dir):
+    project = _checkout(tmp_dir)
+    ports, _ = _ports(tmp_dir)
+
+    assert later_loop.main(["install", "--project", str(project)], timer=ports) == 0
+    assert later_loop.main(["uninstall"], timer=ports) == 0
+    assert later_loop.main(["uninstall"], timer=ports) == 0
+    assert _units(ports) == {}
+
+
+def test_main_install_failure_exits_1_and_names_the_cause(tmp_dir, capsys):
+    ports, _ = _ports(tmp_dir)
+
+    code = later_loop.main(["install", "--project", str(tmp_dir / "missing")], timer=ports)
+
+    assert code == 1
+    assert "no git checkout" in capsys.readouterr().err
+    assert not ports.units_dir.exists()
+
+
+@pytest.mark.parametrize("rel", CLAUDE_SAFE_SCRIPTS)
+def test_claude_safe_script_names_neither_unit_nor_loop_script(rel):
+    text = (REPO / rel).read_text(encoding="utf-8")
+
+    assert not re.search(r"cs-later-loop|later_loop\.py", text), rel
+    assert LATER_UNIT_SERVICE not in text and LATER_UNIT_TIMER not in text, rel
