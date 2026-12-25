@@ -24,12 +24,13 @@ from pipeline import session as session_mod
 from pipeline.backlog_file import BacklogError
 from pipeline.backlog_git import BacklogGit
 from pipeline.backlog_ports import LoopPorts
-from pipeline.backlog_send import http_post, make_sender
+from pipeline.backlog_send import http_post, make_sender, read_secrets
 from pipeline.backlog_timer import TimerError, TimerPorts
 from pipeline.backlog_wake import WakeSettings, wake
 from pipeline.configuration import LAUNCHER_KEY, ORCH_LOG, WORK_DIR, tool_cmd
 from pipeline.configuration.backlog import BACKLOG_WRAPPER
 from pipeline.configuration.backlog_loop import (
+    BACKLOG_GH_TOKEN_KEY,
     BACKLOG_LOOP_AGENT,
     BACKLOG_LOOP_BLOCK_FILES,
     BACKLOG_LOOP_CAP,
@@ -71,9 +72,12 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
     if cap < 1:  # refused here, once per wake, with the setting named: the picker would raise without it
         raise BacklogError(f"{BACKLOG_LOOP_KEY}.{BACKLOG_LOOP_CAP_KEY} must be at least 1, got {cap}: set it in pipeline.json")
     secrets_path = Path.home() / BACKLOG_SECRETS_PATH
+    gh_env = {
+        k: v for k, v in read_secrets(secrets_path, (BACKLOG_GH_TOKEN_KEY,)).items() if v
+    }  # the batch's GH_TOKEN: {} when the file, the key or its value is missing
     ports = LoopPorts(
-        command=_command_exit,
-        session=_session_usage,
+        command=lambda args, cwd, env, log_path: _command_exit(args, cwd, _with_env(gh_env, env), log_path),
+        session=lambda prompt, cwd, env: _session_usage(prompt, cwd, {**gh_env, **env}),
         send=make_sender(loop_cfg[BACKLOG_LOOP_SENDER_KEY], secrets_path, http_post),
         now=lambda: datetime.now(UTC),
     )
@@ -90,6 +94,13 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
         batch_cap=cap,
     )
     return ports, settings
+
+
+def _with_env(extra: Mapping[str, str], env: Mapping[str, str] | None) -> Mapping[str, str] | None:
+    """-> ENV with EXTRA added under it (ENV wins on a shared key); None stays None when EXTRA is empty."""
+    if not extra:
+        return env
+    return {**extra, **(env or {})}
 
 
 def real_timer_ports() -> TimerPorts:

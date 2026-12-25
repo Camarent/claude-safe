@@ -3,6 +3,7 @@
 import ast
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,7 @@ ENTRY = TOOLS / "backlog_loop.py"
 class LoopEntryTest(unittest.TestCase):
     def setUp(self):
         self.tmp_path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.dict(os.environ, {"HOME": str(self.tmp_path)}))  # real_ports reads $HOME/.config/secrets.env
 
     def test_entry_runs_under_python_isolated_mode(self):
         done = subprocess.run([sys.executable, "-I", str(ENTRY), "--help"], capture_output=True, text=True, check=False)
