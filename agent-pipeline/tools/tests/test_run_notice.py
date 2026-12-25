@@ -26,6 +26,7 @@ from pipeline.configuration import (
     FIXER_KEY,
     FIXER_MAX_RUNS_DEFAULT,
     FIXER_MAX_RUNS_KEY,
+    METRICS_LOG,
     NO_FIXER_FLAG,
     WORK_DIR,
 )
@@ -72,6 +73,13 @@ def _task(folder: Path, tid: str, title: str) -> None:
     (folder / f"{tid}.md").write_text(f"# {tid}: {title}\n\nbody\n", encoding="utf-8")
 
 
+def _add_cost(folder: Path, cost: float) -> None:
+    """Appends one session row of COST USD to the metrics log of FOLDER."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / METRICS_LOG).open("a", encoding="utf-8") as log:
+        log.write(json.dumps({"ev": "session", "cost_usd": cost}) + "\n")
+
+
 def _block(folder: Path, text: str, mtime: datetime) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / BLOCKED_FILE
@@ -89,13 +97,17 @@ class RunNoticeTest(unittest.TestCase):
         self.clock = _Clock()
         self.sender = _Sent()
         self.environ: dict[str, str] = {}
-        self.costs = [1.0, 3.5]  # batch_cost at the start, then at the end
+        self.costs = [2.5]  # batch_cost of the feature folder at the end
 
     def cost_of(self, _path: Path) -> float:
         return self.costs.pop(0)
 
     def drive(self, args: list[str], run=lambda: 0) -> int:
         return run_notice.driver_run(args, self.environ, run, lambda _work: self.sender, self.clock, cost_of=self.cost_of)
+
+    def drive_metrics(self, args: list[str], run) -> int:
+        """Runs the driver with the real batch_cost, so the cost is read from the metrics logs of the project."""
+        return run_notice.driver_run(args, self.environ, run, lambda _work: self.sender, self.clock)
 
     def ends(self, code: int):
         """-> a run that moves the fake clock to the end time (after the start) and exits with CODE."""
@@ -122,7 +134,7 @@ class RunNoticeTest(unittest.TestCase):
             with self.subTest(args=args):
                 self.sender.texts.clear()
                 self.environ.clear()
-                self.costs = [1.0, 3.5]
+                self.costs = [2.5]
                 self.clock.value = T0
                 code = self.drive([*args, "--dir", self.project], run=self.ends(0))
                 self.assertEqual(code, 0)
@@ -158,11 +170,26 @@ class RunNoticeTest(unittest.TestCase):
         self.assertIn("new reason", self.sender.texts[1])
         self.assertNotIn("old reason", self.sender.texts[1])
 
-    def test_cost_is_the_run_cost_only(self):
+    def test_end_cost_is_the_stage_folder_total_with_no_start_cost(self):
         self.seed_stages()
-        self.costs = [10.0, 12.25]
-        self.drive(["run", "--stage", "S", "--dir", self.project], run=self.ends(0))
-        self.assertIn("Run cost $2.25", self.sender.texts[1])
+        _add_cost(self.work / "S", 5.0)  # the architect session before the run
+        _add_cost(self.work / "other", 100.0)  # another stage folder, not counted
+
+        def run() -> int:
+            _add_cost(self.work / "S", 2.0)  # a session of the run
+            self.clock.value = T1
+            return 0
+
+        self.drive_metrics(["run", "--stage", "S", "--dir", self.project], run)
+        self.assertEqual(len(self.sender.texts), 2)
+        self.assertIn("Run cost $7.00", self.sender.texts[1])
+
+    def test_phase_run_cost_counts_feature_and_phase_metrics(self):
+        _task(self.work / "F" / "phases" / "01-a", "task-1", "a")
+        _add_cost(self.work / "F", 1.0)  # the feature metrics log
+        _add_cost(self.work / "F" / "phases" / "01-a", 2.0)  # the phase metrics log
+        self.drive_metrics(["run", "--stage", "F/phases/01-a", "--dir", self.project], self.ends(0))
+        self.assertIn("Run cost $3.00", self.sender.texts[1])
 
     def test_exception_still_sends_end_then_propagates(self):
         self.seed_stages()
@@ -193,8 +220,8 @@ class RunNoticeTest(unittest.TestCase):
 
     def test_restart_of_same_pid_sends_no_second_start_but_the_end(self):
         self.seed_stages()
-        self.environ[ENV_RUN_NOTICE] = f"{os.getpid()} {T0.isoformat()} 1.0"
-        self.costs = [2.0]
+        self.environ[ENV_RUN_NOTICE] = f"{os.getpid()} {T0.isoformat()} 1.0"  # a marker of older code with a third field
+        self.costs = [1.0]
         self.drive(["run", "--stage", "S", "--dir", self.project], run=self.ends(0))
         self.assertEqual(len(self.sender.texts), 1)
         self.assertIn("proj S: done", self.sender.texts[0])
@@ -281,7 +308,7 @@ class RunNoticeTest(unittest.TestCase):
             with self.subTest(args=args):
                 self.sender.texts.clear()
                 self.environ.clear()
-                self.costs = [1.0, 3.5]
+                self.costs = [2.5]
                 self.clock.value = T0
                 self.drive(args, run=self.ends(0))
                 self.assertEqual(len(self.sender.texts), 2)
@@ -321,7 +348,7 @@ class RunNoticeTest(unittest.TestCase):
         self.assertEqual(len(self.sender.texts), 1)  # the start text is lost; the blocked end does not read the plan
         self.assertIn("proj F: blocked", self.sender.texts[0])
 
-    def test_start_cost_error_keeps_exit_code_and_run(self):
+    def test_end_cost_error_keeps_exit_code_and_run(self):
         self.seed_stages()
 
         def broken(_path: Path) -> float:
@@ -334,7 +361,7 @@ class RunNoticeTest(unittest.TestCase):
             )
         self.assertEqual(code, 4)
         self.assertEqual(ran, [1])
-        self.assertEqual(logs.output[0], "ERROR:pipeline.run_notice:run notice cost failed: OSError")
+        self.assertEqual(logs.output[0], "ERROR:pipeline.run_notice:run notice failed: OSError")
         self.assertIn("proj S: started", self.sender.texts[0])
 
     def test_phase_form_counts_only_that_phase(self):
