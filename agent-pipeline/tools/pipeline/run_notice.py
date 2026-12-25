@@ -9,6 +9,7 @@ import argparse
 import logging
 import os
 from collections.abc import Callable, MutableMapping
+from contextlib import AbstractContextManager, ExitStack, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple, NoReturn
@@ -29,6 +30,7 @@ from .configuration import (
     EXIT_LIMIT,
     EXIT_OK,
     GAPS_FILE,
+    LIVE_LOG_FILE,
     PHASES_DIR,
     WORK_DIR,
 )
@@ -55,6 +57,7 @@ GAPS_HEADER = "GAPS:"  # the first line of GAPS_FILE; it is no gap
 SenderFor = Callable[[str], Sender | None]  # the sender of the project folder, or None when nothing is sent
 Clock = Callable[[], datetime]  # the current time, aware, in UTC
 CostOf = Callable[[Path], float]  # the USD of the metrics below a folder (batch_cost)
+LiveFor = Callable[[str], AbstractContextManager[object]]  # the scope that copies the run's output into the live log at a path (live_log.tee_output)
 
 
 class _NoticeArgsError(Exception):
@@ -204,10 +207,32 @@ def _start_cost(work_dir: str, cost_of: CostOf) -> float:
         return 0.0
 
 
-def _start_text(work_dir: str, name: str) -> str:
-    """-> the start message of the run NAME in WORK_DIR: the project, the name and the task count."""
+def _start_text(work_dir: str, name: str, log_path: str | None) -> str:
+    """-> the start message of the run NAME in WORK_DIR: the project, the name, the task count and, with LOG_PATH, the tail command of the live log."""
     titles, estimate = _task_folders_titles(work_dir, name)
-    return start_message(os.path.basename(work_dir), name, len(titles) + estimate, BACKLOG_TELEGRAM_MAX_CHARS)
+    return start_message(os.path.basename(work_dir), name, len(titles) + estimate, BACKLOG_TELEGRAM_MAX_CHARS, log_path)
+
+
+def _open_live_log(work_dir: str, name: str) -> str | None:
+    """-> the absolute path of the live log file of the run NAME, created empty in its run folder; None (nothing created) when that folder does not exist."""
+    folder = _folder_of(work_dir, entry.name_of_stage(name))
+    if not os.path.isdir(folder):
+        return None
+    path = os.path.join(folder, LIVE_LOG_FILE)
+    try:
+        Path(path).touch()
+    except OSError as err:  # KEEP: the live log must not change the run; an unwritable folder is logged by class only
+        logger.error("run live log file failed: %s", type(err).__name__)
+        return None
+    return path
+
+
+def _enter_live(stack: ExitStack, live: LiveFor, path: str) -> None:
+    """Enter the live scope of PATH on STACK; a scope that cannot start is logged by class and the run goes on."""
+    try:
+        stack.enter_context(live(path))
+    except Exception as err:  # noqa: BLE001  # KEEP: the live log must not change the run; any error is logged by its class only
+        logger.error("run live log failed: %s", type(err).__name__)
 
 
 def _task_folders_titles(work_dir: str, name: str) -> tuple[list[str], int]:
@@ -232,24 +257,30 @@ def driver_run(
     send: SenderFor,
     now: Clock,
     cost_of: CostOf = batch_cost,
+    live: LiveFor = lambda _path: nullcontext(),
 ) -> int:
-    """-> the exit code of RUN, the whole entry script, with one start message for a run ARGS names and one end message when it exits 0 (done). A blocked exit (any other code, or an exception) sends no end message. The start sets the ENV_RUN_NOTICE marker (its pid and start time) in ENVIRON for the child processes; `send` gives the sender of the folder of the run (None: nothing is sent). The end cost is the batch cost of the feature folder of the run at the end, with no start cost subtracted: it counts every stage and phase of the feature, earlier runs included. A marker of another pid means a child: it runs without a notice. A batch (ENV_BACKLOG_BATCH) sends neither start nor end: the loop sends its own start and end."""
+    """-> the exit code of RUN, the whole entry script, with one start message for a run ARGS names and one end message when it exits 0 (done). A blocked exit (any other code, or an exception) sends no end message. The start sets the ENV_RUN_NOTICE marker (its pid and start time) in ENVIRON for the child processes; `send` gives the sender of the folder of the run (None: nothing is sent). The end cost is the batch cost of the feature folder of the run at the end, with no start cost subtracted: it counts every stage and phase of the feature, earlier runs included. A marker of another pid means a child: it runs without a notice. A batch (ENV_BACKLOG_BATCH) sends neither start nor end: the loop sends its own start and end. The first process of a run with a run folder copies its output into the run's live log file through LIVE, the scope the start message names; a batch, a child or a restart of the same pid opens none."""
     call = _call_of(args)
     marker = _marker_of(environ.get(ENV_RUN_NOTICE))
     if call is None or (marker is not None and marker.pid != os.getpid()):
         return run()
     name, work_dir = call
     sender = send(work_dir)
+    log_path: str | None = None
     if marker is None:
         start = now()
         environ[ENV_RUN_NOTICE] = _marker_text(os.getpid(), start)
         if not environ.get(ENV_BACKLOG_BATCH):
-            _notify(sender, lambda: _start_text(work_dir, name))
+            log_path = _open_live_log(work_dir, name)
+            _notify(sender, lambda: _start_text(work_dir, name, log_path))
     else:
         start = marker.start
     code = UNCAUGHT_EXIT
     try:
-        code = run()
+        with ExitStack() as stack:
+            if log_path is not None:
+                _enter_live(stack, live, log_path)
+            code = run()
         return code
     except SystemExit as err:
         code = _exit_code(err.code)

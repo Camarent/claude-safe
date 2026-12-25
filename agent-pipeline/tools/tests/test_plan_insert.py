@@ -13,12 +13,12 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_plan, graph, graph_merge_steps, progress
-from pipeline.plan_insert import _shift_waves
+from pipeline.plan_insert import _rename_files, _shift_waves
 from pipeline.tasks import parse_tasks
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
-T1, T2, T3, T4 = "task-1", "task-2", "task-3", "task-4"  # task ids; asserts use these names, not literals (path-dependent check)
+T1, T2, T3, T4, T5 = "task-1", "task-2", "task-3", "task-4", "task-5"  # task ids; asserts use these names, not literals (path-dependent check)
 
 FLAGS = "no-merge no-test no-audit no-retro no-index no-push no-clean"
 
@@ -202,6 +202,15 @@ class InsertBefore(unittest.TestCase):
         c = SimpleNamespace(w=str(self.w), log=str(self.w / "orch.jsonl"), metrics=str(self.w / "metrics.jsonl"), tasks=dict, disp=0, limit=0, cost=0.0)
         line = progress.status_line(c, [])
         self.assertIn("tasks 1/3 done", line)
+
+
+class RenameTaskRefs(unittest.TestCase):
+    def test_path_segment_keeps_name_and_other_references_renumber(self):
+        d = tracked_mkdtemp()
+        text = f"Predicted: /w/{T3}/claude-safe/x.py\nafter {T3}/{T4} land, {T3} done\n"
+        Path(d, "task-9.md").write_text(text, encoding="utf-8")
+        _rename_files(d, {T3: T4, T4: T5})
+        self.assertEqual(Path(d, "task-9.md").read_text(encoding="utf-8"), f"Predicted: /w/{T3}/claude-safe/x.py\nafter {T4}/{T5} land, {T4} done\n")
 
 
 if __name__ == "__main__":

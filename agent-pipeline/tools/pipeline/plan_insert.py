@@ -13,7 +13,7 @@ from . import plan_files as pf
 from .configuration import project
 from .util import read_text, write_text
 
-TASK_REF = re.compile(r"\btask-(\d+)\b")
+TASK_REF = re.compile(r"(?<=/)task-\d+(?=/)|\btask-(\d+)\b")  # a path segment `/task-N/` (a worktree dir) keeps its name: group 1 is None for it
 TASK_ID = re.compile(r"task-\d+")  # started_tasks also returns step ids such as `final-test`
 
 
@@ -79,7 +79,7 @@ def _rename_files(d, ren):
     for name in os.listdir(d):
         if re.fullmatch(r"task-\d+\.md", name):
             f = os.path.join(d, name)
-            write_text(f, TASK_REF.sub(lambda m: ren.get(m[0], m[0]), read_text(f)))
+            write_text(f, TASK_REF.sub(lambda m: m[0] if m.group(1) is None else ren.get(m[0], m[0]), read_text(f)))
 
 
 def _set_wave(d, e):

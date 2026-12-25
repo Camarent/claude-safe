@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from pipeline.configuration import (
     FIXER_KEY,
     FIXER_MAX_RUNS_DEFAULT,
     FIXER_MAX_RUNS_KEY,
+    LIVE_LOG_FILE,
     METRICS_LOG,
     NO_FIXER_FLAG,
     WORK_DIR,
@@ -66,6 +68,20 @@ class _Sent:
             raise self.error
         self.texts.append(text)
         return self.ok
+
+
+class _Live:
+    """A fake live scope: records the log paths it is opened for and copies nothing; raises ERROR instead when set."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.paths: list[str] = []
+        self.error = error
+
+    def __call__(self, path: str):
+        if self.error is not None:
+            raise self.error
+        self.paths.append(path)
+        return nullcontext()
 
 
 def _task(folder: Path, tid: str, title: str) -> None:
@@ -239,6 +255,78 @@ class RunNoticeTest(unittest.TestCase):
         self.environ[ENV_BACKLOG_BATCH] = "b1"
         self.drive(["run", "--stage", "S", "--dir", self.project])
         self.assertEqual(self.sender.texts, [])
+
+    def drive_live(self, args: list[str], live: _Live, run=lambda: 0) -> int:
+        return run_notice.driver_run(args, self.environ, run, lambda _work: self.sender, self.clock, cost_of=self.cost_of, live=live)
+
+    def test_first_process_opens_live_log_in_run_folder_and_start_names_it(self):
+        self.seed_stages()
+        live = _Live()
+        code = self.drive_live(["run", "F", "--dir", self.project], live, run=self.ends(0))
+        self.assertEqual(code, 0)
+        log = self.work / "F" / LIVE_LOG_FILE
+        self.assertEqual(live.paths, [str(log)])
+        self.assertTrue(log.exists())
+        self.assertIn(LIVE_LOG_FILE, self.sender.texts[0])
+
+    def assert_live_log_named_in_start(self, args: list[str], name: str) -> None:
+        self.seed_stages()
+        live = _Live()
+        self.drive_live(args, live, run=self.ends(0))
+        log = self.work / name / LIVE_LOG_FILE
+        self.assertEqual(live.paths, [str(log)])
+        self.assertTrue(log.exists())
+        self.assertIn(LIVE_LOG_FILE, self.sender.texts[0])
+
+    def test_run_stage_opens_live_log_and_start_names_it(self):
+        self.assert_live_log_named_in_start(["run", "--stage", "S", "--dir", self.project], "S")
+
+    def test_feature_call_opens_live_log_and_start_names_it(self):
+        self.assert_live_log_named_in_start(["feature", "--feature", "F", "--dir", self.project], "F")
+
+    def test_no_sender_still_opens_live_log(self):
+        self.seed_stages()
+        live = _Live()
+        run_notice.driver_run(["run", "F", "--dir", self.project], self.environ, lambda: 0, lambda _work: None, self.clock, cost_of=self.cost_of, live=live)
+        self.assertEqual(live.paths, [str(self.work / "F" / LIVE_LOG_FILE)])
+
+    def test_missing_run_folder_sends_start_without_command_and_creates_nothing(self):
+        live = _Live()
+        code = self.drive_live(["run", "F", "--dir", self.project], live)
+        self.assertEqual(code, 0)
+        self.assertEqual(live.paths, [])
+        self.assertFalse((self.work / "F").exists())
+        self.assertNotIn(LIVE_LOG_FILE, self.sender.texts[0])
+
+    def test_batch_marker_and_other_pid_open_no_live_log(self):
+        self.seed_stages()
+        cases = {
+            "batch": {ENV_BACKLOG_BATCH: "1"},
+            "marker set": {ENV_RUN_NOTICE: run_notice._marker_text(os.getpid(), T0)},
+            "other pid": {ENV_RUN_NOTICE: run_notice._marker_text(os.getpid() + 1, T0)},
+        }
+        for case, environ in cases.items():
+            with self.subTest(case=case):
+                self.environ.clear()
+                self.environ.update(environ)
+                live = _Live()
+                self.drive_live(["run", "F", "--dir", self.project], live)
+                self.assertEqual(live.paths, [])
+                self.assertFalse((self.work / "F" / LIVE_LOG_FILE).exists())
+
+    def test_unwritable_live_log_keeps_run_and_start_without_command(self):
+        self.seed_stages()
+        (self.work / "F" / LIVE_LOG_FILE).symlink_to(self.work / "missing" / "live.log")
+        live = _Live()
+        code = self.drive_live(["run", "F", "--dir", self.project], live, run=self.ends(0))
+        self.assertEqual(code, 0)
+        self.assertEqual(live.paths, [])
+        self.assertNotIn(LIVE_LOG_FILE, self.sender.texts[0])
+
+    def test_failing_live_scope_keeps_exit_code(self):
+        self.seed_stages()
+        code = self.drive_live(["run", "F", "--dir", self.project], _Live(error=RuntimeError("no tee")), run=self.ends(3))
+        self.assertEqual(code, 3)
 
     def test_dry_run_status_and_no_name_send_nothing(self):
         self.seed_stages()

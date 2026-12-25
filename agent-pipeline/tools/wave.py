@@ -10,6 +10,7 @@ if __name__ == "__main__":
 
     from pipeline import (
         fixer_launch,  # the fixer pause hook of a run: the child driver under supervise, or None to run in process
+        live_log,  # the tee of a run's output into its live log file (the run notice opens it for the first process)
         routed_session,  # the composition root: only a real run builds the routed session (Mistral for the routed roles)
         run_notice,  # the start and end message of every driver run; the composition root gives the real post and secrets path
     )
@@ -32,5 +33,6 @@ if __name__ == "__main__":
             run_driver,
             lambda work_dir: run_notice.make_notice_sender(work_dir, secrets_path, http_post),
             run_notice.utc_now,
+            live=live_log.tee_output,
         )
     )
