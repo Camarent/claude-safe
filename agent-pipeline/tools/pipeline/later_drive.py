@@ -29,7 +29,6 @@ from .configuration import (
     LATER_REASON_PLAN_EXIT,
     LATER_RETRY_BRIEF,
     LATER_USAGE_COST_KEY,
-    PLAN_FILE,
     REUSE_OPT,
     RUN_MODE,
     USAGE_TOKEN_KEYS,
@@ -38,6 +37,7 @@ from .configuration import (
 from .later_batch import LaterBatchError
 from .later_ports import LoopPorts
 from .later_state import BatchState, LoopState
+from .plan_run_guard import holds_job
 
 
 class LaterDriveError(ValueError):
@@ -70,7 +70,7 @@ def drive(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: 
 def _plan(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings) -> BatchState:
     """One plan run. Exit 0 moves to planned. The limit exit with a re-plan left adds the gaps and counts the re-plan; any other failure is a block. add_gaps runs before replans is saved: it is idempotent, so a crash between the two repeats it safely on resume."""
     folder = _folder(settings, state)
-    reuse = state.replans > 0 or (folder / PLAN_FILE).is_file()
+    reuse = state.replans > 0 or holds_job(str(folder))
     code = ports.command(_plan_argv(state.batch, folder, reuse), settings.repo, _env(state), folder / LATER_LOOP_LOG_FILE)
     if code == 0:
         return _save(loop_state, state, phase=LATER_PHASE_PLANNED, note="")

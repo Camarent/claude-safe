@@ -31,8 +31,10 @@ from pipeline.configuration import (
     LATER_REASON_NO_LANDING,
     LATER_REASON_PLAN_EXIT,
     ORCH_LOG,
+    REPORTS_DIR,
     REUSE_OPT,
     RUN_MODE,
+    TASKS_FILE,
     WORK_DIR,
 )
 from pipeline.fixer_metrics import read_runs
@@ -129,6 +131,19 @@ class DriveTest(unittest.TestCase):
         saved = self.loop.load_batch()
         self.assertIsNotNone(saved)
         self.assertEqual(saved.phase if saved else None, LATER_PHASE_LANDED)
+
+    def test_a_folder_with_only_tasks_md_plans_with_reuse(self) -> None:
+        (self.folder / TASKS_FILE).write_text("- task-1\n", encoding="utf-8")
+        fakes = _Fakes(self.folder, plan=[0], driver=[(0, True)])
+        self._run(fakes)
+        self.assertIn(REUSE_OPT, fakes.calls[0][1])
+
+    def test_a_folder_with_only_a_report_plans_with_reuse(self) -> None:
+        (self.folder / REPORTS_DIR).mkdir()
+        (self.folder / REPORTS_DIR / "report-a1.md").write_text("VERDICT: DONE\n", encoding="utf-8")
+        fakes = _Fakes(self.folder, plan=[0], driver=[(0, True)])
+        self._run(fakes)
+        self.assertIn(REUSE_OPT, fakes.calls[0][1])
 
     def test_limit_exit_replans_once_with_gaps_and_reuse(self) -> None:
         fakes = _Fakes(self.folder, plan=[EXIT_LIMIT, 0], driver=[(0, True)])
