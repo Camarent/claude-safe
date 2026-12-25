@@ -45,7 +45,7 @@ Decisions that pick an event, a report or a slice of the task log by its positio
 | agent-pipeline/tools/pipeline/cli_orch.py:394 | cmd_reset | order | whether the retry or skip event was written | none: latest event of the log, a write check | - | keep |
 | agent-pipeline/tools/pipeline/driver.py:104 | orch_inproc | order | which line of the orch output is the action | none: last output line of the orch call, tool output format | - | keep |
 | agent-pipeline/tools/pipeline/driver.py:80 | orch | order | which line of the orch output is the action | none: last output line of the orch call, tool output format | - | keep |
-| agent-pipeline/tools/pipeline/cli_wave.py:136 | recover_unreported | order | whether a dispatch with no report is re-run | none: latest event of a task, retry or skip reset | - | keep |
+| agent-pipeline/tools/pipeline/cli_wave.py:138 | recover_unreported | order | whether a dispatch with no report is re-run | none: latest event of a task, retry or skip reset | - | keep |
 | agent-pipeline/tools/pipeline/steps_history.py:56 | _retry_survivors | order | which events before a retry marker survive it | none: retry reset, events after the last retry marker | - | keep |
 | agent-pipeline/tools/pipeline/steps_history.py:68 | _after_retry | order | which events after a retry marker are the task's survivors | none: retry reset, events after the last retry marker | - | keep |
 | agent-pipeline/tools/pipeline/driver.py:226 | dispatch_task | order | the task id of a dispatch whose event lacks it | none: fallback log lookup, first dispatch event of the id | - | keep |
