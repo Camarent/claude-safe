@@ -36,6 +36,7 @@ LATER_RETRY_PROMPT = (  # the prompt of a retry session: one fixer session on th
 )
 LATER_RETRO_DIR = "retro"  # the folder under a batch folder that holds the retro files
 LATER_RETRO_NUMBERS_FILE = "retro-numbers.md"  # the numbers file the retro script writes (one per stage or phase)
+LATER_RETRO_NUMBERS_LOG = "retro-numbers.log"  # the output log of the retro numbers command, under the retro folder
 LATER_RETRO_CAUSES_FILE = "causes.md"  # the causes file a retro session writes; its presence means the retro ran
 LATER_RETRO_SIGNAL_RE = r"^RETRO ([\w-]+):\s*(.*)$"  # one tripped signal line of a numbers file, as retro_numbers renders it
 LATER_RETRO_PROMPT = (  # the prompt of a retro session: names the numbers files and the causes file, asks for lessons through cs-later add

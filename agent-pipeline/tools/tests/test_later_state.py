@@ -153,7 +153,6 @@ class LoopPortsTest(unittest.TestCase):
 
     def test_missing_field_is_refused(self):
         ports: dict[str, Any] = {
-            "git": lambda args, cwd: "",
             "command": lambda *a: 0,
             "session": lambda p, c: {},
             "send": lambda t: True,
@@ -161,16 +160,14 @@ class LoopPortsTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             LoopPorts(**ports)
 
-    def test_bundle_holds_the_five_ports(self):
+    def test_bundle_holds_the_four_ports(self):
         now = datetime(2026, 12, 25, tzinfo=UTC)
         ports = LoopPorts(
-            git=lambda args, cwd: "out",
             command=lambda args, cwd, env, log_path: 0,
             session=lambda prompt, cwd, env: {"input": 1.0},
             send=lambda text: True,
             now=lambda: now,
         )
-        self.assertEqual(ports.git(["status"], Path(".")), "out")
         self.assertEqual(ports.command(["true"], Path("."), None, Path("log")), 0)
         self.assertEqual(ports.session("p", Path("."), {}), {"input": 1.0})
         self.assertTrue(ports.send("hi"))

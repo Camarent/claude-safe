@@ -205,7 +205,7 @@ def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
     """The retro, one end message, one history row, then the state of the batch is dropped."""
     repo, state, store, ports, settings = run.repo, run.state, run.store, run.ports, run.settings
     folder = repo / WORK_DIR / batch.batch
-    retro_reason = run_retro(folder, settings.retro_command(batch.batch), _retro_session(repo, ports, batch))
+    retro_reason = run_retro(folder, settings.retro_command(batch.batch), _retro_session(repo, ports, batch), ports.command)
     if retro_reason:
         logger.warning("retro of batch %s did not finish: %s", batch.batch, retro_reason)
     project = repo.name

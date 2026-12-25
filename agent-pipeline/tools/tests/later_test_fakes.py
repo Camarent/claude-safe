@@ -92,11 +92,7 @@ class FakePorts:
         return NOW
 
     def as_ports(self) -> LoopPorts:
-        return LoopPorts(git=_no_git, command=self.command, session=self.session, send=self.send, now=self.now)
-
-
-def _no_git(args, cwd) -> str:
-    raise AssertionError(f"the wake reads git through its settings, not the port: {args}")
+        return LoopPorts(command=self.command, session=self.session, send=self.send, now=self.now)
 
 
 def _settings(git: FakeGit, *, resume_max: int = 3, retries: int = 0) -> WakeSettings:

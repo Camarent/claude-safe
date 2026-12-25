@@ -112,11 +112,7 @@ class FakePorts:
         return NOW
 
     def as_ports(self) -> LoopPorts:
-        return LoopPorts(git=_no_git, command=self.command, session=self.session, send=self.send, now=self.now)
-
-
-def _no_git(args, cwd) -> str:
-    raise AssertionError(f"the wake reads git through its settings, not the port: {args}")
+        return LoopPorts(command=self.command, session=self.session, send=self.send, now=self.now)
 
 
 def _settings(git: FakeGit, *, resume_max: int = 3, retries: int = 0) -> WakeSettings:
@@ -308,7 +304,7 @@ def test_resume_past_resume_max_gives_up_a_batch_before_landed(tmp_path):
 
     wake(repo, ports.as_ports(), _settings(FakeGit(), resume_max=1))
 
-    assert ports.commands == []
+    assert ports.commands == [["never-run"]]  # the retro's numbers command, through the command port; no batch command
     assert [(e.id, e.blocked is not None) for e in store.entries(include_blocked=True)] == [(entry_id, True)]
     assert LoopState(repo).read_history()[0].result == LATER_PHASE_GIVING_UP
 

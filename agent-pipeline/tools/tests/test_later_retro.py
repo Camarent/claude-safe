@@ -1,8 +1,9 @@
-"""The later-loop retro: numbers by script, one session only when a signal trips, no second session, failures returned as reasons."""
+"""The later-loop retro: numbers by the command port, one session only when a signal trips, no second session, failures returned as reasons."""
 
 import os
 import sys
 import unittest
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -14,8 +15,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 TRIPPED_SIGNAL = "gate-red"
 QUIET_TEXT = render([], [], 0)
 TRIPPED_TEXT = render([(TRIPPED_SIGNAL, "the gate stayed red")], [], 0)
-COPY_SCRIPT = "import shutil, sys; shutil.copy(sys.argv[1], sys.argv[2])"
-FAIL_SCRIPT = "import sys; sys.stderr.write('no orch log'); sys.exit(4)"
+NUMBERS_COMMAND = ["retro-numbers", "--out"]
 
 
 def numbers_path(batch_dir: Path) -> Path:
@@ -40,15 +40,37 @@ class Recorder:
         return self.reason
 
 
+class FakeCommand:
+    """A fake command port: records each call, appends OUTPUT to the log, writes NUMBERS into the batch folder when given, returns CODE or raises ERROR."""
+
+    def __init__(self, numbers: str | None = None, code: int = 0, output: str = "", error: OSError | None = None) -> None:
+        self.calls: list[tuple[list[str], Path, Mapping[str, str] | None, Path]] = []
+        self.numbers = numbers
+        self.code = code
+        self.output = output
+        self.error = error
+
+    def __call__(self, args: Sequence[str], cwd: Path, env: Mapping[str, str] | None, log_path: Path) -> int:
+        self.calls.append((list(args), cwd, env, log_path))
+        if self.error is not None:
+            raise self.error
+        with log_path.open("a", encoding="utf-8") as log:
+            log.write(self.output)
+        if self.numbers is not None:
+            numbers_path(cwd).write_text(self.numbers + "\n", encoding="utf-8")
+        return self.code
+
+
 class LaterRetroTest(unittest.TestCase):
     def setUp(self) -> None:
         self.batch = Path(tracked_mkdtemp())
-        self.no_command = [sys.executable, "-I", "-c", "raise SystemExit(9)"]  # must never run when a numbers file exists
 
     def test_tripped_file_starts_one_session_naming_numbers_and_causes(self) -> None:
         write_numbers(self.batch, TRIPPED_TEXT)
         session = Recorder()
-        self.assertIsNone(later_retro.run_retro(self.batch, self.no_command, session))
+        command = FakeCommand()
+        self.assertIsNone(later_retro.run_retro(self.batch, NUMBERS_COMMAND, session, command))
+        self.assertEqual(command.calls, [])
         self.assertEqual(len(session.prompts), 1)
         prompt = session.prompts[0]
         self.assertIn(str(numbers_path(self.batch)), prompt)
@@ -58,7 +80,7 @@ class LaterRetroTest(unittest.TestCase):
     def test_quiet_file_starts_no_session(self) -> None:
         write_numbers(self.batch, QUIET_TEXT)
         session = Recorder()
-        self.assertIsNone(later_retro.run_retro(self.batch, self.no_command, session))
+        self.assertIsNone(later_retro.run_retro(self.batch, NUMBERS_COMMAND, session, FakeCommand()))
         self.assertEqual(session.prompts, [])
 
     def test_existing_causes_file_starts_no_second_session(self) -> None:
@@ -66,29 +88,39 @@ class LaterRetroTest(unittest.TestCase):
         causes = self.batch / later_loop.LATER_RETRO_DIR / later_loop.LATER_RETRO_CAUSES_FILE
         causes.write_text("gate-red: the fixer changed nothing\n", encoding="utf-8")
         session = Recorder()
-        self.assertIsNone(later_retro.run_retro(self.batch, self.no_command, session))
+        self.assertIsNone(later_retro.run_retro(self.batch, NUMBERS_COMMAND, session, FakeCommand()))
         self.assertEqual(session.prompts, [])
 
-    def test_missing_numbers_file_runs_the_numbers_command_first(self) -> None:
-        source = Path(tracked_mkdtemp()) / "numbers.md"
-        source.write_text(TRIPPED_TEXT + "\n", encoding="utf-8")
-        command = [sys.executable, "-I", "-c", COPY_SCRIPT, str(source), str(numbers_path(self.batch))]
+    def test_missing_numbers_file_runs_the_numbers_command_through_the_port_with_a_log(self) -> None:
+        command = FakeCommand(numbers=TRIPPED_TEXT)
         session = Recorder()
-        self.assertIsNone(later_retro.run_retro(self.batch, command, session))
+        self.assertIsNone(later_retro.run_retro(self.batch, NUMBERS_COMMAND, session, command))
+        folder = self.batch / later_loop.LATER_RETRO_DIR
+        self.assertEqual(command.calls, [(NUMBERS_COMMAND, self.batch, None, folder / later_loop.LATER_RETRO_NUMBERS_LOG)])
         self.assertEqual(len(session.prompts), 1)
 
-    def test_failed_numbers_command_returns_reason_and_starts_no_session(self) -> None:
-        command = [sys.executable, "-I", "-c", FAIL_SCRIPT]
+    def test_failed_numbers_command_returns_reason_from_its_log_and_starts_no_session(self) -> None:
+        command = FakeCommand(code=4, output="no orch log")
         session = Recorder()
-        reason = later_retro.run_retro(self.batch, command, session)
+        reason = later_retro.run_retro(self.batch, NUMBERS_COMMAND, session, command)
         self.assertIn("exit 4", reason or "")
         self.assertIn("no orch log", reason or "")
         self.assertEqual(session.prompts, [])
 
+    def test_numbers_command_that_cannot_start_returns_reason(self) -> None:
+        command = FakeCommand(error=FileNotFoundError("no such file: retro-numbers"))
+        reason = later_retro.run_retro(self.batch, NUMBERS_COMMAND, Recorder(), command)
+        self.assertIn("could not start", reason or "")
+        self.assertIn("no such file", reason or "")
+
+    def test_numbers_command_writing_no_file_returns_reason(self) -> None:
+        reason = later_retro.run_retro(self.batch, NUMBERS_COMMAND, Recorder(), FakeCommand())
+        self.assertEqual(reason, "retro numbers command wrote no numbers file")
+
     def test_failed_session_returns_its_reason(self) -> None:
         write_numbers(self.batch, TRIPPED_TEXT)
         session = Recorder(reason="session exit 1")
-        self.assertEqual(later_retro.run_retro(self.batch, self.no_command, session), "session exit 1")
+        self.assertEqual(later_retro.run_retro(self.batch, NUMBERS_COMMAND, session, FakeCommand()), "session exit 1")
 
     def test_session_that_raises_returns_reason(self) -> None:
         write_numbers(self.batch, TRIPPED_TEXT)
@@ -96,7 +128,7 @@ class LaterRetroTest(unittest.TestCase):
         def broken(_prompt: str) -> str | None:
             raise OSError("claude not found")
 
-        reason = later_retro.run_retro(self.batch, self.no_command, broken)
+        reason = later_retro.run_retro(self.batch, NUMBERS_COMMAND, broken, FakeCommand())
         self.assertIn("claude not found", reason or "")
 
     def test_session_raising_runtime_error_returns_reason(self) -> None:
@@ -105,7 +137,7 @@ class LaterRetroTest(unittest.TestCase):
         def broken(_prompt: str) -> str | None:
             raise RuntimeError("session crashed")
 
-        reason = later_retro.run_retro(self.batch, self.no_command, broken)
+        reason = later_retro.run_retro(self.batch, NUMBERS_COMMAND, broken, FakeCommand())
         self.assertIn("session crashed", reason or "")
 
     def test_unreadable_numbers_file_returns_reason(self) -> None:
@@ -113,7 +145,7 @@ class LaterRetroTest(unittest.TestCase):
         folder.mkdir(parents=True)
         (folder / later_loop.LATER_RETRO_NUMBERS_FILE).write_bytes(b"\xff\xfe\n")
         session = Recorder()
-        reason = later_retro.run_retro(self.batch, self.no_command, session)
+        reason = later_retro.run_retro(self.batch, NUMBERS_COMMAND, session, FakeCommand())
         self.assertIn("unreadable", reason or "")
         self.assertEqual(session.prompts, [])
 
@@ -122,7 +154,7 @@ class LaterRetroTest(unittest.TestCase):
         phase.mkdir(parents=True)
         (phase / later_loop.LATER_RETRO_NUMBERS_FILE).write_text(TRIPPED_TEXT + "\n", encoding="utf-8")
         session = Recorder()
-        self.assertIsNone(later_retro.run_retro(self.batch, self.no_command, session))
+        self.assertIsNone(later_retro.run_retro(self.batch, NUMBERS_COMMAND, session, FakeCommand()))
         self.assertEqual(len(session.prompts), 1)
 
 

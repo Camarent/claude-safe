@@ -37,9 +37,6 @@ class Calls:
 
 
 def _ports(calls: Calls) -> LoopPorts:
-    def git(args: Sequence[str], cwd: Path) -> str:
-        return ""
-
     def session(prompt: str, cwd: Path, env: Mapping[str, str]) -> dict[str, float]:
         return {}
 
@@ -49,7 +46,7 @@ def _ports(calls: Calls) -> LoopPorts:
     def now() -> datetime:
         return datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
 
-    return LoopPorts(git=git, command=calls.command, session=session, send=send, now=now)
+    return LoopPorts(command=calls.command, session=session, send=send, now=now)
 
 
 class RecordingStore(LaterStore):

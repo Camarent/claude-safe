@@ -78,7 +78,7 @@ class _Fakes:
         return {"input": 10, "output": 5, "cost_usd": 0.25}
 
     def ports(self) -> LoopPorts:
-        return LoopPorts(git=lambda args, cwd: "", command=self.command, session=self.session, send=lambda text: True, now=lambda: NOW)
+        return LoopPorts(command=self.command, session=self.session, send=lambda text: True, now=lambda: NOW)
 
     def kinds(self) -> list[str]:
         return [c[0] for c in self.calls]
