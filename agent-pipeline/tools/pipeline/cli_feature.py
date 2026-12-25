@@ -13,6 +13,7 @@ import time
 from . import claude, cli_wave, entry, gitx, metrics, plan_check, plan_review, pr_ops, progress, slow_suite
 from . import plan_files as pf
 from . import session as session_mod
+from .backlog_checks import loop_lock_refusal
 from .branches import dirty_block, ensure_work_branch, red_base_block
 from .briefs import NAV
 from .cli_plan import mark_phase_done
@@ -23,6 +24,7 @@ from .configuration import (
     CARRIED_SECTION,
     DEVIATION_TAG,
     DOCS_STALE_TAG,
+    ENV_BACKLOG_BATCH,
     ENV_GATE_KIND,
     ENV_NO_CONTEXT,
     EXIT_BLOCKED,
@@ -40,6 +42,7 @@ from .configuration import (
     SLOW_SUITE_FILE,
     project,
     repo_dir,
+    repo_path,
     test_env,
     work_branch,
 )
@@ -398,6 +401,9 @@ def cmd_feature(a) -> int:
         print(f"blocked: wave.py feature already runs {a.feature} ({lock})")
         return EXIT_BLOCKED
     try:
+        if msg := loop_lock_refusal(repo_path(a.dir), os.environ.get(ENV_BACKLOG_BATCH)):
+            print(msg)
+            return EXIT_BLOCKED
         return _feature(a)
     finally:
         cli_wave.release_lock(lock)

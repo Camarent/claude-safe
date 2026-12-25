@@ -6,8 +6,11 @@ import fcntl
 import os
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path
 
 from . import plan_run_lock
+from .backlog_state import BacklogStateError, LoopState
+from .configuration import BACKLOG_LOOP_LOCK_FILE
 from .driver_probe import other_driver
 
 
@@ -41,10 +44,10 @@ class WakeFacts:
     foreign_branch: bool = False  # an open batch on neither its work branch nor the release branch
 
 
-def plan_run_held(repo) -> bool:
-    """-> True when a cs-plan run holds the plan run lock of REPO. A shared flock is tried and dropped at once; no lock file is created."""
+def _shared_held(lock) -> bool:
+    """-> True when another holder has the lock file LOCK exclusively. A shared flock is tried and dropped at once; no lock file is created."""
     try:
-        fd = os.open(plan_run_lock.lock_path(str(repo)), os.O_RDONLY)
+        fd = os.open(lock, os.O_RDONLY)
     except FileNotFoundError:
         return False
     try:
@@ -56,6 +59,26 @@ def plan_run_held(repo) -> bool:
         return False
     finally:
         os.close(fd)
+
+
+def plan_run_held(repo) -> bool:
+    """-> True when a cs-plan run holds the plan run lock of REPO. A shared flock is tried and dropped at once; no lock file is created."""
+    return _shared_held(plan_run_lock.lock_path(str(repo)))
+
+
+def loop_lock_refusal(repo, batch_env: str | None) -> str | None:
+    """-> the refusal text when the backlog loop holds its loop lock in REPO and BATCH_ENV (the batch name the driver runs for) is not the open batch's name; None when the run may go on. A free lock, or a batch state with no holder, refuses nothing."""
+    state = LoopState(Path(repo))
+    lock = state.folder / BACKLOG_LOOP_LOCK_FILE
+    if not _shared_held(lock):
+        return None
+    try:
+        batch = state.load_batch()
+    except BacklogStateError:  # an unreadable batch state names no batch: the held lock refuses
+        batch = None
+    if batch is not None and batch_env == batch.batch:
+        return None
+    return f"blocked: the backlog loop holds {lock}; a hand-started run is refused, only the batch's own driver may run here"
 
 
 def wave_held(repo) -> bool:
