@@ -13,12 +13,12 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/audit/audit_run.py:23 | BLOCK | regex | selects the audit-tools commands to run | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/model_guard.py:22 | REASON_LINE | regex | allows a Haiku dispatch only with a MODEL-REASON line | none: guard on the Agent call prompt text | - | keep |
 | agent-pipeline/tools/model_guard.py:23 | HAIKU_ID | regex | decides a model name is Haiku | none: guard on the Agent call model field | - | keep |
-| agent-pipeline/tools/cmd_guard.py:137 | SHELL_C | regex | finds the quoted body of a shell -c command | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:162 | SERVE_HEAD | regex | blocks a foreground http.server start | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:176 | OPERATORS | regex | splits a command into segments at shell operators | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:265 | UNSAFE_DIR | regex | refuses a cd target the git -C rewrite cannot carry | none: command guard on the cd target text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:268 | BENIGN_REDIRECT | regex | lets a harmless fd redirect pass the command guard | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:15 | BUSY_LOOP | regex | blocks a busy wait loop in a Bash command | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:139 | SHELL_C | regex | finds the quoted body of a shell -c command | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:164 | SERVE_HEAD | regex | blocks a foreground http.server start | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:178 | OPERATORS | regex | splits a command into segments at shell operators | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:267 | UNSAFE_DIR | regex | refuses a cd target the git -C rewrite cannot carry | none: command guard on the cd target text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:270 | BENIGN_REDIRECT | regex | lets a harmless fd redirect pass the command guard | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:26 | BUSY_LOOP | regex | blocks a busy wait loop in a Bash command | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/review_guard_rules.py:95 | GIT_REDIRECT_CONFIG | regex | blocks git config that moves the worktree | none: command guard on the git argv | - | keep |
 | agent-pipeline/tools/review_guard_rules.py:101 | GIT_EXPORT | regex | blocks an export of a GIT_ variable | none: command guard on the shell command text | - | keep |
 | agent-pipeline/tools/review_guard_rules.py:102 | GIT_ENV | regex | blocks a GIT_ variable prefix on a command | none: command guard on the shell word | - | keep |
@@ -75,29 +75,29 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/audit/qualityrun.py:94 | run_audit | regex | which findings file the audit run wrote | none: tool-output parsing | - | keep |
 | agent-pipeline/tools/audit/swallow_scan.py:92 | scan_tree | string | which files are scanned for swallowed errors | none: file name suffix | - | keep |
 | agent-pipeline/tools/audit/taskgates.py:103 | _collision_file | regex | which test file a red output names | none: tool-output parsing | - | keep |
-| agent-pipeline/tools/cmd_guard.py:163 | SERVE_BIND | regex | whether a http.server start binds loopback | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:269 | REDIRECT_SUBST | regex | whether a segment redirects or substitutes | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:140 | shell_c_bodies | regex | bodies of shell -c calls | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:151 | unquoted_segments | regex | command segments outside quotes | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:166 | serve_why | regex | why a server start is refused | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:186 | _chain_ok | string | which chain after qrun is allowed | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:224 | git_words | string | git words behind a wrapper | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:234 | in_cwd | regex | whether a cd target is the cwd | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:272 | cwd_dependent | regex | whether a segment depends on the cwd | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:287 | plain_cd | regex | whether a segment is a plain cd | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:298 | git_seg_with_dir | regex | whether a git segment is rewritten with -C | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:352 | _CdScope.git_seg | string | whether a git segment is rewritten | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:317 | _segment_rows | regex | whether a command can be split into segments | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:401 | segments_why | regex | why a command segment is refused | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard.py:457 | check | string | whether a command is allowed or rewritten | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:19 | BUSY_LOOP_QUOTED | regex | blocks a busy loop inside a quoted shell body | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:23 | BUSY_LOOP_HEAD_WAIT | regex | whether a loop head waits | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:26 | parse | string | which words are assignments | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:35 | _quiet_flag | string | whether a grep or sed call is quiet | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:40 | _sed_scripts | string | which words are sed scripts | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:65 | _sed_bad | string | whether a sed call is refused | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:81 | busy_loop_why | regex | why a loop is refused | none: command guard on the Bash command text | - | keep |
-| agent-pipeline/tools/cmd_guard_rules.py:96 | servectl_why | string | why a servectl call is refused | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:165 | SERVE_BIND | regex | whether a http.server start binds loopback | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:271 | REDIRECT_SUBST | regex | whether a segment redirects or substitutes | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:142 | shell_c_bodies | regex | bodies of shell -c calls | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:153 | unquoted_segments | regex | command segments outside quotes | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:168 | serve_why | regex | why a server start is refused | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:188 | _chain_ok | string | which chain after qrun is allowed | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:226 | git_words | string | git words behind a wrapper | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:236 | in_cwd | regex | whether a cd target is the cwd | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:274 | cwd_dependent | regex | whether a segment depends on the cwd | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:289 | plain_cd | regex | whether a segment is a plain cd | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:300 | git_seg_with_dir | regex | whether a git segment is rewritten with -C | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:354 | _CdScope.git_seg | string | whether a git segment is rewritten | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:319 | _segment_rows | regex | whether a command can be split into segments | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:403 | segments_why | regex | why a command segment is refused | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard.py:459 | check | string | whether a command is allowed or rewritten | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:30 | BUSY_LOOP_QUOTED | regex | blocks a busy loop inside a quoted shell body | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:34 | BUSY_LOOP_HEAD_WAIT | regex | whether a loop head waits | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:37 | parse | string | which words are assignments | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:46 | _quiet_flag | string | whether a grep or sed call is quiet | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:51 | _sed_scripts | string | which words are sed scripts | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:76 | _sed_bad | string | whether a sed call is refused | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:92 | busy_loop_why | regex | why a loop is refused | none: command guard on the Bash command text | - | keep |
+| agent-pipeline/tools/cmd_guard_rules.py:107 | servectl_why | string | why a servectl call is refused | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/review_guard.py:146 | mktemp_verdict | string | whether a mktemp call is allowed | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/review_guard.py:160 | write_files | string | which files a command writes | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/review_guard.py:183 | xargs_denied | string | whether an xargs call is refused | none: command guard on the Bash command text | - | keep |
@@ -207,7 +207,7 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/retro/stale_findings.py:20 | HUNK_RE | regex | changed line ranges of a diff | none: retro analysis, changes no route | - | keep |
 | agent-pipeline/tools/retro_lessons_check.py:16 | HEAD_RE | regex | sections of the lessons file | none: file format parsing | - | keep |
 
-Scanned: agent-pipeline/tools/cmd_guard.py, agent-pipeline/tools/cmd_guard_rules.py, agent-pipeline/tools/codenames.py, agent-pipeline/tools/docs_links.py, agent-pipeline/tools/model_guard.py, agent-pipeline/tools/no_pipeline_literals.py, agent-pipeline/tools/ops_steps.py, agent-pipeline/tools/plan_later_clear.py, agent-pipeline/tools/ptest_db.py, agent-pipeline/tools/ptest.py, agent-pipeline/tools/qrun_parts.py, agent-pipeline/tools/qrun.py, agent-pipeline/tools/research_apply.py, agent-pipeline/tools/retro_lessons_check.py, agent-pipeline/tools/review_guard.py, agent-pipeline/tools/review_guard_rules.py, agent-pipeline/tools/ruff_baseline.py, agent-pipeline/tools/servectl.py, agent-pipeline/tools/sync_caveman.py, agent-pipeline/tools/testrun.py, agent-pipeline/tools/ui_inventory_check.py, agent-pipeline/tools/ux_run.py, agent-pipeline/tools/wt.py
+Scanned: agent-pipeline/tools/cmd_guard.py, agent-pipeline/tools/cmd_guard_rules.py, agent-pipeline/tools/codenames.py, agent-pipeline/tools/docs_links.py, agent-pipeline/tools/model_guard.py, agent-pipeline/tools/no_pipeline_literals.py, agent-pipeline/tools/ops_steps.py, agent-pipeline/tools/ptest_db.py, agent-pipeline/tools/ptest.py, agent-pipeline/tools/qrun_parts.py, agent-pipeline/tools/qrun.py, agent-pipeline/tools/research_apply.py, agent-pipeline/tools/retro_lessons_check.py, agent-pipeline/tools/review_guard.py, agent-pipeline/tools/review_guard_rules.py, agent-pipeline/tools/ruff_baseline.py, agent-pipeline/tools/servectl.py, agent-pipeline/tools/sync_caveman.py, agent-pipeline/tools/testrun.py, agent-pipeline/tools/ui_inventory_check.py, agent-pipeline/tools/ux_run.py, agent-pipeline/tools/wt.py
 Scanned: agent-pipeline/tools/audit/audit_enrich.py, agent-pipeline/tools/audit/audit_parsers.py, agent-pipeline/tools/audit/audit_run.py, agent-pipeline/tools/audit/final_check.py, agent-pipeline/tools/audit/gate_tail.py, agent-pipeline/tools/audit/gatewatch.py, agent-pipeline/tools/audit/qualityrun.py, agent-pipeline/tools/audit/swallow_scan.py, agent-pipeline/tools/audit/taskgates.py
 Scanned: agent-pipeline/tools/localmodel/agent_files.py, agent-pipeline/tools/localmodel/agent_files_rules.py, agent-pipeline/tools/localmodel/askmodel.py, agent-pipeline/tools/localmodel/check_bakeoff_result.py, agent-pipeline/tools/localmodel/escalation_gate.py, agent-pipeline/tools/localmodel/find_eval.py, agent-pipeline/tools/localmodel/localdev_pack.py, agent-pipeline/tools/localmodel/localdev_prompt.py, agent-pipeline/tools/localmodel/localdev.py, agent-pipeline/tools/localmodel/plan_context_parts.py, agent-pipeline/tools/localmodel/plan_context.py, agent-pipeline/tools/localmodel/prereview.py, agent-pipeline/tools/localmodel/related_files.py, agent-pipeline/tools/localmodel/safeshell.py, agent-pipeline/tools/localmodel/vibe_bakeoff.py
 Scanned: agent-pipeline/tools/retro/ab_caveman.py, agent-pipeline/tools/retro/agent_cost.py, agent-pipeline/tools/retro/block_causes.py, agent-pipeline/tools/retro/denials.py, agent-pipeline/tools/retro/feature_retro.py, agent-pipeline/tools/retro/incidents.py, agent-pipeline/tools/retro/lead_cost.py, agent-pipeline/tools/retro/ledger.py, agent-pipeline/tools/retro/retro_gate_lines.py, agent-pipeline/tools/retro/retro_numbers.py, agent-pipeline/tools/retro/session_scan.py, agent-pipeline/tools/retro/stale_findings.py

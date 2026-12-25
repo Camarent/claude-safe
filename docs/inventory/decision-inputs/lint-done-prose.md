@@ -53,7 +53,7 @@ Inventory of the plan-lint decisions in task_text, plan_rules*, plan_research*, 
 | agent-pipeline/tools/pipeline/plan_rules_done.py:258 | _checklist_file_problems | string | which paths named in the text must exist | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/pipeline/plan_rules_gates.py:140 | protected_gates | regex | which gates are protected | none: reads a named header line | - | keep |
 | agent-pipeline/tools/pipeline/plan_check_publish.py:110 | _publish_scope | string | which paths republish an artifact | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
-| agent-pipeline/tools/pipeline/configuration/flags.py:180 | TEST_FILE_RE | regex | which words of task text are test files | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
+| agent-pipeline/tools/pipeline/configuration/flags.py:184 | TEST_FILE_RE | regex | which words of task text are test files | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/pipeline/configuration/plan_later.py:16 | DB_TEST_RE | regex | whether text names a database test | none: lint of prose as prose | - | keep |
 | agent-pipeline/tools/pipeline/configuration/plan_later.py:22 | HOOK_SITE_CLAIM_RE | regex | which claims name a hook site | none: lint of prose as prose | - | keep |
 
