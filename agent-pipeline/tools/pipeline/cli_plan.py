@@ -8,13 +8,13 @@
     cs-plan acceptance --feature F --file P               replace the Acceptance checklist of the feature plan with the lines of P (only `- cmd:` and `- eyes:` lines; any other line refuses the file)
     cs-plan next-phase --feature F                        JSON of the first open phase whose depends are done
     cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished stage's folder aside first)
-    cs-plan task --stage S --id N --title T --paths p1,p2 --test CMD --done TEXT [--wave W] [--depends N,M]
+    cs-plan task --stage S --id N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--wave W] [--depends N,M]
                  [--pattern file:line] [--affected "tests|none" (adds to the computed importer list)] [--turns 25]
                  [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...   task-N.md + TASKS.md entry + Graph (same-wave tasks must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are merged
     cs-plan edit-task --stage S --id N --wave W           move task-N to wave W; refused when it shares Predicted paths with a task of W or goes ahead of a depends target
     cs-plan rewave --stage S [--id N]                     move each late task (or task-N) to its earliest wave; refused when a move shares Predicted paths or goes ahead of a depends target
-    cs-plan task --stage S --before N --title T --paths p1,p2 --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also while waves run (see ORCHESTRATOR.md)
+    cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also while waves run (see ORCHESTRATOR.md)
     cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected mode pinned); mode is "<repo-path> <octal>" and replaces the Mode line of that path, or adds one; TASKS.md kept in sync
     cs-plan check --stage S [--fix] | --feature F         `OK n tasks` or one problem per line, each marked [error] or [advisory] (exit 2); --fix first repairs the mechanical findings of the stage
     cs-plan dryrun --stage S                              run each task's `Dry run: <cmd>  # expect > N changes` in a temp worktree; exit 2 when a tool is a no-op

@@ -1,10 +1,13 @@
-"""The planner brief rules text: four blocks (limit, Test-line forms, Done paths, empty checklist); the limit numbers come from the cfg values."""
+"""The planner brief rules text: four blocks (limit, Test-line forms, path rule, empty checklist); the limit numbers come from the cfg values. The task command and checklist of build_prompt too."""
 
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import plan_run
+from pipeline.configuration import MODEL_SONNET
 from pipeline.plan_brief_rules import brief_rules
 from pipeline.plan_limit_rule import limit_rule_text
 
@@ -26,10 +29,34 @@ class BriefRulesBlocks(unittest.TestCase):
         self.assertIn("cs-qrun bash -c form", text)
         self.assertIn("never bare `bash -c`", text)
 
-    def test_done_path_block_present(self):
+    def test_path_block_present(self):
         text = brief_rules(CFG_7)
-        self.assertIn("full repo-relative Predicted path, or by a unique basename", text)
+        self.assertIn("Tracked paths stay relative", text)
         self.assertIn("A Type: report task names its Outputs folder", text)
+
+    def test_done_path_naming_rule_is_gone(self):
+        self.assertNotIn("unique basename", brief_rules(CFG_7))
+
+
+class BuildPromptTaskCommand(unittest.TestCase):
+    def setUp(self):
+        self.a = SimpleNamespace(feature="f", dir=".")
+        self.prompt = plan_run.build_prompt(self.a, MODEL_SONNET, "goal text")
+
+    def test_task_command_has_no_paths_flag(self):
+        self.assertNotIn("--paths p1,p2 --test", self.prompt)
+        self.assertIn("--test CMD --done TEXT", self.prompt)
+
+    def test_task_command_shows_optional_also_and_wave(self):
+        self.assertIn("[--also p1,p2]", self.prompt)
+        self.assertIn("[--wave W]", self.prompt)
+
+    def test_checklist_has_done_and_test_bullet_not_old_paths_bullet(self):
+        self.assertIn("- Done and Test: name every file the task edits", plan_run.BRIEF_CHECKLIST)
+        self.assertNotIn("- Predicted paths: every file the task edits", plan_run.BRIEF_CHECKLIST)
+        self.assertNotIn("- Affected tests line:", plan_run.BRIEF_CHECKLIST)
+        self.assertNotIn("- Wave and depends:", plan_run.BRIEF_CHECKLIST)
+        self.assertIn("The script writes Predicted paths, Affected tests and Wave", plan_run.BRIEF_CHECKLIST)
 
     def test_empty_checklist_block_present(self):
         self.assertIn("`none:` line with the reason", brief_rules(CFG_7))

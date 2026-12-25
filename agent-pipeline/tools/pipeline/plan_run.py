@@ -57,9 +57,7 @@ TEST_FIELD = TASK_FIELDS["test"] or "Test: "  # "Test: " prefix of a task's Test
 BRIEF_CHECKLIST = (
     "CHECKLIST (the rules `plan.py check` enforces; fix each before you reply):\n"
     "- Test line: one command that runs the task's own test file(s) from the project root; no bare absolute main-checkout paths.\n"
-    "- Affected tests line: every existing test file the change could break, named by file.\n"
-    "- Predicted paths: every file the task edits, relative to the project root.\n"
-    "- Wave and depends: a task that uses code another task adds goes in a later wave, with `--depends` on that task.\n"
+    "- Done and Test: name every file the task edits; `--also` holds the files no other field names. The script writes Predicted paths, Affected tests and Wave from them; `--depends` stays hand-written: a task that uses code another task adds depends on that task.\n"
     "- Docs tasks: a docs task that cites new code runs in a later wave than that code, with depends on it; a docs task never shares a wave with the code it documents.\n"
     "- Scope boundary: a code task whose work sits next to a shared module names its boundary in one line, `Scope: X only, do not touch Y`; the dev may still touch Y when a test or gate needs it.\n"
     "- Size: each task fits one agent turn budget (about 25 turns); split a larger task.\n"
@@ -71,8 +69,8 @@ BRIEF_CHECKLIST = (
 def build_prompt(a, model, goal, extra="") -> str:
     F = a.feature
     small = (
-        f"SMALL route (you expect the task count to fit the task limit in the rules below, and no gate below applies; one stage): `{PLAN} stage-init --stage {F} --goal ...`, then one `{PLAN} task --stage {F} --id N --title T --paths p1,p2 --test CMD --done TEXT "
-        "[--wave W] [--depends N,M] [--pattern file:line] [--turns 25]` per task; then "
+        f"SMALL route (you expect the task count to fit the task limit in the rules below, and no gate below applies; one stage): `{PLAN} stage-init --stage {F} --goal ...`, then one `{PLAN} task --stage {F} --id N --title T --test CMD --done TEXT "
+        "[--also p1,p2] [--wave W] [--depends N,M] [--pattern file:line] [--turns 25]` per task; then "
         f"`{PLAN} check --stage {F}`."
     )
     big = (

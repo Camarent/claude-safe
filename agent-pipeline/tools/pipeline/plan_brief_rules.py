@@ -1,4 +1,4 @@
-"""The planner brief rules: four blocks of text (task limit, accepted Test-line forms, Done path rule, empty checklist form) built with the configured values."""
+"""The planner brief rules: four blocks of text (task limit, accepted Test-line forms, path rule, empty checklist form) built with the configured values."""
 
 from .configuration import WORK_DIR
 from .plan_limit_rule import limit_rule_text
@@ -19,13 +19,9 @@ def _test_form_block() -> str:
     )
 
 
-def _done_path_block() -> str:
-    """-> the one Done path rule."""
-    return (
-        "Done paths: name each file by its full repo-relative Predicted path, or by a unique basename. "
-        f"Tracked paths stay relative; {WORK_DIR} paths are absolute. "
-        "A Type: report task names its Outputs folder."
-    )
+def _path_block() -> str:
+    """-> the path rule: tracked paths stay relative, the work dir paths are absolute; a report task names its Outputs folder."""
+    return f"Tracked paths stay relative; {WORK_DIR} paths are absolute. A Type: report task names its Outputs folder."
 
 
 def _empty_checklist_block() -> str:
@@ -39,7 +35,7 @@ def brief_rules(cfg) -> str:
         [
             _limit_block(cfg),
             _test_form_block(),
-            _done_path_block(),
+            _path_block(),
             _empty_checklist_block(),
         ]
     )
