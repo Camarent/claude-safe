@@ -328,7 +328,7 @@ LINE_EXTS = (".jsonl", ".ndjson", ".tsv", ".csv")  # line-based data files: git 
 
 def path_modes(text) -> list[tuple[str, str]]:
     """The `Predicted paths:` list of a task file's text -> [(path, mode)], mode `rows`, `mass` or "" (whole file, the default). Backticks dropped."""
-    m = re.search(r"(?im)^Predicted paths:\s*(.*)$", text)
+    m = re.search(r"(?im)^Predicted paths:[ \t]*(.*)$", text)
     if not m:
         return []
     out = []
