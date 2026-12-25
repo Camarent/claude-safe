@@ -1,4 +1,4 @@
-"""plan_check_test_lines.check_test_lines: a Test: grep pattern with an unescaped bracket class is a `test-line:` error (escaped brackets, grep -F and brackets in a non-grep command are clean); a Done: path not under Predicted paths is a `done-path:` flag."""
+"""plan_check_test_lines.check_test_lines: a Test: grep pattern with an unescaped bracket class is a `test-line:` error (escaped brackets, grep -F and brackets in a non-grep command are clean); a Done: path is never a finding."""
 
 import os
 import sys
@@ -68,19 +68,9 @@ class TestLinesTest(unittest.TestCase):
         probs = self.task(PREDICTED + "Test: echo ok && grep 'a[xy]b' src/widget.py\n")
         self.assertEqual(len(probs), 1)
 
-    def test_done_path_not_predicted_is_flagged(self):
-        probs = self.task(PREDICTED + "Done: the helper lives in src/other.py and passes.\n")
-        self.assertEqual(probs, [f"done-path: {TID}: Done names src/other.py but Predicted paths does not list it"])
-
-    def test_done_path_predicted_is_clean(self):
-        self.assertEqual(self.task(PREDICTED + "Done: src/widget.py and tests/test_widget.py pass.\n"), [])
-
-    def test_done_dot_folder_path_keeps_its_leading_dot(self):
-        probs = self.task("Predicted paths: agent-pipeline/agents/a.md\nDone: agent-pipeline/agents/a.md gains a line, and .claude/other.md stays.\n")
-        self.assertEqual(probs, [f"done-path: {TID}: Done names .claude/other.md but Predicted paths does not list it"])
-
-    def test_done_version_or_prose_is_not_a_path(self):
-        self.assertEqual(self.task(PREDICTED + "Done: runs on Python 3.10, e.g. with no new dependency.\n"), [])
+    def test_done_line_naming_unlisted_file_is_not_an_error(self):
+        # the Predicted paths are derived from Done, so a Done path the task does not list is no finding
+        self.assertEqual(self.task(PREDICTED + "Done: the helper lives in src/other.py and passes.\n"), [])
 
     def test_value_of_grep_flag_is_not_the_pattern_and_pattern_is_still_checked(self):
         probs = self.task(PREDICTED + "Test: grep -A 2 'a[xy]b' src/widget.py\n")

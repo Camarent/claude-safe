@@ -1,10 +1,9 @@
 """cs-plan check --fix: repairs the mechanical findings of a stage folder.
 
-A test file that a `mentions` finding names, and a tracked repo file that a `done-path` finding names, are added to the
-task's Predicted paths. A task whose Predicted paths would pass TASK_FILES_FAIL after the add is left unchanged (`split:`).
-A Done: name that is not added gets a `hint:` line. Two tasks of one wave that share a Predicted file get a dependency
-(edit-task --depends: the later id depends on the earlier). Then `plan_rewave.rewave` moves the tasks that the new paths allow earlier.
-A path that HEAD does not track is never added (the Done: word may be a decoy).
+A test file that a `mentions` finding names is added to the task's Predicted paths. A task whose Predicted paths would
+pass TASK_FILES_FAIL after the add is left unchanged (`split:`). Two tasks of one wave that share a Predicted file get a
+dependency (edit-task --depends: the later id depends on the earlier). Then `plan_rewave.rewave` moves the tasks that the
+new paths allow earlier.
 """
 
 import os
@@ -15,41 +14,22 @@ from . import task_text
 from .cli_plan_batch import _add_depends, _after_depends
 from .configuration import TASK_FILE_RE, TASK_FILES_FAIL
 from .plan_check_task import check_test_refs
-from .plan_check_test_lines import check_test_lines
-from .plan_finding_fmt import DONE_PATH_RE, MENTIONS_RE
+from .plan_finding_fmt import MENTIONS_RE
 from .plan_phases import PlanError
 from .plan_pins import pinning_tests
 from .plan_rewave import rewave
 from .plan_rules_gates import predicted_weight
-from .plan_test_autofix import head_path_exists
 from .util import read_text, write_text
 
 PREDICTED_LINE_RE = re.compile(r"^(Predicted paths:[ \t]*)(.*)$", re.MULTILINE)  # the first Predicted paths line of a task file
 
 
-def _done_hint(tid, word) -> str:
-    """-> the hint line for a Done: name WORD of task TID that is not added to Predicted paths (a URL route, a symbol or a directory)."""
-    return f"hint: {tid} Done: names {word}, which is not added to Predicted paths (only a tracked file path is): name a file the task changes, a command or a symbol in Done:"
-
-
-def _task_findings(d, tid, repo, exists) -> tuple[list[str], list[str]]:
-    """-> (paths that Predicted paths of TID must list, hint lines for the Done: names not added). The paths are each test file of a mentions finding and each tracked file of a done-path finding."""
+def _task_findings(d, tid, repo) -> list[str]:
+    """-> the paths that Predicted paths of TID must list: each test file that a `mentions` finding names."""
     text = read_text(os.path.join(d, tid + ".md"))
     listed = set(" ".join(task_text.field(text, "Predicted paths")).replace(",", " ").split())
-    added, hints = [], []
-    for msg in check_test_refs(d, tid, repo) + check_test_lines(d, tid, repo):
-        if (m := MENTIONS_RE.match(msg)) and m[1] == tid:
-            path = m[2]
-        elif (m := DONE_PATH_RE.match(msg)) and m[1] == tid:
-            if "/" not in m[2] or not exists(m[2]) or not os.path.isfile(os.path.join(repo, m[2])):
-                hints.append(_done_hint(tid, m[2]))
-                continue
-            path = m[2]
-        else:
-            continue
-        if path not in listed:
-            added.append(path)
-    return list(dict.fromkeys(added)), hints
+    added = [m[2] for msg in check_test_refs(d, tid, repo) if (m := MENTIONS_RE.match(msg)) and m[1] == tid and m[2] not in listed]
+    return list(dict.fromkeys(added))
 
 
 def _with_paths(text, paths) -> str:
@@ -81,15 +61,13 @@ def _shared_depends(d, grown) -> list[str]:
 
 
 def fix_stage_report(d, repo) -> tuple[list[str], list[str]]:
-    """-> (ids of the tasks of stage folder D whose Predicted paths grew, in file order; the report lines: `split:`, `hint:`, `depends:` and `note:`). Then rewave runs on D. REPO is the repo the tasks run in."""
-    exists = head_path_exists(repo)
+    """-> (ids of the tasks of stage folder D whose Predicted paths grew, in file order; the report lines: `split:`, `depends:` and `note:`). Then rewave runs on D. REPO is the repo the tasks run in."""
     fixed, notes = [], []
     for name in sorted(os.listdir(d)):
         if not re.match(TASK_FILE_RE, name):
             continue
         tid = name[: -len(".md")]
-        paths, hints = _task_findings(d, tid, repo, exists)
-        notes += hints
+        paths = _task_findings(d, tid, repo)
         if not paths:
             continue
         path = os.path.join(d, name)
