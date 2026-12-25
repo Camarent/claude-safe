@@ -27,8 +27,11 @@ from .configuration import (
     JOB_CHECK_CMD_KEY,
     JOB_CHECK_WHY,
     LATER_NOTES_PATH,
+    LATER_PROBLEM_MAX,
     MAX_ROUNDS,
     MAX_TRIES,
+    NIT_LATER_DONE,
+    NIT_LATER_KIND,
     NIT_PASS_WHY,
     NIT_TIER_ROUNDS,
     PASS,
@@ -47,6 +50,7 @@ from .configuration.verdicts import MARK_DIFF_SHA, MARK_GATES_LINE, MARK_NIT_ONL
 from .e1 import is_exact_fix
 from .event_cause import reason_code, script_ids
 from .event_links import ran_for
+from .later_file import LaterError, LaterStore, fit_text, main_checkout
 from .plan_files import paths_in
 from .report_marks import marks
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
@@ -120,21 +124,23 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
     return None
 
 
-def _later_nits(a, task, rid, text):
-    """Append each finding of a nit-only report (verdicts.nit_items) to the later-notes file as a `- task-N` bullet; the file is created when missing. A finding that reports finished work (verdicts.reports_finished_work) is no open follow-up: nit_items drops it whole, and each dropped line is logged."""
-    path = os.path.join(getattr(a, "dir", "."), LATER_NOTES_PATH)
+def _later_nits(a, rid, text):
+    """File each open finding of a nit-only report (verdicts.nit_items) as an open `nit` entry of the later file, its src the review id. A finding that reports finished work is no open follow-up: nit_items drops it, and each dropped line is logged. A finding the store refuses, or a store error, is logged as a warning and the review goes on. A finding already filed adds no second entry."""
+    store = LaterStore(os.path.join(getattr(a, "dir", "."), LATER_NOTES_PATH), main_checkout(getattr(a, "dir", ".")).name)
     skipped: list[str] = []
-    lines = [f"- {task['id']} nit ({rid}): {x}\n" for x in nit_items(text, skipped)]
+    items = nit_items(text, skipped)
     for ln in skipped:
         logger.warning("later notes %s: skipped finished-work item: %s", rid, ln)
-    if lines:
-        old = read_text(path)
-        write_text(path, (old if not old or old.endswith("\n") else old + "\n") + "".join(lines))
+    for item in items:
+        try:
+            store.add_or_extend(NIT_LATER_KIND, fit_text(item, LATER_PROBLEM_MAX), NIT_LATER_DONE.format(rid=rid), (rid,))
+        except (LaterError, OSError) as err:
+            logger.warning("later notes %s: nit not filed: %s", rid, err)
 
 
 def _nit_pass(a, task, mine, rid, last, log):
     """A nit-only reviewer FAIL after the failed rounds: its nits go to the later-notes file, then a PASS report event with the nits file as its notes, so the task passes (None). No extra round, no lead."""
-    _later_nits(a, task, rid, read_text(last["file"]))
+    _later_nits(a, rid, read_text(last["file"]))
     log(
         paths(a)[1],
         {

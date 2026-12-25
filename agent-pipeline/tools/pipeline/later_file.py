@@ -32,6 +32,9 @@ _ENTRY_RE = re.compile(r"- (L[0-9]+) (\d{4}-\d{2}-\d{2}) \[([^\]\s]+)\] (.*)")  
 _MARK_RE = re.compile(rf"<!-- {LATER_NEXT_ID_MARK}: L([0-9]+) -->")  # the next-id comment line, one per file in a good state
 _SRC_SEP = ","  # joins several src values of one entry
 _FILE_MODE = 0o644  # mode of the later file when the store writes it
+_BREAK_RE = re.compile(r"\s*[\r\n]+\s*")  # a line break with its spaces: fit_text turns it into one space
+_SEP_RE = re.compile(r"\s*\|\s*")  # a bar with its spaces: fit_text turns it into a slash, so no field separator survives
+_CUT_MARK = "..."  # the end of a text cut by fit_text
 T = TypeVar("T")
 
 
@@ -134,6 +137,12 @@ def _check_value(name: str, value: str, limit: int | None = None) -> None:
 
 def _norm(problem: str) -> str:
     return " ".join(problem.lower().split())
+
+
+def fit_text(text: str, limit: int) -> str:
+    """-> `text` as one line that holds no field separator: whitespace runs become one space, every `|` becomes `/`, and a text longer than `limit` is cut to `limit` characters ending in `...`."""
+    plain = _SEP_RE.sub(" / ", _BREAK_RE.sub(" ", text)).strip()
+    return plain if len(plain) <= limit else plain[: limit - len(_CUT_MARK)] + _CUT_MARK
 
 
 @contextlib.contextmanager

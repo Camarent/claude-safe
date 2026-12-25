@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
 from pipeline import branches, cli_feature, cli_plan, cli_wave
 from pipeline.configuration import PREFLIGHT_MARKER, ConfigError
+from pipeline.later_file import LaterStore
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -82,10 +83,11 @@ class RedBasePreflightTest(unittest.TestCase):
         self.set_gates([("green", "true"), ("broken", "false")])
         self.a.known_red = ["broken"]
         self.assertEqual(branches.red_base_block(self.a), "")
-        with open(os.path.join(self.d, ".notes", "later.md"), encoding="utf-8") as f:
-            note = f.read()
-        self.assertIn("known-red: broken;", note)
-        self.assertIn("evidence: gate broken: FAILED", note)
+        entries = LaterStore(os.path.join(self.d, ".notes", "later.md"), "proj").entries()
+        self.assertEqual([e.kind for e in entries], ["bug"])
+        self.assertIn("known-red on the base", entries[0].problem)
+        self.assertIn("broken", entries[0].problem.split(";")[0])
+        self.assertIn("evidence: gate broken: FAILED", entries[0].problem)
         self.assertFalse(os.path.exists(self.marker()))
 
     def test_known_red_decoy_gate_name_keeps_failed_gate_red(self):

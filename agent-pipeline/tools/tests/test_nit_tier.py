@@ -1,4 +1,4 @@
-"""Nit tier: a nit-only reviewer FAIL closes as PASS only after NIT_TIER_ROUNDS failed rounds; its nits go to the later-notes file; a real finding is never closed."""
+"""Nit tier: a nit-only reviewer FAIL closes as PASS only after NIT_TIER_ROUNDS failed rounds; its nits go to the later file as open nit entries; a real finding is never closed."""
 
 import os
 import sys
@@ -8,7 +8,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps_review
-from pipeline.configuration import EV_REPORT, FAIL, LATER_NOTES_PATH, MAX_ROUNDS, PASS
+from pipeline.configuration import EV_REPORT, FAIL, LATER_NOTES_PATH, LATER_PROBLEM_MAX, MAX_ROUNDS, PASS
+from pipeline.later_file import LaterStore
 from tests.support.tmpdirs import tracked_mkdtemp
 
 NITS = "wrong 0, risky 0, nit 2\n- rename the helper foo\n- drop the unused import bar\n"
@@ -29,6 +30,11 @@ REVIEW_REPORT = (
     "```\n"
 )
 PROSE_NITS = "VERDICT: FAIL\nwrong 0, risky 0, nit 2\nrename the helper foo\nand drop bar\n"
+
+
+def _filed(path):
+    """-> (kind, problem, src) of each open entry the store holds at `path`."""
+    return [(e.kind, e.problem, e.src) for e in LaterStore(path, "proj").entries()]
 
 
 class NitTierTest(unittest.TestCase):
@@ -56,38 +62,66 @@ class NitTierTest(unittest.TestCase):
         self.log.assert_not_called()
         self.assertFalse(os.path.exists(self.later))
 
-    def test_nit_only_fail_at_configured_n_closes_as_pass_and_writes_nits_to_later_notes(self):
+    def test_nit_only_fail_at_configured_n_closes_as_pass_and_files_nits_as_open_entries(self):
         # the default N is MAX_ROUNDS: a fixed round count, so a huge N in limits.py fails this test
         self.assertIsNone(self._run(MAX_ROUNDS, NITS))
         self.disp.assert_not_called()
         self.log.assert_called_once()
         self.assertEqual(self.log.call_args.args[1]["verdict"], PASS)
-        with open(self.later, encoding="utf-8") as f:
-            self.assertEqual(f.read(), "- nit-task nit (r9): rename the helper foo\n- nit-task nit (r9): drop the unused import bar\n")
+        self.assertEqual(_filed(self.later), [("nit", "rename the helper foo", ("r9",)), ("nit", "drop the unused import bar", ("r9",))])
 
     def test_nits_append_to_existing_later_notes(self):
         os.makedirs(os.path.dirname(self.later))
         with open(self.later, "w", encoding="utf-8") as f:
-            f.write("- older note")  # no trailing newline
+            f.write("- older note")  # no trailing newline: an unparsed line, kept byte for byte
         self.assertIsNone(self._run(MAX_ROUNDS, NITS))
-        with open(self.later, encoding="utf-8") as f:
-            self.assertTrue(f.read().startswith("- older note\n- nit-task nit (r9): rename the helper foo\n"))
+        self.assertEqual(LaterStore(self.later, "proj").unparsed(), ["- older note"])
+        self.assertIn(("nit", "rename the helper foo", ("r9",)), _filed(self.later))
 
-    def test_reviewer_report_writes_one_bullet_per_finding_not_per_line(self):
+    def test_reviewer_report_files_one_entry_per_finding_not_per_line(self):
         self.assertIsNone(self._run(MAX_ROUNDS, REVIEW_REPORT))
-        with open(self.later, encoding="utf-8") as f:
-            self.assertEqual(f.read(), "- nit-task nit (r9): nit: a\n- nit-task nit (r9): nit: b\n")
+        self.assertEqual(_filed(self.later), [("nit", "nit: a", ("r9",)), ("nit", "nit: b", ("r9",))])
 
-    def test_nit_report_without_list_item_writes_one_bullet(self):
+    def test_nit_report_without_list_item_files_one_entry(self):
         self.assertIsNone(self._run(MAX_ROUNDS, PROSE_NITS))
-        with open(self.later, encoding="utf-8") as f:
-            self.assertEqual(f.read(), "- nit-task nit (r9): rename the helper foo and drop bar\n")
+        self.assertEqual(_filed(self.later), [("nit", "rename the helper foo and drop bar", ("r9",))])
+
+    def test_entry_done_text_names_the_review_id(self):
+        self.assertIsNone(self._run(MAX_ROUNDS, NITS))
+        done = {e.done for e in LaterStore(self.later, "proj").entries()}
+        self.assertEqual(done, {"check the nit from review r9 is fixed or dropped"})
+
+    def test_long_nit_is_cut_to_the_limit_with_an_ellipsis(self):
+        long_nit = "- " + "x" * (LATER_PROBLEM_MAX + 50)
+        self.assertIsNone(self._run(MAX_ROUNDS, f"VERDICT: FAIL\nwrong 0, risky 0, nit 1\n{long_nit}\n"))
+        ((kind, problem, _),) = _filed(self.later)
+        self.assertEqual(kind, "nit")
+        self.assertEqual(len(problem), LATER_PROBLEM_MAX)
+        self.assertTrue(problem.endswith("..."))
+
+    def test_bar_and_line_break_in_a_nit_are_cleaned_not_lost(self):
+        text = "VERDICT: FAIL\nwrong 0, risky 0, nit 1\nFindings:\n- rename a | b\n  and c\n"
+        self.assertIsNone(self._run(MAX_ROUNDS, text))
+        self.assertEqual(_filed(self.later), [("nit", "rename a / b and c", ("r9",))])
+
+    def test_duplicate_finding_adds_no_second_entry(self):
+        text = "VERDICT: FAIL\nwrong 0, risky 0, nit 2\nFindings:\n- rename the helper foo\n- Rename  the helper foo\n"
+        self.assertIsNone(self._run(MAX_ROUNDS, text))
+        self.assertEqual(len(_filed(self.later)), 1)
+
+    def test_store_error_is_logged_as_warning_and_the_review_goes_on(self):
+        with open(os.path.join(self.dir, ".notes"), "w", encoding="utf-8") as f:
+            f.write("a file where the notes folder must be")  # the folder cannot be made: a real OSError
+        with self.assertLogs(level="WARNING") as logs:
+            self.assertIsNone(self._run(MAX_ROUNDS, NITS))
+        self.assertIn("nit not filed", "".join(logs.output))
+        self.log.assert_called_once()
+        self.assertEqual(self.log.call_args.args[1]["verdict"], PASS)
 
     def test_finished_work_items_are_skipped_and_real_nits_kept(self):
         text = "VERDICT: FAIL\nwrong 0, risky 0, nit 2\nFindings:\n- task-8 nit (x): C1: DONE\n- C2: PASS.\n- rename the helper foo\n"
         self.assertIsNone(self._run(MAX_ROUNDS, text))
-        with open(self.later, encoding="utf-8") as f:
-            self.assertEqual(f.read(), "- nit-task nit (r9): rename the helper foo\n")
+        self.assertEqual(_filed(self.later), [("nit", "rename the helper foo", ("r9",))])
 
     def test_skipped_finished_work_item_is_logged_at_warning(self):
         text = "VERDICT: FAIL\nwrong 0, risky 0, nit 1\nFindings:\n- C1: DONE\n  but the wiring is missing\n- rename the helper foo\n"
@@ -111,8 +145,7 @@ class NitTierTest(unittest.TestCase):
             with self.subTest(nit=nit):
                 text = f"VERDICT: FAIL\nwrong 0, risky 0, nit 1\nC1: PASS.\n- C2: MET [x]\n- C3: DONE\n{nit}\n"
                 self.assertIsNone(self._run(MAX_ROUNDS, text))
-                with open(self.later, encoding="utf-8") as f:
-                    self.assertEqual(f.read(), f"- nit-task nit (r9): {nit.removeprefix('- ')}\n")
+                self.assertEqual(_filed(self.later), [("nit", nit.removeprefix("- "), ("r9",))])
                 os.remove(self.later)
 
     def test_open_criteria_decoys_stay_written(self):
@@ -135,8 +168,7 @@ class NitTierTest(unittest.TestCase):
         for decoy in decoys:
             with self.subTest(decoy=decoy):
                 self.assertIsNone(self._run(MAX_ROUNDS, f"VERDICT: FAIL\nwrong 0, risky 0, nit 1\nFindings:\n- {decoy}\n"))
-                with open(self.later, encoding="utf-8") as f:
-                    self.assertIn(decoy, f.read())
+                self.assertIn(decoy, [problem for _, problem, _ in _filed(self.later)])
                 os.remove(self.later)
 
     def test_real_finding_is_never_closed(self):

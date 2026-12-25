@@ -1,12 +1,12 @@
 """The main checkout's work branch: the dirty guard and the switch to the stage or feature branch."""
 
 import json
+import logging
 import os
 import re
 import shlex
 import subprocess
 import sys
-from datetime import UTC, datetime
 
 from . import gitx, worktree
 from .configuration import (
@@ -15,9 +15,12 @@ from .configuration import (
     GATE_KIND_MERGE,
     GATE_NOT_START_MARK,
     KNOWN_RED_FAILED_RE,
+    KNOWN_RED_LATER_DONE,
+    KNOWN_RED_LATER_KIND,
+    KNOWN_RED_LATER_PROBLEM,
     KNOWN_RED_LINE,
-    KNOWN_RED_NOTE,
     LATER_NOTES_PATH,
+    LATER_PROBLEM_MAX,
     MISSING_BINARIES_KEY,
     MISSING_BINARY_MARK,
     ORCH_LOG,
@@ -38,7 +41,9 @@ from .configuration import (
     repo_dir,
     test_env,
 )
-from .util import read_text, write_text
+from .later_file import LaterError, LaterStore, fit_text, main_checkout
+
+logger = logging.getLogger(__name__)
 
 
 def dirty_block(a) -> str:
@@ -148,14 +153,16 @@ def _known_red_ids(bad, known, names):
 
 
 def _log_known_red(a, ids):
-    """Known-red run: one stderr line names the ids and the later-notes file, and one later-notes bullet is appended (fix stage). IDS = (label, evidence) pairs. The preflight marker is not written by the caller."""
+    """Known-red run: one stderr line names the ids and the later-notes file, and one open entry of the later file holds the ids and the evidence. A second run on the same ids adds no second entry. IDS = (label, evidence) pairs. The preflight marker is not written by the caller. A store error is logged as a warning and the run goes on."""
     ids_text = ", ".join(label for label, _ in ids)
     print(KNOWN_RED_LINE.format(ids=ids_text, log=LATER_NOTES_PATH), file=sys.stderr, flush=True)
     evidence = " | ".join(ev for _, ev in ids)
-    note = KNOWN_RED_NOTE.format(date=datetime.now(UTC).date().isoformat(), stage=getattr(a, "stage", ""), ids=ids_text, evidence=evidence)
-    path = os.path.join(a.dir, LATER_NOTES_PATH)
-    old = read_text(path)
-    write_text(path, (old if not old or old.endswith("\n") else old + "\n") + note + "\n")
+    problem = fit_text(KNOWN_RED_LATER_PROBLEM.format(stage=getattr(a, "stage", ""), ids=ids_text, evidence=evidence), LATER_PROBLEM_MAX)
+    store = LaterStore(os.path.join(a.dir, LATER_NOTES_PATH), main_checkout(a.dir).name)
+    try:
+        store.add_or_extend(KNOWN_RED_LATER_KIND, problem, KNOWN_RED_LATER_DONE)
+    except (LaterError, OSError) as err:
+        logger.warning("known-red run %s: later entry not filed: %s", ids_text, err)
 
 
 def _red_base_message(bad, names, cfg, solo=None):

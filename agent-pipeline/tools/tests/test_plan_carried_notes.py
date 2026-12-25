@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_plan, plan_check
 from pipeline.configuration import CARRIED_SECTION, LATER_NOTES_PATH
+from pipeline.later_file import LaterStore
 from tests.support.tmpdirs import tracked_mkdtemp
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "safe.directory=*"]
@@ -69,6 +70,16 @@ class LaterNotes(unittest.TestCase):
     def test_item_for_path_no_task_lists_passes(self):
         self._notes("- docs/unrelated.md is stale\n")
         probs = self._check(CARRIED_EMPTY)
+        self.assertFalse(self._notes_probs(probs), probs)
+
+    def test_new_format_entry_naming_a_stage_path_without_carried_bullet_is_rejected(self):
+        LaterStore(os.path.join(self.d, LATER_NOTES_PATH), "proj").add("nit", f"rename the helper in {ROUTER}", "check the nit", ("r9",))
+        probs = self._check(CARRIED_EMPTY)
+        self.assertTrue(self._notes_probs(probs), probs)
+
+    def test_new_format_entry_naming_a_stage_path_with_task_bullet_passes(self):
+        LaterStore(os.path.join(self.d, LATER_NOTES_PATH), "proj").add("nit", f"rename the helper in {ROUTER}", "check the nit", ("r9",))
+        probs = self._check(CARRIED_TASK)
         self.assertFalse(self._notes_probs(probs), probs)
 
     def test_absent_notes_file_gives_none(self):
