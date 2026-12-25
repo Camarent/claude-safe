@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -77,6 +78,14 @@ class GhLoginRefusalTest(unittest.TestCase):
         refusal = gh_login_refusal(self.repo, {"GH_TOKEN": FAKE_GH_TOKEN})
 
         self.assertEqual(refusal, "")
+        self.assertEqual(self.probe.calls, [])
+
+    def test_non_github_origin_is_not_gh_down_even_when_gh_auth_fails(self):
+        # the PR verbs skip a non-GitHub origin, so no lead-must-merge notice (gh_down) applies there
+        self.use_origin(OTHER_ORIGIN)
+        self.gh_returns(1)
+
+        self.assertFalse(pr_mode.gh_down(SimpleNamespace(dir=self.repo, dry_run=False)))
         self.assertEqual(self.probe.calls, [])
 
     def test_explicit_login_failure_on_github_origin_gives_the_refusal(self):
