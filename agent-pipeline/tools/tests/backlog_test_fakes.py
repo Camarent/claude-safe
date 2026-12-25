@@ -76,6 +76,8 @@ class FakePorts:
 
     def command(self, args, cwd, env, log_path) -> int:
         self.commands.append(list(args))
+        with log_path.open("a", encoding="utf-8") as live_log:  # the real command port appends its output to the live log too
+            live_log.write(f"ran {args[0]}\n")
         if BACKLOG_PLAN_CMD_NAME in args:
             return self.plan_code
         if self.on_driver is not None:

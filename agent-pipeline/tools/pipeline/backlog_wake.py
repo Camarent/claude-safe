@@ -37,6 +37,7 @@ from .configuration import (
     BACKLOG_BATCH_ENTRIES_FILE,
     BACKLOG_BATCH_FEEDBACK_DIR,
     BACKLOG_FEATURE_KIND,
+    BACKLOG_LOOP_LOG_FILE,
     BACKLOG_LOOP_STUCK_HOURS,
     BACKLOG_PHASE_GIVING_UP,
     BACKLOG_PHASE_LANDED,
@@ -299,6 +300,7 @@ def _open(run: _Run, entries: Sequence[Entry], write: Callable[[Path], None]) ->
     folder.mkdir(parents=True)
     try:
         write(folder)
+        (folder / BACKLOG_LOOP_LOG_FILE).touch()  # the live log the plan and driver commands write; the start message names it
     except BaseException:  # cleanup on every failure, then re-raise: a stray folder would look like an open batch to the next wake
         shutil.rmtree(folder)
         raise
@@ -315,7 +317,8 @@ def _open(run: _Run, entries: Sequence[Entry], write: Callable[[Path], None]) ->
         note="",
     )
     run.state.save_batch(batch)
-    start = batch_start_message(run.repo.name, name, batch.ids, batch.titles, run.settings.pause_command, run.settings.message_limit)
+    log_path = str((folder / BACKLOG_LOOP_LOG_FILE).absolute())
+    start = batch_start_message(run.repo.name, name, batch.ids, batch.titles, run.settings.pause_command, run.settings.message_limit, log_path)
     deliver(start, run.ports.send, run.state)
     _advance(run, batch)
 
