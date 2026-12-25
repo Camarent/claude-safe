@@ -10,7 +10,9 @@ from pipeline.configuration import (
     BUSY_LOOP_NOOP,
     BUSY_LOOP_WAIT,
     LATER_AGENT_SUBCOMMANDS,
+    LATER_GIT_READERS,
     LATER_LOOP_SCRIPT,
+    LATER_READERS,
     LATER_SCRIPT,
     LATER_WRAPPER,
     SED_PRINT_SCRIPT,
@@ -125,22 +127,51 @@ def servectl_why(segs):
     return ""
 
 
-def later_why(segs):
-    """-> deny reason for an agent's cs-later call (LATER_WRAPPER or LATER_SCRIPT) whose subcommand is not in LATER_AGENT_SUBCOMMANDS, or for any call of the unattended loop script (LATER_LOOP_SCRIPT); else ''. cmd_guard runs it for agent sessions only."""
-    allowed = ", ".join(LATER_AGENT_SUBCOMMANDS)
+LATER_TOKEN = re.compile(r"[^\s()`'\"$;&|<>{}]+")  # a shell word, cut at quotes, substitution and operator characters
+LATER_SUBSTITUTIONS = ("$(", "`", "<(", ">(", "<<")  # text that runs a command from inside an argument, or feeds a here-string or heredoc into one
+
+
+def _words_are_data(seg):
+    """-> True when the later.md tool names in SEG are only arguments: SEG holds no substitution and its command is a known reader
+    (LATER_READERS, `git` with a LATER_GIT_READERS subcommand) or an agent's own cs-later call, each optionally behind `snip` or `snip run [--]`."""
+    if any(mark in seg for mark in LATER_SUBSTITUTIONS):
+        return False
+    words = seg.split()
+    if words[:2] == ["snip", "run"]:
+        words = words[3:] if words[2:3] == ["--"] else words[2:]
+    elif words[:1] == ["snip"]:
+        words = words[1:]
+    if len(words) < 2:
+        return False
+    name, sub = os.path.basename(words[0]), words[1]
+    if name == "git":
+        return sub in LATER_GIT_READERS
+    return name in LATER_READERS or (name == LATER_WRAPPER and sub in LATER_AGENT_SUBCOMMANDS)
+
+
+def _later_words(segs):
+    """-> (basename, text after the word) for every word of SEGS naming cs-later, its script or the loop script, unless the segment only reads them (`_words_are_data`). Fails closed: an unknown command counts as running them."""
+    names = (LATER_WRAPPER, LATER_SCRIPT, LATER_LOOP_SCRIPT)
     for seg in segs:
-        # a word opening a command substitution or group (`$(cs-later`, a backtick, `(`, `{`) keeps its command name
-        words = [w.strip("\"'").lstrip("$`({") for w in parse(seg)[1].split()]
-        if any(os.path.basename(w) == LATER_LOOP_SCRIPT for w in words):
-            return (
-                "The later.md loop runs only from its timer, never from an agent session. Leave the loop alone and file the entry with `"
-                + LATER_WRAPPER
-                + " add`."
-            )
-        at = next((i for i, w in enumerate(words) if os.path.basename(w) in (LATER_WRAPPER, LATER_SCRIPT)), None)
-        if at is None:
+        if _words_are_data(seg):
             continue
-        sub = words[at + 1] if at + 1 < len(words) else ""
+        for m in LATER_TOKEN.finditer(seg):
+            word = m.group(0).rsplit("=", 1)[-1].lstrip("!")  # `NAME=cs-later` env or git -c value, `!cs-later` git alias
+            name = os.path.basename(word)
+            if name in names:
+                yield name, seg[m.end() :]
+
+
+def later_why(segs):
+    """-> deny reason for an agent's cs-later call (LATER_WRAPPER or LATER_SCRIPT) whose subcommand is not in LATER_AGENT_SUBCOMMANDS, or for any call of the unattended loop script (LATER_LOOP_SCRIPT); else ''. Every such word counts wherever it stands, except in a reading command (`_later_words`). cmd_guard runs it for agent sessions only."""
+    allowed = ", ".join(LATER_AGENT_SUBCOMMANDS)
+    found = list(_later_words(segs))
+    if any(name == LATER_LOOP_SCRIPT for name, _ in found):
+        return (
+            "The later.md loop runs only from its timer, never from an agent session. Leave the loop alone and file the entry with `" + LATER_WRAPPER + " add`."
+        )
+    for _, rest in found:
+        sub = re.split(r"[\s\"'`)]", rest.lstrip(" \t\"'`"), maxsplit=1)[0]  # the word after the name: quotes, backticks and `)` cut off
         if sub not in LATER_AGENT_SUBCOMMANDS:
             return (
                 f"An agent may run only {allowed} of cs-later: `{LATER_WRAPPER} add ...` files a later.md entry, `{LATER_WRAPPER} list` shows the open ones. "

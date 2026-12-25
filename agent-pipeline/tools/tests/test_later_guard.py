@@ -53,6 +53,72 @@ class LaterGuardTest(unittest.TestCase):
             self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "later", cmd)
             self.assertIn(LATER_WRAPPER, cmd_guard.verdict(cmd, True), cmd)
 
+    def test_command_position_every_cs_later_call_in_a_segment_denied(self):
+        for cmd in (
+            f"{LATER_WRAPPER} list $({LATER_WRAPPER} close L1)",
+            f"{LATER_WRAPPER} add --done `{LATER_WRAPPER} close L1`",
+            f'{LATER_WRAPPER} add --kind bug --problem "$({LATER_WRAPPER} pause)" --done y',
+            f"{LATER_WRAPPER} list <({LATER_WRAPPER} close L1)",
+            f"{LATER_WRAPPER} close L1",
+            f"snip {LATER_WRAPPER} close L1",
+            f"nohup {LATER_WRAPPER} close L1",
+            f"timeout 5 {LATER_WRAPPER} close L1",
+            f"env {LATER_WRAPPER} close L1",
+            f"snip run -- {LATER_WRAPPER} close L1",
+            f"xargs -I{{}} {LATER_WRAPPER} close {{}}",
+            f"sudo -u root {LATER_WRAPPER} close L1",
+            f"echo ok; nohup {LATER_WRAPPER} remove 3",
+            f"cat <<< '{LATER_WRAPPER} close L1' | bash",
+            f"cat <<< {LATER_WRAPPER} | bash",
+            f"git -c alias.x='!{LATER_WRAPPER} close L1' x",
+            f"GIT_EXTERNAL_DIFF={LATER_WRAPPER} git diff",
+            f"git -c core.pager={LATER_WRAPPER} log",
+        ):
+            self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "later", cmd)
+            self.assertNotEqual(later_why([cmd]), "", cmd)
+
+    def test_cs_later_behind_any_shell_form_or_runner_denied(self):
+        for cmd in (
+            f"if {LATER_WRAPPER} close L1; then echo y; fi",
+            f"while {LATER_WRAPPER} close L1; do sleep 1; done",
+            f'X="a b" {LATER_WRAPPER} close L1',
+            f"2>/dev/null {LATER_WRAPPER} close L1",
+            f">out {LATER_WRAPPER} close L1",
+            f"case x in x) {LATER_WRAPPER} close L1;; esac",
+            f"coproc {LATER_WRAPPER} close L1",
+            f"cs-qrun -- {LATER_WRAPPER} close L1",
+            f"cs-qrun -- bash /x/{LATER_LOOP_SCRIPT}",
+            f"bash {TOOLS}/{LATER_WRAPPER} close L1",
+            f"xargs -I {{}} {LATER_WRAPPER} close {{}}",
+            f"find . -maxdepth 0 -exec {LATER_WRAPPER} close L1 ;",
+            f"setsid {LATER_WRAPPER} close L1",
+            f"stdbuf -oL {LATER_WRAPPER} close L1",
+            f"python3 -X utf8 /x/{LATER_SCRIPT} close L1",
+            f"uv run /x/{LATER_SCRIPT} close L1",
+            f'GIT_EXTERNAL_DIFF="{LATER_WRAPPER} close L1" git diff',
+            f"git rebase -x '{LATER_WRAPPER} close L1' HEAD~1",
+            f"wc -l x <({LATER_WRAPPER} close L1)",
+        ):
+            self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "later", cmd)
+
+    def test_long_repeated_words_are_judged_without_backtracking(self):
+        for cmd in ("env " + "-u 1 " * 5000 + f"x {LATER_WRAPPER} close", "echo " + "a=" * 5000 + f" y {LATER_WRAPPER}"):
+            self.assertNotEqual(later_why([cmd]), "", cmd[:40])
+
+    def test_argument_naming_later_script_allowed_for_agent(self):
+        for cmd in (
+            f"git diff -- agent-pipeline/tools/{LATER_SCRIPT}",
+            "git log --oneline -- agent-pipeline/tools/later_loop.py",
+            "lp nav outline agent-pipeline/tools/later_loop.py",
+            f"lp nav refs agent-pipeline/tools/{LATER_SCRIPT} main",
+            f"wc -l agent-pipeline/tools/{LATER_SCRIPT}",
+            f"git add agent-pipeline/tools/{LATER_SCRIPT}",
+            f"snip git diff -- agent-pipeline/tools/{LATER_SCRIPT}",
+            f'{LATER_WRAPPER} add --problem "{LATER_WRAPPER} close fails" --done y',
+        ):
+            self.assertEqual(later_why([cmd]), "", cmd)
+            self.assertEqual(cmd_guard.verdict(cmd, True), "", cmd)
+
     def test_c3_agent_denied_the_loop_script(self):
         for cmd in (LOOP, f"{LOOP} run", f"cd wt && {LOOP} run"):
             self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "later", cmd)
