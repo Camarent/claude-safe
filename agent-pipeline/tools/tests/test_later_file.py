@@ -123,6 +123,15 @@ def test_add_or_extend_appends_src_and_adds_no_second_entry(folder: Path) -> Non
     assert entries[0].src == ("a.md", "b.md")
 
 
+def test_add_or_extend_flagged_says_new_then_extended(folder: Path) -> None:
+    store = _store(folder)
+    first, is_new = store.add_or_extend_flagged("nit", "Same problem", "done", src=["a.md"])
+    again, is_new_again = store.add_or_extend_flagged("nit", "same  PROBLEM", "done", src=["b.md"])
+    assert (is_new, is_new_again) == (True, False)
+    assert (again.id, again.src) == (first.id, ("a.md", "b.md"))
+    assert [e.id for e in store.entries()] == ["L1"]
+
+
 def test_origin_is_project_or_project_at_batch(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CS_LATER_BATCH", "from-env")
     assert _store(folder).add("nit", "Plain origin", "done").origin == "claude-safe"

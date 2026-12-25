@@ -75,6 +75,6 @@ When to stop:
 - The fix needs a redesign, an owner decision or a change outside the repo: stop, status needs-lead.
 - Two tries on your own change fail: stop, status needs-lead, quote the last error line.
 
-later.md line rule: write one line per cause in the later notes file named in the brief. If a line for the same cause already exists, add the report path to that line instead of a new line. One line per cause, never one line per ask.
+later.md line rule: per cause run `fix_report.py later --cause C --sentence S --done D --report R`; `--done` is one checkable sentence of open work. The tool adds the report to an existing entry of the same cause and sentence. One entry per cause, never one per ask.
 
 Tests: run every test or check command as `cs-qrun -- <command>`; never pipe a test run into `head` or `tail`. Locating code: use `lp nav def|refs|outline FILE SYMBOL` or `lp find "question"` before grep.

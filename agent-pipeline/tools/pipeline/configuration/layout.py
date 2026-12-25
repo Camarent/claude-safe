@@ -113,6 +113,8 @@ FIX_PORCELAIN_PATH_AT = 3  # index where the path starts in a porcelain entry: a
 FIX_PORCELAIN_RENAME = "R"  # status letter of a renamed entry: its origin path follows as the next NUL field
 FIX_PORCELAIN_COPY = "C"  # status letter of a copied entry: its origin path follows as the next NUL field
 FIX_GIT_CMD = ("git", "status", "--porcelain", "-z", "--untracked-files=all")  # git call listing the paths of a repo with uncommitted changes (run in the repo)
+FIX_LATER_KIND = "bug"  # the later.md kind of every line the fixer files
+FIX_LATER_SEP = ": "  # joins the cause and the sentence into the problem text of a fixer later line
 FIX_UNCOMMITTED_NOTE = "not committed: {files}"  # text naming the fixed files that are not committed; {files} is the comma-joined paths
 FIX_COMMIT_CHECK_FAILED = "commit check failed in {work_dir}, run status partial: {error}"  # stderr line when git cannot list the uncommitted files of WORK_DIR; {error} is the git error
 NO_FIXER_FLAG = "--no-fixer"  # pipeline_auto option: run the wave with the fixer pause hook off (stripped before the wave args)

@@ -258,15 +258,20 @@ class LaterStore:
 
     def add_or_extend(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> Entry:
         """-> the entry with the same problem, its src values extended by the new ones; a new entry when none has the problem."""
+        return self.add_or_extend_flagged(kind, problem, done, src)[0]
+
+    def add_or_extend_flagged(self, kind: str, problem: str, done: str, src: Sequence[str] = ()) -> tuple[Entry, bool]:
+        """-> the same entry as add_or_extend, and True when it appended a new entry, False when it extended or kept one. Decided under the lock."""
         self._check_new(kind, problem, done, src)
 
-        def change(lines: list[str]) -> tuple[list[str], Entry]:
+        def change(lines: list[str]) -> tuple[list[str], tuple[Entry, bool]]:
             for i, line in enumerate(lines):
                 entry = parse_line(line)
                 if entry is not None and _norm(entry.problem) == _norm(problem):
                     updated = replace(entry, src=tuple(dict.fromkeys([*entry.src, *src])))
-                    return [*lines[:i], render_line(updated), *lines[i + 1 :]], updated
-            return self._append(lines, kind, problem, done, src)
+                    return [*lines[:i], render_line(updated), *lines[i + 1 :]], (updated, False)
+            body, new = self._append(lines, kind, problem, done, src)
+            return body, (new, True)
 
         return self._mutate(change)
 
