@@ -1,4 +1,4 @@
-"""plan_fix.fix_stage: a mentions finding adds the test file, a done-path finding adds a tracked repo file, a decoy path is not added."""
+"""plan_fix.fix_stage: a mentions finding adds the test file; a Done: path names no file to add."""
 
 import os
 import subprocess
@@ -7,13 +7,12 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_finding_fmt, plan_fix
+from pipeline import plan_finding_fmt, plan_fix, plan_problem
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASK = "task-1"
 PREDICTED = "src/mod.py"
 DONE_TRACKED = "docs/notes.txt"
-DONE_DECOY = "docs/missing.txt"
 
 
 def _git(repo, *args):
@@ -58,22 +57,17 @@ class FixStageTest(unittest.TestCase):
         self.d = tracked_mkdtemp()
 
     def test_mentioned_test_file_is_added_to_predicted_paths(self):
-        write_stage(self.d, f"Done: C1 {DONE_TRACKED} is written")
+        write_stage(self.d, "Done: C1 passes.")
         self.assertEqual(plan_fix.fix_stage(self.d, self.repo), [TASK])
         self.assertIn("tests/test_mod.py", predicted_line(self.d))
 
-    def test_done_path_of_tracked_repo_file_is_added(self):
+    def test_done_path_of_tracked_repo_file_is_not_added(self):
         write_stage(self.d, f"Done: C1 {DONE_TRACKED} is written")
-        plan_fix.fix_stage(self.d, self.repo)
-        self.assertIn(DONE_TRACKED, predicted_line(self.d))
-
-    def test_decoy_done_path_not_in_repo_is_not_added(self):
-        write_stage(self.d, f"Done: C1 {DONE_DECOY} is written")
-        plan_fix.fix_stage(self.d, self.repo)
-        self.assertNotIn(DONE_DECOY, predicted_line(self.d))
+        self.assertEqual(plan_fix.fix_stage(self.d, self.repo), [TASK])
+        self.assertNotIn(DONE_TRACKED, predicted_line(self.d))
 
     def test_second_run_changes_nothing(self):
-        write_stage(self.d, f"Done: C1 {DONE_TRACKED} is written")
+        write_stage(self.d, "Done: C1 passes.")
         plan_fix.fix_stage(self.d, self.repo)
         before = predicted_line(self.d)
         self.assertEqual(plan_fix.fix_stage(self.d, self.repo), [])
@@ -81,14 +75,15 @@ class FixStageTest(unittest.TestCase):
 
 
 class FindingFormatTest(unittest.TestCase):
+    def test_done_path_kind_is_gone_from_the_problem_kinds(self):
+        self.assertNotIn("done-path", plan_problem.KIND_LEVELS)
+
+    def test_done_path_builder_is_gone_from_the_finding_format(self):
+        self.assertFalse(hasattr(plan_finding_fmt, "done_path_msg"))
+        self.assertFalse(hasattr(plan_finding_fmt, "DONE_PATH_RE"))
+
     def test_mentions_msg_round_trips_through_its_regex(self):
         msg = plan_finding_fmt.mentions_msg("task-7", "tests/test_mod.py", "compute_total")
         m = plan_finding_fmt.MENTIONS_RE.match(msg)
         assert m is not None  # a test narrows the match: the builder must match its own regex
         self.assertEqual((m[1], m[2]), ("task-7", "tests/test_mod.py"))
-
-    def test_done_path_msg_round_trips_through_its_regex(self):
-        msg = plan_finding_fmt.done_path_msg("task-7", "docs/notes.txt")
-        m = plan_finding_fmt.DONE_PATH_RE.match(msg)
-        assert m is not None  # a test narrows the match: the builder must match its own regex
-        self.assertEqual((m[1], m[2]), ("task-7", "docs/notes.txt"))

@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from pipeline import gitx
+from pipeline.prompt_move import is_prompt_note_path
 from pipeline.util import swallowed
 from search.strata import strata_model
 
@@ -64,7 +65,7 @@ def _listed_files(root, cfg):
         fs = gitx.run(root, "ls-files", "-z", "-co", "--exclude-standard").stdout.split("\0")
     except (OSError, subprocess.SubprocessError):  # KEEP: git cannot run is the documented None answer
         return None
-    return [f for f in fs if f and not f.startswith(".code-index/") and not any(fnmatch.fnmatch(f, g) for g in cfg["ignore"])]
+    return [f for f in fs if f and not f.startswith(".code-index/") and not is_prompt_note_path(f) and not any(fnmatch.fnmatch(f, g) for g in cfg["ignore"])]
 
 
 def _path_of(item):

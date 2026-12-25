@@ -31,7 +31,6 @@ NAMES_BEFORE_SPLIT = [
     "_insert",
     "cmd_task",
     "_known_deps",
-    "_affected_value",
     "_check_room",
     "_check_wave",
     "_add_task",

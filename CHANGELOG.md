@@ -3,6 +3,27 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.49] - 2026-12-25
+
+### Fixed
+
+- split earliest_waves floor and started-wave skip to clear ccn gate
+- dedup Predicted paths by mark-free path, keep (rows) mark
+- report the kept queued prompt note in move_prompt_notes
+- fix ruff RUF005 and I001 findings in shared field readers
+- narrow the path before prompt-note check in is_prompt_note_path
+- sort import block in test_plan_derive.py
+- resolve symlinks in the prompt-keep guard; drop dead stdout capture in prompt-move tests
+- Haiku fill runs whenever the local model gives no answer
+- run the base tiers with the full-gate time limit
+
+### Changed
+
+- repoint line cites after rebase
+- drop dead decision rows, repoint stale cites
+- script derives planner fields, hand-write only Done and Test
+- name the prompt file in the feature work folder
+
 ## [0.6.48] - 2026-12-25
 
 ### Added

@@ -1,12 +1,11 @@
-"""plan.py check, per-task part: the Test: line and the Done: paths. A grep pattern in a Test: line that holds an unescaped bracket class is an error (grep reads `[...]` as a regex class, so the check runs a different text than it reads); a Done: line that names a path-looking file the task does not list under Predicted paths is an error."""
+"""plan.py check, per-task part: the Test: line. A grep pattern in a Test: line that holds an unescaped bracket class is an error (grep reads `[...]` as a regex class, so the check runs a different text than it reads); a Test: line that enters or reads a relative work-folder path is an error."""
 
 import os
 import re
 import shlex
 
 from . import task_text
-from .configuration import DONE_WHEN_EXTS, WORK_DIR
-from .plan_finding_fmt import done_path_msg
+from .configuration import WORK_DIR
 from .util import read_text
 
 # An escaped pair (`\\`, `\[`) is consumed first, so only an unescaped `[...]` class matches as a class.
@@ -79,56 +78,11 @@ def _work_path_errors(line, tid) -> list[str]:
     ]
 
 
-def _is_path_word(word) -> bool:
-    """True for a word of path characters that has a `/` or a letter extension (`e.g` and `3.10` are no path)."""
-    if not word.replace("_", "").replace("-", "").replace(".", "").replace("/", "").isalnum():
-        return False
-    ext = os.path.splitext(word)[1]
-    return "/" in word or (len(ext) >= 3 and ext[1:3].isalpha())
-
-
-def _done_paths(text) -> set[str]:
-    """Path-looking words the Done: lines name, backticks and punctuation stripped."""
-    words = set()
-    for _, value in task_text.lines(text, "Done"):
-        for raw in value.split():
-            word = raw.strip("`'\"(),;:").rstrip(".")  # a leading dot stays: `.claude/x.md` is a path
-            if _is_path_word(word):
-                words.add(word)
-    return words
-
-
-def _predicted_words(text) -> list[str]:
-    """The Predicted paths of the task, commas and backticks stripped."""
-    return " ".join(task_text.field(text, "Predicted paths")).replace(",", " ").replace("`", " ").split()
-
-
-def _done_path_error(word, tid, predicted) -> str | None:
-    """`done-path:` error for one Done: path word WORD of PREDICTED paths, None when it names a listed file. A word with a `/` must equal a listed path. A bare basename must match exactly one listed path (two or more: the error lists them). `STEM.symbol` is the symbol form of a listed file STEM."""
-    if "/" in word:
-        return None if word in predicted else done_path_msg(tid, word)
-    names = [p for p in predicted if os.path.basename(p) == word]
-    if len(names) == 1:
-        return None
-    if len(names) > 1:
-        return f"done-path: {tid}: Done names {word}, a basename of {len(names)} Predicted paths ({', '.join(names)}): give the full path"
-    head, _, suffix = word.rpartition(".")
-    # the symbol form: the suffix is no file extension (`cardHost.tsx` names a file, not a symbol of cardHost.ts)
-    if suffix not in DONE_WHEN_EXTS and any(os.path.splitext(os.path.basename(p))[0] == head for p in predicted):
-        return None
-    return done_path_msg(tid, word)
-
-
 def check_test_lines(d, tid, repo) -> list[str]:
-    """Problems in the Test: lines and Done: paths of task TID (in folder D). `test-line:` and `done-path:` entries are errors. REPO is the repo the task runs in."""
+    """Problems in the Test: lines of task TID (in folder D). `test-line:` entries are errors. REPO is the repo the task runs in."""
     del repo  # kept for the check_test_lines(d, tid, repo) signature; no check reads it yet
     text = read_text(os.path.join(d, tid + ".md"))
     probs = []
     for line in task_text.field(text, "Test"):
         probs += _test_line_errors(line, tid) + _work_path_errors(line, tid)
-    predicted = _predicted_words(text)
-    for word in sorted(_done_paths(text)):
-        err = _done_path_error(word, tid, predicted)
-        if err:
-            probs.append(err)
     return probs

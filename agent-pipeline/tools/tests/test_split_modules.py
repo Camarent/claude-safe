@@ -48,6 +48,7 @@ SPLIT_MODULES = [
     "localmodel/plan_context.py",
     "localmodel/plan_context_parts.py",
     "pipeline/plan_files.py",
+    "pipeline/plan_marks.py",
     "pipeline/plan_phases.py",
     "pipeline/plan_rules.py",
     "pipeline/plan_rules_done.py",

@@ -13,6 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_plan, graph, graph_merge_steps, progress
+from pipeline.plan_insert import _shift_waves
 from pipeline.tasks import parse_tasks
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -94,12 +95,36 @@ class InsertBefore(unittest.TestCase):
         self.assertIn(f"first wave with no started task; started before it: {T1}, {T2}", out)
         self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, [T1]), T3: (3, [T2]), T4: (3, [T2])})  # T4 gains the wave-chain edge on T2
 
+    def test_insert_onto_started_target_never_lands_in_a_started_wave(self):
+        self.chain()
+        self.log(
+            {"ev": "dispatch", "task": "task-1", "id": "a1"}, {"ev": "dispatch", "task": "task-2", "id": "a2"}, {"ev": "dispatch", "task": "task-3", "id": "a3"}
+        )
+        rc, out, err = self.before(3, "a/x.py")  # overlaps task-1 (wave 1): the dependency wave is 2, a started wave
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.parsed()[T4][0], 4)  # the first idle wave after task-3 (wave 3), not wave 2
+        self.assertIn(
+            f"runs in wave 4, the first wave with no started task; started before it: {T1}, {T2}, {T3}", out
+        )  # the note names only the idle wave and the started tasks
+
+    def test_shift_waves_never_pulls_a_task_back_down_to_a_lower_dep_wave(self):
+        ents = [
+            {"id": T1, "wave": 1, "depends": []},
+            {"id": T2, "wave": 2, "depends": [T1]},
+            {"id": T3, "wave": 3, "depends": [T2]},
+            {"id": T4, "wave": 4, "depends": [T1]},  # dep wave + 1 = 2, a started wave
+        ]
+        _shift_waves(ents, {T1, T2, T3})
+        self.assertEqual(ents[3]["wave"], 4)  # _shift_waves only raises, it never pulls the chosen wave back down
+
     def test_adding_a_task_uses_the_plan_check_overlap_rule(self):
         self.assertEqual(self.task(1, "data/k.jsonl (rows)")[0], 0)
         self.assertEqual(self.task(2, "data/k.jsonl (rows)")[0], 0)  # a shared (rows) file is fine in one wave
-        rc, _, err = self.task(3, "data/k.jsonl")  # the whole file clashes with the rows owners
+        rc, _, err = self.task(3, "data/k.jsonl", wave=1)  # the whole file clashes with the rows owners in wave 1
         self.assertEqual(rc, 2, err)
         self.assertIn("share paths", err)
+        self.assertEqual(self.task(3, "data/k.jsonl")[0], 0)  # without --wave the sharing tasks become its dependencies
+        self.assertEqual(self.parsed()[T3][0], 2)
 
     def test_a_started_step_that_is_not_a_task_does_not_break_the_note(self):
         self.chain()
@@ -134,7 +159,7 @@ class InsertBefore(unittest.TestCase):
         self.assertEqual(self.before(2, "n/new.py", depends="9")[0], 2)
         self.assertEqual(self.before(9, "n/new.py")[0], 2)
         self.task(4, "d/q.py")
-        rc, _, err = self.before(4, "a/x.py")
+        rc, _, err = self.before(4, "a/x.py", wave=1)
         self.assertEqual((rc, "share paths" in err), (2, True))
         self.assertEqual(sorted(self.parsed()), [T1, T2, T3, T4])
 

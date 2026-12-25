@@ -279,7 +279,7 @@ def _is_docs_path(tok) -> bool:
 
 def docs_written(text) -> set[str]:
     """-> the docs paths (a token under docs/ or ending .md; CLAUDE.md, .notes/ and .work/ paths are read-only context and exempt) on the Predicted paths and Outputs fields of a task file's TEXT."""
-    lines = field(text, "Predicted paths") + field(text, "Outputs")
+    lines = [", ".join(paths_in(text)), *field(text, "Outputs")]
     toks = (t.rstrip(".") for line in lines for t in DOCS_TOKEN_RE.findall(line))
     return {t for t in toks if _is_docs_path(t)}
 

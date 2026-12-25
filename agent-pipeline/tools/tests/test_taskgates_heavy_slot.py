@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from audit import taskgates
 from pipeline import gate_slots
+from pipeline.configuration import ENV_GATE_KIND, GATE_KIND_FULL, GATE_KIND_TASK
 from pipeline.configuration.layout import BASE_TIERS_LOCK_DIR, WORK_DIR
 
 
@@ -120,6 +121,19 @@ class BaseTierSlotTest(HeavySlotTest):
 
         taskgates.base_tier_lines(cfg, self.d, "s", self.d, ["mylint"], {}, runner)
         self.assertIn("heavy-0", seen[0])  # the browser tier ran while the heavy slot was held
+
+    def test_skipped_tiers_run_with_the_full_gate_time_limit(self):
+        # a task-kind run is killed at the agent-tool cap, mid test, so a full tier leaves its scratch files in the main checkout
+        self.write_config()
+        cfg = taskgates.project(self.d)
+        kinds: list = []
+
+        def runner(_cmd, **kw):
+            kinds.append(kw["env"].get(ENV_GATE_KIND))
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        taskgates.base_tier_lines(cfg, self.d, "s", self.d, ["mylint"], {ENV_GATE_KIND: GATE_KIND_TASK}, runner)
+        self.assertEqual(kinds, [GATE_KIND_FULL])
 
     def test_two_concurrent_base_tier_calls_run_the_skipped_tiers_once(self):
         self.write_config()

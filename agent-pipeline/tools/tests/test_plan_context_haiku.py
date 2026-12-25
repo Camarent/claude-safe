@@ -1,4 +1,4 @@
-"""plan_run.code_context when the local model is down: one headless Haiku session fills plan-context.md from lp outlines and symbols; its failure leaves the file out and the plan run goes on (runner and lp injected, temp dir)."""
+"""plan_run.code_context when the local model is down: one headless Haiku session fills plan-context.md from lp outlines and symbols; its failure keeps the lp leads of the marked text and the plan run goes on (runner and lp injected, temp dir)."""
 
 import os
 import shutil
@@ -85,28 +85,30 @@ class ContextHaikuTest(unittest.TestCase):
         args, _ = self.calls[0]
         self.assertEqual(args[args.index("--model") + 1], limits.MODEL_HAIKU)
 
-    def test_failed_session_leaves_file_out_and_run_goes_on(self):
+    def test_failed_session_keeps_the_lp_leads_and_run_goes_on(self):
         self.error = RuntimeError("claude down")
         with self._local_model():
             out = plan_run.code_context(self.a, GOAL)
-        self.assertEqual(out, "")
-        self.assertFalse(os.path.exists(self.out))
+        self.assertIn("plan-context.md", out)
+        with open(self.out, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), DOWN)
 
-    def test_error_usage_leaves_file_out(self):
+    def test_error_usage_keeps_the_lp_leads(self):
         self.answer = _usage("", error="timeout")
         with self._local_model():
-            out = plan_run.code_context(self.a, GOAL)
-        self.assertEqual(out, "")
-        self.assertFalse(os.path.exists(self.out))
+            plan_run.code_context(self.a, GOAL)
+        with open(self.out, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), DOWN)
 
-    def test_failed_fill_removes_stale_file_of_earlier_run(self):
+    def test_failed_fill_replaces_stale_file_of_earlier_run(self):
         os.makedirs(os.path.dirname(self.out))
         with open(self.out, "w", encoding="utf-8") as fh:
             fh.write("old context\n")
         self.error = RuntimeError("claude down")
         with self._local_model():
             plan_run.code_context(self.a, GOAL)
-        self.assertFalse(os.path.exists(self.out))
+        with open(self.out, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), DOWN)
 
     def test_local_model_up_skips_the_fill(self):
         with self._local_model("## files the local model names\n- src/app.py\n"):

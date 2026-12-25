@@ -4,11 +4,11 @@ The agent pipeline turns a goal into planned work and runs it. A planner splits 
 
 ## The pipeline in five minutes
 
-1. Write the goal to a prompt file: the goal, the decisions already made, and what is out of scope.
+1. Write the goal to `.work/F/prompt.md` (F = the feature name): the goal, the decisions already made, and what is out of scope.
 2. Plan it:
 
    ```
-   cs-plan run --feature F --prompt-file P
+   cs-plan run --feature F --prompt-file .work/F/prompt.md
    ```
 
    The planner writes the stage (`TASKS.md`) or a phased `Plan.md`. Check the options with `cs-plan run --help`.

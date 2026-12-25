@@ -38,6 +38,7 @@ from pipeline.configuration import (
     GATE_FLAKE_RERUN_KEY,
     GATE_HEAVY_SLOTS_DEFAULT,
     GATE_HEAVY_SLOTS_KEY,
+    GATE_KIND_FULL,
     GATE_KIND_TASK,
     GATE_SKIP_PATHS,
     GATE_TIME_WARN_KEY,
@@ -176,7 +177,8 @@ def _read_red(stamp):
 
 
 def _run_base_tiers(cfg, root, skipped, env, runner):
-    """-> the red commands among SKIPPED on the stage base ROOT. They run inside one machine-wide heavy slot (`gate_heavy_slots`), so the base run takes the same slot as a heavy gate run."""
+    """-> the red commands among SKIPPED on the stage base ROOT. They run inside one machine-wide heavy slot (`gate_heavy_slots`), so the base run takes the same slot as a heavy gate run. They are full tiers, so they run with the full gate's time limit, not the task gate's."""
+    env = {**env, ENV_GATE_KIND: GATE_KIND_FULL}
     kw = {"runner": runner} if runner else {}
     with gate_slots.held(0, heavy_n=cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT)):
         res = final_check.run_all(skipped, root, env, groups=final_check.gate_groups(cfg, root, merge=True, final=True), **kw)

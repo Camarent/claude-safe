@@ -32,7 +32,6 @@ PLR2004	agent-pipeline/tools/pipeline/extra_tools.py	rows	1
 PLR2004	agent-pipeline/tools/pipeline/lp_share.py	_segment_kind	1
 PLR2004	agent-pipeline/tools/pipeline/maincheck.py	_entries	1
 PLR2004	agent-pipeline/tools/pipeline/phase_context.py	_notes_lines	1
-PLR2004	agent-pipeline/tools/pipeline/plan_check_test_lines.py	_is_path_word	1
 PLR2004	agent-pipeline/tools/pipeline/plan_commands.py	command_findings	1
 PLR2004	agent-pipeline/tools/pipeline/plan_phases.py	_is_phase_dir	1
 PLR2004	agent-pipeline/tools/pipeline/plan_phases.py	parse_phase_rows	1

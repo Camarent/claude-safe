@@ -17,7 +17,13 @@ from .configuration import (
     is_ui_path,
     tool_cmd,
 )
-from .plan_covers import covers_text
+from .plan_marks import (
+    ANNOT_RE as ANNOT_RE,
+)
+from .plan_marks import (
+    mark_item,
+    split_mark,
+)
 from .plan_phases import (
     FINISH_RE as FINISH_RE,
 )
@@ -318,7 +324,6 @@ PATH_ITEM_RE = re.compile(r"\s*(?:\"([^\"]*)\"|'([^']*)'|([^,]+))")  # a comma l
 
 
 LINE_EXTS = (".jsonl", ".ndjson", ".tsv", ".csv")  # line-based data files: git merges disjoint row edits cleanly
-ANNOT_RE = re.compile(r"\s*\((rows|mass)\)\s*$", re.I)  # `path (rows)` = some rows only, `path (mass)` = most or all rows
 
 
 def path_modes(text) -> list[tuple[str, str]]:
@@ -328,10 +333,7 @@ def path_modes(text) -> list[tuple[str, str]]:
         return []
     out = []
     for a, b, c in PATH_ITEM_RE.findall(m[1]):
-        item = (a or b or c).strip().strip("` ")
-        am = ANNOT_RE.search(item)
-        mode = am[1].lower() if am else ""
-        path = ANNOT_RE.sub("", item).strip("` ")
+        path, mode = split_mark((a or b or c).strip().strip("` "))
         if path:
             out.append((path, mode))
     return out
@@ -340,6 +342,11 @@ def path_modes(text) -> list[tuple[str, str]]:
 def paths_in(text) -> list[str]:
     """The `Predicted paths:` list of a task file's text (backticks and `(rows)`/`(mass)` marks dropped), [] when absent."""
     return [p for p, _ in path_modes(text)]
+
+
+def predicted_items(text) -> list[str]:
+    """The `Predicted paths:` list of a task file's text as path items: each path keeps its `(rows)`/`(mass)` mark."""
+    return [mark_item(p, m) for p, m in path_modes(text)]
 
 
 def is_line_based(path) -> bool:
@@ -405,6 +412,7 @@ def task_path_modes(d, tid) -> list[tuple[str, str]]:
 TASK_FIELDS = {
     "title": None,
     "paths": "Predicted paths: ",
+    "also": "Also: ",
     "pattern": "Pattern: ",
     "test": "Test: ",
     "done": "Done: ",
@@ -455,7 +463,9 @@ def set_task_field(txt, tid, field, value) -> str:
     pre = TASK_FIELDS[field] or ""  # None only for "title", handled above
     if field == "affected" and not AFFECTED_RE.search(txt):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
-    if field in ("inputs", "pinned") and not re.search(r"(?im)^" + re.escape(pre.strip()), txt):  # no line yet: it goes right after the Predicted paths line
+    if field in ("inputs", "pinned", "also") and not re.search(
+        r"(?im)^" + re.escape(pre.strip()), txt
+    ):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
     pat = r"Predicted paths: " if field == "paths" else re.escape(pre)
     return re.sub(r"(?m)^" + pat + r".*$", lambda m: pre + value, txt, count=1)
@@ -481,19 +491,3 @@ def set_depends_line(txt, deps) -> str:
     head = re.sub(r"(?m)^Depends: .*\n", "", head, count=1)
     head = re.sub(r"(?m)^Wave: W\d+\n", lambda m: m[0] + depends_line(deps), head, count=1)
     return head + "".join(rest)
-
-
-def render_task(e, a, paths, cfg=None) -> str:
-    cmd = with_qrun(a.test)
-    ui = "yes" if any(is_ui_path(p, cfg) for p in paths) else "no"  # the UI line agrees with the Predicted paths (plan_check.ui_flag_problems)
-    pat = a.pattern or (paths[0] + ":1" if paths else "")
-    aff = f"Affected tests: {a.affected}\n" if getattr(a, "affected", "") else ""
-    kind = f"Type: {a.type}\n" if getattr(a, "type", "") else ""  # headers only when given: an absent Type: reads as `code`
-    outs = f"Outputs: {a.outputs}\n" if getattr(a, "outputs", "") else ""
-    ins = f"Inputs: {a.inputs}\n" if getattr(a, "inputs", "") else ""
-    modes = "".join(mode_line(m)[1] + "\n" for m in getattr(a, "mode", None) or [])  # one Mode line per --mode value; none when absent
-    return (
-        f"# {e['id']}: {e['title']}\nUI: {ui}\nWave: W{e['wave']}\n{depends_line(e.get('depends', []))}{kind}{outs}{ins}{modes}\n"  # no Goal line: it would repeat the title
-        f"Predicted paths: {', '.join(paths)}\n{covers_text(getattr(a, 'covers', ''))}Pattern: {pat}\n{aff}\n"
-        f"Test: {cmd}\nDone: {a.done}\nturns <= {a.turns}\nReply in 3 lines: files changed, test result, ESCALATE.\n"
-    )

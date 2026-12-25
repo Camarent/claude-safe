@@ -276,7 +276,8 @@ class GoalSections(unittest.TestCase):
             mock.patch.object(pc, "model_files", lambda *a: []),
         ):
             out = pc.goal_context(tracked_mkdtemp(), "x")
-        self.assertIn("(local model offline or silent: none)", out)
+        self.assertIn("(none)", out)
+        self.assertIn("(local model down: no picked repo named a file)", out)
 
 
 class StageRecall(unittest.TestCase):

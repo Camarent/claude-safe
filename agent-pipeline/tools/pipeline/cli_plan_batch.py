@@ -5,9 +5,11 @@ import json
 import os
 from contextlib import redirect_stderr
 
-from . import plan_check, plan_covers, plan_insert
+from . import plan_check, plan_covers, plan_derive, plan_insert
 from . import plan_files as pf
 from .util import read_text
+
+RECOMPUTED_BY = frozenset({"done", "test", "also"})  # an edit of one of these fields derives Predicted paths and Affected tests again
 
 
 def _batch_args(a, i, t, parser):
@@ -134,6 +136,8 @@ def _depends_report(d, ents, e, moved, had_deps):
 def _apply_fields(d, ents, e, tid, pairs, txt):
     """edit-task --field/--value: -> the task file text with every field set (an unknown field or a paths clash is a PlanError). The first `test` value replaces the first Test line; each further `test` value in the same call adds its own Test line."""
     seen_test = False
+    pairs = list(pairs)
+    old = txt
     for k, v in pairs:
         if k == "covers":  # the Covers line is written by plan_covers, not by set_task_field
             txt = plan_covers.set_covers_line(txt, v)
@@ -148,6 +152,21 @@ def _apply_fields(d, ents, e, tid, pairs, txt):
         seen_test = seen_test or k == "test"
         if k == "title" and e:
             e["title"] = val
+    given = {k for k, _ in pairs}
+    if given & RECOMPUTED_BY:
+        txt = _recompute(d, ents, e, tid, old, txt, given)
+    return txt
+
+
+def _recompute(d, ents, e, tid, old, txt, given):
+    """After a done, test or also edit: Predicted paths and Affected tests are derived again from the new text (a --field paths or --field affected given in the same call is kept as written). A paths clash with a task of the same wave is a PlanError."""
+    repo = plan_check.repo_of(d)
+    if "paths" not in given:
+        val = ", ".join(plan_derive.recomputed_paths(old, txt, repo))
+        _check_new_paths(d, ents, e, tid, val)
+        txt = pf.set_task_field(txt, tid, "paths", val)
+    if "affected" not in given:
+        txt = pf.set_task_field(txt, tid, "affected", plan_derive.recomputed_affected(old, pf.paths_in(txt), repo))
     return txt
 
 

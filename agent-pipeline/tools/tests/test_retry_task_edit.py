@@ -28,7 +28,7 @@ class RetryTaskEdit(unittest.TestCase):
         os.makedirs(f"{self.t}/.work/s")
         self.task = f"{self.t}/.work/s/{STEP}.md"
         with open(self.task, "w", encoding="utf-8") as f:
-            f.write("Test: true\nDone: old done text\n")
+            f.write("Test: true\nDone: old done text\nPredicted paths: hand/given.py\n")
         with open(f"{self.t}/.work/s/orch.jsonl", "w", encoding="utf-8") as f:
             f.write(json.dumps({"ev": "report", "task": STEP, "id": "a1", "role": "dev", "verdict": "BLOCKED", "reason": "tests red"}) + "\n")
 

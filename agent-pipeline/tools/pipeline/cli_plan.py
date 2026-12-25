@@ -8,13 +8,13 @@
     cs-plan acceptance --feature F --file P               replace the Acceptance checklist of the feature plan with the lines of P (only `- cmd:` and `- eyes:` lines; any other line refuses the file)
     cs-plan next-phase --feature F                        JSON of the first open phase whose depends are done
     cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished stage's folder aside first)
-    cs-plan task --stage S --id N --title T --paths p1,p2 --test CMD --done TEXT [--wave W] [--depends N,M]
+    cs-plan task --stage S --id N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--wave W] [--depends N,M]
                  [--pattern file:line] [--affected "tests|none" (adds to the computed importer list)] [--turns 25]
                  [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...   task-N.md + TASKS.md entry + Graph (same-wave tasks must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are merged
     cs-plan edit-task --stage S --id N --wave W           move task-N to wave W; refused when it shares Predicted paths with a task of W or goes ahead of a depends target
     cs-plan rewave --stage S [--id N]                     move each late task (or task-N) to its earliest wave; refused when a move shares Predicted paths or goes ahead of a depends target
-    cs-plan task --stage S --before N --title T --paths p1,p2 --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also while waves run (see ORCHESTRATOR.md)
+    cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also while waves run (see ORCHESTRATOR.md)
     cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected mode pinned); mode is "<repo-path> <octal>" and replaces the Mode line of that path, or adds one; TASKS.md kept in sync
     cs-plan check --stage S [--fix] | --feature F         `OK n tasks` or one problem per line, each marked [error] or [advisory] (exit 2); --fix first repairs the mechanical findings of the stage
     cs-plan dryrun --stage S                              run each task's `Dry run: <cmd>  # expect > N changes` in a temp worktree; exit 2 when a tool is a no-op
@@ -31,6 +31,7 @@ from . import (
     cli_plan_batch,
     launcher_guard,
     plan_check,
+    plan_derive,
     plan_dryrun,
     plan_insert,
     plan_replan,
@@ -81,7 +82,6 @@ from .configuration import (
     project,
 )
 from .fixer_hook import read_open_asks
-from .plan_affected_set import with_computed
 from .plan_amend import amend_phase
 from .plan_backup import backup_root_plan
 from .plan_covers import check_pairs as check_covers_pairs
@@ -234,11 +234,6 @@ def _known_deps(a, ents):
     return deps
 
 
-def _affected_value(a, paths) -> str:
-    """The `Affected tests:` value: the --affected entries (`none` adds nothing), then every test file that imports the predicted paths (expected_tests) not already listed by path or bare name; `none` when both are empty."""
-    return with_computed(a.affected, a.dir, paths)
-
-
 def _check_room(d, ents):
     """Refuse the task when the tasks not yet started, this one included, would pass max_tasks."""
     began = pf.started_tasks(d)
@@ -257,7 +252,7 @@ def _check_wave(d, tid, ents, wave, paths):
 
 
 def _add_task(a):
-    d, paths = pf.stage_dir(a), pf.csv(a.paths)
+    d = pf.stage_dir(a)
     if not os.path.exists(pf.tasks_path(d)):
         raise pf.PlanError(f"{pf.tasks_path(d)} missing: run stage-init first")
     tid = f"task-{int(a.id)}"
@@ -266,12 +261,13 @@ def _add_task(a):
     ents = [e for e in pf.read_entries(d) if e["id"] != tid]
     _check_room(d, ents)
     deps = _known_deps(a, ents)
-    by_id = {e["id"]: e for e in ents}
-    wave = a.wave or max([by_id[x]["wave"] for x in deps] or [0]) + 1
-    _check_wave(d, tid, ents, wave, paths)
-    e = {"id": tid, "title": a.title, "owner": a.model, "wave": wave, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
-    a.affected = _affected_value(a, paths)
-    write_text(os.path.join(d, tid + ".md"), pf.render_task(e, a, paths, project(a.dir)))
+    paths = plan_derive.task_paths(a, plan_check.repo_of(d))
+    e = {"id": tid, "title": a.title, "owner": a.model, "wave": 0, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
+    fallback = max([x["wave"] for x in ents if x["id"] in deps] or [0]) + 1
+    plan_insert.settle_wave(ents, e, paths, {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents}, a.wave, fallback)
+    _check_wave(d, tid, ents, e["wave"], paths)
+    a.affected = plan_derive.affected_value(a, paths)
+    write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])
     pf.mark_ui(d, paths, project(a.dir))
     return 0
@@ -382,7 +378,7 @@ def _run_checked(a) -> int:
     if msg := red_base_block(a):
         return _blocked(a, msg)
     if not a.dry_run:
-        plan_run_guard.move_stale_reports(a)
+        plan_run_guard.move_earlier_run_files(a)
     rc = run(a)
     if rc == 0:  # a valid plan: the next step is the driver run, so name its launch form
         launcher_guard.announce(project(a.dir), a.feature, a.dry_run)
@@ -423,7 +419,8 @@ def build() -> argparse.ArgumentParser:
         id="",
         before="",
         title=True,
-        paths=True,
+        paths="",
+        also="",
         test=True,
         done=True,
         model=MODEL_HAIKU,

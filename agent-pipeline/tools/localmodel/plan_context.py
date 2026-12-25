@@ -29,6 +29,7 @@ from pipeline.context_fallback import context_fallback
 from pipeline.ctx import Ctx
 from pipeline.phase_context import _plan_rows, _read
 from pipeline.plan_files import PATH_FILE
+from pipeline.prompt_move import is_prompt_note_path
 from pipeline.run import Run
 from pipeline.stage_recall import (
     all_recall,
@@ -166,17 +167,23 @@ def _lead_sections(repo, text, t0):
 
 
 def _goal_one(repo, text, cfg):
+    """-> (the lines of one repo's goal section, True when the local model named a file in it)."""
     t0 = time.time()
     lines, t_index = _lead_sections(repo, text, t0)
     t1 = time.time()
     named = model_files(repo, text, cfg)
     lines += ["", f"## files the local model names for each request section (repo {os.path.basename(repo)}; exist, read the ones you need)"]
-    lines += digest(repo, with_tests(repo, with_docs(repo, named))) or ["(local model offline or silent: none)"]
+    lines += digest(repo, with_tests(repo, with_docs(repo, named))) or ["(none)"]
     out = outline_lines(repo, [f for f in named if f.endswith((".py", ".js", ".rs", ".ts"))][:OUTLINED])
     if out:
         lines += ["", "## outline of the first named files", *out]
     lines.append(f"\n(built in {round(time.time() - t0)} s: index {t_index} s, local model {round(time.time() - t1)} s)")
-    return lines
+    return lines, bool(named)
+
+
+def _no_file_mark(any_named):
+    """The DEGRADED line written when no picked repo got a named file: the Haiku fill of code_context then runs. [] when a file was named."""
+    return [] if any_named else [f"({LOCAL_MODEL_DOWN_MARKER}: no picked repo named a file)"]
 
 
 def _why_lines(whys):
@@ -243,6 +250,11 @@ def _co_changed(root, mine, end):
     return sorted(co, key=lambda f: -co[f])[:SEED_LOG]
 
 
+def _without_prompts(got):
+    """The explorer answer with its prompt-note files dropped; None stays None."""
+    return None if got is None else [g for g in got if not is_prompt_note_path(g[1])]
+
+
 def seed_leads(repos, text):
     """Text for the explorer's `leads` slot, no model: per repo the files `lp find --no-model` returns for the request, and the files that changed in the last commits together with the paths the request names (`git log`). The explorer then checks files instead of searching blind. "" when there is nothing."""
     q = " ".join(text.split())[:400].lstrip("-")  # a leading '-' would read as an option of `lp find`
@@ -253,8 +265,8 @@ def seed_leads(repos, text):
         if left <= 0:
             break
         found = list(dict.fromkeys(f for f in (hit_file(x) for x in lp(root, "find", q, "--no-model", t=min(60, left)).splitlines()) if f))[:SEED_FIND]
-        mine = [n for n in named if os.path.exists(os.path.join(root, n))][:8]
-        co_files = _co_changed(root, mine, end)
+        mine = [n for n in named if os.path.exists(os.path.join(root, n)) and not is_prompt_note_path(n)][:8]
+        co_files = [f for f in _co_changed(root, mine, end) if not is_prompt_note_path(f)]
         if found or mine or co_files:
             out += [
                 f"## repo {name}",
@@ -275,6 +287,7 @@ def explore_context(repo, text, cfg, explore_log=None):
     log: list = []
     got = ex.explore(repos, text, log=log, leads=seed_leads(repos, text))
     _write_explore_log(log, got, explore_log)
+    got = _without_prompts(got)
     st = ex.agent_files.STATS
     if not got:  # None (failed) or [] (answered with nothing): the caller runs the fallback
         if got is not None:
@@ -303,11 +316,14 @@ def goal_context(repo, text, cfg=None, explore_log=None):
             return got
     roots = pick_roots(repo, text, cfg)
     if len(roots) == 1:
-        return "\n".join(_goal_one(roots[0], text, cfg)) + "\n"
-    lines = []
+        lines, named = _goal_one(roots[0], text, cfg)
+        return "\n".join([*lines, *_no_file_mark(named)]) + "\n"
+    lines, any_named = [], False
     for r in roots:  # paths in the packs are relative to their repo: say which one
-        lines += [f"# === repo {os.path.basename(r)} ({'root' if r == repo else 'nested, paths relative to it'}) ===", *_goal_one(r, text, cfg), ""]
-    return "\n".join(lines) + "\n"
+        section, named = _goal_one(r, text, cfg)
+        any_named = any_named or named
+        lines += [f"# === repo {os.path.basename(r)} ({'root' if r == repo else 'nested, paths relative to it'}) ===", *section, ""]
+    return "\n".join([*lines, *_no_file_mark(any_named)]) + "\n"
 
 
 def _repo_header(root, repo):
@@ -315,18 +331,22 @@ def _repo_header(root, repo):
 
 
 def _explore_digest(repo, roots, text):
-    """Lines from the explorer, or None when it gave no answer."""
+    """Lines from the explorer, or None when it gave no answer: it raised, it answered no file, or no file lies in a picked repo."""
     from localmodel import explore as ex
 
-    got = ex.explore({os.path.basename(r.rstrip("/")): r for r in roots}, text)
-    if got is None:
+    try:
+        got = _without_prompts(ex.explore({os.path.basename(r.rstrip("/")): r for r in roots}, text))
+    except Exception as err:  # noqa: BLE001  # KEEP: an explorer that raises is down: the section digest and the Haiku fill cover it
+        swallowed("plan_context.explore_digest", err)
+        return None
+    if not got:
         return None
     lines = []
     for root in roots:
         mine = [(p, w, c) for r, p, w, c in got if r == os.path.basename(root.rstrip("/"))]
         if mine:
             lines += [_repo_header(root, repo), *_explore_one(root, [m[0] for m in mine], mine)]
-    return lines or ["(the local model found no files)"]
+    return lines or None
 
 
 def _model_digest(repo, roots, text, cfg):
