@@ -6,7 +6,7 @@ The files a task names are taken from --paths, --also, --outputs, and the words 
 import os
 import re
 
-from . import gitx, plan_affected_set
+from . import gitx, plan_affected_set, plan_marks
 from . import plan_files as pf
 from .configuration import is_ui_path
 from .plan_check_repo import tracked_files
@@ -51,7 +51,7 @@ def task_paths(a, repo) -> list[str]:
     given = [*pf.csv(a.paths), *pf.csv(a.also), *pf.csv(a.outputs)]
     named = _resolve(_words(a.done), tracked, repo)
     named += [p for p in _resolve(_words(a.test), tracked, repo) if os.path.basename(p).startswith(TEST_PREFIX)]
-    out = pf.dedup_marked([*given, *named])
+    out = plan_marks.dedup_marked([*given, *named])
     if not out:
         raise pf.PlanError("the task names no file: give --paths or --also, or name a file in --done or --test")
     return out
@@ -69,16 +69,16 @@ def text_paths(txt, repo) -> list[str]:
     named = _resolve(_words("".join(_field_values(txt, "Done: "))), tracked, repo)
     for line in _field_values(txt, "Test: "):
         named += [p for p in _resolve(_words(line), tracked, repo) if os.path.basename(p).startswith(TEST_PREFIX)]
-    return pf.dedup_marked([*given, *named])
+    return plan_marks.dedup_marked([*given, *named])
 
 
 def recomputed_paths(old, new, repo) -> list[str]:
     """-> the Predicted paths after an edit: the paths the new text NEW names, then the old Predicted paths the old text OLD did not name (hand-given), each once. A path the old text marked `(rows)` or `(mass)` keeps the mark while the text still names it. A PlanError when there are none."""
     named_new = text_paths(new, repo)
-    new_set = {pf.split_mark(p)[0] for p in named_new}
-    named_old = {pf.split_mark(p)[0] for p in text_paths(old, repo)}
-    kept = [m for m in pf.predicted_items(old) if pf.split_mark(m)[0] in new_set or pf.split_mark(m)[0] not in named_old]
-    out = pf.dedup_marked([*named_new, *kept])
+    new_set = {plan_marks.split_mark(p)[0] for p in named_new}
+    named_old = {plan_marks.split_mark(p)[0] for p in text_paths(old, repo)}
+    kept = [m for m in pf.predicted_items(old) if plan_marks.split_mark(m)[0] in new_set or plan_marks.split_mark(m)[0] not in named_old]
+    out = plan_marks.dedup_marked([*named_new, *kept])
     if not out:
         raise pf.PlanError("the task names no file: name a file in --done or --test, or give --field paths")
     return out
