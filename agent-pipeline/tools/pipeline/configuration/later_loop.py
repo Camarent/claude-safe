@@ -28,8 +28,14 @@ LATER_WIP_SUBJECT = "wip(later-loop): save the batch before the loop stops"  # t
 LATER_RETRY_PROMPT = (  # the prompt of a retry session: one fixer session on the red gate of the open batch
     "The later-loop batch is red. Read the gate output below, change only what it names, and stop. Do not start a new task."
 )
-LATER_RETRO_PROMPT = (  # the prompt of a retro session: one fixer session that names the cause of a tripped signal
-    "The later-loop retro found a signal. Name its cause in one line of the batch notes and stop. Change no code."
+LATER_RETRO_DIR = "retro"  # the folder under a batch folder that holds the retro files
+LATER_RETRO_NUMBERS_FILE = "retro-numbers.md"  # the numbers file the retro script writes (one per stage or phase)
+LATER_RETRO_CAUSES_FILE = "causes.md"  # the causes file a retro session writes; its presence means the retro ran
+LATER_RETRO_SIGNAL_RE = r"^RETRO ([\w-]+):\s*(.*)$"  # one tripped signal line of a numbers file, as retro_numbers renders it
+LATER_RETRO_PROMPT = (  # the prompt of a retro session: names the numbers files and the causes file, asks for lessons through cs-later add
+    "The later-loop retro found a tripped signal. Read the numbers files: {numbers}. "
+    "Write one line per tripped signal with its cause to {causes}. "
+    "Add each lesson with cs-later add. Change no code and stop."
 )
 LATER_SYNC_CMD = "scripts/sync-claude-config.sh --apply"  # the command that syncs ~/.claude from the repo
 LATER_LIST_STALE_CMD = "scripts/sync-claude-config.sh --list-stale"  # the command that prints the ~/.claude files a sync would replace
