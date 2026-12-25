@@ -60,6 +60,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - Write the acceptance checklist with `cs-plan acceptance --feature F --file P`.
 - A docs or closing-record task blocked on an unfixed item: its fix inserts a code task before the record task.
 - Criteria first: write the Acceptance checklist and each `Done:` before task bodies. `Done:` is numbered `C1`, `C2`, ...; each names the one command or `file symbol` that proves it. A negative grep never bans a bare tag (`"<script"`): narrow it with an attribute or path (`neg:` warning). Unprovable criteria are rewritten or marked `eyes:`. Verify every cited file, symbol and test filter exists.
+- Done call sites: a `Done:` states the behaviour and the test that proves it, never where a helper is called (per segment, per item); the call site is the dev's choice. A prescribed call site can fail its own tests and deadlock review and rework.
 - Wiring: every new module has a task that mounts it from the real entry (entry, bundle, cli, route or e2e), with a Done proving reach. Split a mount only with a `Mounts:` link.
 - Bash rules: One Bash command per call. `git -C <dir>` never `cd <dir>`. No `;`, `&&`, `|` chains outside the qrun form. Model set on every Agent call.
 - Red base: a fix-plan step whose gate is red on a test the stage diff did not touch (flake or old failure on the base) plans a fix task for that test, or names a fix stage with `cs-plan run --known-red <id>`. Never reply BLOCKED `no fix tasks planned` for it: a red base blocks the next `cs-plan run` preflight.
@@ -105,6 +106,7 @@ Rare rules (phase 2+ carry-over, generated files, webtest, report, data, registr
 - Re-count the tasks after every plan-fix round. Why: a fix round adds tasks silently; the route and phase cut go stale.
 - Past about 20 tasks, merge tasks instead of adding. Why: each task adds a dev, a review and a merge.
 - Affected tests: tests that probably assert the old behaviour (search the tests). Paste `python3 -I agent-pipeline/tools/pipeline/affected.py <predicted paths>` output (comma-separated) into `Affected tests:`; add any you judge affected.
+- Shared callers: a task that changes a shared predicate or function lists the tests of every caller in `Affected tests:`. Find callers with `lp nav refs FILE SYMBOL` and run the affected-tests script on each caller file too: it finds only direct importers.
 - Open decisions first: list each open decision a task depends on (a brief rule against a test invariant; a strict gate against a marker removal; a lock file covering some kinds; missing data).
 - Settle it in `plan-notes.md` from existing rules (AGENTS.md, CONTRACT.md, project notes) or put `ESCALATE-PLAN: <decision>` in your reply and TASKS.md BEFORE any task file exists.
 - A task never says "lead must decide".
