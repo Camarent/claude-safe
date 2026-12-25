@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""cs-later: add, list, close and block the entries of the later.md file of the main checkout, and pause or resume the later.md loop.
+
+    cs-later add --kind K --problem TEXT --done TEXT [--src S ...] [--repo R]    print the new entry line
+    cs-later list [--repo R]                                                    open, blocked and unparsed lines
+    cs-later close ID [--repo R]                                                remove the entry ID
+    cs-later block ID --why TEXT [--repo R]                                     hold the entry ID back from a batch
+    cs-later block ID --clear [--repo R]                                        release the entry ID
+    cs-later pause | resume [--repo R]                                          set or clear the loop's pause flag
+
+--repo defaults to the main checkout of the current directory, so a worktree writes to the main checkout's file.
+The batch name comes from the ENV_LATER_BATCH variable: with it, the origin of an added entry is project@batch."""
+
+import argparse
+import os
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
+from pipeline.configuration import ENV_LATER_BATCH, LATER_KINDS, LATER_NOTES_PATH
+from pipeline.later_file import LaterError, LaterStore, main_checkout, render_line
+from pipeline.later_state import LoopState
+
+
+def _repo(repo_arg: str | None, cwd: Path) -> Path:
+    """-> the repo named by --repo (relative to cwd), else the main checkout of cwd."""
+    if repo_arg is None:
+        return main_checkout(cwd)
+    return (cwd / repo_arg).resolve()
+
+
+def _store(repo: Path, environ: Mapping[str, str]) -> LaterStore:
+    return LaterStore(repo / LATER_NOTES_PATH, repo.name, environ.get(ENV_LATER_BATCH) or None)
+
+
+def _add(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
+    entry = _store(repo, environ).add(args.kind, args.problem, args.done, args.src or [])
+    print(render_line(entry))
+
+
+def _list(_args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
+    store = _store(repo, environ)
+    print("open:")
+    for entry in store.entries():
+        print(render_line(entry))
+    print("blocked:")
+    for entry in store.entries(include_blocked=True):
+        if entry.blocked is not None:
+            print(f"{entry.id} blocked: {entry.blocked} | {entry.problem}")
+    print("unparsed:")
+    for line in store.unparsed():
+        print(line.rstrip("\n"))
+
+
+def _close(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
+    _store(repo, environ).close(args.id)
+    print(f"closed {args.id}")
+
+
+def _block(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -> None:
+    store = _store(repo, environ)
+    if args.clear:
+        store.unblock(args.id)
+        print(f"released {args.id}")
+    else:
+        store.block(args.id, args.why)
+        print(f"blocked {args.id}")
+
+
+def _pause(_args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) -> None:
+    LoopState(repo).pause()
+    print("paused")
+
+
+def _resume(_args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) -> None:
+    LoopState(repo).resume()
+    print("resumed")
+
+
+def _parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description="Add, list, close and block later.md entries; pause or resume the later.md loop.")
+    subs = ap.add_subparsers(dest="command", required=True)
+
+    def command(name: str, handler, help_text: str) -> argparse.ArgumentParser:
+        sub = subs.add_parser(name, help=help_text)
+        sub.add_argument(
+            "--repo", default=None, metavar="R", help="repo whose later file or loop state to use (default: the main checkout of the current directory)"
+        )
+        sub.set_defaults(run=handler)
+        return sub
+
+    add = command("add", _add, "file a new open entry")
+    add.add_argument("--kind", required=True, choices=LATER_KINDS, help="the kind of the entry")
+    add.add_argument("--problem", required=True, help="the open problem, in one line")
+    add.add_argument("--done", required=True, help="what done looks like, in one line")
+    add.add_argument("--src", action="append", metavar="S", help="a source the entry came from; repeat for each")
+
+    command("list", _list, "show the open, blocked and unparsed lines")
+
+    close = command("close", _close, "remove an entry")
+    close.add_argument("id", metavar="ID", help="the entry id, for example L3")
+
+    block = command("block", _block, "hold an entry back from a batch, or release it")
+    block.add_argument("id", metavar="ID", help="the entry id, for example L3")
+    action = block.add_mutually_exclusive_group(required=True)
+    action.add_argument("--why", metavar="TEXT", help="the reason the entry is held back")
+    action.add_argument("--clear", action="store_true", help="release the entry")
+
+    command("pause", _pause, "stop the loop from starting a batch")
+    command("resume", _resume, "let the loop start batches again")
+    return ap
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    environ: Mapping[str, str] | None = None,
+    cwd: Path | None = None,
+) -> int:
+    """Run one cs-later command. -> 0 on success; 1 and a reason on stderr when the store refuses the change."""
+    args = _parser().parse_args(argv)
+    repo = _repo(args.repo, cwd or Path.cwd())
+    try:
+        args.run(args, repo, os.environ if environ is None else environ)
+    except LaterError as err:
+        print(str(err), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
