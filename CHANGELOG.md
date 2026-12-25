@@ -3,6 +3,23 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.44] - 2026-12-25
+
+### Fixed
+
+- repoint stale vibe_git cites in runtime-sessions fragment
+- finished-work status must follow the criterion colon directly
+- log skipped finished-work items at WARNING with whole body
+- refuse an expansion that hides a command in the directory part
+- keep prose nits beside finished lines in later notes
+- judge the command word behind shell keywords
+
+### Changed
+
+- repoint stale decision cites to current def lines
+- repoint lint fragment line cites to def lines
+- repoint runtime fragment line cites to def lines
+
 ## [0.6.43] - 2026-12-24
 
 ### Fixed
