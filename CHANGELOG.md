@@ -3,6 +3,25 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.47] - 2026-12-25
+
+### Added
+
+- refuse a hand-started driver while the loop lock is held
+- cs-backlog run ID... runs chosen entries under the loop lock
+
+### Fixed
+
+- loop-lock probe reads the project folder when repo is set
+- cs-backlog move refuses while the loop lock is held or a batch is open
+
+### Changed
+
+- name the post-rename command and symbols
+- name add_backlog_line and cs-backlog add in fixer page
+- fold pipeline-backlog.md into pipeline-dev.md and point refs at cs-backlog
+- rename later prose and link label to backlog in agent texts
+
 ## [0.6.46] - 2026-12-25
 
 ### Added
