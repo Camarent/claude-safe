@@ -109,17 +109,11 @@ def _stops(folder: Path) -> list[_Stop]:
 
 
 def _stop_dirs(root: Path) -> set[Path]:
-    """-> the folders under ROOT with a BLOCKED.md in a stage layout: `<stage>` or `<feature>/phases/<NN>`. Scratch folders of other layouts never send."""
+    """-> the folders under ROOT with a BLOCKED.md in a stage layout: `<stage>` or `<feature>/phases/<NN>`. Only those two depths are read; scratch folders of other layouts and deeper paths are never scanned, so they never send."""
     if not root.is_dir():
         return set()
-    dirs = set()
-    for path in root.rglob(BLOCKED_FILE):
-        if not path.is_file():
-            continue
-        parts = path.parent.relative_to(root).parts
-        if len(parts) == 1 or (len(parts) == 3 and parts[1] == PHASES_DIR):
-            dirs.add(path.parent)
-    return dirs
+    layouts = (f"*/{BLOCKED_FILE}", f"*/{PHASES_DIR}/*/{BLOCKED_FILE}")
+    return {path.parent for pattern in layouts for path in root.glob(pattern) if path.is_file()}
 
 
 def _is_phase_copy(stage_dir: Path, stage_dirs: set[Path]) -> bool:

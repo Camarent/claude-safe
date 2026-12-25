@@ -249,6 +249,17 @@ class StuckReminderTest(unittest.TestCase):
         self._remind()
         self.assertEqual(self.sent, [])
 
+    def test_a_stale_blocked_file_outside_the_stage_layouts_sends_nothing(self):
+        deep = Watched(self.watched.folder, "old/deep/scratch/x")
+        deep.log({"ev": "report", "task": "task-1"})
+        deep.block()
+        root_blocked = self.watched.folder / WORK_DIR / BLOCKED_FILE
+        root_blocked.write_text("stale\n", encoding="utf-8")
+        self._remind()
+        self.clock.after(LIMIT_HOURS)
+        self._remind()
+        self.assertEqual(self.sent, [])
+
     def test_a_feature_blocked_in_a_phase_sends_one_message_for_the_phase(self):
         phase = Watched(self.watched.folder, "feat/phases/01")
         phase.log({"ev": "report", "task": "task-1"})
