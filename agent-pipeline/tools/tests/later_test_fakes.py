@@ -1,0 +1,167 @@
+"""Shared fakes of the later.md loop tests: the project checkout, the outside world of a wake (commands, sessions, sends), and the helpers that build a temp project with its store, batch and landing."""
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+from pipeline.configuration import (
+    DONE,
+    EV_REPORT,
+    LANDING_STEPS,
+    LATER_BATCH_PREFIX,
+    LATER_NOTES_PATH,
+    LATER_PLAN_CMD_NAME,
+    LATER_RETRO_DIR,
+    LATER_RETRO_NUMBERS_FILE,
+    ORCH_LOG,
+    WORK_DIR,
+)
+from pipeline.later_batch import write_batch
+from pipeline.later_file import LaterStore
+from pipeline.later_ports import LoopPorts
+from pipeline.later_state import BatchState, LoopState
+from pipeline.later_wake import WakeSettings
+
+NOW = datetime(2026, 12, 25, 10, 0, 0, tzinfo=UTC)
+BATCH = "later-auto-20261225-100000"
+PROJECT = "proj"
+
+
+@dataclass
+class FakeGit:
+    """The checkout of the project: its branch state and the finish steps, recorded."""
+
+    dirty: bool = False
+    current: str = "main"
+    release: str = "main"
+    parks: int = 0
+    updates: int = 0
+
+    def release_branch(self) -> str:
+        return self.release
+
+    def branch(self) -> str:
+        return self.current
+
+    def is_dirty(self) -> bool:
+        return self.dirty
+
+    def update_release(self) -> str:
+        self.updates += 1
+        return ""
+
+    def park(self) -> str:
+        self.parks += 1
+        return ""
+
+
+@dataclass
+class FakePorts:
+    """The outside world of a wake: the commands and sessions it runs and the texts it sends, recorded. The driver lands the batch unless `driver_code` says otherwise."""
+
+    driver_code: int = 0
+    plan_code: int = 0
+    on_driver: Callable[[Path], None] | None = None
+    send_ok: bool = True
+    commands: list = field(default_factory=list)
+    sessions: list = field(default_factory=list)
+    session_envs: list = field(default_factory=list)
+    sent: list = field(default_factory=list)
+
+    def command(self, args, cwd, env, log_path) -> int:
+        self.commands.append(list(args))
+        if LATER_PLAN_CMD_NAME in args:
+            return self.plan_code
+        if self.on_driver is not None:
+            self.on_driver(cwd)
+        return self.driver_code
+
+    def session(self, prompt, cwd, env) -> dict[str, float]:
+        self.sessions.append(prompt)
+        self.session_envs.append(dict(env))
+        return {}
+
+    def send(self, text) -> bool:
+        if self.send_ok:
+            self.sent.append(text)
+        return self.send_ok
+
+    def now(self) -> datetime:
+        return NOW
+
+    def as_ports(self) -> LoopPorts:
+        return LoopPorts(git=_no_git, command=self.command, session=self.session, send=self.send, now=self.now)
+
+
+def _no_git(args, cwd) -> str:
+    raise AssertionError(f"the wake reads git through its settings, not the port: {args}")
+
+
+def _settings(git: FakeGit, *, resume_max: int = 3, retries: int = 0) -> WakeSettings:
+    return WakeSettings(
+        git=git,
+        launcher=None,
+        replans=1,
+        retries=retries,
+        resume_max=resume_max,
+        block_files=lambda _batch: (),
+        retro_command=lambda _batch: ("never-run",),
+        pause_command="cs-later pause",
+        message_limit=4096,
+    )
+
+
+def _store(repo: Path, batch: str | None = None) -> LaterStore:
+    return LaterStore(repo / LATER_NOTES_PATH, PROJECT, batch)
+
+
+def _project(tmp_path: Path) -> Path:
+    repo = tmp_path / PROJECT
+    (repo / ".notes").mkdir(parents=True)
+    return repo
+
+
+def _batch_dir(repo: Path) -> Path:
+    return next(path for path in (repo / WORK_DIR).iterdir() if path.name.startswith(LATER_BATCH_PREFIX))
+
+
+def _land(repo: Path) -> None:
+    """Write the landing step of the driver into the batch's orch log, the way a real driver run does."""
+    stage = _batch_dir(repo)
+    (stage / ORCH_LOG).write_text(json.dumps({"ev": EV_REPORT, "task": LANDING_STEPS[0], "verdict": DONE}) + "\n", encoding="utf-8")
+    _write_numbers(stage)
+
+
+def _write_numbers(stage: Path) -> None:
+    """The retro numbers file with no signal line: the retro then runs no command and no session."""
+    numbers = stage / LATER_RETRO_DIR / LATER_RETRO_NUMBERS_FILE
+    numbers.parent.mkdir(parents=True, exist_ok=True)
+    numbers.write_text("", encoding="utf-8")
+
+
+def _open_batch(repo: Path, store: LaterStore, phase: str, resumes: int = 0) -> None:
+    """An open batch saved in `phase` with the open entries of `store`, its folder written as a start writes it."""
+    folder = repo / WORK_DIR / BATCH
+    folder.mkdir(parents=True)
+    entries = store.entries()
+    write_batch(folder, store.entries(include_blocked=True))
+    LoopState(repo).save_batch(
+        BatchState(
+            batch=BATCH,
+            ids=tuple(entry.id for entry in entries),
+            origins=tuple(entry.origin for entry in entries),
+            titles=tuple(entry.problem for entry in entries),
+            phase=phase,
+            replans=0,
+            retries=0,
+            resumes=resumes,
+            started=NOW.isoformat(),
+            note="",
+        )
+    )
+
+
+def _add(store: LaterStore, problem: str) -> str:
+    return store.add("bug", problem, "fixed").id

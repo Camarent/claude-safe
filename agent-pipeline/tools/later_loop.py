@@ -18,7 +18,8 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pipeline import claude, later_timer
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
+from pipeline import claude, gitx, later_timer
 from pipeline import session as session_mod
 from pipeline.configuration import LAUNCHER_KEY, ORCH_LOG, WORK_DIR, tool_cmd
 from pipeline.configuration.later import LATER_WRAPPER
@@ -65,7 +66,7 @@ def real_ports(repo: Path) -> tuple[LoopPorts, WakeSettings]:
     loop_cfg = cfg.get(LATER_LOOP_KEY, LATER_LOOP_DEFAULT)
     secrets_path = Path.home() / LATER_SECRETS_PATH
     ports = LoopPorts(
-        git=_git_output,
+        git=lambda args, cwd: gitx.out(cwd, *args),
         command=_command_exit,
         session=_session_usage,
         send=make_sender(loop_cfg[LATER_LOOP_SENDER_KEY], secrets_path, http_post),
@@ -107,11 +108,6 @@ def _retro_command(repo: Path, batch: str) -> list[str]:
     folder = repo / WORK_DIR / batch
     numbers = folder / LATER_RETRO_DIR / LATER_RETRO_NUMBERS_FILE
     return [*shlex.split(tool_cmd(LATER_RETRO_NUMBERS_SCRIPT)), "--verdict", "--orch", str(folder / ORCH_LOG), "--out", str(numbers)]
-
-
-def _git_output(args: Sequence[str], cwd: Path) -> str:
-    """Run git with ARGS in CWD and -> its stdout. A failing git raises CalledProcessError."""
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
 def _command_exit(args: Sequence[str], cwd: Path, env: Mapping[str, str] | None, log_path: Path) -> int:

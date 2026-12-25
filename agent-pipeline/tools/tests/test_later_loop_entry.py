@@ -1,91 +1,157 @@
-"""The entry point of the later.md loop, cs-later-loop: the --project arguments, the per-project failure rule, the refusal without ports, the real ports named only in the __main__ block, and the import rule of the later modules."""
+"""The entry point of the later.md loop, cs-later-loop: the --project arguments, the per-project failure rule, the refusal without ports, the real ports named only in the __main__ block, the import rule of the later modules, and the run under python -I."""
 
 import ast
+import io
 import json
 import subprocess
+import sys
 import tempfile
-from collections.abc import Iterator
+import unittest
 from pathlib import Path
 from unittest import mock
 
-import later_loop
-import pytest
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))  # -I drops the script dir; the tests import the tool modules by name
+
+import later_loop  # needs the sys.path insert above
 from pipeline.configuration import BLOCKED_FILE, GAPS_FILE, LATER_RETRO_DIR, LATER_RETRO_NUMBERS_FILE, ORCH_LOG, WORK_DIR
 from pipeline.later_state import LoopState
-from tests.test_later_wake import FakeGit, FakePorts, _add, _land, _project, _settings, _store
+from tests.later_test_fakes import FakeGit, FakePorts, _add, _land, _project, _settings, _store
 
-TOOLS = Path(__file__).resolve().parents[1]
 LATER_MODULES = [*sorted((TOOLS / "pipeline").glob("later_*.py")), TOOLS / "later_loop.py", TOOLS / "later.py"]
 ENTRY = TOOLS / "later_loop.py"
 
 
-@pytest.fixture
-def tmp_path() -> Iterator[Path]:
-    with tempfile.TemporaryDirectory() as tmp:
-        yield Path(tmp)
+class LoopEntryTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp_path = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
+    def test_entry_runs_under_python_isolated_mode(self):
+        done = subprocess.run([sys.executable, "-I", str(ENTRY), "--help"], capture_output=True, text=True, check=False)
 
-def test_failure_in_one_project_is_logged_and_the_next_project_still_runs(tmp_path, caplog):
-    crashing = _project(tmp_path / "crashing")
-    healthy = _project(tmp_path / "healthy")
-    _add(_store(crashing), "a bug")
-    _add(_store(healthy), "another bug")
+        self.assertEqual(done.returncode, 0, done.stderr)
 
-    def crash(cwd):
-        raise RuntimeError("driver crashed")
+    def test_failure_in_one_project_is_logged_and_the_next_project_still_runs(self):
+        crashing = _project(self.tmp_path / "crashing")
+        healthy = _project(self.tmp_path / "healthy")
+        _add(_store(crashing), "a bug")
+        _add(_store(healthy), "another bug")
 
-    def build(repo: Path):
-        if repo.name == "crashing":
-            return FakePorts(on_driver=crash).as_ports(), _settings(FakeGit())
-        return FakePorts(on_driver=lambda cwd: _land(healthy)).as_ports(), _settings(FakeGit())
+        def crash(cwd):
+            raise RuntimeError("driver crashed")
 
-    code = later_loop.main(["run", "--project", str(crashing), "--project", str(healthy)], build)
+        def build(repo: Path):
+            if repo.name == "crashing":
+                return FakePorts(on_driver=crash).as_ports(), _settings(FakeGit())
+            return FakePorts(on_driver=lambda cwd: _land(healthy)).as_ports(), _settings(FakeGit())
 
-    assert code == 1
-    assert f"loop wake of {crashing.resolve()} failed" in caplog.messages
-    assert LoopState(crashing).load_batch() is not None
-    assert LoopState(crashing).take_lock()
-    LoopState(crashing).give_lock()
-    assert [row.result for row in LoopState(healthy).read_history()] == ["synced"]
+        with self.assertLogs(later_loop.logger, level="ERROR") as logs:
+            code = later_loop.main(["run", "--project", str(crashing), "--project", str(healthy)], build)
 
+        self.assertEqual(code, 1)
+        self.assertIn(f"loop wake of {crashing.resolve()} failed", [record.getMessage() for record in logs.records])
+        self.assertIsNotNone(LoopState(crashing).load_batch())
+        self.assertTrue(LoopState(crashing).take_lock())
+        LoopState(crashing).give_lock()
+        self.assertEqual([row.result for row in LoopState(healthy).read_history()], ["synced"])
 
-def test_no_project_named_prints_how_to_name_one_and_exits_2(capsys):
+    def test_no_project_named_prints_how_to_name_one_and_exits_2(self):
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            code = later_loop.main(["run"], lambda repo: (FakePorts().as_ports(), _settings(FakeGit())))
 
-    code = later_loop.main(["run"], lambda repo: (FakePorts().as_ports(), _settings(FakeGit())))
+        self.assertEqual(code, 2)
+        self.assertIn("--project", err.getvalue())
 
-    assert code == 2
-    assert "--project" in capsys.readouterr().err
+    def test_main_without_ports_refuses_and_starts_no_process(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
 
+        with (
+            mock.patch.object(subprocess, "run", autospec=True, side_effect=AssertionError("a process started")),
+            mock.patch.object(subprocess, "Popen", autospec=True, side_effect=AssertionError("a process started")),
+        ):
+            code = later_loop.main(["run", "--project", str(repo)])
 
-def test_main_without_ports_refuses_and_starts_no_process(tmp_path):
-    repo = _project(tmp_path)
-    _add(_store(repo), "a bug")
+        self.assertEqual(code, 1)
+        self.assertIsNone(LoopState(repo).load_batch())
 
-    with (
-        mock.patch.object(subprocess, "run", autospec=True, side_effect=AssertionError("a process started")),
-        mock.patch.object(subprocess, "Popen", autospec=True, side_effect=AssertionError("a process started")),
-    ):
-        code = later_loop.main(["run", "--project", str(repo)])
+    def test_real_settings_pass_the_batch_block_files_through(self):
+        repo = _project(self.tmp_path)
+        (repo / "pipeline.json").write_text(
+            json.dumps({"branch_release": "main", "later_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3}}),
+            encoding="utf-8",
+        )
+        batch = repo / WORK_DIR / "later-auto-20260101-000000"
+        batch.mkdir(parents=True)
+        (batch / BLOCKED_FILE).write_text("blocked\n", encoding="utf-8")
+        (batch / GAPS_FILE).write_text("gap\n", encoding="utf-8")
 
-    assert code == 1
-    assert LoopState(repo).load_batch() is None
+        _ports, settings = later_loop.real_ports(repo)
 
+        self.assertEqual(settings.block_files(batch.name), (BLOCKED_FILE, GAPS_FILE))
+        self.assertEqual(settings.block_files("later-auto-missing"), ())
 
-def test_real_settings_pass_the_batch_block_files_through(tmp_path):
-    repo = _project(tmp_path)
-    (repo / "pipeline.json").write_text(
-        json.dumps({"branch_release": "main", "later_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3}}),
-        encoding="utf-8",
-    )
-    batch = repo / WORK_DIR / "later-auto-20260101-000000"
-    batch.mkdir(parents=True)
-    (batch / BLOCKED_FILE).write_text("blocked\n", encoding="utf-8")
-    (batch / GAPS_FILE).write_text("gap\n", encoding="utf-8")
+    def test_real_ports_are_built_only_in_the_main_block(self):
+        tree = ast.parse(ENTRY.read_text(encoding="utf-8"))
+        guarded = [node for node in tree.body if _main_guard_test(node)]
+        real_refs = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "real_ports"]
+        inside_main = [node for guard in guarded for node in ast.walk(guard) if node in real_refs]
 
-    _ports, settings = later_loop.real_ports(repo)
+        self.assertTrue(real_refs)
+        self.assertEqual(real_refs, inside_main)
 
-    assert settings.block_files(batch.name) == (BLOCKED_FILE, GAPS_FILE)
-    assert settings.block_files("later-auto-missing") == ()
+    def test_later_module_imports_only_at_module_level(self):
+        for path in LATER_MODULES:
+            with self.subTest(module=path.name):
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                inside_function = [
+                    node
+                    for scope in ast.walk(tree)
+                    if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+                    for node in ast.walk(scope)
+                    if isinstance(node, (ast.Import, ast.ImportFrom))
+                ]
+
+                self.assertEqual(inside_function, [])
+
+    def test_paused_project_exits_0(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "a bug")
+        LoopState(repo).pause()
+
+        code = later_loop.main(["run", "--project", str(repo)], lambda _repo: (FakePorts().as_ports(), _settings(FakeGit())))
+
+        self.assertEqual(code, 0)
+
+    def test_real_retro_command_writes_the_numbers_of_the_batch_with_the_shared_tool(self):
+        repo = _project(self.tmp_path)
+        (repo / "pipeline.json").write_text(
+            json.dumps({"branch_release": "main", "later_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3}}), encoding="utf-8"
+        )
+
+        _ports, settings = later_loop.real_ports(repo)
+        argv = list(settings.retro_command("later-auto-1"))
+
+        batch = repo / WORK_DIR / "later-auto-1"
+        script = Path(argv[2])
+        self.assertEqual(argv[:2], ["python3", "-I"])
+        self.assertEqual(script, TOOLS / "retro" / "retro_numbers.py")
+        self.assertTrue(script.is_file())
+        self.assertEqual(argv[3:], ["--verdict", "--orch", str(batch / ORCH_LOG), "--out", str(batch / LATER_RETRO_DIR / LATER_RETRO_NUMBERS_FILE)])
+
+    def test_command_output_is_appended_to_the_log(self):
+        log = self.tmp_path / "loop.log"
+        outputs = iter(["first\n", "second\n"])
+
+        def fake_run(args, **kwargs):
+            kwargs["stdout"].write(next(outputs))
+            return subprocess.CompletedProcess(args, 0)
+
+        with mock.patch.object(subprocess, "run", autospec=True, side_effect=fake_run):
+            later_loop._command_exit(["one"], self.tmp_path, None, log)
+            later_loop._command_exit(["two"], self.tmp_path, None, log)
+
+        self.assertEqual(log.read_text(encoding="utf-8"), "first\nsecond\n")
 
 
 def _main_guard_test(node: ast.AST) -> bool:
@@ -93,64 +159,5 @@ def _main_guard_test(node: ast.AST) -> bool:
     return isinstance(node, ast.If) and isinstance(node.test, ast.Compare) and isinstance(node.test.left, ast.Name) and node.test.left.id == "__name__"
 
 
-def test_real_ports_are_built_only_in_the_main_block():
-    tree = ast.parse(ENTRY.read_text(encoding="utf-8"))
-    guarded = [node for node in tree.body if _main_guard_test(node)]
-    real_refs = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "real_ports"]
-    inside_main = [node for guard in guarded for node in ast.walk(guard) if node in real_refs]
-
-    assert real_refs and real_refs == inside_main
-
-
-@pytest.mark.parametrize("path", LATER_MODULES, ids=lambda p: p.name)
-def test_later_module_imports_only_at_module_level(path):
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    inside_function = [
-        node
-        for scope in ast.walk(tree)
-        if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
-        for node in ast.walk(scope)
-        if isinstance(node, (ast.Import, ast.ImportFrom))
-    ]
-
-    assert inside_function == [], path.name
-
-
-def test_paused_project_exits_0(tmp_path):
-    repo = _project(tmp_path)
-    _add(_store(repo), "a bug")
-    LoopState(repo).pause()
-
-    code = later_loop.main(["run", "--project", str(repo)], lambda _repo: (FakePorts().as_ports(), _settings(FakeGit())))
-
-    assert code == 0
-
-
-def test_real_retro_command_writes_the_numbers_of_the_batch_with_the_shared_tool(tmp_path):
-    repo = _project(tmp_path)
-    (repo / "pipeline.json").write_text(
-        json.dumps({"branch_release": "main", "later_loop": {"sender": "none", "replans": 1, "retry_sessions": 2, "resume_max": 3}}), encoding="utf-8"
-    )
-
-    _ports, settings = later_loop.real_ports(repo)
-    argv = list(settings.retro_command("later-auto-1"))
-
-    batch = repo / WORK_DIR / "later-auto-1"
-    script = Path(argv[2])
-    assert argv[:2] == ["python3", "-I"] and script == TOOLS / "retro" / "retro_numbers.py" and script.is_file()
-    assert argv[3:] == ["--verdict", "--orch", str(batch / ORCH_LOG), "--out", str(batch / LATER_RETRO_DIR / LATER_RETRO_NUMBERS_FILE)]
-
-
-def test_command_output_is_appended_to_the_log(tmp_path):
-    log = tmp_path / "loop.log"
-    outputs = iter(["first\n", "second\n"])
-
-    def fake_run(args, **kwargs):
-        kwargs["stdout"].write(next(outputs))
-        return subprocess.CompletedProcess(args, 0)
-
-    with mock.patch.object(subprocess, "run", autospec=True, side_effect=fake_run):
-        later_loop._command_exit(["one"], tmp_path, None, log)
-        later_loop._command_exit(["two"], tmp_path, None, log)
-
-    assert log.read_text(encoding="utf-8") == "first\nsecond\n"
+if __name__ == "__main__":
+    unittest.main()
