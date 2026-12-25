@@ -15,6 +15,8 @@ BACKLOG_LOCK_WAIT_S = 10.0  # seconds a writer waits for the backlog.md lock bef
 BACKLOG_DETAIL_DIR = "backlog-detail"  # the folder under .notes that holds the long text of an entry
 BACKLOG_ID_PREFIX = "L"  # the letter that opens every entry id (L12)
 BACKLOG_DETAIL_SUFFIX = ".md"  # the extension of a detail file, named by the id of its entry
+BACKLOG_MOVE_DETAIL_SUFFIX = "-detail"  # cs-backlog move: appended to the source stem to name the source's detail folder
+BACKLOG_MERGE_ATTR = "merge=union"  # the git attribute that lets two branches append to the backlog file without a conflict
 ENV_BACKLOG_BATCH = "CS_BACKLOG_BATCH"  # env var that overrides the batch folder name (BACKLOG_BATCH)
 BACKLOG_BATCH = "backlog-batch"  # the batch folder name when neither the flag nor the env var names one
 BACKLOG_AGENT_SUBCOMMANDS = ("add", "list")  # the only cs-backlog subcommands an agent may run (cmd_guard denies the rest)

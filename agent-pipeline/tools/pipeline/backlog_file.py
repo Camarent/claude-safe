@@ -149,7 +149,7 @@ def fit_text(text: str, limit: int) -> str:
 
 
 @contextlib.contextmanager
-def _folder_lock(folder: Path, wait_s: float) -> Generator[None]:
+def folder_lock(folder: Path, wait_s: float) -> Generator[None]:
     """Hold an exclusive flock on `folder` (dropped when the fd closes). Waits up to `wait_s` seconds, then raises BacklogLockError."""
     folder.mkdir(parents=True, exist_ok=True)
     fd = os.open(folder, os.O_RDONLY)
@@ -168,7 +168,7 @@ def _folder_lock(folder: Path, wait_s: float) -> Generator[None]:
         os.close(fd)
 
 
-def _read_lines(path: Path) -> list[str]:
+def read_lines(path: Path) -> list[str]:
     """-> the lines of the file without their line ends; [] when the file is absent."""
     if not path.exists():
         return []
@@ -178,7 +178,7 @@ def _read_lines(path: Path) -> list[str]:
     return lines
 
 
-def _write_body(path: Path, body: Sequence[str], floor: int) -> None:
+def write_body(path: Path, body: Sequence[str], floor: int) -> None:
     """Atomic replace of the file: the next-id mark on top (never below `floor`), then `body`."""
     text_lines = [line for line in body if not is_mark(line)]
     mark = f"<!-- {BACKLOG_NEXT_ID_MARK}: L{max(floor, next_number(text_lines))} -->"
@@ -213,7 +213,7 @@ class BacklogStore:
         self._clock = clock
 
     def _lines(self) -> list[str]:
-        return _read_lines(self.path)
+        return read_lines(self.path)
 
     def entries(self, *, include_blocked: bool = False) -> list[Entry]:
         """-> the parsed entries in file order; blocked ones only when `include_blocked`."""
@@ -226,10 +226,10 @@ class BacklogStore:
 
     def mutate(self, change: Callable[[list[str]], tuple[list[str], T]]) -> T:
         """Run `change(lines)` under the lock, write the body it returns and give back its result. The next-id mark never goes back."""
-        with _folder_lock(self.path.parent, self._wait_s):
+        with folder_lock(self.path.parent, self._wait_s):
             lines = self._lines()
             body, result = change(lines)
-            _write_body(self.path, body, next_number(lines))
+            write_body(self.path, body, next_number(lines))
         return result
 
     def _find(self, lines: Sequence[str], entry_id: str) -> int:

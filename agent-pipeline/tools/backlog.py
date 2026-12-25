@@ -8,6 +8,7 @@
     cs-backlog block ID --clear [--repo R]                                        release the entry ID
     cs-backlog pause | resume [--repo R]                                          set or clear the loop's pause flag
     cs-backlog convert --map PATH [--repo R]                                      convert old unparsed lines through a JSON map file
+    cs-backlog move --from PATH [--repo R]                                        fold an existing queue file into the backlog file, then remove it
 
 --repo defaults to the main checkout of the current directory, so a worktree writes to the main checkout's file.
 The batch name comes from the ENV_BACKLOG_BATCH variable: with it, the origin of an added entry is project@batch."""
@@ -22,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 from pipeline.backlog_convert import convert, load_map
 from pipeline.backlog_file import BacklogError, BacklogStore, backlog_store, main_checkout, render_line
+from pipeline.backlog_move import move
 from pipeline.backlog_state import LoopState
 from pipeline.configuration import BACKLOG_KINDS
 
@@ -81,6 +83,11 @@ def _convert(args: argparse.Namespace, repo: Path, environ: Mapping[str, str]) -
         print(f"unparsed: {line}")
 
 
+def _move(args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) -> None:
+    for line in move(repo, args.source):
+        print(line)
+
+
 def _pause(_args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) -> None:
     LoopState(repo).pause()
     print("paused")
@@ -122,6 +129,9 @@ def _parser() -> argparse.ArgumentParser:
 
     convert_sub = command("convert", _convert, "convert old unparsed lines through a JSON map file")
     convert_sub.add_argument("--map", required=True, metavar="PATH", help="the JSON map file: a list of {match, kind, problem, done} items")
+
+    move_sub = command("move", _move, "fold an existing queue file into the backlog file, then remove it")
+    move_sub.add_argument("--from", dest="source", required=True, metavar="PATH", help="the queue file to move, relative to the repo")
 
     command("pause", _pause, "stop the loop from starting a batch")
     command("resume", _resume, "let the loop start batches again")
