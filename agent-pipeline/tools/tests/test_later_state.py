@@ -7,6 +7,7 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
@@ -145,6 +146,31 @@ class OutboxTest(unittest.TestCase):
         self.assertEqual(state.read_outbox(), ["first line", "second\nline"])
         state.clear_outbox()
         self.assertEqual(state.read_outbox(), [])
+
+
+class AtomicWriteTest(unittest.TestCase):
+    def test_failed_batch_write_keeps_the_old_batch(self):
+        state = _state()
+        old = _batch()
+        state.save_batch(old)
+        with mock.patch("pipeline.util.os.fsync", autospec=True, side_effect=OSError("disk full")), self.assertRaises(OSError):
+            state.save_batch(_batch(phase="landed"))
+        self.assertEqual(state.load_batch(), old)
+        self.assertEqual(sorted(p.name for p in state.folder.iterdir()), [LATER_LOOP_BATCH_FILE])
+
+    def test_failed_outbox_write_keeps_the_old_outbox(self):
+        state = _state()
+        state.save_outbox(["kept"])
+        with mock.patch("pipeline.util.os.fsync", autospec=True, side_effect=OSError("disk full")), self.assertRaises(OSError):
+            state.save_outbox(["lost", "too"])
+        self.assertEqual(state.read_outbox(), ["kept"])
+
+    def test_failed_last_skip_write_keeps_the_old_reason(self):
+        state = _state()
+        state.save_last_skip("old reason")
+        with mock.patch("pipeline.util.os.fsync", autospec=True, side_effect=OSError("disk full")), self.assertRaises(OSError):
+            state.save_last_skip("new reason")
+        self.assertEqual(state.read_last_skip(), "old reason")
 
 
 class LoopPortsTest(unittest.TestCase):

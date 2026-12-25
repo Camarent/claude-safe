@@ -18,6 +18,7 @@ from .configuration import (
     LATER_LOOP_STATE_VERSION,
     WORK_DIR,
 )
+from .util import write_text
 
 
 class LaterStateError(ValueError):
@@ -73,8 +74,8 @@ def _read_object(path: Path) -> dict[str, Any]:
 
 
 def _write_object(path: Path, payload: dict[str, Any]) -> None:
-    """Write `payload` as one JSON object, stamped with the state version."""
-    path.write_text(json.dumps({"version": LATER_LOOP_STATE_VERSION, **payload}) + "\n", encoding="utf-8")
+    """Write `payload` as one JSON object, stamped with the state version. The write is atomic: a cut write leaves the old file."""
+    write_text(path, json.dumps({"version": LATER_LOOP_STATE_VERSION, **payload}) + "\n")
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,7 +192,7 @@ class LoopState:
         """Replace the outbox with `texts`, oldest first."""
         self._make_folder()
         lines = "".join(json.dumps({"text": text}) + "\n" for text in texts)
-        self._file(LATER_LOOP_OUTBOX_FILE).write_text(lines, encoding="utf-8")
+        write_text(self._file(LATER_LOOP_OUTBOX_FILE), lines)
 
     def read_outbox(self) -> list[str]:
         """-> the unsent texts, oldest first."""
