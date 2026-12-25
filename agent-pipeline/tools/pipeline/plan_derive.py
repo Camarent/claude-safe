@@ -57,6 +57,39 @@ def task_paths(a, repo) -> list[str]:
     return out
 
 
+def _field_values(txt, head) -> list[str]:
+    """-> the text after HEAD on each line of TXT that starts with HEAD (before any ADDENDUM: a retry note is never a field)."""
+    return re.findall(rf"(?m)^{re.escape(head)}(.*)$", txt.split("## ADDENDUM")[0])
+
+
+def text_paths(txt, repo) -> list[str]:
+    """-> the paths the task file text TXT names: its Also and Outputs lines, the files its Done line names and the test files of its Test lines, each once (the same rule as task_paths)."""
+    tracked = _tracked(repo)
+    given = [p for line in (*_field_values(txt, "Also: "), *_field_values(txt, "Outputs: ")) for p in pf.csv(line)]
+    named = _resolve(_words("".join(_field_values(txt, "Done: "))), tracked, repo)
+    for line in _field_values(txt, "Test: "):
+        named += [p for p in _resolve(_words(line), tracked, repo) if os.path.basename(p).startswith(TEST_PREFIX)]
+    return list(dict.fromkeys([*given, *named]))
+
+
+def recomputed_paths(old, new, repo) -> list[str]:
+    """-> the Predicted paths after an edit: the paths the new text NEW names, then the old Predicted paths the old text OLD did not name (hand-given), each once. A PlanError when there are none."""
+    hand = [p for p in pf.paths_in(old) if p not in text_paths(old, repo)]
+    out = list(dict.fromkeys([*text_paths(new, repo), *hand]))
+    if not out:
+        raise pf.PlanError("the task names no file: name a file in --done or --test, or give --field paths")
+    return out
+
+
+def recomputed_affected(old, paths, repo) -> str:
+    """-> the Affected tests value after an edit that gives PATHS: the entries the old text gave by hand (those its old Predicted paths did not compute), then the computed tests of PATHS."""
+    old_paths = pf.paths_in(old)
+    computed = set(pf.csv(plan_affected_set.with_computed("none", repo, old_paths)))
+    value = next(iter(pf.AFFECTED_RE.findall(old)), "")
+    hand = [w for w in pf.csv(value) if w.lower().rstrip(".") != "none" and w not in computed]
+    return plan_affected_set.with_computed(",".join(hand) or "none", repo, paths)
+
+
 def affected_value(a, paths) -> str:
     """The `Affected tests:` value: the --affected entries (`none` adds nothing), then every test file that imports PATHS (expected_tests) not already listed by path or bare name; `none` when both are empty."""
     return plan_affected_set.with_computed(a.affected, a.dir, paths)

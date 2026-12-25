@@ -74,7 +74,7 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/audit/gate_tail.py:8 | _WARN | regex | which gate output lines are warnings | none: tool-output parsing | - | keep |
 | agent-pipeline/tools/audit/qualityrun.py:94 | run_audit | regex | which findings file the audit run wrote | none: tool-output parsing | - | keep |
 | agent-pipeline/tools/audit/swallow_scan.py:92 | scan_tree | string | which files are scanned for swallowed errors | none: file name suffix | - | keep |
-| agent-pipeline/tools/audit/taskgates.py:103 | _collision_file | regex | which test file a red output names | none: tool-output parsing | - | keep |
+| agent-pipeline/tools/audit/taskgates.py:104 | _collision_file | regex | which test file a red output names | none: tool-output parsing | - | keep |
 | agent-pipeline/tools/cmd_guard.py:167 | SERVE_BIND | regex | whether a http.server start binds loopback | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/cmd_guard.py:272 | REDIRECT_SUBST | regex | whether a segment redirects or substitutes | none: command guard on the Bash command text | - | keep |
 | agent-pipeline/tools/cmd_guard.py:144 | shell_c_bodies | regex | bodies of shell -c calls | none: command guard on the Bash command text | - | keep |
@@ -188,7 +188,7 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/localmodel/localdev_pack.py:55 | DEF_RE | regex | which hits are definitions | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/localmodel/localdev_pack.py:31 | cite_check | regex | which cited lines of a model pack exist | none: parses a model's own reply or call format | - | keep |
 | agent-pipeline/tools/localmodel/localdev_pack.py:58 | goal_identifiers | regex | identifiers searched for a pack | none: navigation or context lookup, changes no route | - | keep |
-| agent-pipeline/tools/localmodel/plan_context.py:229 | REQUEST_PATH_RE | regex | paths named in a request used as leads | none: navigation or context lookup, changes no route | - | keep |
+| agent-pipeline/tools/localmodel/plan_context.py:235 | REQUEST_PATH_RE | regex | paths named in a request used as leads | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/localmodel/vibe_bakeoff.py:43 | ID_RE | regex | model ids in a reply | none: parses a model's own reply or call format | - | keep |
 | agent-pipeline/tools/localmodel/vibe_bakeoff.py:44 | DROPPED_NONE_RE | regex | whether nothing was dropped | none: parses a model's own reply or call format | - | keep |
 | agent-pipeline/tools/retro/ab_caveman.py:34 | BLOCK_RE | regex | block removed for the comparison arm | none: retro analysis, changes no route | - | keep |

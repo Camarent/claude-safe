@@ -455,7 +455,9 @@ def set_task_field(txt, tid, field, value) -> str:
     pre = TASK_FIELDS[field] or ""  # None only for "title", handled above
     if field == "affected" and not AFFECTED_RE.search(txt):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
-    if field in ("inputs", "pinned") and not re.search(r"(?im)^" + re.escape(pre.strip()), txt):  # no line yet: it goes right after the Predicted paths line
+    if field in ("inputs", "pinned", "also") and not re.search(
+        r"(?im)^" + re.escape(pre.strip()), txt
+    ):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
     pat = r"Predicted paths: " if field == "paths" else re.escape(pre)
     return re.sub(r"(?m)^" + pat + r".*$", lambda m: pre + value, txt, count=1)
