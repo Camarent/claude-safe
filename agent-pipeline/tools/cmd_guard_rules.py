@@ -6,7 +6,18 @@ import os
 import re
 import shlex
 
-from pipeline.configuration import BUSY_LOOP_NOOP, BUSY_LOOP_WAIT, SED_PRINT_SCRIPT, SERVE_SCRIPT, SERVE_SUBCOMMANDS, SERVE_WRAPPER
+from pipeline.configuration import (
+    BUSY_LOOP_NOOP,
+    BUSY_LOOP_WAIT,
+    LATER_AGENT_SUBCOMMANDS,
+    LATER_LOOP_SCRIPT,
+    LATER_SCRIPT,
+    LATER_WRAPPER,
+    SED_PRINT_SCRIPT,
+    SERVE_SCRIPT,
+    SERVE_SUBCOMMANDS,
+    SERVE_WRAPPER,
+)
 from pipeline.qrun_chain import strip_prefix
 from pipeline.serve_rule import start_refusal
 
@@ -111,4 +122,28 @@ def servectl_why(segs):
             why = start_refusal(inner, os.getcwd())  # same rule as servectl.py start
             if why:
                 return f"{why} Denied by cmd_guard before it reaches servectl."
+    return ""
+
+
+def later_why(segs):
+    """-> deny reason for an agent's cs-later call (LATER_WRAPPER or LATER_SCRIPT) whose subcommand is not in LATER_AGENT_SUBCOMMANDS, or for any call of the unattended loop script (LATER_LOOP_SCRIPT); else ''. cmd_guard runs it for agent sessions only."""
+    allowed = ", ".join(LATER_AGENT_SUBCOMMANDS)
+    for seg in segs:
+        # a word opening a command substitution or group (`$(cs-later`, a backtick, `(`, `{`) keeps its command name
+        words = [w.strip("\"'").lstrip("$`({") for w in parse(seg)[1].split()]
+        if any(os.path.basename(w) == LATER_LOOP_SCRIPT for w in words):
+            return (
+                "The later.md loop runs only from its timer, never from an agent session. Leave the loop alone and file the entry with `"
+                + LATER_WRAPPER
+                + " add`."
+            )
+        at = next((i for i, w in enumerate(words) if os.path.basename(w) in (LATER_WRAPPER, LATER_SCRIPT)), None)
+        if at is None:
+            continue
+        sub = words[at + 1] if at + 1 < len(words) else ""
+        if sub not in LATER_AGENT_SUBCOMMANDS:
+            return (
+                f"An agent may run only {allowed} of cs-later: `{LATER_WRAPPER} add ...` files a later.md entry, `{LATER_WRAPPER} list` shows the open ones. "
+                "Other subcommands belong to the lead."
+            )
     return ""

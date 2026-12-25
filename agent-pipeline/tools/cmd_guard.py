@@ -40,6 +40,7 @@ __all__ = [  # the names moved to cmd_guard_rules.py: re-exported here so the en
     "sed_why",
     "_sed_bad",
     "servectl_why",
+    "later_why",
     "busy_loop_why",
 ]
 
@@ -53,6 +54,7 @@ try:
         _sed_bad,
         _sed_scripts,
         busy_loop_why,
+        later_why,
         parse,
         sed_why,
         servectl_why,
@@ -425,12 +427,12 @@ def segments_why(segs):
     return ""
 
 
-def verdict_rule(cmd):
-    """-> (rule, deny reason) or ('', '') when allowed; the rule names the check that denied (denial log)."""
+def verdict_rule(cmd, agent=False):
+    """-> (rule, deny reason) or ('', '') when allowed; the rule names the check that denied (denial log). AGENT: the call comes from an agent session (the hook payload has agent_type), so the cs-later rule applies."""
     if IMPORT_FAILURE:
         return "import", IMPORT_FAILURE
     for body in shell_c_bodies(cmd):
-        rule, why = verdict_rule(body)
+        rule, why = verdict_rule(body, agent)
         if why:
             return rule, why
     text = strip_quotes(cmd)
@@ -441,7 +443,7 @@ def verdict_rule(cmd):
         ("servectl", lambda: servectl_why(segs)),
         ("sed", lambda: sed_why(unquoted_segments(cmd, text))),
         ("busy_loop", lambda: busy_loop_why(text)),
-    ):
+    ) + ((("later", lambda: later_why(segs)),) if agent else ()):
         reason = why()
         if reason:
             return rule, reason
@@ -449,22 +451,24 @@ def verdict_rule(cmd):
     return ("segments", reason) if reason else ("", "")
 
 
-def verdict(cmd):
+def verdict(cmd, agent=False):
     """-> deny reason or ''."""
-    return verdict_rule(cmd)[1]
+    return verdict_rule(cmd, agent)[1]
 
 
 def check():
     try:
-        tool_input = json.load(sys.stdin).get("tool_input", {})
+        payload = json.load(sys.stdin)
+        tool_input = payload.get("tool_input", {})
         cmd = tool_input.get("command", "")
     except (ValueError, AttributeError):
         return 0
     cmd = cmd if isinstance(cmd, str) else ""
-    rule, why = verdict_rule(cmd)
+    agent = bool(payload.get("agent_type"))  # an agent session (a subagent) names its agent_type; the lead's hook payload does not
+    rule, why = verdict_rule(cmd, agent)
     if not why or rule == "cd_git":  # a cd into the cwd is allowed by verdict but still rewritten: Claude Code denies any cd before git
         new = rewrite_cd_git(cmd)
-        if new and not verdict(new):
+        if new and not verdict(new, agent):
             ti = dict(tool_input)
             ti["command"] = new
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": ti}}))
