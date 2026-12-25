@@ -248,7 +248,7 @@ def code_context(a, goal) -> str:
         ensure_index(a.dir, cfg)
         text = _goal_text(repo, goal, cfg, out + ".explore.log")
         if _local_model_down(text):
-            text = context_fallback(a, c, repo, goal)
+            text = context_fallback(a, c, repo, goal) or text  # an empty fill keeps the lp leads of the marked text
         if text:
             write_text(out, text)
         elif os.path.exists(out):
