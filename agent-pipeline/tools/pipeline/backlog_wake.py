@@ -37,6 +37,7 @@ from .configuration import (
     BACKLOG_BATCH_ENTRIES_FILE,
     BACKLOG_BATCH_FEEDBACK_DIR,
     BACKLOG_FEATURE_KIND,
+    BACKLOG_LOOP_STUCK_HOURS,
     BACKLOG_PHASE_GIVING_UP,
     BACKLOG_PHASE_LANDED,
     BACKLOG_PHASE_PLANNED,
@@ -47,6 +48,7 @@ from .configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
+from .stuck_reminder import no_driver
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +81,7 @@ class WakeGit(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class WakeSettings:
-    """What one wake of a project needs: its checkout, its launcher and its limits, the block files of a batch, the retro numbers command of a batch, the command the skip message names to pause the loop, the most characters of one message, the most queue entries one batch of a wake takes, and the gh login refusal text ('' when gh is logged in) that holds a new batch or a resume."""
+    """What one wake of a project needs: its checkout, its launcher and its limits, the block files of a batch, the retro numbers command of a batch, the command the skip message names to pause the loop, the most characters of one message, the most queue entries one batch of a wake takes, the gh login refusal text ('' when gh is logged in) that holds a new batch or a resume, and what the stuck reminder reads: the watched folders, the hours a stop may stay blocked, and the driver check of a folder."""
 
     git: WakeGit
     launcher: str | None
@@ -92,6 +94,9 @@ class WakeSettings:
     message_limit: int
     batch_cap: int
     gh_refusal: Callable[[], str]
+    watched: Sequence[Path] = ()
+    stuck_hours: float = BACKLOG_LOOP_STUCK_HOURS
+    driver_live: Callable[[Path], bool] = no_driver
 
 
 class RunRefused(BacklogError):
