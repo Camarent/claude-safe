@@ -16,7 +16,7 @@ Goal: the lead's cost is turns x context. The main session is a thin executor; `
 
 Map of every step and tool, from `cs-plan run` down to one task: `practices/pipeline-graph.md`.
 Every job starts with the planner, never with `/run-feature`:
-1. Write the request to a prompt file (goal, decisions, out of scope). Run `cs-plan run --feature F --prompt-file P [--model opus] [--dry-run]`. Then ONE architect session decides the size and writes the plan only through cs-plan commands, never by hand; then `cs-plan check`. Exit 2 = blocked or invalid plan: back to the lead.
+1. Write the request to `.work/F/prompt.md` (goal, decisions, out of scope). Run `cs-plan run --feature F --prompt-file .work/F/prompt.md [--model opus] [--dry-run]`. Then ONE architect session decides the size and writes the plan only through cs-plan commands, never by hand; then `cs-plan check`. Exit 2 = blocked or invalid plan: back to the lead.
    - `--model opus` only when the lead knows ahead that the request touches a contract, data format or migration. Default Sonnet.
    - Model: always Sonnet first (`--dry-run` is free and prints `model: sonnet`, never calls a model). No keyword or risky-file floor picks Opus. ESCALATE to Opus: see "Model ladder" under "Rounds and fix routes".
    - Small route (architect expects <= 25 tasks, no gate): one stage `.work/F/` (`stage-init`, `task`). Run it: `/run-feature F`.
@@ -178,7 +178,7 @@ Script steps, task gates, quality run, preflights and the `pipeline.json` keys t
 ## Big plans (Plan.md with phases)
 - Each phase is a stage (`.work/<feature>/phases/NN-name/`) with its own TASKS.md, waves and docs. `cs-plan stage-init` gives every phase but the last the flags `no-audit no-push no-index no-live no-clean`: middle phases only merge into the work branch (`stage/<feature>`). PR steps are feature-level, not disabled by `no-push`.
 - The closing `NN-finish` phase carries the audits (their `master..stage/<feature>` diff covers every phase), `pr-ready`, the master-merge pause, `branch-cleanup`, push, publish, index, live check and cleanup: once for the whole feature. Put `PUBLISH:` / `PRE-APPROVED:` lines only in the last phase.
-- Entry: `cs-plan run --feature F --prompt-file P` (the architect's `big` route writes Plan.md), then the phase driver. Start phases by hand (`cs-wave run F/phases/NN-name`) only to resume one.
+- Entry: `cs-plan run --feature F --prompt-file .work/F/prompt.md` (the architect's `big` route writes Plan.md), then the phase driver. Start phases by hand (`cs-wave run F/phases/NN-name`) only to resume one.
 - Phase driver: `cs-wave run F [--dry-run]` runs the open phases in dependency order. A phase with no TASKS.md gets one architect session first (so it sees what earlier phases built). Then the stage runs like `cs-wave run`, then `done_when`, then `cs-plan phase-done`.
 - The driver stops with exit 4 (back to the lead) on a planning problem, a stage that asks the lead (`NN-finish` ends with the master-merge pause), or a failed `done_when`; exit 3 on a stage limit. Re-running resumes.
 - Audits: the last phase always; a middle phase once `audit_every_tasks` (pipeline.json, default 25) tasks piled up since the last audited phase (`pipeline/phase_audit.py`). pipeline.json `sec_audit_paths` (fnmatch list, unset = always): the sec audit runs only when the stage diff touches a matching path.
