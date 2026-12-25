@@ -8,13 +8,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
-from pipeline.backlog_batch import BacklogBatchError, add_gaps, batch_name, write_batch
+from pipeline.backlog_batch import BacklogBatchError, add_gaps, batch_name, write_batch, write_feature_batch
 from pipeline.backlog_file import BacklogStore, Entry, parse_line
 
 FULL = "- L42 2026-12-25 [change] Fix the thing | done: tests pass | src: a.md,b.md | from: claude-safe | blocked: waits for L7"
 PLAIN = "- L3 2026-12-25 [nit] Small wording | done: wording fixed | from: claude-safe"
 OPEN = "- L5 2026-12-25 [bug] Crash on start | done: no crash | from: claude-safe"
 UNPARSED = "- a hand written line the parser does not know"
+FEATURE = "- L9 2026-12-25 [feature] Queue the loop feature | done: the feature runs from its brief | src: briefs/feature.md | from: claude-safe"
+BRIEF_TEXT = "# Feature brief\r\n\nBuild the loop queue.\n"
 NOW = datetime(2026, 12, 25, 10, 0, 5, tzinfo=UTC)
 BASE_NAME = "backlog-auto-20261225-100005"
 
@@ -95,6 +97,43 @@ class BacklogBatchTest(unittest.TestCase):
 
         with self.assertRaisesRegex(BacklogBatchError, "GAPS.md"):
             add_gaps(self.folder)
+
+    def _feature_batch(self) -> Path:
+        brief = self.tmp_path / "briefs" / "feature.md"
+        brief.parent.mkdir(parents=True)
+        brief.write_bytes(BRIEF_TEXT.encode("utf-8"))
+        write_feature_batch(self.folder, _entry(FEATURE), brief)
+        return brief
+
+    def test_c1_feature_prompt_is_the_brief_bytes_and_brief_is_unchanged(self):
+        brief = self._feature_batch()
+
+        self.assertEqual((self.folder / "prompt.md").read_bytes(), BRIEF_TEXT.encode("utf-8"))
+        self.assertEqual(brief.read_bytes(), BRIEF_TEXT.encode("utf-8"))
+
+    def test_c2_feature_feedback_holds_the_rendered_line_of_the_entry(self):
+        self._feature_batch()
+
+        self.assertEqual(_feedback(self.folder), [FEATURE])
+
+    def test_c3_add_gaps_on_feature_batch_changes_the_copy_only_and_twice_changes_nothing(self):
+        brief = self._feature_batch()
+        (self.folder / "GAPS.md").write_text("- the brief misses the lock test\n", encoding="utf-8")
+
+        add_gaps(self.folder)
+        once = (self.folder / "prompt.md").read_bytes()
+        add_gaps(self.folder)
+
+        self.assertIn(b"Build the loop queue.", once)
+        self.assertIn(b"- the brief misses the lock test", once)
+        self.assertEqual((self.folder / "prompt.md").read_bytes(), once)
+        self.assertEqual(brief.read_bytes(), BRIEF_TEXT.encode("utf-8"))
+
+    def test_c4_unreadable_brief_raises_naming_the_path(self):
+        missing = self.tmp_path / "briefs" / "missing.md"
+
+        with self.assertRaisesRegex(BacklogBatchError, "missing.md"):
+            write_feature_batch(self.folder, _entry(FEATURE), missing)
 
 
 if __name__ == "__main__":
