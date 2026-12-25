@@ -16,6 +16,9 @@ def main(argv):
     tools_dir = argv[1]
     sys.path.insert(0, tools_dir)
     program = unittest.main(module=None, argv=["unittest", *argv[2:]], exit=False)
+    if program.result.testsRun == 0:  # a file that collects no TestCase passes unittest silently: its tests never ran
+        print("ptest: 0 tests ran: the file holds no unittest.TestCase test (pytest-only functions do not run here)", file=sys.stderr)
+        return 1
     return 0 if program.result.wasSuccessful() else 1
 
 
