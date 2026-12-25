@@ -69,6 +69,7 @@ LATER_BATCH_PROMPT = (  # the batch prompt: names the entries file and the rules
     "Plan the later-loop batch of this folder. The open entries are in {entries}. "
     "Read each src file that an entry names. "
     "Plan every entry, and use its done sentence as the proof that it is finished. "
+    "Put the id of each entry in the title of each task that closes it, as in '- task-1 <title with the id> - review: ...'. "
     "File each follow-up with cs-later add. Do not start work outside the entries."
 )
 LATER_PLAN_CMD_NAME = "cs-plan"  # the plan command the loop runs for a batch

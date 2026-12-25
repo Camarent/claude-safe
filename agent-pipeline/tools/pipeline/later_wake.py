@@ -16,6 +16,7 @@ from .configuration import (
     LATER_PHASE_PREPARED,
     LATER_PHASE_SYNCED,
     LATER_REASON_RESUME_LIMIT,
+    PHASES_DIR,
     TASKS_FILE,
     WORK_DIR,
 )
@@ -250,21 +251,26 @@ def _retro_session(repo: Path, ports: LoopPorts, batch: BatchState) -> Callable[
 
 
 def _landed_titles(tasks: str, entry_id: str) -> tuple[str, ...]:
-    """The titles of the TASKS.md task lines that name the entry id as a whole word, in file order."""
+    """The titles of the TASKS.md task lines whose title names the entry id as a whole word, in file order. The metadata after the title does not count."""
     named = re.compile(rf"\b{re.escape(entry_id)}\b")
-    return tuple(match.group(2) for line in tasks.splitlines() if (match := TASK_LINE.match(line)) and named.search(line))
+    return tuple(match.group(2) for line in tasks.splitlines() if (match := TASK_LINE.match(line)) and named.search(match.group(2)))
+
+
+def _task_lists(folder: Path) -> str:
+    """-> the text of the batch's TASKS.md, then of each phase's TASKS.md in phase name order; a phase-less batch has only the first."""
+    files = [folder / TASKS_FILE, *sorted((folder / PHASES_DIR).glob(f"*/{TASKS_FILE}"))]
+    return "\n".join(path.read_text(encoding="utf-8") for path in files if path.is_file())
 
 
 def _outcomes(folder: Path, batch: BatchState, finish: FinishResult) -> tuple[Outcome, ...]:
-    """One outcome per entry of the batch, read from its feedback file: closed ids of a synced batch, blocked ids of a given-up one, the rest left. A closed entry gets the titles of the batch's TASKS.md lines that name it."""
+    """One outcome per entry of the batch, read from its feedback file: closed ids of a synced batch, blocked ids of a given-up one, the rest left. A closed entry gets the titles of the task lines that name it, or its done sentence when no line does."""
     feedback = folder / LATER_BATCH_FEEDBACK_DIR / LATER_BATCH_ENTRIES_FILE
     entries = [parsed for line in feedback.read_text(encoding="utf-8").splitlines() if (parsed := parse_line(line)) is not None]
-    tasks_file = folder / TASKS_FILE
-    tasks = tasks_file.read_text(encoding="utf-8") if tasks_file.is_file() else ""
+    tasks = _task_lists(folder)
     outcomes = []
     for entry in entries:
         if entry.id in finish.ids and finish.phase == LATER_PHASE_SYNCED:
-            outcomes.append(Outcome(entry=entry, status=CLOSED, reason="", landed=_landed_titles(tasks, entry.id)))
+            outcomes.append(Outcome(entry=entry, status=CLOSED, reason="", landed=_landed_titles(tasks, entry.id) or (entry.done,)))
         elif entry.id in finish.ids:
             outcomes.append(Outcome(entry=entry, status=BLOCKED, reason=batch.note, landed=()))
         else:

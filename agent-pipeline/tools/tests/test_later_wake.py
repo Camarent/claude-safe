@@ -24,6 +24,7 @@ from pipeline.configuration import (
     LATER_PLAN_CMD_NAME,
     LATER_RETRO_DIR,
     LATER_RETRO_NUMBERS_FILE,
+    PHASES_DIR,
     TASKS_FILE,
     WORK_DIR,
 )
@@ -112,12 +113,12 @@ class LaterWakeTest(unittest.TestCase):
 
     def test_closed_entry_message_names_the_task_title_of_its_batch(self):
         repo = _project(self.tmp_path)
-        _add(_store(repo), "first bug")
+        entry_id = _add(_store(repo), "first bug")
 
         def land_with_tasks(cwd):
             _land(repo)
             (_batch_dir(repo) / TASKS_FILE).write_text(
-                "- task-1 Fix the first gate - review: wave W1 - covers: L1\n- task-2 Unrelated work - review: wave W1 - covers: L9\n",
+                f"- task-1 Fix the first gate for {entry_id} - review: wave W1 - covers: L9\n- task-2 Unrelated work - review: wave W1 - covers: {entry_id}\n",
                 encoding="utf-8",
             )
 
@@ -126,8 +127,36 @@ class LaterWakeTest(unittest.TestCase):
         wake(repo, ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual(len(ports.sent), 1)
-        self.assertIn("Landed: Fix the first gate.", ports.sent[0])
+        self.assertIn(f"Landed: Fix the first gate for {entry_id}.", ports.sent[0])
         self.assertNotIn("Unrelated work", ports.sent[0])
+
+    def test_phased_batch_closed_entry_names_the_titles_of_its_phase_lists(self):
+        repo = _project(self.tmp_path)
+        entry_id = _add(_store(repo), "first bug")
+
+        def land_with_phase_tasks(cwd):
+            _land(repo)
+            phase = _batch_dir(repo) / PHASES_DIR / "p1"
+            phase.mkdir(parents=True)
+            (phase / TASKS_FILE).write_text(f"- task-1 Fix the phased gate for {entry_id} - review: wave W1\n", encoding="utf-8")
+
+        ports = FakePorts(on_driver=land_with_phase_tasks)
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual(len(ports.sent), 1)
+        self.assertIn(f"Landed: Fix the phased gate for {entry_id}.", ports.sent[0])
+
+    def test_closed_entry_without_a_naming_task_line_states_its_done_sentence(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "first bug")
+        ports = FakePorts(on_driver=lambda cwd: _land(repo))
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        self.assertEqual(len(ports.sent), 1)
+        self.assertIn("Landed: fixed.", ports.sent[0])
+        self.assertNotIn("no task title recorded", ports.sent[0])
 
     def test_batch_that_gives_up_blocks_its_ids_and_the_next_wake_starts_nothing(self):
         repo = _project(self.tmp_path)
