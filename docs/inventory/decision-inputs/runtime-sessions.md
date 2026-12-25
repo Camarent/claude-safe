@@ -91,7 +91,7 @@ Text decisions (regex, string prefix or suffix tests) in session, provider and d
 | agent-pipeline/tools/pipeline/tasks.py:100 | parse_flags | regex | task flags route the high-risk path | none: reads a named header line | - | keep |
 | agent-pipeline/tools/pipeline/tasks.py:40 | _graph_order | regex | parses the wave graph of the planner's own tasks file | none: parses the wave graph of the planner's own tasks file | - | keep |
 | agent-pipeline/tools/pipeline/briefs_leads.py:59 | _unique_leads | regex | a lead line is a file and line cite | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
-| agent-pipeline/tools/pipeline/briefs_leads.py:54 | slice_chars | regex | a pattern header selects the lead slice size | none: reads a named header line | - | keep |
+| agent-pipeline/tools/pipeline/briefs_leads.py:51 | slice_chars | regex | a pattern header selects the lead slice size | none: reads a named header line | - | keep |
 | agent-pipeline/tools/pipeline/briefs_notes.py:41 | pattern_header_note | regex | a Pattern header adds the test note | none: reads a named header line | - | keep |
 | agent-pipeline/tools/pipeline/briefs_notes.py:192 | db_start_note | string | a DB start line adds the DB note | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/pipeline/briefs_notes.py:218 | complexity_note | regex | a CCN word adds the complexity note | none: mistake check on prose, a declared value would switch it off | - | keep |

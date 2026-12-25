@@ -42,7 +42,7 @@
 | agent-pipeline/tools/pipeline/plan_files.py:445 | set_task_field | regex | task-N.md text with one field replaced (title also updates the Goal line; mode sets the Mode line of its path) | none: reads a named header line | - | keep |
 | agent-pipeline/tools/pipeline/plan_files.py:466 | add_test_line | regex | task-N.md text with one more `Test: ` line after the last existing one; a PlanError when the task has no Test line to follow. | none: Test line shell words, a structured command field, not prose | - | keep |
 | agent-pipeline/tools/pipeline/plan_files.py:480 | set_depends_line | regex | task-N.md text whose `Depends:` line equals DEPS: the old line goes, the new one follows the `Wave:` line. | none: rewrites a task field, the decision is made upstream | - | keep |
-| agent-pipeline/tools/pipeline/plan_fix.py:35 | _task_findings | string | (paths that Predicted paths of TID must list, hint lines for the Done names not added): each test file of a mentions finding and each tracked file of a done-path finding. | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
+| agent-pipeline/tools/pipeline/plan_fix.py:26 | _task_findings | string | (paths that Predicted paths of TID must list, and Done names not yet added): each test file of a mentions finding and each tracked file of a Done path finding. | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/pipeline/plan_fix.py:83 | fix_stage_report | regex | (ids of the tasks of stage folder D whose Predicted paths grew, in file order; the report lines `split:`, `hint:`, `depends:` and `note:`); then rewave runs on D. | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_gatemode.py:25 | _subcommand | string | the first word after the script in the command CMD when it is not a flag (`dev.sh check` gives `check`); "" when none. | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_hook_site.py:11 | _pipeline_texts | string | {rel: text} for every .py file under ROOT; REL is the path below ROOT. `__pycache__` folders are skipped. | none: path or file-format check, no task prose read | - | keep |
@@ -178,9 +178,8 @@
 | agent-pipeline/tools/pipeline/plan_files.py:420 | with_qrun | regex | whether qrun is prefixed | none: command syntax, not prose | - | keep |
 | agent-pipeline/tools/pipeline/plan_files.py:425 | mode_line | regex | whether a mode value is accepted | none: parses the planner's own task or plan file format | - | keep |
 | agent-pipeline/tools/pipeline/plan_finding_fmt.py:5 | MENTIONS_RE | regex | task mentions of a finding | none: plan check finding text the tool writes | - | keep |
-| agent-pipeline/tools/pipeline/plan_finding_fmt.py:6 | DONE_PATH_RE | regex | path named by a finding | none: plan check finding text the tool writes | - | keep |
-| agent-pipeline/tools/pipeline/plan_fix.py:27 | PREDICTED_LINE_RE | regex | the Predicted paths line that gets new paths | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_fix.py:55 | _with_paths | regex | where new paths are appended | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_fix.py:23 | PREDICTED_LINE_RE | regex | the Predicted paths line that gets new paths | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_fix.py:34 | _with_paths | regex | where new paths are appended | none: parses the planner's own task or plan file format | - | keep |
 | agent-pipeline/tools/pipeline/plan_fix_guard.py:12 | TASK_FILE_RE | regex | which files are task files | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_fix_guard.py:22 | _done_texts | regex | Done text of each task file | none: parses the planner's own task or plan file format | - | keep |
 | agent-pipeline/tools/pipeline/plan_gap_keys.py:21 | _CLASS_RES | regex | class of a plan gap line | none: gap lines of the fixed PLAN GAP format | - | keep |
@@ -195,7 +194,7 @@
 | agent-pipeline/tools/pipeline/plan_phases.py:72 | FINISH_RE | regex | whether a folder is the finish phase | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_phases.py:75 | is_finish_dir | regex | whether a folder is the finish phase | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_phases.py:178 | write_phases | string | plan text before the phases heading | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_problem.py:124 | KIND_RE | regex | kind of a plan check problem | none: problem text the plan check writes | - | keep |
+| agent-pipeline/tools/pipeline/plan_problem.py:123 | KIND_RE | regex | kind of a plan check problem | none: problem text the plan check writes | - | keep |
 | agent-pipeline/tools/pipeline/plan_problem.py:150 | Problem.parse | regex | kind of a plan check problem | none: problem text the plan check writes | - | keep |
 | agent-pipeline/tools/pipeline/plan_quotes.py:13 | QUOTE_RE | regex | quoted messages of a Done line | none: warning only, never fails a check | - | keep |
 | agent-pipeline/tools/pipeline/plan_quotes.py:23 | _quoted | regex | distinct quoted messages | none: warning only, never fails a check | - | keep |

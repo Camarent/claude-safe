@@ -173,7 +173,7 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/search/lsp.py:79 | position | regex | whether a position spec is line:column | none: command text parsing, not prose | - | keep |
 | agent-pipeline/tools/search/lsp.py:97 | file_symbols | regex | declarations of a file | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/search/lsp.py:156 | word_at | regex | word under a column | none: navigation or context lookup, changes no route | - | keep |
-| agent-pipeline/tools/search/ask_index.py:413 | _store_chunks | regex | words stored for search | none: navigation or context lookup, changes no route | - | keep |
+| agent-pipeline/tools/search/ask_index.py:415 | _store_chunks | regex | words stored for search | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/search/leads_docs.py:17 | _py_top | regex | first docstring of a file | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/search/leads_docs.py:25 | _script_top | regex | first comment of a script | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/search/leads_docs.py:126 | _refs_in | regex | whether a test names a source file | none: navigation or context lookup, changes no route | - | keep |
@@ -182,13 +182,13 @@ Scope: top-level scripts of `agent-pipeline/tools` (brieflint excluded), and the
 | agent-pipeline/tools/localmodel/escalation_gate.py:63 | SECURITY_RISK | regex | which ESCALATE lines go to Sonnet without the judge | none: risk-word list for the ESCALATE route without the judge; not a report mark | - | keep |
 | agent-pipeline/tools/localmodel/prereview.py:168 | file_mode | regex | which criteria the local review judges | none: reads a named header line | - | keep |
 | agent-pipeline/tools/localmodel/prereview.py:69 | verified_fail | string | which cited findings keep a FAIL | none: parses a model's own reply or call format | - | keep |
-| agent-pipeline/tools/localmodel/localdev_prompt.py:31 | parse_header | regex | test command and turn settings of a local dev run | none: reads a named header line | - | keep |
-| agent-pipeline/tools/localmodel/localdev_prompt.py:48 | command_ok | string | whether a local model command is allowed | none: command guard on the command text | - | keep |
+| agent-pipeline/tools/localmodel/localdev_prompt.py:32 | parse_header | regex | test command and turn settings of a local dev run | none: reads a named header line | - | keep |
+| agent-pipeline/tools/localmodel/localdev_prompt.py:54 | command_ok | string | whether a local model command is allowed | none: command guard on the command text | - | keep |
 | agent-pipeline/tools/localmodel/localdev_pack.py:52 | ID_RE | regex | identifiers quoted in text | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/localmodel/localdev_pack.py:55 | DEF_RE | regex | which hits are definitions | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/localmodel/localdev_pack.py:31 | cite_check | regex | which cited lines of a model pack exist | none: parses a model's own reply or call format | - | keep |
 | agent-pipeline/tools/localmodel/localdev_pack.py:58 | goal_identifiers | regex | identifiers searched for a pack | none: navigation or context lookup, changes no route | - | keep |
-| agent-pipeline/tools/localmodel/plan_context.py:235 | REQUEST_PATH_RE | regex | paths named in a request used as leads | none: navigation or context lookup, changes no route | - | keep |
+| agent-pipeline/tools/localmodel/plan_context.py:236 | REQUEST_PATH_RE | regex | paths named in a request used as leads | none: navigation or context lookup, changes no route | - | keep |
 | agent-pipeline/tools/localmodel/vibe_bakeoff.py:43 | ID_RE | regex | model ids in a reply | none: parses a model's own reply or call format | - | keep |
 | agent-pipeline/tools/localmodel/vibe_bakeoff.py:44 | DROPPED_NONE_RE | regex | whether nothing was dropped | none: parses a model's own reply or call format | - | keep |
 | agent-pipeline/tools/retro/ab_caveman.py:34 | BLOCK_RE | regex | block removed for the comparison arm | none: retro analysis, changes no route | - | keep |

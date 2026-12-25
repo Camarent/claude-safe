@@ -41,8 +41,6 @@ Regex, string and order decisions of the plan check modules (`plan_check*`, not 
 | agent-pipeline/tools/pipeline/plan_check_test_lines.py:23 | _grep_pattern | string | fixed-strings flag of a grep on a Test line | none: the tool's own format or config, no planner fact read from prose | - | keep |
 | agent-pipeline/tools/pipeline/plan_check_test_lines.py:44 | _test_line_errors | regex | a bracket class in a grep pattern of a Test line | none: the tool's own format or config, no planner fact read from prose | - | keep |
 | agent-pipeline/tools/pipeline/plan_check_test_lines.py:63 | _is_relative_work_path | string | a Test line word starts with .work/ | none: the tool's own format or config, no planner fact read from prose | - | keep |
-| agent-pipeline/tools/pipeline/plan_check_test_lines.py:90 | _done_paths | string | Done words that look like a path | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
-| agent-pipeline/tools/pipeline/plan_check_test_lines.py:106 | _done_path_error | string | a Done path word equals a Predicted path or basename | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/pipeline/plan_check.py:250 | errors_of | string | a problem line has the error level | none: the tool's own format or config, no planner fact read from prose | - | keep |
 | agent-pipeline/tools/pipeline/cli_plan.py:227 | _known_deps | string | a dependency id starts with task- | none: the tool's own format or config, no planner fact read from prose | - | keep |
 | agent-pipeline/tools/pipeline/cli_plan_batch.py:15 | _batch_args | string | a batch item uses a forbidden key | none: the tool's own format or config, no planner fact read from prose | - | keep |
