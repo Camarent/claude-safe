@@ -3,6 +3,13 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.45] - 2026-12-25
+
+### Changed
+
+- nit_items docstring says a dropped item's whole body is logged
+- planner rules for Done call sites and shared callers
+
 ## [0.6.44] - 2026-12-25
 
 ### Fixed
