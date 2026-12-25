@@ -4,6 +4,7 @@ import os
 
 from .configuration import OLD_RUN_DIR, OLD_RUN_NAME_FORMAT, PHASES_DIR, PLAN_FILE, REPORTS_DIR, REUSE_OPT, TASKS_FILE
 from .plan_files import feature_dir
+from .prompt_move import move_prompt_notes
 
 
 def holds_job(d: str) -> bool:
@@ -28,8 +29,10 @@ def run_refusal(a) -> str | None:
     return refusal(feature_dir(a))
 
 
-def move_stale_reports(a) -> None:
-    """Move the entries of the feature's reports dir into a new old-run folder; nothing is deleted. A missing or empty dir does nothing."""
+def move_earlier_run_files(a) -> None:
+    """Move the batch prompt notes of the project into their work folders (printed old and new path), then the entries of the feature's reports dir into a new old-run folder; nothing is deleted. A missing or empty dir does nothing."""
+    for line in move_prompt_notes(a.dir, a.prompt_file):
+        print(line)
     reports = os.path.join(feature_dir(a), REPORTS_DIR)
     if not os.path.isdir(reports) or not os.listdir(reports):
         return

@@ -78,7 +78,7 @@ class PlanRunLaunchLineTest(unittest.TestCase):
             mock.patch.object(cli_plan, "_preflight_model"),
             mock.patch.object(cli_plan, "dirty_block", return_value=None),
             mock.patch.object(cli_plan, "red_base_block", return_value=None),
-            mock.patch.object(plan_run_guard, "move_stale_reports"),
+            mock.patch.object(plan_run_guard, "move_earlier_run_files"),
             mock.patch.object(cli_plan, "run", return_value=rc),
         ]
         for p in patches:

@@ -382,7 +382,7 @@ def _run_checked(a) -> int:
     if msg := red_base_block(a):
         return _blocked(a, msg)
     if not a.dry_run:
-        plan_run_guard.move_stale_reports(a)
+        plan_run_guard.move_earlier_run_files(a)
     rc = run(a)
     if rc == 0:  # a valid plan: the next step is the driver run, so name its launch form
         launcher_guard.announce(project(a.dir), a.feature, a.dry_run)
