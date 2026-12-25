@@ -193,7 +193,7 @@ def _notify(send: Sender | None, build: Callable[[], str]) -> None:
         return
     try:
         send(build())
-    except Exception as err:  # noqa: BLE001 - the notice must not change the run; any error is logged by its class only
+    except Exception as err:  # noqa: BLE001  # KEEP: the notice must not change the run; any error is logged by its class only
         logger.error("run notice failed: %s", type(err).__name__)
 
 
@@ -201,7 +201,7 @@ def _start_cost(work_dir: str, cost_of: CostOf) -> float:
     """-> the batch cost at the start of the run in WORK_DIR; 0.0 when it cannot be read (logged by error class only, the run goes on)."""
     try:
         return cost_of(Path(work_dir))
-    except Exception as err:  # noqa: BLE001 - the notice must not change the run; any error is logged by its class only
+    except Exception as err:  # noqa: BLE001  # KEEP: the notice must not change the run; any error is logged by its class only
         logger.error("run notice cost failed: %s", type(err).__name__)
         return 0.0
 
@@ -342,6 +342,6 @@ def make_notice_sender(work_dir: str, secrets_path: Path, post: Post) -> Sender 
         if setting == BACKLOG_SENDER_TELEGRAM and not all(read_secrets(secrets_path).get(key) for key in SECRET_KEYS):
             return None
         return make_sender(setting, secrets_path, post)
-    except Exception as err:  # noqa: BLE001 - the notice must not change the run; any error is logged by its class only
+    except Exception as err:  # noqa: BLE001  # KEEP: the notice must not change the run; any error is logged by its class only
         logger.error("run notice off: %s", type(err).__name__)
         return None
