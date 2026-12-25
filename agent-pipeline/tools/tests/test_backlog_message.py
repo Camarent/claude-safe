@@ -313,8 +313,7 @@ class SkipMessageTest(unittest.TestCase):
 
     def test_abbreviation_period_does_not_end_the_reason_sentence(self):
         text = backlog_message.skip_message("proj", "Fails e.g. when the gate is red. Try again.", 1, PAUSE, LIMIT)
-        self.assertIn("Reason: Fails e.g. when the gate is red.", text)
-        self.assertNotIn("Try again", text)
+        self.assertIn("Reason: Fails e.g. when the gate is red. Try again.", text)
 
     def test_word_ending_in_an_abbreviation_still_ends_the_title_sentence(self):
         self.assertEqual(backlog_message.short_title("Fix the cvs. Then rerun."), "Fix the cvs.")

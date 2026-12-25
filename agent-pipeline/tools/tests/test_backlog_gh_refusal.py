@@ -11,9 +11,11 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 import backlog_loop
+from pipeline import backlog_message
 from pipeline.backlog_state import LoopState
 from pipeline.backlog_wake import RunRefused, run_chosen, wake
 from pipeline.configuration import BACKLOG_BATCH_PREFIX, BACKLOG_PHASE_PREPARED, WORK_DIR
+from pipeline.configuration.backlog_loop import BACKLOG_GH_REFUSAL
 from tests.backlog_test_fakes import (
     BATCH,
     FakeGit,
@@ -110,6 +112,15 @@ class GhRefusalWakeTest(unittest.TestCase):
         self.assertEqual(_folders(self.repo), [])
         self.assertIsNone(LoopState(self.repo).load_batch())
         self.assertEqual((ports.commands, ports.sent), ([], []))
+
+
+class GhRefusalMessageTest(unittest.TestCase):
+    def test_skip_message_keeps_the_remedy_sentence_of_the_real_refusal(self):
+        text = backlog_message.skip_message("proj", BACKLOG_GH_REFUSAL, 1, "pause", 4000)
+
+        self.assertIn(backlog_message.plain(BACKLOG_GH_REFUSAL), text)
+        self.assertIn("GH_TOKEN", text)
+        self.assertIn("secrets.env", text)
 
 
 class GhRefusalWiringTest(unittest.TestCase):

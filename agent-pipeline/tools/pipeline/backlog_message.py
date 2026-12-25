@@ -229,7 +229,7 @@ def _landed_sentence(outcomes: Sequence[Outcome], chars: int) -> str:
 
 def short_title(problem: str) -> str:
     """-> the first line of an entry problem, plain, as its first whole sentence or clause (SHORT_TITLE_CHARS) without a trailing comma; "" when neither fits."""
-    return _brief(_first_line(problem), SHORT_TITLE_CHARS).rstrip(",;:")
+    return _first_fitting(_first_line(problem), SHORT_TITLE_CHARS).rstrip(",;:")
 
 
 def _item_line(label: str, title: str) -> str:
@@ -261,13 +261,29 @@ def _first_sentence(text: str) -> str:
     return text
 
 
-def _brief(text: str, chars: int) -> str:
+def _first_fitting(text: str, chars: int) -> str:
     """-> the first whole sentence of text; when it is longer than chars, its first whole clause; "" when neither fits. Never cut inside a word or sentence."""
     sentence = _first_sentence(text)
     if len(sentence) <= chars:
         return sentence
     clause = CLAUSE_END_RE.split(sentence, maxsplit=1)[0]
     return clause if len(clause) <= chars else ""
+
+
+def _brief(text: str, chars: int) -> str:
+    """-> the first whole sentence of text (see _first_fitting), then each following whole sentence that still fits chars; "" when none fits. Never cut inside a word or sentence."""
+    sentence = _first_sentence(text)
+    kept = _first_fitting(text, chars)
+    if kept != sentence:
+        return kept
+    rest = text[len(sentence) :].lstrip()
+    while rest:
+        following = _first_sentence(rest)
+        if len(kept) + 1 + len(following) > chars:
+            break
+        kept = f"{kept} {following}"
+        rest = rest[len(following) :].lstrip()
+    return kept
 
 
 def _sentence(text: str, chars: int) -> str:
