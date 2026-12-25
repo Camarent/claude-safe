@@ -240,16 +240,6 @@ def _words_are_data(seg):
     return len(words) >= 2 and _command_is_data(words, _shell_text(seg))
 
 
-def _foreign_script(word, segs):
-    """-> True when WORD is a path to an existing file of another project that only shares the script name: it has a folder part, that folder does not
-    hold this module, and no segment of SEGS changes the folder a relative WORD is read from."""
-    if not os.path.dirname(word) or not os.path.isfile(word):
-        return False
-    if not os.path.isabs(word) and any(seg.lstrip("({ ").split()[:1] in (["cd"], ["pushd"]) for seg in segs):
-        return False
-    return not os.path.isfile(os.path.join(os.path.dirname(os.path.realpath(word)), os.path.basename(__file__)))
-
-
 def _later_words(segs):
     """-> (basename, text after the word) for every word of SEGS naming cs-later, its script or the loop script, unless the segment only reads them (`_words_are_data`). Fails closed: an unknown command counts as running them."""
     names = (LATER_WRAPPER, LATER_SCRIPT, LATER_LOOP_SCRIPT)
@@ -259,8 +249,7 @@ def _later_words(segs):
         for m in LATER_TOKEN.finditer(seg):
             word = m.group(0).rsplit("=", 1)[-1].lstrip("!")  # `NAME=cs-later` env or git -c value, `!cs-later` git alias
             name = os.path.basename(word)
-            whole = m.start() == 0 or seg[m.start() - 1].isspace()  # not the tail of `$DIR/...`
-            if name in names and not (name != LATER_WRAPPER and whole and _foreign_script(word, segs)):
+            if name in names:
                 yield name, seg[m.end() :]
 
 

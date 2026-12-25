@@ -5,12 +5,10 @@ import io
 import json
 import os
 import sys
-import tempfile
 import unittest
 from unittest import mock
 
-TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, TOOLS_DIR)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cmd_guard
 from cmd_guard_rules import later_why
 from pipeline.configuration import BASH_ALLOW, DEFAULT_FLAGS, LATER_AGENT_SUBCOMMANDS, LATER_LOOP_SCRIPT, LATER_SCRIPT, LATER_WRAPPER
@@ -240,22 +238,6 @@ class LaterGuardTest(unittest.TestCase):
             f"mypy --junit-xml x {script}",
         ):
             self.assertNotEqual(later_why([cmd]), "", cmd)
-
-    def test_a_projects_own_later_script_may_run(self):
-        with tempfile.TemporaryDirectory() as project:
-            os.mkdir(os.path.join(project, "src"))
-            own = os.path.join(project, "src", LATER_SCRIPT)
-            with open(own, "w"):
-                pass
-            self.assertEqual(later_why([f"python3 {own} close"]), "")
-            self.addCleanup(os.chdir, os.getcwd())
-            os.chdir(project)
-            self.assertEqual(later_why([f"python3 src/{LATER_SCRIPT} close"]), "")
-            self.assertNotEqual(later_why(["cd /x", f"python3 src/{LATER_SCRIPT} close"]), "")
-            os.chdir(os.path.join(project, "src"))
-            self.assertNotEqual(later_why([f"python3 {LATER_SCRIPT} close"]), "")
-            os.chdir(TOOLS_DIR)
-            self.assertNotEqual(later_why([f"python3 ./{LATER_SCRIPT} close"]), "")
 
     def test_reader_chained_to_lead_call_denied(self):
         for cmd in (
