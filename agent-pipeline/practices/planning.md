@@ -86,7 +86,7 @@ Each check prefix and the fix. The prefix is the first word of the `cs-plan chec
 - Research cites: cite an upstream file by its full repo-relative path and the word `line`, as in `upstream/pkg/file.go line 87`. Never write a colon and a line number: the docs cite check fails on that form when the upstream file is not in the repo.
 
 ## Test lists and atomic config tasks
-- A task that edits an agent file names `test_briefs_agent_files.py`, `test_agent_docs_rule.py`, `test_plan_reviewer_rules.py` and the size caps in `test_agent_rules.py` in `Affected tests:`.
+- A task that edits an agent file names `test_briefs_agent_files.py`, `test_agent_docs_rule.py`, `test_plan_reviewer_rules.py` and the size caps in `test_agent_rules.py` in its `Test:` line (the script derives only direct importers).
 - A refactor fix task's Test line includes the import-cycle and facade-guard tests plus the importers that `affected.py` lists for its changed paths.
 - A docs task that removes cites gives the leftover grep for both `:[0-9]+` and `,[0-9]+`, with a count of 0 in Done.
 - A config change that makes suppressions unused (lint ignore, RUF100) is ONE atomic task: `ruff --fix --select RUF100` runs in that task. A task that needs a config line from a sibling has a `Depends:` edge to it.
