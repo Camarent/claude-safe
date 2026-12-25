@@ -4,6 +4,7 @@ import logging
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -168,7 +169,7 @@ def _skip(run: _Run, reason: str, open_count: int) -> None:
     if state.read_last_skip() == reason:
         return
     state.save_last_skip(reason)
-    text = skip_message(reason, open_count, settings.pause_command, settings.message_limit)
+    text = skip_message(run.repo.name, reason, open_count, settings.pause_command, settings.message_limit)
     deliver(text, run.ports.send, state)
 
 
@@ -271,6 +272,8 @@ def _end(run: _Run, batch: BatchState, finish: FinishResult) -> None:
     chained = chain_cost(cost, history, fed)
     end = BatchEnd(
         batch=batch.batch,
+        project=project,
+        seconds=(ports.now() - datetime.fromisoformat(batch.started)).total_seconds(),
         result=finish.phase,
         failure=finish.reason or None,
         outcomes=_outcomes(folder, batch, finish),
