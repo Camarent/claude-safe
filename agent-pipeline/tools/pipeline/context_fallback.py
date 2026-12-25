@@ -6,6 +6,7 @@ from haiku import CONTEXT_TAG as CONTEXT_FALLBACK_TAG
 from haiku import haiku_answer
 
 from .configuration import CONTEXT_FALLBACK_CHARS, CONTEXT_FALLBACK_FILES, CONTEXT_FALLBACK_FIND_CHARS, CONTEXT_FALLBACK_FIND_S
+from .prompt_move import is_prompt_note_path
 from .util import swallowed
 
 CONTEXT_FALLBACK_ASK = (
@@ -20,7 +21,11 @@ def _find_hits(repo, goal):
     from search.lpcall import lp
 
     try:
-        found = [x for x in lp(repo, "find", " ".join(goal.split())[:CONTEXT_FALLBACK_FIND_CHARS], t=CONTEXT_FALLBACK_FIND_S).splitlines() if x.strip()]
+        found = [
+            x
+            for x in lp(repo, "find", " ".join(goal.split())[:CONTEXT_FALLBACK_FIND_CHARS], t=CONTEXT_FALLBACK_FIND_S).splitlines()
+            if x.strip() and not is_prompt_note_path(hit_file(x))
+        ]
     except Exception as ex:  # noqa: BLE001  # KEEP: the search is optional; logged, the named files still go in
         swallowed("plan_run.context_fallback.find", ex)
         return [], []
@@ -41,7 +46,7 @@ def context_fallback(a, c, repo, goal) -> str:
         from localmodel import plan_context
         from search.leadparts import outline_lines, symbol_lines
 
-        named = [f for f in dict.fromkeys(plan_context.REQUEST_PATH_RE.findall(goal)) if os.path.isfile(os.path.join(repo, f))]
+        named = [f for f in dict.fromkeys(plan_context.REQUEST_PATH_RE.findall(goal)) if os.path.isfile(os.path.join(repo, f)) and not is_prompt_note_path(f)]
         found, hit_files = _find_hits(repo, goal)
         files = [*named[:CONTEXT_FALLBACK_FILES], *[f for f in hit_files if f not in named][:CONTEXT_FALLBACK_FILES]]
         lp_text = "\n".join([*found, *outline_lines(repo, files), *symbol_lines(repo, goal)])

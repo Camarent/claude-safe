@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from pipeline.configuration import HOME, WORK_DIR, tool_setting
+from pipeline.prompt_move import is_prompt_note_path
 from pipeline.util import swallowed
 
 SKIP_DIRS = {
@@ -157,8 +158,9 @@ def source_files(root):
     for d, ds, ns in os.walk(root):
         ds[:] = [x for x in ds if x not in SKIP_DIRS and (not x.startswith(".") or x in KEEP_DOT_DIRS)]  # the walk root (d == root) is never pruned
         for n in ns:
-            if os.path.splitext(n)[1].lower() in EXTS and not n.endswith(".min.js"):
-                yield os.path.relpath(os.path.join(d, n), root)
+            rel = os.path.relpath(os.path.join(d, n), root)
+            if os.path.splitext(n)[1].lower() in EXTS and not n.endswith(".min.js") and not is_prompt_note_path(rel):
+                yield rel
 
 
 def _leading_comment_start(lines, ln):

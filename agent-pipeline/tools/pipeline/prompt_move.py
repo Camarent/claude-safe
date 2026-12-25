@@ -23,6 +23,13 @@ def is_prompt_note(rel: str) -> bool:
     return feature != "" and feature not in (os.curdir, os.pardir) and os.path.basename(feature) == feature
 
 
+def is_prompt_note_path(rel: str | None) -> bool:
+    """-> True when `rel`, a path relative to the project root, names a prompt note inside the notes folder. A falsy `rel` is False."""
+    if not rel:
+        return False
+    return os.path.dirname(rel) == SCOPE_NOTES_DIR and is_prompt_note(os.path.basename(rel))
+
+
 def _duplicate_name() -> str:
     """-> the name a prompt takes when the work folder already holds BACKLOG_BATCH_PROMPT_FILE: its stem plus DUPLICATE_SUFFIX."""
     stem, ext = os.path.splitext(BACKLOG_BATCH_PROMPT_FILE)

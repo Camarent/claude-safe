@@ -29,6 +29,7 @@ from pipeline.context_fallback import context_fallback
 from pipeline.ctx import Ctx
 from pipeline.phase_context import _plan_rows, _read
 from pipeline.plan_files import PATH_FILE
+from pipeline.prompt_move import is_prompt_note_path
 from pipeline.run import Run
 from pipeline.stage_recall import (
     all_recall,
@@ -249,6 +250,11 @@ def _co_changed(root, mine, end):
     return sorted(co, key=lambda f: -co[f])[:SEED_LOG]
 
 
+def _without_prompts(got):
+    """The explorer answer with its prompt-note files dropped; None stays None."""
+    return None if got is None else [g for g in got if not is_prompt_note_path(g[1])]
+
+
 def seed_leads(repos, text):
     """Text for the explorer's `leads` slot, no model: per repo the files `lp find --no-model` returns for the request, and the files that changed in the last commits together with the paths the request names (`git log`). The explorer then checks files instead of searching blind. "" when there is nothing."""
     q = " ".join(text.split())[:400].lstrip("-")  # a leading '-' would read as an option of `lp find`
@@ -259,8 +265,8 @@ def seed_leads(repos, text):
         if left <= 0:
             break
         found = list(dict.fromkeys(f for f in (hit_file(x) for x in lp(root, "find", q, "--no-model", t=min(60, left)).splitlines()) if f))[:SEED_FIND]
-        mine = [n for n in named if os.path.exists(os.path.join(root, n))][:8]
-        co_files = _co_changed(root, mine, end)
+        mine = [n for n in named if os.path.exists(os.path.join(root, n)) and not is_prompt_note_path(n)][:8]
+        co_files = [f for f in _co_changed(root, mine, end) if not is_prompt_note_path(f)]
         if found or mine or co_files:
             out += [
                 f"## repo {name}",
@@ -281,6 +287,7 @@ def explore_context(repo, text, cfg, explore_log=None):
     log: list = []
     got = ex.explore(repos, text, log=log, leads=seed_leads(repos, text))
     _write_explore_log(log, got, explore_log)
+    got = _without_prompts(got)
     st = ex.agent_files.STATS
     if not got:  # None (failed) or [] (answered with nothing): the caller runs the fallback
         if got is not None:
@@ -328,7 +335,7 @@ def _explore_digest(repo, roots, text):
     from localmodel import explore as ex
 
     try:
-        got = ex.explore({os.path.basename(r.rstrip("/")): r for r in roots}, text)
+        got = _without_prompts(ex.explore({os.path.basename(r.rstrip("/")): r for r in roots}, text))
     except Exception as err:  # noqa: BLE001  # KEEP: an explorer that raises is down: the section digest and the Haiku fill cover it
         swallowed("plan_context.explore_digest", err)
         return None
