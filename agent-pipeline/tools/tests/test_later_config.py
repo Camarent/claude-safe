@@ -1,8 +1,11 @@
 """Settings of cs-later and the later.md loop: named values, the later_loop PROJECT_DEFAULTS key, and their facade wiring."""
 
 import json
+import sys
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline import configuration as cfg
 from pipeline.configuration import later, later_loop

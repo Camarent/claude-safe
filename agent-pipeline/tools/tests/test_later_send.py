@@ -2,10 +2,13 @@
 
 import io
 import os
+import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from urllib.parse import parse_qs
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline.configuration import LATER_SENDER_NONE, LATER_SENDER_TELEGRAM, LATER_TELEGRAM_API
 from pipeline.later_send import deliver, http_post, make_sender, read_secrets, telegram_sender

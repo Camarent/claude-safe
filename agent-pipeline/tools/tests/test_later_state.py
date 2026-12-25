@@ -2,10 +2,13 @@
 
 import dataclasses
 import json
+import sys
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline.configuration import LATER_LOOP_BATCH_FILE, LATER_LOOP_STATE_DIR, WORK_DIR
 from pipeline.later_ports import LoopPorts

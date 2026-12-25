@@ -1,10 +1,13 @@
 """The finish of a later-loop batch: landed (update, sync, list stale, close) and given up (block, park). Every outside call is a fake port, so no git, sync or Telegram runs."""
 
+import sys
 import unittest
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline.configuration import LATER_LIST_STALE_CMD, LATER_LIST_STALE_EXIT, LATER_LIST_STALE_LOG_FILE, LATER_PHASE_LANDED, LATER_SYNC_CMD
 from pipeline.later_file import LaterStore

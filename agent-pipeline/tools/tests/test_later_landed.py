@@ -1,8 +1,11 @@
 """The landing check of a later-loop batch: a landing step satisfied in the orch log of its stage, or of the last phase of its feature."""
 
 import json
+import sys
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline.configuration import DONE, EV_REPORT, EV_SKIP, LANDING_STEPS, ORCH_LOG, PHASES_DIR, WORK_DIR
 from pipeline.later_landed import landed

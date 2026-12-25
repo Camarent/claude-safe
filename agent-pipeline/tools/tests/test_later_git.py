@@ -3,9 +3,12 @@
 import os
 import stat
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline.configuration import LATER_WIP_SUBJECT
 from pipeline.later_git import LaterGit

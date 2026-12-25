@@ -2,9 +2,12 @@
 
 import fcntl
 import os
+import sys
 import unittest
 from dataclasses import replace
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline.configuration import PLAN_RUN_LOCK, STAGE_LOCK, WORK_DIR
 from pipeline.later_checks import Wake, WakeFacts, plan_run_held, wake_decision, wave_held

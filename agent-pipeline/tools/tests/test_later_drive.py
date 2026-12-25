@@ -1,12 +1,15 @@
 """The drive of a later-loop batch with fake ports: the plan run, the one re-plan with the gaps, the driver run, the retry sessions and the saved phase and counters."""
 
 import json
+import sys
 import unittest
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline import later_batch
 from pipeline.configuration import (

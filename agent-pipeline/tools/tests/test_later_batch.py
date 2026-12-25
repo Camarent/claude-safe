@@ -1,11 +1,13 @@
 """The later-loop batch folder: batch names, the feedback file of open entries, the batch prompt and the plan gaps."""
 
+import sys
 import tempfile
-from collections.abc import Iterator
+import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
-import pytest
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
+
 from pipeline.later_batch import LaterBatchError, add_gaps, batch_name, write_batch
 from pipeline.later_file import Entry, LaterStore, parse_line
 
@@ -15,12 +17,6 @@ OPEN = "- L5 2026-12-25 [bug] Crash on start | done: no crash | from: claude-saf
 UNPARSED = "- a hand written line the parser does not know"
 NOW = datetime(2026, 12, 25, 10, 0, 5, tzinfo=UTC)
 BASE_NAME = "later-auto-20261225-100005"
-
-
-@pytest.fixture
-def tmp_path() -> Iterator[Path]:
-    with tempfile.TemporaryDirectory() as tmp:
-        yield Path(tmp)
 
 
 def _entry(line: str) -> Entry:
@@ -41,75 +37,65 @@ def _feedback(folder: Path) -> list[str]:
     return (folder / "feedback" / "entries.md").read_text(encoding="utf-8").splitlines()
 
 
-def test_batch_name_gives_prefix_date_and_time() -> None:
-    assert batch_name(NOW) == BASE_NAME
+class LaterBatchTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp_path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.folder = self.tmp_path / "batch"
+
+    def test_batch_name_gives_prefix_date_and_time(self):
+        self.assertEqual(batch_name(NOW), BASE_NAME)
+
+    def test_batch_name_suffixes_a_taken_name(self):
+        self.assertEqual(batch_name(NOW, taken={BASE_NAME}), f"{BASE_NAME}-2")
+
+    def test_batch_name_skips_every_taken_suffix(self):
+        self.assertEqual(batch_name(NOW, taken={BASE_NAME, f"{BASE_NAME}-2"}), f"{BASE_NAME}-3")
+
+    def test_write_batch_keeps_each_open_entry_line_unchanged(self):
+        write_batch(self.folder, [_entry(PLAIN), _entry(OPEN)])
+
+        self.assertEqual(_feedback(self.folder), [PLAIN, OPEN])
+
+    def test_write_batch_prompt_cites_entries_file_and_rules(self):
+        write_batch(self.folder, [_entry(PLAIN)])
+
+        prompt = (self.folder / "prompt.md").read_text(encoding="utf-8")
+        for part in ("feedback/entries.md", "Read each src file", "done sentence", "cs-later add"):
+            self.assertIn(part, prompt)
+
+    def test_write_batch_leaves_out_blocked_entries_and_unparsed_lines(self):
+        store = _entries(self.tmp_path, [FULL, PLAIN, UNPARSED])
+
+        write_batch(self.folder, store.entries(include_blocked=True))
+
+        self.assertEqual(_feedback(self.folder), [PLAIN])
+
+    def test_add_gaps_appends_the_gaps_under_one_heading(self):
+        write_batch(self.folder, [_entry(PLAIN)])
+        (self.folder / "GAPS.md").write_text("- the plan misses the lock test\n", encoding="utf-8")
+
+        add_gaps(self.folder)
+
+        prompt = (self.folder / "prompt.md").read_text(encoding="utf-8")
+        self.assertEqual(prompt.count("## Gaps from the plan run"), 1)
+        self.assertTrue(prompt.endswith("## Gaps from the plan run\n\n- the plan misses the lock test\n"))
+
+    def test_add_gaps_twice_with_the_same_gaps_changes_nothing(self):
+        write_batch(self.folder, [_entry(PLAIN)])
+        (self.folder / "GAPS.md").write_text("- the plan misses the lock test\n", encoding="utf-8")
+        add_gaps(self.folder)
+        once = (self.folder / "prompt.md").read_text(encoding="utf-8")
+
+        add_gaps(self.folder)
+
+        self.assertEqual((self.folder / "prompt.md").read_text(encoding="utf-8"), once)
+
+    def test_add_gaps_without_a_gaps_file_names_the_file(self):
+        write_batch(self.folder, [_entry(PLAIN)])
+
+        with self.assertRaisesRegex(LaterBatchError, "GAPS.md"):
+            add_gaps(self.folder)
 
 
-def test_batch_name_suffixes_a_taken_name() -> None:
-    assert batch_name(NOW, taken={BASE_NAME}) == f"{BASE_NAME}-2"
-
-
-def test_batch_name_skips_every_taken_suffix() -> None:
-    assert batch_name(NOW, taken={BASE_NAME, f"{BASE_NAME}-2"}) == f"{BASE_NAME}-3"
-
-
-def test_write_batch_keeps_each_open_entry_line_unchanged(tmp_path: Path) -> None:
-    folder = tmp_path / "batch"
-    entries = [_entry(PLAIN), _entry(OPEN)]
-
-    write_batch(folder, entries)
-
-    assert _feedback(folder) == [PLAIN, OPEN]
-
-
-def test_write_batch_prompt_cites_entries_file_and_rules(tmp_path: Path) -> None:
-    folder = tmp_path / "batch"
-
-    write_batch(folder, [_entry(PLAIN)])
-
-    prompt = (folder / "prompt.md").read_text(encoding="utf-8")
-    assert "feedback/entries.md" in prompt
-    assert "Read each src file" in prompt
-    assert "done sentence" in prompt
-    assert "cs-later add" in prompt
-
-
-def test_write_batch_leaves_out_blocked_entries_and_unparsed_lines(tmp_path: Path) -> None:
-    folder = tmp_path / "batch"
-    store = _entries(tmp_path, [FULL, PLAIN, UNPARSED])
-
-    write_batch(folder, store.entries(include_blocked=True))
-
-    assert _feedback(folder) == [PLAIN]
-
-
-def test_add_gaps_appends_the_gaps_under_one_heading(tmp_path: Path) -> None:
-    folder = tmp_path / "batch"
-    write_batch(folder, [_entry(PLAIN)])
-    (folder / "GAPS.md").write_text("- the plan misses the lock test\n", encoding="utf-8")
-
-    add_gaps(folder)
-
-    prompt = (folder / "prompt.md").read_text(encoding="utf-8")
-    assert prompt.count("## Gaps from the plan run") == 1
-    assert prompt.endswith("## Gaps from the plan run\n\n- the plan misses the lock test\n")
-
-
-def test_add_gaps_twice_with_the_same_gaps_changes_nothing(tmp_path: Path) -> None:
-    folder = tmp_path / "batch"
-    write_batch(folder, [_entry(PLAIN)])
-    (folder / "GAPS.md").write_text("- the plan misses the lock test\n", encoding="utf-8")
-    add_gaps(folder)
-    once = (folder / "prompt.md").read_text(encoding="utf-8")
-
-    add_gaps(folder)
-
-    assert (folder / "prompt.md").read_text(encoding="utf-8") == once
-
-
-def test_add_gaps_without_a_gaps_file_names_the_file(tmp_path: Path) -> None:
-    folder = tmp_path / "batch"
-    write_batch(folder, [_entry(PLAIN)])
-
-    with pytest.raises(LaterBatchError, match="GAPS.md"):
-        add_gaps(folder)
+if __name__ == "__main__":
+    unittest.main()
