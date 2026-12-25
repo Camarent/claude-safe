@@ -49,9 +49,11 @@ class WakeGit(Protocol):
 
     def is_dirty(self) -> bool: ...
 
+    def work_branch(self, batch: str) -> str: ...
+
     def update_release(self) -> str: ...
 
-    def park(self) -> str: ...
+    def park(self, work: str) -> str: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +101,8 @@ def _wake_locked(run: _Run) -> None:
     batch = state.load_batch()
     entries = run.store.entries(include_blocked=True)
     open_count = sum(1 for entry in entries if entry.blocked is None)
+    branch = settings.git.branch()
+    release = settings.git.release_branch()
     facts = WakeFacts(
         paused=False,
         plan_locked=plan_run_held(repo),
@@ -107,10 +111,11 @@ def _wake_locked(run: _Run) -> None:
         open_entries=open_count,
         blocked_entries=len(entries) - open_count,
         dirty=settings.git.is_dirty(),
-        on_release=settings.git.branch() == settings.git.release_branch(),
+        on_release=branch == release,
+        foreign_branch=batch is not None and branch not in (release, settings.git.work_branch(batch.batch)),
     )
     decision = wake_decision(facts)
-    if decision in (Wake.DIRTY, Wake.WRONG_BRANCH):
+    if decision in (Wake.DIRTY, Wake.WRONG_BRANCH, Wake.FOREIGN_BRANCH):
         _skip(run, decision.value, open_count)
         return
     if decision in SKIP_ENDING_DECISIONS:
@@ -191,7 +196,7 @@ def _finish(run: _Run, batch: BatchState) -> FinishResult | None:
     """-> the finished batch's result, or None when a landed batch stays open after a failed sync. A synced result names every batch id, also one closed before this call."""
     state, store, settings = run.state, run.store, run.settings
     if batch.phase == LATER_PHASE_GIVING_UP:
-        return finish_given_up(batch, state, store, settings.git.park)
+        return finish_given_up(batch, state, store, lambda: settings.git.park(settings.git.work_branch(batch.batch)))
     if batch.phase == LATER_PHASE_SYNCED:
         close_ids(store, batch.ids)  # the phase is saved before the close, so a cut run can leave ids open
         return FinishResult(phase=LATER_PHASE_SYNCED, reason="", ids=batch.ids)

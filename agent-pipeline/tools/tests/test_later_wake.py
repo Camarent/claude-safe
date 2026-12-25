@@ -72,7 +72,10 @@ class FakeGit:
         self.updates += 1
         return ""
 
-    def park(self) -> str:
+    def work_branch(self, batch: str) -> str:
+        return f"stage/{batch}"
+
+    def park(self, work: str) -> str:
         self.parks += 1
         return ""
 
@@ -324,6 +327,23 @@ def test_skip_message_is_sent_once_for_the_same_reason(tmp_path, git):
 
     assert len(ports.sent) == 1
     assert ports.commands == []
+
+
+def test_open_batch_on_foreign_branch_is_skipped_and_notified_once_without_a_resume(tmp_path):
+    repo = _project(tmp_path)
+    store = _store(repo)
+    _add(store, "a bug")
+    _open_batch(repo, store, LATER_PHASE_PREPARED)
+    ports = FakePorts()
+
+    wake(repo, ports.as_ports(), _settings(FakeGit(current="other")))
+    wake(repo, ports.as_ports(), _settings(FakeGit(current="other")))
+
+    assert len(ports.sent) == 1
+    assert ports.commands == []
+    batch = LoopState(repo).load_batch()
+    assert batch is not None
+    assert batch.resumes == 0
 
 
 def test_changed_skip_reason_sends_one_more_message(tmp_path):

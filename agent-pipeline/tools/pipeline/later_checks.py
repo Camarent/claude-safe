@@ -22,6 +22,7 @@ class Wake(StrEnum):
     ONLY_BLOCKED = "only_blocked"
     DIRTY = "dirty"
     WRONG_BRANCH = "wrong_branch"
+    FOREIGN_BRANCH = "foreign_branch"
     START = "start"
 
 
@@ -37,6 +38,7 @@ class WakeFacts:
     blocked_entries: int
     dirty: bool
     on_release: bool
+    foreign_branch: bool = False  # an open batch on neither its work branch nor the release branch
 
 
 def plan_run_held(repo) -> bool:
@@ -62,7 +64,7 @@ def wave_held(repo) -> bool:
 
 
 def wake_decision(facts: WakeFacts) -> Wake:
-    """-> the first decision whose case holds, in the Wake order: paused, plan run lock, wave lock, open batch, no entry, only blocked entries, dirty checkout, wrong branch, else start."""
+    """-> the first decision whose case holds, in the Wake order: paused, plan run lock, wave lock, open batch (foreign branch first), no entry, only blocked entries, dirty checkout, wrong branch, else start."""
     if facts.paused:
         return Wake.PAUSED
     if facts.plan_locked:
@@ -70,7 +72,7 @@ def wake_decision(facts: WakeFacts) -> Wake:
     if facts.wave_locked:
         return Wake.WAVE_LOCKED
     if facts.batch_open:
-        return Wake.RESUME
+        return Wake.FOREIGN_BRANCH if facts.foreign_branch else Wake.RESUME
     if facts.open_entries == 0 and facts.blocked_entries == 0:
         return Wake.NO_ENTRY
     if facts.open_entries == 0:

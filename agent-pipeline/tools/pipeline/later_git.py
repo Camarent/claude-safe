@@ -7,6 +7,7 @@ from pathlib import Path
 from . import gitx
 from .configuration import GIT_NETWORK_TIMEOUT_S, LATER_WIP_SUBJECT, project
 from .configuration import release_branch as detect_release_branch
+from .configuration import work_branch as detect_work_branch
 
 DETACHED = "HEAD"  # what `git rev-parse --abbrev-ref HEAD` prints on a detached checkout
 
@@ -30,9 +31,13 @@ class LaterGit:
         """-> True when the checkout has a tracked or untracked change. Raises RuntimeError when git cannot tell."""
         return bool(gitx.out(self.repo, "status", "--porcelain"))
 
-    def park(self) -> str:
-        """Save the leftover changes on the stage branch and leave the checkout on the release branch.
-        Changes on the release branch and a detached HEAD are refused (nothing is saved). A missing release branch is refused before any change. A failed switch undoes the save. -> "" or the reason."""
+    def work_branch(self, batch: str) -> str:
+        """-> the work branch of BATCH: the cfg `branch_work` template with the batch as its feature."""
+        return detect_work_branch(project(self.repo), batch)
+
+    def park(self, work: str) -> str:
+        """Save the leftover changes of the batch branch WORK on WORK and leave the checkout on the release branch.
+        A checkout on any other branch, a detached HEAD, changes on the release branch are refused (nothing is saved). A missing release branch is refused before any change. A failed switch undoes the save. -> "" or the reason."""
         rel = self.release_branch()
         ref = gitx.try_run(self.repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{rel}")
         if ref is None or ref.returncode:
@@ -41,6 +46,8 @@ class LaterGit:
             cur = self.branch()
             if cur == DETACHED:
                 return f"detached HEAD in {self.repo}: nothing saved"
+            if cur not in (work, rel):
+                return f"branch {cur} in {self.repo} is not the batch branch {work}: nothing saved"
             dirty = self.is_dirty()
             if dirty and cur == rel:
                 return f"changes on the release branch {rel} in {self.repo}: nothing saved"

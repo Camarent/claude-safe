@@ -39,6 +39,9 @@ class DecisionTest(unittest.TestCase):
     def test_open_batch_resumes(self):
         self.assertIs(wake_decision(_facts(batch_open=True)), Wake.RESUME)
 
+    def test_open_batch_on_foreign_branch_skips_without_resume(self):
+        self.assertIs(wake_decision(_facts(batch_open=True, on_release=False, foreign_branch=True)), Wake.FOREIGN_BRANCH)
+
     def test_no_open_entry_exits(self):
         self.assertIs(wake_decision(_facts(open_entries=0)), Wake.NO_ENTRY)
 
@@ -73,6 +76,9 @@ class OrderTest(unittest.TestCase):
 
     def test_no_entry_wins_over_dirty_checkout(self):
         self.assertIs(wake_decision(_facts(open_entries=0, dirty=True)), Wake.NO_ENTRY)
+
+    def test_foreign_branch_wins_over_dirty_checkout(self):
+        self.assertIs(wake_decision(_facts(batch_open=True, dirty=True, on_release=False, foreign_branch=True)), Wake.FOREIGN_BRANCH)
 
     def test_dirty_wins_over_wrong_branch(self):
         self.assertIs(wake_decision(_facts(dirty=True, on_release=False)), Wake.DIRTY)
