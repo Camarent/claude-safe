@@ -246,6 +246,14 @@ class FinishTest(unittest.TestCase):
         self.assertEqual(self.store.entries(), [])
         self.assertEqual(len(self.store.entries(include_blocked=True)), 2)
 
+    def test_manual_check_with_field_separator_blocks_instead_of_raising(self):
+        note = "MANUAL: check that ps | grep x shows nothing"
+        result = finish_given_up(_batch(ids=self.ids, phase="giving_up", note=note), self.state, self.store, lambda: "")
+        self.assertEqual(result.reason, "")
+        self.assertEqual(result.ids, self.ids)
+        blocked = {e.id: e.blocked for e in self.store.entries(include_blocked=True)}
+        self.assertEqual(blocked, {self.ids[0]: "MANUAL: check that ps / grep x shows nothing", self.ids[1]: "MANUAL: check that ps / grep x shows nothing"})
+
     def test_given_up_repeat_after_reboot_same_end_state(self):
         finish_given_up(_batch(ids=self.ids, phase="giving_up", note="gate red"), self.state, self.store, lambda: "")
         first = [(e.id, e.blocked) for e in self.store.entries(include_blocked=True)]

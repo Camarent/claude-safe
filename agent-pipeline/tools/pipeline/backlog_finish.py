@@ -4,7 +4,7 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .backlog_file import BacklogStore
+from .backlog_file import BacklogStore, fit_text
 from .backlog_ports import LoopPorts
 from .backlog_state import BatchState, LoopState
 from .configuration import (
@@ -13,6 +13,7 @@ from .configuration import (
     BACKLOG_LIST_STALE_LOG_FILE,
     BACKLOG_PHASE_LANDED,
     BACKLOG_PHASE_SYNCED,
+    BACKLOG_PROBLEM_MAX,
     BACKLOG_SYNC_CMD,
     BACKLOG_SYNC_LOG_FILE,
 )
@@ -96,7 +97,7 @@ def close_ids(store: BacklogStore, ids: Sequence[str]) -> list[str]:
 def finish_given_up(batch: BatchState, state: LoopState, store: BacklogStore, park: Park) -> FinishResult:
     """Finish a batch that gave up: block every batch id with the note of the batch, then park the checkout (`park`). The ids stay blocked when park gives a reason, and the reason is in the result. The branch is kept."""
     state.save_batch(batch)  # the phase and counters are saved before the action
-    reason = batch.note or batch.phase
+    reason = fit_text(batch.note or batch.phase, BACKLOG_PROBLEM_MAX)  # a check with a field separator must not raise when blocked
     blocked = _present(store, batch.ids)
     for entry_id in blocked:
         store.block(entry_id, reason)
