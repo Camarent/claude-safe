@@ -19,7 +19,7 @@ from pipeline.fixer_report import FixHeader, add_later_line, parse_header, repor
 HEADER = "ask id: a2\nstep: merge\ncause: code\nstatus: fixed\nproof command: cs-qrun -- pytest x\n"
 
 
-INCIDENT_LINE = "task-8 nit (x): C1 the helper is wired, DONE"  # a finished-work line from the later-notes incident
+INCIDENT_LINE = "task-8 nit (x): C1: DONE"  # a finished-work line in the one form the guard rejects: the status right after a colon
 
 
 def _tmp_dir(test: unittest.TestCase) -> str:

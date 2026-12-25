@@ -84,13 +84,25 @@ class NitTierTest(unittest.TestCase):
             self.assertEqual(f.read(), "- nit-task nit (r9): rename the helper foo and drop bar\n")
 
     def test_finished_work_items_are_skipped_and_real_nits_kept(self):
-        text = "VERDICT: FAIL\nwrong 0, risky 0, nit 2\nFindings:\n- task-8 nit (x): C1 the helper is wired, DONE\n- C2: PASS.\n- rename the helper foo\n"
+        text = "VERDICT: FAIL\nwrong 0, risky 0, nit 2\nFindings:\n- task-8 nit (x): C1: DONE\n- C2: PASS.\n- rename the helper foo\n"
         self.assertIsNone(self._run(MAX_ROUNDS, text))
         with open(self.later, encoding="utf-8") as f:
             self.assertEqual(f.read(), "- nit-task nit (r9): rename the helper foo\n")
 
+    def test_skipped_finished_work_item_is_logged_at_warning(self):
+        text = "VERDICT: FAIL\nwrong 0, risky 0, nit 1\nFindings:\n- C1: DONE\n  but the wiring is missing\n- rename the helper foo\n"
+        with self.assertLogs(level="WARNING") as logs:
+            self.assertIsNone(self._run(MAX_ROUNDS, text))
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn("C1: DONE but the wiring is missing", logs.output[0])
+
     def test_finished_work_without_findings_heading_writes_nothing(self):
-        text = "VERDICT: FAIL\nwrong 0, risky 0, nit 1\n- task-8 nit (x): C1 the helper is wired, DONE\n"
+        text = "VERDICT: FAIL\nwrong 0, risky 0, nit 1\n- task-8 nit (x): C1: DONE\n"
+        self.assertIsNone(self._run(MAX_ROUNDS, text))
+        self.assertFalse(os.path.exists(self.later))
+
+    def test_finished_prose_under_findings_heading_writes_nothing(self):
+        text = "VERDICT: FAIL\nwrong 0, risky 0, nit 1\nFindings:\nC1: DONE.\n"
         self.assertIsNone(self._run(MAX_ROUNDS, text))
         self.assertFalse(os.path.exists(self.later))
 
@@ -112,6 +124,11 @@ class NitTierTest(unittest.TestCase):
             "C1: DONE for some cases BUT C2 is open",
             "C1: the thing, UNDONE",
             "nit: constant DONE should be renamed",
+            "task-8 nit (x): C1 the helper is wired, DONE",
+            "C1: DONE. But the wiring is missing",
+            "C1: not yet DONE",
+            "C1: the flag is never set to DONE",
+            "C2: PASS [a.py:1], yet the helper name misleads",
         )
         for decoy in decoys:
             with self.subTest(decoy=decoy):
