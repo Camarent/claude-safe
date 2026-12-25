@@ -281,7 +281,7 @@ def _passed_gate(repo, c, tree, env=None):
 
 
 def _gates_gate(repo, cfg, br, runner=None):
-    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO, before the push; a gate with a green record for the identical tree is skipped and named. A red gate runs once more: green on the retry is a flake and counts green, and so does a red gate whose failing test files pass alone; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `_run`."""
+    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO; a gate with a green record for the identical tree is skipped and named. A red gate runs once more: green on the retry is a flake and counts green, and so does a red gate whose failing test files pass alone; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `_run`."""
     run_cmd = runner or _run
     gates = all_gates_of(cfg)
     ci = ci_commands(repo, cfg)
