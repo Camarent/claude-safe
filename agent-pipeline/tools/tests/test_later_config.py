@@ -85,6 +85,7 @@ class LaterConfigValuesTest(unittest.TestCase):
         self.assertEqual(later_loop.LATER_LOOP_STATE_DIR, "later-loop-state")
         self.assertEqual(later_loop.LATER_TELEGRAM_MAX_CHARS, 4096)
         self.assertEqual(later_loop.LATER_TIMER_CALENDAR, "hourly")
+        self.assertEqual(later_loop.LATER_SECRETS_PATH, ".config/secrets.env")
         self.assertEqual(
             (later_loop.LATER_SECRET_TOKEN_KEY, later_loop.LATER_SECRET_CHAT_KEY),
             ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"),

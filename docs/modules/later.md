@@ -61,7 +61,7 @@ The later file holds the work that waits for a later batch: one line per item. T
 
 | Phase | Action |
 |---|---|
-| prepared | run cs-plan; pass `--reuse` when a plan exists |
+| prepared | run cs-plan; pass `--reuse` when a re-plan ran or the batch folder holds `Plan.md` |
 | planned | run the driver, which continues from its log |
 | landed | sync, then list stale files |
 | synced | close the ids, retro, message, history, drop the state |
@@ -112,7 +112,7 @@ No step before the resume or the start call runs a model. Entries added during a
 ## How to set up and run the loop
 1. Sync the Claude home: `scripts/sync-claude-config.sh --apply` from master.
 2. Convert the old entries: `cs-later convert --map PATH`. The map file follows C2.
-3. Set up the Telegram bot. Create the untracked secrets file `~/.config/claude-safe/later-telegram.env` and put two keys in it: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Run `chmod 600` on it. Neither key goes into the repo, a log or a command line.
+3. Set up the Telegram bot. Create the untracked secrets file `~/.config/secrets.env` and put two keys in it: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Run `chmod 600` on it. Neither key goes into the repo, a log or a command line.
 4. Install the timer for the project: `python3 -I agent-pipeline/tools/later_loop.py install --project PATH`. It writes the units and enables the timer.
 5. Let the user services run after logout: `loginctl enable-linger $USER`.
 6. Run a live test from the timer itself: `systemctl --user start cs-later-loop.service`.
