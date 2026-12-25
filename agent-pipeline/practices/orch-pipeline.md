@@ -1,6 +1,6 @@
 # Thin pipeline: cs-plan run (entry) -> cs-wave (loop) + tools/orch.py; the main session does NOT run the loop, cs-wave does
 
-Changing the pipeline code itself (tools, tests, layout, checks): read `practices/pipeline-dev.md` first; open work is in `practices/pipeline-backlog.md`.
+Changing the pipeline code itself (tools, tests, layout, checks): read `practices/pipeline-dev.md` first; open work is listed by `cs-backlog list`.
 
 Goal: the lead's cost is turns x context. The main session is a thin executor; `orch.py` (no model calls) decides everything; agents talk through files. Only the main session talks to the owner.
 

@@ -46,7 +46,6 @@ PRACTICES = (
     "js.md",
     "localdev.md",
     "orch-pipeline.md",
-    "pipeline-backlog.md",
     "pipeline-dev.md",
     "pipeline-graph.md",
     "plan-base-integrity.md",

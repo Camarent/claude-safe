@@ -48,7 +48,7 @@ Read only when starting pipeline work (planning or running stages). Agents and o
 
 **Main-dirt BLOCKED:** a dev or anyone who wrote into the main checkout ends the step BLOCKED with a `MAIN-DIRT:` note; the driver never deletes or reverts. The lead finds the writer, clears or commits the files, then retries. Details: `practices/pipeline-steps.md` "MAIN-DIRT attribution". Guard-ignored globs: `main_guard_ignore_globs` in `pipeline.json`.
 
-Local-model (Strata) steps are optional: preflight sets `STRATA=0` when it is down and they skip; see `practices/localdev.md`. Planner and audit context: `practices/planner-context.md`; open pipeline items: `practices/pipeline-backlog.md`.
+Local-model (Strata) steps are optional: preflight sets `STRATA=0` when it is down and they skip; see `practices/localdev.md`. Planner and audit context: `practices/planner-context.md`; open pipeline items: `cs-backlog list`.
 
 ## Tools and flags
 - `orch.py retry --pick <sha>...` rebuilds the job branch from the stage tip and cherry-picks the listed own commits; the old tip is kept under `refs/orch-pick-backup/`. A non-own sha is refused (`pipeline/worktree.py`).

@@ -1,6 +1,6 @@
 # Planner and audit context (plan_context.py, audit_context.py)
 
-Read before touching `tools/localmodel/plan_context.py`, `tools/localmodel/context_eval.py`, the `context.*` settings or `tools/audit/audit_context.py`. Open items: `practices/pipeline-backlog.md`.
+Read before touching `tools/localmodel/plan_context.py`, `tools/localmodel/context_eval.py`, the `context.*` settings or `tools/audit/audit_context.py`. Open items: `cs-backlog list`.
 
 ## Goal context (inside `cs-plan run`, before the architect)
 1. `ensure_index` refreshes `lp index` for the repos in `<workspace>/pipeline.json` `context.index`. Nested repos are gitignored and have their own index.
