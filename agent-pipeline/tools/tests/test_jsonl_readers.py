@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import audit_parsers
 from pipeline import util
-from retro import retro_numbers
+from retro.retro_waves import json_lines as retro_json_lines
 from tests.support.tmpdirs import tracked_mkdtemp
 
 BODY = b'{"a": 1}\n[1, 2]\n"s"\nnot json\n\n{"b": "\xff"}\n{"c": 3'
@@ -22,7 +22,7 @@ class JsonlReadersTest(unittest.TestCase):
             f.write(BODY)
 
     def test_retro_dicts_only_and_tolerant_of_bad_bytes(self):
-        self.assertEqual(retro_numbers._json_lines(self.path), [{"a": 1}, {"b": "�"}])
+        self.assertEqual(retro_json_lines(self.path), [{"a": 1}, {"b": "�"}])
 
     def test_audit_json_lines_only_brace_lines(self):
         text = 'warn\n  {"x": 1}\n{bad\n[1]\n{"y": 2}\n'
