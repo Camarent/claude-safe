@@ -1,7 +1,9 @@
 """Module shape: import direction (no import cycle among the pipeline package's modules, nor between pipeline and the top-level scripts) and module size (every Python file under the tools dir stays under LINE_LIMIT lines)."""
 
 import ast
+import math
 import os
+import tomllib
 import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -88,8 +90,14 @@ class CoreNeedsNoModelTest(unittest.TestCase):
 
 
 LINE_LIMIT = 500
-# the one present exception: {path relative to the tools dir: max lines}. It only shrinks: a file may have that many lines or fewer, and an entry for a file under LINE_LIMIT fails.
-SIZE_BASELINE = {"pipeline/configuration/planning.py": 564}
+# the present exceptions: {path relative to the tools dir: weighted line count}, the files of LINE_LIMIT or more. It only shrinks: a file may have that many lines or fewer, and an entry for a file under LINE_LIMIT fails.
+SIZE_BASELINE = {
+    "pipeline/briefs.py": 518,
+    "pipeline/cli_feature.py": 525,
+    "pipeline/configuration/planning.py": 608,
+    "pipeline/plan_check_task.py": 508,
+    "pipeline/plan_run.py": 511,
+}
 
 
 def _py_files():
@@ -103,12 +111,26 @@ def _py_files():
     return sorted(out)
 
 
+def _line_limit():
+    """-> the [tool.ruff] line-length of the repo pyproject: the length a line counts against."""
+    with open(os.path.join(TOOLS, os.pardir, os.pardir, "pyproject.toml"), "rb") as fh:
+        return tomllib.load(fh)["tool"]["ruff"]["line-length"]
+
+
+def _weighted_count(text, limit):
+    """-> the weighted line count of TEXT: a line counts ceil(len / limit) lines, at least 1."""
+    return sum(max(1, math.ceil(len(line.rstrip("\r\n")) / limit)) for line in text.splitlines(keepends=True))
+
+
 def _line_count(rel):
     with open(os.path.join(TOOLS, rel), encoding="utf-8") as fh:
-        return sum(1 for _ in fh)
+        return _weighted_count(fh.read(), _line_limit())
 
 
 class ModuleSizeTest(unittest.TestCase):
+    def test_long_line_counts_as_several(self):
+        self.assertEqual(_weighted_count("x" * 321 + "\n", _line_limit()), 3)
+
     def test_every_module_under_limit_or_baselined(self):
         counts = {rel: _line_count(rel) for rel in _py_files()}
         unexpected = {rel: n for rel, n in counts.items() if n >= LINE_LIMIT and rel not in SIZE_BASELINE}

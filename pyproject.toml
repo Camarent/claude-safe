@@ -146,4 +146,4 @@ skip_empty = true
 
 [tool.ruff_baseline]
 # rules ruff flags but not enabled in select: each hit is listed in its .ruff-baseline file (ruff_baseline.py --check)
-rules = ["PLR2004", "N", "PLR0911", "PLR0913"]
+rules = ["PLR2004", "N", "PLR0911", "PLR0913", "E501"]
