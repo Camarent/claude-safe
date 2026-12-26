@@ -49,9 +49,9 @@
 | agent-pipeline/tools/pipeline/plan_hook_site.py:23 | _calls | regex | True when TEXT calls SYM. A `def SYM(` line is the definition, not a call. | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_hook_site.py:28 | _claims | regex | the (symbol, file) pairs that the Goal, Done and Scope lines of task TEXT claim as hook sites. | none: parses paths, symbols, counts or commands, not a task fact | - | keep |
 | agent-pipeline/tools/pipeline/plan_hook_site.py:33 | check_hook_site | string | `hook-site:` warnings for task TID: each claimed (symbol, file) whose matching pipeline file never calls the symbol; ROOT defaults to the pipeline tools folder. | none: path or file-format check, no task prose read | - | keep |
-| agent-pipeline/tools/pipeline/plan_insert.py:73 | _rename_files | regex | Rename task files (highest number first) and rewrite the task ids inside every task file. | none: rewrites a task field, the decision is made upstream | - | keep |
-| agent-pipeline/tools/pipeline/plan_insert.py:85 | _set_wave | regex | rewrites the Wave line of task-N.md to the wave of entry E when the file exists. | none: rewrites a task field, the decision is made upstream | - | keep |
-| agent-pipeline/tools/pipeline/plan_insert.py:132 | _validate | string | the dependency ids asked for, after the checks on the target and the dependencies. | none: path or file-format check, no task prose read | - | keep |
+| agent-pipeline/tools/pipeline/plan_insert.py:81 | _rename_files | regex | Rename task files (highest number first) and rewrite the task ids inside every task file. | none: rewrites a task field, the decision is made upstream | - | keep |
+| agent-pipeline/tools/pipeline/plan_insert.py:93 | _set_wave | regex | rewrites the Wave line of task-N.md to the wave of entry E when the file exists. | none: rewrites a task field, the decision is made upstream | - | keep |
+| agent-pipeline/tools/pipeline/plan_insert.py:140 | _validate | string | the dependency ids asked for, after the checks on the target and the dependencies. | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_lint.py:24 | is_registry | regex | True when the file name holds a registry word as a whole token (`edited-ids.js` yes, `playlist.js` no) and is not a test file (`weak-list-real.test.js`). | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_lint.py:30 | is_fragmented | string | True for a directory or glob entry: the fragment-directory design, one file per task. | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_lint.py:74 | _ignored_literals | string | the string-literal paths of TEST_FILE (read up to TEST_ENV_MAX_BYTES) that exist under REPO and are git-ignored there. | none: path or file-format check, no task prose read | - | keep |
@@ -186,8 +186,8 @@
 | agent-pipeline/tools/pipeline/plan_gap_keys.py:24 | gap_key | regex | dedup key of a gap | none: gap lines of the fixed PLAN GAP format | - | keep |
 | agent-pipeline/tools/pipeline/plan_gate_cmd.py:15 | full_gate_problem | regex | quoted spans skipped in a command line | none: command syntax, not prose | - | keep |
 | agent-pipeline/tools/pipeline/plan_insert.py:16 | TASK_REF | regex | task references renumbered on insert | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_insert.py:17 | TASK_ID | regex | task id format | none: parses the planner's own task or plan file format | - | keep |
-| agent-pipeline/tools/pipeline/plan_insert.py:180 | insert_task | regex | which started tasks block an insert | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_insert.py:18 | TASK_ID | regex | task id format | none: parses the planner's own task or plan file format | - | keep |
+| agent-pipeline/tools/pipeline/plan_insert.py:188 | insert_task | regex | which started tasks block an insert | none: parses the planner's own task or plan file format | - | keep |
 | agent-pipeline/tools/pipeline/plan_lint.py:61 | LITERAL_RE | regex | literals of a lint rule | none: warning only, never fails a check | - | keep |
 | agent-pipeline/tools/pipeline/plan_outputs.py:28 | _done_work_paths | regex | work folder paths named by Done that count as scratch | none: path or file-format check, no task prose read | - | keep |
 | agent-pipeline/tools/pipeline/plan_phases.py:10 | PHASE_PREFIX | regex | number prefix of a phase folder | none: path or file-format check, no task prose read | - | keep |
