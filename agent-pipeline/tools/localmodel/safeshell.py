@@ -44,6 +44,7 @@ def _piece_tokens(piece):
     """Words of one PIECE (a segment from split_commands, no list operator left in it); redirect operators stay as their own tokens."""
     lex = shlex.shlex(piece, posix=True, punctuation_chars="|&;<>")
     lex.whitespace_split = True
+    lex.commenters = ""  # a mid-word `#` is argument text here, not a comment that hides the rest of the line
     return list(lex)
 
 
@@ -82,6 +83,8 @@ def _pre_reason(cmd):
         return "no brace or ~ expansion"
     if "\n" in cmd.strip():
         return "one line only"
+    if "$'" in cmd:  # $'...' escapes (`\'`) read differently in bash than in shlex: refuse them all
+        return "no $'...' quoting (its escapes differ from what check() reads)"
     return None
 
 
