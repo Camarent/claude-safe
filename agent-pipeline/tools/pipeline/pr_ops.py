@@ -34,7 +34,8 @@ def _pushed(repo, br):
 
 
 def _pr_title(a_dir, stage, br):
-    """-> PR title: the squash title the stage will land with (the `pr-title:` line of TASKS.md, else the chore(stage) goal title); the branch when the stage has no TASKS.md."""
+    """-> PR title: the squash title the stage will land with (the `pr-title:` line of TASKS.md,
+    else the chore(stage) goal title); the branch when the stage has no TASKS.md."""
     if not os.path.isfile(os.path.join(a_dir, WORK_DIR, stage, TASKS_FILE)):
         return br
     return pr_base.merge_title(a_dir, stage, br)
@@ -67,7 +68,8 @@ def _open_pr(a_dir, repo, cfg, stage, br):
 
 
 def stage_pr_merged(repo, br) -> bool:
-    """-> True when the newest PR of branch BR is MERGED and covers the branch tip (no commit pushed after it). No gh, no PR, an open newer PR or a bad reply is False: the run then goes on as before."""
+    """-> True when the newest PR of branch BR is MERGED and covers the branch tip (no commit pushed after it).
+    No gh, no PR, an open newer PR or a bad reply is False: the run then goes on as before."""
     try:
         r = pr_base.run(["gh", "pr", "list", "--head", br, "--state", "all", "--json", "state,headRefOid,createdAt"], repo)
     except pr_base.Blocked:
@@ -88,7 +90,8 @@ def stage_pr_merged(repo, br) -> bool:
 
 
 def _tip_matches(repo, br, oid) -> bool:
-    """-> False when branch BR (local, else origin) has a tip that differs from OID: new commits came after the merge. An unknown branch or OID is True (nothing to compare)."""
+    """-> False when branch BR (local, else origin) has a tip that differs from OID: new commits came after the merge.
+    An unknown branch or OID is True (nothing to compare)."""
     if not oid:
         return True
     try:
@@ -133,7 +136,8 @@ def _refresh_body(a_dir, repo, cfg, stage, br) -> None:
 
 
 def lock_drift_note(repo, runner=None) -> str:
-    """-> '; warning: ...' when `scripts/dev.sh lockcheck` exits 1 in REPO (the venv differs from uv.lock), else ''. Never blocks: exit 2+ or a repo without the script stays silent. `runner(args, cwd)` -> returncode holder, default pr_base.run."""
+    """-> '; warning: ...' when `scripts/dev.sh lockcheck` exits 1 in REPO (the venv differs from uv.lock), else ''.
+    Never blocks: exit 2+ or a repo without the script stays silent. `runner(args, cwd)` -> returncode holder, default pr_base.run."""
     if not os.path.exists(os.path.join(repo, LOCK_CHECK_ARGS[0])):  # a project without the dev script has no venv to compare
         return ""
     run_cmd = runner or pr_base.run
@@ -177,7 +181,8 @@ def _empty(repo, cfg, br):
 
 
 def _nested_unlanded(repo, cfg, br, sep=""):
-    """-> '' when every nested repo holding the stage branch has it in its release branch, else raises Blocked naming the repos; returns `sep` + note when all landed."""
+    """-> '' when every nested repo holding the stage branch has it in its release branch,
+    else raises Blocked naming the repos; returns `sep` + note when all landed."""
     bad = []
     for n in worktree_base.nested_repos(repo):
         sub = os.path.join(repo, n)
@@ -197,7 +202,9 @@ def _merge_args(br, title, body, sha) -> list:
 
 
 def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
-    """-> note. Polls an UNKNOWN mergeability and pending checks (pr_checks_timeout), then squash-merges the stage PR once it is open, ready, mergeable and its checks and alerts are green on the head it merges; anything else is BLOCKED (the lead merges by hand)."""
+    """-> note. Polls an UNKNOWN mergeability and pending checks (pr_checks_timeout), then squash-merges the stage PR
+    once it is open, ready, mergeable and its checks and alerts are green on the head it merges; anything else is
+    BLOCKED (the lead merges by hand)."""
     state = pr_base.view(repo, br, "state")
     if state == "MERGED":
         return "PR already merged"
@@ -221,7 +228,9 @@ def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
 
 
 def _update_and_retry(repo, cfg, br, clock, recheck, make_args, first):
-    """-> the second merge result. A refusal because the head is behind its base gets one `gh pr update-branch`, a wait until the head sha moves, the re-check (`recheck`) on the new head, then one retry pinned to that head (`make_args`); a second failure raises Blocked with both outputs."""
+    """-> the second merge result. A refusal because the head is behind its base gets one `gh pr update-branch`,
+    a wait until the head sha moves, the re-check (`recheck`) on the new head, then one retry pinned to that head
+    (`make_args`); a second failure raises Blocked with both outputs."""
     behind = (first.stderr or first.stdout).strip()[-300:]
     before = pr_base.view(repo, br, "headRefOid")
     pr_base.run(["gh", "pr", "update-branch", br], repo, 300)
@@ -249,7 +258,8 @@ def _mergeable_gate(repo, cfg, br, clock):
 
 
 def _update_conflicting(repo, cfg, br, clock) -> str:
-    """-> a note with the output of one `gh pr update-branch` on the CONFLICTING PR BR, once its head moved. Raises Blocked (resolve by hand) when the update fails or the head does not move."""
+    """-> a note with the output of one `gh pr update-branch` on the CONFLICTING PR BR, once its head moved.
+    Raises Blocked (resolve by hand) when the update fails or the head does not move."""
     before = pr_base.view(repo, br, "headRefOid")
     r = pr_base.run(["gh", "pr", "update-branch", br], repo, 300)
     out = (r.stderr or r.stdout).strip()[-300:] or "no output"
@@ -353,7 +363,9 @@ def run(what, a_dir, stage, name, final=False, rnd=1) -> tuple[str, str]:
             pr = pr_mode.pr_active(a)
             if not pr and pr_mode.has_origin(a):
                 raise Blocked(
-                    "release needs the PR flow: this repo has an `origin` but the PR flow is off (run `gh auth login`, check `gh auth status`, and make sure pipeline.json does not set pr to false), then retry release"
+                    "release needs the PR flow: this repo has an `origin` but the PR flow is off "
+                    "(run `gh auth login`, check `gh auth status`, and make sure pipeline.json does not set pr to false), "
+                    "then retry release"
                 )
             return DONE, release(a_dir, repo, cfg, stage, br, pr)
         return DONE, _pr_step(what, a_dir, repo, cfg, stage, br, final, rnd)

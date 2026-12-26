@@ -7,12 +7,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from . import pr_mode, worktree_base
+from .audit_docs import docs_beside_audits
 from .audit_format import stage_work_branch
 from .audit_phases import (
     audit_base,
     audit_dir_of,
     audit_rounds,
-    docs_beside_audits,
     fix_step,
     last_report,
 )
