@@ -1,7 +1,7 @@
 """vibe_confine: the bash and file-write rules of a Mistral Vibe job session.
 
 - check(data, worktree, scratch): the pre_tool verdict, '' to allow or the deny reason. hook_main runs it as the hook process.
-- _bash_reason and _write_reason: the rules check applies; the git rules and the shell-word split (segments_of, argv_of) live in vibe_git.
+- _bash_reason and _write_reason: the rules check applies; the git rules and argv_of live in vibe_git; the shell-word split (segments_of, substitution_bodies) lives in shellwords.
 """
 
 import glob
@@ -12,6 +12,7 @@ import shlex
 import sys
 
 from .configuration import PRACTICES_DIR, TOOLS_DIR
+from .shellwords import segments_of, substitution_bodies
 from .vibe_brace import (
     BRACE_LIST_RE,
     GLOB_CHARS_RE,
@@ -80,9 +81,7 @@ from .vibe_git import (
     env_config_reason,
     git_reason,
     is_git_call,
-    segments_of,
     shell_c_body,
-    substitution_bodies,
 )
 from .vibe_log import (
     BLOCKED_LOG,

@@ -11,8 +11,9 @@ import shlex
 from dataclasses import dataclass
 
 from .configuration import test_runners
+from .shellwords import split_with_separators, unquoted_text
 from .vibe_deny import _retryable
-from .vibe_git import argv_of, split_with_separators, unquoted_text
+from .vibe_git import argv_of
 
 
 @dataclass(frozen=True, slots=True)

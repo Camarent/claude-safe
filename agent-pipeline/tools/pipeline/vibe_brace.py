@@ -7,8 +7,9 @@ _backtick_read finds a tree read beside a backtick substitution (the segment spl
 import os
 import re
 
+from .shellwords import unquoted_text
 from .vibe_deny import _retryable
-from .vibe_git import _split_words, unquoted_text
+from .vibe_git import _split_words
 
 BRACE_LIST_RE = re.compile(r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")  # a brace list bash expands (`{a,b}`, `{a..b}`)
 COMMAND_END_RE = re.compile(

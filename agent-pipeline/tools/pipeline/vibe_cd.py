@@ -9,9 +9,10 @@ import re
 import shlex
 from dataclasses import dataclass
 
+from .shellwords import split_with_separators, unquoted_text
 from .vibe_confine_rules import CD_SEGMENT_RE, RECURSIVE_GREPS, REDIRECT_WORD_RE, TREE_READERS, GuardContext, _under
 from .vibe_deny import CD_EXAMPLE, _retryable
-from .vibe_git import _split_words, argv_of, split_with_separators, unquoted_text
+from .vibe_git import _split_words, argv_of
 
 GLOB_OR_BRACE_RE = re.compile(r"[*?\[{]")  # a shell pattern or brace list the guard does not expand: its operand is not checked as a literal path
 SHELL_DIR_RE = re.compile(

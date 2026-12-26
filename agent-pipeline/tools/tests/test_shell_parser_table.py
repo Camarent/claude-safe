@@ -13,7 +13,7 @@ sys.path.insert(0, TOOLS)
 
 import cmd_guard
 from localmodel import safeshell
-from pipeline import prepare_checks, shellwords, vibe_brace, vibe_git
+from pipeline import prepare_checks, shellwords, vibe_brace
 
 
 def _text(piece):
@@ -36,7 +36,7 @@ def _cell(split, cmd):
 
 SPLITTERS = {
     "shellwords.split_commands": shellwords.split_commands,
-    "vibe_git.segments_of": vibe_git.segments_of,
+    "shellwords.segments_of": shellwords.segments_of,
     "cmd_guard.unquoted_segments": lambda cmd: cmd_guard.unquoted_segments(cmd, cmd_guard.strip_quotes(cmd)),
     "safeshell._simple_commands": safeshell._simple_commands,
     "prepare_checks._segments": prepare_checks._segments,
@@ -50,7 +50,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         'grep "a|b" f',
         {
             "shellwords.split_commands": ['grep "a', 'b" f'],
-            "vibe_git.segments_of": ['grep "a|b" f'],
+            "shellwords.segments_of": ['grep "a|b" f'],
             "cmd_guard.unquoted_segments": ['grep "a|b" f'],
             "safeshell._simple_commands": ["grep a|b f"],
             "prepare_checks._segments": ["grep a|b f"],
@@ -62,7 +62,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "echo 'a;b' f",
         {
             "shellwords.split_commands": ["echo 'a", "b' f"],
-            "vibe_git.segments_of": ["echo 'a;b' f"],
+            "shellwords.segments_of": ["echo 'a;b' f"],
             "cmd_guard.unquoted_segments": ["echo 'a;b' f"],
             "safeshell._simple_commands": ["echo a;b f"],
             "prepare_checks._segments": ["echo a;b f"],
@@ -74,7 +74,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         'echo "a;b" f',
         {
             "shellwords.split_commands": ['echo "a', 'b" f'],
-            "vibe_git.segments_of": ['echo "a;b" f'],
+            "shellwords.segments_of": ['echo "a;b" f'],
             "cmd_guard.unquoted_segments": ['echo "a;b" f'],
             "safeshell._simple_commands": ["echo a;b f"],
             "prepare_checks._segments": ["echo a;b f"],
@@ -86,7 +86,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "echo 'a && b' f",
         {
             "shellwords.split_commands": ["echo 'a ", " b' f"],
-            "vibe_git.segments_of": ["echo 'a && b' f"],
+            "shellwords.segments_of": ["echo 'a && b' f"],
             "cmd_guard.unquoted_segments": ["echo 'a && b' f"],
             "safeshell._simple_commands": ["echo a && b f"],
             "prepare_checks._segments": ["echo a && b f"],
@@ -98,7 +98,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         'echo "a && b" f',
         {
             "shellwords.split_commands": ['echo "a ', ' b" f'],
-            "vibe_git.segments_of": ['echo "a && b" f'],
+            "shellwords.segments_of": ['echo "a && b" f'],
             "cmd_guard.unquoted_segments": ['echo "a && b" f'],
             "safeshell._simple_commands": ["echo a && b f"],
             "prepare_checks._segments": ["echo a && b f"],
@@ -110,7 +110,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         'echo a\\"b; ls',
         {
             "shellwords.split_commands": ['echo a\\"b', " ls"],
-            "vibe_git.segments_of": ['echo a\\"b', "ls"],
+            "shellwords.segments_of": ['echo a\\"b', "ls"],
             "cmd_guard.unquoted_segments": ['echo a\\"b', " ls"],
             "safeshell._simple_commands": ['echo a"b', "ls"],
             "prepare_checks._segments": ['echo a"b', "ls"],
@@ -122,7 +122,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "ls # a; b",
         {
             "shellwords.split_commands": ["ls # a", " b"],
-            "vibe_git.segments_of": ["ls # a; b"],
+            "shellwords.segments_of": ["ls # a; b"],
             "cmd_guard.unquoted_segments": ["ls # a", " b"],
             "safeshell._simple_commands": ["ls"],
             "prepare_checks._segments": ["ls # a", "b"],
@@ -134,7 +134,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "make 2>&1",
         {
             "shellwords.split_commands": ["make 2>&1"],
-            "vibe_git.segments_of": ["make 2>&1"],
+            "shellwords.segments_of": ["make 2>&1"],
             "cmd_guard.unquoted_segments": ["make 2>&1"],
             "safeshell._simple_commands": ["make 2 >& 1"],
             "prepare_checks._segments": ["make"],
@@ -146,7 +146,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "make &>o",
         {
             "shellwords.split_commands": ["make &>o"],
-            "vibe_git.segments_of": ["make &>o"],
+            "shellwords.segments_of": ["make &>o"],
             "cmd_guard.unquoted_segments": ["make &>o"],
             "safeshell._simple_commands": ["make &> o"],
             "prepare_checks._segments": ["make &> o"],
@@ -158,7 +158,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "ls\nrm x",
         {
             "shellwords.split_commands": ["ls", "rm x"],
-            "vibe_git.segments_of": ["ls", "rm x"],
+            "shellwords.segments_of": ["ls", "rm x"],
             "cmd_guard.unquoted_segments": ["ls", "rm x"],
             "safeshell._simple_commands": ["ls rm x"],
             "prepare_checks._segments": ["ls rm x"],
@@ -170,7 +170,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         'echo "$(a; b)"',
         {
             "shellwords.split_commands": ['echo "$(a', ' b)"'],
-            "vibe_git.segments_of": ['echo "$(a', "b", '"'],
+            "shellwords.segments_of": ['echo "$(a', "b", '"'],
             "cmd_guard.unquoted_segments": ['echo "$(a; b)"'],
             "safeshell._simple_commands": ["echo $(a; b)"],
             "prepare_checks._segments": ["echo $(a; b)"],
@@ -182,7 +182,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "echo `a; b`",
         {
             "shellwords.split_commands": ["echo `a", " b`"],
-            "vibe_git.segments_of": ["echo", "a", "b"],
+            "shellwords.segments_of": ["echo", "a", "b"],
             "cmd_guard.unquoted_segments": ["echo `a", " b`"],
             "safeshell._simple_commands": ["echo `a", "b`"],
             "prepare_checks._segments": ["echo `a", "b`"],
@@ -194,7 +194,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "cat <<EOF\nx; y\nEOF\nls",
         {
             "shellwords.split_commands": ["cat <<EOF", "x", " y", "EOF", "ls"],
-            "vibe_git.segments_of": ["cat <<EOF", "x", "y", "EOF", "ls"],
+            "shellwords.segments_of": ["cat <<EOF", "x", "y", "EOF", "ls"],
             "cmd_guard.unquoted_segments": ["cat <<EOF", "ls"],
             "safeshell._simple_commands": ["cat << EOF x", "y EOF ls"],
             "prepare_checks._segments": ["cat x", "y EOF ls"],
@@ -206,7 +206,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "a || b",
         {
             "shellwords.split_commands": ["a ", " b"],
-            "vibe_git.segments_of": ["a", "b"],
+            "shellwords.segments_of": ["a", "b"],
             "cmd_guard.unquoted_segments": ["a ", " b"],
             "safeshell._simple_commands": ["a", "b"],
             "prepare_checks._segments": ["a", "b"],
@@ -218,7 +218,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "a |& b",
         {
             "shellwords.split_commands": ["a ", "", " b"],
-            "vibe_git.segments_of": ["a", "b"],
+            "shellwords.segments_of": ["a", "b"],
             "cmd_guard.unquoted_segments": ["a ", "", " b"],
             "safeshell._simple_commands": ["a", "b"],
             "prepare_checks._segments": ["a", "b"],
@@ -230,7 +230,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "case x in a) b;; esac",
         {
             "shellwords.split_commands": ["case x in a) b", "", " esac"],
-            "vibe_git.segments_of": ["case x in a", "b", "esac"],
+            "shellwords.segments_of": ["case x in a", "b", "esac"],
             "cmd_guard.unquoted_segments": ["case x in a) b", "", " esac"],
             "safeshell._simple_commands": ["case x in a) b", "esac"],
             "prepare_checks._segments": ["case x in a", "b", "esac"],
@@ -242,7 +242,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "echo 'abc; ls",
         {
             "shellwords.split_commands": ["echo 'abc", " ls"],
-            "vibe_git.segments_of": ["echo 'abc; ls"],
+            "shellwords.segments_of": ["echo 'abc; ls"],
             "cmd_guard.unquoted_segments": ["echo 'abc", " ls"],
             "safeshell._simple_commands": "raise ValueError",
             "prepare_checks._segments": ["echo 'abc; ls"],
@@ -254,7 +254,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "echo don't; ls",
         {
             "shellwords.split_commands": ["echo don't", " ls"],
-            "vibe_git.segments_of": ["echo don't; ls"],
+            "shellwords.segments_of": ["echo don't; ls"],
             "cmd_guard.unquoted_segments": ["echo don't", " ls"],
             "safeshell._simple_commands": "raise ValueError",
             "prepare_checks._segments": ["echo don't; ls"],

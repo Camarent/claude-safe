@@ -15,7 +15,7 @@ PLR0911	agent-pipeline/tools/pipeline/steps_phase.py	_next_webtest	1
 PLR0911	agent-pipeline/tools/pipeline/steps_research.py	_next_research	1
 PLR0911	agent-pipeline/tools/pipeline/steps_review.py	_after_reviewer	1
 PLR0911	agent-pipeline/tools/pipeline/vibe_confine.py	_cd_reason	1
-PLR0911	agent-pipeline/tools/pipeline/vibe_git.py	_unquoted_step	1
+PLR0911	agent-pipeline/tools/pipeline/shellwords.py	_unquoted_step	1
 PLR0911	agent-pipeline/tools/research_apply.py	apply	1
 PLR0911	agent-pipeline/tools/review_guard.py	_head_verdict	1
 PLR0911	agent-pipeline/tools/search/local.py	daemon_call	1
