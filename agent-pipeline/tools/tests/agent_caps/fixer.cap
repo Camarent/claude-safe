@@ -3,4 +3,5 @@
 # fixer.md: 7050 (later-clear-8 pr-ready fix: the stage's prompt rules grew the file; the cap is the size plus 3 percent, rounded up to 50 bytes).
 # fixer.md: 7600 (later-clear-9 pr-ready fix: 7357 bytes; 3 percent gives 7578, rounded up to 7600).
 # fixer.md: 8300 (later-clear-32 task-2: the red wave merge rule for --close-wave; 8040 bytes; 3 percent gives 8281, rounded up to 8300).
-8300
+# fixer.md: 8750 (was 8300) because 0886bb73 added the home-folder Read and no-venv-bin rules to the main file (8484 bytes); the cap is the size plus 3 percent, rounded up to 50 bytes.
+8750
