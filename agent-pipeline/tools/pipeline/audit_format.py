@@ -187,7 +187,10 @@ def _freshness_clause(a, cfg, ag) -> str:
         return ""
     return (
         f" Diff to check: `git diff {audit_base(a, cfg)}...{stage_work_branch(a, cfg)}`; docs folder `{cfg.get('docs_dir')}`. Compare the changed code with the docs and the tests: "
-        "report each doc statement the code now contradicts or omits, and each changed behaviour with no test. Edit nothing."
+        "report each doc statement the code now contradicts or omits, and each changed behaviour with no test. "
+        "Start from the feature diff, then check the places that describe the changed behaviour: the docs folder, the tests, "
+        "the agent files, the practices, the orchestrator text, the readme files and the command help texts; no full-tree sweep. "
+        "Edit nothing."
     )
 
 
