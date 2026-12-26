@@ -5,11 +5,10 @@ import re
 import sys
 
 from . import driver_probe, gitx, worktree
-from .configuration import BLOCKED, RETRY_DISCARD_FLAG, project, repo_dir, tool_cmd, work_branch
+from .configuration import BLOCKED, RETRY_DISCARD_FLAG, WHY_MAX, project, repo_dir, tool_cmd, work_branch
 from .entry import resolve_open_phase
 from .util import append_event, jprint, paths, read_jsonl, stage_root, work_path, write_text
 
-WHY_MAX = 300
 REFRESH_PROGRESS = "orch: retry {step}: rebasing the job branch onto the stage branch (a slow rebase can take a while)"
 
 

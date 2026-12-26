@@ -1,4 +1,4 @@
-"""LP_LINE and ASK_PATH_RE live once in pipeline.configuration; every consumer holds that same object, and host_agents runs under python3 -I."""
+"""LP_LINE, ASK_PATH_RE, BLOCKED_FILE, WHY_MAX and ZOMBIE live once in pipeline.configuration; every consumer holds that same object, and host_agents and servectl run under python3 -I."""
 
 import importlib.util
 import os
@@ -15,8 +15,9 @@ from repo_layout import repo_root
 ROOT = repo_root(__file__)
 HOST_AGENTS = os.path.join(ROOT, "scripts", "host_agents.py")
 FEATURE_RETRO = os.path.join(ROOT, "agent-pipeline", "tools", "retro", "feature_retro.py")
+SERVECTL = os.path.join(ROOT, "agent-pipeline", "tools", "servectl.py")
 
-from pipeline import cli_wave_ask, configuration, vibe_prompt
+from pipeline import cli_retry, cli_wave_ask, configuration, preflight, session_procs, verify_retry, vibe_prompt
 
 
 def _load(name, path):
@@ -38,6 +39,32 @@ class TestSharedConstants(unittest.TestCase):
         feature_retro = _load("feature_retro_shared", FEATURE_RETRO)
         self.assertIs(cli_wave_ask.ASK_PATH_RE, configuration.ASK_PATH_RE)
         self.assertIs(feature_retro.ASK_PATH_RE, configuration.ASK_PATH_RE)
+
+    def test_blocked_file_is_one_object_in_configuration(self):
+        self.assertIs(preflight.BLOCKED_FILE, configuration.BLOCKED_FILE)
+
+    def test_why_max_is_one_object_in_configuration(self):
+        self.assertIs(cli_retry.WHY_MAX, configuration.WHY_MAX)
+        self.assertIs(verify_retry.WHY_MAX, configuration.WHY_MAX)
+
+    def test_zombie_is_one_object_in_configuration(self):
+        servectl = _load("servectl_shared", SERVECTL)
+        self.assertIs(session_procs.ZOMBIE, configuration.ZOMBIE)
+        self.assertIs(servectl.ZOMBIE, configuration.ZOMBIE)
+
+    def test_servectl_help_runs_isolated(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, HOME=home)
+            proc = subprocess.run(
+                [sys.executable, "-I", SERVECTL, "--help"],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=env,
+                timeout=60,
+            )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("usage:", proc.stdout)
 
     def test_host_agents_help_runs_isolated(self):
         with tempfile.TemporaryDirectory() as home:

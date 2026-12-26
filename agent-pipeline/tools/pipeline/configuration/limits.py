@@ -317,6 +317,7 @@ EV_FORCED_REMOVE = (
 )
 EV_SETUP = "setup"  # metrics.jsonl: one worktree_setup command of a new job worktree (for = task, cmd, rc, seconds); no `task` key (the retry ladder reads every event with one)
 FORCED_WHY_MAX = 300  # chars of the refusal text kept in a `forced_remove` event
+WHY_MAX = 300  # chars of a reason kept in a retry or override event and in a verdict's why text
 EV_MAIN_DIRT_CLEARED = (
     "main_dirt_cleared"  # a BLOCKED run that named main-checkout dirt ran again once the main checkout was clean; `task` and `step` (the BLOCKED run's id)
 )
