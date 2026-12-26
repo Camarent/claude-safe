@@ -3,7 +3,7 @@
 Digest of PEP 8, PEP 20, PEP 484/526 typing, and the ruff/mypy rule sets. Gates and tools are in `practices/python.md`. The project's own CLAUDE.md and pyproject win. Language-neutral rules (TDD cycle, DRY, SOLID limits, errors, logs, state) are in `base.md`; this file adds the Python forms of them and Python-only rules.
 
 ## Style
-- PEP 8 names: `snake_case` functions and variables, `CapWords` classes, `UPPER_CASE` constants. Let `ruff format` own layout; do not hand-format.
+- PEP 8 names: `snake_case` functions and variables, `CapWords` classes, upper-case constants. Let `ruff format` own layout; do not hand-format.
 - Explicit is better than implicit; flat is better than nested; errors never pass silently (PEP 20).
 - f-strings for formatting; `pathlib.Path` for paths; `with` for every resource; comprehensions only when they stay readable on one line or two.
 - Do not use mutable default arguments (`def f(x=[])`); use `None` and create inside. Do not shadow builtins (`id`, `type`, `list`).
@@ -29,8 +29,8 @@ Digest of PEP 8, PEP 20, PEP 484/526 typing, and the ruff/mypy rule sets. Gates 
 ## DRY and SOLID in Python
 - Seam = `Protocol` or a plain callable argument (`clock: Callable[[], datetime]`), not an abstract base class with one subclass.
 - Module-level function over a class with one method and no state. `@dataclass` for data; add behaviour as functions or small methods.
-- Open/closed: a dict or table of `{key: handler}` (or `functools.singledispatch`) instead of an `if/elif` chain on type or name. Adding a case is one entry.
-- No god module and no `utils.py` or `helpers.py` dump: name the module for its job (`pricing.py`, `retry.py`).
+- Open/closed: a dict or table of `{key: handler}` (or `functools.singledispatch`) instead of an `if` or `elif` chain on type or name. Adding a case is one entry.
+- No god module and no `utils` or `helpers` dump: name the module for its job (`<job>.py`).
 - Reach for `functools` (`partial`, `cache`, `reduce`), `itertools` (`chain`, `groupby`, `batched` (3.12+)), `any`/`all`, `sum` before a hand-written accumulator loop.
 
 ## Async and concurrency
@@ -59,4 +59,4 @@ Digest of PEP 8, PEP 20, PEP 484/526 typing, and the ruff/mypy rule sets. Gates 
 `ruff check`, `ruff format --check`, `mypy`, `pytest`, plus `bandit`, `vulture` and `pip-audit` where the project uses them.
 
 ## Check in review
-Mutable default, broad `except`, shell string, unvalidated input, resource without `with`, naive datetime, float money, print/debug left in, missing type on a public function, a long `if/elif` chain on type or name, a one-method class with no state, `utils.py` growth, a shared mutable fixture, a blocking call in a coroutine, an orphan `create_task`, `import *` or an import cycle, `sleep` in a test.
+Mutable default, broad `except`, shell string, unvalidated input, resource without `with`, naive datetime, float money, print/debug left in, missing type on a public function, a long `if` or `elif` chain on type or name, a one-method class with no state, `utils` module growth, a shared mutable fixture, a blocking call in a coroutine, an orphan `create_task`, `import *` or an import cycle, `sleep` in a test.

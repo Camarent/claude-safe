@@ -4,9 +4,9 @@ Digest of common modern-JS practice (MDN, the ECMAScript spec, ESLint recommende
 
 ## Language
 - ES modules (`import`/`export`), `const` by default, `let` when reassigned, never `var`. `===` and `!==` only.
-- Use the platform before a dependency for trivial work: `fetch`, `URL`, `structuredClone`, `Intl`, `AbortController`, `Array.prototype.at/flatMap`, optional chaining `?.` and `??`. No lodash for one function.
+- Use the platform before a dependency for trivial work: `fetch`, `URL`, `structuredClone`, `Intl`, `AbortController`, `Array.prototype.at` and `flatMap`, optional chaining `?.` and `??`. No lodash for one function.
 - For anything non-trivial (dates and time zones, state, routing, schema validation, accessible widgets such as dialogs, menus and comboboxes, drag and drop, virtual lists, animation), prefer a small, maintained, tree-shakeable library over hand-written plain JS. Check size, licence and last release, and read its docs for the packages it recommends alongside (base.md). Do not pull a large framework for a small job.
-- Async: `async`/`await` over raw promise chains; always handle rejection (`try/catch` at a boundary or `.catch`). Run independent awaits together with `Promise.all`/`allSettled`. No `async` function passed to `forEach`.
+- Async: `async`/`await` over raw promise chains; always handle rejection (`try` and `catch` at a boundary or `.catch`). Run independent awaits together with `Promise.all`/`allSettled`. No `async` function passed to `forEach`.
 - No floating promises: every promise is awaited, returned, or deliberately detached with a comment.
 - Prefer pure functions and plain objects. Do not mutate arguments. Copy with spread or `structuredClone`.
 - Money and ids are not floats: use integers (cents) or strings; dates through `Intl` (and `Temporal` only if the project has a polyfill or target support), store UTC.
@@ -35,13 +35,13 @@ Base rules apply. In JS they take these forms:
 Test behaviour through the public function, not internals (see base.md).
 - Runner: `node --test` (one test: `node --test --test-name-pattern="name" file`), vitest (`vitest run path -t "name"`), jest (`jest path -t "name"`). Use what the project has.
 - Time: fake timers (`vi.useFakeTimers()`, `jest.useFakeTimers()`, `mock.timers` in `node:test`); restore real timers in teardown. No real `setTimeout` waits.
-- Async: `await` every call. No un-awaited promise in a test. Assert failure with `await assert.rejects(...)` or `await expect(p).rejects.toThrow(...)`, never `try/catch` that passes when nothing throws.
+- Async: `await` every call. No un-awaited promise in a test. Assert failure with `await assert.rejects(...)` or `await expect(p).rejects.toThrow(...)`, never `try` and `catch` that passes when nothing throws.
 - Mocks (`vi.mock`, `jest.mock`, `mock.method`) only at boundaries: network, clock, storage, process. Prefer a small fake passed in as an argument.
 - No real network. Stub `fetch` or inject it. A test server listens on port `0` (OS picks a free port) and is closed in teardown.
 - DOM and component tests: query by role, label and visible text (`getByRole`, `getByText`), not by class, id or component internals. Fire events as a user would.
 - No snapshot test of a large object or DOM tree: assert the few fields that matter. A small inline snapshot is fine.
 - Reset shared state between tests: module state (`vi.resetModules()`, `jest.resetModules()`), globals (`vi.unstubAllGlobals()`, restore what you assign), mocks (`restoreAllMocks`), `document.body`.
-- Browser extension code: stub `chrome.*` with a small hand-written fake (`chrome.storage.local.get/set`, `chrome.runtime.sendMessage`) installed on `globalThis` per test and removed after. Do not load the real browser.
+- Browser extension code: stub `chrome.*` with a small hand-written fake (`chrome.storage.local.get`, `chrome.storage.local.set`, `chrome.runtime.sendMessage`) installed on `globalThis` per test and removed after. Do not load the real browser.
 - Each test cleans up servers, timers, listeners and temp files, even when it fails. Synthetic fixtures only.
 
 ## Check in review

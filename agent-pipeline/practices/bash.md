@@ -2,9 +2,9 @@
 Practical notes for shell scripts (`scripts/*.sh`, hooks). The project's own CLAUDE.md / AUDIT.md win over this file.
 
 ## Gates
-1. Syntax: `bash -n script.sh`.
-2. Lint: `shellcheck script.sh` (clean, or a reviewed `# shellcheck disable=SCxxxx  # reason`).
-3. Format: `shfmt -d script.sh` when the project uses it.
+1. Syntax: `bash -n <script>.sh`.
+2. Lint: `shellcheck <script>.sh` (clean, or a reviewed `# shellcheck disable=SCxxxx  # reason`).
+3. Format: `shfmt -d <script>.sh` when the project uses it.
 4. Run the script's own test or a dry run through qrun: `cs-qrun -- bash scripts/<name>.sh --dry-run`.
 
 ## Script header
@@ -15,7 +15,7 @@ set -euo pipefail
 Resolve the repo root from the script path (`cd "$(dirname "${BASH_SOURCE[0]}")/.."`), never from the caller's cwd.
 
 ## Commands
-- Run a script as `bash scripts/x.sh` or `scripts/x.sh` (the headless allowlist covers both); do not wrap it in `sh -c`.
+- Run a script as `bash scripts/<x>.sh` or `scripts/<x>.sh` (the headless allowlist covers both); do not wrap it in `sh -c`.
 - Test one function: source the script behind a `[[ "${BASH_SOURCE[0]}" == "$0" ]]` main guard.
 - One qrun call per Bash call. After qrun only `&& <another cs-qrun call>` or `&& <read-only command>` (ls, echo, wc, cat, head, tail, test), e.g. `cs-qrun -- pytest && ls out`; `;`, `|`, `||` or a newline after it are denied. Do not put `env` or `VAR=value` before a test command.
 
@@ -45,13 +45,13 @@ Redirect targets: the guard does not resolve a shell variable or command substit
 Denial report: `python3 -I agent-pipeline/tools/retro/denials.py --days 5` counts denied Bash calls in the transcripts; `--log <denials.jsonl>` counts the logged rows by rule. This file is the single source for these command rules; briefs cite it instead of repeating them.
 
 ## JSON with jq
-Read JSON/JSONL with `jq`, not python/node one-offs. Allowed without approval: jq, grep, sort, uniq, cut, head, wc, cat, ls. No `>` redirects, one command per Bash call (qrun chain forms above excepted). jq cannot write files: a table for a later step comes from a script task, not from `jq ... > out`. Recipes (run on `f.jsonl` rows `{id,st,note}` and `f.json` `{items:{k:{ok,bad}}}`):
+Read JSON/JSONL with `jq`, not python/node one-offs. Allowed without approval: jq, grep, sort, uniq, cut, head, wc, cat, ls. No `>` redirects, one command per Bash call (qrun chain forms above excepted). jq cannot write files: a table for a later step comes from a script task, not from `jq ... > out`. Recipes (run on `f.jsonl` rows `{id,st,note}` and `<f>.json` `{items:{k:{ok,bad}}}`):
 - One row by id: `jq -c 'select(.id=="sd-170")' f.jsonl`
-- Length: `jq '.items|length' f.json`; rows in a JSONL: `jq -s 'length' f.jsonl`
-- TSV of fields: `jq -r '.items|to_entries[]|[.key,.value.ok,.value.bad]|@tsv' f.json`
+- Length: `jq '.items|length' <f>.json`; rows in a JSONL: `jq -s 'length' f.jsonl`
+- TSV of fields: `jq -r '.items|to_entries[]|[.key,.value.ok,.value.bad]|@tsv' <f>.json`
 - Count rows by field: `jq -s -c 'group_by(.st)|map({st:.[0].st,n:length})' f.jsonl`
 - Ids where a field is missing or empty: `jq -r 'select((.note//"")=="")|.id' f.jsonl`
-- Join by id (`--argfile` is deprecated; B is a JSON array of `{id,v}`): `jq -n -c --slurpfile a B.json --slurpfile b f.jsonl '($a[0]|map({(.id):.v})|add) as $v|$b[]|{id,st,v:$v[.id]}'`
+- Join by id (`--argfile` is deprecated; <b> is a JSON array of `{id,v}`): `jq -n -c --slurpfile a <b>.json --slurpfile b f.jsonl '($a[0]|map({(.id):.v})|add) as $v|$b[]|{id,st,v:$v[.id]}'`
 - Column to a pipe: `jq -r .st f.jsonl | sort | uniq -c`
 
 ## Traps

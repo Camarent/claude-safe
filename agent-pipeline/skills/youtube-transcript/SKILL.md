@@ -32,7 +32,7 @@ falls back to machine (ASR) ones. You get `vid.en.vtt`.
 Convert to prose:
 
 ```bash
-node scripts/vtt-to-text.js vid.en.vtt > transcript.txt
+node scripts/vtt-to-text.js vid.en.vtt > <out>.txt
 ```
 
 Add `--timestamps` for `[mm:ss] text` lines instead — use that when you need to

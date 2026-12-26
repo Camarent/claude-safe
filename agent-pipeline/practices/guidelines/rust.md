@@ -6,7 +6,7 @@ Digest of the Rust API Guidelines (rust-lang.github.io/api-guidelines) and the C
 - Borrow by default: take `&str`, `&[T]`, `&Path` rather than `String`, `Vec<T>`, `PathBuf` in parameters; return owned values. Clone only with a reason, never to silence the borrow checker.
 - Make invalid states unrepresentable: enums over flag fields, newtypes for units and ids, `Option` instead of sentinel values. Builders for constructors with many options.
 - Accept generics or `impl Trait` at the edge (`impl AsRef<Path>`, `impl Into<String>`); return concrete types. `dyn Trait` only where you need a runtime choice.
-- Derive the common traits when they make sense: `Debug` always, `Clone`, `PartialEq`, `Eq`, `Hash`, `Default` [C-COMMON-TRAITS]. Implement `From`, `FromStr`, `Display` rather than ad hoc `to_x` helpers [C-CONV-TRAITS].
+- Derive the common traits when they make sense: `Debug` always, `Clone`, `PartialEq`, `Eq`, `Hash`, `Default` [C-COMMON-TRAITS]. Implement `From`, `FromStr`, `Display` rather than ad hoc `to_<x>` helpers [C-CONV-TRAITS].
 
 ## Errors
 - Library code returns `Result` with a typed error (`thiserror` or a hand-written enum) that implements `std::error::Error`, `Debug`, `Display`; applications may use `anyhow`.
@@ -14,7 +14,7 @@ Digest of the Rust API Guidelines (rust-lang.github.io/api-guidelines) and the C
 - `?` for propagation; add context where the error crosses a layer. Do not swallow errors with `let _ =` on fallible calls.
 
 ## Naming and API shape (API guidelines)
-- `snake_case` functions and modules, `CamelCase` types, `SCREAMING_SNAKE_CASE` constants. Getters have no `get_` prefix. Conversions: `as_` (cheap borrow), `to_` (expensive), `into_` (consumes) [C-CONV].
+- `snake_case` functions and modules, `CamelCase` types, screaming snake case constants. Getters have no `get_` prefix. Conversions: `as_` (cheap borrow), `to_` (expensive), `into_` (consumes) [C-CONV].
 - Iterators: implement `IntoIterator` for collections, name methods `iter`, `iter_mut`, `into_iter` [C-ITER].
 - Public items are documented with an example that compiles (doc test); `# Errors`, `# Panics`, `# Safety` sections where they apply [C-EXAMPLE, C-FAILURE].
 - Keep the public surface small: `pub(crate)` by default. Do not expose dependency types unless intended (semver risk) [C-STABLE].

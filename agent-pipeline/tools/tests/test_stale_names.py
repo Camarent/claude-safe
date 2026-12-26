@@ -13,6 +13,7 @@ sys.path.insert(0, TOOLS)
 import stale_names
 
 TOOL = Path(TOOLS) / "stale_names.py"
+REPO = Path(TOOLS).parents[1]
 DEV = 'case "$1" in\n  check)  echo ok ;;\n  pytest) echo t ;;\nesac\n'
 
 
@@ -41,6 +42,30 @@ class StaleNamesTest(unittest.TestCase):
         root = self.make_repo({"agent-pipeline/bin/cs-real": "#!/bin/sh\n", "docs/a.md": "Run `cs-real` or `cs-gone`.\n"})
         self.assertEqual(self.scan(root), ["docs/a.md: command cs-gone"])
 
+    def test_host_wrapper_and_file_stem_names_resolve(self):
+        root = self.make_repo(
+            {
+                "agent-pipeline/bin-host/cs-host": "",
+                "tests/test_thing.py": "",
+                "docs/a.md": "Run `cs-host`; see `test_thing`, not `test_gone`.\n",
+            }
+        )
+        self.assertEqual(self.scan(root), ["docs/a.md: setting test_gone"])
+
+    def test_alternation_case_label_gives_both_subcommands(self):
+        dev = 'case "$1" in\n  test|ptest) echo t ;;\nesac\n'
+        root = self.make_repo({"scripts/dev.sh": dev, "docs/a.md": "`scripts/dev.sh test` `scripts/dev.sh ptest`\n"})
+        self.assertEqual(self.scan(root), [])
+
+    def test_real_tree_has_no_hits(self):
+        self.assertEqual(self.scan(REPO, stale_names.load_allow(stale_names.ALLOW_FILE)), [])
+
+    def test_check_runs_links_and_stale(self):
+        lines = (REPO / "scripts" / "dev.sh").read_text(encoding="utf-8").splitlines()
+        check = next(line for line in lines if line.lstrip().startswith("check)"))
+        for step in ("links", "stale"):
+            self.assertIn(f'&& "$root/scripts/dev.sh" {step}', check)
+
     def test_dev_script_subcommand_needs_a_case(self):
         root = self.make_repo({"scripts/dev.sh": DEV, "docs/a.md": "Run `scripts/dev.sh check` or `scripts/dev.sh nope`.\n"})
         self.assertEqual(self.scan(root), ["docs/a.md: command nope"])
@@ -49,9 +74,39 @@ class StaleNamesTest(unittest.TestCase):
         root = self.make_repo({"tool/x.py": "parser.add_argument('--real-flag')\n", "docs/a.md": "Pass `--real-flag` or `--fake-flag`.\n"})
         self.assertEqual(self.scan(root), ["docs/a.md: flag --fake-flag"])
 
-    def test_test_files_are_not_code(self):
+    def test_test_files_are_code(self):
         root = self.make_repo({"tests/test_x.py": "FLAG = '--only-in-test'\n", "docs/a.md": "Pass `--only-in-test`.\n"})
-        self.assertEqual(self.scan(root), ["docs/a.md: flag --only-in-test"])
+        self.assertEqual(self.scan(root), [])
+
+    def test_fragments_and_placeholders_are_not_paths(self):
+        root = self.make_repo(
+            {
+                "docs/a.md": "Use `#!/bin/sh`, `require('./x')`, `../../../`, `.js`, `task-<n>.md`, `W=/p` and `<file/format>`.\n",
+            }
+        )
+        self.assertEqual(self.scan(root), [])
+
+    def test_loosened_rules_still_report_stale_names(self):
+        root = self.make_repo(
+            {
+                "agent-pipeline/bin-host/cs-host": "",
+                "scripts/dev.sh": 'case "$1" in\n  test|ptest) echo t ;;\nesac\n',
+                "tests/test_thing.py": "FLAG = '--in-test'\n",
+                "docs/a.md": "`cs-gone` `scripts/dev.sh nope` `--gone-flag` `test_gone` `gone.js` `docs/gone?1.md` `docs/gone|x.md`\n",
+            }
+        )
+        self.assertEqual(
+            self.scan(root),
+            [
+                "docs/a.md: command cs-gone",
+                "docs/a.md: command nope",
+                "docs/a.md: flag --gone-flag",
+                "docs/a.md: setting test_gone",
+                "docs/a.md: file gone.js",
+                "docs/a.md: file docs/gone?1.md",
+                "docs/a.md: file docs/gone|x.md",
+            ],
+        )
 
     def test_backticked_setting_must_occur_as_a_word_in_code(self):
         root = self.make_repo({"tool/x.py": "OTHER_SETTING = 1\n", "docs/a.md": "Set `OTHER_SETTING` or `MISSING_SETTING`, not missing_word.\n"})

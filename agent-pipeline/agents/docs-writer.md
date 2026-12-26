@@ -22,14 +22,14 @@ Steps
 Module doc template
 ```
 ---
-paths: [dir/, other/file.ext]
+paths: [<dir>/, <other>.<ext>]
 summary: one line, what this module is for
 ---
 # <module>
 ## Purpose
 2-4 lines.
 ## Public surface
-Functions/commands/files/formats other code relies on, with `path:line`.
+Functions, commands, files or formats other code relies on, with `path:line`.
 ## Key files
 `path` - one line each, only the ones that matter.
 ## Invariants and gotchas

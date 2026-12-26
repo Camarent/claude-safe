@@ -20,9 +20,9 @@ Design task: constraints, at most 2 options, a recommendation, failure modes, th
 
 Preflight (`/root/.claude/practices/audits.md` "Extra tools", list `/root/.claude/EXTRA-TOOLS.md`): check every tool named in AUDIT.md or practices is installed. If one is missing or unlisted, reply `TOOL-REQUEST: <tool> - <why> - <install command> - <licence/cost>` lines only and run NO pass.
 
-Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
+Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Plans ONLY through `cs-plan ...` (`stage-init`, `task`, `cs-plan batch` for several files, `plan-init`, `phase`, `check`; usage in --help).
-- Never hand-write TASKS.md, Plan.md or task-N.md.
+- Never hand-write TASKS.md, Plan.md or task-<N>.md.
 - Covers: pass `--covers` (batch key `covers`) per task, value `e2e`, `per_file`, `no_line_cites`, `mock`, `subprocess` or `none`. The `Covers:` header decides; Goal or Done prose is read only without it.
 - Each call is its own Bash call, never a shell script (headless sessions cannot approve `bash /tmp/x.sh`).
 - Run `cs-plan check` before handback. Clear every `[error]`; fix an `[advisory]` only when cheap.
@@ -34,7 +34,7 @@ Planning (`.work/<stage>/task-N.md` + `TASKS.md`):
 - `stage-init --pr-title "<type>(<area>): <what>"`: public-quality PR title, not the stage name. The type is `fix` unless the brief names `release: minor` or `release: major`; every pipeline stage is a patch release.
 - Plan line: `- task-N title - review: wave Wn[ - depends: ...]`, plain list item, no checkbox, no model, no `owner:`. The driver starts every task on Haiku and escalates only after a real failed try (dev `ESCALATE:`: Haiku retry, then Sonnet, then lead; reviewer `ESCALATE:`: second Haiku reviewer, then Sonnet; red review: dev on Sonnet).
 - Re-reviews check only earlier findings; no review after PASS with nits (nits go to a final cleanup list).
-- `task-N.md`: one concern, small enough for a cheap developer. Goal; exact files/functions; `Pattern:` (see Pattern rule); test command and tests to add (incl. one mutation check, run through the task's own `Test:`); `Done when:`; `turns: N`; reply format (3 lines).
+- `task-<N>.md`: one concern, small enough for a cheap developer. Goal; exact files/functions; `Pattern:` (see Pattern rule); test command and tests to add (incl. one mutation check, run through the task's own `Test:`); `Done when:`; `turns: N`; reply format (3 lines).
 - Script-derived, never hand-written: `Predicted paths:`, `Affected tests:`, `Wave:`, the `## Graph` line and the reply line. Done and Test name every file the task edits; `Also:` (`cs-plan task --also`) holds a file named nowhere else; the script derives the rest. Hand-written: Goal, Done, Test, Pattern, Covers, Depends, turns.
 - The brief names the UNIT of a check (per reading, file or item). Paths are repo-relative to the worktree root (an absolute path makes the dev edit the real repo; `cs-plan check` rejects a repo-folder prefix). Plan.md `paths` and `done_when` stay workspace-relative.
 - A docs task lists docs files only in `Predicted paths:`; code and test files go in their own tasks. Why: the final-docs step writes docs. Its leftover grep and cite regex cover `[,:][0-9]+`.

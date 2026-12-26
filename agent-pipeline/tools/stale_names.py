@@ -2,11 +2,12 @@
 
 Scanned: tracked markdown only (the root files except the changelog, docs/, the pipeline readme and orchestrator, and the agent, practice, command
 and skill markdown).
-Checked: inline code spans and fenced blocks. A code file is a tracked non-markdown file outside tests.
+Checked: inline code spans and fenced blocks. A code file is any tracked non-markdown file, tests included (a doc may name a test helper).
 Each hit prints one line `<doc>: <kind> <name>`; any hit exits 1.
-- command: a `cs-` token needs a wrapper in the pipeline bin folder; `scripts/dev.sh <sub>` needs that case in the dev script.
+- command: a `cs-` token needs a wrapper in the pipeline bin or bin-host folder; `scripts/dev.sh <sub>` needs that case in the dev script.
 - flag: a `--flag` token must occur literally in a code file.
-- setting: a backticked snake_case or UPPER_SNAKE token must occur as a word in a code file (inline spans only).
+- setting: a backticked snake_case or UPPER_SNAKE token must occur as a word in a code file, or name a tracked file without its
+  suffix (inline spans only).
 - file: a token that looks like a repo path (a slash or a known suffix) must resolve from the root, the pipeline folder,
   the doc folder, or as a tracked base name.
 Exceptions: stale_names_allow.json, one entry per name with a reason. Usage: python3 -I stale_names.py [ROOT].
@@ -26,7 +27,7 @@ from pipeline import gitx
 ALLOW_FILE = Path(__file__).with_name("stale_names_allow.json")
 CHANGELOG = "changelog.md"
 PIPELINE_DIR = "agent-pipeline"
-BIN_DIR = "agent-pipeline/bin"
+BIN_DIRS = ("agent-pipeline/bin", "agent-pipeline/bin-host")  # image wrappers and host wrappers
 DEV_SCRIPT = "scripts/dev.sh"
 DOC_DIRS = (
     "docs/",
@@ -38,7 +39,7 @@ DOC_DIRS = (
 DOC_FILES = ("agent-pipeline/README.md", "agent-pipeline/ORCHESTRATOR.md")
 WORK_DIR = ".work/"
 FILE_SUFFIXES = (".py", ".sh", ".md", ".json", ".toml", ".yml", ".yaml", ".js", ".ts", ".txt", ".cfg", ".ini")
-UNSAFE_PATH_CHARS = frozenset("<*$@{~")
+UNSAFE_PATH_CHARS = frozenset("<*$@{~=>#(")  # placeholder, glob, variable, assignment, shebang or call syntax: not a path
 KINDS = ("command", "flag", "setting", "file")
 STRIP_CHARS = "\"'`()[],;:!?"
 
@@ -49,7 +50,7 @@ COMMAND = re.compile(r"cs-[a-z0-9][a-z0-9-]*")
 FLAG = re.compile(r"--[a-z][a-z0-9-]*")
 SETTING = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
 SUBCOMMAND = re.compile(r"[a-z][a-z0-9-]*")
-CASE_LABEL = re.compile(r"^\s*([a-z][a-z0-9-]*)\)", re.MULTILINE)
+CASE_LABEL = re.compile(r"^\s*([a-z][a-z0-9-]*(?:\|[a-z][a-z0-9-]*)*)\)", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ class Index:
     basenames: frozenset[str]  # base names of tracked files
     code: str  # text of every code file
     words: frozenset[str]  # word tokens of the code text
+    stems: frozenset[str]  # base names of tracked files without the suffix (module and test-file names)
     labels: frozenset[str]  # case labels of the dev script
     allow: frozenset[tuple[str, str]]  # (kind, name) exceptions
 
@@ -82,9 +84,8 @@ def is_doc(rel: str) -> bool:
 
 
 def is_code(rel: str) -> bool:
-    """True for a tracked non-markdown file outside tests."""
-    parts = rel.split("/")
-    return not rel.endswith(".md") and "tests" not in parts and not parts[-1].startswith("test_")
+    """True for a tracked non-markdown file."""
+    return not rel.endswith(".md")
 
 
 def tracked_paths(tracked: list[str]) -> frozenset[str]:
@@ -99,8 +100,8 @@ def tracked_paths(tracked: list[str]) -> frozenset[str]:
 
 
 def dev_labels(text: str) -> frozenset[str]:
-    """Subcommand case labels of the dev script text."""
-    return frozenset(CASE_LABEL.findall(text))
+    """Subcommand case labels of the dev script text; `test|ptest)` gives both labels."""
+    return frozenset(label for group in CASE_LABEL.findall(text) for label in group.split("|"))
 
 
 def build_index(root: Path, tracked: list[str], allow: frozenset[tuple[str, str]]) -> Index:
@@ -112,6 +113,7 @@ def build_index(root: Path, tracked: list[str], allow: frozenset[tuple[str, str]
         basenames=frozenset(posixpath.basename(rel) for rel in tracked),
         code=code,
         words=frozenset(re.findall(r"\w+", code)),
+        stems=frozenset(posixpath.splitext(posixpath.basename(rel))[0] for rel in tracked),
         labels=labels,
         allow=allow,
     )
@@ -127,6 +129,8 @@ def tokens(text: str):
 
 def is_path(tok: str) -> bool:
     """True for a token that looks like a repo path: a slash or a known suffix, and no placeholder, url, absolute or work-folder form."""
+    if tok in FILE_SUFFIXES or not tok.strip("./"):  # a bare suffix or a run of dots and slashes names no file
+        return False
     if "://" in tok or tok.startswith(("/", WORK_DIR)) or UNSAFE_PATH_CHARS & set(tok):
         return False
     return "/" in tok or tok.endswith(FILE_SUFFIXES)
@@ -144,11 +148,11 @@ def resolves(tok: str, index: Index, doc_dir: str) -> bool:
 def token_hits(tok: str, index: Index, doc_dir: str, in_span: bool) -> list[tuple[str, str]]:
     """The (kind, name) problems of one token; settings are checked in inline spans only."""
     found = []
-    if COMMAND.fullmatch(tok) and f"{BIN_DIR}/{tok}" not in index.paths:
+    if COMMAND.fullmatch(tok) and not any(f"{d}/{tok}" in index.paths for d in BIN_DIRS):
         found.append(("command", tok))
     if FLAG.fullmatch(tok) and tok not in index.code:
         found.append(("flag", tok))
-    if in_span and SETTING.fullmatch(tok) and tok not in index.words:
+    if in_span and SETTING.fullmatch(tok) and tok not in index.words | index.stems:
         found.append(("setting", tok))
     if is_path(tok) and not resolves(tok, index, doc_dir):
         found.append(("file", tok))

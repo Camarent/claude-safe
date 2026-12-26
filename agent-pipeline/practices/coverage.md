@@ -22,13 +22,13 @@ Default source: G = https://testing.googleblog.com/2020/08/code-coverage-best-pr
 - Alternative: `cargo install --locked cargo-tarpaulin`; `cargo tarpaulin --out Lcov --exclude-files 'gen/*' --fail-under 80`; on Linux the default ptrace works on x86_64 only, otherwise `--engine llvm`. https://github.com/xd009642/tarpaulin
 - Rust -> WASM: measure the native core on the host as usual. `#[wasm_bindgen_test]` tests on wasm32-unknown-unknown can be measured but experimentally: nightly, Rust >= 1.87, wasm-bindgen-test >= 0.3.57, RUSTFLAGS `-Cinstrument-coverage -Zno-profiler-runtime`, `cargo +nightly llvm-cov test --target wasm32-unknown-unknown` (full command in the source); may break. https://wasm-bindgen.github.io/wasm-bindgen/wasm-bindgen-test/coverage.html JS glue coverage is measured separately with JS tools.
 - JS: `node --test --experimental-test-coverage` (flag is Experimental; summary in spec/tap reporter; lcov: `--test-reporter=lcov --test-reporter-destination=lcov.info` next to another reporter). https://nodejs.org/api/test.html
-  - Thresholds `--test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=90` (since v22.8.0, exit 1); `--test-coverage-include/exclude` globs (since v22.5.0, Experimental). https://nodejs.org/api/cli.html
+  - Thresholds `--test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=90` (since v22.8.0, exit 1); `--test-coverage-include` and `--test-coverage-exclude` globs (since v22.5.0, Experimental). https://nodejs.org/api/cli.html
   - Exclusions: node_modules and the tests themselves are excluded by default; `--test-coverage-exclude='src/generated/**'`; in code `/* node:coverage disable */ ... /* node:coverage enable */`, `/* node:coverage ignore next N */`.
-- c8 (V8 coverage for any run): `c8 --check-coverage --lines 90 --branches 80 npm test`; `-x/--exclude`, `--per-file`, `-r html -r lcov`, config `.c8rc.json`. https://github.com/bcoe/c8
+- c8 (V8 coverage for any run): `c8 --check-coverage --lines 90 --branches 80 npm test`; `-x` or `--exclude`, `--per-file`, `-r html -r lcov`, config `.c8rc.json`. https://github.com/bcoe/c8
 - Always exclude generated, vendored, test vectors/fixtures, or the percent is skewed.
 
 ## 4. Test quality beyond percent
 - Mutation testing (G recommends it as the best check that tests really verify). Rare and selective, critical modules only, not in every CI.
-- Rust: `cargo install --locked cargo-mutants`; `cargo mutants --file src/core.rs`; `cargo mutants --in-diff changes.diff` mutates changed lines only. Outcomes: caught / missed / unviable; missed = a hole in the tests. https://mutants.rs/ , https://mutants.rs/in-diff.html Needs non-flaky tests.
+- Rust: `cargo install --locked cargo-mutants`; `cargo mutants --file src/<core>.rs`; `cargo mutants --in-diff changes.diff` mutates changed lines only. Outcomes: caught / missed / unviable; missed = a hole in the tests. https://mutants.rs/ , https://mutants.rs/in-diff.html Needs non-flaky tests.
 - JS: `npm init stryker@latest`, then `npx stryker run` (`mutate` option and thresholds in the config). https://stryker-mutator.io/docs/stryker-js/getting-started/
 - Target mutation score: no source norm.
