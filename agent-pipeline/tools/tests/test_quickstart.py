@@ -35,6 +35,34 @@ def quickstart_settings() -> str:
     return textwrap.dedent(block.group(1))
 
 
+def quickstart_text() -> str:
+    """-> the text of the Quickstart section of the readme."""
+    section = SECTION.search(README.read_text(encoding="utf-8"))
+    if section is None:
+        raise ValueError("agent-pipeline/README.md: no Quickstart section")
+    return section.group(1)
+
+
+class QuickstartTextTest(unittest.TestCase):
+    def test_plan_check_step_uses_stage_flag(self):
+        # the plan run writes one stage folder with no Plan.md, so `--feature` fails on it
+        text = quickstart_text()
+        self.assertIn("cs-plan check --stage F", text)
+        self.assertNotIn("cs-plan check --feature F", text)
+
+    def test_placeholder_gate_note_names_pytest_requirement(self):
+        # the placeholder gate runs `python3 -m pytest`; the readme says what to do when pytest is missing
+        self.assertIn("No module named pytest", quickstart_text())
+
+    def test_goal_step_names_test_command(self):
+        # the planner writes a Test line from the goal; without the gate cmd in the goal it cannot write one that runs
+        self.assertIn("the test command in the goal (the gate cmd of `pipeline.json`)", quickstart_text())
+
+    def test_run_step_names_run_without_lead_session(self):
+        # a run with no lead session starts `cs-wave run F` from the project root
+        self.assertIn("With no lead session, run `cs-wave run F` from the project root.", quickstart_text())
+
+
 class QuickstartTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -122,6 +150,14 @@ class QuickstartTest(unittest.TestCase):
 
         # step 8 without the model: the dry run of the wave driver
         self.ok(self.tool("wave", "run", "--stage", STAGE, "--dir", self.repo, "--dry-run"))
+
+    def test_python_repo_without_manifest_ignores_pycache(self):
+        # a repo with only app.py and test_app.py has no pyproject: the python `*.py` marker still gives __pycache__/,
+        # or the first test run leaves an untracked folder that stops the merge
+        self.git("init", "-q")
+        Path(self.repo, "app.py").write_text("print('hi')\n", encoding="utf-8")
+        self.ok(self.tool("pipeline.prepare_repo", "--dir", self.repo))
+        self.assertIn("__pycache__/", Path(self.repo, ".gitignore").read_text(encoding="utf-8").splitlines())
 
 
 if __name__ == "__main__":

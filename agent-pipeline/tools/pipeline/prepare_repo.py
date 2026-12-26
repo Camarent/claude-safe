@@ -6,6 +6,7 @@ python3 -I /root/.claude/tools/pipeline/prepare_repo.py [--dir D] [--dry-run | -
 """
 
 import argparse
+import glob
 import json
 import os
 import re
@@ -96,8 +97,8 @@ def _entries_in(repo, entries, rel, dry=False):
 
 
 def _lang_ignores(repo):
-    """-> the .gitignore lines of every language whose marker file is in the repo root."""
-    found = [e for marks, entries in LANG_IGNORES if any(os.path.exists(os.path.join(repo, m)) for m in marks) for e in entries]
+    """-> the .gitignore lines of every language whose marker file (a name or a `*` glob) is in the repo root."""
+    found = [e for marks, entries in LANG_IGNORES if any(glob.glob(os.path.join(glob.escape(repo), m)) for m in marks) for e in entries]
     return [e for e in found if not (e.endswith("/") and gitx.try_out(repo, "ls-files", "--", e))]  # a folder the repo tracks is not ignored
 
 

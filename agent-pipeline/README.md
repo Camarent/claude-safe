@@ -19,7 +19,7 @@ Use these steps on a git repo that has no pipeline yet. They follow the prepare-
    cs-prepare-repo --dir <repo>
    ```
 
-4. Put a minimal settings block in `<repo>/pipeline.json`. The file is git-excluded. The one gate is a placeholder: set `cmd` to your own test command. Then check that the JSON parses, and run the check again; it must exit 0:
+4. Put a minimal settings block in `<repo>/pipeline.json`. The file is git-excluded. The one gate is a placeholder: set `cmd` to your own test command. The placeholder runs `python3 -m pytest`, so the check exits 1 with `No module named pytest` unless python3 can import pytest; install pytest for python3, or set `cmd` to a command that needs only the standard library. Then check that the JSON parses, and run the check again; it must exit 0:
 
    ```json
    {
@@ -44,15 +44,17 @@ Use these steps on a git repo that has no pipeline yet. They follow the prepare-
    git commit -m "chore: prepare repo for the pipeline"
    ```
 
-6. Write the goal to `.work/F/prompt.md` (F = the feature name): the tasks, the constraints and what is out of scope.
+6. Write the goal to `.work/F/prompt.md` (F = the feature name): the tasks, the constraints, what is out of scope, and the test command in the goal (the gate cmd of `pipeline.json`), so the planner writes a Test line that can run.
 7. Plan it. The planner calls a model and writes the stage:
 
    ```
    cs-plan run --feature F --prompt-file .work/F/prompt.md
-   cs-plan check --feature F
+   cs-plan check --stage F
    ```
 
-8. Run it from the project root, in the session you keep as lead: `/run-feature F`. It starts `cs-wave run F` in the background.
+   The plan run writes one stage folder `.work/F`, which has no `Plan.md`; `--feature` checks a multi-stage plan and fails here with `Plan.md missing`.
+
+8. Run it from the project root, in the session you keep as lead: `/run-feature F`. It starts `cs-wave run F` in the background. With no lead session, run `cs-wave run F` from the project root.
 9. Read a stop in `.work/<stage>/BLOCKED.md`. Answer the ask, then start the run again.
 
 Cost: a plan run and a driver run spend model tokens, one headless agent per task and review. Read the stage's `TASKS.md` before step 8, and keep the first stage small.

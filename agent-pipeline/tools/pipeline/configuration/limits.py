@@ -50,10 +50,10 @@ PIPELINE_EXCLUDES = (
 EXCLUDE_FILE = "info/exclude"  # prepare_repo.py: path under the git dir, resolved with `git rev-parse --git-path`
 GITIGNORE_FILE = ".gitignore"  # prepare_repo.py: the repo's tracked ignore file, gets the same entries as the exclude file
 LANG_IGNORES = (
-    (("pyproject.toml", "setup.py", "requirements.txt"), ("__pycache__/", "*.pyc", ".venv/", ".coverage", ".coverage.*", ".pytest_cache/")),
+    (("pyproject.toml", "setup.py", "requirements.txt", "*.py"), ("__pycache__/", "*.pyc", ".venv/", ".coverage", ".coverage.*", ".pytest_cache/")),
     (("package.json",), ("node_modules/", "dist/")),
     (("Cargo.toml",), ("target/",)),
-)  # prepare_repo.py: marker files in the repo root -> .gitignore lines for that language (only detected languages get lines; untracked build output stops the dirty-tree preflight)
+)  # prepare_repo.py: marker names or `*` globs in the repo root -> .gitignore lines for that language (only detected languages get lines; untracked build output stops the dirty-tree preflight)
 GITATTRIBUTES_FILE = ".gitattributes"  # prepare_repo.py: the repo's tracked attributes file, gets GITATTRIBUTES_LINES when a notes or changelog file exists
 GITATTRIBUTES_LINES = (
     ".notes/backlog.md merge=union",
