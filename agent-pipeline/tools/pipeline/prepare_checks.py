@@ -35,6 +35,7 @@ from .configuration.release import (
     RELEASE_WORKFLOW_DIR,
     release_entries,
 )
+from .shellwords import split_with_separators
 from .util import read_text
 
 BLOCK_RE = re.compile(r"^```" + re.escape(AUDIT_TOOLS_TAG) + r"\s*\n(.*?)^```", re.M | re.S)
@@ -74,9 +75,6 @@ def worktrees_missing(repo: str) -> bool:
     return isinstance(data, dict) and WORKTREES_KEY not in data
 
 
-OPERATOR_TOKENS = frozenset({"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"})  # shell tokens that end a command (prepare_checks._first_words)
-
-
 def _tokens(cmd):
     """-> the shell tokens of CMD, quote-aware, with the operators (`&&`, `;`, `|`, parens, redirects) as tokens of their own; the plain split when the quotes do not balance."""
     try:
@@ -92,24 +90,24 @@ REDIRECT_RE = re.compile(r"\d*[<>]+&?\d*")  # a redirect token as shlex splits i
 
 
 def _segments(cmd):
-    """-> the token lists of the commands of a gate command: split at the operator tokens, redirects dropped with their target and the file descriptor number in front (`2>&1`, `2>/dev/null`)."""
-    toks = _tokens(cmd)
-    segs: list[list[str]] = []
-    cur: list[str] = []
+    """-> the token lists of the commands of a gate command: cut by shellwords.split_with_separators (chain operators, pipes, parens outside quotes), each piece tokenized, redirects dropped with their target and the file descriptor number in front (`2>&1`, `2>/dev/null`)."""
+    return [_redirect_free(_tokens(piece)) for piece in split_with_separators(cmd)[::2]]
+
+
+def _redirect_free(toks):
+    """-> the words of one piece's tokens with each redirect dropped, with its target and its file descriptor number."""
+    words: list[str] = []
     skip = False
     for i, t in enumerate(toks):
-        if t in OPERATOR_TOKENS:
-            segs.append(cur)
-            cur, skip = [], False
-        elif skip:
+        if skip:
             skip = False
         elif REDIRECT_RE.fullmatch(t):
             skip = True  # the word after a redirect is its target (`>&` is followed by a descriptor number)
         elif t.isdigit() and i + 1 < len(toks) and REDIRECT_RE.fullmatch(toks[i + 1]):
             continue  # the descriptor number of `2>&1`
         else:
-            cur.append(t)
-    return [*segs, cur]
+            words.append(t)
+    return words
 
 
 def _command_of(seg):
