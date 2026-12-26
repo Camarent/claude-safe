@@ -1,4 +1,4 @@
-"""plan_check.check_git_paths: safe.directory and a timeout on git, and a missing git is a problem line, not a crash.
+"""plan_check_task.check_git_paths: safe.directory and a timeout on git, and a missing git is a problem line, not a crash.
 plan_rules.check_untracked: a Predicted path git ignores is a problem line naming the path; a tracked path is not."""
 
 import os
@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_rules
+from pipeline import plan_check_task, plan_rules
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -25,15 +25,15 @@ class GitPathsTest(unittest.TestCase):
             f.write("Predicted paths: web/new.js\n")
 
     def test_git_missing_is_a_problem_line(self):
-        with mock.patch.object(plan_check.subprocess, "run", side_effect=FileNotFoundError("git")):
-            got = plan_check.check_git_paths(self.d, "plan-item", self.repo)
+        with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("git")):
+            got = plan_check_task.check_git_paths(self.d, "plan-item", self.repo)
         self.assertEqual(len(got), 1)
         self.assertIn("web/new.js", got[0])
 
     def test_git_runs_with_safe_directory_and_timeout(self):
         ok = subprocess.CompletedProcess([], 0, "true\n", "")
-        with mock.patch.object(plan_check.subprocess, "run", return_value=ok) as run:
-            self.assertEqual(plan_check.check_git_paths(self.d, "plan-item", self.repo), [])
+        with mock.patch.object(subprocess, "run", return_value=ok) as run:
+            self.assertEqual(plan_check_task.check_git_paths(self.d, "plan-item", self.repo), [])
         args, kw = run.call_args
         self.assertIn("safe.directory=*", " ".join(args[0]) + " " + str(kw.get("env", {})))
         self.assertIsNotNone(kw.get("timeout"))

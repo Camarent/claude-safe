@@ -187,8 +187,8 @@ class PlanCheckTest(unittest.TestCase):
             Path(self.root, "flows.json").write_text(json.dumps(flows), encoding="utf-8")
         from unittest import mock
 
-        with mock.patch.object(plan_check_publish, "_stage_produced", return_value=produced):
-            return plan_check.ux_flows_findings(self.d, [], self.root)
+        with mock.patch.object(plan_check_publish, "stage_produced", return_value=produced):
+            return plan_check_publish.ux_flows_findings(self.d, [], self.root)
 
     def test_nothing_without_the_key(self):
         self.assertEqual(self.run_check({}, ["web/a.js"]), [])

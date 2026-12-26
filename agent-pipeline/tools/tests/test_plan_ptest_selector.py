@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_ptest, plan_testroot
+from pipeline import plan_check, plan_check_stage, plan_ptest, plan_testroot
 from pipeline.configuration.pipeline_src import PIPELINE_SRC_DIR
 
 
@@ -128,7 +128,7 @@ class PtestSelectorTest(unittest.TestCase):
 
     def test_wired_into_task_file_problems(self):
         self.write("task-2.md", "# T\nPredicted paths: src/x.py\nTest: scripts/dev.sh test test_real\n")
-        probs = plan_check._task_file_problems(self.d, {"id": "task-2", "wave": 2, "depends": []}, [], self.repo, [], None, set())
+        probs = plan_check_stage._task_file_problems(self.d, {"id": "task-2", "wave": 2, "depends": []}, [], self.repo, [], None, set())
         self.assertTrue(any("ptest selector test_real matches no test file" in p for p in probs), probs)
 
 

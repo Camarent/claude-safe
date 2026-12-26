@@ -31,7 +31,7 @@ from .configuration import (
     tool_cmd,
 )
 from .guidelines import served
-from .plan_check import lead_verified_lines
+from .plan_check_task import lead_verified_lines
 from .plan_files import paths_in, task_affected_tests
 from .report_preflight import TEST_FILE, done_line
 from .task_text import field

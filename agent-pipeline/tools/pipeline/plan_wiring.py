@@ -13,7 +13,7 @@ from .configuration import (
     WIRING_PREFIX,
     project,
 )
-from .plan_check_task import _repo_root, _workspace
+from .plan_check_task import repo_root, workspace
 from .plan_files import csv, task_paths
 from .task_text import field, lines
 from .util import read_text
@@ -92,10 +92,10 @@ def _reach_problems(ents, texts) -> list[str]:
 
 def check_wiring(d, ents) -> list[str]:
     """`wiring:` errors for the new modules of ENTS under a wiring dir with no mount, and `reach:` warnings for the tasks with a `Mounts:` header whose Done names no entry proof."""
-    dirs = [w.rstrip("/") for w in (project(_workspace(d)).get(WIRING_DIRS_KEY) or [])]
+    dirs = [w.rstrip("/") for w in (project(workspace(d)).get(WIRING_DIRS_KEY) or [])]
     if not dirs:
         return []
-    tracked = _tracked(_repo_root(d))
+    tracked = _tracked(repo_root(d))
     if tracked is None:
         return []
     texts = {e["id"]: _text(d, e["id"]) for e in ents}

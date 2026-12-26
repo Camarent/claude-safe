@@ -19,7 +19,7 @@ from .configuration import (
 from .configuration.release import release_enabled
 from .plan_check_publish import feature_root, publish_problems_in
 from .plan_check_stage import check_stage
-from .plan_check_task import _workspace as _workspace
+from .plan_check_task import workspace as workspace
 from .plan_commands import command_findings
 from .plan_files import acceptance_items, checklist_items, overlap, phases_ordered, plan_path, read_entries, read_phases, task_outputs, task_paths, tasks_path
 from .plan_gate_cmd import full_gate_problem
@@ -34,7 +34,7 @@ MIN_PHASE, MAX_COMBINED = 10, 25
 
 def ci_drift_warnings(d) -> list[str]:
     """-> [`ci-drift:` problem, an error in cs-plan check] for the project that owns .work folder D (see ci_drift.drift; a bad config yields none)."""
-    ws = _workspace(d)
+    ws = workspace(d)
     try:
         cfg = project(ws)
         repo = repo_dir(ws, cfg)

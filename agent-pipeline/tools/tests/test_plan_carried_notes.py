@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_check
+from pipeline import cli_plan, plan_check_stage
 from pipeline.backlog_file import BacklogStore
 from pipeline.configuration import BACKLOG_NOTES_PATH, CARRIED_SECTION
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -47,7 +47,7 @@ class BacklogNotes(unittest.TestCase):
 
     def _check(self, carried):
         Path(self.folder, "TASKS.md").write_text(TASK_ROW + carried)
-        return plan_check.check_stage(self.folder, self.d)[1]
+        return plan_check_stage.check_stage(self.folder, self.d)[1]
 
     def _notes_probs(self, probs):
         return [p for p in probs if p.startswith("carried-notes:")]
@@ -92,5 +92,5 @@ class BacklogNotes(unittest.TestCase):
         Path(first, "task-1.md").write_text(f"# task-1\nPredicted paths: {ROUTER}\n")
         Path(first, "TASKS.md").write_text(TASK_ROW)
         self._notes(f"- {ROUTER} still needs a look\n")
-        probs = plan_check.check_stage(first, self.d)[1]
+        probs = plan_check_stage.check_stage(first, self.d)[1]
         self.assertFalse(self._notes_probs(probs), probs)

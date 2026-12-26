@@ -36,8 +36,8 @@ no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_feature.py	_bump_p
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_feature.py	_plan_head_problems	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_feature.py	check_feature	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_feature.py	phase_size_problems	1
-no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_notes.py	_limit_problems	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_notes.py	limit_problem	1
+no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_notes.py	limit_problems	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_publish.py	publish_problems	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_stage.py	check_stage	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_depends.py	depends_line_problems	3

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_problem, plan_research, plan_testcmd
+from pipeline import plan_check, plan_check_stage, plan_problem, plan_research, plan_testcmd
 
 TID = "task-1"  # task id under test; a named constant keeps the asserts free of path-like literals
 OUT = "docs/notes.md"  # the Outputs path of the research and grep tasks
@@ -66,7 +66,7 @@ class TestLineRules(unittest.TestCase):
     def test_timing_guard_wired_into_task_file_problems(self):
         self.task(f"Test: scripts/dev.sh test {TIMING_FILE}")
         e = {"id": TID, "depends": [], "wave": 1}
-        probs = plan_check._task_file_problems(self.d, e, [e], self.repo, [], None, set())
+        probs = plan_check_stage._task_file_problems(self.d, e, [e], self.repo, [], None, set())
         self.assertTrue(any(p.startswith(plan_testcmd.TIMING_GUARD_PREFIX) for p in probs), probs)
 
     # C3: grep -q without -i on one of the task's own Outputs files is a warning; with -i, or on another file, it passes.

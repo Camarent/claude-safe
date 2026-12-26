@@ -5,7 +5,7 @@ import json
 import os
 from contextlib import redirect_stderr
 
-from . import plan_check, plan_covers, plan_derive, plan_insert
+from . import plan_check_stage, plan_check_task, plan_covers, plan_derive, plan_insert
 from . import plan_files as pf
 from .util import read_text
 
@@ -123,7 +123,7 @@ def _depends_report(d, ents, e, moved, had_deps):
     out = [f"{e['id']} now depends on {', '.join(e['depends']) or 'nothing'}"]
     out += [f"{t} moved from wave {w0} to wave {w1}" for t, w0, w1 in moved]
     moved_ids = tuple(t for t, _w0, _w1 in moved)
-    out += [p for p in plan_check.check_stage(d)[1] if moved_ids and p.startswith(moved_ids)]
+    out += [p for p in plan_check_stage.check_stage(d)[1] if moved_ids and p.startswith(moved_ids)]
     if not had_deps:
         out.append(
             "note: no task had a dependency before, so the stage now runs in dependency mode (a stuck task no longer stops the stage; a task whose dependency is not merged is held)"
@@ -160,7 +160,7 @@ def _apply_fields(d, ents, e, tid, pairs, txt):
 
 def _recompute(d, ents, e, tid, old, txt, given):
     """After a done, test or also edit: Predicted paths and Affected tests are derived again from the new text (a --field paths or --field affected given in the same call is kept as written). A paths clash with a task of the same wave is a PlanError."""
-    repo = plan_check.repo_of(d)
+    repo = plan_check_task.repo_of(d)
     if "paths" not in given:
         val = ", ".join(plan_derive.recomputed_paths(old, txt, repo))
         _check_new_paths(d, ents, e, tid, val)

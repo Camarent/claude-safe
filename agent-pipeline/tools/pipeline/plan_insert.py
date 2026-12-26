@@ -8,7 +8,7 @@ When N itself has started the new task cannot go ahead of it: it takes the next 
 import os
 import re
 
-from . import plan_check, plan_derive
+from . import plan_check_stage, plan_check_task, plan_derive
 from . import plan_files as pf
 from .configuration import project
 from .util import read_text, write_text
@@ -193,7 +193,7 @@ def insert_task(a) -> tuple[int, list[str]]:
     if a.id:
         raise pf.PlanError("--before picks the id itself: leave out --id")
     ents = pf.read_entries(d)
-    paths = plan_derive.task_paths(a, plan_check.repo_of(d))
+    paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
     new, ren, old_wave = _plan(a, d, ents, int(a.before), paths)
     a.affected = plan_derive.affected_value(a, paths)
     began = sorted((t for t in pf.started_tasks(pf.stage_dir(a)) if TASK_ID.fullmatch(t) and t != new["id"]), key=lambda t: int(t[5:]))
@@ -213,4 +213,4 @@ def insert_task(a) -> tuple[int, list[str]]:
         _set_depends(d, e)  # renumbering rewrote the ids in TASKS.md depends: the file lines follow
     pf.write_tasks(d, [*ents, new])
     pf.mark_ui(d, paths, project(a.dir))
-    return plan_check.check_stage(d)
+    return plan_check_stage.check_stage(d)

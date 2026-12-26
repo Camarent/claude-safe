@@ -69,6 +69,7 @@ COUNTS_RE = re.compile(r"^\W*wrong\W*(\d+)\W+risky\W*(\d+)\W+nit\W*(\d+)", re.I 
 DEFAULT_DETAIL = "no detail given"  # the detail of a PLAN-ERROR or SPEC-CONFLICT line with no text
 DEFAULT_REASON = "no reason given"  # the reason of a NO FIX line with no text
 DETAIL_MAX = 300  # the longest detail kept from a report line
+RETRO_PAIR_LEN = 2  # a retro row is a [kind, text] pair
 FLAG_MARKS = (MARK_EXACT_FIX, MARK_CHECK_ERROR, MARK_GATES_LINE, MARK_LOCAL_DOWN)  # marks a block can only switch on
 
 
@@ -157,7 +158,7 @@ def status_fence(fields) -> str:
 
 
 def _is_pair(row) -> bool:
-    return isinstance(row, list) and len(row) == 2 and all(isinstance(x, str) for x in row)
+    return isinstance(row, list) and len(row) == RETRO_PAIR_LEN and all(isinstance(x, str) for x in row)
 
 
 def retro_lines(text) -> list[tuple[str, str]]:

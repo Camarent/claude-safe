@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_problem, plan_rules_scope
+from pipeline import plan_check, plan_check_stage, plan_problem, plan_rules_scope
 from pipeline.configuration import SCOPE_WARN_PREFIX
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -64,7 +64,7 @@ class ScopeBoundaryRuleTest(unittest.TestCase):
         subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
         Path(self.d, "TASKS.md").write_text(f"## Tasks\n- [ ] {TID} stage - owner: haiku - review: wave W1, haiku\n", encoding="utf-8")
         Path(self.d, TID + ".md").write_text(f"# {TID}\n{BASE}", encoding="utf-8")
-        probs = plan_check.check_stage(self.d, repo=self.root)[1]
+        probs = plan_check_stage.check_stage(self.d, repo=self.root)[1]
         self.assertTrue(any(p.startswith(SCOPE_WARN_PREFIX) and f"{TID}:" in p for p in probs), probs)
 
     def test_the_kind_is_a_warning_in_the_problem_registry(self):

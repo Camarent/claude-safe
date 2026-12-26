@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-from . import claude, cli_wave, entry, gitx, metrics, nits_store, plan_check, plan_review, plan_syntax, pr_ops, progress, slow_suite
+from . import claude, cli_wave, entry, gitx, metrics, nits_store, plan_check, plan_check_stage, plan_review, plan_syntax, pr_ops, progress, slow_suite
 from . import plan_files as pf
 from . import session as session_mod
 from .backlog_checks import loop_lock_refusal
@@ -164,7 +164,7 @@ def plan_phase(a, phase) -> list[str]:
         if res.get("result"):
             why += "; session said: " + res["result"][:200].replace("\n", " ")
         return [f"{phase['dir']}: the architect wrote no TASKS.md{why}"]
-    n, found = plan_check.check_stage(folder)
+    n, found = plan_check_stage.check_stage(folder)
     probs = plan_check.errors_of(found)
     for w in found:
         if w not in probs:
@@ -207,7 +207,7 @@ def _review_plan(a, phase, folder, n):
     if kind == plan_review.KIND_COVER and res.verdict == plan_review.VERDICT_BLOCKED:
         return [f"plan-review BLOCKED: another phase needed: {'; '.join(res.gaps[:10]) or 'the cover review found the request does not fit this plan'}"]
     if res.rounds:
-        _, found = plan_check.check_stage(folder)
+        _, found = plan_check_stage.check_stage(folder)
         probs = plan_check.errors_of(found)
         if probs:
             return probs

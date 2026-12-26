@@ -33,7 +33,11 @@ from .context_fallback import context_fallback
 from .ctx import Ctx
 from .phase_context import brief_digest
 from .plan_brief_rules import brief_rules
-from .plan_check import check_feature, check_stage, errors_of, publish_problems_in, publish_urls, repo_of, tasks_files
+from .plan_check import errors_of
+from .plan_check_feature import check_feature
+from .plan_check_publish import publish_problems_in, publish_urls, tasks_files
+from .plan_check_stage import check_stage
+from .plan_check_task import repo_of
 from .plan_convert import convert_stage_to_phases
 from .plan_files import TASK_FIELDS, feature_dir, read_phases, tasks_path
 from .plan_fix import fix_stage

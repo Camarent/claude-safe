@@ -14,7 +14,7 @@ from .configuration import (
     MOCK_WORD_RE,
     project,
 )
-from .plan_check_task import _workspace
+from .plan_check_task import workspace
 from .plan_files import task_paths
 from .task_text import declared, field, lines
 from .util import read_text
@@ -64,7 +64,7 @@ def _harness_problem(tid, harness, repo, known) -> str | None:
 
 def check_e2e(d, ents, repo) -> list[str]:
     """`e2e-mock:` and `e2e-harness:` warnings for the end-to-end tasks of ENTS (their Predicted paths match `e2e_globs`); none without that setting."""
-    cfg = project(_workspace(d))
+    cfg = project(workspace(d))
     globs = cfg.get(E2E_GLOBS_KEY) or []
     if not globs:
         return []

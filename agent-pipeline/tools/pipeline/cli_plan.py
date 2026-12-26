@@ -31,6 +31,9 @@ from . import (
     cli_plan_batch,
     launcher_guard,
     plan_check,
+    plan_check_feature,
+    plan_check_notes,
+    plan_check_task,
     plan_derive,
     plan_dryrun,
     plan_insert,
@@ -238,7 +241,7 @@ def _known_deps(a, ents):
 def _check_room(d, ents):
     """Refuse the task when the tasks not yet started, this one included, would pass max_tasks."""
     began = pf.started_tasks(d)
-    msg = plan_check.limit_problem(d, len([e for e in ents if e["id"] not in began]) + 1)  # the new task is not started yet
+    msg = plan_check_notes.limit_problem(d, len([e for e in ents if e["id"] not in began]) + 1)  # the new task is not started yet
     if msg:
         raise pf.PlanError(msg)
 
@@ -262,7 +265,7 @@ def _add_task(a):
     ents = [e for e in pf.read_entries(d) if e["id"] != tid]
     _check_room(d, ents)
     deps = _known_deps(a, ents)
-    paths = plan_derive.task_paths(a, plan_check.repo_of(d))
+    paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
     e = {"id": tid, "title": a.title, "owner": a.model, "wave": 0, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
     fallback = max([x["wave"] for x in ents if x["id"] in deps] or [0]) + 1
     plan_insert.settle_wave(ents, e, paths, {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents}, a.wave, fallback)
@@ -321,7 +324,7 @@ def cmd_amend(a) -> int:
         raise pf.PlanError("Plan.md missing: run plan-init first")
     amend_phase(a, pf.read_phases(a))
     d = pf.feature_dir(a)
-    n, probs = plan_check.check_feature(a, d)
+    n, probs = plan_check_feature.check_feature(a, d)
     return _report_check(d, n, probs)
 
 
@@ -336,14 +339,14 @@ def cmd_acceptance(a) -> int:
 
 def cmd_dryrun(a) -> int:
     d = pf.stage_dir(a)
-    n, probs = plan_dryrun.dryrun_stage(d, plan_check.repo_of(d))
+    n, probs = plan_dryrun.dryrun_stage(d, plan_check_task.repo_of(d))
     print("\n".join(probs) if probs else f"OK {n} dry runs")
     return 2 if probs else 0
 
 
 def cmd_testrun(a) -> int:
     d = pf.stage_dir(a)
-    repo = plan_check.repo_of(d)
+    repo = plan_check_task.repo_of(d)
     n, probs = plan_testrun.testrun_stage(d, repo, sync_cmd=plan_testrun.sync_cmd_of(repo))
     print("\n".join(probs) if probs else f"OK {n} test lines")
     return 2 if probs else 0

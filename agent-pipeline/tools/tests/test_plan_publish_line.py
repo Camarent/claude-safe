@@ -65,7 +65,7 @@ class PublishLine(_PublishFixture):
 class RequestCopyAndAppend(_PublishFixture):
     def test_check_uses_request_copy(self):
         from pipeline.configuration import REQUEST_FILE
-        from pipeline.plan_check import request_problems
+        from pipeline.plan_check_feature import request_problems
 
         self.write_tasks("# Stage\n")
         self.assertEqual(request_problems(self.fdir), [])  # no request copy: nothing to compare

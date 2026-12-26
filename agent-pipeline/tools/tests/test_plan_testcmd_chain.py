@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_testcmd
+from pipeline import plan_check, plan_check_stage, plan_testcmd
 
 TID = "task-1"  # task id under test; a named constant keeps the asserts free of path-like literals
 
@@ -44,7 +44,7 @@ class T(unittest.TestCase):
     def test_wired_into_task_file_problems(self):
         self.task("Test: python3 -I x.py && python3 -I y.py")
         e = {"id": TID, "depends": [], "wave": 1}
-        probs = plan_check._task_file_problems(self.d, e, [e], self.d, [], None, set())
+        probs = plan_check_stage._task_file_problems(self.d, e, [e], self.d, [], None, set())
         self.assertTrue(any("test-chain:" in p for p in probs), probs)
 
     def test_qrun_chain_passes(self):

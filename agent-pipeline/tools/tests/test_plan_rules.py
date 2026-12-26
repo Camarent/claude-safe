@@ -294,7 +294,7 @@ class T(unittest.TestCase):
             "TASKS.md", "# Stage: s\n\n## Tasks\n- [ ] task-1 a (W1)\n- [ ] task-2 b (W1)\n- [ ] task-3 c (W1)\n\n## Graph\nwave 1: task-1, task-2, task-3\n"
         )
         with mock.patch.object(plan_check_stage, "protected_gates", return_value=[]) as pg:
-            plan_check.check_stage(self.d, self.d)
+            plan_check_stage.check_stage(self.d, self.d)
         self.assertEqual(pg.call_count, 1)
 
 
@@ -367,7 +367,7 @@ class GeneratedDeleteTest(unittest.TestCase):
 
 class PhaseDependsTest(unittest.TestCase):
     def test_unknown_or_later_depends_is_a_problem(self):
-        from pipeline.plan_check import _phase_link_problems
+        from pipeline.plan_check_feature import _phase_link_problems
 
         earlier = [{"dir": "01-audit", "paths": []}]
 

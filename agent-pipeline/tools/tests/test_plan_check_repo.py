@@ -7,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_check, plan_check_repo
+from pipeline import cli_plan, plan_check_repo, plan_check_stage
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -222,7 +222,7 @@ class StageRegistrationTest(_StageTest):
             ),
             0,
         )
-        probs = plan_check.check_stage(stage, self.repo)[1]
+        probs = plan_check_stage.check_stage(stage, self.repo)[1]
         self.assertTrue([p for p in probs if p.startswith("mode-644:")], probs)
         self.assertTrue([p for p in probs if p.startswith("const-drift:")], probs)
 

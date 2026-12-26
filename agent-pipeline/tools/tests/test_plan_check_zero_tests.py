@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_collect
+from pipeline import plan_check_stage, plan_collect
 from pipeline.configuration import PYTEST_COLLECT_FLAG, PYTEST_NO_TESTS_EXIT
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -64,7 +64,7 @@ class ZeroTestsTest(unittest.TestCase):
         e = {"id": TID, "depends": [], "wave": 1}
         done = mock.Mock(spec=subprocess.CompletedProcess, returncode=PYTEST_NO_TESTS_EXIT)
         with mock.patch.object(plan_collect.subprocess, "run", return_value=done):
-            probs = plan_check._task_file_problems(self.d, e, [e], self.repo, [], None, set())
+            probs = plan_check_stage._task_file_problems(self.d, e, [e], self.repo, [], None, set())
         self.assertTrue(any("selects zero tests" in p for p in probs), probs)
 
 

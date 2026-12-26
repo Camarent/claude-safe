@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_stage
 from pipeline.plan_depends import depends_line_problems
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -74,10 +74,10 @@ class DependsLineProblems(unittest.TestCase):
         self.assertEqual(depends_line_problems(d, [ent(f"{TASK_9}", [f"{TASK_3}"])]), [])
 
     def test_wired_into_the_task_file_problems(self):
-        # plan_check._task_file_problems reports the mismatch of its entry (the wiring, not only the module)
+        # plan_check_stage._task_file_problems reports the mismatch of its entry (the wiring, not only the module)
         d = stage({f"{TASK_4}.md": f"# {TASK_4}\n\nPredicted paths: a.py\n"})
         e = ent(f"{TASK_4}", [f"{TASK_3}"])
-        got = plan_check._task_file_problems(d, e, [e], d, [], None, [])
+        got = plan_check_stage._task_file_problems(d, e, [e], d, [], None, [])
         self.assertIn(f"{TASK_4}: TASKS.md depends on {TASK_3} but {TASK_4}.md has no Depends line", got)
 
 
@@ -160,7 +160,7 @@ class TestAndDonePathsClosure(unittest.TestCase):
         # the repo arg reaches the closure check: src/base.py exists on the base, so reading it gives no finding
         d = stage({f"{TASK_2}.md": task_with("src/base.py", "none"), f"{TASK_3}.md": task_with("a.py", "reads src/base.py")})
         e2, e3 = ent(TASK_2), ent(TASK_3)
-        got = plan_check._task_file_problems(d, e3, [e2, e3], base_repo(["src/base.py"]), [], None, [])
+        got = plan_check_stage._task_file_problems(d, e3, [e2, e3], base_repo(["src/base.py"]), [], None, [])
         self.assertFalse([m for m in got if "produces, but" in m], got)
 
 

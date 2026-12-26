@@ -7,7 +7,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import prereview
-from pipeline import plan_check, plan_files, plan_report, steps, steps_dispatch
+from pipeline import plan_files, plan_report, steps, steps_dispatch
 from tests.support.project import dry_run
 from tests.support.report_tasks import two_task_project
 from tests.support.report_tasks import write_file as _write
@@ -100,8 +100,8 @@ class InputsTest(unittest.TestCase):
         self.assertIn("Type", plan_report.check_type_inputs(self.d, T1, self.ws, self.ws)[0])
 
     def test_wired_into_the_task_file_check(self):
-        self.assertIn(plan_check.check_type_inputs, vars(plan_check).values())
-        self.assertIn(plan_check.check_report_validator, vars(plan_check).values())
+        self.assertIn(plan_report.check_type_inputs, vars(plan_report).values())
+        self.assertIn(plan_report.check_report_validator, vars(plan_report).values())
 
 
 class ValidatorRuleTest(unittest.TestCase):

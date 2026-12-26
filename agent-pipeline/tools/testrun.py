@@ -87,7 +87,7 @@ from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
 # re-exported: tests read testrun._import_reader and testrun._empty_test_findings
 from pipeline.empty_tests import _empty_test_findings as _empty_test_findings
 from pipeline.empty_tests import _import_reader as _import_reader
-from pipeline.plan_check import LEAD_MARK, is_lead_verified
+from pipeline.plan_check_task import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
 from pipeline.plan_testcmd import bare_part
 

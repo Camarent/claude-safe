@@ -7,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check, plan_check_feature
 from pipeline.ci_drift import ci_commands, drift
 from pipeline.configuration import project
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -37,7 +37,7 @@ class CiDriftIsErrorTest(unittest.TestCase):
         d = make({"gates": G[:1]}, CI)
         stage = os.path.join(d, ".work", "s1")
         os.makedirs(stage)
-        probs = plan_check.ci_drift_warnings(stage)
+        probs = plan_check_feature.ci_drift_warnings(stage)
         self.assertEqual(len(probs), 1)
         self.assertTrue(probs[0].startswith("ci-drift: CI runs `npm test`"))
         self.assertEqual(plan_check.errors_of(probs), probs)
@@ -94,7 +94,7 @@ class DriftMessageHintTest(unittest.TestCase):
         d = make({"gates": G[:1]}, CI)
         stage = os.path.join(d, ".work", "s1")
         os.makedirs(stage)
-        probs = plan_check.ci_drift_warnings(stage)
+        probs = plan_check_feature.ci_drift_warnings(stage)
         self.assertEqual(len(probs), 1)
         self.assertTrue(probs[0].endswith('ci_drift_ignore entry "npm test"'), probs[0])
 

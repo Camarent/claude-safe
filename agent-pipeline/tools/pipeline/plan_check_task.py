@@ -39,25 +39,25 @@ from .plan_check_task_rules import (
 from .plan_check_task_rules import (
     SKIP_DIRS,
     TEST_FILE_RE,
-    _created_names,
-)
-from .plan_check_task_rules import (
-    _cli_pin_warning as _cli_pin_warning,
-)
-from .plan_check_task_rules import (
-    _pin_names as _pin_names,
-)
-from .plan_check_task_rules import (
-    _runs_test as _runs_test,
-)
-from .plan_check_task_rules import (
-    _test_files as _test_files,
-)
-from .plan_check_task_rules import (
-    _test_pin_warnings as _test_pin_warnings,
+    created_names,
 )
 from .plan_check_task_rules import (
     check_affected_pins as check_affected_pins,
+)
+from .plan_check_task_rules import (
+    cli_pin_warning as cli_pin_warning,
+)
+from .plan_check_task_rules import (
+    pin_names as pin_names,
+)
+from .plan_check_task_rules import (
+    runs_test as runs_test,
+)
+from .plan_check_task_rules import (
+    test_files as test_files,
+)
+from .plan_check_task_rules import (
+    test_pin_warnings as test_pin_warnings,
 )
 from .plan_check_test_lines import check_test_lines
 from .plan_commands import command_findings
@@ -78,7 +78,7 @@ from .util import TOOLS, read_text
 from .worktree import nested_repos
 
 
-def _lint(text, repo=None, git=None):
+def lint(text, repo=None, git=None) -> list[str]:
     sys.path.insert(0, TOOLS)
     import brieflint
 
@@ -88,17 +88,17 @@ def _lint(text, repo=None, git=None):
 ANCHOR_RE = re.compile(rf"(?<![\w./-])({PATH_DIRS}+{PATH_NAME}\.\w+):(\d+)")
 
 
-def _workspace(d):
+def workspace(d) -> str:
     """The dir holding .work (where pipeline.json lives)."""
     return workspace_of(d)
 
 
 def _work_root(d):
     """The main-tree `.work` dir of the workspace that holds task file dir D."""
-    return os.path.join(_workspace(d), WORK_DIR)
+    return os.path.join(workspace(d), WORK_DIR)
 
 
-def _in_work_root(d, p):
+def in_work_root(d, p) -> bool:
     """True when path P is absolute and lies under the workspace `.work` dir (scratch output, outside git)."""
     if not os.path.isabs(p):
         return False
@@ -108,13 +108,13 @@ def _in_work_root(d, p):
 
 
 def repo_of(d) -> str:
-    """Public name of _repo_root (plan.py dryrun)."""
-    return _repo_root(d)
+    """Public name of repo_root (plan.py dryrun)."""
+    return repo_root(d)
 
 
-def _repo_root(d):
+def repo_root(d) -> str:
     """Repo the stage works in: pipeline.json `repo` next to .work, else the dir holding .work."""
-    top = _workspace(d)
+    top = workspace(d)
     return repo_dir(top, project(top))
 
 
@@ -240,7 +240,7 @@ def check_exists(d, tid, repo) -> list[str]:
     text = read_text(os.path.join(d, tid + ".md"))
     predicted = [p.rstrip("/") for p in paths_in(text)]
     probs = []
-    for name in sorted(_created_names(text)):
+    for name in sorted(created_names(text)):
         hit = _exists_hit(repo, predicted, name)
         if hit:
             probs.append(f"{tid}: `{name}` already exists at {hit} (the Goal asks to add it; change the task or name a new one)")
@@ -250,7 +250,7 @@ def check_exists(d, tid, repo) -> list[str]:
 CITE_LINE_FIELDS = ("Goal", "Done", "Pattern")  # the task fields whose cites must exist (or be predicted by this task or a task it depends on)
 
 
-def _in_tree(repo, path):
+def in_tree(repo, path) -> bool:
     """True when path is a file of the tree (a bare file name is looked up in the tree as cite_check does)."""
     return os.path.isfile(os.path.join(repo, _resolve_bare(repo, path)))
 
@@ -295,7 +295,7 @@ def check_cite_exists(d, tid, repo, ents) -> list[str]:
             short = _short_msg(repo, path)
             if short:
                 probs.append(f"{tid}: {short}")
-            elif _in_tree(repo, path):
+            elif in_tree(repo, path):
                 msg = _in_tree_msg(repo, tid, name, path, line, end, before)
                 if msg:
                     probs.append(f"{tid}: {msg}")
@@ -352,7 +352,7 @@ def check_git_paths(d, tid, repo) -> list[str]:
     """Problems for one task file: a Predicted path whose nearest existing parent is in no git work tree (the dev cannot commit there and stops with BLOCKED "no git repo")."""
     probs = []
     for p in paths_in(read_text(os.path.join(d, tid + ".md"))):
-        if _in_work_root(d, p):
+        if in_work_root(d, p):
             continue  # the stage's scratch output under <workspace>/.work: never in git, no commit needed
         anc = os.path.normpath(os.path.join(repo, p))
         while not os.path.isdir(anc) and os.path.dirname(anc) != anc:
@@ -415,7 +415,7 @@ def _repo_prefixed(line, name):
 def check_repo_prefix(d, tid, repo) -> list[str]:
     """Problems for one task file: a path in Predicted paths / Pattern / Test starting with the repo directory name (`myrepo/...`). The dev runs in a worktree rooted at the repo, so such a path does not exist there."""
     name = os.path.basename(os.path.normpath(repo))
-    if not name or os.path.normpath(repo) == os.path.normpath(_workspace(d)):
+    if not name or os.path.normpath(repo) == os.path.normpath(workspace(d)):
         return []
     text = read_text(os.path.join(d, tid + ".md"))
     hits = [h for line in [", ".join(paths_in(text)), *PATH_FIELD_RE.findall(text)] for h in [_repo_prefixed(line, name)] if h]

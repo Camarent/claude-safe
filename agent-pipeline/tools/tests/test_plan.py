@@ -38,8 +38,8 @@ class PlanTest(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         self.d = tracked_mkdtemp()
-        subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)  # plan_check.check_git_paths wants Predicted paths inside a git repo
-        # anchors in the sample tasks must point at real files (plan_check.check_refs); t.js is the Test target (done-missing)
+        subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)  # plan_check_task.check_git_paths wants Predicted paths inside a git repo
+        # anchors in the sample tasks must point at real files (plan_check_task.check_refs); t.js is the Test target (done-missing)
         for f in ("a/x.js", "src/core/a.js", "t.js"):
             os.makedirs(os.path.dirname(os.path.join(self.d, f)), exist_ok=True)
             Path(os.path.join(self.d, f)).write_text("\n" * 20, encoding="utf-8")
@@ -547,7 +547,7 @@ class PlanTest(unittest.TestCase):
 
 class CheckRefsTest(unittest.TestCase):
     def test_stale_anchor_and_new_file(self):
-        from pipeline import plan_check
+        from pipeline import plan_check_task
 
         d = tracked_mkdtemp()
         os.makedirs(os.path.join(d, "repo", "src"))
@@ -555,7 +555,7 @@ class CheckRefsTest(unittest.TestCase):
         Path(os.path.join(d, "repo", "src", "a.py")).write_text("x\ny\n", encoding="utf-8")
         with open(os.path.join(d, ".work", "S", "task-1.md"), "w", encoding="utf-8") as f:
             f.write("Predicted paths: src/new.py\nPattern: src/new.py:1\nsee src/a.py:2, src/a.py:9, gone/x.py:3\n")
-        p = plan_check.check_refs(os.path.join(d, ".work", "S"), "task-1", os.path.join(d, "repo"))
+        p = plan_check_task.check_refs(os.path.join(d, ".work", "S"), "task-1", os.path.join(d, "repo"))
         self.assertEqual(len(p), 2)
         self.assertTrue(any("src/a.py:9" in m and "only 2 lines" in m for m in p))
         self.assertTrue(any("gone/x.py:3" in m and "not found" in m for m in p))
@@ -563,7 +563,7 @@ class CheckRefsTest(unittest.TestCase):
 
 class CheckRefsShortPathTest(unittest.TestCase):
     def _run(self, files, anchor):
-        from pipeline import plan_check
+        from pipeline import plan_check_task
         from tests.support.gitrepo import git
 
         d = tracked_mkdtemp()
@@ -578,7 +578,7 @@ class CheckRefsShortPathTest(unittest.TestCase):
         Path(os.path.join(d, ".work", "S", "task-1.md")).write_text(f"see {anchor}\n", encoding="utf-8")
         err = io.StringIO()
         with redirect_stderr(err):
-            probs = plan_check.check_refs(os.path.join(d, ".work", "S"), "task-1", repo)
+            probs = plan_check_task.check_refs(os.path.join(d, ".work", "S"), "task-1", repo)
         return probs, err.getvalue()
 
     def test_unique_short_path_passes_with_warning(self):
@@ -600,7 +600,7 @@ class CheckRefsShortPathTest(unittest.TestCase):
 
 class CheckTestGlobsTest(unittest.TestCase):
     def _run(self, paths, test_line, files=()):
-        from pipeline import plan_check
+        from pipeline import plan_check_task
 
         d = tracked_mkdtemp()
         os.makedirs(os.path.join(d, "repo", "tests"))
@@ -609,7 +609,7 @@ class CheckTestGlobsTest(unittest.TestCase):
             Path(os.path.join(d, "repo", f)).write_text("x\n", encoding="utf-8")
         with open(os.path.join(d, ".work", "S", "task-1.md"), "w", encoding="utf-8") as fh:
             fh.write(f"Predicted paths: {paths}\nTest: {test_line}\n")
-        return plan_check.check_test_globs(os.path.join(d, ".work", "S"), "task-1", os.path.join(d, "repo"))
+        return plan_check_task.check_test_globs(os.path.join(d, ".work", "S"), "task-1", os.path.join(d, "repo"))
 
     def test_empty_glob_fails(self):
         p = self._run("a.js", "python3 -I /root/.claude/tools/qrun.py -- node --test tests/*.test.mjs", ["tests/a.test.js"])

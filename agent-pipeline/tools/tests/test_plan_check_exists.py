@@ -1,4 +1,4 @@
-"""plan_check.check_exists: a name the Goal/Done asks to add that already exists in the repo is an error. plan_check.check_cite_exists: a cite of a file that is neither in the tree nor predicted by the task or an earlier task is an error."""
+"""plan_check_task.check_exists: a name the Goal/Done asks to add that already exists in the repo is an error. plan_check_task.check_cite_exists: a cite of a file that is neither in the tree nor predicted by the task or an earlier task is an error."""
 
 import os
 import shutil
@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_task
 
 
 class CheckExistsTest(unittest.TestCase):
@@ -29,7 +29,7 @@ class CheckExistsTest(unittest.TestCase):
     def task(self, text):
         with open(os.path.join(self.d, "task-1.md"), "w", encoding="utf-8") as f:
             f.write(text)
-        return plan_check.check_exists(self.d, "task-1", self.repo)
+        return plan_check_task.check_exists(self.d, "task-1", self.repo)
 
     def test_existing_def_reported_with_line(self):
         probs = self.task("# T\nGoal: add `helper_x` to src/a.py\nPredicted paths: src/a.py\n")
@@ -74,7 +74,7 @@ class CheckCiteExistsTest(unittest.TestCase):
             with open(os.path.join(self.d, name + ".md"), "w", encoding="utf-8") as f:
                 f.write(body)
             ents.append({"id": name, "depends": depends})
-        return plan_check.check_cite_exists(self.d, tid, self.repo, ents)
+        return plan_check_task.check_cite_exists(self.d, tid, self.repo, ents)
 
     def test_cite_of_absent_file_reported(self):
         probs = self.check({"task-1": ("# T\nGoal: see gone/x.py:4 for the parser\nPredicted paths: src/a.py\n", [])})

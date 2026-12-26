@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_rules
+from pipeline import plan_check_feature, plan_rules
 
 
 class DoneWhenManual(unittest.TestCase):
@@ -17,7 +17,7 @@ class DoneWhenManual(unittest.TestCase):
         self.a = SimpleNamespace(dir=td.name)
 
     def shape(self, text):
-        return plan_check._done_when_shape_problems(self.a, {"dir": "01-a", "done_when": text})
+        return plan_check_feature._done_when_shape_problems(self.a, {"dir": "01-a", "done_when": text})
 
     def test_prose_done_when_is_a_plan_error(self):
         probs = self.shape("passes 20 runs in a row")
@@ -45,7 +45,7 @@ class DoneWhenManual(unittest.TestCase):
     def test_manual_skips_the_file_and_command_checks(self):
         # the file named in the MANUAL text is not a path the plan must produce
         ph = {"dir": "01-a", "done_when": "MANUAL: open out/report.json in a browser", "paths": [], "depends": [], "goal": "", "tasks": 0}
-        probs = plan_check._phase_problems(self.a, ph, os.path.join(self.a.dir, "phases", "01-a"), [])[1]
+        probs = plan_check_feature._phase_problems(self.a, ph, os.path.join(self.a.dir, "phases", "01-a"), [])[1]
         self.assertFalse([p for p in probs if "needs" in p or "not a shell" in p], probs)
 
     def test_manual_tag(self):

@@ -39,7 +39,7 @@ class LimitRuleText(unittest.TestCase):
 
 class LimitMessages(unittest.TestCase):
     def test_limit_problem_message_quotes_the_configured_numbers(self):
-        with mock.patch.object(plan_check_notes, "project", return_value=dict(CFG)), mock.patch.object(plan_check_notes, "_workspace", return_value="ws"):
+        with mock.patch.object(plan_check_notes, "project", return_value=dict(CFG)), mock.patch.object(plan_check_notes, "workspace", return_value="ws"):
             msg = plan_check_notes.limit_problem(os.path.join("ws", ".work", "S"), 12)
         self.assertIn("11", msg)
         self.assertIn("7", msg)
@@ -47,7 +47,7 @@ class LimitMessages(unittest.TestCase):
         self.assertIn(limit_rule_text(CFG, False), msg)
 
     def test_limit_problem_within_the_limit_is_empty(self):
-        with mock.patch.object(plan_check_notes, "project", return_value=dict(CFG)), mock.patch.object(plan_check_notes, "_workspace", return_value="ws"):
+        with mock.patch.object(plan_check_notes, "project", return_value=dict(CFG)), mock.patch.object(plan_check_notes, "workspace", return_value="ws"):
             self.assertEqual(plan_check_notes.limit_problem(os.path.join("ws", ".work", "S"), 11), "")
 
 

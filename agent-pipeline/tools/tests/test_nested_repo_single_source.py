@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph_merge_fix, graph_merge_steps, plan_check, plan_check_publish, plan_files, plan_insert, plan_rules, worktree
+from pipeline import graph_merge_fix, graph_merge_steps, plan_check_publish, plan_files, plan_insert, plan_rules, worktree
 from pipeline.configuration import WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -90,7 +90,7 @@ class WaveConflictShared(unittest.TestCase):
     def test_insert_accepts_what_plan_check_accepts(self):
         self.insert("data/k.jsonl (rows)", "data/k.jsonl (rows)")
         ents = [self.write(1, "data/k.jsonl (rows)"), self.write(2, "data/k.jsonl (rows)")]
-        self.assertEqual(plan_check._overlap_problems(self.d, ents), [])
+        self.assertEqual(plan_check_publish.overlap_problems(self.d, ents), [])
 
     def test_insert_refuses_what_plan_check_refuses(self):
         for new, old in [
@@ -118,7 +118,7 @@ class OverlapReadsOnce(unittest.TestCase):
                 f.write(f"Predicted paths: {paths}\n")
             ents.append({"id": f"task-{n}", "wave": wave})
         with mock.patch.object(plan_check_publish, "task_path_modes", wraps=plan_files.task_path_modes) as read:
-            probs = plan_check._overlap_problems(d, ents)
+            probs = plan_check_publish.overlap_problems(d, ents)
         self.assertEqual(read.call_count, len(ents))
         ids = [e["id"] for e in ents]
         self.assertEqual([p.split(" share")[0] for p in probs], [f"{ids[0]} and {ids[2]}", f"{ids[1]} and {ids[4]}"])

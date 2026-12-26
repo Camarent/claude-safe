@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.extra_tools import _has_version_token
-from pipeline.plan_check import _repo_prefixed
+from pipeline.plan_check_task import _repo_prefixed
 from pipeline.plan_files import _is_phase_dir, section_body
 
 
