@@ -1390,5 +1390,20 @@ class DiffCheckTest(unittest.TestCase):
         self.assertTrue(any(b.startswith("dotdot: ../escape.py") for b in bad), bad)
 
 
+class VibeConfineHelperResultTest(unittest.TestCase):
+    def test_grep_word_split_is_unchanged(self):
+        self.assertEqual(vc._grep_parts(["grep", "-rn", "foo", "src"]), (["src"], ["-rn"]))
+
+    def test_absolute_operand_under_the_worktree_becomes_relative_unchanged(self):
+        self.assertEqual(vc._relative_operand("/w/wt/docs/a.md", "/w/wt"), "docs/a.md")
+
+    def test_recursive_grep_over_a_file_is_rewritten_unchanged(self):
+        wt = tracked_mkdtemp(prefix="wt-")
+        target = os.path.join(wt, "a.md")
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write("foo\n")
+        self.assertEqual(vc.rewrite_command(f"grep -rn foo {target}", wt), "grep -n foo a.md")
+
+
 if __name__ == "__main__":
     unittest.main()

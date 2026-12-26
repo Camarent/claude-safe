@@ -383,3 +383,56 @@ class GateLines(unittest.TestCase):
         self.assertIn("no answer 1", lines[0])
         self.assertTrue(any(line.startswith("gate veto t2 gt2: judge FAIL: denied write") and line.endswith("-> retry+pass") for line in lines))
         self.assertEqual(rn.gate_lines(os.path.join(d, "none.jsonl")), [])
+
+
+class RetroNumbersOutputPinTest(unittest.TestCase):
+    def test_role_ratios_formats_nav_share_and_skips_roles_without_search(self):
+        rows = [
+            ("dev", "t1", {"nav": 2, "grep": 10}),
+            ("lead", "t1", {"nav": 0, "grep": 0}),
+        ]
+        self.assertEqual(rn.role_ratios(rows), "dev 2/12 (17%)")
+
+    def test_role_ratios_none_when_no_search(self):
+        self.assertEqual(rn.role_ratios([]), "none")
+
+    def test_block_class_maps_reason_words(self):
+        cases = {
+            "Permission denied by sandbox": "permission",
+            "precondition: task-3 not merged": "precondition",
+            "file missing": "precondition",
+            "parser logic bug": "defect",
+            "": "defect",
+            None: "defect",
+        }
+        for reason, want in cases.items():
+            with self.subTest(reason=reason):
+                self.assertEqual(rn.block_class(reason), want)
+
+    def test_rounds_distribution_counts_first_second_and_later_rounds(self):
+        self.assertEqual(rn._rounds_distribution([1, 1, 2, 3, 4]), "1: 2, 2: 1, 3+: 2")
+
+    def test_rounds_distribution_zero_when_empty(self):
+        self.assertEqual(rn._rounds_distribution([]), "1: 0, 2: 0, 3+: 0")
+
+    def test_gate_summary_counts_vetoes_and_go_on_clauses(self):
+        # (id, task, veto, skipped, consequence, first answer line)
+        rows = [
+            (1, "t1", True, False, "retry", ""),
+            (2, "t2", True, False, "retry+pass", ""),
+            (3, "t3", False, False, "fixed", ""),
+            (4, "t4", False, True, "open", ""),
+            (5, "t5", False, False, "notfixed", ""),
+        ]
+        self.assertEqual(
+            rn._gate_summary(rows),
+            "gate (local judge before Sonnet): 5 calls; vetoes 2 (lead retry 1, retry then PASS 1, skip 0+0, open 0); "
+            "go-on 2 (Sonnet fixed 1, Sonnet did not fix 1, open 0); no answer 1",
+        )
+
+    def test_json_lines_keeps_only_object_lines_in_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "orch.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('{"a": 1}\nnot json\n[1, 2]\n{"b": 2}\n')
+            self.assertEqual(rn._json_lines(path), [{"a": 1}, {"b": 2}])

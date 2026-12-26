@@ -279,5 +279,49 @@ class PrstepsUnits(unittest.TestCase):
         self.assertTrue(pr_mode.branch(self.a, "feat").endswith("feat") or "feat" in pr_mode.branch(self.a, "feat"))
 
 
+class GateHelperPins(unittest.TestCase):
+    def test_tail_keeps_last_lines(self):
+        self.assertEqual(pr_ops._tail("l1\nl2\nl3\nl4\n", 2), "l3\nl4")
+
+    def test_tail_zero_is_empty(self):
+        self.assertEqual(pr_ops._tail("l1\nl2\nl3\nl4\n", 0), "")
+
+    def test_red_entry_with_tails(self):
+        self.assertEqual(
+            pr_ops._red_entry("make x", "a1\na2\na3", "b1\nb2", 1),
+            "`make x`\n  first run, last 1 lines:\na3\n  retry, last 1 lines:\nb2",
+        )
+
+    def test_red_entry_command_only(self):
+        self.assertEqual(pr_ops._red_entry("make x", "a1", "b1", 0), "`make x`")
+
+    def test_green_needs_finished_passing_checks(self):
+        self.assertTrue(pr_ops._green([{"status": "COMPLETED", "conclusion": "SUCCESS"}]))
+        self.assertFalse(pr_ops._green([]))
+
+    def test_red_flags_failing_conclusion(self):
+        self.assertTrue(pr_ops._red([{"conclusion": "FAILURE"}]))
+        self.assertFalse(pr_ops._red([{"state": "SUCCESS"}]))
+
+    def test_squash_forbidden_when_repo_says_so(self):
+        done = subprocess.CompletedProcess(args=[], returncode=0, stdout='{"squashMergeAllowed": false}', stderr="")
+        with mock.patch.object(pr_base, "_run", autospec=True, return_value=done):
+            self.assertTrue(pr_ops._squash_forbidden("/repo"))
+
+    def test_squash_allowed_or_unknown_is_not_forbidden(self):
+        allowed = subprocess.CompletedProcess(args=[], returncode=0, stdout='{"squashMergeAllowed": true}', stderr="")
+        failed = subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr="gh: error")
+        with mock.patch.object(pr_base, "_run", autospec=True, return_value=allowed):
+            self.assertFalse(pr_ops._squash_forbidden("/repo"))
+        with mock.patch.object(pr_base, "_run", autospec=True, return_value=failed):
+            self.assertFalse(pr_ops._squash_forbidden("/repo"))
+
+    def test_merge_args_pin_the_head(self):
+        self.assertEqual(
+            pr_ops._merge_args("stage/x", "T", "B", "abc"),
+            ["gh", "pr", "merge", "stage/x", "--squash", "--delete-branch", "--subject", "T", "--body", "B", "--match-head-commit", "abc"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
