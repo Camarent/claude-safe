@@ -1,4 +1,4 @@
-"""README.md options table: every option the launcher script parses has a row."""
+"""README.md checks: every option the launcher script parses has a table row; the title carries the four badges."""
 
 import re
 import unittest
@@ -34,6 +34,54 @@ def readme_table_options(readme_text):
             first_cell = line.split("|")[1]
             options.update(OPTION_TOKEN_RE.findall(first_cell))
     return options
+
+
+# The four badges under the README title: CI, coverage, release, licence (task-15 C2).
+REPO_SLUG = "Camarent/claude-safe"
+# (alt text, image URL, link target) per badge.
+BADGES = (
+    (
+        "CI",
+        f"https://github.com/{REPO_SLUG}/actions/workflows/ci.yml/badge.svg",
+        f"https://github.com/{REPO_SLUG}/actions/workflows/ci.yml",
+    ),
+    (
+        "coverage",
+        f"https://codecov.io/gh/{REPO_SLUG}/branch/master/graph/badge.svg",
+        f"https://codecov.io/gh/{REPO_SLUG}",
+    ),
+    (
+        "release",
+        f"https://img.shields.io/github/v/release/{REPO_SLUG}",
+        f"https://github.com/{REPO_SLUG}/releases",
+    ),
+    (
+        "license",
+        f"https://img.shields.io/github/license/{REPO_SLUG}",
+        f"https://github.com/{REPO_SLUG}/blob/master/LICENSE",
+    ),
+)
+
+
+def title_block(readme_text):
+    """Return the text between the level-1 title and the first level-2 heading."""
+    match = re.search(r"^# [^\n]*\n(.*?)(?=^## |\Z)", readme_text, flags=re.M | re.S)
+    return match.group(1) if match else ""
+
+
+class ReadmeBadgesTest(unittest.TestCase):
+    def setUp(self):
+        self.title = title_block(README.read_text())
+
+    def test_each_badge_is_under_the_title(self):
+        for alt, image_url, link_url in BADGES:
+            badge = f"[![{alt}]({image_url})]({link_url})"
+            self.assertIn(badge, self.title, f"title block has no badge {badge}")
+
+    def test_badges_point_at_the_clone_url_repo(self):
+        for _alt, image_url, link_url in BADGES:
+            self.assertIn(REPO_SLUG, image_url)
+            self.assertIn(REPO_SLUG, link_url)
 
 
 class ReadmeOptionsTest(unittest.TestCase):

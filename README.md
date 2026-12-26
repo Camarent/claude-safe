@@ -1,5 +1,7 @@
 # claude-safe
 
+[![CI](https://github.com/Camarent/claude-safe/actions/workflows/ci.yml/badge.svg)](https://github.com/Camarent/claude-safe/actions/workflows/ci.yml) [![coverage](https://codecov.io/gh/Camarent/claude-safe/branch/master/graph/badge.svg)](https://codecov.io/gh/Camarent/claude-safe) [![release](https://img.shields.io/github/v/release/Camarent/claude-safe)](https://github.com/Camarent/claude-safe/releases) [![license](https://img.shields.io/github/license/Camarent/claude-safe)](https://github.com/Camarent/claude-safe/blob/master/LICENSE)
+
 ## What it is
 
 Claude Code in a throwaway Docker container. Nothing on the host is reachable
@@ -14,6 +16,9 @@ without touching the rest of their machine.
 
 ## Requirements
 
+- Supported: a Linux host with Docker and bash 4 or later (the launcher uses `declare -A` and `mapfile`).
+  Untested: macOS (its stock bash 3.2 lacks `declare -A` and `mapfile`, so the launcher fails) and
+  Windows with WSL.
 - Docker (the host runs the images; `claude-safe` needs it).
 - bash and git.
 - An Anthropic account to log in to Claude Code.
