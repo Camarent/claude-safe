@@ -224,7 +224,10 @@ STATUS_BLOCK_ASK = (  # the text the briefs and agent files ask for (task-6 wire
     'Mark keys and shapes: counts {"wrong": int, "risky": int, "nit": int}; plan_error str; '
     'spec_conflict str; plan_gap {"cause": str, "text": str}; no_fix str; exact_fix bool; need str; '
     'check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {"kind": str, "why": str}; '
-    "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str. Leave out a mark you did not find."
+    "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; "
+    'findings [{"severity": "wrong" | "risky" | "inherited" | "nit", "file": str, "line": int, "text": str}], one object per finding, '
+    'with "area": "security" added when it is a security class; the counts then come from this list (inherited counts in none). '
+    "Leave out a mark you did not find."
 )
 # mark names: the keys of a report's marks (report event field EVENT_MARKS_KEY) and of its status block
 MARK_VERDICT = "verdict"  # status block only: the verdict word, one of VERDICT_STRICTNESS
@@ -243,6 +246,17 @@ MARK_GATES_LINE = "gates_line"  # bool: a Gates: line
 MARK_ESCALATE_REASON = "escalate_reason"  # str: the ESCALATE reason ("" when none)
 MARK_GATE = "gate"  # {"kind": str, "why": str}: the judge FAIL line
 MARK_LOCAL_DOWN = "local_down"  # bool: the local model down marker
+FINDINGS_KEY = "findings"  # status block only: the list of findings (findings.py); the counts of the block derive from it
+SEVERITY_WRONG = "wrong"  # a finding: a defect the diff must fix (a FAIL)
+SEVERITY_RISKY = "risky"  # a finding: the diff introduces a risk (a FAIL)
+SEVERITY_INHERITED = "inherited"  # a finding the base already had: no count, never blocks a PASS
+SEVERITY_NIT = "nit"  # a finding: optional, counted as nit, never blocks a PASS
+SEVERITIES = (SEVERITY_WRONG, SEVERITY_RISKY, SEVERITY_INHERITED, SEVERITY_NIT)  # the severity words of a finding
+FINDING_AREA_SECURITY = "security"  # the optional area of a finding in a security class
+MARK_FINDINGS_ERROR = "findings_error"  # str: why the status block's findings are malformed or missing under risky or nit counts ("" when they are fine)
+FINDINGS_ERROR_REASON = "findings: malformed or missing list in the status block, no PASS"  # verdict reason of a malformed findings list
+FINDINGS_BLOCK_REASON = "findings: a wrong or risky finding in the status block, no PASS"  # verdict reason of a PASS a wrong or risky finding blocks
+FINDINGS_OVER_FAIL_REASON = "findings: only inherited and nit findings in the status block, PASS over the FAIL line"  # verdict reason of that PASS
 MARK_GAP_TASKS = "gap_tasks"  # status block only: int, the GAP-TASKS count of a plan review
 MARK_RETRO = "retro"  # status block only: list of [kind, text] pairs, the RETRO signals of retro-numbers.md
 MARK_SOURCE = "source"  # stored marks only: where the marks came from, SOURCE_BLOCK or SOURCE_TEXT
@@ -263,6 +277,7 @@ MARK_KEYS = (
     MARK_ESCALATE_REASON,
     MARK_GATE,
     MARK_LOCAL_DOWN,
+    MARK_FINDINGS_ERROR,
 )
 # the Python type each block field and stored mark must have; a wrong type drops that field alone
 MARK_TYPES = {
@@ -280,6 +295,7 @@ MARK_TYPES = {
     MARK_ESCALATE_REASON: str,
     MARK_GATE: dict,
     MARK_LOCAL_DOWN: bool,
+    MARK_FINDINGS_ERROR: str,
     MARK_GAP_TASKS: int,
     MARK_RETRO: list,
 }

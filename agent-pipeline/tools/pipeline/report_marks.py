@@ -17,6 +17,7 @@ from .configuration.verdicts import (
     MARK_DIFF_SHA,
     MARK_ESCALATE_REASON,
     MARK_EXACT_FIX,
+    MARK_FINDINGS_ERROR,
     MARK_GATE,
     MARK_GATES_LINE,
     MARK_KEYS,
@@ -114,6 +115,7 @@ def text_marks(text) -> dict:
         MARK_PLAN_GAP: _plan_gap(text),
         MARK_NO_FIX: (m_no_fix.group(1)[:DETAIL_MAX] or DEFAULT_REASON) if m_no_fix else "",
         MARK_EXACT_FIX: bool(EXACT_FIX_RE.search(text)),
+        MARK_FINDINGS_ERROR: "",  # the findings list is read from a status block only (verdicts.status_block)
         MARK_NEED: need.group(1).strip()[:NEED_MAX] if need else "",
         MARK_CHECK_ERROR: bool(CHECK_ERROR_RE.search(text)),
         MARK_DIFF_SHA: (m.group(1) if (m := DIFF_SHA_RE.search(text)) else ""),

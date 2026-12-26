@@ -15,6 +15,7 @@ from .configuration import (
     FIXES,
     MERGER,
     NEED,
+    PASS,
     PASS_WITH_MANUAL,
     REVIEWER,
     ROLES,
@@ -29,8 +30,13 @@ from .configuration.verdicts import (
     CODE_STUB,
     DEV_COMMITS_NOTE,
     FINDING_SKIP_PATTERN,
+    FINDINGS_BLOCK_REASON,
+    FINDINGS_ERROR_REASON,
+    FINDINGS_KEY,
+    FINDINGS_OVER_FAIL_REASON,
     KILLED_RC,
     MARK_COUNTS,
+    MARK_FINDINGS_ERROR,
     MARK_GATE,
     MARK_NEED,
     MARK_PLAN_GAP,
@@ -39,6 +45,8 @@ from .configuration.verdicts import (
     NEED_MAX,
     NO_VERDICT_REASON,
     PLAN_ERROR,
+    SEVERITY_NIT,
+    SEVERITY_RISKY,
     SPEC_CONFLICT,
     STATUS_FENCE,
     STUB_REASON,
@@ -47,6 +55,7 @@ from .configuration.verdicts import (
     VERDICT_STRICTNESS,
 )
 from .event_cause import code_of_reason
+from .findings import findings_counts, findings_error, has_blocking
 
 __all__ = ["AUDITORS", "KILLED_RC", "UNCLEAR_REASONS"]  # re-exported for the other modules; the other imports above are used here
 
@@ -322,7 +331,25 @@ def status_block(text) -> dict | None:
         if not mark_shape_ok(key, value):
             continue
         block[key] = value
+    block.pop(MARK_FINDINGS_ERROR, None)  # computed by _add_findings, never the agent's own value
+    _add_findings(data, block)
     return block
+
+
+def _add_findings(data: dict, block: dict) -> None:
+    """Adds the findings of the raw status object DATA to BLOCK: the well-formed list with the counts derived from it. A malformed list, or no list
+    under risky or nit counts, sets MARK_FINDINGS_ERROR instead."""
+    if FINDINGS_KEY in data:
+        error = findings_error(data[FINDINGS_KEY])
+        if error:
+            block[MARK_FINDINGS_ERROR] = error
+        else:
+            block[FINDINGS_KEY] = data[FINDINGS_KEY]
+            block[MARK_COUNTS] = findings_counts(data[FINDINGS_KEY])
+        return
+    counts = block.get(MARK_COUNTS, {})
+    if counts.get(SEVERITY_RISKY, 0) or counts.get(SEVERITY_NIT, 0):
+        block[MARK_FINDINGS_ERROR] = f"counts give {SEVERITY_RISKY} or {SEVERITY_NIT} but the status block has no {FINDINGS_KEY} list"
 
 
 def _int_counts(counts: object) -> bool:
@@ -407,7 +434,27 @@ def verdict(role, text, report_id="") -> tuple[str, str]:
         result = _unlabelled_verdict(role, text, allowed, safe)
     if block is None:
         return result
-    return _with_block(result, block, allowed, safe, m.group(1) if m else None)
+    result = _with_block(result, block, allowed, safe, m.group(1) if m else None)
+    return _findings_verdict(role, result, block, text, safe)
+
+
+def _findings_verdict(role, result, block, text, safe) -> tuple[str, str]:
+    """RESULT, the reviewer verdict with the status block's findings (findings.py). A malformed list, or a wrong or risky finding, never gives a
+    success word: the role's safe verdict. A well-formed list of inherited and nit findings gives PASS over a FAIL line unless the report has a
+    PLAN-ERROR, SPEC-CONFLICT, CHECK-ERROR or ESCALATE line."""
+    word, _ = result
+    if role != REVIEWER:
+        return result
+    if MARK_FINDINGS_ERROR in block:
+        return (safe, f"{FINDINGS_ERROR_REASON}: {block[MARK_FINDINGS_ERROR]}") if word in SUCCESS_VERDICTS else result
+    items = block.get(FINDINGS_KEY)
+    if not items:  # no list (or an empty one): today's verdict
+        return result
+    if has_blocking(items):
+        return (safe, FINDINGS_BLOCK_REASON) if word in SUCCESS_VERDICTS else result
+    if word == FAIL and not (PLAN_OR_SPEC_RE.search(text) or CHECK_ERROR_RE.search(text) or ESCALATE_LINE_RE.search(text)):
+        return PASS, FINDINGS_OVER_FAIL_REASON
+    return result
 
 
 def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False) -> tuple[str, str]:

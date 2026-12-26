@@ -35,7 +35,7 @@ PHRASES = {
         "(d) a merge-gate fix dev (fix-gate) ended BLOCKED, or its re-merge FAILed, so the next fix is a Sonnet dev."
     ),
     "E2": (
-        f"E2: a reviewer verdict is exactly one of {_verdicts()}. `{PASS}` means wrong, risky and nit counts are all 0. "
+        f"E2: a reviewer verdict is exactly one of {_verdicts()}. `{PASS}` means the status block's `findings` list has no wrong or risky item; a list of only inherited and nit items gives `{PASS}` even when the VERDICT line says `{FAIL}`, unless the report has a PLAN-ERROR, SPEC-CONFLICT, CHECK-ERROR or ESCALATE line. "
         f"`{ESCALATE}` with all three counts 0 and no `{ESCALATE}:` line is invalid: the driver treats it as `{PASS}` and logs a warning with the report id."
     ),
     "E3": 'E3: a file path pattern never selects a model. Do not add routing by path, topic or word such as "network" or "parser".',
