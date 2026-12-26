@@ -237,6 +237,10 @@ class CmdGuardTest(unittest.TestCase):
             for want in ("--bind 127.0.0.1", stop, "UNVERIFIED"):
                 self.assertIn(want, text, f"{name}: {want}")
 
+    def test_moved_group_keeps_behaviour(self):
+        self.assertTrue(cmd_guard.parse("export X=1 pytest")[2])
+        self.assertEqual(cmd_guard.parse("X=1 pytest")[1], "pytest")
+
 
 class ImportFallbackTest(unittest.TestCase):
     def test_guard_denies_without_shellwords(self):

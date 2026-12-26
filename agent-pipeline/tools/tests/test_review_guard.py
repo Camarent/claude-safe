@@ -15,6 +15,7 @@ from pipeline.configuration import ENV_REVIEW_DIR, ENV_SCRATCH_DIR, SCRATCH_ENV
 
 TASK_1 = "task-1"
 JOB_DIR = "job"
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 GUARD = os.path.abspath(review_guard.__file__)
 
@@ -419,6 +420,14 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(pre[i]["matcher"], "Edit|Write|NotebookEdit|Bash")
         with mock.patch.dict(os.environ, {}, clear=False):
             self.assertGreater(i, 0)
+
+
+class ReviewGuardRulesTest(unittest.TestCase):
+    def test_moved_group_keeps_behaviour(self):
+        root = os.path.realpath(TOOLS)
+        self.assertEqual(review_guard.git_verdict(["status", "--short"], root, root), "")
+        self.assertIn("may not run `git commit`", review_guard.git_verdict(["commit", "-m", "x"], root, root))
+        self.assertNotEqual(review_guard.redirect_verdict(["echo", "x", ">", "/etc/review-guard-split"], root, root), "")
 
 
 class MainCheckoutTest(unittest.TestCase):
