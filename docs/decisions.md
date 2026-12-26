@@ -390,7 +390,7 @@ PR title type: the architect chooses `fix` by default. A stage PR title with typ
 
 ## Internal file groups (public-image)
 
-Decisions held by the internal files before they were cleared. Readers per file: docs/research/internal-readers.md (task-1). Each line keeps the verdict the file gave; the file itself is gone from the tree.
+Decisions held by the internal files before they were cleared. Readers per file: the internal-readers note (task-1). Each line keeps the verdict the file gave; the file itself is gone from the tree.
 
 - part-agents: loader table for the `agent-pipeline/agents/*.md` files (bytes, loader, trigger per file); the agent files are the source, read at dispatch.
 - part-findings: review of the agent and practice files: 7 duplicate clusters (3 identical blocks: caveman block, E1-E4 ladder, plan-check rules), dead refs none verified missing, 5 doc-vs-doc contradictions (e.g. BLOCKED rules in the dev agent; master-only rule in pipeline-dev); no code check.
