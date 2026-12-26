@@ -1,0 +1,45 @@
+"""Behaviour pins on the retry-check group that cli_orch re-exports from pipeline/cli_orch_cmds.py: small fixtures, same results as before the split."""
+
+import argparse
+import importlib
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _events(path):
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+class CliOrchMovedGroupBehaviour(unittest.TestCase):
+    def test_reset_fix_chain_writes_the_merge_ladder_for_a_merge_step(self):
+        """Pin 1: retry of merge-w2 writes one retry event per ladder step (fix-gate, fix-gate-2, merge-g1, merge-g2) to the log."""
+        cmds = importlib.import_module("pipeline.cli_orch_cmds")
+        with tempfile.TemporaryDirectory() as d:
+            log = os.path.join(d, "orch.jsonl")
+            cmds._reset_fix_chain(log, argparse.Namespace(step="merge-w2"))
+            tasks = [e["task"] for e in _events(log)]
+        self.assertEqual(tasks, ["fix-gate-w2", "fix-gate-w2-2", "merge-w2-g1", "merge-w2-g2"])
+
+    def test_job_has_commits_false_without_a_live_job(self):
+        """Pin 2: no live job worktree for the step -> no commits to verify."""
+        cmds = importlib.import_module("pipeline.cli_orch_cmds")
+        with mock.patch.object(cmds.worktree, "live_job", return_value=None):
+            self.assertFalse(cmds._job_has_commits(argparse.Namespace(dir=".", stage="s", step="task-1")))
+
+    def test_checks_for_verify_skips_checks_without_commits(self):
+        """Pin 3: a job with no commits -> _checks_for_verify returns None and runs no gate."""
+        cmds = importlib.import_module("pipeline.cli_orch_cmds")
+        with mock.patch.object(cmds, "_job_has_commits", return_value=False), mock.patch.object(cmds, "_checks_green") as green:
+            self.assertIsNone(cmds._checks_for_verify(argparse.Namespace(dir=".", stage="s", step="task-1")))
+        green.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
