@@ -1,4 +1,4 @@
-"""Names of the cite check: how a `path:line` cite is found and how far a named symbol may sit from it, plus the docs folder key."""
+"""Names of the cite check: how a `path:line` cite is found and how far a named symbol may sit from it."""
 
 import re
 
@@ -24,9 +24,3 @@ CITE_DEF_RE = r"\b(?:def|class|function|func|fn|const|let|var)\s+{sym}\b"  # tem
 CITE_WORD_RE = r"\b{sym}\b"  # template: any occurrence of the symbol
 CITE_CHECK_DEFAULT = True  # the key when pipeline.json does not set it
 CITE_DIFF_MAX_CHARS = 10**7  # the job diff is read whole (testrun.py): a cut would hide the files past it
-DOCS_DIR_KEY = "docs_dir"  # pipeline.json key: folder below the repo that holds the docs
-
-
-def docs_dir_of(cfg: dict) -> str:
-    """-> the docs folder of pipeline.json `cfg` (DOCS_DIR_KEY), "" when unset: the docs checks are off."""
-    return str(cfg.get(DOCS_DIR_KEY) or "")

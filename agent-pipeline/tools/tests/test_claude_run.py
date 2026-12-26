@@ -184,22 +184,27 @@ class LimitWaitTest(unittest.TestCase):
 
         return datetime(2026, 11, 6, hh, 0, tzinfo=UTC).timestamp()
 
+    def seconds(self, res, now=None):
+        """-> the wait seconds that limit_wait gives for RES; the notice must be a limit."""
+        w = claude.limit_wait(res, now)
+        if w is None:
+            self.fail("limit_wait gave no wait for a limit notice")
+        return w.seconds
+
     def test_wait_until_the_reset_time_plus_margin(self):
-        w = claude.limit_wait_s({"result": self.NOTICE}, now=self.at(19))
-        self.assertEqual(w, 3600 + claude.LIMIT_MARGIN_S)
+        self.assertEqual(self.seconds({"result": self.NOTICE}, now=self.at(19)), 3600 + claude.LIMIT_MARGIN_S)
 
     def test_a_passed_reset_time_means_tomorrow(self):
-        w = claude.limit_wait_s({"result": self.NOTICE}, now=self.at(21))
-        self.assertEqual(w, 23 * 3600 + claude.LIMIT_MARGIN_S)
+        self.assertEqual(self.seconds({"result": self.NOTICE}, now=self.at(21)), 23 * 3600 + claude.LIMIT_MARGIN_S)
 
     def test_unparsable_reset_time_or_zone_uses_the_fallback(self):
-        self.assertEqual(claude.limit_wait_s({"result": "You've hit your usage limit"}), claude.LIMIT_FALLBACK_S)
-        self.assertEqual(claude.limit_wait_s({"result": "You've hit your 5-hour limit \u00b7 resets 8pm (Nowhere/Land)"}), claude.LIMIT_FALLBACK_S)
+        self.assertEqual(self.seconds({"result": "You've hit your usage limit"}), claude.LIMIT_FALLBACK_S)
+        self.assertEqual(self.seconds({"result": "You've hit your 5-hour limit \u00b7 resets 8pm (Nowhere/Land)"}), claude.LIMIT_FALLBACK_S)
 
     def test_normal_and_long_text_is_not_a_limit(self):
-        self.assertIsNone(claude.limit_wait_s({"result": "done"}))
-        self.assertIsNone(claude.limit_wait_s({"result": ""}))
-        self.assertIsNone(claude.limit_wait_s({"result": "we hit your usage limit logic here. " * 20}))
+        self.assertIsNone(claude.limit_wait({"result": "done"}))
+        self.assertIsNone(claude.limit_wait({"result": ""}))
+        self.assertIsNone(claude.limit_wait({"result": "we hit your usage limit logic here. " * 20}))
 
     def test_session_waits_then_runs_again_without_a_retry(self):
         results = [{"result": self.NOTICE, "is_error": True}, {"result": "ok", "num_turns": 2}]

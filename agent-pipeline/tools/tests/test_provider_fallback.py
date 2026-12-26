@@ -1,4 +1,4 @@
-"""e1.provider_for: the route a role at a tier runs on, the claude row while an E1 Sonnet event holds, and the router's vibe rows otherwise."""
+"""The route a role at a tier runs on (e1.e1_event with providers.claude_row or providers.route): the claude row while an E1 Sonnet event holds, and the router's vibe rows otherwise."""
 
 import os
 import sys
@@ -61,8 +61,14 @@ class ProviderForTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
+    def _row(self, role, tier, mine):
+        """-> the row production runs ROLE at TIER on: the claude row while an E1 event holds, else the router's row."""
+        if e1.e1_event(role, mine) is not None:
+            return providers.claude_row(role, tier)
+        return providers.route(role, tier)
+
     def test_haiku_dev_takes_the_router_row(self):
-        row = e1.provider_for("dev", 2, [])
+        row = self._row("dev", 2, [])
         self.assertEqual(row, providers.route("dev", 2))
         self.assertEqual(row["provider"], "vibe")
 
@@ -71,21 +77,21 @@ class ProviderForTest(unittest.TestCase):
         for sid in range(2, 2 + HAIKU_DEV_TRIES):
             mine += red_test_run(sid)
         self.assertEqual(e1.model_for("dev", None, mine)[0], MODEL_SONNET)
-        row = e1.provider_for("dev", 2, mine)
+        row = self._row("dev", 2, mine)
         self.assertEqual(row["provider"], "claude")
         self.assertEqual(row["model"], "")
 
     def test_sonnet_e1_escalate_keeps_the_claude_row(self):
         mine = [dispatch(1, "dev"), report(1, "dev", ESCALATE)]
-        self.assertEqual(e1.provider_for("dev", 2, mine)["provider"], "claude")
+        self.assertEqual(self._row("dev", 2, mine)["provider"], "claude")
 
     def test_role_outside_provider_routes_stays_claude(self):
-        self.assertEqual(e1.provider_for("reviewer", None, [])["provider"], "claude")
+        self.assertEqual(self._row("reviewer", None, [])["provider"], "claude")
 
     def test_router_decides_when_no_e1_event(self):
         self._settings(PROVIDERS=("claude",))
-        self.assertEqual(e1.provider_for("dev", 2, [])["provider"], "claude")
-        self.assertEqual(e1.provider_for("dev", 2, []), providers.route("dev", 2))
+        self.assertEqual(self._row("dev", 2, [])["provider"], "claude")
+        self.assertEqual(self._row("dev", 2, []), providers.route("dev", 2))
 
 
 CLAUDE_ROW = ("dev", 2, "claude", "", "", None, None, None)

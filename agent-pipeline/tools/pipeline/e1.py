@@ -30,7 +30,6 @@ from .configuration import (
     MODEL_SONNET,
 )
 from .event_cause import cause, script_ids
-from .providers import claude_row, route
 from .report_marks import MARK_ESCALATE_REASON, MARK_EXACT_FIX, MARK_PLAN_ERROR, MARK_SPEC_CONFLICT, marks
 
 
@@ -128,13 +127,6 @@ def e1_event(role, mine) -> str | None:
     if role == "fix-gate":
         return _fix_gate_event(mine)
     return None
-
-
-def provider_for(role, tier, mine):
-    """-> the route row (providers.route) that ROLE at TIER runs on; the claude row while an E1 event holds (a Sonnet E1 dispatch stays on claude)."""
-    if e1_event(role, mine) is not None:
-        return claude_row(role, tier)
-    return route(role, tier)
 
 
 def model_for(role, task, mine) -> tuple[str, str | None]:

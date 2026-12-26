@@ -425,12 +425,6 @@ def limit_wait(res, now=None) -> LimitWait | None:
     return _absolute_wait(text, time.time() if now is None else now)
 
 
-def limit_wait_s(res, now=None) -> float | None:
-    """-> seconds to wait when RES is a usage-limit notice, else None (see limit_wait)."""
-    w = limit_wait(res, now)
-    return None if w is None else w.seconds
-
-
 def _limit_sleep(lw, sleep, now, recheck, probe=None) -> float:
     """Sleep out the limit wait LW in slices of at most RECHECK seconds; -> seconds slept.
     Known reset: slices until NOW() reaches the reset time. Unknown: one fallback slice, then the session runs again.
