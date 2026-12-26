@@ -57,3 +57,24 @@ Each fixer run writes one `fixer_run` row (`EV_FIXER_RUN`) to the stage's metric
 
 ## Tests
 `agent-pipeline/tools/tests/test_fixer_hook.py` (stub driver and fixer: one pause with open asks starts one fixer run and relaunches the driver; the same ask returning stops the loop; a run with no report counts as failed). `test_fixer_launch.py` covers the child run of `launch`. `test_pipeline_auto_fixer.py` covers `--no-fixer`, and `test_fixer_config.py` the `fixer` project key. `test_fixer_report.py`, `test_fixer_metrics.py` and `test_agent_fixer.py` cover the report header, the metrics row and the agent file.
+
+## Missed stops
+Two stops of the external project's stages on 2026-12-21 and 2026-12-22 (UTC) were not cleared by the fixer. Both are read from the stage `orch.jsonl`, `metrics.jsonl` and `fixes/` folders of that project.
+
+### audit-ui-e2e (stage task-lines, 2026-12-22)
+- Evidence: the script step `audit-ui-e2e` reported FAIL twice (`report` rows, reason `report line`). The text is the `ui_e2e_finding` message: a `flags: ui` stage with no end-to-end task.
+- Cause: the finding was false. `ui_e2e_finding` called `has_e2e_task` with the recorded audit-fix ids, and a task added by a replan after the fix plan was counted as an audit fix, so the one real e2e task was skipped. The fixer confirmed this with its proof command.
+- The fixer ran twice (two `fixer_run` rows, both `needs-lead`). The fixer committed the fix as `066517f6` on the local branch `stage/fix-audit-e2e-skip`. It ended `needs-lead`: installing that branch into the home Claude folder needed approval, and the sync command stopped there.
+- C2, does `b003fada` already cover it: yes. `b003fada` (stage later-clear-28, 2026-12-22 04:47 UTC) removed the recorded-ids parameter from `has_e2e_task`, so `ui_e2e_finding` now counts a replanned e2e task unless its file has the `Audit-fix: yes` header. It landed after the second FAIL (03:43 UTC). Not checked: the external task file of that replanned task is no longer in the stage folder, so its header is unverified.
+- Not recoverable by the fixer alone: the install approval. A `skip` row for the step follows at 13:43 UTC.
+- C3: neither planned change catches it. The driver did not crash, it exited blocked. One more fixer attempt would still meet the install approval; `b003fada` already removed the cause.
+
+### merge-w1 (stage fix-browser-kill-flake, 2026-12-21)
+- Evidence: the script step `merge-w1` reported FAIL at 18:12 UTC, reason `no report file written` (`report` row). The driver then logged an automatic retry (`retry` row with `auto`, and an `auto_retry` metrics row at the same time). No other `orch.jsonl` row follows for 3 h 48 min, until a `skip` row at 22:00 UTC that finds every job branch of the wave already merged.
+- Cause: the driver stopped after it logged the automatic retry and before it dispatched the retry. The log has no exit record, so the exact crash is unknown. The stage has no `BLOCKED.md`, so the only fixer run (for the ask of task-1, status `fixed`, ended 17:54 UTC) was not started for this step: a retry written inside the driver is not a block exit.
+- Recoverable: yes. The later run found the wave merged, so no work was lost.
+- C3: a restart of a crashed driver would catch it. One extra fixer attempt would not: no open ask reached the fixer.
+
+### Summary
+- Planned change 1 (restart of a crashed driver, task-11) catches the merge-w1 stop.
+- Planned change 2 (one extra fixer attempt, task-12) catches neither stop.
