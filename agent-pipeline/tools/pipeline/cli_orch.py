@@ -95,6 +95,7 @@ from .configuration.verdicts import EVENT_MARKS_KEY
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
 from .graph import decide
+from .nits_store import NITS_ERROR_KEY, report_nits
 from .plan_files import is_last_phase, plan_digest
 from .plan_start_gate import plan_check_ask, start_blocking_problems
 from .remit_split import _remit_verdict
@@ -356,8 +357,10 @@ def cmd_report(a) -> None:
         reason = f"ignored {len(ignored)} finding(s) outside the {d['role']} remit: " + "; ".join(x[:WHY_MAX] for x in ignored)
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
     _materialize_audit(w, d, v, body)
+    nits_err = report_nits(a.dir, a.stage, a.id, body) if d["role"] == REVIEWER else ""  # every reviewer report: its nit and inherited items
     rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}
-    append_event(log, {**rep, **report_fields(reason), "why": _report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v)})
+    nits_field = {NITS_ERROR_KEY: nits_err} if nits_err else {}
+    append_event(log, {**rep, **report_fields(reason), "why": _report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v), **nits_field})
     mark_round_origin(w, d)  # a fix-plan round: the tasks it added get the Origin header, any verdict
     plan_check_after_report(w, log, evs, d, v)
     retried = _auto_retry(log, evs, d, reason)

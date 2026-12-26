@@ -3,10 +3,13 @@
 import json
 import os
 import sys
+import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import report_marks, verdicts
+from pipeline import report_marks, steps_review, verdicts
+from pipeline.configuration import EV_REPORT
 from pipeline.configuration.verdicts import (
     FAIL,
     FINDINGS_BLOCK_REASON,
@@ -19,6 +22,7 @@ from pipeline.configuration.verdicts import (
     STATUS_BLOCK_ASK,
 )
 from pipeline.findings import findings_counts, findings_error
+from tests.support.tmpdirs import tracked_mkdtemp
 
 NIT_LINE = "- nit: pipeline/x.py:3 a name could be clearer"
 
@@ -122,6 +126,49 @@ class MalformedFindings(unittest.TestCase):
         text = _report("PASS", _block("PASS", counts={"wrong": 0, "risky": 0, "nit": 2}))
         self.assertEqual(verdicts.verdict(REVIEWER, text)[0], FAIL)
         self.assertNotEqual(report_marks.record_marks(text, FAIL)[MARK_FINDINGS_ERROR], "")
+
+
+class MalformedFindingsReview(unittest.TestCase):
+    """A reviewer report with a malformed findings list: one free reviewer re-run, then the lead; never a PASS of the task."""
+
+    MALFORMED = _report("PASS", _block("PASS", findings="x"))
+
+    def setUp(self):
+        self.dir = tracked_mkdtemp()
+        self.a = types.SimpleNamespace(dir=self.dir, stage="s")
+        self.task = {"id": "t1"}
+        self.disp = mock.Mock(return_value={"action": "dispatch", "role": "reviewer"})
+        self.log = mock.Mock()
+
+    def _event(self, rid, text):
+        path = os.path.join(self.dir, f"report-{rid}.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        verdict = verdicts.verdict(REVIEWER, text)[0]
+        return {"ev": EV_REPORT, "id": rid, "task": "t1", "role": REVIEWER, "verdict": verdict, "file": path, "marks": report_marks.record_marks(text, verdict)}
+
+    def _after(self, mine):
+        last = mine[-1]
+        return steps_review._after_reviewer(self.a, self.task, mine, "r9", types.SimpleNamespace(rounds=1), last, self.disp, 0, self.log)
+
+    def test_first_malformed_report_reruns_reviewer_free(self):
+        first = self._event("r1", self.MALFORMED)
+        self.assertEqual(first["verdict"], FAIL)
+        out = self._after([first])
+        self.assertIs(out, self.disp.return_value)
+        self.disp.assert_called_once_with(self.a, self.task, "r9", REVIEWER, free=True, mine=[first])
+
+    def test_second_malformed_report_asks_main(self):
+        first = self._event("r1", self.MALFORMED)
+        second = self._event("r2", self.MALFORMED)
+        out = self._after([first, second])
+        self.assertEqual(out["action"], "ask_main")
+        self.disp.assert_not_called()
+
+    def test_malformed_report_is_never_a_pass(self):
+        for rid in ("r1", "r2"):
+            with self.subTest(report=rid):
+                self.assertEqual(self._event(rid, self.MALFORMED)["verdict"], FAIL)
 
 
 class NoFindingsKey(unittest.TestCase):

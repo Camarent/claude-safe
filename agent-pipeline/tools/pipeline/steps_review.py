@@ -4,15 +4,12 @@ re-exported by steps.py. This module never imports pipeline.steps: the dispatch 
 stay in steps.py and are passed in as arguments (`disp`, `extra_rounds`) to the reviewer branch; the dispatch helpers live in steps_dispatch."""
 
 import hashlib
-import logging
 import os
 import shlex
 
-from .backlog_file import BacklogError, backlog_store, fit_text
 from .briefs import ENV_DRY_NO_CCN, last_report_file, plan_fix_prompt, qualityrun_on
 from .configuration import (
     ARCHITECT,
-    BACKLOG_PROBLEM_MAX,
     CAUSE_DOCFIX,
     CAUSE_EMPTY_DIFF,
     CAUSE_JOB_CHECK,
@@ -34,8 +31,6 @@ from .configuration import (
     JOB_CHECK_WHY,
     MAX_ROUNDS,
     MAX_TRIES,
-    NIT_BACKLOG_DONE,
-    NIT_BACKLOG_KIND,
     NIT_PASS_WHY,
     NIT_TIER_ROUNDS,
     PASS,
@@ -51,10 +46,11 @@ from .configuration import (
     project,
     tool_cmd,
 )
-from .configuration.verdicts import MARK_DIFF_SHA, MARK_GATES_LINE, MARK_NIT_ONLY
+from .configuration.verdicts import MARK_DIFF_SHA, MARK_FINDINGS_ERROR, MARK_GATES_LINE, MARK_NIT_ONLY, REVIEWER
 from .e1 import is_exact_fix
 from .event_cause import reason_code, script_ids
 from .event_links import ran_for
+from .nits_store import NITS_ERROR_KEY
 from .plan_files import paths_in
 from .report_marks import marks
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
@@ -62,10 +58,7 @@ from .steps_dispatch import _disp, _disp_reviewer, _no_commit_ask, _task_type, _
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, _spec_conflict, hint
 from .util import paths, read_text, work_path, write_text
-from .verdicts import nit_items
 from .worktrees import deliverable_texts, files_sha, job_diff, job_info, uncommitted_diff
-
-logger = logging.getLogger(__name__)
 
 
 def _script(task, rid, why, cmd):
@@ -99,17 +92,53 @@ def _reviewer_verdict_action(a, task, mine, rid, last, disp):
     return None
 
 
+def _findings_error_action(a, task, mine, rid, last, disp):
+    """A reviewer report whose status block findings list is malformed (MARK_FINDINGS_ERROR, never a PASS): one free reviewer re-run, no round
+    counted; a second malformed report of the task goes to the lead. None when the findings list is well formed."""
+    error = marks(last)[MARK_FINDINGS_ERROR]
+    if not error:
+        return None
+    malformed = [e for e in mine if e["ev"] == EV_REPORT and e["role"] == REVIEWER and marks(e)[MARK_FINDINGS_ERROR]]
+    if len(malformed) > 1:
+        return {
+            "action": "ask_main",
+            "message": f"{task['id']}: second malformed findings list of the reviewer, blocks to the lead: {error}; findings {last['file']}"
+            + hint(a, task["id"]),
+        }
+    return disp(a, task, rid, REVIEWER, free=True, mine=mine)
+
+
+def nits_ask(a, task, last) -> dict | None:
+    """The ask_main of a reviewer report whose nits file was not stored (cli_orch.cmd_report sets NITS_ERROR_KEY): no item is lost silently. None otherwise."""
+    if not last.get(NITS_ERROR_KEY):
+        return None
+    return {
+        "action": "ask_main",
+        "message": f"{task['id']}: nits of review {last['id']} not stored: {last[NITS_ERROR_KEY]}; findings {last['file']}" + hint(a, task["id"]),
+    }
+
+
+def _check_error_again(last) -> bool:
+    """True when the reviewer report LAST is a FAIL with the CHECK-ERROR reason code."""
+    return last["verdict"] == FAIL and reason_code(last) == CODE_CHECK_ERROR
+
+
+def _check_error_ask(a, task, last) -> dict:
+    """The ask_main of a reviewer CHECK-ERROR again after the automatic re-run: the harness check and the reviewer disagree."""
+    return {
+        "action": "ask_main",
+        "message": f"{task['id']}: reviewer CHECK-ERROR again after the automatic re-run: the harness check and the reviewer disagree; report {last['file']}"
+        + hint(a, task["id"]),
+    }
+
+
 def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
     if (act := _reviewer_verdict_action(a, task, mine, rid, last, disp)) is not None:
         return act
-    if (
-        last["verdict"] == FAIL and reason_code(last) == CODE_CHECK_ERROR
-    ):  # the auto retry already ran (cli_orch_verdicts): a second CHECK-ERROR is no dev defect
-        return {
-            "action": "ask_main",
-            "message": f"{task['id']}: reviewer CHECK-ERROR again after the automatic re-run: the harness check and the reviewer disagree; report {last['file']}"
-            + hint(a, task["id"]),
-        }
+    if (act := _findings_error_action(a, task, mine, rid, last, disp)) is not None:
+        return act
+    if _check_error_again(last):  # the auto retry already ran (cli_orch_verdicts): a second CHECK-ERROR is no dev defect
+        return _check_error_ask(a, task, last)
     if (why := _plan_error(last)) is not None:
         return _plan_fix(a, task, mine, rid, last, why)
     if last["verdict"] in (FAIL, ESCALATE):
@@ -128,23 +157,8 @@ def _after_reviewer(a, task, mine, rid, s, last, disp, extra_rounds, log):
     return None
 
 
-def _backlog_nits(a, rid, text):
-    """File each open finding of a nit-only report (verdicts.nit_items) as an open `nit` entry of the backlog file, its src the review id. A finding that reports finished work is no open follow-up: nit_items drops it, and each dropped line is logged. A finding the store refuses, or a store error, is logged as a warning and the review goes on. A finding already filed adds no second entry."""
-    store = backlog_store(getattr(a, "dir", "."), os.environ)
-    skipped: list[str] = []
-    items = nit_items(text, skipped)
-    for ln in skipped:
-        logger.warning("backlog notes %s: skipped finished-work item: %s", rid, ln)
-    for item in items:
-        try:
-            store.add_or_extend(NIT_BACKLOG_KIND, fit_text(item, BACKLOG_PROBLEM_MAX), NIT_BACKLOG_DONE.format(rid=rid), (rid,))
-        except (BacklogError, OSError) as err:
-            logger.warning("backlog notes %s: nit not filed: %s", rid, err)
-
-
 def _nit_pass(a, task, mine, rid, last, log):
-    """A nit-only reviewer FAIL after the failed rounds: its nits go to the backlog-notes file, then a PASS report event with the nits file as its notes, so the task passes (None). No extra round, no lead."""
-    _backlog_nits(a, rid, read_text(last["file"]))
+    """A nit-only reviewer FAIL after the failed rounds: a PASS report event with the report file as its notes, so the task passes (None). Its nits are stored by the report (nits_store.report_nits), not filed into the backlog. No extra round, no lead."""
     log(
         paths(a)[1],
         {

@@ -1,15 +1,21 @@
 """The nits store: the nit and inherited findings of one review report, one JSON file per report in the feature's nits folder."""
 
+import contextlib
+import io
 import json
 import os
 import sys
 import tempfile
+import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import nits_store
-from pipeline.configuration import NITS_DIR, WORK_DIR
+from pipeline import cli_orch, nits_store, steps_review
+from pipeline.configuration import EV_DISPATCH, EV_REPORT, MODEL_HAIKU, NITS_DIR, ORCH_LOG, WORK_DIR
+from pipeline.configuration.verdicts import FAIL, PASS
+from tests.support.tmpdirs import tracked_mkdtemp
 
 
 def _finding(severity, text, area=None):
@@ -114,6 +120,66 @@ class NitsStoreTest(unittest.TestCase):
 
     def test_folder_name_is_configuration_constant(self):
         self.assertEqual(NITS_DIR, "nits")
+
+
+STAGE = "s"
+TASK = "t1"
+NIT_FINDING = {"severity": "nit", "file": "a.py", "line": 3, "text": "rename x"}
+
+
+def _report_text(verdict, findings):
+    counts = {"wrong": 0, "risky": 0, "nit": len(findings)}
+    block = {"verdict": verdict, "counts": counts, "findings": findings}
+    return f"VERDICT: {verdict}\nwrong 0, risky 0, nit {len(findings)}\n```json status\n{json.dumps(block)}\n```\nREPORT r1\n"
+
+
+class ReviewReportNitsFlow(unittest.TestCase):
+    """The real orch flow: cli_orch.cmd_report reads a reviewer report file and stores its nit items as one nits file."""
+
+    def setUp(self):
+        self.dir = tracked_mkdtemp()
+        self.log = Path(self.dir, WORK_DIR, STAGE, ORCH_LOG)
+        self.log.parent.mkdir(parents=True)
+        for rid in ("r1", "r2"):
+            self._dispatch(rid)
+
+    def _dispatch(self, rid):
+        event = {"ev": EV_DISPATCH, "id": rid, "task": TASK, "role": "reviewer", "agent": "reviewer", "model": MODEL_HAIKU}
+        with open(self.log, "a", encoding="utf-8") as f:
+            f.write(json.dumps(event) + "\n")
+
+    def _report(self, rid, text):
+        """Runs cmd_report on TEXT; -> the report events of the log."""
+        args = types.SimpleNamespace(dir=self.dir, stage=STAGE, id=rid, text=text, replace=False, override=False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_orch.cmd_report(args)
+        events = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        return [e for e in events if e["ev"] == EV_REPORT]
+
+    def test_fail_report_with_nit_writes_one_nits_file(self):
+        self._report("r1", _report_text(FAIL, [NIT_FINDING]))
+        found = nits_store.read_nits(self.dir, STAGE)
+        self.assertEqual([item["text"] for _, item in found], ["rename x"])
+        self.assertEqual(os.listdir(nits_store.nits_folder(self.dir, STAGE)), ["s-r1.json"])
+
+    def test_pass_report_with_nit_writes_its_nits_file(self):
+        events = self._report("r1", _report_text(PASS, [NIT_FINDING]))
+        self.assertEqual(events[-1]["verdict"], PASS)
+        self.assertEqual([item["text"] for _, item in nits_store.read_nits(self.dir, STAGE)], ["rename x"])
+
+    def test_store_write_error_is_logged_with_path_and_asks_main(self):
+        folder = nits_store.nits_folder(self.dir, STAGE)
+        Path(folder).write_text("not a folder", encoding="utf-8")  # a file where the nits folder must be: the write fails
+        with self.assertLogs("pipeline.nits_store", level="ERROR") as logs:
+            events = self._report("r1", _report_text(FAIL, [NIT_FINDING]))
+        self.assertIn("r1", logs.output[0])
+        self.assertIn(folder, logs.output[0])
+        last = events[-1]
+        self.assertIn(folder, last[nits_store.NITS_ERROR_KEY])
+        ask = steps_review.nits_ask(types.SimpleNamespace(dir=self.dir, stage=STAGE), {"id": TASK}, last)
+        assert ask is not None  # narrows the dict | None return for mypy
+        self.assertEqual(ask["action"], "ask_main")
+        self.assertIn("r1", ask["message"])
 
 
 if __name__ == "__main__":

@@ -172,6 +172,7 @@ from .steps_review import _script_fails as _script_fails
 from .steps_review import _taskgates_script as _taskgates_script
 from .steps_review import _test_run_script as _test_run_script
 from .steps_review import _to_review as _to_review
+from .steps_review import nits_ask as nits_ask
 from .steps_verify import VERIFY_WHY, blocked_for_checks
 from .steps_verify import command as verify_command
 from .util import append_event, append_jsonl, now, paths, read_text, work_path, write_text
@@ -431,9 +432,11 @@ def _next_step(a, task, mine, rid):
         return _next_webtest(a, task, mine, rid)
     if is_research(a, task):
         return _next_research(a, task, mine, rid, _disp, _test_run_script)
+    last = mine[-1] if mine else None
+    if last is not None and (act := nits_ask(a, task, last)) is not None:  # before the PASS check: a PASS report whose nits were not stored asks too
+        return act
     if any(e["ev"] == EV_SKIP or (e["ev"] == EV_REPORT and e["role"] == "reviewer" and e["verdict"] == PASS) for e in mine):
         return None
-    last = mine[-1] if mine else None
     s = _TaskState(a, task, mine)
     if last is None:
         prefix = _lead_retry_prefix(a, task)  # the lead's retry after a dev ESCALATE: E1(b) reads the events before the marker

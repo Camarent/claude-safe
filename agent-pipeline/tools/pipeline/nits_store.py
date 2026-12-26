@@ -1,13 +1,19 @@
 """Nits store: the nit and inherited findings of each review report, one JSON file per report in the feature's nits folder."""
 
 import json
+import logging
 import os
 
 from .configuration import NITS_DIR, PHASES_DIR, SEVERITY_INHERITED, SEVERITY_NIT, WORK_DIR
+from .configuration.verdicts import FINDINGS_KEY
 from .util import write_text
+from .verdicts import status_block
+
+logger = logging.getLogger(__name__)
 
 KEPT_SEVERITIES = (SEVERITY_NIT, SEVERITY_INHERITED)  # the findings the store keeps; the others stay in the report
 JSON_SUFFIX = ".json"
+NITS_ERROR_KEY = "nits_error"  # report event field: why the report's nits file was not stored (report_nits); absent when it was
 
 
 class NitsError(ValueError):
@@ -36,6 +42,21 @@ def write_nits(root: str, stage: str, report_id: str, findings: list[dict]) -> s
         return None
     write_text(path, json.dumps(kept, indent=2, ensure_ascii=False) + "\n")
     return path
+
+
+def report_nits(root: str, stage: str, report_id: str, body: str) -> str:
+    """Store the nit and inherited findings of the review report BODY (its status block list). -> "" when stored or when the report has no list;
+    otherwise the store error text, logged with the report id and the path. A malformed list stores nothing: the findings check re-runs the reviewer."""
+    block = status_block(body)
+    findings = block.get(FINDINGS_KEY) if block else None
+    if not isinstance(findings, list):
+        return ""
+    try:
+        write_nits(root, stage, report_id, findings)
+    except OSError as err:
+        logger.error("nits of review %s not stored: %s", report_id, err)
+        return str(err)
+    return ""
 
 
 def read_nits(root: str, feature: str) -> list[tuple[str, dict]]:

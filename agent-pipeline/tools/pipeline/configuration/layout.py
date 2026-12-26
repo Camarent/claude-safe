@@ -169,8 +169,6 @@ PREFLIGHT_SOLO_IDS_MARK = "{ids}"  # placeholder in the solo rerun command for t
 SOLO_GREEN_LINE = "{id}: passes alone (load flake)"  # red-base message line: a failed test id green on its solo rerun
 SOLO_FAIL_LINE = "{id}: fails alone (real red)"  # red-base message line: a failed test id still red on its solo rerun
 KNOWN_RED_LINE = "preflight: known-red only, passing for this run: {ids} (logged in {log})"  # stderr line when every red test id is a known one
-NIT_BACKLOG_KIND = "nit"  # kind of the backlog-file entry that one nit-only review finding becomes
-NIT_BACKLOG_DONE = "check the nit from review {rid} is fixed or dropped"  # done text of such an entry; {rid} = the review id, which is also its src
 KNOWN_RED_BACKLOG_KIND = "bug"  # kind of the backlog-file entry of a known-red preflight run
 KNOWN_RED_BACKLOG_PROBLEM = "known-red on the base ({stage}): {ids}; evidence: {evidence}"  # problem text of that entry: the ids first, so the cut keeps them
 KNOWN_RED_BACKLOG_DONE = "fix the base so these known-red tests pass"  # done text of that entry; one entry per ids set, a second run adds nothing
