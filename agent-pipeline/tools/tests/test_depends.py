@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import graph, graph_merge_fix, graph_merge_steps
+from pipeline import cli_wave_dry, cli_wave_status, graph, graph_merge_fix, graph_merge_steps
 from pipeline.tasks import depends_problem, parse_tasks
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -148,10 +148,9 @@ class UnmergedDeps(unittest.TestCase):
 
 class DryStub(unittest.TestCase):
     def test_stub_plan_parses_roles_and_sequences(self):
-        from pipeline import cli_wave
 
         a = SimpleNamespace(stub=["task-1:dev=blocked", "task-2:reviewer=FAIL,PASS", "task-3=DONE"])
-        self.assertEqual(cli_wave._stub_plan(a), {(T1, "dev"): ["BLOCKED"], (T2, "reviewer"): ["FAIL", "PASS"], (T3, "dev"): ["DONE"]})
+        self.assertEqual(cli_wave_dry.stub_plan(a), {(T1, "dev"): ["BLOCKED"], (T2, "reviewer"): ["FAIL", "PASS"], (T3, "dev"): ["DONE"]})
 
 
 class FlagResolved(unittest.TestCase):
@@ -169,13 +168,12 @@ class FlagResolved(unittest.TestCase):
 
 class FeatureOverview(unittest.TestCase):
     def test_counts_done_and_estimates(self):
-        from pipeline import cli_wave
 
         rows = [
             ({"dir": "01-a", "tasks": 24}, True, [("wave 1", ["t1", "t2", "t3"])], {"t1": "done", "t2": "open"}),
             ({"dir": "02-b", "tasks": 16}, False, [], {}),
         ]
-        out = cli_wave._feature_overview(rows)
+        out = cli_wave_status.feature_overview(rows)
         self.assertIn("1/3 planned tasks done, 2 left, plus ~16 in phases not planned yet", out)
         self.assertIn("p1 01-a: 1/3 tasks done, 2 left", out)
         self.assertIn("p2 02-b: not planned, ~16 tasks estimated", out)

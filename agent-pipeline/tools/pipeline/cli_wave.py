@@ -15,6 +15,8 @@ import tempfile
 import threading
 
 from . import (
+    cli_wave_ask,
+    cli_wave_lock,
     driver,
     entry,
     gitx,
@@ -34,45 +36,11 @@ from . import preflight as env_preflight
 from .backlog_checks import loop_lock_refusal
 from .branches import dirty_block, ensure_work_branch, red_base_block
 
-# The split: these names moved to cli_wave_status, cli_wave_dry, cli_wave_lock, cli_wave_ask and cli_wave_recover. Re-exported here (`X as X`) so cli_wave.X keeps working for the tests and cli_feature.
-from .cli_wave_ask import ASK_CMD_RE as ASK_CMD_RE
-from .cli_wave_ask import ASK_ESCAPE_CATEGORIES as ASK_ESCAPE_CATEGORIES
-from .cli_wave_ask import ASK_FINDINGS_LINES as ASK_FINDINGS_LINES
-from .cli_wave_ask import ASK_PATH_RE as ASK_PATH_RE
-from .cli_wave_ask import ASK_REVIEW_MARK as ASK_REVIEW_MARK
-from .cli_wave_ask import ASK_STEP_RE as ASK_STEP_RE
-from .cli_wave_ask import ASK_TAIL_LINES as ASK_TAIL_LINES
-from .cli_wave_ask import _ask_entries as _ask_entries
-from .cli_wave_ask import _ask_tail as _ask_tail
-from .cli_wave_ask import _ask_text
-from .cli_wave_ask import _escape_nonprintable as _escape_nonprintable
-from .cli_wave_ask import _retry_role as _retry_role
-from .cli_wave_ask import known_steps as known_steps
-from .cli_wave_dry import CLEANUP_STEP as CLEANUP_STEP
-from .cli_wave_dry import STUB_VERDICT as STUB_VERDICT
-from .cli_wave_dry import _dry_answer as _dry_answer
-from .cli_wave_dry import _dry_copy as _dry_copy
-from .cli_wave_dry import _dry_env as _dry_env
-from .cli_wave_dry import _dry_loop as _dry_loop
-from .cli_wave_dry import _stub_plan as _stub_plan
+# The split: these names moved to cli_wave_status, cli_wave_dry, cli_wave_lock, cli_wave_ask and cli_wave_recover; callers name the owner module.
+from .cli_wave_ask import known_steps
 from .cli_wave_dry import dry_walk
-from .cli_wave_lock import _HELD as _HELD
-from .cli_wave_lock import _checkout_lock, release_lock, take_lock
-from .cli_wave_lock import _flock_ex as _flock_ex
+from .cli_wave_lock import release_lock, take_lock
 from .cli_wave_recover import recover_unreported
-from .cli_wave_status import _MERGE_STEP as _MERGE_STEP
-from .cli_wave_status import _feature_overview as _feature_overview
-from .cli_wave_status import _feature_status as _feature_status
-from .cli_wave_status import _follow_status as _follow_status
-from .cli_wave_status import _pause as _pause
-from .cli_wave_status import _phase_label as _phase_label
-from .cli_wave_status import _phase_row as _phase_row
-from .cli_wave_status import _print_phase_rows as _print_phase_rows
-from .cli_wave_status import _print_planning as _print_planning
-from .cli_wave_status import _task_state as _task_state
-from .cli_wave_status import _task_states as _task_states
-from .cli_wave_status import _task_waves as _task_waves
-from .cli_wave_status import _wave_status as _wave_status
 from .cli_wave_status import cmd_metrics, cmd_status
 from .configuration import (
     BLOCKED_FILE,
@@ -91,11 +59,7 @@ from .configuration import (
     repo_path,
     work_branch,
 )
-from .configuration import (
-    FOLLOW_IDLE_POLLS as FOLLOW_IDLE_POLLS,
-)
 from .ctx import Ctx
-from .driver_probe import other_driver as other_driver  # re-exported: cli_feature and the tests call cli_wave.other_driver
 from .plan_gaps_open import open_gaps
 from .plan_stage_finished import cleanup_done
 from .run import Run
@@ -139,7 +103,7 @@ def _run_stage(a) -> int:
         print(f"blocked: wave.py already runs this stage ({lock})")
         return EXIT_BLOCKED
     try:
-        checkout = _checkout_lock(a)  # one driver per main checkout: stages on the same repo switch its branch
+        checkout = cli_wave_lock.checkout_lock(a)  # one driver per main checkout: stages on the same repo switch its branch
         if not take_lock(checkout):
             print(f"blocked: another stage runs in {repo_path(a.dir)}")
             return EXIT_BLOCKED
@@ -372,7 +336,7 @@ def _blocked(a, c, r):
     if a.max_waves and c.mwave + 1 > a.max_waves:
         print(entry.limit_line(f"max-waves {a.max_waves}"))
         return EXIT_LIMIT
-    msg = _ask_text(a, r.get("message", ""), known_steps(c.w))
+    msg = cli_wave_ask.ask_text(a, r.get("message", ""), known_steps(c.w))
     entry.write_blocked(c.w, msg + "\n")
     metrics.total_line(c)
     print(entry.blocked_line(c.w, msg))

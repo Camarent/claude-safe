@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, cli_orch_cmds, cli_wave, graph, step_state, worktree_base, worktree_marks, worktree_merge
+from pipeline import cli_orch, cli_orch_cmds, cli_wave, cli_wave_status, graph, step_state, worktree_base, worktree_marks, worktree_merge
 from pipeline.configuration import DEV, DONE, FAIL, PASS, REVIEWER
 
 # fixed task ids: asserts compare these names, never a literal task id inside an assert
@@ -38,9 +38,9 @@ class RetryPrereq(unittest.TestCase):
         a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step=step, note=note, from_step="", addendum="")
         out = io.StringIO()
         with (
-            mock.patch.object(cli_orch_cmds, "_refresh_job"),
-            mock.patch.object(cli_orch, "_reset_fix_chain"),
-            mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
+            mock.patch.object(cli_orch_cmds, "refresh_job"),
+            mock.patch.object(cli_orch_cmds, "reset_fix_chain"),
+            mock.patch.object(cli_orch_cmds, "blocked_dev_is_green", return_value=False),
             mock.patch.object(worktree_base, "live_job", side_effect=lambda d, s, t: {"root": "/x", "repos": {}} if t in self.live else None),
             mock.patch.object(worktree_marks, "is_merged", side_effect=lambda d, s, t: t in self.merged),
             contextlib.redirect_stdout(out),
@@ -75,9 +75,9 @@ class RetryPrereq(unittest.TestCase):
         with mock.patch.object(worktree_marks, "is_merged", side_effect=RuntimeError("git too old")):
             a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step="task-26", note="", from_step="", addendum="")
             with (
-                mock.patch.object(cli_orch_cmds, "_refresh_job"),
-                mock.patch.object(cli_orch, "_reset_fix_chain"),
-                mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
+                mock.patch.object(cli_orch_cmds, "refresh_job"),
+                mock.patch.object(cli_orch_cmds, "reset_fix_chain"),
+                mock.patch.object(cli_orch_cmds, "blocked_dev_is_green", return_value=False),
                 mock.patch.object(worktree_base, "live_job", return_value={"root": "/x", "repos": {}}),
                 contextlib.redirect_stdout(io.StringIO()) as out,
             ):
@@ -104,11 +104,11 @@ class ResetChain(unittest.TestCase):
         ):
             log = f"{t}/.work/s/orch.jsonl"
             open(log, "w").close()
-            cli_orch._reset_fix_chain(log, argparse.Namespace(step=step))
+            cli_orch_cmds.reset_fix_chain(log, argparse.Namespace(step=step))
             self.assertEqual({json.loads(x)["task"] for x in open(log) if x.strip()}, want, step)
         log = f"{t}/.work/s/orch.jsonl"
         open(log, "w").close()
-        cli_orch._reset_fix_chain(log, argparse.Namespace(step="task-1"))
+        cli_orch_cmds.reset_fix_chain(log, argparse.Namespace(step="task-1"))
         self.assertEqual(open(log).read(), "")
 
     def test_status_shows_a_late_merge_done_once_its_remerge_is_done(self):
@@ -118,7 +118,7 @@ class ResetChain(unittest.TestCase):
             {"ev": "dispatch", "task": "merge-w1-late-2", "id": "a2"},
             {"ev": "report", "task": "merge-w1-late-2", "id": "a2", "role": "script", "verdict": "DONE"},
         ]
-        self.assertEqual(cli_wave._task_states(evs)["merge-w1-late"], "done")
+        self.assertEqual(cli_wave_status.task_states(evs)["merge-w1-late"], "done")
 
 
 class StatusLine(unittest.TestCase):

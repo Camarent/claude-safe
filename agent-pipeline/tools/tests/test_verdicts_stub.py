@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, verdicts
+from pipeline import cli_orch_verdicts, verdicts
 from pipeline.configuration.verdicts import STUB_REASON
 
 STUB = "VERDICT: FAIL\nwrong 2, risky 0, nit 0\nREPORT a11"
@@ -46,9 +46,9 @@ class VerdictStub(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         log = os.path.join(tmp.name, "events.jsonl")
         d = {"role": "reviewer", "task": "task-6", "id": "a11", "agent": "reviewer"}
-        self.assertTrue(cli_orch._auto_retry(log, [], d, STUB_REASON))
+        self.assertTrue(cli_orch_verdicts.auto_retry(log, [], d, STUB_REASON))
         evs = [{"ev": "retry", "auto": True, "task": "task-6", "role": "reviewer"}]
-        self.assertFalse(cli_orch._auto_retry(log, evs, d, STUB_REASON))
+        self.assertFalse(cli_orch_verdicts.auto_retry(log, evs, d, STUB_REASON))
 
 
 if __name__ == "__main__":

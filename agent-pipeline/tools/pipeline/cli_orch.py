@@ -36,36 +36,11 @@ import re
 import subprocess
 import sys
 
-from . import lead_context, retry_note, worktree_base
+from . import cli_orch_cmds, cli_orch_logs, cli_orch_retry, cli_orch_verdicts, cli_retry, lead_context, retry_note, worktree_base
 from .audit_intake import intake_report
 from .briefs import last_report_file, lead_note_line, leads_for
-from .cli_orch_cmds import _announce_queued, _reset_fix_chain, _retry_prepare
-from .cli_orch_cmds import (
-    _blocked_dev_is_green as _blocked_dev_is_green,
-)
-from .cli_orch_cmds import (
-    _checks_for_verify as _checks_for_verify,
-)
-from .cli_orch_cmds import (
-    _checks_green as _checks_green,
-)
-from .cli_orch_cmds import (
-    _job_has_commits as _job_has_commits,
-)
-from .cli_orch_cmds import (
-    _lint_retry_note as _lint_retry_note,
-)
-from .cli_orch_cmds import (
-    _verify_or_green as _verify_or_green,
-)
-from .cli_orch_logs import _incident_lines, chain_text, cmd_triggers, why_from
-from .cli_orch_retry import (
-    _prereq_warning,
-    _skip_guard,
-    _skip_timeout_guard,
-)
-from .cli_orch_verdicts import _auto_retry, _report_verdict, _report_why
-from .cli_retry import WHY_MAX, _target_stage, cmd_sync_stage
+from .cli_orch_logs import chain_text, cmd_triggers, why_from
+from .cli_retry import WHY_MAX, cmd_sync_stage
 from .configuration import (
     ARCHITECT,
     AUDITORS,
@@ -117,7 +92,7 @@ def cmd_retro(a) -> None:
         if os.path.exists(rn)
         else f"No {rn} (flag no-retro, or the stage is not finished): run retro/retro_numbers.py --orch .work/{a.stage}/orch.jsonl yourself."
     )
-    print(_incident_lines(a))
+    print(cli_orch_logs.incident_lines(a))
     print(f"Write .work/{a.stage}/retro/retro.md (<= 15 lines: tripped signals with numbers, one-line cause each, the pipeline change made in the same pass).")
 
 
@@ -352,7 +327,7 @@ def cmd_report(a) -> None:
         else:
             _fill_report_file(a, d, f)
         body = read_text(f)
-        v, reason = _report_verdict(d, body, a.id)
+        v, reason = cli_orch_verdicts.report_verdict(d, body, a.id)
         v, ignored = _remit_verdict(a, d, v, body)
     if ignored:
         reason = f"ignored {len(ignored)} finding(s) outside the {d['role']} remit: " + "; ".join(x[:WHY_MAX] for x in ignored)
@@ -362,26 +337,28 @@ def cmd_report(a) -> None:
     nits_err = report_nits(a.dir, a.stage, a.id, body) if d["role"] == REVIEWER else ""  # every reviewer report: its nit and inherited items
     rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}
     nits_field = {**({NITS_ERROR_KEY: nits_err} if nits_err else {}), **intake_fields}
-    append_event(log, {**rep, **report_fields(reason), "why": _report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v), **nits_field})
+    append_event(
+        log, {**rep, **report_fields(reason), "why": cli_orch_verdicts.report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v), **nits_field}
+    )
     mark_round_origin(w, d)  # a fix-plan round: the tasks it added get the Origin header, any verdict
     plan_check_after_report(w, log, evs, d, v)
-    retried = _auto_retry(log, evs, d, reason)
+    retried = cli_orch_verdicts.auto_retry(log, evs, d, reason)
     if d.get("trig"):
         log_trigger(a, {"ev": "outcome", "id": a.id, "step": d["task"], "agent": d["agent"], "verdict": v, "report": f})
-    jprint({"recorded": a.id, "verdict": v, "why": _report_why(body), **({"retry": True} if retried else {})})
+    jprint({"recorded": a.id, "verdict": v, "why": cli_orch_verdicts.report_why(body), **({"retry": True} if retried else {})})
 
 
 def cmd_reset(a) -> None:
     """retry: forget a step's history so it runs again. skip: count the step as satisfied (the owner decided)."""
-    a.stage, a.dir = _target_stage(a)
+    a.stage, a.dir = cli_retry.target_stage(a)
     _w, log = paths(a)
     timed_out = False
     warn: list = []
     if a.cmd == "skip":
-        _skip_guard(a)
-        timed_out = _skip_timeout_guard(a, log)  # before any write: a refused skip changes nothing
+        cli_orch_retry.skip_guard(a)
+        timed_out = cli_orch_retry.skip_timeout_guard(a, log)  # before any write: a refused skip changes nothing
     else:
-        done, warn = _retry_prepare(a, log)
+        done, warn = cli_orch_cmds.retry_prepare(a, log)
         if done:
             return
     ev = {
@@ -391,13 +368,13 @@ def cmd_reset(a) -> None:
         **({"from": "review", "role": "reviewer"} if getattr(a, "from_step", "") == "review" else {}),
         **({"timed_out": True} if timed_out else {}),
     }
-    chain = _reset_fix_chain(log, a) if a.cmd == "retry" else []
+    chain = cli_orch_cmds.reset_fix_chain(log, a) if a.cmd == "retry" else []
     append_event(log, ev)
     last = (read_jsonl(log) or [{}])[-1]
     if (last.get("ev"), last.get("task")) != (a.cmd, a.step):  # a silent miss made the driver report the old BLOCKED again
         sys.exit(f"orch: {a.cmd} for {a.step} was not written to {log}")
     if a.cmd == "retry":
-        _announce_queued(a, chain)
+        cli_orch_cmds.announce_queued(a, chain)
     if a.cmd == "skip":
         print(SKIP_REMINDER.format(backlog=BACKLOG_WRAPPER, step=a.step), file=sys.stderr)
     jprint(
@@ -406,7 +383,7 @@ def cmd_reset(a) -> None:
             "step": a.step,
             "log": log,
             "next": "the driver has exited: stop the old Monitor (TaskStop), then relaunch the driver; old BLOCKED lines are stale",
-            **({"warn": _prereq_warning(a, warn)} if warn else {}),
+            **({"warn": cli_orch_retry.prereq_warning(a, warn)} if warn else {}),
         }
     )
 

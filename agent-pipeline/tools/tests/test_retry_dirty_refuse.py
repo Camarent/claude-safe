@@ -48,7 +48,7 @@ class RetryDirtyRefuseTest(unittest.TestCase):
     def retry(self, **extra):
         a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", pick=[], **extra)
         with contextlib.redirect_stderr(io.StringIO()), unittest.mock.patch.object(cli_retry, "jprint"):
-            cli_retry._refresh_job(a, self.log)
+            cli_retry.refresh_job(a, self.log)
 
     def test_dirty_tracked_refused_without_discard(self):
         self.put(self.m, "backlog", "2")  # the stage moved: a refresh would rebase now
@@ -101,7 +101,7 @@ class RetryDirtyRefuseTest(unittest.TestCase):
             from_step="",
         )
         with contextlib.redirect_stderr(io.StringIO()), unittest.mock.patch.object(cli_orch_cmds, "jprint"), self.assertRaises(SystemExit):
-            cli_orch_cmds._retry_prepare(a, self.log)
+            cli_orch_cmds.retry_prepare(a, self.log)
         with open(task) as f:
             self.assertEqual(f.read(), before)  # refused before the addendum write
         with open(f"{self.root}/f") as f:

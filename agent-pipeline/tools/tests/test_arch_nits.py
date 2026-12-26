@@ -63,8 +63,8 @@ class RetryValueWithoutField(unittest.TestCase):
     def retry(self, value):
         a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step=STEP, note="", from_step="", addendum="", field=[], value=list(value))
         with (
-            mock.patch.object(cli_orch_cmds, "_refresh_job"),
-            mock.patch.object(cli_orch, "_reset_fix_chain"),
+            mock.patch.object(cli_orch_cmds, "refresh_job"),
+            mock.patch.object(cli_orch_cmds, "reset_fix_chain"),
             mock.patch.object(worktree_marks, "is_merged", return_value=False),
             contextlib.redirect_stdout(io.StringIO()),
         ):

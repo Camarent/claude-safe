@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, steps_docfix, steps_review
+from pipeline import cli_orch_verdicts, steps_docfix, steps_review
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, FAIL
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -117,8 +117,8 @@ class AuditorFirstPassRetry(unittest.TestCase):
         tmp = tracked_mkdtemp()
         log = os.path.join(tmp, "orch.jsonl")
         d = {"id": "audit-sec-1", "task": "audit-sec", "role": "sec-auditor", "agent": "sec-auditor"}
-        self.assertTrue(cli_orch._auto_retry(log, [], d, "no clear verdict"))
-        self.assertFalse(cli_orch._auto_retry(log, [{"ev": "retry", "auto": True, "task": "audit-sec", "role": "sec-auditor"}], d, "no clear verdict"))
+        self.assertTrue(cli_orch_verdicts.auto_retry(log, [], d, "no clear verdict"))
+        self.assertFalse(cli_orch_verdicts.auto_retry(log, [{"ev": "retry", "auto": True, "task": "audit-sec", "role": "sec-auditor"}], d, "no clear verdict"))
 
 
 if __name__ == "__main__":

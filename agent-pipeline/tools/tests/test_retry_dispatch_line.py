@@ -13,7 +13,8 @@ from unittest import mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 from pipeline import (
-    cli_orch,  # sys.path set on the line above, before the pipeline import
+    cli_orch,
+    cli_orch_cmds,  # sys.path set on the line above, before the pipeline import
     worktree_marks,
     worktree_merge,
 )
@@ -26,7 +27,7 @@ class RetryDispatchLine(unittest.TestCase):
         self.addCleanup(t.cleanup)
         self.t = t.name
         os.makedirs(f"{self.t}/.work/s")
-        p = mock.patch.object(cli_orch, "_retry_prepare", return_value=(False, []))
+        p = mock.patch.object(cli_orch_cmds, "retry_prepare", return_value=(False, []))
         p.start()
         self.addCleanup(p.stop)
 

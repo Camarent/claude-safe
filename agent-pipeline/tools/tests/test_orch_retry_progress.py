@@ -33,7 +33,7 @@ class RetryProgressTest(unittest.TestCase):
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(out),
         ):
-            cli_retry._refresh_job(a, "unused.jsonl")
+            cli_retry.refresh_job(a, "unused.jsonl")
         progress_form = "orch: retry step-a: rebasing the job branch onto the stage branch"
         progress = next((i for i, (kind, text) in enumerate(events) if kind == "stderr" and progress_form in text), -1)
         self.assertNotEqual(progress, -1, "progress line missing from stderr")
@@ -50,7 +50,7 @@ class RetryProgressTest(unittest.TestCase):
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(out),
         ):
-            cli_retry._refresh_job(a, "unused.jsonl")
+            cli_retry.refresh_job(a, "unused.jsonl")
         self.assertEqual(json.loads(out.getvalue()), {"refreshed": "step-a", **res})
         self.assertIn(cli_retry.REFRESH_PROGRESS.format(step="step-a"), err.getvalue())
 

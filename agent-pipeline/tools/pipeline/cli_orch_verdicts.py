@@ -47,7 +47,7 @@ def wip_commit(a_dir, stage, d) -> str:
     return subject if done and done.returncode == 0 else ""
 
 
-def _report_verdict(d, text, report_id=""):
+def report_verdict(d, text, report_id=""):
     if d["role"] not in ROLES:
         return ("REPORTED", "") if text.strip() else ("MISSING", "no report file written")
     if not text.strip():
@@ -59,7 +59,7 @@ _WHY_LINE = re.compile(r"^(?:VERDICT:\s*)?(?:BLOCKED|ESCALATE|FAIL|PASS|DONE|OK)
 _HANDOFF_LINE = re.compile(r"^\W*REPORT\s+\S+\W*$")  # the agent's last reply line `REPORT <id>`: a handoff, never a reason
 
 
-def _report_why(text):
+def report_why(text):
     """First line that says why: verdict-line text, else the first non-verdict line; a bare verdict word when the report says no more. Skips the `REPORT <id>` handoff line. Cut to WHY_MAX chars (a block reason names the file, command or branch; 80 cut it)."""
     verdict_word = ""
     for raw in text.splitlines():
@@ -84,7 +84,7 @@ def _blocks_auto_retry(e, d, reason) -> bool:
     return not ("reason" in e or EVENT_REASON_CODE_KEY in e) or reason_code(e) == CODE_CHECK_ERROR
 
 
-def _auto_retry(log, evs, d, reason):
+def auto_retry(log, evs, d, reason):
     """First unclear verdict of a role: run the agent once more. A CHECK-ERROR has its own single re-run: only an earlier auto retry for it (or one with no logged reason) blocks it. -> True when a retry was logged."""
     if d["role"] not in ROLES or not is_unclear(reason) or any(_blocks_auto_retry(e, d, reason) for e in evs):
         return False

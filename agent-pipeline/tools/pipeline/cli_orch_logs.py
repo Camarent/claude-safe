@@ -22,7 +22,7 @@ def cmd_triggers(a) -> None:
         )
 
 
-def _incident_lines(a):
+def incident_lines(a):
     """Retro: suspected reviewer misses (red final-test, merge-fix, blocked pr-ready) matched to the task patches `wt.py merge` saved. Never fails the retro."""
     try:
         if TOOLS not in sys.path:

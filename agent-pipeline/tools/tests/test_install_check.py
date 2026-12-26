@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_feature, cli_wave, cli_wave_lock
+from pipeline import cli_feature, cli_wave, cli_wave_lock, driver_probe
 from pipeline import plan_files as pf
 from pipeline.configuration import STAGE_LOCK, WORK_DIR
 
@@ -204,7 +204,7 @@ class RunPhaseInstallCheckTests(unittest.TestCase):
 
 
 class OtherDriverTests(unittest.TestCase):
-    """cli_wave.other_driver: a live driver of another stage (its wave.lock flock-held) is a rival of the install check."""
+    """driver_probe.other_driver: a live driver of another stage (its wave.lock flock-held) is a rival of the install check."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -223,11 +223,11 @@ class OtherDriverTests(unittest.TestCase):
 
     def test_held_lock_of_other_stage_is_a_rival(self):
         self._lock("other", held=True)
-        self.assertEqual(cli_wave.other_driver(self.tmp, "mine"), "other")
+        self.assertEqual(driver_probe.other_driver(self.tmp, "mine"), "other")
 
     def test_free_lock_is_no_rival_and_the_probe_takes_nothing(self):
         path = self._lock("other", held=False)
-        self.assertIsNone(cli_wave.other_driver(self.tmp, "mine"))
+        self.assertIsNone(driver_probe.other_driver(self.tmp, "mine"))
         self.assertTrue(path.exists())  # the probe creates no file ...
         fd = os.open(path, os.O_RDWR)
         self.addCleanup(os.close, fd)
@@ -236,14 +236,14 @@ class OtherDriverTests(unittest.TestCase):
     def test_own_stage_and_its_phases_do_not_count(self):
         self._lock("mine", held=True)
         self._lock("mine/phases/01-a", held=True)
-        self.assertIsNone(cli_wave.other_driver(self.tmp, "mine"))
+        self.assertIsNone(driver_probe.other_driver(self.tmp, "mine"))
 
     def test_phase_stage_of_another_feature_is_found(self):
         self._lock("feat/phases/01-a", held=True)
-        self.assertEqual(cli_wave.other_driver(self.tmp, "mine"), "feat/phases/01-a")
+        self.assertEqual(driver_probe.other_driver(self.tmp, "mine"), "feat/phases/01-a")
 
     def test_no_work_dir_is_no_rival(self):
-        self.assertIsNone(cli_wave.other_driver(self.tmp, "mine"))
+        self.assertIsNone(driver_probe.other_driver(self.tmp, "mine"))
 
     def test_driver_retries_past_a_probe_holding_the_lock_shared(self):
         path = Path(self.tmp, "wave.lock")

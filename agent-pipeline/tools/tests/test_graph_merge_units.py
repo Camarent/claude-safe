@@ -651,7 +651,7 @@ class LateTaskBeforeNextWave(Base):
         self.log(
             *self.late_done("merge-w1-late", "a4", ["task-3"], "FAIL"), *done("merge-fix-w1-late", "a5", "merger"), *done("merge-w1-late-2", "a6", "script")
         )
-        # `orch.py retry --step merge-w1-late` writes a retry event for the step and for its ladder (cli_orch._reset_fix_chain)
+        # `orch.py retry --step merge-w1-late` writes a retry event for the step and for its ladder (cli_orch_cmds.reset_fix_chain)
         self.log(*[ev("retry", sid, note="retry of merge-w1-late") for sid in ("merge-fix-w1-late", "merge-w1-late-2", "merge-w1-late")])
         (d,) = graph.decide(self.a)["dispatches"]
         self.assertEqual((d["task"], d["agent"]), ("merge-w1-late", "script"))  # not an ask: the lead's retry did something

@@ -24,7 +24,7 @@ def _write_addendum(a):
         f.write(f"\n{ADDENDUM_HEADING.format(when=when)}\n\n{a.addendum.strip()}\n")
 
 
-def _skip_guard(a):
+def skip_guard(a):
     """skip: a skipped task never reaches the work branch: refuse while its job holds work the work branch lacks."""
 
     why = worktree_merge.skip_blocker(a.dir, a.stage, a.step)
@@ -41,7 +41,7 @@ def _timed_out_unverified(log, step) -> bool:
     return bool(f) and REASON in read_text(f)
 
 
-def _skip_timeout_guard(a, log) -> bool:
+def skip_timeout_guard(a, log) -> bool:
     """skip: a timed-out step is skipped only with a note saying who verified it and how. -> True when the step timed out."""
     timed_out = _timed_out_unverified(log, a.step)
     if timed_out and not a.note:
@@ -49,7 +49,7 @@ def _skip_timeout_guard(a, log) -> bool:
     return timed_out
 
 
-def _plan_gap_report(a, log) -> str:
+def plan_gap_report(a, log) -> str:
     """-> the file of the step's newest dev report when that report's marks hold a PLAN GAP, else ''. The marks come from the report event."""
     evs = read_jsonl(log) if os.path.isfile(log) else []
     devs = [e for e in evs if e.get("role") == "dev"]
@@ -58,7 +58,7 @@ def _plan_gap_report(a, log) -> str:
     return report if report and event and marks(event)[MARK_PLAN_GAP] else ""
 
 
-def _apply_task_edit(a):
+def apply_task_edit(a):
     """retry --field/--value: edit the step's task file through cs-plan's edit-task (cli_plan.cmd_edit_task), before any check or reset. A mismatched pair, an unknown field or an unknown task exits non-zero and changes nothing."""
     if not getattr(a, "field", None):
         if getattr(a, "value", None):
@@ -76,13 +76,13 @@ def _apply_task_edit(a):
         sys.exit(f"orch: retry --field refused: {e}")
 
 
-def _apply_addendum(a):
+def apply_addendum(a):
     """retry --addendum: write the block to the task file, then fold the addendum into the note the dev reads first."""
     _write_addendum(a)
     a.note = "\n".join(x for x in (a.note, a.addendum) if x)
 
 
-def _unmerged_prereqs(a, evs):
+def unmerged_prereqs(a, evs):
     """retry: the other tasks the step's task file or note names (`task-N`) that are DONE (a dev DONE report) with a job branch the stage branch does not hold yet. A retry starts from the stage branch, so it would lack them. Advisory: any error gives []. -> [task ids]."""
     text = _step_text(a)
     if text is None:
@@ -106,7 +106,7 @@ def _step_text(a):
         return None
 
 
-def _prereq_warning(a, ids):
+def prereq_warning(a, ids):
     """The text of the retry warning for done-but-unmerged prerequisite tasks IDS."""
     return (
         f"{a.step} names {', '.join(ids)}, whose finished work is not merged into the stage branch yet: the retry would start from a base without it. "

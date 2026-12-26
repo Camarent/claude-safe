@@ -42,7 +42,7 @@ class WtPathTest(unittest.TestCase):
             mock.patch.object(worktree_refresh, "dirty_tracked", return_value=["a.py"]),
             self.assertRaises(SystemExit) as caught,
         ):
-            cli_retry._refuse_dirty(args)
+            cli_retry.refuse_dirty(args)
         message = str(caught.exception.code)
         self.assertIn(f"python3 -I {self.wt} commit", message)
         self.assertNotIn(OLD_LITERAL, message)

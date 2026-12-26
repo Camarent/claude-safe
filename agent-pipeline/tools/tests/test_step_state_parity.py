@@ -1,11 +1,11 @@
-"""Parity of the task round rule: cli_wave._task_state and step_state.task_step give the same state for the same events."""
+"""Parity of the task round rule: cli_wave_status.task_state and step_state.task_step give the same state for the same events."""
 
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_wave, step_state
+from pipeline import cli_wave_status, step_state
 from pipeline.configuration import DEV, EV_REPORT, EV_RETRY, EV_SKIP, FAIL, MERGER, PASS, REVIEWER, TASK_STATE_DONE, TASK_STATE_FAILED, TASK_STATE_OPEN
 
 TASK = "t1"
@@ -36,7 +36,7 @@ class StepStateParity(unittest.TestCase):
     def test_cli_wave_and_step_state_agree_on_every_fixture(self):
         for name, (events, expected) in FIXTURES.items():
             with self.subTest(fixture=name):
-                cli_state = cli_wave._task_state(events)
+                cli_state = cli_wave_status.task_state(events)
                 step_state_state = step_state.task_step(events, TASK).state
                 self.assertEqual(cli_state, step_state_state)
                 self.assertEqual(cli_state, expected)

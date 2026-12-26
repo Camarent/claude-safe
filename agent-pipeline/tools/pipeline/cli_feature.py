@@ -11,7 +11,22 @@ import subprocess
 import sys
 import time
 
-from . import claude, cli_wave, entry, gitx, metrics, nits_store, plan_check, plan_check_stage, plan_review, plan_syntax, pr_ops, progress, slow_suite
+from . import (
+    claude,
+    cli_wave,
+    driver_probe,
+    entry,
+    gitx,
+    metrics,
+    nits_store,
+    plan_check,
+    plan_check_stage,
+    plan_review,
+    plan_syntax,
+    pr_ops,
+    progress,
+    slow_suite,
+)
 from . import plan_files as pf
 from . import session as session_mod
 from .backlog_checks import loop_lock_refusal
@@ -352,7 +367,7 @@ def install_check(a, run=subprocess.run) -> str | None:
     if not cmd:
         return None
     own = getattr(a, "feature", None) or a.stage
-    if rival := cli_wave.other_driver(a.dir, own):  # a driver of another stage switches branches in the main checkout: the sync would race it
+    if rival := driver_probe.other_driver(a.dir, own):  # a driver of another stage switches branches in the main checkout: the sync would race it
         print(f"install check skipped: driver of {rival} running")
         return None
     repo = repo_dir(a.dir, cfg)

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import fixer_hook
-from pipeline.cli_wave_ask import _ask_text, known_steps, open_asks
+from pipeline.cli_wave_ask import ask_text, known_steps, open_asks
 from pipeline.configuration import BLOCKED_FILE, ORCH_LOG
 
 ARGS = SimpleNamespace(stage="s")
@@ -39,25 +39,25 @@ class AskDetailLinesTest(unittest.TestCase):
         self.assertEqual(_steps(open_asks("ptest: 3 failed\n  note: x\n", KNOWN)), ["ptest"])
 
     def test_ask_text_prints_unindented_detail_lines(self):
-        text = _ask_text(ARGS, MSG, KNOWN)
+        text = ask_text(ARGS, MSG, KNOWN)
         self.assertIn("  ptest: 3 failed", text)
         self.assertIn("  VERDICT: FAIL", text)
         self.assertIn("  ERROR: boom", text)
 
     def test_ask_text_gives_one_suggested_command_per_blocked_task(self):
-        text = _ask_text(ARGS, MSG + "  suggested: `orch.py retry --step other`\n", KNOWN)
+        text = ask_text(ARGS, MSG + "  suggested: `orch.py retry --step other`\n", KNOWN)
         suggested = [x for x in text.splitlines() if x.lstrip().startswith("suggested:")]
         self.assertEqual(len(suggested), 1, suggested)
 
     def test_ask_text_reparsed_keeps_the_same_steps(self):
         msg = "dev-a: dev stuck\nmerge-w1: no conflict\n  note: x\n"
-        text = _ask_text(ARGS, msg, KNOWN)
+        text = ask_text(ARGS, msg, KNOWN)
         self.assertEqual(_steps(open_asks(text, KNOWN)), _steps(open_asks(msg, KNOWN)))
 
     def test_known_steps_of_stage_without_tasks_is_empty(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(known_steps(d), set())
-            self.assertIn("  ptest: 3 failed", _ask_text(ARGS, MSG, known_steps(d)))
+            self.assertIn("  ptest: 3 failed", ask_text(ARGS, MSG, known_steps(d)))
 
     def test_read_open_asks_names_only_known_steps(self):
         with tempfile.TemporaryDirectory() as stage:
