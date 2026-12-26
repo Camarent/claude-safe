@@ -277,3 +277,13 @@ class SplitterTableTest(unittest.TestCase):
         for what, _, cells in TABLE:
             with self.subTest(row=what):
                 self.assertEqual(set(cells), set(SPLITTERS))
+
+
+class ShellParserResultTest(unittest.TestCase):
+    def test_doc_holds_one_result_line(self):
+        """docs/modules/shell-parser.md holds exactly one RESULT line, and it reads adopt or scanner."""
+        path = os.path.join(TOOLS, "..", "..", "docs", "modules", "shell-parser.md")
+        with open(path, encoding="utf-8") as fh:
+            results = [line.rstrip("\n") for line in fh if line.startswith("RESULT:")]
+        self.assertEqual(len(results), 1)
+        self.assertIn(results[0], ("RESULT: adopt", "RESULT: scanner"))
