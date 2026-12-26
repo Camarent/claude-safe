@@ -9,7 +9,7 @@ How to change which role runs on Mistral Vibe. The mechanics are in [docs/module
 4. A new model is enabled only when `PROVIDERS` names its provider. Keep `claude` as the default.
 
 ## Roles below the Sonnet gate
-A role whose vibe gate pass rate is below the Sonnet gate pass rate stays on claude. Record the pass rate and the reason in `docs/decisions.md`, and leave its route row out of `PROVIDER_ROUTES`. Re-add it only after a new trial run beats the Sonnet rate.
+A role whose vibe gate pass rate is below the Sonnet gate pass rate stays on claude. Record the pass rate and the reason in the PR text, and leave its route row out of `PROVIDER_ROUTES`. Re-add it only after a new trial run beats the Sonnet rate.
 
 ## Fallback
 A usage limit or a clean vibe failure reruns the role on the `PROVIDER_FALLBACK` provider (claude by default). Do not change the fallback to skip the claude rerun without a trial result that says why.

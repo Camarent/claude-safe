@@ -19,6 +19,17 @@ DOC_MAX_BYTES = 30000
 CAP_EXEMPT = {"docs/decisions.md"}
 PIPELINE_DOC = Path("docs", "modules", "pipeline.md")
 PIPELINE_HEADINGS = ["# pipeline", "## Split tool modules"]
+EDITED_TEXT = [
+    "agent-pipeline/ORCHESTRATOR.md",
+    "agent-pipeline/practices/providers.md",
+    "agent-pipeline/practices/lead-rules.md",
+    "agent-pipeline/agents/docs-writer.md",
+    "docs/modules/pr-gates.md",
+    "pyproject.toml",
+    "CLAUDE.md",
+]
+DOCS_WRITER = Path("agent-pipeline", "agents", "docs-writer.md")
+NO_DECISION_LOG_RULE = "- Never create a decision log or history sections; the pipeline module page stays a module list, one line per module."
 
 
 def tracked_markdown(repo):
@@ -65,6 +76,13 @@ class DocSizeTest(unittest.TestCase):
         planted = Path(root, "broken.md")
         planted.write_text("See [gone](missing.md).\n", encoding="utf-8")
         self.assertEqual(len(docs_links.problems(planted)), 1)
+
+    def test_edited_text_does_not_name_the_decision_log(self):
+        named = [rel for rel in EDITED_TEXT if "decisions.md" in Path(REPO, rel).read_text(encoding="utf-8")]
+        self.assertEqual(named, [])
+
+    def test_docs_writer_forbids_a_decision_log(self):
+        self.assertIn(NO_DECISION_LOG_RULE, Path(REPO, DOCS_WRITER).read_text(encoding="utf-8").splitlines())
 
 
 if __name__ == "__main__":

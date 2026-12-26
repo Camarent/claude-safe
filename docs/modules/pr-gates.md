@@ -42,4 +42,4 @@ Every check run of the PR head must be green, and every alert the PR adds must b
 
 ## Depends on / used by
 - Depends on: the `gh` CLI and the GitHub REST and alerts APIs, [pr_base.py](../../agent-pipeline/tools/pipeline/pr_base.py), the `checks_optional`, `findings_fix_rounds` and `pr_gate_tail_lines` settings ([defaults.py](../../agent-pipeline/tools/pipeline/configuration/defaults.py)).
-- Used by: the phases of a stage ([phases.py](../../agent-pipeline/tools/pipeline/phases.py)), the audit phases ([audit_phases.py](../../agent-pipeline/tools/pipeline/audit_phases.py)), and the settings described in [decisions.md](../decisions.md).
+- Used by: the phases of a stage ([phases.py](../../agent-pipeline/tools/pipeline/phases.py)), the audit phases ([audit_phases.py](../../agent-pipeline/tools/pipeline/audit_phases.py)), and the settings described in [settings](settings.md).
