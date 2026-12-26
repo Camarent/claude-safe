@@ -11,3 +11,6 @@
 	helper = !/usr/bin/gh auth git-credential
 [include]
 	path = /root/.claude/git/privacy.gitconfig
+# Per-PC overlay: untracked, read last so it overrides the shipped [user]. Missing file: git reads nothing extra.
+[include]
+	path = ~/.config/claude-safe/gitconfig

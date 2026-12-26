@@ -96,6 +96,7 @@ NEEDS_CLAUDE_SAFE = (
     "test_install_check.py",
     "test_backlog_clear_7_gates.py",
     "test_lead_returns.py",
+    "test_line_length_gate.py",
     "test_lp_wiring.py",
     "test_ops_preflight.py",
     "test_ptest_merge_only.py",

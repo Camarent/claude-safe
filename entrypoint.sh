@@ -144,6 +144,12 @@ if [[ "$(id -u)" == "0" ]]; then
     exec setpriv "${privArgs[@]}" env "${sessionEnv[@]}" "$0" "$@"
 fi
 
+# Per-PC settings overlay (mounted by run.sh only when the host has one): its autoMode.allow entries go into the
+# container settings. Written in place by the shared tool, so the settings file keeps its owner.
+if [[ -f /etc/claude-safe/settings-overlay && -r /root/.claude/tools/local_settings.py && -f /root/.claude/settings.json ]]; then
+    python3 -I /root/.claude/tools/local_settings.py --overlay /etc/claude-safe/settings-overlay --settings /root/.claude/settings.json || exit 1
+fi
+
 # Command index check: every hook command in settings.json and every cs-* name in paths.json must resolve on PATH.
 # Warns loudly; the exit code is non-zero only when CS_STRICT=1.
 if [[ -r /root/.claude/tools/cmdindex.py && -r /root/.claude/settings.json ]]; then
