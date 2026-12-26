@@ -11,11 +11,11 @@ RUN_FAILED = "failed"  # a run that wrote no fix report: counts as failed, never
 RUN_STATUSES = (*FIX_STATUSES, RUN_FAILED)
 
 
-def record_run(stage_dir, *, ask_ids, start, end, status, tokens=None, cost_usd=None, block_digest=None, extra=False):
+def record_run(stage_dir, *, ask_ids, start, end, status, spent=(None, None), block_digest=None, extra=False):
     """Append one fixer_run row to stage_dir's metrics log.
 
     ask_ids: the ask ids the run worked on. start, end: epoch seconds. status: one of RUN_STATUSES.
-    tokens and cost_usd are None when the session did not report them. block_digest: the digest of the block text the run
+    spent: (tokens, cost in USD), each None when the session did not report it. block_digest: the digest of the block text the run
     started on (None when not given). Raises ValueError on an unknown status.
     """
     if status not in RUN_STATUSES:
@@ -28,8 +28,8 @@ def record_run(stage_dir, *, ask_ids, start, end, status, tokens=None, cost_usd=
         "start": start,
         "end": end,
         "status": status,
-        "tokens": tokens,
-        "cost_usd": cost_usd,
+        "tokens": spent[0],
+        "cost_usd": spent[1],
         "block_digest": block_digest,
         "extra": extra,
     }

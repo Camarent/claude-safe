@@ -116,7 +116,7 @@ class TestRecord(unittest.TestCase):
         self.assertEqual(set(rows[0]), {"run", "cmd", "tree", "base", "rc", "ts", "secs", "level", "kind", "env"})
 
     def test_secs_and_level_written_and_optional(self):
-        G.record(self.repo, ["t"], 0, now=1.0, secs=2.5, level="parallel")
+        G.record(self.repo, ["t"], 0, now=1.0, timing=(2.5, "parallel"))
         G.record(self.repo, ["t"], 0, now=2.0)  # old caller: no secs or level given
         log = os.path.join(self.repo, ".git", G.RECORD_FILE)
         rows = G._entries(log)

@@ -10,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline.backlog_state import LoopState
-from pipeline.backlog_wake import RunRefused, run_chosen, wake
+from pipeline.backlog_wake import RunRefusedError, run_chosen, wake
 from pipeline.configuration import (
     BACKLOG_BATCH_PREFIX,
     BACKLOG_BATCH_PROMPT_FILE,
@@ -197,7 +197,7 @@ class BacklogQueueWakeTest(unittest.TestCase):
         small = _add(store, "a bug")
         ports = FakePorts()
 
-        with self.assertRaisesRegex(RunRefused, feature):
+        with self.assertRaisesRegex(RunRefusedError, feature):
             run_chosen(repo, [feature, small], ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual((ports.commands, ports.sent), ([], []))
@@ -211,7 +211,7 @@ class BacklogQueueWakeTest(unittest.TestCase):
         store.block(blocking, "waits for a person")
         ports = FakePorts()
 
-        with self.assertRaisesRegex(RunRefused, blocking):
+        with self.assertRaisesRegex(RunRefusedError, blocking):
             run_chosen(repo, [held], ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual(ports.commands, [])
@@ -223,7 +223,7 @@ class BacklogQueueWakeTest(unittest.TestCase):
         (repo / "briefs" / "gone.md").unlink()
         ports = FakePorts()
 
-        with self.assertRaisesRegex(RunRefused, "gone.md"):
+        with self.assertRaisesRegex(RunRefusedError, "gone.md"):
             run_chosen(repo, [feature], ports.as_ports(), _settings(FakeGit()))
 
         self.assertEqual(ports.commands, [])

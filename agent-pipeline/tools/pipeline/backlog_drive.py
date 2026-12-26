@@ -136,7 +136,7 @@ def recorded_session(state: BatchState, ports: LoopPorts, repo: Path, prompt: st
     def record(status: str, usage: dict | None, start: float, end: float) -> None:
         tokens = None if usage is None else sum(usage.get(key, 0) for key in USAGE_TOKEN_KEYS)
         cost = None if usage is None else usage.get(BACKLOG_USAGE_COST_KEY)
-        fixer_metrics.record_run(folder, ask_ids=state.ids, start=start, end=end, status=status, tokens=tokens, cost_usd=cost)
+        fixer_metrics.record_run(folder, ask_ids=state.ids, start=start, end=end, status=status, spent=(tokens, cost))
 
     fixer_metrics.recorded_session(
         lambda: ports.session(prompt, repo, _env(state)),

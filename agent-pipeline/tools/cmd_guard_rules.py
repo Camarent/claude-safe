@@ -213,9 +213,7 @@ def _command_is_data(words, bare):
     if name == BACKLOG_WRAPPER:
         return sub in BACKLOG_AGENT_SUBCOMMANDS
     marks = BACKLOG_EXPANSIONS if name in BACKLOG_GLOB_READERS else BACKLOG_EXPANSIONS + BACKLOG_GLOB_CHARS
-    if any(mark in bare for mark in marks):
-        return False
-    if _writes_output(words, bare):
+    if any(mark in bare for mark in marks) or _writes_output(words, bare):
         return False
     if name == "git":
         git_sub = _git_sub(words)
@@ -225,6 +223,9 @@ def _command_is_data(words, bare):
     if name == "find":
         return not any(w in BACKLOG_FIND_RUN for w in words)
     return name in BACKLOG_READERS and not _runs_program(name, words)
+
+
+_DATA_MIN_WORDS = 2  # a command word and at least one argument
 
 
 def _words_are_data(seg):
@@ -238,7 +239,7 @@ def _words_are_data(seg):
         words = _unwrap_wrappers(shlex.split(seg))
     except ValueError:  # unbalanced quotes: the segment is judged as a command
         return False
-    return len(words) >= 2 and _command_is_data(words, _shell_text(seg))
+    return len(words) >= _DATA_MIN_WORDS and _command_is_data(words, _shell_text(seg))
 
 
 def _runs_shell(seg):

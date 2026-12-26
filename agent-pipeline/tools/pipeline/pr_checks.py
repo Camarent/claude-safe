@@ -102,12 +102,12 @@ def ci_runs(repo, sha) -> list[dict]:
 
 def head_runs(repo, cfg, sha, fallback=None) -> list[dict]:
     """-> the workflow runs and the check runs of commit SHA as [{name, status, conclusion}] rows; a check run named in `checks_optional` is left out, and so is a pending check run whose workflow run of the same name is COMPLETED with SUCCESS (a stuck check, settled by its run). CiReadError when any read fails.
-    When the check runs answer 403 (CheckRunsForbidden), the workflow runs alone are the rows, and FALLBACK (a list) gets CHECK_RUNS_FALLBACK_NOTE. Zero rows stay zero rows: no checks reported, never green."""
+    When the check runs answer 403 (CheckRunsForbiddenError), the workflow runs alone are the rows, and FALLBACK (a list) gets CHECK_RUNS_FALLBACK_NOTE. Zero rows stay zero rows: no checks reported, never green."""
     optional = cfg.get("checks_optional", [])
     workflow = ci_runs(repo, sha)
     try:
         all_checks = pr_checkruns.check_runs(repo, sha, pr_base.run)
-    except pr_checkruns.CheckRunsForbidden:
+    except pr_checkruns.CheckRunsForbiddenError:
         if fallback is not None:
             fallback.append(CHECK_RUNS_FALLBACK_NOTE)
         return workflow

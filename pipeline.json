@@ -49,6 +49,14 @@
     {
       "name": "ccn",
       "cmd": "scripts/dev.sh ccn"
+    },
+    {
+      "name": "ruffbase",
+      "cmd": "scripts/dev.sh ruffbase"
+    },
+    {
+      "name": "nolit",
+      "cmd": "scripts/dev.sh nolit"
     }
   ],
   "gates_merge": [],

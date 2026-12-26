@@ -17,6 +17,7 @@ import sys
 import tempfile
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
+from pipeline import gitx
 from pipeline.configuration import (
     DONE,
     FAIL,
@@ -40,7 +41,7 @@ def _out(argv: list[str], cwd: str) -> str:
 
 def changed_paths(root: str, base: str) -> list[str]:
     """The repo-relative files the job branch (HEAD of ROOT) changes over BASE."""
-    return [p for p in _out(["git", "diff", "--name-only", f"{base}...HEAD"], root).splitlines() if p]
+    return [p for p in gitx.out(root, "diff", "--name-only", f"{base}...HEAD").splitlines() if p]
 
 
 def related_tests(root: str, paths: list[str]) -> list[str]:
@@ -72,14 +73,14 @@ def red_on_base(root: str, base: str, tests: list[str]) -> set[str]:
         return set()
     with tempfile.TemporaryDirectory(prefix=REVIEW_CHECK_TMP_PREFIX) as tmp:
         wt = os.path.join(tmp, "wt")
-        added = subprocess.run(["git", "worktree", "add", "--detach", wt, base], cwd=root, capture_output=True, text=True, check=False)
+        added = gitx.run(root, "worktree", "add", "--detach", wt, base)
         if added.returncode:
             return set()
         try:
             return {t for t in tests if not run_check(_test_cmd(t), wt)[0]}
         finally:
-            subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=root, capture_output=True, check=False)
-            subprocess.run(["git", "worktree", "prune"], cwd=root, capture_output=True, check=False)
+            gitx.run(root, "worktree", "remove", "--force", wt)
+            gitx.run(root, "worktree", "prune")
 
 
 def check_empty(root: str, base: str) -> tuple[bool, str]:

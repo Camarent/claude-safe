@@ -1,6 +1,7 @@
 """Name check of the docs: every command, flag, setting and file name a doc puts in code formatting must exist (stdlib only).
 
-Scanned: tracked markdown only (the root files except the changelog, docs/, the pipeline readme and orchestrator, and the agent, practice, command and skill markdown).
+Scanned: tracked markdown only (the root files except the changelog, docs/, the pipeline readme and orchestrator, and the agent, practice, command
+and skill markdown).
 Checked: inline code spans and fenced blocks. A code file is a tracked non-markdown file outside tests.
 Each hit prints one line `<doc>: <kind> <name>`; any hit exits 1.
 - command: a `cs-` token needs a wrapper in the pipeline bin folder; `scripts/dev.sh <sub>` needs that case in the dev script.
@@ -12,12 +13,15 @@ Exceptions: stale_names_allow.json, one entry per name with a reason. Usage: pyt
 """
 
 import json
+import os
 import posixpath
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pipeline import gitx
 
 ALLOW_FILE = Path(__file__).with_name("stale_names_allow.json")
 CHANGELOG = "changelog.md"
@@ -62,7 +66,7 @@ class Index:
 
 def tracked_files(root: Path) -> list[str]:
     """Tracked paths of the git repo root, sorted; a git error raises ValueError."""
-    proc = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=False)
+    proc = gitx.run(str(root), "ls-files", "-z")
     if proc.returncode:
         raise ValueError(f"git ls-files failed in {root}: {proc.stderr.strip()}")
     return sorted(p for p in proc.stdout.split("\0") if p)

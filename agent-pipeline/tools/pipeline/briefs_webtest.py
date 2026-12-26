@@ -55,7 +55,7 @@ def webtest_prompt(a, task, rid) -> str:
     """The brief of a `Type: webtest` task for the web-tester agent: the task file is the checklist, the report file it names is the deliverable."""
     t = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage, f"{task['id']}.md")
     return (
-        f"Stage {a.stage}: run the browser check of the task in {t} (read it there; index .work/{a.stage}/TASKS.md). Do its Goal and Steps; write the "
+        f"Stage {a.stage}: run the browser check of the task in {t} (read it there; index {WORK_DIR}/{a.stage}/{TASKS_FILE}). Do its Goal and Steps; write the "
         f"report file the task names."
         f" Serve only with servectl and this state dir: `--state-dir {shlex.quote(serve_dir(a))}`."
         + webtest_build_note(project(getattr(a, "dir", ".")))

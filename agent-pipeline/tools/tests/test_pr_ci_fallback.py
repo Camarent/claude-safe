@@ -70,7 +70,7 @@ class CheckRunsFallbackTest(unittest.TestCase):
             self.assertRaises(pr_checkruns.CiReadError) as ctx,
         ):
             pr_checks.head_runs(".", {}, "sha")
-        self.assertNotIsInstance(ctx.exception, pr_checkruns.CheckRunsForbidden)
+        self.assertNotIsInstance(ctx.exception, pr_checkruns.CheckRunsForbiddenError)
 
     def test_403_fallback_is_recorded_only_when_used(self):
         table = {"gh api": R(1, "", FORBIDDEN), "gh run list": runs(("build", "completed", "success"))}

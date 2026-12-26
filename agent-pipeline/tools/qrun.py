@@ -339,7 +339,7 @@ def _test_env_setting() -> dict:
 def _record_run(cwd, argv, rc, tree, secs=None, level=None, kind=None, env=None):
     """Append the gate-run record; a failure is dropped: qrun's exit code and output never depend on it."""
     with contextlib.suppress(Exception):
-        gate_record.record(cwd, argv, rc, tree=tree, secs=secs, level=level, kind=kind, env=env)
+        gate_record.record(cwd, argv, rc, tree=tree, timing=(secs, level), kind=kind, env=env)
 
 
 def _tested_folder(cmd_word, cwd):

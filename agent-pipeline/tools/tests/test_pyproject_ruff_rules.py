@@ -9,7 +9,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 PYPROJECT = os.path.join(REPO, "pyproject.toml")
 
 CLEAN_RULES = ["ERA001", "PLR0915", "PLR0912", "PLR1714", "RET", "A", "PLW", "PERF", "C901"]
-BASELINED_RULES = ["PLR2004", "N", "PLR0911", "PLR0913"]
+BASELINED_RULES = ["PLR2004", "N", "PLR0911", "PLR0913", "E501"]
 MAX_COMPLEXITY = 15
 MAX_ARGS = 8
 

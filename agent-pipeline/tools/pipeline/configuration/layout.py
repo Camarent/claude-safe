@@ -7,6 +7,7 @@ SCRATCH_DIR = "tmp"  # the stage's scratchpad under WORK_DIR/<stage>: briefs nam
 TASKS_FILE = "TASKS.md"  # a stage's task list inside WORK_DIR
 PLAN_CONTEXT_FILE = "plan-context.md"  # the code leads a phase architect was given (written by cli_feature / plan_context)
 PLAN_FILE = "Plan.md"  # a feature's plan inside WORK_DIR
+MASTER_MERGED_STEP = "master-merged"  # the driver step that squash-merges the stage PR
 TASK_FILE_RE = r"^task-.*\.md$"  # a stage's task file inside WORK_DIR (task-N.md): never a vibe output, even when listed
 VERDICT_FILE_RE = r"^report-.*\.md$"  # a verdict file (report-<id>.md): the driver reads its VERDICT line; never a vibe output, even when listed (the dev's own report goes by ENV_REPORT_FILE)
 AUDIT_FILE_RE = r"^audit-.*\.md$"  # an audit verdict file (audit-<kind>.md) the driver reads: never a vibe output, even when listed

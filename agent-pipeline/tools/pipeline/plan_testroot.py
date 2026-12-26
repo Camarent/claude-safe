@@ -165,9 +165,7 @@ def _front_runner(part, repo) -> tuple[str, list[str]]:
     command = _command_words(words, (QRUN_WRAPPER,))
     if _shell_c_part(words):
         return _shell_c_runner(part)
-    if not command or command[0] not in FRONT_PKG_MANAGERS:
-        return "", []
-    rest = command[1:]
+    rest = command[1:] if command and command[0] in FRONT_PKG_MANAGERS else []
     if rest and rest[0] == FRONT_PKG_RUN_WORD:
         rest = rest[1:]
     if not rest:

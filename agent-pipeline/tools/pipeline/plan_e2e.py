@@ -30,10 +30,13 @@ def says_mock(text) -> bool:
     return bool(MOCK_RE.search(" ".join(value for _, value in lines(text, "Goal", "Done"))))
 
 
+MOCK_OF_WORDS = 2  # a path and a symbol
+
+
 def _mock_consumers(text) -> list[tuple[str, str]]:
     """-> (path, symbol) of each `Mock of:` line of TEXT that holds exactly two words, backticks stripped."""
     split = (value.split() for value in field(text, MOCK_OF_FIELD))
-    return [(words[0].strip("`"), words[1].strip("`")) for words in split if len(words) == 2]
+    return [(words[0].strip("`"), words[1].strip("`")) for words in split if len(words) == MOCK_OF_WORDS]
 
 
 def _is_end_to_end(paths, globs) -> bool:

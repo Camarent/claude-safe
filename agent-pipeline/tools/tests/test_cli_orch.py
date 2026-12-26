@@ -9,9 +9,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from pipeline import worktree_base
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import worktree_base
 
 
 def _events(path):

@@ -58,6 +58,49 @@ def _commit_paths(repo, paths):
     return gitx.out(repo, "rev-parse", "--short", "HEAD")
 
 
+class _RegenError(Exception):
+    """Why one regenerate row cannot go on."""
+
+
+def _checked_status(read):
+    """-> read(); a git status that cannot be read is a _RegenError."""
+    try:
+        return read()
+    except RuntimeError as e:
+        raise _RegenError(f"cannot read the repo status: {e}") from e
+
+
+def _checked_cmd(cmd, repo, env):
+    """-> the finished process of CMD; a command that does not parse, start or end in time is a _RegenError."""
+    try:
+        r = _run_cmd(cmd, repo, env)
+    except subprocess.TimeoutExpired as e:
+        raise _RegenError(f"killed after {SCRIPT_TIMEOUT_S:.0f} s") from e
+    except OSError as e:
+        raise _RegenError(f"cannot start: {e}") from e
+    if r is None:
+        raise _RegenError("the command does not parse")
+    return r
+
+
+def _run_row(cmd, paths, repo, env):
+    """Run one regenerate row and commit what it changed under PATHS. -> the short sha, or None when nothing changed."""
+    before = _checked_status(lambda: _status(repo))
+    dirty = sorted(f for f in before if _under(f, paths))
+    if dirty:
+        raise _RegenError(f"files under {', '.join(paths)} are not clean before the command runs: {', '.join(dirty)}")
+    r = _checked_cmd(cmd, repo, env)
+    leftovers = _checked_status(lambda: _leftovers(repo, before, paths))
+    problems = ([f"exit {r.returncode}"] if r.returncode else []) + ([f"changed outside its paths: {', '.join(leftovers)}"] if leftovers else [])
+    if problems:
+        tail = "\n".join((r.stdout + r.stderr).splitlines()[-REGEN_TAIL_LINES:])
+        raise _RegenError(f"{'; '.join(problems)}\n{tail}")
+    try:
+        return _commit_paths(repo, paths)
+    except RuntimeError as e:
+        raise _RegenError(f"commit failed: {e}") from e
+
+
 def run(a_dir, cfg, repo, lines):
     """Run every regenerate row of CFG in REPO, notes into LINES. -> (BLOCKED, text) when a command fails, does not parse or times out; else None (also when no row is set)."""
     rows = regenerate_rows(cfg)
@@ -65,31 +108,8 @@ def run(a_dir, cfg, repo, lines):
     for row in rows:
         cmd, paths = row["cmd"], row["paths"]
         try:
-            before = _status(repo)
-        except RuntimeError as e:
-            return BLOCKED, f"regenerate `{cmd}`: cannot read the repo status: {e}\n" + "\n".join(lines)
-        dirty = sorted(f for f in before if _under(f, paths))
-        if dirty:
-            return BLOCKED, f"regenerate `{cmd}`: files under {', '.join(paths)} are not clean before the command runs: {', '.join(dirty)}\n" + "\n".join(lines)
-        try:
-            r = _run_cmd(cmd, repo, env)
-        except subprocess.TimeoutExpired:
-            return BLOCKED, f"regenerate `{cmd}`: killed after {SCRIPT_TIMEOUT_S:.0f} s\n" + "\n".join(lines)
-        except OSError as e:
-            return BLOCKED, f"regenerate `{cmd}`: cannot start: {e}\n" + "\n".join(lines)
-        if r is None:
-            return BLOCKED, f"regenerate `{cmd}`: the command does not parse\n" + "\n".join(lines)
-        try:
-            leftovers = _leftovers(repo, before, paths)
-        except RuntimeError as e:
-            return BLOCKED, f"regenerate `{cmd}`: cannot read the repo status: {e}\n" + "\n".join(lines)
-        problems = ([f"exit {r.returncode}"] if r.returncode else []) + ([f"changed outside its paths: {', '.join(leftovers)}"] if leftovers else [])
-        if problems:
-            tail = "\n".join((r.stdout + r.stderr).splitlines()[-REGEN_TAIL_LINES:])
-            return BLOCKED, f"regenerate `{cmd}`: {'; '.join(problems)}\n{tail}\n" + "\n".join(lines)
-        try:
-            sha = _commit_paths(repo, paths)
-        except RuntimeError as e:
-            return BLOCKED, f"regenerate `{cmd}`: commit failed: {e}\n" + "\n".join(lines)
-        lines.append(f"regenerate `{cmd}`: committed {sha}" if sha else f"regenerate `{cmd}`: no change under {', '.join(row['paths'])}")
+            sha = _run_row(cmd, paths, repo, env)
+        except _RegenError as e:
+            return BLOCKED, f"regenerate `{cmd}`: {e}\n" + "\n".join(lines)
+        lines.append(f"regenerate `{cmd}`: committed {sha}" if sha else f"regenerate `{cmd}`: no change under {', '.join(paths)}")
     return None

@@ -300,7 +300,7 @@ class AuditIntakeTest(unittest.TestCase):
         return f"VERDICT: {verdict}\n```json status\n" + json.dumps({"verdict": verdict, "nits_answers": rows}) + "\n```\n"
 
     def _intake(self, body, evs=(), verdict=CLEAN):
-        return audit_intake.intake(self.root, self.STAGE, self.stage_dir, "audit-arch", self.REPORT, body, verdict, "", list(evs))
+        return audit_intake.intake(self.root, self.STAGE, self.stage_dir, "audit-arch", self.REPORT, body, (verdict, ""), list(evs))
 
     def test_security_item_goes_to_audit_sec_when_sec_runs(self):
         self.assertEqual(audit_intake.route_agent({"area": "security"}, True), SEC_AGENT)
@@ -336,7 +336,7 @@ class AuditIntakeTest(unittest.TestCase):
     def test_escalated_report_gap_after_the_rerun_is_blocked(self):
         retried = audit_intake.retry_event("audit-arch", [self.open[1]])
         verdict, reason, _fields = audit_intake.intake(
-            self.root, self.STAGE, self.stage_dir, "audit-arch-opus", self.REPORT, self._body([]), CLEAN, "", [retried]
+            self.root, self.STAGE, self.stage_dir, "audit-arch-opus", self.REPORT, self._body([]), (CLEAN, ""), [retried]
         )
         self.assertEqual(verdict, BLOCKED)
         self.assertIn(self.open[1], reason)

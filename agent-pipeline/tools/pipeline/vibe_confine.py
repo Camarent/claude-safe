@@ -193,6 +193,15 @@ def _find_action_deny(action, worktree) -> str:
     )
 
 
+def _find_deny(argv, worktree, unquoted) -> str:
+    """-> the deny text for a `find` with a hidden word or an action, else ''."""
+    if hidden := find_hidden_word(argv, unquoted):
+        return find_hidden_deny(hidden, worktree)
+    if action := _find_action(argv):
+        return _find_action_deny(action, worktree)
+    return ""
+
+
 def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset(), unquoted=None) -> str:
     """'' when ARGV is no tree read, or a read that stays inside WORKTREE, the read-only PIPELINE_READ_DIRS
     or the project work dir READ (when named), relative to CWD (the directory the shell runs it in;
@@ -212,10 +221,8 @@ def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset(), unquoted
             return ""
     elif name not in TREE_READERS or (name == "ls" and not _ls_recursive(argv)):
         return ""
-    elif name == "find" and (hidden := find_hidden_word(argv, unquoted)):
-        return find_hidden_deny(hidden, worktree)
-    elif name == "find" and (action := _find_action(argv)):
-        return _find_action_deny(action, worktree)
+    elif name == "find" and (deny := _find_deny(argv, worktree, unquoted)):
+        return deny
     elif _tree_read_inside(name, argv, roots, cwd, quoted):
         return ""
     return recursive_deny(name, worktree, shlex.join(argv), argv)

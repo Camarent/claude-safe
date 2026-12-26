@@ -160,9 +160,12 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
     return None
 
 
+UNION_MIN_TASKS = 2  # one task alone already ran its own Test lines
+
+
 def _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines):
     """Run the Test lines of the MERGED tasks (this call's and the ones merged earlier) once on the merged tree of REPO: each task passed alone, not together. Only for two or more merged tasks; the union follows the order of MERGED, lead-verified lines are not run. -> (verdict, text) on a red line (FAIL) or a line that could not run (BLOCKED), else None."""
-    if len(merged) < 2:
+    if len(merged) < UNION_MIN_TASKS:
         return None
     briefs = [Path(a_dir, WORK_DIR, stage, f"{t}.md") for t in merged]
     texts = [b.read_text(encoding="utf-8", errors="replace") for b in briefs if b.is_file()]  # no brief (a task with no dev work): no Test lines
@@ -218,10 +221,8 @@ def run(a_dir, stage, tasks, runner=None):
         return stop
     cfg = project(a_dir)
     repo = repo_dir(a_dir, cfg)
-    stop = merge_regen.run(a_dir, cfg, repo, lines)  # generated files the merge made stale: regenerated and committed before the gate
-    if stop:
-        return stop
-    stop = _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines)
+    # generated files the merge made stale are regenerated and committed before the gate
+    stop = merge_regen.run(a_dir, cfg, repo, lines) or _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines)
     if stop:
         return stop
     try:
@@ -251,6 +252,9 @@ def _unmerged_member(a_dir, stage, members) -> str | None:
     return next((t for t in members if t not in recorded and not worktree_merge.settled_job(a_dir, stage, t)), None)
 
 
+PORCELAIN_MIN_RECORD = 4  # `XY name`: two status letters, a space and at least one name character
+
+
 def _status_entries(path, nested) -> list[tuple[str, list[str]]]:
     """(XY, names) per changed entry of checkout PATH, from `git status --porcelain -z --untracked-files=all`: raw names (no quoting, a new folder lists its files), a rename carries its new and its old name. Untracked nested repos (NESTED) and wt.py's links do not count."""
     recs = gitx.run(path, "status", "--porcelain", "-z", "--untracked-files=all").stdout.split("\0")
@@ -260,7 +264,7 @@ def _status_entries(path, nested) -> list[tuple[str, list[str]]]:
     while i < len(recs):
         rec = recs[i]
         i += 1
-        if len(rec) < 4:  # the empty tail after the last NUL
+        if len(rec) < PORCELAIN_MIN_RECORD:  # the empty tail after the last NUL
             continue
         xy, names = rec[:2], [rec[3:]]
         if "R" in xy or "C" in xy:  # -z: the old name follows as its own record
@@ -435,10 +439,8 @@ def close_wave(a_dir, stage, wave, subject, files, runner=None):
         return BLOCKED, why
     nested = worktree_base.nested_repos(repo)
     pending, why = _tree_blocker(repo, cfg, stage, files, nested)
-    if why:
-        return BLOCKED, why
     lines: list[str] = []
-    why = _commit_step(repo, nested, pending, subject, lines)
+    why = why or _commit_step(repo, nested, pending, subject, lines)
     if why:
         return BLOCKED, why
     stop = _close_gates(a_dir, stage, members, cfg, repo, runner, lines)

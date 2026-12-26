@@ -181,10 +181,11 @@ def _retried(step: str, evs: list[dict]) -> bool:
     return any(str(e.get("task", "")).removesuffix(AUDIT_ESCALATE_SUFFIX) == audit and e.get(NITS_RETRY_KEY) for e in evs)
 
 
-def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
+def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, body: str, result: tuple[str, str], evs: list[dict]) -> tuple[str, str, dict]:
     """Audit intake of one audit report (auditor roles, cli_orch.cmd_report). -> (verdict, reason, report event fields).
     Every offered id needs an answer with a reason: the answered ones are recorded; a missing one gives NITS_MISSING_KEY (the one free re-run, nits_rerun),
     or BLOCKED when the re-run already ran. A fix answer makes a CLEAN audit FIXES, naming the ids."""
+    verdict, reason = result
     offered = read_offered(stage_dir, report_name)
     if not offered:
         return verdict, reason, {}
@@ -243,4 +244,4 @@ def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, ver
     report_name = audit_report_name(d["task"])
     if d["role"] not in AUDITORS or report_name is None:
         return verdict, reason, {}
-    return intake(root, stage, stage_dir, d["task"], report_name, body, verdict, reason, evs)
+    return intake(root, stage, stage_dir, d["task"], report_name, body, (verdict, reason), evs)

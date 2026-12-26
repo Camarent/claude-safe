@@ -159,9 +159,9 @@ def _checklist_gate_problems(a, plan_md_text):
     probs = []
     for tag, text in acceptance_items(plan_md_text):
         if tag == ACCEPTANCE_CMD_TAG and (msg := shell_syntax_problem(text)):
-            probs.append(f"shell-syntax: Plan.md checklist `{text[:60]}`: {msg}")
+            probs.append(f"shell-syntax: {PLAN_FILE} checklist `{text[:60]}`: {msg}")
         if msg := full_gate_problem(text, cfg):
-            probs.append(f"full-gate: Plan.md checklist `{text[:60]}`: {msg}")
+            probs.append(f"full-gate: {PLAN_FILE} checklist `{text[:60]}`: {msg}")
     return probs
 
 

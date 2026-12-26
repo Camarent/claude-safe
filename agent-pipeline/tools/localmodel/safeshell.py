@@ -177,9 +177,7 @@ def _command_reason(name, args):
 
 def check(cmd):
     """None when CMD is allowed, else a one-line reason."""
-    if PARSER_FAILURE:
-        return PARSER_FAILURE
-    why = _pre_reason(cmd)
+    why = PARSER_FAILURE or _pre_reason(cmd)
     if why:
         return why
     try:

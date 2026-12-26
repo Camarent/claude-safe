@@ -73,6 +73,7 @@ from .configuration import (
     MODEL_OPUS,
     MODEL_SONNET,
     OPEN_ASK_NOTICE,
+    PLAN_FILE,
     REUSE_OPT,
     project,
 )
@@ -95,7 +96,7 @@ def cmd_plan_init(a) -> int:
 def _validate_phase_args(a, phases):
     """Raise PlanError for a bad `phase` request; return the `--before` phase ref (or None)."""
     if not os.path.exists(pf.plan_path(a)):
-        raise pf.PlanError("Plan.md missing: run plan-init first")
+        raise pf.PlanError(f"{PLAN_FILE} missing: run plan-init first")
     if a.after and a.before:
         raise pf.PlanError("--after and --before: give one of them")
     if pf.phase_ref(phases, a.name):
@@ -312,7 +313,7 @@ def edit_task_fields(stage, d, n, fields, values) -> int:
 
 def cmd_amend(a) -> int:
     if not os.path.exists(pf.plan_path(a)):
-        raise pf.PlanError("Plan.md missing: run plan-init first")
+        raise pf.PlanError(f"{PLAN_FILE} missing: run plan-init first")
     amend_phase(a, pf.read_phases(a))
     d = pf.feature_dir(a)
     n, probs = plan_check_feature.check_feature(a, d)
@@ -322,7 +323,7 @@ def cmd_amend(a) -> int:
 def cmd_acceptance(a) -> int:
     plan = pf.plan_path(a)
     if not os.path.exists(plan):
-        raise pf.PlanError("Plan.md missing: run plan-init first")
+        raise pf.PlanError(f"{PLAN_FILE} missing: run plan-init first")
     lines = checklist_lines(read_text(a.file))
     write_text(plan, pf.checklist_with(read_text(plan), lines))
     return 0

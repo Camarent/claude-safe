@@ -5,7 +5,20 @@ import os
 import re
 
 from . import pr_base, pr_body, pr_mode, webskip, worktree_base
-from .configuration import BLOCKED, DONE, FAIL, GIT_NETWORK_TIMEOUT_S, PUSH_ERR_HEAD, PUSH_ERR_TAIL, TASKS_FILE, WORK_DIR, project, release_branch, repo_path
+from .configuration import (
+    BLOCKED,
+    DONE,
+    FAIL,
+    GIT_NETWORK_TIMEOUT_S,
+    MASTER_MERGED_STEP,
+    PUSH_ERR_HEAD,
+    PUSH_ERR_TAIL,
+    TASKS_FILE,
+    WORK_DIR,
+    project,
+    release_branch,
+    repo_path,
+)
 from .configuration.pr_gates import LOCK_CHECK_ARGS, LOCK_DRIFT_MSG
 from .pr_base import Blocked
 from .pr_checks import CI_OFF_NOTE, HEAD_BEHIND_TEXT, FindingsFound, checks_timeout, ci_off, has_origin, head_recheck
@@ -192,7 +205,9 @@ def _nested_unlanded(repo, cfg, br, sep=""):
         if why:
             bad.append(f"{n}: {why}")
     if bad:
-        raise Blocked("nested repo with stage work not in its release branch (run local-merge or merge by hand, then skip master-merged): " + "; ".join(bad))
+        raise Blocked(
+            f"nested repo with stage work not in its release branch (run local-merge or merge by hand, then skip {MASTER_MERGED_STEP}): " + "; ".join(bad)
+        )
     return ""
 
 
@@ -211,7 +226,7 @@ def _merge(a_dir, repo, cfg, stage, br, clock=SystemClock):
     if state != "OPEN" and pr_base.landed(repo, release_branch(repo, cfg), br, False) == "":
         return f"{br} adds nothing to {release_branch(repo, cfg)}: nothing to merge"
     if state != "OPEN":
-        raise Blocked(f"no open PR for {br} (state: {state}): merge by hand, then skip master-merged")
+        raise Blocked(f"no open PR for {br} (state: {state}): merge by hand, then skip {MASTER_MERGED_STEP}")
     _mergeable_gate(repo, cfg, br, clock)
     sha = head_recheck(repo, cfg, br, clock)
     title = pr_base.merge_title(a_dir, stage, br)
@@ -236,7 +251,7 @@ def _update_and_retry(repo, cfg, br, clock, recheck, make_args, first):
     pr_base.run(["gh", "pr", "update-branch", br], repo, 300)
     new_sha = poll(lambda: head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}")
     if new_sha is None:
-        raise Blocked(f"the head of {br} did not move after update-branch: merge by hand, then skip master-merged")
+        raise Blocked(f"the head of {br} did not move after update-branch: merge by hand, then skip {MASTER_MERGED_STEP}")
     new_sha = recheck()
     again = pr_base.run(make_args(new_sha), repo, 300)
     if again.returncode:
@@ -254,7 +269,7 @@ def _mergeable_gate(repo, cfg, br, clock):
         note = _update_conflicting(repo, cfg, br, clock)
         mergeable = mergeable_polled(repo, br, checks_timeout(cfg), clock)
     if mergeable != "MERGEABLE":
-        raise Blocked(f"the PR of {br} is {mergeable or 'of unknown mergeability'}: resolve it by hand, then skip master-merged{note}")
+        raise Blocked(f"the PR of {br} is {mergeable or 'of unknown mergeability'}: resolve it by hand, then skip {MASTER_MERGED_STEP}{note}")
 
 
 def _update_conflicting(repo, cfg, br, clock) -> str:
@@ -263,7 +278,7 @@ def _update_conflicting(repo, cfg, br, clock) -> str:
     before = pr_base.view(repo, br, "headRefOid")
     r = pr_base.run(["gh", "pr", "update-branch", br], repo, 300)
     out = (r.stderr or r.stdout).strip()[-300:] or "no output"
-    by_hand = f"the PR of {br} is CONFLICTING: resolve it by hand, then skip master-merged (gh pr update-branch: {out})"
+    by_hand = f"the PR of {br} is CONFLICTING: resolve it by hand, then skip {MASTER_MERGED_STEP} (gh pr update-branch: {out})"
     if r.returncode:
         raise Blocked(by_hand)
     if poll(lambda: head_read(repo, br, before), checks_timeout(cfg), clock, what=f"head of {br}") is None:

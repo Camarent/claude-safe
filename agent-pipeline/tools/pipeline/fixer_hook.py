@@ -365,7 +365,7 @@ def _run_fixer_attempts(folder: str, runnable: list[str], digest: str, run_fixer
     while status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD) and _extra_attempts_left(folder, settings.max_extra_attempts) > 0:
         reports = ", ".join(report_path(folder, ask) for ask in runnable)
         brief = FIXER_EXTRA_BRIEF.format(status=status, reports=reports)
-        status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings.retry_step, brief=brief, extra=True)
+        status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings.retry_step, brief=brief)
     if status in (FIX_RUN_FAILED, FIX_NEEDS_LEAD):
         used = settings.max_extra_attempts - _extra_attempts_left(folder, settings.max_extra_attempts)
         sys.stderr.write(FIXER_EXTRA_LIMIT_LINE.format(status=status, used=used, limit=settings.max_extra_attempts) + "\n")
@@ -381,11 +381,10 @@ def _run_fixer_once(
     work_dir: str,
     retry_step: RetryStep | None,
     brief: str = "",
-    extra: bool = False,
 ) -> str:
     """Run one fixer session on RUNNABLE and record it; -> the status of the run. A run that raises is recorded as failed first.
 
-    BRIEF is the extra text of an extra attempt (EXTRA True marks its fixer_run row). A fixed run gets a retry event from RETRY_STEP for each ask the session left with no retry or skip; a refused one makes the run partial.
+    BRIEF is the extra text of an extra attempt; a run with a brief is marked extra in its fixer_run row. A fixed run gets a retry event from RETRY_STEP for each ask the session left with no retry or skip; a refused one makes the run partial.
     """
     reports = [report_path(folder, ask) for ask in runnable]
 
@@ -403,7 +402,7 @@ def _run_fixer_once(
         return status
 
     def record_row(status: str, usage: dict | None, start: float, end: float) -> None:
-        record(folder, runnable, start, end, status, usage, digest, extra)
+        record(folder, runnable, start, end, status, usage, digest, bool(brief))
 
     status, _usage = fixer_metrics.recorded_session(run, record_row, status_of)
     return status
@@ -454,7 +453,7 @@ def record_to_stage(stage: str, asks: list[str], start: float, end: float, statu
     """
     tokens = None if usage is None else sum(usage.get(k, 0) for k in USAGE_TOKEN_KEYS)
     cost = None if usage is None else usage.get("cost_usd")
-    fixer_metrics.record_run(stage, ask_ids=asks, start=start, end=end, status=status, tokens=tokens, cost_usd=cost, block_digest=digest, extra=extra)
+    fixer_metrics.record_run(stage, ask_ids=asks, start=start, end=end, status=status, spent=(tokens, cost), block_digest=digest, extra=extra)
 
 
 def stage_of(args) -> str | None:

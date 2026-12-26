@@ -17,6 +17,7 @@ from .configuration import (
     DEFAULT_WORKSPACE,
     DONE_SECTION_RE,
     DONE_WHEN_EXTS,
+    PLAN_FILE,
     PR_TITLE_LINE_RE,
     RELEASE_BRIEF_LINE_RE,
     RELEASE_DEFAULT_TYPES,
@@ -272,16 +273,16 @@ def acceptance_problems(plan_md_text, repo=None, produced=()) -> list[str]:
     nones = [ln for ln in checklist_items(plan_md_text) if none_line_reason(ln) is not None]
     if nones:
         if len(checklist_items(plan_md_text)) != 1:
-            return ["Plan.md checklist: `- none:` must be the only checklist line"]
-        return [] if none_line_reason(nones[0]) else ["Plan.md checklist: `- none:` line needs a reason: `- none: <reason>`"]
+            return [f"{PLAN_FILE} checklist: `- none:` must be the only checklist line"]
+        return [] if none_line_reason(nones[0]) else [f"{PLAN_FILE} checklist: `- none:` line needs a reason: `- none: <reason>`"]
     probs = []
     for tag, text in acceptance_items(plan_md_text):
         if not tag:
-            probs.append(f"Plan.md checklist: `{text[:60]}` starts with neither `cmd:` nor `eyes:`")
+            probs.append(f"{PLAN_FILE} checklist: `{text[:60]}` starts with neither `cmd:` nor `eyes:`")
             continue
         if tag == ACCEPTANCE_CMD_TAG:
-            probs += [f"Plan.md checklist: cmd `{text[:60]}` {w}" for w in _accept_cmd_problems(text, repo)]
-        probs += [f"Plan.md checklist: `{text[:60]}` {w}" for w in _checklist_file_problems(text, repo, produced)]
+            probs += [f"{PLAN_FILE} checklist: cmd `{text[:60]}` {w}" for w in _accept_cmd_problems(text, repo)]
+        probs += [f"{PLAN_FILE} checklist: `{text[:60]}` {w}" for w in _checklist_file_problems(text, repo, produced)]
     return probs
 
 

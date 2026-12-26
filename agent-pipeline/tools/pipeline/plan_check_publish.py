@@ -235,7 +235,7 @@ def ui_flag_problems(d, ents) -> list[str]:
     probs = []
     if ents and parse_flags(tasks_path(d))["ui"] and not _stage_has_ui_task(d, ents, cfg):
         probs.append(
-            f"{UI_FLAG_PREFIX} stage: the ui flag is set but no task has a UI Predicted path, a `UI: yes` line or a title with `UI: yes`: drop the ui flag from TASKS.md"
+            f"{UI_FLAG_PREFIX} stage: the ui flag is set but no task has a UI Predicted path, a `UI: yes` line or a title with `UI: yes`: drop the ui flag from {TASKS_FILE}"
         )
     for e in ents:
         declared = declared_ui(read_text(os.path.join(d, e["id"] + ".md")))

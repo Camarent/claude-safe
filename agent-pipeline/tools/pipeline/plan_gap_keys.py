@@ -63,10 +63,13 @@ def _shared(entry: dict, keys: list[str]) -> list[str]:
     return sorted(set(keys) & set(entry.get(GAP_HISTORY_KEYS_FIELD, [])))
 
 
+REPEAT_WINDOW = 2  # a repeat needs the last two history lines
+
+
 def consecutive_repeats(d: str | Path) -> list[str]:
     """-> the sorted class keys that the last two history lines both hold; [] with fewer than two lines."""
     entries = _entries(d)
-    if len(entries) < 2:
+    if len(entries) < REPEAT_WINDOW:
         return []
     return _shared(entries[-2], entries[-1].get(GAP_HISTORY_KEYS_FIELD, []))
 

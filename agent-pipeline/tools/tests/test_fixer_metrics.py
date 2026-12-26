@@ -39,7 +39,7 @@ class RecordRunTest(unittest.TestCase):
         self.assertIsNone(rows[0]["cost_usd"])
 
     def test_keeps_reported_tokens_and_cost(self):
-        fixer_metrics.record_run(self.stage_dir, ask_ids=["a1"], start=1.0, end=2.0, status="partial", tokens=1234, cost_usd=0.5)
+        fixer_metrics.record_run(self.stage_dir, ask_ids=["a1"], start=1.0, end=2.0, status="partial", spent=(1234, 0.5))
         rows = self.read_rows()
         self.assertEqual((rows[0]["tokens"], rows[0]["cost_usd"]), (1234, 0.5))
 
@@ -95,7 +95,7 @@ class FeatureRetroFixerLineTest(unittest.TestCase):
     def test_reads_fixer_runs_of_every_phase(self):
         p1 = os.path.join(self.feature_dir, "phases", "p1")
         p2 = os.path.join(self.feature_dir, "phases", "p2")
-        fixer_metrics.record_run(p1, ask_ids=["a1"], start=1.0, end=2.0, status="fixed", cost_usd=0.2)
+        fixer_metrics.record_run(p1, ask_ids=["a1"], start=1.0, end=2.0, status="fixed", spent=(None, 0.2))
         fixer_metrics.record_run(p2, ask_ids=["a2"], start=3.0, end=4.0, status="needs-lead")
         self.assertEqual(
             feature_retro.fixer_line(self.feature_dir),

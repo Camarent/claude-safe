@@ -76,10 +76,10 @@ def skip_note(cwd, rec) -> str:
 _TREE_NOW = object()  # record(tree=...) default: hash the tree at the call
 
 
-def record(cwd, argv, rc, now=None, tree=_TREE_NOW, secs=None, level=None, kind=None, env=None) -> None:
+def record(cwd, argv, rc, now=None, tree=_TREE_NOW, timing=(None, None), kind=None, env=None) -> None:
     """Append {run, cmd, tree, base, rc, ts, secs, level, kind} for this gate run; writes nothing when there is no tree or no log path.
     tree: the tree hash taken before the run (a test may write files during it); default: taken now.
-    secs: measured wall seconds of the run (None when the caller did not measure); level: how the run was executed (e.g. parallel, serial);
+    timing: (secs, level): measured wall seconds of the run and how it was executed (e.g. parallel, serial), each None when the caller does not say;
     kind: which gate the run belongs to (GATE_KIND_TASK, GATE_KIND_MERGE, ...; None when the caller does not say);
     env: the project's test_env setting the run had (see env_key)."""
     if tree is _TREE_NOW:
@@ -94,8 +94,8 @@ def record(cwd, argv, rc, now=None, tree=_TREE_NOW, secs=None, level=None, kind=
         "base": _head(cwd),
         "rc": rc,
         "ts": time.time() if now is None else now,
-        "secs": secs,
-        "level": level,
+        "secs": timing[0],
+        "level": timing[1],
         "kind": kind,
         "env": env_key(env),
     }

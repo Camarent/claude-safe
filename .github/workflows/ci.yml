@@ -36,6 +36,8 @@ jobs:
       - run: test -z "$(scripts/dev.sh dead)"
       - run: scripts/dev.sh sec
       - run: scripts/dev.sh ccn
+      - run: scripts/dev.sh ruffbase
+      - run: scripts/dev.sh nolit
       - run: scripts/dev.sh links
       - name: shellcheck over the runner scripts
         run: shellcheck --severity=warning run.sh entrypoint.sh scripts/*.sh
