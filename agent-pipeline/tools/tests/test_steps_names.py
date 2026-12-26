@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import (
+    briefs,
     configuration,
     phases,
     report_marks,
@@ -197,7 +198,7 @@ HEAD_NAMES = [
 ]
 
 
-OWNERS = (configuration, report_marks)  # owners of the moved names that steps.py no longer re-exports
+OWNERS = (briefs, configuration, report_marks)  # owners of the moved names that steps.py no longer re-exports
 RENAMED = {"verify_command": (steps_verify, "command")}  # steps.py called steps_verify.command under this name at HEAD
 STEPS_FAMILY = (
     steps,

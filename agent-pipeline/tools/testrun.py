@@ -331,8 +331,8 @@ def _red_with_artifacts(red, cwd, d, stage, task, started, cfg):
     return verdict, (note + "\n" + GATE_ARTIFACT_LINE.format(folder) if folder else note)
 
 
-def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff, report=""):
-    """-> (verdict word, note). `runner`, `scan` and `diff_fn` are injectable for tests; `report` is the dev report file. A Test line already green on the identical tree is skipped, noted with its run id. A finding of the secret or path gate is FAIL before any Test line runs. Green Test lines then run the empty-test check (`_diff_findings`)."""
+def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=job_diff):
+    """-> (verdict word, note). `runner`, `scan` and `diff_fn` are injectable for tests. A Test line already green on the identical tree is skipped, noted with its run id. A finding of the secret or path gate is FAIL before any Test line runs. Green Test lines then run the empty-test check (`_diff_findings`)."""
     try:
         text = Path(d, WORK_DIR, stage, f"{task}.md").read_text(encoding="utf-8", errors="replace")
     except OSError as e:
@@ -419,7 +419,6 @@ def main(argv=None):
     ap.add_argument("--stage", required=True)
     ap.add_argument("--task", required=True)
     ap.add_argument("--dir", default=".")
-    ap.add_argument("--report", default="", help="the dev report file: its path:line cites go through the cite check")
     ap.add_argument("--repair-env", action="store_true", help="rerun the worktree_setup commands in the job worktree instead of the Test lines")
     a = ap.parse_args(argv)
     if a.repair_env:  # an environment repair: the step that asked for it runs its test again next
@@ -430,7 +429,7 @@ def main(argv=None):
             return 0  # the rerun of the red step shows the state; a second env red goes to the lead
         print("repair done: worktree_setup reran")
         return 0
-    v, note = run(a.stage, a.task, os.path.abspath(a.dir), report=a.report)
+    v, note = run(a.stage, a.task, os.path.abspath(a.dir))
     print(f"VERDICT: {v}\n{note}")
     return 0
 

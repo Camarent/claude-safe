@@ -22,5 +22,4 @@ CITE_PATTERN_SYMBOL_RE = re.compile(
 )  # the value of a `Pattern:` line naming a file and the symbol it holds, no line: group 1 the file, group 2 the symbol
 CITE_DEF_RE = r"\b(?:def|class|function|func|fn|const|let|var)\s+{sym}\b"  # template: a definition of the symbol
 CITE_WORD_RE = r"\b{sym}\b"  # template: any occurrence of the symbol
-CITE_CHECK_DEFAULT = True  # the key when pipeline.json does not set it
 CITE_DIFF_MAX_CHARS = 10**7  # the job diff is read whole (testrun.py): a cut would hide the files past it

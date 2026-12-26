@@ -7,7 +7,7 @@ import hashlib
 import os
 import shlex
 
-from .briefs import ENV_DRY_NO_CCN, last_report_file, plan_fix_prompt, qualityrun_on
+from .briefs import ENV_DRY_NO_CCN, plan_fix_prompt, qualityrun_on
 from .configuration import (
     ARCHITECT,
     CAUSE_DOCFIX,
@@ -211,12 +211,11 @@ def docfix_dispatch(a, task, mine, rid, last) -> dict | None:
 
 
 def run_test_script(a, task, rid, why=f"{TEST_RUN_WHY} (the task's Test lines in its worktree); FAIL goes back to the dev") -> dict:
-    report = last_report_file(getattr(a, "orch_events", None) or [], task["id"])  # the dev report: its cites go through the cite check in testrun.py
     return review_script(
         task,
         rid,
         why,
-        f"{tool_cmd('testrun.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}" + (f" --report {report}" if report else ""),
+        f"{tool_cmd('testrun.py')} --stage {a.stage} --task {task['id']} --dir {getattr(a, 'dir', '.')}",
     )
 
 
