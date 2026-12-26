@@ -14,6 +14,7 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - [profiles](modules/profiles.md) - optional toolchain layers (`profiles/*.Dockerfile`) stacked on the base image.
 - [backlog](modules/backlog.md) - the backlog file and its entry format, the cs-backlog tool (add, move, run ID..., queue-feature), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal, wake order, giving up, notification, timer, the queue of one roadmap per project with features and held features, and the setup how-to; the run notices of the driver and the planner are in [scripts](modules/scripts.md).
 - [pipeline](modules/pipeline.md) - the pipeline's module map: the split tool modules and what each part of a planned stage does.
+- [settings](modules/settings.md) - project settings override order (defaults, `pipeline.json`, `pipeline.local.json`, `PIPELINE_OVERRIDES`) and the per-PC local files in `~/.config/claude-safe/`.
 - [flow](modules/flow.md) - one planned stage in order: plan, waves, checks, review, merge, with each rule at its step.
 - [shell-parser](modules/shell-parser.md) - the one shell parser (`pipeline/shellwords.py`, quote-aware `split_commands`) and the six command splitters pinned against it in `test_shell_parser_table.py`, used by the cmd_guard, review_guard and safeshell guards.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.

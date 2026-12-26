@@ -70,6 +70,15 @@ extend-exclude = [".work", ".uv"]
 
 [tool.ruff.lint]
 # Start narrow so the baseline is readable; widen one rule family per cleanup commit.
+# Rules left off, with the reason:
+# - ARG (unused arguments): noise on callbacks and handlers whose signature a framework fixes.
+# - FBT (boolean positional arguments): noise; a keyword-only flag reads well and the code keeps it.
+# - T20 (print calls): the CLI tools print their output on purpose.
+# - TRY (exception style): noise; the code keeps its explicit handling, and the review checks it.
+# - PTH (pathlib over os.path): churn without a bug fixed; not worth a sweep.
+# - D (docstrings): noise; names carry the meaning, and the docs step writes the prose.
+# - ANN (annotations): covered by mypy and the dev check (strict typing, disallow_untyped_defs).
+# - PLC (import cycles and similar pylint checks): covered by mypy and the dev check.
 select = ["E4", "E7", "E9", "F", "B", "UP", "SIM", "I", "C4", "RUF100", "RUF005", "ISC", "PLE", "RUF059", "RUF001", "PLW", "S", "BLE001", "PGH003", "PGH004", "ERA001", "PLR0915", "PLR0912", "PLR1714", "RET", "A", "PERF", "C901"]
 # S404, S603, S606, S607: the tools drive git, node and lp by design (same skips as bandit in scripts/dev.sh sec: B404, B603, B606, B607)
 ignore = ["S404", "S603", "S606", "S607"]
