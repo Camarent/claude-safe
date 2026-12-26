@@ -1,4 +1,4 @@
-"""steps_gate._gate_veto marker: the judge report written by the REAL writer (escalation_gate.run) with the local model down carries LOCAL_MODEL_DOWN_MARKER, and _gate_veto then calls the Haiku fake. Mutation: change the marker text in the writer only and the test fails."""
+"""steps_gate.gate_veto marker: the judge report written by the REAL writer (escalation_gate.run) with the local model down carries LOCAL_MODEL_DOWN_MARKER, and _gate_veto then calls the Haiku fake. Mutation: change the marker text in the writer only and the test fails."""
 
 import contextlib
 import io
@@ -54,7 +54,7 @@ class GateVetoMarkerTest(unittest.TestCase):
             return "haiku veto reason"
 
         a = SimpleNamespace(stage="s", dir=self.d, session=None)
-        r = steps_gate._gate_veto(a, {"id": "task-1"}, {"file": self.fail_file}, {"file": str(rep)}, haiku=fake_haiku)
+        r = steps_gate.gate_veto(a, {"id": "task-1"}, {"file": self.fail_file}, {"file": str(rep)}, haiku=fake_haiku)
         self.assertEqual(len(calls), 1)
         self.assertIn(LOCAL_MODEL_DOWN_MARKER, calls[0])  # the fake saw the real writer's model-down report
         self.assertEqual(r["action"], "ask_main")
@@ -66,7 +66,7 @@ class GateVetoMarkerTest(unittest.TestCase):
         rep.write_text("VERDICT: FAIL\njudge FAIL: brief broken\n", encoding="utf-8")
         calls: list[str] = []
         a = SimpleNamespace(stage="s", dir=self.d, session=None)
-        r = steps_gate._gate_veto(a, {"id": "task-1"}, {"file": self.fail_file}, {"file": str(rep)}, haiku=lambda p: calls.append(p) or "haiku veto reason")
+        r = steps_gate.gate_veto(a, {"id": "task-1"}, {"file": self.fail_file}, {"file": str(rep)}, haiku=lambda p: calls.append(p) or "haiku veto reason")
         self.assertEqual(calls, [])
         self.assertIn("brief broken", r["message"])
 

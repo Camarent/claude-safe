@@ -26,7 +26,8 @@ from .configuration import (
 from .driver_reexec import reexec_after_merge
 from .event_links import batch_covered
 from .phases import merge_prompt
-from .steps import history, last_verdict, run_phase, step
+from .steps_history import history
+from .steps_phase import last_verdict, run_phase, step
 from .util import append_event, paths, read_text, run_py, swallowed
 from .worktrees import job_info
 

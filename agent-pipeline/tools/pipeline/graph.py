@@ -27,8 +27,10 @@ from .phases import final_phases
 from .plan_files import earlier_phase_tasks_mds, is_finish_phase
 from .plan_limit_rule import in_phase_dir, limit_rule_text
 from .run import Run
-from .steps import history, last_verdict, next_step, run_phase, step
+from .steps import next_step
 from .steps_fields import dispatch_kinds, step_kind
+from .steps_history import history
+from .steps_phase import last_verdict, run_phase, step
 from .tasks import depends_problem, parse_flags, parse_tasks
 from .util import paths, read_jsonl
 from .worktrees import job_info, tasks_merged

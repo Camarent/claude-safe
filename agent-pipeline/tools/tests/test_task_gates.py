@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import taskgates
-from pipeline import briefs, steps, steps_gate, worktree_base, worktree_marks
+from pipeline import briefs, steps_dispatch, steps_gate, worktree_base, worktree_marks
 from pipeline.configuration.layout import SCOPE_WHY
 from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, gate, gate_rep
 
@@ -89,7 +89,7 @@ class GateSequenceTest(_SeqBase):
         self.cfg(gates=[])
         self.assertEqual(briefs.gates_note(self.a), "")
         self.cfg(gates=[], each=[{"name": "e", "glob": "*", "cmd": "true"}])  # each alone still means the driver runs them
-        self.assertTrue(steps.task_gates_on(self.a))
+        self.assertTrue(steps_dispatch.task_gates_on(self.a))
 
     def test_dev_done_without_gates_line_is_fine_with_driver_gates(self):
         rep = Path(self.d, "d.md")

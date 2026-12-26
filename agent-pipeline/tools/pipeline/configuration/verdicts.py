@@ -19,7 +19,7 @@ MISSING_HARNESS_PHRASES = (  # lowercase whole phrases of a dev ESCALATE reason 
     "missing fixture",
     "fixture is missing",
 )
-LOCAL_MODEL_DOWN_MARKER = "local model down"  # report text that marks a step whose local model was down: plan_context digest lines, the escalation gate's skip line, steps_gate._gate_veto's Haiku-fallback trigger
+LOCAL_MODEL_DOWN_MARKER = "local model down"  # report text that marks a step whose local model was down: plan_context digest lines, the escalation gate's skip line, steps_gate.gate_veto's Haiku-fallback trigger
 NO_DIFF_NOTE = "job-diff checks skipped: the job diff is unavailable"  # the skip note of every job-diff check when the diff cannot be read
 NO_TEST_NOTE = "test run skipped: the task has no Test line"  # the note of a task with no Test line: nothing ran
 NO_COMMIT_NOTE = "FAIL: the dev reported DONE but its job branch has no commit (job worktree {root}): commit the work in the job worktree, then report DONE again"  # the FAIL of a DONE dev whose brief predicts code and whose job holds no commit; {root} is the job worktree root

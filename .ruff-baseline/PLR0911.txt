@@ -11,9 +11,9 @@ PLR0911	agent-pipeline/tools/pipeline/steps.py	_after_script	1
 PLR0911	agent-pipeline/tools/pipeline/steps.py	_after_taskgates	1
 PLR0911	agent-pipeline/tools/pipeline/steps.py	_after_test	1
 PLR0911	agent-pipeline/tools/pipeline/steps.py	_script_followup	1
-PLR0911	agent-pipeline/tools/pipeline/steps_phase.py	_next_webtest	1
-PLR0911	agent-pipeline/tools/pipeline/steps_research.py	_next_research	1
-PLR0911	agent-pipeline/tools/pipeline/steps_review.py	_after_reviewer	1
+PLR0911	agent-pipeline/tools/pipeline/steps_phase.py	next_webtest	1
+PLR0911	agent-pipeline/tools/pipeline/steps_research.py	next_research	1
+PLR0911	agent-pipeline/tools/pipeline/steps_review.py	after_reviewer	1
 PLR0911	agent-pipeline/tools/pipeline/vibe_confine.py	_cd_reason	1
 PLR0911	agent-pipeline/tools/pipeline/shellwords.py	_unquoted_step	1
 PLR0911	agent-pipeline/tools/research_apply.py	apply	1

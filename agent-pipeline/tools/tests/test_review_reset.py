@@ -8,7 +8,7 @@ import unittest.mock
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, driver, steps, steps_review, worktree, worktree_base, worktree_marks, worktrees
+from pipeline import briefs, claude, driver, steps, steps_dispatch, steps_review, worktree, worktree_base, worktree_marks, worktrees
 from pipeline import session as session_mod
 from pipeline.configuration import ENV_REVIEW_DIR
 
@@ -173,12 +173,12 @@ class ReviewResetTest(unittest.TestCase):
     def test_dirty_goes_back_to_dev_then_reviewer_then_cap(self):
         task = {"id": TASK}
         open(f"{self.job}/f", "w").write("d")
-        with unittest.mock.patch.dict(os.environ, {steps.ENV_DRY_NO_CCN: "1"}):
-            d = steps._disp_reviewer(self.a, task, "a1", [])
+        with unittest.mock.patch.dict(os.environ, {briefs.ENV_DRY_NO_CCN: "1"}):
+            d = steps_dispatch.disp_reviewer(self.a, task, "a1", [])
             self.assertEqual(d["agent"], "dev")
             self.assertIn("f", open(d["prompt"].split("fix the findings in ")[1].split(" first")[0]).read())
             sh("-C", self.job, "checkout", "--", "f")
-            self.assertEqual(steps._disp_reviewer(self.a, task, "a2", [])["agent"], "reviewer")
+            self.assertEqual(steps_dispatch.disp_reviewer(self.a, task, "a2", [])["agent"], "reviewer")
             open(f"{self.job}/f", "w").write("d")
             done = {"ev": "report", "role": "dev", "verdict": "DONE", "id": "a0", "file": "x"}
             disp = {"ev": "dispatch", "role": "dev", "model": "haiku", "id": "a0"}

@@ -1,4 +1,4 @@
-"""The steps readers that moved from report text to marks (steps_gate._plan_gap, steps_gate._gate_veto, steps._no_fix, steps._gap_text,
+"""The steps readers that moved from report text to marks (steps_gate.plan_gap, steps_gate.gate_veto, steps._no_fix, steps._gap_text,
 steps_review GATES_LINE, DIFF_SHA_RE and nit_only): stored marks decide although the report file lacks the line; an event with no stored
 marks gives the old text reading; a replanned report keeps the stored route; a retry's newest report decides; the route of one event does
 not depend on the other events' order or on the task's wave."""
@@ -57,19 +57,19 @@ class ReportMarksStepsTest(unittest.TestCase):
 
     def test_stored_plan_gap_decides_when_file_lacks_the_line(self):
         last = self._report("dev-1.md", PLAIN_TEXT, ESCALATE, stored=PLAN_GAP_TEXT)
-        self.assertTrue(steps_gate._plan_gap(last))
+        self.assertTrue(steps_gate.plan_gap(last))
 
     def test_event_without_marks_reads_the_text_as_before(self):
-        self.assertFalse(steps_gate._plan_gap(self._report("dev-2.md", PLAIN_TEXT, ESCALATE)))
-        self.assertTrue(steps_gate._plan_gap(self._report("dev-3.md", PLAN_GAP_TEXT, ESCALATE)))
+        self.assertFalse(steps_gate.plan_gap(self._report("dev-2.md", PLAIN_TEXT, ESCALATE)))
+        self.assertTrue(steps_gate.plan_gap(self._report("dev-3.md", PLAN_GAP_TEXT, ESCALATE)))
 
     def test_replanned_report_keeps_the_stored_route(self):
         self._plan({"task-1": 1})
         last = self._report("dev-4.md", PLAN_GAP_TEXT, ESCALATE, stored=PLAN_GAP_TEXT)
-        before = steps_gate._plan_gap(last)
+        before = steps_gate.plan_gap(last)
         self._plan({"task-1": 9})  # TASKS.md and the task file rewritten after the report event: the task moved to another wave
         Path(last["file"]).write_text("replanned: the report was rewritten after the event\n", encoding="utf-8")
-        self.assertEqual(steps_gate._plan_gap(last), before)
+        self.assertEqual(steps_gate.plan_gap(last), before)
         self.assertTrue(before)
 
     def test_retry_newest_report_decides(self):
@@ -91,11 +91,11 @@ class ReportMarksStepsTest(unittest.TestCase):
         names = ["t1-dev.md", "t2-dev.md", "t3-dev.md"]
         orders = [names, names[::-1], ["t2-dev.md", "t3-dev.md", "t1-dev.md"]]
         for order in orders:
-            routes = {n: bool(steps_gate._plan_gap(events[n])) for n in order}
+            routes = {n: bool(steps_gate.plan_gap(events[n])) for n in order}
             self.assertEqual(routes, expected)
         self._plan({"t1": 2, "t2": 3, "t3": 1})  # tasks moved to other waves between the events
         for order in orders:
-            self.assertEqual({n: bool(steps_gate._plan_gap(events[n])) for n in order}, expected)
+            self.assertEqual({n: bool(steps_gate.plan_gap(events[n])) for n in order}, expected)
 
     def test_stored_no_fix_decides_when_file_lacks_the_line(self):
         last = self._report("dev-7.md", PLAIN_TEXT, BLOCKED, stored=NO_FIX_TEXT)
@@ -118,15 +118,15 @@ class ReportMarksStepsTest(unittest.TestCase):
     def test_stored_gate_veto_decides_when_file_lacks_the_line(self):
         rep = self._report("gate-1.md", PLAIN_TEXT, FAIL, role="gate", stored=GATE_TEXT)
         fail = {"file": os.path.join(self.d, "fail.md")}
-        msg = steps_gate._gate_veto(self.a, {"id": "task-1"}, fail, rep)["message"]
+        msg = steps_gate.gate_veto(self.a, {"id": "task-1"}, fail, rep)["message"]
         self.assertIn("plan error: brief wrong; the brief must change", msg)
 
     def test_event_without_marks_gate_veto_reads_the_text(self):
         fail = {"file": os.path.join(self.d, "fail.md")}
         plain = self._report("gate-2.md", PLAIN_TEXT, FAIL, role="gate")
-        self.assertIn("(no reason)", steps_gate._gate_veto(self.a, {"id": "task-1"}, fail, plain)["message"])
+        self.assertIn("(no reason)", steps_gate.gate_veto(self.a, {"id": "task-1"}, fail, plain)["message"])
         judged = self._report("gate-3.md", GATE_TEXT, FAIL, role="gate")
-        self.assertIn("plan error: brief wrong; the brief must change", steps_gate._gate_veto(self.a, {"id": "task-1"}, fail, judged)["message"])
+        self.assertIn("plan error: brief wrong; the brief must change", steps_gate.gate_veto(self.a, {"id": "task-1"}, fail, judged)["message"])
 
 
 class ReviewReadersTest(unittest.TestCase):
@@ -138,7 +138,7 @@ class ReviewReadersTest(unittest.TestCase):
         self.d = tmp.name
         self.a = SimpleNamespace(stage="s", dir=self.d, session=None)
         self.task = {"id": "task-1"}
-        disp = mock.patch.object(steps_review, "_disp", return_value=DISP_RESULT)
+        disp = mock.patch.object(steps_review, "dispatch_task", return_value=DISP_RESULT)
         self.disp = disp.start()
         self.addCleanup(disp.stop)
 
@@ -149,7 +149,7 @@ class ReviewReadersTest(unittest.TestCase):
             mock.patch.object(steps_review, "project", return_value={}),
             mock.patch.object(steps_review, "gates_of", return_value=["lint"]),
         ):
-            self.assertIsNone(steps_review._gates_rework(self.a, self.task, [done], "r1"))
+            self.assertIsNone(steps_review.gates_rework(self.a, self.task, [done], "r1"))
         self.disp.assert_not_called()
 
     def test_event_without_marks_gates_line_reads_the_text(self):
@@ -159,7 +159,7 @@ class ReviewReadersTest(unittest.TestCase):
             mock.patch.object(steps_review, "project", return_value={}),
             mock.patch.object(steps_review, "gates_of", return_value=["lint"]),
         ):
-            self.assertEqual(steps_review._gates_rework(self.a, self.task, [plain], "r1"), DISP_RESULT)
+            self.assertEqual(steps_review.gates_rework(self.a, self.task, [plain], "r1"), DISP_RESULT)
         self.disp.assert_called_once()
 
     def _pre_fail(self, name, stored=None):
@@ -172,21 +172,21 @@ class ReviewReadersTest(unittest.TestCase):
     def test_stored_diff_sha_decides_when_file_lacks_the_line(self):
         sha = hashlib.sha256(DIFF.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN]
         evs = self._pre_fail("pre-1.md", stored=f"diff-sha: {sha}\n")
-        with mock.patch.object(steps_review, "_pre_review_diff", return_value=DIFF):
-            self.assertTrue(steps_review._prereview_done(self.a, self.task, evs))
+        with mock.patch.object(steps_review, "pre_review_diff", return_value=DIFF):
+            self.assertTrue(steps_review.prereview_done(self.a, self.task, evs))
 
     def test_event_without_marks_diff_sha_reads_the_text(self):
         sha = hashlib.sha256(DIFF.encode("utf-8")).hexdigest()[:DIFF_SHA_LEN]
-        with mock.patch.object(steps_review, "_pre_review_diff", return_value=DIFF), mock.patch.object(steps_review, "_files_unchanged", return_value=False):
-            self.assertFalse(steps_review._prereview_done(self.a, self.task, self._pre_fail("pre-2.md")))
+        with mock.patch.object(steps_review, "pre_review_diff", return_value=DIFF), mock.patch.object(steps_review, "files_unchanged", return_value=False):
+            self.assertFalse(steps_review.prereview_done(self.a, self.task, self._pre_fail("pre-2.md")))
             evs = self._pre_fail("pre-3.md")
             Path(evs[1]["file"]).write_text(f"VERDICT: FAIL\ndiff-sha: {sha}\n", encoding="utf-8")
-            self.assertTrue(steps_review._prereview_done(self.a, self.task, evs))
+            self.assertTrue(steps_review.prereview_done(self.a, self.task, evs))
 
     def test_stored_nit_only_decides_when_file_lacks_the_nit_text(self):
         last = _event(self.d, "rev-n1.md", REAL, FAIL, role="reviewer", stored=NITS)
         log = mock.Mock()
-        out = steps_review._after_reviewer(self.a, self.task, [last], "r9", SimpleNamespace(rounds=steps_review.NIT_TIER_ROUNDS), last, self.disp, 0, log)
+        out = steps_review.after_reviewer(self.a, self.task, [last], "r9", SimpleNamespace(rounds=steps_review.NIT_TIER_ROUNDS), last, self.disp, 0, log)
         self.assertIsNone(out)
         self.assertEqual(log.call_args.args[1]["verdict"], PASS)
         self.disp.assert_not_called()
@@ -194,7 +194,7 @@ class ReviewReadersTest(unittest.TestCase):
     def test_event_without_marks_nit_only_reads_the_text(self):
         last = _event(self.d, "rev-n2.md", NITS, FAIL, role="reviewer")
         log = mock.Mock()
-        out = steps_review._after_reviewer(self.a, self.task, [last], "r9", SimpleNamespace(rounds=steps_review.NIT_TIER_ROUNDS), last, self.disp, 0, log)
+        out = steps_review.after_reviewer(self.a, self.task, [last], "r9", SimpleNamespace(rounds=steps_review.NIT_TIER_ROUNDS), last, self.disp, 0, log)
         self.assertIsNone(out)
         self.assertEqual(log.call_args.args[1]["verdict"], PASS)
 

@@ -45,7 +45,8 @@ from .configuration import (
     webtest_tools_missing,
 )
 from .plan_files import task_paths
-from .steps import history, last_verdict, step
+from .steps_history import history
+from .steps_phase import last_verdict, step
 from .util import read_text
 
 

@@ -1,4 +1,4 @@
-"""Every module-level name of pipeline/steps.py at HEAD stays importable from pipeline.steps after the split (the moved names are re-exported)."""
+"""Every module-level name of pipeline/steps.py at HEAD still exists in pipeline.steps or a steps_* module after the split (the moved names are not re-exported)."""
 
 import os
 import sys
@@ -7,7 +7,24 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import phases, steps, tasks
+from pipeline import (
+    configuration,
+    phases,
+    report_marks,
+    steps,
+    steps_dispatch,
+    steps_docfix,
+    steps_env,
+    steps_fields,
+    steps_finaltest,
+    steps_gate,
+    steps_history,
+    steps_phase,
+    steps_research,
+    steps_review,
+    steps_verify,
+    tasks,
+)
 from pipeline.configuration import ACCEPTANCE_STEP
 
 # public and underscore names of steps.py before the split (defs, classes, assigns and imports), pinned as they were
@@ -60,68 +77,68 @@ HEAD_NAMES = [
     "VERIFY_WHY",
     "WEB_TESTER",
     "WORK_DIR",
-    "_TaskState",
+    "TaskState",
     "_after_dev",
     "_after_dev_other",
     "_after_plan_fix",
-    "_after_retry",
-    "_after_reviewer",
+    "after_retry",
+    "after_reviewer",
     "_after_script",
-    "_after_task_gates_red",
+    "after_task_gates_red",
     "_after_taskgates",
     "_after_test",
     "_after_verify",
     "_checks_blocked",
-    "_dirty_rework",
-    "_disp",
-    "_disp_reviewer",
-    "_docfix_dispatch",
+    "dirty_rework",
+    "dispatch_task",
+    "disp_reviewer",
+    "docfix_dispatch",
     "_docfix_done",
     "_env_red",
     "_evidence_green",
-    "_extra_round",
-    "_extra_rounds_ran",
-    "_failed_review_reports",
-    "_failed_rounds",
-    "_files_unchanged",
+    "extra_round",
+    "extra_rounds_ran",
+    "failed_review_reports",
+    "failed_rounds",
+    "files_unchanged",
     "_gap_text",
-    "_gate",
-    "_gate_files",
-    "_gate_script",
-    "_gate_veto",
-    "_gates_rework",
-    "_is_lead_retry",
-    "_is_report",
-    "_judge_applies",
-    "_lead_retry_prefix",
+    "run_gate",
+    "gate_files",
+    "gate_script",
+    "gate_veto",
+    "gates_rework",
+    "is_lead_retry",
+    "is_role_report",
+    "judge_applies",
+    "lead_retry_prefix",
     "_main_dirt_cleared",
-    "_next_research",
+    "next_research",
     "_next_step",
-    "_next_webtest",
-    "_no_commit_ask",
-    "_no_edit_first_run",
+    "next_webtest",
+    "no_commit_ask",
+    "no_edit_first_run",
     "_no_fix",
-    "_paid_dev_retry",
-    "_phase_dispatch",
-    "_phase_failed_ask",
-    "_plan_error",
-    "_plan_fix",
-    "_plan_gap",
-    "_prereview_done",
-    "_quality_or_review",
-    "_reports",
-    "_research_ask",
+    "paid_dev_retry",
+    "phase_dispatch",
+    "phase_failed_ask",
+    "plan_error",
+    "plan_fix",
+    "plan_gap",
+    "prereview_done",
+    "quality_or_review",
+    "role_reports",
+    "research_ask",
     "_reviewer_before",
-    "_reviewer_reports",
-    "_script",
+    "reviewer_reports",
+    "review_script",
     "_script_followup",
     "_taskgate_fails",
     "_taskgates_all",
-    "_taskgates_script",
+    "taskgates_script",
     "_test_run",
-    "_test_run_script",
-    "_to_review",
-    "_tries",
+    "run_test_script",
+    "to_review",
+    "role_tries",
     "append_event",
     "append_jsonl",
     "blocked_for_checks",
@@ -180,10 +197,31 @@ HEAD_NAMES = [
 ]
 
 
+OWNERS = (configuration, report_marks)  # owners of the moved names that steps.py no longer re-exports
+RENAMED = {"verify_command": (steps_verify, "command")}  # steps.py called steps_verify.command under this name at HEAD
+STEPS_FAMILY = (
+    steps,
+    steps_dispatch,
+    steps_docfix,
+    steps_env,
+    steps_fields,
+    steps_finaltest,
+    steps_gate,
+    steps_history,
+    steps_phase,
+    steps_research,
+    steps_review,
+    steps_verify,
+)
+
+
 class StepsNamesTest(unittest.TestCase):
-    def test_head_names_importable_from_steps(self):
-        missing = [n for n in HEAD_NAMES if not hasattr(steps, n)]
+    def test_head_names_defined_in_steps_family(self):
+        # the moved names have no re-export in pipeline.steps: each one lives on its owner module
+        missing = [n for n in HEAD_NAMES if n not in RENAMED and not any(hasattr(m, n) for m in STEPS_FAMILY + OWNERS)]
         self.assertEqual(missing, [])
+        for name, (module, attr) in RENAMED.items():
+            self.assertTrue(hasattr(module, attr), name)
 
 
 class _Stage:

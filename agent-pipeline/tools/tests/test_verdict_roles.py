@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, steps, verdicts
+from pipeline import cli_orch, steps, steps_history, verdicts
 from pipeline.configuration import (
     AGENTS_DIR,
     BLOCKED,
@@ -200,7 +200,7 @@ class NitOnlyAfterFailedRounds(_SeqBase):
 
     def after(self, mine):
         self.a.orch_events = mine
-        s = steps._TaskState(self.a, TASK, mine)
+        s = steps_history.TaskState(self.a, TASK, mine)
         return steps._after_reviewer(self.a, TASK, mine, "a9", s, mine[-1])
 
     def test_nit_only_second_fail_passes_with_notes_and_logs_the_nits_file(self):

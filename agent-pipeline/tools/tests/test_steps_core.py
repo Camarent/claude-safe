@@ -7,7 +7,7 @@ import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps
+from pipeline import steps, steps_gate, steps_phase
 from pipeline.configuration import DONE, GATE_PLAN_ERROR
 
 
@@ -18,7 +18,7 @@ class GateVeto(unittest.TestCase):
             with open(rep, "w", encoding="utf-8") as fh:
                 fh.write(text)
             a = types.SimpleNamespace(dir=d, stage="s", orch_events=[])
-            return steps._gate_veto(a, {"id": "task-1"}, {"file": "fail.md"}, {"file": rep})
+            return steps_gate.gate_veto(a, {"id": "task-1"}, {"file": "fail.md"}, {"file": rep})
 
     def test_plan_error_verdict_sends_the_brief_back_to_the_lead(self):
         r = self._veto(f"VERDICT: FAIL\njudge FAIL [{GATE_PLAN_ERROR}]: the brief is wrong\n")
@@ -34,7 +34,7 @@ class GateVeto(unittest.TestCase):
 class RunPhase(unittest.TestCase):
     def test_unsatisfied_steps_dispatch_with_ids_after_n(self):
         a = types.SimpleNamespace(dir=".", stage="s")
-        r = steps.run_phase(a, [], [steps.step("x", "script", None, "cmd x", [DONE]), steps.step("y", "script", None, "cmd y", [DONE])], 4)
+        r = steps_phase.run_phase(a, [], [steps_phase.step("x", "script", None, "cmd x", [DONE]), steps_phase.step("y", "script", None, "cmd y", [DONE])], 4)
         assert r is not None  # the two unsatisfied steps dispatch; None would fail the lines below
         self.assertEqual(r["action"], "dispatch")
         self.assertEqual([d["id"] for d in r["dispatches"]], ["a5", "a6"])
@@ -42,8 +42,8 @@ class RunPhase(unittest.TestCase):
 
     def test_pause_step_asks_the_lead_with_its_prompt(self):
         a = types.SimpleNamespace(dir=".", stage="s")
-        pause = {**steps.step("p", "lead", None, "merge to master?", [DONE]), "pause": True}
-        r = steps.run_phase(a, [], [pause], 0)
+        pause = {**steps_phase.step("p", "lead", None, "merge to master?", [DONE]), "pause": True}
+        r = steps_phase.run_phase(a, [], [pause], 0)
         self.assertEqual(r, {"action": "ask_main", "message": "merge to master?"})
 
 
@@ -54,7 +54,7 @@ class WebtestType(unittest.TestCase):
             os.makedirs(sd)
             with open(os.path.join(sd, "task-1.md"), "w", encoding="utf-8") as fh:
                 fh.write(f"# task-1\n{header}\n")
-            return steps.is_webtest(types.SimpleNamespace(dir=d, stage="s"), {"id": "task-1"})
+            return steps_phase.is_webtest(types.SimpleNamespace(dir=d, stage="s"), {"id": "task-1"})
 
     def test_webtest_header_is_a_webtest_task(self):
         self.assertTrue(self._is_webtest("Type: webtest"))

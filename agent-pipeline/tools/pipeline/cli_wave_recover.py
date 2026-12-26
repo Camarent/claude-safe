@@ -1,0 +1,70 @@
+"""Stale-session recovery of the wave driver: an unreported dispatch gets an automatic re-run (cli_wave.recover_unreported re-exports it)."""
+
+import os
+import signal
+from pathlib import Path
+
+from .configuration import (
+    EV_DISPATCH,
+    EV_RETRY,
+    PGID_FILE_NAME,
+    RERUN_FROM,
+    STALE_RERUN_MAX,
+    UNREPORTED_RERUN_NOTE,
+)
+from .util import append_event, read_jsonl, unreported
+
+
+def _stale_reruns(evs, task, role):
+    """-> how many automatic re-runs (stale retries) this task and role already got."""
+    return sum(1 for x in evs if x["ev"] == EV_RETRY and x.get("stale") and x.get("task") == task and x.get("role") == role)
+
+
+def _kill_stale_sessions(w):
+    """Kill the process groups listed in the stage's pgid file (sessions a dead driver left running), then remove the file. -> number killed."""
+    path = os.path.join(w, PGID_FILE_NAME)
+    try:
+        with open(path, encoding="utf-8") as f:
+            pids = [int(ln) for ln in f if ln.strip().isdigit()]
+    except FileNotFoundError:
+        return 0
+    killed = 0
+    for pid in pids:
+        try:
+            os.killpg(pid, signal.SIGKILL)  # each session leads its own group (start_new_session)
+            killed += 1
+        except ProcessLookupError:  # already gone
+            continue
+        except PermissionError:  # pid reused by another user's process: not ours to kill
+            continue
+    Path(path).unlink(missing_ok=True)
+    return killed
+
+
+def recover_unreported(c) -> int:
+    """A dispatch with no report and no later retry/skip/dispatch of its task means the driver died while it ran: give it an automatic re-run (per task and role, up to STALE_RERUN_MAX) instead of asking the lead. Live sessions of the dead driver are killed first. -> number re-run."""
+    evs = read_jsonl(c.log)
+    open_ids = set(unreported(evs))
+    if not open_ids:
+        return 0
+    _kill_stale_sessions(c.w)
+    n = 0
+    for e in evs:
+        if e["ev"] != EV_DISPATCH or e["id"] not in open_ids:
+            continue
+        if _stale_reruns(evs, e["task"], e.get("role")) >= STALE_RERUN_MAX:
+            continue  # re-run as often as the setting says: then it is the lead's call
+        append_event(
+            c.log,
+            {
+                "ev": "retry",
+                "task": e["task"],
+                "role": e.get("role", ""),
+                "stale": True,
+                "id": e["id"],
+                "note": UNREPORTED_RERUN_NOTE,
+                **RERUN_FROM.get(e.get("role"), {}),
+            },
+        )
+        n += 1
+    return n

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps, worktree_base, worktree_marks, worktree_repair
+from pipeline import steps, steps_review, worktree_base, worktree_marks, worktree_repair
 from pipeline.configuration import work_branch
 from pipeline.configuration.verdicts import DONE
 from tests.support.tmpdirs import tracked_tmpdir
@@ -134,7 +134,7 @@ class AfterDevRepairTest(unittest.TestCase):
         patches = [
             mock.patch.object(steps, "repair_mode_changes", side_effect=lambda *args: calls.append(args)),
             mock.patch.object(steps, "testrun_on", return_value=False),
-            mock.patch.object(steps, "_quality_or_review", return_value="next"),
+            mock.patch.object(steps_review, "quality_or_review", return_value="next"),
         ]
         for p in patches:
             p.start()

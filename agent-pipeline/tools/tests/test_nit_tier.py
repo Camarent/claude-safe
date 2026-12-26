@@ -28,7 +28,7 @@ class NitTierTest(unittest.TestCase):
     def _run(self, rounds, text, extra_rounds=0):
         with open(self.last["file"], "w", encoding="utf-8") as f:
             f.write(text)
-        return steps_review._after_reviewer(
+        return steps_review.after_reviewer(
             self.a, self.task, [self.last], "r9", types.SimpleNamespace(rounds=rounds), self.last, self.disp, extra_rounds, self.log
         )
 

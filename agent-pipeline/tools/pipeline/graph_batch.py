@@ -9,7 +9,8 @@ from .configuration import EV_SKIP, MAX_PARALLEL_TASKS_DEFAULT, MAX_PARALLEL_TAS
 from .graph_merge_steps import ladder_done
 from .graph_ready import GraphTask, mergeable, startable
 from .plan_files import task_path_modes
-from .steps import history, next_step
+from .steps import next_step
+from .steps_history import history
 from .util import paths
 from .worktrees import tasks_merged
 

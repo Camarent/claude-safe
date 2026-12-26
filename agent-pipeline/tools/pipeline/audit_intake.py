@@ -26,8 +26,9 @@ from .configuration.verdicts import (
     NITS_RETRY_KEY,
 )
 from .nits_store import NitsError, nits_folder, read_nits, split_stage
-from .steps import history, last_verdict
 from .steps_fields import kind_of_task
+from .steps_history import history
+from .steps_phase import last_verdict
 from .util import append_event, work_path, write_text
 from .verdicts import status_block
 

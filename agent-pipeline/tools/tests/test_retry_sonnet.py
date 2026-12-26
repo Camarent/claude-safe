@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps
+from pipeline import report_marks, steps, steps_dispatch, steps_history
 from tests.support.task_gates import TASK, _SeqBase, dev, ev
 
 
@@ -20,17 +20,17 @@ class PlanGapReTest(unittest.TestCase):
             "VERDICT: ESCALATE: PLAN GAP - x",
             "   ESCALATE: PLAN GAP: x",
         ):
-            self.assertTrue(steps.PLAN_GAP_RE.search("head\n" + t + "\n"), t)
+            self.assertTrue(report_marks.PLAN_GAP_RE.search("head\n" + t + "\n"), t)
 
     def test_decoys_do_not_match(self):
         for t in ("ESCALATE: planning is hard", "there is a plan gap in the sentence", "see ESCALATE: PLAN GAP: x", "ESCALATE: PLAN GAPS x"):
-            self.assertIsNone(steps.PLAN_GAP_RE.search(t + "\n"), t)
+            self.assertIsNone(report_marks.PLAN_GAP_RE.search(t + "\n"), t)
 
 
 class LeadRetryTest(_SeqBase):
     def nxt(self, evs, task=TASK):  # like graph.decide: the whole log in a.orch_events, history() for the step
         self.a.orch_events = evs
-        return steps.next_step(self.a, task, steps.history(evs, task["id"]), "a9")
+        return steps.next_step(self.a, task, steps_history.history(evs, task["id"]), "a9")
 
     def rep(self, verdict, role="dev", i="a1"):
         return ev("report", id=i, role=role, verdict=verdict, file="d.md")
@@ -73,7 +73,7 @@ class LeadRetryTest(_SeqBase):
 
     def test_sonnet_counts_as_a_try(self):
         evs = [dev("a1"), self.rep("ESCALATE"), self.retry(), dev("a3", "sonnet")]
-        self.assertEqual(steps._tries(steps.history(evs, TASK["id"]), "dev", "sonnet"), 1)
+        self.assertEqual(steps_dispatch.role_tries(steps_history.history(evs, TASK["id"]), "dev", "sonnet"), 1)
 
 
 if __name__ == "__main__":

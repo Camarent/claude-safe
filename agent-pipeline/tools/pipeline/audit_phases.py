@@ -64,7 +64,8 @@ from .configuration import (
 )
 from .entry import name_of_stage
 from .phase_context import brief_digest
-from .steps import history, last_verdict, step
+from .steps_history import history
+from .steps_phase import last_verdict, step
 from .util import append_event, paths, read_text, work_path, write_text
 
 

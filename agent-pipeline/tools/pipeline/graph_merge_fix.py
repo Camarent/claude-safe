@@ -24,7 +24,8 @@ from .configuration import (
     work_branch,
 )
 from .e1 import model_for
-from .steps import history, last_verdict, run_phase, step
+from .steps_history import history
+from .steps_phase import last_verdict, run_phase, step
 from .util import append_event, paths, read_jsonl, read_text
 from .worktrees import job_info, tasks_merged
 

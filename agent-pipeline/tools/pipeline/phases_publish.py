@@ -25,7 +25,7 @@ from .configuration import (
     tool_cmd,
 )
 from .phases_test import _serve_stop_step
-from .steps import ops_as_script, step
+from .steps_phase import ops_as_script, step
 
 
 def _push_master(c):

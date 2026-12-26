@@ -24,7 +24,7 @@ from pipeline.configuration import (
     REVIEWER,
 )
 from pipeline.steps import _reviewer_before
-from pipeline.steps_gate import _gate_after_failure
+from pipeline.steps_gate import gate_after_failure
 from pipeline.steps_review import _job_check_script, _scope_script
 
 TASK = {"id": "t1"}
@@ -68,15 +68,15 @@ class ReviewerScanByKey(unittest.TestCase):
 
 class GateScanByKey(unittest.TestCase):
     def setUp(self):
-        self.veto = mock.patch("pipeline.steps_gate._gate_veto", return_value="VETO").start()
-        self.script = mock.patch("pipeline.steps_gate._gate_script", return_value="SCRIPT").start()
+        self.veto = mock.patch("pipeline.steps_gate.gate_veto", return_value="VETO").start()
+        self.script = mock.patch("pipeline.steps_gate.gate_script", return_value="SCRIPT").start()
         self.addCleanup(mock.patch.stopall)
 
     def test_gate_dispatched_before_failure_found_by_key(self):
         # the gate's key names the failure x, but the gate stands before x in the log: position alone would dispatch a second gate
         fail = _rep("x", DEV, FAIL)
         log = [_disp("g1", REVIEWER, answers="x", cause=CAUSE_ESCALATION_GATE), _rep("g1", REVIEWER, FAIL), fail]
-        self.assertEqual(_gate_after_failure(_a(log), TASK, log, "rid", fail, "R"), "VETO")
+        self.assertEqual(gate_after_failure(_a(log), TASK, log, "rid", fail, "R"), "VETO")
         self.script.assert_not_called()
 
     def test_gate_reached_through_later_report_found_no_second_dispatch(self):
@@ -89,13 +89,13 @@ class GateScanByKey(unittest.TestCase):
             _disp("g1", REVIEWER, answers="y", cause=CAUSE_ESCALATION_GATE),
             _rep("g1", REVIEWER, FAIL),
         ]
-        self.assertEqual(_gate_after_failure(_a(log), TASK, log, "rid", fail, "R"), "VETO")
+        self.assertEqual(gate_after_failure(_a(log), TASK, log, "rid", fail, "R"), "VETO")
         self.script.assert_not_called()
 
     def test_gate_without_key_found_by_position(self):
         fail = _rep("x", DEV, FAIL)
         log = [fail, _disp("g1", REVIEWER, cause=CAUSE_ESCALATION_GATE), _rep("g1", REVIEWER, FAIL)]
-        self.assertEqual(_gate_after_failure(_a(log), TASK, log, "rid", fail, "R"), "VETO")
+        self.assertEqual(gate_after_failure(_a(log), TASK, log, "rid", fail, "R"), "VETO")
         self.script.assert_not_called()
 
 

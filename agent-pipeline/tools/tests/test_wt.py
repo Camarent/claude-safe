@@ -131,10 +131,10 @@ class WtTest(unittest.TestCase):
         worktree_merge.remove(self.t, "s", "task-2", force=True)  # unmerged: a discard
         evs = [json.loads(x) for x in open(log, encoding="utf-8")]
         self.assertEqual([(e["ev"], e["job"]) for e in evs], [("forced_remove", T2)])
-        from pipeline import steps
+        from pipeline import steps_history
 
         self.assertNotIn("task", evs[0])  # the retry ladder reads every event with a `task` and expects a `role` on its dispatches and reports
-        self.assertEqual(steps.history(evs, T2), [])
+        self.assertEqual(steps_history.history(evs, T2), [])
         self.assertIn(f"refusing to remove {T2}", evs[0]["why"])
         r = worktree.create(self.t, "s", "task-3")
         worktree_merge.remove(self.t, "s", "task-3", force=True)  # nothing to lose: no event

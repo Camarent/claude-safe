@@ -11,7 +11,7 @@ from .configuration import (
     WORK_DIR,
     tool_cmd,
 )
-from .steps import step
+from .steps_phase import step
 from .task_text import has_e2e_task
 
 

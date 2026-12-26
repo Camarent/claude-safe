@@ -200,7 +200,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         a = SimpleNamespace(stage="s", dir=self.d, session=session)
         rep_file = Path(self.d, "gate.md")
         rep_file.write_text("VERDICT: FAIL\njudge FAIL: brief broken (local model down)\n", encoding="utf-8")
-        r = steps_gate._gate_veto(a, {"id": "task-1"}, {"file": "f.md"}, {"file": str(rep_file)}, haiku=lambda p: haiku_answer(a, c, self.d, p))
+        r = steps_gate.gate_veto(a, {"id": "task-1"}, {"file": "f.md"}, {"file": str(rep_file)}, haiku=lambda p: haiku_answer(a, c, self.d, p))
         self.assertEqual(r["action"], "ask_main")
         self.assertIn(HAIKU_TEXT, r["message"])
         self.assertEqual(len(calls), 1)

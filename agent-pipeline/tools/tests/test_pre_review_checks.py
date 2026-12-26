@@ -71,7 +71,7 @@ class ReviewChecksDispatchTest(_SeqBase):
 
     def test_empty_diff_check_is_skipped_for_report_and_research_tasks(self):
         for kind in ("report", "research"):
-            with self.subTest(kind=kind), mock.patch.object(steps_review, "_task_type", return_value=kind):
+            with self.subTest(kind=kind), mock.patch.object(steps_review, "task_type", return_value=kind):
                 self.assertNotEqual(self.nxt(self.dev_done(), TASK)["why"], EMPTY_DIFF_WHY)
 
     def test_empty_diff_after_the_send_backs_asks_main_never_the_reviewer(self):

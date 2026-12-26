@@ -221,9 +221,7 @@ from .phases_test import (
 )
 from .plan_files import acceptance_items, is_finish_phase
 from .plan_files import task_paths as task_paths
-from .steps import history as history
-from .steps import last_verdict, step
-from .steps import ops_as_script as ops_as_script
+from .steps_phase import last_verdict, step
 from .util import paths
 
 SUBJECT_FORM = "<type>(<area>): <what>"  # the squash commit subject every merge path writes

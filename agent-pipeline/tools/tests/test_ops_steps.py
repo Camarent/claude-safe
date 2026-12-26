@@ -107,7 +107,7 @@ class OpsStepsTest(unittest.TestCase):
     def test_ops_as_script_only_when_listed(self):
         from types import SimpleNamespace
 
-        from pipeline.steps import ops_as_script, step
+        from pipeline.steps_phase import ops_as_script, step
 
         a = SimpleNamespace(dir=self.d, stage="s")
         st = step("push-master", "ops", "haiku", "prompt", {"DONE"}, None, "why")
@@ -120,7 +120,7 @@ class OpsStepsTest(unittest.TestCase):
     def test_cleanup_is_always_a_script_and_needs_no_env_md(self):
         from types import SimpleNamespace
 
-        from pipeline.steps import ops_as_script, step
+        from pipeline.steps_phase import ops_as_script, step
 
         a = SimpleNamespace(dir=self.d, stage="s")
         st = step("cleanup", "ops", "haiku", "prompt", {"DONE"}, None, "why")

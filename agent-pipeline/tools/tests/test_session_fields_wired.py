@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, metrics, providers, routed_session, steps
+from pipeline import claude, metrics, providers, routed_session, steps_fields
 from pipeline import session as session_mod
 from pipeline.claude import SUMS
 from pipeline.ctx import Ctx
@@ -87,13 +87,13 @@ class SessionRowFields(unittest.TestCase):
 class ReportAndTaskFields(unittest.TestCase):
     def test_escalate_reason_is_the_text_after_the_colon(self):
         text = "VERDICT: ESCALATE\nESCALATE: PLAN GAP: missing: route /x\nmore detail"
-        self.assertEqual(steps.escalate_reason(text), "PLAN GAP: missing: route /x")
+        self.assertEqual(steps_fields.escalate_reason(text), "PLAN GAP: missing: route /x")
 
     def test_escalate_reason_takes_the_next_line_when_the_colon_line_is_empty(self):
-        self.assertEqual(steps.escalate_reason("VERDICT: ESCALATE\n\nthe reason\nrest"), "the reason")
+        self.assertEqual(steps_fields.escalate_reason("VERDICT: ESCALATE\n\nthe reason\nrest"), "the reason")
 
     def test_no_escalate_line_gives_no_reason(self):
-        self.assertEqual(steps.escalate_reason("VERDICT: DONE\nall good"), "")
+        self.assertEqual(steps_fields.escalate_reason("VERDICT: DONE\nall good"), "")
 
     def test_task_type_is_the_type_header_or_empty(self):
         d = tracked_mkdtemp()
@@ -103,9 +103,9 @@ class ReportAndTaskFields(unittest.TestCase):
             fh.write("# t1\nType: report\n")
         with open(os.path.join(sd, "t2.md"), "w", encoding="utf-8") as fh:
             fh.write("# t2\nno header\n")
-        self.assertEqual(steps.task_type_field(d, "s", "t1"), "report")
-        self.assertEqual(steps.task_type_field(d, "s", "t2"), "")
-        self.assertEqual(steps.task_type_field(d, "s", "missing"), "")
+        self.assertEqual(steps_fields.task_type_field(d, "s", "t1"), "report")
+        self.assertEqual(steps_fields.task_type_field(d, "s", "t2"), "")
+        self.assertEqual(steps_fields.task_type_field(d, "s", "missing"), "")
 
 
 if __name__ == "__main__":

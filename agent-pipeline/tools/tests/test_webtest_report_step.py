@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps
+from pipeline import briefs, steps, steps_phase
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, PASS, WEB_TESTER
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -68,7 +68,7 @@ class WebtestReportStepTest(unittest.TestCase):
     def test_dry_walk_missing_head_line_continues(self):
         mine = self.web_run("no head here")
         self.a.orch_events = mine
-        with unittest.mock.patch.dict(os.environ, {steps.ENV_DRY_NO_CCN: "1"}):
+        with unittest.mock.patch.dict(os.environ, {briefs.ENV_DRY_NO_CCN: "1"}):
             self.assertIsNone(steps.next_step(self.a, TASK, mine, "a9"))
 
     def test_matching_head_continues(self):
@@ -84,7 +84,7 @@ class WebtestReportStepTest(unittest.TestCase):
             {"ev": EV_DISPATCH, "id": "a1", "task": "final-webtest", "agent": WEB_TESTER, "t": 1},
             {"ev": EV_REPORT, "id": "a1", "task": "final-webtest", "role": WEB_TESTER, "verdict": PASS, "file": f, "t": 2},
         ]
-        r = steps.run_phase(self.a, evs, [step], 1)
+        r = steps_phase.run_phase(self.a, evs, [step], 1)
         assert r is not None  # the test asserts a step came back; narrows the Optional for the lines below
         self.assertEqual(r["action"], "ask_main")
         self.assertTrue(r["message"].startswith(f"stale webtest: report HEAD {OLD_SHA}"), r["message"])
@@ -101,7 +101,7 @@ class WebtestReportStepTest(unittest.TestCase):
             {"ev": EV_DISPATCH, "id": "a1", "task": "final-webtest", "agent": WEB_TESTER, "t": 1},
             {"ev": EV_REPORT, "id": "a1", "task": "final-webtest", "role": WEB_TESTER, "verdict": PASS, "file": f, "t": 2},
         ]
-        return steps.run_phase(self.a, evs, [step], 1)
+        return steps_phase.run_phase(self.a, evs, [step], 1)
 
     def test_docs_only_commit_after_the_report_is_not_stale(self):
         self.assertIsNone(self.final_gate_after_commit("notes.md"))
@@ -118,7 +118,7 @@ class WebtestReportStepTest(unittest.TestCase):
             {"ev": EV_DISPATCH, "id": "a1", "task": "final-webtest", "agent": WEB_TESTER, "t": 1},
             {"ev": EV_REPORT, "id": "a1", "task": "final-webtest", "role": WEB_TESTER, "verdict": PASS, "file": f, "t": 2},
         ]
-        self.assertIsNone(steps.run_phase(self.a, evs, [step], 1))
+        self.assertIsNone(steps_phase.run_phase(self.a, evs, [step], 1))
 
 
 if __name__ == "__main__":

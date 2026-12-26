@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_files, steps
+from pipeline import plan_files, steps, steps_research
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
@@ -59,9 +59,9 @@ class ResearchTaskTest(unittest.TestCase):
 
     def test_type_is_known_to_the_plan_and_read_by_is_research(self):
         self.assertIn("research", plan_files.TASK_TYPES)
-        self.assertTrue(steps.is_research(self.a, TASK))
+        self.assertTrue(steps_research.is_research(self.a, TASK))
         self.task_file("# task-1: code\nType: code\n")
-        self.assertFalse(steps.is_research(self.a, TASK))
+        self.assertFalse(steps_research.is_research(self.a, TASK))
 
     def test_first_step_is_the_scout_on_haiku_not_a_dev(self):
         r = self.nxt([])

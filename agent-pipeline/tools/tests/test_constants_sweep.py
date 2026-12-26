@@ -15,6 +15,7 @@ VERDICT_FILES = (
     "pipeline/pr_ops.py",
     "localmodel/prereview.py",
     "pipeline/cli_wave.py",
+    "pipeline/cli_wave_recover.py",
     "pipeline/cli_wave_status.py",
     "pipeline/cli_wave_dry.py",
     "pipeline/cli_wave_lock.py",
@@ -34,6 +35,7 @@ EVENT_FILES = tuple(
         "audit_phases.py",
         "cli_orch.py",
         "cli_wave.py",
+        "cli_wave_recover.py",
         "cli_wave_ask.py",
         "cli_wave_dry.py",
         "cli_wave_lock.py",
@@ -54,6 +56,7 @@ FILE_FILES = (
     "pipeline/pr_ops.py",
     "pipeline/steps.py",
     "pipeline/cli_wave.py",
+    "pipeline/cli_wave_recover.py",
     "pipeline/cli_wave_status.py",
     "pipeline/cli_wave_dry.py",
     "pipeline/cli_wave_lock.py",
@@ -100,12 +103,25 @@ TIMEOUT_FILES = (
 MODEL_RE = re.compile(r'"(haiku|sonnet|opus)"')
 MODEL_FILES = tuple(
     "pipeline/" + n
-    for n in ("requests.py", "limits.py", "cli_plan.py", "phases.py", "triggers.py", "steps.py", "plan_run.py", "graph.py", "graph_retro.py", "audit_phases.py")
+    for n in (
+        "requests.py",
+        "limits.py",
+        "cli_plan.py",
+        "phases.py",
+        "triggers.py",
+        "steps.py",
+        "plan_run.py",
+        "plan_run_stats.py",
+        "graph.py",
+        "graph_retro.py",
+        "audit_phases.py",
+    )
 )
 THRESHOLD_RE = re.compile(r"10\*\*6|steps < 500|limit=14000|n > 99|> 0\.25|> 0\.2:|max_turns=25|max_tokens=2500|goal\[:(6000|3000)\]")
 THRESHOLD_FILES = (
     "pipeline/triggers.py",
     "pipeline/cli_wave.py",
+    "pipeline/cli_wave_recover.py",
     "pipeline/cli_wave_status.py",
     "pipeline/cli_wave_dry.py",
     "pipeline/cli_wave_lock.py",

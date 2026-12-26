@@ -97,7 +97,7 @@ class PhaseHarness(_Mixin):
             pa = mock.patch.object(pr_mode, name, return_value=val)
             pa.start()
             self.addCleanup(pa.stop)
-        head = mock.patch.object(steps_phase, "_branch_head", return_value=WEB_HEAD)  # the web-tester reports carry this HEAD (see answer)
+        head = mock.patch.object(steps_phase, "branch_head", return_value=WEB_HEAD)  # the web-tester reports carry this HEAD (see answer)
         head.start()
         self.addCleanup(head.stop)
         self.d = tracked_mkdtemp()

@@ -9,7 +9,7 @@ from .configuration import CAUSE_RESEARCH_APPLY, CAUSE_TEST_RUN, DONE, EV_DISPAT
 from .event_cause import script_ids
 from .plan_files import task_type_of
 from .steps_history import hint
-from .steps_review import _script
+from .steps_review import review_script
 
 
 def is_research(a, task) -> bool:
@@ -17,25 +17,25 @@ def is_research(a, task) -> bool:
     return task_type_of(getattr(a, "dir", "."), a.stage, task["id"]) == "research"
 
 
-def _research_ask(a, task, what, rep) -> dict:
+def research_ask(a, task, what, rep) -> dict:
     return {"action": "ask_main", "message": f"{task['id']}: {what}; report {rep['file']}" + hint(a, task["id"])}
 
 
-def _never_reported(a, task, last) -> dict:
+def never_reported(a, task, last) -> dict:
     return {"action": "ask_main", "message": f"{last['id']} ({last['agent']} on {task['id']}) was dispatched but never reported" + hint(a, task["id"])}
 
 
-def _research_start(a, task, rid, disp) -> dict:
+def research_start(a, task, rid, disp) -> dict:
     d = disp(a, task, rid, SCOUT)
     d["prompt"] = research_prompt(a, task, rid)
     d["why"] = "research task (Type: research): the scout answers it on Haiku, research_apply.py commits the answer, the task's Test lines check it"
     return d
 
 
-def _research_after_scout(a, task, rid, last) -> dict:
+def research_after_scout(a, task, rid, last) -> dict:
     if last["verdict"] != DONE:
-        return _research_ask(a, task, f"scout verdict {last['verdict']} ({last.get('reason', '')})", last)
-    return _script(
+        return research_ask(a, task, f"scout verdict {last['verdict']} ({last.get('reason', '')})", last)
+    return review_script(
         task,
         rid,
         "research apply (the scout's report committed to the task's Outputs path by research_apply.py)",
@@ -43,27 +43,27 @@ def _research_after_scout(a, task, rid, last) -> dict:
     )
 
 
-def _research_after_apply(a, task, mine, rid, last, test_run_script):
+def research_after_apply(a, task, mine, rid, last, test_run_script):
     if last["verdict"] != DONE:
-        return _research_ask(a, task, f"research apply {last['verdict']}: the scout's report was not committed to the task's Outputs path", last)
+        return research_ask(a, task, f"research apply {last['verdict']}: the scout's report was not committed to the task's Outputs path", last)
     if testrun_on(a) and not script_ids(mine, CAUSE_TEST_RUN):
         return test_run_script(a, task, rid, "test run (the task's Test lines check the scout's report on the stage branch checkout)")
     return None
 
 
-def _next_research(a, task, mine, rid, disp, test_run_script):
+def next_research(a, task, mine, rid, disp, test_run_script):
     """The steps of a `Type: research` task: scout (DONE) -> research_apply.py (commits the report) -> the task's Test lines by script -> done. Anything else goes to the lead once."""
     if any(e["ev"] == EV_SKIP for e in mine):
         return None
     last = mine[-1] if mine else None
     if last is None:
-        return _research_start(a, task, rid, disp)
+        return research_start(a, task, rid, disp)
     if last["ev"] == EV_DISPATCH:
-        return _never_reported(a, task, last)
+        return never_reported(a, task, last)
     if last.get("role") == SCOUT:
-        return _research_after_scout(a, task, rid, last)
+        return research_after_scout(a, task, rid, last)
     if last.get("role") == "script" and last["id"] in script_ids(mine, CAUSE_RESEARCH_APPLY):
-        return _research_after_apply(a, task, mine, rid, last, test_run_script)
+        return research_after_apply(a, task, mine, rid, last, test_run_script)
     if last["verdict"] in (DONE, SKIPPED):
         return None
-    return _research_ask(a, task, "the Test lines failed on the scout's report", last)
+    return research_ask(a, task, "the Test lines failed on the scout's report", last)

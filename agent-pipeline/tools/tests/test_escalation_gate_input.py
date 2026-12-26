@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import escalation_gate, replay_gate
 from pipeline.configuration import GATE_EARLIER_CHARS, GATE_NEWEST_CHARS, GATE_RULES_CHARS, LOCAL_CONTEXT_TOKENS
-from pipeline.steps import _gate_files, _gate_veto
+from pipeline.steps_gate import gate_files, gate_veto
 from pipeline.util import est_tokens
 from tests.support.tmpdirs import tracked_tmpdir
 
@@ -105,10 +105,10 @@ class GateInputTest(unittest.TestCase):
         gate = os.path.join(self.d, "g.md")
         Path(gate).write_text(f"VERDICT: FAIL\n{text}\n", encoding="utf-8")
         a = type("A", (), {"dir": self.d, "stage": "s"})()
-        msg = _gate_veto(a, {"id": f"{TASK_1}"}, {"file": "f.md"}, {"file": gate})["message"]
+        msg = gate_veto(a, {"id": f"{TASK_1}"}, {"file": "f.md"}, {"file": gate})["message"]
         self.assertIn(f"{TASK_1}: plan error: brief breaks the topic invariant | reviewer: regex R2 wrong, fix the pattern; the brief must change", msg)
         Path(gate).write_text("VERDICT: FAIL\njudge FAIL [missing_fact]: no source | q\n", encoding="utf-8")
-        self.assertIn("(missing_fact: no source | q)", _gate_veto(a, {"id": f"{TASK_1}"}, {"file": "f.md"}, {"file": gate})["message"])
+        self.assertIn("(missing_fact: no source | q)", gate_veto(a, {"id": f"{TASK_1}"}, {"file": "f.md"}, {"file": gate})["message"])
 
     def test_gate_files_find_feature_notes_and_repo_rules(self):
         Path(self.d, "pipeline.json").write_text("{}", encoding="utf-8")
@@ -116,12 +116,12 @@ class GateInputTest(unittest.TestCase):
         ph.mkdir(parents=True)
         a = type("A", (), {"dir": self.d, "stage": "f/phases/01-x"})()
         os.remove(self.rules)
-        self.assertEqual(_gate_files(a), "")  # neither file exists: skipped
+        self.assertEqual(gate_files(a), "")  # neither file exists: skipped
         Path(self.d, ".work", "f", "plan-notes.md").write_text("n", encoding="utf-8")
         Path(self.rules).write_text("r", encoding="utf-8")
-        self.assertEqual(_gate_files(a), f" --notes {self.d}/.work/f/plan-notes.md --rules {self.d}/AGENTS.md")
+        self.assertEqual(gate_files(a), f" --notes {self.d}/.work/f/plan-notes.md --rules {self.d}/AGENTS.md")
         flat = type("A", (), {"dir": self.d, "stage": "s"})()  # a plain stage keeps its notes in its own dir
-        self.assertEqual(_gate_files(flat), f" --rules {self.d}/AGENTS.md")
+        self.assertEqual(gate_files(flat), f" --rules {self.d}/AGENTS.md")
 
     def test_missing_notes_and_rules_files_are_skipped(self):
         seen = []

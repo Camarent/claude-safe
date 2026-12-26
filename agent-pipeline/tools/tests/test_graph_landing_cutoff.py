@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import graph, graph_merge_fix, graph_merge_steps
 from pipeline.configuration import DONE, LANDING_STEPS
-from pipeline.steps import step
+from pipeline.steps_phase import step
 from tests.support.graph_units import NOFLAGS, Base, done, ev, passed
 
 NO_INDEX = NOFLAGS + " no-index"  # the index step is not under test

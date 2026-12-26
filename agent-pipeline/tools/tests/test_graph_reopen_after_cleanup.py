@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, steps
+from pipeline import graph, steps_dispatch, steps_phase, steps_research
 from pipeline.configuration.verdicts import SCOUT
 from pipeline.plan_files import task_type_of
 from pipeline.tasks import parse_tasks
@@ -71,12 +71,12 @@ class ReopenAfterCleanup(Base):
 
     def test_row_type_keeps_webtest_and_report_after_cleanup(self):
         """No task file (cleanup deleted it): the TASKS.md row's Type still selects webtest or report; a row without Type selects neither."""
-        for kind, pred in (("webtest", steps.is_webtest), ("report", steps.is_report), ("", steps.is_webtest)):
+        for kind, pred in (("webtest", steps_phase.is_webtest), ("report", steps_dispatch.is_report), ("", steps_phase.is_webtest)):
             with self.subTest(kind=kind, pred=pred.__name__):
                 self._type_row(kind)
                 task = next(t for t in parse_tasks(str(self.w / "TASKS.md")) if t["id"] == T1)
                 self.assertEqual(pred(self.a, task), bool(kind))
-                self.assertFalse(steps.is_research(self.a, task))
+                self.assertFalse(steps_research.is_research(self.a, task))
 
     def test_task_type_of_file_then_row(self):
         """task_type_of reads the task file's Type while the file exists and the TASKS.md row once cleanup deleted it, for report, webtest and research."""

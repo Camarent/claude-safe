@@ -45,7 +45,7 @@ PLR2004	agent-pipeline/tools/pipeline/scope_list.py	_stats	1
 PLR2004	agent-pipeline/tools/pipeline/stage_recall.py	pack_paths	1
 PLR2004	agent-pipeline/tools/pipeline/stagedir.py	stage_root	1
 PLR2004	agent-pipeline/tools/pipeline/step_state.py	task_state_of	1
-PLR2004	agent-pipeline/tools/pipeline/steps_review.py	_docfix_dispatch	1
+PLR2004	agent-pipeline/tools/pipeline/steps_review.py	docfix_dispatch	1
 PLR2004	agent-pipeline/tools/pipeline/tasks.py	_task_row	1
 PLR2004	agent-pipeline/tools/pipeline/triggers.py	_review_round_signals	2
 PLR2004	agent-pipeline/tools/pipeline/triggers.py	_stuck_signals	1

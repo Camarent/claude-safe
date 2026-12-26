@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, steps, verdicts
+from pipeline import cli_orch, steps, steps_history, verdicts
 from pipeline.configuration.layout import SCOPE_WHY
 from pipeline.configuration.verdicts import CHECK_ERROR_REASON, STUB_REASON
 from pipeline.steps_history import history
@@ -172,7 +172,7 @@ class CheckErrorRouting(_SeqBase):
             check_error_event("r1", report),
         ]
         self.a.orch_events = mine
-        s = steps._TaskState(self.a, TASK, mine)
+        s = steps_history.TaskState(self.a, TASK, mine)
         r = steps._after_reviewer(self.a, TASK, mine, "a9", s, mine[-1])
         if r is None:
             self.fail("the second CHECK-ERROR report dispatched nothing")

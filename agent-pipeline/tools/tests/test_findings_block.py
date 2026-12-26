@@ -149,7 +149,7 @@ class MalformedFindingsReview(unittest.TestCase):
 
     def _after(self, mine):
         last = mine[-1]
-        return steps_review._after_reviewer(self.a, self.task, mine, "r9", types.SimpleNamespace(rounds=1), last, self.disp, 0, self.log)
+        return steps_review.after_reviewer(self.a, self.task, mine, "r9", types.SimpleNamespace(rounds=1), last, self.disp, 0, self.log)
 
     def test_first_malformed_report_reruns_reviewer_free(self):
         first = self._event("r1", self.MALFORMED)

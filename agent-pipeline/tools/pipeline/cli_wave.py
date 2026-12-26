@@ -10,11 +10,9 @@ Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from t
 
 import argparse
 import os
-import signal
 import sys
 import tempfile
 import threading
-from pathlib import Path
 
 from . import (
     driver,
@@ -36,7 +34,7 @@ from . import preflight as env_preflight
 from .backlog_checks import loop_lock_refusal
 from .branches import dirty_block, ensure_work_branch, red_base_block
 
-# The split: these names moved to cli_wave_status, cli_wave_dry, cli_wave_lock and cli_wave_ask. Re-exported here (`X as X`) so cli_wave.X keeps working for the tests and cli_feature.
+# The split: these names moved to cli_wave_status, cli_wave_dry, cli_wave_lock, cli_wave_ask and cli_wave_recover. Re-exported here (`X as X`) so cli_wave.X keeps working for the tests and cli_feature.
 from .cli_wave_ask import ASK_CMD_RE as ASK_CMD_RE
 from .cli_wave_ask import ASK_ESCAPE_CATEGORIES as ASK_ESCAPE_CATEGORIES
 from .cli_wave_ask import ASK_FINDINGS_LINES as ASK_FINDINGS_LINES
@@ -61,6 +59,7 @@ from .cli_wave_dry import dry_walk
 from .cli_wave_lock import _HELD as _HELD
 from .cli_wave_lock import _checkout_lock, release_lock, take_lock
 from .cli_wave_lock import _flock_ex as _flock_ex
+from .cli_wave_recover import recover_unreported
 from .cli_wave_status import _MERGE_STEP as _MERGE_STEP
 from .cli_wave_status import _feature_overview as _feature_overview
 from .cli_wave_status import _feature_status as _feature_status
@@ -78,22 +77,16 @@ from .cli_wave_status import cmd_metrics, cmd_status
 from .configuration import (
     BLOCKED_FILE,
     ENV_BACKLOG_BATCH,
-    EV_DISPATCH,
-    EV_RETRY,
     EXIT_BLOCKED,
     EXIT_LIMIT,
     FOLLOW_INTERVAL_S,
     GATE_SMOKE_MODULES,
     NO_TASKS_HINT,
-    PGID_FILE_NAME,
     PLAN_FILE,
     QRUN_TMP_BASE,
-    RERUN_FROM,
     SQUASH_MSG_FILE,
     STAGE_LOCK,
-    STALE_RERUN_MAX,
     TASKS_FILE,
-    UNREPORTED_RERUN_NOTE,
     project,
     repo_path,
     work_branch,
@@ -107,7 +100,7 @@ from .plan_gaps_open import open_gaps
 from .plan_stage_finished import cleanup_done
 from .run import Run
 from .tasks import parse_tasks
-from .util import add_subcommand, append_event, paths, read_jsonl, swallowed, unreported
+from .util import add_subcommand, append_event, paths, read_jsonl, swallowed
 from .worktrees import review_recover
 
 
@@ -121,61 +114,6 @@ def order_by_model(ds) -> list:
     for d in ds:
         rank.setdefault(d.get("model"), len(rank))
     return sorted(ds, key=lambda d: rank[d.get("model")])
-
-
-def _stale_reruns(evs, task, role):
-    """-> how many automatic re-runs (stale retries) this task and role already got."""
-    return sum(1 for x in evs if x["ev"] == EV_RETRY and x.get("stale") and x.get("task") == task and x.get("role") == role)
-
-
-def _kill_stale_sessions(w):
-    """Kill the process groups listed in the stage's pgid file (sessions a dead driver left running), then remove the file. -> number killed."""
-    path = os.path.join(w, PGID_FILE_NAME)
-    try:
-        with open(path, encoding="utf-8") as f:
-            pids = [int(ln) for ln in f if ln.strip().isdigit()]
-    except FileNotFoundError:
-        return 0
-    killed = 0
-    for pid in pids:
-        try:
-            os.killpg(pid, signal.SIGKILL)  # each session leads its own group (start_new_session)
-            killed += 1
-        except ProcessLookupError:  # already gone
-            continue
-        except PermissionError:  # pid reused by another user's process: not ours to kill
-            continue
-    Path(path).unlink(missing_ok=True)
-    return killed
-
-
-def recover_unreported(c) -> int:
-    """A dispatch with no report and no later retry/skip/dispatch of its task means the driver died while it ran: give it an automatic re-run (per task and role, up to STALE_RERUN_MAX) instead of asking the lead. Live sessions of the dead driver are killed first. -> number re-run."""
-    evs = read_jsonl(c.log)
-    open_ids = set(unreported(evs))
-    if not open_ids:
-        return 0
-    _kill_stale_sessions(c.w)
-    n = 0
-    for e in evs:
-        if e["ev"] != EV_DISPATCH or e["id"] not in open_ids:
-            continue
-        if _stale_reruns(evs, e["task"], e.get("role")) >= STALE_RERUN_MAX:
-            continue  # re-run as often as the setting says: then it is the lead's call
-        append_event(
-            c.log,
-            {
-                "ev": "retry",
-                "task": e["task"],
-                "role": e.get("role", ""),
-                "stale": True,
-                "id": e["id"],
-                "note": UNREPORTED_RERUN_NOTE,
-                **RERUN_FROM.get(e.get("role"), {}),
-            },
-        )
-        n += 1
-    return n
 
 
 def _sweep_roots() -> tuple[str, ...]:

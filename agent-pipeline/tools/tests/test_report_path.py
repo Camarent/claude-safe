@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, cli_orch_cmds, steps, worktree_base
+from pipeline import cli_orch, cli_orch_cmds, steps, steps_history, worktree_base
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, MODEL_HAIKU, ORCH_LOG
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -97,7 +97,7 @@ class ReportPathTest(unittest.TestCase):
         ]
         task = {"id": TASK, "owner_sonnet": False, "review_sonnet": False}
         a = SimpleNamespace(dir=self.d, stage=STAGE, id=ID, text=None)
-        d = steps.next_step(a, task, steps.history(evs, TASK), "a3")
+        d = steps.next_step(a, task, steps_history.history(evs, TASK), "a3")
         assert d is not None
         self.assertEqual(d["action"], "dispatch")
 

@@ -43,6 +43,7 @@ from .plan_files import TASK_FIELDS, feature_dir, read_phases, tasks_path
 from .plan_fix import fix_stage
 from .plan_phases import PlanError
 from .plan_problem import Problem
+from .plan_run_stats import explore_stats
 from .plan_test_autofix import autofix_stage
 from .plan_testrun import sync_cmd_of, testrun_stage
 from .run import Run
@@ -201,14 +202,6 @@ def script_repair(a, probs) -> bool:
     converted = convert_oversize(a) if PHASE_SIZE_KIND in kinds else False
     fixed = autofix_tests(a) if kinds & set(TEST_LINE_KINDS) else False
     return converted or fixed
-
-
-def explore_stats() -> dict:
-    """Per-call numbers of the explore loop just run (agent_files.STATS) as `explore_*` metric fields; {} when it did not run."""
-    st = getattr(sys.modules.get("agent_files"), "STATS", None)
-    if not st or not st.get("ended"):
-        return {}
-    return {"explore_" + k: (round(v, 1) if isinstance(v, float) else v) for k, v in st.items()}
 
 
 def _goal_text(repo, goal, cfg, explore_log) -> str:
