@@ -77,7 +77,7 @@ class CommandWordDenyTest(unittest.TestCase):
 
     def test_helper_returns_the_deny_text_for_a_dollar_command_word(self):
         """The helper alone: a `$` in the basename of argv[0] gives the deny text, the write_file way out included."""
-        reason = vibe_brace._command_word_reason(["$cmd", "f"])
+        reason = vibe_brace.command_word_reason(["$cmd", "f"])
         self.assertIn("write_file", reason)
         self.assertIn("`$cmd`", reason)
 

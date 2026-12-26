@@ -59,12 +59,12 @@ def parse(seg):
     return env, " ".join(words), assigns
 
 
-def _quiet_flag(w):
+def quiet_flag(w):
     """-> True when word W is a quiet option (`-n`, `--quiet`, `--silent`) or a short cluster holding n (`-ne`): such a sed call is checked here."""
     return w in ("-n", "--quiet", "--silent") or (w.startswith("-") and not w.startswith("--") and "n" in w)
 
 
-def _sed_scripts(args):
+def sed_scripts(args):
     """-> the script texts of `sed -n ARGS`: each `-e SCRIPT`, else the first operand; None when ARGS holds an option other than -e or the quiet flag."""
     scripts, operands, it = [], [], iter(args)
     for w in it:
@@ -86,10 +86,10 @@ def _sed_scripts(args):
 def sed_why(segs):
     """-> deny reason for a `sed -n` call whose script is not one print command (`N`, `N,M`, `$`, `/re/`, `N~M` addresses with `p`; several print scripts go in several -e) or that has an option other than -e (-i, -f, -s, ...): no w/e/r/s commands. `sed -n` is the only form the default allowlist opens (SED_PRINT_ALLOW), so only it is checked here; any other sed form is left to the project's own allow rules. Else ''."""
     deny = "`sed -n` is allowed only to print lines (`sed -n 'A,Bp' <file>`, addresses N, N,M, $, /re/, N~M with p; several print commands joined by ; or a newline, e.g. `sed -n '3p;7p' <file>`). Read a slice with the Read tool (offset, limit) and change files with the Edit tool."
-    return deny if any(_sed_bad(seg) for seg in segs) else ""
+    return deny if any(sed_bad(seg) for seg in segs) else ""
 
 
-def _sed_bad(seg):
+def sed_bad(seg):
     """-> True when SEG is a `sed -n` call (run through `snip run` too) whose script is not one print command, or has an option other than -e or the quiet flag."""
     try:  # shell words, quotes removed, env prefix dropped: a quoted `;`, space or newline stays inside one script word
         words, _env = strip_prefix(shlex.split(seg.lstrip("({ ")))
@@ -157,7 +157,7 @@ def _git_sub(words):
 
 def _sed_call(words):
     """-> True when WORDS (`sed ...`, quotes already removed by shlex) is a `sed -n` call: a quiet flag among its options."""
-    return bool(words) and os.path.basename(words[0]) == "sed" and any(_quiet_flag(w) for w in words[1:])
+    return bool(words) and os.path.basename(words[0]) == "sed" and any(quiet_flag(w) for w in words[1:])
 
 
 def _sed_is_print(words):
@@ -165,7 +165,7 @@ def _sed_is_print(words):
     Any other sed call gives False."""
     if not _sed_call(words):
         return False
-    scripts = _sed_scripts(words[1:])
+    scripts = sed_scripts(words[1:])
     return scripts is not None and all(
         re.fullmatch(SED_PRINT_SCRIPT, s) for s in scripts
     )  # print commands only, joined by ; or newline; any other command denies

@@ -1,7 +1,7 @@
 """vibe_confine_rules: the recursive-grep rewrite of the Vibe bash hook.
 
 A recursive grep over plain files is rewritten to the same reads without the recursive flag, and an absolute operand under the worktree becomes relative.
-rewrite_command is the entry; vibe_confine imports and re-exports these names, so its callers do not change.
+rewrite_command is the entry; callers name this module (vibe_confine no longer re-exports these names).
 """
 
 import glob
@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from .configuration import test_runners
 from .shellwords import split_with_separators, unquoted_text
-from .vibe_deny import _retryable
+from .vibe_deny import retryable
 from .vibe_git import argv_of
 
 
@@ -85,14 +85,14 @@ FIND_EXPRESSION_START = ("-", "(", "!")  # a find word that starts its expressio
 FIND_GLOBAL_PREFIXES = ("-H", "-L", "-P", "-O", "-D")  # find options that come before the paths: refused in front of them, the paths are then not shown
 REDIRECT_RE = re.compile(
     r"(?:\d*>>?\|?|\d*>&|&>)\s*((?:\"[^\"]*\"|'[^']*'|[^\s;&|<>\"'])+)"
-)  # `>|` noclobber, `>&file` and `&>` redirect forms too; a quoted target keeps its spaces and is unquoted by _redirect_path
+)  # `>|` noclobber, `>&file` and `&>` redirect forms too; a quoted target keeps its spaces and is unquoted by redirect_path
 QUOTED_REDIRECT_RE = re.compile(
     r"""(['"])(\d*[<>]+&?\d*[^'"\s]+)\1"""
 )  # a quoted word that is one redirect (`'2>/dev/null'`): its target has at least one char, so `'>'` as a pattern stays a pattern
 QRUN_HEAD_RE = re.compile(r"^cs-qrun\b")  # a command that already opens with the qrun wrapper
 
 
-def _redirect_path(raw) -> str:
+def redirect_path(raw) -> str:
     """-> the file name a shell redirect RAW writes to, with its quoting removed (`"/etc/x"` -> `/etc/x`); RAW itself when it does not parse."""
     try:
         return "".join(shlex.split(raw))
@@ -131,7 +131,7 @@ def unquoted_words(seg, glob_re) -> set:
     return bare
 
 
-def _without_redirect_words(argv, quoted=frozenset()) -> list:
+def without_redirect_words(argv, quoted=frozenset()) -> list:
     """-> ARGV with its shell redirect words dropped: a word that carries its own target (`2>/dev/null`, quoted or not) is dropped alone, and a bare unquoted `>` also drops its target word. A quoted bare redirect (`'>'`) is a pattern, not a redirect: shlex has lost the quotes, so QUOTED tells it apart and the word after it stays checked as a path operand (`ls -R '>' DIR`)."""
     out, i = [], 0
     while i < len(argv):
@@ -145,20 +145,20 @@ def _without_redirect_words(argv, quoted=frozenset()) -> list:
     return out
 
 
-def _plain_redirects(text) -> str:
+def plain_redirects(text) -> str:
     """-> TEXT with each quoted redirect word unquoted (`'2>/dev/null'` -> `2>/dev/null`), so the same verdict as the unquoted word. REDIRECT_RE reads the raw text: a quoted target would run on to the next quote in the command."""
     return QUOTED_REDIRECT_RE.sub(r"\2", text)
 
 
-def _relative_redirect_reason(seg, cwd, worktree) -> str:
+def relative_redirect_reason(seg, cwd, worktree) -> str:
     """'' when SEG has no relative redirect, or runs in a directory inside WORKTREE; else the deny text. The shell resolves a relative redirect against the directory a cd moved it to (the stage dir, say), not the worktree the guard checks against, so it is refused there."""
-    if cwd is not None and _under(cwd, worktree):
+    if cwd is not None and under(cwd, worktree):
         return ""
-    for m in REDIRECT_RE.finditer(_plain_redirects(seg)):
-        target = _redirect_path(m.group(1))
+    for m in REDIRECT_RE.finditer(plain_redirects(seg)):
+        target = redirect_path(m.group(1))
         if target in (DEV_NULL, "-") or target.isdigit() or os.path.isabs(target):
             continue
-        return _retryable(
+        return retryable(
             f"shell redirect to `{target}` is relative, and the shell runs it outside the job worktree {worktree} after a cd, so the guard cannot place it. "
             "Redirect to an absolute path under the worktree.",
             f"`printf x > {worktree}/file.md`, the full path under the worktree.",
@@ -173,7 +173,7 @@ def _writes_in_place(name, words) -> bool:
     return any(w.startswith("-") and not w.startswith("--") and "i" in w or w.startswith("--in-place") for w in words)
 
 
-def _reads_only(cmd, segs) -> bool:
+def reads_only(cmd, segs) -> bool:
     """True when every segment of SEGS (the split of CMD) runs a READ_ONLY_WORDS or NO_WRITE_WORDS word, and CMD has no substitution: nothing the shell runs then writes a file, so a cd into a stage dir may be allowed."""
     if any(mark in cmd for mark in SUBSHELL_MARKS):
         return False
@@ -188,9 +188,9 @@ def _first_relative_operand(name, words):
     return operands[0] if operands else None
 
 
-def _relative_write_reason(argv, cwd, worktree) -> str:
+def relative_write_reason(argv, cwd, worktree) -> str:
     """'' when ARGV is no write-capable word (WRITE_WORDS, `sed -i`), or runs in a directory inside WORKTREE, or names only absolute operands; else the deny text. Like a relative redirect, a relative operand names a file in the shell's directory, which is outside the worktree after a cd to the stage dir."""
-    if not argv or (cwd is not None and _under(cwd, worktree)):
+    if not argv or (cwd is not None and under(cwd, worktree)):
         return ""
     name = os.path.basename(argv[0])
     if not _writes_in_place(name, argv[1:]):
@@ -198,29 +198,29 @@ def _relative_write_reason(argv, cwd, worktree) -> str:
     operand = _first_relative_operand(name, argv[1:])
     if operand is None:
         return ""
-    return _retryable(
+    return retryable(
         f"`{name} {operand}` names a relative file, and the shell runs it outside the job worktree {worktree} (after a cd), so the guard cannot tell which file is written. Name the file with an absolute path under the worktree.",
         f"`tee {worktree}/file.md`, the full path under the worktree.",
     )
 
 
-def _runner_reason(argv) -> str:
+def runner_reason(argv) -> str:
     """'' when ARGV is not a bare test run, or already opens with cs-qrun; else the deny text: the run must be wrapped in `cs-qrun --`."""
     head = shlex.join(argv)
     if argv and not QRUN_HEAD_RE.match(head) and any(re.match(r, head) for r in test_runners()):
-        return _retryable(
+        return retryable(
             f"test run `{head}` is not wrapped in cs-qrun. Run it as `cs-qrun -- {head}`.", f"`cs-qrun -- {head}`, the same command after `cs-qrun --`."
         )
     return ""
 
 
-def _under(path, d) -> bool:
+def under(path, d) -> bool:
     """True when the real PATH is D or inside it (both resolved)."""
     p, base = os.path.realpath(path), os.path.realpath(d)
     return p == base or p.startswith(base.rstrip(os.sep) + os.sep)
 
 
-def _grep_parts(argv):
+def grep_parts(argv):
     """-> (operands, recursive option words) of a grep call ARGV: the operands are the words after the pattern (all positionals when -e or -f gave the pattern)."""
     positional, recursive, from_option, i = [], [], False, 1
     while i < len(argv):
@@ -253,7 +253,7 @@ def _grep_parts(argv):
     return (positional if from_option else positional[1:]), recursive
 
 
-def _without_recursion(word) -> str:
+def without_recursion(word) -> str:
     """-> the option WORD without its recursive letters ('' when nothing is left): `-rn` is `-n`, `--recursive` goes."""
     if word.startswith("--"):
         return ""
@@ -263,54 +263,54 @@ def _without_recursion(word) -> str:
     return "-" + kept if kept else ""
 
 
-def _all_files(operands, cwd) -> bool:
+def all_files(operands, cwd) -> bool:
     """True when OPERANDS name at least one thing and every one (a glob expands first) is an existing regular file under CWD: recursion then reads nothing more."""
     if not operands:
         return False
     for op in operands:
         found = glob.glob(os.path.join(cwd, op)) if re.search(r"[*?\[]", op) else [os.path.join(cwd, op)]
-        if op == "-" or not found or not all(os.path.isfile(f) and _under(f, cwd) for f in found):
+        if op == "-" or not found or not all(os.path.isfile(f) and under(f, cwd) for f in found):
             return False
     return True
 
 
-def _relative_operand(op, cwd):
+def relative_operand(op, cwd):
     """-> the worktree-relative form of OP when it is an absolute path under CWD (the real path, so a symlink out is not), else None."""
-    if not os.path.isabs(op) or not _under(op, cwd):
+    if not os.path.isabs(op) or not under(op, cwd):
         return None
     return os.path.relpath(os.path.realpath(op), os.path.realpath(cwd))
 
 
-def _rewrite_segment(seg, cwd):
+def rewrite_segment(seg, cwd):
     """-> SEG with a grep's recursive options dropped (when its operands are all files under CWD) and its absolute operands under CWD made relative, else None (not a grep,
     a real recursion, or nothing to change, or a rewrite the re-parse does not confirm)."""
     argv = argv_of(seg)
     if not argv or os.path.basename(argv[0]) not in RECURSIVE_GREPS:
         return None
-    operands, recursive = _grep_parts(argv)
-    if recursive and not _all_files(operands, cwd):
+    operands, recursive = grep_parts(argv)
+    if recursive and not all_files(operands, cwd):
         return None
-    relative = _relative_forms(operands, cwd)
-    edits = [(word, _without_recursion(word)) for word in recursive] + [(op, relative[op]) for op in operands if op in relative]
+    relative = relative_forms(operands, cwd)
+    edits = [(word, without_recursion(word)) for word in recursive] + [(op, relative[op]) for op in operands if op in relative]
     if not edits:
         return None
-    new = _apply_edits(seg, edits)
-    if new is None or not _same_words(argv, new, recursive, relative):
+    new = apply_edits(seg, edits)
+    if new is None or not same_words(argv, new, recursive, relative):
         return None
     return new
 
 
-def _relative_forms(operands, cwd) -> dict:
+def relative_forms(operands, cwd) -> dict:
     """-> {absolute operand: worktree-relative form} for each OPERAND that is an absolute path under CWD and changes."""
     relative = {}
     for op in operands:
-        rel = _relative_operand(op, cwd)
+        rel = relative_operand(op, cwd)
         if rel is not None and rel != op:
             relative[op] = rel
     return relative
 
 
-def _apply_edits(seg, edits):
+def apply_edits(seg, edits):
     """-> SEG with each (WORD, REPLACEMENT) edit applied once, in order, else None when a WORD is not found as a whole word."""
     new = seg
     for word, replacement in edits:
@@ -321,18 +321,18 @@ def _apply_edits(seg, edits):
     return new
 
 
-def _same_words(argv, new, recursive, relative) -> bool:
+def same_words(argv, new, recursive, relative) -> bool:
     """True when NEW has the words of ARGV with the recursive letters and the relative operands mapped, and no recursion left."""
     expected = []
     for word in argv:
-        mapped = _without_recursion(word) if word in recursive else relative.get(word, word)
+        mapped = without_recursion(word) if word in recursive else relative.get(word, word)
         if mapped:
             expected.append(mapped)
     after = argv_of(new)
-    return sorted(after) == sorted(expected) and not _grep_parts(after)[1]
+    return sorted(after) == sorted(expected) and not grep_parts(after)[1]
 
 
-def _cd_to_cwd(seg, cwd) -> bool:
+def cd_to_cwd(seg, cwd) -> bool:
     """True when SEG is `cd TARGET` (optionally with `2>/dev/null`) and TARGET resolves to CWD: the cd changes nothing and can go."""
     m = CD_SEGMENT_RE.match(seg.strip())
     if not m:
@@ -350,12 +350,12 @@ def rewrite_command(cmd, cwd):
     parts = split_with_separators(cmd)
     changed = False
     for k in range(0, len(parts), 2):
-        new = _rewrite_segment(parts[k], cwd)
+        new = rewrite_segment(parts[k], cwd)
         if new is not None and new != parts[k]:
             parts[k], changed = new, True
     if not changed:  # a leading cd alone is never a rewrite: the command goes through as written
         return None
-    if len(parts) > 2 and parts[1].strip() in CD_JOINERS and parts[2].strip() and _cd_to_cwd(parts[0], cwd):
+    if len(parts) > 2 and parts[1].strip() in CD_JOINERS and parts[2].strip() and cd_to_cwd(parts[0], cwd):
         del parts[:2]
         parts[0] = parts[0].lstrip()
     return "".join(parts)

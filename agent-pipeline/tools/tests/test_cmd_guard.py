@@ -10,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cmd_guard
+import cmd_guard_rules
 
 Q = "python3 -I /root/.claude/tools/qrun.py --"
 
@@ -272,8 +273,8 @@ class CmdGuardTest(unittest.TestCase):
                 self.assertIn(want, text, f"{name}: {want}")
 
     def test_moved_group_keeps_behaviour(self):
-        self.assertTrue(cmd_guard.parse("export X=1 pytest")[2])
-        self.assertEqual(cmd_guard.parse("X=1 pytest")[1], "pytest")
+        self.assertTrue(cmd_guard_rules.parse("export X=1 pytest")[2])
+        self.assertEqual(cmd_guard_rules.parse("X=1 pytest")[1], "pytest")
 
 
 class ImportFallbackTest(unittest.TestCase):

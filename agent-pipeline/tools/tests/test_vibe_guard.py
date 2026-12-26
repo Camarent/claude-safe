@@ -11,8 +11,8 @@ from unittest import mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 
+from pipeline import vibe_cd, vibe_confine_rules, vibe_deny, vibe_git
 from pipeline import vibe_confine as vc
-from pipeline import vibe_git
 from pipeline import vibe_guard as vg
 from pipeline.configuration import ENV_SCRATCH_DIR, PRACTICES_DIR, TOOLS_DIR, WORK_DIR
 from tests.support.gitrepo import git
@@ -1005,11 +1005,11 @@ class HookModesTest(unittest.TestCase):
         return self._run("pre-tool", {"hook_event_name": "pre_tool", "tool_name": "file_system.bash", "tool_call_id": "c1", "tool_input": {"command": command}})
 
     def test_refused_call_is_logged_with_its_whole_command(self):
-        from pipeline import vibe_confine
+        from pipeline import vibe_log
 
         command = "git push origin " + "b" * 400
         self.assertIn('"decision": "deny"', self._pre_tool(command))
-        with open(os.path.join(self.state, vibe_confine.BLOCKED_LOG), encoding="utf-8") as f:
+        with open(os.path.join(self.state, vibe_log.BLOCKED_LOG), encoding="utf-8") as f:
             row = json.loads(f.readline())
         self.assertEqual(row["command"], command)
 
@@ -1042,8 +1042,8 @@ class HookModesTest(unittest.TestCase):
     def _assert_short_repeat(self, payload):
         first = json.loads(self._run("pre-tool", payload))["reason"]
         second = json.loads(self._run("pre-tool", payload))["reason"]
-        self.assertIn(vc.RETRY_MARK, first, "the first refusal keeps the example")
-        self.assertEqual(second, first.partition(vc.RETRY_MARK)[0].rstrip(), "the repeat is the text before the retry mark")
+        self.assertIn(vibe_deny.RETRY_MARK, first, "the first refusal keeps the example")
+        self.assertEqual(second, first.partition(vibe_deny.RETRY_MARK)[0].rstrip(), "the repeat is the text before the retry mark")
         self.assertLess(len(second), len(first))
         self.assertNotIn("Example:", second)
 
@@ -1061,10 +1061,10 @@ class HookModesTest(unittest.TestCase):
     def test_every_repeatable_deny_text_has_a_one_line_short_form_with_the_allowed_form(self):
         wt, scratch = "/work/wt", "/work/scratch"
         cases = (
-            (vc._recursive_deny("grep"), vc.RECURSIVE_ALLOWED_FORM),
-            (vc._recursive_deny("ls"), vc.RECURSIVE_ALLOWED_FORM),
-            (vc._brace_read_reason("grep -rh x docs/{../..,x}"), vc.RECURSIVE_ALLOWED_FORM),
-            (vc._cd_reason(["cd", "/etc"], None, wt), "Work inside the worktree"),
+            (vibe_deny.recursive_deny("grep"), vibe_deny.RECURSIVE_ALLOWED_FORM),
+            (vibe_deny.recursive_deny("ls"), vibe_deny.RECURSIVE_ALLOWED_FORM),
+            (vc._brace_read_reason("grep -rh x docs/{../..,x}"), vibe_deny.RECURSIVE_ALLOWED_FORM),
+            (vibe_cd.cd_reason(["cd", "/etc"], None, wt), "Work inside the worktree"),
             (vc._redirect_reason("echo x > /etc/x", wt, scratch), "Redirect inside the worktree."),
             (vc._write_reason("/etc/x.md", wt, scratch), "Write inside the worktree."),
         )
@@ -1126,9 +1126,9 @@ class RewriteRecursiveGrepTest(unittest.TestCase):
     of refusing. A directory is not rewritten: a recursion over it is checked by RecursiveSearchTest instead."""
 
     def setUp(self):
-        from pipeline import vibe_confine
+        from pipeline import vibe_confine_rules
 
-        self.vc = vibe_confine
+        self.vc = vibe_confine_rules
         self.wt, _ = _job()
         os.makedirs(os.path.join(self.wt, "docs"))
         for name in ("a.md", "b.md"):
@@ -1385,17 +1385,17 @@ class DiffCheckTest(unittest.TestCase):
 
     def test_dotdot_path(self):
         d = _repo()
-        with mock.patch.object(vg, "_changed", return_value=["../escape.py"]):
+        with mock.patch.object(vg, "changed_paths", return_value=["../escape.py"]):
             bad = vg.diff_check(d, "HEAD", ["../escape.py"])
         self.assertTrue(any(b.startswith("dotdot: ../escape.py") for b in bad), bad)
 
 
 class VibeConfineHelperResultTest(unittest.TestCase):
     def test_grep_word_split_is_unchanged(self):
-        self.assertEqual(vc._grep_parts(["grep", "-rn", "foo", "src"]), (["src"], ["-rn"]))
+        self.assertEqual(vibe_confine_rules.grep_parts(["grep", "-rn", "foo", "src"]), (["src"], ["-rn"]))
 
     def test_absolute_operand_under_the_worktree_becomes_relative_unchanged(self):
-        self.assertEqual(vc._relative_operand("/w/wt/docs/a.md", "/w/wt"), "docs/a.md")
+        self.assertEqual(vibe_confine_rules.relative_operand("/w/wt/docs/a.md", "/w/wt"), "docs/a.md")
 
     def test_recursive_grep_over_a_file_is_rewritten_unchanged(self):
         wt = tracked_mkdtemp(prefix="wt-")

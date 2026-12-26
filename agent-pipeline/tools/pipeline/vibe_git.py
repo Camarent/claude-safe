@@ -1,7 +1,7 @@
 """vibe_git: the git and shell-word rules of a Mistral Vibe job session.
 
 - git_reason(argv): the deny text for a git push, commit, alias config or git env config, '' to allow.
-- _split_words, argv_of and shell_c_body split a shell command into the words the shell runs; segments_of (shellwords) cuts it into segments; vibe_confine uses them too.
+- split_words, argv_of and shell_c_body split a shell command into the words the shell runs; segments_of (shellwords) cuts it into segments; vibe_confine uses them too.
 """
 
 import os
@@ -10,7 +10,7 @@ import shlex
 
 from .configuration import tool_cmd
 from .shellwords import segments_of
-from .vibe_deny import _retryable
+from .vibe_deny import retryable
 
 GIT_VALUE_OPTS = (
     "-C",
@@ -23,7 +23,7 @@ GIT_VALUE_OPTS = (
 )  # global git options that take the next token as value
 GIT_CONFIG_OPTS = ("-c", "--config-env")  # global git options whose value is `NAME=...`: NAME is a config key
 GIT_ALIAS_PREFIX = "alias."  # an alias can hide a push or commit behind any other subcommand name
-GIT_ALIAS_DENY = _retryable(
+GIT_ALIAS_DENY = retryable(
     "git -c alias.* is not allowed in a job: an alias can hide a push or commit. Remove the alias config.",
     "`git status`, a git call without an alias config.",
 )
@@ -85,7 +85,7 @@ ENV_SPLIT_OPTS = ("-S", "--split-string")  # `env -S 'cmd args'`: the value is a
 ENV_SPLIT_PREFIXES = ("-S", "--split-string=")  # the same option with the value attached
 
 
-def _split_words(seg) -> list[str]:
+def split_words(seg) -> list[str]:
     """-> the shell words of SEG, raw: VAR=value words and wrapper words are kept (quotes removed)."""
     try:
         return shlex.split(seg)
@@ -107,7 +107,7 @@ def _after_shell_word(argv):
 
 def argv_of(seg, keep_path=False) -> list[str]:
     """-> the words of SEG as the shell runs them: VAR=value words, shell keywords (SHELL_KEYWORDS), redirects with their targets, group openers, case arm patterns, wrapper words (WRAPPER_WORDS) with their options and positional words dropped, and the command line of `env -S`; argv[0] is reduced to its basename so `/usr/bin/git` and `./git` match the same rules as `git`; KEEP_PATH leaves argv[0] as written."""
-    argv = _split_words(seg)
+    argv = split_words(seg)
     owner, pending = "", 0  # owner: the wrapper word the loop is inside; pending: its positional words still to skip
     while argv:
         raw = argv[0]
@@ -224,9 +224,9 @@ def env_config_reason(cmd, git_call) -> str:
     """'' unless GIT_CALL (the command has a git call, see is_git_call) is true and a word of CMD sets a git env config name (`GIT_CONFIG_COUNT=1 git ...`, or an earlier `export GIT_CONFIG_COUNT=1` segment): git reads those as config pairs, so an alias can be set this way. Scanned on the raw words of CMD, since argv_of drops the VAR=value words."""
     if not git_call:
         return ""
-    for word in _split_words(cmd):
+    for word in split_words(cmd):
         if ENV_ASSIGN_RE.match(word) and GIT_ENV_CONFIG_RE.match(word.split("=", 1)[0]):
-            return _retryable(
+            return retryable(
                 "git env config (GIT_CONFIG_COUNT or GIT_CONFIG_KEY_<n>) is not allowed in a job: it can set an alias that hides a push or commit. Remove the env assign.",
                 "`git status`, a git call without a GIT_CONFIG_* word before it.",
             )
@@ -265,12 +265,12 @@ def git_reason(argv) -> str:
     if sub == "config" and _config_alias_write(argv):
         return GIT_ALIAS_DENY
     if sub == "push":
-        return _retryable(
+        return retryable(
             "git push is not allowed in a job: the driver publishes. Remove the push.",
             "`git status`, a read-only git call.",
         )
     if sub == "commit":
-        return _retryable(
+        return retryable(
             f"git commit is not allowed except through `wt.py commit`. Use `{tool_cmd('wt.py')} commit`.",
             f'`{tool_cmd("wt.py")} commit --stage S --task T --subject "feat(area): what"`.',
         )

@@ -1,6 +1,6 @@
 """scopeguard: files a job changed outside its task's `Predicted paths:`, found by script.
 
-`unplanned` lists the changed paths outside the predicted ones; a file named in the task text, and the kinds listed in the `scope_allow` setting (a test tied to a predicted file, docs, notes), are no finding. `_changed` gives the changed paths of a job for the scope list (scope_list.py). The scope list is the only reader: the reviewer judges the files, a listed file is never a FAIL by itself."""
+`unplanned` lists the changed paths outside the predicted ones; a file named in the task text, and the kinds listed in the `scope_allow` setting (a test tied to a predicted file, docs, notes), are no finding. `changed_paths` gives the changed paths of a job for the scope list (scope_list.py). The scope list is the only reader: the reviewer judges the files, a listed file is never a FAIL by itself."""
 
 import os
 import re
@@ -37,7 +37,7 @@ def unplanned(changed, predicted, text, kinds, docs_dir, generated=()) -> list[s
     ]
 
 
-def _changed(a, task_id, rx=None):
+def changed_paths(a, task_id, rx=None):
     """-> (workspace-relative paths changed on the job branch (every repo of the job), those of them that are generated files per regex RX), ([], []) when there is no job."""
     d = getattr(a, "dir", ".")
     cfg, branch, parts = worktree_marks.task_parts(d, a.stage, task_id)

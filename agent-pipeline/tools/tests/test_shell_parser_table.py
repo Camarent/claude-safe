@@ -40,7 +40,7 @@ SPLITTERS = {
     "cmd_guard.unquoted_segments": cmd_guard.unquoted_segments,
     "safeshell._simple_commands": safeshell._simple_commands,
     "prepare_checks._segments": prepare_checks._segments,
-    "vibe_brace._commands": vibe_brace._commands,
+    "vibe_brace.shell_commands": vibe_brace.shell_commands,
 }
 
 # (what the row probes, the command, {splitter name: its present cell})
@@ -54,7 +54,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ['grep "a|b" f'],
             "safeshell._simple_commands": ["grep a|b f"],
             "prepare_checks._segments": ["grep a|b f"],
-            "vibe_brace._commands": ['grep "a|b" f'],
+            "vibe_brace.shell_commands": ['grep "a|b" f'],
         },
     ),
     (
@@ -66,7 +66,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["echo 'a;b' f"],
             "safeshell._simple_commands": ["echo a;b f"],
             "prepare_checks._segments": ["echo a;b f"],
-            "vibe_brace._commands": ["echo 'a;b' f"],
+            "vibe_brace.shell_commands": ["echo 'a;b' f"],
         },
     ),
     (
@@ -78,7 +78,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ['echo "a;b" f'],
             "safeshell._simple_commands": ["echo a;b f"],
             "prepare_checks._segments": ["echo a;b f"],
-            "vibe_brace._commands": ['echo "a;b" f'],
+            "vibe_brace.shell_commands": ['echo "a;b" f'],
         },
     ),
     (
@@ -90,7 +90,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["echo 'a && b' f"],
             "safeshell._simple_commands": ["echo a && b f"],
             "prepare_checks._segments": ["echo a && b f"],
-            "vibe_brace._commands": ["echo 'a && b' f"],
+            "vibe_brace.shell_commands": ["echo 'a && b' f"],
         },
     ),
     (
@@ -102,7 +102,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ['echo "a && b" f'],
             "safeshell._simple_commands": ["echo a && b f"],
             "prepare_checks._segments": ["echo a && b f"],
-            "vibe_brace._commands": ['echo "a && b" f'],
+            "vibe_brace.shell_commands": ['echo "a && b" f'],
         },
     ),
     (
@@ -114,7 +114,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ['echo a\\"b', " ls"],
             "safeshell._simple_commands": ['echo a"b', "ls"],
             "prepare_checks._segments": ['echo a"b', "ls"],
-            "vibe_brace._commands": ['echo a\\"b', " ls"],
+            "vibe_brace.shell_commands": ['echo a\\"b', " ls"],
         },
     ),
     (
@@ -126,7 +126,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["ls # a; b"],
             "safeshell._simple_commands": ["ls # a ; b"],
             "prepare_checks._segments": ["ls # a ; b"],
-            "vibe_brace._commands": ["ls # a; b"],
+            "vibe_brace.shell_commands": ["ls # a; b"],
         },
     ),
     (
@@ -138,7 +138,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["make 2>&1"],
             "safeshell._simple_commands": ["make 2 >& 1"],
             "prepare_checks._segments": ["make"],
-            "vibe_brace._commands": ["make 2>&1"],
+            "vibe_brace.shell_commands": ["make 2>&1"],
         },
     ),
     (
@@ -150,7 +150,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["make <&3"],
             "safeshell._simple_commands": ["make <& 3"],
             "prepare_checks._segments": ["make"],
-            "vibe_brace._commands": ["make <&3"],
+            "vibe_brace.shell_commands": ["make <&3"],
         },
     ),
     (
@@ -162,7 +162,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["make &>o"],
             "safeshell._simple_commands": ["make &> o"],
             "prepare_checks._segments": ["make &> o"],
-            "vibe_brace._commands": ["make &>o"],
+            "vibe_brace.shell_commands": ["make &>o"],
         },
     ),
     (
@@ -174,7 +174,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["ls", "rm x"],
             "safeshell._simple_commands": ["ls", "rm x"],
             "prepare_checks._segments": ["ls", "rm x"],
-            "vibe_brace._commands": ["ls", "rm x"],
+            "vibe_brace.shell_commands": ["ls", "rm x"],
         },
     ),
     (
@@ -186,7 +186,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ['echo "$(a', ' b)"'],
             "safeshell._simple_commands": "raise ValueError",
             "prepare_checks._segments": ['echo "$(a', "b", '"'],
-            "vibe_brace._commands": ['echo "$(a', ' b)"'],
+            "vibe_brace.shell_commands": ['echo "$(a', ' b)"'],
         },
     ),
     (
@@ -198,7 +198,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["echo `a", " b`"],
             "safeshell._simple_commands": ["echo `a", "b`"],
             "prepare_checks._segments": ["echo `a", "b`"],  # task-35: the gate cut set (GATE_CUT_RE) cuts at `;`, not at backticks
-            "vibe_brace._commands": ["echo `a", " b`"],
+            "vibe_brace.shell_commands": ["echo `a", " b`"],
         },
     ),
     (
@@ -210,7 +210,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["cat <<EOF", "ls"],
             "safeshell._simple_commands": ["cat << EOF", "x", "y", "EOF", "ls"],
             "prepare_checks._segments": ["cat", "x", "y", "EOF", "ls"],
-            "vibe_brace._commands": ["cat <<EOF", "x", " y", "EOF", "ls"],
+            "vibe_brace.shell_commands": ["cat <<EOF", "x", " y", "EOF", "ls"],
         },
     ),
     (
@@ -222,7 +222,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["a ", " b"],
             "safeshell._simple_commands": ["a", "b"],
             "prepare_checks._segments": ["a", "b"],
-            "vibe_brace._commands": ["a ", "", " b"],
+            "vibe_brace.shell_commands": ["a ", "", " b"],
         },
     ),
     (
@@ -234,7 +234,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["a ", "", " b"],
             "safeshell._simple_commands": ["a", "b"],
             "prepare_checks._segments": ["a", "", "b"],
-            "vibe_brace._commands": ["a ", "& b"],
+            "vibe_brace.shell_commands": ["a ", "& b"],
         },
     ),
     (
@@ -246,7 +246,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["case x in a) b", "", " esac"],
             "safeshell._simple_commands": ["case x in a) b", "esac"],
             "prepare_checks._segments": ["case x in a", "b", "", "esac"],
-            "vibe_brace._commands": ["case x in a) b", "", " esac"],
+            "vibe_brace.shell_commands": ["case x in a) b", "", " esac"],
         },
     ),
     (
@@ -258,7 +258,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["echo 'abc", " ls"],
             "safeshell._simple_commands": "raise ValueError",
             "prepare_checks._segments": ["echo 'abc; ls"],
-            "vibe_brace._commands": ["echo 'abc; ls"],
+            "vibe_brace.shell_commands": ["echo 'abc; ls"],
         },
     ),
     (
@@ -270,7 +270,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["echo don't", " ls"],
             "safeshell._simple_commands": "raise ValueError",
             "prepare_checks._segments": ["echo don't; ls"],
-            "vibe_brace._commands": ["echo don't; ls"],
+            "vibe_brace.shell_commands": ["echo don't; ls"],
         },
     ),
     (
@@ -282,7 +282,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["echo $$'a\\' ", " touch pwned #'"],
             "safeshell._simple_commands": "raise ValueError",
             "prepare_checks._segments": ["echo $$a\\", "touch pwned #'"],
-            "vibe_brace._commands": ["echo $$'a\\' ", " touch pwned #'"],
+            "vibe_brace.shell_commands": ["echo $$'a\\' ", " touch pwned #'"],
         },
     ),
     (
@@ -294,7 +294,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["echo ${x:- #}", " ls"],
             "safeshell._simple_commands": ["echo ${x:- #}", "ls"],
             "prepare_checks._segments": ["echo ${x:- #}", "ls"],
-            "vibe_brace._commands": ["echo ${x:- #}", " ls"],
+            "vibe_brace.shell_commands": ["echo ${x:- #}", " ls"],
         },
     ),
     (
@@ -306,7 +306,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "cmd_guard.unquoted_segments": ["echo # x \\", "ls", " rm y"],
             "safeshell._simple_commands": "raise ValueError",
             "prepare_checks._segments": ["echo # x \\", "ls", "rm y"],
-            "vibe_brace._commands": ["echo # x ls; rm y"],
+            "vibe_brace.shell_commands": ["echo # x ls; rm y"],
         },
     ),
 ]

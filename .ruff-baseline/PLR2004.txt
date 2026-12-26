@@ -10,7 +10,7 @@ PLR2004	agent-pipeline/tools/audit/audit_run.py	load_tools	1
 PLR2004	agent-pipeline/tools/audit/audit_run.py	run	1
 PLR2004	agent-pipeline/tools/brieflint.py	lint	1
 PLR2004	agent-pipeline/tools/cmd_guard.py	plain_cd	1
-PLR2004	agent-pipeline/tools/cmd_guard_rules.py	_sed_bad	1
+PLR2004	agent-pipeline/tools/cmd_guard_rules.py	sed_bad	1
 PLR2004	agent-pipeline/tools/localmodel/agent_files.py	describe	1
 PLR2004	agent-pipeline/tools/localmodel/localdev.py	changed_files	1
 PLR2004	agent-pipeline/tools/localmodel/localdev_pack.py	_pack_queries	1

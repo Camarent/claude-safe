@@ -23,6 +23,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cmd_guard
+import cmd_guard_rules
 import denial_log
 from pipeline.configuration import ENV_REVIEW_DIR, SNIP_WRAPPER
 
@@ -72,8 +73,6 @@ from review_guard_rules import (
     XARGS_BAD_ARGS,
     XARGS_READ_ONLY,
     XARGS_VALUE_OPTS,
-    _is_reviewer,
-    _readonly_form,
     after_option,
     cd_target,
     config_args,
@@ -84,10 +83,12 @@ from review_guard_rules import (
     in_scratch,
     in_scratch_write,
     is_report,
+    is_reviewer,
     main_checkout_why,
     malformed,
     moves_git,
     outside,
+    readonly_form,
     readonly_git,
     real_scratch,
     redirect_verdict,
@@ -108,7 +109,7 @@ __all__ = [  # the names moved to review_guard_rules.py: re-exported here so the
     "TOOLS_DENIED",
     "NO_WORKTREE",
     "REVIEWER_AGENT",
-    "_is_reviewer",
+    "is_reviewer",
     "SHELL_KEYWORDS",
     "DENIED_HEADS",
     "XARGS_READ_ONLY",
@@ -147,7 +148,7 @@ __all__ = [  # the names moved to review_guard_rules.py: re-exported here so the
     "git_split",
     "config_args",
     "readonly_git",
-    "_readonly_form",
+    "readonly_form",
     "git_allowed",
     "git_verdict",
     "redirect_verdict",
@@ -247,7 +248,7 @@ def denied_form(cmd):
 
 def head_words(seg):
     """Command words of SEG without leading shell keywords; [] when none or unparsable."""
-    _env, head, _assigns = cmd_guard.parse(seg)
+    _env, head, _assigns = cmd_guard_rules.parse(seg)
     try:
         h = shlex.split(head)
     except ValueError:
@@ -364,7 +365,7 @@ def main():
         _deny(why)
         return 0
     if not root:
-        if not (isinstance(data, dict) and _is_reviewer(data.get("agent_type"))):
+        if not (isinstance(data, dict) and is_reviewer(data.get("agent_type"))):
             return 0  # not a reviewer session
         root = NO_WORKTREE  # a reviewer the driver did not start: report files only
     bad = malformed(data)

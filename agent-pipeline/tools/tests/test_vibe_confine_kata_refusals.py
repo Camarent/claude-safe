@@ -12,7 +12,7 @@ sys.path.insert(0, TOOLS)
 
 from pipeline import vibe_guard as vg
 from pipeline.configuration import WORK_DIR
-from pipeline.vibe_deny import FIND_SHAPE_EXAMPLE, _recursive_deny
+from pipeline.vibe_deny import FIND_SHAPE_EXAMPLE, recursive_deny
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -119,7 +119,7 @@ class KataReplayTest(unittest.TestCase):
         self.assertEqual(_verdict(self.fx, f"find > /dev/null {stage} -name x"), "")
 
     def test_recursive_deny_find_shape_example_names_or_and_maxdepth(self):
-        text = _recursive_deny("find", self.fx.wt, "find x -maxdepth 2 -o -name y", ("find", "x", "-maxdepth", "2", "-o", "-name", "y"))
+        text = recursive_deny("find", self.fx.wt, "find x -maxdepth 2 -o -name y", ("find", "x", "-maxdepth", "2", "-o", "-name", "y"))
         self.assertIn(FIND_SHAPE_EXAMPLE.format(worktree=self.fx.wt), text)
 
 

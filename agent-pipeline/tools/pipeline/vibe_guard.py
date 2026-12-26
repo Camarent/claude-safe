@@ -20,7 +20,8 @@ from . import gitx
 from .configuration import ENV_SCRATCH_DIR, tool_setting
 from .configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from .util import split_fence
-from .vibe_confine import PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, _under, check, hook_main
+from .vibe_confine import PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, check, hook_main
+from .vibe_confine_rules import under
 from .vibe_outputs import OUTPUT_ARG
 
 __all__ = [  # check and hook_main are re-exported: callers reach the hook rules through vibe_guard
@@ -155,7 +156,7 @@ def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked", re
     if not scratch:
         raise ValueError(f"{ENV_SCRATCH_DIR} is not set: the job config needs the job scratch dir")
     scratch = os.path.abspath(scratch)
-    if _under(scratch, os.path.join(os.path.abspath(home), VIBE_HOME_DIR)):
+    if under(scratch, os.path.join(os.path.abspath(home), VIBE_HOME_DIR)):
         raise ValueError(f"job scratch dir {scratch} is under the user Vibe home: refused")
     os.makedirs(scratch, exist_ok=True)
     d = tempfile.mkdtemp(prefix=VIBE_CONFIG_DIR, dir=scratch)
@@ -213,7 +214,7 @@ def _allowed(p, allowed_paths) -> bool:
     return any(p == a or p.startswith(a.rstrip("/") + "/") for a in allowed_paths)
 
 
-def _changed(worktree, base) -> list[str]:
+def changed_paths(worktree, base) -> list[str]:
     """-> the paths the job changed: diff against BASE plus every untracked file, git-ignored ones included."""
     diff = gitx.out(worktree, "diff", "--name-only", base).splitlines()
     untracked = gitx.out(worktree, "ls-files", "-o").splitlines()
@@ -231,7 +232,7 @@ def _path_bad(root, p, ignored, allowed_paths, allow_claude) -> list[str]:
         return [f"dotdot: {p} has `..` and leaves the worktree"]
     real = os.path.join(root, p)
     bad = []
-    if os.path.islink(real) and not _under(os.path.realpath(real), root):
+    if os.path.islink(real) and not under(os.path.realpath(real), root):
         bad.append(f"symlink: {p} points outside the worktree")
     folder = _claude_folder(p)
     if not allow_claude and folder is not None:
@@ -250,7 +251,7 @@ def diff_check(worktree, base, allowed_paths, allow_claude=False) -> list[str]:
     Caller contract: git-ignored files are violations, and the untracked list keeps them, so the caller must remove test caches (`__pycache__`, `*.pyc`) from the worktree before this check, or every job that ran a test fails."""
     root = os.path.abspath(worktree)
     try:
-        changed = _changed(root, base)
+        changed = changed_paths(root, base)
     except RuntimeError as err:
         return [f"base: {base} cannot be diffed: {err}"]
     ignored = set(gitx.ignored(root, changed))
