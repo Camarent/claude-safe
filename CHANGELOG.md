@@ -3,6 +3,17 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.52] - 2026-12-26
+
+### Fixed
+
+- narrow tee start catch to OSError and ValueError, combine SIM117 with
+- sort backlog_send imports for ruff I001
+
+### Changed
+
+- name tail command, live log file and pre entity
+
 ## [0.6.51] - 2026-12-25
 
 ### Added
