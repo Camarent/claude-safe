@@ -19,6 +19,8 @@ from .setting_parsers import _non_negative, _positive, _text, count_setting
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
 TOOL_ENV_PREFIX = "CS_"  # env override = this prefix + the setting name, e.g. CS_LSP_RUN_TIMEOUT_S
+LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")  # agent-file lines that teach lp navigation (vibe_prompt, host_agents)
+ASK_PATH_RE = re.compile(r"\S+\.md\b")  # a report file named in a BLOCKED ask (cli_wave_ask, feature_retro)
 
 LSP_RUN_TIMEOUT_S = 20  # seconds one language-server command run may take (search/lsp.py)
 ASK_DB_TIMEOUT_S = 60  # sqlite3 connect timeout of the ask-code index (search/ask_code.py)

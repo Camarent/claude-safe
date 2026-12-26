@@ -4,12 +4,23 @@ import os
 import re
 import unicodedata
 
-from .configuration import DEV, NON_AGENT_STEP_PREFIXES, ORCH_LOG, RETRY_NOTE_FLAG, RETRY_NOTE_RULE, REVIEW_STEP_PREFIX, REVIEWER, ROLES, TASKS_FILE, tool_cmd
+from .configuration import (
+    ASK_PATH_RE,
+    DEV,
+    NON_AGENT_STEP_PREFIXES,
+    ORCH_LOG,
+    RETRY_NOTE_FLAG,
+    RETRY_NOTE_RULE,
+    REVIEW_STEP_PREFIX,
+    REVIEWER,
+    ROLES,
+    TASKS_FILE,
+    tool_cmd,
+)
 from .tasks import parse_tasks
 from .util import read_jsonl, read_text
 
 ASK_STEP_RE = re.compile(r"^(?P<step>[\w.-]+): (?P<cause>.+)$")  # "merge-w1: FAIL but no conflict ..." -> step, cause
-ASK_PATH_RE = re.compile(r"\S+\.md\b")  # a report file named in the ask
 ASK_CMD_RE = re.compile(r"`([^`]*\bretry --step \S+)`")  # a command the ask already suggests
 ASK_TAIL_LINES = 5  # last lines of the named report shown as the error tail
 ASK_REVIEW_MARK = "review failed"  # an ask cause that carries the reviewer's findings

@@ -11,6 +11,7 @@ from .configuration import (
     DEFAULT_AGENTS_DIR,
     ENV_AGENTS_DIR,
     GUIDELINES_DIR,
+    LP_LINE,
     MUTATION_LABEL,
     MUTATION_LINE,
     SCOPE_NOTES_DIR,
@@ -23,8 +24,6 @@ from .configuration import (
 from .report_preflight import done_line
 from .util import split_fence
 
-# the agent-file lines that teach lp navigation (kept, moved to the top of the prompt)
-LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")
 CLAUDE_ONLY = re.compile(r"\b(" + "|".join(VIBE_CLAUDE_ONLY_TOOLS) + r")\b")
 SENTENCE_END = re.compile(r"(?<=\.) ")
 MUTATION_ASKED = re.compile(rf"\b{MUTATION_LABEL}\b", re.I)  # the Done line asks for the mutation report line
