@@ -22,6 +22,7 @@ from pipeline.configuration import (
     FIXER_KEY,
     FIXER_MAX_RUNS_KEY,
     LIVE_LOG_FILE,
+    NO_FIXER_FLAG,
     PROJECT_FILE,
 )
 
@@ -102,6 +103,80 @@ class TeeOutputTest(unittest.TestCase):
         ):
             os.write(self.fd, b"at exit\n")
         self.assertIn("BrokenPipeError", logs.output[0])
+
+    def test_tee_held_open_past_the_timeout_is_killed(self):
+        # a grandchild holding the tee's pipe keeps the tee alive after the scope: the wait times out, the tee is killed and logged
+        with (
+            unittest.mock.patch.object(live_log, "LIVE_LOG_TEE_WAIT_S", 0.2),
+            self.assertLogs(live_log.logger, "ERROR") as logs,
+            live_log.tee_output(self.log, fds=(self.fd,)),
+        ):
+            holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=self.fd)
+            self.addCleanup(holder.wait)
+            self.addCleanup(holder.kill)
+        self.assertTrue(any("killed after timeout" in line for line in logs.output))
+        holder.kill()
+        self.assertIsNotNone(holder.wait(timeout=WAIT_S))
+
+
+def _wave_child(project: str, main_body: str, release: str) -> str:
+    """-> a python script that runs the real wave.py entry (its __main__ root) with pipeline.cli_wave.main replaced by a stub running MAIN_BODY, which waits for RELEASE to exist."""
+    body = "".join(f"    {line}\n" for line in main_body.splitlines())
+    return (
+        "import os, runpy, sys, time, types, subprocess\n"
+        f"sys.path.insert(0, {TOOLS_DIR!r})\n"
+        "stub = types.ModuleType('pipeline.cli_wave')\n"
+        "def main(**_kwargs):\n"
+        f"{body}"
+        f"    while not os.path.exists({release!r}):\n"
+        "        time.sleep(0.05)\n"
+        "    return 0\n"
+        "stub.main = main\n"
+        "sys.modules['pipeline.cli_wave'] = stub\n"
+        f"sys.argv = [{os.path.join(TOOLS_DIR, 'wave.py')!r}, 'run', 'F', '--dir', {project!r}, {NO_FIXER_FLAG!r}]\n"
+        f"runpy.run_path({os.path.join(TOOLS_DIR, 'wave.py')!r}, run_name='__main__')\n"
+    )
+
+
+class WaveEntryLineBufferTest(unittest.TestCase):
+    def setUp(self) -> None:
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        project = tempfile.TemporaryDirectory()
+        self.addCleanup(project.cleanup)
+        self.run_folder = Path(project.name, ".work", "F")
+        self.run_folder.mkdir(parents=True)
+        self.release = os.path.join(project.name, "release")
+        self.env = {k: v for k, v in os.environ.items() if k not in (ENV_RUN_NOTICE, ENV_BACKLOG_BATCH, ENV_FIXER_CHILD)}
+        self.env["HOME"] = home.name
+        self.project = project.name
+
+    def start(self, main_body: str) -> subprocess.Popen[bytes]:
+        proc = subprocess.Popen(
+            [sys.executable, "-c", _wave_child(self.project, main_body, self.release)], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        return proc
+
+    def log_text(self) -> str:
+        path = self.run_folder / LIVE_LOG_FILE
+        return path.read_text(encoding="utf-8") if path.exists() else ""
+
+    def test_unflushed_line_reaches_the_log_while_the_driver_runs(self):
+        proc = self.start('print("driver banner")')
+        self.assertTrue(_wait_for(lambda: "driver banner" in self.log_text()))
+        self.assertIsNone(proc.poll())
+        Path(self.release).touch()
+        self.assertEqual(proc.wait(timeout=WAIT_S), 0)
+
+    def test_banner_precedes_a_subprocess_line(self):
+        proc = self.start('print("driver banner")\nsubprocess.run([sys.executable, "-c", "print(\'from subprocess\')"], check=True)')
+        Path(self.release).touch()
+        self.assertEqual(proc.wait(timeout=WAIT_S), 0)
+        text = self.log_text()
+        self.assertIn("from subprocess", text)
+        self.assertLess(text.index("driver banner"), text.index("from subprocess"))
 
 
 class WaveEntryLiveLogTest(unittest.TestCase):

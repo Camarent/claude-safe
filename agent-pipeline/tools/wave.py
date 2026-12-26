@@ -6,7 +6,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 if __name__ == "__main__":
+    from io import TextIOWrapper
     from pathlib import Path
+
+    # the live log tee reads what the run prints: each line must reach it at once, not at exit (-I ignores PYTHONUNBUFFERED);
+    # a stdout that is not a text stream (a test's StringIO) has no line buffering to set
+    if isinstance(sys.stdout, TextIOWrapper):
+        sys.stdout.reconfigure(line_buffering=True)
 
     from pipeline import (
         fixer_launch,  # the fixer pause hook of a run: the child driver under supervise, or None to run in process
