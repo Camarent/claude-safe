@@ -7,8 +7,8 @@ import re
 import shlex
 
 from . import gitx
+from .audit_format import stage_work_branch
 from .audit_phases import (
-    _wb,
     fix_step,
     last_report,
 )
@@ -76,7 +76,7 @@ def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
         sid,
         "tester",
         MODEL_HAIKU,
-        f"Stage {S}: verify the merged result on branch `{_wb(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the done criteria in .work/{S}/TASKS.md. For node tests: {env_hint(cfg)}pass globs not directories; run python tests as python3 -I <file>. Warning gate (owner 2026-10-28): also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
+        f"Stage {S}: verify the merged result on branch `{stage_work_branch(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the done criteria in .work/{S}/TASKS.md. For node tests: {env_hint(cfg)}pass globs not directories; run python tests as python3 -I <file>. Warning gate (owner 2026-10-28): also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
         + tail(a, "{rid}", allowed(PASS, FAIL)),
         ok_t,
     )
@@ -102,7 +102,7 @@ def _web_test_step(a, cfg, ids, sid, ok, prev=""):
         sid,
         "web-tester",
         webtest_model(cfg),
-        f"Stage {S}: browser-check the UI changed by tasks {ids} on branch `{_wb(a, cfg)}`: every criterion of the `Done:` of each of these tasks (.work/{S}/task-N.md), no item cap (this step holds at most {WEBTEST_BATCH} tasks)."
+        f"Stage {S}: browser-check the UI changed by tasks {ids} on branch `{stage_work_branch(a, cfg)}`: every criterion of the `Done:` of each of these tasks (.work/{S}/task-N.md), no item cap (this step holds at most {WEBTEST_BATCH} tasks)."
         f" UI paths (globs): {', '.join(ui_paths(cfg))}."
         f" Serve only with servectl and this state dir: `--state-dir {shlex.quote(serve_dir(a))}`."
         + webtest_build_note(cfg)
@@ -210,7 +210,7 @@ def _web_test_phases(a, cfg, tasks, evs):
 def _stage_head(a, cfg):
     """-> the commit the stage's work branch points at, "" when git cannot say."""
     try:
-        return gitx.out(a.dir, "rev-parse", _wb(a, cfg))
+        return gitx.out(a.dir, "rev-parse", stage_work_branch(a, cfg))
     except (RuntimeError, OSError):
         return ""
 

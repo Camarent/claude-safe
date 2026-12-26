@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import localdev
+from localmodel import localdev, localdev_pack
 from search import ask_code, ask_index, strata
 from search import strata as strata_mod
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -114,7 +114,7 @@ class PackPaths(Repo):
     def test_identifier_hits_rows(self):
         rg = "pkg/b.py:5:use applyIt here\npkg/b.py:2:def applyIt(): pass\nnoise\nmissing.py:1:applyIt\n"
         with mock.patch.object(subprocess, "run", lambda args, **k: subprocess.CompletedProcess(args, 0, rg, "")):
-            hits = localdev.identifier_hits(self.d, "call `applyIt` now")
+            hits = localdev_pack.identifier_hits(self.d, "call `applyIt` now")
         self.assertEqual([(h["file"], h["start"], h["end"]) for h in hits], [("pkg/b.py", 1, 14), ("pkg/b.py", 3, 17)])
         self.assertTrue(all(h["exact"] == "applyIt" for h in hits))
 
@@ -123,7 +123,7 @@ class PackPaths(Repo):
             raise OSError("no rg")
 
         with mock.patch.object(subprocess, "run", boom):
-            self.assertEqual(localdev.identifier_hits(self.d, "call `applyIt` now"), [])
+            self.assertEqual(localdev_pack.identifier_hits(self.d, "call `applyIt` now"), [])
 
 
 class ReadOnlyPaths(Repo):
@@ -242,7 +242,7 @@ class Misc(unittest.TestCase):
     def test_cite_check_missing_and_out_of_range(self):
         d = tracked_mkdtemp()
         Path(d, "a.py").write_text("1\n2\n3\n", encoding="utf-8")
-        ok, bad, bl = localdev.cite_check("`a.py:2-3` a.py:4 gone.py:1", d)
+        ok, bad, bl = localdev_pack.cite_check("`a.py:2-3` a.py:4 gone.py:1", d)
         self.assertEqual((ok, bad, sorted(bl)), (1, 2, ["a.py:4", "gone.py:1"]))
 
     def test_changed_files_outside_git(self):
@@ -289,7 +289,7 @@ class Misc(unittest.TestCase):
             with redirect_stdout(out):
                 self.assertEqual(localdev.main(["log"]), 0)
             self.assertEqual(out.getvalue(), "0 runs logged\n")
-            localdev.log_run(d, {"mode": "pack", "ok": True, "turns": 0, "secs": 1.0, "profiles": ["search"], "out": "o.md"})
+            localdev_pack.log_run(d, {"mode": "pack", "ok": True, "turns": 0, "secs": 1.0, "profiles": ["search"], "out": "o.md"})
             out = io.StringIO()
             with redirect_stdout(out):
                 localdev.main(["log", "--last", "1"])

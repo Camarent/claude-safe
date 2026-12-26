@@ -1,6 +1,6 @@
 """Local developer prompt side: the policy file, task-header parsing, the command allow-list and the appended system prompt.
 
-localdev.py re-exports these names; this module never imports localdev, so there is no cycle.
+Callers import these names from this module; it never imports localdev, so there is no cycle.
 """
 
 import json

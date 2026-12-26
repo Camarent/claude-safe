@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases, cli_orch, plan_files
-from pipeline.audit_format import _wb
+from pipeline.audit_format import stage_work_branch
 from pipeline.configuration import ARCHITECT, DONE, EV_RETRY, FIX_PLAN
 from pipeline.util import paths, read_jsonl
 
@@ -26,7 +26,7 @@ class FixPlanFreshTest(unittest.TestCase):
         self.d = tracked_mkdtemp()
         git(self.d, "init", "-q")
         self.a = SimpleNamespace(stage="s", dir=self.d, feature=None)
-        self.branch = _wb(self.a, CFG)
+        self.branch = stage_work_branch(self.a, CFG)
         git(self.d, "commit", "-q", "--allow-empty", "-m", "one")
         self.old = git(self.d, "rev-parse", "HEAD")
         git(self.d, "commit", "-q", "--allow-empty", "-m", "two")

@@ -23,7 +23,7 @@ class FinalTestRerunTest(unittest.TestCase):
         git(self.d, "init", "-q")
         self.a = SimpleNamespace(stage="s", dir=self.d, feature=None)
         self.cfg = {"gates": [{"name": "g", "cmd": "true"}]}
-        self.branch = phases._wb(self.a, self.cfg)
+        self.branch = phases.stage_work_branch(self.a, self.cfg)
         git(self.d, "commit", "-q", "--allow-empty", "-m", "one")
         git(self.d, "branch", "-f", self.branch)
         self.tasks = [{"id": "task-1", "wave": 1}]

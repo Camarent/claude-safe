@@ -313,7 +313,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         a = SimpleNamespace(stage="s", dir=self.d)
         with (
             mock.patch.object(audit_phases, "audit_base", return_value="b"),
-            mock.patch.object(audit_phases, "_wb", return_value="h"),
+            mock.patch.object(audit_phases, "stage_work_branch", return_value="h"),
             mock.patch.object(audit_phases, "tool_cmd", side_effect=lambda p: f"python3 {p}"),
             mock.patch.object(audit_phases, "block_args", return_value=""),
             mock.patch.object(audit_phases, "step", side_effect=fake_step),

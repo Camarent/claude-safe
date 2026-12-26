@@ -8,7 +8,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases
+from pipeline import audit_phases, audit_sec
+from pipeline.configuration import SEC_AUDIT_PATHS
 
 # risky change kinds: one added line per kind must run the sec audit
 ESCALATION_CATEGORIES = (
@@ -121,7 +122,7 @@ class SecAuditGateTest(unittest.TestCase):
             ("docs/x.yml", False),
             ("docs/y.sh", False),
         ):
-            self.assertEqual(audit_phases.sec_path_hit(rel, audit_phases.SEC_AUDIT_PATHS), hit, rel)
+            self.assertEqual(audit_sec.sec_path_hit(rel, SEC_AUDIT_PATHS), hit, rel)
 
     def test_star_always_runs(self):
         self.commit("docs/readme.md")

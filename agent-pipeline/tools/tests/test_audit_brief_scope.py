@@ -30,7 +30,7 @@ class StageAuditBriefTest(unittest.TestCase):
         self.audits = os.path.join(self.run_dir, ".work", "f", "audits")
 
     def prompt(self, ag: str, findings: str = "") -> str:
-        return audit_format._audit_prompt(self.a, CFG, FLAGS, True, "arch", ag, "", None, findings=findings)
+        return audit_format.audit_prompt(self.a, CFG, FLAGS, True, "arch", ag, "", None, findings=findings)
 
     def test_slice_files_are_named_and_git_diff_is_dropped(self):
         write_file(os.path.join(self.audits, "audit-diff-01.patch"))

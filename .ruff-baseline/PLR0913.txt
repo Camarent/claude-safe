@@ -5,7 +5,7 @@ PLR0913	agent-pipeline/tools/localmodel/agent_files.py	agent_files	1
 PLR0913	agent-pipeline/tools/localmodel/localdev.py	_code_report	1
 PLR0913	agent-pipeline/tools/localmodel/localdev.py	_code_summary	1
 PLR0913	agent-pipeline/tools/merge_wave.py	_gate_results	1
-PLR0913	agent-pipeline/tools/pipeline/audit_format.py	_audit_prompt	1
+PLR0913	agent-pipeline/tools/pipeline/audit_format.py	audit_prompt	1
 PLR0913	agent-pipeline/tools/pipeline/audit_phases.py	_audit_step	1
 PLR0913	agent-pipeline/tools/pipeline/audit_phases.py	_fix_phases	1
 PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	_after_fix_merge	1

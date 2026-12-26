@@ -7,8 +7,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from . import pr_mode, worktree_base
+from .audit_format import stage_work_branch
 from .audit_phases import (
-    _wb,
     audit_base,
     audit_dir_of,
     audit_rounds,
@@ -63,9 +63,9 @@ def gate_text(cfg, merge=False) -> str:
 def merge_prompt(a, what, parts) -> str:
     cfg = project(a.dir)
     return (
-        f"Stage {a.stage}: squash-merge {what} into `{_wb(a, cfg)}` per {PRACTICES_DIR}/branches.md. Where each branch/worktree is: {'; '.join(parts)}. A task that lists several repos has one job branch in each: merge the branch in EVERY listed repo into that repo's `{_wb(a, cfg)}` (the nested repo too, one squash commit per repo), then run the tests; only after they are green run each merged task's `wt.py remove` command from its part. On FAIL leave the worktrees untouched. Commit subject: reuse each job branch's own subject (`git log -1 --format=%s <branch>`; the commit hook wants `<type>(<area>): <what>`). Test command: {gate_text(cfg, merge=True)} via qrun. `wt.py remove` refuses while a branch is unmerged: never use --force. "
-        f"If there is no branch to merge (work done in place on `{_wb(a, cfg)}`), nothing to merge = DONE. "
-        f"After merging, run the project tests on top of `{_wb(a, cfg)}` via qrun. VERDICT: DONE = merged and green; FAIL = conflict or red tests; BLOCKED = anything else (missing brief or tool, environment error): change nothing and say why."
+        f"Stage {a.stage}: squash-merge {what} into `{stage_work_branch(a, cfg)}` per {PRACTICES_DIR}/branches.md. Where each branch/worktree is: {'; '.join(parts)}. A task that lists several repos has one job branch in each: merge the branch in EVERY listed repo into that repo's `{stage_work_branch(a, cfg)}` (the nested repo too, one squash commit per repo), then run the tests; only after they are green run each merged task's `wt.py remove` command from its part. On FAIL leave the worktrees untouched. Commit subject: reuse each job branch's own subject (`git log -1 --format=%s <branch>`; the commit hook wants `<type>(<area>): <what>`). Test command: {gate_text(cfg, merge=True)} via qrun. `wt.py remove` refuses while a branch is unmerged: never use --force. "
+        f"If there is no branch to merge (work done in place on `{stage_work_branch(a, cfg)}`), nothing to merge = DONE. "
+        f"After merging, run the project tests on top of `{stage_work_branch(a, cfg)}` via qrun. VERDICT: DONE = merged and green; FAIL = conflict or red tests; BLOCKED = anything else (missing brief or tool, environment error): change nothing and say why."
         + tail(a, "{rid}", allowed(DONE, FAIL, BLOCKED), "what was merged and the test result")
     )
 
@@ -96,7 +96,7 @@ def _nested_note(a, br, rel):
 
 def _release_message(a, cfg, name):
     """Lead message of `master-merged`: how to squash the stage branch into the release branch (never --ff-only)."""
-    S, br, rel = a.stage, _wb(a, cfg), cfg["branch_release"]
+    S, br, rel = a.stage, stage_work_branch(a, cfg), cfg["branch_release"]
     skip = f"then run `{tool_cmd('orch.py')} skip {name_of_stage(S)} --step master-merged` so cleanup, push, republish and index follow."
     extra = _nested_note(a, br, rel) if pr_mode.derived(a) else ""
     if pr_mode.derived(a) and pr_mode.pr_active(a):
@@ -275,7 +275,7 @@ def _docs_step(a, cfg):
         "final-docs",
         "docs-writer",
         MODEL_HAIKU,
-        f"Stage {S}: update mode. Docs root, first match wins: a `docs:` line in .work/{S}/TASKS.md, then in PROGRESS.md, then the `## Docs` section of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); `docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, write nothing.{_docs_links_note(a)} Changed files: git diff of the stage on `{_wb(a, cfg)}`; collect the DOCS-STALE lines of .work/{S}/report-*.md. When the docs are done, commit them on `{_wb(a, cfg)}`: `git add` only the files you changed (docs/ and the CLAUDE.md Docs section), subject `docs(<scope>): <what>`, TZ=UTC, `-F msgfile`; leave nothing uncommitted."
+        f"Stage {S}: update mode. Docs root, first match wins: a `docs:` line in .work/{S}/TASKS.md, then in PROGRESS.md, then the `## Docs` section of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); `docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, write nothing.{_docs_links_note(a)} Changed files: git diff of the stage on `{stage_work_branch(a, cfg)}`; collect the DOCS-STALE lines of .work/{S}/report-*.md. When the docs are done, commit them on `{stage_work_branch(a, cfg)}`: `git add` only the files you changed (docs/ and the CLAUDE.md Docs section), subject `docs(<scope>): <what>`, TZ=UTC, `-F msgfile`; leave nothing uncommitted."
         " Locate code with `lp nav outline FILE` and `lp nav symbols NAME` (exact), not a modules list."
         f" BASE-RED: if a check fails, run the same check on the release branch `{rel}` in a scratch worktree (`git -C <repo> worktree add --detach <scratchpad>/base {rel}`, remove it after). When the base run gives identical output and the failure names no file you changed, write the line `BASE-RED: <check>` and VERDICT: DONE; a failure that differs from the base or names a changed file is still VERDICT: BLOCKED."
         f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it prints (a clean run prints nothing to fix)."
@@ -307,7 +307,7 @@ def audit_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
                 "plan-vs-changes",
                 "script",
                 None,
-                f"{tool_cmd('localmodel/plan_context.py')} stage {audit_dir_of(a, cfg)} --stage-dir .work/{a.stage} --base {audit_base(a, cfg)} --head {_wb(a, cfg)} --out .work/{a.stage}/audits/plan-vs-changes.md --workspace {shlex.quote(os.path.abspath(a.dir))} --verdict",
+                f"{tool_cmd('localmodel/plan_context.py')} stage {audit_dir_of(a, cfg)} --stage-dir .work/{a.stage} --base {audit_base(a, cfg)} --head {stage_work_branch(a, cfg)} --out .work/{a.stage}/audits/plan-vs-changes.md --workspace {shlex.quote(os.path.abspath(a.dir))} --verdict",
                 {DONE},
                 None,
                 "after the tests: planned tasks vs changed files and the context recall, by script (best effort; logs context-recall for every stage)",

@@ -1,6 +1,6 @@
 """Local developer pack mode: a context pack for a planner or auditor, built from search hits the model judges.
 
-localdev.py re-exports these names; this module never imports localdev, so there is no cycle.
+Callers import these names from this module; it never imports localdev, so there is no cycle.
 """
 
 import json
@@ -229,7 +229,7 @@ def pack_task(a):
     return 0
 
 
-def _read_only_prompt(a, kind, out):
+def read_only_prompt(a, kind, out):
     if kind == "pack":
         goal = text_arg(a.goal)
         return (
@@ -247,7 +247,7 @@ def _read_only_prompt(a, kind, out):
     )
 
 
-def _read_only_line(a, kind, out, root, res):
+def read_only_line(a, kind, out, root, res):
     """-> (ok, words, status line without the stray suffix)."""
     ok = os.path.isfile(out) and os.path.getsize(out) > 0
     words = 0

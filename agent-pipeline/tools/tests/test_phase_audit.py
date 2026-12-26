@@ -93,7 +93,7 @@ class ReauditOlderSection(unittest.TestCase):
         with open(os.path.join(self.d, ".work", "F", "audits", "sec-auditor.md"), "w") as f:
             f.write("VERDICT: FIXES\n")
         self.a = SimpleNamespace(dir=self.d, stage="F", feature=None)
-        self.enterContext(patch.object(audit_format, "_wb", return_value="job/F"))
+        self.enterContext(patch.object(audit_format, "stage_work_branch", return_value="job/F"))
         self.enterContext(patch.object(remit_split, "project", return_value={}))
 
     def git(self, fake):
@@ -161,7 +161,7 @@ class ReauditBaseFromHeader(unittest.TestCase):
         later = time.time() + 3600
         os.utime(self.rep, (later, later))
         self.a = SimpleNamespace(dir=self.d, stage="F", feature=None)
-        self.enterContext(patch.object(audit_format, "_wb", return_value="HEAD"))
+        self.enterContext(patch.object(audit_format, "stage_work_branch", return_value="HEAD"))
 
     def write_report(self, text):
         with open(self.rep, "w") as f:
@@ -194,12 +194,12 @@ class ReauditBaseFromHeader(unittest.TestCase):
         self.assertEqual(audit_format.fix_touched_files(self.a, {}, "sec-auditor", "-2"), ["fix.py"])
 
     def test_audit_prompt_asks_for_the_header_line(self):
-        prompt = audit_format._audit_prompt(self.a, project(self.d), {"effort": None, "why": "", "ui": False}, False, "sec-auditor", "sec-auditor", "", "low")
+        prompt = audit_format.audit_prompt(self.a, project(self.d), {"effort": None, "why": "", "ui": False}, False, "sec-auditor", "sec-auditor", "", "low")
         self.assertIn("Its first line is exactly `# sec-auditor, HEAD (<short sha of the audited HEAD>)`", prompt)
 
 
 class AuditStepFindingsWiring(unittest.TestCase):
-    """_audit_step passes the newest findings file of the audit run to _audit_prompt (the findings= wiring)."""
+    """_audit_step passes the newest findings file of the audit run to audit_prompt (the findings= wiring)."""
 
     def setUp(self):
         self.d = tracked_mkdtemp(prefix="synthetic-project-")
@@ -215,7 +215,7 @@ class AuditStepFindingsWiring(unittest.TestCase):
     def test_step_prompt_gets_the_newest_findings_file(self):
         findings = os.path.join(".audits", "raw", "20260102-new-findings.json")
         flags = {"effort": None, "why": "", "ui": False}
-        with patch.object(audit_phases, "_audit_prompt", wraps=audit_phases._audit_prompt) as prompt:
+        with patch.object(audit_phases, "audit_prompt", wraps=audit_phases.audit_prompt) as prompt:
             audit_phases._audit_step(self.a, project(self.d), flags, False, False, "audit-sec", "sec-auditor", {CLEAN})
         self.assertEqual(prompt.call_args.kwargs["findings"], findings)
 

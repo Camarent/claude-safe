@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import agent_files, askmodel, escalation_gate, plan_context_parts
+from localmodel import agent_files, agent_files_rules, askmodel, escalation_gate, plan_context_parts
 
 
 def _boom(*_args, **_kwargs):
@@ -32,17 +32,17 @@ class SwallowedLocalmodelTest(unittest.TestCase):
         return out, err.getvalue()
 
     def test_lp_missing_binary_logs_and_returns_empty(self):
-        with mock.patch.object(agent_files.subprocess, "run", side_effect=FileNotFoundError("lp")):
-            out, err = self._run_quiet(agent_files._lp, self.d, "find", "x")
+        with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("lp")):
+            out, err = self._run_quiet(agent_files_rules._lp, self.d, "find", "x")
         self.assertEqual(out, "")
-        self.assertIn("swallowed in agent_files._lp: FileNotFoundError", err)
+        self.assertIn("swallowed in agent_files_rules._lp: FileNotFoundError", err)
 
     def test_lp_timeout_logs_and_returns_empty(self):
         timeout = subprocess.TimeoutExpired(["lp"], 1)
-        with mock.patch.object(agent_files.subprocess, "run", side_effect=timeout):
-            out, err = self._run_quiet(agent_files._lp, self.d, "find", "x", t=1)
+        with mock.patch.object(subprocess, "run", side_effect=timeout):
+            out, err = self._run_quiet(agent_files_rules._lp, self.d, "find", "x", t=1)
         self.assertEqual(out, "")
-        self.assertIn("swallowed in agent_files._lp: TimeoutExpired", err)
+        self.assertIn("swallowed in agent_files_rules._lp: TimeoutExpired", err)
 
     def test_arch_map_corrupt_course_json_logs(self):
         Path(self.d, "course.json").write_text("{not json", encoding="utf-8")

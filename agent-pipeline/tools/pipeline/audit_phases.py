@@ -6,28 +6,11 @@ from collections.abc import Iterator
 
 from . import gitx, plan_files, pr_mode
 from .audit_batch import COMBINED_FLAG, combined_audit, combined_clause
-from .audit_format import _audit_prompt, _wb, audit_base, newest_findings, stage_range
+from .audit_format import audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
 from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, opus_gap, sec_runs
-from .audit_sec import (  # re-exported: the sec trigger moved to audit_sec; callers and tests import these from audit_phases
-    _is_code_path as _is_code_path,
-)
-from .audit_sec import (
-    _is_test_path as _is_test_path,
-)
-from .audit_sec import (
-    _risky_hunk_line as _risky_hunk_line,
-)
-from .audit_sec import (
-    sec_audit_needed as sec_audit_needed,
-)
-from .audit_sec import (
-    sec_diff_hit as sec_diff_hit,
-)
-from .audit_sec import (
-    sec_path_hit as sec_path_hit,
-)
+from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
-from .audit_web_phases import _has_ux_block, _ux_shots_step, ui_e2e_finding
+from .audit_web_phases import has_ux_block, ui_e2e_finding, ux_shots_step
 from .briefs import NAV, leads_for, read_head, tail
 from .configuration import (
     AUDIT_ESCALATE_SUFFIX,
@@ -59,9 +42,6 @@ from .configuration import (
     allowed,
     tool_cmd,
 )
-from .configuration import (
-    SEC_AUDIT_PATHS as SEC_AUDIT_PATHS,  # re-export: the sec tests read it from audit_phases
-)
 from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps_history import history
@@ -71,7 +51,9 @@ from .util import append_event, paths, read_text, work_path, write_text
 
 def block_args(a, cfg, audit_dir) -> str:
     """CLI args for audit_context.py: the plan-vs-changes file and the changed paths of the block (base..work branch), so only their rows are inlined; "" when git gives no paths."""
-    names = gitx.try_text(audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{_wb(a, cfg)}").splitlines()
+    names = gitx.try_text(
+        audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}"
+    ).splitlines()
     names = [n for n in names if n and "," not in n]
     if not names:
         return ""
@@ -170,7 +152,7 @@ def _audit_step(a, cfg, flags, has_audit_md, small, k, ag, ok, suffix="", why="a
         step_id,
         ag,
         model,
-        _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir), findings=newest_findings(a, audit_dir))
+        audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir), findings=newest_findings(a, audit_dir))
         + combined_clause(flags, ag)
         + nits_clause(a.dir, a.stage, ag, flags, audit_report_name(step_id)),  # the nits items routed to this audit
         ok,
@@ -236,7 +218,7 @@ def _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md):
                 "audit-context",
                 "script",
                 None,
-                f"{tool_cmd('audit/audit_context.py')} {shlex.quote(audit_dir)} --base {audit_base(a, cfg)} --head {_wb(a, cfg)} --out .work/{S}/audits/audit-context.md --workspace {shlex.quote(os.path.abspath(a.dir))}{block_args(a, cfg, audit_dir)} --verdict",
+                f"{tool_cmd('audit/audit_context.py')} {shlex.quote(audit_dir)} --base {audit_base(a, cfg)} --head {stage_work_branch(a, cfg)} --out .work/{S}/audits/audit-context.md --workspace {shlex.quote(os.path.abspath(a.dir))}{block_args(a, cfg, audit_dir)} --verdict",
                 {DONE},
                 None,
                 "before the audits: what changed and who uses it, by script (best effort)",
@@ -247,7 +229,7 @@ def _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md):
 def reaudit_context_steps(a, cfg, audit_dir, has_audit_md, suffix) -> list[dict]:
     """-> script steps that rebuild audit-context.md (when AUDIT.md has audit tools) and plan-vs-changes.md after the fix commits, before the re-audit (step ids carry SUFFIX; same output files)."""
     S = a.stage
-    base, head, out = audit_base(a, cfg), _wb(a, cfg), f".work/{S}/audits"
+    base, head, out = audit_base(a, cfg), stage_work_branch(a, cfg), f".work/{S}/audits"
     ws = shlex.quote(os.path.abspath(a.dir))
     sts = []
     if has_audit_md:
@@ -283,7 +265,7 @@ def _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad, rnd=1
     ]
     # After the fix tasks have run: every audit that said FIXES runs once more (-2); an audit that was CLEAN is never re-run.
     if any(k == "audit-ux" for k, _ in bad):
-        yield [_ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
+        yield [ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
     yield reaudit_context_steps(a, cfg, audit_dir, has_audit_md, suffix)
     yield [
         _audit_step(
@@ -416,7 +398,9 @@ def docs_overlap(writes, reads) -> bool:
 
 def docs_beside_audits(a, cfg, audit_dir, writes=DOCS_WRITES) -> bool:
     """True when final-docs may start together with the audits: the stage diff (base..work branch) holds no file the docs writer edits. An unreadable or empty diff keeps them serial."""
-    names = gitx.try_text(audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{_wb(a, cfg)}").splitlines()
+    names = gitx.try_text(
+        audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}"
+    ).splitlines()
     return bool(names) and not docs_overlap(writes, names)
 
 
@@ -457,7 +441,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
         return
     combined = combined_audit(a, cfg, tasks)  # small batch: one arch audit for all; read by _audit_step through the flags
     flags = {**flags, COMBINED_FLAG: combined}
-    has_ux = _has_ux_block(flags, audit_md)
+    has_ux = has_ux_block(flags, audit_md)
     first = _first_audits(a, cfg, audit_dir, has_ux, combined)
     kinds = [*first, ("audit-arch", "arch-auditor")]
     flags = {**flags, SEC_RUNS_FLAG: sec_runs(first)}  # read by _audit_step: the nits items of audit-sec
@@ -469,7 +453,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     yield from _scans_phase(a, cfg)
     yield from _pr_alerts_phase(a)
     if has_ux:
-        yield [_ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
+        yield [ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
     yield from _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside)
     opus_left = opus_gap(evs, kinds)  # the Opus rerun left the gap: run it again
     nits = nits_rerun(

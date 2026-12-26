@@ -6,7 +6,7 @@ import os
 import subprocess
 from typing import Any, NamedTuple
 
-from audit.gate_tail import _is_warning, gate_tail
+from audit.gate_tail import gate_tail, is_warning
 
 from . import ci_clean, gate_record, pr_base, pr_checkruns, pr_findings
 from .ci_drift import ci_commands, ignore_hint
@@ -160,7 +160,7 @@ def _log_tail(out, n) -> str:
     """-> the last N lines of the CI log OUT in log order, each quoted (`_quoted`), coverage warnings dropped; "" when N is 0 or less. Unlike `_tail`, no FAIL line is moved up: the end of the log is the failure's end."""
     if n <= 0:
         return ""
-    kept = [line for line in out.rstrip().splitlines() if not _is_warning(line)]
+    kept = [line for line in out.rstrip().splitlines() if not is_warning(line)]
     return "\n".join(_quoted(line) for line in kept[-n:])
 
 

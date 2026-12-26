@@ -5,7 +5,7 @@ import os
 from collections.abc import Callable
 from datetime import datetime
 
-from .audit_format import _header_sha
+from .audit_format import header_sha
 from .audit_phases import audit_report_name
 from .configuration import (
     AUDIT_HISTORY_AGENTS,
@@ -32,7 +32,7 @@ def archive_stage_report(agent, stage_dir, task, stage, verdict, audit_dir: Call
     try:
         if not os.path.isfile(report):
             return None
-        sha = _header_sha(report)
+        sha = header_sha(report)
         if not sha:
             return None
         history = os.path.join(audit_dir(), AUDIT_HISTORY_DIR)
