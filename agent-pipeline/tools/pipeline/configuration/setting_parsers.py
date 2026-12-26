@@ -3,7 +3,7 @@
 import math
 
 
-def _positive(raw):
+def positive(raw):
     """-> raw as a finite number above zero; ValueError otherwise (a bool is not a number here)."""
     if isinstance(raw, bool):
         raise ValueError(f"not a number: {raw!r}")
@@ -16,13 +16,13 @@ def _positive(raw):
     return value
 
 
-def _non_negative(raw):
+def non_negative(raw):
     if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw) or raw < 0:
         raise ValueError(f"not a non-negative number: {raw!r}")
     return raw
 
 
-def _text(raw):
+def text(raw):
     """-> raw as a non-empty string; ValueError otherwise."""
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError(f"not a non-empty string: {raw!r}")

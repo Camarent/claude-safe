@@ -63,16 +63,6 @@ def _shared(entry: dict, keys: list[str]) -> list[str]:
     return sorted(set(keys) & set(entry.get(GAP_HISTORY_KEYS_FIELD, [])))
 
 
-def repeated_keys(d: str | Path, gaps: list[str]) -> list[str]:
-    """-> the sorted class keys that the previous history line and this review both hold; [] when there is no previous line.
-
-    Call it before record_gaps for the same review: the last history line is then the previous review."""
-    entries = _entries(d)
-    if not entries:
-        return []
-    return _shared(entries[-1], [gap_key(g) for g in gaps])
-
-
 def consecutive_repeats(d: str | Path) -> list[str]:
     """-> the sorted class keys that the last two history lines both hold; [] with fewer than two lines."""
     entries = _entries(d)

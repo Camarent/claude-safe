@@ -41,7 +41,7 @@ class ModifyDeleteSuperset(unittest.TestCase):
         git(self.root, "checkout", "-q", "main")
         git(self.root, "rm", "-q", "a.txt")
         git(self.root, "commit", "-q", "-m", "stage deletes a.txt")
-        patch = mock.patch.object(graph_merge_fix, "_repo_roots", return_value=(set(), [self.root]))
+        patch = mock.patch.object(graph_merge_fix, "repo_roots", return_value=(set(), [self.root]))
         patch.start()
         self.addCleanup(patch.stop)
         env = mock.patch.dict(os.environ, {"PIPELINE_NO_LEADS": "1"})
@@ -73,7 +73,7 @@ class ModifyDeleteSuperset(unittest.TestCase):
 
     def test_superset_rule_names_modify_delete_case(self):
         # C3: the merge-fix prompt the merger reads names the modify/delete case
-        prompt = graph_merge_fix._merge_fix_prompt(SimpleNamespace(dir=self.root, stage="stage"), "wave-1", {})
+        prompt = graph_merge_fix.merge_fix_prompt(SimpleNamespace(dir=self.root, stage="stage"), "wave-1", {})
         self.assertIn("modify/delete", prompt)
 
 

@@ -11,7 +11,7 @@ from .configuration import DIFF_SHA_LEN, JOB_DIFF_MAX_CHARS, NO_REVIEW_ROOT, PRE
 from .util import TOOLS, swallowed
 
 sys.path.insert(0, str(TOOLS))
-import wt
+from . import worktree, worktree_base, worktree_marks, worktree_merge
 
 
 def job_info(a: Any, task_id: str, create: bool) -> dict[str, Any] | None:
@@ -21,9 +21,9 @@ def job_info(a: Any, task_id: str, create: bool) -> dict[str, Any] | None:
     if not cfg.get("worktrees"):
         return None
     if not create:
-        info = wt.read_manifest(d, a.stage).get(task_id)  # persisted structure, no rediscovery
+        info = worktree_base.read_manifest(d, a.stage).get(task_id)  # persisted structure, no rediscovery
         return info if info and os.path.isdir(info["root"]) else None
-    info = wt.create(d, a.stage, task_id)
+    info = worktree.create(d, a.stage, task_id)
     info["base"] = work_branch(cfg, getattr(a, "feature", None) or a.stage)
     return info
 
@@ -38,7 +38,7 @@ def job_diff(a: Any, task_id: str, limit: int = JOB_DIFF_MAX_CHARS) -> str:
     if job_info(a, task_id, create=False):
         d = getattr(a, "dir", ".")
         try:
-            out = wt.diff(d, a.stage, task_id, limit)
+            out = worktree_merge.diff(d, a.stage, task_id, limit)
         except (RuntimeError, OSError, ConfigError):  # ConfigError: wt.diff reads pipeline.json; a config error gives the review no diff instead of a crash
             out = ""
     if memo is not None:
@@ -89,7 +89,7 @@ def tasks_merged(a: Any, task_ids: Sequence[str]) -> bool:
     if memo is not None and key in memo:
         return memo[key]
     try:
-        res = bool(task_ids) and all(wt.is_merged(a.dir, a.stage, t) for t in task_ids)
+        res = bool(task_ids) and all(worktree_marks.is_merged(a.dir, a.stage, t) for t in task_ids)
     except Exception as ex:  # noqa: BLE001  # KEEP: any doubt about a merged state answers False, so the task is not skipped; logged
         swallowed("worktrees.tasks_merged", ex)
         return False
@@ -102,8 +102,8 @@ def job_dirty(a: Any, task_id: str) -> list[str]:
     """Uncommitted changes in the task's job worktrees as a list of `git status` lines; [] when worktrees are off, none exists or all is clean."""
     if not job_info(a, task_id, create=False):
         return []
-    _cfg, _branch, parts = wt._parts(getattr(a, "dir", "."), a.stage, task_id)
-    return [f"{rel + ': ' if rel else ''}{ln.strip()}" for rel, r, w in parts for ln in wt._dirty(w, r)]
+    _cfg, _branch, parts = worktree_marks.task_parts(getattr(a, "dir", "."), a.stage, task_id)
+    return [f"{rel + ': ' if rel else ''}{ln.strip()}" for rel, r, w in parts for ln in worktree_marks.dirty_tree(w, r)]
 
 
 REVIEW_NOTE = (
@@ -128,7 +128,7 @@ def review_begin(a: Any, task_id: str) -> str:
     if not project(getattr(a, "dir", ".")).get("worktrees"):
         return ""
     try:
-        wt.review_begin(getattr(a, "dir", "."), a.stage, task_id)
+        worktree_marks.review_begin(getattr(a, "dir", "."), a.stage, task_id)
     except (RuntimeError, OSError) as e:
         return str(e)
     return ""
@@ -137,7 +137,7 @@ def review_begin(a: Any, task_id: str) -> str:
 def review_reset(a: Any, task_id: str) -> str:
     """-> '' when the job worktree is back at the recorded HEAD (or no review was started), else why not."""
     try:
-        wt.review_reset(getattr(a, "dir", "."), a.stage, task_id)
+        worktree_marks.review_reset(getattr(a, "dir", "."), a.stage, task_id)
     except (RuntimeError, OSError) as e:
         return str(e)
     return ""
@@ -147,7 +147,7 @@ def review_recover(a: Any) -> list[str]:
     """Crash recovery before a stage starts: reset every job worktree whose review never finished. -> list of 'task: why' for the resets that failed."""
     d = getattr(a, "dir", ".")
     out = []
-    for t in wt.review_pending(d, a.stage):
+    for t in worktree_marks.review_pending(d, a.stage):
         why = review_reset(a, t)
         if why:
             out.append(f"{t}: {why}")
@@ -159,7 +159,7 @@ def job_heads(a: Any, task_id: str) -> str:
     if not job_info(a, task_id, create=False):
         return ""
     try:
-        _cfg, _branch, parts = wt._parts(getattr(a, "dir", "."), a.stage, task_id)
+        _cfg, _branch, parts = worktree_marks.task_parts(getattr(a, "dir", "."), a.stage, task_id)
         return ";".join(f"{rel}={git_text(w, 'rev-parse', 'HEAD').strip()}" for rel, _r, w in parts)
     except (RuntimeError, OSError):
         return ""

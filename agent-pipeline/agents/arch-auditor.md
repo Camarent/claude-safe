@@ -45,6 +45,7 @@ Output
 - Linter rules: one line per Check item 10 point (magic literals, shortcut comments, comment quality, naming and function shape): the project's linter has a rule for it, enabled or not; a missing rule is a suggestion for the project only, the pipeline never forces a rule. Name the missing linter rule and its enabled state.
 - Reply to the lead: summary only, <= 20 lines, never a retyped report: verdict per area (OK / CONCERN / WRONG), top 5 "do first", counts of oversized files, clones, dead items, TOOL-MISSING list, report path. Add `DOCS-STALE: <doc> - <what is wrong>` lines for doc-vs-code contradictions.
 - On a re-run, report in the main section only findings in files the fix commits touched; findings in other files go in a separate non-blocking section, the Older findings section headed exactly `## Older tracked files (not blocking)`.
+- Nits items: the brief lists the open nits items routed to you (id, severity, file, line, text). In the status block add `"nits_answers"`: one object per listed id with `"id"`, `"answer"` (`"fix"`: the report carries it as a fix item; `"drop"`: not worth fixing) and a non-empty `"reason"`. Every listed id needs an answer; a `"fix"` answer makes the verdict FIXES.
 - Cite config and doc files by symbol or heading, never `file:line`; code files keep `file:line`.
 
 Tools and history (rules in `/root/.claude/practices/audits.md`). Preflight: every tool AUDIT.md names must be installed; a missing or unlisted tool gets `TOOL-REQUEST: <tool> - <why> - <install command> - <licence/cost>` lines only, and NO audit.

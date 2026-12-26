@@ -1,0 +1,118 @@
+"""Nits store: the nit and inherited findings of each review report, one JSON file per report in the feature's nits folder."""
+
+import json
+import logging
+import os
+
+from .backlog_file import BacklogError, BacklogStore, fit_text
+from .configuration import (
+    BACKLOG_NIT_DONE,
+    BACKLOG_NIT_KIND,
+    BACKLOG_PROBLEM_MAX,
+    NITS_DIR,
+    PHASES_DIR,
+    SEVERITY_INHERITED,
+    SEVERITY_NIT,
+    WORK_DIR,
+)
+from .configuration.verdicts import FINDINGS_KEY
+from .util import write_text
+from .verdicts import status_block
+
+logger = logging.getLogger(__name__)
+
+KEPT_SEVERITIES = (SEVERITY_NIT, SEVERITY_INHERITED)  # the findings the store keeps; the others stay in the report
+JSON_SUFFIX = ".json"
+NITS_ERROR_KEY = "nits_error"  # report event field: why the report's nits file was not stored (report_nits); absent when it was
+
+
+class NitsError(ValueError):
+    """A nits file cannot be read: its path and the reason are in the message."""
+
+
+def split_stage(stage: str) -> tuple[str, str]:
+    """-> (feature, name): a phase stage `FEATURE/phases/NN` gives its feature and its phase folder name; a plain stage is its own feature and name."""
+    feature, sep, phase = stage.partition(f"/{PHASES_DIR}/")
+    return (feature, phase) if sep else (stage, stage)
+
+
+def nits_folder(root: str, feature: str) -> str:
+    """-> the nits folder of a feature inside the work folder of the workspace `root`."""
+    return os.path.join(root, WORK_DIR, feature, NITS_DIR)
+
+
+def write_nits(root: str, stage: str, report_id: str, findings: list[dict]) -> str | None:
+    """Write the nit and inherited findings of one report (area kept) to its file, overwriting an earlier write of the same report. -> the file path, or None when the report has no such finding: no file is written, and an earlier file of the report is removed."""
+    feature, name = split_stage(stage)
+    path = os.path.join(nits_folder(root, feature), f"{name}-{report_id}{JSON_SUFFIX}")
+    kept = [dict(f) for f in findings if f.get("severity") in KEPT_SEVERITIES]
+    if not kept:
+        if os.path.exists(path):
+            os.remove(path)
+        return None
+    write_text(path, json.dumps(kept, indent=2, ensure_ascii=False) + "\n")
+    return path
+
+
+def report_nits(root: str, stage: str, report_id: str, body: str) -> str:
+    """Store the nit and inherited findings of the review report BODY (its status block list). -> "" when stored or when the report has no list;
+    otherwise the store error text, logged with the report id and the path. A malformed list stores nothing: the findings check re-runs the reviewer."""
+    block = status_block(body)
+    findings = block.get(FINDINGS_KEY) if block else None
+    if not isinstance(findings, list):
+        return ""
+    try:
+        write_nits(root, stage, report_id, findings)
+    except OSError as err:
+        logger.error("nits of review %s not stored: %s", report_id, err)
+        return str(err)
+    return ""
+
+
+def read_nits(root: str, feature: str) -> list[tuple[str, dict]]:
+    """-> every item of the feature's nits files as (id, item), the id `<file stem>#<index>`. A file that cannot be read or is not a list of objects raises NitsError naming it."""
+    folder = nits_folder(root, feature)
+    if not os.path.isdir(folder):
+        return []
+    found: list[tuple[str, dict]] = []
+    for filename in sorted(os.listdir(folder)):
+        if not filename.endswith(JSON_SUFFIX):
+            continue
+        path = os.path.join(folder, filename)
+        try:
+            with open(path, encoding="utf-8") as f:
+                items = json.load(f)
+        except (OSError, ValueError) as err:  # ValueError covers JSONDecodeError and UnicodeDecodeError
+            raise NitsError(f"nits file {path} cannot be read: {err}") from err
+        if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+            raise NitsError(f"nits file {path} is not a list of finding objects")
+        stem = filename[: -len(JSON_SUFFIX)]
+        found.extend((f"{stem}#{index}", item) for index, item in enumerate(items))
+    return found
+
+
+def _report_id(item_id: str) -> str:
+    """-> the report id of a nits item id `<phase name>-<report id>#<index>`: the text after the stem's last `-`."""
+    return item_id.rsplit("#", 1)[0].rsplit("-", 1)[-1]
+
+
+def file_feature_nits(root: str, feature: str, store: BacklogStore) -> list[str]:
+    """File each leftover nits item of the feature as an open `nit` backlog entry through `store` (add_or_extend), its src the report id.
+    -> the filed problem texts. A second call adds no second entry: add_or_extend extends the entry that has the same problem.
+    A nits file that cannot be read, a store error or a refused entry is logged as a warning and the filing goes on: the items stay in the nits files."""
+    try:
+        items = read_nits(root, feature)
+    except NitsError as err:
+        logger.warning("feature %s: leftover nits not filed: %s", feature, err)
+        return []
+    filed: list[str] = []
+    for item_id, item in items:
+        rid = _report_id(item_id)
+        problem = fit_text(str(item.get("text", "")), BACKLOG_PROBLEM_MAX)
+        try:
+            store.add_or_extend(BACKLOG_NIT_KIND, problem, BACKLOG_NIT_DONE.format(rid=rid), (rid,))
+        except (BacklogError, OSError) as err:
+            logger.warning("backlog notes %s: nit not filed: %s", rid, err)
+            continue
+        filed.append(problem)
+    return filed

@@ -72,7 +72,7 @@ class Stub:
         self.active = None
         return code
 
-    def run_fixer(self, stage, asks, reports):
+    def run_fixer(self, stage, asks, reports, brief=""):
         self.calls.append("fixer")
         if self.active is not None:
             self.overlap = True
@@ -90,10 +90,10 @@ class Stub:
         self.calls.append("asks")
         return self.asks_per_pause.pop(0) if self.asks_per_pause else []
 
-    def record(self, stage, asks, start, end, status, usage=None, block_digest=""):
+    def record(self, stage, asks, start, end, status, usage=None, block_digest="", extra=False):
         self.calls.append("record")
         self.records.append((stage, list(asks), start, end, status))
-        record_to_stage(stage, asks, start, end, status, usage, block_digest)
+        record_to_stage(stage, asks, start, end, status, usage, block_digest, extra)
 
     def supervise(self, settings=ON):
         return supervise(self.stage, self.stage, self.run_driver, self.run_fixer, self.read_asks, settings, self.record)
@@ -216,7 +216,7 @@ class FixerHookTest(unittest.TestCase):
         self._write_block("a1: dev BLOCKED\n")
         stub = Stub(self.stage, [EXIT_BLOCKED], [["a1"]])
 
-        def crashing_fixer(stage, asks, reports):
+        def crashing_fixer(stage, asks, reports, brief=""):
             raise RuntimeError("fixer session died")
 
         with self.assertRaises(RuntimeError):
@@ -269,7 +269,7 @@ class CommitCheckTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", self.stage], check=True)
 
     def _fixer_naming(self, files):
-        def run(stage, asks, reports):
+        def run(stage, asks, reports, brief=""):
             os.makedirs(os.path.join(stage, FIXES_DIR), exist_ok=True)
             for ask, path in zip(asks, reports, strict=True):
                 with open(path, "w", encoding="utf-8") as fh:
@@ -402,7 +402,7 @@ class PhaseBlockTest(unittest.TestCase):
             entry.write_blocked(folder, f"{step}: dev BLOCKED: boom\n")
             return code
 
-        def run_fixer(folder, asks, reports):
+        def run_fixer(folder, asks, reports, brief=""):
             fixed_folders.append((folder, list(asks)))
             return stub.run_fixer(folder, asks, reports)
 

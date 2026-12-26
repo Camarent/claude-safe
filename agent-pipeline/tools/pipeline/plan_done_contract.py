@@ -17,7 +17,7 @@ from .configuration import (
     SCREENSHOT_FILE_LIMIT,
     SCREENSHOT_FILE_RE,
 )
-from .plan_check_task import _in_tree, is_lead_verified
+from .plan_check_task import in_tree, is_lead_verified
 from .plan_files import paths_in, task_type
 from .plan_rules_gates import transitive_deps
 from .task_text import lines
@@ -58,7 +58,7 @@ def dep_contract_problems(d, ents, repo) -> list[str]:
         for value in _done_values(texts[tid]):
             for path, before in _cite_targets(value):
                 named = CITE_SYMBOL_BEFORE_RE.search(before)
-                if not named or _in_tree(repo, path):
+                if not named or in_tree(repo, path):
                     continue
                 owners = [x for x in deps if path in predicted[x]]
                 if not owners or any(_names_symbol(texts[x], named[1]) for x in owners):

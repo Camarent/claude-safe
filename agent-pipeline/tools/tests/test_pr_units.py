@@ -15,15 +15,15 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pr_steps
-from pipeline import pr_base, pr_mode, pr_ops
+from pipeline import gitx, pr_base, pr_checkruns, pr_checks, pr_land, pr_mode, pr_ops
 
 _GIT_ROUTE: Any
 
 
 def setUpModule():
-    """git calls of pr_ops go through gitx; the fakes below stand in for pr_ops._run, so route gitx.run there (as ["git", ...])."""
+    """git calls of pr_ops go through gitx; the fakes below stand in for pr_base.run, so route gitx.run there (as ["git", ...])."""
     global _GIT_ROUTE
-    _GIT_ROUTE = mock.patch.object(pr_ops.gitx, "run", lambda repo, *a, timeout=60: pr_base._run(["git", *a], repo, timeout))
+    _GIT_ROUTE = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
     _GIT_ROUTE.start()
 
 
@@ -53,28 +53,28 @@ def fake(table):
 class PrStepsHelpers(unittest.TestCase):
     def test_run_maps_timeout_and_oserror_to_blocked(self):
         with (
-            mock.patch.object(pr_ops.subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 1)),
-            self.assertRaisesRegex(pr_ops.Blocked, "timed out after 5s"),
+            mock.patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 1)),
+            self.assertRaisesRegex(pr_base.Blocked, "timed out after 5s"),
         ):
-            pr_base._run(["git", "a", "b", "c", "d"], ".", 5)
+            pr_base.run(["git", "a", "b", "c", "d"], ".", 5)
         with (
-            mock.patch.object(pr_ops.subprocess, "run", side_effect=FileNotFoundError("no gh")),
-            self.assertRaisesRegex(pr_ops.Blocked, "^gh: .*no gh"),
+            mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("no gh")),
+            self.assertRaisesRegex(pr_base.Blocked, "^gh: .*no gh"),
         ):
-            pr_base._run(["gh", "x"], ".")
+            pr_base.run(["gh", "x"], ".")
 
     def test_pushed_failure_quotes_the_error(self):
         with (
-            mock.patch.object(pr_base, "_run", fake({"git": R(1, "", "rejected")})),
-            self.assertRaisesRegex(pr_ops.Blocked, "push of b failed: rejected"),
+            mock.patch.object(pr_base, "run", fake({"git": R(1, "", "rejected")})),
+            self.assertRaisesRegex(pr_base.Blocked, "push of b failed: rejected"),
         ):
             pr_ops._pushed(".", "b")
-        with mock.patch.object(pr_base, "_run", fake({})):
+        with mock.patch.object(pr_base, "run", fake({})):
             pr_ops._pushed(".", "b")
 
     def test_pushed_long_error_keeps_head_and_tail(self):
         err = "HEAD" + "x" * 196 + "-" * 5000 + "y" * 596 + "TAIL"
-        with mock.patch.object(pr_base, "_run", fake({"git": R(1, "", err)})), self.assertRaises(pr_ops.Blocked) as cm:
+        with mock.patch.object(pr_base, "run", fake({"git": R(1, "", err)})), self.assertRaises(pr_base.Blocked) as cm:
             pr_ops._pushed(".", "b")
         msg = str(cm.exception)
         self.assertIn(err[:200], msg)
@@ -84,7 +84,7 @@ class PrStepsHelpers(unittest.TestCase):
     def test_red_entry_shows_fail_line_before_the_last_lines(self):
         # Warnings come last in the log; the FAIL line sits far above the last-N window.
         out = "\n".join(["FAILED tests/test_x.py::test_y"] + ["step ok"] * 10 + ["no such table: coverage_schema"] * 30)
-        entry = pr_ops._red_entry("make test", out, out, 3)
+        entry = pr_checks.red_entry("make test", out, out, 3)
         self.assertIn("FAILED tests/test_x.py::test_y", entry)
         self.assertNotIn("no such table", entry)
 
@@ -93,13 +93,13 @@ class PrStepsHelpers(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
         cfg = {"branch_release": "master"}
         with (
-            mock.patch.object(pr_base, "_run", fake({"gh pr list": R(1, "", "denied")})),
-            self.assertRaisesRegex(pr_ops.Blocked, "gh pr list failed: denied"),
+            mock.patch.object(pr_base, "run", fake({"gh pr list": R(1, "", "denied")})),
+            self.assertRaisesRegex(pr_base.Blocked, "gh pr list failed: denied"),
         ):
             pr_ops._open_pr(d, ".", cfg, "s", "br")
-        with mock.patch.object(pr_base, "_run", fake({"gh pr list": R(0, json.dumps([{"number": 7, "url": "u"}]))})):
+        with mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, json.dumps([{"number": 7, "url": "u"}]))})):
             self.assertEqual(pr_ops._open_pr(d, ".", cfg, "s", "br"), "PR #7 reused")
-        with mock.patch.object(pr_base, "_run", fake({"gh pr list": R(0, "garbage"), "git rev-list": R(0, "0\n")})):
+        with mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, "garbage"), "git rev-list": R(0, "0\n")})):
             self.assertIn("no commit beyond the release branch", pr_ops._open_pr(d, ".", cfg, "s", "br"))
         os.makedirs(f"{d}/.work/s")
         with open(f"{d}/.work/s/TASKS.md", "w") as f:
@@ -111,23 +111,23 @@ class PrStepsHelpers(unittest.TestCase):
             calls.append(args)
             return base(args, cwd, timeout)
 
-        with mock.patch.object(pr_base, "_run", spy):
+        with mock.patch.object(pr_base, "run", spy):
             self.assertEqual(pr_ops._open_pr(d, ".", cfg, "s", "br"), "PR opened: https://pr/1")
         self.assertEqual(calls[-1][calls[-1].index("--title") + 1], "feat(s): stage s title")
         with (
-            mock.patch.object(pr_base, "_run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(1, "", "nope")})),
-            self.assertRaisesRegex(pr_ops.Blocked, "gh pr create failed: nope"),
+            mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(1, "", "nope")})),
+            self.assertRaisesRegex(pr_base.Blocked, "gh pr create failed: nope"),
         ):
             pr_ops._open_pr(d, ".", cfg, "s", "br")
-        with mock.patch.object(pr_base, "_run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(0, "")})):
+        with mock.patch.object(pr_base, "run", fake({"gh pr list": R(0, "[]"), "git rev-list": R(1), "gh pr create": R(0, "")})):
             self.assertEqual(pr_ops._open_pr(d, ".", cfg, "s", "br"), "PR opened: br")
 
     def test_view_and_failing_tolerate_bad_json(self):
-        with mock.patch.object(pr_base, "_run", fake({"gh pr view": R(0, '{"state": "MERGED"}')})):
-            self.assertEqual(pr_ops._view(".", "b", "state"), "MERGED")
+        with mock.patch.object(pr_base, "run", fake({"gh pr view": R(0, '{"state": "MERGED"}')})):
+            self.assertEqual(pr_base.view(".", "b", "state"), "MERGED")
         for out in (R(1, "{}"), R(0, "nope"), R(0, "[1]")):
-            with mock.patch.object(pr_base, "_run", fake({"gh pr view": out})):
-                self.assertIsNone(pr_ops._view(".", "b", "state"))
+            with mock.patch.object(pr_base, "run", fake({"gh pr view": out})):
+                self.assertIsNone(pr_base.view(".", "b", "state"))
         runs = json.dumps(
             [
                 {"name": "a", "status": "completed", "conclusion": "failure"},
@@ -136,41 +136,41 @@ class PrStepsHelpers(unittest.TestCase):
             ]
         )
         head = {"gh pr view": R(0, '{"headRefOid": "sha"}'), "gh repo view": R(0, '{"nameWithOwner": "o/r"}'), "gh api": R(0, '{"check_runs": []}')}
-        with mock.patch.object(pr_base, "_run", fake({**head, "gh run list": R(0, runs)})):
-            self.assertEqual(pr_ops._failing(".", {}, "b"), ["a", "c"])
+        with mock.patch.object(pr_base, "run", fake({**head, "gh run list": R(0, runs)})):
+            self.assertEqual(pr_checks.failing(".", {}, "b"), ["a", "c"])
         for out in ('[{"x": 1}]', "[5]"):
-            with mock.patch.object(pr_base, "_run", fake({**head, "gh run list": R(0, out)})):
-                self.assertEqual(pr_ops._failing(".", {}, "b"), [])
+            with mock.patch.object(pr_base, "run", fake({**head, "gh run list": R(0, out)})):
+                self.assertEqual(pr_checks.failing(".", {}, "b"), [])
         for out in (R(0, "nope"), R(0, "{}"), R(1, "")):  # a failed or unreadable run list is an error, never "no failures"
             with (
-                mock.patch.object(pr_base, "_run", fake({**head, "gh run list": out})),
-                self.assertRaises(pr_ops.CiReadError),
+                mock.patch.object(pr_base, "run", fake({**head, "gh run list": out})),
+                self.assertRaises(pr_checkruns.CiReadError),
             ):
-                pr_ops._failing(".", {}, "b")
+                pr_checks.failing(".", {}, "b")
 
     def test_landed(self):
-        with mock.patch.object(pr_base, "_view", return_value="MERGED"):
-            self.assertEqual(pr_ops._landed(".", "m", "b"), "")
-        with mock.patch.object(pr_base, "_view", return_value="OPEN"), mock.patch.object(pr_base, "_git", side_effect=lambda r, *a, **k: R(1)):
-            self.assertIn("has work that is not in m", pr_ops._landed(".", "m", "b"))
+        with mock.patch.object(pr_base, "view", return_value="MERGED"):
+            self.assertEqual(pr_base.landed(".", "m", "b"), "")
+        with mock.patch.object(pr_base, "view", return_value="OPEN"), mock.patch.object(pr_base, "git", side_effect=lambda r, *a, **k: R(1)):
+            self.assertIn("has work that is not in m", pr_base.landed(".", "m", "b"))
 
         def same(r, *a, **k):
             return R(0) if a[0] in ("rev-parse", "diff") else R(1)
 
-        with mock.patch.object(pr_base, "_git", side_effect=same):
-            self.assertEqual(pr_ops._landed(".", "m", "b", pr=False), "")
+        with mock.patch.object(pr_base, "git", side_effect=same):
+            self.assertEqual(pr_base.landed(".", "m", "b", pr=False), "")
 
         def cherry(r, *a, **k):
             return R(1) if a[0] == "diff" else (R(0, "- abc\n") if a[0] == "cherry" else R(0))
 
-        with mock.patch.object(pr_base, "_git", side_effect=cherry):
-            self.assertEqual(pr_ops._landed(".", "m", "b", pr=False), "")
+        with mock.patch.object(pr_base, "git", side_effect=cherry):
+            self.assertEqual(pr_base.landed(".", "m", "b", pr=False), "")
 
         def cherry_plus(r, *a, **k):
             return R(1) if a[0] == "diff" else (R(0, "+ abc\n") if a[0] == "cherry" else R(0))
 
-        with mock.patch.object(pr_base, "_git", side_effect=cherry_plus):
-            self.assertNotEqual(pr_ops._landed(".", "m", "b", pr=False), "")
+        with mock.patch.object(pr_base, "git", side_effect=cherry_plus):
+            self.assertNotEqual(pr_base.landed(".", "m", "b", pr=False), "")
 
     def test_ready_outcomes(self):
         cfg = {"pr_checks_timeout": 5}
@@ -181,22 +181,22 @@ class PrStepsHelpers(unittest.TestCase):
         }
         green = json.dumps([{"name": "ci", "status": "completed", "conclusion": "success"}])
         ok = {"gh pr ready": R(0), "gh run list": R(0, green), **head}
-        with mock.patch.object(pr_base, "_run", fake(ok)):
+        with mock.patch.object(pr_base, "run", fake(ok)):
             self.assertEqual(pr_ops._ready(".", cfg, "b"), "marked ready")  # the CI wait is pr_ready's, see test_pr_ready_parallel
         with (
-            mock.patch.object(pr_base, "_run", fake({**ok, "gh pr ready": R(1, "", "x")})),
-            mock.patch.object(pr_base, "_view", side_effect=lambda r, b, f: "sha" if f == "headRefOid" else False),
+            mock.patch.object(pr_base, "run", fake({**ok, "gh pr ready": R(1, "", "x")})),
+            mock.patch.object(pr_base, "view", side_effect=lambda r, b, f: "sha" if f == "headRefOid" else False),
         ):
             self.assertEqual(pr_ops._ready(".", cfg, "b"), "already ready")
         with (
-            mock.patch.object(pr_base, "_run", fake({**ok, "gh pr ready": R(1, "", "cannot")})),
-            mock.patch.object(pr_base, "_view", return_value=True),
-            self.assertRaisesRegex(pr_ops.Blocked, "still a draft: cannot"),
+            mock.patch.object(pr_base, "run", fake({**ok, "gh pr ready": R(1, "", "cannot")})),
+            mock.patch.object(pr_base, "view", return_value=True),
+            self.assertRaisesRegex(pr_base.Blocked, "still a draft: cannot"),
         ):
             pr_ops._ready(".", cfg, "b")
         bare = tempfile.mkdtemp()  # no .github/workflows here: an empty run list means no checks configured, not a wait
         self.addCleanup(shutil.rmtree, bare, ignore_errors=True)
-        with mock.patch.object(pr_base, "_run", fake({**ok, "gh run list": R(0, "[]")})):
+        with mock.patch.object(pr_base, "run", fake({**ok, "gh run list": R(0, "[]")})):
             self.assertEqual(pr_ops._ready(bare, cfg, "b"), "marked ready")
         # the red CI and the pending checks are judged in pr_ready, after the gates: test_pr_ready_findings, test_pr_ready_parallel
 
@@ -206,10 +206,10 @@ class PrStepsHelpers(unittest.TestCase):
         os.makedirs(os.path.join(repo, "scripts"))
         open(os.path.join(repo, "scripts", "dev.sh"), "w").close()
         cfg = {"ci_available": False}  # CI off: _ready returns the note without a CI wait
-        with mock.patch.object(pr_base, "_run", fake({"gh pr ready": R(0), "scripts/dev.sh lockcheck": R(1)})):
+        with mock.patch.object(pr_base, "run", fake({"gh pr ready": R(0), "scripts/dev.sh lockcheck": R(1)})):
             drift = pr_ops._ready(repo, cfg, "b")
         self.assertIn("; warning: venv differs from uv.lock", drift)
-        with mock.patch.object(pr_base, "_run", fake({"gh pr ready": R(0), "scripts/dev.sh lockcheck": R(0)})):
+        with mock.patch.object(pr_base, "run", fake({"gh pr ready": R(0), "scripts/dev.sh lockcheck": R(0)})):
             self.assertNotIn("warning", pr_ops._ready(repo, cfg, "b"))
 
     def test_main_prints_verdict(self):
@@ -277,6 +277,50 @@ class PrstepsUnits(unittest.TestCase):
         self.assertIn("pr_steps.py sweep", pr_mode.sweep_cmd(SimpleNamespace(dir=self.d, stage="s", feature="f1")))
         self.assertIn("--name f1", pr_mode.sweep_cmd(SimpleNamespace(dir=self.d, stage="s", feature="f1")))
         self.assertTrue(pr_mode.branch(self.a, "feat").endswith("feat") or "feat" in pr_mode.branch(self.a, "feat"))
+
+
+class GateHelperPins(unittest.TestCase):
+    def test_tail_keeps_last_lines(self):
+        self.assertEqual(pr_checks.tail("l1\nl2\nl3\nl4\n", 2), "l3\nl4")
+
+    def test_tail_zero_is_empty(self):
+        self.assertEqual(pr_checks.tail("l1\nl2\nl3\nl4\n", 0), "")
+
+    def test_red_entry_with_tails(self):
+        self.assertEqual(
+            pr_checks.red_entry("make x", "a1\na2\na3", "b1\nb2", 1),
+            "`make x`\n  first run, last 1 lines:\na3\n  retry, last 1 lines:\nb2",
+        )
+
+    def test_red_entry_command_only(self):
+        self.assertEqual(pr_checks.red_entry("make x", "a1", "b1", 0), "`make x`")
+
+    def test_green_needs_finished_passing_checks(self):
+        self.assertTrue(pr_land.green([{"status": "COMPLETED", "conclusion": "SUCCESS"}]))
+        self.assertFalse(pr_land.green([]))
+
+    def test_red_flags_failing_conclusion(self):
+        self.assertTrue(pr_land.rollup_red([{"conclusion": "FAILURE"}]))
+        self.assertFalse(pr_land.rollup_red([{"state": "SUCCESS"}]))
+
+    def test_squash_forbidden_when_repo_says_so(self):
+        done = subprocess.CompletedProcess(args=[], returncode=0, stdout='{"squashMergeAllowed": false}', stderr="")
+        with mock.patch.object(pr_base, "run", autospec=True, return_value=done):
+            self.assertTrue(pr_checks.squash_forbidden("/repo"))
+
+    def test_squash_allowed_or_unknown_is_not_forbidden(self):
+        allowed = subprocess.CompletedProcess(args=[], returncode=0, stdout='{"squashMergeAllowed": true}', stderr="")
+        failed = subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr="gh: error")
+        with mock.patch.object(pr_base, "run", autospec=True, return_value=allowed):
+            self.assertFalse(pr_checks.squash_forbidden("/repo"))
+        with mock.patch.object(pr_base, "run", autospec=True, return_value=failed):
+            self.assertFalse(pr_checks.squash_forbidden("/repo"))
+
+    def test_merge_args_pin_the_head(self):
+        self.assertEqual(
+            pr_ops._merge_args("stage/x", "T", "B", "abc"),
+            ["gh", "pr", "merge", "stage/x", "--squash", "--delete-branch", "--subject", "T", "--body", "B", "--match-head-commit", "abc"],
+        )
 
 
 if __name__ == "__main__":

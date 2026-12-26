@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context
-from localmodel.plan_context_parts import _listed_files
+from localmodel.plan_context_parts import listed_files
 from pipeline import context_fallback
 from pipeline.configuration import SCOPE_NOTES_DIR
 from pipeline.prompt_move import is_prompt_note_path
@@ -58,7 +58,7 @@ class PromptLeadsTest(unittest.TestCase):
 
     def test_listed_files_offers_no_prompt_note_when_notes_folder_is_not_ignored(self):
         subprocess.run(["git", "init", "-q", self.root], check=True, capture_output=True)
-        got = _listed_files(self.root, {"ignore": []})
+        got = listed_files(self.root, {"ignore": []})
         self.assertIn(OTHER_NOTE, got)
         self.assertIn(CODE, got)
         self.assertNotIn(PROMPT, got)

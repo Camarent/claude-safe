@@ -2,11 +2,14 @@
 
     python3 -I /root/.claude/tools/orch.py next   --stage s1 [--dir .]
     python3 -I /root/.claude/tools/orch.py report --stage s1 --id a3 [--dir .]      (no text: the agent wrote .work/s1/reports/report-a3.md)
-    python3 -I /root/.claude/tools/orch.py leads --stage s1 [--key plan] --text "goal"     (local.py find hits for a brief, cached in .work/s1/leads/leads-<key>.md)
+    python3 -I /root/.claude/tools/orch.py leads --stage s1 [--key plan] --text "goal"
+        (local.py find hits for a brief, cached in .work/s1/leads/leads-<key>.md)
     python3 -I /root/.claude/tools/orch.py triggers [--stage s1]     (log of every Opus-class / high-effort call: why, outcome, important?)
     python3 -I /root/.claude/tools/orch.py retro --stage s1          (retro signals from the logs; `done` already says "retro needed" when any tripped)
-    python3 -I /root/.claude/tools/orch.py retry|skip --stage s1 --step task-2|merge-w1|final-test|audit-sec|fix-1 [--from review] [--note "what the lead changed"] [--addendum "text for the task file"]
-        (--addendum, retry only: appends an `## ADDENDUM <UTC time>` block to the step's task file and sets the note; script steps have no task file and refuse it)
+    python3 -I /root/.claude/tools/orch.py retry|skip --stage s1 --step task-2|merge-w1|final-test|audit-sec|fix-1
+        [--from review] [--note "what the lead changed"] [--addendum "text for the task file"]
+        (--addendum, retry only: appends an `## ADDENDUM <UTC time>` block to the step's task file
+        and sets the note; script steps have no task file and refuse it)
         (--from review: dev is DONE, only the reviewer reruns on the existing dev result)
 
 `next` prints ONE json line: {"action":"dispatch","dispatches":[{"id":"a3","agent":"dev","model":"haiku","prompt":"..."}, ...]}
@@ -20,13 +23,22 @@ Extra agents (any type) can be requested by file by whoever writes it (a planner
 .work/<stage>/requests/<name>.json {"agent":"researcher","model":"haiku"|null,"brief":".work/<stage>/brief-x.md"};
 `next` validates it (agent exists in the agents dir, brief inside .work/<stage>/, dispatch budget, gate for outward-facing
 agents) and emits the normal dispatch. Rejections are logged as events.
-Phases (flags line in TASKS.md: `flags: ui docs index push merge test audit retro clean publish audit-low audit-high`): per wave dev -> reviewer, then `merger` squash-merges the wave into
-dev and runs the tests on top; after ALL waves: tester (+web-tester with ui), docs-writer (with docs), then audit-run (script, if AUDIT.md has audit-tools), sec || ux (ux only with ui + a ```ux block in AUDIT.md), then arch always (reads their reports).
-Audit verdict CLEAN | FIXES | BLOCKED: FIXES starts ONE fix cycle (architect appends fix tasks + a new wave to TASKS.md, they run as normal waves: dev -> reviewer -> merger, then only the audits that said FIXES run again, Haiku low if all fix tasks were mechanical), a second FIXES
+Phases (flags line in TASKS.md: `flags: ui docs index push merge test audit retro clean publish audit-low audit-high`):
+per wave dev -> reviewer, then `merger` squash-merges the wave into
+dev and runs the tests on top; after ALL waves:
+tester (+web-tester with ui), docs-writer (with docs), then audit-run (script, if AUDIT.md has audit-tools),
+sec || ux (ux only with ui + a ```ux block in AUDIT.md), then arch always (reads their reports).
+Audit verdict CLEAN | FIXES | BLOCKED: FIXES starts ONE fix cycle (architect appends fix tasks + a new wave to TASKS.md,
+they run as normal waves: dev -> reviewer -> merger, then only the audits that said FIXES run again,
+Haiku low if all fix tasks were mechanical), a second FIXES
 or any BLOCKED/FAIL anywhere goes to the main session (`ask_main`). The main session (the lead) may fix the cause itself (read the named report, edit,
-run a command), then `retry --step X --note TEXT` (X runs again with the note in front of its prompt) or `skip --step X`; `/run-feature` goes on from that same place.
+run a command), then `retry --step X --note TEXT` (X runs again with the note in front of its prompt) or `skip --step X`;
+`/run-feature` goes on from that same place.
 A retry note names the file, the line and the replacement text; an intent-only note ("make it pass") is ignored by the dev.
-After the audits: `master-merged` (script `pr_steps.py merge` squash-merges a green PR; otherwise a pause: the lead squash-merges the stage branch into master, then `orch.py skip --step master-merged`) -> `push-master` (merger, skipped by `no-push`/`no-merge`) -> `republish` (publisher, only with a `PUBLISH:` line) -> `index-refresh` (default on, `no-index` off; also run as a script after each wave merge, failure only warns) -> `live-check` (ui); FAIL -> ask_main.
+After the audits: `master-merged` (script `pr_steps.py merge` squash-merges a green PR;
+otherwise a pause: the lead squash-merges the stage branch into master, then `orch.py skip --step master-merged`)
+-> `push-master` (merger, skipped by `no-push`/`no-merge`) -> `republish` (publisher, only with a `PUBLISH:` line) ->
+`index-refresh` (default on, `no-index` off; also run as a script after each wave merge, failure only warns) -> `live-check` (ui); FAIL -> ask_main.
 State: .work/<stage>/orch.jsonl (append-only events).
 """
 
@@ -36,35 +48,11 @@ import re
 import subprocess
 import sys
 
-from . import lead_context, retry_note, worktree
+from . import cli_orch_cmds, cli_orch_logs, cli_orch_retry, cli_orch_verdicts, cli_retry, lead_context, retry_note, worktree_base
+from .audit_intake import intake_report
 from .briefs import last_report_file, lead_note_line, leads_for
-from .cli_orch_cmds import _announce_queued, _reset_fix_chain, _retry_prepare
-from .cli_orch_cmds import (
-    _blocked_dev_is_green as _blocked_dev_is_green,
-)
-from .cli_orch_cmds import (
-    _checks_for_verify as _checks_for_verify,
-)
-from .cli_orch_cmds import (
-    _checks_green as _checks_green,
-)
-from .cli_orch_cmds import (
-    _job_has_commits as _job_has_commits,
-)
-from .cli_orch_cmds import (
-    _lint_retry_note as _lint_retry_note,
-)
-from .cli_orch_cmds import (
-    _verify_or_green as _verify_or_green,
-)
-from .cli_orch_logs import _incident_lines, chain_text, cmd_triggers, why_from
-from .cli_orch_retry import (
-    _prereq_warning,
-    _skip_guard,
-    _skip_timeout_guard,
-)
-from .cli_orch_verdicts import _auto_retry, _report_verdict, _report_why
-from .cli_retry import WHY_MAX, _target_stage, cmd_sync_stage
+from .cli_orch_logs import chain_text, cmd_triggers, why_from
+from .cli_retry import WHY_MAX, cmd_sync_stage
 from .configuration import (
     ARCHITECT,
     AUDITORS,
@@ -95,9 +83,10 @@ from .configuration.verdicts import EVENT_MARKS_KEY
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
 from .graph import decide
+from .nits_store import NITS_ERROR_KEY, report_nits
 from .plan_files import is_last_phase, plan_digest
 from .plan_start_gate import plan_check_ask, start_blocking_problems
-from .remit_split import _remit_verdict
+from .remit_split import remit_verdict
 from .report_marks import record_marks
 from .requests import take_request
 from .steps_fields import fix_round_fields, mark_round_origin, step_kind
@@ -115,7 +104,7 @@ def cmd_retro(a) -> None:
         if os.path.exists(rn)
         else f"No {rn} (flag no-retro, or the stage is not finished): run retro/retro_numbers.py --orch .work/{a.stage}/orch.jsonl yourself."
     )
-    print(_incident_lines(a))
+    print(cli_orch_logs.incident_lines(a))
     print(f"Write .work/{a.stage}/retro/retro.md (<= 15 lines: tripped signals with numbers, one-line cause each, the pipeline change made in the same pass).")
 
 
@@ -216,12 +205,16 @@ def _retro_step(a):
     w, _ = paths(a)
     if is_last_phase(w):
         feature = os.path.dirname(os.path.dirname(a.stage))
-        return f"run `{tool_cmd('retro/feature_retro.py')} --feature-dir {WORK_DIR}/{feature}` and write {WORK_DIR}/{feature}/retro.md (last phase: the whole feature)"
+        return (
+            f"run `{tool_cmd('retro/feature_retro.py')} --feature-dir {WORK_DIR}/{feature}` "
+            f"and write {WORK_DIR}/{feature}/retro.md (last phase: the whole feature)"
+        )
     return f"run `orch.py retro --stage {a.stage}` and write .work/{a.stage}/retro/retro.md"
 
 
 def _log_ask(log, evs, message):
-    """Record an `ask` event unless the last event is the same ask: a lead calling `next` again before changing anything is not a new question (retro counts asks)."""
+    """Record an `ask` event unless the last event is the same ask: a lead calling `next` again
+    before changing anything is not a new question (retro counts asks)."""
     if evs and same_ask(evs[-1], message):
         return
     append_event(log, {"ev": "ask", "message": message})
@@ -286,7 +279,7 @@ def _worktree_report(a, d):
     """-> the job worktree's report file of dispatch d (the dev wrote it there, not in the main checkout) when it exists, else None."""
     if not (a.dir and d.get("task")):  # no job worktree without a project dir or a task (non-dev dispatches)
         return None
-    root = worktree.layout(a.dir, a.stage, d["task"])[2]
+    root = worktree_base.layout(a.dir, a.stage, d["task"])[2]
     f = work_path(os.path.join(root, WORK_DIR, a.stage), f"report-{a.id}.md")
     return f if os.path.isfile(f) else None
 
@@ -319,7 +312,8 @@ PLAN_CHECK_RETRY = "plan_check"  # key of a retry event that carries the start-c
 
 
 def plan_check_after_report(w, log, evs, d, v) -> None:
-    """A fix-plan architect report DONE: the start checks run on stage folder W at once. Problems go back as the note of one more fix-plan run (one retry event, the retry note path); a clean plan changes nothing."""
+    """A fix-plan architect report DONE: the start checks run on stage folder W at once. Problems go back as the note of one more
+    fix-plan run (one retry event, the retry note path); a clean plan changes nothing."""
     if d["role"] != ARCHITECT or step_kind(d) != KIND_FIX_PLAN or v != DONE:
         return
     if d.get("plan") == plan_digest(w):  # the round wrote no task: the stage plan is unchanged, nothing new to check
@@ -350,33 +344,38 @@ def cmd_report(a) -> None:
         else:
             _fill_report_file(a, d, f)
         body = read_text(f)
-        v, reason = _report_verdict(d, body, a.id)
-        v, ignored = _remit_verdict(a, d, v, body)
+        v, reason = cli_orch_verdicts.report_verdict(d, body, a.id)
+        v, ignored = remit_verdict(a, d, v, body)
     if ignored:
         reason = f"ignored {len(ignored)} finding(s) outside the {d['role']} remit: " + "; ".join(x[:WHY_MAX] for x in ignored)
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
+    v, reason, intake_fields = intake_report(a.dir, a.stage, w, d, body, v, reason, evs)  # auditor reports: the nits answers (audit_intake)
     _materialize_audit(w, d, v, body)
+    nits_err = report_nits(a.dir, a.stage, a.id, body) if d["role"] == REVIEWER else ""  # every reviewer report: its nit and inherited items
     rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}
-    append_event(log, {**rep, **report_fields(reason), "why": _report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v)})
+    nits_field = {**({NITS_ERROR_KEY: nits_err} if nits_err else {}), **intake_fields}
+    append_event(
+        log, {**rep, **report_fields(reason), "why": cli_orch_verdicts.report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v), **nits_field}
+    )
     mark_round_origin(w, d)  # a fix-plan round: the tasks it added get the Origin header, any verdict
     plan_check_after_report(w, log, evs, d, v)
-    retried = _auto_retry(log, evs, d, reason)
+    retried = cli_orch_verdicts.auto_retry(log, evs, d, reason)
     if d.get("trig"):
         log_trigger(a, {"ev": "outcome", "id": a.id, "step": d["task"], "agent": d["agent"], "verdict": v, "report": f})
-    jprint({"recorded": a.id, "verdict": v, "why": _report_why(body), **({"retry": True} if retried else {})})
+    jprint({"recorded": a.id, "verdict": v, "why": cli_orch_verdicts.report_why(body), **({"retry": True} if retried else {})})
 
 
 def cmd_reset(a) -> None:
     """retry: forget a step's history so it runs again. skip: count the step as satisfied (the owner decided)."""
-    a.stage, a.dir = _target_stage(a)
+    a.stage, a.dir = cli_retry.target_stage(a)
     _w, log = paths(a)
     timed_out = False
     warn: list = []
     if a.cmd == "skip":
-        _skip_guard(a)
-        timed_out = _skip_timeout_guard(a, log)  # before any write: a refused skip changes nothing
+        cli_orch_retry.skip_guard(a)
+        timed_out = cli_orch_retry.skip_timeout_guard(a, log)  # before any write: a refused skip changes nothing
     else:
-        done, warn = _retry_prepare(a, log)
+        done, warn = cli_orch_cmds.retry_prepare(a, log)
         if done:
             return
     ev = {
@@ -386,13 +385,13 @@ def cmd_reset(a) -> None:
         **({"from": "review", "role": "reviewer"} if getattr(a, "from_step", "") == "review" else {}),
         **({"timed_out": True} if timed_out else {}),
     }
-    chain = _reset_fix_chain(log, a) if a.cmd == "retry" else []
+    chain = cli_orch_cmds.reset_fix_chain(log, a) if a.cmd == "retry" else []
     append_event(log, ev)
     last = (read_jsonl(log) or [{}])[-1]
     if (last.get("ev"), last.get("task")) != (a.cmd, a.step):  # a silent miss made the driver report the old BLOCKED again
         sys.exit(f"orch: {a.cmd} for {a.step} was not written to {log}")
     if a.cmd == "retry":
-        _announce_queued(a, chain)
+        cli_orch_cmds.announce_queued(a, chain)
     if a.cmd == "skip":
         print(SKIP_REMINDER.format(backlog=BACKLOG_WRAPPER, step=a.step), file=sys.stderr)
     jprint(
@@ -401,7 +400,7 @@ def cmd_reset(a) -> None:
             "step": a.step,
             "log": log,
             "next": "the driver has exited: stop the old Monitor (TaskStop), then relaunch the driver; old BLOCKED lines are stale",
-            **({"warn": _prereq_warning(a, warn)} if warn else {}),
+            **({"warn": cli_orch_retry.prereq_warning(a, warn)} if warn else {}),
         }
     )
 
@@ -446,12 +445,14 @@ def main(argv=None) -> None:
             p.add_argument(
                 "--replace",
                 action="store_true",
-                help="with --text: overwrite the existing report of --id and record its new verdict; use it to relay a researcher reply that replaces a report already written (e.g. BLOCKED). Without it --text only fills a missing or blank report",
+                help="with --text: overwrite the existing report of --id and record its new verdict; use it to relay a researcher reply "
+                "that replaces a report already written (e.g. BLOCKED). Without it --text only fills a missing or blank report",
             )
             p.add_argument(
                 "--override",
                 action="store_true",
-                help="with --text for a reviewer --id: the lead's verdict. --text starts with PASS, FAIL or ESCALATE; it is recorded as the verdict and appended to the report, which is not re-parsed",
+                help="with --text for a reviewer --id: the lead's verdict. --text starts with PASS, FAIL or ESCALATE; "
+                "it is recorded as the verdict and appended to the report, which is not re-parsed",
             )
         if name in ("retry", "skip"):
             p.add_argument("--step", required=True)
@@ -464,7 +465,8 @@ def main(argv=None) -> None:
                 p.add_argument(
                     "--note-file",
                     default="",
-                    help="for retry: a file under the stage notes folder (RETRY_NOTE_DIR) that holds the long note; its text is read for the path lint and the dev gets the file path",
+                    help="for retry: a file under the stage notes folder (RETRY_NOTE_DIR) that holds the long note; "
+                    "its text is read for the path lint and the dev gets the file path",
                 )
                 p.add_argument(RETRY_FROM_FLAG, dest="from_step", default="", choices=["", "review"])
                 p.add_argument(
@@ -483,7 +485,8 @@ def main(argv=None) -> None:
                     nargs="+",
                     default=[],
                     metavar="SHA",
-                    help="rebuild the job branch from the stage tip and cherry-pick these own commits of the job, in the given order; the other commits are dropped",
+                    help="rebuild the job branch from the stage tip "
+                    "and cherry-pick these own commits of the job, in the given order; the other commits are dropped",
                 )
                 p.add_argument(
                     "--verify", action="store_true", help="run the task's Test lines and Done gates on the job commit; record DONE if green, start no dev"

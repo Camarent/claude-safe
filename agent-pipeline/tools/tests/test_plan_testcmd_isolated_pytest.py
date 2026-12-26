@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_problem, plan_testcmd
+from pipeline import plan_check, plan_check_stage, plan_problem, plan_testcmd
 
 TID = "task-1"  # task id under test; a named constant keeps the asserts free of path-like literals
 BAD_LINES = ("Test: python3 -I -m pytest tests/test_x.py", "Test: python -I -m pytest tests/test_x.py", "Test: python3 -I -q -m pytest tests/test_x.py")
@@ -49,7 +49,7 @@ class IsolatedPytest(unittest.TestCase):
     def test_isolated_pytest_wired_into_task_file_problems(self):
         self.task(BAD_LINES[0])
         e = {"id": TID, "depends": [], "wave": 1}
-        probs = plan_check._task_file_problems(self.d, e, [e], self.repo, [], None, set())
+        probs = plan_check_stage._task_file_problems(self.d, e, [e], self.repo, [], None, set())
         self.assertTrue(any(p.startswith(plan_testcmd.ISOLATED_PYTEST_PREFIX) for p in probs), probs)
 
 

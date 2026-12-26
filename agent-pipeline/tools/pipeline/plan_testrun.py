@@ -26,7 +26,6 @@ TEST_FIELD = "Test"
 SKIP_TYPES = ("webtest", "report")  # no dev worktree to test: the web-tester or the report reader checks them
 NO_MATCH_EXIT = 3  # the runner's "skipped or empty" exit: nothing ran
 BAD_COMMAND_EXITS = (126,)  # shell: found but not executable (a missing runner, exit TESTRUN_MISSING_RUNNER_EXIT, is a setup note)
-BAD_COMMAND_MARKERS = ("command not found", "No such file")
 PY_EXT = ".py"  # a module file: a dotted module name maps to `<path>.py`
 INIT_FILE = "__init__.py"  # a package: a dotted module name maps to `<path>/__init__.py`
 PATH_SEP = "/"

@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, steps, verdicts
+from pipeline import cli_orch_verdicts, steps, steps_history, verdicts
 from pipeline.configuration import (
     AGENTS_DIR,
     BLOCKED,
@@ -83,7 +83,7 @@ class RetryNote(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         log = os.path.join(tmp, "orch.jsonl")
         d = {"id": "a2", "task": "task-1", "role": DEV, "agent": "dev"}
-        self.assertTrue(cli_orch._auto_retry(log, [], d, "no clear verdict"))
+        self.assertTrue(cli_orch_verdicts.auto_retry(log, [], d, "no clear verdict"))
         retry = [e for e in read_jsonl(log) if e["ev"] == "retry"][0]
         self.assertIn("DONE|ESCALATE|BLOCKED", retry["note"])
 
@@ -121,7 +121,7 @@ class DevRetryCommits(unittest.TestCase):
         self.d = {"id": "a2", "task": "task-1", "role": DEV, "agent": "dev"}
 
     def test_dev_no_report_retry_lists_job_commits(self):
-        self.assertTrue(cli_orch._auto_retry(self.log, [], self.d, NO_REPORT_REASON))
+        self.assertTrue(cli_orch_verdicts.auto_retry(self.log, [], self.d, NO_REPORT_REASON))
         note = [e for e in read_jsonl(self.log) if e["ev"] == "retry"][0]["note"]
         self.assertIn("feat: first", note)
         self.assertIn("fix: second", note)
@@ -200,7 +200,7 @@ class NitOnlyAfterFailedRounds(_SeqBase):
 
     def after(self, mine):
         self.a.orch_events = mine
-        s = steps._TaskState(self.a, TASK, mine)
+        s = steps_history.TaskState(self.a, TASK, mine)
         return steps._after_reviewer(self.a, TASK, mine, "a9", s, mine[-1])
 
     def test_nit_only_second_fail_passes_with_notes_and_logs_the_nits_file(self):

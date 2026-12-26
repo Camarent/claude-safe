@@ -1,6 +1,6 @@
 """Index side of ask_code: ctags symbols and 30-line chunks in .code-index/index.db, the embedding cache, and the refresh by mtime and size.
 
-ask_code re-exports every name here, so callers keep importing search.ask_code."""
+Callers import the names from search.ask_index (the owner), not from search.ask_code."""
 
 import hashlib
 import json

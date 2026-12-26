@@ -1,4 +1,4 @@
-"""Vibe dev calls from docs/research/retry-hardening-vibe-refusals.md: a cd into the worktree, then a recursive grep over relative operands, with a pipe after it.
+"""Vibe dev calls from the retry-hardening vibe refusals: a cd into the worktree, then a recursive grep over relative operands, with a pipe after it.
 
 The two refused calls of dispatches a249 and a266 are the fixtures. Decoys (a cd or an operand that leaves the worktree or reaches the repo root) stay refused.
 """

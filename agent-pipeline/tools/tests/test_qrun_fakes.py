@@ -10,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import qrun
+import qrun_parts
 from tests.support.tmpdirs import tracked_mkdtemp
 
 NODE_FAIL_OUT = """\
@@ -84,30 +85,30 @@ def lines(s):
 
 class SummaryTest(unittest.TestCase):
     def test_node(self):
-        self.assertEqual(qrun.summary(lines(NODE_OK_OUT)), ("node: 3 pass, 0 fail, 0 todo, 0 skipped", 3, 0))
+        self.assertEqual(qrun_parts.summary(lines(NODE_OK_OUT)), ("node: 3 pass, 0 fail, 0 todo, 0 skipped", 3, 0))
 
     def test_node_skipped(self):
-        self.assertEqual(qrun.summary(lines(NODE_SKIP_OUT))[1:], (2, 1))
+        self.assertEqual(qrun_parts.summary(lines(NODE_SKIP_OUT))[1:], (2, 1))
 
     def test_tap_style_keys(self):
-        self.assertEqual(qrun.summary(lines(TAP_OUT))[0], "node: 2 pass, 1 fail, 0 todo, 0 skipped")
+        self.assertEqual(qrun_parts.summary(lines(TAP_OUT))[0], "node: 2 pass, 1 fail, 0 todo, 0 skipped")
 
     def test_cargo_sums_binaries(self):
         two = CARGO_OK_OUT + CARGO_IGN_OUT
-        self.assertEqual(qrun.summary(lines(two)), ("cargo: 3 passed, 0 failed, 2 ignored", 5, 2))
+        self.assertEqual(qrun_parts.summary(lines(two)), ("cargo: 3 passed, 0 failed, 2 ignored", 5, 2))
 
     def test_pytest(self):
-        self.assertEqual(qrun.summary(lines(PYTEST_OUT)), ("pytest: 2 passed, 1 skipped", 3, 1))
-        self.assertEqual(qrun.summary(lines(PYTEST_FAIL_OUT)), ("pytest: 1 failed, 4 passed", 5, 0))
+        self.assertEqual(qrun_parts.summary(lines(PYTEST_OUT)), ("pytest: 2 passed, 1 skipped", 3, 1))
+        self.assertEqual(qrun_parts.summary(lines(PYTEST_FAIL_OUT)), ("pytest: 1 failed, 4 passed", 5, 0))
 
     def test_none(self):
-        self.assertIsNone(qrun.summary(["hello", "world"]))
-        self.assertIsNone(qrun.summary([]))
+        self.assertIsNone(qrun_parts.summary(["hello", "world"]))
+        self.assertIsNone(qrun_parts.summary([]))
 
 
 class ExcerptTest(unittest.TestCase):
     def test_node_failing_tests_block(self):
-        ex = qrun.node_excerpts(lines(NODE_FAIL_OUT))
+        ex = qrun_parts.node_excerpts(lines(NODE_FAIL_OUT))
         self.assertEqual(ex[0], "test at test/a.test.js:3:5")
         self.assertIn("✖ badone (1.2ms)", ex)
         self.assertIn("      at TestContext.<anonymous> (/tmp/x/test/a.test.js:4:30)", ex)
@@ -115,36 +116,36 @@ class ExcerptTest(unittest.TestCase):
         self.assertEqual(sum(1 for x in ex if x.strip().startswith("at ")), 1)  # first user frame only
 
     def test_node_block_without_test_at_prefix(self):
-        ex = qrun.node_excerpts(["✖ failing tests:", "first thing", "  detail", "ℹ tests 1"])
+        ex = qrun_parts.node_excerpts(["✖ failing tests:", "first thing", "  detail", "ℹ tests 1"])
         self.assertEqual(ex, ["first thing", "  detail"])
 
     def test_node_block_truncated_to_8(self):
         body = [f"  line{i}" for i in range(12)]
-        ex = qrun.node_excerpts(["failing tests:", "test at x.js:1:1", *body])
+        ex = qrun_parts.node_excerpts(["failing tests:", "test at x.js:1:1", *body])
         self.assertEqual(len(ex), 8)
 
     def test_node_tap_not_ok(self):
-        ex = qrun.node_excerpts(lines(TAP_OUT))
+        ex = qrun_parts.node_excerpts(lines(TAP_OUT))
         self.assertEqual(ex[0], "not ok 2 - badone")
         self.assertIn("  error: 'Expected values to be strictly equal'", ex)
         self.assertFalse(any("node:internal" in x for x in ex))
         self.assertNotIn("ok 3 - after", ex)
 
     def test_node_nothing(self):
-        self.assertEqual(qrun.node_excerpts(["all good"]), [])
+        self.assertEqual(qrun_parts.node_excerpts(["all good"]), [])
 
     def test_cargo_panic_and_failures_list(self):
-        ex = qrun.cargo_excerpts(lines(CARGO_FAIL_OUT))
+        ex = qrun_parts.cargo_excerpts(lines(CARGO_FAIL_OUT))
         self.assertEqual(ex[0], "---- bad stdout ----")
         self.assertIn("thread 'bad' panicked at src/lib.rs:2:18:", ex)
         self.assertIn("    bad", ex)
         self.assertEqual(ex[-1].split(".")[0], "test result: FAILED")
 
     def test_cargo_nothing(self):
-        self.assertEqual(qrun.cargo_excerpts(["error[E0432]: unresolved import"]), [])
+        self.assertEqual(qrun_parts.cargo_excerpts(["error[E0432]: unresolved import"]), [])
 
     def test_generic(self):
-        ex = qrun.generic_excerpts(["setup", "ERROR boom", "ERROR boom2", "", "FAIL x"])
+        ex = qrun_parts.generic_excerpts(["setup", "ERROR boom", "ERROR boom2", "", "FAIL x"])
         self.assertEqual(ex, ["setup", "ERROR boom", "ERROR boom2", "FAIL x"])
 
 

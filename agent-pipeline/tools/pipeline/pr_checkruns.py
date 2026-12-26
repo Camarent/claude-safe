@@ -55,7 +55,7 @@ def _row(x, sha: str) -> dict:
     }
 
 
-def check_runs(repo: str, sha: str, run=pr_base._run) -> list[dict]:
+def check_runs(repo: str, sha: str, run=pr_base.run) -> list[dict]:
     """-> [{name, app, status, conclusion}] (upper case) of every check run of commit SHA, all pages merged. Raises CiReadError when the read fails (no sha, HTTP error, bad JSON)."""
     if not sha:
         raise CiReadError("the head commit of the PR is unknown: check runs cannot be read")

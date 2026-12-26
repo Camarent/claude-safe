@@ -52,9 +52,9 @@ from .configuration import (
     gates_of,
     project,
 )
-from .plan_commands import _strip_wrappers
+from .plan_commands import strip_wrappers
 from .plan_files import task_outputs
-from .plan_rules import glob_matches
+from .plan_rules_done import glob_matches
 from .qrun_chain import SUBSTITUTION, command_head, is_qrun, read_only_tail
 from .shellwords import split_commands
 from .util import read_text
@@ -138,7 +138,7 @@ def check_test_ban(d, tid, workspace) -> list[str]:
         return []
     for value in values:
         for part in split_commands(value.replace("`", " "), amp=False, newline=False):
-            cmd = " ".join(_strip_wrappers(part.split()))
+            cmd = " ".join(strip_wrappers(part.split()))
             for pat, use in bans:
                 if pat.search(cmd):
                     return [f"{TEST_BAN_PREFIX} {tid}: Test runs `{part.strip()}`, which the project bans (pipeline.json `test_ban`): use {use}"]
@@ -312,7 +312,7 @@ def _grep_flag(opts, names) -> bool:
 
 def _grep_quiet_files(part) -> list[str]:
     """-> the file operands of PART when it is a `grep` with a quiet option and no case-insensitive option; [] for any other part."""
-    words = [w for w in _strip_wrappers(part.split()) if w != "!"]
+    words = [w for w in strip_wrappers(part.split()) if w != "!"]
     if not words or words[0] != "grep":
         return []
     opts = [w for w in words[1:] if w.startswith("-")]

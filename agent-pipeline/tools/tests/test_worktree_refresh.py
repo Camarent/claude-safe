@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import gitx, worktree, worktree_marks, worktree_merge, worktree_refresh
+from pipeline import gitx, worktree, worktree_base, worktree_marks, worktree_merge, worktree_refresh
 
 GIT = ["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
 
@@ -46,12 +46,12 @@ class RefreshTest(unittest.TestCase):
         _git(self.repo, "commit", "-q", "-m", "main moves")
         info = {"branch": "job", "root": self.wt, "base": self.base, "repos": {"repo": self.wt}}
         patches = [
-            mock.patch.object(worktree, "live_job", return_value=info),
-            mock.patch.object(worktree, "layout", return_value=({}, self.repo, self.wt, "job")),
-            mock.patch.object(worktree_merge, "layout", return_value=({}, self.repo, self.wt, "job")),
-            mock.patch.object(worktree_refresh, "live_job", return_value=info),
-            mock.patch.object(worktree_refresh, "layout", return_value=({}, self.repo, self.wt, "job")),
-            mock.patch.object(worktree_marks, "layout", return_value=({}, self.repo, self.wt, "job")),
+            mock.patch.object(worktree_base, "live_job", return_value=info),
+            mock.patch.object(worktree_base, "layout", return_value=({}, self.repo, self.wt, "job")),
+            mock.patch.object(worktree_base, "layout", return_value=({}, self.repo, self.wt, "job")),
+            mock.patch.object(worktree_base, "live_job", return_value=info),
+            mock.patch.object(worktree_base, "layout", return_value=({}, self.repo, self.wt, "job")),
+            mock.patch.object(worktree_base, "layout", return_value=({}, self.repo, self.wt, "job")),
         ]
         for patcher in patches:
             patcher.start()
@@ -68,7 +68,7 @@ class RefreshTest(unittest.TestCase):
             return real_run(repo, *args, **kw)
 
         with mock.patch.object(gitx, "run", side_effect=fake_run), self.assertRaises(RuntimeError):
-            worktree.refresh(self.d, "s", "t")
+            worktree_refresh.refresh(self.d, "s", "t")
         self.assertIn(("rebase", "--abort"), calls)
         self.assertFalse(os.path.isdir(os.path.join(self.wt, ".git", "rebase-merge")))
 
@@ -79,7 +79,7 @@ class RefreshTest(unittest.TestCase):
         os.symlink(target, link)
         with open(os.path.join(self.wt, "dirty.txt"), "w", encoding="utf-8") as f:
             f.write("dev work\n")
-        worktree.refresh(self.d, "s", "t", discard=True)
+        worktree_refresh.refresh(self.d, "s", "t", discard=True)
         self.assertTrue(os.path.islink(link))
         self.assertTrue(os.path.isfile(os.path.join(self.wt, "dirty.txt")))
 
@@ -92,7 +92,7 @@ class RefreshTest(unittest.TestCase):
             f.write("leftover\n")
         with open(os.path.join(self.wt, "dirty.txt"), "w", encoding="utf-8") as f:
             f.write("leftover\n")
-        res = worktree.refresh(self.d, "s", "t", discard=True)
+        res = worktree_refresh.refresh(self.d, "s", "t", discard=True)
         self.assertEqual(gitx.out(self.wt, "status", "--porcelain").strip(), "?? dirty.txt")
         self.assertTrue(os.path.isfile(os.path.join(self.wt, "dirty.txt")))
         self.assertEqual(res["discarded"], ["repo: M e.txt"])
@@ -115,7 +115,7 @@ class RefreshTest(unittest.TestCase):
             mock.patch.object(worktree_merge, "work_branch", return_value=self.base),
             mock.patch.object(worktree_marks, "work_branch", return_value=self.base),
         ):
-            res = worktree.refresh(self.d, "s", "t")
+            res = worktree_refresh.refresh(self.d, "s", "t")
         self.assertEqual(res["rebased"], [])
         self.assertEqual(gitx.out(self.wt, "rev-parse", "HEAD"), head)
         self.assertTrue(os.path.isfile(os.path.join(self.d, "job", ".merged")))

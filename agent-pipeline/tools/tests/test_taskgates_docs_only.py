@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from audit import taskgates
+from pipeline import worktree_base, worktree_marks
 
 SKIP_WHY = "docs-only, task gate skipped; merge gate and CI still run it"
 
@@ -32,8 +33,8 @@ class DocsOnlySkip(unittest.TestCase):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
         patches = [
-            mock.patch.object(taskgates.wt, "live_job", return_value={"base": "stage/s"}),
-            mock.patch.object(taskgates.wt, "_parts", return_value=({}, "job", [("", self.d, "/job")])),
+            mock.patch.object(worktree_base, "live_job", return_value={"base": "stage/s"}),
+            mock.patch.object(worktree_marks, "task_parts", return_value=({}, "job", [("", self.d, "/job")])),
             mock.patch.object(taskgates, "no_change", return_value=False),
             mock.patch.object(taskgates, "content_sha", return_value="sha1"),
         ]

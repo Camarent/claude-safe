@@ -15,14 +15,14 @@ from .configuration import (
     WORKTREE_PATH_PREFIX,
 )
 from .configuration.planning import OUTPUTS_FIELD
-from .plan_check_task import RELATIVE_WORK_RE, _in_work_root
+from .plan_check_task import RELATIVE_WORK_RE, in_work_root
 from .plan_files import paths_in, task_type
 from .util import read_text
 
 
 def _under_work(d, p) -> bool:
     """True when Predicted path P is under the work folder: a relative `.work/` path or an absolute path under the main-tree `.work` dir."""
-    return p == WORK_DIR or p.startswith(WORK_DIR + "/") or _in_work_root(d, p)
+    return p == WORK_DIR or p.startswith(WORK_DIR + "/") or in_work_root(d, p)
 
 
 def _done_work_paths(text) -> list[str]:

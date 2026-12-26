@@ -5,8 +5,9 @@ import os
 import signal
 from pathlib import Path
 
+from .configuration import ZOMBIE
+
 PROC = Path("/proc")
-ZOMBIE = "Z"
 STAT_SESSION_FIELD = 3  # fields after the `)` that closes the command name: state, ppid, pgrp, session
 
 

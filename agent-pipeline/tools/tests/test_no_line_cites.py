@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import no_line_cites, plan_check
+from pipeline import no_line_cites, plan_check_stage
 from pipeline.configuration import LINE_CITE_PREFIX
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -59,7 +59,7 @@ class CheckNoLineCites(unittest.TestCase):
         # replays the plan-check path: _task_file_problems must run the check on a Done that asks for no line cites
         self.write("wired", "C1: the page has no line cites, see config/app.yaml:42")
         e = {"id": "wired", "depends": [], "wave": 1}
-        probs = plan_check._task_file_problems(self.d, e, [e], self.d, [], None, set())
+        probs = plan_check_stage._task_file_problems(self.d, e, [e], self.d, [], None, set())
         self.assertTrue(any(f"{LINE_CITE_PREFIX} wired" in p for p in probs), probs)
 
 

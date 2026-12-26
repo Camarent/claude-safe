@@ -20,8 +20,7 @@ import subprocess
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
-import wt
-from pipeline import gitx
+from pipeline import gitx, worktree_base
 from pipeline.configuration import project, quality_tools, work_branch
 from search import lpcall
 
@@ -110,7 +109,7 @@ def run_audit(repo, names):
 def repos_of(d, stage, task):
     """-> [(repo path, base branch)]; the task's worktrees, else the project dir itself when worktrees are off."""
     cfg = project(d)
-    info = wt.live_job(d, stage, task)
+    info = worktree_base.live_job(d, stage, task)
     if info:
         return [(p, info.get("base") or work_branch(cfg, stage)) for p in info["repos"].values() if os.path.isdir(p)]
     return [] if cfg.get("worktrees") else [(d, "HEAD")]

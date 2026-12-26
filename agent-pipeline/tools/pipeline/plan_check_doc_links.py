@@ -13,7 +13,7 @@ RENAME_RE = re.compile(r"\b(?:rename|renames|renamed)\b", re.IGNORECASE)
 CLAUSE_SPLIT_RE = re.compile(r"[,;]|\band\b", re.IGNORECASE)
 
 
-def _removed(text) -> set[str]:
+def removed_paths(text) -> set[str]:
     """Paths a Goal:/Done: clause removes: the deleted or removed path, and for a rename only the path before ` to ` (the new name stays)."""
     names: set[str] = set()
     for _, value in task_text.lines(text, "Goal", "Done"):
@@ -37,7 +37,7 @@ def _docs(repo) -> list[str]:
     return sorted(found)
 
 
-def _links(path, doc_text) -> bool:
+def links(path, doc_text) -> bool:
     """True when DOC_TEXT names PATH as a whole path, not as part of a longer one (`PATH.bak` is another file; `PATH.` at a sentence end is the same one)."""
     return re.search(r"(?<![\w/.-])(?:\./)?" + re.escape(path) + r"(?![\w-]|\.\w)", doc_text) is not None
 
@@ -45,7 +45,7 @@ def _links(path, doc_text) -> bool:
 def check_doc_links(d, tid, repo) -> list[str]:
     """`docs-link:` errors: a docs file links a module this task deletes or renames, and the task does not list that doc in Predicted paths."""
     text = read_text(os.path.join(d, tid + ".md"))
-    removed = _removed(text)
+    removed = removed_paths(text)
     if not removed:
         return []
     predicted = set(paths_in(text))
@@ -57,6 +57,6 @@ def check_doc_links(d, tid, repo) -> list[str]:
         probs.extend(
             f"docs-link: {tid}: {doc} links {path}, which this task deletes or renames; list {doc} in Predicted paths"
             for path in sorted(removed)
-            if _links(path, doc_text)
+            if links(path, doc_text)
         )
     return probs

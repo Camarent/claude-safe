@@ -28,7 +28,7 @@ from .configuration import (
     WORK_DIR,
 )
 from .plan_files import PATH_FILE, acceptance_items, checklist_items, none_line_reason, paths_in
-from .plan_pins import _is_test_path
+from .plan_pins import is_test_path
 from .retry_note import path_tokens, same_path
 from .shellwords import split_commands
 from .util import read_text
@@ -99,7 +99,7 @@ def written_files(cmd) -> set[str]:
     return out
 
 
-def _same(a, b):
+def same_plan_path(a, b) -> bool:
     a, b = a.rstrip("/"), b.rstrip("/")
     return a == b or a.endswith("/" + b) or b.endswith("/" + a) or a.startswith(b + "/") or fnmatch.fnmatch(a, b)
 
@@ -117,11 +117,11 @@ def done_when_problems(phase, repo, produced, lead_text) -> list[str]:
         if (
             tok.startswith(("-", "/", CMD_REF_PREFIX))
             or not _is_file_token(tok)
-            or any(_same(tok, w) for w in written)
+            or any(same_plan_path(tok, w) for w in written)
             or os.path.exists(os.path.join(repo, tok))
         ):
             continue
-        if any(_same(tok, q) for q in [*produced, *phase["paths"]]) or tok in lead_text:
+        if any(same_plan_path(tok, q) for q in [*produced, *phase["paths"]]) or tok in lead_text:
             continue
         msg = f"{phase['dir']}: done_when needs {tok}, but no Predicted path produces it and no lead step names it: add the path to a task or an ops step"
         probs.append(msg if "/" in tok else "done: " + msg)
@@ -228,7 +228,7 @@ def glob_problems(text, repo, test_only) -> list[str]:
         hits = glob_hits(repo, w)
         if not hits:
             probs.append(f"glob `{w}` matches no file (check the name and directory)")
-        elif test_only and not any(_is_test_path(h) for h in hits):
+        elif test_only and not any(is_test_path(h) for h in hits):
             probs.append(f"glob `{w}` matches only non-test files (name a test file)")
     return probs
 
@@ -296,7 +296,7 @@ def says_subprocess(text) -> bool:
 def subprocess_guard_problems(d, tid) -> list[str]:
     """`subprocess-env:` error for one task: its Predicted paths add a test file and its Test or Goal names subprocess, but its Done does not name SUBPROCESS_GUARD_TEST (the subprocess env-HOME guard). A subprocess in Done text only is not a trigger."""
     text = read_text(os.path.join(d, tid + ".md"))
-    if not any(_is_test_path(p) for p in paths_in(text)) or not says_subprocess(text):
+    if not any(is_test_path(p) for p in paths_in(text)) or not says_subprocess(text):
         return []
     done = re.search(DONE_SECTION_RE, text)
     if done and SUBPROCESS_GUARD_TEST in done.group(1):

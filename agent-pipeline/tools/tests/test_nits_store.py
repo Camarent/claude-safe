@@ -1,0 +1,376 @@
+"""The nits store: the nit and inherited findings of one review report, one JSON file per report in the feature's nits folder."""
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import audit_intake, cli_feature, cli_orch, nits_store, steps_review
+from pipeline.audit_batch import ARCH_AGENT, SEC_AGENT
+from pipeline.backlog_file import BacklogError, BacklogStore
+from pipeline.configuration import BLOCKED, CLEAN, EV_DISPATCH, EV_REPORT, FIXES, MODEL_HAIKU, NITS_DIR, ORCH_LOG, PHASES_DIR, WORK_DIR
+from pipeline.configuration.verdicts import ANSWER_DROP, ANSWER_FIX, FAIL, NITS_MISSING_KEY, PASS
+from tests.support.tmpdirs import tracked_mkdtemp
+
+
+def _finding(severity, text, area=None):
+    item = {"severity": severity, "file": "a.py", "line": 3, "text": text}
+    if area:
+        item["area"] = area
+    return item
+
+
+class NitsStoreTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = tmp.name
+
+    def _folder(self, feature):
+        return os.path.join(self.root, WORK_DIR, feature, NITS_DIR)
+
+    def test_write_keeps_nit_and_inherited_items_with_area(self):
+        findings = [
+            _finding("nit", "rename x", area="security"),
+            _finding("wrong", "bug"),
+            _finding("inherited", "old debt"),
+        ]
+        path = nits_store.write_nits(self.root, "feat", "a1", findings)
+        self.assertEqual(path, os.path.join(self._folder("feat"), "feat-a1.json"))
+        assert path is not None  # narrows the str | None return for mypy
+        with open(path, encoding="utf-8") as f:
+            items = json.load(f)
+        self.assertEqual([i["text"] for i in items], ["rename x", "old debt"])
+        self.assertEqual(items[0]["area"], "security")
+
+    def test_stage_with_phase_uses_feature_folder_and_phase_name(self):
+        path = nits_store.write_nits(self.root, "feat/phases/01-x", "a1", [_finding("nit", "n")])
+        self.assertEqual(path, os.path.join(self._folder("feat"), "01-x-a1.json"))
+
+    def test_plain_stage_is_its_own_feature(self):
+        path = nits_store.write_nits(self.root, "solo", "a1", [_finding("nit", "n")])
+        self.assertEqual(path, os.path.join(self._folder("solo"), "solo-a1.json"))
+
+    def test_two_reports_and_same_id_in_two_phases_lose_no_item(self):
+        nits_store.write_nits(self.root, "feat/phases/01-x", "a1", [_finding("nit", "one")])
+        nits_store.write_nits(self.root, "feat/phases/02-y", "a1", [_finding("nit", "two")])
+        nits_store.write_nits(self.root, "feat/phases/01-x", "a2", [_finding("nit", "three")])
+        found = nits_store.read_nits(self.root, "feat")
+        self.assertEqual(sorted(item["text"] for _, item in found), ["one", "three", "two"])
+
+    def test_rewriting_same_report_overwrites_its_file(self):
+        nits_store.write_nits(self.root, "feat", "a1", [_finding("nit", "old")])
+        path = nits_store.write_nits(self.root, "feat", "a1", [_finding("nit", "new")])
+        assert path is not None  # narrows the str | None return for mypy
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual([i["text"] for i in json.load(f)], ["new"])
+        self.assertEqual(len(os.listdir(self._folder("feat"))), 1)
+
+    def test_read_returns_items_with_stable_ids(self):
+        nits_store.write_nits(self.root, "feat", "a1", [_finding("nit", "p"), _finding("inherited", "q")])
+        nits_store.write_nits(self.root, "feat", "a2", [_finding("nit", "r")])
+        found = nits_store.read_nits(self.root, "feat")
+        self.assertEqual(
+            [(item_id, item["text"]) for item_id, item in found],
+            [("feat-a1#0", "p"), ("feat-a1#1", "q"), ("feat-a2#0", "r")],
+        )
+
+    def test_corrupt_file_raises_error_naming_it(self):
+        nits_store.write_nits(self.root, "feat", "a1", [_finding("nit", "p")])
+        bad = os.path.join(self._folder("feat"), "feat-a9.json")
+        with open(bad, "w", encoding="utf-8") as f:
+            f.write("{not json")
+        with self.assertRaises(nits_store.NitsError) as ctx:
+            nits_store.read_nits(self.root, "feat")
+        self.assertIn("feat-a9.json", str(ctx.exception))
+
+    def test_non_utf8_file_raises_error_naming_it(self):
+        folder = self._folder("feat")
+        os.makedirs(folder)
+        bad = os.path.join(folder, "feat-a9.json")
+        with open(bad, "wb") as f:
+            f.write(b"\xff\xfe\x00junk")
+        with self.assertRaises(nits_store.NitsError) as ctx:
+            nits_store.read_nits(self.root, "feat")
+        self.assertIn("feat-a9.json", str(ctx.exception))
+
+    def test_report_without_nit_or_inherited_item_writes_no_file(self):
+        path = nits_store.write_nits(self.root, "feat", "a1", [_finding("wrong", "bug")])
+        self.assertIsNone(path)
+        self.assertFalse(os.path.exists(self._folder("feat")))
+
+    def test_rewrite_without_nit_or_inherited_item_removes_earlier_file(self):
+        nits_store.write_nits(self.root, "feat", "a1", [_finding("nit", "old")])
+        path = nits_store.write_nits(self.root, "feat", "a1", [_finding("wrong", "bug")])
+        self.assertIsNone(path)
+        self.assertEqual(nits_store.read_nits(self.root, "feat"), [])
+
+    def test_failed_replace_leaves_old_file_and_no_temp_file(self):
+        nits_store.write_nits(self.root, "feat", "a1", [_finding("nit", "old")])
+        with mock.patch("pipeline.util.os.replace", autospec=True, side_effect=OSError("boom")), self.assertRaises(OSError):
+            nits_store.write_nits(self.root, "feat", "a1", [_finding("nit", "new")])
+        found = nits_store.read_nits(self.root, "feat")
+        self.assertEqual([item["text"] for _, item in found], ["old"])
+        self.assertEqual(os.listdir(self._folder("feat")), ["feat-a1.json"])
+
+    def test_folder_name_is_configuration_constant(self):
+        self.assertEqual(NITS_DIR, "nits")
+
+
+STAGE = "s"
+TASK = "t1"
+NIT_FINDING = {"severity": "nit", "file": "a.py", "line": 3, "text": "rename x"}
+
+
+def _report_text(verdict, findings):
+    counts = {"wrong": 0, "risky": 0, "nit": len(findings)}
+    block = {"verdict": verdict, "counts": counts, "findings": findings}
+    return f"VERDICT: {verdict}\nwrong 0, risky 0, nit {len(findings)}\n```json status\n{json.dumps(block)}\n```\nREPORT r1\n"
+
+
+class ReviewReportNitsFlow(unittest.TestCase):
+    """The real orch flow: cli_orch.cmd_report reads a reviewer report file and stores its nit items as one nits file."""
+
+    def setUp(self):
+        self.dir = tracked_mkdtemp()
+        self.log = Path(self.dir, WORK_DIR, STAGE, ORCH_LOG)
+        self.log.parent.mkdir(parents=True)
+        for rid in ("r1", "r2"):
+            self._dispatch(rid)
+
+    def _dispatch(self, rid):
+        event = {"ev": EV_DISPATCH, "id": rid, "task": TASK, "role": "reviewer", "agent": "reviewer", "model": MODEL_HAIKU}
+        with open(self.log, "a", encoding="utf-8") as f:
+            f.write(json.dumps(event) + "\n")
+
+    def _report(self, rid, text):
+        """Runs cmd_report on TEXT; -> the report events of the log."""
+        args = types.SimpleNamespace(dir=self.dir, stage=STAGE, id=rid, text=text, replace=False, override=False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_orch.cmd_report(args)
+        events = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        return [e for e in events if e["ev"] == EV_REPORT]
+
+    def test_fail_report_with_nit_writes_one_nits_file(self):
+        self._report("r1", _report_text(FAIL, [NIT_FINDING]))
+        found = nits_store.read_nits(self.dir, STAGE)
+        self.assertEqual([item["text"] for _, item in found], ["rename x"])
+        self.assertEqual(os.listdir(nits_store.nits_folder(self.dir, STAGE)), ["s-r1.json"])
+
+    def test_pass_report_with_nit_writes_its_nits_file(self):
+        events = self._report("r1", _report_text(PASS, [NIT_FINDING]))
+        self.assertEqual(events[-1]["verdict"], PASS)
+        self.assertEqual([item["text"] for _, item in nits_store.read_nits(self.dir, STAGE)], ["rename x"])
+
+    def test_store_write_error_is_logged_with_path_and_asks_main(self):
+        folder = nits_store.nits_folder(self.dir, STAGE)
+        Path(folder).write_text("not a folder", encoding="utf-8")  # a file where the nits folder must be: the write fails
+        with self.assertLogs("pipeline.nits_store", level="ERROR") as logs:
+            events = self._report("r1", _report_text(FAIL, [NIT_FINDING]))
+        self.assertIn("r1", logs.output[0])
+        self.assertIn(folder, logs.output[0])
+        last = events[-1]
+        self.assertIn(folder, last[nits_store.NITS_ERROR_KEY])
+        ask = steps_review.nits_ask(types.SimpleNamespace(dir=self.dir, stage=STAGE), {"id": TASK}, last)
+        assert ask is not None  # narrows the dict | None return for mypy
+        self.assertEqual(ask["action"], "ask_main")
+        self.assertIn("r1", ask["message"])
+
+
+class FileFeatureNitsTest(unittest.TestCase):
+    """C1-C4: a feature that finishes with no audit step files each leftover nits item as an open `nit` backlog entry, src the report id."""
+
+    def setUp(self):
+        self.dir = tracked_mkdtemp()
+        self.store = BacklogStore(Path(self.dir, ".notes", "backlog.md"), "claude-safe", None)
+
+    def _a(self):
+        return types.SimpleNamespace(dir=self.dir, feature="feat")
+
+    def _phase_log(self, task="task-a1"):
+        log = Path(self.dir, WORK_DIR, "feat", PHASES_DIR, "01-x", ORCH_LOG)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"ev": EV_DISPATCH, "id": "d1", "task": task, "role": "dev", "agent": "dev"}) + "\n")
+
+    def test_c1_finish_without_audit_files_each_leftover_item_with_report_id_src(self):
+        nits_store.write_nits(self.dir, "feat/phases/01-x", "r1", [_finding("nit", "rename x"), _finding("inherited", "old debt")])
+        nits_store.write_nits(self.dir, "feat/phases/01-x", "r2", [_finding("nit", "drop y")])
+        self._phase_log()  # no audit step ran
+        done = [{"dir": "01-x", "status": "done"}]
+        with (
+            mock.patch.object(cli_feature, "backlog_store", return_value=self.store),
+            mock.patch.object(cli_feature.pf, "read_phases", return_value=done),
+            mock.patch.object(cli_feature.pf, "next_open_phase", return_value=None),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(cli_feature._pick_phase(self._a(), None), (None, 0))
+        entries = self.store.entries()
+        self.assertEqual(
+            [(e.kind, e.problem, e.done, e.src) for e in entries],
+            [
+                ("nit", "rename x", "fixed by review r1", ("r1",)),
+                ("nit", "old debt", "fixed by review r1", ("r1",)),
+                ("nit", "drop y", "fixed by review r2", ("r2",)),
+            ],
+        )
+
+    def _run_single_stage(self, rc):
+        """Runs cli_feature._feature on a single-stage plan whose stage run ends with RC."""
+        a = types.SimpleNamespace(dir=self.dir, feature="feat", dry_run=False)
+        passing = {"dirty_block": "", "red_base_block": "", "ensure_work_branch": "", "_single_stage": True}
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch("search.strata.preflight"))
+            for name, value in passing.items():
+                stack.enter_context(mock.patch.object(cli_feature, name, return_value=value))
+            stack.enter_context(mock.patch.object(cli_feature.pr_ops, "sweep_before_branch"))
+            stack.enter_context(mock.patch.object(cli_feature.pf, "ensure_finish", return_value=False))
+            stack.enter_context(mock.patch.object(cli_feature.Run, "of"))
+            stack.enter_context(mock.patch.object(cli_feature.cli_wave, "cmd_run", return_value=rc))
+            stack.enter_context(mock.patch.object(cli_feature, "backlog_store", return_value=self.store))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            return cli_feature._feature(a)
+
+    def test_c1_single_stage_plan_files_only_after_a_finished_run(self):
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        self.assertEqual(self._run_single_stage(3), 3)
+        self.assertEqual(self.store.entries(), [])
+        self.assertEqual(self._run_single_stage(0), 0)
+        self.assertEqual([e.problem for e in self.store.entries()], ["rename x"])
+
+    def test_c3_single_stage_audit_log_in_the_feature_folder_files_nothing(self):
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        log = Path(self.dir, WORK_DIR, "feat", ORCH_LOG)
+        log.write_text(json.dumps({"ev": EV_REPORT, "id": "d1", "task": "audit-arch"}) + "\n", encoding="utf-8")
+        self.assertEqual(self._run_single_stage(0), 0)
+        self.assertEqual(self.store.entries(), [])
+
+    def test_c2_a_second_finish_adds_no_second_entry(self):
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        filed1 = nits_store.file_feature_nits(self.dir, "feat", self.store)
+        filed2 = nits_store.file_feature_nits(self.dir, "feat", self.store)
+        self.assertEqual(filed1, ["rename x"])
+        self.assertEqual(filed2, ["rename x"])
+        entries = self.store.entries()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].src, ("r1",))
+
+    def test_c3_a_feature_whose_audit_ran_files_nothing(self):
+        nits_store.write_nits(self.dir, "feat/phases/01-x", "r1", [_finding("nit", "rename x")])
+        self._phase_log(task="audit-sec")  # an audit step ran
+        with mock.patch.object(cli_feature, "backlog_store", return_value=self.store):
+            cli_feature._file_leftover_nits(self._a())
+        self.assertEqual(self.store.entries(), [])
+        self.assertEqual(len(nits_store.read_nits(self.dir, "feat")), 1)  # the item stays in the nits file
+
+    def test_c4_a_store_error_is_logged_and_the_finish_goes_on(self):
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        with (
+            mock.patch.object(self.store, "add_or_extend", side_effect=BacklogError("the entry reports finished work")),
+            self.assertLogs("pipeline.nits_store", level="WARNING") as logs,
+        ):
+            filed = nits_store.file_feature_nits(self.dir, "feat", self.store)
+        self.assertEqual(filed, [])
+        self.assertIn("r1", logs.output[0])
+        self.assertEqual([item["text"] for _, item in nits_store.read_nits(self.dir, "feat")], ["rename x"])
+
+
+class AuditIntakeTest(unittest.TestCase):
+    STAGE = "feat"
+    REPORT = "audit-arch.md"
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root = t.name
+        self.stage_dir = os.path.join(self.root, WORK_DIR, self.STAGE)
+        os.makedirs(self.stage_dir)
+        nits_store.write_nits(self.root, self.STAGE, "r1", [_finding("nit", "rename x"), _finding("nit", "escape the path", area="security")])
+        self.open = [item_id for item_id, _ in audit_intake.open_items(self.root, self.STAGE)]
+        audit_intake.write_offered(self.stage_dir, self.REPORT, audit_intake.open_items(self.root, self.STAGE))
+
+    def _body(self, rows, verdict=CLEAN):
+        return f"VERDICT: {verdict}\n```json status\n" + json.dumps({"verdict": verdict, "nits_answers": rows}) + "\n```\n"
+
+    def _intake(self, body, evs=(), verdict=CLEAN):
+        return audit_intake.intake(self.root, self.STAGE, self.stage_dir, "audit-arch", self.REPORT, body, verdict, "", list(evs))
+
+    def test_security_item_goes_to_audit_sec_when_sec_runs(self):
+        self.assertEqual(audit_intake.route_agent({"area": "security"}, True), SEC_AGENT)
+
+    def test_security_item_goes_to_arch_when_no_audit_sec_runs(self):
+        """Also the combined small-batch audit: it runs no audit-sec, and its arch audit carries the security checklist."""
+        self.assertEqual(audit_intake.route_agent({"area": "security"}, False), ARCH_AGENT)
+
+    def test_other_items_go_to_audit_arch(self):
+        self.assertEqual(audit_intake.route_agent({"area": "style"}, True), ARCH_AGENT)
+        self.assertEqual(audit_intake.route_agent({}, True), ARCH_AGENT)
+
+    def test_offer_clause_names_every_open_item(self):
+        clause = audit_intake.offer_clause(audit_intake.open_items(self.root, self.STAGE))
+        for needle in (self.open[0], "rename x", "a.py:3", self.open[1], "escape the path"):
+            self.assertIn(needle, clause)
+
+    def test_missing_answer_gives_the_free_rerun_marker(self):
+        verdict, _reason, fields = self._intake(self._body([{"id": self.open[0], "answer": ANSWER_DROP, "reason": "cosmetic"}]))
+        self.assertEqual((verdict, fields), (CLEAN, {NITS_MISSING_KEY: [self.open[1]]}))
+
+    def test_answer_without_reason_counts_as_missing(self):
+        rows = [{"id": self.open[0], "answer": ANSWER_DROP, "reason": "cosmetic"}, {"id": self.open[1], "answer": ANSWER_FIX, "reason": " "}]
+        _verdict, _reason, fields = self._intake(self._body(rows))
+        self.assertEqual(fields, {NITS_MISSING_KEY: [self.open[1]]})
+
+    def test_second_gap_after_the_rerun_is_blocked(self):
+        retried = audit_intake.retry_event("audit-arch", [self.open[1]])
+        verdict, reason, _fields = self._intake(self._body([]), evs=[retried])
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn(self.open[1], reason)
+
+    def test_escalated_report_gap_after_the_rerun_is_blocked(self):
+        retried = audit_intake.retry_event("audit-arch", [self.open[1]])
+        verdict, reason, _fields = audit_intake.intake(
+            self.root, self.STAGE, self.stage_dir, "audit-arch-opus", self.REPORT, self._body([]), CLEAN, "", [retried]
+        )
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn(self.open[1], reason)
+
+    def test_fix_answer_makes_the_clean_audit_fixes_and_names_the_id(self):
+        rows = [{"id": self.open[0], "answer": ANSWER_DROP, "reason": "cosmetic"}, {"id": self.open[1], "answer": ANSWER_FIX, "reason": "real escape"}]
+        verdict, reason, fields = self._intake(self._body(rows))
+        self.assertEqual((verdict, fields), (FIXES, {}))
+        self.assertIn(self.open[1], reason)
+
+    def test_all_drop_answers_keep_the_audit_clean(self):
+        rows = [{"id": item_id, "answer": ANSWER_DROP, "reason": "not worth it"} for item_id in self.open]
+        self.assertEqual(self._intake(self._body(rows))[0], CLEAN)
+
+    def test_answered_ids_are_recorded_and_not_offered_again(self):
+        rows = [{"id": self.open[0], "answer": ANSWER_DROP, "reason": "cosmetic"}]
+        self._intake(self._body(rows))
+        self.assertEqual([item_id for item_id, _ in audit_intake.open_items(self.root, self.STAGE)], [self.open[1]])
+
+    def test_unanswered_ids_stay_open_and_nits_files_keep_every_item(self):
+        self._intake(self._body([]))
+        self.assertEqual(len(audit_intake.open_items(self.root, self.STAGE)), 2)
+        self.assertEqual(len(nits_store.read_nits(self.root, self.STAGE)), 2)
+
+    def test_second_intake_of_the_same_report_changes_nothing(self):
+        rows = [{"id": item_id, "answer": ANSWER_DROP, "reason": "not worth it"} for item_id in self.open]
+        self._intake(self._body(rows))
+        path = audit_intake.answered_path(self.root, self.STAGE)
+        before = Path(path).read_text(encoding="utf-8")
+        self.assertFalse(audit_intake.record_answers(self.root, self.STAGE, {self.open[0]: {"answer": ANSWER_DROP, "reason": "not worth it"}}))
+        self._intake(self._body(rows))
+        self.assertEqual(Path(path).read_text(encoding="utf-8"), before)
+        self.assertEqual(audit_intake.open_items(self.root, self.STAGE), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

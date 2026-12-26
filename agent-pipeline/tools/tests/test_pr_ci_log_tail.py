@@ -58,7 +58,7 @@ class CiLogTailTest(unittest.TestCase):
 
     def red(self, cfg, runs, log=None, view_rc=0, check_runs=()):
         fake, calls = fake_gh(runs, log, view_rc, check_runs)
-        with mock.patch.object(pr_base, "_run", side_effect=fake):
+        with mock.patch.object(pr_base, "run", side_effect=fake):
             err = pr_ready._red(self.repo, cfg, BR, checks_red())
         self.assertIsInstance(err, CiRed)
         return str(err), calls

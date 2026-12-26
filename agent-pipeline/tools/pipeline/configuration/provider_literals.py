@@ -1,25 +1,25 @@
 """Parsers of the provider tool settings (PROVIDERS, PROVIDER_FALLBACK, PROVIDER_ROUTES, VIBE_ENV_ALLOW names): each takes the raw
 JSON or env value and returns the parsed tuple, or raises ValueError. literals.py holds the defaults and the _SETTINGS table that uses them."""
 
-from .setting_parsers import _positive, _text, count_setting
+from .setting_parsers import count_setting, positive, text
 
 
-def _providers(raw):
+def providers(raw):
     """-> the enabled provider names as a tuple: a comma list (env) or a JSON list of non-empty names; ValueError otherwise."""
     names = [p.strip() for p in raw.split(",") if p.strip()] if isinstance(raw, str) else raw
     if not isinstance(names, list) or not names:
         raise ValueError(f"not a non-empty list of provider names: {raw!r}")
-    return tuple(_text(p) for p in names)
+    return tuple(text(p) for p in names)
 
 
 def names(raw):
     """-> the names as a tuple of non-empty strings; ValueError unless a non-empty JSON list of them."""
     if not isinstance(raw, list) or not raw:
         raise ValueError(f"not a non-empty list of names: {raw!r}")
-    return tuple(_text(n) for n in raw)
+    return tuple(text(n) for n in raw)
 
 
-def _provider_fallback(raw):
+def provider_fallback(raw):
     """-> the fallback rows as tuples (provider, fallback provider); ValueError unless a non-empty list of such pairs."""
     if not isinstance(raw, list) or not raw:
         raise ValueError(f"not a non-empty list of fallback rows: {raw!r}")
@@ -27,7 +27,7 @@ def _provider_fallback(raw):
     for row in raw:
         if not isinstance(row, list) or len(row) != 2:
             raise ValueError(f"not a fallback row [provider, fallback provider]: {row!r}")
-        rows.append((_text(row[0]), _text(row[1])))
+        rows.append((text(row[0]), text(row[1])))
     return tuple(rows)
 
 
@@ -42,14 +42,14 @@ def provider_routes(raw):
         role, tier, provider, model, reasoning, max_turns, max_price, time_limit = row
         rows.append(
             (
-                _text(role),
+                text(role),
                 None if tier is None else count_setting(tier, 1),
-                _text(provider),
-                _text(model),
-                _text(reasoning),
+                text(provider),
+                text(model),
+                text(reasoning),
                 count_setting(max_turns, 1),
-                _positive(max_price),
-                _positive(time_limit),
+                positive(max_price),
+                positive(time_limit),
             )
         )
     return tuple(rows)

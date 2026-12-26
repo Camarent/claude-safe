@@ -17,7 +17,7 @@ from typing import Any, cast
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import lsp
+from search import lsp, lsp_client
 from tests.support.lsp_settle import short_settle
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -115,7 +115,7 @@ class Base(unittest.TestCase):
         self.fake_cmd = [sys.executable, os.path.join(self.d, "fake_server.py")]
         patches = [
             mock.patch.dict(os.environ, {"PATH": self.bin + os.pathsep + os.environ["PATH"]}),
-            mock.patch.dict(lsp.SERVERS, {k: (self.fake_cmd, v[1]) for k, v in lsp.SERVERS.items()}),
+            mock.patch.dict(lsp_client.SERVERS, {k: (self.fake_cmd, v[1]) for k, v in lsp_client.SERVERS.items()}),
         ]
         for p in patches:
             p.start()
@@ -164,7 +164,7 @@ class ArgumentTests(Base):
 
     def test_server_missing_non_diag(self):
         self.write("a.py", "x = 1\n")
-        lsp.SERVERS["py"] = (["no-such-server-binary"], "python")
+        lsp_client.SERVERS["py"] = (["no-such-server-binary"], "python")
         rc, out = self.run_main("def", "a.py", "1")
         self.assertEqual(rc, 3)
         self.assertTrue(out[0].startswith("server failed to start: "))
@@ -172,7 +172,7 @@ class ArgumentTests(Base):
     def test_diag_server_missing_falls_back(self):
         self.write("ok.py", "x = 1\n")
         self.write("bad.py", "def f(:\n")
-        lsp.SERVERS["py"] = (["no-such-server-binary"], "python")
+        lsp_client.SERVERS["py"] = (["no-such-server-binary"], "python")
         rc, out = self.run_main("diag", "ok.py")
         self.assertEqual((rc, out[0].startswith("syntax OK only (server failed to start: ")), (3, True))
         self.assertTrue(out[0].endswith("type/semantic errors NOT CHECKED"))
@@ -200,7 +200,7 @@ class JsDiagTests(Base):
     def test_js_diag_without_server_is_not_checked(self):
         self.write("a.js", "1\n")
         self.script("node", "exit 0\n")
-        with mock.patch.dict(lsp.SERVERS, {"js": (["/nonexistent/tsc"], "javascript")}):
+        with mock.patch.dict(lsp_client.SERVERS, {"js": (["/nonexistent/tsc"], "javascript")}):
             rc, out = self.run_main("diag", "a.js")
         self.assertEqual(rc, 3)
         self.assertIn("syntax OK only", out[0])
@@ -276,8 +276,8 @@ class ServerProtocolTests(Base):
         clock = [0.0]  # mock clock: the retry sleeps advance it, no wall-clock wait
         with (
             mock.patch.dict(os.environ, {"FAKE_OUTLINE_EMPTY": "2"}),
-            mock.patch.object(lsp.time, "time", side_effect=lambda: clock[0]),
-            mock.patch.object(lsp.time, "sleep", side_effect=lambda s: clock.__setitem__(0, clock[0] + s)),
+            mock.patch.object(time, "time", side_effect=lambda: clock[0]),
+            mock.patch.object(time, "sleep", side_effect=lambda s: clock.__setitem__(0, clock[0] + s)),
         ):
             rc, out = self.run_main("outline", "a.py")
         self.assertEqual((rc, out), (0, ["1:5  function foo", "4:1  class Bar", "6:2  sym odd"]))
@@ -288,8 +288,8 @@ class ServerProtocolTests(Base):
         clock = [0.0]
         with (
             mock.patch.dict(os.environ, {"FAKE_OUTLINE_EMPTY": "all"}),
-            mock.patch.object(lsp.time, "time", side_effect=lambda: clock[0]),
-            mock.patch.object(lsp.time, "sleep", side_effect=lambda s: clock.__setitem__(0, clock[0] + s)),
+            mock.patch.object(time, "time", side_effect=lambda: clock[0]),
+            mock.patch.object(time, "sleep", side_effect=lambda s: clock.__setitem__(0, clock[0] + s)),
         ):
             rc, out = self.run_main("outline", "a.py")
         self.assertEqual((rc, out), (0, []))
@@ -313,45 +313,45 @@ class ServerProtocolTests(Base):
 
     def test_diag_silent_server_is_not_checked(self):
         self.write("a.py", "x = 1\n")
-        with mock.patch.dict(os.environ, {"FAKE_SILENT": "1"}), mock.patch.object(lsp.Client, "settle", return_value=False):
+        with mock.patch.dict(os.environ, {"FAKE_SILENT": "1"}), mock.patch.object(lsp_client.Client, "settle", return_value=False):
             rc, out = self.run_main("diag", "a.py")
         self.assertEqual(rc, 3)
         self.assertTrue(out[0].startswith("syntax OK only (language server sent no diagnostics)"))
 
     def test_lsp_error_non_diag_and_diag(self):
         self.write("a.py", "x = 1\n")
-        with mock.patch.object(lsp.Client, "req", side_effect=[None, TimeoutError("hover")]):
+        with mock.patch.object(lsp_client.Client, "req", side_effect=[None, TimeoutError("hover")]):
             rc, out = self.run_main("hover", "a.py", "1")
         self.assertEqual((rc, out), (3, ["lsp error: hover"]))
-        with mock.patch.object(lsp.Client, "req", side_effect=[None, EOFError("server exited")]):
+        with mock.patch.object(lsp_client.Client, "req", side_effect=[None, EOFError("server exited")]):
             rc, out = self.run_main("diag", "a.py")
         self.assertEqual(rc, 3)
         self.assertIn("lsp error: server exited", out[0])
 
     def test_client_config_answers(self):
-        got = lsp.Client.config({"items": [{"section": "python"}, {"section": "python.analysis"}, {"section": "other"}, {}]})
+        got = lsp_client.Client.config({"items": [{"section": "python"}, {"section": "python.analysis"}, {"section": "other"}, {}]})
         self.assertEqual(got[0], {"analysis": got[1]})
         self.assertEqual(got[2:], [{}, {}])
 
 
 class HelperTests(Base):
     def test_uri_path_roundtrip(self):
-        self.assertEqual(lsp.path(lsp.uri("/a b/c.py")), "/a b/c.py")
+        self.assertEqual(lsp_client.path(lsp_client.uri("/a b/c.py")), "/a b/c.py")
 
     def test_root_of(self):
         f = self.write("sub/deep/a.py", "")
-        self.assertEqual(lsp.root_of(f), self.proj)
+        self.assertEqual(lsp_client.root_of(f), self.proj)
 
     def test_sources_skips_junk_dirs_and_respects_limit(self):
         self.write("a.py", "")
         self.write("node_modules/x.py", "")
         self.write("sub/b.py", "")
         self.write("c.js", "")
-        names = sorted(os.path.relpath(p, self.proj) for p in lsp.sources(self.proj, "py"))
+        names = sorted(os.path.relpath(p, self.proj) for p in lsp_client.sources(self.proj, "py"))
         self.assertEqual(names, ["a.py", os.path.join("sub", "b.py")])
-        js = sorted(os.path.basename(p) for p in lsp.sources(self.proj, "ts"))
+        js = sorted(os.path.basename(p) for p in lsp_client.sources(self.proj, "ts"))
         self.assertEqual(js, ["c.js"])
-        self.assertEqual(len(lsp.sources(self.proj, "py", 1)), 1)
+        self.assertEqual(len(lsp_client.sources(self.proj, "py", 1)), 1)
 
     def test_locs_forms(self):
         r = {"uri": "file:///a.py", "range": {"start": {"line": 1, "character": 2}}}
@@ -417,8 +417,8 @@ class RetryBudgetTests(unittest.TestCase):
         c = mock.Mock()
         c.req.side_effect = RuntimeError("content modified")  # rust-analyzer still loading
         with (
-            mock.patch.object(lsp.time, "time", side_effect=lambda: clock[0]),
-            mock.patch.object(lsp.time, "sleep", side_effect=lambda s: clock.__setitem__(0, clock[0] + s)),
+            mock.patch.object(time, "time", side_effect=lambda: clock[0]),
+            mock.patch.object(time, "sleep", side_effect=lambda s: clock.__setitem__(0, clock[0] + s)),
         ):
             out = lsp._ask_locs(c, "def", "a.py", {"line": 0, "character": 0}, "textDocument/definition", 0)
         self.assertEqual(out, [])
@@ -446,7 +446,7 @@ class RobustnessTests(Base):
                     pipe.close()
 
         self.addCleanup(_reap)
-        c = lsp.Client.__new__(lsp.Client)  # bypass initialize: only req() is under test
+        c = lsp_client.Client.__new__(lsp_client.Client)  # bypass initialize: only req() is under test
         c.p, c.n, c.diags, c.busy, c.buf = p, 0, {}, set(), b""
         t0 = time.time()
         with self.assertRaises(TimeoutError):
@@ -481,7 +481,7 @@ class ReusedClientTests(Base):
     """run_op on one long-lived Client: unchanged files are not resent, edits show up in diag."""
 
     def client(self, lang):
-        c = lsp.Client(lang, self.proj)
+        c = lsp_client.Client(lang, self.proj)
         self.addCleanup(c.close)
         sent = []
         real = c.note
@@ -516,14 +516,14 @@ class ReusedClientTests(Base):
 
     def test_root_of_fallback_is_the_given_cwd(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(lsp.root_of(os.path.join(d, "x.py"), "/given"), "/given")
+            self.assertEqual(lsp_client.root_of(os.path.join(d, "x.py"), "/given"), "/given")
 
 
 class ClientPieces(unittest.TestCase):
     """Client.track and Client.open need no server process."""
 
     def client(self):
-        c = cast(Any, lsp.Client.__new__(lsp.Client))  # Any: test-only recorder attrs are set on a bare Client
+        c = cast(Any, lsp_client.Client.__new__(lsp_client.Client))  # Any: test-only recorder attrs are set on a bare Client
         c.busy, c.docs, c.diags = set(), {}, {}
         c.lang_id = "javascript"
         c.sent = []

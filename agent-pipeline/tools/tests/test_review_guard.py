@@ -15,6 +15,7 @@ from pipeline.configuration import ENV_REVIEW_DIR, ENV_SCRATCH_DIR, SCRATCH_ENV
 
 TASK_1 = "task-1"
 JOB_DIR = "job"
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 GUARD = os.path.abspath(review_guard.__file__)
 
@@ -54,6 +55,17 @@ class GuardTest(unittest.TestCase):
     def test_edit_allowed_inside_copy(self):
         for tool in ("Edit", "Write", "NotebookEdit"):
             self.assertEqual(self.edit(f"{self.copy}/a/b.py", tool), "")
+
+    def test_comment_lookalikes_do_not_hide_a_chained_command(self):
+        """A `#` inside `${...}` or `[[ ]]` is a word, and a backslash ending a comment line does not join the next line: the command after the `;` or newline is still judged and denied."""
+        for cmd in (
+            "echo ${x:- #}; git push origin master",
+            "[[ a =~ ( #) ]] ; git push origin master",
+            "echo ${x:- #}; rm -rf /etc/x",
+            "echo # x \\\ntrue; rm -rf /etc/x",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(self.bash(cmd))
 
     def stage_scratch(self):
         d = f"{self.t}/.work/s/tmp"
@@ -421,6 +433,14 @@ class GuardTest(unittest.TestCase):
             self.assertGreater(i, 0)
 
 
+class ReviewGuardRulesTest(unittest.TestCase):
+    def test_moved_group_keeps_behaviour(self):
+        root = os.path.realpath(TOOLS)
+        self.assertEqual(review_guard.git_verdict(["status", "--short"], root, root), "")
+        self.assertIn("may not run `git commit`", review_guard.git_verdict(["commit", "-m", "x"], root, root))
+        self.assertNotEqual(review_guard.redirect_verdict(["echo", "x", ">", "/etc/review-guard-split"], root, root), "")
+
+
 class MainCheckoutTest(unittest.TestCase):
     """A linked worktree never writes the main checkout; the worktree lives inside it (.wt/), as in the real layout."""
 
@@ -470,6 +490,41 @@ class MainCheckoutTest(unittest.TestCase):
         decision = json.loads(out.stdout)["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "deny")
         self.assertIn("src/a.py", decision["permissionDecisionReason"])
+
+
+# the shared parser cannot be imported: the module name is blocked, as a missing install would block it
+BLOCK_SHELLWORDS = "import runpy, sys; sys.modules['pipeline.shellwords'] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+
+
+class ParserImportFailureTest(unittest.TestCase):
+    def _env(self):
+        return {k: v for k, v in os.environ.items() if k not in (ENV_REVIEW_DIR, ENV_SCRATCH_DIR, SCRATCH_ENV)}
+
+    def test_hook_denies_when_shellwords_fails_to_import(self):
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": os.sep})
+        p = subprocess.run(
+            [sys.executable, "-I", "-c", BLOCK_SHELLWORDS, GUARD],
+            check=False,
+            input=payload,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=self._env(),
+            cwd=os.sep,
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        decision = json.loads(p.stdout)["hookSpecificOutput"]
+        self.assertEqual(decision["permissionDecision"], "deny")
+        self.assertIn("cannot import pipeline.shellwords", decision["permissionDecisionReason"])
+
+    def test_safeshell_check_refuses_when_shellwords_fails_to_import(self):
+        snippet = (
+            "import sys; sys.modules['pipeline.shellwords'] = None; sys.path.insert(0, sys.argv[1]); "
+            "from localmodel import safeshell; print(safeshell.check('ls'))"
+        )
+        p = subprocess.run([sys.executable, "-I", "-c", snippet, TOOLS], check=False, capture_output=True, text=True, timeout=30, env=self._env(), cwd=os.sep)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("cannot import pipeline.shellwords", p.stdout)
 
 
 if __name__ == "__main__":

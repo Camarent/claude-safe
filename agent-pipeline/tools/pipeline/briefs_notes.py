@@ -31,7 +31,7 @@ from .configuration import (
     tool_cmd,
 )
 from .guidelines import served
-from .plan_check import lead_verified_lines
+from .plan_check_task import lead_verified_lines
 from .plan_files import paths_in, task_affected_tests
 from .report_preflight import TEST_FILE, done_line
 from .task_text import field
@@ -184,7 +184,7 @@ def rework_note(rework_file, main_dirt=False) -> str:
     return f" Rework: fix the findings in {rework_file} first. Fix ALL of them in one pass; they are verbatim below:\n{read_text(rework_file)}\n{dirt_line}"
 
 
-def _main_dirt_report(rework_file):
+def main_dirt_report(rework_file) -> bool:
     """True when the rework file holds a MAIN-DIRT note (the main checkout changed while the task ran)."""
     return bool(rework_file) and os.path.isfile(rework_file) and any(maincheck.dirt(line) for line in read_text(rework_file).splitlines())
 
@@ -253,7 +253,7 @@ PUBLIC_WORDS_NOTE = (
 MUTATION_NOTE = " Name the mutation in the report as `mutation: <what was changed, or none>` before reporting; replace the placeholder with your text, the preflight rejects it unfilled."
 
 
-def _mentions(paths, words) -> bool:
+def mentions(paths, words) -> bool:
     """True when any existing file in paths contains one of words (case-sensitive)."""
     return any(any(w in read_text(p) for w in words) for p in paths if p and os.path.isfile(p))
 
@@ -270,7 +270,7 @@ DOCS_READ_ONLY_DIRS = (".notes/", ".work/")  # run notes and task files: context
 DOCS_TOKEN_RE = re.compile(r"[\w.\-/]+")
 
 
-def _is_docs_path(tok) -> bool:
+def is_docs_path(tok) -> bool:
     # Read-only context (CLAUDE.md, run notes, the work folder) is cited freely; any other .md, bare or in a folder, is a doc a task may edit.
     if tok.rsplit("/", 1)[-1] in DOCS_READ_ONLY_NAMES or tok.startswith(DOCS_READ_ONLY_DIRS):
         return False
@@ -281,7 +281,7 @@ def docs_written(text) -> set[str]:
     """-> the docs paths (a token under docs/ or ending .md; CLAUDE.md, .notes/ and .work/ paths are read-only context and exempt) on the Predicted paths and Outputs fields of a task file's TEXT."""
     lines = [", ".join(paths_in(text)), *field(text, "Outputs")]
     toks = (t.rstrip(".") for line in lines for t in DOCS_TOKEN_RE.findall(line))
-    return {t for t in toks if _is_docs_path(t)}
+    return {t for t in toks if is_docs_path(t)}
 
 
 def owns_docs(text) -> bool:

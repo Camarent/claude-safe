@@ -32,8 +32,8 @@ class MergeFixRounds(gmu.Base):
         self.patch(graph_merge_steps, "_has_job_branches", return_value=True)
         self.patch(graph_merge_steps, "job_info", side_effect=self.info)
         self.patch(graph_merge_fix, "job_info", side_effect=self.info)  # _job_branches reads it here
-        self.patch(graph_merge_fix, "_already_merged", return_value=False)
-        self.patch(graph_merge_steps, "_already_merged", return_value=False)
+        self.patch(graph_merge_fix, "already_merged", return_value=False)
+        self.patch(graph_merge_fix, "already_merged", return_value=False)
         self.patch(graph, "_unmerged_done", return_value=[])
         self.patch(graph_merge_steps, "run_index", return_value=0)
         self.dispatched = []

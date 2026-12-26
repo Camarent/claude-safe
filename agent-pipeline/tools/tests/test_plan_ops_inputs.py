@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_report
+from pipeline import plan_check_stage, plan_report
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1, T2, OPS1 = "task-1", "task-2", "ops-1"
@@ -83,5 +83,5 @@ class OpsInputsTest(unittest.TestCase):
         )
         _write(os.path.join(stage, "task-1.md"), "# t1\nPredicted paths: src/a.py\n")
         _write(os.path.join(stage, "task-2.md"), f"# t2\nInputs: {MISSING}\n")
-        _, probs = plan_check.check_stage(stage, repo=self.ws)
+        _, probs = plan_check_stage.check_stage(stage, repo=self.ws)
         self.assertEqual([p for p in probs if MISSING in p], [])

@@ -9,8 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
-import wt
-from pipeline import maincheck
+from pipeline import maincheck, worktree, worktree_marks, worktree_merge
 from pipeline.configuration import BLOCKED, DONE, FAIL, MERGED_TASKS_LOG, NO_TEST_NOTE
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -38,7 +37,7 @@ class NoCommitTest(unittest.TestCase):
             f.write("x")
         sh("-C", self.m, "add", "f")
         sh("-C", self.m, "commit", "-qm", "i")
-        self.job_root = wt.create(self.t, STAGE, TASK)["root"]
+        self.job_root = worktree.create(self.t, STAGE, TASK)["root"]
 
     def brief(self, predicted="src/x", test=True):
         lines = [f"Predicted paths: {predicted}\n"] + (["Test: true\n"] if test else [])
@@ -48,7 +47,7 @@ class NoCommitTest(unittest.TestCase):
     def commit_job(self):
         with open(f"{self.job_root}/g", "w") as f:
             f.write("g")
-        wt.commit(self.t, STAGE, TASK, "feat(x): add g")
+        worktree_merge.commit(self.t, STAGE, TASK, "feat(x): add g")
 
     def verdict(self):
         return testrun.run(STAGE, TASK, self.t, runner=mock.Mock())
@@ -86,7 +85,7 @@ class NoCommitTest(unittest.TestCase):
 
     def test_marked_merged_job_is_exempt(self):
         self.brief(test=False)
-        wt.mark_merged(self.t, STAGE, TASK)
+        worktree_marks.mark_merged(self.t, STAGE, TASK)
         self.assertEqual(self.verdict(), (DONE, NO_TEST_NOTE))
 
     def test_task_in_merged_record_is_exempt(self):

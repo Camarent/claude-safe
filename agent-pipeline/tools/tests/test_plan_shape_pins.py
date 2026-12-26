@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_stage
 from pipeline.plan_files import read_entries
 from pipeline.plan_shape_pins import CONFIG_DOC_PREFIX, HOST_KEY_PREFIX, SHAPE_PIN_PREFIX, shape_pin_warnings
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -105,7 +105,7 @@ class ShapePinsTest(unittest.TestCase):
     def test_check_stage_reaches_shape_warning(self):
         self.configure(SHAPE_SETTING)
         self.stage({"task-1": (None, "Predicted paths: src/render/page.py\nGoal: change the page shape\n")})
-        probs = plan_check.check_stage(self.d, repo=self.root)[1]
+        probs = plan_check_stage.check_stage(self.d, repo=self.root)[1]
         self.assertTrue(any(p.startswith(SHAPE_PIN_PREFIX) and "task-1:" in p for p in probs), probs)
 
 

@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_files, plan_rules
+from pipeline import cli_plan, plan_files, plan_rules_gates
 from pipeline.tasks import parse_tasks
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -40,11 +40,11 @@ class DependsLine(unittest.TestCase):
 
     def task(self, n, paths, **kw):
         extra = [x for k, v in kw.items() for x in (f"--{k.replace('_', '-')}", str(v))]
-        return self.p("task", "--stage", "s", "--id", str(n), "--title", f"Do {n}", "--paths", paths, "--test", "t", "--done", "ok", *extra)
+        return self.p("task", "--stage", "s", "--id", str(n), "--title", f"Do {n}", "--paths", paths, "--test", "echo ok", "--done", "ok", *extra)
 
     def before(self, n, paths, **kw):
         extra = [x for k, v in kw.items() for x in (f"--{k.replace('_', '-')}", str(v))]
-        return self.p("task", "--stage", "s", "--before", str(n), "--title", "New", "--paths", paths, "--test", "t", "--done", "ok", *extra)
+        return self.p("task", "--stage", "s", "--before", str(n), "--title", "New", "--paths", paths, "--test", "echo ok", "--done", "ok", *extra)
 
     def file_deps(self, tid):
         """-> the ids on the `Depends:` line of task-N.md, [] when there is no such line."""
@@ -104,7 +104,7 @@ class DependsLine(unittest.TestCase):
         self.assertIn(f"Depends: {task_id(3)}\n", path.read_text(encoding="utf-8"))
         ents = plan_files.read_entries(str(self.w))
         e2 = next(e for e in ents if e["id"] == task_id(2))
-        self.assertEqual(plan_rules.check_unlisted_prereq(str(self.w), e2, ents), [])
+        self.assertEqual(plan_rules_gates.check_unlisted_prereq(str(self.w), e2, ents), [])
 
     def test_empty_deps_keep_an_addendum_depends_line(self):
         self.task(1, "a/x.py")

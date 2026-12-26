@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_check
+from pipeline import cli_plan, plan_check_stage
 from tests.support.orch_harness import OrchHarness
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -43,7 +43,7 @@ class PlanCheckLimit(unittest.TestCase):
 
     def test_31_tasks_fail_30_pass_and_the_limit_is_configurable(self):
         def probs(s):
-            return [p for p in plan_check.check_stage(s)[1] if "limit" in p]
+            return [p for p in plan_check_stage.check_stage(s)[1] if "limit" in p]
 
         self.assertEqual(probs(self.stage(30)), [])
         p = probs(self.stage(31))
@@ -55,13 +55,13 @@ class PlanCheckLimit(unittest.TestCase):
         s = self.stage(1)
         with open(os.path.join(s, "TASKS.md"), "w") as f:
             f.write(table(31))  # table rows are not plan.py bullets, but the runner counts them
-        self.assertTrue([p for p in plan_check.check_stage(s)[1] if "limit is 30" in p])
+        self.assertTrue([p for p in plan_check_stage.check_stage(s)[1] if "limit is 30" in p])
 
     def test_started_tasks_do_not_count(self):
         s = self.stage(31)
         with open(os.path.join(s, "orch.jsonl"), "w") as f:
             f.write('{"ev": "dispatch", "task": "task-1", "id": "a1"}\n')
-        self.assertEqual([p for p in plan_check.check_stage(s)[1] if "limit" in p], [])
+        self.assertEqual([p for p in plan_check_stage.check_stage(s)[1] if "limit" in p], [])
 
     def test_shared_file_across_waves_gives_no_warning(self):
         def run(n):
@@ -89,7 +89,7 @@ class PlanCheckLimit(unittest.TestCase):
                         *dep,
                     ]
                 )
-            return plan_check.check_stage(os.path.join(d, ".work", "S"))[1]
+            return plan_check_stage.check_stage(os.path.join(d, ".work", "S"))[1]
 
         # the chain puts each task in its own wave: tasks of different waves never share a wave, so no shared: warning
         self.assertEqual([p for p in run(3) if p.startswith("shared:")], [])

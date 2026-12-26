@@ -36,9 +36,9 @@ class RetryNoteLimit(unittest.TestCase):
     def retry(self, note, note_file=""):
         a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step="task-1", note=note, note_file=note_file, from_step="", addendum="")
         with (
-            mock.patch.object(cli_orch_cmds, "_refresh_job"),
-            mock.patch.object(cli_orch, "_reset_fix_chain"),
-            mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
+            mock.patch.object(cli_orch_cmds, "refresh_job"),
+            mock.patch.object(cli_orch_cmds, "reset_fix_chain"),
+            mock.patch.object(cli_orch_cmds, "blocked_dev_is_green", return_value=False),
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.redirect_stderr(io.StringIO()),
         ):

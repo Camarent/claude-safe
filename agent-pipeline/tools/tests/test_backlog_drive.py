@@ -2,6 +2,7 @@
 
 import json
 import sys
+import time
 import unittest
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -37,6 +38,7 @@ from pipeline.configuration import (
     EXIT_BLOCKED,
     EXIT_LIMIT,
     FIX_FIXED,
+    FIX_NEEDS_LEAD,
     FIX_RUN_FAILED,
     GAPS_FILE,
     LANDING_STEPS,
@@ -47,7 +49,7 @@ from pipeline.configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
-from pipeline.fixer_metrics import read_runs
+from pipeline.fixer_metrics import read_runs, record_run
 from tests.support.tmpdirs import tracked_mkdtemp
 
 BATCH = "backlog-auto-1"
@@ -283,6 +285,13 @@ class DriveTest(unittest.TestCase):
         self.assertEqual(runs[0]["tokens"], 15)
         self.assertEqual(runs[0]["cost_usd"], 0.25)
         self.assertEqual(runs[0]["ask_ids"], ["L1"])
+
+    def test_extra_fixer_attempts_count_against_retry_sessions(self) -> None:
+        # one extra fixer attempt stored in the batch folder uses one of the two retry sessions
+        record_run(self.folder, ask_ids=["L1"], start=time.time(), end=time.time(), status=FIX_NEEDS_LEAD, extra=True)
+        fakes = _Fakes(self.folder, plan=[0], driver=[(2, False), (2, False)])
+        final = self._run(fakes)
+        self.assertEqual((final.phase, fakes.session_count), (BACKLOG_PHASE_GIVING_UP, 1))
 
     def test_a_session_that_dies_is_saved_and_counts_toward_the_limit(self) -> None:
         dying = _Fakes(self.folder, plan=[4], driver=[], session_error=RuntimeError("session cut"))

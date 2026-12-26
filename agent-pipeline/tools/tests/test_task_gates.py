@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import taskgates
-from pipeline import briefs, steps, steps_gate
+from pipeline import briefs, steps_dispatch, steps_gate, worktree_base, worktree_marks
 from pipeline.configuration.layout import SCOPE_WHY
 from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, gate, gate_rep
 
@@ -89,7 +89,7 @@ class GateSequenceTest(_SeqBase):
         self.cfg(gates=[])
         self.assertEqual(briefs.gates_note(self.a), "")
         self.cfg(gates=[], each=[{"name": "e", "glob": "*", "cmd": "true"}])  # each alone still means the driver runs them
-        self.assertTrue(steps.task_gates_on(self.a))
+        self.assertTrue(steps_dispatch.task_gates_on(self.a))
 
     def test_dev_done_without_gates_line_is_fine_with_driver_gates(self):
         rep = Path(self.d, "d.md")
@@ -284,9 +284,9 @@ class TaskGatesScriptTest(unittest.TestCase):
 
         dirty: list = []
         with (
-            mock.patch.object(taskgates.wt, "live_job", return_value={"base": "stage/s"}),
-            mock.patch.object(taskgates.wt, "_parts", return_value=({}, "job", parts)),
-            mock.patch.object(taskgates.wt, "_dirty", side_effect=lambda w, r: dirty),
+            mock.patch.object(worktree_base, "live_job", return_value={"base": "stage/s"}),
+            mock.patch.object(worktree_marks, "task_parts", return_value=({}, "job", parts)),
+            mock.patch.object(worktree_marks, "dirty_tree", side_effect=lambda w, r: dirty),
         ):
             self.assertTrue(taskgates.no_change(self.d, "s", "task-1", git))
             heads["/job/c"] = "cc"  # the nested worktree has a commit
@@ -294,16 +294,16 @@ class TaskGatesScriptTest(unittest.TestCase):
             heads["/job/c"] = "bb"
             dirty.append(" M f")
             self.assertFalse(taskgates.no_change(self.d, "s", "task-1", git))
-        with mock.patch.object(taskgates.wt, "live_job", return_value=None):
+        with mock.patch.object(worktree_base, "live_job", return_value=None):
             self.assertFalse(taskgates.no_change(self.d, "s", "task-1", git))
-        with mock.patch.object(taskgates.wt, "live_job", side_effect=RuntimeError("git timed out")):  # a git that cannot answer: run the gates
+        with mock.patch.object(worktree_base, "live_job", side_effect=RuntimeError("git timed out")):  # a git that cannot answer: run the gates
             self.assertFalse(taskgates.no_change(self.d, "s", "task-1", git))
         heads["/job/c"] = "bb"
         dirty.clear()
         with (
-            mock.patch.object(taskgates.wt, "live_job", return_value={"base": "stage/s"}),
-            mock.patch.object(taskgates.wt, "_parts", return_value=({}, "job", parts)),
-            mock.patch.object(taskgates.wt, "_dirty", return_value=[]),
+            mock.patch.object(worktree_base, "live_job", return_value={"base": "stage/s"}),
+            mock.patch.object(worktree_marks, "task_parts", return_value=({}, "job", parts)),
+            mock.patch.object(worktree_marks, "dirty_tree", return_value=[]),
         ):
             self.assertFalse(
                 taskgates.no_change(self.d, "s", "task-1", lambda w, *a: None if a[0] == "status" else heads.get(w, ""))

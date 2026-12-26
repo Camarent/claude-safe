@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, phases
+from pipeline import briefs_webtest, phases_test
 
 
 class A:
@@ -23,7 +23,7 @@ class WebtestBuild(unittest.TestCase):
     def brief(self, cfg):
         a = A()
         a.dir = self.d
-        return str(phases._web_test_step(a, cfg, "task-1", "final-webtest", {"PASS"}))
+        return str(phases_test._web_test_step(a, cfg, "task-1", "final-webtest", {"PASS"}))
 
     def test_set_key_names_command_and_commit(self):
         t = self.brief({"webtest_build": "make site"})
@@ -38,7 +38,7 @@ class WebtestBuild(unittest.TestCase):
 
 class NoteOnly(unittest.TestCase):
     def test_note_empty_when_unset(self):
-        self.assertEqual(briefs.webtest_build_note({}), "")
+        self.assertEqual(briefs_webtest.webtest_build_note({}), "")
 
 
 if __name__ == "__main__":

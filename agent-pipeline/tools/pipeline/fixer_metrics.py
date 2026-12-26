@@ -1,16 +1,17 @@
-"""Metrics of the auto-fixer: one fixer_run row per fixer session on a paused driver, and the one-line summary the feature retro prints."""
+"""Metrics of the auto-fixer: one fixer_run row per fixer session on a paused driver (recorded_session runs and records one), and the one-line summary the feature retro prints."""
 
 import collections
 import os
+from collections.abc import Callable
 
-from pipeline.configuration import EV_FIXER_RUN, FIX_STATUSES, METRICS_LOG
+from pipeline.configuration import EV_DRIVER_RESTART, EV_FIXER_RUN, FIX_STATUSES, METRICS_LOG
 from pipeline.util import append_jsonl, now, read_jsonl
 
 RUN_FAILED = "failed"  # a run that wrote no fix report: counts as failed, never as fixed
 RUN_STATUSES = (*FIX_STATUSES, RUN_FAILED)
 
 
-def record_run(stage_dir, *, ask_ids, start, end, status, tokens=None, cost_usd=None, block_digest=None):
+def record_run(stage_dir, *, ask_ids, start, end, status, tokens=None, cost_usd=None, block_digest=None, extra=False):
     """Append one fixer_run row to stage_dir's metrics log.
 
     ask_ids: the ask ids the run worked on. start, end: epoch seconds. status: one of RUN_STATUSES.
@@ -30,13 +31,55 @@ def record_run(stage_dir, *, ask_ids, start, end, status, tokens=None, cost_usd=
         "tokens": tokens,
         "cost_usd": cost_usd,
         "block_digest": block_digest,
+        "extra": extra,
     }
     append_jsonl(os.path.join(stage_dir, METRICS_LOG), row)
+
+
+def recorded_session(
+    run: Callable[[], dict | None],
+    record: Callable[[str, dict | None, float, float], None],
+    status_of: Callable[[dict | None, float], str],
+    *,
+    clock: Callable[[], float] = now,
+    failed_status: str = RUN_FAILED,
+) -> tuple[str, dict | None]:
+    """Run one model session through RUN and record it as one fixer_run row through RECORD; -> (status, usage).
+
+    RUN() -> the session usage dict. STATUS_OF(usage, start) -> the run's status word (the fix reports decide it).
+    RECORD(status, usage, start, end) writes the fixer_run row; usage is None for a session that raised.
+    A session that raises is recorded as FAILED first, then the error goes on.
+    """
+    start = clock()
+    try:
+        usage = run()
+    except BaseException:
+        record(failed_status, None, start, clock())
+        raise
+    status = status_of(usage, start)
+    record(status, usage, start, clock())
+    return status, usage
 
 
 def read_runs(stage_dir) -> list[dict]:
     """The fixer_run rows of stage_dir's metrics log, oldest first. [] when the log is missing."""
     return [r for r in read_jsonl(os.path.join(stage_dir, METRICS_LOG)) if r.get("ev") == EV_FIXER_RUN]
+
+
+def extra_attempts(stage_dir, since: float | None = None) -> int:
+    """The fixer_run rows of stage_dir marked extra that ended at or after SINCE (all of them when None): the extra attempts a block has used."""
+    return sum(1 for r in read_runs(stage_dir) if r.get("extra") and (since is None or r["end"] >= since))
+
+
+def record_restart(stage_dir, *, code, t) -> None:
+    """Append one driver_restart row to stage_dir's metrics log: the exit CODE of the crashed driver (negative: a signal number), the time T (epoch seconds)."""
+    row = {"ev": EV_DRIVER_RESTART, "ts": now(), "stage": os.path.basename(os.path.normpath(stage_dir)), "code": code, "t": t}
+    append_jsonl(os.path.join(stage_dir, METRICS_LOG), row)
+
+
+def read_restarts(stage_dir) -> list[dict]:
+    """The driver_restart rows of stage_dir's metrics log, oldest first. [] when the log is missing."""
+    return [r for r in read_jsonl(os.path.join(stage_dir, METRICS_LOG)) if r.get("ev") == EV_DRIVER_RESTART]
 
 
 def summary_line(rows) -> str:

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import worktrees
+from pipeline import worktree, worktree_base, worktree_merge, worktrees
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -28,16 +28,16 @@ class TestJobInfo(unittest.TestCase):
         d = workspace()
         a = SimpleNamespace(dir=d, stage="s")
         info = {"root": d, "branch": "job/alpha"}
-        with mock.patch.object(worktrees.wt, "read_manifest", return_value={"alpha": info}):
+        with mock.patch.object(worktree_base, "read_manifest", return_value={"alpha": info}):
             self.assertEqual(worktrees.job_info(a, "alpha", create=False), info)
             self.assertIsNone(worktrees.job_info(a, "beta", create=False))
         gone = {"root": d + "/missing"}
-        with mock.patch.object(worktrees.wt, "read_manifest", return_value={"alpha": gone}):
+        with mock.patch.object(worktree_base, "read_manifest", return_value={"alpha": gone}):
             self.assertIsNone(worktrees.job_info(a, "alpha", create=False))
 
     def test_create_sets_base_from_config(self):
         a = SimpleNamespace(dir=workspace(branch_work="feat"), stage="s")
-        with mock.patch.object(worktrees.wt, "create", return_value={"root": "/x"}) as c:
+        with mock.patch.object(worktree, "create", return_value={"root": "/x"}) as c:
             info = worktrees.job_info(a, "alpha", create=True)
         c.assert_called_once_with(a.dir, "s", "alpha")
         assert info is not None
@@ -45,7 +45,7 @@ class TestJobInfo(unittest.TestCase):
 
     def test_create_default_base_is_stage_branch(self):
         a = SimpleNamespace(dir=workspace(), stage="s")
-        with mock.patch.object(worktrees.wt, "create", return_value={"root": "/x"}):
+        with mock.patch.object(worktree, "create", return_value={"root": "/x"}):
             info = worktrees.job_info(a, "alpha", create=True)
         assert info is not None
         self.assertEqual(info["base"], "stage/s")
@@ -59,18 +59,18 @@ class TestJobDiff(unittest.TestCase):
     def test_returns_diff_and_swallows_errors(self):
         a = SimpleNamespace(dir="d", stage="s")
         with mock.patch.object(worktrees, "job_info", return_value={"root": "/x"}):
-            with mock.patch.object(worktrees.wt, "diff", return_value="DIFF") as df:
+            with mock.patch.object(worktree_merge, "diff", return_value="DIFF") as df:
                 self.assertEqual(worktrees.job_diff(a, "alpha", limit=5), "DIFF")
                 df.assert_called_once_with("d", "s", "alpha", 5)
             for exc in (RuntimeError("x"), OSError("y")):
-                with mock.patch.object(worktrees.wt, "diff", side_effect=exc):
+                with mock.patch.object(worktree_merge, "diff", side_effect=exc):
                     self.assertEqual(worktrees.job_diff(a, "alpha"), "")
 
     def test_config_error_gives_empty_diff_not_a_crash(self):
         a = SimpleNamespace(dir=workspace(), stage="s")
         with (
             mock.patch.object(worktrees, "job_info", return_value={"root": "/x"}),
-            mock.patch.object(worktrees.wt, "diff", side_effect=worktrees.ConfigError("bad gates")),
+            mock.patch.object(worktree_merge, "diff", side_effect=worktrees.ConfigError("bad gates")),
         ):
             self.assertEqual(worktrees.job_diff(a, "alpha"), "")
 

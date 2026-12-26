@@ -7,7 +7,9 @@ from datetime import datetime
 from typing import NamedTuple
 
 from . import gitx
-from .briefs import NAV, leads_for, read_head, tail, ux_flows_note
+from .briefs import leads_for, read_head, tail
+from .briefs_text import NAV
+from .briefs_webtest import ux_flows_note
 from .configuration import (
     ACCEPTANCE_FILE,
     AUDIT_DIFF_SLICE_NAME,
@@ -35,7 +37,7 @@ from .remit_split import checklist_items, plan_rel, remit_items
 from .util import read_text, write_text
 
 
-def _wb(a, cfg):
+def stage_work_branch(a, cfg):
     """The work branch of this run: derived from the feature name, else the stage name."""
     return work_branch(cfg, getattr(a, "feature", None) or a.stage)
 
@@ -70,7 +72,7 @@ def stage_range(a, cfg, repo) -> StageRange:
     """-> the stage's StageRange in git repo REPO. The head is the work branch; once that branch is merged and deleted, the newest release commit whose squash subject names the feature (see _squash_head)."""
     name = getattr(a, "feature", None) or a.stage
     base = gitx.try_text(repo, "rev-parse", "--verify", "-q", f"{audit_base(a, cfg)}^{{commit}}").strip()
-    head = gitx.try_text(repo, "rev-parse", "--verify", "-q", f"{_wb(a, cfg)}^{{commit}}").strip()
+    head = gitx.try_text(repo, "rev-parse", "--verify", "-q", f"{stage_work_branch(a, cfg)}^{{commit}}").strip()
     if not head:
         head = _squash_head(repo, cfg, name)
     files = []
@@ -136,7 +138,7 @@ def _prior_report(k, suffix) -> str:
     return f"{k}{'' if suffix == '-2' else '-' + str(int(suffix[1:]) - 1)}.md"
 
 
-def _header_sha(rep) -> str:
+def header_sha(rep) -> str:
     """-> the audited sha named on the report's first line (`# <name>, <branch> (<sha>)`), "" when line 1 has none. Later lines are never read."""
     with open(rep, encoding="utf-8", errors="replace") as f:
         m = _HEADER_SHA_RE.match(f.readline())
@@ -148,8 +150,8 @@ def fix_touched_files(a, cfg, k, suffix) -> list[str]:
     rep = os.path.join(a.dir, WORK_DIR, a.stage, "audits", _prior_report(k, suffix))
     if not os.path.isfile(rep):
         return []
-    wb = _wb(a, cfg)
-    base = _header_sha(rep)
+    wb = stage_work_branch(a, cfg)
+    base = header_sha(rep)
     if base:
         r = gitx.try_run(a.dir, "cat-file", "-e", f"{base}^{{commit}}")
         if r is None or r.returncode != 0:
@@ -168,7 +170,7 @@ def _reaudit_clause(a, cfg, k, suffix):
     touched = fix_touched_files(a, cfg, k, suffix)
     files = f" The fix commits touched: {', '.join(touched)}." if touched else " The fix commits touched no file git lists."
     return (
-        f" This is a re-audit: review only the findings in .work/{S}/audits/{_prior_report(k, suffix)} and the diff of the fix commits made since that audit (`git log`/`git diff` on `{_wb(a, cfg)}`)."
+        f" This is a re-audit: review only the findings in .work/{S}/audits/{_prior_report(k, suffix)} and the diff of the fix commits made since that audit (`git log`/`git diff` on `{stage_work_branch(a, cfg)}`)."
         + files
         + f" Findings in those touched files go in the main section; findings in older tracked files go under the heading `{REAUDIT_OLDER_HEADING}`, which never blocks. Do not rerun the full tool scans. Finish within about 15 turns."
     )
@@ -184,7 +186,7 @@ def _freshness_clause(a, cfg, ag) -> str:
     if ag != FRESHNESS_AUDITOR:
         return ""
     return (
-        f" Diff to check: `git diff {audit_base(a, cfg)}...{_wb(a, cfg)}`; docs folder `{cfg.get('docs_dir')}`. Compare the changed code with the docs and the tests: "
+        f" Diff to check: `git diff {audit_base(a, cfg)}...{stage_work_branch(a, cfg)}`; docs folder `{cfg.get('docs_dir')}`. Compare the changed code with the docs and the tests: "
         "report each doc statement the code now contradicts or omits, and each changed behaviour with no test. Edit nothing."
     )
 
@@ -226,14 +228,14 @@ def _archive_note(ag):
     return STAGE_ARCHIVE_NOTE if ag in AUDIT_HISTORY_AGENTS else ""
 
 
-def _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False, rng=None, findings=""):
+def audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc=False, rng=None, findings=""):
     if rng is None:
         rng = StageRange("", "", [])
     S = a.stage
     findings_ref = f"`{findings}`" if findings else AUDIT_RAW_FINDINGS_GLOB
     return (
-        f"Stage {S} audit ({ag}) of all stage changes on branch `{_wb(a, cfg)}`, per {PRACTICES_DIR}/audits.md. Full report to .work/{S}/audits/{k}{suffix}.md "
-        f"(findings ranked blocker / should-fix / nit). Its first line is exactly `# {ag}, {_wb(a, cfg)} (<short sha of the audited HEAD>)`; the re-audit reads the sha from there."
+        f"Stage {S} audit ({ag}) of all stage changes on branch `{stage_work_branch(a, cfg)}`, per {PRACTICES_DIR}/audits.md. Full report to .work/{S}/audits/{k}{suffix}.md "
+        f"(findings ranked blocker / should-fix / nit). Its first line is exactly `# {ag}, {stage_work_branch(a, cfg)} (<short sha of the audited HEAD>)`; the re-audit reads the sha from there."
         + _archive_note(ag)
         + (
             f" The tool run is done for you: read {findings_ref} only through `{tool_cmd('audit/audit_report.py')} <findings.json> [--top N] [--tool X] [--group file|rule] [--list]` (`--list` shows each finding; unused-code claims carry a `[check: ...]` from `lp nav refs`, a hint not proof), do not rerun or grep the tools."

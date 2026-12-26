@@ -88,7 +88,7 @@ Stage decisions, one per task. Reason = the report item it fixes.
 - task-13: dev BLOCKED with committed work and an env/test reason runs the verify path. Reason: stability 2.
 - task-14: rework ladder: Haiku rework first, Sonnet only after it fails; the complexity review route starts on Haiku. Reason: tokens 3, 5.
 - task-15: final-test FAIL reruns failing files alone, then on the preflight head. Reason: stability 6.
-- retro-m25-followup2 task-2: a red whose failing test files pass on one alone rerun is a flake, not a red: the final-test triage (preflight head too: a red base that passes alone) and the pr-ready gates (`pr_ops._settles_alone`) count it green and log it with `gate_record.record(kind=GATE_KIND_FLAKE)` (`flake_count`; never a pass). A red still red alone keeps the fix plan / the Blocked. Reason: each flake blocked a real run.
+- retro-m25-followup2 task-2: a red whose failing test files pass on one alone rerun is a flake, not a red: the final-test triage (preflight head too: a red base that passes alone) and the pr-ready gates (`pr_ops._settles_alone`) count it green and log it with `gate_record.record(kind=GATE_KIND_FLAKE)` (never a pass). A red still red alone keeps the fix plan / the Blocked. Reason: each flake blocked a real run.
 - task-16: third round of a repeating docs-only finding becomes a script step; auditor retry is the default. Reason: stability 16, time 11.
 - task-17: task gate skips docs-only diffs; linkguard flags line-number cites. Reason: time 3, 4.
 - task-18: merge dedup by tree hash; red after clean merge goes to the task dev; merger gets conflicted hunks. Reason: time 2, 9, tokens 14.
@@ -307,9 +307,7 @@ Reason: five fixes changed plan checks and the retry text, and the docs did not 
 
 ## Per-file test pass (test-pass, phase 02-per-file-pass)
 
-Verdicts over the 17 fragments docs/inventory/test-pass/batch-NN.md (658 test files, the frozen manifest): keep 629, change 29, merge 0, delete 0.
-
-Count command: grep -h -o '| \(keep\|change\|merge\|delete\) |' docs/inventory/test-pass/batch-*.md | sort | uniq -c
+Verdicts over the 17 batch fragments (658 test files, the frozen manifest): keep 629, change 29, merge 0, delete 0.
 
 Changed files (path - verdict - reason):
 - agent-pipeline/tools/tests/test_configuration_facade.py - change - facade key names and defaults; test_default_flags_hold_bash_entries was weak (mutation dropping BASH_ALLOW from the flag string passed it), now test_default_flags_hold_every_bash_allow_entry; the mutation fails it
@@ -326,15 +324,6 @@ Changed files (path - verdict - reason):
 - agent-pipeline/tools/tests/test_plan_testcmd.py - change - 19 tests assert bare-pytest, testban, qrun-op and test-comment errors and levels; renamed test_python_dash_m_pytest_warns to _is_one_problem (it is an error-level problem, name was false)
 - agent-pipeline/tools/tests/test_pr_poll_log.py - change - field-scan sweep check looked up a nonexistent function, so it passed with the field anywhere; now asserts the field is inside _sweep; stale OPEN_PR fixture gets number and baseRefName
 - agent-pipeline/tools/tests/test_retry_note_help.py - change - source-pin test matched the module docstring, not the help text; now checks the help= line that carries the phrase
-- agent-pipeline/tools/tests/test_split_agent_files.py - change - removed test_both_files_under_500_lines: duplicate of test_split_modules line limit; removed _lines helper and HERE/LOCALMODEL constants it used
-- agent-pipeline/tools/tests/test_split_ask_code.py - change - removed test_both_modules_under_500_lines: duplicate of test_split_modules line limit; removed its _lines use; test_no_new_module_over_500_lines kept (checks every search/ module)
-- agent-pipeline/tools/tests/test_split_audit_phases.py - change - removed ModuleSizeTest: duplicate of test_split_modules line limit; removed PKG and MAX_LINES
-- agent-pipeline/tools/tests/test_split_briefs.py - change - removed LineCap: duplicate of test_split_modules line limit; removed PIPELINE and SPLIT_MODULES
-- agent-pipeline/tools/tests/test_split_claude.py - change - removed ClaudeSplitSize: duplicate of test_split_modules line limit; removed LINE_LIMIT
-- agent-pipeline/tools/tests/test_split_cli_orch.py - change - removed CliOrchSplitSize: duplicate of test_split_modules line limit; removed LINE_LIMIT
-- agent-pipeline/tools/tests/test_split_cli_plan.py - change - removed test_both_modules_stay_under_500_lines: duplicate of test_split_modules line limit; removed PKG
-- agent-pipeline/tools/tests/test_split_cli_wave.py - change - removed SizeTest: duplicate of test_split_modules line limit; removed TOUCHED and _line_count
-- agent-pipeline/tools/tests/test_split_localdev.py - change - removed test_split_modules_under_limit: duplicate of test_split_modules line limit; removed LINE_LIMIT; test_localdev_loses_at_least_the_moved_lines kept
 - agent-pipeline/tools/tests/test_stage_recall_packs.py - change - test_none named nothing; renamed to test_no_context_files_gives_empty_list, rest keep (tracked_mkdtemp)
 - agent-pipeline/tools/tests/test_stage_resolve.py - change - setUp left pipeline.json handle open; now with-block write; resolver pins keep
 - agent-pipeline/tools/tests/test_starter_tools.py - change - file handles left open by repo_with, draft and load; now with-blocks; detect and parser pins keep
@@ -392,7 +381,7 @@ PR title type: the architect chooses `fix` by default. A stage PR title with typ
 
 ## Internal file groups (public-image)
 
-Decisions held by the internal files before they were cleared. Readers per file: docs/research/internal-readers.md (task-1). Each line keeps the verdict the file gave; the file itself is gone from the tree.
+Decisions held by the internal files before they were cleared. Readers per file: the internal-readers note (task-1). Each line keeps the verdict the file gave; the file itself is gone from the tree.
 
 - part-agents: loader table for the `agent-pipeline/agents/*.md` files (bytes, loader, trigger per file); the agent files are the source, read at dispatch.
 - part-findings: review of the agent and practice files: 7 duplicate clusters (3 identical blocks: caveman block, E1-E4 ladder, plan-check rules), dead refs none verified missing, 5 doc-vs-doc contradictions (e.g. BLOCKED rules in the dev agent; master-only rule in pipeline-dev); no code check.
@@ -415,8 +404,8 @@ Decisions held by the internal files before they were cleared. Readers per file:
 
 Result lines:
 
-- inventory/test-pass: kept - test_per_file_pass.py `check_fragment` reads `batches.md` and every fragment.
-- inventory/planner-rules-inventory: kept - validate_inventory.py `validate_path` reads it (fixed path).
+- inventory/test-pass: cleared - the inventory folder is deleted; reader none in code.
+- inventory/planner-rules-inventory: cleared - the inventory folder is deleted; reader none in code.
 - inventory/part-agents: cleared - reader none.
 - inventory/part-findings: cleared - reader none.
 - inventory/part-practices: cleared - reader none.
@@ -427,8 +416,8 @@ Result lines:
 - inventory/test-baseline-after-phase-2: cleared - reader none in code; doc link only, now text in the test-pass section.
 - inventory/test-score: cleared - reader none in code; doc link only, now text in the test-pass section.
 - inventory/xdist-trial: cleared - reader none in code; doc link only, now text in the test-pass section.
-- trials: kept mistral-research (vibe_bakeoff `DEFAULT_DOC` reads it) and mistral-routing (test_providers_router `TRIAL_DOC` reads it); cleared mistral-trial, bakeoff-result and usage-audit - reader none in code. `agent-pipeline/practices/providers.md` still names mistral-trial as the report place (final-docs step).
-- research: kept internal-readers (linked from this section); cleared auto-fixer-hooks, mistral-refusals, retry-hardening-cut-cause and retry-hardening-vibe-refusals - reader none in code (the vibe-refusals file is cited in a test docstring only); the four files stay untracked under `.notes/research/`.
+- trials: directory dropped (task-27). Its two readers went with it: vibe_bakeoff now requires `--doc`, and the seeded-route test in test_providers_router is cut; PROVIDER_ROUTES stays. The trial results stay in git history; providers.md names this file as the place for a pass-rate decision.
+- research: cleared auto-fixer-hooks, mistral-refusals, retry-hardening-cut-cause and retry-hardening-vibe-refusals - reader none in code (the vibe-refusals file is cited in a test docstring only); the four files stay untracked under `.notes/research/`.
 - AUDIT.md: kept - read by the pipeline audit tools and the briefs; no private text found, nothing stripped.
 
 ## sys.path inserts and the JS gate (front-door, task-12)

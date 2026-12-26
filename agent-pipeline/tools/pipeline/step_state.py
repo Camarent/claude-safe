@@ -103,11 +103,6 @@ def _report_step(task: str, report: dict, rv: list[str], last: str) -> TaskStep:
     return TaskStep(task, task_state_of(rv, last), step, False, STATUS_LINE_PLAIN.format(task=task, step=step, verdict=verdict))
 
 
-def task_line(events: list[dict], task: str) -> str:
-    """-> the one-line status of one task (see task_step)."""
-    return task_step(events, task).line
-
-
 def as_done(step: TaskStep) -> TaskStep:
     """-> the step closed as done: a merge step that the retry merge replaced has no state of its own."""
     return TaskStep(step.task, TASK_STATE_DONE, "", False, STATUS_LINE_DONE.format(task=step.task))

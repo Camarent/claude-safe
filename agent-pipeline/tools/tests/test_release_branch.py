@@ -172,7 +172,7 @@ class NoGhWithOrigin(Base):
         git(self.d, "checkout", "-q", "main")
         git(self.d, "merge", "-q", "--squash", "stage/s")
         git(self.d, "commit", "-qm", "sq")
-        with mock.patch.object(pr_base, "_view", side_effect=AssertionError("gh called")):
+        with mock.patch.object(pr_base, "view", side_effect=AssertionError("gh called")):
             v, text = pr_ops.run("cleanup", self.d, "s", "s")
         self.assertEqual(v, "DONE", text)
 

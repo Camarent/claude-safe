@@ -10,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_wave, cli_wave_status
+from pipeline.configuration import tuning
 from tests.support.feature_driver import FeatureDriver  # noqa: F401 - the import makes pytest collect the driver tests in this module
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -42,7 +43,7 @@ class WaveStatusSteps(unittest.TestCase):
                     f.write(json.dumps(e) + "\n")
 
         out = StringIO()
-        with mock.patch.object(cli_wave_status, "_pause", fake_sleep), redirect_stdout(out):
+        with mock.patch.object(cli_wave_status, "pause", fake_sleep), redirect_stdout(out):
             rc = cli_wave.cmd_status(cli_wave.argparse.Namespace(dir=d, stage="s", feature=None, follow=True))
         return rc, out.getvalue(), len(polls)
 
@@ -59,9 +60,9 @@ class WaveStatusSteps(unittest.TestCase):
                 return [{"ev": "report", "task": "task-1", "id": "r", "role": "reviewer", "verdict": "PASS"}]
             return []
 
-        rc, out, polls = self.follow_run(start, on_poll, cap=cli_wave.FOLLOW_IDLE_POLLS + 10)
+        rc, out, polls = self.follow_run(start, on_poll, cap=tuning.FOLLOW_IDLE_POLLS + 10)
         self.assertEqual(rc, 0)
-        self.assertEqual(polls, 1 + cli_wave.FOLLOW_IDLE_POLLS)
+        self.assertEqual(polls, 1 + tuning.FOLLOW_IDLE_POLLS)
         self.assertEqual(out.count("passed 0/1"), 1)
         task = "task-1"
         self.assertIn(f"{task} review running", out)
@@ -71,7 +72,7 @@ class WaveStatusSteps(unittest.TestCase):
     def test_follow_keeps_polling_while_a_step_runs(self):
         start = [{"ev": "dispatch", "task": "task-1", "id": "d", "role": "dev", "agent": "dev", "model": "sonnet"}]
         with self.assertRaises(PollCap):
-            self.follow_run(start, lambda _n: [], cap=cli_wave.FOLLOW_IDLE_POLLS + 5)
+            self.follow_run(start, lambda _n: [], cap=tuning.FOLLOW_IDLE_POLLS + 5)
 
     def status_out(self, events, tasks="- task-1 A - review: wave W1\n", graph="wave 1: task-1\n"):
         d = tracked_mkdtemp()

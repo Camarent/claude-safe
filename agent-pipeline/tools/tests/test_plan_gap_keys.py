@@ -38,7 +38,7 @@ class GapKeyTest(unittest.TestCase):
         self.assertEqual(plan_gap_keys.gap_key("GAP: the Goal line reads badly"), GAP_CLASS_OTHER)
 
     def test_no_history_means_no_repeat_and_no_checklist(self):
-        self.assertEqual(plan_gap_keys.repeated_keys(self.d, [UI_OWNER]), [])
+        self.assertEqual(plan_gap_keys.consecutive_repeats(self.d), [])
         self.assertEqual(plan_gap_keys.gap_checklist(self.d), "")
 
     def test_a_clean_review_gives_an_empty_checklist(self):
@@ -47,12 +47,12 @@ class GapKeyTest(unittest.TestCase):
 
     def test_ui_gaps_3_three_fails_of_the_same_class_repeat(self):
         gaps = [UI_OWNER, UI_SHOTS]
-        self.assertEqual(plan_gap_keys.repeated_keys(self.d, gaps), [])
         plan_gap_keys.record_gaps(self.d, gaps)
-        self.assertEqual(plan_gap_keys.repeated_keys(self.d, gaps), [MISSING_GATE, UNCOVERED])
+        self.assertEqual(plan_gap_keys.consecutive_repeats(self.d), [])
         plan_gap_keys.record_gaps(self.d, gaps)
-        self.assertEqual(plan_gap_keys.repeated_keys(self.d, gaps), [MISSING_GATE, UNCOVERED])
+        self.assertEqual(plan_gap_keys.consecutive_repeats(self.d), [MISSING_GATE, UNCOVERED])
         plan_gap_keys.record_gaps(self.d, gaps)
+        self.assertEqual(plan_gap_keys.consecutive_repeats(self.d), [MISSING_GATE, UNCOVERED])
         checklist = plan_gap_keys.gap_checklist(self.d)
         self.assertTrue(checklist.startswith(GAP_CHECKLIST_HEAD + "\n"))
         self.assertIn(UI_OWNER, checklist)
@@ -64,11 +64,13 @@ class GapKeyTest(unittest.TestCase):
         for gap in BACKLOG_ROUND_1:
             self.assertIn(gap, checklist)
         round_2 = ["GAP: task-4 Predicted paths still miss configuration/planning.py"]
-        self.assertEqual(plan_gap_keys.repeated_keys(self.d, round_2), [WRONG_PATH])
+        plan_gap_keys.record_gaps(self.d, round_2)
+        self.assertEqual(plan_gap_keys.consecutive_repeats(self.d), [WRONG_PATH])
 
     def test_two_gaps_of_different_classes_do_not_repeat(self):
         plan_gap_keys.record_gaps(self.d, [UI_SHOTS])
-        self.assertEqual(plan_gap_keys.repeated_keys(self.d, [UI_OWNER]), [])
+        plan_gap_keys.record_gaps(self.d, [UI_OWNER])
+        self.assertEqual(plan_gap_keys.consecutive_repeats(self.d), [])
 
     def test_the_checklist_follows_the_last_recorded_review(self):
         plan_gap_keys.record_gaps(self.d, [UI_OWNER])

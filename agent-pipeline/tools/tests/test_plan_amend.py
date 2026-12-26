@@ -45,7 +45,19 @@ class PlanAmendTest(unittest.TestCase):
         self.assertEqual(self.p("stage-init", "--stage", f"f/phases/{phase}", "--goal", "g")[0], 0)
         for i in ids:
             rc, _, err = self.p(
-                "task", "--stage", f"f/phases/{phase}", "--id", str(i), "--title", f"t{i}", "--paths", f"src/{phase}/f{i}.py", "--test", "true", "--done", "ok"
+                "task",
+                "--stage",
+                f"f/phases/{phase}",
+                "--id",
+                str(i),
+                "--title",
+                f"t{i}",
+                "--paths",
+                f"src/{phase}/f{i}.py",
+                "--test",
+                "echo ok",
+                "--done",
+                "ok",
             )
             self.assertEqual(rc, 0, err)
 

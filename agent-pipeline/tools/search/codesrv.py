@@ -184,10 +184,10 @@ def main():
         signal.signal(signal.SIGINT, _on_signal)
     srv.listen(16)
     srv.settimeout(ACCEPT_POLL_S)
-    from search import ask_code
+    from search import ask_index
 
     threading.Thread(
-        target=lambda: ask_code.embedder() and list(ask_code.embedder().query_embed(["warm up"])), daemon=True
+        target=lambda: ask_index.embedder() and list(ask_index.embedder().query_embed(["warm up"])), daemon=True
     ).start()  # load the model now, not on the first request
     print(f"codesrv up pid {os.getpid()} version {STARTED}", file=sys.__stderr__, flush=True)
     while True:

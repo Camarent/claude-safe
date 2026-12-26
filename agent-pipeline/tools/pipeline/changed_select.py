@@ -27,7 +27,7 @@ from .configuration import (
 BLOCKED_EXIT = (126, 127)  # not executable / command not found
 
 
-def _split(line):
+def split(line):
     """-> the argv of a Test line part LINE; [] when its quoting does not parse (such a line names no test file)."""
     try:
         return shlex.split(line)
@@ -35,18 +35,18 @@ def _split(line):
         return []
 
 
-def _argv_selectors(argv):
+def argv_selectors(argv):
     """-> the test-file arguments of ARGV: tokens whose path (before a pytest `::` node id) has a test file name (AFFECTED_TEST_NAME_RE on the basename)."""
     return [t for t in argv if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(t.split(MARKER_NODE_SEP)[0]))]
 
 
-def _shell_argv(argv):
+def shell_argv(argv):
     """-> True when ARGV runs a shell string: a SHELL_RUNNER_WORDS word (by basename) with a SHELL_COMMAND_FLAG_RE word (-c, -lc, -xc) somewhere after it, before the first test-file argument. Options may sit between the two (`bash -e -c`). Such a string is opaque, so no test file can be handed to it as an argument."""
     for i, word in enumerate(argv):
         if os.path.basename(word) not in SHELL_RUNNER_WORDS:
             continue
         for later in argv[i + 1 :]:
-            if _argv_selectors([later]):
+            if argv_selectors([later]):
                 break
             if re.fullmatch(SHELL_COMMAND_FLAG_RE, later):
                 return True
@@ -59,20 +59,20 @@ def _test_class(name):
     return TEST_EXT_CLASS.get(ext, ext)
 
 
-def _runner_prefixes(parts):
-    """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. A shell-string part (_shell_argv) is never a runner."""
+def runner_prefixes(parts):
+    """-> [(argv before the test-file argument, True when that argument is a repo path, class of that test file)] for each Test line part PARTS that names a test file after a runner word, in Test line order. A shell-string part (shell_argv) is never a runner."""
     out = []
     for part in parts:
-        argv = _split(part)
-        if _shell_argv(argv):
+        argv = split(part)
+        if shell_argv(argv):
             continue
-        sel = _argv_selectors(argv)
+        sel = argv_selectors(argv)
         if sel and argv.index(sel[0]):
             out.append((argv[: argv.index(sel[0])], REPO_PATH_SEP in sel[0], _test_class(sel[0])))
     return out
 
 
-def _changed_test_files(cwd, base):
+def changed_test_files(cwd, base):
     """-> (runnable, skipped): the test files the job diff against BASE changes or adds and that exist in CWD, as sorted repo paths. A file under an AFFECTED_SKIP_DIRS folder is skipped (the runner cannot discover it). Deleted files and helpers (basename not AFFECTED_TEST_NAME_RE, conftest) are in neither."""
     tracked = gitx.try_out(cwd, "diff", "--name-only", "--diff-filter=d", base, timeout=GIT_TIMEOUT_S) or ""
     new = gitx.try_out(cwd, "ls-files", "--others", "--exclude-standard", timeout=GIT_TIMEOUT_S) or ""
@@ -87,7 +87,7 @@ def _changed_test_files(cwd, base):
     return runnable, skipped
 
 
-def _split_by_runner(todo, runners):
+def split_by_runner(todo, runners):
     """-> (groups, rest): TODO files grouped by their runner class when RUNNERS (class -> prefix) holds that class, the rest in REST."""
     groups: dict[str, list[str]] = {}
     rest: list[str] = []
@@ -100,7 +100,7 @@ def _split_by_runner(todo, runners):
     return groups, rest
 
 
-def _affected_file(cwd, item):
+def affected_file(cwd, item):
     """-> the repo path of one `Affected tests:` entry in CWD, or "" when it is no test file to run: prose after the path is dropped, `conftest.py` and a path that is not a file are skipped, a bare name is looked up under the tree."""
     words = item.replace("`", " ").split()
     name = words[0] if words else ""
@@ -117,12 +117,12 @@ def _affected_file(cwd, item):
     return ""
 
 
-def _not_run_note(n):
+def not_run_note(n):
     """-> the note for N `Affected tests:` entries that are no runnable test file."""
     return f"{n} Affected entry(ies) not run: no such test file in the job tree, or conftest.py"
 
 
-def _imported_by_changes(cwd, top):
+def imported_by_changes(cwd, top):
     """True when a changed or new .py file under cwd has `import top` / `from top`. Git status lists the changes; no git -> False."""
     try:
         st = gitx.run(cwd, "status", "--porcelain", "-z", "-uall", timeout=GIT_TIMEOUT_S)
@@ -150,13 +150,13 @@ def _in_tree(cwd, top):
     return False
 
 
-def _red_verdict(cwd, c, p):
+def red_verdict(cwd, c, p):
     """-> (BLOCKED or FAIL, note) of a Test line C that exited non-zero in process P: a missing third-party module or command is BLOCKED; a repo module missing from the import (in the job tree, or imported by the change), or a red test, is FAIL."""
     full = (p.stdout + p.stderr).strip()
     out = "\n".join(full.splitlines()[-TAIL_LINES:])
     missing = re.search(r"No module named '?([\w.]+)", full)
     top = missing.group(1).split(".")[0] if missing else ""
-    if missing and not (_in_tree(cwd, top) or _imported_by_changes(cwd, top)):
+    if missing and not (_in_tree(cwd, top) or imported_by_changes(cwd, top)):
         return BLOCKED, f"`{c}` cannot run (module {missing.group(1)} not installed):\n{out}"
     if missing:  # a repo module or the dev's own bad import: a red test
         return FAIL, f"`{c}` exited {p.returncode}: repo-local or changed-code import {missing.group(1)} fails:\n{out}"

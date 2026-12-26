@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan_check
+from pipeline import cli_plan_check, plan_check_feature
 
 LATE = "late-wave: task-3 is in wave 3; its depends and Predicted-path overlaps allow wave 2"
 SIZE = "size: task-1: Goal names 4 warnings (> 3)"
@@ -21,7 +21,7 @@ class CheckMarksTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.d = tmp.name
         for name in ("request_problems", "ci_drift_warnings"):
-            patcher = mock.patch.object(cli_plan_check.plan_check, name, return_value=[])
+            patcher = mock.patch.object(plan_check_feature, name, return_value=[])
             patcher.start()
             self.addCleanup(patcher.stop)
 

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_task
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TID = "task-1"
@@ -22,7 +22,7 @@ class AffectedMissingTest(unittest.TestCase):
     def task(self, affected, predicted="src/engine.py"):
         text = f"Predicted paths: {predicted}\nAffected tests: {affected}\n"
         Path(self.d, TID + ".md").write_text(text, encoding="utf-8")
-        return plan_check.check_affected_missing(self.d, TID, self.repo)
+        return plan_check_task.check_affected_missing(self.d, TID, self.repo)
 
     def test_missing_path_is_an_error(self):
         probs = self.task("tests/test_engine.py,tests/test_gone.py")

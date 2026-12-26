@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.plan_rules import acceptance_problems
+from pipeline.plan_rules_done import acceptance_problems
 
 WHY = "only tests that a path exists"
 

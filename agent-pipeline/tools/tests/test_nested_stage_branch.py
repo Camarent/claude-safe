@@ -10,8 +10,7 @@ import unittest
 import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import wt
-from pipeline import branches, phases, pr_ops
+from pipeline import branches, phases, pr_ops, worktree, worktree_base, worktree_merge
 from tests.support.gitrepo import git
 
 
@@ -73,17 +72,17 @@ class NestedTest(unittest.TestCase):
     def test_job_branch_cut_from_stage_and_merge_squashes_into_it(self):
         branches.ensure_work_branch(self.a, "feat")
         self.write_cfg({"repo": ".", "branch_work": "stage/feat"})
-        r = wt.create(self.d, "s", "task-1")
+        r = worktree.create(self.d, "s", "task-1")
         self.assertEqual(git(self.c, "rev-parse", f"{r['branch']}~0"), git(self.c, "rev-parse", "stage/feat"))
         wroot = r["repos"]["workspace/c"]
         open(f"{wroot}/f", "w").write("new")
         git(wroot, "commit", "-qam", "job")
-        wt.merge(self.d, "s", "task-1")
+        worktree_merge.merge(self.d, "s", "task-1")
         self.assertEqual(git(self.c, "show", "stage/feat:f"), "new")
         self.assertEqual(git(self.c, "show", "master:f"), "x")
 
     def test_base_branch_falls_back_to_head_without_work_branch(self):
-        self.assertEqual(wt._base_branch(self.c, "stage/none"), "HEAD")
+        self.assertEqual(worktree_base.base_branch(self.c, "stage/none"), "HEAD")
 
     def test_cleanup_blocked_then_deleted_and_idempotent(self):
         self.write_cfg({})

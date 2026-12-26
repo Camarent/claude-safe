@@ -11,6 +11,9 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from retro import retro_numbers as rn
+from retro.retro_gate_lines import blocked_lines, phase_size_lines, prereview_lines, recall_lines, review_round_lines
+from retro.retro_waves import context_signals, metrics_signals, wave_breakdown
+from retro.session_scan import scan
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -67,7 +70,7 @@ class Scan(Tmp):
                 result(10, "orphan"),
             ],
         )
-        r = rn.scan(p)
+        r = scan(p)
         self.assertEqual(r["big_reads"], [("/a.py", 40000), ("/c.py", 40000)])
         self.assertEqual((r["grep"], r["nav"], r["offload"]), (2, 1, 1))
         self.assertEqual(r["first"], rn.epoch("2026-10-27T10:00:00Z"))
@@ -94,11 +97,11 @@ class StageStart(Tmp):
 
 class EventFiles(Tmp):
     def test_missing_files(self):
-        for fn in (rn.prereview_lines,):
+        for fn in (prereview_lines,):
             self.assertEqual(fn(""), [])
             self.assertEqual(fn(os.path.join(self.d, "none")), [])
-        self.assertEqual(rn.wave_breakdown(""), [])
-        self.assertEqual(rn.metrics_signals(os.path.join(self.d, "none")), [])
+        self.assertEqual(wave_breakdown(""), [])
+        self.assertEqual(metrics_signals(os.path.join(self.d, "none")), [])
 
     def test_junk_lines_skipped(self):
         evs = [
@@ -107,7 +110,7 @@ class EventFiles(Tmp):
             {"ev": "dispatch", "role": "script", "why": None, "id": "b", "task": "t2"},
         ]
         p = self.write("o.jsonl", evs)
-        self.assertEqual(rn.prereview_lines(p), [])
+        self.assertEqual(prereview_lines(p), [])
 
     def test_prereview_open_and_reviewer_fail(self):
         evs = [
@@ -120,7 +123,7 @@ class EventFiles(Tmp):
             {"ev": "report", "role": "reviewer", "task": "t2", "verdict": "PASS"},
         ]
         self.assertEqual(
-            rn.prereview_lines(self.write("o.jsonl", evs)),
+            prereview_lines(self.write("o.jsonl", evs)),
             [
                 (
                     "pre-review (local gate): 3 gated; local FAIL 1 (paid reviewer then PASS 1, FAIL 0, not yet 0); "
@@ -139,7 +142,7 @@ class EventFiles(Tmp):
             {"ev": "report", "role": "reviewer", "task": "t2", "verdict": "PASS"},
         ]
         self.assertEqual(
-            rn.prereview_lines(self.write("o.jsonl", evs)),
+            prereview_lines(self.write("o.jsonl", evs)),
             [
                 (
                     "pre-review (local gate): 1 gated; local FAIL 0 (paid reviewer then PASS 0, FAIL 0, not yet 0); "
@@ -150,7 +153,7 @@ class EventFiles(Tmp):
 
     def test_context_junk_and_unknown(self):
         p = self.write("m.jsonl", ["junk", "[1]", {"ev": "other"}, {"ev": "context-recall", "total": 5, "hits": 5}])
-        self.assertEqual(rn.context_signals(p), [])
+        self.assertEqual(context_signals(p), [])
 
     def test_context_signals_silent_when_local_model_off(self):
         off = {"local_model": False}
@@ -161,9 +164,9 @@ class EventFiles(Tmp):
                 {"ev": "context-recall", "total": 8, "hits": 0, "missed": ["a.py"], **off},
             ],
         )
-        self.assertEqual(rn.context_signals(p), [])
+        self.assertEqual(context_signals(p), [])
         on = self.write("m2.jsonl", [{"ev": "context", "code_files": 0, "local_model": True}])
-        self.assertTrue(rn.context_signals(on))
+        self.assertTrue(context_signals(on))
 
     def test_wave_breakdown_details(self):
         recs = [
@@ -174,7 +177,7 @@ class EventFiles(Tmp):
             {"ev": "session", "wave": "w2", "cost_usd": 0},
             {"ev": "other", "wave": "w3"},
         ]
-        out = rn.wave_breakdown(self.write("m.jsonl", recs))
+        out = wave_breakdown(self.write("m.jsonl", recs))
         self.assertEqual(
             out,
             [
@@ -222,8 +225,8 @@ class ReviewRoundLinesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "orch.jsonl")
             Path(path).write_text("\n".join(json.dumps(e) for e in evs), encoding="utf-8")
-            self.assertEqual(rn.review_round_lines(path), ["review rounds to first PASS over 3 task(s): 1: 1, 2: 1, 3+: 0; never passed: 1"])
-            self.assertEqual(rn.review_round_lines(os.path.join(d, "none.jsonl")), [])
+            self.assertEqual(review_round_lines(path), ["review rounds to first PASS over 3 task(s): 1: 1, 2: 1, 3+: 0; never passed: 1"])
+            self.assertEqual(review_round_lines(os.path.join(d, "none.jsonl")), [])
 
 
 if __name__ == "__main__":
@@ -256,13 +259,13 @@ class RecallLinesTest(unittest.TestCase):
             f.write(json.dumps({"ev": "context-recall", "hits": 9, "total": 10, "missed": ["a.js"], "named": 12, "precision": 0.75, "mode": "explore"}) + "\n")
             f.write(json.dumps({"ev": "context-recall", "hits": 0, "total": 28, "missed": []}) + "\n")
             f.write(json.dumps({"ev": "context-recall", "hits": 0, "total": 0, "missed": []}) + "\n")
-        lines = rn.recall_lines(p)
+        lines = recall_lines(p)
         self.assertEqual(len(lines), 2)
         self.assertIn("9 of 10 modified files named (90%", lines[0])
         self.assertIn("precision 75% of 12 named, mode explore", lines[0])
         self.assertNotIn("precision", lines[1])
         self.assertIn("0 of 28", lines[1])
-        self.assertEqual(rn.recall_lines(os.path.join(d, "none.jsonl")), [])
+        self.assertEqual(recall_lines(os.path.join(d, "none.jsonl")), [])
 
 
 class BlockedLines(unittest.TestCase):
@@ -270,16 +273,14 @@ class BlockedLines(unittest.TestCase):
         import json
         import tempfile
 
-        from retro import retro_numbers as rn
-
         rows = [("BLOCKED", "Bash requires approval"), ("BLOCKED", "task-3 not merged yet"), ("BLOCKED", "test fails"), ("DONE", "")]
         with tempfile.TemporaryDirectory() as d:
             p = d + "/orch.jsonl"
             with open(p, "w") as f:
                 for v, r in rows:
                     f.write(json.dumps({"ev": "report", "verdict": v, "reason": r}) + "\n")
-            self.assertEqual(rn.blocked_lines(p), ["BLOCKED reports 3: permission 1, precondition 1, defect 1"])
-            self.assertEqual(rn.blocked_lines(d + "/none"), [])
+            self.assertEqual(blocked_lines(p), ["BLOCKED reports 3: permission 1, precondition 1, defect 1"])
+            self.assertEqual(blocked_lines(d + "/none"), [])
 
 
 class PhaseSizeLinesTest(unittest.TestCase):
@@ -289,19 +290,19 @@ class PhaseSizeLinesTest(unittest.TestCase):
         with open(p, "w") as f:
             f.write(json.dumps({"ev": "phase-size", "phase": "p1", "estimate": 12, "actual": 7}) + "\n")
             f.write(json.dumps({"ev": "phase-size", "phase": "p2", "estimate": 5, "actual": 8}) + "\n")
-        lines = rn.phase_size_lines(p)
+        lines = phase_size_lines(p)
         self.assertEqual(lines[0], "phase-size: p1 estimate 12 actual 7")
         self.assertEqual(lines[1], "phase-size: p2 estimate 5 actual 8")
         self.assertEqual(len(lines), 3)
         self.assertIn("2 phases, estimate vs actual: over 1, under 1, equal 0 (mean actual/estimate 1.09)", lines[2])
-        self.assertEqual(rn.phase_size_lines(os.path.join(d, "none.jsonl")), [])
+        self.assertEqual(phase_size_lines(os.path.join(d, "none.jsonl")), [])
 
     def test_no_events_no_line(self):
         d = tracked_mkdtemp()
         p = os.path.join(d, "metrics.jsonl")
         with open(p, "w") as f:
             f.write(json.dumps({"ev": "context-recall", "hits": 1, "total": 1}) + "\n")
-        self.assertEqual(rn.phase_size_lines(p), [])
+        self.assertEqual(phase_size_lines(p), [])
 
     def test_zero_estimate_excluded_from_ratio(self):
         d = tracked_mkdtemp()
@@ -309,10 +310,10 @@ class PhaseSizeLinesTest(unittest.TestCase):
         with open(p, "w") as f:
             f.write(json.dumps({"ev": "phase-size", "phase": "p1", "estimate": 0, "actual": 3}) + "\n")
             f.write(json.dumps({"ev": "phase-size", "phase": "p2", "estimate": 4, "actual": 4}) + "\n")
-        lines = rn.phase_size_lines(p)
+        lines = phase_size_lines(p)
         self.assertEqual(len(lines), 3)
         self.assertIn("over 0, under 0, equal 1 (mean actual/estimate 1.00)", lines[2])
         only_zero = os.path.join(d, "zero.jsonl")
         with open(only_zero, "w") as f:
             f.write(json.dumps({"ev": "phase-size", "phase": "p3", "estimate": 0, "actual": 2}) + "\n")
-        self.assertIn("mean actual/estimate n/a)", rn.phase_size_lines(only_zero)[-1])
+        self.assertIn("mean actual/estimate n/a)", phase_size_lines(only_zero)[-1])

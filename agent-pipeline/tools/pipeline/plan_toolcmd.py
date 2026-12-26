@@ -12,9 +12,9 @@ from .configuration import (
     TOOLCMD_TEST_RE,
     TOOLS_DIR,
 )
-from .plan_check_task import _created_names
+from .plan_check_task import created_names
 from .plan_files import task_paths
-from .plan_rules import glob_matches
+from .plan_rules_done import glob_matches
 from .plan_testcmd import test_values
 from .util import read_text
 
@@ -65,7 +65,7 @@ def check_toolcmd(d, tid, repo, named=None) -> list[str]:
         return []
     text = read_text(os.path.join(d, tid + ".md"))
     tests = _task_tests(repo, paths, text)
-    created = _created_names(text)
+    created = created_names(text)
     return [
         f"{TOOLCMD_PREFIX} {tid}: changes {mod}, which tool_cmd runs as a script, and names no test that runs it: add a test that runs it as a script"
         for mod in mods

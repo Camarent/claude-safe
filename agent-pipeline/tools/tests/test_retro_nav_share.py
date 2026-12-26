@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import READ_ONLY_FLAG, SESS_LP_CALLS, SESS_SEARCH_CALLS
 from retro import retro_numbers as rn
+from retro.role_lines import ROLE_ORDER, _calls, role_lines
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -21,25 +22,25 @@ def role_line(lines, kind):
 
 class RoleLinesTest(unittest.TestCase):
     def test_every_role_prints_with_goal_flag_under_share(self):
-        lines = rn.role_lines({"s1": [row("dev", 9, 1), row("dev", 0, 0)]})
+        lines = role_lines({"s1": [row("dev", 9, 1), row("dev", 0, 0)]})
         self.assertIn("RETRO-ROLE s1 dev", lines[0])
         self.assertIn("sessions 2", lines[0])
         self.assertIn("search 10, lp 1, nav share 10% <30% goal", lines[0])
-        for kind in rn.ROLE_ORDER:
+        for kind in ROLE_ORDER:
             self.assertTrue(any(f" {kind:<13} " in line for line in lines), kind)
 
     def test_share_at_goal_has_no_flag(self):
-        line = role_line(rn.role_lines({"s1": [row("dev", 3, 7)]}), "dev")
+        line = role_line(role_lines({"s1": [row("dev", 3, 7)]}), "dev")
         self.assertIn("nav share 70%", line)
         self.assertNotIn("goal", line)
 
     def test_few_calls_no_flag(self):
-        line = role_line(rn.role_lines({"s1": [row("dev", 4, 0)]}), "dev")
+        line = role_line(role_lines({"s1": [row("dev", 4, 0)]}), "dev")
         self.assertIn("nav share 0%", line)
         self.assertNotIn("goal", line)
 
     def test_no_search_calls_prints_na(self):
-        line = role_line(rn.role_lines({"s1": [row("lead", 0, 0)]}), "lead")
+        line = role_line(role_lines({"s1": [row("lead", 0, 0)]}), "lead")
         self.assertIn("nav share n/a", line)
 
     def test_stage_without_transcripts_takes_dev_sessions_from_metrics(self):
@@ -47,7 +48,7 @@ class RoleLinesTest(unittest.TestCase):
             {"ev": "session", "stage": "s3", "agent": "dev", "cost_usd": 0.25},
             {"ev": "session", "stage": "s3", "agent": "dev", "cost_usd": 0.75},
         ]
-        line = role_line(rn.role_lines({"s3": []}, {"s3": metrics}), "dev")
+        line = role_line(role_lines({"s3": []}, {"s3": metrics}), "dev")
         self.assertIn("RETRO-ROLE s3 dev", line)
         self.assertIn("sessions 2, cost $1.00, search 0, lp 0, nav share n/a", line)
         self.assertTrue(line.endswith(", source metrics"), line)
@@ -57,26 +58,26 @@ class RoleLinesTest(unittest.TestCase):
             {"ev": "session", "stage": "s4", "agent": "dev", "cost_usd": "n/a"},
             {"ev": "session", "stage": "s4", "agent": "dev", "cost_usd": 0.5},
         ]
-        line = role_line(rn.role_lines({"s4": []}, {"s4": metrics}), "dev")
+        line = role_line(role_lines({"s4": []}, {"s4": metrics}), "dev")
         self.assertIn("sessions 2, cost $0.50, search 0, lp 0, nav share n/a", line)
 
     def test_transcript_role_ignores_metrics_sessions(self):
         metrics = {"s1": [{"ev": "session", "stage": "s1", "agent": "dev", "cost_usd": 9.0}]}
-        line = role_line(rn.role_lines({"s1": [row("dev", 3, 7)]}, metrics), "dev")
+        line = role_line(role_lines({"s1": [row("dev", 3, 7)]}, metrics), "dev")
         self.assertIn("sessions 1, cost 1.0k units", line)
         self.assertNotIn("source metrics", line)
 
     def test_calls_prefers_session_keys(self):
-        self.assertEqual(rn._calls({SESS_SEARCH_CALLS: 8, SESS_LP_CALLS: 3, "search": 1, "grep": 0, "nav": 0}), (8, 3))
+        self.assertEqual(_calls({SESS_SEARCH_CALLS: 8, SESS_LP_CALLS: 3, "search": 1, "grep": 0, "nav": 0}), (8, 3))
 
     def test_calls_falls_back_to_search_key_then_grep_nav(self):
-        self.assertEqual(rn._calls({"search": 5, "grep": 0, "nav": 2}), (5, 2))
-        self.assertEqual(rn._calls({"grep": 4, "nav": 2}), (6, 2))
+        self.assertEqual(_calls({"search": 5, "grep": 0, "nav": 2}), (5, 2))
+        self.assertEqual(_calls({"grep": 4, "nav": 2}), (6, 2))
 
     def test_role_lines_golden_output(self):
         rows = {"s1": [row("dev", 9, 1, units=2000.0), row("lead", 0, 0, units=500.0)], "s2": [row("tester", 3, 7, units=1000.0)]}
         self.assertEqual(
-            rn.role_lines(rows),
+            role_lines(rows),
             [
                 "RETRO-ROLE s1 dev           sessions 1, cost 2.0k units, search 10, lp 1, nav share 10% <30% goal",
                 "RETRO-ROLE s1 reviewer      sessions 0, cost 0.0k units, search 0, lp 0, nav share n/a",
@@ -152,7 +153,7 @@ class SessionCountsTest(unittest.TestCase):
     def test_analyse_takes_stage_and_session_counts(self):
         rows = rn.analyse([self.projects], 0.0, {"sid1"}, {"sid1": self.session})[1]
         self.assertEqual(rows[0][2]["stage"], "s2")
-        self.assertEqual(rn._calls(rows[0][2]), (12, 3))
+        self.assertEqual(_calls(rows[0][2]), (12, 3))
 
     def test_main_labels_role_line_with_session_stage_and_counts(self):
         buf = io.StringIO()

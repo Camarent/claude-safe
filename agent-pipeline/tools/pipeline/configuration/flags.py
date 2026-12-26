@@ -13,6 +13,7 @@ GUARD_WRAPPERS = frozenset(
 SNIP_WRAPPER = "snip"  # output-trimming wrapper; `snip run <cmd>` is judged as <cmd> by review_guard.py
 SCRATCH_ENV = "TMPDIR"  # env var naming the agent scratch dir: mkdir/mktemp may write under it (review_guard.py)
 MODE_CHANGE_TO_EXEC = "mode change 100644 => 100755"  # the `git diff --summary` line a dev's exec-bit flip prints (repair_mode_changes)
+ZOMBIE = "Z"  # /proc/<pid>/stat state of an exited-but-unreaped process: session and server scans skip it
 
 
 # headless `claude -p` sessions
@@ -139,11 +140,20 @@ TEST_RUNNERS = (  # cmd_guard.py: regexes of command heads that count as a test 
     r"(?:\S*/)?make\s+(?:\S+\s+)*?(?:test|check)",
     r"(?:bash\s+|\./)?(?:\S*/)?scripts/\S+\s+(?:test|check)",
 )
+COMMAND_HEADS = frozenset(
+    {"pytest", "ruff", "mypy", "python", "python3", "pip", "npm", "npx", "uv", "bash", "sh", "docker", "sudo", "apt", "apt-get", "curl", "wget"}
+)  # first words that make a backticked Done span a command for the plan check (plan_allowed); a symbol or file name is no command
+SESSION_CMD_PREFIX = "sessioncmd:"  # error prefix of plan_allowed.check_session_commands
+
+
+def session_allow(cfg=None) -> tuple[str, ...]:
+    """-> the Bash allowlist a headless session gets: cfg `bash_allow` or BASH_ALLOW, then serve_allow. claude_flags and the plan check read it, so there is one list."""
+    return tuple((cfg or {}).get("bash_allow") or BASH_ALLOW) + serve_allow(cfg)
 
 
 def claude_flags(cfg=None) -> str:
-    """-> the headless `claude -p` flag string: BASE_FLAGS, the Bash allowlist (cfg `bash_allow` or BASH_ALLOW), OTHER_ALLOW."""
-    allow = tuple((cfg or {}).get("bash_allow") or BASH_ALLOW) + serve_allow(cfg)
+    """-> the headless `claude -p` flag string: BASE_FLAGS, the Bash allowlist (session_allow), OTHER_ALLOW."""
+    allow = session_allow(cfg)
     return f"{BASE_FLAGS} " + " ".join(f"'Bash({a})'" for a in allow) + f" {OTHER_ALLOW}"
 
 

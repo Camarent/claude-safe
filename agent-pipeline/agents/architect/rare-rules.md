@@ -86,7 +86,7 @@
 
 - Pin tests: a task that adds a CLI argument names in Affected tests every test that builds that args namespace (e.g. the `cmd_report` tests). Why: a new flag breaks those namespaces otherwise.
 
-- Pin tests: a task that adds a step or a public def, or edits an agent file, names in Affected tests the snapshot pin (test_split_snapshots.py), the public-def count pin (test_typing_g2.py) and the size-cap pin (test_agent_rules.py). `cs-plan check` warns `affected-pin:` when an Outputs path or new public name appears in a tests/ file that no Test or Affected line runs.
+- Pin tests: a task that adds a step or a public def, or edits an agent file, names in Affected tests the snapshot pin (test_dry_run_steps.py), the public-def count pin (test_typing_g2.py) and the size-cap pin (test_agent_rules.py). `cs-plan check` warns `affected-pin:` when an Outputs path or new public name appears in a tests/ file that no Test or Affected line runs.
 
 - Lint lines name `.js`/`.mjs` paths (ESLint exits 2 on none). Audit tools run as `cs-audit <repo> --only <tool>`, never a bare tool name or `npx`. Tests reach files outside their repo depth-independently (walk-up helper); no hard-coded skips.
 

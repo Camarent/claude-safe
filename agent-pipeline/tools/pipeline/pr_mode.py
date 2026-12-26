@@ -144,10 +144,10 @@ def sweep_active(a) -> bool:
 
 
 def sweep_cmd(a) -> str:
-    return f"{tool_cmd('pr_steps.py')} sweep --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --name {_sweep_name(a)}"
+    return f"{tool_cmd('pr_steps.py')} sweep --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --name {sweep_name(a)}"
 
 
-def _sweep_name(a):
+def sweep_name(a):
     return getattr(a, "feature", None) or a.stage
 
 

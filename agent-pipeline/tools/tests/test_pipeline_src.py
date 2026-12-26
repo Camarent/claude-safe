@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from pipeline import plan_ptest
-from pipeline.configuration import defaults, literals, planning
+from pipeline.configuration import defaults, literals, planning, planning_affected
 from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR, REPO_REL_MOVED_RE, pipeline_src_dir
 from repo_layout import pipeline_src, repo_root
 
@@ -102,7 +102,7 @@ class PipelineSrcPathsTest(unittest.TestCase):
         constants = (
             literals.RUFF_BASELINE_SCAN,
             literals.NO_LIT_SCAN,
-            planning.AFFECTED_SOURCE_ROOT,
+            planning_affected.AFFECTED_SOURCE_ROOT,
             defaults.DOCS_LINKS_FALLBACK,
             plan_ptest.PTEST_DIR,
         )

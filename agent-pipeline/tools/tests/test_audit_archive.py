@@ -108,10 +108,10 @@ class StageArchiveTest(unittest.TestCase):
 
     def test_c4_stage_auditor_brief_says_the_driver_archives(self):
         a = argparse.Namespace(dir=self.stage_dir, stage="S1", branch=None)
-        prompt = audit_format._audit_prompt(a, CFG, FLAGS, True, "audit-sec", "sec-auditor", "", None)
+        prompt = audit_format.audit_prompt(a, CFG, FLAGS, True, "audit-sec", "sec-auditor", "", None)
         self.assertIn("The driver archives this report into the audit history", prompt)
         self.assertIn("do not read or write history reports or the index", prompt)
-        ux = audit_format._audit_prompt(a, CFG, FLAGS, True, "audit-ux", "ux-reviewer", "", None)
+        ux = audit_format.audit_prompt(a, CFG, FLAGS, True, "audit-ux", "ux-reviewer", "", None)
         self.assertNotIn("The driver archives", ux)
 
 

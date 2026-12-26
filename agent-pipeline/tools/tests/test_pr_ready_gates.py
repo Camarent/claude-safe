@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_ops
+from pipeline import pr_base, pr_checks
 from pipeline.configuration.pr_gates import PR_GATE_TIMEOUT_S
 from tests.support.gitrepo import git
 
@@ -65,7 +65,7 @@ class PrReadyGatesTest(unittest.TestCase):
 
     def test_every_gate_and_uncovered_ci_line_runs_in_repo(self):
         fake = FakeRunner()
-        note = pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=fake)
+        note = pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=fake)
         self.assertEqual(
             [c for c, _d, _t in fake.seen],
             ["scripts/dev.sh check", "scripts/dev.sh ccn", "scripts/dev.sh test", "scripts/dev.sh sec", "scripts/dev.sh extra-ci"],
@@ -74,47 +74,47 @@ class PrReadyGatesTest(unittest.TestCase):
         self.assertIn("5 command(s) green", note)
 
     def test_red_gate_blocks_and_names_it(self):
-        with self.assertRaises(pr_ops.Blocked) as cm:
-            pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=FakeRunner(red={"scripts/dev.sh ccn"}))
+        with self.assertRaises(pr_base.Blocked) as cm:
+            pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=FakeRunner(red={"scripts/dev.sh ccn"}))
         self.assertIn("`scripts/dev.sh ccn`", str(cm.exception))
         self.assertIn("pr-ready gates red on stage/x", str(cm.exception))
 
     def test_ci_ignore_skips_ci_only_line(self):
         fake = FakeRunner()
         cfg = {**CFG, "ci_drift_ignore": ["scripts/dev.sh extra-ci"]}
-        pr_ops._gates_gate(self.tmp.name, cfg, "stage/x", runner=fake)
+        pr_checks.gates_gate(self.tmp.name, cfg, "stage/x", runner=fake)
         self.assertNotIn("scripts/dev.sh extra-ci", [c for c, _d, _t in fake.seen])
 
     def test_red_ci_only_line_gets_ignore_hint(self):
-        with self.assertRaises(pr_ops.Blocked) as cm:
-            pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=FakeRunner(red={"scripts/dev.sh extra-ci"}))
+        with self.assertRaises(pr_base.Blocked) as cm:
+            pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=FakeRunner(red={"scripts/dev.sh extra-ci"}))
         self.assertIn('`scripts/dev.sh extra-ci` -> add `ci_drift_ignore` entry "scripts/dev.sh extra-ci"', str(cm.exception))
         self.assertNotIn("environment, not code", str(cm.exception))
 
     def test_red_ci_only_line_with_config_error_is_environment(self):
         runner = FakeRunner(red={"scripts/dev.sh extra-ci"}, out={"scripts/dev.sh extra-ci": "ConfigError: no config path"})
-        with self.assertRaises(pr_ops.Blocked) as cm:
-            pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
+        with self.assertRaises(pr_base.Blocked) as cm:
+            pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
         self.assertIn("`scripts/dev.sh extra-ci` -> environment, not code: set the variable or add the ignore entry", str(cm.exception))
         self.assertNotIn("ci_drift_ignore", str(cm.exception))
 
     def test_red_ci_only_line_with_unset_variable_is_environment(self):
         runner = FakeRunner(red={"scripts/dev.sh extra-ci"}, out={"scripts/dev.sh extra-ci": "SAMPLE_REPO_TOKEN is not set"})
-        with self.assertRaises(pr_ops.Blocked) as cm:
-            pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
+        with self.assertRaises(pr_base.Blocked) as cm:
+            pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
         self.assertIn("environment, not code", str(cm.exception))
 
     def test_ordinary_assertion_in_ci_line_gets_hint_not_environment(self):
         runner = FakeRunner(red={"scripts/dev.sh extra-ci"}, out={"scripts/dev.sh extra-ci": "AssertionError: 3 != 4"})
-        with self.assertRaises(pr_ops.Blocked) as cm:
-            pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
+        with self.assertRaises(pr_base.Blocked) as cm:
+            pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
         self.assertIn("ci_drift_ignore", str(cm.exception))
         self.assertNotIn("environment, not code", str(cm.exception))
 
     def test_red_gate_keeps_plain_text_even_with_config_error(self):
         runner = FakeRunner(red={"scripts/dev.sh ccn"}, out={"scripts/dev.sh ccn": "ConfigError: no config path"})
-        with self.assertRaises(pr_ops.Blocked) as cm:
-            pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
+        with self.assertRaises(pr_base.Blocked) as cm:
+            pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
         msg = str(cm.exception)
         self.assertIn("pr-ready gates red on stage/x: `scripts/dev.sh ccn`", msg)
         self.assertNotIn("ci_drift_ignore", msg)
@@ -124,7 +124,7 @@ class PrReadyGatesTest(unittest.TestCase):
         fake = FakeRunner()
         with tempfile.TemporaryDirectory() as empty:
             git(empty, "init", "-q")
-            note = pr_ops._gates_gate(empty, {}, "stage/x", runner=fake)
+            note = pr_checks.gates_gate(empty, {}, "stage/x", runner=fake)
         self.assertEqual(fake.seen, [])
         self.assertIn("0 command(s) green", note)
 
@@ -143,29 +143,29 @@ class PrReadyGatesTest(unittest.TestCase):
     def test_files_ci_line_creates_are_removed_and_old_untracked_kept(self):
         with open(os.path.join(self.tmp.name, "keep.txt"), "w", encoding="utf-8") as fh:
             fh.write("mine\n")
-        note = pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=self._ci_file_runner())
+        note = pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=self._ci_file_runner())
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "requirements-ci.txt")))
         self.assertTrue(os.path.exists(os.path.join(self.tmp.name, "keep.txt")))
         self.assertIn("5 command(s) green", note)
 
     def test_red_result_is_kept_and_ci_files_are_still_removed(self):
         runner = self._ci_file_runner(red={"scripts/dev.sh extra-ci"})
-        with self.assertRaises(pr_ops.Blocked) as cm:
-            pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
+        with self.assertRaises(pr_base.Blocked) as cm:
+            pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=runner)
         self.assertIn("ci_drift_ignore", str(cm.exception))
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "requirements-ci.txt")))
 
     def test_gate_red_then_green_on_retry_is_green(self):
         fake = ScriptRunner({"scripts/dev.sh ccn": [(1, "flaky"), (0, "")]})
-        note = pr_ops._gates_gate(self.tmp.name, CFG, "stage/x", runner=fake)
+        note = pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=fake)
         self.assertEqual(fake.seen.count("scripts/dev.sh ccn"), 2)
         self.assertIn("5 command(s) green", note)
 
     def test_gate_red_twice_names_tail_of_both_runs(self):
         cfg = {**CFG, "pr_gate_tail_lines": 2}
         fake = ScriptRunner({"scripts/dev.sh ccn": [(1, "a1\nb1\nc1"), (1, "a2\nb2\nc2\n")]})
-        with self.assertRaises(pr_ops.Blocked) as cm:
-            pr_ops._gates_gate(self.tmp.name, cfg, "stage/x", runner=fake)
+        with self.assertRaises(pr_base.Blocked) as cm:
+            pr_checks.gates_gate(self.tmp.name, cfg, "stage/x", runner=fake)
         msg = str(cm.exception)
         self.assertEqual(fake.seen.count("scripts/dev.sh ccn"), 2)
         self.assertIn("`scripts/dev.sh ccn`", msg)

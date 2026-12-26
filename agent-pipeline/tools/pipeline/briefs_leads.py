@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 from .configuration import (
@@ -36,7 +37,7 @@ def extra_leads(d, text) -> str:
 LEAD_RE = re.compile(r"^\s*(\S+?):(\d+)(?:-(\d+))?(?=\s|$)")
 
 
-def _lead_lines(root, path, start, end, cap):
+def lead_lines(root, path, start, end, cap) -> list | None:
     """Numbered source lines START..END (capped) of `path` under `root`; None when not a file inside root."""
     full = os.path.realpath(os.path.join(root, path))
     if os.path.commonpath([root, full]) != root or not os.path.isfile(full):
@@ -53,7 +54,7 @@ def slice_chars(text) -> int:
     return LEAD_SLICE_CHARS_WITH_PATTERN if PATTERN_RE.search(text) and paths_in(text) else LEAD_SLICE_CHARS
 
 
-def _unique_leads(leads_text):
+def unique_leads(leads_text) -> Iterator[tuple[str, int, int]]:
     """-> (path, start, end) of each `path:START-END` lead, in order, without repeats or reversed ranges."""
     seen: set = set()
     for line in leads_text.splitlines():
@@ -68,15 +69,15 @@ def _unique_leads(leads_text):
         yield path, start, end
 
 
-def _lead_body(root, path, start, end, cap):
+def lead_body(root, path, start, end, cap) -> list | None:
     """The code lines of one lead, or None when the file cannot be read."""
     try:
-        return _lead_lines(root, path, start, end, cap)
+        return lead_lines(root, path, start, end, cap)
     except (OSError, ValueError):
         return None
 
 
-def _fit_block(block, out, max_chars):
+def fit_block(block, out, max_chars) -> tuple:
     """-> (the block cut to the room left after `out`, or None when no room; True when the block was cut)."""
     room = max_chars - len("\n".join(out)) - (1 if out else 0)
     if room <= 0:
@@ -92,13 +93,13 @@ def lead_slices(d, leads_text, max_slices=4, cap=40, max_chars=LEAD_SLICE_CHARS)
     try:
         root = os.path.realpath(d)
         out: list = []
-        for path, start, end in _unique_leads(leads_text):
+        for path, start, end in unique_leads(leads_text):
             if len(out) >= max_slices:
                 break
-            body = _lead_body(root, path, start, end, cap)
+            body = lead_body(root, path, start, end, cap)
             if not body:
                 continue
-            block, cut = _fit_block("\n".join([f"{path}:{start}-{end}", *body]), out, max_chars)
+            block, cut = fit_block("\n".join([f"{path}:{start}-{end}", *body]), out, max_chars)
             if block is not None:
                 out.append(block)
             if cut:
@@ -109,7 +110,7 @@ def lead_slices(d, leads_text, max_slices=4, cap=40, max_chars=LEAD_SLICE_CHARS)
         return ""
 
 
-def _led_files(root, leads_text, text) -> list[str]:
+def led_files(root, leads_text, text) -> list[str]:
     """The existing files the leads and the task text name, first six, without repeats."""
     led = [m[1] for m in (LEAD_RE.match(line) for line in leads_text.splitlines()) if m]
     cands = [*led, *paths_in(text)[:4]]
@@ -127,7 +128,7 @@ def related_files(d, leads_text, text) -> str:
         from search.leads_docs import with_docs, with_tests
 
         root = os.path.realpath(d)
-        files = _led_files(root, leads_text, text)
+        files = led_files(root, leads_text, text)
         if not files:
             return ""
         extra = [p for p in with_tests(root, with_docs(root, files)) if p not in files][:8]
@@ -139,7 +140,7 @@ def related_files(d, leads_text, text) -> str:
         return ""
 
 
-def _drop_stale_leads(cache, stamp, digest):
+def drop_stale_leads(cache, stamp, digest) -> None:
     """Delete the cached leads and their -rel file when the stamp holds another text digest."""
     if os.path.exists(cache) and os.path.exists(stamp) and Path(stamp).read_text(encoding="utf-8").strip() != digest:
         # the text changed (a retry edited task-N.md): the cached leads are for the old text
@@ -148,7 +149,7 @@ def _drop_stale_leads(cache, stamp, digest):
                 os.remove(stale)
 
 
-def _search_leads(d, text, fallback=None):
+def search_leads(d, text, fallback=None) -> str:
     """Output of `local.py find` on TEXT (first 300 chars, 1500 kept) plus extra leads; empty when the search fails. When the local search itself raises (model down) and FALLBACK is given, FALLBACK(text) (one metered Haiku session) answers instead."""
     try:
         q = " ".join(text.split())[:300]
@@ -168,11 +169,11 @@ def leads_for(a, key, text) -> str:
     cache = work_path(os.path.join(d, WORK_DIR, a.stage), f"leads-{key}.md", create=True)
     stamp = work_path(os.path.join(d, WORK_DIR, a.stage), f"leads-{key}.hash", create=True)
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-    _drop_stale_leads(cache, stamp, digest)
+    drop_stale_leads(cache, stamp, digest)
     if os.path.exists(cache):
         out = Path(cache).read_text(encoding="utf-8").strip()
     else:
-        out = _search_leads(
+        out = search_leads(
             d,
             text,
             fallback=lambda t: context_fallback(a, Ctx(Run(stage=a.stage, dir=d, session=getattr(a, "session", None))), d, t),

@@ -14,7 +14,7 @@ from localmodel import agent_files as af
 from localmodel import plan_context as pc
 from pipeline import phase_context as _phase
 from pipeline import stage_recall as sr
-from pipeline.cli_orch import _report_why
+from pipeline.cli_orch_verdicts import report_why
 from retro import lead_cost
 from retro import stale_findings as sf
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -22,13 +22,13 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 class ReportWhy(unittest.TestCase):
     def test_handoff_line_is_not_the_reason(self):
-        self.assertEqual(_report_why("VERDICT: BLOCKED\nno network for the test\nREPORT a2"), "no network for the test")
+        self.assertEqual(report_why("VERDICT: BLOCKED\nno network for the test\nREPORT a2"), "no network for the test")
 
     def test_bare_verdict_gives_the_verdict_word(self):
-        self.assertEqual(_report_why("VERDICT: BLOCKED\n\nREPORT a2\n"), "BLOCKED")
+        self.assertEqual(report_why("VERDICT: BLOCKED\n\nREPORT a2\n"), "BLOCKED")
 
     def test_reason_on_verdict_line_wins(self):
-        self.assertEqual(_report_why("VERDICT: FAIL: pytest x failed\nREPORT a2"), "pytest x failed")
+        self.assertEqual(report_why("VERDICT: FAIL: pytest x failed\nREPORT a2"), "pytest x failed")
 
 
 class StaleScans(unittest.TestCase):

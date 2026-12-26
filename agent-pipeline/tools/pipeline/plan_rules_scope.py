@@ -11,7 +11,7 @@ from .configuration import (
     SCOPE_WARN_PREFIX,
 )
 from .plan_files import paths_in, task_type
-from .plan_rules_gates import _covers, _is_docs_path
+from .plan_rules_gates import covers, is_docs_path
 from .util import read_text
 
 
@@ -27,12 +27,12 @@ def check_scope_boundary(d, tid, repo) -> list[str]:
     if (
         not os.path.isfile(os.path.join(repo, shared))
         or re.search(SCOPE_TEST_RE, shared)
-        or _is_docs_path(shared)
+        or is_docs_path(shared)
         or shared.lower().endswith(SCOPE_NON_CODE_EXTS)
     ):
         return []
     predicted = paths_in(text)
-    if any(_covers(p, shared) for p in predicted) or re.search(SCOPE_BOUNDARY_RE, text):
+    if any(covers(p, shared) for p in predicted) or re.search(SCOPE_BOUNDARY_RE, text):
         return []
     return [
         f"{SCOPE_WARN_PREFIX} {tid}: Pattern names {shared}, a code file outside Predicted paths with no boundary wording: add the line `Scope: {', '.join(predicted) or '<your files>'} only, do not touch {shared}`"

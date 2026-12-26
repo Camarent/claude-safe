@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_publish
 from pipeline.configuration import PARALLEL_HINT_GAP_KEY, WORK_DIR
 from pipeline.plan_late_wave import late_wave_problems
 from pipeline.plan_parallel import PARALLEL_WARN_PREFIX, parallel_candidates
@@ -65,8 +65,8 @@ class ParallelActionTest(unittest.TestCase):
     # C3: same-wave tasks never share a Predicted path (real overlap check, both outcomes)
     def test_same_wave_tasks_with_disjoint_paths_pass_overlap_check(self):
         ents = [self.task(1, "src/a.py", 1), self.task(2, "src/b.py", 1)]
-        self.assertEqual(plan_check._overlap_problems(self.d, ents), [])
+        self.assertEqual(plan_check_publish.overlap_problems(self.d, ents), [])
 
     def test_same_wave_tasks_sharing_a_path_fail_overlap_check(self):
         ents = [self.task(1, "src/a.py", 1), self.task(2, "src/a.py", 1)]
-        self.assertNotEqual(plan_check._overlap_problems(self.d, ents), [])
+        self.assertNotEqual(plan_check_publish.overlap_problems(self.d, ents), [])

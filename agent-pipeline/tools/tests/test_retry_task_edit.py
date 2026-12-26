@@ -13,8 +13,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
-from pipeline import cli_orch, cli_orch_cmds
-from pipeline.configuration import DONE, RETRY_NOTE_RULE
+from pipeline import cli_orch, cli_orch_cmds, worktree_marks
+from pipeline.configuration import DONE, NO_DIFF_NOTE, RETRY_NOTE_RULE
 
 STEP = "task-26"
 DONE_TEXT = "new done text"
@@ -36,9 +36,9 @@ class RetryTaskEdit(unittest.TestCase):
         a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step=step, note="", from_step="", addendum="", field=list(field), value=list(value), **extra)
         out = io.StringIO()
         with (
-            mock.patch.object(cli_orch_cmds, "_refresh_job"),
-            mock.patch.object(cli_orch, "_reset_fix_chain"),
-            mock.patch.object(cli_orch.worktree, "is_merged", return_value=False),
+            mock.patch.object(cli_orch_cmds, "refresh_job"),
+            mock.patch.object(cli_orch_cmds, "reset_fix_chain"),
+            mock.patch.object(worktree_marks, "is_merged", return_value=False),
             contextlib.redirect_stdout(out),
         ):
             cli_orch.cmd_reset(a)
@@ -84,7 +84,7 @@ class RetryTaskEdit(unittest.TestCase):
     # C3: a cached pass of the same tree is green; no Test line and no job diff are not
     def green_check(self, note):
         with (
-            mock.patch.object(cli_orch_cmds, "_job_has_commits", return_value=True),
+            mock.patch.object(cli_orch_cmds, "job_has_commits", return_value=True),
             mock.patch.object(testrun, "run", return_value=(DONE, note)),
             mock.patch.object(testrun, "workdir", return_value=self.t),
             mock.patch("audit.final_check.commands", return_value=[]),
@@ -101,13 +101,13 @@ class RetryTaskEdit(unittest.TestCase):
         self.assertEqual(r["recorded"], "retry")
 
     def test_unavailable_job_diff_is_not_green(self):
-        r = self.green_check(f"1 Test line(s) green in {self.t}\n{CACHED}\n{testrun.NO_DIFF_NOTE}")
+        r = self.green_check(f"1 Test line(s) green in {self.t}\n{CACHED}\n{NO_DIFF_NOTE}")
         self.assertEqual(r["recorded"], "retry")
 
     def test_check_helper_returns_none_without_a_test_line(self):
         a = argparse.Namespace(stage="s", step=STEP, dir=self.t)
         with mock.patch.object(testrun, "run", return_value=(DONE, testrun.NO_TEST_NOTE)), mock.patch.object(testrun, "workdir", return_value=self.t):
-            self.assertIsNone(cli_orch_cmds._checks_green(a))
+            self.assertIsNone(cli_orch_cmds.checks_green(a))
 
     # C5: a repo with no claude-safe files (no pipeline.json, no scripts folder) works the same
     def test_works_in_a_repo_with_no_claude_safe_files(self):

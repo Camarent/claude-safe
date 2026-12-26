@@ -17,6 +17,7 @@ from .configuration.verdicts import (
     MARK_DIFF_SHA,
     MARK_ESCALATE_REASON,
     MARK_EXACT_FIX,
+    MARK_FINDINGS_ERROR,
     MARK_GATE,
     MARK_GATES_LINE,
     MARK_KEYS,
@@ -68,6 +69,7 @@ COUNTS_RE = re.compile(r"^\W*wrong\W*(\d+)\W+risky\W*(\d+)\W+nit\W*(\d+)", re.I 
 DEFAULT_DETAIL = "no detail given"  # the detail of a PLAN-ERROR or SPEC-CONFLICT line with no text
 DEFAULT_REASON = "no reason given"  # the reason of a NO FIX line with no text
 DETAIL_MAX = 300  # the longest detail kept from a report line
+RETRO_PAIR_LEN = 2  # a retro row is a [kind, text] pair
 FLAG_MARKS = (MARK_EXACT_FIX, MARK_CHECK_ERROR, MARK_GATES_LINE, MARK_LOCAL_DOWN)  # marks a block can only switch on
 
 
@@ -114,6 +116,7 @@ def text_marks(text) -> dict:
         MARK_PLAN_GAP: _plan_gap(text),
         MARK_NO_FIX: (m_no_fix.group(1)[:DETAIL_MAX] or DEFAULT_REASON) if m_no_fix else "",
         MARK_EXACT_FIX: bool(EXACT_FIX_RE.search(text)),
+        MARK_FINDINGS_ERROR: "",  # the findings list is read from a status block only (verdicts.status_block)
         MARK_NEED: need.group(1).strip()[:NEED_MAX] if need else "",
         MARK_CHECK_ERROR: bool(CHECK_ERROR_RE.search(text)),
         MARK_DIFF_SHA: (m.group(1) if (m := DIFF_SHA_RE.search(text)) else ""),
@@ -155,7 +158,7 @@ def status_fence(fields) -> str:
 
 
 def _is_pair(row) -> bool:
-    return isinstance(row, list) and len(row) == 2 and all(isinstance(x, str) for x in row)
+    return isinstance(row, list) and len(row) == RETRO_PAIR_LEN and all(isinstance(x, str) for x in row)
 
 
 def retro_lines(text) -> list[tuple[str, str]]:

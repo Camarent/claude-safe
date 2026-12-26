@@ -17,27 +17,13 @@ import os
 import re
 import subprocess
 import sys
-import time
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 # lsp.py also runs as a script (python -I search/lsp.py): the tools root is not on sys.path before the insert above
-from pipeline.configuration import tool_setting  # the tools root is on sys.path (inserted above)
+from pipeline.configuration import NAV_SKIP_DIRS, tool_setting  # the tools root is on sys.path (inserted above)
 
-from search.lsp_client import (
-    EXT,
-    MARKERS,
-    SERVERS,
-    Client,
-    path,
-    poll,
-    root_of,
-    sources,
-    uri,
-)
-
-# re-exported: tests and callers use lsp.<name>; tests patch lsp.time (the module lsp_client.poll uses)
-__all__ = ["EXT", "MARKERS", "SERVERS", "Client", "path", "poll", "root_of", "sources", "time", "uri"]
+from search.lsp_client import EXT, Client, path, poll, root_of, uri
 
 KIND = {
     5: "class",
@@ -118,6 +104,11 @@ def missing_file_hint(f):
 CTAGS_LANG = {"py": "Python", "js": "JavaScript", "ts": "TypeScript", "cpp": "C,C++", "rs": "Rust"}
 
 
+def below_skipped(f, root):
+    """True when F sits in a NAV_SKIP_DIRS folder below ROOT. Judged by the path relative to ROOT, so a ROOT inside such a folder is searched."""
+    return any(part in NAV_SKIP_DIRS for part in os.path.relpath(f, root).split(os.sep)[:-1])
+
+
 def symbols(q, root, lang):
     """Project-wide name lookup via universal-ctags: exact matches first, then prefix, then substring."""
     langs = CTAGS_LANG[lang] if lang else ",".join(CTAGS_LANG.values())
@@ -130,7 +121,7 @@ def symbols(q, root, lang):
             f"--languages={langs}",
             "-f",
             "-",
-            *[f"--exclude={x}" for x in ("node_modules", ".git", "target", "dist", "build", "__pycache__", ".venv", "*.min.js")],
+            *[f"--exclude={x}" for x in ("node_modules", ".git", "target", "dist", "build", "__pycache__", ".venv", "*.min.js", *sorted(NAV_SKIP_DIRS))],
             root,
         ],
         capture_output=True,
@@ -145,7 +136,7 @@ def symbols(q, root, lang):
             continue
         n = t.get("name", "")
         rank = 0 if n == q else 1 if n.lower().startswith(ql) else 2 if ql in n.lower() else None
-        if rank is not None:
+        if rank is not None and not below_skipped(t["path"], root):
             hits.append((rank, t["path"], t["line"], t.get("kind", "sym"), (t.get("scope") + "::" if t.get("scope") else "") + n))
     for _rank, f, lineno, k, n in sorted(hits)[:40]:
         print(f"{os.path.relpath(f, root)}:{lineno}  {k} {n}")
@@ -165,7 +156,19 @@ def textrefs(word, root, lang, seen):
         return
     globs = ["--glob=*.js", "--glob=*.mjs", "--glob=*.cjs", "--glob=*.jsx", "--glob=*.ts", "--glob=*.tsx"]
     r = subprocess.run(
-        ["rg", "-nw", "--no-heading", "--column", *globs, "--glob=!node_modules", "--glob=!target", "--glob=!dist", word, root],
+        [
+            "rg",
+            "-nw",
+            "--no-heading",
+            "--column",
+            *globs,
+            "--glob=!node_modules",
+            "--glob=!target",
+            "--glob=!dist",
+            *[f"--glob=!{d}" for d in sorted(NAV_SKIP_DIRS)],
+            word,
+            root,
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -173,7 +176,7 @@ def textrefs(word, root, lang, seen):
     extra = []
     for line in r.stdout.splitlines()[:200]:
         f, lineno, c, _ = line.split(":", 3)
-        if (os.path.abspath(f), int(lineno), int(c)) not in seen:
+        if not below_skipped(f, root) and (os.path.abspath(f), int(lineno), int(c)) not in seen:
             extra.append((os.path.abspath(f), int(lineno), int(c)))
     if extra:
         print(f"# {len(extra)} more word-match hits (text search, not verified as the same symbol):")

@@ -4,7 +4,7 @@ import glob
 import os
 import re
 
-from . import gitx, task_text
+from . import gitx, task_text, worktree_base
 from .configuration import (
     AFFECTED_CODE_EXTS,
     AFFECTED_MAX_TESTS,
@@ -18,22 +18,21 @@ from .configuration import (
 )
 from .plan_files import paths_in, task_type
 from .util import read_text
-from .worktree import nested_repos
 
 
-def _is_test_path(path):
+def is_test_path(path):
     """True for a test file: a TEST_NAME_RE file name, or any file under a `test`/`tests` directory."""
     return bool(re.search(TEST_NAME_RE, os.path.basename(path)) or AFFECTED_TEST_DIRS & set(path.split("/")[:-1]))
 
 
-def _referencing_tests(repo, rels, stem):
+def referencing_tests(repo, rels, stem):
     """-> sorted repo-relative test files (TEST_NAME_RE name, or under a `test`/`tests` dir) that mention STEM as a whole word, in REPO and its nested repos."""
     found = set()
     for rel in rels:
         r = os.path.join(repo, rel) if rel else repo
         for f in gitx.try_text(r, "grep", "-l", "-w", "-F", "-e", stem).splitlines():
             full = os.path.join(rel, f)
-            if full.endswith(AFFECTED_CODE_EXTS) and _is_test_path(full):
+            if full.endswith(AFFECTED_CODE_EXTS) and is_test_path(full):
                 found.add(full)
     return sorted(found)
 
@@ -70,11 +69,11 @@ def _pin_requirements(text, repo) -> list[tuple[str, str]]:
         return []
     paths = _file_paths(text)
     goal = _goal_lines(text)
-    pins = [p for p in paths if not _is_test_path(p) and _is_pinnable(p, goal)]
-    rels = ["", *nested_repos(repo)]
+    pins = [p for p in paths if not is_test_path(p) and _is_pinnable(p, goal)]
+    rels = ["", *worktree_base.nested_repos(repo)]
     pairs: list[tuple[str, str]] = []
     for p in pins:
-        pinners = _referencing_tests(repo, rels, os.path.basename(p))
+        pinners = referencing_tests(repo, rels, os.path.basename(p))
         if len(pinners) <= AFFECTED_MAX_TESTS:
             pairs.extend((p, t) for t in pinners)
     return pairs

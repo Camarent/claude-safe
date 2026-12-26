@@ -1,4 +1,4 @@
-"""e1.provider_for: the route a role at a tier runs on, the claude row while an E1 Sonnet event holds, and the router's vibe rows otherwise."""
+"""The provider route of a dispatch and the fallback it reruns on: providers.route_of names the role and tier, providers.route gives the row, and a usage limit or clean failure reruns on the fallback row."""
 
 import os
 import sys
@@ -16,7 +16,6 @@ from pipeline.configuration import (
     DEV,
     DOCS_WRITER,
     ENV_SCRATCH_DIR,
-    ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
     FAIL,
@@ -61,31 +60,22 @@ class ProviderForTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def test_haiku_dev_takes_the_router_row(self):
-        row = e1.provider_for("dev", 2, [])
-        self.assertEqual(row, providers.route("dev", 2))
-        self.assertEqual(row["provider"], "vibe")
+    def test_haiku_dev_is_tier_one_and_stays_on_claude(self):
+        self.assertEqual(providers.route_of({"agent": "dev", "model": MODEL_HAIKU, "id": "t1-dev"}), ("dev", 1))
+        self.assertEqual(providers.route("dev", 1)["provider"], "claude")
 
-    def test_sonnet_e1_dev_keeps_the_claude_row(self):
+    def test_sonnet_e1_dev_routes_to_the_tier_two_vibe_row(self):
         mine = [dispatch(1, "dev")]
         for sid in range(2, 2 + HAIKU_DEV_TRIES):
             mine += red_test_run(sid)
         self.assertEqual(e1.model_for("dev", None, mine)[0], MODEL_SONNET)
-        row = e1.provider_for("dev", 2, mine)
-        self.assertEqual(row["provider"], "claude")
-        self.assertEqual(row["model"], "")
-
-    def test_sonnet_e1_escalate_keeps_the_claude_row(self):
-        mine = [dispatch(1, "dev"), report(1, "dev", ESCALATE)]
-        self.assertEqual(e1.provider_for("dev", 2, mine)["provider"], "claude")
-
-    def test_role_outside_provider_routes_stays_claude(self):
-        self.assertEqual(e1.provider_for("reviewer", None, [])["provider"], "claude")
+        self.assertEqual(providers.route_of({"agent": "dev", "model": MODEL_SONNET, "id": "t1-dev"}), ("dev", 2))
+        self.assertEqual(providers.route("dev", 2)["provider"], "vibe")
 
     def test_router_decides_when_no_e1_event(self):
         self._settings(PROVIDERS=("claude",))
-        self.assertEqual(e1.provider_for("dev", 2, [])["provider"], "claude")
-        self.assertEqual(e1.provider_for("dev", 2, []), providers.route("dev", 2))
+        self.assertEqual(providers.route("dev", 2)["provider"], "claude")
+        self.assertEqual(providers.route("dev", 2), providers.claude_row("dev", 2))
 
 
 CLAUDE_ROW = ("dev", 2, "claude", "", "", None, None, None)

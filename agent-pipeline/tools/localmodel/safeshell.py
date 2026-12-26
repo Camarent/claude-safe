@@ -6,32 +6,46 @@ import shlex
 import subprocess
 
 from pipeline.configuration import tool_setting
-from pipeline.shellwords import short_flag
+
+try:
+    from pipeline.shellwords import short_flag, split_commands
+
+    PARSER_FAILURE = ""
+except ImportError as err:  # fail closed: check() refuses every command until the shared parser imports
+    PARSER_FAILURE = f"safeshell: cannot import pipeline.shellwords ({err}); no command runs until it imports again."
+
+    def short_flag(arg, letters) -> bool:
+        """Placeholder used only when pipeline.shellwords cannot be imported (check() refuses first)."""
+        return False
+
+    def split_commands(cmd, pipe=True, amp=True, newline=True) -> list[str]:
+        """Placeholder used only when pipeline.shellwords cannot be imported (check() refuses first)."""
+        return [cmd]
+
 
 ALLOW = {"head", "tail", "grep", "egrep", "sed", "ls", "cat", "wc", "sort", "uniq", "find", "echo", "cut", "jq", "git", "lp"}
 GIT_OK = ("ls-files", "log", "grep", "show", "blame")
 LP_OK = ("find", "nav")
-OPS = {"|", "|&", "||", "&&", "&", ";", ";;"}
 PATTERN_CMDS = ("grep", "egrep", "sed")  # the first non-option word is a pattern or script, not a path
 MAX_OUT = 6000
 
 
 def _simple_commands(cmd):
-    """[[tokens]] split at pipes and list operators; ValueError when shlex cannot read CMD."""
-    lex = shlex.shlex(cmd, posix=True, punctuation_chars="|&;<>")
-    lex.whitespace_split = True
+    """[[tokens]]: CMD cut by shellwords.split_commands, each piece tokenized; ValueError when shlex cannot read a piece (an unbalanced quote)."""
     out: list[list[str]] = []
-    cur: list[str] = []
-    for t in lex:
-        if t in OPS:
-            if cur:
-                out.append(cur)
-            cur = []
-        else:
-            cur.append(t)
-    if cur:
-        out.append(cur)
+    for piece in split_commands(cmd):
+        toks = _piece_tokens(piece)
+        if toks:
+            out.append(toks)
     return out
+
+
+def _piece_tokens(piece):
+    """Words of one PIECE (a segment from split_commands, no list operator left in it); redirect operators stay as their own tokens."""
+    lex = shlex.shlex(piece, posix=True, punctuation_chars="|&;<>")
+    lex.whitespace_split = True
+    lex.commenters = ""  # a mid-word `#` is argument text here, not a comment that hides the rest of the line
+    return list(lex)
 
 
 def _words(tokens):
@@ -69,6 +83,8 @@ def _pre_reason(cmd):
         return "no brace or ~ expansion"
     if "\n" in cmd.strip():
         return "one line only"
+    if "$'" in cmd:  # $'...' escapes (`\'`) read differently in bash than in shlex: refuse them all
+        return "no $'...' quoting (its escapes differ from what check() reads)"
     return None
 
 
@@ -161,6 +177,8 @@ def _command_reason(name, args):
 
 def check(cmd):
     """None when CMD is allowed, else a one-line reason."""
+    if PARSER_FAILURE:
+        return PARSER_FAILURE
     why = _pre_reason(cmd)
     if why:
         return why

@@ -19,7 +19,7 @@ MISSING_HARNESS_PHRASES = (  # lowercase whole phrases of a dev ESCALATE reason 
     "missing fixture",
     "fixture is missing",
 )
-LOCAL_MODEL_DOWN_MARKER = "local model down"  # report text that marks a step whose local model was down: plan_context digest lines, the escalation gate's skip line, steps_gate._gate_veto's Haiku-fallback trigger
+LOCAL_MODEL_DOWN_MARKER = "local model down"  # report text that marks a step whose local model was down: plan_context digest lines, the escalation gate's skip line, steps_gate.gate_veto's Haiku-fallback trigger
 NO_DIFF_NOTE = "job-diff checks skipped: the job diff is unavailable"  # the skip note of every job-diff check when the diff cannot be read
 NO_TEST_NOTE = "test run skipped: the task has no Test line"  # the note of a task with no Test line: nothing ran
 NO_COMMIT_NOTE = "FAIL: the dev reported DONE but its job branch has no commit (job worktree {root}): commit the work in the job worktree, then report DONE again"  # the FAIL of a DONE dev whose brief predicts code and whose job holds no commit; {root} is the job worktree root
@@ -141,6 +141,13 @@ QUALITY_RUN_WHY = "quality run"  # the red step kind of a quality run
 ESCALATION_GATE_WHY = "escalation gate"  # the why of the escalation gate step
 PREREVIEW_WHY = "local pre-review"  # the why of the local pre-review step
 RESEARCH_APPLY_WHY = "research apply"  # the why of the research apply step
+EMPTY_DIFF_WHY = (
+    "review check: the job branch has no commit over its job base; FAIL goes back to the dev as a free round, no reviewer"  # review_checks --check empty
+)
+RELATED_TESTS_WHY = "review check: related tests (affected by the changed files) red on the job and green on the job base, run by script; FAIL goes back to the dev"  # review_checks --check tests
+EMPTY_DIFF_EXEMPT_TYPES = ("report", "research")  # task Types the empty-diff check does not apply to (their deliverable is not a repo diff)
+RELATED_TEST_CMD = ("scripts/dev.sh", "pytest")  # the test runner the related-tests check runs one test file with, in the job worktree
+REVIEW_CHECK_TMP_PREFIX = "review-check-base-"  # prefix of the temp folder the related-tests check puts its job base worktree in
 
 # event cause fields: a dispatch or report event carries them (event_cause.py reads them, the old why and reason text is the fallback)
 EVENT_CAUSE_KEY = "cause"  # dispatch event field: the cause (one of EVENT_CAUSES)
@@ -174,6 +181,8 @@ CAUSE_SCOPE = "scope"  # scope list step
 CAUSE_DOCFIX = "docfix"  # docs-only fix step
 CAUSE_VERIFY = "verify"  # blocked dev checks step
 CAUSE_RESEARCH_APPLY = "research_apply"  # research apply step
+CAUSE_EMPTY_DIFF = "empty_diff"  # review check: empty job diff (review_checks --check empty)
+CAUSE_RELATED_TESTS = "related_tests"  # review check: red related tests (review_checks --check tests)
 CAUSE_OTHER = "other"  # no cause word matched
 EVENT_CAUSES = (
     CAUSE_E1A,
@@ -194,6 +203,8 @@ EVENT_CAUSES = (
     CAUSE_DOCFIX,
     CAUSE_VERIFY,
     CAUSE_RESEARCH_APPLY,
+    CAUSE_EMPTY_DIFF,
+    CAUSE_RELATED_TESTS,
     CAUSE_OTHER,
 )
 CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER = (
@@ -224,7 +235,10 @@ STATUS_BLOCK_ASK = (  # the text the briefs and agent files ask for (task-6 wire
     'Mark keys and shapes: counts {"wrong": int, "risky": int, "nit": int}; plan_error str; '
     'spec_conflict str; plan_gap {"cause": str, "text": str}; no_fix str; exact_fix bool; need str; '
     'check_error bool; nit_only bool; gates_line bool; escalate_reason str; gate {"kind": str, "why": str}; '
-    "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str. Leave out a mark you did not find."
+    "local_down bool; gap_tasks int; retro [[kind, text]]; diff_sha str; "
+    'findings [{"severity": "wrong" | "risky" | "inherited" | "nit", "file": str, "line": int, "text": str}], one object per finding, '
+    'with "area": "security" added when it is a security class; the counts then come from this list (inherited counts in none). '
+    "Leave out a mark you did not find."
 )
 # mark names: the keys of a report's marks (report event field EVENT_MARKS_KEY) and of its status block
 MARK_VERDICT = "verdict"  # status block only: the verdict word, one of VERDICT_STRICTNESS
@@ -243,8 +257,23 @@ MARK_GATES_LINE = "gates_line"  # bool: a Gates: line
 MARK_ESCALATE_REASON = "escalate_reason"  # str: the ESCALATE reason ("" when none)
 MARK_GATE = "gate"  # {"kind": str, "why": str}: the judge FAIL line
 MARK_LOCAL_DOWN = "local_down"  # bool: the local model down marker
+FINDINGS_KEY = "findings"  # status block only: the list of findings (findings.py); the counts of the block derive from it
+SEVERITY_WRONG = "wrong"  # a finding: a defect the diff must fix (a FAIL)
+SEVERITY_RISKY = "risky"  # a finding: the diff introduces a risk (a FAIL)
+SEVERITY_INHERITED = "inherited"  # a finding the base already had: no count, never blocks a PASS
+SEVERITY_NIT = "nit"  # a finding: optional, counted as nit, never blocks a PASS
+SEVERITIES = (SEVERITY_WRONG, SEVERITY_RISKY, SEVERITY_INHERITED, SEVERITY_NIT)  # the severity words of a finding
+FINDING_AREA_SECURITY = "security"  # the optional area of a finding in a security class
+MARK_FINDINGS_ERROR = "findings_error"  # str: why the status block's findings are malformed or missing under risky or nit counts ("" when they are fine)
+FINDINGS_ERROR_REASON = "findings: malformed or missing list in the status block, no PASS"  # verdict reason of a malformed findings list
+FINDINGS_BLOCK_REASON = "findings: a wrong or risky finding in the status block, no PASS"  # verdict reason of a PASS a wrong or risky finding blocks
+FINDINGS_OVER_FAIL_REASON = "findings: only inherited and nit findings in the status block, PASS over the FAIL line"  # verdict reason of that PASS
 MARK_GAP_TASKS = "gap_tasks"  # status block only: int, the GAP-TASKS count of a plan review
 MARK_RETRO = "retro"  # status block only: list of [kind, text] pairs, the RETRO signals of retro-numbers.md
+MARK_NITS_ANSWERS = "nits_answers"  # status block only: list of {"id", "answer": fix|drop, "reason"}, one per offered nits item (audit_intake)
+ANSWER_FIX, ANSWER_DROP = "fix", "drop"  # the two answers an audit gives a nits item
+NITS_MISSING_KEY = "nits_missing"  # report event field: the offered nits ids an audit left unanswered (audit_intake); absent when none
+NITS_RETRY_KEY = "nits_retry"  # retry event field: the one free re-run of an audit for its missing nits answers (audit_intake)
 MARK_SOURCE = "source"  # stored marks only: where the marks came from, SOURCE_BLOCK or SOURCE_TEXT
 SOURCE_BLOCK = "block"  # the marks hold a status block of the report
 SOURCE_TEXT = "text"  # the marks were read from the report text (no status block, or an old event)
@@ -263,6 +292,7 @@ MARK_KEYS = (
     MARK_ESCALATE_REASON,
     MARK_GATE,
     MARK_LOCAL_DOWN,
+    MARK_FINDINGS_ERROR,
 )
 # the Python type each block field and stored mark must have; a wrong type drops that field alone
 MARK_TYPES = {
@@ -280,8 +310,10 @@ MARK_TYPES = {
     MARK_ESCALATE_REASON: str,
     MARK_GATE: dict,
     MARK_LOCAL_DOWN: bool,
+    MARK_FINDINGS_ERROR: str,
     MARK_GAP_TASKS: int,
     MARK_RETRO: list,
+    MARK_NITS_ANSWERS: list,
 }
 # verdict strictness: a higher rank is stricter; a block can only raise the rank of a report's verdict
 VERDICT_STRICTNESS = {

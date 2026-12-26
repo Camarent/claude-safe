@@ -11,7 +11,7 @@ from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, LIMIT_WAIT_MAX_S
 
 
 class _Run(NamedTuple):
-    """What one session run needs besides its args (see session); on_limit: the hook called at a usage limit (see session); probe: see _limit_sleep."""
+    """What one session run needs besides its args (see session); on_limit: the hook called at a usage limit (see session); probe: see limit_sleep."""
 
     timeout: float
     done_file: str | None
@@ -53,7 +53,7 @@ def _claude_session(args, cwd, run) -> dict[str, Any]:
         if waited + lw.seconds > LIMIT_WAIT_MAX_S:
             return _claude_usage(res, args, run)
         print(f"wave: usage limit hit ({res.get('result')!r}); waiting {lw.seconds / 60:.0f} min, then running the session again", file=sys.stderr, flush=True)
-        waited += claude._limit_sleep(lw, run.sleep, run.now, claude.tool_setting("LIMIT_RECHECK_S"), run.probe)
+        waited += claude.limit_sleep(lw, run.sleep, run.now, claude.tool_setting("LIMIT_RECHECK_S"), run.probe)
 
 
 def session(
@@ -76,7 +76,7 @@ def session(
     (routed_session.session, the one the entry points inject) reads; here they are accepted so both sessions have one signature, and ignored.
     A usage-limit notice as the result is not a failure of the task: ON_LIMIT(res) may return another answer (the routed session runs the role on the fallback
     provider); with no answer, wait for the printed reset time in LIMIT_RECHECK_S slices and run the session again (at most LIMIT_WAIT_MAX_S in all).
-    PROBE (optional, no args -> bool) runs after each wait slice; True ends the wait early and the session runs again (see _limit_sleep).
+    PROBE (optional, no args -> bool) runs after each wait slice; True ends the wait early and the session runs again (see limit_sleep).
     SLEEP and NOW are the clock of the wait (tests inject fakes)."""
     env_extra, token = claude.denial_env(env_extra)
     run = _Run(claude.default_timeout() if timeout is None else timeout, done_file, env_extra, pgid_file, sleep, now, token, on_limit, probe)

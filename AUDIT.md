@@ -18,6 +18,7 @@ Not parsed by `audit_run` (run them with `scripts/dev.sh`): `check` (ruff lint +
 ## Thresholds and exclusions
 
 - ruff: rules E4 E7 E9 F B UP SIM I C4 RUF100 RUF005 ISC PLE RUF059 RUF001 PLW2901 PLW1510, line length 160 (see `pyproject.toml`); zero findings. Widen one rule family per commit.
+- line length: gated by `ruffbase` rule E501 (ruff_baseline, shrink-only baseline `.ruff-baseline/E501.txt`): a new hit fails and a gone hit fails too, so the baseline only shrinks. Tests are excluded.
 - mypy: lenient (untyped bodies unchecked), zero errors.
 - bandit: B404, B603, B606, B607 are skipped on purpose (the tools drive git, node and lp); every other finding is fixed or carries `# nosec Bxxx  # reason`.
 - vulture: zero at confidence 80.

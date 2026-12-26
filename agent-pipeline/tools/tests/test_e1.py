@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import e1, steps
+from pipeline import e1, steps, steps_dispatch, steps_history
 from pipeline.configuration import (
     BLOCKED,
     DONE,
@@ -183,13 +183,13 @@ class RouteTest(_SeqBase):
     def test_ccn_hit_reviewer_fail_then_next_reviewer_is_haiku(self):
         # a dev DONE runs the script steps first, so the reviewer dispatch is asked for directly (no ccn gate, no why)
         mine = [dev("a1"), done("a1"), rev("a2"), rep("FAIL", "reviewer", "a2"), dev("a3"), done("a3")]
-        r = steps._disp_reviewer(self.a, TASK, "a4", mine)
+        r = steps_dispatch.disp_reviewer(self.a, TASK, "a4", mine)
         self.assertEqual((r["agent"], r["model"]), ("reviewer", MODEL_HAIKU))
         self.assertNotIn("why", r)
 
     def test_sonnet_reviewer_without_escalate_does_not_stick(self):
         mine = [dev("a1"), done("a1"), rev("a2", MODEL_SONNET), rep("FAIL", "reviewer", "a2"), dev("a3"), done("a3")]
-        r = steps._disp_reviewer(self.a, TASK, "a4", mine)
+        r = steps_dispatch.disp_reviewer(self.a, TASK, "a4", mine)
         self.assertEqual((r["agent"], r["model"]), ("reviewer", MODEL_HAIKU))
 
     def test_e1a_red_gates_send_the_dev_to_sonnet(self):
@@ -220,7 +220,7 @@ class ExactFixRoundTest(_SeqBase):
 
     def nxt(self, mine, task=TASK):
         self.a.orch_events = mine
-        s = steps._TaskState(self.a, task, mine)
+        s = steps_history.TaskState(self.a, task, mine)
         return steps._after_reviewer(self.a, task, mine, "a9", s, mine[-1])
 
     def two_fails(self, second):

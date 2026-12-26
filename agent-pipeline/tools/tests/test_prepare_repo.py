@@ -7,12 +7,14 @@ import os
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import prepare_repo
+from pipeline import briefs_notes, prepare_repo
 from pipeline.configuration import GITATTRIBUTES_FILE, PIPELINE_EXCLUDES, clear_cache
+from pipeline.configuration.errors import ConfigError
 
 NESTED_EXCLUDES = ["materials/", "sources/*/pages/", "sources/*/photos/"]  # the owner's old values, set in pipeline.json by the tests that need them
 
@@ -429,6 +431,12 @@ class PrepareExtrasTest(unittest.TestCase):
             ("pytest a#b && ruff", ["pytest", "ruff"]),  # `#` inside a word is not a comment
             ("2>&1 pytest", ["pytest"]),
             ("FOO=1 2>/dev/null pytest", ["pytest"]),
+            ("ruff check ${SRC}", ["ruff"]),  # `${VAR}` is a word, not a group cut
+            ("pytest -n ${JOBS:-4} tests", ["pytest"]),
+            ("ruff check ${A:-(x)}", ["ruff"]),  # a parenthesis inside `${...}` is not a group cut
+            ("find . -name x -exec rm {} +", ["find"]),  # `{}` inside a word is not a cut
+            ("{ ruff check; }", ["ruff"]),  # a brace group word is not a program
+            ("python3 -I - <<'EOF'\nimport os\nEOF", ["python3"]),  # a heredoc body is dropped first
         )
         for cmd, want in cases:
             self.assertEqual([w for w, _ in _first_words(cmd)], want, cmd)
@@ -522,6 +530,121 @@ class PrepareExtrasTest(unittest.TestCase):
     def test_no_conventions_report_without_docs_folder(self):
         write(self.repo, "CLAUDE.md", "# x\n")
         self.assertNotIn("## Conventions", self.run_main())
+
+
+DEV_SH_FMT = 'case "$1" in\n  fmt)   run ruff format "${@:2}" ;;\n  check) run true ;;\nesac\n'
+DEV_SH_NO_FMT = 'case "$1" in\n  check) run true ;;\nesac\n'
+FMT_KEY = "dev_format_cmd"
+DEV_SH_FMT_CMD = "cs-qrun -- scripts/dev.sh fmt"
+RUFF_FMT_CMD = "cs-qrun -- .venv/bin/ruff format"
+
+
+class DevFormatCmdTest(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.repo = os.path.join(t.name, "r")
+        os.makedirs(self.repo)
+        git("init", "-q", self.repo)
+        clear_cache()
+        self.addCleanup(clear_cache)
+
+    def write_dev_sh(self, text):
+        os.makedirs(os.path.join(self.repo, "scripts"), exist_ok=True)
+        write(self.repo, os.path.join("scripts", "dev.sh"), text)
+
+    def write_ruff(self):
+        os.makedirs(os.path.join(self.repo, ".venv", "bin"), exist_ok=True)
+        write(self.repo, os.path.join(".venv", "bin", "ruff"), "")
+
+    def run_main(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            prepare_repo.main(["--dir", self.repo, *args])
+        clear_cache()
+        return out.getvalue()
+
+    def settings(self):
+        with open(os.path.join(self.repo, "pipeline.json")) as fh:
+            return json.load(fh)
+
+    def test_dev_sh_fmt_case_sets_qrun_format_cmd(self):
+        self.write_dev_sh(DEV_SH_FMT)
+        self.run_main()
+        self.assertEqual(self.settings(), {FMT_KEY: DEV_SH_FMT_CMD})
+
+    def test_venv_ruff_sets_qrun_ruff_format_cmd(self):
+        self.write_ruff()
+        self.run_main()
+        self.assertEqual(self.settings(), {FMT_KEY: RUFF_FMT_CMD})
+
+    def test_dev_sh_fmt_case_wins_over_venv_ruff(self):
+        self.write_dev_sh(DEV_SH_FMT)
+        self.write_ruff()
+        self.run_main()
+        self.assertEqual(self.settings(), {FMT_KEY: DEV_SH_FMT_CMD})
+
+    def test_no_known_formatter_writes_no_key(self):
+        self.write_dev_sh(DEV_SH_NO_FMT)
+        self.run_main()
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "pipeline.json")))
+
+    def test_other_keys_kept_when_key_is_added(self):
+        write(self.repo, "pipeline.json", '{\n  "max_tasks": 3,\n  "gates": []\n}\n')
+        self.write_ruff()
+        self.run_main()
+        self.assertEqual(self.settings(), {"max_tasks": 3, "gates": [], FMT_KEY: RUFF_FMT_CMD})
+
+    def test_crlf_pipeline_json_keeps_crlf_endings(self):
+        with open(os.path.join(self.repo, "pipeline.json"), "wb") as fh:
+            fh.write(b'{\r\n  "max_tasks": 3\r\n}\r\n')
+        self.write_ruff()
+        self.run_main()
+        with open(os.path.join(self.repo, "pipeline.json"), "rb") as fh:
+            data = fh.read()
+        self.assertNotIn(b"\n", data.replace(b"\r\n", b""))  # no bare LF
+        self.assertEqual(self.settings(), {"max_tasks": 3, FMT_KEY: RUFF_FMT_CMD})
+
+    def test_existing_value_never_replaced(self):
+        write(self.repo, "pipeline.json", json.dumps({FMT_KEY: "make fmt"}))
+        self.write_dev_sh(DEV_SH_FMT)
+        self.write_ruff()
+        self.run_main()
+        self.assertEqual(self.settings(), {FMT_KEY: "make fmt"})
+
+    def test_explicit_null_value_never_replaced(self):
+        write(self.repo, "pipeline.json", json.dumps({FMT_KEY: None}))
+        self.write_ruff()
+        self.run_main()
+        self.assertEqual(self.settings(), {FMT_KEY: None})
+
+    def test_second_run_changes_nothing(self):
+        self.write_ruff()
+        self.run_main()
+        before = snapshot(self.repo)
+        self.assertIn("already prepared", self.run_main())
+        self.assertEqual(snapshot(self.repo), before)
+
+    def test_dry_run_writes_nothing(self):
+        self.write_dev_sh(DEV_SH_FMT)
+        before = snapshot(self.repo)
+        text = self.run_main("--dry-run")
+        self.assertIn(f'pipeline.json: "{FMT_KEY}": "{DEV_SH_FMT_CMD}"', text)
+        self.assertEqual(snapshot(self.repo), before)
+
+    def test_unparsable_pipeline_json_never_rewritten(self):
+        self.write_ruff()
+        write(self.repo, "pipeline.json", "{ not json")
+        with self.assertRaises(ConfigError):  # the project settings reader names the bad file; nothing is rewritten
+            prepare_repo.prepare(self.repo)
+        with open(os.path.join(self.repo, "pipeline.json")) as fh:
+            self.assertEqual(fh.read(), "{ not json")
+
+    def test_dev_brief_names_the_written_format_cmd(self):
+        self.write_dev_sh(DEV_SH_FMT)
+        self.run_main()
+        note = briefs_notes.dev_format_note(types.SimpleNamespace(dir=self.repo))
+        self.assertIn(f"`{DEV_SH_FMT_CMD}`", note)
 
 
 if __name__ == "__main__":

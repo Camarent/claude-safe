@@ -41,7 +41,7 @@ class InputsAfterOutputsTest(unittest.TestCase):
 
     def test_edit_task_inputs_field_sets_the_inputs_line(self):
         txt = "# t1\nPredicted paths: a.py\nInputs: old.csv\n"
-        got = cli_plan_batch._apply_fields(self.d, [], None, T1, [("inputs", MADE)], txt)
+        got = cli_plan_batch.apply_fields(self.d, [], None, T1, [("inputs", MADE)], txt)
         self.assertIn(f"Inputs: {MADE}\n", got)
         self.assertNotIn("old.csv", got)
 
@@ -51,7 +51,7 @@ class InputsAfterOutputsTest(unittest.TestCase):
 
     def test_edit_task_inputs_field_adds_a_missing_line(self):
         txt = "# t1\nPredicted paths: a.py\n"
-        got = cli_plan_batch._apply_fields(self.d, [], None, T1, [("inputs", MADE)], txt)
+        got = cli_plan_batch.apply_fields(self.d, [], None, T1, [("inputs", MADE)], txt)
         self.assertIn(f"Inputs: {MADE}\n", got)
 
 

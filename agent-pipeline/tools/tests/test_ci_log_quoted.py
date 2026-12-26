@@ -16,7 +16,7 @@ class TestLogTailQuoted(unittest.TestCase):
     def tail(self, out, n=5):
         run = {"name": "ci", "id": 1}
         done = SimpleNamespace(returncode=0, stdout=out, stderr="")
-        with mock.patch.object(pr_base, "_run", return_value=done):
+        with mock.patch.object(pr_base, "run", return_value=done):
             return pr_checks._run_log_tail("repo", run, n, pr_checks.PR_FAILED_NAMES_DEFAULT)
 
     def test_every_log_line_is_quoted(self):

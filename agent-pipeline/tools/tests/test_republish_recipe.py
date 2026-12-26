@@ -10,7 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import PUBLISH_KEY, SCRATCH_DIR, WORK_DIR, ConfigError, publish_entries
-from pipeline.phases import _publish_steps
+from pipeline.phases_publish import publish_steps
 
 URL = "https://claude.ai/artifact/course-a-page"
 OTHER = "https://claude.ai/artifact/other"
@@ -38,7 +38,7 @@ class RepublishRecipe(unittest.TestCase):
             pub=True,
             pub_line=pub_line,
         )
-        return [s for batch in _publish_steps(c) for s in batch]
+        return [s for batch in publish_steps(c) for s in batch]
 
     def prompt(self, entries, pub_line=PUB_LINE):
         (step,) = self.steps(entries, pub_line)

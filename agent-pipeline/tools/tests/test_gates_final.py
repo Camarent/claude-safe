@@ -10,7 +10,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
 from audit import final_check, taskgates
-from pipeline import phases, plan_check
+from pipeline import phases, phases_test, plan_check_feature
 from pipeline.configuration import FINAL_GATES_KEY, MERGE_GATES_KEY, ConfigError, all_gates_of, final_gates_of, gates_of, project
 from tests.support.gates_merge import Base
 
@@ -66,7 +66,7 @@ class ConfigTest(FinalBase):
         self.cfg.pop(MERGE_GATES_KEY)
         self.write_cfg()
         a = argparse.Namespace(stage="s", dir=self.t, feature=None)
-        step = phases._final_test_step(a, project(self.t), "task-1", "final-test", {"DONE"}, {"PASS"})
+        step = phases_test._final_test_step(a, project(self.t), "task-1", "final-test", {"DONE"}, {"PASS"})
         self.assertEqual(step["agent"], "script")
 
 
@@ -105,7 +105,7 @@ class PlanCheckTest(FinalBase):
     def test_a_bad_final_gate_command_is_a_plan_problem_named_with_its_key(self):
         self.cfg[FINAL_GATES_KEY] = [{"name": "heavy", "cmd": "bash scripts/missing-final.sh"}]
         self.write_cfg()
-        probs = plan_check._gate_command_problems(argparse.Namespace(dir=self.t))
+        probs = plan_check_feature._gate_command_problems(argparse.Namespace(dir=self.t))
         self.assertTrue(any("gates_final `heavy`" in p for p in probs), probs)
 
 

@@ -3,7 +3,7 @@
 import re
 
 from .errors import ConfigError
-from .publish import _escapes_project
+from .publish import escapes_project
 
 RELEASE_KEY = "release"  # the PROJECT_DEFAULTS key: the opt-in release section (None = no release step)
 RELEASE_SCRIPT_KEY = "release_script"  # the older release hook; a project with it set is released through it
@@ -26,7 +26,6 @@ RELEASE_DEFAULT_TYPES = {
     "chore": "patch",
 }  # commit type -> level; any other type (docs, test, ...) = no release
 RELEASE_LEVELS = ("patch", "minor", "major")  # the bump levels, lowest first
-RELEASE_MAJOR_MARK = "!"  # a conventional title with this after the type (`feat!: x`) = major
 RELEASE_BREAKING_NOTE = "BREAKING CHANGE"  # a title containing this = major
 RELEASE_DEFAULT_COUNT = 1  # matches a version file must hold when `count` is not given
 RELEASE_WORKFLOW_DIR = ".github/workflows"  # where `extra_workflow` names a file (prepare_checks.release_problems checks it)
@@ -54,7 +53,7 @@ def _check_version_file(entry, index: int) -> dict:
     if not isinstance(entry, dict) or not isinstance(entry.get(RELEASE_FILE_PATH), str) or not entry[RELEASE_FILE_PATH]:
         raise ConfigError(f"{where} needs a non-empty `{RELEASE_FILE_PATH}` (a repo-relative file)")
     path = entry[RELEASE_FILE_PATH]
-    if _escapes_project(path):
+    if escapes_project(path):
         raise ConfigError(f"{where}: `{RELEASE_FILE_PATH}` {path!r} must be a relative path inside the project (no leading / and no ..)")
     pattern = entry.get(RELEASE_FILE_PATTERN)
     if not isinstance(pattern, str):
@@ -103,7 +102,7 @@ def release_entries(cfg) -> dict | None:
         raise ConfigError(f"pipeline.json: `release.{RELEASE_EXTRA_WORKFLOW}` must be a workflow file name string, got {extra_workflow!r}")
     types = _check_types(raw.get(RELEASE_TYPES, RELEASE_DEFAULT_TYPES))
     host_template = raw.get(RELEASE_HOST_TEMPLATE, RELEASE_DEFAULT_HOST_TEMPLATE)
-    if not isinstance(host_template, str) or _escapes_project(host_template):
+    if not isinstance(host_template, str) or escapes_project(host_template):
         raise ConfigError(f"pipeline.json: `release.{RELEASE_HOST_TEMPLATE}` must be a glob inside the project, got {host_template!r}")
     return {
         RELEASE_VERSION_FILES: [_check_version_file(entry, i) for i, entry in enumerate(files)],

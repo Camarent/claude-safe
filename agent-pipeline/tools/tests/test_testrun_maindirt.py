@@ -8,9 +8,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
-import wt
 from audit import taskgates
-from pipeline import briefs
+from pipeline import briefs, briefs_notes, worktree_base
 from pipeline.configuration import BLOCKED, FAIL
 from pipeline.configuration.limits import MAIN_DIRT_REWORK_NOTE, MAIN_WRITE_NOTE
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -44,7 +43,7 @@ class OutsideVerdictTest(unittest.TestCase):
 class RunMainDirtTest(unittest.TestCase):
     def setUp(self):
         self.d = box()
-        p = mock.patch.object(wt, "live_job", return_value=True)
+        p = mock.patch.object(worktree_base, "live_job", return_value=True)
         p.start()
         self.addCleanup(p.stop)
 
@@ -68,7 +67,7 @@ class RunMainDirtTest(unittest.TestCase):
 class TaskgatesMainDirtTest(unittest.TestCase):
     def setUp(self):
         self.d = box()
-        p = mock.patch.object(wt, "live_job", return_value=True)
+        p = mock.patch.object(worktree_base, "live_job", return_value=True)
         p.start()
         self.addCleanup(p.stop)
 
@@ -96,21 +95,21 @@ class ReworkNoteMainDirtTest(unittest.TestCase):
 
     def test_main_dirt_report_adds_worktree_rule(self):
         path = self.rework_file(MAIN_NOTE + "\n")
-        self.assertTrue(briefs._main_dirt_report(path))
-        note = briefs.rework_note(path, briefs._main_dirt_report(path))
+        self.assertTrue(briefs_notes.main_dirt_report(path))
+        note = briefs.rework_note(path, briefs_notes.main_dirt_report(path))
         self.assertIn(MAIN_DIRT_REWORK_NOTE, note)
         self.assertTrue(note.endswith(MAIN_DIRT_REWORK_NOTE))
 
     def test_no_main_dirt_is_byte_identical(self):
         path = self.rework_file("FAIL: a test broke\n")
-        self.assertFalse(briefs._main_dirt_report(path))
+        self.assertFalse(briefs_notes.main_dirt_report(path))
         plain = briefs.rework_note(path)
         self.assertEqual(plain, briefs.rework_note(path, False))
         self.assertNotIn(MAIN_DIRT_REWORK_NOTE, plain)
         self.assertEqual(plain, f" Rework: fix the findings in {path} first. Fix ALL of them in one pass; they are verbatim below:\nFAIL: a test broke\n\n")
 
     def test_missing_file_no_flag_unchanged(self):
-        self.assertEqual(briefs._main_dirt_report(""), False)
+        self.assertEqual(briefs_notes.main_dirt_report(""), False)
         self.assertEqual(briefs.rework_note(""), "")
 
 

@@ -5,12 +5,12 @@ PLR0913	agent-pipeline/tools/localmodel/agent_files.py	agent_files	1
 PLR0913	agent-pipeline/tools/localmodel/localdev.py	_code_report	1
 PLR0913	agent-pipeline/tools/localmodel/localdev.py	_code_summary	1
 PLR0913	agent-pipeline/tools/merge_wave.py	_gate_results	1
-PLR0913	agent-pipeline/tools/pipeline/audit_format.py	_audit_prompt	1
+PLR0913	agent-pipeline/tools/pipeline/audit_format.py	audit_prompt	1
 PLR0913	agent-pipeline/tools/pipeline/audit_phases.py	_audit_step	1
 PLR0913	agent-pipeline/tools/pipeline/audit_phases.py	_fix_phases	1
 PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	_after_fix_merge	1
-PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	_fix_gate	1
-PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	_merger_path	1
+PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	fix_gate	1
+PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	merger_path	1
 PLR0913	agent-pipeline/tools/pipeline/pr_ready.py	ready_text	1
 PLR0913	agent-pipeline/tools/pipeline/pr_release.py	_write_bump	1
 PLR0913	agent-pipeline/tools/pipeline/provider_vibe.py	_outcome	1
@@ -20,4 +20,4 @@ PLR0913	agent-pipeline/tools/pipeline/provider_vibe.py	run	1
 PLR0913	agent-pipeline/tools/pipeline/requests.py	_request_action	1
 PLR0913	agent-pipeline/tools/pipeline/routed_session.py	session	1
 PLR0913	agent-pipeline/tools/pipeline/session.py	session	1
-PLR0913	agent-pipeline/tools/pipeline/steps_review.py	_after_reviewer	1
+PLR0913	agent-pipeline/tools/pipeline/steps_review.py	after_reviewer	1

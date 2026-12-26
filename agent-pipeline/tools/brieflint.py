@@ -21,7 +21,8 @@ from pipeline.configuration import (
     RESEARCH_TYPE_RE,
 )
 from pipeline.plan_files import paths_in
-from pipeline.plan_rules import main_checkout_problems, untracked_problems
+from pipeline.plan_rules_done import main_checkout_problems
+from pipeline.plan_rules_gates import untracked_problems
 
 OWNER_CITE_RE = re.compile(r"\bA[1-5]\b|(?i:\bowner\b)(?!\s*:)")  # an owner label (A1-A5) or the word `owner` in prose; not an `owner:` header
 JQ_RE = re.compile(r"\bjq\b(?:\s+-\S+)*\s+(?:'([^']*)'|\"([^\"]*)\")\s+([\w./-]+\.json)\b")

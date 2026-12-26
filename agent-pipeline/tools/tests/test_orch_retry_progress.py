@@ -9,7 +9,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, cli_retry
+from pipeline import cli_retry, worktree_refresh
 
 
 class RetryProgressTest(unittest.TestCase):
@@ -28,12 +28,12 @@ class RetryProgressTest(unittest.TestCase):
         a = types.SimpleNamespace(dir="/d", stage="s", step="step-a")
         err, out = Err(), io.StringIO()
         with (
-            unittest.mock.patch.object(cli_orch.worktree, "refresh", side_effect=fake_refresh),
+            unittest.mock.patch.object(worktree_refresh, "refresh", side_effect=fake_refresh),
             unittest.mock.patch.object(cli_retry, "append_event"),
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(out),
         ):
-            cli_retry._refresh_job(a, "unused.jsonl")
+            cli_retry.refresh_job(a, "unused.jsonl")
         progress_form = "orch: retry step-a: rebasing the job branch onto the stage branch"
         progress = next((i for i, (kind, text) in enumerate(events) if kind == "stderr" and progress_form in text), -1)
         self.assertNotEqual(progress, -1, "progress line missing from stderr")
@@ -45,12 +45,12 @@ class RetryProgressTest(unittest.TestCase):
         res = {"rebased": ["main"], "discarded": []}
         err, out = io.StringIO(), io.StringIO()
         with (
-            unittest.mock.patch.object(cli_orch.worktree, "refresh", return_value=res),
+            unittest.mock.patch.object(worktree_refresh, "refresh", return_value=res),
             unittest.mock.patch.object(cli_retry, "append_event"),
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(out),
         ):
-            cli_retry._refresh_job(a, "unused.jsonl")
+            cli_retry.refresh_job(a, "unused.jsonl")
         self.assertEqual(json.loads(out.getvalue()), {"refreshed": "step-a", **res})
         self.assertIn(cli_retry.REFRESH_PROGRESS.format(step="step-a"), err.getvalue())
 

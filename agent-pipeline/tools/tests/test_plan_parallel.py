@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check, plan_check_publish
 from pipeline.configuration import WORK_DIR
 from pipeline.plan_late_wave import late_wave_problems
 from pipeline.plan_parallel import PARALLEL_WARN_PREFIX, parallel_candidates
@@ -65,9 +65,9 @@ class ParallelCandidatesTest(unittest.TestCase):
     def test_same_wave_overlap_still_error(self):
         # merge-safety rule unchanged: same-wave overlap is an error, same-wave disjoint is not
         overlap = [self.task(1, "src/a.py", 2), self.task(2, "src/a.py", 2)]
-        self.assertEqual(len(plan_check._overlap_problems(self.d, overlap)), 1)
+        self.assertEqual(len(plan_check_publish.overlap_problems(self.d, overlap)), 1)
         disjoint = [self.task(1, "src/a.py", 2), self.task(2, "src/b.py", 2)]
-        self.assertEqual(plan_check._overlap_problems(self.d, disjoint), [])
+        self.assertEqual(plan_check_publish.overlap_problems(self.d, disjoint), [])
 
     def test_late_task_kept_by_chain_gives_no_hint(self):
         # task-3 sits in wave 3 because its depends chain (task-1 -> task-2 -> task-3) needs it there: no hint with the disjoint wave-1 task-4

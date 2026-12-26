@@ -200,10 +200,6 @@ vulture, bandit, complexity gate, gitleaks over the full history) is green. Befo
 checks locally with `scripts/dev.sh` (`check`, which also runs shellcheck and hadolint through `shlint`, `cov`, `dead`, `sec`, `ccn`); `scripts/pr-gate.sh` (`cs-pr-gate`) adds the
 container suite, which CI does not run (it needs the `claude-safe:rust` image).
 
-Deferred (decided, not done):
-- Devs using `lp nav` more: the audit finds file rereads too rarely to be worth the push; revisit after phases 1 to 3.
-- Removing the local-model gate judge step when the model is down: it costs 0 s and only adds log noise; not worth a code path.
-
 ### Pipeline hardening notes
 
 Decisions of the pipeline-hardening stage, one section per problem: `docs/decisions.md`.

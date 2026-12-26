@@ -5,14 +5,14 @@ import json
 import os
 from contextlib import redirect_stderr
 
-from . import plan_check, plan_covers, plan_derive, plan_insert
+from . import plan_check_stage, plan_check_task, plan_covers, plan_derive, plan_insert
 from . import plan_files as pf
 from .util import read_text
 
 RECOMPUTED_BY = frozenset({"done", "test", "also"})  # an edit of one of these fields derives Predicted paths and Affected tests again
 
 
-def _batch_args(a, i, t, parser):
+def batch_args(a, i, t, parser):
     """-> the parsed `task` arguments of batch entry I (the same parser as `cs-plan task`). An argument error is a PlanError."""
     if not isinstance(t, dict) or not {"before", "stage", "dir"}.isdisjoint(t):
         raise pf.PlanError(f"task #{i} must be a JSON object without `before`, `stage` or `dir`")
@@ -71,7 +71,7 @@ def cmd_batch(a, parser, run_task) -> int:
         raise pf.PlanError(f"{a.file} is not valid JSON: {e}") from None
     if not isinstance(tasks, list):
         raise pf.PlanError(f"{a.file} must hold a JSON list of tasks")
-    parsed = [_batch_args(a, i, t, parser) for i, t in enumerate(tasks, 1)]
+    parsed = [batch_args(a, i, t, parser) for i, t in enumerate(tasks, 1)]
     d = pf.stage_dir(a)
     snap = _snapshot(d)
     for i, b in enumerate(parsed, 1):
@@ -100,11 +100,11 @@ def _check_dep(by, tid, dep):
     """Raise PlanError when DEP cannot be a dependency of TID: unknown, the task itself, or a cycle."""
     if dep not in by or dep == tid:
         raise pf.PlanError(f"depends on unknown {dep}" if dep != tid else f"{tid} cannot depend on itself")
-    if plan_insert._reaches(by, dep, tid):
+    if plan_insert.reaches(by, dep, tid):
         raise pf.PlanError(f"cycle: {dep} depends on {tid}")
 
 
-def _add_depends(d, ents, e, tid, spec):
+def add_depends(d, ents, e, tid, spec):
     """edit-task --depends: add the named tasks to E's dependencies. Each must exist, not be the task itself and not depend on it (no cycle). A dependency in the same or a later wave moves the task (and the tasks that depend on it) to the wave after it, like `task --before`; a started task cannot move. -> [(task id, old wave, new wave)] of the tasks that moved."""
     if e is None:
         raise pf.PlanError(f"{tid} is not in TASKS.md")
@@ -114,7 +114,7 @@ def _add_depends(d, ents, e, tid, spec):
         _check_dep(by, tid, dep)
         if dep not in e["depends"]:
             e["depends"] = [*e["depends"], dep]
-    plan_insert._shift_waves(ents, pf.started_tasks(d))
+    plan_insert.shift_waves(ents, pf.started_tasks(d))
     return [(x["id"], old[x["id"]], x["wave"]) for x in ents if x["wave"] != old[x["id"]]]
 
 
@@ -123,7 +123,7 @@ def _depends_report(d, ents, e, moved, had_deps):
     out = [f"{e['id']} now depends on {', '.join(e['depends']) or 'nothing'}"]
     out += [f"{t} moved from wave {w0} to wave {w1}" for t, w0, w1 in moved]
     moved_ids = tuple(t for t, _w0, _w1 in moved)
-    out += [p for p in plan_check.check_stage(d)[1] if moved_ids and p.startswith(moved_ids)]
+    out += [p for p in plan_check_stage.check_stage(d)[1] if moved_ids and p.startswith(moved_ids)]
     if not had_deps:
         out.append(
             "note: no task had a dependency before, so the stage now runs in dependency mode (a stuck task no longer stops the stage; a task whose dependency is not merged is held)"
@@ -133,7 +133,7 @@ def _depends_report(d, ents, e, moved, had_deps):
     return out
 
 
-def _apply_fields(d, ents, e, tid, pairs, txt):
+def apply_fields(d, ents, e, tid, pairs, txt):
     """edit-task --field/--value: -> the task file text with every field set (an unknown field or a paths clash is a PlanError). The first `test` value replaces the first Test line; each further `test` value in the same call adds its own Test line."""
     seen_test = False
     pairs = list(pairs)
@@ -160,7 +160,7 @@ def _apply_fields(d, ents, e, tid, pairs, txt):
 
 def _recompute(d, ents, e, tid, old, txt, given):
     """After a done, test or also edit: Predicted paths and Affected tests are derived again from the new text (a --field paths or --field affected given in the same call is kept as written). A paths clash with a task of the same wave is a PlanError."""
-    repo = plan_check.repo_of(d)
+    repo = plan_check_task.repo_of(d)
     if "paths" not in given:
         val = ", ".join(plan_derive.recomputed_paths(old, txt, repo))
         _check_new_paths(d, ents, e, tid, val)
@@ -170,12 +170,12 @@ def _recompute(d, ents, e, tid, old, txt, given):
     return txt
 
 
-def _after_depends(d, ents, e, moved, had_deps, asked):
+def after_depends(d, ents, e, moved, had_deps, asked):
     """After an edit-task: rewrite the `Wave:` line of each moved task file, the `Depends:` line of the edited task, and, when --depends was given, print the report."""
     ids = {t for t, _w0, _w1 in moved}
     for x in (x for x in ents if x["id"] in ids):
-        plan_insert._set_wave(d, x)
+        plan_insert.set_wave(d, x)
     if e:
-        plan_insert._set_depends(d, e)
+        plan_insert.set_depends(d, e)
     if asked:
         print("\n".join(_depends_report(d, ents, e, moved, had_deps)))

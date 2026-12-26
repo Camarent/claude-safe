@@ -8,7 +8,7 @@ When N itself has started the new task cannot go ahead of it: it takes the next 
 import os
 import re
 
-from . import plan_check, plan_derive
+from . import plan_check_stage, plan_check_task, plan_derive
 from . import plan_files as pf
 from .configuration import project
 from .util import read_text, write_text
@@ -18,7 +18,7 @@ TASK_REF_BEFORE = re.compile(r"task-\d+/\Z")  # a task id and a slash right befo
 TASK_ID = re.compile(r"task-\d+")  # started_tasks also returns step ids such as `final-test`
 
 
-def _reaches(by, start, goal):
+def reaches(by, start, goal):
     """True when GOAL is START or one of its (transitive) dependencies."""
     seen, todo = set(), [start]
     while todo:
@@ -39,7 +39,7 @@ def _renumber_map(ents, before, started):
     return {t: f"task-{int(t[5:]) + 1}" for t in later}
 
 
-def _shift_waves(ents, started):
+def shift_waves(ents, started):
     """Move tasks to the wave after their dependencies (until stable). Refuses a started task that would have to move."""
     by = {e["id"]: e for e in ents}
     moved = True
@@ -67,7 +67,7 @@ def _check_deps(ents, target, deps):
     for dep in deps:
         if dep not in by:
             raise pf.PlanError(f"depends on unknown {dep}")
-        if _reaches(by, dep, target):
+        if reaches(by, dep, target):
             raise pf.PlanError(f"cycle: {dep} depends on {target}, which would wait for the new task")
 
 
@@ -90,13 +90,13 @@ def _rename_files(d, ren):
             write_text(f, TASK_REF.sub(lambda m: _ref_target(m, ren), read_text(f)))
 
 
-def _set_wave(d, e):
+def set_wave(d, e):
     f = os.path.join(d, e["id"] + ".md")
     if os.path.exists(f):
         write_text(f, re.sub(r"(?m)^Wave: W\d+", f"Wave: W{e['wave']}", read_text(f), count=1))
 
 
-def _set_depends(d, e):
+def set_depends(d, e):
     """Keep the `Depends:` line of task-N.md equal to the TASKS.md bullet depends; the file is written only when the line changes."""
     f = os.path.join(d, e["id"] + ".md")
     if os.path.exists(f):
@@ -112,7 +112,7 @@ def _chain_overlaps(ents, new, paths, old_paths):
     by = {e["id"]: e for e in ents}
     by[new["id"]] = new
     for e in ents:
-        if e["wave"] >= new["wave"] or _reaches(by, new["id"], e["id"]) or _reaches(by, e["id"], new["id"]):
+        if e["wave"] >= new["wave"] or reaches(by, new["id"], e["id"]) or reaches(by, e["id"], new["id"]):
             continue
         if pf.wave_conflict(new_modes, old_paths[e["id"]]):
             new["depends"] = [*new["depends"], e["id"]]
@@ -180,7 +180,7 @@ def _plan(a, d, ents, before, paths):
         "depends": [ren.get(x, x) for x in deps],
     }
     settle_wave(ents, new, paths, old_paths, a.wave, fallback)
-    _shift_waves([*ents, new], started)
+    shift_waves([*ents, new], started)
     _check_overlap(ents, new, paths, old_paths)
     return new, ren, old_wave
 
@@ -193,7 +193,7 @@ def insert_task(a) -> tuple[int, list[str]]:
     if a.id:
         raise pf.PlanError("--before picks the id itself: leave out --id")
     ents = pf.read_entries(d)
-    paths = plan_derive.task_paths(a, plan_check.repo_of(d))
+    paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
     new, ren, old_wave = _plan(a, d, ents, int(a.before), paths)
     a.affected = plan_derive.affected_value(a, paths)
     began = sorted((t for t in pf.started_tasks(pf.stage_dir(a)) if TASK_ID.fullmatch(t) and t != new["id"]), key=lambda t: int(t[5:]))
@@ -209,8 +209,8 @@ def insert_task(a) -> tuple[int, list[str]]:
     write_text(os.path.join(d, new["id"] + ".md"), plan_derive.render_task(new, a, paths, project(a.dir)))
     for e in ents:
         if e["wave"] != old_wave[e["id"]]:
-            _set_wave(d, e)
-        _set_depends(d, e)  # renumbering rewrote the ids in TASKS.md depends: the file lines follow
+            set_wave(d, e)
+        set_depends(d, e)  # renumbering rewrote the ids in TASKS.md depends: the file lines follow
     pf.write_tasks(d, [*ents, new])
     pf.mark_ui(d, paths, project(a.dir))
-    return plan_check.check_stage(d)
+    return plan_check_stage.check_stage(d)

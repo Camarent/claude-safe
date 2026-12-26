@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ops_steps
-from pipeline import phases, pr_base, pr_ops, webskip
+from pipeline import phases_test, pr_base, pr_ops, webskip
 from pipeline.configuration import WEBTEST_SKIP_MARK, webtest_tools_missing
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -38,7 +38,7 @@ class SkipStepTest(unittest.TestCase):
         self.tasks = [{"id": "unit-a", "wave": 1}]
 
     def steps(self, cfg):
-        return [s for g in phases._web_test_phases(self.a, cfg, self.tasks, []) for s in g]
+        return [s for g in phases_test._web_test_phases(self.a, cfg, self.tasks, []) for s in g]
 
     def test_available_tools_dispatch_the_web_tester(self):
         self.assertEqual(self.steps({})[0]["agent"], "web-tester")
@@ -93,7 +93,7 @@ class ReadyBodyTest(unittest.TestCase):
             calls.append(cmd)
             return SimpleNamespace(returncode=0, stdout="Body.", stderr="")
 
-        with mock.patch.object(pr_base, "_run", side_effect=fake):
+        with mock.patch.object(pr_base, "run", side_effect=fake):
             pr_ops.append_body("/r", "br", "UNVERIFIED-WEB: skipped")
         edit = next(c for c in calls if c[:3] == ["gh", "pr", "edit"])
         self.assertIn("Body.\n\nUNVERIFIED-WEB: skipped", edit)

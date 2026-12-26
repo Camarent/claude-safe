@@ -3,6 +3,7 @@
 import fnmatch
 import os
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 from . import task_text
@@ -18,7 +19,7 @@ AFFECTED_PIN_CAP = 5  # most `affected-pin:` warnings one task gets
 CLI_ADD_RE = re.compile(r"\b(?:add|new)\b[^.;\n]*?(--[a-z][\w-]*)", re.IGNORECASE)
 
 
-def _test_files(repo):
+def test_files(repo) -> Iterator[tuple[str, str]]:
     """Yield (path, rel) of each test file under REPO (the SCOPE_TEST_RE names), the plan's skip dirs left out."""
     for root, dirs, files in os.walk(repo):
         dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
@@ -28,24 +29,24 @@ def _test_files(repo):
                 yield os.path.join(root, f), rel
 
 
-def _runs_test(rel, tokens) -> bool:
+def runs_test(rel, tokens) -> bool:
     """True when a Test:/Affected tests: word TOKENS runs the file REL: its path, its bare name, or a glob that matches it."""
     base = os.path.basename(rel)
     return any(t in (rel, base) or ("*" in t and (fnmatch.fnmatch(rel, t) or fnmatch.fnmatch(base, t))) for t in tokens)
 
 
-def _pin_names(text) -> set[str]:
+def pin_names(text) -> set[str]:
     """Names a task adds: Outputs basenames plus new plain names (no `/`, no extension) its Goal:/Done: lines create."""
     names = {os.path.basename(p) for p in task_outputs(text)}
-    return names | {n for n in _created_names(text) if "/" not in n and "." not in n}
+    return names | {n for n in created_names(text) if "/" not in n and "." not in n}
 
 
-def _test_pin_warnings(repo, names, tokens, tid) -> list[str]:
+def test_pin_warnings(repo, names, tokens, tid) -> list[str]:
     """`affected-pin:` warnings for each test file that pins a NAME but is run by no Test:/Affected tests: TOKEN."""
     probs = []
     rx = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names))) + r")\b")
-    for path, rel in _test_files(repo):
-        if _runs_test(rel, tokens):
+    for path, rel in test_files(repo):
+        if runs_test(rel, tokens):
             continue
         try:
             hit = rx.search(Path(path).read_text(encoding="utf-8", errors="ignore"))
@@ -60,7 +61,7 @@ def _test_pin_warnings(repo, names, tokens, tid) -> list[str]:
     return probs
 
 
-def _cli_pin_warning(text, affected, tid) -> list[str]:
+def cli_pin_warning(text, affected, tid) -> list[str]:
     """The `affected-pin:` warning when Goal:/Done: adds a `--flag` and Affected tests: names no test file that builds the args namespace."""
     goal = " ".join(value for _, value in task_text.lines(text, "Goal", "Done"))
     flag = CLI_ADD_RE.search(goal)
@@ -74,15 +75,15 @@ def check_affected_pins(d, tid, repo) -> list[str]:
     text = read_text(os.path.join(d, tid + ".md"))
     affected = task_affected_tests(text).replace("`", " ").replace(",", " ").split()
     tokens = [w.strip("\"'()") for w in " ".join(task_text.field(text, "Test")).split() + affected]
-    names = _pin_names(text)
-    probs = _test_pin_warnings(repo, names, tokens, tid) if names else []
-    return probs + _cli_pin_warning(text, affected, tid)
+    names = pin_names(text)
+    probs = test_pin_warnings(repo, names, tokens, tid) if names else []
+    return probs + cli_pin_warning(text, affected, tid)
 
 
 CREATE_RE = re.compile(r"\b(?:add|new|create)\s+(?:(?:a|an|the)\s+)?(`[^`]+`|[\w./-]+)", re.IGNORECASE)
 
 
-def _created_names(text):
+def created_names(text) -> set[str]:
     """Names the Goal:/Done: lines ask to add: a backticked word, or a path-like word (with `/` or an extension)."""
     names = set()
     for _, value in task_text.lines(text, "Goal", "Done"):

@@ -48,83 +48,19 @@ from pipeline.configuration import (
     WORK_DIR,
 )
 from pipeline.util import run_capture
-from pipeline.util import text_arg as text_arg  # re-exported: test_text_arg checks localdev.text_arg against local.text_arg
 from search.strata import strata_key, strata_model, strata_url
 
 from localmodel.localdev_pack import (
-    DEF_RE as DEF_RE,
-)
-from localmodel.localdev_pack import (
-    ID_RE as ID_RE,
-)
-from localmodel.localdev_pack import (
-    _merge_windows as _merge_windows,
-)
-from localmodel.localdev_pack import (
-    _pack_body as _pack_body,
-)
-from localmodel.localdev_pack import (
-    _pack_hits as _pack_hits,
-)
-from localmodel.localdev_pack import (
-    _pack_judge as _pack_judge,
-)
-from localmodel.localdev_pack import (
-    _pack_log as _pack_log,
-)
-from localmodel.localdev_pack import (
-    _pack_queries as _pack_queries,
-)
-from localmodel.localdev_pack import (
-    _read_only_line as _read_only_line,
-)
-from localmodel.localdev_pack import (
-    _read_only_prompt as _read_only_prompt,
-)
-from localmodel.localdev_pack import (
-    cite_check as cite_check,
-)
-from localmodel.localdev_pack import (
-    goal_identifiers as goal_identifiers,
-)
-from localmodel.localdev_pack import (
-    identifier_hits as identifier_hits,
-)
-from localmodel.localdev_pack import (  # moved names, re-exported here (`X as X`) for the callers and tests of localmodel.localdev
-    log_run as log_run,
-)
-from localmodel.localdev_pack import (
-    pack_task as pack_task,
-)
-from localmodel.localdev_pack import (
-    parse_json_obj as parse_json_obj,
-)
-from localmodel.localdev_pack import (
-    rg_globs as rg_globs,
-)
-from localmodel.localdev_prompt import (  # moved names, re-exported here (`X as X`) for the callers and tests of localmodel.localdev
-    LD_HOME as LD_HOME,
+    log_run,
+    pack_task,
+    read_only_line,
+    read_only_prompt,
 )
 from localmodel.localdev_prompt import (
-    TEST_PREFIX_KEYS as TEST_PREFIX_KEYS,
-)
-from localmodel.localdev_prompt import (
-    _architecture_text as _architecture_text,
-)
-from localmodel.localdev_prompt import (
-    _profile_names as _profile_names,
-)
-from localmodel.localdev_prompt import (
-    command_ok as command_ok,
-)
-from localmodel.localdev_prompt import (
-    load_policy as load_policy,
-)
-from localmodel.localdev_prompt import (
-    parse_header as parse_header,
-)
-from localmodel.localdev_prompt import (
-    system_prompt as system_prompt,
+    command_ok,
+    load_policy,
+    parse_header,
+    system_prompt,
 )
 
 try:
@@ -250,13 +186,13 @@ def read_only_task(a, kind):
     if out.startswith(".."):
         sys.exit("localdev: --out must be inside the current directory")
     before = changed_files(root)
-    prompt = _read_only_prompt(a, kind, out)
+    prompt = read_only_prompt(a, kind, out)
     allowed = ["Read", "Grep", "Glob", f"Edit(/{out})"]
     policy = load_policy()
     system, names = system_prompt(root, [kind], policy, explicit=getattr(a, "profile", None))
     res = run_agent(prompt, root, "Read,Grep,Glob,Edit,Write", allowed, max_turns=min(a.max_turns, policy["max_turns"]), system=system)
     stray = _revert_strays(root, before, out)
-    ok, words, line = _read_only_line(a, kind, out, root, res)
+    ok, words, line = read_only_line(a, kind, out, root, res)
     if stray:
         line += f" reverted-stray={stray}"
     print(line)

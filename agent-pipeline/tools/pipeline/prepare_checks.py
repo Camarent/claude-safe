@@ -35,10 +35,15 @@ from .configuration.release import (
     RELEASE_WORKFLOW_DIR,
     release_entries,
 )
+from .shellwords import strip_heredocs, unquoted_text
 from .util import read_text
 
 BLOCK_RE = re.compile(r"^```" + re.escape(AUDIT_TOOLS_TAG) + r"\s*\n(.*?)^```", re.M | re.S)
 ASSIGN_RE = re.compile(r"^\w+=")
+# the gate cut set, matched on unquoted_text: `||`, `&&`, `|`, `;`, a background `&` (not `2>&1`, `&>f`), newlines and group parens; `{}` in a word and `${...}` are not cuts
+GATE_CUT_RE = re.compile(r"\|\||&&|\||;|(?<![<>])&(?!>)|\n|[()]")
+PARAM_EXPANSION_RE = re.compile(r"\$\{[^}]*\}")  # a `${VAR}` word: its body (`:-(x)`) is not a cut
+GROUP_WORDS = frozenset({"{", "}"})  # a brace group word `{ cmd; }`: not a program
 
 
 def malformed_audit_lines(repo: str) -> list[str]:
@@ -74,9 +79,6 @@ def worktrees_missing(repo: str) -> bool:
     return isinstance(data, dict) and WORKTREES_KEY not in data
 
 
-OPERATOR_TOKENS = frozenset({"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"})  # shell tokens that end a command (prepare_checks._first_words)
-
-
 def _tokens(cmd):
     """-> the shell tokens of CMD, quote-aware, with the operators (`&&`, `;`, `|`, parens, redirects) as tokens of their own; the plain split when the quotes do not balance."""
     try:
@@ -92,36 +94,43 @@ REDIRECT_RE = re.compile(r"\d*[<>]+&?\d*")  # a redirect token as shlex splits i
 
 
 def _segments(cmd):
-    """-> the token lists of the commands of a gate command: split at the operator tokens, redirects dropped with their target and the file descriptor number in front (`2>&1`, `2>/dev/null`)."""
-    toks = _tokens(cmd)
-    segs: list[list[str]] = []
-    cur: list[str] = []
+    """-> the token lists of the commands of a gate command: cut at GATE_CUT_RE on the unquoted text (chain operators, pipes, newlines, group parens outside quotes), each piece tokenized, redirects dropped with their target and the file descriptor number in front (`2>&1`, `2>/dev/null`)."""
+    mask = PARAM_EXPANSION_RE.sub(lambda m: "_" * len(m.group()), unquoted_text(cmd))  # same length as CMD
+    parts, pos = [], 0
+    for m in GATE_CUT_RE.finditer(mask):
+        parts.append(cmd[pos : m.start()])
+        pos = m.end()
+    parts.append(cmd[pos:])
+    return [_redirect_free(_tokens(piece)) for piece in parts]
+
+
+def _redirect_free(toks):
+    """-> the words of one piece's tokens with each redirect dropped, with its target and its file descriptor number."""
+    words: list[str] = []
     skip = False
     for i, t in enumerate(toks):
-        if t in OPERATOR_TOKENS:
-            segs.append(cur)
-            cur, skip = [], False
-        elif skip:
+        if skip:
             skip = False
         elif REDIRECT_RE.fullmatch(t):
             skip = True  # the word after a redirect is its target (`>&` is followed by a descriptor number)
         elif t.isdigit() and i + 1 < len(toks) and REDIRECT_RE.fullmatch(toks[i + 1]):
             continue  # the descriptor number of `2>&1`
         else:
-            cur.append(t)
-    return [*segs, cur]
+            words.append(t)
+    return words
 
 
 def _command_of(seg):
     """-> (program word, tokens) of one command's tokens, minus leading env assignments and shell keywords; None for a builtin or nothing."""
     toks = list(seg)
-    while toks and (ASSIGN_RE.match(toks[0]) or toks[0] in SHELL_KEYWORDS):
+    while toks and (ASSIGN_RE.match(toks[0]) or toks[0] in SHELL_KEYWORDS or toks[0] in GROUP_WORDS):
         toks = [] if toks[0] in ("for", "select", "case") else toks[1:]  # after these comes a variable or a pattern, not a program
     return (toks[0], toks) if toks and toks[0] not in SHELL_BUILTINS else None
 
 
 def _first_words(cmd):
-    """-> [(command word, tokens)] of each command of a gate command (`&&`, `||`, `;`, `|`, subshells; quotes respected), minus env assignments, shell builtins and keywords. A command with a substitution (`$(...)`, backticks) yields only its own first word."""
+    """-> [(command word, tokens)] of each command of a gate command (`&&`, `||`, `;`, `|`, subshells; quotes respected; a heredoc body is dropped first), minus env assignments, shell builtins and keywords. A command with a substitution (`$(...)`, backticks) yields only its own first word."""
+    cmd = strip_heredocs(cmd)
     substituted = "$(" in cmd or "`" in cmd
     segs = [_tokens(cmd)[:1]] if substituted else _segments(cmd)
     return [c for c in map(_command_of, segs) if c]

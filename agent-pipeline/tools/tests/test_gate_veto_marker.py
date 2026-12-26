@@ -1,4 +1,4 @@
-"""steps_gate._gate_veto marker: the judge report written by the REAL writer (escalation_gate.run) with the local model down carries LOCAL_MODEL_DOWN_MARKER, and _gate_veto then calls the Haiku fake. Mutation: change the marker text in the writer only and the test fails."""
+"""steps_gate.gate_veto marker: the judge report written by the REAL writer (escalation_gate.run) with the local model down carries LOCAL_MODEL_DOWN_MARKER, and _gate_veto then calls the Haiku fake. Mutation: change the marker text in the writer only and the test fails."""
 
 import contextlib
 import io
@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import escalation_gate, plan_context
+from localmodel import escalation_gate, plan_context, plan_context_parts
 from pipeline import phase_context, stage_recall, steps_gate
 from pipeline.configuration import LOCAL_MODEL_DOWN_MARKER
 
@@ -54,7 +54,7 @@ class GateVetoMarkerTest(unittest.TestCase):
             return "haiku veto reason"
 
         a = SimpleNamespace(stage="s", dir=self.d, session=None)
-        r = steps_gate._gate_veto(a, {"id": "task-1"}, {"file": self.fail_file}, {"file": str(rep)}, haiku=fake_haiku)
+        r = steps_gate.gate_veto(a, {"id": "task-1"}, {"file": self.fail_file}, {"file": str(rep)}, haiku=fake_haiku)
         self.assertEqual(len(calls), 1)
         self.assertIn(LOCAL_MODEL_DOWN_MARKER, calls[0])  # the fake saw the real writer's model-down report
         self.assertEqual(r["action"], "ask_main")
@@ -66,13 +66,13 @@ class GateVetoMarkerTest(unittest.TestCase):
         rep.write_text("VERDICT: FAIL\njudge FAIL: brief broken\n", encoding="utf-8")
         calls: list[str] = []
         a = SimpleNamespace(stage="s", dir=self.d, session=None)
-        r = steps_gate._gate_veto(a, {"id": "task-1"}, {"file": self.fail_file}, {"file": str(rep)}, haiku=lambda p: calls.append(p) or "haiku veto reason")
+        r = steps_gate.gate_veto(a, {"id": "task-1"}, {"file": self.fail_file}, {"file": str(rep)}, haiku=lambda p: calls.append(p) or "haiku veto reason")
         self.assertEqual(calls, [])
         self.assertIn("brief broken", r["message"])
 
     def _model_down_digest(self):
         """The file-digest lines as plan_context._model_digest writes them when model_files raises OSError (the local model is down)."""
-        with mock.patch.object(plan_context, "model_files", side_effect=OSError("local model down")):
+        with mock.patch.object(plan_context_parts, "model_files", side_effect=OSError("local model down")):
             return plan_context._model_digest(self.d, [self.d], "goal\npath", {})
 
     def test_phase_digest_falls_back_on_the_real_model_down_digest(self):
@@ -86,7 +86,7 @@ class GateVetoMarkerTest(unittest.TestCase):
         with (
             mock.patch.object(plan_context, "strata_up", return_value=True),
             mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
-            mock.patch.object(plan_context, "model_files", side_effect=OSError("local model down")),
+            mock.patch.object(plan_context_parts, "model_files", side_effect=OSError("local model down")),
         ):
             lines = plan_context._phase_digest(self.d, "goal\npath", {"mode": "section"}, fallback=fallback)
         self.assertEqual(len(calls), 1)

@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY
-from pipeline.steps import history
+from pipeline.steps_history import history
 
 TASK_3 = "task-3"
 

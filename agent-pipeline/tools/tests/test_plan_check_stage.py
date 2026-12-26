@@ -1,4 +1,4 @@
-"""Characterization tests for plan_check.check_stage: each problem line."""
+"""Characterization tests for plan_check_stage.check_stage: each problem line."""
 
 import json
 import os
@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_check_publish
+from pipeline import plan_check, plan_check_publish, plan_check_stage, plan_check_task
 from pipeline.configuration import NEEDS_PREFIX, TEST_ROOT_PREFIX, TEST_WRAP_PREFIX
 
 WIRED_PREFIXES = (TEST_ROOT_PREFIX, TEST_WRAP_PREFIX, NEEDS_PREFIX)
@@ -35,8 +35,8 @@ class CheckStageTest(unittest.TestCase):
         with open(os.path.join(self.root, "pipeline.json"), "w", encoding="utf-8") as f:
             json.dump({"publish": {"https://x/a": {"cwd": cwd, "build": build, "page": "i.html"}}}, f)
         self.write("TASKS.md", tasks_text)
-        with mock.patch.object(plan_check_publish, "_stage_produced", return_value=produced):
-            return plan_check.publish_problems(self.d, [])
+        with mock.patch.object(plan_check_publish, "stage_produced", return_value=produced):
+            return plan_check_publish.publish_problems(self.d, [])
 
     def shared_stage(self, n):
         """n tasks, all in wave 1, all listing web/i18n/en.json."""
@@ -47,20 +47,20 @@ class CheckStageTest(unittest.TestCase):
         return ents
 
     def test_shared_warns_three_tasks(self):
-        got = plan_check.shared_warnings(self.d, self.shared_stage(3))
+        got = plan_check_publish.shared_warnings(self.d, self.shared_stage(3))
         self.assertEqual(len(got), 1)
         self.assertIn(f"shared: web/i18n/en.json is listed by {task_id(1)}, {task_id(2)}, {task_id(3)} (3 tasks in wave 1)", got[0])
         self.assertEqual(plan_check.errors_of(got), [])
 
     def test_shared_warns_two_tasks_of_one_wave(self):
-        got = plan_check.shared_warnings(self.d, self.shared_stage(2))
+        got = plan_check_publish.shared_warnings(self.d, self.shared_stage(2))
         self.assertEqual(len(got), 1)
         self.assertIn(f"listed by {task_id(1)}, {task_id(2)} (2 tasks in wave 1)", got[0])
 
     def test_publish_problem_without_publish_line(self):
         got = self.publish_config("# Stage\n", ["course/lesson.md"])
         self.assertEqual(len(got), 1)
-        self.assertTrue(got[0].startswith(plan_check.PUBLISH_PROBLEM_PREFIX))
+        self.assertTrue(got[0].startswith(plan_check_publish.PUBLISH_PROBLEM_PREFIX))
         self.assertEqual(plan_check.errors_of(got), got)  # a problem: it fails the check
 
     def test_publish_scope_follows_the_build_command(self):
@@ -93,8 +93,8 @@ class CheckStageTest(unittest.TestCase):
             mock.patch.object(plan_check_publish, "read_entries", return_value=first),
             mock.patch.object(plan_check_publish, "task_paths", return_value=["course/a.md"]),
         ):
-            self.assertEqual(plan_check.publish_problems(phases[0], []), [])  # mid phase: the last phase checks
-            self.assertEqual(len(plan_check.publish_problems(phases[1], [])), 1)  # the last phase sees phase 1's paths
+            self.assertEqual(plan_check_publish.publish_problems(phases[0], []), [])  # mid phase: the last phase checks
+            self.assertEqual(len(plan_check_publish.publish_problems(phases[1], [])), 1)  # the last phase sees phase 1's paths
 
     def rules_stage(self, tasks):
         """tasks: {task id: task file text}. Writes pipeline.json (test_roots, test_wrap, docs_dir), docs/m.md and the stage; -> check_stage problems."""
@@ -111,7 +111,7 @@ class CheckStageTest(unittest.TestCase):
         self.write("TASKS.md", "## Tasks\n" + "".join(f"- [ ] {t} stage - owner: haiku - review: wave W1, haiku\n" for t in tasks))
         for t, text in tasks.items():
             self.write(f"{t}.md", f"# {t}\n{text}")
-        return plan_check.check_stage(self.d, repo=self.root)[1]
+        return plan_check_stage.check_stage(self.d, repo=self.root)[1]
 
     def test_each_wired_rule_reaches_the_stage_result(self):
         probs = self.rules_stage(
@@ -152,7 +152,7 @@ class CheckStageTest(unittest.TestCase):
         self.assertEqual([p for p in self.rules_stage(tasks) if p.startswith("phase-size:")], [])
 
     def test_missing_tasks_md(self):
-        self.assertEqual(plan_check.check_stage(self.d), (0, [f"{self.d}/TASKS.md missing"]))
+        self.assertEqual(plan_check_stage.check_stage(self.d), (0, [f"{self.d}/TASKS.md missing"]))
 
     def test_problem_lines(self):
         self.write(
@@ -168,7 +168,7 @@ class CheckStageTest(unittest.TestCase):
         )
         for n in (1, 2, 3, 4):
             self.write(f"task-{n}.md", "Predicted paths: src/shared/\n" if n in (1, 2) else f"Predicted paths: src/p{n}/\n")
-        n, probs = plan_check.check_stage(self.d, repo=self.root)
+        n, probs = plan_check_stage.check_stage(self.d, repo=self.root)
         self.assertEqual(n, 5)
         for expected in (
             "task-2: Graph wave does not match wave W1",
@@ -192,51 +192,51 @@ class CheckStageTest(unittest.TestCase):
         self.write("task-1.md", "Predicted paths: tools/check.js\n")
         self.write("task-2.md", "Predicted paths: out/a.json\nTest: node tools/check.js out\n")
         self.write("task-3.md", "Predicted paths: out/b.json\nTest: node tools/check.js out\n")
-        self.assertEqual(plan_check.check_test_globs(self.d, task_id(2), self.root), [])
-        self.assertEqual(len(plan_check.check_test_globs(self.d, task_id(3), self.root)), 1)
+        self.assertEqual(plan_check_task.check_test_globs(self.d, task_id(2), self.root), [])
+        self.assertEqual(len(plan_check_task.check_test_globs(self.d, task_id(3), self.root)), 1)
 
     def test_unquoted_eval_expression(self):
         self.write("task-1.md", "Test: qrun -- node -e JSON.parse(require('fs').readFileSync('a.json'))\n")
         self.write("task-2.md", "Test: qrun -- node -e \"JSON.parse(require('fs').readFileSync('a.json'))\"\n")
-        self.assertEqual(len(plan_check.check_test_quoting(self.d, task_id(1))), 1)
-        self.assertEqual(plan_check.check_test_quoting(self.d, task_id(2)), [])
+        self.assertEqual(len(plan_check_task.check_test_quoting(self.d, task_id(1))), 1)
+        self.assertEqual(plan_check_task.check_test_quoting(self.d, task_id(2)), [])
 
     def test_relative_work_output_rejected(self):
         self.write("task-1.md", "Predicted paths: .work/s/ambiguous.md\nDone: write .work/s/out.md\n")
-        probs = plan_check.check_work_paths(self.d, "task-1")
+        probs = plan_check_task.check_work_paths(self.d, "task-1")
         self.assertEqual(len(probs), 1)
         self.assertIn(f"{task_id(1)}: output `.work/s/ambiguous.md` is a relative .work path", probs[0])
         self.assertIn(os.path.join(self.root, ".work", "s") + "/...", probs[0])
 
     def test_absolute_work_output_accepted(self):
         self.write("task-1.md", f"Predicted paths: {self.d}/ambiguous.md\nDone: wrote {self.d}/out.md\n")
-        self.assertEqual(plan_check.check_work_paths(self.d, task_id(1)), [])
+        self.assertEqual(plan_check_task.check_work_paths(self.d, task_id(1)), [])
 
     def test_absolute_work_output_passes_git_check(self):
         self.write("task-1.md", f"Predicted paths: {self.d}/ambiguous.md\nDone: wrote {self.d}/out.md\n")
-        self.assertEqual(plan_check.check_git_paths(self.d, task_id(1), self.root), [])
+        self.assertEqual(plan_check_task.check_git_paths(self.d, task_id(1), self.root), [])
 
     def test_absolute_path_to_other_non_git_dir_rejected_by_git_check(self):
         other = tempfile.mkdtemp(prefix="synthetic-other-")
         self.addCleanup(shutil.rmtree, other, True)
         self.write("task-1.md", f"Predicted paths: {other}/out.md\n")
-        probs = plan_check.check_git_paths(self.d, task_id(1), self.root)
+        probs = plan_check_task.check_git_paths(self.d, task_id(1), self.root)
         self.assertEqual(len(probs), 1)
         self.assertIn(f"{other}/out.md is in no git repo", probs[0])
 
     def test_relative_work_output_still_rejected_by_both(self):
         self.write("task-1.md", "Predicted paths: .work/s/out.md\n")
-        self.assertEqual(len(plan_check.check_work_paths(self.d, task_id(1))), 1)
-        self.assertEqual(len(plan_check.check_git_paths(self.d, task_id(1), self.root)), 1)
+        self.assertEqual(len(plan_check_task.check_work_paths(self.d, task_id(1))), 1)
+        self.assertEqual(len(plan_check_task.check_git_paths(self.d, task_id(1), self.root)), 1)
 
     def test_work_prefix_sibling_dir_not_exempt(self):
         sibling = os.path.join(self.root, ".work-other")  # shares the `.work` prefix but is not under the .work root
         self.write("task-1.md", f"Predicted paths: {sibling}/out.md\n")
-        self.assertEqual(len(plan_check.check_git_paths(self.d, task_id(1), self.root)), 1)
+        self.assertEqual(len(plan_check_task.check_git_paths(self.d, task_id(1), self.root)), 1)
 
     def test_source_paths_accepted(self):
         self.write("task-1.md", "Predicted paths: src/a.py, tests/test_a.py\nDone: src/a.py:3 works, .work notes are not paths\n")
-        self.assertEqual(plan_check.check_work_paths(self.d, task_id(1)), [])
+        self.assertEqual(plan_check_task.check_work_paths(self.d, task_id(1)), [])
 
 
 if __name__ == "__main__":

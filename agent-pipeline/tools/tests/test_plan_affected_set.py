@@ -94,9 +94,9 @@ class AffectedSetTest(unittest.TestCase):
         self.assertIn("test_card_snapshot.py", probs[0])
         self.assertIn("imports a module of its Predicted paths or snapshots one of its markup files", probs[0])
 
-    def test_check_runs_through_the_plan_check_facade_as_a_warning(self):
+    def test_check_is_a_warning_under_errors_of(self):
         self.task(",".join(self.importers[:4]))
-        probs = plan_check.check_affected_set(self.d, TID, self.repo)
+        probs = plan_affected_set.check_affected_set(self.d, TID, self.repo)
         self.assertEqual(len(probs), 1)
         self.assertEqual(plan_check.errors_of(probs), [])
 

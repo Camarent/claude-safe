@@ -12,7 +12,12 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, worktree  # sys.path set on the line above, before the pipeline import
+from pipeline import (
+    cli_orch,
+    cli_orch_cmds,  # sys.path set on the line above, before the pipeline import
+    worktree_marks,
+    worktree_merge,
+)
 from pipeline.util import read_jsonl  # sys.path set on the line above, before the pipeline import
 
 
@@ -22,7 +27,7 @@ class RetryDispatchLine(unittest.TestCase):
         self.addCleanup(t.cleanup)
         self.t = t.name
         os.makedirs(f"{self.t}/.work/s")
-        p = mock.patch.object(cli_orch, "_retry_prepare", return_value=(False, []))
+        p = mock.patch.object(cli_orch_cmds, "retry_prepare", return_value=(False, []))
         p.start()
         self.addCleanup(p.stop)
 
@@ -32,7 +37,7 @@ class RetryDispatchLine(unittest.TestCase):
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             if merged:
-                with mock.patch.object(worktree, "is_merged", return_value=True), mock.patch.object(worktree, "empty_job", return_value=False):
+                with mock.patch.object(worktree_marks, "is_merged", return_value=True), mock.patch.object(worktree_merge, "empty_job", return_value=False):
                     cli_orch.cmd_reset(a)
             else:
                 cli_orch.cmd_reset(a)
@@ -54,8 +59,8 @@ class RetryDispatchLine(unittest.TestCase):
 
     def test_timed_out_merge_check_still_names_the_step(self):
         with (
-            mock.patch.object(worktree, "is_merged", return_value=True),
-            mock.patch.object(worktree, "empty_job", side_effect=subprocess.TimeoutExpired(cmd="git", timeout=1)),
+            mock.patch.object(worktree_marks, "is_merged", return_value=True),
+            mock.patch.object(worktree_merge, "empty_job", side_effect=subprocess.TimeoutExpired(cmd="git", timeout=1)),
         ):
             self.assertEqual(self.retry("task-1"), "retry task-1: queued dispatches: task-1\n")
 

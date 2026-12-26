@@ -113,7 +113,7 @@ check_untyped_defs = true
 
 # fully typed pipeline modules: every public def has parameter and return annotations (docs/decisions.md)
 [[tool.mypy.overrides]]
-module = ["pipeline", "pipeline.agents", "pipeline.configuration", "pipeline.configuration.ci_poll", "pipeline.configuration.cite_check", "pipeline.configuration.cleanup", "pipeline.configuration.defaults", "pipeline.configuration.env", "pipeline.configuration.errors", "pipeline.configuration.layout", "pipeline.configuration.limits", "pipeline.configuration.planning", "pipeline.configuration.pr_gates", "pipeline.configuration.public", "pipeline.configuration.qrun", "pipeline.configuration.serve", "pipeline.configuration.tuning", "pipeline.configuration.verdicts", "pipeline.plan_review", "pipeline.run", "pipeline.steps_docfix", "pipeline.verify_retry", "pipeline.webskip", "pipeline.worktrees"]
+module = ["pipeline", "pipeline.agents", "pipeline.configuration", "pipeline.configuration.ci_poll", "pipeline.configuration.cite_check", "pipeline.configuration.cleanup", "pipeline.configuration.defaults", "pipeline.configuration.env", "pipeline.configuration.errors", "pipeline.configuration.layout", "pipeline.configuration.limits", "pipeline.configuration.planning", "pipeline.configuration.planning_affected", "pipeline.configuration.planning_testcmd", "pipeline.configuration.pr_gates", "pipeline.configuration.public", "pipeline.configuration.qrun", "pipeline.configuration.serve", "pipeline.configuration.tuning", "pipeline.configuration.verdicts", "pipeline.plan_review", "pipeline.run", "pipeline.steps_docfix", "pipeline.verify_retry", "pipeline.webskip", "pipeline.worktrees"]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
 
@@ -146,4 +146,4 @@ skip_empty = true
 
 [tool.ruff_baseline]
 # rules ruff flags but not enabled in select: each hit is listed in its .ruff-baseline file (ruff_baseline.py --check)
-rules = ["PLR2004", "N", "PLR0911", "PLR0913"]
+rules = ["PLR2004", "N", "PLR0911", "PLR0913", "E501"]

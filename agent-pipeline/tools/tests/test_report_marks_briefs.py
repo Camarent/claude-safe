@@ -58,7 +58,7 @@ class StatusBlockAskTest(unittest.TestCase):
         self.assertIn(STATUS_BLOCK_ASK, phases.merge_prompt(self.a, "wave 1", ["x"]))
 
     def test_auditor_brief_asks_for_status_block(self):
-        prompt = audit_format._audit_prompt(self.a, AUDIT_CFG, AUDIT_FLAGS, False, "arch", "sec-auditor", "", None)
+        prompt = audit_format.audit_prompt(self.a, AUDIT_CFG, AUDIT_FLAGS, False, "arch", "sec-auditor", "", None)
         self.assertIn(STATUS_BLOCK_ASK, prompt)
 
     def test_research_brief_asks_for_status_block(self):

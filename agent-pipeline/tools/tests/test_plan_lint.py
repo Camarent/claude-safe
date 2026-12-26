@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_files, plan_lint
+from pipeline import plan_check, plan_check_publish, plan_files, plan_lint
 from pipeline.configuration import WORK_DIR
 
 
@@ -37,7 +37,7 @@ class LintBase(unittest.TestCase):
 
     def shared(self, *paths):
         ents = [self.task(i + 1, p) for i, p in enumerate(paths)]  # one wave: the shared: warning counts a wave's tasks
-        return plan_check.shared_file_errors(plan_check._listings(self.d, ents)), plan_check.shared_warnings(self.d, ents)
+        return plan_lint.shared_file_errors(plan_check_publish.listings(self.d, ents)), plan_check_publish.shared_warnings(self.d, ents)
 
 
 class SharedFileTest(LintBase):

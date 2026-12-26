@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_run
+from pipeline import plan_check_task, plan_run
 
 
 class RepoNullTest(unittest.TestCase):
@@ -22,7 +22,7 @@ class RepoNullTest(unittest.TestCase):
         os.makedirs(self.stage)
 
     def test_repo_root_autodetects_when_repo_null(self):
-        self.assertEqual(plan_check._repo_root(self.stage), self.ws)
+        self.assertEqual(plan_check_task.repo_root(self.stage), self.ws)
 
     def test_code_context_repo_null_passes_workspace(self):
         a = type("A", (), {"dir": self.ws, "feature": "feat", "stage": "feat"})()

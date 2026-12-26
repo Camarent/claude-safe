@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_plan, graph, graph_merge_steps, progress
-from pipeline.plan_insert import _rename_files, _shift_waves
+from pipeline.plan_insert import _rename_files, shift_waves
 from pipeline.tasks import parse_tasks
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -40,11 +40,11 @@ class InsertBefore(unittest.TestCase):
 
     def task(self, n, paths, **kw):
         extra = [x for k, v in kw.items() for x in (f"--{k.replace('_', '-')}", str(v))]
-        return self.p("task", "--stage", "s", "--id", str(n), "--title", f"Do {n}", "--paths", paths, "--test", "t", "--done", "ok", *extra)
+        return self.p("task", "--stage", "s", "--id", str(n), "--title", f"Do {n}", "--paths", paths, "--test", "echo ok", "--done", "ok", *extra)
 
     def before(self, n, paths, **kw):
         extra = [x for k, v in kw.items() for x in (f"--{k.replace('_', '-')}", str(v))]
-        return self.p("task", "--stage", "s", "--before", str(n), "--title", "New", "--paths", paths, "--test", "t", "--done", "ok", *extra)
+        return self.p("task", "--stage", "s", "--before", str(n), "--title", "New", "--paths", paths, "--test", "echo ok", "--done", "ok", *extra)
 
     def chain(self):
         self.task(1, "a/x.py")
@@ -114,8 +114,8 @@ class InsertBefore(unittest.TestCase):
             {"id": T3, "wave": 3, "depends": [T2]},
             {"id": T4, "wave": 4, "depends": [T1]},  # dep wave + 1 = 2, a started wave
         ]
-        _shift_waves(ents, {T1, T2, T3})
-        self.assertEqual(ents[3]["wave"], 4)  # _shift_waves only raises, it never pulls the chosen wave back down
+        shift_waves(ents, {T1, T2, T3})
+        self.assertEqual(ents[3]["wave"], 4)  # shift_waves only raises, it never pulls the chosen wave back down
 
     def test_adding_a_task_uses_the_plan_check_overlap_rule(self):
         self.assertEqual(self.task(1, "data/k.jsonl (rows)")[0], 0)

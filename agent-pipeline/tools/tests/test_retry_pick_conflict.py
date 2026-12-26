@@ -13,7 +13,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, worktree  # sys.path set on the line above, before the pipeline import
+from pipeline import cli_orch, worktree, worktree_merge  # sys.path set on the line above, before the pipeline import
 from tests.support.tmpdirs import tracked_mkdtemp  # sys.path set on the line above, before the pipeline import
 
 
@@ -38,7 +38,7 @@ class RetryPickConflictTest(unittest.TestCase):
         with open(f"{self.t}/.work/s/pick-step.md", "w") as f:
             f.write("Predicted paths: src/x")
         self.info = worktree.create(self.t, "s", "pick-step")
-        self.addCleanup(worktree.remove, self.t, "s", "pick-step", True)
+        self.addCleanup(worktree_merge.remove, self.t, "s", "pick-step", True)
 
     def put(self, repo, name, text, msg=None):
         os.makedirs(os.path.dirname(os.path.join(repo, name)) or repo, exist_ok=True)

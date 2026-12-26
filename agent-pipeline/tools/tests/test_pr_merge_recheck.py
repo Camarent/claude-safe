@@ -22,13 +22,13 @@ class MergeRecheckTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.calls = []
-        self.enter(mock.patch.object(pr_base, "_view", side_effect=self.view))
-        self.enter(mock.patch.object(pr_base, "_run", side_effect=self.fake_run))
-        self.enter(mock.patch.object(pr_base, "_merge_title", return_value="title"))
-        self.enter(mock.patch.object(pr_ops, "_has_origin", return_value=True))
-        self.enter(mock.patch.object(pr_checks, "_has_origin", return_value=True))
-        self.enter(mock.patch.object(pr_checks, "_pr_checks", return_value=GREEN))
-        self.enter(mock.patch.object(pr_checks, "_failing", return_value=["ci"]))
+        self.enter(mock.patch.object(pr_base, "view", side_effect=self.view))
+        self.enter(mock.patch.object(pr_base, "run", side_effect=self.fake_run))
+        self.enter(mock.patch.object(pr_base, "merge_title", return_value="title"))
+        self.enter(mock.patch.object(pr_checks, "has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_checks, "has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_checks, "pr_checks", return_value=GREEN))
+        self.enter(mock.patch.object(pr_checks, "failing", return_value=["ci"]))
         self.enter(mock.patch.object(pr_findings, "pr_alerts", return_value={"new": [], "old": []}))
 
     def enter(self, patcher):
@@ -58,7 +58,7 @@ class MergeRecheckTest(unittest.TestCase):
         self.assertEqual(args[args.index("--match-head-commit") + 1], HEAD)
 
     def test_red_checks_at_merge_block_without_merge(self):
-        with mock.patch.object(pr_checks, "_pr_checks", return_value=RED), self.assertRaises(pr_base.Blocked):
+        with mock.patch.object(pr_checks, "pr_checks", return_value=RED), self.assertRaises(pr_base.Blocked):
             self.merge()
         self.assertEqual(self.merges(), [])
 
@@ -70,7 +70,7 @@ class MergeRecheckTest(unittest.TestCase):
     def test_ci_off_skips_checks_and_alerts(self):
         with (
             mock.patch.object(pr_findings, "pr_alerts", side_effect=AssertionError("must not be called")),
-            mock.patch.object(pr_checks, "_pr_checks", side_effect=AssertionError("must not be called")),
+            mock.patch.object(pr_checks, "pr_checks", side_effect=AssertionError("must not be called")),
         ):
             self.merge({"ci_available": False})
         self.assertEqual(len(self.merges()), 1)

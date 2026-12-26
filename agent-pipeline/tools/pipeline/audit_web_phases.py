@@ -11,7 +11,7 @@ from .configuration import (
     WORK_DIR,
     tool_cmd,
 )
-from .steps import step
+from .steps_phase import step
 from .task_text import has_e2e_task
 
 
@@ -30,7 +30,7 @@ def _task_sets(a, tasks) -> list[tuple[str, list[dict]]]:
     return groups
 
 
-def _ux_shots_step(a, audit_dir, sid, why):
+def ux_shots_step(a, audit_dir, sid, why):
     """build, serve, screenshots + layout numbers; no model"""
     return step(
         sid,
@@ -43,7 +43,7 @@ def _ux_shots_step(a, audit_dir, sid, why):
     )  # build, serve, screenshots + layout numbers; no model
 
 
-def _has_ux_block(flags, audit_md) -> bool:
+def has_ux_block(flags, audit_md) -> bool:
     """UX review is project specific: no UI flag or no `ux` block in AUDIT.md, no UX review."""
     return bool(flags["ui"] and re.search(r"^```ux\s*$", audit_md, re.M))
 

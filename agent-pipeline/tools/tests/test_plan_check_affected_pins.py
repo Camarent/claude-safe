@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_task
 from pipeline.configuration.pipeline_src import pipeline_src_dir
 from pipeline.plan_problem import WARN, Problem
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -25,7 +25,7 @@ class AffectedPinsTest(unittest.TestCase):
 
     def task(self, body):
         Path(self.d, TID + ".md").write_text(body, encoding="utf-8")
-        return plan_check.check_affected_pins(self.d, TID, self.repo)
+        return plan_check_task.check_affected_pins(self.d, TID, self.repo)
 
     def test_decoy_pinning_outputs_path_warns(self):
         probs = self.task("Predicted paths: src/widget_out.py\nOutputs: src/widget_out.py\n")
@@ -66,6 +66,38 @@ class AffectedPinsTest(unittest.TestCase):
     def test_cli_flag_with_affected_test_is_silent(self):
         probs = self.task(f"# T\nPredicted paths: src/x.py\nGoal: add the --override flag.\nAffected tests: {DECOY}\n")
         self.assertEqual(probs, [])
+
+
+class AffectedPinRulesBehaviourTest(unittest.TestCase):
+    """Behaviour pins on the moved affected-pin group, through plan_check_task."""
+
+    def setUp(self):
+        self.repo = tracked_mkdtemp()
+        self.d = tracked_mkdtemp()
+        tests = pipeline_src_dir(Path(self.repo)) / "tools" / "tests"
+        tests.mkdir(parents=True)
+        (tests / DECOY).write_text("# pins src/widget_out.py\nfrom pipeline import widget_out\n", encoding="utf-8")
+
+    def test_check_affected_pins_warns_on_a_pinned_output_nobody_runs(self):
+        Path(self.d, TID + ".md").write_text("Predicted paths: src/widget_out.py\nOutputs: src/widget_out.py\n", encoding="utf-8")
+        probs = plan_check_task.check_affected_pins(self.d, TID, self.repo)
+        self.assertEqual(len(probs), 1)
+        self.assertTrue(probs[0].startswith("affected-pin:"))
+        self.assertIn(DECOY, probs[0])
+
+    def test_created_names_takes_backticked_and_path_words(self):
+        names = plan_check_task.created_names("Goal: add `widget_out` and new src/gizmo.py\n")
+        self.assertEqual(names, {"widget_out", "src/gizmo.py"})
+
+    def test_cli_pin_warning_names_the_flag_without_an_affected_test(self):
+        probs = plan_check_task.cli_pin_warning("Goal: add the --override flag.\n", [], TID)
+        self.assertEqual(len(probs), 1)
+        self.assertIn("--override", probs[0])
+
+    def test_runs_test_matches_path_bare_name_and_glob(self):
+        self.assertTrue(plan_check_task.runs_test("tests/test_a.py", ["test_a.py"]))
+        self.assertTrue(plan_check_task.runs_test("tests/test_a.py", ["test_*.py"]))
+        self.assertFalse(plan_check_task.runs_test("tests/test_a.py", ["other.py"]))
 
 
 if __name__ == "__main__":

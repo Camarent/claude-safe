@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import ask_code, strata
+from search import ask_code, ask_index, strata
 
 
 class Query(unittest.TestCase):
@@ -24,18 +24,18 @@ class Query(unittest.TestCase):
         Path(f"{self.d}/node_modules/x/skip.js").write_text("function applyDiscount() {}\n", encoding="utf-8")
 
     def paths(self):
-        con = ask_code.connect(self.d)
+        con = ask_index.connect(self.d)
         try:
             return sorted(con.execute("select distinct path from spans").fetchall())
         finally:
             con.close()
 
     def test_index_skips_junk_and_is_incremental(self):
-        self.assertEqual(ask_code.refresh(self.d, embed=0), (2, 0))
+        self.assertEqual(ask_index.refresh(self.d, embed=0), (2, 0))
         self.assertEqual(self.paths(), [("web/ui/cart.js",), ("web/ui/user.js",)])
         with open(f"{self.d}/web/ui/user.js", "a", encoding="utf-8") as f:
             f.write("// more\n")
-        self.assertEqual(ask_code.refresh(self.d, embed=0), (1, 0))
+        self.assertEqual(ask_index.refresh(self.d, embed=0), (1, 0))
 
     def test_query_finds_by_identifier_words(self):
         hit = ask_code.query(self.d, "discount percentage applied to a price")[0]
@@ -51,7 +51,7 @@ class Query(unittest.TestCase):
     def test_broken_symlink_is_skipped_by_index(self):  # a dangling x.py must not crash the indexer
         Path(self.d, "ok.py").write_text("def f():\n    return 1\n")
         os.symlink(os.path.join(self.d, "gone"), os.path.join(self.d, "x.py"))
-        ask_code.refresh(self.d, embed=0)
+        ask_index.refresh(self.d, embed=0)
         self.assertIn(("ok.py",), self.paths())
         self.assertNotIn(("x.py",), self.paths())
 
@@ -70,6 +70,35 @@ class StrataKey(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True), key, url:
             self.assertEqual(strata.strata_call("hi"), "hi")
         self.assertEqual(seen["auth"], "Bearer file-key")
+
+
+class PinsTest(unittest.TestCase):
+    def test_words_splits_identifiers_and_drops_stop_words(self):
+        self.assertEqual(ask_index.words("refreshQueue"), ["refresh", "queue"])
+        self.assertEqual(ask_index.words("daily_cap"), ["daily", "cap"])
+        self.assertEqual(ask_index.words("the_cache"), ["cache"])
+
+    def test_spans_for_fixed_windows_without_symbols(self):
+        self.assertEqual(ask_index.spans_for(["x"] * 70, []), [(1, 30), (31, 60), (61, 70)])
+
+    def test_spans_for_one_chunk_per_symbol(self):
+        self.assertEqual(ask_index.spans_for(["x"] * 20, [1]), [(1, 20)])
+
+    def test_interleave_keeps_order_and_drops_repeats(self):
+        self.assertEqual(ask_code._interleave([1, 2, 3], [10, 2, 30]), [1, 10, 2, 3, 30])
+
+    def test_cache_path_env_wins(self):
+        with mock.patch.dict(os.environ, {"CODE_INDEX_CACHE": "/x/vec.db"}):
+            self.assertEqual(ask_index.cache_path("/anywhere"), "/x/vec.db")
+
+    def test_cache_path_under_workspace_with_pipeline_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            open(os.path.join(tmp, "pipeline.json"), "w", encoding="utf-8").close()
+            sub = os.path.join(tmp, "repo", "src")
+            os.makedirs(sub)
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("CODE_INDEX_CACHE", None)
+                self.assertEqual(ask_index.cache_path(sub), os.path.join(tmp, ".code-index", "vectors.db"))
 
 
 if __name__ == "__main__":

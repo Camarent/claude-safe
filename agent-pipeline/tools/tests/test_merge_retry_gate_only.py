@@ -11,10 +11,8 @@ from types import SimpleNamespace
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
-import wt
-from pipeline import graph, util
+from pipeline import graph, util, worktree, worktree_base, worktree_merge
 from pipeline.configuration import DEV, DONE, EV_REPORT, ORCH_LOG, WORK_DIR
-from pipeline.worktree_base import layout
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1 = "task-1"
@@ -47,14 +45,14 @@ class RetryGateOnlyTest(unittest.TestCase):
 
     def _job(self):
         """Task-1 job: one commit on its own branch, the worktree kept."""
-        r = wt.create(self.t, "s", T1)
+        r = worktree.create(self.t, "s", T1)
         with open(f"{r['root']}/a", "w") as f:
             f.write(T1)
-        wt.commit(self.t, "s", T1, "feat(x): add a")
+        worktree_merge.commit(self.t, "s", T1, "feat(x): add a")
 
     def _drop_branch(self):
         """Job branch deleted while the job worktree stays (detached, so git lets the branch go)."""
-        _cfg, _repo, root, branch = layout(self.t, "s", T1)
+        _cfg, _repo, root, branch = worktree_base.layout(self.t, "s", T1)
         sh("-C", root, "checkout", "-q", "--detach")
         sh("-C", self.m, "branch", "-D", branch)
 
@@ -67,7 +65,7 @@ class RetryGateOnlyTest(unittest.TestCase):
 
     def test_branch_gone_and_content_merged_runs_the_gate_only(self):
         self._job()
-        self.assertEqual(wt.merge(self.t, "s", T1)["."], "merged")  # content now on the stage branch
+        self.assertEqual(worktree_merge.merge(self.t, "s", T1)["."], "merged")  # content now on the stage branch
         self._drop_branch()
         calls: list[list[str]] = []
         v, text = merge_wave.run(self.t, "s", [T1], runner=self._runner(calls))
@@ -82,7 +80,7 @@ class RetryGateOnlyTest(unittest.TestCase):
         util.append_event(
             os.path.join(self.t, WORK_DIR, "s", ORCH_LOG), {"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": DONE}
         )  # a commit-less settled job needs its dev DONE report
-        self.assertEqual(wt.merge(self.t, "s", T1)["."], "merged")
+        self.assertEqual(worktree_merge.merge(self.t, "s", T1)["."], "merged")
         a = SimpleNamespace(stage="s", dir=self.t)
         ev = sorted(graph.STARTED_EVENTS)[0]
         self.assertIn(T1, graph._job_gone_ids(a, [{"ev": ev, "task": T1}], [{"id": T1}]))

@@ -77,7 +77,7 @@ class ReportReasonCode(_Stage):
 class AutoRetryReasonCode(_Stage):
     def retry(self, evs):
         d = {"id": "r1", "task": TASK, "role": "reviewer"}
-        return cli_orch_verdicts._auto_retry(self.log, evs, d, CHECK_ERROR_REASON)
+        return cli_orch_verdicts.auto_retry(self.log, evs, d, CHECK_ERROR_REASON)
 
     def test_check_error_retry_stamps_reason_code(self):
         self.assertTrue(self.retry([]))

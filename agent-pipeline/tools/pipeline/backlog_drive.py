@@ -35,7 +35,6 @@ from .configuration import (
     EXIT_LIMIT,
     FEATURE_OPT,
     FIX_FIXED,
-    FIX_RUN_FAILED,
     REUSE_OPT,
     RUN_MODE,
     USAGE_TOKEN_KEYS,
@@ -101,8 +100,11 @@ def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings
 
 
 def _block(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings, reason: str) -> BatchState:
-    """A failed step. With no retry session left the batch gives up on this reason; else one retry session runs and the phase stays, so the failed step runs again."""
-    if state.retries >= settings.retries:
+    """A failed step. With no retry session left the batch gives up on this reason; else one retry session runs and the phase stays, so the failed step runs again.
+
+    The extra fixer attempts stored in the batch folder count against the retry sessions too (fixer_metrics.extra_attempts).
+    """
+    if state.retries + fixer_metrics.extra_attempts(_folder(settings, state)) >= settings.retries:
         return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=reason)
     state = _save(loop_state, state, retries=state.retries + 1, note=reason)
     _retry_session(state, ports, settings)
@@ -128,17 +130,19 @@ def _retry_session(state: BatchState, ports: LoopPorts, settings: DriveSettings)
 
 
 def recorded_session(state: BatchState, ports: LoopPorts, repo: Path, prompt: str) -> None:
-    """One model session of the loop for the batch, with the batch in its environment, recorded as a fixer run of the batch folder. A session that raises is recorded as failed, then the error goes on."""
+    """One model session of the loop for the batch, with the batch in its environment, recorded as a fixer run of the batch folder (the shared fixer_metrics.recorded_session). A session that raises is recorded as failed, then the error goes on."""
     folder = repo / WORK_DIR / state.batch
-    start = ports.now().timestamp()
-    try:
-        usage = ports.session(prompt, repo, _env(state))
-    except Exception:
-        fixer_metrics.record_run(folder, ask_ids=state.ids, start=start, end=ports.now().timestamp(), status=FIX_RUN_FAILED)
-        raise
-    tokens = sum(usage.get(key, 0) for key in USAGE_TOKEN_KEYS)
-    fixer_metrics.record_run(
-        folder, ask_ids=state.ids, start=start, end=ports.now().timestamp(), status=FIX_FIXED, tokens=tokens, cost_usd=usage.get(BACKLOG_USAGE_COST_KEY)
+
+    def record(status: str, usage: dict | None, start: float, end: float) -> None:
+        tokens = None if usage is None else sum(usage.get(key, 0) for key in USAGE_TOKEN_KEYS)
+        cost = None if usage is None else usage.get(BACKLOG_USAGE_COST_KEY)
+        fixer_metrics.record_run(folder, ask_ids=state.ids, start=start, end=end, status=status, tokens=tokens, cost_usd=cost)
+
+    fixer_metrics.recorded_session(
+        lambda: ports.session(prompt, repo, _env(state)),
+        record,
+        lambda _usage, _start: FIX_FIXED,
+        clock=lambda: ports.now().timestamp(),
     )
 
 

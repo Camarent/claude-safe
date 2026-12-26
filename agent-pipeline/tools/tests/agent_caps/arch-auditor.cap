@@ -1,3 +1,4 @@
 # arch-auditor.md: 8985 bytes; cap is size plus 3 percent, rounded up to 50 (owner okay on cap room)
 # arch-auditor.md: 10310 bytes because Check item 10 (clean-code areas) and the Output linter-rule line are added; the cap is the size plus 3 percent, rounded up to 50 bytes.
-10650
+# arch-auditor.md: 11350 (was 10650) because 9804a91b added an audit-intake rule line to the main file (11015 bytes); the cap is the size plus 3 percent, rounded up to 50 bytes.
+11350

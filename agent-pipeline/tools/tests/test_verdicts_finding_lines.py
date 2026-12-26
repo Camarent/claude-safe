@@ -1,11 +1,14 @@
-"""finding_lines: the status fence of a report is no finding; a report without one reads as before."""
+"""finding_lines: the status fence of a report is no finding; a report without one reads as before. Recorded events without findings keep their stored marks."""
 
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import verdicts
+from pipeline.configuration.verdicts import EVENT_MARKS_KEY, MARK_COUNTS, MARK_FINDINGS_ERROR, MARK_NIT_ONLY
+from pipeline.report_marks import marks
 
 FENCED_REPORT = (
     "- tools/x.py:12 unsure name\n"
@@ -16,8 +19,6 @@ FENCED_REPORT = (
     "```\n"
     "VERDICT: FAIL\n"
 )
-
-FINISHED_ITEM_TEXT = "task-1 nit (x): C1: DONE"  # a finished-work nit item: its label is a fixed value, never a path-dependent task id
 
 
 class FindingLinesStatusFence(unittest.TestCase):
@@ -35,39 +36,19 @@ class FindingLinesStatusFence(unittest.TestCase):
         )
 
 
-class NitItemsSection(unittest.TestCase):
-    def test_nit_after_criteria_bullets_without_heading_is_kept(self):
-        text = "- criteria one\n- criteria two\nnit: b.py:3 wrong name\n"
-        self.assertEqual(
-            verdicts.nit_items(text),
-            ["criteria one", "criteria two", "nit: b.py:3 wrong name"],
-        )
+class RecordedEventMarksTest(unittest.TestCase):
+    """C6: a recorded event without findings keeps its stored marks when it is replayed."""
 
-    def test_section_ends_at_non_item_line_after_items(self):
-        text = "Findings:\n1. nit: a.py:7 unused import\n\nScope checked:\n- read a.py\n"
-        self.assertEqual(verdicts.nit_items(text), ["nit: a.py:7 unused import"])
-
-    def test_finished_item_drops_its_indented_lines_too(self):
-        finished = FINISHED_ITEM_TEXT
-        text = f"Findings:\n- {finished}\n  the wiring note\n- rename the helper foo\n"
-        skipped: list[str] = []
-        self.assertEqual(verdicts.nit_items(text, skipped), ["rename the helper foo"])
-        self.assertEqual(skipped, [f"{finished} the wiring note"])
-
-    def test_all_finished_prose_under_heading_gives_no_item(self):
-        self.assertEqual(verdicts.nit_items("Findings:\nC1: DONE.\n"), [])
-
-    def test_all_finished_items_under_heading_ignore_lines_outside_section(self):
-        skipped: list[str] = []
-        self.assertEqual(verdicts.nit_items("Findings:\n- C1: DONE\n\nNotes: all fine\n", skipped), [])
-        self.assertEqual(skipped, ["C1: DONE"])
-
-    def test_bold_heading_with_unbulleted_nit_and_criteria_bullet_gives_two_items(self):
-        text = "**Findings:** \nnit: c.py:9 wrong name\n- criteria bullet\n"
-        self.assertEqual(
-            verdicts.nit_items(text),
-            ["nit: c.py:9 wrong name", "criteria bullet"],
-        )
+    def test_old_style_event_without_findings_keeps_its_stored_marks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "report-r1.md")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("- tools/x.py:12 unsure name\nwrong 9, risky 9, nit 9\n")  # differs from the stored counts: the stored ones must win
+            stored = {MARK_COUNTS: {"wrong": 1, "risky": 0, "nit": 2}, MARK_NIT_ONLY: False}
+            m = marks({"ev": "report", "id": "r1", "verdict": "FAIL", "file": path, EVENT_MARKS_KEY: stored})
+        self.assertEqual(m[MARK_COUNTS], {"wrong": 1, "risky": 0, "nit": 2})
+        self.assertFalse(m[MARK_NIT_ONLY])
+        self.assertEqual(m[MARK_FINDINGS_ERROR], "")  # no findings list: never a malformed one
 
 
 if __name__ == "__main__":

@@ -4,16 +4,15 @@ import os
 import re
 import sys
 
-from . import driver_probe, gitx, worktree
-from .configuration import BLOCKED, RETRY_DISCARD_FLAG, project, repo_dir, tool_cmd, work_branch
+from . import driver_probe, gitx, worktree_refresh
+from .configuration import BLOCKED, RETRY_DISCARD_FLAG, WHY_MAX, project, repo_dir, tool_cmd, work_branch
 from .entry import resolve_open_phase
 from .util import append_event, jprint, paths, read_jsonl, stage_root, work_path, write_text
 
-WHY_MAX = 300
 REFRESH_PROGRESS = "orch: retry {step}: rebasing the job branch onto the stage branch (a slow rebase can take a while)"
 
 
-def _next_retry_id(evs) -> str:
+def next_retry_id(evs) -> str:
     """-> the next `retry-N` report id after the retry reports in EVS."""
     nums = [int(m.group(1)) for e in evs if (m := re.fullmatch(r"retry-(\d+)", str(e.get("id", ""))))]
     return f"retry-{max(nums, default=0) + 1}"
@@ -22,7 +21,7 @@ def _next_retry_id(evs) -> str:
 def _record_conflict(a, log, e):
     """retry hit a rebase conflict: record the step BLOCKED (a dev report, so the next retry and the lead see it) with the conflicting files and the resolve command. -> the reason text."""
     evs = read_jsonl(log)
-    rid = _next_retry_id(evs)
+    rid = next_retry_id(evs)
     files = ", ".join(e.files) or "none listed (timeout)"
     if e.rebasing:  # the abort failed: the job worktree is mid-rebase, so no commit list and no rebuild line
         lines = [f"rebase still in progress in {e.path} (abort failed); git -C {e.path} rebase --abort, then retry {a.step}"]
@@ -54,22 +53,22 @@ def _record_conflict(a, log, e):
 def _moved_or_pick(a, picks):
     """retry: the --pick rebuild, or the refresh. A rebase that conflicts on a moved stage is rebuilt here in the same call: the job's own commits are cherry-picked onto the stage tip (the steps the BLOCKED note prints). A failed re-apply leaves the branch on its old tip and raises the rebase conflict, so the note is unchanged."""
     if picks:
-        return worktree.pick_commits(a.dir, a.stage, a.step, picks)
+        return worktree_refresh.pick_commits(a.dir, a.stage, a.step, picks)
     try:
-        return worktree.refresh(a.dir, a.stage, a.step, discard=True)
-    except worktree.RefreshConflict as e:
+        return worktree_refresh.refresh(a.dir, a.stage, a.step, discard=True)
+    except worktree_refresh.RefreshConflict as e:
         if not e.commits:  # no own commit listed (none, or the list timed out): nothing to rebuild from
             raise
         try:
-            return worktree.pick_commits(a.dir, a.stage, a.step, [c["sha"] for c in e.commits])
+            return worktree_refresh.pick_commits(a.dir, a.stage, a.step, [c["sha"] for c in e.commits])
         except RuntimeError as pe:
             print(f"orch: retry {a.step}: rebuild on {e.base} failed, branch kept on its old tip: {pe}", file=sys.stderr, flush=True)
             raise e from pe
 
 
-def _refuse_dirty(a) -> None:
+def refuse_dirty(a) -> None:
     """retry, before any write: refuse when a job worktree has uncommitted tracked edits and the step was not given RETRY_DISCARD_FLAG (the refresh would reset them). Untracked files do not count."""
-    edits = worktree.dirty_tracked(a.dir, a.stage, a.step)
+    edits = worktree_refresh.dirty_tracked(a.dir, a.stage, a.step)
     if edits and not getattr(a, "discard", False):
         sys.exit(
             f"orch: retry {a.step} BLOCKED: uncommitted edits would be discarded: {'; '.join(edits)}. "
@@ -77,14 +76,14 @@ def _refuse_dirty(a) -> None:
         )
 
 
-def _refresh_job(a, log):
+def refresh_job(a, log):
     """retry: rebase the job branch onto the stage branch; drop uncommitted leftovers of the dead dev (logged, commits kept). A conflict is rebuilt from the stage tip with the job's own commits; if that conflicts too, the step is recorded BLOCKED and the retry stops with the resolve command."""
-    _refuse_dirty(a)
+    refuse_dirty(a)
     print(REFRESH_PROGRESS.format(step=a.step), file=sys.stderr, flush=True)
     picks = getattr(a, "pick", [])
     try:
         res = _moved_or_pick(a, picks)
-    except worktree.RefreshConflict as e:
+    except worktree_refresh.RefreshConflict as e:
         reason = _record_conflict(a, log, e)
         sys.exit(f"orch: retry {a.step} BLOCKED: {reason}")
     except RuntimeError as e:
@@ -98,7 +97,7 @@ def _refresh_job(a, log):
         jprint({"refreshed": a.step, **res})
 
 
-def _target_stage(a) -> tuple[str, str]:
+def target_stage(a) -> tuple[str, str]:
     """-> (stage, stage root) of a retry/skip: NAME or the --stage option; a feature with phases maps to its first open phase."""
     name = a.stage or getattr(a, "name", "")  # NAME (the feature, or a phase path) or the old --stage form
     if not name:
@@ -114,7 +113,7 @@ def _target_stage(a) -> tuple[str, str]:
 
 def cmd_sync_stage(a) -> None:
     """sync-stage: merge the release branch into the stage's work branch in the stage checkout. Refused while a driver runs; a conflict is aborted and its files listed: the branch tip stays as it was."""
-    a.stage, a.dir = _target_stage(a)
+    a.stage, a.dir = target_stage(a)
     if rival := driver_probe.other_driver(a.dir, None):  # any live driver: it may switch branches in this checkout
         sys.exit(f"orch: sync-stage refused: driver of {rival} running")
     cfg = project(a.dir)

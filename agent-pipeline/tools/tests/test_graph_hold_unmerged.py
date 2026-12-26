@@ -9,8 +9,7 @@ import unittest
 import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import wt
-from pipeline import graph, worktrees
+from pipeline import graph, worktree, worktree_merge, worktrees
 from pipeline.configuration import work_branch
 from tests.support.graph_units import Base
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -46,7 +45,7 @@ class HoldUnmerged(Base):
     def test_job_base_is_work_branch(self):
         cfg = {"worktrees": True}
         self.patch(worktrees, "project", return_value=cfg)
-        create = self.patch(worktrees.wt, "create", return_value={"branch": "job/task-4", "root": self.d, "repos": {}})
+        create = self.patch(worktree, "create", return_value={"branch": "job/task-4", "root": self.d, "repos": {}})
         info = worktrees.job_info(self.a, "task-4", create=True)
         create.assert_called_once_with(self.d, "s", "task-4")
         self.assertIsNotNone(info)
@@ -82,12 +81,12 @@ class JobBaseHoldsMergedDep(unittest.TestCase):
 
     def test_job_created_after_merge_has_dep_commit(self):
         a = argparse.Namespace(dir=self.t, stage="s", feature=None)
-        root3 = wt.create(self.t, "s", "task-3")["root"]
+        root3 = worktree.create(self.t, "s", "task-3")["root"]
         with open(f"{root3}/g", "w") as f:
             f.write("y")
         sh("-C", root3, "add", "g")
         sh("-C", root3, "commit", "-qm", "task-3 work")
-        wt.merge(self.t, "s", "task-3")
+        worktree_merge.merge(self.t, "s", "task-3")
         info = worktrees.job_info(a, "task-4", create=True)
         self.assertEqual((info or {}).get("base"), "dev")
         self.assertTrue(os.path.isfile(f"{(info or {})['root']}/g"))

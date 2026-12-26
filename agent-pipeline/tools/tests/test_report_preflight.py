@@ -11,9 +11,9 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import report_preflight, steps, steps_review
-from pipeline.configuration import DONE, FAIL, SCOPE_WHY, WORK_DIR
-from pipeline.steps_history import _failed_rounds
+from pipeline import report_preflight, steps_review
+from pipeline.configuration import DONE, FAIL, PREREVIEW_FREE_ROUNDS, SCOPE_WHY, WORK_DIR
+from pipeline.steps_history import failed_rounds
 from pipeline.util import work_path
 from tests.support.task_gates import _SeqBase, dev, ev
 
@@ -157,11 +157,11 @@ class PreflightStepTest(_SeqBase):
         r = self.nxt(mine)
         self.assertEqual((r["action"], r["role"], r["free"]), ("dispatch", "dev", True))
         self.assertNotEqual(r["role"], "reviewer")
-        self.assertEqual(_failed_rounds(mine), 0)
+        self.assertEqual(failed_rounds(mine), 0)
 
     def test_changed_test_in_the_diff_is_passed_to_the_preflight(self):
         diff = "diff --git a/agent-pipeline/tools/tests/test_a.py b/agent-pipeline/tools/tests/test_a.py\n+x\n"
-        with mock.patch.object(steps_review, "_pre_review_diff", return_value=diff):
+        with mock.patch.object(steps_review, "pre_review_diff", return_value=diff):
             r = self.nxt(self.dev_done())
         self.assertIn("--changed agent-pipeline/tools/tests/test_a.py", r["prompt"])
 
@@ -183,7 +183,7 @@ class PreflightStepTest(_SeqBase):
 
     def test_preflight_fails_are_capped_then_the_preflight_is_skipped(self):
         mine = self.dev_done()
-        for i in range(steps.PREREVIEW_FREE_ROUNDS):
+        for i in range(PREREVIEW_FREE_ROUNDS):
             mine += [
                 self.preflight(f"p{i}"),
                 self.preflight_report(f"p{i}", FAIL),

@@ -64,7 +64,15 @@ SEC_CODE_EXTS = (
     ".kt",
     ".swift",
 )  # the content scan reads these only (not docs)
-SEC_AUDIT_CONTENT = r"\b(subprocess|os\.system|Popen|exec[lv]?p?e?\(|eval\(|child_process|Command::new|shell=True|password|secret|api[_-]?key|token|https?://|socket|bind\(|chmod|os\.environ|getenv|innerHTML|dangerouslySetInnerHTML|pickle\.loads|yaml\.load|unsafe\s*\{|fetch\(|requests\.post|rmtree)"
+SEC_AUDIT_CONTENT = (  # one alternative per reviewer escalation category; the `\b` binds only to the first group
+    r"\b(subprocess|os\.system|Popen|exec[lv]?p?e?\(|eval\(|child_process|Command::new|shell=True|password|secret|api[_-]?key|token|https?://|socket|bind\(|chmod|os\.environ|getenv|innerHTML|dangerouslySetInnerHTML|pickle\.loads|yaml\.load|unsafe\s*\{|fetch\(|requests\.post|rmtree)"
+    # path from input or outside the root; HTML, SQL, command text by concatenation
+    r"|\.\./|os\.path\.join|<\w+>[\"']\s*\+|\bselect\b.+\bfrom\b|\binsert\s+into\b|[\"'](?:rm|bash|sh|curl|wget)\s[^\"']*[\"']\s*\+"
+    # regex or parser fed external text; delete, overwrite or rename of data
+    r"|\bre\.(?:search|match|fullmatch|compile|findall)\(|\.loads\(|fromstring\(|literal_eval\(|\.(?:remove|unlink|rename)\(|write_text\("
+    # save format, schema, id or migration change; auth, secrets, network calls
+    r"|\b(?:alter|create|drop)\s+table\b|schema|migrat|format_version|save_format|id_format|auth|urlopen\(|urllib\.request|httpx\."
+)
 
 # auditor remit: the topics (lowercase substrings) an auditor reviews from the Plan.md `## Acceptance checklist`; an item with none of them is not reviewed by that auditor.
 # A role missing here (ux-reviewer) gets the whole checklist. pipeline.json `auditor_remit` replaces this table.
@@ -152,6 +160,11 @@ PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines 
 PR_FAILED_NAMES_DEFAULT = 10  # the `pr_failed_names` default: failed test names a red CI run names to the fixer (from its log); 0 = none
 FIXER_ENABLED_DEFAULT = True  # the `fixer` setting's `enabled` default: the fixer session runs on a paused driver's open asks
 FIXER_MAX_RUNS_DEFAULT = 2  # the `fixer` setting's `max_runs` default: fixer sessions per open ask before the lead is asked
+FIXER_MAX_RESTARTS_DEFAULT = (
+    2  # the `fixer` setting's `max_restarts` default: relaunches of a crashed driver before the run stops blocked; a lead retry resets the count
+)
+FIXER_MAX_EXTRA_DEFAULT = 1  # the `fixer` setting's `max_extra_attempts` default: fixer sessions with another approach after a failed or needs-lead run, per block since the newest lead retry; 0 = none
+SMALL_BATCH_AUDIT_MAX_TASKS = 4  # `small_batch_audit_max_tasks` default: a stage with at most this many counted tasks (fix-plan tasks not counted) gets one combined arch audit instead of audit-sec and audit-arch; 0 = off
 PROJECT_DEFAULTS: dict = {
     "auditor_max_turns": AUDITOR_MAX_TURNS,  # see above
     "auditor_escalate_max_turns": AUDITOR_ESCALATE_MAX_TURNS,  # see above
@@ -160,6 +173,7 @@ PROJECT_DEFAULTS: dict = {
     AUDITOR_DIFF_MAX_KEY: AUDITOR_DIFF_MAX_CHARS,  # see above
     "auditor_remit": AUDITOR_REMIT,  # role -> remit topics; see above
     "sec_audit_paths": SEC_AUDIT_PATHS,  # see above; a project list replaces it
+    "small_batch_audit_max_tasks": SMALL_BATCH_AUDIT_MAX_TASKS,  # see above; a project value replaces it, 0 = off
     "repo": None,  # repo folder below the workspace; None = autodetect the one that holds AUDIT.md
     "repos": None,  # all repo folders below the workspace for the phase digest (git diff --stat each); None = just `repo`
     "test_command_hint": None,  # the project's real test command, e.g. a wrapper that sets up the environment; a task `Test:` line that runs bare pytest/python -m pytest gets a `testcmd:` error naming it; None = take the first `gates` command that runs pytest behind a wrapper
@@ -258,11 +272,15 @@ PROJECT_DEFAULTS: dict = {
     "fixer": {
         "enabled": FIXER_ENABLED_DEFAULT,
         "max_runs": FIXER_MAX_RUNS_DEFAULT,
-    },  # {"enabled": bool, "max_runs": int}: the fixer pause hook; enabled false = the driver exits blocked as before; max_runs = fixer sessions per open ask
+        "max_restarts": FIXER_MAX_RESTARTS_DEFAULT,
+        "max_extra_attempts": FIXER_MAX_EXTRA_DEFAULT,
+    },  # {"enabled": bool, "max_runs": int, "max_restarts": int, "max_extra_attempts": int}: the fixer pause hook; enabled false = the driver exits blocked as before; max_runs = fixer sessions per open ask; max_restarts = relaunches of a crashed driver; max_extra_attempts = sessions with another approach after a failed or needs-lead run
 }
 FIXER_KEY = "fixer"  # the PROJECT_DEFAULTS key above
 FIXER_ENABLED_KEY = "enabled"  # the `fixer` setting's key: false switches the pause hook off
 FIXER_MAX_RUNS_KEY = "max_runs"  # the `fixer` setting's key: fixer sessions per open ask
+FIXER_MAX_RESTARTS_KEY = "max_restarts"  # the `fixer` setting's key: relaunches of a crashed driver per run
+FIXER_MAX_EXTRA_KEY = "max_extra_attempts"  # the `fixer` setting's key: fixer sessions with another approach after a failed or needs-lead run
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
 GATE_BASE_CHECK_KEY = "gate_base_check"  # the PROJECT_DEFAULTS key above
 GATE_COLLISION_RERUNS_KEY = "gate_collision_reruns"  # the PROJECT_DEFAULTS key above

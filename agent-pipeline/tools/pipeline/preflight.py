@@ -13,6 +13,9 @@ import tempfile
 from collections.abc import Callable, Mapping, Sequence
 
 from .configuration import (
+    BLOCKED_FILE as BLOCKED_FILE,  # explicit re-export: the shared-constants test pins this module's name to configuration
+)
+from .configuration import (
     GATE_PROJECT_FILES,
     GATE_SMOKE_ARGV,
     GIT_TIMEOUT_S,
@@ -30,7 +33,6 @@ BYTES_PER_MB = 1024 * 1024  # unit conversion: bytes in one MB of disk space
 
 NEEDS_RE = re.compile(r"^Needs:[ \t]*(.+?)[ \t]*$", re.M)
 TASK_GLOB = "task-*.md"
-BLOCKED_FILE = "BLOCKED.md"
 GH_TOOL = "gh"
 GH_SCOPE_ARGV = (GH_TOOL, "api", "-i", "/user")
 SCOPE_HEADER = "x-oauth-scopes"

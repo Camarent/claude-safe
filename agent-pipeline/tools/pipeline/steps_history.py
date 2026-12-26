@@ -27,7 +27,7 @@ def history(evs: list[dict], tid: str) -> list[dict]:
     mine = [e for e in evs if e.get("task") == tid]
     for i in range(len(mine) - 1, -1, -1):
         if mine[i]["ev"] == EV_RETRY:
-            return _after_retry(mine, i)
+            return after_retry(mine, i)
     return mine
 
 
@@ -65,7 +65,7 @@ def _retry_survivors(mine, i):
     return []
 
 
-def _after_retry(mine, i):
+def after_retry(mine, i) -> list:
     """The events of a task that survive its retry marker `mine[i]` (the owner's reset, or a driver re-run). The rebase log `retry_refresh` has no verdict, so it never counts as the task's last event."""
     return [e for e in _retry_survivors(mine, i) + mine[i + 1 :] if e["ev"] != EV_RETRY_REFRESH]
 
@@ -95,25 +95,25 @@ def failed_event(mine: list[dict]) -> dict | None:
     return next(iter(reversed(failing_reports(mine))), None)
 
 
-def _reviewer_reports(mine, verdict):
+def reviewer_reports(mine, verdict) -> int:
     return sum(1 for e in mine if e["ev"] == EV_REPORT and e["role"] == "reviewer" and e["verdict"] == verdict)
 
 
-def _plan_error(e):
+def plan_error(e) -> str | None:
     """-> the reviewer's `PLAN-ERROR:` text when report event E is a reviewer FAIL that carries one, else None."""
     if e["ev"] != EV_REPORT or e.get("role") != "reviewer" or e["verdict"] != FAIL:
         return None
     return marks(e)[MARK_PLAN_ERROR] or None
 
 
-def _spec_conflict(e):
+def spec_conflict(e) -> str | None:
     """-> the reviewer's `SPEC-CONFLICT:` text when report event E is a reviewer FAIL that carries one, else None."""
     if e["ev"] != EV_REPORT or e.get("role") != "reviewer" or e["verdict"] != FAIL:
         return None
     return marks(e)[MARK_SPEC_CONFLICT] or None
 
 
-def _failed_review_reports(mine):
+def failed_review_reports(mine) -> list:
     """Failed review reports, oldest first: every reviewer FAIL (a PLAN-ERROR or SPEC-CONFLICT is no dev round), plus an ESCALATE from a Sonnet reviewer (nobody stronger is left, so it counts as a FAIL)."""
     sonnet_ids = {e["id"] for e in mine if e["ev"] == EV_DISPATCH and e["role"] == "reviewer" and e["model"] == MODEL_SONNET}
     return [
@@ -121,39 +121,39 @@ def _failed_review_reports(mine):
         for e in mine
         if e["ev"] == EV_REPORT
         and e["role"] == "reviewer"
-        and ((e["verdict"] == FAIL and _plan_error(e) is None and _spec_conflict(e) is None) or (e["verdict"] == ESCALATE and e["id"] in sonnet_ids))
+        and ((e["verdict"] == FAIL and plan_error(e) is None and spec_conflict(e) is None) or (e["verdict"] == ESCALATE and e["id"] in sonnet_ids))
     ]
 
 
-def _failed_rounds(mine):
-    return len(_failed_review_reports(mine))
+def failed_rounds(mine) -> int:
+    return len(failed_review_reports(mine))
 
 
-def _extra_rounds_ran(mine):
+def extra_rounds_ran(mine) -> int:
     """Extra dev rounds the task already got (dispatches the event log marks as extra review rounds)."""
     return sum(1 for e in mine if e["ev"] == EV_DISPATCH and extra_round(e))
 
 
-def _reports(mine, role, verdict, ids=None):
+def role_reports(mine, role, verdict, ids=None) -> int:
     """How many report events of ROLE (any role when None) with VERDICT; only those whose id is in IDS when given."""
-    return sum(1 for e in mine if _is_report(e, role, verdict, ids))
+    return sum(1 for e in mine if is_role_report(e, role, verdict, ids))
 
 
-def _is_report(e, role, verdict, ids):
+def is_role_report(e, role, verdict, ids) -> bool:
     return e["ev"] == EV_REPORT and (role is None or e["role"] == role) and e["verdict"] == verdict and (ids is None or e["id"] in ids)
 
 
-class _TaskState:
+class TaskState:
     """What next_step derives once from a task's events: review rounds, escalations, pre-review script ids, whether a Sonnet dev ran (the model itself is e1.model_for)."""
 
     def __init__(self, a, task, mine):
-        self.rounds = _failed_rounds(mine)
-        self.dev_esc = _reports(mine, "dev", ESCALATE)
+        self.rounds = failed_rounds(mine)
+        self.dev_esc = role_reports(mine, "dev", ESCALATE)
         self.test_ids = script_ids(mine, CAUSE_TEST_RUN)
         self.qual_ids = script_ids(mine, CAUSE_QUALITY_RUN)
         self.gate_ids = script_ids(mine, CAUSE_TASK_GATES)
-        self.test_fails = _reports(mine, None, FAIL, self.test_ids)
-        self.dev_done = _reports(mine, "dev", DONE)
+        self.test_fails = role_reports(mine, None, FAIL, self.test_ids)
+        self.dev_done = role_reports(mine, "dev", DONE)
         self.sonnet_dev = sonnet_dev_dispatched(mine)
 
 

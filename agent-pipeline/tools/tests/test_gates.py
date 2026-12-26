@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check as fc
-from pipeline import plan_check
+from pipeline import plan_check, plan_check_feature
 from pipeline.ci_drift import ci_run_lines, drift
 from pipeline.configuration import ConfigError, project
 from pipeline.extra_tools import main as xtools_main
@@ -107,7 +107,7 @@ class DriftWiringTest(unittest.TestCase):
         d = make({"gates": G[:1]}, CI)
         stage = os.path.join(d, ".work", "s1")
         os.makedirs(stage)
-        w = plan_check.ci_drift_warnings(stage)
+        w = plan_check_feature.ci_drift_warnings(stage)
         self.assertTrue(w and all(x.startswith("ci-drift:") for x in w))
         self.assertEqual(plan_check.errors_of(w), w)
 

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, cli_orch_cmds, steps, worktree
+from pipeline import cli_orch, cli_orch_cmds, steps, steps_history, worktree_base
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, MODEL_HAIKU, ORCH_LOG
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -31,7 +31,7 @@ class ReportPathTest(unittest.TestCase):
         self.work.mkdir(parents=True)
         self.log = self.work / ORCH_LOG
         self.log.write_text(json.dumps({"ev": EV_DISPATCH, "id": ID, "task": TASK, "role": "dev", "agent": "dev"}) + "\n", encoding="utf-8")
-        root = worktree.layout(self.d, STAGE, TASK)[2]
+        root = worktree_base.layout(self.d, STAGE, TASK)[2]
         self.wt_report = Path(root, ".work", STAGE, "reports", f"report-{ID}.md")
         self.main_report = self.work / "reports" / f"report-{ID}.md"
         self.a = SimpleNamespace(dir=self.d, stage=STAGE, id=ID, text=None, replace=False, override=False)
@@ -82,7 +82,7 @@ class ReportPathTest(unittest.TestCase):
 
     def test_retry_from_review_records_reviewer_role(self):
         a = SimpleNamespace(cmd="retry", dir=self.d, stage=STAGE, step=TASK, note="", from_step="review", addendum="")
-        with patch.object(cli_orch_cmds, "_refresh_job"), contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(cli_orch_cmds, "refresh_job"), contextlib.redirect_stdout(io.StringIO()):
             cli_orch.cmd_reset(a)
         last = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()][-1]
         self.assertEqual((last["ev"], last["task"], last["from"], last["role"]), ("retry", TASK, "review", "reviewer"))
@@ -97,7 +97,7 @@ class ReportPathTest(unittest.TestCase):
         ]
         task = {"id": TASK, "owner_sonnet": False, "review_sonnet": False}
         a = SimpleNamespace(dir=self.d, stage=STAGE, id=ID, text=None)
-        d = steps.next_step(a, task, steps.history(evs, TASK), "a3")
+        d = steps.next_step(a, task, steps_history.history(evs, TASK), "a3")
         assert d is not None
         self.assertEqual(d["action"], "dispatch")
 

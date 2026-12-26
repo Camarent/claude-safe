@@ -148,7 +148,7 @@ class TestRun(unittest.TestCase):
         d = box("Test: true\n", worktrees=True)
         calls = []
         with (
-            mock.patch.object(testrun.wt, "live_job", return_value={"root": d}),
+            mock.patch.object(worktree_base, "live_job", return_value={"root": d}),
             mock.patch.object(testrun.linkguard, "check", return_value="FAIL: path outside this task's worktree: x") as chk,
         ):
             v, note = testrun.run("s", "t1", d, runner=lambda *a, **k: calls.append(a))
@@ -160,7 +160,7 @@ class TestRun(unittest.TestCase):
     def test_no_linked_write_runs_the_tests(self):
         d = box("Test: true\n", worktrees=True)
         with (
-            mock.patch.object(testrun.wt, "live_job", return_value={"root": d}),
+            mock.patch.object(worktree_base, "live_job", return_value={"root": d}),
             mock.patch.object(testrun.linkguard, "check", return_value=""),
         ):
             self.assertEqual(testrun.run("s", "t1", d)[0], "DONE")

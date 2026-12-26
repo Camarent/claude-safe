@@ -8,30 +8,25 @@ from . import task_text
 from .configuration import REPEAT_GAP_PREFIX, project
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
+from .plan_allowed import check_session_commands
 from .plan_bare_copy import bare_copy_problems
-from .plan_check_notes import _carried_problems, _limit_problems
+from .plan_check_notes import carried_problems, limit_problems
 from .plan_check_publish import (
-    _listings,
-    _overlap_problems,
-    _stage_produced,
+    listings,
+    overlap_problems,
     publish_problems,
     publish_recipe_problems,
     registry_problems,
     shared_warnings,
+    stage_produced,
     ui_e2e_problems,
     ui_flag_problems,
     ux_flows_findings,
 )
+from .plan_check_refs import (
+    check_refs as check_refs,
+)
 from .plan_check_repo import const_drift_problems, mode_644_problems, tracked_files
-from .plan_check_task import (
-    _lint as _lint,
-)
-from .plan_check_task import (
-    _repo_root as _repo_root,
-)
-from .plan_check_task import (
-    _workspace as _workspace,
-)
 from .plan_check_task import (
     check_affected_pins as check_affected_pins,
 )
@@ -51,9 +46,6 @@ from .plan_check_task import (
     check_new_rules as check_new_rules,
 )
 from .plan_check_task import (
-    check_refs as check_refs,
-)
-from .plan_check_task import (
     check_repo_prefix as check_repo_prefix,
 )
 from .plan_check_task import (
@@ -70,6 +62,15 @@ from .plan_check_task import (
 )
 from .plan_check_task import (
     check_warning_count as check_warning_count,
+)
+from .plan_check_task import (
+    lint as lint,
+)
+from .plan_check_task import (
+    repo_root as repo_root,
+)
+from .plan_check_task import (
+    workspace as workspace,
 )
 from .plan_collect import collect_problems
 from .plan_delete_users import delete_split_problems
@@ -105,26 +106,19 @@ from .plan_required_checks import check_required_checks
 from .plan_research_hint import check_research_hint
 from .plan_rules import (
     check_affected_tests,
-    check_docs_target,
-    check_docs_wave,
-    check_gate_mentions,
     check_generated_paths,
     check_negative_tag,
     check_nested_repo_paths,
     check_new_test_run,
     check_open_edit,
     check_skip_gate,
-    check_task_size,
-    check_unlisted_prereq,
     check_webtest_paths,
     check_webtest_type,
     dryrun_missing_problems,
-    git_state,
     per_file_problems,
-    protected_gates,
-    subprocess_guard_problems,
 )
-from .plan_rules_done import feat_title_problems
+from .plan_rules_done import feat_title_problems, subprocess_guard_problems
+from .plan_rules_gates import check_docs_target, check_docs_wave, check_gate_mentions, check_task_size, check_unlisted_prereq, git_state, protected_gates
 from .plan_rules_scope import check_scope_boundary
 from .plan_scan_tool import check_scan_tool
 from .plan_shape_pins import shape_pin_warnings
@@ -155,7 +149,7 @@ from .util import read_text
 
 
 def _preflight_denied(d):
-    v = project(_workspace(d)).get("preflight_denied")
+    v = project(workspace(d)).get("preflight_denied")
     return v if isinstance(v, list) else []
 
 
@@ -166,9 +160,9 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
     probs += (
         [f"{e['id']}: missing {f}"]
         if not os.path.exists(f)
-        else [f"{e['id']}: {m}" for m in _lint(read_text(f), repo, git)]
+        else [f"{e['id']}: {m}" for m in lint(read_text(f), repo, git)]
         + check_refs(d, e["id"], repo)
-        + depends_line_problems(d, [e], ents)
+        + depends_line_problems(d, [e], ents, repo=repo)
         + check_test_refs(d, e["id"], repo)
         + check_test_globs(d, e["id"], repo)
         + check_toolcmd(d, e["id"], repo)
@@ -189,12 +183,13 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_repo_prefix(d, e["id"], repo)
         + check_warning_count(d, e["id"])
         + check_denied_commands(d, e["id"], _preflight_denied(d))
-        + check_bare_test_runner(d, e["id"], _workspace(d))
-        + check_empty_marker(d, e["id"], _workspace(d))
-        + check_test_ban(d, e["id"], _workspace(d))
-        + check_openapi_pin(d, e, ents, _workspace(d))
-        + check_test_wrap(d, e["id"], _workspace(d))
-        + check_required_checks(d, e["id"], repo, _workspace(d))
+        + check_bare_test_runner(d, e["id"], workspace(d))
+        + check_empty_marker(d, e["id"], workspace(d))
+        + check_test_ban(d, e["id"], workspace(d))
+        + check_session_commands(d, e["id"], workspace(d))
+        + check_openapi_pin(d, e, ents, workspace(d))
+        + check_test_wrap(d, e["id"], workspace(d))
+        + check_required_checks(d, e["id"], repo, workspace(d))
         + check_qrun_operator(d, e["id"])
         + check_test_chain(d, e["id"])
         + check_test_comment(d, e["id"])
@@ -204,9 +199,9 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_isolated_pytest(d, e["id"])
         + check_qrun_glob(d, e["id"])
         + check_grep_case(d, e["id"])
-        + check_gate_usage(d, e["id"], _workspace(d))
+        + check_gate_usage(d, e["id"], workspace(d))
         + check_regex_clause(d, e["id"], repo)
-        + check_vitest_root(d, e["id"], _workspace(d))
+        + check_vitest_root(d, e["id"], workspace(d))
         + check_front_config(d, e["id"], repo)
         + check_kinds(d, e, ents, repo)
         + check_hook_site(d, e["id"])
@@ -215,9 +210,9 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_nonrepo(d, e["id"])
         + check_done_generated(d, e["id"])
         + check_done_exist(d, e["id"], repo, ents)
-        + check_type_inputs(d, e["id"], repo, _workspace(d), ents if rows is None else rows)
+        + check_type_inputs(d, e["id"], repo, workspace(d), ents if rows is None else rows)
         + check_report_validator(d, e["id"])
-        + check_nested_repo_paths(d, e["id"], repo, project(_workspace(d)).get("nested_repo_dir_prefix") or "")
+        + check_nested_repo_paths(d, e["id"], repo, project(workspace(d)).get("nested_repo_dir_prefix") or "")
         + check_negative_tag(d, e["id"])
         + check_skip_gate(d, e["id"])
         + check_scan_tool(d, e["id"])
@@ -231,7 +226,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_docs_wave(d, e, ents)
         + check_docs_counts(d, e["id"])
         + check_no_line_cites(d, e["id"])
-        + check_open_edit(d, e["id"], project(_workspace(d)).get("nested_repo_dir_prefix") or "")
+        + check_open_edit(d, e["id"], project(workspace(d)).get("nested_repo_dir_prefix") or "")
         + check_gate_mentions(d, e["id"], gates)
         + subprocess_guard_problems(d, e["id"])
         + per_file_problems(d, e["id"])
@@ -268,11 +263,11 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     if not os.path.exists(tasks_path(d)):
         return 0, [f"{tasks_path(d)} missing"]
     probs, ents = [], read_entries(d)
-    probs += _limit_problems(d, ents)
+    probs += limit_problems(d, ents)
     probs += _repeat_gap_problems(d)
-    probs += check_docs_target(tasks_path(d), _workspace(d))
-    repo = repo or _repo_root(d)
-    probs += check_gate_modes(_workspace(d), repo)
+    probs += check_docs_target(tasks_path(d), workspace(d))
+    repo = repo or repo_root(d)
+    probs += check_gate_modes(workspace(d), repo)
     rows = parse_tasks(tasks_path(d))
     parsed = {t["id"]: t for t in rows}
     ids = {e["id"] for e in ents}
@@ -282,9 +277,9 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     for t in parsed:
         if t not in ids:
             probs.append(f"{t}: TASKS.md entry not in plan.py format")
-    gates = protected_gates(_workspace(d), project(_workspace(d)))
+    gates = protected_gates(workspace(d), project(workspace(d)))
     git = git_state(repo, [p for e in ents for p in task_paths(d, e["id"])])
-    produced = _stage_produced(d, ents)
+    produced = stage_produced(d, ents)
     for e in ents:
         probs += _task_file_problems(d, e, ents, repo, gates, git, produced, rows)
         probs += check_needs(d, e["id"], repo)
@@ -295,15 +290,15 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += wave_share_problems(d, ents) + delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
     probs += _test_syntax_problems(d, ents)
     probs += feat_title_problems(d, read_text(tasks_path(d)))
-    probs += shape_pin_warnings(d, ents, _workspace(d))
+    probs += shape_pin_warnings(d, ents, workspace(d))
     tracked = tracked_files(repo)  # one git call for both repo rules
     probs += mode_644_problems(d, ents, repo, tracked) + const_drift_problems(d, ents, repo, tracked)
     probs += reply_stubs_problems(d, ents, repo, tracked)
-    return len(ents), probs + _overlap_problems(d, ents) + _carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
+    return len(ents), probs + overlap_problems(d, ents) + carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
     ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + late_wave_problems(d, ents) + wave_chain_problems(d, ents) + orphan_problems(
         d, ents
-    ) + shared_file_errors(_listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(
+    ) + shared_file_errors(listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(
         d, ents
     ) + check_wiring(d, ents) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(
         d, ents

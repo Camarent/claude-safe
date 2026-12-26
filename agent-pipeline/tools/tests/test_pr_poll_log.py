@@ -1,4 +1,4 @@
-"""The merge gate logs one line per poll (attempt, state, elapsed), and only pr_land._sweep asks gh for statusCheckRollup.
+"""The merge gate logs one line per poll (attempt, state, elapsed), and only pr_land.sweep asks gh for statusCheckRollup.
 
 Injected clock and fake gh: no real sleep, no network. The field scan reads the pipeline sources with ast.
 """
@@ -20,7 +20,7 @@ from pipeline.configuration import CI_POLL_S
 
 PIPELINE_DIR = Path(__file__).resolve().parents[1] / "pipeline"
 FIELD = "statusCheckRollup"
-ALLOWED_FUNC = "_sweep"
+ALLOWED_FUNC = "sweep"
 
 
 def R(rc=0, out="", err=""):
@@ -86,7 +86,7 @@ class PollLogsEachRead(unittest.TestCase):
     def test_each_read_logs_attempt_state_and_elapsed(self):
         reads = iter([None, None, "ok"])
         with mock.patch.object(pr_wait, "_say") as say:
-            got = pr_ops.poll(lambda: next(reads), 100, self.clock, what="checks of b")
+            got = pr_wait.poll(lambda: next(reads), 100, self.clock, what="checks of b")
         self.assertEqual(got, "ok")
         self.assertEqual(
             [c.args[0] for c in say.call_args_list],
@@ -99,7 +99,7 @@ class PollLogsEachRead(unittest.TestCase):
 
     def test_timeout_logs_the_last_pending_read(self):
         with mock.patch.object(pr_wait, "_say") as say:
-            got = pr_ops.poll(lambda: None, 2 * CI_POLL_S - 1, self.clock, what="checks of b")
+            got = pr_wait.poll(lambda: None, 2 * CI_POLL_S - 1, self.clock, what="checks of b")
         self.assertIsNone(got)
         lines = [c.args[0] for c in say.call_args_list]
         self.assertEqual(len(lines), 3)
@@ -125,7 +125,7 @@ class MergeGateLogsEachPoll(unittest.TestCase):
             "gh pr merge b": R(0),
         }
         run = Scripted(table)
-        with mock.patch.object(pr_base, "_run", run), mock.patch.object(pr_wait, "_say") as say:
+        with mock.patch.object(pr_base, "run", run), mock.patch.object(pr_wait, "_say") as say:
             note = pr_ops._merge(self.d, self.d, {}, "s", "b", self.clock)
         self.assertEqual(note, "PR squash-merged: chore(s): s")
         self.assertEqual(

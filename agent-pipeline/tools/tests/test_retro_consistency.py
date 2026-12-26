@@ -6,6 +6,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import lp_share
 from retro import retro_numbers as rn
+from retro.session_scan import LP_RE
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -41,7 +42,7 @@ class SearchNamesTest(unittest.TestCase):
     def test_both_names_counted(self):
         for cmd in ("lp find x", "python3 /a/local.py find x", "local.py nav def a f"):
             self.assertTrue(lp_share._bash_kind(cmd).startswith("local:"), cmd)
-        self.assertRegex("python3 local.py nav", rn.LP_RE)
+        self.assertRegex("python3 local.py nav", LP_RE)
 
 
 if __name__ == "__main__":

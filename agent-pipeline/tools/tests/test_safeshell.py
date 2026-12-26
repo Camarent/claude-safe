@@ -70,6 +70,23 @@ class Check(unittest.TestCase):
         ]:
             self.assert_bad(c)
 
+    def test_midword_hash_is_argument_text_not_comment(self):
+        for c in (
+            "cat a# >pwned",
+            "find . -name a#b -delete",
+            "sort a# -o out",
+            "cat a# >/srv/x/outside",
+            "cat a# /etc/hostname",
+            "echo k a# >>/srv/x/.bashrc",
+        ):
+            self.assert_bad(c)
+
+    def test_dollar_single_quote_refused(self):
+        self.assert_bad("find . $'\\'' -delete #'")
+        self.assert_bad("echo $'a\\'b'")
+        self.assert_bad("cat $'a'")
+        self.assert_bad("find . $'-delete'")
+
     def test_bypasses_refused(self):
         for c in [
             "ls |& rm -rf x",

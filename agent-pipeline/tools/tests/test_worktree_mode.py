@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import worktree, worktree_merge
+from pipeline import worktree, worktree_marks, worktree_merge
 from tests.support.tmpdirs import tracked_tmpdir
 
 STAGE = "stage-x"
@@ -33,7 +33,7 @@ class CommitAppliesBriefModeTest(unittest.TestCase):
         Path(self.d, "README").write_text("init")
         git(self.d, "add", "-A")
         git(self.d, "commit", "-q", "-m", "init")
-        patch = mock.patch.object(worktree_merge, "_parts", return_value=(None, "job/x", [("", self.d, self.d)]))
+        patch = mock.patch.object(worktree_marks, "task_parts", return_value=(None, "job/x", [("", self.d, self.d)]))
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -52,7 +52,7 @@ class CommitAppliesBriefModeTest(unittest.TestCase):
     def test_mode_755_commits_100755(self):
         Path(self.d, "run.sh").write_text("#!/bin/sh\n")
         self.write_brief("Mode: run.sh 755\n")
-        worktree.commit(self.a_dir, STAGE, TASK, SUBJECT)
+        worktree_merge.commit(self.a_dir, STAGE, TASK, SUBJECT)
         self.assertEqual(self.committed_mode("run.sh"), "100755")
 
     def test_mode_644_clears_exec_bit_in_index(self):
@@ -64,26 +64,26 @@ class CommitAppliesBriefModeTest(unittest.TestCase):
         os.chmod(Path(self.d, "data.txt"), 0o755)  # disk keeps the exec bit: only the -x call can clear it in the index
         Path(self.d, "data.txt").write_text("y")
         self.write_brief("Mode: data.txt 644\n")
-        worktree.commit(self.a_dir, STAGE, TASK, SUBJECT)
+        worktree_merge.commit(self.a_dir, STAGE, TASK, SUBJECT)
         self.assertEqual(self.committed_mode("data.txt"), "100644")
 
     def test_disk_mode_is_not_changed(self):
         Path(self.d, "run.sh").write_text("#!/bin/sh\n")
         os.chmod(Path(self.d, "run.sh"), 0o600)
         self.write_brief("Mode: run.sh 755\n")
-        worktree.commit(self.a_dir, STAGE, TASK, SUBJECT)
+        worktree_merge.commit(self.a_dir, STAGE, TASK, SUBJECT)
         self.assertEqual(stat.S_IMODE(os.stat(Path(self.d, "run.sh")).st_mode), 0o600)
         self.assertEqual(self.committed_mode("run.sh"), "100755")
 
     def test_mode_path_not_in_commit_is_ignored(self):
         Path(self.d, "other.txt").write_text("x")
         self.write_brief("Mode: missing.sh 755\n")
-        worktree.commit(self.a_dir, STAGE, TASK, SUBJECT)
+        worktree_merge.commit(self.a_dir, STAGE, TASK, SUBJECT)
         self.assertEqual(self.committed_mode("other.txt"), "100644")
 
     def test_no_brief_commits_without_modes(self):
         Path(self.d, "run.sh").write_text("echo plain\n")  # no shebang: a new shebang file gets the exec bit (test_wt_commit_exec_bit.py)
-        worktree.commit(self.a_dir, STAGE, TASK, SUBJECT)
+        worktree_merge.commit(self.a_dir, STAGE, TASK, SUBJECT)
         self.assertEqual(self.committed_mode("run.sh"), "100644")
 
 

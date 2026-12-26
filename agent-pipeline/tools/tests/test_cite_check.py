@@ -21,7 +21,7 @@ def cite_msgs(wt, text, where="core.md:1"):
     out = []
     for path, line, end, before in cite_check.cites(text):
         label = f"{where} cites {path}:{line}" + (f"-{end}" if end else "")
-        msg = cite_check._cite_msg(wt, label, path, line, end, before)
+        msg = cite_check.cite_msg(wt, label, path, line, end, before)
         if msg:
             out.append(msg)
     return out

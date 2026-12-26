@@ -13,6 +13,7 @@ MODULES = [
     os.path.join(TOOLS, "pipeline", "plan_check_publish.py"),
     os.path.join(TOOLS, "pipeline", "plan_check_notes.py"),
     os.path.join(TOOLS, "pipeline", "plan_check_stage.py"),
+    os.path.join(TOOLS, "pipeline", "plan_check_refs.py"),
 ]
 
 
@@ -23,9 +24,9 @@ def _public_defs(path):
 
 
 class TypingGroup2Test(unittest.TestCase):
-    def test_group_covers_37_public_defs(self):
+    def test_group_covers_53_public_defs(self):
         total = sum(len(_public_defs(path)) for path in MODULES)
-        self.assertEqual(total, 37)
+        self.assertEqual(total, 53)
 
     def test_every_public_def_has_return_annotation(self):
         for path in MODULES:

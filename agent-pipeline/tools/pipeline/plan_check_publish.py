@@ -23,18 +23,18 @@ from .configuration import (
     publish_entries,
     registry_files_of,
 )
-from .plan_check_task import _workspace as _workspace
+from .plan_check_task import workspace
 from .plan_files import declared_ui, is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, title_says_ui, wave_conflict
 from .plan_lint import classify_shared
-from .plan_rules import _same
-from .task_text import _is_audit_fix, has_e2e_task
+from .plan_rules_done import same_plan_path
+from .task_text import has_e2e_task, is_audit_fix
 from .tasks import parse_flags
 from .util import read_text
 from .ux_flows import covering, flows_file, flows_rel, path_problem, variables
 from .ux_flows import read as read_flows
 
 
-def _overlap_problems(d, ents):
+def overlap_problems(d, ents) -> list[str]:
     """One problem per pair of same-wave tasks whose Predicted paths conflict (plan_files.wave_conflict). Each task file is read once; only tasks of one wave are compared."""
     modes = {e["id"]: task_path_modes(d, e["id"]) for e in ents}
     waves: dict = {}
@@ -52,7 +52,7 @@ def _overlap_problems(d, ents):
     return probs
 
 
-def _listings(d, ents):
+def listings(d, ents) -> dict[str, list[tuple[str, str]]]:
     """-> {path: [(task id, mode)]} over the Predicted paths of the stage's tasks."""
     users: dict[str, list[tuple[str, str]]] = {}
     for e in ents:
@@ -65,7 +65,7 @@ def shared_warnings(d, ents) -> list[str]:
     """`shared:` warning (never fails a check), once per file and wave where SHARED_WAVE_MIN or more tasks of that one wave list it: those tasks must run in one wave, so they chain or collide. Tasks of different waves never share a wave, so they give no warning. A file listed by SHARED_MIN or more tasks that is a `shared-file:` error is left to that error. Silent for a line-based file all its tasks of the wave list as `(rows)`, and for a directory or glob entry (plan_lint.classify_shared)."""
     waves = {e["id"]: e["wave"] for e in ents}
     out = []
-    for f, es in _listings(d, ents).items():
+    for f, es in listings(d, ents).items():
         if len(es) >= SHARED_MIN and classify_shared(f, [m for _, m in es]) == "error":
             continue
         for wave in sorted({waves[t] for t, _ in es}):
@@ -82,7 +82,7 @@ def shared_warnings(d, ents) -> list[str]:
 def registry_problems(d, ents) -> list[str]:
     """-> a problem for each task whose text matches a pipeline.json `registry_files` rule but whose Predicted paths lack the registry file: two such tasks in one wave would both edit it (one lists it, the other does not, so the overlap rule never saw them) and conflict at the merge. Listing it makes the overlap rule give them separate waves."""
     try:
-        rules = registry_files_of(project(_workspace(d)))
+        rules = registry_files_of(project(workspace(d)))
     except ConfigError:
         return []
     out = []
@@ -92,12 +92,12 @@ def registry_problems(d, ents) -> list[str]:
         out += [
             f"{e['id']}: its text matches the `registry_files` rule `{r['when']}` but Predicted paths does not list {r['path']}: list it (tasks that edit it never share a wave)"
             for r in rules
-            if re.search(r["when"], text, re.I) and not any(_same(p, r["path"]) for p in listed)
+            if re.search(r["when"], text, re.I) and not any(same_plan_path(p, r["path"]) for p in listed)
         ]
     return out
 
 
-def _stage_produced(d, ents):
+def stage_produced(d, ents) -> list[str]:
     """-> every Predicted path of the stage's tasks: the paths a command of the stage may name because the plan makes them."""
     return [p for e in ents for p in task_paths(d, e["id"])]
 
@@ -122,7 +122,7 @@ def _publish_scope(entry):
 
 def _feature_paths(d, ents):
     """-> the Predicted paths of this stage, and of every phase of its feature (a PUBLISH line sits in the last phase, the paths of the course may be in an earlier one)."""
-    paths = _stage_produced(d, ents)
+    paths = stage_produced(d, ents)
     root = feature_root(d)
     for t in tasks_files(root)[1:]:
         pd = os.path.dirname(t)
@@ -134,7 +134,7 @@ def _feature_paths(d, ents):
 def publish_problems(d, ents) -> list[str]:
     """-> [`publish:` problem] when the stage (not a mid phase) or its feature changes paths of a `publish` entry of pipeline.json and no TASKS.md of the feature carries a `PUBLISH:` line or the flag `no-publish`: the republish step would not run and the artifact stays stale. A bad publish config yields none."""
     try:
-        entries = publish_entries(project(_workspace(d)))
+        entries = publish_entries(project(workspace(d)))
     except ConfigError:
         return []
     if is_mid_phase(tasks_path(d)):
@@ -143,7 +143,7 @@ def publish_problems(d, ents) -> list[str]:
     if any(publish_urls(read_text(t)) or not parse_flags(t)["publish"] for t in files):
         return []
     paths = _feature_paths(d, ents)
-    hit = sorted(u for u, e in entries.items() if any(_same(p, s) for p in paths for s in _publish_scope(e)))
+    hit = sorted(u for u, e in entries.items() if any(same_plan_path(p, s) for p in paths for s in _publish_scope(e)))
     if not hit:
         return []
     return [
@@ -154,7 +154,7 @@ def publish_problems(d, ents) -> list[str]:
 def publish_recipe_problems(d) -> list[str]:
     """-> [`publish-recipe:` problem] for each URL of a `PUBLISH:` line in the stage TASKS.md that has no `publish` recipe in pipeline.json (the republish step cannot build it). A bad publish config yields none."""
     try:
-        entries = publish_entries(project(_workspace(d)))
+        entries = publish_entries(project(workspace(d)))
     except ConfigError:
         return []
     missing = sorted(publish_urls(read_text(tasks_path(d))) - set(entries))
@@ -168,16 +168,16 @@ UX_FLOWS_WARN_PREFIX = "ux-flows: "  # a warning line: never fails a check (erro
 
 def ux_flows_findings(d, ents, repo) -> list[str]:
     """-> problems for the configured `ux_flows` file (missing and not made by the plan, or invalid) and a `ux-flows:` warning naming the UI files of the plan that no flow covers. [] when none is configured."""
-    cfg = project(_workspace(d))
+    cfg = project(workspace(d))
     v = variables(read_text(tasks_path(d)))
     path, rel = flows_file(repo, cfg, v), flows_rel(cfg, v)
     if not path or "<" in rel:
         return []  # none configured, or a `<name>` placeholder the stage does not fill (UX-VARS): nothing to check yet
     if path_problem(rel):
         return [f"ux_flows: {path_problem(rel)}"]
-    produced = _stage_produced(d, ents)
+    produced = stage_produced(d, ents)
     if not os.path.exists(path):
-        return [] if any(_same(p, rel) for p in produced) else [f"ux_flows: {rel} is missing in the repo and no task creates it"]
+        return [] if any(same_plan_path(p, rel) for p in produced) else [f"ux_flows: {rel} is missing in the repo and no task creates it"]
     flows, probs = read_flows(path)
     if probs:
         return [f"ux_flows: {p}" for p in probs]
@@ -186,7 +186,7 @@ def ux_flows_findings(d, ents, repo) -> list[str]:
 
 def _uncovered_ui_warning(cfg, rel, produced, flows) -> list[str]:
     """-> the `ux-flows:` warning naming the UI files of the plan that no flow covers, [] when all are covered."""
-    changed = [p for p in produced if is_ui_path(p, cfg) and not _same(p, rel)]
+    changed = [p for p in produced if is_ui_path(p, cfg) and not same_plan_path(p, rel)]
     _, loose = covering(flows, changed)
     if not loose:
         return []
@@ -210,7 +210,7 @@ def _advisory_only_e2e(d, ents) -> bool:
     """-> True when a missing e2e task is only advisory: D is a finish phase, or every task of ENTS is a fix task (`Audit-fix: yes`)."""
     if is_finish_phase(tasks_path(d)):
         return True
-    return all(_is_audit_fix(read_text(os.path.join(d, e["id"] + ".md"))) for e in ents)
+    return all(is_audit_fix(read_text(os.path.join(d, e["id"] + ".md"))) for e in ents)
 
 
 def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
@@ -218,7 +218,7 @@ def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
     flags = parse_flags(tasks_path(d))
     if fix_plan or not ents or not flags["ui"] or not flags["e2e"]:
         return []
-    if not _stage_has_ui_task(d, ents, project(_workspace(d))):
+    if not _stage_has_ui_task(d, ents, project(workspace(d))):
         return []
     if has_e2e_task(d, ents, skip_fix=True):
         return []
@@ -231,7 +231,7 @@ def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
 
 def ui_flag_problems(d, ents) -> list[str]:
     """-> one `ui-flag:` error per task whose `UI:` line disagrees with its Predicted paths or its title: `UI: no` while a Predicted path passes is_ui_path, or a title with `UI: yes` while the task file says `UI: no`. A task with no `UI:` line is not checked. A stage with the `ui` flag and no UI task (_stage_has_ui_task) gets one error telling the planner to drop the flag."""
-    cfg = project(_workspace(d))
+    cfg = project(workspace(d))
     probs = []
     if ents and parse_flags(tasks_path(d))["ui"] and not _stage_has_ui_task(d, ents, cfg):
         probs.append(

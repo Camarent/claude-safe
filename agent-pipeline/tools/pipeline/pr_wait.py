@@ -74,7 +74,7 @@ class QueuedWatch:
 def ci_wait(head_runs, repo, cfg, br, limit, clock=SystemClock, sha=None):
     """-> the finished runs (workflow and check runs) of the PR head, polled by `poll` (pause rule, attempt log); Blocked after `limit` s, or early when a run sits QUEUED with no start time. An empty list is re-read CI_EMPTY_POLLS times when the repo has workflows (the runs may not exist yet). `head_runs(repo, cfg, sha)` reads the runs of the head; `sha` is the head already chosen, None reads the PR head."""
     if sha is None:
-        sha = pr_base._view(repo, br, "headRefOid")
+        sha = pr_base.view(repo, br, "headRefOid")
     has_workflows = (Path(repo) / ".github" / "workflows").is_dir()
     empty = 0
     watch = QueuedWatch()
@@ -108,7 +108,7 @@ def checks_read(pr_checks, repo, cfg, br, watch):
 
 def mergeable_read(repo, br):
     """-> (mergeable,) once GitHub has computed it, else None: UNKNOWN is polled like a pending check."""
-    m = pr_base._view(repo, br, "mergeable")
+    m = pr_base.view(repo, br, "mergeable")
     return None if m == "UNKNOWN" else (m,)
 
 
@@ -120,30 +120,30 @@ def mergeable_polled(repo, br, limit, clock):
 
 def head_read(repo, br, before):
     """-> the head sha of `br` once it differs from `before` (the sha before update-branch), else None."""
-    sha = pr_base._view(repo, br, "headRefOid")
+    sha = pr_base.view(repo, br, "headRefOid")
     return sha if sha != before else None
 
 
 def _local_tip(repo, br):
     """-> the commit sha of the local branch `br`, None when there is no local branch."""
-    r = pr_base._git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{br}")
+    r = pr_base.git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{br}")
     return r.stdout.strip() if r.returncode == 0 else None
 
 
 def _behind(repo, head, tip):
     """True when HEAD is an ancestor of TIP and not TIP: GitHub has not taken the last push yet."""
-    return head is not None and head != tip and pr_base._git(repo, "merge-base", "--is-ancestor", head, tip).returncode == 0
+    return head is not None and head != tip and pr_base.git(repo, "merge-base", "--is-ancestor", head, tip).returncode == 0
 
 
 def head_pushed(repo, br, limit, clock=SystemClock) -> str | None:
     """-> the head sha of PR branch `br` to read CI on. While the PR head is an ancestor of the local tip of `br`, it is polled by `poll` for `limit` s; Blocked then names both shas. No local branch: the PR head, read once."""
     tip = _local_tip(repo, br)
     if tip is None:
-        return pr_base._view(repo, br, "headRefOid")
+        return pr_base.view(repo, br, "headRefOid")
     seen: list[str | None] = []
 
     def read():
-        head = pr_base._view(repo, br, "headRefOid")
+        head = pr_base.view(repo, br, "headRefOid")
         seen[:] = [head]
         return None if _behind(repo, head, tip) else (head,)
 

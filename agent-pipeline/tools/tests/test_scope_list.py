@@ -11,8 +11,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt
-from pipeline import scope_list
+from pipeline import scope_list, worktree
 from pipeline.configuration import DONE, REPORTS_DIR, SCOPE_EMPTY_NOTE, SCOPE_REPORT_NAME, VERDICT_PREFIX
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -39,7 +38,7 @@ class ScopeListTest(unittest.TestCase):
         self.sh("-C", self.m, "commit", "-qm", "i")
         with open(f"{self.t}/.work/s/{self.TID}.md", "w") as f:
             f.write("Predicted paths: src/widget.py\nGoal: change x\n")
-        self.root = wt.create(self.t, "s", self.TID)["root"]
+        self.root = worktree.create(self.t, "s", self.TID)["root"]
         self.report = f"{self.t}/.work/s/{REPORTS_DIR}/{SCOPE_REPORT_NAME.format(task=self.TID)}"
 
     def sh(self, *cmd):

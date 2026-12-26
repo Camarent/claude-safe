@@ -34,18 +34,6 @@ from .plan_phases import (
     PlanError as PlanError,
 )
 from .plan_phases import (
-    _depends_reach as _depends_reach,
-)
-from .plan_phases import (
-    _is_phase_dir as _is_phase_dir,
-)
-from .plan_phases import (
-    _place as _place,
-)
-from .plan_phases import (
-    _refuse_started as _refuse_started,
-)
-from .plan_phases import (
     cell as cell,
 )
 from .plan_phases import (
@@ -122,7 +110,8 @@ BULLET_PREFIX = "- "  # the start of a checklist line
 
 
 def section_body(text, is_head, stop_prefix) -> str | None:
-    """The text after the first line `is_head` accepts (that line must end with a newline), up to the next line that starts with `stop_prefix`; None when there is no such heading."""
+    """The text after the first line `is_head` accepts (that line must end with a newline), up to the next line that starts with `stop_prefix`; None
+    when there is no such heading."""
     lines = text.split("\n")
     for i, line in enumerate(lines[:-1]):
         if is_head(line):
@@ -142,7 +131,8 @@ def checklist_items(plan_md_text) -> list[str]:
 
 
 def checklist_with(plan_md_text, lines) -> str:
-    """plan_md_text with the body of `## Acceptance checklist` replaced by LINES, then one blank line before the next `## ` heading; a plan without the section gets it appended. Same input gives the same text."""
+    """plan_md_text with the body of `## Acceptance checklist` replaced by LINES, then one blank line before the next `## ` heading; a plan without the
+    section gets it appended. Same input gives the same text."""
     all_lines = plan_md_text.split("\n")
     body = [*lines, ""]
     for i, ln in enumerate(all_lines):
@@ -157,7 +147,8 @@ _EXPECTED_RE = re.compile(r"\s+\([^()]*\)\s*$")  # trailing `(expected result)` 
 
 
 def acceptance_items(plan_md_text) -> list[tuple[str, str]]:
-    """-> [(tag, text)] of the checklist lines, tag = `cmd:`, `eyes:` or "" for a line with neither. A cmd text loses surrounding backticks and a trailing `(expected result)`."""
+    """-> [(tag, text)] of the checklist lines, tag = `cmd:`, `eyes:` or "" for a line with neither. A cmd text loses surrounding backticks and a
+    trailing `(expected result)`."""
     out = []
     for ln in checklist_items(plan_md_text):
         body = re.sub(r"^\s*[-*] ", "", ln).strip()
@@ -251,7 +242,8 @@ def graph_line(entries) -> str:
 
 
 def _sections_after_graph(text):
-    """-> the `## ...` sections that follow the Graph section of TASKS.md (for example `## Carried from earlier phases`), "" when none; `write_tasks` keeps them."""
+    """-> the `## ...` sections that follow the Graph section of TASKS.md (for example `## Carried from earlier phases`), "" when none; `write_tasks`
+    keeps them."""
     at = text.find("## Graph")
     if at < 0:
         return ""
@@ -292,7 +284,8 @@ def title_says_ui(title) -> bool:
 
 
 def mark_ui(d, paths, cfg) -> None:
-    """Set the `ui` flag and a `UI: yes` line in the TASKS.md head when a path matches a ui_paths glob of cfg. Idempotent. A `no-ui` token leaves the head as it is."""
+    """Set the `ui` flag and a `UI: yes` line in the TASKS.md head when a path matches a ui_paths glob of cfg. Idempotent. A `no-ui` token leaves the
+    head as it is."""
     if not any(is_ui_path(p, cfg) for p in paths):
         return
     head, sep, tail = read_text(tasks_path(d)).partition("## Tasks")
@@ -354,7 +347,8 @@ def is_line_based(path) -> bool:
 
 
 def wave_conflict(m1, m2) -> tuple[str, str] | None:
-    """-> first (a, b) overlapping path pair of two path_modes lists that may NOT share a wave, else None. Allowed: the same line-based file with `(rows)` on both sides."""
+    """-> first (a, b) overlapping path pair of two path_modes lists that may NOT share a wave, else None. Allowed: the same line-based file with
+    `(rows)` on both sides."""
     for a, ma in m1:
         for b, mb in m2:
             if overlap([a], [b]) and not (a.rstrip("/") == b.rstrip("/") and is_line_based(a) and ma == mb == "rows"):
@@ -376,13 +370,16 @@ TASK_TYPES = ("code", "report", "webtest", "research")
 
 
 def task_type(text) -> str:
-    """The `Type:` (or `Kind:`) header of a task file's text, lowercased; `code` when absent. `report` = the deliverable is a file outside any repo (no diff); `webtest` = a browser check the web-tester agent runs (no dev, no worktree: the task's `Test:` validates its report on the stage branch checkout); `research` = a read-only investigation task."""
+    """The `Type:` (or `Kind:`) header of a task file's text, lowercased; `code` when absent. `report` = the deliverable is a file outside any repo (no
+    diff); `webtest` = a browser check the web-tester agent runs (no dev, no worktree: the task's `Test:` validates its report on the stage branch
+    checkout); `research` = a read-only investigation task."""
     m = re.search(r"(?im)^(?:Type|Kind):[ \t]*(\S*)", text)
     return m[1].lower() if m else "code"
 
 
 def task_type_of(d, stage, tid) -> str:
-    """The Type of task TID of stage STAGE in repo D: its task file's header while the file exists; else the `type` of its TASKS.md row (cleanup deletes the task file and keeps TASKS.md); `code` when neither says."""
+    """The Type of task TID of stage STAGE in repo D: its task file's header while the file exists; else the `type` of its TASKS.md row (cleanup
+    deletes the task file and keeps TASKS.md); `code` when neither says."""
     sd = os.path.join(d, WORK_DIR, stage)
     text = read_text(work_path(sd, tid + ".md"))
     if text:
@@ -440,7 +437,8 @@ def mode_line(value) -> tuple[str, str]:
 
 
 def set_mode_line(txt, path, line) -> str:
-    """-> task-N.md text with the Mode line of PATH set to LINE: the lines of that path are replaced, else LINE follows the last Mode line (or the Predicted paths line)."""
+    """-> task-N.md text with the Mode line of PATH set to LINE: the lines of that path are replaced, else LINE follows the last Mode line (or the
+    Predicted paths line)."""
     same_path = re.compile(r"(?m)^Mode:[ \t]*" + re.escape(path) + r"[ \t]+[0-7]{3,4}[ \t]*$")
     if same_path.search(txt):
         return same_path.sub(lambda m: line, txt)
@@ -472,7 +470,8 @@ def set_task_field(txt, tid, field, value) -> str:
 
 
 def add_test_line(txt, value) -> str:
-    """-> task-N.md text with one more `Test: ` line after the last existing one (a task may run several test commands); a PlanError when it has no Test line to follow."""
+    """-> task-N.md text with one more `Test: ` line after the last existing one (a task may run several test commands); a PlanError when it has no
+    Test line to follow."""
     found = list(re.finditer(r"(?m)^Test: .*$", txt))
     if not found:
         raise PlanError("cs-plan edit-task: a second --field test value needs a Test line in the task to follow")

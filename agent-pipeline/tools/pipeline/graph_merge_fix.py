@@ -3,7 +3,7 @@
 import os
 import subprocess
 
-from . import gitx, worktree
+from . import gitx, worktree_base
 from .audit_phases import last_report
 from .briefs import tail
 from .configuration import (
@@ -24,12 +24,13 @@ from .configuration import (
     work_branch,
 )
 from .e1 import model_for
-from .steps import history, last_verdict, run_phase, step
+from .steps_history import history
+from .steps_phase import last_verdict, run_phase, step
 from .util import append_event, paths, read_jsonl, read_text
 from .worktrees import job_info, tasks_merged
 
 
-def _name(a):
+def stage_name(a):
     """Feature name of the run, else its stage name: what `work_branch` derives the branch from."""
     return getattr(a, "feature", None) or getattr(a, "stage", "")
 
@@ -66,7 +67,7 @@ def _only_stage_deleted(root, branch) -> bool:
 
 def _stage_holds_jobs(a, only=None) -> bool:
     """True when git says the stage holds every job change: in each repo, merging each job branch (the `only` ones, else every branch besides the work and release ones) into HEAD gives HEAD's own tree (`git merge-tree --write-tree`), so a re-merge commits nothing. A merge that conflicts only because the job modifies or deletes files the stage already deleted (`_only_stage_deleted`) also counts. No job branch, another conflict or any git error -> False: the re-merge runs."""
-    plain, roots = _repo_roots(a)
+    plain, roots = repo_roots(a)
     checked = False
     try:
         for root in roots:
@@ -88,13 +89,13 @@ def _stage_holds_jobs(a, only=None) -> bool:
 
 
 def _all_ancestors(a, members) -> bool:
-    """True when every job branch of the wave is an ancestor of the stage branch (`git merge-base --is-ancestor <branch> HEAD`) in each root of `_repo_roots`: the merger's DONE can be trusted. A branch absent from a root has no change there. No job branch, no root, no branch found or any git error -> False: the report is not trusted, the script merge runs again."""
+    """True when every job branch of the wave is an ancestor of the stage branch (`git merge-base --is-ancestor <branch> HEAD`) in each root of `repo_roots`: the merger's DONE can be trusted. A branch absent from a root has no change there. No job branch, no root, no branch found or any git error -> False: the report is not trusted, the script merge runs again."""
     branches = _job_branches(a, members)
     if not branches:
         return False
     checked = False
     try:
-        for root in _repo_roots(a)[1]:
+        for root in repo_roots(a)[1]:
             out = gitx.try_out(root, "branch", "--format=%(refname:short)")
             if out is None:
                 return False
@@ -111,8 +112,8 @@ SUPERSET_RULE = "Before calling a squash empty, compare the job branch file list
 SUPERSET_RULE_WORKTREE = SUPERSET_RULE + "Worktree mode: no cleanup either, the script removes the worktrees and branches. "
 
 
-def _merge_fix_prompt(a, wave, rep, parts=(), tasks=()):
-    br = work_branch(project(a.dir), _name(a))
+def merge_fix_prompt(a, wave, rep, parts=(), tasks=()):
+    br = work_branch(project(a.dir), stage_name(a))
     if tasks:  # worktree mode: the script merged what it could; the Sonnet merger finishes the failed task by hand
         wt_ = tool_cmd("wt.py")
         return (
@@ -139,23 +140,23 @@ def _merge_fix_prompt(a, wave, rep, parts=(), tasks=()):
     )
 
 
-def _repo_roots(a):
+def repo_roots(a):
     """-> (plain, roots): the work and release branches of the run, and the git repos to look in: the repo and the git repos nested in it."""
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
-    plain = {work_branch(cfg, _name(a)), cfg["branch_release"]}
-    roots = [os.path.join(repo, n) for n in worktree.nested_repos(repo)]  # one definition of "a nested repo" (worktree.nested_repos)
+    plain = {work_branch(cfg, stage_name(a)), cfg["branch_release"]}
+    roots = [os.path.join(repo, n) for n in worktree_base.nested_repos(repo)]  # one definition of "a nested repo" (worktree.nested_repos)
     if os.path.exists(os.path.join(repo, GIT_ENTRY)):
         roots.insert(0, repo)
     return plain, roots
 
 
-def _already_merged(a, members):
+def already_merged(a, members):
     """True when every task of the wave is merged into the work branch already (the lead did it by hand): a merge-fix would find nothing to do."""
     return tasks_merged(a, [t["id"] for t in members])
 
 
-def _flag_resolved(a, wave, tag=""):
+def flag_resolved(a, wave, tag=""):
     """After a merge-fix: log each `RESOLVED:` line of its report as a `resolved` event, so the lead reviews what the Sonnet merger decided before the push."""
     log = paths(a)[1]
     evs = read_jsonl(log)
@@ -166,7 +167,7 @@ def _flag_resolved(a, wave, tag=""):
             append_event(log, {"ev": "resolved", "task": f"merge-fix-w{wave}{tag}", "line": line[:300]})
 
 
-def _superset_step(a, evs, members, wave, n, tag="", cmd=None) -> tuple[bool, dict | None]:
+def superset_step(a, evs, members, wave, n, tag="", cmd=None) -> tuple[bool, dict | None]:
     """The superset route after a merge-fix (_superset: the stage already holds the job, no re-merge). -> (False, None) when no superset, the caller runs its own merge.
     cmd None (event merge): record the merge as DONE (`superset-merge-w<N><tag>-<n>`) -> (True, None), else the FAIL stays the last merge event and the wave is dispatched again.
     cmd given (script merge): run the script as `merge-w<N><tag>-2`: nothing to commit, but it still removes the job worktrees and branches -> (True, its action)."""
@@ -192,7 +193,7 @@ def _superset_step(a, evs, members, wave, n, tag="", cmd=None) -> tuple[bool, di
 
 
 def _fix_gate_prompt(a, wave, rep):
-    br = work_branch(project(a.dir), _name(a))
+    br = work_branch(project(a.dir), stage_name(a))
     return (
         f"FIX-GATE MODE: stage {a.stage}: the tasks of wave {wave} merged into `{br}` in the main checkout, but a gate is red: read {rep} (every red gate is listed). "
         f"Fix the cause on `{br}` in the main checkout with the smallest change, run the red gate commands until green, commit. "
@@ -201,7 +202,7 @@ def _fix_gate_prompt(a, wave, rep):
     )
 
 
-def _fix_gate(a, evs, members, wave, n, parts, cmd, rep, merger_ok=True, tag=""):
+def fix_gate(a, evs, members, wave, n, parts, cmd, rep, merger_ok=True, tag=""):
     """Red gate after a script merge: a dev fixes it (Haiku, then Sonnet), the script re-runs the merge and gates. The lead is asked only after both fixes failed.
     The model of each fix is e1.model_for("fix-gate"): Sonnet (E1(d)) only after an earlier fix ended BLOCKED or its re-merge FAILed.
     merger_ok=False (after a merger fix already): a conflict on the re-merge goes to the lead, not to a second merger. tag: the late-merge suffix, so step ids stay unique."""
@@ -224,7 +225,7 @@ def _fix_gate(a, evs, members, wave, n, parts, cmd, rep, merger_ok=True, tag="")
             return None
         rep = last_report(evs, mid)
         if MERGE_RED_MARK not in read_text(rep) and merger_ok:  # the fix is in, but the re-merge now hits a conflict: that is the merger's job
-            return _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag)
+            return merger_path(a, evs, members, wave, n, parts, cmd, rep, tag)
         if MERGE_RED_MARK not in read_text(rep):
             return {
                 "action": "ask_main",
@@ -246,11 +247,11 @@ def _round_tag(tag, round_no):
     return tag if round_no == 1 else f"{tag}-{round_no}"
 
 
-def _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag="", round_no=1):
-    """A script merge FAILed without a red gate: skip when merged by hand, else one Sonnet merger fix per round (merge_fix_tries rounds), then the script again. The merger's DONE is trusted only when every job branch of the wave is an ancestor of the stage branch (`_all_ancestors`) AND the re-merge ends DONE (it re-runs the gates, a red one goes to _fix_gate); otherwise it is a FAIL-like continue (the re-merge runs again)."""
+def merger_path(a, evs, members, wave, n, parts, cmd, rep, tag="", round_no=1):
+    """A script merge FAILed without a red gate: skip when merged by hand, else one Sonnet merger fix per round (merge_fix_tries rounds), then the script again. The merger's DONE is trusted only when every job branch of the wave is an ancestor of the stage branch (`_all_ancestors`) AND the re-merge ends DONE (it re-runs the gates, a red one goes to fix_gate); otherwise it is a FAIL-like continue (the re-merge runs again)."""
     ids = ",".join(t["id"] for t in members)
     rt = _round_tag(tag, round_no)
-    if round_no == 1 and _already_merged(
+    if round_no == 1 and already_merged(
         a, members
     ):  # merged by hand (wt.py mark-merged or branch content already in the work branch): skip the merger, let the script finish
         return run_phase(a, evs, [step(f"merge-w{wave}{tag}-2", "script", None, cmd, {DONE}, None, "merge by script, tasks already merged by hand")], n)
@@ -269,17 +270,17 @@ def _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag="", round_no=1):
     r = run_phase(
         a,
         evs,
-        [step(f"merge-fix-w{wave}{rt}", "merger", MODEL_SONNET, _merge_fix_prompt(a, wave, rep, parts, ids), {DONE}, None, "script merge said FAIL")],
+        [step(f"merge-fix-w{wave}{rt}", "merger", MODEL_SONNET, merge_fix_prompt(a, wave, rep, parts, ids), {DONE}, None, "script merge said FAIL")],
         n,
     )
     if r:
         return r
-    _flag_resolved(a, wave, rt)
-    done, r = _superset_step(a, evs, members, wave, n, rt, cmd)  # the stage holds the job already (git confirmed, squash-safe): no merge to commit
+    flag_resolved(a, wave, rt)
+    done, r = superset_step(a, evs, members, wave, n, rt, cmd)  # the stage holds the job already (git confirmed, squash-safe): no merge to commit
     if done:
         return r
     if _all_ancestors(a, members):  # script check after the merger report, before its DONE is accepted: every job branch is in the stage branch
-        # the re-merge still runs: it re-runs the gates, a red one goes to _fix_gate; its DONE writes the ancestor record in the round that ends DONE
+        # the re-merge still runs: it re-runs the gates, a red one goes to fix_gate; its DONE writes the ancestor record in the round that ends DONE
         return _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag, round_no, ancestors=True)
     return _after_fix_merge(
         a, evs, members, wave, n, parts, cmd, tag, round_no
@@ -312,9 +313,9 @@ def _after_fix_merge(a, evs, members, wave, n, parts, cmd, tag, round_no=1, ance
         return None
     rep = last_report(evs, sid)
     if MERGE_RED_MARK in read_text(rep):  # the merger's fix left the gate red: a fix-gate dev, as for a red first merge
-        return _fix_gate(a, evs, members, wave, n, parts, cmd, rep, merger_ok=False, tag=rt)
+        return fix_gate(a, evs, members, wave, n, parts, cmd, rep, merger_ok=False, tag=rt)
     if round_no < _fix_rounds(a):  # a round is left: the next merger fixes the FAIL of this re-merge
-        return _merger_path(a, evs, members, wave, n, parts, cmd, rep, tag, round_no + 1)
+        return merger_path(a, evs, members, wave, n, parts, cmd, rep, tag, round_no + 1)
     return {
         "action": "ask_main",
         "message": f"merge-w{wave}{rt}: FAIL after the merger fix and no red gate: read {rep}, then `orch.py retry --step merge-w{wave}{rt}`.",

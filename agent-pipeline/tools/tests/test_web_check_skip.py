@@ -50,7 +50,7 @@ class _Base(unittest.TestCase):
         report = Path(self.repo, "webtest-report.md")
         webtest_report.write(str(report), "PASS", sha, "2026-12-11", self.repo)
         self.commit(name, "changed\n")
-        return steps_phase._stale_web_report(types.SimpleNamespace(dir=self.repo), {"file": str(report)})
+        return steps_phase.stale_web_report(types.SimpleNamespace(dir=self.repo), {"file": str(report)})
 
 
 class DefaultSettingTest(_Base):

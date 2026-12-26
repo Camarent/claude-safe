@@ -42,7 +42,7 @@ VERDICTS = {
     "a.txt": "`a.txt` is not allowed; allowed: cat, cut, echo, egrep, find, git, grep, head, jq, lp, ls, sed, sort, tail, uniq, wc",
     "bash -c ls": "`bash` is not allowed; allowed: cat, cut, echo, egrep, find, git, grep, head, jq, lp, ls, sed, sort, tail, uniq, wc",
     'cat "a b': "cannot parse: No closing quotation",
-    "cat $'a'": None,
+    "cat $'a'": "no $'...' quoting (its escapes differ from what check() reads)",
     "cat 'a": "cannot parse: No closing quotation",
     "cat 'a b'": None,
     "cat 'a'\"b\"": None,
@@ -80,7 +80,7 @@ VERDICTS = {
     "cat a >/dev/nullx": "no redirect except to /dev/null",
     "cat a >>x": "no redirect except to /dev/null",
     "cat a >x": "no redirect except to /dev/null",
-    "cat a >|x": None,
+    "cat a >|x": "no redirect except to /dev/null",  # was None: `>|` was passed as an argument; the `|` now cuts, leaving `>` with no target
     "cat a b c": None,
     "cat a..b": None,
     "cat a.txt": None,
@@ -323,6 +323,14 @@ VERDICTS = {
     "w out": "`w` is not allowed; allowed: cat, cut, echo, egrep, find, git, grep, head, jq, lp, ls, sed, sort, tail, uniq, wc",
     "wc --files0-from=a": None,
     "wc -l a": None,
+    # a PID `$$` is one word: the next quote is plain, so the `;` and `|` after it cut and the command is judged
+    "echo $$'a\\' ; touch pwned #'": "no $'...' quoting (its escapes differ from what check() reads)",
+    "echo $$'a\\' | tee pwned #'": "no $'...' quoting (its escapes differ from what check() reads)",
+    # quoted or escaped operator words are literal text in bash: the cut now leaves them alone, so they are allowed (were refused before the shared parser)
+    "echo ';' rm x": None,
+    "echo \\; rm x": None,
+    "grep '|' a.txt": None,
+    'grep "||" a.txt': None,
 }
 
 

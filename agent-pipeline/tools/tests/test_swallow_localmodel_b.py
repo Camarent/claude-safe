@@ -12,8 +12,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import wt
-from localmodel import localdev, prereview
+from localmodel import localdev_pack, prereview
+from pipeline import worktree_base, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -21,8 +21,8 @@ class IdentifierHitsSwallowTest(unittest.TestCase):
     def test_rg_failure_logs_and_gives_no_hits(self):
         root = tracked_mkdtemp()
         err = io.StringIO()
-        with mock.patch.object(localdev.subprocess, "run", side_effect=OSError("rg missing")), contextlib.redirect_stderr(err):
-            hits = localdev.identifier_hits(root, "change alpha_handler")
+        with mock.patch.object(localdev_pack.subprocess, "run", side_effect=OSError("rg missing")), contextlib.redirect_stderr(err):
+            hits = localdev_pack.identifier_hits(root, "change alpha_handler")
         self.assertEqual(hits, [])
         self.assertIn("swallowed in localdev.identifier_hits rg: OSError: rg missing", err.getvalue())
 
@@ -30,8 +30,8 @@ class IdentifierHitsSwallowTest(unittest.TestCase):
         root = tracked_mkdtemp()
         rg_out = subprocess.CompletedProcess(args=[], returncode=0, stdout=f"{os.path.join(root, 'ghost.py')}:3:alpha_handler\n", stderr="")
         err = io.StringIO()
-        with mock.patch.object(localdev.subprocess, "run", return_value=rg_out), contextlib.redirect_stderr(err):
-            hits = localdev.identifier_hits(root, "change alpha_handler")
+        with mock.patch.object(localdev_pack.subprocess, "run", return_value=rg_out), contextlib.redirect_stderr(err):
+            hits = localdev_pack.identifier_hits(root, "change alpha_handler")
         self.assertEqual(hits, [])
         self.assertIn("swallowed in localdev.identifier_hits read: FileNotFoundError", err.getvalue())
 
@@ -41,8 +41,8 @@ class JobDiffSwallowTest(unittest.TestCase):
         d = tracked_mkdtemp()
         err = io.StringIO()
         with (
-            mock.patch.object(wt, "read_manifest", return_value=["task-1"]),
-            mock.patch.object(wt, "diff", side_effect=RuntimeError("boom")),
+            mock.patch.object(worktree_base, "read_manifest", return_value=["task-1"]),
+            mock.patch.object(worktree_merge, "diff", side_effect=RuntimeError("boom")),
             contextlib.redirect_stderr(err),
         ):
             out = prereview.job_diff("s", "task-1", d)

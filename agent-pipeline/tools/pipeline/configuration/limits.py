@@ -6,7 +6,7 @@ import re
 from pipeline import cmdnames
 
 from .layout import WORK_DIR
-from .paths import _cs_index
+from .paths import cs_index
 from .verdicts import MODEL_HAIKU, MODEL_SONNET
 
 # limits
@@ -63,6 +63,11 @@ AUDIT_TOOLS_TAG = "audit-tools"  # prepare_repo.py: info string of the AUDIT.md 
 AUDIT_TOOLS_MIN_FIELDS = 4  # `name | cwd | command | parser` (audit/audit_run.py rejects fewer)
 WORKTREES_KEY = "worktrees"  # prepare_repo.py: pipeline.json key reported (and added with --add-worktrees) when missing
 PIPELINE_JSON = "pipeline.json"  # prepare_repo.py: project settings file name
+DEV_SCRIPT = "scripts/dev.sh"  # prepare_repo.py: the repo's dev script; its `fmt` case is the formatter prepare-repo names
+DEV_SCRIPT_FMT_CASE = r"^\s*fmt\)"  # prepare_repo.py: regex of the `fmt)` case line in DEV_SCRIPT
+DEV_SCRIPT_FMT_SUBCOMMAND = "fmt"  # prepare_repo.py: the DEV_SCRIPT argument that formats the changed files
+RUFF_BIN = ".venv/bin/ruff"  # prepare_repo.py: the project venv's ruff, the formatter when DEV_SCRIPT has no fmt case
+RUFF_FORMAT_ARGS = "format"  # prepare_repo.py: the ruff subcommand that formats files
 CLAUDE_FILE = "CLAUDE.md"  # prepare_repo.py: workspace notes file that may get the `## Docs` section
 DOCS_HEADING = "## Docs"  # heading final-docs looks for in CLAUDE_FILE
 DOCS_SECTION_TEMPLATE = "{heading}\n\nDocs folder: `{dir}/`\n"  # prepare_repo.py: the section written when the repo has a docs folder
@@ -312,6 +317,7 @@ EV_FORCED_REMOVE = (
 )
 EV_SETUP = "setup"  # metrics.jsonl: one worktree_setup command of a new job worktree (for = task, cmd, rc, seconds); no `task` key (the retry ladder reads every event with one)
 FORCED_WHY_MAX = 300  # chars of the refusal text kept in a `forced_remove` event
+WHY_MAX = 300  # chars of a reason kept in a retry or override event and in a verdict's why text
 EV_MAIN_DIRT_CLEARED = (
     "main_dirt_cleared"  # a BLOCKED run that named main-checkout dirt ran again once the main checkout was clean; `task` and `step` (the BLOCKED run's id)
 )
@@ -346,7 +352,7 @@ PLAN_NOTES_FILE, RULES_FILE = "plan-notes.md", "AGENTS.md"  # files the escalati
 REPORT_GRACE_S = 60  # a session alive this long after its report got a VERDICT line is hung: kill it
 POLL_S = 5
 SEARCH_TOOL_NAMES = (
-    tuple(dict.fromkeys(cmdnames.names_for(_cs_index(), "lp"))) if _cs_index() and "lp" in _cs_index()["commands"] else ("lp", "local.py")
+    tuple(dict.fromkeys(cmdnames.names_for(cs_index(), "lp"))) if cs_index() and "lp" in cs_index()["commands"] else ("lp", "local.py")
 )  # from the command index (name, script file, aliases); names of the local search tool in a Bash command (alias on the container, script on the host); lp_share.py and retro_numbers.py count both
 RETRO_BIG_READ_CHARS = 30_000  # retro session scan: a whole-file Read (no offset/limit) with a result above this is a big read
 RETRO_GREP_CMD_NAMES = ("grep", "rg", "egrep")  # retro session scan: command words that count as a grep call
@@ -432,7 +438,7 @@ QRUN_TMP_MAX_PATH = int(
 )  # bytes: a qrun TMPDIR path longer than this is not used; the tempfile default is used instead
 TMP_MIN_FREE_MB = 512  # MB: preflight refuses to start when the temp volume (QRUN_TMP_BASE or the system temp dir) has less free than this
 GITHUB_HOSTS = ("github.com",)  # PR-flow hosts (pr_mode.py); `github_hosts` in pipeline.json overrides, [] = check off
-GIT_MIN_VERSION = (2, 38)  # `git merge-tree --write-tree` (pipeline/pr_ops.py `_landed`) needs it
+GIT_MIN_VERSION = (2, 38)  # `git merge-tree --write-tree` (pipeline/pr_base.py `landed`) needs it
 PUSH_ERR_HEAD = 200  # chars from the start of a failed push's output kept in the Blocked message (pipeline/pr_ops.py) ...
 PUSH_ERR_TAIL = 600  # ... and from its end
 SCRIPT_OUTPUT_MAX = 3000  # chars of a script step's output kept in its report (the VERDICT first line is always kept)

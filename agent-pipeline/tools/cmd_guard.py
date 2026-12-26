@@ -32,29 +32,12 @@ import shlex
 import sys
 from pathlib import Path
 
-__all__ = [  # the names moved to cmd_guard_rules.py: re-exported here so the entry and its tests keep importing them
-    "ASSIGN_WORDS",
-    "parse",
-    "_quiet_flag",
-    "_sed_scripts",
-    "sed_why",
-    "_sed_bad",
-    "servectl_why",
-    "backlog_why",
-    "BENIGN_REDIRECT",
-    "busy_loop_why",
-]
-
 IMPORT_FAILURE = ""  # set when the pipeline package does not import: verdict() then denies every command (fail closed)
 try:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import denial_log
     from cmd_guard_rules import (
-        ASSIGN_WORDS,
         BENIGN_REDIRECT,
-        _quiet_flag,
-        _sed_bad,
-        _sed_scripts,
         backlog_why,
         busy_loop_why,
         parse,
@@ -70,7 +53,7 @@ try:
         TOOLS_DIR,
     )
     from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, is_qrun, pipe_tail_ok, read_only_tail, strip_prefix
-    from pipeline.shellwords import SEPARATORS, split_commands, strip_heredocs
+    from pipeline.shellwords import join_continuations, quote_masked, split_commands, strip_heredocs
 except ImportError as err:  # fail closed: the guard cannot split commands, so it denies them all with a clear reason
     IMPORT_FAILURE = f"cmd_guard: cannot import the pipeline package ({err}); every Bash command is denied until it imports again. Restore the tools directory."
     QRUN_PATTERN = r"(?:python3?\s+(?:-\w+\s+)*)?[\"']?\S*qrun\.py[\"']?|(?:\S*/)?cs-qrun"  # placeholder, never used for a verdict
@@ -104,6 +87,14 @@ except ImportError as err:  # fail closed: the guard cannot split commands, so i
 
     def strip_heredocs(cmd, keep_opener=True) -> str:
         """Fallback: heredoc bodies stay in the text (verdict() denies first)."""
+        return cmd
+
+    def quote_masked(cmd) -> str:
+        """Fallback: quotes are not masked (verdict() denies first)."""
+        return cmd
+
+    def join_continuations(cmd) -> str:
+        """Fallback: continuations are not joined (verdict() denies first)."""
         return cmd
 
 
@@ -147,20 +138,13 @@ def shell_c_bodies(cmd):
 
 
 def strip_quotes(cmd):
-    """Heredoc bodies go; inside quotes `;`, `|`, `&` and newline become `_` so they do not count as operators. Quote marks stay."""
-    cmd = strip_heredocs(cmd).replace("\\\n", " ")
-    return re.sub(r"'[^']*'|\"[^\"]*\"", lambda m: m.group(0)[0] + re.sub(r"[;&|\n]", "_", m.group(0)[1:-1]) + m.group(0)[-1], cmd)
+    """Heredoc bodies go; inside quotes `;`, `|`, `&` and newline become `_` so they do not count as operators. Quote marks stay. A backslash-newline becomes one space first."""
+    return quote_masked(join_continuations(strip_heredocs(cmd)))
 
 
-def unquoted_segments(cmd, text):
-    """-> the pieces of CMD (quotes kept) cut where TEXT, its strip_quotes form, has a command separator. TEXT and CMD have equal length, so a quoted `;` or newline stays inside its piece (sed scripts keep theirs)."""
-    raw = strip_heredocs(cmd).replace("\\\n", " ")
-    pieces, last = [], 0
-    for m in SEPARATORS[(True, True, True)].finditer(text):
-        pieces.append(raw[last : m.start()])
-        last = m.end()
-    pieces.append(raw[last:])
-    return pieces
+def unquoted_segments(cmd):
+    """-> the pieces of CMD (quotes kept) cut at each command separator outside quotes, found by the shellwords scanner. A quoted `;` or newline stays inside its piece (sed scripts keep theirs)."""
+    return split_commands(join_continuations(strip_heredocs(cmd)))
 
 
 SERVE_HEAD = re.compile(r"python3?\s+(?:-\w+\s+)*-m\s+http\.server\b")
@@ -305,14 +289,7 @@ def git_seg_with_dir(seg_text, orig, directory):
     return insert_git_c(orig, directory)
 
 
-def after_cd_segment(seg_text, orig, directory, piped):
-    """-> ORIG of a segment that ran after `cd DIRECTORY`: a git command gets `-C DIRECTORY`, another one stays; '' when it may depend on the cwd."""
-    if git_words(seg_text):
-        return git_seg_with_dir(seg_text, orig, directory)
-    return "" if cwd_dependent(seg_text, piped) else orig
-
-
-def _cd_target(words):
+def cd_target(words):
     """-> the directory a plain `cd` WORDS moves into, '' for a cd into the cwd (dropped: the cwd does not change)."""
     return "" if in_cwd(words[1]) else words[1]
 
@@ -342,7 +319,7 @@ class _CdScope:
         self.at, self.entry = 0, ("", "")  # the cd's index in the output pairs and its (text, operator) pair
 
     def enter(self, words, orig, op, at):
-        self.dir = _cd_target(words)  # a cd into the cwd is dropped: the cwd does not change
+        self.dir = cd_target(words)  # a cd into the cwd is dropped: the cwd does not change
         self.seen, self.at, self.entry = True, at, (orig, op)
 
     def keep_cd(self, seg_text, piped, rewrote):
@@ -442,7 +419,7 @@ def verdict_rule(cmd, agent=False):
         ("qrun", lambda: qrun_why(text)),
         ("cd_git", lambda: cd_git_why(segs)),
         ("servectl", lambda: servectl_why(segs)),
-        ("sed", lambda: sed_why(unquoted_segments(cmd, text))),
+        ("sed", lambda: sed_why(unquoted_segments(cmd))),
         ("busy_loop", lambda: busy_loop_why(text)),
     ) + ((("backlog", lambda: backlog_why(segs)),) if agent else ()):
         reason = why()

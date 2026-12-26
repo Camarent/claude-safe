@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.configuration import DEV, DONE, EV_DISPATCH, EV_REPORT, EVENT_ANSWERS_KEY
-from pipeline.graph_merge_steps import _late_batch
+from pipeline.graph_merge_steps import late_batch
 
 WAVE = 1
 LATE_TASK = f"merge-w{WAVE}-late"
@@ -30,7 +30,7 @@ class LateBatchPairsByIdTest(unittest.TestCase):
         # Arrange: t1 reported r1 and a batch then stands after it, but its list holds only the older id r0.
         evs = [report("r1", "t1"), late_dispatch(["t1"], answers=["r0"])]
         # Act
-        suffix, tasks = _late_batch(evs, WAVE, ["t1"])
+        suffix, tasks = late_batch(evs, WAVE, ["t1"])
         # Assert: r1 is not covered, so t1 gets a new batch.
         self.assertEqual((suffix, tasks), ("-late2", ["t1"]))
 
@@ -38,7 +38,7 @@ class LateBatchPairsByIdTest(unittest.TestCase):
         # Arrange: the batch comes before the report in the log, but its list holds r1.
         evs = [late_dispatch(["t1"], answers=["r1"]), report("r1", "t1")]
         # Act
-        suffix, tasks = _late_batch(evs, WAVE, ["t1"])
+        suffix, tasks = late_batch(evs, WAVE, ["t1"])
         # Assert: the batch is tried, so its ladder continues under its own id.
         self.assertEqual((suffix, tasks), ("-late", ["t1"]))
 
@@ -46,7 +46,7 @@ class LateBatchPairsByIdTest(unittest.TestCase):
         # Arrange: no answers key; the batch stands after the report.
         evs = [report("r1", "t1"), late_dispatch(["t1"])]
         # Act
-        suffix, tasks = _late_batch(evs, WAVE, ["t1"])
+        suffix, tasks = late_batch(evs, WAVE, ["t1"])
         # Assert: position reading counts it as tried.
         self.assertEqual((suffix, tasks), ("-late", ["t1"]))
 
@@ -54,7 +54,7 @@ class LateBatchPairsByIdTest(unittest.TestCase):
         # Arrange: a re-run batch dispatch carries answers as a str, not a list; the batch stands after the report.
         evs = [report("r1", "t1"), late_dispatch(["t1"], answers="r1")]
         # Act
-        suffix, tasks = _late_batch(evs, WAVE, ["t1"])
+        suffix, tasks = late_batch(evs, WAVE, ["t1"])
         # Assert: no extra late batch is dispatched.
         self.assertEqual((suffix, tasks), ("-late", ["t1"]))
 
@@ -62,7 +62,7 @@ class LateBatchPairsByIdTest(unittest.TestCase):
         # Arrange: t1 has no dev DONE report; a batch covers it with no answers key.
         evs = [late_dispatch(["t1"])]
         # Act
-        suffix, tasks = _late_batch(evs, WAVE, ["t1"])
+        suffix, tasks = late_batch(evs, WAVE, ["t1"])
         # Assert: the old reading counts the covering batch as tried.
         self.assertEqual((suffix, tasks), ("-late", ["t1"]))
 

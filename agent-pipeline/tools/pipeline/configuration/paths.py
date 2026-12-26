@@ -26,7 +26,7 @@ def tool_cmd(script) -> str:
     return f"python3 -I {os.path.join(TOOLS_DIR, script)}"
 
 
-def _cs_index():
+def cs_index():
     """The command index of this home, or None when paths.json is missing or unreadable (matchers then fall back to the python form)."""
     try:
         return cmdnames.load(HOME)
@@ -36,7 +36,7 @@ def _cs_index():
 
 def cs_names(index=None) -> tuple[str, ...]:
     """Every container-side `cs-*` name (prefix from the index) plus its aliases that carry the prefix; derived from cmdnames.names_for."""
-    index = index or _cs_index()
+    index = index or cs_index()
     if not index:
         return ()
     keys = cmdnames.commands(index, "container")

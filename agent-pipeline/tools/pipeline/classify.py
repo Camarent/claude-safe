@@ -7,7 +7,7 @@ import os
 import re
 
 from .configuration import ENV_ERROR_PATTERN
-from .plan_check import check_test_globs
+from .plan_check_task import check_test_globs
 
 CODE, PLAN, INFRA, UNKNOWN = "code", "plan", "infra", "unknown"
 STOP = (PLAN, INFRA, UNKNOWN)  # classes that go to the lead on the first occurrence, never up a model ladder

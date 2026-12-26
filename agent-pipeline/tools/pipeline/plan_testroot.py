@@ -36,6 +36,8 @@ from .plan_testcmd import test_values
 from .shellwords import split_commands
 from .util import read_text
 
+SHELL_C_MIN_WORDS = 3  # a `bash -c` command is at least the shell word, the -c flag and the command string
+
 
 def _root_entries(cfg) -> list[tuple[str, str]]:
     """-> [(runner word, root without slashes)] from cfg `test_roots`; a malformed entry (not a dict, no runner or root text, an empty root) is ignored."""
@@ -140,7 +142,7 @@ def _shell_c_runner(part) -> tuple[str, list[str]]:
     """-> (runner, words): the runner of the command string of `bash -c` or `sh -c` in PART, read with shlex and split_commands, and the words of that command. A cd in the string, an unclosed quote or no runner gives ('', [])."""
     try:
         command = _command_words(shlex.split(part), (QRUN_WRAPPER,))
-        if len(command) < 3 or command[1] != FRONT_SHELL_FLAG:
+        if len(command) < SHELL_C_MIN_WORDS or command[1] != FRONT_SHELL_FLAG:
             return "", []
         subs = [shlex.split(sub) for sub in split_commands(command[2], amp=False, newline=False)]
     except ValueError:

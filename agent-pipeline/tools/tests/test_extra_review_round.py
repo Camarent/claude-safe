@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps
+from pipeline import steps, steps_history
 from pipeline.configuration import EXTRA_ROUND_WHY, MODEL_HAIKU, MODEL_SONNET
 from tests.support.task_gates import TASK, _SeqBase, dev, done, ev
 
@@ -29,7 +29,7 @@ class ExtraReviewRoundTest(_SeqBase):
 
     def nxt(self, mine, task=TASK):
         self.a.orch_events = mine
-        s = steps._TaskState(self.a, task, mine)
+        s = steps_history.TaskState(self.a, task, mine)
         return steps._after_reviewer(self.a, task, mine, "a9", s, mine[-1])
 
     def rework_text(self):

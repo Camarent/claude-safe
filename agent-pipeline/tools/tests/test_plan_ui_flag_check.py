@@ -1,4 +1,4 @@
-"""plan_check.ui_flag_problems: a task's `UI:` line must agree with its Predicted paths (is_ui_path) and its title (`UI: yes`)."""
+"""plan_check_publish.ui_flag_problems: a task's `UI:` line must agree with its Predicted paths (is_ui_path) and its title (`UI: yes`)."""
 
 import os
 import sys
@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_files
+from pipeline import plan_check_publish, plan_check_stage, plan_files
 from pipeline.configuration import UI_FLAG_PREFIX
 from pipeline.plan_files import read_entries
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -33,7 +33,7 @@ class UiFlagCheckTest(unittest.TestCase):
         )
 
     def problems(self):
-        return plan_check.ui_flag_problems(self.d, read_entries(self.d))
+        return plan_check_publish.ui_flag_problems(self.d, read_entries(self.d))
 
     def test_ui_no_with_a_ui_predicted_path_is_an_error(self):
         self.stage("UI: no", UI_FILE)
@@ -103,7 +103,7 @@ class UiFlagCheckTest(unittest.TestCase):
     def test_check_stage_reports_the_ui_flag_error(self):
         self.stage("UI: no", UI_FILE)
         repo = tracked_mkdtemp()
-        _, probs = plan_check.check_stage(self.d, repo)
+        _, probs = plan_check_stage.check_stage(self.d, repo)
         self.assertTrue([p for p in probs if p.startswith(UI_FLAG_PREFIX)])
 
 

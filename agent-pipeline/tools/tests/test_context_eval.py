@@ -28,13 +28,13 @@ class Pure(unittest.TestCase):
                 per.append(("line one two three four five", ["a"], use_cache))
             return ["a", "b"]
 
-        saved = ce.pc.model_files
-        ce.pc.model_files = fake
+        saved = ce.plan_context_parts.model_files
+        ce.plan_context_parts.model_files = fake
         try:
             runs = ce.cold_runs("/r", "t", {}, ["a", "z"], 2)
             rows = ce.cache_check("/r", "t", {})
         finally:
-            ce.pc.model_files = saved
+            ce.plan_context_parts.model_files = saved
         self.assertEqual([r["hits"] for r in runs], [1, 1])
         self.assertEqual(calls, [False, False, True, True, False, False])
         self.assertEqual(rows, [("line one two three four five", ["a"], ["a"], ["a"])])
