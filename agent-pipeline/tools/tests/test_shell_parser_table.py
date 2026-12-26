@@ -1,0 +1,279 @@
+"""One command table run through every present command splitter, so the differences between them show in the cells.
+
+Each cell is the present result of one splitter: a list of the pieces it cuts the command into (a token list is joined with one space,
+a (text, mask) pair keeps its text), or `raise <Error>` when the splitter raises. The test is green on the current code; a changed cell is a changed splitter.
+"""
+
+import os
+import sys
+import unittest
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, TOOLS)
+
+import cmd_guard
+from localmodel import safeshell
+from pipeline import prepare_checks, shellwords, vibe_brace, vibe_git
+
+
+def _text(piece):
+    """-> the text of one piece: a (text, mask) pair keeps its text, a token list is joined with one space."""
+    if isinstance(piece, tuple):
+        piece = piece[0]
+    if isinstance(piece, list):
+        piece = " ".join(piece)
+    return piece
+
+
+def _cell(split, cmd):
+    """-> the pieces of CMD as SPLIT cuts them, or `raise <Error>` when SPLIT raises ValueError."""
+    try:
+        pieces = split(cmd)
+    except ValueError as err:
+        return f"raise {type(err).__name__}"
+    return [_text(piece) for piece in pieces]
+
+
+SPLITTERS = {
+    "shellwords.split_commands": shellwords.split_commands,
+    "vibe_git.segments_of": vibe_git.segments_of,
+    "cmd_guard.unquoted_segments": lambda cmd: cmd_guard.unquoted_segments(cmd, cmd_guard.strip_quotes(cmd)),
+    "safeshell._simple_commands": safeshell._simple_commands,
+    "prepare_checks._segments": prepare_checks._segments,
+    "vibe_brace._commands": vibe_brace._commands,
+}
+
+# (what the row probes, the command, {splitter name: its present cell})
+TABLE: list[tuple[str, str, dict[str, object]]] = [
+    (
+        "quoted pipe",
+        'grep "a|b" f',
+        {
+            "shellwords.split_commands": ['grep "a', 'b" f'],
+            "vibe_git.segments_of": ['grep "a|b" f'],
+            "cmd_guard.unquoted_segments": ['grep "a|b" f'],
+            "safeshell._simple_commands": ["grep a|b f"],
+            "prepare_checks._segments": ["grep a|b f"],
+            "vibe_brace._commands": ['grep "a|b" f'],
+        },
+    ),
+    (
+        "single-quoted semicolon",
+        "echo 'a;b' f",
+        {
+            "shellwords.split_commands": ["echo 'a", "b' f"],
+            "vibe_git.segments_of": ["echo 'a;b' f"],
+            "cmd_guard.unquoted_segments": ["echo 'a;b' f"],
+            "safeshell._simple_commands": ["echo a;b f"],
+            "prepare_checks._segments": ["echo a;b f"],
+            "vibe_brace._commands": ["echo 'a;b' f"],
+        },
+    ),
+    (
+        "double-quoted semicolon",
+        'echo "a;b" f',
+        {
+            "shellwords.split_commands": ['echo "a', 'b" f'],
+            "vibe_git.segments_of": ['echo "a;b" f'],
+            "cmd_guard.unquoted_segments": ['echo "a;b" f'],
+            "safeshell._simple_commands": ["echo a;b f"],
+            "prepare_checks._segments": ["echo a;b f"],
+            "vibe_brace._commands": ['echo "a;b" f'],
+        },
+    ),
+    (
+        "single-quoted and-and",
+        "echo 'a && b' f",
+        {
+            "shellwords.split_commands": ["echo 'a ", " b' f"],
+            "vibe_git.segments_of": ["echo 'a && b' f"],
+            "cmd_guard.unquoted_segments": ["echo 'a && b' f"],
+            "safeshell._simple_commands": ["echo a && b f"],
+            "prepare_checks._segments": ["echo a && b f"],
+            "vibe_brace._commands": ["echo 'a && b' f"],
+        },
+    ),
+    (
+        "double-quoted and-and",
+        'echo "a && b" f',
+        {
+            "shellwords.split_commands": ['echo "a ', ' b" f'],
+            "vibe_git.segments_of": ['echo "a && b" f'],
+            "cmd_guard.unquoted_segments": ['echo "a && b" f'],
+            "safeshell._simple_commands": ["echo a && b f"],
+            "prepare_checks._segments": ["echo a && b f"],
+            "vibe_brace._commands": ['echo "a && b" f'],
+        },
+    ),
+    (
+        "escaped quote then semicolon",
+        'echo a\\"b; ls',
+        {
+            "shellwords.split_commands": ['echo a\\"b', " ls"],
+            "vibe_git.segments_of": ['echo a\\"b', "ls"],
+            "cmd_guard.unquoted_segments": ['echo a\\"b', " ls"],
+            "safeshell._simple_commands": ['echo a"b', "ls"],
+            "prepare_checks._segments": ['echo a"b', "ls"],
+            "vibe_brace._commands": ['echo a\\"b', " ls"],
+        },
+    ),
+    (
+        "comment holding semicolon",
+        "ls # a; b",
+        {
+            "shellwords.split_commands": ["ls # a", " b"],
+            "vibe_git.segments_of": ["ls # a; b"],
+            "cmd_guard.unquoted_segments": ["ls # a", " b"],
+            "safeshell._simple_commands": ["ls"],
+            "prepare_checks._segments": ["ls # a", "b"],
+            "vibe_brace._commands": ["ls # a; b"],
+        },
+    ),
+    (
+        "descriptor redirect 2>&1",
+        "make 2>&1",
+        {
+            "shellwords.split_commands": ["make 2>&1"],
+            "vibe_git.segments_of": ["make 2>&1"],
+            "cmd_guard.unquoted_segments": ["make 2>&1"],
+            "safeshell._simple_commands": ["make 2 >& 1"],
+            "prepare_checks._segments": ["make"],
+            "vibe_brace._commands": ["make 2>&1"],
+        },
+    ),
+    (
+        "bash &> redirect",
+        "make &>o",
+        {
+            "shellwords.split_commands": ["make &>o"],
+            "vibe_git.segments_of": ["make &>o"],
+            "cmd_guard.unquoted_segments": ["make &>o"],
+            "safeshell._simple_commands": ["make &> o"],
+            "prepare_checks._segments": ["make &> o"],
+            "vibe_brace._commands": ["make &>o"],
+        },
+    ),
+    (
+        "newline",
+        "ls\nrm x",
+        {
+            "shellwords.split_commands": ["ls", "rm x"],
+            "vibe_git.segments_of": ["ls", "rm x"],
+            "cmd_guard.unquoted_segments": ["ls", "rm x"],
+            "safeshell._simple_commands": ["ls rm x"],
+            "prepare_checks._segments": ["ls rm x"],
+            "vibe_brace._commands": ["ls", "rm x"],
+        },
+    ),
+    (
+        "command substitution in double quotes",
+        'echo "$(a; b)"',
+        {
+            "shellwords.split_commands": ['echo "$(a', ' b)"'],
+            "vibe_git.segments_of": ['echo "$(a', "b", '"'],
+            "cmd_guard.unquoted_segments": ['echo "$(a; b)"'],
+            "safeshell._simple_commands": ["echo $(a; b)"],
+            "prepare_checks._segments": ["echo $(a; b)"],
+            "vibe_brace._commands": ['echo "$(a', ' b)"'],
+        },
+    ),
+    (
+        "backtick body",
+        "echo `a; b`",
+        {
+            "shellwords.split_commands": ["echo `a", " b`"],
+            "vibe_git.segments_of": ["echo", "a", "b"],
+            "cmd_guard.unquoted_segments": ["echo `a", " b`"],
+            "safeshell._simple_commands": ["echo `a", "b`"],
+            "prepare_checks._segments": ["echo `a", "b`"],
+            "vibe_brace._commands": ["echo `a", " b`"],
+        },
+    ),
+    (
+        "heredoc",
+        "cat <<EOF\nx; y\nEOF\nls",
+        {
+            "shellwords.split_commands": ["cat <<EOF", "x", " y", "EOF", "ls"],
+            "vibe_git.segments_of": ["cat <<EOF", "x", "y", "EOF", "ls"],
+            "cmd_guard.unquoted_segments": ["cat <<EOF", "ls"],
+            "safeshell._simple_commands": ["cat << EOF x", "y EOF ls"],
+            "prepare_checks._segments": ["cat x", "y EOF ls"],
+            "vibe_brace._commands": ["cat <<EOF", "x", " y", "EOF", "ls"],
+        },
+    ),
+    (
+        "or-or",
+        "a || b",
+        {
+            "shellwords.split_commands": ["a ", " b"],
+            "vibe_git.segments_of": ["a", "b"],
+            "cmd_guard.unquoted_segments": ["a ", " b"],
+            "safeshell._simple_commands": ["a", "b"],
+            "prepare_checks._segments": ["a", "b"],
+            "vibe_brace._commands": ["a ", "", " b"],
+        },
+    ),
+    (
+        "pipe-amp",
+        "a |& b",
+        {
+            "shellwords.split_commands": ["a ", "", " b"],
+            "vibe_git.segments_of": ["a", "b"],
+            "cmd_guard.unquoted_segments": ["a ", "", " b"],
+            "safeshell._simple_commands": ["a", "b"],
+            "prepare_checks._segments": ["a", "b"],
+            "vibe_brace._commands": ["a ", "& b"],
+        },
+    ),
+    (
+        "case arm double semicolon",
+        "case x in a) b;; esac",
+        {
+            "shellwords.split_commands": ["case x in a) b", "", " esac"],
+            "vibe_git.segments_of": ["case x in a", "b", "esac"],
+            "cmd_guard.unquoted_segments": ["case x in a) b", "", " esac"],
+            "safeshell._simple_commands": ["case x in a) b", "esac"],
+            "prepare_checks._segments": ["case x in a", "b", "esac"],
+            "vibe_brace._commands": ["case x in a) b", "", " esac"],
+        },
+    ),
+    (
+        "unbalanced quote",
+        "echo 'abc; ls",
+        {
+            "shellwords.split_commands": ["echo 'abc", " ls"],
+            "vibe_git.segments_of": ["echo 'abc; ls"],
+            "cmd_guard.unquoted_segments": ["echo 'abc", " ls"],
+            "safeshell._simple_commands": "raise ValueError",
+            "prepare_checks._segments": ["echo 'abc; ls"],
+            "vibe_brace._commands": ["echo 'abc; ls"],
+        },
+    ),
+    (
+        "prose apostrophe",
+        "echo don't; ls",
+        {
+            "shellwords.split_commands": ["echo don't", " ls"],
+            "vibe_git.segments_of": ["echo don't; ls"],
+            "cmd_guard.unquoted_segments": ["echo don't", " ls"],
+            "safeshell._simple_commands": "raise ValueError",
+            "prepare_checks._segments": ["echo don't; ls"],
+            "vibe_brace._commands": ["echo don't; ls"],
+        },
+    ),
+]
+
+
+class SplitterTableTest(unittest.TestCase):
+    def test_each_splitter_gives_its_cell_for_each_row(self):
+        """Every row, through every splitter: the cell is the splitter's present result."""
+        for what, cmd, cells in TABLE:
+            for name, split in SPLITTERS.items():
+                with self.subTest(row=what, splitter=name):
+                    self.assertEqual(_cell(split, cmd), cells[name])
+
+    def test_every_row_has_a_cell_for_every_splitter(self):
+        """No row leaves a splitter out, so a new splitter needs a cell in every row."""
+        for what, _, cells in TABLE:
+            with self.subTest(row=what):
+                self.assertEqual(set(cells), set(SPLITTERS))
