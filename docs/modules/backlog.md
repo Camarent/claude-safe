@@ -96,7 +96,7 @@ No step before the resume or the start call runs a model. Entries added during a
 
 ## C8 Notification
 - The message carries counts, ids, short titles, the entries closed, the entries added by the run's audits and reviews, a plain-language summary of each closed entry, and how to pause.
-- The loop sends one start message when a batch opens (`batch_start_message`) and one end message when it ends. The driver sends no start or end inside a batch.
+- The loop sends one start message when a batch opens (`batch_start_message`) and one end message when it ends. The driver sends no start or end inside a batch. The tail-command line is sent as a Telegram `pre` entity over that line (UTF-16 units, no `parse_mode`), so it renders monospace.
 - `self_fed` is the previous value plus one when every origin is this project at an earlier batch. Otherwise it is 0.
 - `chain_cost` sums that chain.
 - `cost` is a list-price estimate: it sums `session_totals` and `read_runs` over all metrics files of the batch. The loop records its own sessions with `record_run`.

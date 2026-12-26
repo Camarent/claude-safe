@@ -348,6 +348,14 @@ class StartMessageTest(unittest.TestCase):
         text = backlog_message.start_message("proj", "planner", 3, LIMIT)
         self.assertEqual(text, "🟡 proj planner: started\nTasks: 3")
 
+    def test_start_message_with_log_path_ends_with_the_tail_command(self):
+        text = backlog_message.start_message("proj", "planner", 3, LIMIT, "/work/driver.log")
+        self.assertEqual(text, "🟡 proj planner: started\nTasks: 3\ntail -f /work/driver.log")
+
+    def test_log_path_with_a_space_is_quoted_and_not_plained(self):
+        text = backlog_message.start_message("proj", "planner", 3, LIMIT, "/work/my logs/driver.log")
+        self.assertEqual(text.splitlines()[-1], "tail -f '/work/my logs/driver.log'")
+
 
 class BatchStartMessageTest(unittest.TestCase):
     def test_entry_with_an_empty_title_is_its_id_alone(self):
@@ -357,6 +365,19 @@ class BatchStartMessageTest(unittest.TestCase):
     def test_batch_start_message_lists_each_entry_then_count_and_pause(self):
         text = backlog_message.batch_start_message("proj", "b1", ["e1", "e2"], ["first bug", "second bug"], PAUSE, LIMIT)
         self.assertEqual(text, f"🟡 proj batch b1: started\n- e1: first bug\n- e2: second bug\nEntries: 2\nPause: {PAUSE}")
+
+    def test_batch_start_message_with_log_path_ends_with_the_tail_command(self):
+        text = backlog_message.batch_start_message("proj", "b1", ["e1"], ["first bug"], PAUSE, LIMIT, "/work/loop.log")
+        self.assertEqual(text.splitlines()[-1], "tail -f /work/loop.log")
+        self.assertEqual(text.splitlines()[-2], f"Pause: {PAUSE}")
+
+    def test_trimmed_body_keeps_the_tail_command(self):
+        ids = [f"e{i}" for i in range(40)]
+        titles = ["a long title of an entry that takes room " * 3] * 40
+        text = backlog_message.batch_start_message("proj", "b1", ids, titles, PAUSE, 800, "/work/loop.log")
+        self.assertLessEqual(len(text), 800)
+        self.assertIn(" more lines left out", text)
+        self.assertEqual(text.splitlines()[-1], "tail -f /work/loop.log")
 
 
 class RunEndMessageTest(unittest.TestCase):

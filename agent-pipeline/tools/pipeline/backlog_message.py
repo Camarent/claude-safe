@@ -1,12 +1,14 @@
 """The text of the backlog-loop notifications: the start, end and skip messages and the message of a run. Pure functions: the caller gathers the numbers and the sender sends the text. The cost helpers read the metrics files below a batch folder."""
 
 import re
+import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from .backlog_file import Entry
 from .backlog_state import HistoryRow
+from .configuration.backlog_loop import BACKLOG_TAIL_COMMAND
 from .configuration.layout import METRICS_LOG
 from .fixer_metrics import read_runs
 from .metrics import session_totals
@@ -158,18 +160,25 @@ def cost_line(cost: float) -> str:
     return f"Run cost ${cost:.2f} (list-price estimate)"
 
 
-def start_message(project: str, name: str, tasks: int, limit: int) -> str:
-    """-> the text sent when a run starts: the header and the number of tasks."""
-    return fit([header(project, name, "started")], [], [f"Tasks: {tasks}"], limit)
+def _tail_line(log_path: str | None) -> list[str]:
+    """-> the line that follows the live log at `log_path` with `tail -f`, quoted for a shell; [] when there is no log path. Not plain: the path reaches the message as it is."""
+    return [] if log_path is None else [f"{BACKLOG_TAIL_COMMAND} {shlex.quote(log_path)}"]
 
 
-def batch_start_message(project: str, batch: str, ids: Sequence[str], titles: Sequence[str], pause_command: str, limit: int) -> str:
-    """-> the text sent when a loop batch starts: the header, one plain line per entry (its id and title), the number of entries and the pause command."""
+def start_message(project: str, name: str, tasks: int, limit: int, log_path: str | None = None) -> str:
+    """-> the text sent when a run starts: the header, the number of tasks and, with `log_path`, the tail command of the live log as the last line."""
+    return fit([header(project, name, "started")], [], [f"Tasks: {tasks}", *_tail_line(log_path)], limit)
+
+
+def batch_start_message(
+    project: str, batch: str, ids: Sequence[str], titles: Sequence[str], pause_command: str, limit: int, log_path: str | None = None
+) -> str:
+    """-> the text sent when a loop batch starts: the header, one plain line per entry (its id and title), the number of entries, the pause command and, with `log_path`, the tail command of the live log as the last line."""
     body = [_item_line(f"- {plain(entry_id)}", plain(title)) for entry_id, title in zip(ids, titles, strict=True)]
     return fit(
         [header(project, f"batch {batch}", STARTED)],
         body,
-        [f"Entries: {len(ids)}", f"Pause: {pause_command}"],
+        [f"Entries: {len(ids)}", f"Pause: {pause_command}", *_tail_line(log_path)],
         limit,
     )
 

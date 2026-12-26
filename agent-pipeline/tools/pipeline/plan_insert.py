@@ -13,7 +13,8 @@ from . import plan_files as pf
 from .configuration import project
 from .util import read_text, write_text
 
-TASK_REF = re.compile(r"\btask-(\d+)\b")
+TASK_REF = re.compile(r"(?<=/)task-\d+(?=/)|\btask-(\d+)\b")  # a path segment `/task-N/` (a worktree dir) keeps its name: group 1 is None for it
+TASK_REF_BEFORE = re.compile(r"task-\d+/\Z")  # a task id and a slash right before a match: the match is a list member, not a path segment
 TASK_ID = re.compile(r"task-\d+")  # started_tasks also returns step ids such as `final-test`
 
 
@@ -70,6 +71,13 @@ def _check_deps(ents, target, deps):
             raise pf.PlanError(f"cycle: {dep} depends on {target}, which would wait for the new task")
 
 
+def _ref_target(m, ren):
+    """-> the text a TASK_REF match becomes: a path segment keeps its name; a mention, also one in a slash list (task-3/task-4), takes its renamed id."""
+    if m.group(1) is None and not TASK_REF_BEFORE.search(m.string, 0, m.start()):
+        return m[0]
+    return ren.get(m[0], m[0])
+
+
 def _rename_files(d, ren):
     """Rename task files (highest number first) and rewrite the task ids inside every task file."""
     for old in sorted(ren, key=lambda t: -int(t[5:])):
@@ -79,7 +87,7 @@ def _rename_files(d, ren):
     for name in os.listdir(d):
         if re.fullmatch(r"task-\d+\.md", name):
             f = os.path.join(d, name)
-            write_text(f, TASK_REF.sub(lambda m: ren.get(m[0], m[0]), read_text(f)))
+            write_text(f, TASK_REF.sub(lambda m: _ref_target(m, ren), read_text(f)))
 
 
 def _set_wave(d, e):

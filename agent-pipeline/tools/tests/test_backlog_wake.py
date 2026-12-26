@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -17,6 +18,7 @@ from pipeline.backlog_wake import wake
 from pipeline.configuration import (
     BACKLOG_BATCH_ENTRIES_FILE,
     BACKLOG_BATCH_FEEDBACK_DIR,
+    BACKLOG_LOOP_LOG_FILE,
     BACKLOG_PHASE_GIVING_UP,
     BACKLOG_PHASE_LANDED,
     BACKLOG_PHASE_PLANNED,
@@ -25,6 +27,7 @@ from pipeline.configuration import (
     BACKLOG_PLAN_CMD_NAME,
     BACKLOG_RETRO_DIR,
     BACKLOG_RETRO_NUMBERS_FILE,
+    BACKLOG_TAIL_COMMAND,
     ENV_BACKLOG_BATCH,
     PHASES_DIR,
     TASKS_FILE,
@@ -112,6 +115,56 @@ class BacklogWakeTest(unittest.TestCase):
         self.assertEqual(len(ports.sent), 2)
         self.assertIn("started", ports.sent[0])
         self.assertIn("Landed", ports.sent[1])
+
+    def test_loop_batch_start_message_ends_with_the_tail_of_the_batch_live_log(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        _add(store, "first bug")
+        _add(store, "second bug")
+        ports = FakePorts(on_driver=lambda cwd: _land(repo))
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        live_log = _batch_dir(repo) / BACKLOG_LOOP_LOG_FILE
+        self.assertEqual(ports.sent[0].splitlines()[-1], f"{BACKLOG_TAIL_COMMAND} {live_log}")
+
+    def test_live_log_exists_when_the_loop_batch_start_message_is_sent(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "first bug")
+        ports = FakePorts(on_driver=lambda cwd: _land(repo))
+        exists_at_send = []
+
+        def send(text):
+            exists_at_send.append((_batch_dir(repo) / BACKLOG_LOOP_LOG_FILE).is_file())
+            return ports.send(text)
+
+        wake(repo, replace(ports.as_ports(), send=send), _settings(FakeGit()))
+
+        self.assertEqual(exists_at_send, [True, True])
+
+    def test_feature_batch_start_message_ends_with_the_tail_of_the_batch_live_log(self):
+        repo = _project(self.tmp_path)
+        store = _store(repo)
+        (repo / "briefs").mkdir()
+        (repo / "briefs" / "feature.md").write_text("Build the feature.\n", encoding="utf-8")
+        store.add_feature("Feature", "runs", "briefs/feature.md", repo)
+        ports = FakePorts(on_driver=lambda cwd: _land(repo))
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        live_log = _batch_dir(repo) / BACKLOG_LOOP_LOG_FILE
+        self.assertEqual(ports.sent[0].splitlines()[-1], f"{BACKLOG_TAIL_COMMAND} {live_log}")
+
+    def test_live_log_named_in_the_start_message_grows_with_each_command_of_the_batch(self):
+        repo = _project(self.tmp_path)
+        _add(_store(repo), "first bug")
+        ports = FakePorts(on_driver=lambda cwd: _land(repo))
+
+        wake(repo, ports.as_ports(), _settings(FakeGit()))
+
+        live_log = _batch_dir(repo) / BACKLOG_LOOP_LOG_FILE
+        self.assertEqual(live_log.read_text(encoding="utf-8").splitlines(), [f"ran {name[0]}" for name in ports.commands])
+        self.assertEqual(ports.commands[0][0], BACKLOG_PLAN_CMD_NAME)
 
     def test_closed_entry_message_names_the_task_title_of_its_batch(self):
         repo = _project(self.tmp_path)
