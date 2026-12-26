@@ -21,6 +21,7 @@ from pipeline.configuration import (
     BACKLOG_RUN_SHORT,
     BACKLOG_RUN_SUBS,
     BACKLOG_SCRIPT,
+    BACKLOG_SHELL_RUNNERS,
     BACKLOG_WRAPPER,
     BACKLOG_WRITE_MARKS,
     BACKLOG_WRITE_OPTS,
@@ -240,11 +241,21 @@ def _words_are_data(seg):
     return len(words) >= 2 and _command_is_data(words, _shell_text(seg))
 
 
+def _runs_shell(seg):
+    """-> True when the command word of SEG, after wrappers, is a BACKLOG_SHELL_RUNNERS word (a shell or xargs): it runs the text a reader prints. Unbalanced quotes give False (`_words_are_data` already judges such a segment as a command)."""
+    try:
+        words = _unwrap_wrappers(shlex.split(seg))
+    except ValueError:
+        return False
+    return bool(words) and os.path.basename(words[0]) in BACKLOG_SHELL_RUNNERS
+
+
 def _backlog_words(segs):
-    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script or the loop script, unless the segment only reads them (`_words_are_data`). Fails closed: an unknown command counts as running them."""
+    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script or the loop script, unless the segment only reads them (`_words_are_data`). When any segment runs a shell or xargs (`_runs_shell`), no segment counts as data. Fails closed: an unknown command counts as running them."""
     names = (BACKLOG_WRAPPER, BACKLOG_SCRIPT, BACKLOG_LOOP_SCRIPT)
+    piped_to_shell = any(_runs_shell(seg) for seg in segs)
     for seg in segs:
-        if _words_are_data(seg):
+        if not piped_to_shell and _words_are_data(seg):
             continue
         for m in BACKLOG_TOKEN.finditer(seg):
             word = m.group(0).rsplit("=", 1)[-1].lstrip("!")  # `NAME=cs-backlog` env or git -c value, `!cs-backlog` git alias

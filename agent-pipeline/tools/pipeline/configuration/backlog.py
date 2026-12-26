@@ -73,6 +73,13 @@ BACKLOG_WRITE_OPTS = (
     "--output-file",
     "--junit-xml",
 )  # long options that name an output file (git diff --output=FILE, ruff --output-file FILE, mypy --junit-xml FILE): cmd_guard denies them on a reader
+BACKLOG_SHELL_RUNNERS = (
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "xargs",
+)  # command words that run text read from their input (`grep ... | sh`, `git log | xargs`): with one in a command, a reader's output is code, so no segment counts as data (cmd_guard_rules._runs_shell)
 BACKLOG_SCRIPT = "backlog.py"  # the tool file of cs-backlog
 BACKLOG_LOOP_SCRIPT = "backlog_loop.py"  # the tool file of the unattended backlog.md loop
 BACKLOG_WRAPPER = next((n for n in cs_names() if n.endswith("backlog")), "cs-backlog")  # the wrapper name of backlog.py, resolved like SERVE_WRAPPER
