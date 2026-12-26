@@ -1,4 +1,4 @@
-"""Affected tests: the test files that import the module of each planned path (AST scan, stdlib only).
+"""Affected tests: the test files that import the module of each planned path (AST scan).
 
 The architect runs it on the planned paths and pastes the result into the task's `Affected tests:` line:
 
@@ -18,20 +18,19 @@ import shlex
 import subprocess
 import sys
 
-# The basename of a test file; mirrors planning.AFFECTED_TEST_NAME_RE (this script runs without the pipeline package).
-AFFECTED_TEST_NAME_RE = re.compile(r"(?:test_[^/]+|[^/]+_test|[^/]+\.(?:test|spec))\.\w+")
+# The script runs under python3 -I, which ignores PYTHONPATH: put the tools folder on the import path before the pipeline imports.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.configuration import planning
+from pipeline.plan_ptest import DEV_TEST_CMD
 
-# The wrapper's test subcommand, which passes its arguments to ptest.py; mirrors plan_ptest.DEV_TEST_CMD (this script runs without the pipeline package).
-DEV_TEST_CMD = ("scripts/dev.sh", "test")
-
-# Snapshot defaults and their pipeline.json keys; mirror planning.SNAPSHOT_* (this script runs without the pipeline package).
-SNAPSHOT_SUFFIXES = (".html", ".htm", ".svg", ".xml")
-SNAPSHOT_SUFFIXES_KEY = "snapshot_suffixes"
-SNAPSHOT_MARKERS = ("toMatchSnapshot", "toMatchInlineSnapshot", "toMatchFileSnapshot", "assert_snapshot")
-SNAPSHOT_MARKERS_KEY = "snapshot_markers"
-# Repo paths searched for markup snapshot tests (tracked files only), and their pipeline.json key; mirror planning.AFFECTED_MARKUP_ROOTS*.
-AFFECTED_MARKUP_ROOTS = (".",)
-AFFECTED_MARKUP_ROOTS_KEY = "affected_markup_roots"
+# The basename of a test file: the pipeline's pattern, compiled once.
+AFFECTED_TEST_NAME_RE = re.compile(planning.AFFECTED_TEST_NAME_RE)
+SNAPSHOT_SUFFIXES = planning.SNAPSHOT_SUFFIXES
+SNAPSHOT_SUFFIXES_KEY = planning.SNAPSHOT_SUFFIXES_KEY
+SNAPSHOT_MARKERS = planning.SNAPSHOT_MARKERS
+SNAPSHOT_MARKERS_KEY = planning.SNAPSHOT_MARKERS_KEY
+AFFECTED_MARKUP_ROOTS = planning.AFFECTED_MARKUP_ROOTS
+AFFECTED_MARKUP_ROOTS_KEY = planning.AFFECTED_MARKUP_ROOTS_KEY
 
 
 def runs_ptest(cmd) -> bool:
@@ -216,8 +215,7 @@ def main(argv, run=None) -> int:
 
 
 if __name__ == "__main__":
-    # composition root of the standalone script: put the tools folder on the import path, then build the real git runner here
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    # composition root of the standalone script: build the real git runner here
     from pipeline import gitx
 
     sys.exit(main(sys.argv[1:], gitx.run))
