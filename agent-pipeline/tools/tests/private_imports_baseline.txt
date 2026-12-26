@@ -1,2 +1,0 @@
-# Private names used across modules: owner TAB user path TAB name, one line per key.
-# Shrink only: `scripts/dev.sh privnames --write` drops fixed keys and never adds one.

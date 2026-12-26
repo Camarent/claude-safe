@@ -1,6 +1,5 @@
-"""Private names across modules: a `_x` name (not `__x`) that one scanned module uses from another is a hit, keyed by owner TAB user path TAB name. The keys live in a shrink-only baseline: a new key fails, a gone key fails. Run as a script: no argument checks the tree, `--write` shrinks the baseline."""
+"""Private names across modules: a `_x` name (not `__x`) that one scanned module uses from another is a hit, keyed by owner TAB user path TAB name. The tree must have no hit. Run as a script: no argument checks the tree and prints each hit; any hit exits 1."""
 
-import argparse
 import ast
 import sys
 import tempfile
@@ -13,12 +12,6 @@ from pathlib import Path, PurePosixPath
 TOOLS_ROOT = "agent-pipeline/tools"
 SCAN_ROOTS = (TOOLS_ROOT, "scripts")
 TESTS_PREFIX = "agent-pipeline/tools/tests/"
-BASELINE = "agent-pipeline/tools/tests/private_imports_baseline.txt"
-LABEL = "private-names"
-HEADER = (
-    "Private names used across modules: owner TAB user path TAB name, one line per key.",
-    "Shrink only: `scripts/dev.sh privnames --write` drops fixed keys and never adds one.",
-)
 ACCESS_CALLS = frozenset({"setattr", "getattr"})
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -220,7 +213,7 @@ def _is_hit(modules: Mapping[str, Module], mod: Module, target: str, name: str) 
 
 
 def hits_in(modules: Mapping[str, Module], mod: Module) -> set[str]:
-    """-> the baseline keys of the private cross-module uses in `mod`, one per distinct key."""
+    """-> the keys of the private cross-module uses in `mod`, one per distinct key."""
     keys: set[str] = set()
     for node in ast.walk(mod.tree):
         for target, name in _uses(mod, node):
@@ -230,7 +223,7 @@ def hits_in(modules: Mapping[str, Module], mod: Module) -> set[str]:
 
 
 def scan_keys(root: Path) -> set[str]:
-    """-> the baseline keys of every private cross-module use under the scan roots of `root`."""
+    """-> the keys of every private cross-module use under the scan roots of `root`."""
     modules = scan_modules(root)
     keys: set[str] = set()
     for mod in modules.values():
@@ -238,36 +231,12 @@ def scan_keys(root: Path) -> set[str]:
     return keys
 
 
-def compare_to_baseline(root: Path) -> tuple[list[str], list[str]]:
-    """-> (new, gone) keys of `root` against its baseline file; a missing file is an empty baseline."""
-    counts = baseline_diff.read(str(root / BASELINE))
-    return baseline_diff.compare(sorted(scan_keys(root)), counts)
-
-
-def write_baseline(root: Path) -> list[str]:
-    """Shrink-only write: keep the current keys the baseline already lists; with no baseline file, write every current key. -> the written keys."""
-    path = root / BASELINE
-    current = scan_keys(root)
-    if path.exists():
-        current &= set(baseline_diff.read(str(path)))
-    keys = sorted(current)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    baseline_diff.write(str(path), keys, "\n".join(HEADER))
-    return keys
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="check private cross-module names against the baseline")
-    ap.add_argument("--write", action="store_true", help="shrink the baseline to the current keys it lists")
-    a = ap.parse_args(argv)
-    if a.write:
-        keys = write_baseline(REPO_ROOT)
-        print(f"{LABEL}: wrote {len(keys)} keys to {BASELINE}")
-        return 0
-    new, gone = compare_to_baseline(REPO_ROOT)
-    for line in baseline_diff.report(new, gone, LABEL):
-        print(line)
-    return 1 if new or gone else 0
+def main() -> int:
+    """-> 0 when the tree has no private cross-module use; otherwise prints each key and returns 1."""
+    keys = sorted(scan_keys(REPO_ROOT))
+    for key in keys:
+        print(key)
+    return 1 if keys else 0
 
 
 def _tree(root: Path, files: Mapping[str, str]) -> None:
@@ -326,43 +295,13 @@ class PrivateNamesTest(unittest.TestCase):
             },
         )
 
-    def test_tree_matches_baseline(self) -> None:
-        """The committed tree lists exactly its baseline keys: no new private cross-module name, no gone key."""
-        new, gone = compare_to_baseline(REPO_ROOT)
-        self.assertEqual((new, gone), ([], []), baseline_diff.report(new, gone, LABEL))
-
-    def test_write_only_shrinks(self) -> None:
-        """--write keeps the baseline's keys that still occur and never adds a new key."""
-        root = self.scratch()
-        _tree(
-            root,
-            {
-                "agent-pipeline/tools/impl.py": IMPL,
-                "agent-pipeline/tools/a.py": "from impl import _x\n",
-                "agent-pipeline/tools/b.py": "from impl import _y\n",
-            },
-        )
-        key_a = baseline_diff.hit_line("impl", "agent-pipeline/tools/a.py", "_x")
-        _tree(root, {BASELINE: f"{key_a}\t1\n"})
-        write_baseline(root)
-        self.assertEqual(set(baseline_diff.read(str(root / BASELINE))), {key_a})
-
-    def test_write_all_when_file_missing(self) -> None:
-        """With no baseline file, --write writes every current key."""
-        root = self.scratch()
-        _tree(
-            root,
-            {
-                "agent-pipeline/tools/impl.py": IMPL,
-                "agent-pipeline/tools/a.py": "from impl import _x\n",
-                "agent-pipeline/tools/b.py": "from impl import _y\n",
-            },
-        )
-        self.assertEqual(write_baseline(root), sorted(scan_keys(root)))
-        self.assertEqual(len(baseline_diff.read(str(root / BASELINE))), 2)
+    def test_tree_has_no_private_use(self) -> None:
+        """The committed tree has no private cross-module name: any key found is listed in the failure message."""
+        keys = sorted(scan_keys(REPO_ROOT))
+        self.assertEqual(keys, [], "\n".join(keys))
 
     def test_new_private_import_fails(self) -> None:
-        """One new private import fails the comparison; a dunder name and self._x report nothing."""
+        """One new private import is a key; a dunder name and self._x report nothing."""
         root = self.scratch()
         _tree(
             root,
@@ -372,9 +311,7 @@ class PrivateNamesTest(unittest.TestCase):
                 "agent-pipeline/tools/other.py": ("from impl import __doc__\n\n\nclass A:\n    def f(self):\n        return self._x\n"),
             },
         )
-        new, gone = compare_to_baseline(root)
-        self.assertEqual(new, [baseline_diff.hit_line("impl", USER, "_x")])
-        self.assertEqual(gone, [])
+        self.assertEqual(scan_keys(root), {baseline_diff.hit_line("impl", USER, "_x")})
 
 
 if __name__ == "__main__":

@@ -61,7 +61,7 @@ case "${1:-}" in
   covserial) ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q --cov --cov-report=term-missing:skip-covered "${@:2}" ;;
   ruffbase) run python3 -I agent-pipeline/tools/ruff_baseline.py --check "${@:2}" ;;   # ruff rules vs their per-rule baseline files; extra ARGS e.g. --rules N (--check is fixed here; use the script directly for --write or --dry-run)
   nolit) run python3 -I agent-pipeline/tools/no_pipeline_literals.py --check "${@:2}" ;;   # pipeline literals (branch names, work-file names, workspace path, bare timeouts) vs the baseline; --write or --dry-run via the script
-  privnames) run python3 -I agent-pipeline/tools/tests/test_private_imports.py "${@:2}" ;;   # private cross-module names vs the shrink-only baseline; --write shrinks it (never adds)
+  privnames) run python3 -I agent-pipeline/tools/tests/test_private_imports.py "${@:2}" ;;   # private cross-module names: the tree must have none (no baseline); prints each hit and exits 1
   ruffwrite) run python3 -I agent-pipeline/tools/ruff_baseline.py --write "${@:2}" ;;   # rewrite the ruff rule baselines from the current hits (extra ARGS e.g. --rules N)
   lintrule) run ruff check --no-cache --extend-exclude tests --config "lint.mccabe.max-complexity=15" --select "${2:?usage: scripts/dev.sh lintrule RULES}" agent-pipeline/tools ;;   # one ruff run over the tools tree, tests excluded; max-complexity 15 = the ccn gate (ruff's default 10 would flag functions the gate allows)
   dead)  run vulture agent-pipeline/tools scripts --min-confidence 80 ;;
