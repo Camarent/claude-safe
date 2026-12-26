@@ -285,6 +285,88 @@ class CloseWaveTest(unittest.TestCase):
         self.assertIn("orch.py retry", text)
         self.assertEqual(self._head(), before)
 
+    def _fresh_log(self):
+        """Empty stage log: no wave merge ever ran, so only the ladders the test appends exist."""
+        os.remove(self.log)
+
+    def _partial_red(self, tag="-p1"):
+        """A partial merge ladder `merge-w1<tag>` whose merge is red."""
+        step = f"{MERGE_STEP_PREFIX}1{tag}"
+        append_event(self.log, {"ev": "dispatch", "id": f"d{tag}", "task": step, "tasks": [T1]})
+        rep = f"{self.t}/.work/s/{step}.md"
+        with open(rep, "w") as f:
+            f.write("tests are red after the merge\n")
+        append_event(self.log, {"ev": "report", "id": f"r{tag}", "task": step, "role": "script", "verdict": "FAIL", "file": rep})
+        return rep
+
+    def _done_for(self, step):
+        return [e for e in read_jsonl(self.log) if e["ev"] == "report" and e.get("task") == step and e.get("verdict") == DONE]
+
+    def test_red_partial_ladder_is_closed_under_its_own_step(self):
+        self._fresh_log()
+        rep = self._partial_red()
+        self._repair()
+        v, text = self._close()
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(self._head(), SUBJ)
+        ev = self._done_for(f"{MERGE_STEP_PREFIX}1-p1")
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["file"], rep)
+        self.assertTrue(_step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1-p1"))
+
+    def test_wave_member_the_partial_did_not_take_neither_blocks_nor_gets_recorded(self):
+        self._fresh_log()
+        os.remove(merge_wave._merged_log(self.t, "s"))
+        self._record(T1)  # the partial took task-1 only; task-2 has no job and is not merged
+        self._partial_red()
+        self._repair()
+        v, text = self._close()
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(merge_wave._recorded_merged(self.t, "s"), [T1])
+
+    def test_newest_open_ladder_wins_when_partial_is_older_than_late(self):
+        self._fresh_log()
+        self._partial_red()
+        self._late_red()
+        self._repair()
+        v, text = self._close()
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(len(self._done_for(f"{MERGE_STEP_PREFIX}1-late")), 1)
+        self.assertEqual(self._done_for(f"{MERGE_STEP_PREFIX}1-p1"), [])
+
+    def test_newest_open_ladder_wins_when_partial_is_newer_than_late(self):
+        self._fresh_log()
+        self._late_red()
+        self._partial_red()
+        self._repair()
+        v, text = self._close()
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(len(self._done_for(f"{MERGE_STEP_PREFIX}1-p1")), 1)
+        self.assertEqual(self._done_for(f"{MERGE_STEP_PREFIX}1-late"), [])
+
+    def test_second_call_after_partial_close_is_done_without_change(self):
+        self._fresh_log()
+        self._partial_red()
+        self._repair()
+        self._close()
+        events, head = len(read_jsonl(self.log)), self._head()
+        v, text = self._close(files=())
+        self.assertEqual(v, DONE, text)
+        self.assertEqual(len(read_jsonl(self.log)), events)
+        self.assertEqual(self._head(), head)
+
+    def test_change_outside_files_blocks_partial_close_and_nothing_is_committed(self):
+        self._fresh_log()
+        self._partial_red()
+        self._repair()
+        self._repair("stray.txt")
+        before = self._head()
+        v, text = self._close()
+        self.assertEqual(v, "BLOCKED", text)
+        self.assertIn("stray.txt", text)
+        self.assertEqual(self._head(), before)
+        self.assertEqual(self._done_for(f"{MERGE_STEP_PREFIX}1-p1"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

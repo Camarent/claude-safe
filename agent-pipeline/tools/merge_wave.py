@@ -312,9 +312,12 @@ def _ladder(evs, wave, tag="") -> list[dict]:
     return [e for e in evs if e["ev"] == EV_REPORT and re.fullmatch(rf"{MERGE_STEP_PREFIX}{wave}{tag}{MERGE_REPEAT_SUFFIX}", str(e.get("task", "")))]
 
 
-def _wave_blocker(a_dir, stage, wave, evs) -> tuple[list[str], str]:
-    """The members of wave WAVE and why the wave cannot close yet ('' when it can). Raises RuntimeError from the worktree manifest."""
+def _wave_blocker(a_dir, stage, wave, evs, tag) -> tuple[list[str], str]:
+    """The members of wave WAVE and why the wave cannot close yet ('' when it can). A partial ladder (`-p<k>`) closes over the members the stage holds: the others wait for the wave. Raises RuntimeError from the worktree manifest."""
     members = _wave_members(a_dir, stage, wave, evs)
+    if re.fullmatch(PARTIAL_TAG, tag):
+        held = _merged_set(a_dir, stage, [])
+        return [t for t in members if t in held], ""
     stuck = _unmerged_member(a_dir, stage, members)
     if stuck:
         return members, f"{stuck}: not merged into the stage branch and not settled: the wave cannot be closed, nothing committed"
@@ -361,12 +364,32 @@ def _close_gates(a_dir, stage, members, cfg, repo, runner, lines) -> tuple[str, 
     return _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines)
 
 
+PARTIAL_TAG = r"-p\d+"  # ladder tag of a partial merge (graph_merge_steps._partial_merge): `merge-w<N>-p<k>`
+
+
+def _partial_tags(evs, wave) -> list[tuple[int, str]]:
+    """The partial merge ladders of WAVE (`merge-w<N>-p<k>`) as (index of the first event, tag), oldest first."""
+    pat = re.compile(rf"{MERGE_STEP_PREFIX}{wave}({PARTIAL_TAG})")
+    first: dict[str, int] = {}
+    for i, e in enumerate(evs):
+        m = pat.fullmatch(str(e.get("task", "")))
+        if m:
+            first.setdefault(m[1], i)
+    return sorted((i, tag) for tag, i in first.items())
+
+
 def _open_tag(evs, wave) -> str | None:
-    """The ladder tag --close-wave repairs: the newest late batch whose ladder has reports and is not done, else the wave ladder (""). None when no ladder of the wave is open."""
-    for _index, tag, _tasks in reversed(_late_batches(evs, wave)):
+    """The ladder tag --close-wave repairs: the newest partial or late ladder that has reports and is not done, else the wave ladder (""). None when no ladder of the wave is open."""
+    partials = _partial_tags(evs, wave)
+    late = [(i, tag) for i, tag, _ in _late_batches(evs, wave)]
+    for _, tag in sorted([*late, *partials], reverse=True):
         if _ladder(evs, wave, tag) and not _ladder_done(evs, wave, tag):
             return tag
-    return None if _ladder_done(evs, wave) else ""
+    if _ladder_done(evs, wave):
+        return None
+    if not _ladder(evs, wave) and any(_ladder_done(evs, wave, tag) for _, tag in partials):
+        return None  # the partial merge was repaired and the wave merge never ran: no ladder is open
+    return ""
 
 
 def _already_closed(repo, wave, files) -> tuple[str, str]:
@@ -399,7 +422,7 @@ def _record_close(log, sid, evs, file) -> None:
 
 
 def close_wave(a_dir, stage, wave, subject, files, runner=None):
-    """Close the red merge ladder of WAVE after the fixer's repair: the newest open late batch, else the wave merge. Commit FILES with SUBJECT, run the merge gates and the merged-test lines, then record that ladder's first step DONE in the stage log. -> (verdict, text); nothing is committed or recorded on BLOCKED."""
+    """Close the red merge ladder of WAVE after the fixer's repair: the newest open partial or late ladder, else the wave merge. Commit FILES with SUBJECT, run the merge gates and the merged-test lines, then record that ladder's first step DONE in the stage log. -> (verdict, text); nothing is committed or recorded on BLOCKED."""
     cfg = project(a_dir)
     repo = repo_dir(a_dir, cfg)
     log = os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG)
@@ -409,7 +432,7 @@ def close_wave(a_dir, stage, wave, subject, files, runner=None):
         return _already_closed(repo, wave, files)
     sid = f"{MERGE_STEP_PREFIX}{wave}{tag}"
     try:
-        members, why = _wave_blocker(a_dir, stage, wave, evs)
+        members, why = _wave_blocker(a_dir, stage, wave, evs, tag)
     except RuntimeError as e:
         return BLOCKED, str(e)
     if why:
