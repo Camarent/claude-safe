@@ -20,6 +20,7 @@ The test suite for the pipeline code in `agent-pipeline/tools/`. `scripts/dev.sh
 ## Key files
 - `agent-pipeline/tools/tests/conftest.py` - session/worker/test scratch TMPDIR and suite env, all set in hooks, never at import time.
 - `agent-pipeline/tools/tests/test_suite_hygiene.py` - AST hygiene guard over every `test_*.py` in the tree.
+- `agent-pipeline/tools/tests/test_module_shape.py` - the one module-shape guard: no import cycle among the tools modules (`ImportCycleTest`) and every Python file under the tools dir under 500 lines unless baselined (`ModuleSizeTest`, `LINE_LIMIT`, `SIZE_BASELINE`); `test_shared_constants.py` pins `LP_LINE`, `ASK_PATH_RE`, `BLOCKED_FILE`, `WHY_MAX` and `ZOMBIE` to their one home in `pipeline.configuration`.
 - `agent-pipeline/tools/tests/support/` - shared helpers; cross-test imports of `test_*` modules are forbidden.
 - `agent-pipeline/tools/tests/isolated.py` - cwd isolation helper.
 - `agent-pipeline/tools/tests/test_ptest_shuffle.py` - guard of the ptest `--shuffle` option: the seed sets the file order, the selected set stays the same.
