@@ -120,11 +120,11 @@ class Base(unittest.TestCase):
         p = mock.patch.dict(os.environ, {"CODE_INDEX_CACHE": cache, "ASK_CODE_EMBED_BUDGET": "400"})
         p.start()
         self.addCleanup(p.stop)
-        saved = dict(ask_code._emb)
-        ask_code._emb.clear()
-        ask_code._emb["m"] = None
-        self.addCleanup(lambda: (ask_code._emb.clear(), ask_code._emb.update(saved)))
-        ask_code.LAST.clear()
+        saved = dict(ask_index._emb)
+        ask_index._emb.clear()
+        ask_index._emb["m"] = None
+        self.addCleanup(lambda: (ask_index._emb.clear(), ask_index._emb.update(saved)))
+        ask_index.LAST.clear()
         self.ctags_calls = []
         real_run = ask_index.subprocess.run
         r = mock.patch.object(ask_index.subprocess, "run", side_effect=lambda cmd, **kw: self._ctags(cmd, real_run, **kw))
@@ -139,14 +139,14 @@ class Base(unittest.TestCase):
 
     def use_embedder(self):
         emb = _Emb()
-        ask_code._emb["m"] = emb
+        ask_index._emb["m"] = emb
         p = mock.patch.dict(sys.modules, {"numpy": _fake_numpy()})
         p.start()
         self.addCleanup(p.stop)
         return emb
 
     def count(self, table):
-        con = ask_code.connect(self.root)
+        con = ask_index.connect(self.root)
         try:
             return con.execute(f"select count(*) from {table}").fetchone()[0]
         finally:
@@ -155,8 +155,8 @@ class Base(unittest.TestCase):
 
 class RefreshTests(Base):
     def test_first_refresh_indexes_and_skips_junk(self):
-        self.assertEqual(ask_code.refresh(self.root), (2, 0))
-        con = ask_code.connect(self.root)
+        self.assertEqual(ask_index.refresh(self.root), (2, 0))
+        con = ask_index.connect(self.root)
         files = sorted(r[0] for r in con.execute("select path from files"))
         self.assertEqual(files, ["app.py", "notes.md"])
         syms = {r[0] for r in con.execute("select name from symbols")}
@@ -165,35 +165,35 @@ class RefreshTests(Base):
         self.assertEqual(self.count("chunks"), self.count("spans"))
         self.assertEqual(len(self.ctags_calls), 1)
         self.assertEqual(self.ctags_calls[0], os.path.join(self.root, "app.py"))  # only code files go to ctags
-        self.assertEqual(ask_code.LAST["pending"], 0)  # no embedder: nothing pending
+        self.assertEqual(ask_index.LAST["pending"], 0)  # no embedder: nothing pending
         self.assertTrue(os.path.exists(os.path.join(self.root, ".code-index", ".gitignore")))
 
     def test_second_refresh_is_a_noop(self):
-        ask_code.refresh(self.root)
-        self.assertEqual(ask_code.refresh(self.root), (0, 0))
+        ask_index.refresh(self.root)
+        self.assertEqual(ask_index.refresh(self.root), (0, 0))
         self.assertEqual(len(self.ctags_calls), 1)
 
     def test_touch_same_content_does_not_reparse(self):
-        ask_code.refresh(self.root)
+        ask_index.refresh(self.root)
         os.utime(os.path.join(self.root, "app.py"), (1_000_000_000, 1_000_000_000))
-        self.assertEqual(ask_code.refresh(self.root), (0, 0))
-        con = ask_code.connect(self.root)
+        self.assertEqual(ask_index.refresh(self.root), (0, 0))
+        con = ask_index.connect(self.root)
         self.assertEqual(con.execute("select mtime from files where path='app.py'").fetchone()[0], 1_000_000_000)
         self.assertEqual(len(self.ctags_calls), 1)
 
     def test_changed_and_deleted(self):
-        ask_code.refresh(self.root)
+        ask_index.refresh(self.root)
         Path(self.root, "app.py").write_text(PY_SRC + "\ndef extra_thing():\n    return 2\n\n\n", encoding="utf-8")
         os.remove(os.path.join(self.root, "notes.md"))
-        self.assertEqual(ask_code.refresh(self.root), (1, 1))
-        con = ask_code.connect(self.root)
+        self.assertEqual(ask_index.refresh(self.root), (1, 1))
+        con = ask_index.connect(self.root)
         self.assertEqual([r[0] for r in con.execute("select path from files")], ["app.py"])
         self.assertEqual(con.execute("select count(*) from spans where path='notes.md'").fetchone()[0], 0)
 
     def test_big_file_skipped(self):
         Path(self.root, "huge.md").write_text("x\n" * 600_000, encoding="utf-8")
-        self.assertEqual(ask_code.refresh(self.root), (2, 0))
-        con = ask_code.connect(self.root)
+        self.assertEqual(ask_index.refresh(self.root), (2, 0))
+        con = ask_index.connect(self.root)
         self.assertNotIn("huge.md", [r[0] for r in con.execute("select path from files")])
 
     @unittest.skipIf(os.geteuid() == 0, "root reads anything")
@@ -202,100 +202,100 @@ class RefreshTests(Base):
         p.write_text("hidden\n", encoding="utf-8")
         p.chmod(0)
         self.addCleanup(p.chmod, 0o600)
-        self.assertEqual(ask_code.refresh(self.root), (2, 0))
+        self.assertEqual(ask_index.refresh(self.root), (2, 0))
 
     def test_fresh_rebuilds(self):
-        ask_code.refresh(self.root)
-        self.assertEqual(ask_code.refresh(self.root, fresh=True), (2, 0))
+        ask_index.refresh(self.root)
+        self.assertEqual(ask_index.refresh(self.root, fresh=True), (2, 0))
 
     def test_no_wait_busy_returns_zero(self):
         os.makedirs(os.path.join(self.root, ".code-index"))
         with open(os.path.join(self.root, ".code-index", "lock"), "w", encoding="utf-8") as holder:
             fcntl.flock(holder, fcntl.LOCK_EX)
             with mock.patch.object(ask_code.time, "sleep"):
-                self.assertEqual(ask_code.refresh(self.root, wait=False), (0, 0))
-        self.assertTrue(ask_code.LAST["busy"])
-        self.assertEqual(ask_code.LAST["pending"], 0)
+                self.assertEqual(ask_index.refresh(self.root, wait=False), (0, 0))
+        self.assertTrue(ask_index.LAST["busy"])
+        self.assertEqual(ask_index.LAST["pending"], 0)
 
     def test_embed_zero_skips_embedding(self):
         self.use_embedder()
-        ask_code.refresh(self.root, embed=0)
-        self.assertEqual(ask_code.LAST["pending"], 0)
+        ask_index.refresh(self.root, embed=0)
+        self.assertEqual(ask_index.LAST["pending"], 0)
         self.assertEqual(self.count("vecs"), 0)
 
     def test_embed_budget_leaves_pending(self):
         emb = self.use_embedder()
-        ask_code.refresh(self.root, embed=1)
+        ask_index.refresh(self.root, embed=1)
         self.assertEqual(emb.calls, 1)
-        self.assertEqual(ask_code.LAST["pending"], self.count("spans") - 1)
+        self.assertEqual(ask_index.LAST["pending"], self.count("spans") - 1)
 
     def test_schema_mismatch_rebuilds(self):
-        ask_code.refresh(self.root)
+        ask_index.refresh(self.root)
         con = sqlite3.connect(os.path.join(self.root, ".code-index", "index.db"))
         con.execute("pragma user_version=1")
         con.commit()
         con.close()
-        self.assertEqual(ask_code.refresh(self.root), (2, 0))
+        self.assertEqual(ask_index.refresh(self.root), (2, 0))
 
 
 class EmbedTests(Base):
     def test_no_embedder(self):
-        ask_code.refresh(self.root)
-        con = ask_code.connect(self.root)
-        self.assertEqual(ask_code.embed_pending(con, self.root), (0, 0))
+        ask_index.refresh(self.root)
+        con = ask_index.connect(self.root)
+        self.assertEqual(ask_index.embed_pending(con, self.root), (0, 0))
 
     def test_nothing_pending(self):
         self.use_embedder()
-        ask_code.refresh(self.root)
-        con = ask_code.connect(self.root)
-        self.assertEqual(ask_code.embed_pending(con, self.root), (0, 0))
+        ask_index.refresh(self.root)
+        con = ask_index.connect(self.root)
+        self.assertEqual(ask_index.embed_pending(con, self.root), (0, 0))
 
     def test_embeds_all_and_fills_cache_then_reuses_it(self):
         emb = self.use_embedder()
-        ask_code.refresh(self.root, embed=0)
-        con = ask_code.connect(self.root)
+        ask_index.refresh(self.root, embed=0)
+        con = ask_index.connect(self.root)
         n = con.execute("select count(*) from spans").fetchone()[0]
-        self.assertEqual(ask_code.embed_pending(con, self.root), (n, 0))
+        self.assertEqual(ask_index.embed_pending(con, self.root), (n, 0))
         self.assertEqual(emb.calls, n)
         self.assertEqual(con.execute("select count(*) from vecs").fetchone()[0], n)
         # same text again, vectors dropped: all come from the shared cache
         con.execute("delete from vecs")
         con.commit()
-        self.assertEqual(ask_code.embed_pending(con, self.root), (0, 0))
+        self.assertEqual(ask_index.embed_pending(con, self.root), (0, 0))
         self.assertEqual(emb.calls, n)
         self.assertEqual(con.execute("select count(*) from vecs").fetchone()[0], n)
 
     def test_budget(self):
         emb = self.use_embedder()
-        ask_code.refresh(self.root, embed=0)
-        con = ask_code.connect(self.root)
+        ask_index.refresh(self.root, embed=0)
+        con = ask_index.connect(self.root)
         n = con.execute("select count(*) from spans").fetchone()[0]
-        self.assertEqual(ask_code.embed_pending(con, self.root, budget=2), (2, n - 2))
+        self.assertEqual(ask_index.embed_pending(con, self.root, budget=2), (2, n - 2))
         self.assertEqual(emb.calls, 2)
 
     def test_unwritable_cache(self):
         self.use_embedder()
-        ask_code.refresh(self.root, embed=0)
-        con = ask_code.connect(self.root)
+        ask_index.refresh(self.root, embed=0)
+        con = ask_index.connect(self.root)
         n = con.execute("select count(*) from spans").fetchone()[0]
         with mock.patch.object(ask_index, "vcache", return_value=None):
-            self.assertEqual(ask_code.embed_pending(con, self.root), (n, 0))
+            self.assertEqual(ask_index.embed_pending(con, self.root), (n, 0))
 
     def test_unreadable_file_gets_no_vector(self):
         emb = self.use_embedder()
-        ask_code.refresh(self.root, embed=0)
-        con = ask_code.connect(self.root)
+        ask_index.refresh(self.root, embed=0)
+        con = ask_index.connect(self.root)
         gone = con.execute("select count(*) from spans where path='notes.md'").fetchone()[0]
         total = con.execute("select count(*) from spans").fetchone()[0]
         self.assertGreater(gone, 0)
         os.remove(os.path.join(self.root, "notes.md"))
-        self.assertEqual(ask_code.embed_pending(con, self.root), (total - gone, 0))
+        self.assertEqual(ask_index.embed_pending(con, self.root), (total - gone, 0))
         self.assertEqual(emb.calls, total - gone)
         self.assertEqual(con.execute("select count(*) from vecs").fetchone()[0], total - gone)
 
     def test_vcache_unwritable_returns_none(self):
         with mock.patch.dict(os.environ, {"CODE_INDEX_CACHE": "/proc/nope/x/vectors.db"}):
-            self.assertIsNone(ask_code.vcache())
+            self.assertIsNone(ask_index.vcache())
 
     def test_cache_path_follows_workspace(self):
         ws = os.path.join(self.root, "ws")
@@ -305,37 +305,37 @@ class EmbedTests(Base):
         with mock.patch.dict(os.environ):
             os.environ.pop("CODE_INDEX_CACHE")
             want = os.path.join(ws, ".code-index", "vectors.db")
-            self.assertEqual(ask_code.cache_path(ws), want)
-            self.assertEqual(ask_code.cache_path(wt), want)  # a worktree shares the project's cache
-            self.assertEqual(ask_code.cache_path(self.root), os.path.join(ask_index.HOME, ".code-cache", "vectors.db"))  # no workspace above
-            cc = ask_code.vcache(wt)
+            self.assertEqual(ask_index.cache_path(ws), want)
+            self.assertEqual(ask_index.cache_path(wt), want)  # a worktree shares the project's cache
+            self.assertEqual(ask_index.cache_path(self.root), os.path.join(ask_index.HOME, ".code-cache", "vectors.db"))  # no workspace above
+            cc = ask_index.vcache(wt)
             self.assertIsNotNone(cc)
             cc.close()
             self.assertEqual(Path(ws, ".code-index", ".gitignore").read_text(encoding="utf-8"), "*\n")
         with mock.patch.dict(os.environ, {"CODE_INDEX_CACHE": "/x/v.db"}):
-            self.assertEqual(ask_code.cache_path(ws), "/x/v.db")
+            self.assertEqual(ask_index.cache_path(ws), "/x/v.db")
 
     def test_embedder_without_library_is_none(self):
-        ask_code._emb.clear()
+        ask_index._emb.clear()
         with mock.patch.dict(sys.modules, {"fastembed": None}):
-            self.assertIsNone(ask_code.embedder())
-        self.assertIsNone(ask_code.embedder())  # cached
+            self.assertIsNone(ask_index.embedder())
+        self.assertIsNone(ask_index.embedder())  # cached
 
     def test_embedder_with_library(self):
-        ask_code._emb.clear()
+        ask_index._emb.clear()
         fake: Any = types.ModuleType("fastembed")  # Any: the stub gets TextEmbedding set at runtime
         fake.TextEmbedding = lambda name, cache_dir=None: ("model", name, cache_dir)
         with mock.patch.dict(sys.modules, {"fastembed": fake}):
-            self.assertEqual(ask_code.embedder()[:2], ("model", ask_code.EMBED_MODEL))
+            self.assertEqual(ask_index.embedder()[:2], ("model", ask_index.EMBED_MODEL))
 
     def test_vector_ranked(self):
-        self.assertEqual(ask_code.vector_ranked(None, "q"), [])  # no embedder
+        self.assertEqual(ask_index.vector_ranked(None, "q"), [])  # no embedder
         self.use_embedder()
-        ask_code.refresh(self.root, embed=0)
-        con = ask_code.connect(self.root)
-        self.assertEqual(ask_code.vector_ranked(con, "q"), [])  # no vectors yet
-        ask_code.embed_pending(con, self.root)
-        self.assertEqual(len(ask_code.vector_ranked(con, "daily cap", n=2)), 2)
+        ask_index.refresh(self.root, embed=0)
+        con = ask_index.connect(self.root)
+        self.assertEqual(ask_index.vector_ranked(con, "q"), [])  # no vectors yet
+        ask_index.embed_pending(con, self.root)
+        self.assertEqual(len(ask_index.vector_ranked(con, "daily cap", n=2)), 2)
 
 
 class RetrieveTests(Base):
@@ -343,7 +343,7 @@ class RetrieveTests(Base):
         super().setUp()
         Path(self.root, "tests").mkdir()
         Path(self.root, "tests", "test_app.py").write_text("def test_daily_cap():\n    assert daily_cap(1)\n", encoding="utf-8")
-        ask_code.refresh(self.root)
+        ask_index.refresh(self.root)
 
     def test_symbol_hit_ranks_first(self):
         out = ask_code.retrieve(self.root, ["daily_cap"], [], "")
@@ -374,8 +374,8 @@ class RetrieveTests(Base):
 
     def test_vector_fusion_adds_meaning_hits(self):
         self.use_embedder()
-        con = ask_code.connect(self.root)
-        ask_code.embed_pending(con, self.root)
+        con = ask_index.connect(self.root)
+        ask_index.embed_pending(con, self.root)
         con.close()
         out = ask_code.retrieve(self.root, [], ["zzzunmatched"], "zzz", limit=10)
         self.assertTrue(out)
@@ -417,7 +417,7 @@ class AskTests(Base):
         self.assertEqual(len(r["answer"]), 1)
         self.assertEqual(r["closest"], [])
         self.assertEqual(r["queries"][0]["symbols"], ["daily_cap"])
-        self.assertTrue(ask_code.LAST["all"])
+        self.assertTrue(ask_index.LAST["all"])
 
     def test_model_hit_dropped_without_query_term(self):
         with (
@@ -549,8 +549,8 @@ class MainTests(Base):
 
     def test_busy_and_pending_notices(self):
         def fake_ask(*a, **k):
-            ask_code.LAST["busy"] = True
-            ask_code.LAST["pending"] = 7
+            ask_index.LAST["busy"] = True
+            ask_index.LAST["pending"] = 7
             return {**NO_ANSWER, "idk": False, "answer": [{"path": "a.py", "start": 1, "end": 2, "why": "keyword"}]}
 
         with mock.patch.object(ask_code, "ask", side_effect=fake_ask):
@@ -579,18 +579,18 @@ class SmallHelperTests(Base):
     def test_embedder_reports_a_load_failure_but_not_a_missing_library(self):  # audit: broad except reports through swallowed
         fake: Any = types.ModuleType("fastembed")  # Any: the stub gets TextEmbedding set at runtime
         fake.TextEmbedding = mock.Mock(side_effect=RuntimeError("model files unreadable"))
-        with mock.patch.dict(sys.modules, {"fastembed": fake}), mock.patch.dict(ask_code._emb, clear=True), contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertIsNone(ask_code.embedder())
+        with mock.patch.dict(sys.modules, {"fastembed": fake}), mock.patch.dict(ask_index._emb, clear=True), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertIsNone(ask_index.embedder())
         self.assertIn("swallowed in ask_code.embedder: RuntimeError", err.getvalue())
-        with mock.patch.dict(sys.modules, {"fastembed": None}), mock.patch.dict(ask_code._emb, clear=True), contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertIsNone(ask_code.embedder())
+        with mock.patch.dict(sys.modules, {"fastembed": None}), mock.patch.dict(ask_index._emb, clear=True), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertIsNone(ask_index.embedder())
         self.assertEqual(err.getvalue(), "")
 
     def test_words_and_spans(self):
-        self.assertEqual(ask_code.words("refreshQueue the daily_cap"), ["refresh", "queue", "daily", "cap"])
-        self.assertEqual(ask_code.spans_for(["x"] * 65, None), [(1, 30), (31, 60), (61, 65)])
+        self.assertEqual(ask_index.words("refreshQueue the daily_cap"), ["refresh", "queue", "daily", "cap"])
+        self.assertEqual(ask_index.spans_for(["x"] * 65, None), [(1, 30), (31, 60), (61, 65)])
         lines = ["# c", "def a():", "    pass", "", "", "", "", "", "def b():", "    pass"]
-        self.assertEqual(ask_code.spans_for(lines, {2, 9}), [(1, 10)])  # 2-line tail joins the previous chunk
+        self.assertEqual(ask_index.spans_for(lines, {2, 9}), [(1, 10)])  # 2-line tail joins the previous chunk
 
     def test_jsonobj_and_snippet(self):
         self.assertEqual(askmodel.jsonobj('noise {"a": 1} tail'), {"a": 1})
@@ -608,13 +608,13 @@ class BrokenFileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             open(os.path.join(root, "ok.py"), "w").close()
             os.symlink(os.path.join(root, "gone"), os.path.join(root, "x.py"))
-            now, _, _ = ask_code._scan_files(None, root, {})
+            now, _, _ = ask_index._scan_files(None, root, {})
         self.assertIn("ok.py", now)
         self.assertNotIn("x.py", now)
 
     def test_missing_ctags_degrades_to_no_symbols(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(ask_index.subprocess, "run", side_effect=FileNotFoundError("ctags")):
-            self.assertEqual(ask_code._store_symbols(None, root, ["a.py"]), {})
+            self.assertEqual(ask_index._store_symbols(None, root, ["a.py"]), {})
 
 
 if __name__ == "__main__":

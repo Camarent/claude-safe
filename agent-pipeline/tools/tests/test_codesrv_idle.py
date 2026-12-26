@@ -55,13 +55,13 @@ class CodesrvIdleTests(unittest.TestCase):
         saved_stdio = (sys.stdout, sys.stderr)
         self.addCleanup(setattr, sys, "stdout", saved_stdio[0])
         self.addCleanup(setattr, sys, "stderr", saved_stdio[1])
-        fake_ask_code = mock.Mock()
-        fake_ask_code.embedder.return_value = None  # no model load in the warm-up thread
+        fake_ask_index = mock.Mock()
+        fake_ask_index.embedder.return_value = None  # no model load in the warm-up thread
         window_s = codesrv.IDLE + 2 * codesrv.ACCEPT_POLL_S
         started = time.monotonic()
         with (
-            mock.patch.dict(sys.modules, {"search.ask_code": fake_ask_code}),
-            mock.patch.object(search_pkg, "ask_code", fake_ask_code, create=True),
+            mock.patch.dict(sys.modules, {"search.ask_index": fake_ask_index}),
+            mock.patch.object(search_pkg, "ask_index", fake_ask_index, create=True),
             mock.patch.dict(os.environ, self.env),
         ):
             codesrv.main()  # no client connects: the idle check must end the loop

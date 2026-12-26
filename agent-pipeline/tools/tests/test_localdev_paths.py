@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import localdev
-from search import ask_code, strata
+from search import ask_code, ask_index, strata
 from search import strata as strata_mod
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -67,7 +67,7 @@ class PackPaths(Repo):
             return real(args, *a, **k)
 
         with (
-            mock.patch.object(ask_code, "refresh"),
+            mock.patch.object(ask_index, "refresh"),
             mock.patch.object(strata_mod, "strata_call", strata),
             mock.patch.object(ask_code, "query", search),
             mock.patch.object(subprocess, "run", run),

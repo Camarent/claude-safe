@@ -345,9 +345,9 @@ class LogRunTests(unittest.TestCase):
 
 class SkipDirsTests(unittest.TestCase):
     def test_localdev_agrees_with_ask_code(self):
-        from search import ask_code
+        from search import ask_index
 
-        self.assertEqual({g[len("--glob=!") :] for g in localdev.rg_globs()} - {"*.min.js"}, set(ask_code.SKIP_DIRS))
+        self.assertEqual({g[len("--glob=!") :] for g in localdev.rg_globs()} - {"*.min.js"}, set(ask_index.SKIP_DIRS))
 
 
 class ParseHeaderTest(unittest.TestCase):

@@ -69,10 +69,10 @@ def goal_identifiers(goal):
 
 
 def rg_globs():
-    """rg exclusion globs generated from ask_code.SKIP_DIRS, plus minified JS."""
-    from search import ask_code
+    """rg exclusion globs generated from ask_index.SKIP_DIRS, plus minified JS."""
+    from search import ask_index
 
-    return [f"--glob=!{d}" for d in sorted(ask_code.SKIP_DIRS)] + ["--glob=!*.min.js"]
+    return [f"--glob=!{d}" for d in sorted(ask_index.SKIP_DIRS)] + ["--glob=!*.min.js"]
 
 
 def parse_json_obj(text):
@@ -126,10 +126,12 @@ def _pack_queries(strata, goal):
 
 def _pack_hits(ask_code, root, goal, queries):
     """Exact identifier hits first, then the search hits that do not overlap them; sorted by file and line."""
+    from search import ask_index
+
     hits = identifier_hits(root, goal)  # exact identifier hits first: never dropped
     for q in queries:
         for c in ask_code.query(root, q, k=2):
-            if not any(h["file"] == c["file"] and abs(h["start"] - c["start"]) < ask_code.CHUNK for h in hits):
+            if not any(h["file"] == c["file"] and abs(h["start"] - c["start"]) < ask_index.CHUNK for h in hits):
                 hits.append(c)
     hits.sort(key=lambda c: (c["file"], c["start"]))
     return hits
@@ -195,7 +197,7 @@ def pack_task(a):
     """Search-driven context pack: the model proposes queries and judges relevance; CODE retrieves and copies the excerpts verbatim,
     so every cite is valid by construction and the run takes a minute, not thirty wandering turns."""
     sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]
-    from search import ask_code, strata
+    from search import ask_code, ask_index, strata
 
     root = os.getcwd()
     out = os.path.relpath(os.path.abspath(a.out), root)
@@ -203,7 +205,7 @@ def pack_task(a):
         sys.exit("localdev: --out must be inside the current directory")
     t0 = time.time()
     goal = text_arg(a.goal)
-    ask_code.refresh(root, embed=0)  # incremental, keyword index only: no embedding model needed
+    ask_index.refresh(root, embed=0)  # incremental, keyword index only: no embedding model needed
     queries = _pack_queries(strata, goal)
     merged = _merge_windows(_pack_hits(ask_code, root, goal, queries))
     if not merged:

@@ -3,12 +3,13 @@ import io
 import os
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import lsp
+from search import lsp, lsp_client
 from tests.support.lsp_settle import short_settle
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -31,8 +32,8 @@ def diag_fake(lang, target, files):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(body, encoding="utf-8")
     buf = io.StringIO()
-    server = ([sys.executable, "-I", FAKE], lsp.SERVERS[lang][1])
-    with mock.patch.dict(lsp.SERVERS, {lang: server}), mock.patch.dict(os.environ, {"FAKE_DIAG": "1"}), contextlib.redirect_stdout(buf):
+    server = ([sys.executable, "-I", FAKE], lsp_client.SERVERS[lang][1])
+    with mock.patch.dict(lsp_client.SERVERS, {lang: server}), mock.patch.dict(os.environ, {"FAKE_DIAG": "1"}), contextlib.redirect_stdout(buf):
         rc = lsp.main(["diag", os.path.join(d, target)])
     return rc, buf.getvalue()
 
@@ -89,8 +90,8 @@ class DiagTest(unittest.TestCase):
         d = tracked_mkdtemp()
         f = os.path.join(d, "bad.py")
         Path(f).write_text("def f(:\n", encoding="utf-8")
-        saved = lsp.SERVERS["py"]
-        lsp.SERVERS["py"] = (["no-such-server-binary"], "python")
+        saved = lsp_client.SERVERS["py"]
+        lsp_client.SERVERS["py"] = (["no-such-server-binary"], "python")
         try:
             import contextlib
             import io
@@ -99,7 +100,7 @@ class DiagTest(unittest.TestCase):
             with contextlib.redirect_stdout(buf):
                 rc = lsp.main(["diag", f])
         finally:
-            lsp.SERVERS["py"] = saved
+            lsp_client.SERVERS["py"] = saved
         self.assertEqual(rc, 1)
         self.assertIn("syntax error", buf.getvalue())
         self.assertIn("NOT CHECKED", buf.getvalue())
@@ -108,8 +109,8 @@ class DiagTest(unittest.TestCase):
         d = tracked_mkdtemp()
         f = os.path.join(d, "ok.py")
         Path(f).write_text("x = 1\n", encoding="utf-8")
-        saved = lsp.SERVERS["py"]
-        lsp.SERVERS["py"] = (["no-such-server-binary"], "python")
+        saved = lsp_client.SERVERS["py"]
+        lsp_client.SERVERS["py"] = (["no-such-server-binary"], "python")
         try:
             import contextlib
             import io
@@ -118,7 +119,7 @@ class DiagTest(unittest.TestCase):
             with contextlib.redirect_stdout(buf):
                 rc = lsp.main(["diag", f])
         finally:
-            lsp.SERVERS["py"] = saved
+            lsp_client.SERVERS["py"] = saved
         self.assertEqual(rc, 3)
         self.assertIn("NOT CHECKED", buf.getvalue())
 
@@ -126,13 +127,13 @@ class DiagTest(unittest.TestCase):
 class PollTests(unittest.TestCase):
     def test_returns_early_when_enough(self):
         n = []
-        r = lsp.poll(lambda: n.append(1) or ([1] if len(n) >= 3 else []), bool, 5, interval=0.01)  # 10 ms between polls, not the 0.25 s default
+        r = lsp_client.poll(lambda: n.append(1) or ([1] if len(n) >= 3 else []), bool, 5, interval=0.01)  # 10 ms between polls, not the 0.25 s default
         self.assertEqual((r, len(n)), ([1], 3))
 
     def test_gives_up_at_deadline(self):
-        t = lsp.time.time()
-        self.assertEqual(lsp.poll(lambda: [], bool, 0.1, interval=0.01), [])  # 0.1 s budget
-        self.assertLess(lsp.time.time() - t, 1.0)
+        t = time.time()
+        self.assertEqual(lsp_client.poll(lambda: [], bool, 0.1, interval=0.01), [])  # 0.1 s budget
+        self.assertLess(time.time() - t, 1.0)
 
 
 def _write_tree(root, files):

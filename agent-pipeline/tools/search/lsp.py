@@ -17,27 +17,13 @@ import os
 import re
 import subprocess
 import sys
-import time
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 # lsp.py also runs as a script (python -I search/lsp.py): the tools root is not on sys.path before the insert above
 from pipeline.configuration import NAV_SKIP_DIRS, tool_setting  # the tools root is on sys.path (inserted above)
 
-from search.lsp_client import (
-    EXT,
-    MARKERS,
-    SERVERS,
-    Client,
-    path,
-    poll,
-    root_of,
-    sources,
-    uri,
-)
-
-# re-exported: tests and callers use lsp.<name>; tests patch lsp.time (the module lsp_client.poll uses)
-__all__ = ["EXT", "MARKERS", "SERVERS", "Client", "path", "poll", "root_of", "sources", "time", "uri"]
+from search.lsp_client import EXT, Client, path, poll, root_of, uri
 
 KIND = {
     5: "class",
