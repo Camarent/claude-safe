@@ -6,6 +6,7 @@ python3 -I /root/.claude/tools/pipeline/prepare_repo.py [--dir D] [--dry-run | -
 """
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -16,6 +17,10 @@ from pipeline.configuration import (
     CLAUDE_FILE,
     CONVENTIONS_HEADING,
     CONVENTIONS_SECTION_TEMPLATE,
+    DEV_FORMAT_CMD_KEY,
+    DEV_SCRIPT,
+    DEV_SCRIPT_FMT_CASE,
+    DEV_SCRIPT_FMT_SUBCOMMAND,
     DOCS_HEADING,
     DOCS_SECTION_TEMPLATE,
     EXCLUDE_FILE,
@@ -25,6 +30,9 @@ from pipeline.configuration import (
     LANG_IGNORES,
     PIPELINE_EXCLUDES,
     PIPELINE_JSON,
+    QRUN_PREFIX,
+    RUFF_BIN,
+    RUFF_FORMAT_ARGS,
     WORKTREES_KEY,
     project,
 )
@@ -160,6 +168,36 @@ def _add_worktrees(repo, dry):
     return [f"{PIPELINE_JSON}: {line}"]
 
 
+def _format_cmd(repo):
+    """-> the formatter command the repo has: its dev script's `fmt` case, else the project venv's ruff; None when it has neither."""
+    if re.search(DEV_SCRIPT_FMT_CASE, _raw(os.path.join(repo, DEV_SCRIPT)), re.M):
+        return QRUN_PREFIX + f"{DEV_SCRIPT} {DEV_SCRIPT_FMT_SUBCOMMAND}"
+    if os.path.isfile(os.path.join(repo, RUFF_BIN)):
+        return QRUN_PREFIX + f"{RUFF_BIN} {RUFF_FORMAT_ARGS}"
+    return None
+
+
+def _dev_format(repo, dry):
+    """-> ['pipeline.json: "dev_format_cmd": ...'] when the repo has a formatter and pipeline.json lacks the key; the file is rewritten as JSON with every other key kept. [] when the key is set (even null), the file is not a JSON object, or the repo has no formatter."""
+    cmd = _format_cmd(repo)
+    if cmd is None:
+        return []
+    path = os.path.join(repo, PIPELINE_JSON)
+    text = _raw(path)
+    try:
+        settings = json.loads(text) if text.strip() else {}
+    except ValueError:
+        return []  # never rewrite a file that does not parse: the owner fixes it
+    if not isinstance(settings, dict) or DEV_FORMAT_CMD_KEY in settings:
+        return []
+    settings[DEV_FORMAT_CMD_KEY] = cmd
+    if not dry:
+        eol = _eol(text)  # json.dumps escapes newlines inside strings, so every "\n" here is a line break
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(json.dumps(settings, indent=2, ensure_ascii=False).replace("\n", eol) + eol)
+    return [f"{PIPELINE_JSON}: {json.dumps(DEV_FORMAT_CMD_KEY)}: {json.dumps(cmd)}"]
+
+
 def prepare(repo: str, dry_run: bool = False, add_worktrees: bool = False) -> list[str]:
     """-> what was added, or with `dry_run` what would be (empty when everything was in place). RuntimeError when `repo` is no git repo."""
     added = _entries_in(repo, PIPELINE_EXCLUDES, "", dry_run)
@@ -169,6 +207,7 @@ def prepare(repo: str, dry_run: bool = False, add_worktrees: bool = False) -> li
     added += [GITATTRIBUTES_FILE + ": " + e for e in _gitattributes(repo, dry_run)]
     if add_worktrees:
         added += _add_worktrees(repo, dry_run)
+    added += _dev_format(repo, dry_run)
     excludes = tuple(project(repo).get("nested_repo_excludes") or ())  # pipeline.json: [] = no entries in nested repos
     if excludes:
         for rel in nested_repos(repo):
