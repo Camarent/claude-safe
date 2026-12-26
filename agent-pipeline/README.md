@@ -2,6 +2,61 @@
 
 The agent pipeline turns a goal into planned work and runs it. A planner splits the goal into stages of small tasks. A driver runs each task as a fresh headless agent: a dev builds it in its own job worktree, a reviewer checks it, the wave merges, and the stage then passes its gates, audits and landing steps. You start the work and answer the stops; the driver runs the loop.
 
+## Quickstart on a fresh project
+
+Use these steps on a git repo that has no pipeline yet. They follow the prepare-repo skill. Step 3 writes local files and step 4 adds pipeline.json by hand; the plan run in step 7 and the driver run in step 8 call models and cost tokens.
+
+1. Install the pipeline into `~/.claude` from your clone of this repo: `scripts/sync-claude-config.sh --apply` (see the install steps in the root README).
+2. Check the repo. This lists what is missing, exits 1 and changes nothing:
+
+   ```
+   cs-prepare-repo --check --dir <repo>
+   ```
+
+3. Write the local files. Read every `report:` line the write run prints and fix the named item by hand:
+
+   ```
+   cs-prepare-repo --dir <repo>
+   ```
+
+4. Put a minimal settings block in `<repo>/pipeline.json`. The file is git-excluded. The one gate is a placeholder: set `cmd` to your own test command. Then check that the JSON parses, and run the check again; it must exit 0:
+
+   ```json
+   {
+     "worktrees": true,
+     "gates": [
+       {"name": "test", "cmd": "python3 -m pytest -q"}
+     ]
+   }
+   ```
+
+   `worktrees` lets parallel tasks each work in their own checkout.
+
+   ```
+   python3 -c 'import json;json.load(open("pipeline.json"))'
+   cs-prepare-repo --check --dir <repo>
+   ```
+
+5. Commit the ignore file, so the tree is clean for the plan run. Only `.gitignore` changes; the pipeline files stay local:
+
+   ```
+   git add .gitignore
+   git commit -m "chore: prepare repo for the pipeline"
+   ```
+
+6. Write the goal to `.work/F/prompt.md` (F = the feature name): the tasks, the constraints and what is out of scope.
+7. Plan it. The planner calls a model and writes the stage:
+
+   ```
+   cs-plan run --feature F --prompt-file .work/F/prompt.md
+   cs-plan check --feature F
+   ```
+
+8. Run it from the project root, in the session you keep as lead: `/run-feature F`. It starts `cs-wave run F` in the background.
+9. Read a stop in `.work/<stage>/BLOCKED.md`. Answer the ask, then start the run again.
+
+Cost: a plan run and a driver run spend model tokens, one headless agent per task and review. Read the stage's `TASKS.md` before step 8, and keep the first stage small.
+
 ## The pipeline in five minutes
 
 1. Write the goal to `.work/F/prompt.md` (F = the feature name): the goal, the decisions already made, and what is out of scope.
@@ -29,7 +84,7 @@ The agent pipeline turns a goal into planned work and runs it. A planner splits 
 
    A retry note names the file and what to change; the driver ignores a note that only states an intent. Every skip gets a backlog entry through `cs-backlog add` in the same pass, with the step, the reason and the evidence.
 
-In this repo, `python3 -I scripts/pipeline_auto.py run NAME` starts the driver in auto permission mode. Use it for stages you run without a prompt for each command. The default permission mode blocks a task's test command with another prefix in headless sessions.
+The auto-mode script `scripts/pipeline_auto.py` exists in this repo only. Here, `python3 -I scripts/pipeline_auto.py run NAME` starts the driver in auto permission mode. Use it for stages you run without a prompt for each command. The default permission mode blocks a task's test command with another prefix in headless sessions.
 
 Aliases kept for one release: `cs-wave feature --feature F` and `cs-wave run --stage S` mean the same as `cs-wave run F`. Use `cs-wave run NAME` in new notes.
 
