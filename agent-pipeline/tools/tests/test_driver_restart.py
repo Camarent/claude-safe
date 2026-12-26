@@ -45,7 +45,7 @@ class SupervisePaths(unittest.TestCase):
     def _supervise(self, codes, max_restarts=2, stopped=lambda: False, enabled=True):
         driver = ScriptedDriver(codes)
 
-        def no_fixer(stage, asks, reports):
+        def no_fixer(stage, asks, reports, brief=""):
             raise AssertionError("no fixer session may run on a crash")
 
         def record(*args):

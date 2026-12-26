@@ -163,6 +163,7 @@ FIXER_MAX_RUNS_DEFAULT = 2  # the `fixer` setting's `max_runs` default: fixer se
 FIXER_MAX_RESTARTS_DEFAULT = (
     2  # the `fixer` setting's `max_restarts` default: relaunches of a crashed driver before the run stops blocked; a lead retry resets the count
 )
+FIXER_MAX_EXTRA_DEFAULT = 1  # the `fixer` setting's `max_extra_attempts` default: fixer sessions with another approach after a failed or needs-lead run, per block since the newest lead retry; 0 = none
 SMALL_BATCH_AUDIT_MAX_TASKS = 4  # `small_batch_audit_max_tasks` default: a stage with at most this many counted tasks (fix-plan tasks not counted) gets one combined arch audit instead of audit-sec and audit-arch; 0 = off
 PROJECT_DEFAULTS: dict = {
     "auditor_max_turns": AUDITOR_MAX_TURNS,  # see above
@@ -272,12 +273,14 @@ PROJECT_DEFAULTS: dict = {
         "enabled": FIXER_ENABLED_DEFAULT,
         "max_runs": FIXER_MAX_RUNS_DEFAULT,
         "max_restarts": FIXER_MAX_RESTARTS_DEFAULT,
-    },  # {"enabled": bool, "max_runs": int, "max_restarts": int}: the fixer pause hook; enabled false = the driver exits blocked as before; max_runs = fixer sessions per open ask; max_restarts = relaunches of a crashed driver
+        "max_extra_attempts": FIXER_MAX_EXTRA_DEFAULT,
+    },  # {"enabled": bool, "max_runs": int, "max_restarts": int, "max_extra_attempts": int}: the fixer pause hook; enabled false = the driver exits blocked as before; max_runs = fixer sessions per open ask; max_restarts = relaunches of a crashed driver; max_extra_attempts = sessions with another approach after a failed or needs-lead run
 }
 FIXER_KEY = "fixer"  # the PROJECT_DEFAULTS key above
 FIXER_ENABLED_KEY = "enabled"  # the `fixer` setting's key: false switches the pause hook off
 FIXER_MAX_RUNS_KEY = "max_runs"  # the `fixer` setting's key: fixer sessions per open ask
 FIXER_MAX_RESTARTS_KEY = "max_restarts"  # the `fixer` setting's key: relaunches of a crashed driver per run
+FIXER_MAX_EXTRA_KEY = "max_extra_attempts"  # the `fixer` setting's key: fixer sessions with another approach after a failed or needs-lead run
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
 GATE_BASE_CHECK_KEY = "gate_base_check"  # the PROJECT_DEFAULTS key above
 GATE_COLLISION_RERUNS_KEY = "gate_collision_reruns"  # the PROJECT_DEFAULTS key above

@@ -63,7 +63,7 @@ def fake_spawn(cmd, cwd, env):
     return FakeProc()
 
 
-def no_fixer(stage, asks, reports):
+def no_fixer(stage, asks, reports, brief=""):
     raise AssertionError("a clean run must not start the fixer")
 
 

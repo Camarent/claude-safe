@@ -83,7 +83,7 @@ class FixerPromptArtifactsTest(unittest.TestCase):
     def _prompt(self):
         """-> the prompt string the fixer session received for one ask."""
         with mock.patch.object(session_mod, "session", autospec=True, return_value=None) as sess:
-            fixer_hook.run_fixer_in(self.cwd)("s", ["a1"], ["r1.md"])
+            fixer_hook.run_fixer_in(self.cwd)("s", ["a1"], ["r1.md"], "")
         args = sess.call_args[0][0]
         return next(a for a in args if isinstance(a, str) and a.startswith("Open asks"))
 

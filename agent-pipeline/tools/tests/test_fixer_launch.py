@@ -34,7 +34,7 @@ class FakeFixer:
     def __init__(self):
         self.calls = []
 
-    def __call__(self, stage, asks, reports):
+    def __call__(self, stage, asks, reports, brief=""):
         self.calls.append((stage, list(asks)))
         for path in reports:
             os.makedirs(os.path.dirname(path), exist_ok=True)

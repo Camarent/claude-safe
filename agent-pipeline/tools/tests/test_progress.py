@@ -87,11 +87,15 @@ class FeatureCostInStatusLine(unittest.TestCase):
         with open(fixer_hook.report_path(stage, "a1"), "w", encoding="utf-8") as fh:
             fh.write("ask id: a1\nstep: s1\ncause: code\nstatus: fixed\nproof command: pytest\n\nbody\n")
         usage = {"input": 10, "output": 5, "cache_read": 3, "cache_write": 2, "cost_usd": 0.5}
+
+        def fake_fixer(stage_dir, asks, reports, brief=""):
+            return usage
+
         fixer_hook.supervise(
             stage,
             stage,
             lambda: codes.pop(0),
-            lambda stage_dir, asks, reports: usage,
+            fake_fixer,
             lambda stage_dir: ["a1"],
             fixer_hook.FixerSettings(enabled=True, max_runs=1),
             fixer_hook.record_to_stage,

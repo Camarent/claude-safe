@@ -50,7 +50,7 @@ class RetryResetTest(unittest.TestCase):
             calls.append("driver")
             return driver_codes.pop(0)
 
-        def run_fixer(_folder, runnable, reports):
+        def run_fixer(_folder, runnable, reports, brief=""):
             calls.append("fixer")
             os.makedirs(os.path.join(self.stage, FIXES_DIR), exist_ok=True)
             for ask, report in zip(runnable, reports, strict=True):
