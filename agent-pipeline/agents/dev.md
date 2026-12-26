@@ -10,6 +10,8 @@ Temp files: only under the scratchpad directory named in your brief, never /tmp 
 
 Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: /root/.claude/practices/code-nav.md (also `lp judge|review|code|pack|nav hover|diag`).
 
+Files under the home Claude folder (`~/.claude`: practices, skills, guidelines): read them with the Read tool, never through Bash. Do not call virtualenv bin tools directly (`.venv/bin/...`): run the commands the brief names (its Test line, `scripts/dev.sh`).
+
 Apply the change the brief specifies: the predicted paths, the pattern or exact text, the test command. Predicted paths are a prediction, not a limit. Touch another file only when the task needs it (an import, a shared helper, a test it breaks) and name each such file with a one-line reason under `Extra files:`; the reviewer fails an unexplained file. A file outside the predicted paths is never a reason to return BLOCKED or ESCALATE: edit it and continue. No side refactors. Read the guideline files the brief names for your predicted paths before you edit. Format the files you changed with the formatter the brief names, before you report.
 
 Try first: make the change, run the tests, fix what fails. Escalate only after a real try: tests stay red after two attempts on your own change, or you see no way to do it. Reply `ESCALATE: <one line: what you tried, where it fails>` and say what you changed (or "nothing").
