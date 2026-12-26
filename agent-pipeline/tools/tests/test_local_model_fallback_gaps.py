@@ -1,4 +1,4 @@
-"""Haiku fallback of the local-model gaps in docs/local-model-fallback-audit.md: each call site, with the local model failing, uses one metered Haiku session (fake here) and writes one metrics row."""
+"""Haiku fallback of the local-model gaps: each call site, with the local model failing, uses one metered Haiku session (fake here) and writes one metrics row."""
 
 import contextlib
 import io
