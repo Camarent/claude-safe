@@ -3,7 +3,3 @@
 agent-pipeline/EXTRA-TOOLS.md	root-path	Install location: outside every project tree (`uv tool install`, `cargo install --locked`, release binaries in PATH). Python tool bins: /root/.local/bin (not on PATH: call by full path). Rust tool bins: /opt/cargo/bin.
 agent-pipeline/git/install.sh	root-path	ln -sf /root/.claude/git/gitconfig /root/.gitconfig
 agent-pipeline/skills/google-reviews/SKILL.md	root-path	`/root/.cache/chrome-devtools-mcp/chrome-profile` would need a Google sign-in
-agent-pipeline/tools/tests/test_safeshell.py	/home/	"cat a# >/home/x/outside",
-agent-pipeline/tools/tests/test_safeshell.py	/home/	"echo k a# >>/home/x/.bashrc",
-agent-pipeline/tools/tests/test_safeshell.py	home-path	"cat a# >/home/x/outside",
-agent-pipeline/tools/tests/test_safeshell.py	home-path	"echo k a# >>/home/x/.bashrc",

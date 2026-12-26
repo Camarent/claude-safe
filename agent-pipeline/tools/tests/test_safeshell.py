@@ -75,9 +75,9 @@ class Check(unittest.TestCase):
             "cat a# >pwned",
             "find . -name a#b -delete",
             "sort a# -o out",
-            "cat a# >/home/x/outside",
+            "cat a# >/srv/x/outside",
             "cat a# /etc/hostname",
-            "echo k a# >>/home/x/.bashrc",
+            "echo k a# >>/srv/x/.bashrc",
         ):
             self.assert_bad(c)
 
