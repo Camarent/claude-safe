@@ -285,6 +285,30 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "vibe_brace._commands": ["echo $$'a\\' ", " touch pwned #'"],
         },
     ),
+    (
+        "`#` inside a parameter expansion is a word, so the `;` after it cuts",
+        "echo ${x:- #}; ls",
+        {
+            "shellwords.split_commands": ["echo ${x:- #}", " ls"],
+            "shellwords.segments_of": ["echo $", "x:- #", "ls"],
+            "cmd_guard.unquoted_segments": ["echo ${x:- #}", " ls"],
+            "safeshell._simple_commands": ["echo ${x:-", "ls"],
+            "prepare_checks._segments": ["echo $", "x:- #", "", "ls"],
+            "vibe_brace._commands": ["echo ${x:- #}", " ls"],
+        },
+    ),
+    (
+        "backslash-newline after a comment line: the newline ends the comment, the next line is a command",
+        "echo # x \\\nls; rm y",
+        {
+            "shellwords.split_commands": ["echo # x \\", "ls", " rm y"],
+            "shellwords.segments_of": ["echo # x \\", "ls", "rm y"],
+            "cmd_guard.unquoted_segments": ["echo # x \\", "ls", " rm y"],
+            "safeshell._simple_commands": ["echo", "ls", "rm y"],
+            "prepare_checks._segments": ["echo # x \\", "ls", "rm y"],
+            "vibe_brace._commands": ["echo # x ls; rm y"],
+        },
+    ),
 ]
 
 

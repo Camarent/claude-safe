@@ -70,7 +70,7 @@ try:
         TOOLS_DIR,
     )
     from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, is_qrun, pipe_tail_ok, read_only_tail, strip_prefix
-    from pipeline.shellwords import quote_masked, split_commands, strip_heredocs
+    from pipeline.shellwords import join_continuations, quote_masked, split_commands, strip_heredocs
 except ImportError as err:  # fail closed: the guard cannot split commands, so it denies them all with a clear reason
     IMPORT_FAILURE = f"cmd_guard: cannot import the pipeline package ({err}); every Bash command is denied until it imports again. Restore the tools directory."
     QRUN_PATTERN = r"(?:python3?\s+(?:-\w+\s+)*)?[\"']?\S*qrun\.py[\"']?|(?:\S*/)?cs-qrun"  # placeholder, never used for a verdict
@@ -108,6 +108,10 @@ except ImportError as err:  # fail closed: the guard cannot split commands, so i
 
     def quote_masked(cmd) -> str:
         """Fallback: quotes are not masked (verdict() denies first)."""
+        return cmd
+
+    def join_continuations(cmd) -> str:
+        """Fallback: continuations are not joined (verdict() denies first)."""
         return cmd
 
 
@@ -152,12 +156,12 @@ def shell_c_bodies(cmd):
 
 def strip_quotes(cmd):
     """Heredoc bodies go; inside quotes `;`, `|`, `&` and newline become `_` so they do not count as operators. Quote marks stay. A backslash-newline becomes one space first."""
-    return quote_masked(strip_heredocs(cmd).replace("\\\n", " "))
+    return quote_masked(join_continuations(strip_heredocs(cmd)))
 
 
 def unquoted_segments(cmd):
     """-> the pieces of CMD (quotes kept) cut at each command separator outside quotes, found by the shellwords scanner. A quoted `;` or newline stays inside its piece (sed scripts keep theirs)."""
-    return split_commands(strip_heredocs(cmd).replace("\\\n", " "))
+    return split_commands(join_continuations(strip_heredocs(cmd)))
 
 
 SERVE_HEAD = re.compile(r"python3?\s+(?:-\w+\s+)*-m\s+http\.server\b")

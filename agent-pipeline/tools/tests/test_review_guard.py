@@ -56,6 +56,17 @@ class GuardTest(unittest.TestCase):
         for tool in ("Edit", "Write", "NotebookEdit"):
             self.assertEqual(self.edit(f"{self.copy}/a/b.py", tool), "")
 
+    def test_comment_lookalikes_do_not_hide_a_chained_command(self):
+        """A `#` inside `${...}` or `[[ ]]` is a word, and a backslash ending a comment line does not join the next line: the command after the `;` or newline is still judged and denied."""
+        for cmd in (
+            "echo ${x:- #}; git push origin master",
+            "[[ a =~ ( #) ]] ; git push origin master",
+            "echo ${x:- #}; rm -rf /etc/x",
+            "echo # x \\\ntrue; rm -rf /etc/x",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(self.bash(cmd))
+
     def stage_scratch(self):
         d = f"{self.t}/.work/s/tmp"
         os.makedirs(d)

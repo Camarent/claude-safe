@@ -132,29 +132,48 @@ def _escape_prefix_step(cmd, i) -> tuple[int, str | None] | None:
 
 
 def _unquoted_step(cmd, i, stack: list[tuple[str | None, str]]) -> tuple[int, str | None, tuple[int, int] | None]:
-    """-> (next index, next quote state, cut span or None) for the character at I of CMD outside quotes: a backslash escapes the next character, `$'` opens an ANSI-C run, `'`/`\"` open a quote, `(` opens a body, a `)` or backtick that closes an open body restores its quote; a `|` is a pipe cut of 1 char and a `||` a cut of 2 chars."""
+    """-> (next index, next quote state, cut span or None) for the character at I of CMD outside quotes: a backslash escapes the next character, `$'` opens an ANSI-C run, `'`/`\"` open a quote, `(` opens a body, a `)` or backtick that closes an open body restores its quote; `${` opens a `}` body and `[[` a `]]` body (their `#` is a word, not a comment); a `|` is a pipe cut of 1 char and a `||` a cut of 2 chars."""
     prefix = _escape_prefix_step(cmd, i)
     if prefix is not None:
         return prefix[0], prefix[1], None
     c = cmd[i]
-    nxt = cmd[i + 1 : i + 2]
     if c in "'\"":
         return i + 1, c, None
-    if c == "(":
-        stack.append((None, ")"))
-        return i + 1, None, None
-    if c == ")" and stack and stack[-1][1] == ")":
-        return i + 1, stack.pop()[0], None
-    if c == "`":
-        if stack and stack[-1][1] == "`":
-            return i + 1, stack.pop()[0], None
-        stack.append((None, "`"))
-        return i + 1, None, None
-    if c == "|" and nxt == "|":
-        return i + 2, None, (i, i + 2)
+    closed = _close_body(cmd, i, stack)
+    if closed is not None:
+        return closed[0], closed[1], None
+    opened = _open_body(cmd, i, stack)
+    if opened is not None:
+        return opened, None, None
     if c == "|":
-        return i + 1, None, (i, i + 1)
+        width = 2 if cmd[i + 1 : i + 2] == "|" else 1
+        return i + width, None, (i, i + width)
     return i + 1, None, None
+
+
+def _open_body(cmd, i, stack: list[tuple[str | None, str]]) -> int | None:
+    """-> the index after the opener when the characters at I of CMD open a body outside quotes (`${` closes at `}`, `[[` at `]]` and only at a word start, `(` at `)`, a backtick at a backtick), pushing the body on STACK; None otherwise."""
+    two = cmd[i : i + 2]
+    if two == "${":
+        closer, width = "}", 2
+    elif two == "[[" and (i == 0 or cmd[i - 1] in COMMENT_WORD_BREAK):
+        closer, width = "]]", 2
+    elif cmd[i] in "()`":
+        closer, width = (")" if cmd[i] == "(" else "`"), 1
+    else:
+        return None
+    stack.append((None, closer))
+    return i + width
+
+
+def _close_body(cmd, i, stack: list[tuple[str | None, str]]) -> tuple[int, str | None] | None:
+    """-> (next index, quote to restore) when the characters at I of CMD close the innermost open body on STACK (its closer `}`, `]]`, `)` or backtick); None otherwise."""
+    if not stack:
+        return None
+    closer = stack[-1][1]
+    if cmd[i : i + len(closer)] != closer:
+        return None
+    return i + len(closer), stack.pop()[0]
 
 
 def _escaped(cmd, i) -> bool:
@@ -165,8 +184,10 @@ def _escaped(cmd, i) -> bool:
     return (i - k) % 2 == 1
 
 
-def _comment_start(cmd, i) -> bool:
-    """-> True when the `#` at I of CMD, outside quotes, starts a comment: it opens a word, so the character before it is a word break (space, tab, newline, `;`, `&`, `|`, `(`) that is not escaped."""
+def _comment_start(cmd, i, stack: list[tuple[str | None, str]]) -> bool:
+    """-> True when the `#` at I of CMD, outside quotes, starts a comment: it opens a word, so the character before it is a word break (space, tab, newline, `;`, `&`, `|`, `(`) that is not escaped, and no `${` or `[[` body is open (a `#` inside one is a word character)."""
+    if any(closer in ("}", "]]") for _, closer in stack):
+        return False
     return cmd[i] == "#" and (i == 0 or (cmd[i - 1] in COMMENT_WORD_BREAK and not _escaped(cmd, i - 1)))
 
 
@@ -178,7 +199,7 @@ def _step(cmd, i, quote, stack: list[tuple[str | None, str]]) -> tuple[int, str 
     if quote:  # single quotes or an ANSI-C `$'...'` run: literal, closed by its quote
         j, q = _quote_step(cmd, i, quote)
         return j, q, None, False
-    if _comment_start(cmd, i):
+    if _comment_start(cmd, i, stack):
         end = cmd.find("\n", i)
         return (len(cmd) if end < 0 else end), None, None, False
     j, q, cut = _unquoted_step(cmd, i, stack)
@@ -222,6 +243,22 @@ def quote_masked(cmd) -> str:
         out.append(chunk.translate(SEPARATOR_MASK) if quote else chunk)
         quote = next_quote
         i = j
+    return "".join(out)
+
+
+CONTINUATION_RE = re.compile(r"\\\n")
+
+
+def join_continuations(cmd) -> str:
+    """-> CMD with each backslash-newline that continues a line replaced by one space. A newline that ends a comment is a real line end, so the scanner keeps it and it stays."""
+    mask = _scan_unquoted(cmd)[1]
+    out: list[str] = []
+    pos = 0
+    for m in CONTINUATION_RE.finditer(cmd):
+        if mask[m.end() - 1] == "_":  # the scanner masked the newline (escaped or quoted): a continuation
+            out += [cmd[pos : m.start()], " "]
+            pos = m.end()
+    out.append(cmd[pos:])
     return "".join(out)
 
 

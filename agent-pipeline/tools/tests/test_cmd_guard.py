@@ -20,6 +20,16 @@ class CmdGuardTest(unittest.TestCase):
         cmd = 'echo \\"; ' + Q + ' pytest | tail -5; echo "x"'
         self.assertIn("qrun", cmd_guard.verdict(cmd))
 
+    def test_hash_inside_brace_or_brackets_is_no_comment(self):
+        """A `#` inside `${...}` or `[[ ]]` is a word character: the `;` after it still cuts, so the cd-git call behind it is denied."""
+        for cmd in ("echo ${x:- #}; cd /x && git status", "[[ a =~ ( #) ]] ; cd /x && git status"):
+            with self.subTest(cmd=cmd):
+                self.assertIn("git -C", cmd_guard.verdict(cmd))
+
+    def test_backslash_newline_after_comment_line_ends_the_comment(self):
+        """A backslash at the end of a comment line does not continue it: the next line is a command, so the cd-git call on it is denied."""
+        self.assertIn("git -C", cmd_guard.verdict("echo # x \\\ncd /x && git status"))
+
     def test_failed_shellwords_import_denies_the_hook_call(self):
         """With pipeline.shellwords unimportable the hook prints a deny, never an allow."""
         payload = json.dumps({"tool_input": {"command": "ls"}})
