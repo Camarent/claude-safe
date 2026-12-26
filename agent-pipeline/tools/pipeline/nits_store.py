@@ -4,7 +4,17 @@ import json
 import logging
 import os
 
-from .configuration import NITS_DIR, PHASES_DIR, SEVERITY_INHERITED, SEVERITY_NIT, WORK_DIR
+from .backlog_file import BacklogError, BacklogStore, fit_text
+from .configuration import (
+    BACKLOG_NIT_DONE,
+    BACKLOG_NIT_KIND,
+    BACKLOG_PROBLEM_MAX,
+    NITS_DIR,
+    PHASES_DIR,
+    SEVERITY_INHERITED,
+    SEVERITY_NIT,
+    WORK_DIR,
+)
 from .configuration.verdicts import FINDINGS_KEY
 from .util import write_text
 from .verdicts import status_block
@@ -79,3 +89,30 @@ def read_nits(root: str, feature: str) -> list[tuple[str, dict]]:
         stem = filename[: -len(JSON_SUFFIX)]
         found.extend((f"{stem}#{index}", item) for index, item in enumerate(items))
     return found
+
+
+def _report_id(item_id: str) -> str:
+    """-> the report id of a nits item id `<phase name>-<report id>#<index>`: the text after the stem's last `-`."""
+    return item_id.rsplit("#", 1)[0].rsplit("-", 1)[-1]
+
+
+def file_feature_nits(root: str, feature: str, store: BacklogStore) -> list[str]:
+    """File each leftover nits item of the feature as an open `nit` backlog entry through `store` (add_or_extend), its src the report id.
+    -> the filed problem texts. A second call adds no second entry: add_or_extend extends the entry that has the same problem.
+    A nits file that cannot be read, a store error or a refused entry is logged as a warning and the filing goes on: the items stay in the nits files."""
+    try:
+        items = read_nits(root, feature)
+    except NitsError as err:
+        logger.warning("feature %s: leftover nits not filed: %s", feature, err)
+        return []
+    filed: list[str] = []
+    for item_id, item in items:
+        rid = _report_id(item_id)
+        problem = fit_text(str(item.get("text", "")), BACKLOG_PROBLEM_MAX)
+        try:
+            store.add_or_extend(BACKLOG_NIT_KIND, problem, BACKLOG_NIT_DONE.format(rid=rid), (rid,))
+        except (BacklogError, OSError) as err:
+            logger.warning("backlog notes %s: nit not filed: %s", rid, err)
+            continue
+        filed.append(problem)
+    return filed

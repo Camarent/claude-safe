@@ -5,15 +5,17 @@ run the stage like `cs-wave run` does, run the phase's `done_when` command, mark
 planning that does not check out, a stage that asks the lead (the last phase ends with the master-merge pause), a failed `done_when`. Exit 3: a limit of the stage run
 was hit. Re-running continues where it stopped: the state lives in each phase's .work folder and in Plan.md. --dry-run prints what would happen and changes nothing."""
 
+import glob
 import os
 import subprocess
 import sys
 import time
 
-from . import claude, cli_wave, entry, gitx, metrics, plan_check, plan_review, plan_syntax, pr_ops, progress, slow_suite
+from . import claude, cli_wave, entry, gitx, metrics, nits_store, plan_check, plan_review, plan_syntax, pr_ops, progress, slow_suite
 from . import plan_files as pf
 from . import session as session_mod
 from .backlog_checks import loop_lock_refusal
+from .backlog_file import backlog_store
 from .branches import dirty_block, ensure_work_branch, red_base_block
 from .briefs import NAV
 from .cli_plan import build as plan_parser
@@ -29,12 +31,15 @@ from .configuration import (
     ENV_BACKLOG_BATCH,
     ENV_GATE_KIND,
     ENV_NO_CONTEXT,
+    EV_DISPATCH,
+    EV_REPORT,
     EXIT_BLOCKED,
     FAIL,
     FEATURE_LOCK,
     GATE_KIND_FULL,
     GATE_TIMEOUT_S,
     LONG_CMD_TIMEOUT_S,
+    ORCH_LOG,
     PHASES_DIR,
     PLAN_FILE,
     PLAN_REVIEW_GAPS_FILE,
@@ -47,7 +52,7 @@ from .configuration import (
     test_env,
     work_branch,
 )
-from .configuration.verdicts import PLAN_REVIEWER
+from .configuration.verdicts import AUDIT_STEP_PREFIX, PLAN_REVIEWER
 from .context_fallback import context_fallback
 from .ctx import Ctx
 from .plan_gate_cmd import full_gate_problem
@@ -56,7 +61,7 @@ from .plan_run import PLAN_FIX
 from .run import Run
 from .stagedir import resolve_stage
 from .tasks import parse_flags
-from .util import TOOLS, default_dir, read_text, script_timeout, swallowed, write_text
+from .util import TOOLS, default_dir, read_jsonl, read_text, script_timeout, swallowed, write_text
 
 
 def ctx_path(a, phase) -> str:
@@ -267,6 +272,24 @@ def _dry_feature(a, ns):
     return 0
 
 
+def _feature_audited(a) -> bool:
+    """-> True when any phase of the feature dispatched or reported an audit step (a step id with the `audit-` prefix). A feature with no audit step files its leftover nits at the finish."""
+    fd = pf.feature_dir(a)
+    logs = glob.glob(os.path.join(fd, PHASES_DIR, "*", ORCH_LOG))
+    if os.path.exists(os.path.join(fd, ORCH_LOG)):  # a single-stage feature keeps its log in the feature folder itself
+        logs.append(os.path.join(fd, ORCH_LOG))
+    return any(str(e.get("task", "")).startswith(AUDIT_STEP_PREFIX) for log in logs for e in read_jsonl(log) if e.get("ev") in (EV_DISPATCH, EV_REPORT))
+
+
+def _file_leftover_nits(a) -> None:
+    """A feature that finished with no audit step (a `no-audit` flag, or no audit phase ran): file each leftover nits item as an open `nit` backlog entry, src the report id (nits_store.file_feature_nits). A store error is logged there and the finish goes on."""
+    if _feature_audited(a):
+        return
+    filed = nits_store.file_feature_nits(a.dir, a.feature, backlog_store(a.dir, os.environ))
+    if filed:
+        print(f"feature {a.feature}: no audit ran: filed {len(filed)} leftover nit(s) into the backlog")
+
+
 def _pick_phase(a, ns):
     """-> (next open phase, None), or (None, exit code) when the feature is finished or stuck."""
     phases = pf.read_phases(ns)
@@ -282,6 +305,7 @@ def _pick_phase(a, ns):
     if left:
         return None, block(a, f"phases {', '.join(left)} wait on a dependency that is not done")
     print(f"feature {a.feature}: all {len(phases)} phases done")
+    _file_leftover_nits(a)
     return None, 0
 
 
@@ -431,7 +455,12 @@ def _feature(a):
     if _single_stage(a, ns):
         stage = Run.of(a).at(stage=a.feature)
         print(entry.banner(f"single-stage plan: running {a.feature}"))
-        return cli_wave.dry_walk(stage) if a.dry_run else cli_wave.cmd_run(stage)
+        if a.dry_run:
+            return cli_wave.dry_walk(stage)
+        rc = cli_wave.cmd_run(stage)
+        if rc == 0:
+            _file_leftover_nits(a)
+        return rc
     if a.dry_run:
         return _dry_feature(a, ns)
     while True:

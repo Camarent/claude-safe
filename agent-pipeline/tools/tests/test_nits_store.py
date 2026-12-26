@@ -12,8 +12,9 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, nits_store, steps_review
-from pipeline.configuration import EV_DISPATCH, EV_REPORT, MODEL_HAIKU, NITS_DIR, ORCH_LOG, WORK_DIR
+from pipeline import cli_feature, cli_orch, nits_store, steps_review
+from pipeline.backlog_file import BacklogError, BacklogStore
+from pipeline.configuration import EV_DISPATCH, EV_REPORT, MODEL_HAIKU, NITS_DIR, ORCH_LOG, PHASES_DIR, WORK_DIR
 from pipeline.configuration.verdicts import FAIL, PASS
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -180,6 +181,104 @@ class ReviewReportNitsFlow(unittest.TestCase):
         assert ask is not None  # narrows the dict | None return for mypy
         self.assertEqual(ask["action"], "ask_main")
         self.assertIn("r1", ask["message"])
+
+
+class FileFeatureNitsTest(unittest.TestCase):
+    """C1-C4: a feature that finishes with no audit step files each leftover nits item as an open `nit` backlog entry, src the report id."""
+
+    def setUp(self):
+        self.dir = tracked_mkdtemp()
+        self.store = BacklogStore(Path(self.dir, ".notes", "backlog.md"), "claude-safe", None)
+
+    def _a(self):
+        return types.SimpleNamespace(dir=self.dir, feature="feat")
+
+    def _phase_log(self, task="task-a1"):
+        log = Path(self.dir, WORK_DIR, "feat", PHASES_DIR, "01-x", ORCH_LOG)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"ev": EV_DISPATCH, "id": "d1", "task": task, "role": "dev", "agent": "dev"}) + "\n")
+
+    def test_c1_finish_without_audit_files_each_leftover_item_with_report_id_src(self):
+        nits_store.write_nits(self.dir, "feat/phases/01-x", "r1", [_finding("nit", "rename x"), _finding("inherited", "old debt")])
+        nits_store.write_nits(self.dir, "feat/phases/01-x", "r2", [_finding("nit", "drop y")])
+        self._phase_log()  # no audit step ran
+        done = [{"dir": "01-x", "status": "done"}]
+        with (
+            mock.patch.object(cli_feature, "backlog_store", return_value=self.store),
+            mock.patch.object(cli_feature.pf, "read_phases", return_value=done),
+            mock.patch.object(cli_feature.pf, "next_open_phase", return_value=None),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(cli_feature._pick_phase(self._a(), None), (None, 0))
+        entries = self.store.entries()
+        self.assertEqual(
+            [(e.kind, e.problem, e.done, e.src) for e in entries],
+            [
+                ("nit", "rename x", "fixed by review r1", ("r1",)),
+                ("nit", "old debt", "fixed by review r1", ("r1",)),
+                ("nit", "drop y", "fixed by review r2", ("r2",)),
+            ],
+        )
+
+    def _run_single_stage(self, rc):
+        """Runs cli_feature._feature on a single-stage plan whose stage run ends with RC."""
+        a = types.SimpleNamespace(dir=self.dir, feature="feat", dry_run=False)
+        passing = {"dirty_block": "", "red_base_block": "", "ensure_work_branch": "", "_single_stage": True}
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch("search.strata.preflight"))
+            for name, value in passing.items():
+                stack.enter_context(mock.patch.object(cli_feature, name, return_value=value))
+            stack.enter_context(mock.patch.object(cli_feature.pr_ops, "sweep_before_branch"))
+            stack.enter_context(mock.patch.object(cli_feature.pf, "ensure_finish", return_value=False))
+            stack.enter_context(mock.patch.object(cli_feature.Run, "of"))
+            stack.enter_context(mock.patch.object(cli_feature.cli_wave, "cmd_run", return_value=rc))
+            stack.enter_context(mock.patch.object(cli_feature, "backlog_store", return_value=self.store))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            return cli_feature._feature(a)
+
+    def test_c1_single_stage_plan_files_only_after_a_finished_run(self):
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        self.assertEqual(self._run_single_stage(3), 3)
+        self.assertEqual(self.store.entries(), [])
+        self.assertEqual(self._run_single_stage(0), 0)
+        self.assertEqual([e.problem for e in self.store.entries()], ["rename x"])
+
+    def test_c3_single_stage_audit_log_in_the_feature_folder_files_nothing(self):
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        log = Path(self.dir, WORK_DIR, "feat", ORCH_LOG)
+        log.write_text(json.dumps({"ev": EV_REPORT, "id": "d1", "task": "audit-arch"}) + "\n", encoding="utf-8")
+        self.assertEqual(self._run_single_stage(0), 0)
+        self.assertEqual(self.store.entries(), [])
+
+    def test_c2_a_second_finish_adds_no_second_entry(self):
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        filed1 = nits_store.file_feature_nits(self.dir, "feat", self.store)
+        filed2 = nits_store.file_feature_nits(self.dir, "feat", self.store)
+        self.assertEqual(filed1, ["rename x"])
+        self.assertEqual(filed2, ["rename x"])
+        entries = self.store.entries()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].src, ("r1",))
+
+    def test_c3_a_feature_whose_audit_ran_files_nothing(self):
+        nits_store.write_nits(self.dir, "feat/phases/01-x", "r1", [_finding("nit", "rename x")])
+        self._phase_log(task="audit-sec")  # an audit step ran
+        with mock.patch.object(cli_feature, "backlog_store", return_value=self.store):
+            cli_feature._file_leftover_nits(self._a())
+        self.assertEqual(self.store.entries(), [])
+        self.assertEqual(len(nits_store.read_nits(self.dir, "feat")), 1)  # the item stays in the nits file
+
+    def test_c4_a_store_error_is_logged_and_the_finish_goes_on(self):
+        nits_store.write_nits(self.dir, "feat", "r1", [_finding("nit", "rename x")])
+        with (
+            mock.patch.object(self.store, "add_or_extend", side_effect=BacklogError("the entry reports finished work")),
+            self.assertLogs("pipeline.nits_store", level="WARNING") as logs,
+        ):
+            filed = nits_store.file_feature_nits(self.dir, "feat", self.store)
+        self.assertEqual(filed, [])
+        self.assertIn("r1", logs.output[0])
+        self.assertEqual([item["text"] for _, item in nits_store.read_nits(self.dir, "feat")], ["rename x"])
 
 
 if __name__ == "__main__":

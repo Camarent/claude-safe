@@ -3,6 +3,8 @@
 from .paths import cs_names
 
 BACKLOG_KINDS = ("bug", "change", "lesson", "nit", "docs")  # the kinds a backlog.md entry may carry; `cs-backlog add` refuses any other
+BACKLOG_NIT_KIND = "nit"  # the kind of a backlog entry filed from a leftover review nit (nits_store.file_feature_nits)
+BACKLOG_NIT_DONE = "fixed by review {rid}"  # the done text of a filed nit entry, formatted with the report id
 BACKLOG_FEATURE_KIND = "feature"  # the kind of a queued feature: a big job with its own brief, run alone; not one of BACKLOG_KINDS
 BACKLOG_PROBLEM_MAX = 200  # most characters of an entry's problem text
 BACKLOG_DONE_MAX = 200  # most characters of an entry's done text
