@@ -62,4 +62,4 @@ Lines for `.notes/run-with-wrapper.md`, which the lead copies (`.notes/` is git-
 
 ## Depends on / used by
 - Depends on: the vibe command, the tool settings of `configuration/literals.py`.
-- Used by: the dev dispatch of the driver ([driver.py](../../agent-pipeline/tools/pipeline/driver.py), `route_of`), the E1 route ([e1.py](../../agent-pipeline/tools/pipeline/e1.py), `route`, `claude_row`), the usage-limit loop of the claude run ([claude.py](../../agent-pipeline/tools/pipeline/claude.py), `fallback_route`), the metrics session lines (`lp_calls`), and the retro fallback line. The rules for adding a role are in [providers practice](../../agent-pipeline/practices/providers.md).
+- Used by: the dev dispatch of the driver ([driver.py](../../agent-pipeline/tools/pipeline/driver.py), `route_of`), the usage-limit loop of the claude run ([claude.py](../../agent-pipeline/tools/pipeline/claude.py), `fallback_route`), the metrics session lines (`lp_calls`), and the retro fallback line. The rules for adding a role are in [providers practice](../../agent-pipeline/practices/providers.md).

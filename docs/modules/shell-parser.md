@@ -14,7 +14,7 @@ Commands tried, in order:
 4. Container image: the image is built from the root `Dockerfile` (`node:lts-trixie-slim` base, apt `python3`). `docker images` lists no image built from this tree, and no build ran in this task. Result: not verifiable: no container image built from `Dockerfile` with the wheels installed.
 5. Table trial: each row command of `TABLE` parsed with `tree_sitter_bash`; pieces are the `command` nodes outside any other command; the result is compared with the present `shellwords.split_commands` cell.
 
-| Row | Command | tree-sitter cut | present `shellwords.split_commands` cut | same |
+| Row | Command | tree-sitter cut | cut at trial time | same |
 | --- | --- | --- | --- | --- |
 | quoted pipe | `grep "a\|b" f` | `['grep "a\|b" f']` | `['grep "a', 'b" f']` | no |
 | single-quoted semicolon | `echo 'a;b' f` | `["echo 'a;b' f"]` | `["echo 'a", "b' f"]` | no |

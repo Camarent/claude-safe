@@ -404,8 +404,8 @@ Decisions held by the internal files before they were cleared. Readers per file:
 
 Result lines:
 
-- inventory/test-pass: kept - test_per_file_pass.py `check_fragment` reads `batches.md` and every fragment.
-- inventory/planner-rules-inventory: kept - validate_inventory.py `validate_path` reads it (fixed path).
+- inventory/test-pass: cleared - the inventory folder is deleted; reader none in code.
+- inventory/planner-rules-inventory: cleared - the inventory folder is deleted; reader none in code.
 - inventory/part-agents: cleared - reader none.
 - inventory/part-findings: cleared - reader none.
 - inventory/part-practices: cleared - reader none.
@@ -417,7 +417,7 @@ Result lines:
 - inventory/test-score: cleared - reader none in code; doc link only, now text in the test-pass section.
 - inventory/xdist-trial: cleared - reader none in code; doc link only, now text in the test-pass section.
 - trials: directory dropped (task-27). Its two readers went with it: vibe_bakeoff now requires `--doc`, and the seeded-route test in test_providers_router is cut; PROVIDER_ROUTES stays. The trial results stay in git history; providers.md names this file as the place for a pass-rate decision.
-- research: kept internal-readers (linked from this section); cleared auto-fixer-hooks, mistral-refusals, retry-hardening-cut-cause and retry-hardening-vibe-refusals - reader none in code (the vibe-refusals file is cited in a test docstring only); the four files stay untracked under `.notes/research/`.
+- research: cleared auto-fixer-hooks, mistral-refusals, retry-hardening-cut-cause and retry-hardening-vibe-refusals - reader none in code (the vibe-refusals file is cited in a test docstring only); the four files stay untracked under `.notes/research/`.
 - AUDIT.md: kept - read by the pipeline audit tools and the briefs; no private text found, nothing stripped.
 
 ## sys.path inserts and the JS gate (front-door, task-12)
