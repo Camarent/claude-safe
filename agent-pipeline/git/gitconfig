@@ -1,6 +1,3 @@
-[user]
-	name = Camarent
-	email = 3629354+Camarent@users.noreply.github.com
 [core]
 	hooksPath = /root/.claude/git/hooks
 [credential "https://github.com"]

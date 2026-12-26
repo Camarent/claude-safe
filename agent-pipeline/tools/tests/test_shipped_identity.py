@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -56,10 +57,54 @@ class ShippedGitconfigTest(unittest.TestCase):
         local.write_text(f"[user]\n\temail = {LOCAL_EMAIL}\n", encoding="utf-8")
         self.assertEqual(git_user_email(self.home, self.config), LOCAL_EMAIL)
 
-    def test_shipped_gitconfig_still_reads_its_own_identity_without_local_file(self):
+    def test_shipped_gitconfig_reads_no_identity_without_local_file(self):
         self.assertFalse((self.home / LOCAL_GITCONFIG_REL).exists())
-        self.assertNotEqual(git_user_email(self.home, self.config), LOCAL_EMAIL)
-        self.assertIn("@", git_user_email(self.home, self.config))
+        self.assertEqual(git_user_email(self.home, self.config), "")
+
+    def test_shipped_gitconfig_has_no_user_section(self):
+        result = subprocess.run(
+            ["git", "config", "-f", str(SHIPPED_GITCONFIG), "--get", "user.email"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout)
+
+
+class ShippedSettingsTest(unittest.TestCase):
+    def test_auto_mode_allow_holds_only_the_defaults(self):
+        data = json.loads((REPO / "agent-pipeline" / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["autoMode"]["allow"], ["$defaults"])
+
+
+def remote_account_name() -> str:
+    """Account (owner) segment of the origin remote URL, e.g. `Camarent` for https://github.com/Camarent/claude-safe."""
+    result = subprocess.run(
+        ["git", "-C", str(REPO), "remote", "get-url", "origin"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if result.returncode != 0:
+        raise AssertionError(f"no origin remote to read the account name from: {result.stderr.strip()}")
+    match = re.search(r"[:/]([^/:]+)/[^/]+?(?:\.git)?$", result.stdout.strip())
+    if match is None:
+        raise AssertionError(f"origin remote URL has no account segment: {result.stdout.strip()}")
+    return match.group(1)
+
+
+class ShippedAccountNameTest(unittest.TestCase):
+    def test_remote_account_name_is_not_in_the_shipped_config(self):
+        account = remote_account_name()
+        shipped = [
+            REPO / "agent-pipeline" / "settings.json",
+            *sorted((REPO / "agent-pipeline" / "git").glob("*")),
+            *sorted((REPO / "agent-pipeline" / "agents").glob("*.md")),
+        ]
+        leaks = [str(path.relative_to(REPO)) for path in shipped if path.is_file() and account.casefold() in path.read_text(encoding="utf-8").casefold()]
+        self.assertEqual(leaks, [], f"account name {account!r} found in shipped config")
 
 
 def run_local_settings(settings: Path, overlay: Path) -> subprocess.CompletedProcess:

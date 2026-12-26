@@ -2,8 +2,7 @@
   "agentPushNotifEnabled": true,
   "autoMode": {
     "allow": [
-      "$defaults",
-      "Local `git add` and `git commit` in /workspace repos are pre-authorized by the user (finished, tested stages). The commit must use the configured Camarent noreply identity and the global privacy hooks; never bypass them. Pushing is NOT authorized."
+      "$defaults"
     ],
     "environment": [
       "### Org-wide",
