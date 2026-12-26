@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from orch_harness import PhaseHarness, start_index_patch, stop_index_patch
+from pipeline.configuration import FINAL_TEST_RERUN_STEP
 
 # task ids the PhaseHarness writes into TASKS.md; asserts build from these names
 TASK_ONE = "task-1"
@@ -41,11 +42,12 @@ class FinalTestOrderTest(unittest.TestCase):
     def setUp(self):
         from types import SimpleNamespace
 
-        from pipeline import phases
+        from pipeline import phases, phases_test
         from tests.support.gitrepo import git
         from tests.support.tmpdirs import tracked_mkdtemp
 
         self.phases = phases
+        self.phases_test = phases_test
         self.git = git
         self.d = tracked_mkdtemp()
         git(self.d, "init", "-q")
@@ -60,7 +62,7 @@ class FinalTestOrderTest(unittest.TestCase):
         return self.git(self.d, "rev-parse", self.branch)
 
     def ids(self, evs):
-        return [s["id"] for g in self.phases._test_phases(self.a, self.cfg, {"ui": False}, self.tasks, evs) for s in g]
+        return [s["id"] for g in self.phases_test.test_phases(self.a, self.cfg, {"ui": False}, self.tasks, evs) for s in g]
 
     def failed_run(self):
         return [
@@ -69,7 +71,7 @@ class FinalTestOrderTest(unittest.TestCase):
         ]
 
     def rerun(self, head, verdict):
-        step = self.phases.FINAL_TEST_RERUN_STEP
+        step = FINAL_TEST_RERUN_STEP
         return [
             {"ev": "dispatch", "task": step, "head": head},
             {"ev": "report", "task": step, "verdict": verdict, "file": "/r/rr.md"},
@@ -98,7 +100,7 @@ class FinalTestOrderTest(unittest.TestCase):
                 if not any(e.get("task") == s["id"] for e in evs):
                     evs.append({"ev": "report", "task": s["id"], "verdict": "DONE", "file": "/r/x.md"})
         self.assertNotIn("final-test-2", steps)
-        self.assertEqual(steps[:2], ["final-test", self.phases.FINAL_TEST_RERUN_STEP])
+        self.assertEqual(steps[:2], ["final-test", FINAL_TEST_RERUN_STEP])
         self.assertIn("plan-vs-changes", steps)  # first audit step after the tests
         tests_after_audit = [s for s in steps[steps.index("plan-vs-changes") + 1 :] if s.startswith("final-test")]
         self.assertEqual(tests_after_audit, [])  # no test step after the audits and merge builders

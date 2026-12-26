@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import phases
+from pipeline import phases, phases_test
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -28,7 +28,7 @@ class FixPlanNewestReportTest(unittest.TestCase):
         self.tasks = [{"id": "task-1", "wave": 1}]
 
     def fix_prompt(self, evs):
-        groups = list(phases._test_phases(self.a, self.cfg, {"ui": False}, self.tasks, evs))
+        groups = list(phases_test.test_phases(self.a, self.cfg, {"ui": False}, self.tasks, evs))
         steps = [s for g in groups for s in g if s["id"] == "fix-plan-test"]
         self.assertEqual(len(steps), 1)
         return steps[0]["prompt"]

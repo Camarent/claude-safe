@@ -24,11 +24,11 @@ from .configuration import (
     allowed,
     tool_cmd,
 )
-from .phases_test import _serve_stop_step
+from .phases_test import serve_stop_step
 from .steps_phase import ops_as_script, step
 
 
-def _push_master(c):
+def push_master(c):
     a, flags, S = c.a, c.flags, c.S
     if (
         flags["push"] and flags["merge"] and (pr_mode.direct_flow(a) or not pr_mode.derived(a)) and pr_mode.has_origin(a)
@@ -85,7 +85,7 @@ def _republish_brief(a, S, pub_line, entries):
     return text + _REPUBLISH_NO_RECIPE
 
 
-def _publish_steps(c):
+def publish_steps(c):
     a, flags, S = c.a, c.flags, c.S
     if c.pub:
         yield [
@@ -128,10 +128,10 @@ def _publish_steps(c):
                 "after publish: live pages match the smoke list",
             )
         ]
-        yield [_serve_stop_step(a, "live-check-stop")]
+        yield [serve_stop_step(a, "live-check-stop")]
 
 
-def _cleanup_step(c):
+def cleanup_step(c):
     a, S = c.a, c.S
     if c.flags["clean"]:
         yield [

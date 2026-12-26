@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import phases
+from pipeline import phases_test
 from pipeline.configuration import DONE, WEBTEST_FALLBACK_KEY
 from pipeline.phases_test import _no_browser_tools
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -32,7 +32,7 @@ class FallbackTest(unittest.TestCase):
         return [{"ev": "report", "task": "final-webtest", "verdict": "BLOCKED", "file": str(report)}]
 
     def steps(self, cfg, evs):
-        return [s for g in phases._web_test_phases(self.a, cfg, self.tasks, evs) for s in g]
+        return [s for g in phases_test._web_test_phases(self.a, cfg, self.tasks, evs) for s in g]
 
     def test_no_tools_block_records_skip_then_runs_fallback(self):
         got = self.steps({WEBTEST_FALLBACK_KEY: [FALLBACK_CMD]}, self.blocked_evs(NO_TOOLS_TEXT))

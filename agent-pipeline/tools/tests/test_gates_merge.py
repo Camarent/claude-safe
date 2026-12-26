@@ -11,7 +11,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
 from audit import final_check, taskgates
-from pipeline import phases, plan_check_feature
+from pipeline import phases, phases_test, plan_check_feature
 from pipeline.configuration import MERGE_GATES_KEY, ConfigError, all_gates_of, gates_of, merge_gates_of, project
 from tests.support.gates_merge import Base
 
@@ -54,7 +54,7 @@ class ConfigTest(Base):
         self.cfg["gates"] = []
         self.write_cfg()
         a = argparse.Namespace(dir=self.t, stage="s")
-        step = phases._final_test_step(a, project(self.t), "task-1", "final-test", None, None)
+        step = phases_test._final_test_step(a, project(self.t), "task-1", "final-test", None, None)
         self.assertEqual(step["agent"], "script")  # gates_merge alone is enough for the script final test
 
 

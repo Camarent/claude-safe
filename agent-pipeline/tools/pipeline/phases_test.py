@@ -82,7 +82,7 @@ def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
     )
 
 
-def _serve_stop_step(a, sid):
+def serve_stop_step(a, sid):
     """Script safety net after a web-tester step: stop the dev servers it started (the TTL ends them anyway)."""
     return step(
         sid,
@@ -204,7 +204,7 @@ def _web_test_phases(a, cfg, tasks, evs):
         yield [_web_test_step(a, cfg, ", ".join(batches[k]), _web_test_id(k, True), {PASS}, prev=report)]
     for k, ids in enumerate(_ui_batches(a, cfg, added, fallback=False) if added else []):
         yield [_web_test_step(a, cfg, ", ".join(ids), _web_test_id(k, fix=True), {PASS})]
-    yield [_serve_stop_step(a, f"{WEBTEST_STEP}-stop")]
+    yield [serve_stop_step(a, f"{WEBTEST_STEP}-stop")]
 
 
 def _stage_head(a, cfg):
@@ -263,7 +263,8 @@ def _triage_step(a, report, base_head):
     )
 
 
-def _test_phases(a, cfg, flags, tasks, evs):
+# noassert: a phase generator named for the test phase, not a test; its callers assert on the steps it yields
+def test_phases(a, cfg, flags, tasks, evs):
     """Final verification, each with one bounded fix round when it comes back FAIL. A failed run is triaged first: flaky -> no fix; PRE_EXISTING_RED -> the lead."""
     ids = ", ".join(t["id"] for t in tasks)
     yield [

@@ -1,14 +1,11 @@
 """Phases after the planned tasks: wave merge prompt, tests, docs, audits, fix cycle, post-publish steps."""
 
-import fnmatch as fnmatch
-import json as json
 import os
 import re
 import shlex
 from collections.abc import Iterator
 from pathlib import Path
 
-from . import gitx as gitx
 from . import pr_mode, worktree_base
 from .audit_phases import (
     _wb,
@@ -20,22 +17,7 @@ from .audit_phases import (
     last_report,
 )
 from .briefs import (
-    UNVERIFIED_RULE as UNVERIFIED_RULE,
-)
-from .briefs import (
-    head_note as head_note,
-)
-from .briefs import (
-    serve_dir as serve_dir,
-)
-from .briefs import (
     tail,
-)
-from .briefs import (
-    ux_flows_note as ux_flows_note,
-)
-from .briefs import (
-    webtest_build_note as webtest_build_note,
 )
 from .configuration import (
     ACCEPTANCE_STEP,
@@ -60,167 +42,12 @@ from .configuration import (
     repo_path,
     tool_cmd,
 )
-from .configuration import (
-    EV_DISPATCH as EV_DISPATCH,
-)
-from .configuration import (
-    FINAL_GATES_KEY as FINAL_GATES_KEY,
-)
-from .configuration import (
-    FINAL_TEST_RERUN_STEP as FINAL_TEST_RERUN_STEP,
-)
-from .configuration import (
-    FINALTEST_TRIAGE_STEP as FINALTEST_TRIAGE_STEP,
-)
-from .configuration import (
-    FIX_WEB_STEP as FIX_WEB_STEP,
-)
-from .configuration import (
-    MERGE_GATES_KEY as MERGE_GATES_KEY,
-)
-from .configuration import (
-    PASS as PASS,
-)
-from .configuration import (
-    PREFLIGHT_MARKER as PREFLIGHT_MARKER,
-)
-from .configuration import (
-    PUBLISH_BUILD as PUBLISH_BUILD,
-)
-from .configuration import (
-    PUBLISH_CWD as PUBLISH_CWD,
-)
-from .configuration import (
-    PUBLISH_FILES as PUBLISH_FILES,
-)
-from .configuration import (
-    PUBLISH_KEY as PUBLISH_KEY,
-)
-from .configuration import (
-    PUBLISH_OUT as PUBLISH_OUT,
-)
-from .configuration import (
-    PUBLISH_PAGE as PUBLISH_PAGE,
-)
-from .configuration import (
-    SCRATCH_DIR as SCRATCH_DIR,
-)
-from .configuration import (
-    STARTED_EVENTS as STARTED_EVENTS,
-)
-from .configuration import (
-    WEBTEST_AGAIN_SUFFIX as WEBTEST_AGAIN_SUFFIX,
-)
-from .configuration import (
-    WEBTEST_BATCH as WEBTEST_BATCH,
-)
-from .configuration import (
-    WEBTEST_BATCH_SUFFIX as WEBTEST_BATCH_SUFFIX,
-)
-from .configuration import (
-    WEBTEST_EFFORT as WEBTEST_EFFORT,
-)
-from .configuration import (
-    WEBTEST_FIX_SUFFIX as WEBTEST_FIX_SUFFIX,
-)
-from .configuration import (
-    WEBTEST_STEP as WEBTEST_STEP,
-)
-from .configuration import (
-    WEBTEST_WIDTHS as WEBTEST_WIDTHS,
-)
-from .configuration import (
-    ui_paths as ui_paths,
-)
-from .configuration import (
-    webtest_model as webtest_model,
-)
-from .configuration import (
-    webtest_tools_missing as webtest_tools_missing,
-)
 from .configuration.release import release_enabled
 from .entry import name_of_stage
 from .phase_audit import DEFAULT_EVERY, audit_due
-from .phases_publish import (
-    _REPUBLISH_FILES as _REPUBLISH_FILES,
-)
-from .phases_publish import (
-    _REPUBLISH_HEAD as _REPUBLISH_HEAD,
-)
-from .phases_publish import (
-    _REPUBLISH_NO_RECIPE as _REPUBLISH_NO_RECIPE,
-)
-from .phases_publish import (
-    _REPUBLISH_RECIPE as _REPUBLISH_RECIPE,
-)
-from .phases_publish import (
-    _cleanup_step as _cleanup_step,
-)
-from .phases_publish import (
-    _publish_steps as _publish_steps,
-)
-from .phases_publish import (
-    _push_master as _push_master,
-)
-from .phases_publish import (
-    _republish_brief as _republish_brief,
-)
-from .phases_test import (
-    _final_test_step as _final_test_step,
-)
-from .phases_test import (
-    _head_moved as _head_moved,
-)
-from .phases_test import (
-    _preflight_head as _preflight_head,
-)
-from .phases_test import (
-    _ran_on_current_head as _ran_on_current_head,
-)
-from .phases_test import (
-    _recorded_head as _recorded_head,
-)
-from .phases_test import (
-    _serve_stop_step as _serve_stop_step,
-)
-from .phases_test import (
-    _split_fix_tasks as _split_fix_tasks,
-)
-from .phases_test import (
-    _stage_head as _stage_head,
-)
-from .phases_test import (
-    _started_before as _started_before,
-)
-from .phases_test import (
-    _test_phases as _test_phases,
-)
-from .phases_test import (
-    _triage_step as _triage_step,
-)
-from .phases_test import (
-    _ui_batches as _ui_batches,
-)
-from .phases_test import (
-    _web_test_id as _web_test_id,
-)
-from .phases_test import (
-    _web_test_phases as _web_test_phases,
-)
-from .phases_test import (
-    _web_test_step as _web_test_step,
-)
-from .phases_test import (
-    _webskip_step as _webskip_step,
-)
-from .phases_test import (
-    _with_head as _with_head,
-)
-from .phases_test import (
-    env_hint as env_hint,
-)
+from .phases_publish import cleanup_step, publish_steps, push_master
+from .phases_test import test_phases
 from .plan_files import acceptance_items, is_finish_phase
-from .plan_files import task_paths as task_paths
 from .steps_phase import last_verdict, step
 from .util import paths
 
@@ -420,7 +247,7 @@ def _acceptance_after_ready(c):
         yield from _acceptance(c)
 
 
-_FINAL_BUILDERS = (_bump_and_ready, _acceptance_after_ready, _local_merge, _merge_release_cleanup, _push_master, _publish_steps, _cleanup_step)
+_FINAL_BUILDERS = (_bump_and_ready, _acceptance_after_ready, _local_merge, _merge_release_cleanup, push_master, publish_steps, cleanup_step)
 
 
 def final_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
@@ -470,7 +297,7 @@ def audit_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
     cfg = project(a.dir)
     """Lazy: a later phase is built only after the earlier one is satisfied, so it can read the earlier verdicts from evs."""
     if flags["test"]:
-        yield from _test_phases(a, cfg, flags, tasks, evs)
+        yield from test_phases(a, cfg, flags, tasks, evs)
     audits_follow = flags["audit"] and audit_due(paths(a)[0], len(tasks), int(cfg.get("audit_every_tasks") or DEFAULT_EVERY), a.dir)
     now, beside = _docs_split(a, cfg, flags, audits_follow)
     yield from now

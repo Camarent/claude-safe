@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import phases, plan_check, plan_check_publish, ux_flows, verdicts
+from pipeline import phases_test, plan_check, plan_check_publish, ux_flows, verdicts
 from pipeline.configuration import WEBTEST_BATCH
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -37,19 +37,19 @@ class BatchTest(unittest.TestCase):
         return out
 
     def steps_of(self, tasks, evs):
-        return [s for group in phases._web_test_phases(self.a, self.cfg, tasks, evs) for s in group]
+        return [s for group in phases_test._web_test_phases(self.a, self.cfg, tasks, evs) for s in group]
 
     def test_batches_cover_every_ui_task(self):
         tasks = self.tasks(WEBTEST_BATCH * 2 + 1)
-        batches = phases._ui_batches(self.a, self.cfg, tasks)
+        batches = phases_test._ui_batches(self.a, self.cfg, tasks)
         self.assertEqual([len(b) for b in batches], [WEBTEST_BATCH, WEBTEST_BATCH, 1])
         self.assertEqual(sum(batches, []), [t["id"] for t in tasks])
 
     def test_non_ui_tasks_are_left_out_and_none_means_all(self):
         tasks = [*self.tasks(2), {"id": "task-9", "wave": 1}]
         (self.work / "task-9.md").write_text("Predicted paths: docs/x.md\n", encoding="utf-8")
-        self.assertEqual(phases._ui_batches(self.a, self.cfg, tasks), [[T1, T2]])
-        self.assertEqual(phases._ui_batches(self.a, self.cfg, self.tasks(2, ui=False)), [[T1, T2]])
+        self.assertEqual(phases_test._ui_batches(self.a, self.cfg, tasks), [[T1, T2]])
+        self.assertEqual(phases_test._ui_batches(self.a, self.cfg, self.tasks(2, ui=False)), [[T1, T2]])
 
     def test_first_step_only_until_it_reported(self):
         first = self.steps_of(self.tasks(WEBTEST_BATCH + 1), [])[0]

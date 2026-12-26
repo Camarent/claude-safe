@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import phases
+from pipeline import phases, phases_test
 from pipeline.configuration import FINAL_TEST_RERUN_STEP
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -32,7 +32,7 @@ class FinalTestRerunTest(unittest.TestCase):
         return git(self.d, "rev-parse", self.branch)
 
     def ids(self, evs):
-        return [s["id"] for g in phases._test_phases(self.a, self.cfg, {"ui": False}, self.tasks, evs) for s in g]
+        return [s["id"] for g in phases_test.test_phases(self.a, self.cfg, {"ui": False}, self.tasks, evs) for s in g]
 
     def evs(self, head):
         return [
@@ -41,7 +41,7 @@ class FinalTestRerunTest(unittest.TestCase):
         ]
 
     def test_step_carries_the_stage_head(self):
-        st = phases._with_head(self.a, self.cfg, phases._final_test_step(self.a, self.cfg, "task-1", "final-test", {"DONE"}, {"PASS"}))
+        st = phases_test._with_head(self.a, self.cfg, phases_test._final_test_step(self.a, self.cfg, "task-1", "final-test", {"DONE"}, {"PASS"}))
         self.assertEqual(st["head"], self.head())
 
     def test_moved_head_reruns_before_fix(self):

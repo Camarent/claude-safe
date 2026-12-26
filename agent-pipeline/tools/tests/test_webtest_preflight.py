@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import phases, webskip
+from pipeline import phases_test, webskip
 from pipeline.configuration import webtest_tools_missing
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -46,7 +46,7 @@ class PreflightPhaseTest(unittest.TestCase):
         self.tasks = [{"id": "unit-a", "wave": 1}]
 
     def steps(self, cfg):
-        return [s for g in phases._web_test_phases(self.a, cfg, self.tasks, []) for s in g]
+        return [s for g in phases_test._web_test_phases(self.a, cfg, self.tasks, []) for s in g]
 
     def test_no_browser_tool_in_the_list_records_the_skip_and_no_session(self):
         cfg = {"webtest_tools_listed": FAKE_NO_BROWSER}

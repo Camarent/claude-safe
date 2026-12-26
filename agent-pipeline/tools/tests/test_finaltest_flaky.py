@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
-from pipeline import gate_record, phases, pr_base, pr_checks, steps_finaltest
+from pipeline import gate_record, phases, phases_test, pr_base, pr_checks, steps_finaltest
 from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, GATE_KIND_FLAKE, PRE_EXISTING_RED
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -193,7 +193,7 @@ class TriagePhasesTest(unittest.TestCase):
         git(self.d, "branch", "-f", self.branch)
 
     def ids(self, evs):
-        return [s["id"] for g in phases._test_phases(self.a, self.cfg, {"ui": False}, [{"id": "task-1", "wave": 1}], evs) for s in g]
+        return [s["id"] for g in phases_test.test_phases(self.a, self.cfg, {"ui": False}, [{"id": "task-1", "wave": 1}], evs) for s in g]
 
     def evs(self, triage_verdict=None):
         out = [

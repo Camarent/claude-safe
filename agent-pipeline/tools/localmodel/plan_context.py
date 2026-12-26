@@ -27,7 +27,7 @@ from pipeline import phase_context as _phase
 from pipeline.configuration import LOCAL_MODEL_DOWN_MARKER, WORK_DIR
 from pipeline.context_fallback import context_fallback
 from pipeline.ctx import Ctx
-from pipeline.phase_context import _plan_rows
+from pipeline.phase_context import plan_rows
 from pipeline.plan_files import PATH_FILE
 from pipeline.prompt_move import is_prompt_note_path
 from pipeline.run import Run
@@ -380,7 +380,7 @@ def main(argv=None):
         return 0
     if a.cmd == "phase":
         fdir = os.path.join(a.workspace, WORK_DIR, a.feature)
-        row = next((p for p in _plan_rows(fdir) if p["dir"] == a.phase), None)
+        row = next((p for p in plan_rows(fdir) if p["dir"] == a.phase), None)
         if row is None:
             print(f"plan_context phase: no phase {a.phase} in {fdir}/Plan.md")
             return 2

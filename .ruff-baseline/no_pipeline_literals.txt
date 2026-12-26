@@ -28,9 +28,9 @@ no_pipeline_literals	agent-pipeline/tools/pipeline/phases.py	_bump_and_ready	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/phases.py	_docs_step	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/phases.py	_release_message	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/phases_publish.py	<module>	1
-no_pipeline_literals	agent-pipeline/tools/pipeline/phases_publish.py	_cleanup_step	1
-no_pipeline_literals	agent-pipeline/tools/pipeline/phases_publish.py	_publish_steps	1
-no_pipeline_literals	agent-pipeline/tools/pipeline/phases_publish.py	_push_master	2
+no_pipeline_literals	agent-pipeline/tools/pipeline/phases_publish.py	cleanup_step	1
+no_pipeline_literals	agent-pipeline/tools/pipeline/phases_publish.py	publish_steps	1
+no_pipeline_literals	agent-pipeline/tools/pipeline/phases_publish.py	push_master	2
 no_pipeline_literals	agent-pipeline/tools/pipeline/phases_test.py	_final_test_step	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_feature.py	_bump_phase_problems	1
 no_pipeline_literals	agent-pipeline/tools/pipeline/plan_check_feature.py	_plan_head_problems	1
