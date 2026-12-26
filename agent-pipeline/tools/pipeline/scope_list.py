@@ -12,6 +12,7 @@ import os
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
+from pipeline import worktree_base, worktree_marks, worktree_merge
 from pipeline.configuration import (
     DONE,
     REPORTS_DIR,
@@ -26,8 +27,6 @@ from pipeline.plan_files import paths_in
 from pipeline.run import Run
 from pipeline.scopeguard import changed_paths
 from pipeline.util import read_text
-
-from . import worktree_base, worktree_marks, worktree_merge
 
 
 def _stats(a, task_id) -> dict[str, str]:

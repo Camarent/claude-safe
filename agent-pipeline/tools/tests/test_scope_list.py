@@ -79,6 +79,13 @@ class ScopeListTest(unittest.TestCase):
         self.assertIn("- tests/test_widget.py: +1 -0", body)
         self.assertNotIn("FAIL", out)
 
+    def test_runs_as_a_script_the_way_the_driver_launches_it(self):
+        self.commit("src/widget.py")
+        cmd = [sys.executable, "-I", scope_list.__file__, "--stage", "s", "--task", self.TID, "--dir", self.t]
+        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"{VERDICT_PREFIX}{DONE}", done.stdout)
+
     def test_empty_case_writes_the_configured_sentence(self):
         self.commit("src/widget.py")
         code, out, body = self.run_step()
