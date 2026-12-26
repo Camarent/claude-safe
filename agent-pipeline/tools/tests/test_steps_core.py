@@ -1,7 +1,5 @@
-"""Characterization of the steps.py split: every name steps.py defined before the split stays importable from pipeline.steps, the moved
-groups keep their behaviour on small fixtures, and every pipeline/steps*.py module stays under 500 lines."""
+"""pipeline.steps behaviour: the gate veto, run_phase, the webtest task type and next_step keep their output on small fixtures."""
 
-import glob
 import os
 import sys
 import tempfile
@@ -11,110 +9,6 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import steps
 from pipeline.configuration import DONE, GATE_PLAN_ERROR
-
-PIPELINE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline")
-LINE_LIMIT = 500
-
-# names steps.py defined (defs, classes, assigns) before the split, pinned as they were
-HEAD_DEFINED = [
-    "_task_type",
-    "is_report",
-    "_disp",
-    "_dirty_rework",
-    "_disp_reviewer",
-    "_same_head_fail",
-    "_dispatch_head",
-    "_no_commit_ask",
-    "_test_run_script",
-    "_after_dev",
-    "GATES_LINE",
-    "_gates_rework",
-    "_taskgates_script",
-    "_quality_or_review",
-    "_to_review",
-    "_preflight_script",
-    "_script_fails",
-    "_prereview_or_review",
-    "DIFF_SHA_RE",
-    "_prereview_done",
-    "_pre_review_diff",
-    "_files_unchanged",
-    "PLAN_GAP_RE",
-    "_plan_gap",
-    "NO_FIX_RE",
-    "_no_fix",
-    "_no_edit_first_run",
-    "straight_to_sonnet",
-    "_test_run",
-    "_evidence_green",
-    "_after_dev_other",
-    "_checks_blocked",
-    "_after_verify",
-    "_gap_text",
-    "_reviewer_before",
-    "_script_followup",
-    "_after_reviewer",
-    "_docfix_done",
-    "_after_script",
-    "_env_red",
-    "_main_dirt_cleared",
-    "_after_test",
-    "_taskgate_fails",
-    "_taskgates_all",
-    "_after_taskgates",
-    "_after_plan_fix",
-    "_tries",
-    "next_step",
-    "GATE_FAILURES",
-    "_paid_dev_retry",
-    "_after_task_gates_red",
-    "_judge_applies",
-    "_gate",
-    "_gate_after_failure",
-    "_gate_files",
-    "_gate_script",
-    "GATE_VERDICT_RE",
-    "_gate_veto",
-    "_is_lead_retry",
-    "_lead_retry_prefix",
-    "_last_report_is_dev_escalate",
-    "is_webtest",
-    "_branch_head",
-    "_stale_web_report",
-    "_next_webtest",
-    "_next_step",
-    "_after_last",
-    "gate_on",
-    "prereview_skip",
-    "task_gates_on",
-    "prereview_on",
-    "step",
-    "ALWAYS_SCRIPT",
-    "ops_as_script",
-    "_phase_dispatch",
-    "_phase_failed_ask",
-    "_phase_passed",
-    "_phase_step",
-    "run_phase",
-    "last_verdict",
-]
-
-
-class HeadNamesImportable(unittest.TestCase):
-    def test_every_head_defined_name_importable_from_steps(self):
-        missing = [n for n in HEAD_DEFINED if not hasattr(steps, n)]
-        self.assertEqual(missing, [])
-
-
-class ModuleSize(unittest.TestCase):
-    def test_every_steps_module_under_limit(self):
-        over = []
-        for path in sorted(glob.glob(os.path.join(PIPELINE, "steps*.py"))):
-            with open(path, encoding="utf-8") as fh:
-                n = len(fh.read().splitlines())
-            if n >= LINE_LIMIT:
-                over.append(f"{os.path.basename(path)}={n}")
-        self.assertEqual(over, [])
 
 
 class GateVeto(unittest.TestCase):

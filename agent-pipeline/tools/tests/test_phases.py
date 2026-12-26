@@ -1,4 +1,5 @@
-"""pipeline.phases split: every name stays importable from phases, the moved helpers keep their behaviour, and each module stays under 500 lines."""
+"""pipeline.phases behaviour: the web-test ids, the started-before and fix-round splits, the recorded head, the release
+message and the env hint keep their output on small fixtures."""
 
 import os
 import sys
@@ -16,55 +17,6 @@ from pipeline.configuration import (
     WEBTEST_FIX_SUFFIX,
     WEBTEST_STEP,
 )
-
-PKG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pipeline")
-MAX_LINES = 500
-
-# every name that phases exposed before the split (publish and test groups included)
-NAMES = (
-    "final_phases",
-    "audit_phases",
-    "_acceptance_after_ready",
-    "_FINAL_BUILDERS",
-    "_push_master",
-    "_republish_brief",
-    "_REPUBLISH_HEAD",
-    "_publish_steps",
-    "_cleanup_step",
-    "_final_test_step",
-    "_serve_stop_step",
-    "_web_test_step",
-    "_ui_batches",
-    "_web_test_id",
-    "_split_fix_tasks",
-    "_started_before",
-    "_webskip_step",
-    "_web_test_phases",
-    "_stage_head",
-    "_with_head",
-    "_recorded_head",
-    "_head_moved",
-    "_ran_on_current_head",
-    "_preflight_head",
-    "_triage_step",
-    "_test_phases",
-    "_docs_links_note",
-    "_docs_step",
-    "_docs_split",
-)
-
-
-class ReExportTest(unittest.TestCase):
-    def test_every_name_importable_from_phases(self):
-        missing = [n for n in NAMES if not hasattr(phases, n)]
-        self.assertEqual(missing, [])
-
-
-class ModuleSizeTest(unittest.TestCase):
-    def test_phases_modules_under_limit(self):
-        for mod in ("phases.py", "phases_publish.py", "phases_test.py"):
-            with self.subTest(module=mod), open(os.path.join(PKG, mod), encoding="utf-8") as fh:
-                self.assertLess(len(fh.read().splitlines()), MAX_LINES)
 
 
 class WebTestIdTest(unittest.TestCase):

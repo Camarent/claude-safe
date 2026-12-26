@@ -1,5 +1,5 @@
-"""Targeted checks that the steps/briefs/phases split kept its shape: the dry-run step names of fixed stages and the
-leading section phrases of the dev/reviewer briefs (no full-text snapshot: a wording change is not a split regression)."""
+"""Targeted checks of the dry-run step names of fixed stages and the leading section phrases of the dev/reviewer briefs
+(no full-text snapshot: a wording change is not a split regression)."""
 
 import os
 import shutil
@@ -132,7 +132,7 @@ def _briefs(d):
     return out
 
 
-class SplitSnapshotTest(unittest.TestCase):
+class DryRunStepsTest(unittest.TestCase):
     def test_dry_run_steps_per_case(self):
         self.assertEqual(sorted(EXPECTED_STEPS), sorted(CASES))
         for name, kw in CASES.items():
