@@ -270,6 +270,10 @@ FINDINGS_BLOCK_REASON = "findings: a wrong or risky finding in the status block,
 FINDINGS_OVER_FAIL_REASON = "findings: only inherited and nit findings in the status block, PASS over the FAIL line"  # verdict reason of that PASS
 MARK_GAP_TASKS = "gap_tasks"  # status block only: int, the GAP-TASKS count of a plan review
 MARK_RETRO = "retro"  # status block only: list of [kind, text] pairs, the RETRO signals of retro-numbers.md
+MARK_NITS_ANSWERS = "nits_answers"  # status block only: list of {"id", "answer": fix|drop, "reason"}, one per offered nits item (audit_intake)
+ANSWER_FIX, ANSWER_DROP = "fix", "drop"  # the two answers an audit gives a nits item
+NITS_MISSING_KEY = "nits_missing"  # report event field: the offered nits ids an audit left unanswered (audit_intake); absent when none
+NITS_RETRY_KEY = "nits_retry"  # retry event field: the one free re-run of an audit for its missing nits answers (audit_intake)
 MARK_SOURCE = "source"  # stored marks only: where the marks came from, SOURCE_BLOCK or SOURCE_TEXT
 SOURCE_BLOCK = "block"  # the marks hold a status block of the report
 SOURCE_TEXT = "text"  # the marks were read from the report text (no status block, or an old event)
@@ -309,6 +313,7 @@ MARK_TYPES = {
     MARK_FINDINGS_ERROR: str,
     MARK_GAP_TASKS: int,
     MARK_RETRO: list,
+    MARK_NITS_ANSWERS: list,
 }
 # verdict strictness: a higher rank is stricter; a block can only raise the rank of a report's verdict
 VERDICT_STRICTNESS = {

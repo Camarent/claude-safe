@@ -12,10 +12,11 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_feature, cli_orch, nits_store, steps_review
+from pipeline import audit_intake, cli_feature, cli_orch, nits_store, steps_review
+from pipeline.audit_batch import ARCH_AGENT, SEC_AGENT
 from pipeline.backlog_file import BacklogError, BacklogStore
-from pipeline.configuration import EV_DISPATCH, EV_REPORT, MODEL_HAIKU, NITS_DIR, ORCH_LOG, PHASES_DIR, WORK_DIR
-from pipeline.configuration.verdicts import FAIL, PASS
+from pipeline.configuration import BLOCKED, CLEAN, EV_DISPATCH, EV_REPORT, FIXES, MODEL_HAIKU, NITS_DIR, ORCH_LOG, PHASES_DIR, WORK_DIR
+from pipeline.configuration.verdicts import ANSWER_DROP, ANSWER_FIX, FAIL, NITS_MISSING_KEY, PASS
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -279,6 +280,96 @@ class FileFeatureNitsTest(unittest.TestCase):
         self.assertEqual(filed, [])
         self.assertIn("r1", logs.output[0])
         self.assertEqual([item["text"] for _, item in nits_store.read_nits(self.dir, "feat")], ["rename x"])
+
+
+class AuditIntakeTest(unittest.TestCase):
+    STAGE = "feat"
+    REPORT = "audit-arch.md"
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root = t.name
+        self.stage_dir = os.path.join(self.root, WORK_DIR, self.STAGE)
+        os.makedirs(self.stage_dir)
+        nits_store.write_nits(self.root, self.STAGE, "r1", [_finding("nit", "rename x"), _finding("nit", "escape the path", area="security")])
+        self.open = [item_id for item_id, _ in audit_intake.open_items(self.root, self.STAGE)]
+        audit_intake.write_offered(self.stage_dir, self.REPORT, audit_intake.open_items(self.root, self.STAGE))
+
+    def _body(self, rows, verdict=CLEAN):
+        return f"VERDICT: {verdict}\n```json status\n" + json.dumps({"verdict": verdict, "nits_answers": rows}) + "\n```\n"
+
+    def _intake(self, body, evs=(), verdict=CLEAN):
+        return audit_intake.intake(self.root, self.STAGE, self.stage_dir, "audit-arch", self.REPORT, body, verdict, "", list(evs))
+
+    def test_security_item_goes_to_audit_sec_when_sec_runs(self):
+        self.assertEqual(audit_intake.route_agent({"area": "security"}, True), SEC_AGENT)
+
+    def test_security_item_goes_to_arch_when_no_audit_sec_runs(self):
+        """Also the combined small-batch audit: it runs no audit-sec, and its arch audit carries the security checklist."""
+        self.assertEqual(audit_intake.route_agent({"area": "security"}, False), ARCH_AGENT)
+
+    def test_other_items_go_to_audit_arch(self):
+        self.assertEqual(audit_intake.route_agent({"area": "style"}, True), ARCH_AGENT)
+        self.assertEqual(audit_intake.route_agent({}, True), ARCH_AGENT)
+
+    def test_offer_clause_names_every_open_item(self):
+        clause = audit_intake.offer_clause(audit_intake.open_items(self.root, self.STAGE))
+        for needle in (self.open[0], "rename x", "a.py:3", self.open[1], "escape the path"):
+            self.assertIn(needle, clause)
+
+    def test_missing_answer_gives_the_free_rerun_marker(self):
+        verdict, _reason, fields = self._intake(self._body([{"id": self.open[0], "answer": ANSWER_DROP, "reason": "cosmetic"}]))
+        self.assertEqual((verdict, fields), (CLEAN, {NITS_MISSING_KEY: [self.open[1]]}))
+
+    def test_answer_without_reason_counts_as_missing(self):
+        rows = [{"id": self.open[0], "answer": ANSWER_DROP, "reason": "cosmetic"}, {"id": self.open[1], "answer": ANSWER_FIX, "reason": " "}]
+        _verdict, _reason, fields = self._intake(self._body(rows))
+        self.assertEqual(fields, {NITS_MISSING_KEY: [self.open[1]]})
+
+    def test_second_gap_after_the_rerun_is_blocked(self):
+        retried = audit_intake.retry_event("audit-arch", [self.open[1]])
+        verdict, reason, _fields = self._intake(self._body([]), evs=[retried])
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn(self.open[1], reason)
+
+    def test_escalated_report_gap_after_the_rerun_is_blocked(self):
+        retried = audit_intake.retry_event("audit-arch", [self.open[1]])
+        verdict, reason, _fields = audit_intake.intake(
+            self.root, self.STAGE, self.stage_dir, "audit-arch-opus", self.REPORT, self._body([]), CLEAN, "", [retried]
+        )
+        self.assertEqual(verdict, BLOCKED)
+        self.assertIn(self.open[1], reason)
+
+    def test_fix_answer_makes_the_clean_audit_fixes_and_names_the_id(self):
+        rows = [{"id": self.open[0], "answer": ANSWER_DROP, "reason": "cosmetic"}, {"id": self.open[1], "answer": ANSWER_FIX, "reason": "real escape"}]
+        verdict, reason, fields = self._intake(self._body(rows))
+        self.assertEqual((verdict, fields), (FIXES, {}))
+        self.assertIn(self.open[1], reason)
+
+    def test_all_drop_answers_keep_the_audit_clean(self):
+        rows = [{"id": item_id, "answer": ANSWER_DROP, "reason": "not worth it"} for item_id in self.open]
+        self.assertEqual(self._intake(self._body(rows))[0], CLEAN)
+
+    def test_answered_ids_are_recorded_and_not_offered_again(self):
+        rows = [{"id": self.open[0], "answer": ANSWER_DROP, "reason": "cosmetic"}]
+        self._intake(self._body(rows))
+        self.assertEqual([item_id for item_id, _ in audit_intake.open_items(self.root, self.STAGE)], [self.open[1]])
+
+    def test_unanswered_ids_stay_open_and_nits_files_keep_every_item(self):
+        self._intake(self._body([]))
+        self.assertEqual(len(audit_intake.open_items(self.root, self.STAGE)), 2)
+        self.assertEqual(len(nits_store.read_nits(self.root, self.STAGE)), 2)
+
+    def test_second_intake_of_the_same_report_changes_nothing(self):
+        rows = [{"id": item_id, "answer": ANSWER_DROP, "reason": "not worth it"} for item_id in self.open]
+        self._intake(self._body(rows))
+        path = audit_intake.answered_path(self.root, self.STAGE)
+        before = Path(path).read_text(encoding="utf-8")
+        self.assertFalse(audit_intake.record_answers(self.root, self.STAGE, {self.open[0]: {"answer": ANSWER_DROP, "reason": "not worth it"}}))
+        self._intake(self._body(rows))
+        self.assertEqual(Path(path).read_text(encoding="utf-8"), before)
+        self.assertEqual(audit_intake.open_items(self.root, self.STAGE), [])
 
 
 if __name__ == "__main__":

@@ -8,8 +8,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_batch, audit_phases
+from pipeline import audit_batch, audit_intake, audit_phases, nits_store
 from pipeline.configuration import CLEAN, ESCALATE, FIXES, MODEL_SONNET, WORK_DIR
+from pipeline.configuration.verdicts import NITS_MISSING_KEY
 
 FLAGS = {"effort": None, "why": "", "ui": False}
 CFG = {"branch_release": "master", "branch_work": "dev", "docs_dir": "docs", "audit_file": "AUDIT.md", "repo": None}
@@ -117,6 +118,69 @@ class SmallBatchTest(unittest.TestCase):
     def test_ux_audit_is_unchanged_by_the_combined_audit(self):
         first = audit_phases._first_audits(self.a, CFG, self.d, True, True)
         self.assertEqual(first, [("audit-ux", "ux-reviewer")])
+
+    def write_nits(self):
+        """Two open nits items of stage f: a plain one (f-r1#0) and a security one (f-r1#1)."""
+        nits_store.write_nits(
+            self.d,
+            "f",
+            "r1",
+            [
+                {"severity": "nit", "file": "a.py", "line": 3, "text": "rename x"},
+                {"severity": "nit", "file": "b.py", "line": 9, "text": "path escapes the root", "area": "security"},
+            ],
+        )
+
+    def prompt_of(self, steps, step_id):
+        return next(s["prompt"] for s in steps if s["id"] == step_id)
+
+    def test_open_nits_items_are_named_in_the_combined_audit_prompt(self):
+        self.write_nits()
+        arch = self.prompt_of(self.audit_steps(self.make_tasks(4)), "audit-arch")
+        self.assertIn("f-r1#0", arch)
+        self.assertIn("f-r1#1", arch)
+        self.assertIn("path escapes the root", arch)
+
+    def test_security_item_goes_to_audit_sec_when_sec_runs(self):
+        self.write_nits()
+        steps = self.audit_steps(self.make_tasks(5))
+        self.assertIn("f-r1#1", self.prompt_of(steps, "audit-sec"))
+        arch = self.prompt_of(steps, "audit-arch")
+        self.assertIn("f-r1#0", arch)
+        self.assertNotIn("f-r1#1", arch)
+
+    def test_security_item_goes_to_the_combined_audit_in_a_small_stage(self):
+        self.write_nits()
+        self.assertIn("f-r1#1", self.prompt_of(self.audit_steps(self.make_tasks(4)), "audit-arch"))
+
+    def test_missing_nits_answer_reruns_the_audit_once(self):
+        arch = ("audit-arch", "arch-auditor")
+        evs = [{"ev": "report", "task": "audit-arch", "verdict": CLEAN, NITS_MISSING_KEY: ["f-r1#0"]}]
+        log = os.path.join(self.sd, "orch.jsonl")
+
+        def make_step(k, ag):
+            return audit_phases._audit_step(self.a, CFG, FLAGS, False, False, k, ag, {CLEAN, FIXES}, "", "re-run")
+
+        first = audit_intake.nits_rerun(log, evs, [arch], make_step)
+        again = audit_intake.nits_rerun(log, evs, [arch], make_step)
+        self.assertEqual([s["id"] for s in first], ["audit-arch"])
+        self.assertEqual(again, [], "the second gap is not re-run: audit_intake blocks it")
+
+    def test_missing_nits_answer_of_the_opus_rerun_reruns_the_opus_step(self):
+        arch = ("audit-arch", "arch-auditor")
+        evs = [
+            {"ev": "report", "task": "audit-arch", "verdict": ESCALATE},
+            {"ev": "report", "task": "audit-arch-opus", "verdict": CLEAN, NITS_MISSING_KEY: ["f-r1#0"]},
+        ]
+        log = os.path.join(self.sd, "orch.jsonl")
+
+        def make_step(k, ag):
+            return audit_phases._audit_step(self.a, CFG, FLAGS, False, False, k, ag, {CLEAN, FIXES}, "", "re-run", True)
+
+        first = audit_intake.nits_rerun(log, evs, [arch], make_step)
+        self.assertEqual([s["id"] for s in first], ["audit-arch-opus"])
+        self.assertEqual(evs[-1]["task"], "audit-arch-opus")
+        self.assertEqual(audit_intake.nits_rerun(log, evs, [arch], make_step), [])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,245 @@
+"""Audit intake of the nits list: each audit is offered the open nits items routed to it, answers every id fix or drop with a reason, and the answers are recorded so they are not offered again."""
+
+import json
+import logging
+import os
+
+from .audit_batch import ARCH_AGENT, SEC_AGENT
+from .configuration import (
+    AUDIT_ESCALATE_SUFFIX,
+    AUDITOR_ESCALATE,
+    AUDITORS,
+    BLOCKED,
+    CLEAN,
+    ESCALATE,
+    EV_REPORT,
+    EV_RETRY,
+    FIXES,
+    KIND_AUDIT,
+    WORK_DIR,
+)
+from .configuration.verdicts import (
+    ANSWER_DROP,
+    ANSWER_FIX,
+    MARK_NITS_ANSWERS,
+    NITS_MISSING_KEY,
+    NITS_RETRY_KEY,
+)
+from .nits_store import NitsError, nits_folder, read_nits, split_stage
+from .steps import history, last_verdict
+from .steps_fields import kind_of_task
+from .util import append_event, work_path, write_text
+from .verdicts import status_block
+
+logger = logging.getLogger(__name__)
+
+SEC_RUNS_FLAG = "sec_runs"  # key in the audit flags: True when audit-sec runs on this pass (not combined, sec needed)
+ANSWERED_SUFFIX = "-answered.json"  # sibling of the nits folder: the answered record, {item id: {"answer", "reason"}}
+OFFERED_SUFFIX = ".nits.json"  # per audit report, in the audits folder: the JSON list of the nits ids the audit was offered
+SECURITY_AREA = "security"  # the "area" of a finding in a security class (the reviewer findings list)
+KEY_ID = "id"  # key of the item id in a nits item and in a nits answer row
+KEY_ANSWER = "answer"  # key of the answer word (fix|drop) in a nits answer row
+KEY_REASON = "reason"  # key of the reason in a nits answer row
+KEY_AREA = "area"  # key of the finding area in a nits item
+ANSWERS = (ANSWER_FIX, ANSWER_DROP)
+MD_SUFFIX = ".md"
+
+
+def audit_report_name(task: str | None) -> str | None:
+    """-> the report file name of audit step TASK (`audit-sec-2`, `audit-arch-opus` -> audit-arch.md; the Opus rerun writes the first pass file), or None for a step that is no audit."""
+    if task is None or kind_of_task(task) != KIND_AUDIT:
+        return None
+    return task.removesuffix(AUDIT_ESCALATE_SUFFIX) + MD_SUFFIX
+
+
+def sec_runs(first: list[tuple[str, str]]) -> bool:
+    """-> True when the first-pass audits FIRST include audit-sec (the stage has no combined audit and needs sec)."""
+    return any(ag == SEC_AGENT for _, ag in first)
+
+
+def route_agent(item: dict, sec_on: bool) -> str:
+    """-> the auditor that answers nits ITEM: audit-sec for a security item when audit-sec runs; otherwise audit-arch (the combined small-batch audit covers security too)."""
+    return SEC_AGENT if sec_on and item.get(KEY_AREA) == SECURITY_AREA else ARCH_AGENT
+
+
+def answered_path(root: str, feature: str) -> str:
+    """-> the answered record of a feature: next to its nits folder."""
+    return nits_folder(root, feature) + ANSWERED_SUFFIX
+
+
+def read_answered(root: str, feature: str) -> dict[str, dict]:
+    """-> the answered record of the feature: {item id: {"answer", "reason"}}; {} before any answer. A record that cannot be read raises NitsError naming it."""
+    path = answered_path(root, feature)
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as err:
+        raise NitsError(f"answered record {path} cannot be read: {err}") from err
+    if not isinstance(data, dict):
+        raise NitsError(f"answered record {path} is not an object of answers")
+    return data
+
+
+def record_answers(root: str, stage: str, answers: dict[str, dict]) -> bool:
+    """Merge ANSWERS into the answered record of the stage's feature (temp file and rename). Recording the same answers again writes nothing. -> True when the record changed."""
+    if not answers:
+        return False
+    feature = split_stage(stage)[0]
+    known = read_answered(root, feature)
+    merged = {**known, **answers}
+    if merged == known:
+        return False
+    write_text(answered_path(root, feature), json.dumps(merged, indent=2, ensure_ascii=False, sort_keys=True) + "\n")
+    return True
+
+
+def open_items(root: str, stage: str) -> list[tuple[str, dict]]:
+    """-> the nits items of the stage's feature that no audit has answered yet, as (id, item). An unreadable nits or answered file is logged and gives none."""
+    feature = split_stage(stage)[0]
+    try:
+        answered = read_answered(root, feature)
+        return [(item_id, item) for item_id, item in read_nits(root, feature) if item_id not in answered]
+    except NitsError as err:
+        logger.warning("feature %s: nits not offered to the audits: %s", feature, err)
+        return []
+
+
+def offered_to(items: list[tuple[str, dict]], ag: str, sec_on: bool) -> list[tuple[str, dict]]:
+    """-> the (id, item) pairs of ITEMS that the auditor AG answers."""
+    return [(item_id, item) for item_id, item in items if route_agent(item, sec_on) == ag]
+
+
+def offer_clause(offered: list[tuple[str, dict]]) -> str:
+    """-> the prompt text that names every offered nits item (id, severity, file, line, text) and the answer format; "" when none is offered."""
+    if not offered:
+        return ""
+    listing = "; ".join(
+        f"`{item_id}` ({item.get('severity', '')}, {item.get('file', '')}:{item.get('line', '')}): {item.get('text', '')}" for item_id, item in offered
+    )
+    return (
+        f" Open nits items routed to you, answer every id: {listing}. "
+        f'In your status block add "{MARK_NITS_ANSWERS}": one object per id with "{KEY_ID}", "{KEY_ANSWER}" ("{ANSWER_FIX}": the report carries it as a fix item; '
+        f'"{ANSWER_DROP}": not worth fixing) and a non-empty "{KEY_REASON}". An id without an answer and reason is asked again once, then the lead is asked.'
+    )
+
+
+def _offered_name(report_name: str) -> str:
+    """-> the file name of the offered-ids list of audit report REPORT_NAME (`audit-arch.md` -> `audit-arch.nits.json`)."""
+    return report_name.removesuffix(MD_SUFFIX) + OFFERED_SUFFIX
+
+
+def write_offered(stage_dir: str, report_name: str | None, offered: list[tuple[str, dict]]) -> None:
+    """Write the ids offered to audit REPORT_NAME next to its report (temp file and rename), so its intake checks exactly those. No report name, no file."""
+    if not report_name:
+        return
+    write_text(work_path(stage_dir, _offered_name(report_name), create=True), json.dumps([item_id for item_id, _ in offered]) + "\n")
+
+
+def read_offered(stage_dir: str, report_name: str) -> list[str]:
+    """-> the nits ids offered to audit REPORT_NAME; [] when none was recorded."""
+    path = work_path(stage_dir, _offered_name(report_name))
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as err:
+        raise NitsError(f"offered list {path} cannot be read: {err}") from err
+    if not isinstance(data, list):
+        raise NitsError(f"offered list {path} is not a list of ids")
+    return data
+
+
+def parse_answers(body: str) -> dict[str, dict]:
+    """-> {id: {"answer", "reason"}} from the status block's nits list. Entries without a string id are left out."""
+    block = status_block(body)
+    rows = block.get(MARK_NITS_ANSWERS) if block else None
+    found: dict[str, dict] = {}
+    for row in rows or []:
+        if isinstance(row, dict) and isinstance(row.get(KEY_ID), str):
+            found[row[KEY_ID]] = {KEY_ANSWER: row.get(KEY_ANSWER), KEY_REASON: row.get(KEY_REASON)}
+    return found
+
+
+def _answer_ok(row: dict) -> bool:
+    """True when the answer is fix or drop and the reason is a non-empty string."""
+    return row[KEY_ANSWER] in ANSWERS and isinstance(row[KEY_REASON], str) and row[KEY_REASON].strip() != ""
+
+
+def split_answers(offered: list[str], answers: dict[str, dict]) -> tuple[dict[str, dict], list[str]]:
+    """-> (the valid answers of the offered ids, the offered ids with no valid answer). Every offered id is checked."""
+    answered = {item_id: answers[item_id] for item_id in offered if item_id in answers and _answer_ok(answers[item_id])}
+    return answered, [item_id for item_id in offered if item_id not in answered]
+
+
+def _retried(step: str, evs: list[dict]) -> bool:
+    """True when audit STEP already had its one free nits re-run. The first pass and its Opus rerun are one audit: they share the free re-run."""
+    audit = step.removesuffix(AUDIT_ESCALATE_SUFFIX)
+    return any(str(e.get("task", "")).removesuffix(AUDIT_ESCALATE_SUFFIX) == audit and e.get(NITS_RETRY_KEY) for e in evs)
+
+
+def intake(root: str, stage: str, stage_dir: str, step: str, report_name: str, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
+    """Audit intake of one audit report (auditor roles, cli_orch.cmd_report). -> (verdict, reason, report event fields).
+    Every offered id needs an answer with a reason: the answered ones are recorded; a missing one gives NITS_MISSING_KEY (the one free re-run, nits_rerun),
+    or BLOCKED when the re-run already ran. A fix answer makes a CLEAN audit FIXES, naming the ids."""
+    offered = read_offered(stage_dir, report_name)
+    if not offered:
+        return verdict, reason, {}
+    answered, missing = split_answers(offered, parse_answers(body))
+    record_answers(root, stage, answered)
+    if missing and _retried(step, evs):
+        return BLOCKED, f"nits items without an answer and reason after the re-run: {', '.join(missing)}", {}
+    fields = {NITS_MISSING_KEY: missing} if missing else {}
+    fixes = [item_id for item_id, row in answered.items() if row[KEY_ANSWER] == ANSWER_FIX]
+    if fixes and verdict == CLEAN:
+        return FIXES, f"nits items to fix: {', '.join(fixes)}", fields
+    return verdict, reason, fields
+
+
+def retry_event(step: str, missing: list[str]) -> dict:
+    """-> the retry event that starts the one free re-run of audit STEP for its missing nits answers (NITS_RETRY_KEY)."""
+    return {"ev": EV_RETRY, "task": step, NITS_RETRY_KEY: True, "note": f"{step}: nits items without an answer ({', '.join(missing)}): one free re-run"}
+
+
+def nits_clause(root: str, stage: str, ag: str, flags: dict, report_name: str | None) -> str:
+    """-> the prompt text naming the open nits items routed to auditor AG ("" for the others), and writes those ids next to the report REPORT_NAME (read by intake)."""
+    if ag not in (SEC_AGENT, ARCH_AGENT):
+        return ""
+    offered = offered_to(open_items(root, stage), ag, flags.get(SEC_RUNS_FLAG, False))
+    write_offered(os.path.join(root, WORK_DIR, stage), report_name, offered)
+    return offer_clause(offered)
+
+
+def opus_gap(evs: list[dict], kinds: list[tuple[str, str]]) -> set[str]:
+    """The kinds whose auditor said ESCALATE on the first pass: the Opus rerun runs for them."""
+    return {k for k, ag in kinds if ag in AUDITOR_ESCALATE and last_verdict(evs, k) == ESCALATE}
+
+
+def nits_rerun(log: str, evs: list[dict], kinds: list[tuple[str, str]], make_step) -> list[dict]:
+    """The one free re-run of each audit in KINDS whose newest report left an offered nits id unanswered (NITS_MISSING_KEY). The retry event goes to LOG and carries NITS_RETRY_KEY: an audit that already re-ran is not re-run again (intake then gives BLOCKED).
+    MAKE_STEP(k, ag) builds the step of the re-run. -> the re-run steps, [] when none."""
+    steps = []
+    for k, ag in kinds:
+        if _retried(k, evs):
+            continue
+        step_id = k + AUDIT_ESCALATE_SUFFIX
+        reports = [e for e in history(evs, step_id) if e["ev"] == EV_REPORT]
+        if not reports:  # no Opus rerun report: the first pass report is the newest
+            step_id, reports = k, [e for e in history(evs, k) if e["ev"] == EV_REPORT]
+        if not reports or not reports[-1].get(NITS_MISSING_KEY):
+            continue
+        e = retry_event(step_id, reports[-1][NITS_MISSING_KEY])
+        append_event(log, e)
+        evs.append(e)
+        steps.append(make_step(k, ag))
+    return steps
+
+
+def intake_report(root: str, stage: str, stage_dir: str, d: dict, body: str, verdict: str, reason: str, evs: list[dict]) -> tuple[str, str, dict]:
+    """-> (verdict, reason, report event fields) of the report of dispatch D (cli_orch.cmd_report). Only auditor reports go through intake; the others pass unchanged."""
+    report_name = audit_report_name(d["task"])
+    if d["role"] not in AUDITORS or report_name is None:
+        return verdict, reason, {}
+    return intake(root, stage, stage_dir, d["task"], report_name, body, verdict, reason, evs)

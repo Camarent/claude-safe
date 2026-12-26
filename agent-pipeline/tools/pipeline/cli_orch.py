@@ -37,6 +37,7 @@ import subprocess
 import sys
 
 from . import lead_context, retry_note, worktree
+from .audit_intake import intake_report
 from .briefs import last_report_file, lead_note_line, leads_for
 from .cli_orch_cmds import _announce_queued, _reset_fix_chain, _retry_prepare
 from .cli_orch_cmds import (
@@ -356,10 +357,11 @@ def cmd_report(a) -> None:
     if ignored:
         reason = f"ignored {len(ignored)} finding(s) outside the {d['role']} remit: " + "; ".join(x[:WHY_MAX] for x in ignored)
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})
+    v, reason, intake_fields = intake_report(a.dir, a.stage, w, d, body, v, reason, evs)  # auditor reports: the nits answers (audit_intake)
     _materialize_audit(w, d, v, body)
     nits_err = report_nits(a.dir, a.stage, a.id, body) if d["role"] == REVIEWER else ""  # every reviewer report: its nit and inherited items
     rep = {"ev": "report", "id": a.id, "task": d["task"], "role": d["role"], "verdict": v, "reason": reason}
-    nits_field = {NITS_ERROR_KEY: nits_err} if nits_err else {}
+    nits_field = {**({NITS_ERROR_KEY: nits_err} if nits_err else {}), **intake_fields}
     append_event(log, {**rep, **report_fields(reason), "why": _report_why(body), "file": f, EVENT_MARKS_KEY: record_marks(body, v), **nits_field})
     mark_round_origin(w, d)  # a fix-plan round: the tasks it added get the Origin header, any verdict
     plan_check_after_report(w, log, evs, d, v)

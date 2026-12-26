@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from . import gitx, plan_files, pr_mode
 from .audit_batch import COMBINED_FLAG, combined_audit, combined_clause
 from .audit_format import _audit_prompt, _wb, audit_base, newest_findings, stage_range
+from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, opus_gap, sec_runs
 from .audit_sec import (  # re-exported: the sec trigger moved to audit_sec; callers and tests import these from audit_phases
     _is_code_path as _is_code_path,
 )
@@ -45,7 +46,6 @@ from .configuration import (
     FIX_ROUNDS_MAX,
     FIXES,
     FRESHNESS_AUDITOR,
-    KIND_AUDIT,
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
@@ -65,7 +65,6 @@ from .configuration import (
 from .entry import name_of_stage
 from .phase_context import brief_digest
 from .steps import history, last_verdict, step
-from .steps_fields import kind_of_task
 from .util import append_event, paths, read_text, work_path, write_text
 
 
@@ -114,13 +113,6 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
         None,
         why,
     )
-
-
-def audit_report_name(task) -> str | None:
-    """-> the report file name of audit step TASK (`audit-sec-2`, `audit-arch-opus` -> audit-arch.md; the Opus rerun writes the first pass file), or None for a step that is no audit."""
-    if kind_of_task(task) != KIND_AUDIT:
-        return None
-    return task.removesuffix(AUDIT_ESCALATE_SUFFIX) + ".md"
 
 
 def save_audit_reply(stage_dir, task, reply) -> str | None:
@@ -172,12 +164,14 @@ def _audit_step(a, cfg, flags, has_audit_md, small, k, ag, ok, suffix="", why="a
     elif model == MODEL_OPUS:  # Opus from the effort flag: a logged route too (routing_log.unlogged_routes)
         why = f"route: audit effort high -> opus; {why}"
     audit_dir = audit_dir_of(a, cfg)
+    step_id = k + suffix + (AUDIT_ESCALATE_SUFFIX if esc else "")
     return step(
-        k + suffix + (AUDIT_ESCALATE_SUFFIX if esc else ""),
+        step_id,
         ag,
         model,
         _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir), findings=newest_findings(a, audit_dir))
-        + combined_clause(flags, ag),
+        + combined_clause(flags, ag)
+        + nits_clause(a.dir, a.stage, ag, flags, audit_report_name(step_id)),  # the nits items routed to this audit
         ok,
         effort,
         why
@@ -465,6 +459,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     has_ux = _has_ux_block(flags, audit_md)
     first = _first_audits(a, cfg, audit_dir, has_ux, combined)
     kinds = [*first, ("audit-arch", "arch-auditor")]
+    flags = {**flags, SEC_RUNS_FLAG: sec_runs(first)}  # read by _audit_step: the nits items of audit-sec
     small = not combined and _small_fix(tasks, flags)  # the combined audit is never lowered to Haiku
 
     has_audit_md = "```audit-tools" in audit_md
@@ -475,6 +470,16 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     if has_ux:
         yield [_ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
     yield from _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside)
+    opus_left = opus_gap(evs, kinds)  # the Opus rerun left the gap: run it again
+    nits = nits_rerun(
+        paths(a)[1],
+        evs,
+        kinds,
+        lambda k, ag: _audit_step(a, cfg, flags, has_audit_md, small, k, ag, {CLEAN, FIXES}, "", "nits items without an answer: re-run once", k in opus_left),
+    )
+    if nits:  # the free re-run of an audit that left a nits item unanswered: the fix round waits for it
+        yield nits
+        return
     bad = [(k, ag) for k, ag in kinds if audit_verdict(evs, k) == "FIXES"]
     if bad:
         rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, 1)  # the fix plan starts only on a report of the current head
