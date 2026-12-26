@@ -63,11 +63,7 @@ from .plan_check_test_lines import check_test_lines
 from .plan_commands import command_findings
 from .plan_entry_paths import AFFECTED_PATH_RE as AFFECTED_PATH_RE
 from .plan_entry_paths import check_affected_entries
-from .plan_files import (
-    PATH_DIRS,
-    PATH_NAME,
-    paths_in,
-)
+from .plan_files import paths_in
 from .plan_finding_fmt import mentions_msg
 from .plan_rules import nested_repo
 from .plan_rules_gates import transitive_deps
@@ -81,9 +77,6 @@ def lint(text, repo=None, git=None) -> list[str]:
     import brieflint
 
     return brieflint.lint(text, repo, git)
-
-
-ANCHOR_RE = re.compile(rf"(?<![\w./-])({PATH_DIRS}+{PATH_NAME}\.\w+):(\d+)")
 
 
 def workspace(d) -> str:
@@ -150,7 +143,9 @@ def _defined_symbols(repo, predicted):
 
 
 def check_test_refs(d, tid, repo) -> list[str]:
-    """Problems for one task file: a test file outside Predicted paths that mentions a symbol the task defines (or a Predicted file stem) in its Goal/Done, so the dev may have to update it and would stop (BLOCKED). A symbol in more than MAX_TEST_REF_FILES test files is generic and skipped; 0 turns that skip off."""
+    """Problems for one task file: a test file outside Predicted paths that mentions a symbol the task defines (or a Predicted file stem) in its
+    Goal/Done, so the dev may have to update it and would stop (BLOCKED). A symbol in more than MAX_TEST_REF_FILES test files is generic and
+    skipped; 0 turns that skip off."""
     text = read_text(os.path.join(d, tid + ".md"))
     predicted = [p.rstrip("/") for p in paths_in(text)]
     syms = _task_symbols(text) & _defined_symbols(repo, predicted)
@@ -174,7 +169,8 @@ def check_test_refs(d, tid, repo) -> list[str]:
 
 
 def check_test_globs(d, tid, repo) -> list[str]:
-    """Problems for one task file: a `Test:` path or glob that matches no file in the repo and that no Predicted path would create (the run is empty, qrun exits 3 and the dev stops BLOCKED)."""
+    """Problems for one task file: a `Test:` path or glob that matches no file in the repo and that no Predicted path would create (the run is empty,
+    qrun exits 3 and the dev stops BLOCKED)."""
     text = read_text(os.path.join(d, tid + ".md"))
     tests = task_text.field(text, "Test")
     if not tests:
@@ -204,7 +200,8 @@ def check_test_globs(d, tid, repo) -> list[str]:
 
 
 def check_affected_missing(d, tid, repo) -> list[str]:
-    """`affected-entry:` problems of task TID's `Affected tests:` entries, judged against the task's own Predicted paths alone (plan_entry_paths.check_affected_entries; check_stage judges them against every task's)."""
+    """`affected-entry:` problems of task TID's `Affected tests:` entries, judged against the task's own Predicted paths alone
+    (plan_entry_paths.check_affected_entries; check_stage judges them against every task's)."""
     return check_affected_entries(d, tid, repo, paths_in(read_text(os.path.join(d, tid + ".md"))))
 
 
@@ -254,7 +251,8 @@ def in_tree(repo, path) -> bool:
 
 
 def _short_msg(repo, path):
-    """-> the `cite-short:` message when a bare file name (no directory) resolves to a file in a subdirectory or to 2+ files of the tree; None when it names the one root file or no file."""
+    """-> the `cite-short:` message when a bare file name (no directory) resolves to a file in a subdirectory or to 2+ files of the tree; None when it
+    names the one root file or no file."""
     hits = bare_hits(repo, path)
     if not hits or hits == [path]:
         return None
@@ -262,7 +260,8 @@ def _short_msg(repo, path):
 
 
 def _field_cites(name, value) -> list[tuple]:
-    """The (path, line, end, before) cites of one task field: its `path:line` cites and backticked files; a `Pattern: path symbol` adds its file with the symbol as `before` and no line."""
+    """The (path, line, end, before) cites of one task field: its `path:line` cites and backticked files; a `Pattern: path symbol` adds its file with
+    the symbol as `before` and no line."""
     found = list(cites(value))
     sym = CITE_PATTERN_SYMBOL_RE.match(value) if name == "Pattern" else None  # `Pattern: path symbol`: a file and a symbol, no line
     if sym:
@@ -272,7 +271,8 @@ def _field_cites(name, value) -> list[tuple]:
 
 
 def _in_tree_msg(repo, tid, name, path, line, end, before) -> str | None:
-    """-> the problem of a cite whose file is in the tree, or None. A cite that names a symbol is checked by the symbol; a Done cite is checked by it even with a line (its line is no finding); a bare cite with no line and no symbol is not checked."""
+    """-> the problem of a cite whose file is in the tree, or None. A cite that names a symbol is checked by the symbol; a Done cite is checked by it
+    even with a line (its line is no finding); a bare cite with no line and no symbol is not checked."""
     named = CITE_SYMBOL_BEFORE_RE.search(before)
     if named and (line is None or name == "Done"):
         return named_msg(repo, f"{tid} cites {path}", path, named[1])
@@ -282,7 +282,10 @@ def _in_tree_msg(repo, tid, name, path, line, end, before) -> str | None:
 
 
 def check_cite_exists(d, tid, repo, ents) -> list[str]:
-    """Problems for one task file: a `path:line` cite or backticked file in its Goal/Done/Pattern lines whose file is not in the tree and is not a Predicted path of this task or of a task it depends on (an earlier wave); a bare file name that is not at the tree root (`cite-short`); a cite of an existing file must hold the backticked symbol before it (cite_check._cite_msg); a `Pattern: path symbol` must name a symbol that file holds, and a Done cite that names a symbol is checked by the symbol, not its line (cite_check.named_msg)."""
+    """Problems for one task file: a `path:line` cite or backticked file in its Goal/Done/Pattern lines whose file is not in the tree and is not a
+    Predicted path of this task or of a task it depends on (an earlier wave); a bare file name that is not at the tree root (`cite-short`); a cite
+    of an existing file must hold the backticked symbol before it (cite_check._cite_msg); a `Pattern: path symbol` must name a symbol that file
+    holds, and a Done cite that names a symbol is checked by the symbol, not its line (cite_check.named_msg)."""
     text = read_text(os.path.join(d, tid + ".md"))
     allowed = set(paths_in(text))
     for dep in transitive_deps(ents, tid):
@@ -304,7 +307,8 @@ def check_cite_exists(d, tid, repo, ents) -> list[str]:
 
 
 def check_test_commands(d, tid, repo, produced) -> list[str]:
-    """Problems and `cmd:` warnings for one task file's `Test:` command: its executable and path arguments must exist (in the repo or the nested repo the task edits) or be made by the plan. See plan_commands.command_findings."""
+    """Problems and `cmd:` warnings for one task file's `Test:` command: its executable and path arguments must exist (in the repo or the nested repo
+    the task edits) or be made by the plan. See plan_commands.command_findings."""
     text = read_text(os.path.join(d, tid + ".md"))
     tests = task_text.field(text, "Test")
     if not tests:
@@ -337,7 +341,8 @@ def lead_verified_lines(text) -> list[str]:
 
 
 def check_test_quoting(d, tid) -> list[str]:
-    """Problems for one task file: a `Test:` line whose `-e`/`-c` expression is not quoted (bash parses its parentheses and the run dies before the code starts)."""
+    """Problems for one task file: a `Test:` line whose `-e`/`-c` expression is not quoted (bash parses its parentheses and the run dies before the
+    code starts)."""
     probs = []
     for cmd in task_text.field(read_text(os.path.join(d, tid + ".md")), "Test"):
         hit = re.search(r"\s-[ec]\s+([^\s\"'][^\s]*\()", cmd)
@@ -347,7 +352,8 @@ def check_test_quoting(d, tid) -> list[str]:
 
 
 def check_git_paths(d, tid, repo) -> list[str]:
-    """Problems for one task file: a Predicted path whose nearest existing parent is in no git work tree (the dev cannot commit there and stops with BLOCKED "no git repo")."""
+    """Problems for one task file: a Predicted path whose nearest existing parent is in no git work tree (the dev cannot commit there and stops with
+    BLOCKED "no git repo")."""
     probs = []
     for p in paths_in(read_text(os.path.join(d, tid + ".md"))):
         if in_work_root(d, p):
@@ -366,7 +372,8 @@ def check_git_paths(d, tid, repo) -> list[str]:
 
 
 def check_denied_commands(d, tid, denied) -> list[str]:
-    """Problems for one task file: a `Test:` command that starts with one of the sandbox-denied prefixes (pipeline.json `preflight_denied`, e.g. "rustup", "chmod", "./tool build"); the dev would be denied and stop BLOCKED. [] when the list is unset."""
+    """Problems for one task file: a `Test:` command that starts with one of the sandbox-denied prefixes (pipeline.json `preflight_denied`, e.g.
+    "rustup", "chmod", "./tool build"); the dev would be denied and stop BLOCKED. [] when the list is unset."""
     if not denied:
         return []
     probs = []
@@ -411,7 +418,8 @@ def _repo_prefixed(line, name):
 
 
 def check_repo_prefix(d, tid, repo) -> list[str]:
-    """Problems for one task file: a path in Predicted paths / Pattern / Test starting with the repo directory name (`myrepo/...`). The dev runs in a worktree rooted at the repo, so such a path does not exist there."""
+    """Problems for one task file: a path in Predicted paths / Pattern / Test starting with the repo directory name (`myrepo/...`). The dev runs in a
+    worktree rooted at the repo, so such a path does not exist there."""
     name = os.path.basename(os.path.normpath(repo))
     if not name or os.path.normpath(repo) == os.path.normpath(workspace(d)):
         return []
@@ -425,7 +433,8 @@ RELATIVE_WORK_RE = re.compile(r"(?<![\w./-])\.work/[\w./-]+")
 
 
 def check_work_paths(d, tid) -> list[str]:
-    """Problems for one task file: a relative `.work/` output path in Predicted paths / Done. A scout or dev task runs in a job worktree that is deleted afterwards, so such an output is lost; the absolute main-tree path is required."""
+    """Problems for one task file: a relative `.work/` output path in Predicted paths / Done. A scout or dev task runs in a job worktree that is
+    deleted afterwards, so such an output is lost; the absolute main-tree path is required."""
     text = read_text(os.path.join(d, tid + ".md"))
     hits = [m[0] for line in [", ".join(paths_in(text)), *WORK_OUTPUT_RE.findall(text)] for m in [RELATIVE_WORK_RE.search(line)] if m]
     if not hits:
@@ -435,52 +444,9 @@ def check_work_paths(d, tid) -> list[str]:
     return [f"{tid}: output `{hits[0]}` is a relative .work path: the task worktree is deleted afterwards, so use the absolute main-tree path {main}/..."]
 
 
-def _suffix_matches(repo, short):
-    """-> the tracked files of REPO that end with `/short`; [] when REPO is no git work tree."""
-    try:
-        r = gitx.run(repo, "ls-files", "-z")
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    if r.returncode:
-        return []
-    return [f for f in r.stdout.split("\0") if f.endswith("/" + short)]
-
-
-def _resolve_short(repo, f, tid, line):
-    """-> the repo-relative path for a short anchor path F when exactly one tracked file ends with it (prints a `warn:` naming the full path), else ''."""
-    hits = _suffix_matches(repo, f)
-    if len(hits) != 1:
-        return ""
-    print(f"warn: {tid}: anchor {f}:{line} is not repo-relative; use {hits[0]}:{line}", file=sys.stderr)
-    return hits[0]
-
-
-def check_refs(d, tid, repo) -> list[str]:
-    """Problems for one task file: an anchor `path/file.ext:N` whose file is missing or shorter than N lines (stale since the plan was written). New files in Predicted paths are fine."""
-    text = read_text(os.path.join(d, tid + ".md"))
-    probs = []
-    for f, line in sorted(set(ANCHOR_RE.findall(text))):
-        full = os.path.join(repo, f)
-        if not os.path.isfile(full):
-            if any(f == p.rstrip("/") or f.startswith(p.rstrip("/") + "/") for p in paths_in(text)):
-                continue  # the task creates it
-            short = _resolve_short(repo, f, tid, line)
-            if not short:
-                probs.append(f"{tid}: anchor {f}:{line}: file not found in {repo}")
-                continue
-            full = os.path.join(repo, short)
-        try:
-            with open(full, encoding="utf-8", errors="replace") as fh:
-                n = sum(1 for _ in fh)
-        except OSError:
-            continue
-        if int(line) > n:
-            probs.append(f"{tid}: anchor {f}:{line}: file has only {n} lines")
-    return probs
-
-
 def check_new_rules(d, tid, repo) -> list[str]:
-    """Problems of one task from the plan-check rules added by the pipeline-hardening stage: docs links, Test grep brackets, lead-only ops records, network need, contradictory test scope."""
+    """Problems of one task from the plan-check rules added by the pipeline-hardening stage: docs links, Test grep brackets, lead-only ops records,
+    network need, contradictory test scope."""
     return (
         check_doc_links(d, tid, repo)
         + check_test_lines(d, tid, repo)

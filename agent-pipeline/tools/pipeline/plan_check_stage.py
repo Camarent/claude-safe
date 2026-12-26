@@ -23,6 +23,9 @@ from .plan_check_publish import (
     ui_flag_problems,
     ux_flows_findings,
 )
+from .plan_check_refs import (
+    check_refs as check_refs,
+)
 from .plan_check_repo import const_drift_problems, mode_644_problems, tracked_files
 from .plan_check_task import (
     check_affected_pins as check_affected_pins,
@@ -41,9 +44,6 @@ from .plan_check_task import (
 )
 from .plan_check_task import (
     check_new_rules as check_new_rules,
-)
-from .plan_check_task import (
-    check_refs as check_refs,
 )
 from .plan_check_task import (
     check_repo_prefix as check_repo_prefix,

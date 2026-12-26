@@ -92,7 +92,6 @@ class CoreNeedsNoModelTest(unittest.TestCase):
 LINE_LIMIT = 500
 # the present exceptions: {path relative to the tools dir: weighted line count}, the files of LINE_LIMIT or more. It only shrinks: a file may have that many lines or fewer, and an entry for a file under LINE_LIMIT fails.
 SIZE_BASELINE = {
-    "pipeline/plan_check_task.py": 508,
     "pipeline/plan_run.py": 511,
 }
 

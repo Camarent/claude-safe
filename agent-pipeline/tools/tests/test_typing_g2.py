@@ -13,6 +13,7 @@ MODULES = [
     os.path.join(TOOLS, "pipeline", "plan_check_publish.py"),
     os.path.join(TOOLS, "pipeline", "plan_check_notes.py"),
     os.path.join(TOOLS, "pipeline", "plan_check_stage.py"),
+    os.path.join(TOOLS, "pipeline", "plan_check_refs.py"),
 ]
 
 

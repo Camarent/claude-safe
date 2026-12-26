@@ -547,7 +547,7 @@ class PlanTest(unittest.TestCase):
 
 class CheckRefsTest(unittest.TestCase):
     def test_stale_anchor_and_new_file(self):
-        from pipeline import plan_check_task
+        from pipeline import plan_check_refs
 
         d = tracked_mkdtemp()
         os.makedirs(os.path.join(d, "repo", "src"))
@@ -555,7 +555,7 @@ class CheckRefsTest(unittest.TestCase):
         Path(os.path.join(d, "repo", "src", "a.py")).write_text("x\ny\n", encoding="utf-8")
         with open(os.path.join(d, ".work", "S", "task-1.md"), "w", encoding="utf-8") as f:
             f.write("Predicted paths: src/new.py\nPattern: src/new.py:1\nsee src/a.py:2, src/a.py:9, gone/x.py:3\n")
-        p = plan_check_task.check_refs(os.path.join(d, ".work", "S"), "task-1", os.path.join(d, "repo"))
+        p = plan_check_refs.check_refs(os.path.join(d, ".work", "S"), "task-1", os.path.join(d, "repo"))
         self.assertEqual(len(p), 2)
         self.assertTrue(any("src/a.py:9" in m and "only 2 lines" in m for m in p))
         self.assertTrue(any("gone/x.py:3" in m and "not found" in m for m in p))
@@ -563,7 +563,7 @@ class CheckRefsTest(unittest.TestCase):
 
 class CheckRefsShortPathTest(unittest.TestCase):
     def _run(self, files, anchor):
-        from pipeline import plan_check_task
+        from pipeline import plan_check_refs
         from tests.support.gitrepo import git
 
         d = tracked_mkdtemp()
@@ -578,7 +578,7 @@ class CheckRefsShortPathTest(unittest.TestCase):
         Path(os.path.join(d, ".work", "S", "task-1.md")).write_text(f"see {anchor}\n", encoding="utf-8")
         err = io.StringIO()
         with redirect_stderr(err):
-            probs = plan_check_task.check_refs(os.path.join(d, ".work", "S"), "task-1", repo)
+            probs = plan_check_refs.check_refs(os.path.join(d, ".work", "S"), "task-1", repo)
         return probs, err.getvalue()
 
     def test_unique_short_path_passes_with_warning(self):
