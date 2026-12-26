@@ -1,4 +1,4 @@
-"""Empty-test check: the test functions of a Python test file that assert nothing. find is pure: source text in, findings out. _empty_test_findings reads the job diff's test files and runs find on them (testrun calls it)."""
+"""Empty-test check: the test functions of a Python test file that assert nothing. find is pure: source text in, findings out. empty_test_findings reads the job diff's test files and runs find on them (testrun calls it)."""
 
 import ast
 import os
@@ -197,7 +197,7 @@ def find(source, path, marker=EMPTY_TEST_MARKER_DEFAULT, reader: ImportReader | 
     return [(f.name, f.lineno) for f in _tests(tree) if not _checks(f, helpers, _bindings_in(f, bindings), reader) and not _marked(f, lines, marker)]
 
 
-def _import_reader(cwd, path, file_re):
+def import_reader(cwd, path, file_re):
     """-> ImportReader for the test file PATH in the repo CWD: a dotted module resolves to its `.py` or package `__init__.py` under CWD (leading dots: relative to PATH's folder; no dots: each ancestor folder of PATH up to the repo root, nearest first). Reads the text only, never imports, and only of a test source: the resolved file must sit under a tests folder or match FILE_RE (the `empty_test_file_re` setting). Missing, outside CWD, not a test source or unreadable -> None."""
     root = os.path.realpath(cwd)
     test_dir = os.path.dirname(os.path.join(root, path))
@@ -234,7 +234,7 @@ def _import_reader(cwd, path, file_re):
     return read
 
 
-def _empty_test_findings(cwd, d, diff):
+def empty_test_findings(cwd, d, diff):
     """-> (FAIL note naming each test function the job diff's test files hold with no assertion, skip note). The test files are the changed files matching `empty_test_file_re` that exist in cwd. Off when the `empty_test_gate` key of pipeline.json is false; no job diff -> no finding, the skip note NO_DIFF_NOTE."""
     cfg = project(d)
     if not cfg.get(EMPTY_TEST_KEY, EMPTY_TEST_DEFAULT):
@@ -249,6 +249,6 @@ def _empty_test_findings(cwd, d, diff):
         full = os.path.join(cwd, path)
         if not file_re.search(path) or not os.path.isfile(full):
             continue
-        for name, line in find(read_text(full), path, marker, _import_reader(cwd, path, file_re)):
+        for name, line in find(read_text(full), path, marker, import_reader(cwd, path, file_re)):
             msgs.append(f"FAIL empty test: {path}:{line} {name} has no assert, raises check or mock assertion")
     return "\n".join(msgs), ""

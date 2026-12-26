@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import gitx, task_text, worktree_base
-from .cite_check import _bare_hits, _cite_msg, _resolve_bare, cites, named_msg
+from .cite_check import bare_hits, cite_msg, cites, named_msg, resolve_bare
 from .configuration import (
     CITE_BACKTICK_FILE_RE,
     CITE_PATTERN_SYMBOL_RE,
@@ -250,12 +250,12 @@ CITE_LINE_FIELDS = ("Goal", "Done", "Pattern")  # the task fields whose cites mu
 
 def in_tree(repo, path) -> bool:
     """True when path is a file of the tree (a bare file name is looked up in the tree as cite_check does)."""
-    return os.path.isfile(os.path.join(repo, _resolve_bare(repo, path)))
+    return os.path.isfile(os.path.join(repo, resolve_bare(repo, path)))
 
 
 def _short_msg(repo, path):
     """-> the `cite-short:` message when a bare file name (no directory) resolves to a file in a subdirectory or to 2+ files of the tree; None when it names the one root file or no file."""
-    hits = _bare_hits(repo, path)
+    hits = bare_hits(repo, path)
     if not hits or hits == [path]:
         return None
     return f"cite-short: {path} has no directory and the tree has {', '.join(hits)}; cite the full path"
@@ -278,7 +278,7 @@ def _in_tree_msg(repo, tid, name, path, line, end, before) -> str | None:
         return named_msg(repo, f"{tid} cites {path}", path, named[1])
     if line is None:
         return None
-    return _cite_msg(repo, f"{tid} cites {path}:{line}", path, line, end, before)
+    return cite_msg(repo, f"{tid} cites {path}:{line}", path, line, end, before)
 
 
 def check_cite_exists(d, tid, repo, ents) -> list[str]:

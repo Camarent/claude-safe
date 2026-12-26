@@ -57,7 +57,7 @@ KEY_NAMES = (
     "cs_names",
     "allowed",
     "_check_publish_entry",
-    "_escapes_project",
+    "escapes_project",
     "_git_out",
     "release_entries",
     "release_enabled",

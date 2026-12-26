@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
 from pipeline import cli_orch, cli_orch_cmds, worktree_marks
-from pipeline.configuration import DONE, RETRY_NOTE_RULE
+from pipeline.configuration import DONE, NO_DIFF_NOTE, RETRY_NOTE_RULE
 
 STEP = "task-26"
 DONE_TEXT = "new done text"
@@ -101,7 +101,7 @@ class RetryTaskEdit(unittest.TestCase):
         self.assertEqual(r["recorded"], "retry")
 
     def test_unavailable_job_diff_is_not_green(self):
-        r = self.green_check(f"1 Test line(s) green in {self.t}\n{CACHED}\n{testrun.NO_DIFF_NOTE}")
+        r = self.green_check(f"1 Test line(s) green in {self.t}\n{CACHED}\n{NO_DIFF_NOTE}")
         self.assertEqual(r["recorded"], "retry")
 
     def test_check_helper_returns_none_without_a_test_line(self):

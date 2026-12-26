@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context, plan_context_parts
-from pipeline import claude, context_fallback
+from pipeline import claude, context_fallback, phase_context
 from pipeline.configuration import WORK_DIR
 from pipeline.ctx import Ctx
 from pipeline.phase_context import HAIKU_FILL_LINE
@@ -49,7 +49,7 @@ class PhaseContextHaikuTest(unittest.TestCase):
         self.a = SimpleNamespace(feature=FEATURE, dir=self.d, session=self.fake_session)
         self.c = Ctx(Run(stage=FEATURE, dir=self.d, session=self.fake_session))
         for p in (
-            mock.patch.object(plan_context._phase, "phase_context", side_effect=_builder),
+            mock.patch.object(phase_context, "phase_context", side_effect=_builder),
             mock.patch.object(plan_context, "_phase_key", return_value={"goal": "g", "head": "h"}),
             mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
             mock.patch.object(plan_context, "strata_up", return_value=True),  # the probe says up: the section digest runs and fails

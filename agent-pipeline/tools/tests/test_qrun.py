@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import qrun
+import qrun_parts
 from pipeline import gate_record as G
 from pipeline.configuration import ENV_QRUN_NO_RECORD
 from qrun import _tested_folder
@@ -358,13 +358,13 @@ class TestedFolderTests(unittest.TestCase):  # _tested_folder: the folder whose 
 class QrunSummaryTests(unittest.TestCase):  # the summary and excerpt parsers that moved to qrun_parts keep their results
     def test_summary_of_a_pytest_run_is_unchanged(self):
         lines = ["collected 3 items", "FAILED tests/test_x.py::test_a - AssertionError", "=== 1 failed, 2 passed in 0.12s ===", "E   assert 1 == 2"]
-        self.assertEqual(qrun.summary(lines), ("pytest: 1 failed, 2 passed", 3, 0))
+        self.assertEqual(qrun_parts.summary(lines), ("pytest: 1 failed, 2 passed", 3, 0))
 
     def test_ruff_summary_counts_the_closing_line_unchanged(self):
-        self.assertEqual(qrun._ruff_summary(["Found 3 errors.", "x"]), ("ruff: 3 findings", 3, 0))
+        self.assertEqual(qrun_parts.ruff_summary(["Found 3 errors.", "x"]), ("ruff: 3 findings", 3, 0))
 
     def test_generic_excerpts_keep_the_failure_lines_unchanged(self):
-        self.assertEqual(qrun.generic_excerpts(["a", "ok", "FAIL here", "b"]), ["ok", "FAIL here"])
+        self.assertEqual(qrun_parts.generic_excerpts(["a", "ok", "FAIL here", "b"]), ["ok", "FAIL here"])
 
 
 if __name__ == "__main__":

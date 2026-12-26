@@ -95,7 +95,7 @@ def _older_only(d, v, body):
     return [] if severe else older
 
 
-def _remit_verdict(a, d, v, body):
+def remit_verdict(a, d, v, body):
     """-> (verdict, ignored lines). An auditor's FIXES caused only by FAIL lines on Plan.md checklist items outside its remit becomes CLEAN: those findings are logged as ignored, not fixed.
     An auditor's FIXES whose every severe line is a should-fix that repeats an open roadmap item (pipeline.json `roadmap_file`) becomes CLEAN the same way."""
     cfg = project(a.dir)

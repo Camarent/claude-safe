@@ -425,7 +425,7 @@ def limit_wait(res, now=None) -> LimitWait | None:
     return _absolute_wait(text, time.time() if now is None else now)
 
 
-def _limit_sleep(lw, sleep, now, recheck, probe=None) -> float:
+def limit_sleep(lw, sleep, now, recheck, probe=None) -> float:
     """Sleep out the limit wait LW in slices of at most RECHECK seconds; -> seconds slept.
     Known reset: slices until NOW() reaches the reset time. Unknown: one fallback slice, then the session runs again.
     PROBE (optional, no args -> bool): called after each slice; a True ends the wait early, a False keeps waiting."""
@@ -448,7 +448,7 @@ def _limit_sleep(lw, sleep, now, recheck, probe=None) -> float:
 
 
 def limit_probe(cwd) -> Callable[[], bool]:
-    """-> the probe of a usage-limit wait (see _limit_sleep): one short claude run in CWD with no tools; True when it answers without a usage-limit notice."""
+    """-> the probe of a usage-limit wait (see limit_sleep): one short claude run in CWD with no tools; True when it answers without a usage-limit notice."""
 
     def probe() -> bool:
         args = claude_args(None, None, None, tool_setting("LIMIT_PROBE_PROMPT"), max_turns=1)

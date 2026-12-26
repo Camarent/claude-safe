@@ -21,11 +21,11 @@ PLR2004	agent-pipeline/tools/localmodel/related_files.py	fact	1
 PLR2004	agent-pipeline/tools/pipeline/audit_phases.py	audit_rounds	1
 PLR2004	agent-pipeline/tools/pipeline/cli_orch.py	_refuse_in_job_worktree	1
 PLR2004	agent-pipeline/tools/pipeline/cli_orch.py	warm_index	1
-PLR2004	agent-pipeline/tools/pipeline/configuration/gitbranch.py	_git_dirs	1
+PLR2004	agent-pipeline/tools/pipeline/configuration/gitbranch.py	git_dirs	1
 PLR2004	agent-pipeline/tools/pipeline/configuration/literals.py	_prices	1
 PLR2004	agent-pipeline/tools/pipeline/configuration/literals.py	_string_pairs	1
 PLR2004	agent-pipeline/tools/pipeline/configuration/literals.py	_vibe_prices	1
-PLR2004	agent-pipeline/tools/pipeline/configuration/provider_literals.py	_provider_fallback	1
+PLR2004	agent-pipeline/tools/pipeline/configuration/provider_literals.py	provider_fallback	1
 PLR2004	agent-pipeline/tools/pipeline/configuration/provider_literals.py	provider_routes	1
 PLR2004	agent-pipeline/tools/pipeline/empty_tests.py	_marked	1
 PLR2004	agent-pipeline/tools/pipeline/extra_tools.py	rows	1
@@ -60,7 +60,7 @@ PLR2004	agent-pipeline/tools/pipeline/worktree_marks.py	dirty_report	1
 PLR2004	agent-pipeline/tools/pipeline/worktree_merge.py	check_merge_preconditions	1
 PLR2004	agent-pipeline/tools/qrun.py	_parallelize	1
 PLR2004	agent-pipeline/tools/qrun.py	_test_env	1
-PLR2004	agent-pipeline/tools/qrun_parts.py	_node_tap_excerpts	1
+PLR2004	agent-pipeline/tools/qrun_parts.py	node_tap_excerpts	1
 PLR2004	agent-pipeline/tools/retro/lead_cost.py	_hours	1
 PLR2004	agent-pipeline/tools/retro/ledger.py	fmt	1
 PLR2004	agent-pipeline/tools/retro/retro_gate_lines.py	_rounds_distribution	1

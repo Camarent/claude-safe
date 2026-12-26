@@ -6,7 +6,7 @@ import re
 from pipeline import cmdnames
 
 from .layout import WORK_DIR
-from .paths import _cs_index
+from .paths import cs_index
 from .verdicts import MODEL_HAIKU, MODEL_SONNET
 
 # limits
@@ -352,7 +352,7 @@ PLAN_NOTES_FILE, RULES_FILE = "plan-notes.md", "AGENTS.md"  # files the escalati
 REPORT_GRACE_S = 60  # a session alive this long after its report got a VERDICT line is hung: kill it
 POLL_S = 5
 SEARCH_TOOL_NAMES = (
-    tuple(dict.fromkeys(cmdnames.names_for(_cs_index(), "lp"))) if _cs_index() and "lp" in _cs_index()["commands"] else ("lp", "local.py")
+    tuple(dict.fromkeys(cmdnames.names_for(cs_index(), "lp"))) if cs_index() and "lp" in cs_index()["commands"] else ("lp", "local.py")
 )  # from the command index (name, script file, aliases); names of the local search tool in a Bash command (alias on the container, script on the host); lp_share.py and retro_numbers.py count both
 RETRO_BIG_READ_CHARS = 30_000  # retro session scan: a whole-file Read (no offset/limit) with a result above this is a big read
 RETRO_GREP_CMD_NAMES = ("grep", "rg", "egrep")  # retro session scan: command words that count as a grep call

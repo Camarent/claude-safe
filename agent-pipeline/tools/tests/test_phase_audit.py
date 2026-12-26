@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_format, audit_phases, cli_orch, cli_plan, remit_split
+from pipeline import audit_format, audit_phases, cli_plan, remit_split
 from pipeline.configuration import CLEAN, FIXES, REAUDIT_OLDER_HEADING, project
 from pipeline.phase_audit import audit_due
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -118,13 +118,13 @@ class ReauditOlderSection(unittest.TestCase):
         self.git(lambda *a: "abc123\n" if a[0] == "rev-list" else "src/a.py\n")
         d = {"role": "sec-auditor", "task": "audit-sec"}
         older = f"VERDICT: FIXES\n{REAUDIT_OLDER_HEADING}\n- should-fix: old module wrong\n"
-        self.assertEqual(cli_orch._remit_verdict(self.a, d, FIXES, older), (CLEAN, ["- should-fix: old module wrong"]))
+        self.assertEqual(remit_split.remit_verdict(self.a, d, FIXES, older), (CLEAN, ["- should-fix: old module wrong"]))
 
     def test_touched_file_finding_still_yields_fixes(self):
         self.git(lambda *a: "abc123\n" if a[0] == "rev-list" else "src/a.py\n")
         d = {"role": "sec-auditor", "task": "audit-sec"}
         touched = f"VERDICT: FIXES\n- should-fix: src/a.py wrong\n{REAUDIT_OLDER_HEADING}\n- should-fix: old module wrong\n"
-        self.assertEqual(cli_orch._remit_verdict(self.a, d, FIXES, touched)[0], FIXES)
+        self.assertEqual(remit_split.remit_verdict(self.a, d, FIXES, touched)[0], FIXES)
 
 
 AUDITED_EPOCH = 1577836800  # 2020-01-01 00:00 UTC: the audited commit

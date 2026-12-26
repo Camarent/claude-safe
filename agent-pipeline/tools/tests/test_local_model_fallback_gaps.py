@@ -261,7 +261,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         self.assertEqual(len(_metric_rows(c)), 1)
 
     def test_search_leads_down_falls_back_to_haiku(self):
-        """pipeline/briefs_leads.py _search_leads gap: local.py find fails, the Haiku lead fill answers."""
+        """pipeline/briefs_leads.py search_leads gap: local.py find fails, the Haiku lead fill answers."""
         calls: list[list[str]] = []
         session = _session(HAIKU_TEXT, calls)
         c = self._ctx(session)
@@ -272,7 +272,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
             mock.patch("search.leadparts.outline_lines", return_value=[]),
             mock.patch("search.leadparts.symbol_lines", return_value=[]),
         ):
-            out = briefs_leads._search_leads(self.d, "goal text", fallback=fallback)
+            out = briefs_leads.search_leads(self.d, "goal text", fallback=fallback)
         self.assertIn(HAIKU_TEXT, out)
         self.assertEqual(len(calls), 1)
         self.assertEqual(len(_metric_rows(c)), 1)

@@ -15,28 +15,19 @@ from .briefs_leads import (
     PATTERN_RE as PATTERN_RE,
 )
 from .briefs_leads import (
-    _drop_stale_leads as _drop_stale_leads,
-)
-from .briefs_leads import (
-    _fit_block as _fit_block,
-)
-from .briefs_leads import (
-    _lead_body as _lead_body,
-)
-from .briefs_leads import (
-    _lead_lines as _lead_lines,
-)
-from .briefs_leads import (
-    _led_files as _led_files,
-)
-from .briefs_leads import (
-    _search_leads as _search_leads,
-)
-from .briefs_leads import (
-    _unique_leads as _unique_leads,
+    drop_stale_leads as drop_stale_leads,
 )
 from .briefs_leads import (
     extra_leads as extra_leads,
+)
+from .briefs_leads import (
+    fit_block as fit_block,
+)
+from .briefs_leads import (
+    lead_body as lead_body,
+)
+from .briefs_leads import (
+    lead_lines as lead_lines,
 )
 from .briefs_leads import (
     lead_slices as lead_slices,
@@ -45,10 +36,19 @@ from .briefs_leads import (
     leads_for as leads_for,
 )
 from .briefs_leads import (
+    led_files as led_files,
+)
+from .briefs_leads import (
     related_files as related_files,
 )
 from .briefs_leads import (
+    search_leads as search_leads,
+)
+from .briefs_leads import (
     slice_chars as slice_chars,
+)
+from .briefs_leads import (
+    unique_leads as unique_leads,
 )
 from .briefs_notes import (
     AFFECTED_DEV as AFFECTED_DEV,
@@ -117,15 +117,6 @@ from .briefs_notes import (
     TOOLING_BLOCKED_NOTE as TOOLING_BLOCKED_NOTE,
 )
 from .briefs_notes import (
-    _is_docs_path as _is_docs_path,
-)
-from .briefs_notes import (
-    _main_dirt_report as _main_dirt_report,
-)
-from .briefs_notes import (
-    _mentions as _mentions,
-)
-from .briefs_notes import (
     affected_note as affected_note,
 )
 from .briefs_notes import (
@@ -154,6 +145,9 @@ from .briefs_notes import (
     guidelines_note as guidelines_note,
 )
 from .briefs_notes import (
+    is_docs_path as is_docs_path,
+)
+from .briefs_notes import (
     last_report_file as last_report_file,
 )
 from .briefs_notes import (
@@ -161,6 +155,12 @@ from .briefs_notes import (
 )
 from .briefs_notes import (
     lead_note_line as lead_note_line,
+)
+from .briefs_notes import (
+    main_dirt_report as main_dirt_report,
+)
+from .briefs_notes import (
+    mentions as mentions,
 )
 from .briefs_notes import (
     mutation_note as mutation_note,
@@ -423,9 +423,9 @@ def dev_notes(task_file, rework_file) -> str:
     names_doc = bool(docs_written(read_text(task_file)))
     return (
         ("" if stage_has_docs_task(task_file) or names_doc else DOCS_EDIT_NOTE)
-        + (LIZARD_NOTE if _mentions([task_file, rework_file], ("lizard", "AUDIT.md")) else "")
-        + (CI_DRIFT_NOTE if _mentions([task_file], ("ci_drift_ignore",)) else "")
-        + (PUBLIC_WORDS_NOTE if _mentions([task_file], ("public-words", "public words")) else "")
+        + (LIZARD_NOTE if mentions([task_file, rework_file], ("lizard", "AUDIT.md")) else "")
+        + (CI_DRIFT_NOTE if mentions([task_file], ("ci_drift_ignore",)) else "")
+        + (PUBLIC_WORDS_NOTE if mentions([task_file], ("public-words", "public words")) else "")
         + mutation_note(task_file)
     )
 
@@ -442,7 +442,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
     )
     if role == "dev":
         extra = (
-            rework_note(rework_file, _main_dirt_report(rework_file))
+            rework_note(rework_file, main_dirt_report(rework_file))
             + NO_CHECKOUT_NOTE
             + DEV_SCOPE_NOTE
             + commit_early_note(a, task)

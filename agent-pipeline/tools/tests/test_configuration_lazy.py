@@ -11,9 +11,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 class ConfigurationLazyTest(unittest.TestCase):
     def test_private_name_imports_unpatched(self):
-        from pipeline.configuration import _PROJECT_CACHE
-
         project_mod = importlib.import_module("pipeline.configuration.project")
+        from pipeline.configuration.project import _PROJECT_CACHE
+
         self.assertIs(_PROJECT_CACHE, project_mod._PROJECT_CACHE)
 
     def test_constant_imports_unpatched(self):
@@ -31,12 +31,11 @@ class ConfigurationLazyTest(unittest.TestCase):
         self.assertIs(configuration.__dict__["LIMIT_FALLBACK_S"], first)
 
     def test_patch_restores_original(self):
-        import pipeline.configuration as configuration
-
-        original = configuration._PROJECT_CACHE
-        with mock.patch("pipeline.configuration._PROJECT_CACHE", {"patched": True}):
-            self.assertEqual(configuration._PROJECT_CACHE, {"patched": True})
-        self.assertIs(configuration._PROJECT_CACHE, original)
+        project_mod = importlib.import_module("pipeline.configuration.project")
+        original = project_mod._PROJECT_CACHE
+        with mock.patch("pipeline.configuration.project._PROJECT_CACHE", {"patched": True}):
+            self.assertEqual(project_mod._PROJECT_CACHE, {"patched": True})
+        self.assertIs(project_mod._PROJECT_CACHE, original)
 
     def test_patch_restores_constant(self):
         import pipeline.configuration as configuration

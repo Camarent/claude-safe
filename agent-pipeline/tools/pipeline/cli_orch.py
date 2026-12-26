@@ -74,7 +74,7 @@ from .graph import decide
 from .nits_store import NITS_ERROR_KEY, report_nits
 from .plan_files import is_last_phase, plan_digest
 from .plan_start_gate import plan_check_ask, start_blocking_problems
-from .remit_split import _remit_verdict
+from .remit_split import remit_verdict
 from .report_marks import record_marks
 from .requests import take_request
 from .steps_fields import fix_round_fields, mark_round_origin, step_kind
@@ -328,7 +328,7 @@ def cmd_report(a) -> None:
             _fill_report_file(a, d, f)
         body = read_text(f)
         v, reason = cli_orch_verdicts.report_verdict(d, body, a.id)
-        v, ignored = _remit_verdict(a, d, v, body)
+        v, ignored = remit_verdict(a, d, v, body)
     if ignored:
         reason = f"ignored {len(ignored)} finding(s) outside the {d['role']} remit: " + "; ".join(x[:WHY_MAX] for x in ignored)
         append_event(log, {"ev": "ignored", "id": a.id, "task": d["task"], "role": d["role"], "findings": ignored})

@@ -23,11 +23,11 @@ from .configuration import (
     publish_entries,
     registry_files_of,
 )
-from .plan_check_task import workspace as workspace
+from .plan_check_task import workspace
 from .plan_files import declared_ui, is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, title_says_ui, wave_conflict
 from .plan_lint import classify_shared
 from .plan_rules_done import same_plan_path
-from .task_text import _is_audit_fix, has_e2e_task
+from .task_text import has_e2e_task, is_audit_fix
 from .tasks import parse_flags
 from .util import read_text
 from .ux_flows import covering, flows_file, flows_rel, path_problem, variables
@@ -210,7 +210,7 @@ def _advisory_only_e2e(d, ents) -> bool:
     """-> True when a missing e2e task is only advisory: D is a finish phase, or every task of ENTS is a fix task (`Audit-fix: yes`)."""
     if is_finish_phase(tasks_path(d)):
         return True
-    return all(_is_audit_fix(read_text(os.path.join(d, e["id"] + ".md"))) for e in ents)
+    return all(is_audit_fix(read_text(os.path.join(d, e["id"] + ".md"))) for e in ents)
 
 
 def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
