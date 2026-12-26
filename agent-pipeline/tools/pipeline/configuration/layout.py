@@ -1,6 +1,8 @@
 """Work folder layout (file and folder names), the PUBLISH line and entry keys, and the red-base message parts."""
 
 WORK_DIR = ".work"  # per-feature / per-stage state folder under the workspace
+WT_DIR = ".wt"  # job worktrees of the project: <dir>/.wt/<stage>/<task>
+NAV_SKIP_DIRS = frozenset({WT_DIR, WORK_DIR})  # folders below a lookup root that lp nav symbol and text searches never enter (search/lsp.py)
 SCRATCH_DIR = "tmp"  # the stage's scratchpad under WORK_DIR/<stage>: briefs name it; agents write temp files and logs only there
 TASKS_FILE = "TASKS.md"  # a stage's task list inside WORK_DIR
 PLAN_CONTEXT_FILE = "plan-context.md"  # the code leads a phase architect was given (written by cli_feature / plan_context)

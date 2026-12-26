@@ -135,5 +135,87 @@ class PollTests(unittest.TestCase):
         self.assertLess(lsp.time.time() - t, 1.0)
 
 
+def _write_tree(root, files):
+    for rel, body in files.items():
+        p = Path(root, rel)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body, encoding="utf-8")
+
+
+def _run_symbols(root, q):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        lsp.symbols(q, root, "py")
+    return buf.getvalue()
+
+
+def _run_textrefs(root, word):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        lsp.textrefs(word, root, "js", set())
+    return buf.getvalue()
+
+
+class NavSkipTests(unittest.TestCase):
+    """symbols and textrefs do not search .work or .wt folders below the root; the folder is judged by its path relative to the root."""
+
+    def test_symbols_skip_work_and_wt_below_root(self):
+        root = tracked_mkdtemp()
+        _write_tree(
+            root,
+            {
+                "src/a.py": "def navskip_sym():\n    pass\n",
+                ".work/w.py": "def navskip_sym():\n    pass\n",
+                ".wt/job/t.py": "def navskip_sym():\n    pass\n",
+            },
+        )
+        out = _run_symbols(root, "navskip_sym")
+        self.assertIn("src/a.py", out)
+        self.assertNotIn(".work", out)
+        self.assertNotIn(".wt", out)
+
+    def test_textrefs_skip_work_and_wt_below_root(self):
+        root = tracked_mkdtemp()
+        _write_tree(
+            root,
+            {
+                "src/a.js": "navskip_word();\n",
+                ".work/w.js": "navskip_word();\n",
+                ".wt/job/t.js": "navskip_word();\n",
+            },
+        )
+        out = _run_textrefs(root, "navskip_word")
+        self.assertIn("src/a.js", out)
+        self.assertNotIn(".work", out)
+        self.assertNotIn(".wt", out)
+
+    def test_root_inside_wt_is_searched(self):
+        job = Path(tracked_mkdtemp(), ".wt", "stage", "task-1", "claude-safe")
+        _write_tree(
+            job,
+            {
+                "src/a.py": "def navskip_own():\n    pass\n",
+                "src/b.js": "navskip_own();\n",
+                ".wt/other/x.py": "def navskip_own():\n    pass\n",
+            },
+        )
+        sym = _run_symbols(str(job), "navskip_own")
+        self.assertIn("src/a.py", sym)
+        self.assertNotIn(".wt/other", sym)
+        self.assertIn("src/b.js", _run_textrefs(str(job), "navskip_own"))
+
+    def test_scanners_get_work_and_wt_excludes(self):
+        # The output filter hides .work/.wt hits, so only the scanner argv shows the trees are not scanned.
+        root = tracked_mkdtemp()
+        with mock.patch.object(lsp.subprocess, "run", wraps=subprocess.run) as spy:
+            _run_symbols(root, "navskip_argv")
+            _run_textrefs(root, "navskip_argv")
+        argvs = {c.args[0][0]: c.args[0] for c in spy.call_args_list}
+        self.assertIn("--exclude=.work", argvs["ctags"])
+        self.assertIn("--exclude=.wt", argvs["ctags"])
+        self.assertIn("--glob=!.work", argvs["rg"])
+        self.assertIn("--glob=!.wt", argvs["rg"])
+
+
 if __name__ == "__main__":
     unittest.main()
