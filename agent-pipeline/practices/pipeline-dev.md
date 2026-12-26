@@ -117,7 +117,7 @@ Out of scope: <not to touch>
 
 ## Rework path note
 - A rework or retry note names the file, the line and the replacement text (task-12 rule; `cli_orch.py`, `ORCHESTRATOR.md`).
-- A cite-check FAIL note ends with "cite the full repo-relative path, not a bare file name" when the cite has no directory.
+- A rework note that asks for a cite ends with "cite the full repo-relative path, not a bare file name" when the cite has no directory.
 
 ## Mechanical changes
 Moves, renames, rewrites: a script with a dry run first, `--apply` to execute; tests decide.

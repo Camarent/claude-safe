@@ -5,7 +5,7 @@ import re
 import unittest
 
 CLAUDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-STALE = re.compile(r"INDEX\.md|docs-impact|docs_impact|docs_impact_gate|docs-cite-final|doc-cites|Docs gate|generated (docs )?index")
+STALE = re.compile(r"INDEX\.md|docs-impact|docs_impact|docs_impact_gate|docs-cite-final|doc-cites|Docs gate|generated (docs )?index|\"cite_check\": false")
 # A negative check has no rule sentence: each named doc is scanned whole, and the decoy below proves the scan finds stale wording.
 STALE_DOCS = [
     "ORCHESTRATOR.md",
@@ -13,6 +13,8 @@ STALE_DOCS = [
     os.path.join("agents", "dev", "rare-rules.md"),
     os.path.join("practices", "planning.md"),
     os.path.join("agents", "docs-writer.md"),
+    os.path.join("practices", "pipeline-dev.md"),
+    os.path.join("practices", "pipeline-steps.md"),
 ]
 
 
