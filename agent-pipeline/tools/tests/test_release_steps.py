@@ -302,8 +302,13 @@ class ReleaseReal(RepoCase):
     def test_changelog_file_setting_gets_the_entry(self):
         cfg = {"release": {}, "branch_release": "master", "changelog_file": "NEWS.md"}
         self.w("NEWS.md", "# News\n\n## [0.1.5] - 2020-01-01\n\n- old\n")
-        self.assertEqual(pr_release._write_changelog(self.d, cfg, "stage/s", "0.1.6"), ["NEWS.md"])
-        self.assertIn("## [0.1.6] - ", self.r("NEWS.md"))
+        self.w(".work/s/TASKS.md", "pr-title: feat(x): add the thing\n")
+        got = pr_release._changelog_entry(self.d, cfg, self.d, "s", "0.1.6")
+        assert got is not None
+        name, text = got
+        self.assertEqual(name, "NEWS.md")
+        self.assertIn("## [0.1.6] - ", text)
+        self.assertIn("- add the thing", text)
         self.assertFalse(os.path.exists(os.path.join(self.d, "CHANGELOG.md")))
 
     def test_open_pr_blocks_release(self):

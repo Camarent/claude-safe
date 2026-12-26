@@ -2,6 +2,7 @@
 
 import re
 
+from .backlog_loop import BACKLOG_BATCH_PREFIX
 from .errors import ConfigError
 from .publish import escapes_project
 
@@ -30,6 +31,20 @@ RELEASE_BREAKING_NOTE = "BREAKING CHANGE"  # a title containing this = major
 RELEASE_DEFAULT_COUNT = 1  # matches a version file must hold when `count` is not given
 RELEASE_WORKFLOW_DIR = ".github/workflows"  # where `extra_workflow` names a file (prepare_checks.release_problems checks it)
 PR_TITLE_LINE_RE = re.compile(r"(?im)^pr-title:\s*(?P<type>[a-z]+)")  # the `pr-title:` line of a stage TASKS.md; group `type` = the commit type
+PR_TITLE_TEXT_RE = re.compile(
+    r"(?im)^pr-title:[ \t]*(?P<title>.+?)[ \t]*$"
+)  # every `pr-title:` line of a task list; group `title` = the whole title (the CHANGELOG text source)
+PHASE_DIR = "phases"  # the folder of a feature's phases: stage FEATURE/phases/NN
+PHASE_SEGMENT = f"/{PHASE_DIR}/"  # the part of a stage name that marks a phase stage
+# batch-internal names a CHANGELOG text must not show (release_changelog._clean removes them,
+# then the feature and stage folder names)
+CHANGELOG_INTERNAL_RES = (
+    re.compile(rf"\b{re.escape(BACKLOG_BATCH_PREFIX)}-[\w-]+"),  # a backlog batch folder name
+    re.compile(r"\blater-clear-\d+\b"),  # a later.md clear folder name
+    re.compile(r"\btask-\d+\b"),  # a task id
+    re.compile(r"\bL\d+\b"),  # a backlog entry id, e.g. L12
+    re.compile(r"\(\s*\)"),  # brackets left empty once a name is removed
+)
 RELEASE_BRIEF_LINE_RE = re.compile(r"(?im)^\s*release:\s*(?:minor|major)\b")  # a request copy line that names the bump level of the stage
 
 # `type(scope)!: description`: the type is lowercase letters, the scope and the `!` are optional, the description is not empty.

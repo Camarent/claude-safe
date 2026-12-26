@@ -1,9 +1,10 @@
-"""CHANGELOG.md entry for a release (generic mode): a `## [X.Y.Z] - DATE` section built from the merged commit titles."""
+"""CHANGELOG.md entry for a release (generic mode): a `## [X.Y.Z] - DATE` section built from the `pr-title:` texts of the released work."""
 
 import datetime
 import re
 
 from .configuration import PUBLIC_HOME_PREFIX, PUBLIC_ROOT_HOME_PREFIX
+from .configuration.release import CHANGELOG_INTERNAL_RES
 
 SECTION_HEADING = "## ["  # a version section starts with this; the new one goes above the first
 TITLE_TYPE = re.compile(r"^(?P<type>[a-z]+)(\([^)]*\))?!?: (?P<text>.+)$")
@@ -13,28 +14,59 @@ OTHER_GROUP = "Changed"
 SKIPPED_TYPES = ("chore", "build", "ci", "test")  # not user-facing; kept out of the notes
 
 
-def _group(title: str) -> tuple[str, str] | None:
-    """-> (group, text) for a title, or None for a title that is not release-note material (a chore, the release commit, or a title with a literal home path: the notes are public)."""
+def _clean(text: str, names) -> str:
+    """-> TEXT with the batch-internal names removed (CHANGELOG_INTERNAL_RES, then each NAMES entry as a whole word); "" when nothing is left.
+
+    Only a NAMES entry with a `-` or a digit is removed: a one-word folder name (`docs`, `api`) is also an ordinary word of the text."""
+    folders = (n for n in names if "-" in n or any(c.isdigit() for c in n))
+    for rx in (*CHANGELOG_INTERNAL_RES, *(re.compile(rf"\b{re.escape(n)}\b") for n in folders)):
+        text = rx.sub("", text)
+    return " ".join(text.split())
+
+
+def _usable(title: str, names) -> tuple[str, str] | None:
+    """-> (type, text) of a title that may reach the public notes, else None.
+
+    None: not a typed title, the release commit, a title with a literal home path (the notes are public),
+    or no text left once the internal names are removed."""
     m = TITLE_TYPE.match(title.strip())
     if not m or title.startswith(RELEASE_COMMIT_TYPE):
         return None
     if PUBLIC_HOME_PREFIX in title or PUBLIC_ROOT_HOME_PREFIX in title:
         return None
-    kind = m["type"]
+    text = _clean(m["text"], names)
+    return (m["type"], text) if text else None
+
+
+def _group(title: str, names) -> tuple[str, str] | None:
+    """-> (group, text) for a title, or None for a title that is not release-note material: not usable, or a skipped type."""
+    got = _usable(title, names)
+    if not got:
+        return None
+    kind, text = got
     for prefix, group in GROUPS:
         if kind == prefix:
-            return group, m["text"]
-    return None if kind in SKIPPED_TYPES else (OTHER_GROUP, m["text"])
+            return group, text
+    return None if kind in SKIPPED_TYPES else (OTHER_GROUP, text)
 
 
-def section(titles, version: str, today: datetime.date | None = None) -> str:
-    """-> the `## [VERSION] - DATE` section for TITLES (commit subjects, newest first); a single bullet when none qualifies."""
+def has_text(titles, names=()) -> bool:
+    """-> True when a title is usable for the notes (a skipped type counts: it gives the Maintenance line).
+
+    False means the release has no changelog text: the release step blocks instead of guessing from commits."""
+    return any(_usable(title, names) for title in titles)
+
+
+def section(titles, version: str, today: datetime.date | None = None, names=()) -> str:
+    """-> the `## [VERSION] - DATE` section for TITLES (pr-title texts, first seen first); each text once per group; a single bullet when none qualifies."""
     day = (today or datetime.date.today()).isoformat()
     buckets: dict[str, list[str]] = {}
     for title in titles:
-        got = _group(title)
+        got = _group(title, names)
         if got:
-            buckets.setdefault(got[0], []).append(got[1])
+            texts = buckets.setdefault(got[0], [])
+            if got[1] not in texts:
+                texts.append(got[1])
     order = [g for _, g in GROUPS] + [OTHER_GROUP]
     out = [f"## [{version}] - {day}", ""]
     for group in order:
@@ -45,9 +77,14 @@ def section(titles, version: str, today: datetime.date | None = None) -> str:
     return "\n".join(out)
 
 
+def has_section(text: str, version: str) -> bool:
+    """-> True when TEXT already has a `## [VERSION]` section."""
+    return re.search(rf"^## \[{re.escape(version)}\]", text, re.M) is not None
+
+
 def insert(text: str, new_section: str, version: str) -> str | None:
     """-> TEXT with NEW_SECTION above the first version section; None when a section for VERSION is there already."""
-    if re.search(rf"^## \[{re.escape(version)}\]", text, re.M):
+    if has_section(text, version):
         return None
     at = text.find("\n" + SECTION_HEADING)
     if at < 0:

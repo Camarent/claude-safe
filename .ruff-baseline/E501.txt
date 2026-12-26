@@ -839,7 +839,6 @@ E501	agent-pipeline/tools/pipeline/pr_release.py	_due_level	1
 E501	agent-pipeline/tools/pipeline/pr_release.py	_explicit_level	1
 E501	agent-pipeline/tools/pipeline/pr_release.py	_previous_tag	1
 E501	agent-pipeline/tools/pipeline/pr_release.py	_write_bump	1
-E501	agent-pipeline/tools/pipeline/pr_release.py	_write_changelog	1
 E501	agent-pipeline/tools/pipeline/pr_release.py	github_release	1
 E501	agent-pipeline/tools/pipeline/pr_release.py	hook	1
 E501	agent-pipeline/tools/pipeline/pr_release.py	plan_bump	1
@@ -896,7 +895,6 @@ E501	agent-pipeline/tools/pipeline/public_words.py	records	1
 E501	agent-pipeline/tools/pipeline/public_words.py	rule_records	1
 E501	agent-pipeline/tools/pipeline/public_words.py	stage_added_lines	1
 E501	agent-pipeline/tools/pipeline/qrun_chain.py	command_head	1
-E501	agent-pipeline/tools/pipeline/release_changelog.py	_group	1
 E501	agent-pipeline/tools/pipeline/release_files.py	new_template_keys	1
 E501	agent-pipeline/tools/pipeline/remit_split.py	<module>	1
 E501	agent-pipeline/tools/pipeline/remit_split.py	_older_only	1

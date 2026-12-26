@@ -8,6 +8,9 @@ from pathlib import Path
 from . import pr_base, pr_mode, release_changelog, release_files
 from .configuration import GIT_NETWORK_TIMEOUT_S, PLAN_FILE, PROJECT_DEFAULTS, TASKS_FILE, WORK_DIR, release_branch
 from .configuration.release import (
+    PHASE_DIR,
+    PHASE_SEGMENT,
+    PR_TITLE_TEXT_RE,
     RELEASE_EXTRA_WORKFLOW,
     RELEASE_KEY,
     RELEASE_SCRIPT_KEY,
@@ -227,9 +230,12 @@ def _deploy_lines(repo, cfg, rel) -> list[str]:
 
 def _write_bump(repo, cfg, a_dir, stage, br, old, new, how, have, rel):
     """-> note. Runs the `set` hook and the pin rewrite, then commits the version files; the note adds the `deploy-keys:` lines, computed before the commit so a Blocked template leaves no bump commit."""
+    entry = _changelog_entry(repo, cfg, a_dir, stage, new)  # before any file is written: a Blocked leaves the tree as it was
     files = [f for f in hook(repo, cfg, "set", old, new, pr_base.merge_title(a_dir, stage, br)).splitlines() if f]
     files += [f for f in rewrite_pins(repo, cfg, new) if f not in files]
-    files += [f for f in _write_changelog(repo, cfg, br, new) if f not in files]
+    if entry:
+        Path(repo, entry[0]).write_text(entry[1], encoding="utf-8")
+        files += [f for f in [entry[0]] if f not in files]
     if not files:
         return f"version files already at v{new}"
     deploy = _deploy_lines(repo, cfg, rel)
@@ -245,18 +251,50 @@ def _changelog_name(cfg) -> str:
     return cfg.get("changelog_file", PROJECT_DEFAULTS["changelog_file"])
 
 
-def _write_changelog(repo, cfg, br, new) -> list[str]:
-    """-> [the changelog file] when a `## [NEW]` section was added from the commit titles since the release ref, else []. Generic mode only, and only when the repo has the file: a `release_script` project (the private-name project) keeps its own entry."""
+def _task_lists(a_dir, stage) -> list[Path]:
+    """-> the task lists whose `pr-title:` lines are the release text of STAGE: its own,
+    and for a phase stage (FEATURE/phases/NN) every phase's and the feature's."""
+    root = Path(a_dir, WORK_DIR)
+    feature = stage.split(PHASE_SEGMENT)[0]
+    lists = [root / stage / TASKS_FILE]
+    if feature != stage:
+        lists += sorted((root / feature / PHASE_DIR).glob(f"*/{TASKS_FILE}"))
+        lists.append(root / feature / TASKS_FILE)
+    return lists
+
+
+def _pr_titles(a_dir, stage) -> list[str]:
+    """-> the `pr-title:` texts of the task lists of STAGE (_task_lists), each text once, first seen first. Commit subjects are never read."""
+    titles: list[str] = []
+    for tl in _task_lists(a_dir, stage):
+        if tl.is_file():
+            titles += PR_TITLE_TEXT_RE.findall(tl.read_text(encoding="utf-8"))
+    return list(dict.fromkeys(titles))
+
+
+def _stage_names(stage) -> tuple[str, ...]:
+    """-> the feature and stage folder names of STAGE: removed from the changelog text."""
+    return tuple(part for part in stage.split("/") if part and part != PHASE_DIR)
+
+
+def _changelog_entry(repo, cfg, a_dir, stage, new) -> tuple[str, str] | None:
+    """-> (the changelog file, its text with the `## [NEW]` section from the pr-title texts), or None.
+
+    None when the file is not kept here (not generic mode, no file) or it has a section for NEW already.
+    Generic mode only: a `release_script` project (the private-name project) keeps its own entry.
+    Raises Blocked when no pr-title text is usable: nothing is written then."""
     name = _changelog_name(cfg)
     path = Path(repo, name)
     if not _is_generic(cfg) or not path.is_file():
-        return []
-    titles = pr_base.git(repo, "log", "--format=%s", f"{release_ref(repo, cfg)}..{br}").stdout.splitlines()
-    text = release_changelog.insert(path.read_text(encoding="utf-8"), release_changelog.section(titles, new), new)
-    if text is None:
-        return []
-    path.write_text(text, encoding="utf-8")
-    return [name]
+        return None
+    text = path.read_text(encoding="utf-8")
+    if release_changelog.has_section(text, new):
+        return None
+    titles, names = _pr_titles(a_dir, stage), _stage_names(stage)
+    if not release_changelog.has_text(titles, names):
+        raise pr_base.Blocked(f"no usable pr-title for the {name} entry: add `pr-title: <type>(<area>): <what>` to {_task_lists(a_dir, stage)[0]}")
+    new_text = release_changelog.insert(text, release_changelog.section(titles, new, names=names), new)
+    return None if new_text is None else (name, new_text)
 
 
 SEMVER = r"\d+\.\d+\.\d+"
