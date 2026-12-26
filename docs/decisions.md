@@ -307,9 +307,7 @@ Reason: five fixes changed plan checks and the retry text, and the docs did not 
 
 ## Per-file test pass (test-pass, phase 02-per-file-pass)
 
-Verdicts over the 17 fragments docs/inventory/test-pass/batch-NN.md (658 test files, the frozen manifest): keep 629, change 29, merge 0, delete 0.
-
-Count command: grep -h -o '| \(keep\|change\|merge\|delete\) |' docs/inventory/test-pass/batch-*.md | sort | uniq -c
+Verdicts over the 17 batch fragments (658 test files, the frozen manifest): keep 629, change 29, merge 0, delete 0.
 
 Changed files (path - verdict - reason):
 - agent-pipeline/tools/tests/test_configuration_facade.py - change - facade key names and defaults; test_default_flags_hold_bash_entries was weak (mutation dropping BASH_ALLOW from the flag string passed it), now test_default_flags_hold_every_bash_allow_entry; the mutation fails it

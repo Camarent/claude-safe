@@ -17,7 +17,7 @@ PRACTICES = os.path.join(CLAUDE_DIR, "practices")
 
 PRACTICE_CITE = re.compile(r"practices/([A-Za-z0-9_-]+)\.md")
 
-# Practices each agent may cite (stems, no .md), from docs/inventory/planner-rules-inventory.md.
+# Practices each agent may cite (stems, no .md).
 EXPECTED = {
     "architect": {"code-nav", "audits", "planning", "bash", "gate-selection", "coverage"},
     "arch-auditor": {"code-nav", "coverage", "audits"},

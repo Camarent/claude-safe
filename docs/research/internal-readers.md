@@ -3,10 +3,10 @@
 Input for the keep or clear decisions of the public-text stage. Readers found by `git grep` over tracked files, excluding the group's own files, except doc links between files of the same group (listed, marked "intra-group"). Rule for the verdict: keep when a tracked code file reads the file (open, constant, fixture read); clear when only docs or comments name it. Mixed: the group has files of both kinds, and the keep list names the files to keep.
 
 Validators that read inventory files:
-- `agent-pipeline/tools/tests/validate_inventory.py` `validate_path`: reads `docs/inventory/planner-rules-inventory.md` (fixed path, `REPORT_REL`) and every `.md` under `agent-pipeline/agents`, `agent-pipeline/practices`, `agent-pipeline/skills`, `agent-pipeline/commands` (`walk_md`).
+- `agent-pipeline/tools/tests/validate_inventory.py` `validate_path`: reads `planner-rules-inventory.md` (fixed path, `REPORT_REL`) and every `.md` under `agent-pipeline/agents`, `agent-pipeline/practices`, `agent-pipeline/skills`, `agent-pipeline/commands` (`walk_md`).
 - `agent-pipeline/tools/ui_inventory_check.py` `load`: reads only the INVENTORY.json path given as argument; no fixed inventory file.
 
-## Group: inventory test-pass logs (docs/inventory/test-pass/)
+## Group: inventory test-pass logs (test-pass folder, removed with the inventory folder)
 
 Files: `batches.md`, `batch-01.md` to `batch-17.md`.
 Readers:
@@ -15,25 +15,25 @@ Readers:
 - `docs/modules/tests.md` (doc link)
 verdict: keep
 
-## Group: other inventory files (docs/inventory/, not test-pass)
+## Group: other inventory files (inventory folder, not test-pass; removed)
 
 Files: `part-agents.md`, `part-findings.md`, `part-practices.md`, `part-prepare.md`, `part-rest.md`, `planner-rules-inventory.md`, `stability-after-phase-3.md`, `test-baseline.md`, `test-baseline-after-phase-2.md`, `test-score.md`, `xdist-trial.md`.
 
 Per file:
-- `planner-rules-inventory.md`: `agent-pipeline/tools/tests/validate_inventory.py` `validate_path` (fixed read); `agent-pipeline/tools/tests/test_load_map.py` (comment only, not a read). Also named by `docs/inventory/part-findings.md` (intra-group doc link, "Other" list).
+- `planner-rules-inventory.md`: `agent-pipeline/tools/tests/validate_inventory.py` `validate_path` (fixed read); `agent-pipeline/tools/tests/test_load_map.py` (comment only, not a read). Also named by `part-findings.md` (intra-group doc link, "Other" list).
 - `part-agents.md`: readers: none
 - `part-findings.md`: readers: none
 - `part-practices.md`: readers: none
 - `part-prepare.md`: readers: none
 - `part-rest.md`: readers: none
 - `stability-after-phase-3.md`: `docs/decisions.md` (doc link, test-pass section)
-- `test-baseline.md`: `docs/modules/tests.md` (doc link); `docs/inventory/test-baseline-after-phase-2.md` (intra-group doc link)
-- `test-baseline-after-phase-2.md`: `docs/decisions.md` (doc link); `docs/inventory/stability-after-phase-3.md` (intra-group doc link); `docs/inventory/test-score.md` (intra-group doc link); `docs/inventory/xdist-trial.md` (intra-group doc link)
+- `test-baseline.md`: `docs/modules/tests.md` (doc link); `test-baseline-after-phase-2.md` (intra-group doc link)
+- `test-baseline-after-phase-2.md`: `docs/decisions.md` (doc link); `stability-after-phase-3.md` (intra-group doc link); `test-score.md` (intra-group doc link); `xdist-trial.md` (intra-group doc link)
 - `test-score.md`: `docs/decisions.md` (doc link)
 - `xdist-trial.md`: `docs/decisions.md` (doc link)
 
 verdict: mixed
-keep: `docs/inventory/planner-rules-inventory.md`
+keep: `planner-rules-inventory.md`
 
 ## Group: trials (docs/trials/)
 
@@ -69,7 +69,7 @@ Readers, code (the tools read the thresholds, tools and exclusions; test files u
 - `agent-pipeline/tools/search/leads_docs.py`
 - `agent-pipeline/tools/ux_run.py`
 - Tests and fixtures: `agent-pipeline/tools/tests/integration/test_real_project.py`, `orch_harness.py`, `support/project.py`, `test_audit_escalate.py`, `test_audit_freshness.py`, `test_audit_run.py`, `test_audit_run_main.py`, `test_audit_sec_alerts.py`, `test_audit_ui_e2e.py`, `test_briefs_rules.py`, `test_dev_tools.py`, `test_driver_script.py`, `test_extra_tools_cli.py`, `test_leads_for_runs.py`, `test_limits.py`, `test_orch_phases_a.py`, `test_plan_lint.py`, `test_plan_rules.py`, `test_plan_wiring_step.py`, `test_prepare_repo.py`, `test_report_only_fix_round.py`, `test_starter_tools.py`, `test_tool_probe_needed.py`, `test_ux_run.py`, `test_wave.py`
-- Markdown contracts (name it as a file to read): `agent-pipeline/ORCHESTRATOR.md`, `agent-pipeline/agents/arch-auditor.md`, `agent-pipeline/agents/architect.md`, `agent-pipeline/agents/dev/rare-rules.md`, `agent-pipeline/agents/sec-auditor.md`, `agent-pipeline/practices/audits.md`, `agent-pipeline/practices/bash.md`, `agent-pipeline/practices/cpp.md`, `agent-pipeline/practices/guidelines/base.md`, `agent-pipeline/practices/js.md`, `agent-pipeline/practices/orch-pipeline.md`, `agent-pipeline/practices/pipeline-dev.md`, `agent-pipeline/practices/pipeline-graph.md`, `agent-pipeline/practices/pipeline-steps.md`, `agent-pipeline/practices/plan-base-integrity.md`, `agent-pipeline/skills/prepare-repo/SKILL.md`, `docs/inventory/part-findings.md`, `docs/inventory/part-prepare.md`, `docs/inventory/planner-rules-inventory.md`
+- Markdown contracts (name it as a file to read): `agent-pipeline/ORCHESTRATOR.md`, `agent-pipeline/agents/arch-auditor.md`, `agent-pipeline/agents/architect.md`, `agent-pipeline/agents/dev/rare-rules.md`, `agent-pipeline/agents/sec-auditor.md`, `agent-pipeline/practices/audits.md`, `agent-pipeline/practices/bash.md`, `agent-pipeline/practices/cpp.md`, `agent-pipeline/practices/guidelines/base.md`, `agent-pipeline/practices/js.md`, `agent-pipeline/practices/orch-pipeline.md`, `agent-pipeline/practices/pipeline-dev.md`, `agent-pipeline/practices/pipeline-graph.md`, `agent-pipeline/practices/pipeline-steps.md`, `agent-pipeline/practices/plan-base-integrity.md`, `agent-pipeline/skills/prepare-repo/SKILL.md`, `part-findings.md`, `part-prepare.md`, `planner-rules-inventory.md`
 
 verdict: keep
 
@@ -77,8 +77,8 @@ verdict: keep
 
 Readers:
 - `agent-pipeline/tools/tests/test_ledger.py` (comment cites the file; no read)
-- `docs/inventory/part-findings.md` (doc link, "Other" list)
-- `docs/inventory/planner-rules-inventory.md` (doc link, "Other" list)
+- `part-findings.md` (doc link, "Other" list)
+- `planner-rules-inventory.md` (doc link, "Other" list)
 - `agent-pipeline/practices/orch-pipeline.md` (doc link, cost-layout rule)
 
 verdict: clear
