@@ -64,7 +64,7 @@ class PlanRunHardeningTest(unittest.TestCase):
         return {**dict.fromkeys(claude.SUMS, 0), "error": False, "result": "VERDICT: DONE"}
 
     def run_plan(self, check_now):
-        args = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model="sonnet")
+        args = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model="sonnet", usage="")
         with (
             mock.patch.object(session_mod, "session", side_effect=self.fake_claude),
             mock.patch.object(plan_run, "code_context", return_value=""),

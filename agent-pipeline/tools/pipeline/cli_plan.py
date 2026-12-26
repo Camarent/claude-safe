@@ -39,6 +39,7 @@ from . import (
     plan_run_guard,
     plan_run_lock,
     plan_stage_finished,
+    plan_syntax,
     plan_testrun,
     pr_mode,
 )
@@ -356,6 +357,7 @@ def _blocked(a, msg):
 
 
 def cmd_run(a) -> int:
+    a.usage = plan_syntax.usage_text(build())  # the architect brief prints this syntax (plan_run.build_prompt)
     if msg := plan_run_guard.run_refusal(a):
         print(msg)
         return EXIT_BLOCKED

@@ -38,7 +38,7 @@ class PlanGapsRunTest(unittest.TestCase):
         self.printed = []
 
     def args(self):
-        return argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model=MODEL_SONNET)
+        return argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model=MODEL_SONNET, usage="")
 
     def fake_reviewer(self, report_text):
         def session(args, cwd, timeout=None, role=None):

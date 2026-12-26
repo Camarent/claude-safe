@@ -1,5 +1,6 @@
-"""plan_run.build_prompt: the architect brief carries the plan.py check checklist and tells the architect to run `check`."""
+"""plan_run.build_prompt: the architect brief carries the plan.py check checklist and tells the architect to run `check`; the subcommand syntax comes from the plan.py parser."""
 
+import argparse
 import os
 import sys
 import unittest
@@ -7,15 +8,23 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_run
+from pipeline import cli_feature, cli_plan, plan_run, plan_syntax
 from pipeline.configuration import MODEL_SONNET, VIBE_PATH_RULE
 
 MARKER = "CHECKLIST"
 
 
+def _subparser(parser, name):
+    return next(act for act in parser._actions if isinstance(act, argparse._SubParsersAction)).choices[name]
+
+
+def _option_strings(sub):
+    return [opt for act in sub._actions if not isinstance(act, argparse._HelpAction) for opt in act.option_strings]
+
+
 class BuildPromptChecklist(unittest.TestCase):
     def setUp(self):
-        self.a = SimpleNamespace(feature="f", dir=".")
+        self.a = SimpleNamespace(feature="f", dir=".", usage=plan_syntax.usage_text(cli_plan.build()))
 
     def prompt(self):
         return plan_run.build_prompt(self.a, MODEL_SONNET, "goal text")
@@ -45,6 +54,32 @@ class BuildPromptChecklist(unittest.TestCase):
         # mutation check: without VIBE_PATH_RULE in build_prompt the shared sentence is gone
         with mock.patch.object(plan_run, "VIBE_PATH_RULE", ""):
             self.assertNotIn(VIBE_PATH_RULE, self.prompt())
+
+    def test_prompt_holds_every_option_of_stage_init_task_and_check(self):
+        p = self.prompt()
+        parser = cli_plan.build()
+        for name in plan_syntax.SUBCOMMANDS:
+            for opt in _option_strings(_subparser(parser, name)):
+                with self.subTest(subcommand=name, option=opt):
+                    self.assertIn(opt, p)
+
+    def test_usage_line_names_each_subcommand(self):
+        usage = plan_syntax.usage_text(cli_plan.build())
+        for name in plan_syntax.SUBCOMMANDS:
+            with self.subTest(subcommand=name):
+                self.assertIn(f"{plan_syntax.PLAN} {name} ", usage)
+
+    def test_fake_option_added_to_the_parser_shows_in_the_usage(self):
+        parser = cli_plan.build()
+        _subparser(parser, "task").add_argument("--fake-probe", default="")
+        self.assertIn("[--fake-probe FAKE_PROBE]", plan_syntax.usage_text(parser))
+
+
+class PlanPromptSyntax(unittest.TestCase):
+    def test_planner_prompt_holds_the_parser_usage(self):
+        a = argparse.Namespace(dir=".", feature="f")
+        phase = {"dir": "01-a", "goal": "goal of a", "paths": ["src/a"], "done_when": "true"}
+        self.assertIn(plan_syntax.usage_text(cli_plan.build()), cli_feature.plan_prompt(a, phase))
 
 
 if __name__ == "__main__":

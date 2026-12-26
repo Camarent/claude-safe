@@ -10,12 +10,13 @@ import subprocess
 import sys
 import time
 
-from . import claude, cli_wave, entry, gitx, metrics, plan_check, plan_review, pr_ops, progress, slow_suite
+from . import claude, cli_wave, entry, gitx, metrics, plan_check, plan_review, plan_syntax, pr_ops, progress, slow_suite
 from . import plan_files as pf
 from . import session as session_mod
 from .backlog_checks import loop_lock_refusal
 from .branches import dirty_block, ensure_work_branch, red_base_block
 from .briefs import NAV
+from .cli_plan import build as plan_parser
 from .cli_plan import mark_phase_done
 from .configuration import (
     AUDITS_DIR,
@@ -137,8 +138,9 @@ def plan_prompt(a, phase) -> str:
         f"Plan ONE phase of the big plan in .work/{a.feature}/Plan.md: phase `{phase['dir']}`, goal: {phase['goal']}. It owns the paths {', '.join(phase['paths']) or '(see Plan.md)'}; "
         f"done when: `{phase['done_when']}`. {ctx_sentence(a, phase)}Earlier phases are already built and merged into the work branch: read what they left (git log, their TASKS.md under .work/{a.feature}/phases/) "
         f"so this phase builds on it. {carried_sentence(a, phase)}Write the stage with plan.py as `--stage {S}`: `stage-init` (pass only the flags this phase needs, such as ui or docs; do not copy the flags line of an earlier phase and never add no-audit, no-push or other no-* flags: the pipeline decides audits and the publish tail from the phase order), then one `task` per unit of work, "
-        f"parallel only when paths do not overlap, then `plan.py check --stage {S}` until it prints OK. Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason."
-        + NAV
+        f"parallel only when paths do not overlap, then `plan.py check --stage {S}` until it prints OK. "
+        f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{plan_syntax.usage_text(plan_parser())}"
+        "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason." + NAV
     )
 
 

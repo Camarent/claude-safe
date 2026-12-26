@@ -48,7 +48,7 @@ class RepeatGapTest(unittest.TestCase):
         self.pf = os.path.join(self.d, "p")
         with open(self.pf, "w", encoding="utf-8") as f:
             f.write("goal")
-        self.args = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model="sonnet")
+        self.args = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model="sonnet", usage="")
         self.printed = []
 
     def run_plan(self, report_text):

@@ -68,9 +68,9 @@ BRIEF_CHECKLIST = (
 
 def build_prompt(a, model, goal, extra="") -> str:
     F = a.feature
+    usage = f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{a.usage}"  # a.usage: set by cli_plan.cmd_run
     small = (
-        f"SMALL route (you expect the task count to fit the task limit in the rules below, and no gate below applies; one stage): `{PLAN} stage-init --stage {F} --goal ...`, then one `{PLAN} task --stage {F} --id N --title T --test CMD --done TEXT "
-        "[--also p1,p2] [--wave W] [--depends N,M] [--pattern file:line] [--turns 25]` per task; then "
+        f"SMALL route (you expect the task count to fit the task limit in the rules below, and no gate below applies; one stage): `{PLAN} stage-init --stage {F}`, then one `{PLAN} task --stage {F}` per task; then "
         f"`{PLAN} check --stage {F}`."
     )
     big = (
@@ -85,7 +85,7 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
         f"Write the plan ONLY through plan.py commands; reply VERDICT: DONE|BLOCKED|ESCALATE (ESCALATE with a reason only on Sonnet, when the request touches a contract, data format, schema, migration, save/progress format or scheduling logic: Opus then plans it). "
         f"Before replying ESCALATE write .work/{F}/ESCALATE.md for Opus: why you escalate, the files and facts you found (path and one line each), the decisions you already made, what is still open. Opus will not repeat your exploration. "
-        f"Never hand-write TASKS.md, Plan.md or task-N.md. {VIBE_PATH_RULE}\n{BRIEF_CHECKLIST}{brief_rules(project(a.dir))}\n{extra}\n{STATUS_BLOCK_ASK}\nREQUEST:\n{goal}"
+        f"Never hand-write TASKS.md, Plan.md or task-N.md. {VIBE_PATH_RULE}\n{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{STATUS_BLOCK_ASK}\nREQUEST:\n{goal}"
     )
 
 

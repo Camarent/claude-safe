@@ -30,7 +30,7 @@ class PlanReviewRunTest(unittest.TestCase):
         self.printed = []
 
     def args(self, dry_run=False):
-        return argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=dry_run, model="sonnet")
+        return argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=dry_run, model="sonnet", usage="")
 
     def make_plan_md(self):
         with open(os.path.join(self.folder, PLAN_FILE), "w") as f:
