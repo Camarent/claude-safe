@@ -1,4 +1,4 @@
-"""Import direction: no import cycle among the pipeline package's modules, and none between pipeline and the top-level scripts."""
+"""Module shape: import direction (no import cycle among the pipeline package's modules, nor between pipeline and the top-level scripts) and module size (every Python file under the tools dir stays under LINE_LIMIT lines)."""
 
 import ast
 import os
@@ -85,6 +85,42 @@ class CoreNeedsNoModelTest(unittest.TestCase):
             d = os.path.join(TOOLS, sub)
             bad += [f"{sub}/{f}" for f in sorted(os.listdir(d)) if f.endswith(".py") and f not in MODEL_ENTRY and _imports_plan_context(os.path.join(d, f))]
         self.assertEqual(bad, [])
+
+
+LINE_LIMIT = 500
+# the one present exception: {path relative to the tools dir: max lines}. It only shrinks: a file may have that many lines or fewer, and an entry for a file under LINE_LIMIT fails.
+SIZE_BASELINE = {"pipeline/configuration/planning.py": 564}
+
+
+def _py_files():
+    """-> sorted relative posix paths of every .py file under the tools dir, tests folders and __pycache__ skipped."""
+    out = []
+    for root, dirs, files in os.walk(TOOLS):
+        dirs[:] = [d for d in dirs if d not in ("tests", "__pycache__")]
+        for f in files:
+            if f.endswith(".py"):
+                out.append(os.path.relpath(os.path.join(root, f), TOOLS).replace(os.sep, "/"))
+    return sorted(out)
+
+
+def _line_count(rel):
+    with open(os.path.join(TOOLS, rel), encoding="utf-8") as fh:
+        return sum(1 for _ in fh)
+
+
+class ModuleSizeTest(unittest.TestCase):
+    def test_every_module_under_limit_or_baselined(self):
+        counts = {rel: _line_count(rel) for rel in _py_files()}
+        unexpected = {rel: n for rel, n in counts.items() if n >= LINE_LIMIT and rel not in SIZE_BASELINE}
+        self.assertEqual(unexpected, {}, f"modules of {LINE_LIMIT} lines or more, not in SIZE_BASELINE")
+
+    def test_baseline_only_shrinks(self):
+        for rel, max_lines in SIZE_BASELINE.items():
+            with self.subTest(module=rel):
+                self.assertTrue(os.path.isfile(os.path.join(TOOLS, rel)), f"{rel} is gone: drop its SIZE_BASELINE entry")
+                n = _line_count(rel)
+                self.assertGreaterEqual(n, LINE_LIMIT, f"{rel} has {n} lines, under the limit: drop its SIZE_BASELINE entry")
+                self.assertLessEqual(n, max_lines, f"{rel} has {n} lines, baseline is {max_lines}")
 
 
 if __name__ == "__main__":
