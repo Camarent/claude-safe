@@ -99,7 +99,7 @@ def written_files(cmd) -> set[str]:
     return out
 
 
-def _same(a, b):
+def same_plan_path(a, b) -> bool:
     a, b = a.rstrip("/"), b.rstrip("/")
     return a == b or a.endswith("/" + b) or b.endswith("/" + a) or a.startswith(b + "/") or fnmatch.fnmatch(a, b)
 
@@ -117,11 +117,11 @@ def done_when_problems(phase, repo, produced, lead_text) -> list[str]:
         if (
             tok.startswith(("-", "/", CMD_REF_PREFIX))
             or not _is_file_token(tok)
-            or any(_same(tok, w) for w in written)
+            or any(same_plan_path(tok, w) for w in written)
             or os.path.exists(os.path.join(repo, tok))
         ):
             continue
-        if any(_same(tok, q) for q in [*produced, *phase["paths"]]) or tok in lead_text:
+        if any(same_plan_path(tok, q) for q in [*produced, *phase["paths"]]) or tok in lead_text:
             continue
         msg = f"{phase['dir']}: done_when needs {tok}, but no Predicted path produces it and no lead step names it: add the path to a task or an ops step"
         probs.append(msg if "/" in tok else "done: " + msg)

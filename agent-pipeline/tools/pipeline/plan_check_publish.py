@@ -26,7 +26,7 @@ from .configuration import (
 from .plan_check_task import workspace as workspace
 from .plan_files import declared_ui, is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, title_says_ui, wave_conflict
 from .plan_lint import classify_shared
-from .plan_rules import _same
+from .plan_rules_done import same_plan_path
 from .task_text import _is_audit_fix, has_e2e_task
 from .tasks import parse_flags
 from .util import read_text
@@ -92,7 +92,7 @@ def registry_problems(d, ents) -> list[str]:
         out += [
             f"{e['id']}: its text matches the `registry_files` rule `{r['when']}` but Predicted paths does not list {r['path']}: list it (tasks that edit it never share a wave)"
             for r in rules
-            if re.search(r["when"], text, re.I) and not any(_same(p, r["path"]) for p in listed)
+            if re.search(r["when"], text, re.I) and not any(same_plan_path(p, r["path"]) for p in listed)
         ]
     return out
 
@@ -143,7 +143,7 @@ def publish_problems(d, ents) -> list[str]:
     if any(publish_urls(read_text(t)) or not parse_flags(t)["publish"] for t in files):
         return []
     paths = _feature_paths(d, ents)
-    hit = sorted(u for u, e in entries.items() if any(_same(p, s) for p in paths for s in _publish_scope(e)))
+    hit = sorted(u for u, e in entries.items() if any(same_plan_path(p, s) for p in paths for s in _publish_scope(e)))
     if not hit:
         return []
     return [
@@ -177,7 +177,7 @@ def ux_flows_findings(d, ents, repo) -> list[str]:
         return [f"ux_flows: {path_problem(rel)}"]
     produced = stage_produced(d, ents)
     if not os.path.exists(path):
-        return [] if any(_same(p, rel) for p in produced) else [f"ux_flows: {rel} is missing in the repo and no task creates it"]
+        return [] if any(same_plan_path(p, rel) for p in produced) else [f"ux_flows: {rel} is missing in the repo and no task creates it"]
     flows, probs = read_flows(path)
     if probs:
         return [f"ux_flows: {p}" for p in probs]
@@ -186,7 +186,7 @@ def ux_flows_findings(d, ents, repo) -> list[str]:
 
 def _uncovered_ui_warning(cfg, rel, produced, flows) -> list[str]:
     """-> the `ux-flows:` warning naming the UI files of the plan that no flow covers, [] when all are covered."""
-    changed = [p for p in produced if is_ui_path(p, cfg) and not _same(p, rel)]
+    changed = [p for p in produced if is_ui_path(p, cfg) and not same_plan_path(p, rel)]
     _, loose = covering(flows, changed)
     if not loose:
         return []

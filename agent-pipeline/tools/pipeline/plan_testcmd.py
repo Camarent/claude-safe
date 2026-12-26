@@ -54,7 +54,7 @@ from .configuration import (
 )
 from .plan_commands import _strip_wrappers
 from .plan_files import task_outputs
-from .plan_rules import glob_matches
+from .plan_rules_done import glob_matches
 from .qrun_chain import SUBSTITUTION, command_head, is_qrun, read_only_tail
 from .shellwords import split_commands
 from .util import read_text

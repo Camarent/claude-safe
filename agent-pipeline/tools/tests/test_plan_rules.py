@@ -7,15 +7,9 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_check_stage, plan_rules
-from pipeline.plan_rules import (
-    done_when_problems,
-    glob_words,
-    manual_tag,
-    parse_dryrun,
-    reads_as_prose,
-    written_files,
-)
+from pipeline import plan_check, plan_check_stage, plan_rules, plan_rules_done, plan_rules_gates
+from pipeline.plan_rules import parse_dryrun
+from pipeline.plan_rules_done import done_when_problems, glob_words, manual_tag, reads_as_prose, written_files
 from pipeline.tasks import parse_tasks
 
 # task ids: asserts use these names, not literals (path-dependent check)
@@ -41,15 +35,15 @@ class T(unittest.TestCase):
 
     def test_size_fail_only(self):
         self.task("task-1.md", self.paths(7))
-        self.assertEqual(plan_rules.check_task_size(self.d, T1), [])
+        self.assertEqual(plan_rules_gates.check_task_size(self.d, T1), [])
         self.task("task-1.md", self.paths(8))  # at the fail cap: still no problem
-        self.assertEqual(plan_rules.check_task_size(self.d, T1), [])
+        self.assertEqual(plan_rules_gates.check_task_size(self.d, T1), [])
         self.task("task-1.md", self.paths(9))
-        got = plan_rules.check_task_size(self.d, T1)
+        got = plan_rules_gates.check_task_size(self.d, T1)
         self.assertIn("split by seam", got[0])
         self.assertEqual(plan_check.errors_of(got), got)  # fails the check
         self.task("task-1.md", self.paths(26))
-        got = plan_rules.check_task_size(self.d, T1)
+        got = plan_rules_gates.check_task_size(self.d, T1)
         self.assertIn("split by seam", got[0])
         self.assertEqual(plan_check.errors_of(got), got)  # fails the check
 
@@ -63,32 +57,32 @@ class T(unittest.TestCase):
     def test_gate_mention_warns_only_when_unnamed(self):
         gates = [("insert-only", ["data/*.json"])]
         self.task("task-1.md", "Predicted paths: data/a.json\nGoal: x\n")
-        got = plan_rules.check_gate_mentions(self.d, "task-1", gates)
+        got = plan_rules_gates.check_gate_mentions(self.d, "task-1", gates)
         self.assertTrue(got and got[0].startswith("gate:"))
         self.assertEqual(plan_check.errors_of(got), [])
         self.task("task-1.md", "Predicted paths: data/a.json\nGoal: x; gate insert-only now allows edits\n")
-        self.assertEqual(plan_rules.check_gate_mentions(self.d, T1, gates), [])
+        self.assertEqual(plan_rules_gates.check_gate_mentions(self.d, T1, gates), [])
 
     def test_subprocess_test_task_names_env_guard_in_done(self):
         text = "Predicted paths: agent-pipeline/tools/tests/test_x.py\nTest: cs-qrun -- scripts/dev.sh test test_x.py\nGoal: run a subprocess tool\nDone: test_x passes\n"
         self.task("task-1.md", text)
-        got = plan_rules.subprocess_guard_problems(self.d, T1)
+        got = plan_rules_done.subprocess_guard_problems(self.d, T1)
         self.assertEqual(len(got), 1)
         self.assertEqual(plan_check.errors_of(got), got)
         self.task("task-1.md", text.replace("Done: test_x passes", "Done: test_x and test_subprocess_env_home pass"))
-        self.assertEqual(plan_rules.subprocess_guard_problems(self.d, T1), [])
+        self.assertEqual(plan_rules_done.subprocess_guard_problems(self.d, T1), [])
 
     def test_subprocess_in_done_only_needs_no_env_guard(self):
         self.task(
             "task-1.md",
             "Predicted paths: agent-pipeline/tools/tests/test_x.py\nTest: cs-qrun -- scripts/dev.sh test test_x.py\nGoal: x\nDone: test_x passes; subprocess is not touched\n",
         )
-        self.assertEqual(plan_rules.subprocess_guard_problems(self.d, T1), [])
+        self.assertEqual(plan_rules_done.subprocess_guard_problems(self.d, T1), [])
 
     def test_protected_gates_from_config_and_audit(self):
         with open(os.path.join(self.d, "AUDIT.md"), "w", encoding="utf-8") as f:
             f.write("- protected gate ids-frozen: data/ids.json, tests/ids/\n")
-        got = plan_rules.protected_gates(self.d, {"protected_gates": [{"name": "g", "paths": ["a/*"]}]})
+        got = plan_rules_gates.protected_gates(self.d, {"protected_gates": [{"name": "g", "paths": ["a/*"]}]})
         self.assertEqual(got, [("g", ["a/*"]), ("ids-frozen", ["data/ids.json", "tests/ids/"])])
 
     def test_untracked_and_ignored_predicted_paths(self):
@@ -103,25 +97,25 @@ class T(unittest.TestCase):
                 f.write("x\n")
         git(repo, "add", "tracked.py")
         self.task("task-1.md", "Predicted paths: mat/x.txt, tracked.py, loose.py, new.py\n")
-        got = plan_rules.check_untracked(self.d, "task-1", repo)
+        got = plan_rules_gates.check_untracked(self.d, "task-1", repo)
         self.assertEqual(len(got), 2)
         self.assertIn("ignored", got[0])
         self.assertIn("untracked", got[1])
 
     def test_done_when_file_needs_a_producer(self):
         ph = {"dir": "01-a", "done_when": "test -f out/report.json && node --test t/a.test.js", "paths": []}
-        got = plan_rules.done_when_problems(ph, self.d, [], "")
+        got = plan_rules_done.done_when_problems(ph, self.d, [], "")
         self.assertEqual(len(got), 2)
-        self.assertEqual(plan_rules.done_when_problems(ph, self.d, ["out/report.json", "t/a.test.js"], ""), [])
-        self.assertEqual(plan_rules.done_when_problems(ph, self.d, ["t/a.test.js"], "ops-1 manual: writes out/report.json"), [])
+        self.assertEqual(plan_rules_done.done_when_problems(ph, self.d, ["out/report.json", "t/a.test.js"], ""), [])
+        self.assertEqual(plan_rules_done.done_when_problems(ph, self.d, ["t/a.test.js"], "ops-1 manual: writes out/report.json"), [])
 
     def test_done_when_ref_token_is_not_a_file(self):
         ph = {"dir": "01-a", "done_when": "git rev-parse refs/tags/x.json", "paths": []}
-        self.assertEqual(plan_rules.done_when_problems(ph, self.d, [], ""), [])
+        self.assertEqual(plan_rules_done.done_when_problems(ph, self.d, [], ""), [])
 
     def test_done_when_ref_glob_is_not_a_file_glob(self):
         ph = {"dir": "01-a", "done_when": "git describe --match refs/tags/v*", "paths": []}
-        self.assertEqual(plan_rules.done_when_problems(ph, self.d, [], ""), [])
+        self.assertEqual(plan_rules_done.done_when_problems(ph, self.d, [], ""), [])
 
     def _repo_with(self, *rels):
         for rel in rels:
@@ -130,7 +124,7 @@ class T(unittest.TestCase):
                 f.write("x\n")
 
     def _acc(self, cmd):
-        return plan_rules.acceptance_problems(f"## Acceptance checklist\n- cmd: {cmd}\n", self.d)
+        return plan_rules_done.acceptance_problems(f"## Acceptance checklist\n- cmd: {cmd}\n", self.d)
 
     def test_glob_matching_no_file_is_a_problem(self):
         self._repo_with("agent-pipeline/tools/tests/test_other.py")
@@ -158,12 +152,12 @@ class T(unittest.TestCase):
             os.makedirs(p)
             with open(os.path.join(p, "TASKS.md"), "w", encoding="utf-8") as f:
                 f.write(fl + "\n")
-        got = plan_rules.release_flag_problems([os.path.join(a, "TASKS.md"), os.path.join(b, "TASKS.md")])
+        got = plan_rules_done.release_flag_problems([os.path.join(a, "TASKS.md"), os.path.join(b, "TASKS.md")])
         self.assertTrue(got and got[0].startswith("release:"))
-        self.assertEqual(plan_rules.release_flag_problems([os.path.join(a, "TASKS.md")]), [])
+        self.assertEqual(plan_rules_done.release_flag_problems([os.path.join(a, "TASKS.md")]), [])
 
     def dw(self, cmd, produced=(), lead=""):
-        return plan_rules.done_when_problems({"dir": "01-a", "done_when": cmd, "paths": []}, self.d, list(produced), lead)
+        return plan_rules_done.done_when_problems({"dir": "01-a", "done_when": cmd, "paths": []}, self.d, list(produced), lead)
 
     def test_done_when_valid_commands_pass(self):
         for cmd in (
@@ -190,16 +184,16 @@ class T(unittest.TestCase):
     def test_protected_gate_markdown_forms(self):
         with open(os.path.join(self.d, "AUDIT.md"), "w", encoding="utf-8") as f:
             f.write("- **Protected gate x**: a/*, `b.json`\n| protected gate z: q/, r.py |\n> protected gate w: __init__.py\n")
-        got = plan_rules.protected_gates(self.d, {})
+        got = plan_rules_gates.protected_gates(self.d, {})
         self.assertEqual(got, [("x", ["a/*", "b.json"]), ("z", ["q/", "r.py"]), ("w", ["__init__.py"])])
 
     def test_size_counts_unique_and_dir_weight(self):
         self.task("task-1.md", "Predicted paths: " + ", ".join(["a.py"] * 30) + "\n")
-        self.assertEqual(plan_rules.check_task_size(self.d, T1), [])
+        self.assertEqual(plan_rules_gates.check_task_size(self.d, T1), [])
         self.task("task-1.md", "Predicted paths: src/, a.py\n")  # 5 + 1
-        self.assertEqual(plan_rules.check_task_size(self.d, T1), [])
+        self.assertEqual(plan_rules_gates.check_task_size(self.d, T1), [])
         self.task("task-1.md", "Predicted paths: a/, b/, d.py\n")  # 5 + 5 + 1 = 11 > 8: fails
-        self.assertEqual(len(plan_rules.check_task_size(self.d, T1)), 1)
+        self.assertEqual(len(plan_rules_gates.check_task_size(self.d, T1)), 1)
 
     def test_quoted_paths_with_commas(self):
         from pipeline.plan_files import paths_in
@@ -213,13 +207,13 @@ class T(unittest.TestCase):
             mds.append(os.path.join(self.d, name, "TASKS.md"))
             with open(mds[-1], "w", encoding="utf-8") as f:
                 f.write(fl + "\n")
-        self.assertTrue(plan_rules.release_flag_problems(mds)[0].startswith("release:"))
+        self.assertTrue(plan_rules_done.release_flag_problems(mds)[0].startswith("release:"))
         with open(mds[-1], "w", encoding="utf-8") as f:
             f.write("flags: no-release\n")
-        self.assertEqual(plan_rules.release_flag_problems(mds), [])
+        self.assertEqual(plan_rules_done.release_flag_problems(mds), [])
         with open(mds[0], "w", encoding="utf-8") as f:
             f.write("flags: ui\n")  # only the final phase has it: no hazard
-        self.assertEqual(plan_rules.release_flag_problems(mds), [])
+        self.assertEqual(plan_rules_done.release_flag_problems(mds), [])
 
     def test_untracked_uses_two_git_calls_per_repo(self):
         from unittest import mock
@@ -233,7 +227,7 @@ class T(unittest.TestCase):
         git(repo, "add", "a.py")
         self.task("task-1.md", "Predicted paths: a.py, b.py, c.py, new.py\n")
         with mock.patch.object(plan_rules.gitx, "run", wraps=plan_rules.gitx.run) as run:
-            got = plan_rules.check_untracked(self.d, "task-1", repo)
+            got = plan_rules_gates.check_untracked(self.d, "task-1", repo)
         self.assertEqual(len(got), 2)
         self.assertLessEqual(run.call_count, 3)  # rev-parse, ls-files -z (check-ignore --stdin -z runs apart)
 
@@ -256,7 +250,7 @@ class T(unittest.TestCase):
         repo = self._nested_fixture()
         pre = "workspace/course-a/"
         self.task("task-1.md", f"Predicted paths: {pre}mat/x.txt, {pre}content/tracked.jsonl, {pre}content/loose.jsonl, {pre}content/new.jsonl\n")
-        got = plan_rules.check_untracked(self.d, "task-1", repo)
+        got = plan_rules_gates.check_untracked(self.d, "task-1", repo)
         self.assertEqual(len(got), 2, got)
         self.assertIn("ignored", got[0])
         self.assertIn("untracked", got[1])
@@ -282,7 +276,7 @@ class T(unittest.TestCase):
         repo = self._nested_fixture()
         self.task("task-1.md", "Predicted paths: workspace/course-a/content/loose.jsonl, workspace/course-a/content/tracked.jsonl, a.py\n")
         with mock.patch.object(plan_rules.gitx, "run", wraps=plan_rules.gitx.run) as run:
-            plan_rules.check_untracked(self.d, "task-1", repo)
+            plan_rules_gates.check_untracked(self.d, "task-1", repo)
         self.assertLessEqual(run.call_count, 6)  # per repo: rev-parse, ls-files, check-ignore
 
     def test_check_stage_reads_gates_once(self):
@@ -314,7 +308,7 @@ class WrittenFilesTest(unittest.TestCase):
             "(echo x > a.txt)": {"a.txt"},
         }
         for cmd, want in cases.items():
-            self.assertEqual(plan_rules.written_files(cmd), want, cmd)
+            self.assertEqual(plan_rules_done.written_files(cmd), want, cmd)
 
 
 GENERATED_HEADER = "# Index\n\nGenerated by `docs_index.py` - do not edit by hand\n"

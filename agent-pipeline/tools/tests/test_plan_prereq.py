@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_check, plan_check_stage, plan_files, plan_rules, plan_testwrap
+from pipeline import cli_plan, plan_check, plan_check_stage, plan_files, plan_rules_gates, plan_testwrap
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -32,7 +32,7 @@ class UnlistedPrereq(unittest.TestCase):
 
     def lint(self, n, text):
         Path(self.d, tid(n) + ".md").write_text(f"# {tid(n)}: title\nWave: W1\n{text}\n", encoding="utf-8")
-        return plan_rules.check_unlisted_prereq(self.d, next(e for e in self.ents if e["id"] == tid(n)), self.ents)
+        return plan_rules_gates.check_unlisted_prereq(self.d, next(e for e in self.ents if e["id"] == tid(n)), self.ents)
 
     def test_a_same_wave_task_named_in_the_brief_without_a_dependency_is_flagged(self):
         got = self.lint(2, "Needs the change of task-3 in tools/sim.")

@@ -106,26 +106,19 @@ from .plan_required_checks import check_required_checks
 from .plan_research_hint import check_research_hint
 from .plan_rules import (
     check_affected_tests,
-    check_docs_target,
-    check_docs_wave,
-    check_gate_mentions,
     check_generated_paths,
     check_negative_tag,
     check_nested_repo_paths,
     check_new_test_run,
     check_open_edit,
     check_skip_gate,
-    check_task_size,
-    check_unlisted_prereq,
     check_webtest_paths,
     check_webtest_type,
     dryrun_missing_problems,
-    git_state,
     per_file_problems,
-    protected_gates,
-    subprocess_guard_problems,
 )
-from .plan_rules_done import feat_title_problems
+from .plan_rules_done import feat_title_problems, subprocess_guard_problems
+from .plan_rules_gates import check_docs_target, check_docs_wave, check_gate_mentions, check_task_size, check_unlisted_prereq, git_state, protected_gates
 from .plan_rules_scope import check_scope_boundary
 from .plan_scan_tool import check_scan_tool
 from .plan_shape_pins import shape_pin_warnings

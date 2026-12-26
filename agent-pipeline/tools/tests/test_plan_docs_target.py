@@ -1,4 +1,4 @@
-"""plan_rules.check_docs_target: the `docs` flag needs a docs target (synthetic files)."""
+"""plan_rules_gates.check_docs_target: the `docs` flag needs a docs target (synthetic files)."""
 
 import os
 import sys
@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_rules
+from pipeline import plan_rules_gates
 
 
 class DocsTarget(unittest.TestCase):
@@ -21,7 +21,7 @@ class DocsTarget(unittest.TestCase):
             f.write(text)
 
     def check(self):
-        return plan_rules.check_docs_target(self.tasks, self.d)
+        return plan_rules_gates.check_docs_target(self.tasks, self.d)
 
     def test_no_flag_means_no_target_needed(self):
         self.write("TASKS.md", "flags: ui\n")

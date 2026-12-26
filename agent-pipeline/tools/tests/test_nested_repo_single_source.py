@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph_merge_fix, graph_merge_steps, plan_check_publish, plan_files, plan_insert, plan_rules, worktree
+from pipeline import graph_merge_fix, graph_merge_steps, plan_check_publish, plan_files, plan_insert, plan_rules, plan_rules_gates, worktree
 from pipeline.configuration import WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -46,7 +46,7 @@ class NestedRepoAgrees(unittest.TestCase):
 
     def test_one_walk_per_call_chain(self):
         with mock.patch.object(worktree.os, "walk", wraps=os.walk) as walk:
-            plan_rules._by_repo(self.repo, ["a/b/c/f", "p/g", "h", "p/i"])
+            plan_rules_gates._by_repo(self.repo, ["a/b/c/f", "p/g", "h", "p/i"])
         self.assertEqual(walk.call_count, 1)
         with mock.patch.object(worktree.os, "walk", wraps=os.walk) as walk:
             plan_rules.nested_repo(self.repo, "p/g", ["p"])  # the caller's list: no walk

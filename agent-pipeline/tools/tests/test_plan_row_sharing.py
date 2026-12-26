@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, plan_check, plan_check_publish, plan_files, plan_lint, plan_rules
+from pipeline import briefs, plan_check, plan_check_publish, plan_files, plan_lint, plan_rules_gates
 from pipeline.configuration import WORK_DIR
 
 
@@ -74,14 +74,14 @@ class RowSharingTest(unittest.TestCase):
 
     def test_size_warning(self):
         self.task(1, "a.jsonl (rows)", 1, "Goal: fix 546 rows by hand\n")
-        got = plan_rules.check_task_size(self.d, "task-1")
+        got = plan_rules_gates.check_task_size(self.d, "task-1")
         self.assertEqual(len(got), 1)
         self.assertTrue(got[0].startswith("size:") and "split by id range" in got[0])
         self.assertEqual(plan_check.errors_of(got), [])
         self.task(2, "a.jsonl", 1, "Goal: fix 60 rows\n")
-        self.assertEqual(plan_rules.check_task_size(self.d, tid(2)), [])
+        self.assertEqual(plan_rules_gates.check_task_size(self.d, tid(2)), [])
         self.task(3, "a.jsonl", 1, "Type: report\nGoal: list 500 rows\n")
-        self.assertEqual(plan_rules.check_task_size(self.d, tid(3)), [])
+        self.assertEqual(plan_rules_gates.check_task_size(self.d, tid(3)), [])
 
     def test_affected_tests_in_briefs(self):
         self.task(1, "a.py", 1, "Affected tests: tests/test_a.py\n")

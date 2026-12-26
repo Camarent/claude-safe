@@ -14,7 +14,7 @@ from .configuration import (
 )
 from .plan_check_task import created_names
 from .plan_files import task_paths
-from .plan_rules import glob_matches
+from .plan_rules_done import glob_matches
 from .plan_testcmd import test_values
 from .util import read_text
 

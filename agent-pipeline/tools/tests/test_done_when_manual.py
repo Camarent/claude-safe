@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check_feature, plan_rules
+from pipeline import plan_check_feature, plan_rules_done
 
 
 class DoneWhenManual(unittest.TestCase):
@@ -49,11 +49,11 @@ class DoneWhenManual(unittest.TestCase):
         self.assertFalse([p for p in probs if "needs" in p or "not a shell" in p], probs)
 
     def test_manual_tag(self):
-        self.assertEqual(plan_rules.manual_tag("MANUAL: check it"), "check it")
-        self.assertEqual(plan_rules.manual_tag("MANUAL:"), "")
-        self.assertIsNone(plan_rules.manual_tag("MANUAL check it"))
-        self.assertIsNone(plan_rules.manual_tag("manual: check it"))
-        self.assertIsNone(plan_rules.manual_tag("test -f MANUAL:x"))
+        self.assertEqual(plan_rules_done.manual_tag("MANUAL: check it"), "check it")
+        self.assertEqual(plan_rules_done.manual_tag("MANUAL:"), "")
+        self.assertIsNone(plan_rules_done.manual_tag("MANUAL check it"))
+        self.assertIsNone(plan_rules_done.manual_tag("manual: check it"))
+        self.assertIsNone(plan_rules_done.manual_tag("test -f MANUAL:x"))
 
 
 if __name__ == "__main__":

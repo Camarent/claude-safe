@@ -16,7 +16,7 @@ from .configuration import (
     CMD_WRAPPERS,
     WORK_DIR,
 )
-from .plan_rules import _same
+from .plan_rules_done import same_plan_path
 from .shellwords import split_commands
 
 WARN_PREFIX = "cmd: "  # a warning line: never fails a check (plan_check.errors_of)
@@ -52,7 +52,7 @@ def _strip_wrappers(words):
 def _exists(path, dirs, produced):
     """True when PATH exists under one of DIRS, the plan makes it (PRODUCED), a build output dir holds it, or it is under the stage work dir (a task writes it at run time)."""
     norm = os.path.normpath(path)
-    if norm.split(os.sep)[0] in (*CMD_BUILD_DIRS, WORK_DIR) or any(_same(norm, p) for p in produced):
+    if norm.split(os.sep)[0] in (*CMD_BUILD_DIRS, WORK_DIR) or any(same_plan_path(norm, p) for p in produced):
         return True
     return any(os.path.exists(os.path.join(d, path)) for d in dirs)
 

@@ -23,7 +23,7 @@ from .plan_check_task import workspace as workspace
 from .plan_commands import command_findings
 from .plan_files import acceptance_items, checklist_items, overlap, phases_ordered, plan_path, read_entries, read_phases, task_outputs, task_paths, tasks_path
 from .plan_gate_cmd import full_gate_problem
-from .plan_rules import acceptance_problems, done_when_problems, manual_tag, reads_as_prose, release_flag_problems
+from .plan_rules_done import acceptance_problems, done_when_problems, manual_tag, reads_as_prose, release_flag_problems
 from .plan_shell_syntax import shell_syntax_problem
 from .util import read_text
 
@@ -67,7 +67,7 @@ def is_shell(cmd) -> bool:
 
 
 def _done_when_files(a, p, d):
-    """Problems for the `done_when` files of phase P (folder D): see plan_rules.done_when_problems."""
+    """Problems for the `done_when` files of phase P (folder D): see plan_rules_done.done_when_problems."""
     if not p["done_when"]:
         return []
     produced, lead = [], ""

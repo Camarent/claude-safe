@@ -184,13 +184,13 @@ BARE_TAG_RE = (
     r"<(?:" + "|".join(MARKUP_TAGS) + r")\\?[\"']"
 )  # a markup tag fragment that ends at the closing quote, escaped or not: `"<script"`, `\"<div\"` (no attribute, no `>`)
 SUBPROCESS_GUARD_TEST = "test_subprocess_env_home"  # the test that keeps subprocess calls off the real HOME; a task adding a subprocess test names it in Done
-SUBPROCESS_GUARD_PREFIX = "subprocess-env:"  # error prefix of plan_rules.subprocess_guard_problems; plan_check.errors_of fails on it
+SUBPROCESS_GUARD_PREFIX = "subprocess-env:"  # error prefix of plan_rules_done.subprocess_guard_problems; plan_check.errors_of fails on it
 SUBPROCESS_TASK_RE = r"(?im)^(?:Test|Goal):.*\bsubprocess\b"  # a Test or Goal line that names subprocess
 DONE_SECTION_RE = r"(?ms)^Done:(.*?)(?=^[A-Z][\w ]*:|\Z)"  # the Done section of a task file: up to the next Capitalised `Key:` line
 WEBTEST_WARN_PREFIX = "webtest:"  # warning prefix of plan_rules.check_webtest_type; plan_check.errors_of never fails on it
-PREREQ_WARN_PREFIX = "prereq:"  # warning prefix of plan_rules.check_unlisted_prereq; plan_check.errors_of never fails on it
-DOCS_WAVE_PREFIX = "docs-wave:"  # error prefix of plan_rules.check_docs_wave (a docs task beside an undepended code task of its wave)
-DOCS_WAVE_DIR = "docs/"  # a Predicted path under this folder is a docs path (plan_rules.check_docs_wave)
+PREREQ_WARN_PREFIX = "prereq:"  # warning prefix of plan_rules_gates.check_unlisted_prereq; plan_check.errors_of never fails on it
+DOCS_WAVE_PREFIX = "docs-wave:"  # error prefix of plan_rules_gates.check_docs_wave (a docs task beside an undepended code task of its wave)
+DOCS_WAVE_DIR = "docs/"  # a Predicted path under this folder is a docs path (plan_rules_gates.check_docs_wave)
 AFFECTED_WARN_PREFIX = "tests-use:"  # warning prefix of plan_rules.check_affected_tests; plan_check.errors_of never fails on it
 SCOPE_NOTES_DIR = ".notes"  # folder of project notes (kind `notes` of `scope_allow`)
 SCOPE_STEM_MIN = 3  # a predicted file's name stem shorter than this ties no test file to it

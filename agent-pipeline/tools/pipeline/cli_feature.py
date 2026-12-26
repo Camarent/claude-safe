@@ -56,7 +56,7 @@ from .configuration.verdicts import AUDIT_STEP_PREFIX, PLAN_REVIEWER
 from .context_fallback import context_fallback
 from .ctx import Ctx
 from .plan_gate_cmd import full_gate_problem
-from .plan_rules import manual_tag
+from .plan_rules_done import manual_tag
 from .plan_run import PLAN_FIX
 from .run import Run
 from .stagedir import resolve_stage

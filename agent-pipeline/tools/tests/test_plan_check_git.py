@@ -1,5 +1,5 @@
 """plan_check_task.check_git_paths: safe.directory and a timeout on git, and a missing git is a problem line, not a crash.
-plan_rules.check_untracked: a Predicted path git ignores is a problem line naming the path; a tracked path is not."""
+plan_rules_gates.check_untracked: a Predicted path git ignores is a problem line naming the path; a tracked path is not."""
 
 import os
 import subprocess
@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check_task, plan_rules
+from pipeline import plan_check_task, plan_rules_gates
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -55,7 +55,7 @@ class IgnoredPredictedPathTest(unittest.TestCase):
     def _check(self, predicted):
         with open(os.path.join(self.d, "plan-item.md"), "w", encoding="utf-8") as f:
             f.write(f"Predicted paths: {predicted}\n")
-        return plan_rules.check_untracked(self.d, "plan-item", self.repo)
+        return plan_rules_gates.check_untracked(self.d, "plan-item", self.repo)
 
     def test_ignored_predicted_path_is_a_problem_line_naming_it(self):
         got = self._check("mat/new.txt")  # not created yet: still named

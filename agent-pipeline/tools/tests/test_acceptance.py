@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import acceptance, worktree_setup
 from pipeline.configuration import ACCEPTANCE_FILE, DONE, FAIL, METRICS_LOG, PASS_WITH_MANUAL, SCRIPT, WORK_DIR, work_branch
 from pipeline.plan_files import acceptance_items
-from pipeline.plan_rules import acceptance_problems
+from pipeline.plan_rules_done import acceptance_problems
 from pipeline.verdicts import verdict
 from tests.support.acceptance import PLAN, make_repo, worktrees
 from tests.support.gitrepo import git
