@@ -9,16 +9,16 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_ops, pr_release
+from pipeline import gitx, pr_base, pr_release
 from tests.support.tmpdirs import tracked_mkdtemp
 
 _GIT_ROUTE: Any
 
 
 def setUpModule():
-    """git calls of pr_ops go through gitx; route gitx.run to pr_base._run as ["git", ...] (as test_release_steps does)."""
+    """git calls of pr_ops go through gitx; route gitx.run to pr_base.run as ["git", ...] (as test_release_steps does)."""
     global _GIT_ROUTE
-    _GIT_ROUTE = mock.patch.object(pr_ops.gitx, "run", lambda repo, *a, timeout=60: pr_base._run(["git", *a], repo, timeout))
+    _GIT_ROUTE = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
     _GIT_ROUTE.start()
 
 
@@ -72,7 +72,7 @@ class ReleaseNotesCase(unittest.TestCase):
 
     def gh(self, table):
         self.calls: list = []
-        real = pr_base._run
+        real = pr_base.run
 
         def run(args, cwd=None, timeout=120):
             line = " ".join(args)
@@ -84,7 +84,7 @@ class ReleaseNotesCase(unittest.TestCase):
                     return v
             return R(0)
 
-        p = mock.patch.object(pr_base, "_run", side_effect=run)
+        p = mock.patch.object(pr_base, "run", side_effect=run)
         p.start()
         self.addCleanup(p.stop)
 
@@ -97,7 +97,7 @@ class ReleaseNotesCase(unittest.TestCase):
         }
 
     def release(self):
-        return pr_ops._release(self.d, self.d, self.cfg, "s", "stage/s", True)
+        return pr_release.release(self.d, self.d, self.cfg, "s", "stage/s", True)
 
     def create_line(self):
         return [c for c in self.calls if c.startswith("gh release create")][0]

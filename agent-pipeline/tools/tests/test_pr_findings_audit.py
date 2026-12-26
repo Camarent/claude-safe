@@ -75,7 +75,7 @@ class PrFindingsAuditTest(unittest.TestCase):
             return _done(args, self.pr_rc, self.pr_out, "gh: no pull request" if self.pr_rc else "")
 
         patches = [
-            mock.patch.object(pr_base, "_run", side_effect=gh_view),
+            mock.patch.object(pr_base, "run", side_effect=gh_view),
             mock.patch.object(pr_mode, "origin_parts", side_effect=lambda repo: ("github.com", "o/r")),
             mock.patch.object(pr_findings_audit, "repo_path", return_value=self.tmp),
             mock.patch.object(pr_findings_audit, "project", return_value={}),

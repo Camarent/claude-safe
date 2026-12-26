@@ -11,16 +11,16 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_ops, pr_release, tasks
+from pipeline import gitx, pr_base, pr_land, pr_ops, pr_release, tasks
 from tests.support.tmpdirs import tracked_mkdtemp
 
 _GIT_ROUTE: Any
 
 
 def setUpModule():
-    """git calls of pr_ops go through gitx; the fakes below stand in for pr_ops._run, so route gitx.run there (as ["git", ...])."""
+    """git calls of pr_ops go through gitx; the fakes below stand in for pr_base.run, so route gitx.run there (as ["git", ...])."""
     global _GIT_ROUTE
-    _GIT_ROUTE = mock.patch.object(pr_ops.gitx, "run", lambda repo, *a, timeout=60: pr_base._run(["git", *a], repo, timeout))
+    _GIT_ROUTE = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
     _GIT_ROUTE.start()
 
 
@@ -39,24 +39,24 @@ esac
 
 class Bump(unittest.TestCase):
     def test_levels(self):
-        self.assertEqual(pr_ops._bump("0.1.5", "patch"), "0.1.6")
-        self.assertEqual(pr_ops._bump("0.1.5", "minor"), "0.2.0")
-        self.assertEqual(pr_ops._bump("0.1.5", "major"), "1.0.0")
+        self.assertEqual(pr_release.bump("0.1.5", "patch"), "0.1.6")
+        self.assertEqual(pr_release.bump("0.1.5", "minor"), "0.2.0")
+        self.assertEqual(pr_release.bump("0.1.5", "major"), "1.0.0")
 
     def test_non_semver_is_blocked(self):
-        with self.assertRaises(pr_ops.Blocked):
-            pr_ops._bump("1.2", "patch")
-        with self.assertRaises(pr_ops.Blocked):
-            pr_ops._bump("1.2.3-rc1", "patch")
+        with self.assertRaises(pr_base.Blocked):
+            pr_release.bump("1.2", "patch")
+        with self.assertRaises(pr_base.Blocked):
+            pr_release.bump("1.2.3-rc1", "patch")
 
     def test_level_default_patch_and_owner_override(self):
         d = tracked_mkdtemp()
         os.makedirs(f"{d}/.work/s")
-        self.assertEqual(pr_ops._release_level(d, "s"), "patch")
+        self.assertEqual(pr_release.release_level(d, "s"), "patch")
         Path(d, ".work/s/TASKS.md").write_text("goal: x\nrelease: Minor\n", encoding="utf-8")
-        self.assertEqual(pr_ops._release_level(d, "s"), "minor")
+        self.assertEqual(pr_release.release_level(d, "s"), "minor")
         Path(d, ".work/s/TASKS.md").write_text("release: huge\n", encoding="utf-8")
-        self.assertEqual(pr_ops._release_level(d, "s"), "patch")
+        self.assertEqual(pr_release.release_level(d, "s"), "patch")
 
     def test_level_is_highest_over_phases(self):
         d = tempfile.mkdtemp()
@@ -64,9 +64,9 @@ class Bump(unittest.TestCase):
         for n, t in (("03-x", "goal: x\nrelease: minor\n"), ("04-finish", "goal: y\n")):
             os.makedirs(f"{d}/.work/feat/phases/{n}")
             Path(d, f".work/feat/phases/{n}/TASKS.md").write_text(t, encoding="utf-8")
-        self.assertEqual(pr_ops._release_level(d, "feat/phases/04-finish"), "minor")
+        self.assertEqual(pr_release.release_level(d, "feat/phases/04-finish"), "minor")
         Path(d, ".work/feat/phases/04-finish/TASKS.md").write_text("release: major\n", encoding="utf-8")
-        self.assertEqual(pr_ops._release_level(d, "feat/phases/04-finish"), "major")
+        self.assertEqual(pr_release.release_level(d, "feat/phases/04-finish"), "major")
 
     def test_rewrite_pins_only_for_workspace_version_targets(self):
         d = tempfile.mkdtemp()
@@ -83,12 +83,12 @@ class Bump(unittest.TestCase):
             os.makedirs(f"{d}/{n}")
             Path(d, n, "Cargo.toml").write_text(t, encoding="utf-8")
         subprocess.run(["git", "-C", d, "add", "-A"], check=True)
-        self.assertEqual(pr_ops._rewrite_pins(d, {"pin_manifest": "Cargo.toml"}, "0.2.0"), ["app/Cargo.toml"])
+        self.assertEqual(pr_release.rewrite_pins(d, {"pin_manifest": "Cargo.toml"}, "0.2.0"), ["app/Cargo.toml"])
         text = Path(d, "app/Cargo.toml").read_text(encoding="utf-8")
         self.assertIn('core = { version = "0.2.0", path = "../core" }', text)
         self.assertIn('other = { path = "../other", version = "0.1.0" }', text)
         self.assertIn('serde = { version = "0.1.0" }', text)
-        self.assertEqual(pr_ops._rewrite_pins(d, {"pin_manifest": ""}, "0.3.0"), [])
+        self.assertEqual(pr_release.rewrite_pins(d, {"pin_manifest": ""}, "0.3.0"), [])
 
 
 class RepoCase(unittest.TestCase):
@@ -124,7 +124,7 @@ class RepoCase(unittest.TestCase):
         subprocess.run(["git", "-C", self.d, *a], check=True, capture_output=True)
 
     def bump(self):
-        return pr_ops._version_bump(self.d, self.d, self.cfg, "s", "stage/s")
+        return pr_release.version_bump(self.d, self.d, self.cfg, "s", "stage/s")
 
     def rev(self, ref):
         return subprocess.run(["git", "-C", self.d, "rev-parse", ref], check=True, capture_output=True, text=True).stdout.strip()
@@ -172,15 +172,15 @@ class Hook(RepoCase):
         self.assertIn("already at v0.1.6", self.bump())
 
     def test_missing_script_blocks_with_a_pointer(self):
-        with self.assertRaises(pr_ops.Blocked) as e:
-            pr_ops._hook(self.d, {"release_script": "nope.sh"}, "current")
+        with self.assertRaises(pr_base.Blocked) as e:
+            pr_release.hook(self.d, {"release_script": "nope.sh"}, "current")
         self.assertIn("no-release", str(e.exception))
-        with self.assertRaises(pr_ops.Blocked):
-            pr_ops._hook(self.d, {}, "current")
+        with self.assertRaises(pr_base.Blocked):
+            pr_release.hook(self.d, {}, "current")
 
     def test_dirty_tree_blocks(self):
         self.w("VERSION", "0.1.5 \n")
-        with self.assertRaises(pr_ops.Blocked):
+        with self.assertRaises(pr_base.Blocked):
             self.bump()
 
 
@@ -215,7 +215,7 @@ class ReleaseReal(RepoCase):
 
     def gh(self, table=None, push_rc=0, push_err="", wt_rc=0):
         self.calls: list = []
-        real = pr_base._run
+        real = pr_base.run
 
         def run(args, cwd=None, timeout=120):
             line = " ".join(args)
@@ -230,12 +230,12 @@ class ReleaseReal(RepoCase):
                 return R(wt_rc, "", "wt failed" if wt_rc else "")
             return R(push_rc, "", push_err) if "push" in args else R(0)
 
-        p = mock.patch.object(pr_base, "_run", side_effect=run)
+        p = mock.patch.object(pr_base, "run", side_effect=run)
         p.start()
         self.addCleanup(p.stop)
 
     def release(self, pr):
-        return pr_ops._release(self.d, self.d, self.cfg, "s", "stage/s", pr)
+        return pr_release.release(self.d, self.d, self.cfg, "s", "stage/s", pr)
 
     def land(self):
         self.git("checkout", "-q", "master")
@@ -288,7 +288,7 @@ class ReleaseReal(RepoCase):
 
     def test_merge_commit_missing_locally_is_fetched_first(self):
         self.gh(self.merged("0" * 40))
-        with self.assertRaises(pr_ops.Blocked) as cm:
+        with self.assertRaises(pr_base.Blocked) as cm:
             self.release(True)
         self.assertIn("fetch of origin/master failed", str(cm.exception))
 
@@ -308,20 +308,20 @@ class ReleaseReal(RepoCase):
 
     def test_open_pr_blocks_release(self):
         self.gh({"gh pr view stage/s --json state": R(0, json.dumps({"state": "OPEN"}))})
-        with self.assertRaisesRegex(pr_ops.Blocked, "not MERGED: finish master-merged first"):
+        with self.assertRaisesRegex(pr_base.Blocked, "not MERGED: finish master-merged first"):
             self.release(True)
 
     def test_tag_on_another_commit_blocks(self):
         self.git("tag", "-a", "v0.1.5", "stage/s", "-m", "old")  # stage head is not the release head
         self.gh()
-        with self.assertRaisesRegex(pr_ops.Blocked, "tag v0.1.5 already exists on another commit"):
+        with self.assertRaisesRegex(pr_base.Blocked, "tag v0.1.5 already exists on another commit"):
             self.release(False)
 
     def test_push_failure_blocks(self):
         sha = self.rev("stage/s")
         self.w("CHANGELOG.md", RELEASE_NOTES)
         self.gh({**self.merged(sha), "gh release view": R(1)}, push_rc=1, push_err="rejected")
-        with self.assertRaisesRegex(pr_ops.Blocked, "push of v0.1.5 failed: rejected"):
+        with self.assertRaisesRegex(pr_base.Blocked, "push of v0.1.5 failed: rejected"):
             self.release(True)
         self.assertFalse([c for c in self.calls if c.startswith("gh release create")])
 
@@ -334,7 +334,7 @@ class ReleaseReal(RepoCase):
     def test_release_create_failure_blocks(self):
         sha = self.rev("stage/s")
         self.gh({**self.merged(sha), "gh release view": R(1), "gh release create": R(1, "", "boom")})
-        with self.assertRaisesRegex(pr_ops.Blocked, "gh release create failed: boom"):
+        with self.assertRaisesRegex(pr_base.Blocked, "gh release create failed: boom"):
             self.release(True)
 
     def test_non_semver_version_blocks(self):
@@ -342,7 +342,7 @@ class ReleaseReal(RepoCase):
         self.w("VERSION", "weird\n")
         self.git("commit", "-qam", "weird")
         self.gh()
-        with self.assertRaisesRegex(pr_ops.Blocked, "not X.Y.Z"):
+        with self.assertRaisesRegex(pr_base.Blocked, "not X.Y.Z"):
             self.release(False)
 
 
@@ -361,11 +361,11 @@ class CleanupReal(ReleaseReal):
 
     def cleanup(self):
         a = SimpleNamespace(dir=self.d, stage="s", name="s")
-        return pr_ops._cleanup(a, self.d, {**self.cfg, "worktrees": True}, "stage/s")
+        return pr_land.branch_cleanup(a, self.d, {**self.cfg, "worktrees": True}, "stage/s")
 
     def test_unlanded_stage_blocks_before_wt_clean_deletes_job_branches(self):
         self.gh({"gh pr view stage/s --json state": R(0, json.dumps({"state": "OPEN"}))})
-        with self.assertRaisesRegex(pr_ops.Blocked, "has work that is not in master"):
+        with self.assertRaisesRegex(pr_base.Blocked, "has work that is not in master"):
             self.cleanup()
         self.assertFalse([c for c in self.calls if "wt.py" in c])
         self.assertEqual(subprocess.run(["git", "-C", self.d, "rev-parse", "--verify", "-q", "refs/heads/stage/s"], check=False).returncode, 0)
@@ -373,7 +373,7 @@ class CleanupReal(ReleaseReal):
     def test_failed_wt_clean_blocks(self):
         self.land()
         self.gh({"gh pr view stage/s --json state": R(0, json.dumps({"state": "MERGED"}))}, wt_rc=1)
-        with self.assertRaisesRegex(pr_ops.Blocked, "wt.py clean failed"):
+        with self.assertRaisesRegex(pr_base.Blocked, "wt.py clean failed"):
             self.cleanup()
 
     def test_landed_stage_is_cleaned(self):
@@ -435,7 +435,7 @@ class LandedReal(RepoCase):
         self.git("commit", "-qm", msg)
 
     def landed(self):
-        return pr_ops._landed(self.d, "master", "stage/s", pr=False)
+        return pr_base.landed(self.d, "master", "stage/s", pr=False)
 
     def test_squash_merged_stage_then_release_moves_on(self):
         self.git("checkout", "-q", "master")
@@ -479,7 +479,7 @@ class LocalMergeRepo(RepoCase):
     """_local_merge_repo: squash the stage into master in a local-only repo."""
 
     def local(self):
-        return pr_ops._local_merge_repo(self.d, self.cfg, "stage/s", "s", self.d)
+        return pr_land.local_merge_repo(self.d, self.cfg, "stage/s", "s", self.d)
 
     def head(self):
         return subprocess.run(["git", "-C", self.d, "symbolic-ref", "--short", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
@@ -493,7 +493,7 @@ class LocalMergeRepo(RepoCase):
 
     def test_untracked_file_blocks_before_switching(self):
         self.w("junk", "not tracked\n")
-        with self.assertRaisesRegex(pr_ops.Blocked, "working tree is dirty"):
+        with self.assertRaisesRegex(pr_base.Blocked, "working tree is dirty"):
             self.local()
         self.assertEqual(self.head(), "stage/s")
         self.assertEqual(self.r("junk"), "not tracked\n")
@@ -520,7 +520,7 @@ class StaleRelease(RepoCase):
         self.add_origin()
         new = self.upstream_commit()
         self.assertNotEqual(self.rev("origin/master"), new)  # stale before the bump
-        self.assertIn("patch bump", pr_ops._version_bump(self.d, self.d, self.cfg, "s", "stage/s"))
+        self.assertIn("patch bump", pr_release.version_bump(self.d, self.d, self.cfg, "s", "stage/s"))
         self.assertEqual(self.rev("origin/master"), new)
 
     def test_open_pr_counts_against_origin_when_the_local_release_branch_is_missing(self):
@@ -529,7 +529,7 @@ class StaleRelease(RepoCase):
         self.git("reset", "-q", "--hard", "origin/master")  # stage adds nothing to origin/master
         calls = []
 
-        real = pr_base._run
+        real = pr_base.run
 
         def run(args, cwd=None, timeout=120):
             if args[0] != "gh":
@@ -537,7 +537,7 @@ class StaleRelease(RepoCase):
             calls.append(" ".join(args))
             return R(0, "[]") if args[:3] == ["gh", "pr", "list"] else R(0, "https://x/1")
 
-        with mock.patch.object(pr_base, "_run", side_effect=run):
+        with mock.patch.object(pr_base, "run", side_effect=run):
             note = pr_ops._open_pr(self.d, self.d, self.cfg, "s", "stage/s")
         self.assertIn("no commit beyond the release branch", note)
         self.assertFalse([c for c in calls if c.startswith("gh pr create")])
@@ -550,7 +550,7 @@ class CleanRepoNoLocalRelease(StaleRelease):
         self.add_origin()
         self.git("branch", "-q", "-D", "master")  # on stage/s; origin/master already has its work
         self.git("update-ref", "refs/remotes/origin/master", "refs/heads/stage/s")
-        note = pr_ops._clean_repo(SimpleNamespace(dir=self.d, stage="s"), self.d, self.cfg, "stage/s", False)
+        note = pr_land.clean_repo(SimpleNamespace(dir=self.d, stage="s"), self.d, self.cfg, "stage/s", False)
         self.assertIn("deleted stage/s", note)
         self.assertEqual(self.head(), "master")
 
@@ -569,7 +569,7 @@ class SweepMergeFailure(ReleaseReal):
                 "gh pr merge 7": R(1, "", "Pull request is not mergeable"),
             }
         )
-        text = pr_ops._sweep(self.d, self.cfg)
+        text = pr_land.sweep(self.d, self.cfg)
         self.assertIn("#7 skipped (merge failed:", text)
         self.assertIn("1 merge failed", text)
         self.assertIn("0 skipped pending", text)
@@ -585,7 +585,7 @@ class VersionBumpNoOrigin(RepoCase):
 
     def test_unreachable_origin_blocks_with_fetch_error(self):
         self.git("remote", "add", "origin", "/nonexistent/origin.git")
-        with self.assertRaisesRegex(pr_ops.Blocked, r"fetch of origin/master failed: fatal: .*nonexistent"):
+        with self.assertRaisesRegex(pr_base.Blocked, r"fetch of origin/master failed: fatal: .*nonexistent"):
             self.bump()  # git's own stderr tail is quoted
 
 

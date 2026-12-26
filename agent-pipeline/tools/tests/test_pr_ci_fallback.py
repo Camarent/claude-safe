@@ -41,8 +41,8 @@ def runs(*rows):
 
 class CheckRunsFallbackTest(unittest.TestCase):
     def head(self, table):
-        with mock.patch.object(pr_base, "_run", fake({"gh repo view": R(0, SLUG), **table})):
-            return pr_checks._pr_checks(".", {}, "br", sha="sha")
+        with mock.patch.object(pr_base, "run", fake({"gh repo view": R(0, SLUG), **table})):
+            return pr_checks.pr_checks(".", {}, "br", sha="sha")
 
     def test_403_with_green_workflow_runs_is_green_and_named(self):
         c = self.head({"gh api": R(1, "", FORBIDDEN), "gh run list": runs(("build", "completed", "success"))})
@@ -66,17 +66,17 @@ class CheckRunsFallbackTest(unittest.TestCase):
     def test_non_403_check_runs_failure_stays_ci_read_error(self):
         table = {"gh api": R(1, "", "gh: HTTP 500 server error"), "gh run list": runs(("build", "completed", "success"))}
         with (
-            mock.patch.object(pr_base, "_run", fake({"gh repo view": R(0, SLUG), **table})),
+            mock.patch.object(pr_base, "run", fake({"gh repo view": R(0, SLUG), **table})),
             self.assertRaises(pr_checkruns.CiReadError) as ctx,
         ):
-            pr_checks._head_runs(".", {}, "sha")
+            pr_checks.head_runs(".", {}, "sha")
         self.assertNotIsInstance(ctx.exception, pr_checkruns.CheckRunsForbidden)
 
     def test_403_fallback_is_recorded_only_when_used(self):
         table = {"gh api": R(1, "", FORBIDDEN), "gh run list": runs(("build", "completed", "success"))}
         fallback: list[str] = []
-        with mock.patch.object(pr_base, "_run", fake({"gh repo view": R(0, SLUG), **table})):
-            rows = pr_checks._head_runs(".", {}, "sha", fallback)
+        with mock.patch.object(pr_base, "run", fake({"gh repo view": R(0, SLUG), **table})):
+            rows = pr_checks.head_runs(".", {}, "sha", fallback)
         self.assertEqual([x["name"] for x in rows], ["build"])
         self.assertEqual(fallback, [CHECK_RUNS_FALLBACK_NOTE])
 
@@ -103,8 +103,8 @@ class MasterMergedFallbackTest(unittest.TestCase):
     """The master-merged gate (_checks_wait) reads the checks through _pr_checks, so a 403 on the check runs decides from the Actions run list."""
 
     def wait(self, table):
-        with mock.patch.object(pr_base, "_run", fake({"gh repo view": R(0, SLUG), "gh pr view": R(0, json.dumps({"headRefOid": "sha"})), **table})):
-            return pr_checks._checks_wait(".", {}, "br", NoWaitClock)
+        with mock.patch.object(pr_base, "run", fake({"gh repo view": R(0, SLUG), "gh pr view": R(0, json.dumps({"headRefOid": "sha"})), **table})):
+            return pr_checks.checks_wait(".", {}, "br", NoWaitClock)
 
     def test_403_with_green_workflow_runs_passes_the_merge_wait(self):
         self.assertIsNone(self.wait({"gh api": R(1, "", FORBIDDEN), "gh run list": runs(("build", "completed", "success"))}))

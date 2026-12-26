@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ptest
-from pipeline import pr_ops
+from pipeline import pr_checks
 from pipeline.configuration.literals import TOOL_ENV_PREFIX
 from tests.support.gitrepo import git
 
@@ -86,7 +86,7 @@ class CovGatePathTest(unittest.TestCase):
 
     def _run_gates(self):
         runner = _EnvRunner()
-        pr_ops._gates_gate(self.ws.name, PR_CFG, "stage/x", runner=runner)
+        pr_checks.gates_gate(self.ws.name, PR_CFG, "stage/x", runner=runner)
         return runner.envs
 
     def test_cov_gate_gets_the_ci_like_path_and_the_rest_of_the_env(self):

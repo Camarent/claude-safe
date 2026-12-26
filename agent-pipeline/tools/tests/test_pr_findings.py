@@ -24,7 +24,7 @@ def _rule_alert(number, line, rule="py/sql", path="app/db.py", message="tainted 
 
 
 class FakeRun:
-    """Stands in for pr_base._run: answers each gh api endpoint by a substring key of its endpoint."""
+    """Stands in for pr_base.run: answers each gh api endpoint by a substring key of its endpoint."""
 
     def __init__(self, answers):
         self.answers = answers
@@ -79,8 +79,8 @@ class PrAlertsTest(unittest.TestCase):
     def _run(self, answers):
         said: list[str] = []
         self.fake = FakeRun(answers)
-        # the git diff goes through pr_base._git (gitx), not the injected run: route it to the same fake
-        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=lambda repo, *a: self.fake(["git", *a], repo)):
+        # the git diff goes through pr_base.git (gitx), not the injected run: route it to the same fake
+        with mock.patch.object(pr_findings.pr_base, "git", side_effect=lambda repo, *a: self.fake(["git", *a], repo)):
             result = pr_findings.pr_alerts(REPO, 7, "master", HEAD, run=self.fake, say=said.append)
         return result, said
 
@@ -100,13 +100,13 @@ class PrAlertsTest(unittest.TestCase):
 
     def test_pr_diff_os_error_from_git_fails_closed(self):
         # _git raising OSError directly (not via gitx) must still answer None, not crash
-        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=OSError("git")):
+        with mock.patch.object(pr_findings.pr_base, "git", side_effect=OSError("git")):
             self.assertIsNone(pr_findings._pr_diff(REPO, "master", HEAD))
 
     def test_pr_alerts_does_not_raise_when_git_missing(self):
         answers = {"dependabot/alerts": _ok([_dep(5, "requirements.txt")])}
         self.fake = FakeRun(answers)
-        with mock.patch.object(pr_findings.pr_base, "_git", side_effect=OSError("git")):
+        with mock.patch.object(pr_findings.pr_base, "git", side_effect=OSError("git")):
             result = pr_findings.pr_alerts(REPO, 7, "master", HEAD, run=self.fake, say=[].append)
         self.assertEqual(len(result["new"]), 1)
 

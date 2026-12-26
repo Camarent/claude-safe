@@ -9,7 +9,7 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_ops
+from pipeline import gitx, pr_base, pr_release
 from pipeline.release_files import set_version
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -32,7 +32,7 @@ GENERIC_CFG = {"release": {"version_files": [VERSION_FILE, COPY_FILE]}, "branch_
 def setUpModule():
     """git calls of pr_ops go through gitx; route gitx.run to a real git, as the release step tests do."""
     global _GIT_ROUTE
-    _GIT_ROUTE = mock.patch.object(pr_ops.gitx, "run", lambda repo, *a, timeout=60: pr_base._run(["git", *a], repo, timeout))
+    _GIT_ROUTE = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
     _GIT_ROUTE.start()
 
 
@@ -69,7 +69,7 @@ class BumpFromHeadFiles(unittest.TestCase):
         subprocess.run(["git", "-C", self.d, *a], check=True, capture_output=True)
 
     def bump(self):
-        return pr_ops._version_bump(self.d, self.d, GENERIC_CFG, "s", "stage/s")
+        return pr_release.version_bump(self.d, self.d, GENERIC_CFG, "s", "stage/s")
 
     def master_takes(self, version, copy_version):
         """Master gets its own files: VERSION at VERSION, COPY at COPY_VERSION, in one commit."""
@@ -111,7 +111,7 @@ class BumpFromHeadFiles(unittest.TestCase):
         self.w("uv.lock", 'name = "claude-safe-pipeline"\nversion = "0.1.5"\nsource = { virtual = "." }\n')
         self.git("add", "-A")
         self.git("commit", "-qm", "feat: lock files")
-        note = pr_ops._version_bump(self.d, self.d, lock_cfg, "s", "stage/s")
+        note = pr_release.version_bump(self.d, self.d, lock_cfg, "s", "stage/s")
         self.assertIn("patch bump v0.1.5 -> v0.1.6 (pyproject.toml, uv.lock)", note)
         self.assertIn('version = "0.1.6"', self.r("uv.lock"))
         self.assertEqual(self.r("uv.lock").count('version = "0.1.6"'), 1)
@@ -132,7 +132,7 @@ class BumpFromHeadFiles(unittest.TestCase):
         self.w("pyproject.toml", 'name = "claude-safe-pipeline"\nversion = "0.1.6"\n')  # first bump wrote pyproject only
         self.git("add", "-A")
         self.git("commit", "-qm", "chore(release): v0.1.6")
-        pr_ops._version_bump(self.d, self.d, LOCK_CFG, "s", "stage/s")
+        pr_release.version_bump(self.d, self.d, LOCK_CFG, "s", "stage/s")
         subject = subprocess.run(["git", "-C", self.d, "log", "-1", "--format=%s"], check=True, capture_output=True, text=True).stdout
         self.assertEqual(subject.strip(), "chore(release): v0.1.6 (complete version files)")
         self.assertIn('version = "0.1.6"', self.r("uv.lock"))

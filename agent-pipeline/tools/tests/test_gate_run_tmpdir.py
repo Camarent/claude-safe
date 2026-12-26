@@ -85,7 +85,7 @@ class RedGateTmpdirTest(unittest.TestCase):
             return SimpleNamespace(returncode=0, stdout="", stderr="")
 
         with tempfile.TemporaryDirectory() as repo:
-            verdict = pr_checks._red_gate(repo, {}, {"cmd": "scripts/dev.sh check", "name": "check"}, run_cmd, 0)
+            verdict = pr_checks.red_gate(repo, {}, {"cmd": "scripts/dev.sh check", "name": "check"}, run_cmd, 0)
         self.assertIsNone(verdict)
         self.assertEqual(len(seen), 1)
         self.assertTrue(pathlib.Path(seen[0]).name.startswith(f"{QRUN_TMP_PREFIX}{os.getpid()}-"))

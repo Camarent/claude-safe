@@ -93,7 +93,7 @@ class ReadyBodyTest(unittest.TestCase):
             calls.append(cmd)
             return SimpleNamespace(returncode=0, stdout="Body.", stderr="")
 
-        with mock.patch.object(pr_base, "_run", side_effect=fake):
+        with mock.patch.object(pr_base, "run", side_effect=fake):
             pr_ops.append_body("/r", "br", "UNVERIFIED-WEB: skipped")
         edit = next(c for c in calls if c[:3] == ["gh", "pr", "edit"])
         self.assertIn("Body.\n\nUNVERIFIED-WEB: skipped", edit)

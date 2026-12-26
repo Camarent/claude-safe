@@ -18,7 +18,7 @@ def R(rc=0, out="", err=""):
 
 
 class Fake:
-    """Runner fake of pr_base._run: gh repo view answers SLUG, gh api answers API; every call is recorded."""
+    """Runner fake of pr_base.run: gh repo view answers SLUG, gh api answers API; every call is recorded."""
 
     def __init__(self, api=None, repo=None):
         self.api = api if api is not None else R(0, "")

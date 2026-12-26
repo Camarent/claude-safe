@@ -13,7 +13,7 @@ from types import SimpleNamespace
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
-from pipeline import pr_ops
+from pipeline import pr_base, pr_ops
 from pipeline.configuration.pr_gates import LOCK_DRIFT_MSG
 
 DEV_SH = os.path.join(os.path.dirname(os.path.dirname(TOOLS)), "scripts", "dev.sh")
@@ -129,7 +129,7 @@ class LockDriftNoteTest(unittest.TestCase):
 
     def test_runner_blocked_or_oserror_never_blocks_pr_ready(self):
         def timed_out(args, cwd):
-            raise pr_ops.Blocked("timed out")
+            raise pr_base.Blocked("timed out")
 
         def no_exec_bit(args, cwd):
             raise OSError("Permission denied")

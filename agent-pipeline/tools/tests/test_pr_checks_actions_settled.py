@@ -57,8 +57,8 @@ def checks(*rows):
 
 class ActionsCheckSettledByWorkflowRuns(unittest.TestCase):
     def pr_checks(self, table):
-        with mock.patch.object(pr_base, "_run", fake({**HEAD, **table})):
-            return pr_checks._pr_checks(".", {}, "b")
+        with mock.patch.object(pr_base, "run", fake({**HEAD, **table})):
+            return pr_checks.pr_checks(".", {}, "b")
 
     def test_job_named_check_is_settled_when_every_workflow_run_succeeded(self):
         c = self.pr_checks({"gh run list": runs(workflow("CI")), "gh api": checks(job_check())})

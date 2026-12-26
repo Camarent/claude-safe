@@ -9,8 +9,8 @@ import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import pr_base, pr_checks, pr_findings, pr_ops
+from pipeline.pr_base import Blocked
 from pipeline.pr_checks import CiReadError
-from pipeline.pr_ops import Blocked
 
 CFG = {"ci_available": True, "pr_checks_timeout": 30}
 GREEN = subprocess.CompletedProcess(["gh"], 0, "", "")
@@ -41,13 +41,13 @@ class ConflictingPrTest(unittest.TestCase):
         self.mergeables = ["MERGEABLE"]
         self.heads = [HEAD]
         self.update_result = subprocess.CompletedProcess(["gh"], 0, "", "")
-        self.enter(mock.patch.object(pr_base, "_view", side_effect=self.view))
-        self.enter(mock.patch.object(pr_base, "_run", side_effect=self.fake_run))
-        self.enter(mock.patch.object(pr_base, "_merge_title", return_value="title"))
-        self.enter(mock.patch.object(pr_ops, "_has_origin", return_value=True))
-        self.enter(mock.patch.object(pr_checks, "_has_origin", return_value=True))
-        self.enter(mock.patch.object(pr_checks, "_pr_checks", return_value=GREEN))
-        self.enter(mock.patch.object(pr_checks, "_failing", return_value=[]))
+        self.enter(mock.patch.object(pr_base, "view", side_effect=self.view))
+        self.enter(mock.patch.object(pr_base, "run", side_effect=self.fake_run))
+        self.enter(mock.patch.object(pr_base, "merge_title", return_value="title"))
+        self.enter(mock.patch.object(pr_checks, "has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_ops, "has_origin", return_value=True))
+        self.enter(mock.patch.object(pr_checks, "pr_checks", return_value=GREEN))
+        self.enter(mock.patch.object(pr_checks, "failing", return_value=[]))
         self.enter(mock.patch.object(pr_findings, "pr_alerts", return_value={"new": [], "old": []}))
 
     def enter(self, patcher):
@@ -127,7 +127,7 @@ class GhRunListReadTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.answers = []
         self.calls = []
-        self.enter(mock.patch.object(pr_base, "_run", side_effect=self.fake_run))
+        self.enter(mock.patch.object(pr_base, "run", side_effect=self.fake_run))
 
     def enter(self, patcher):
         patcher.start()
@@ -139,7 +139,7 @@ class GhRunListReadTest(unittest.TestCase):
         return subprocess.CompletedProcess(args, rc, out, err)
 
     def read(self):
-        return pr_checks._ci_runs(self.tmp.name, SHA)
+        return pr_checks.ci_runs(self.tmp.name, SHA)
 
     def test_empty_stdout_is_retried_once_then_read(self):
         self.answers = [(0, "", ""), (0, RUN_ROW, "")]

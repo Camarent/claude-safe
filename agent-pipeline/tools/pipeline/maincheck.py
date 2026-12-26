@@ -29,7 +29,7 @@ from .configuration import (
     NO_COMMIT_NOTE,
     WORK_DIR,
 )
-from .linkguard import ERRORS, PATHSPEC_LITERAL, _revert, merging
+from .linkguard import ERRORS, PATHSPEC_LITERAL, merging, revert
 from .plan_files import paths_in
 from .worktree import empty_job, git, layout, live_job, marked_merged
 from .worktree_marks import _recorded_merged
@@ -116,7 +116,7 @@ def _revert_state(a_dir, stage, task, repo, cfg, files):
     patch = ""
     try:
         patch = util.work_path(os.path.join(a_dir, WORK_DIR, stage), MAIN_WRITE_PATCH.format(task=task, stamp=int(time.time())), create=True)
-        done = _revert(repo, files, patch)
+        done = revert(repo, files, patch)
     except ERRORS:
         done = []
     if done:

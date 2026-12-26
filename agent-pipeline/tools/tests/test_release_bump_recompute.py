@@ -7,7 +7,7 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_ops
+from pipeline import gitx, pr_base, pr_release
 from tests.support.tmpdirs import tracked_mkdtemp
 
 _GIT_ROUTE: Any
@@ -24,7 +24,7 @@ esac
 def setUpModule():
     """git calls of pr_ops go through gitx; route gitx.run to a real git, as the release step tests do."""
     global _GIT_ROUTE
-    _GIT_ROUTE = mock.patch.object(pr_ops.gitx, "run", lambda repo, *a, timeout=60: pr_base._run(["git", *a], repo, timeout))
+    _GIT_ROUTE = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
     _GIT_ROUTE.start()
 
 
@@ -64,7 +64,7 @@ class RecomputeFromHead(unittest.TestCase):
         subprocess.run(["git", "-C", self.d, *a], check=True, capture_output=True)
 
     def bump(self):
-        return pr_ops._version_bump(self.d, self.d, self.cfg, "s", "stage/s")
+        return pr_release.version_bump(self.d, self.d, self.cfg, "s", "stage/s")
 
     def release_head_takes(self, version):
         """Another stage releases: master gets its own version bump commit."""

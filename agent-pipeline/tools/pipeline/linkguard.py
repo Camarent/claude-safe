@@ -132,7 +132,7 @@ def _saved(main, files, path):
         return False
 
 
-def _revert(main, files, path):
+def revert(main, files, path):
     """Restore FILES in the repo MAIN from HEAD (a file HEAD lacks is removed) after their patch is saved at PATH. -> the files reverted; none when no good patch exists."""
     if not _saved(main, files, path):
         return []
@@ -158,7 +158,7 @@ def _notes(a_dir, stage, task, rel, c, add_cmd, stamp):
     notes = []
     if c["tracked"]:
         patch = util.work_path(os.path.join(a_dir, WORK_DIR, stage), LINK_WRITE_PATCH.format(task=task, stamp=stamp, repo=rel.replace("/", "_")), create=True)
-        done = _revert(c["main"], c["tracked"], patch)
+        done = revert(c["main"], c["tracked"], patch)
         files, more = _shown(rel, done or c["tracked"])
         notes.append((LINK_WRITE_NOTE if done else LINK_UNSAVED_NOTE).format(files=files, more=more, patch=patch, add_repo=add_cmd))
     if c["untracked"]:

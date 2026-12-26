@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
-from pipeline import gate_record, phases, pr_ops, steps_finaltest
+from pipeline import gate_record, phases, pr_base, pr_checks, steps_finaltest
 from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, GATE_KIND_FLAKE, PRE_EXISTING_RED
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -145,7 +145,7 @@ PR_CFG = {"gates": [{"name": "test", "cmd": "scripts/dev.sh test"}], FINAL_FILES
 
 
 class PrReadyFlakeTest(unittest.TestCase):
-    """pr-ready (pr_ops._gates_gate): a red gate whose failing files pass alone counts green and is logged as a flake."""
+    """pr-ready (pr_checks.gates_gate): a red gate whose failing files pass alone counts green and is logged as a flake."""
 
     def setUp(self):
         self.d = tracked_mkdtemp()
@@ -163,7 +163,7 @@ class PrReadyFlakeTest(unittest.TestCase):
             red = (cmd in red_cmds) or (is_rerun and rerun_red)
             return SimpleNamespace(returncode=1 if red else 0, stdout=PR_GATE_OUT if cmd in red_cmds else "", stderr="")
 
-        return pr_ops._gates_gate(self.d, PR_CFG, "stage/x", runner=run), seen
+        return pr_checks.gates_gate(self.d, PR_CFG, "stage/x", runner=run), seen
 
     def test_red_gate_green_alone_counts_green_and_is_a_flake(self):
         note, seen = self.gate({"scripts/dev.sh test"})
@@ -172,14 +172,14 @@ class PrReadyFlakeTest(unittest.TestCase):
         self.assertEqual(flake_rows(self.d), 1)
 
     def test_red_gate_still_red_alone_blocks_and_is_not_a_flake(self):
-        with self.assertRaises(pr_ops.Blocked) as cm:
+        with self.assertRaises(pr_base.Blocked) as cm:
             self.gate({"scripts/dev.sh test"}, rerun_red=True)
         self.assertIn("`scripts/dev.sh test`", str(cm.exception))
         self.assertEqual(flake_rows(self.d), 0)
 
     def test_red_gate_naming_no_file_is_not_rerun(self):
-        with self.assertRaises(pr_ops.Blocked):
-            pr_ops._gates_gate(self.d, PR_CFG, "stage/x", runner=lambda args, cwd, timeout, env=None: SimpleNamespace(returncode=1, stdout="", stderr=""))
+        with self.assertRaises(pr_base.Blocked):
+            pr_checks.gates_gate(self.d, PR_CFG, "stage/x", runner=lambda args, cwd, timeout, env=None: SimpleNamespace(returncode=1, stdout="", stderr=""))
 
 
 class TriagePhasesTest(unittest.TestCase):

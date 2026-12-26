@@ -147,7 +147,7 @@ def _code_scanning(run, repo, pr_number, base_ref, say):
 def _pr_diff(repo, base_ref, head) -> set | None:
     """-> the paths the PR branch HEAD changes against BASE_REF, None when git cannot tell (fail closed)."""
     try:
-        r = pr_base._git(repo, "diff", "--name-only", "-z", f"{base_ref}...{head}")
+        r = pr_base.git(repo, "diff", "--name-only", "-z", f"{base_ref}...{head}")
     except (pr_base.Blocked, OSError):
         return None
     if r.returncode:
@@ -206,7 +206,7 @@ def _dependabot_split(items, diff, repo, head, say):
     return new, old
 
 
-def pr_alerts(repo, pr_number, base_ref, head, run=pr_base._run, say=print) -> dict:
+def pr_alerts(repo, pr_number, base_ref, head, run=pr_base.run, say=print) -> dict:
     """-> {new: [Alert], old: [Alert], diff: set | None} of the alerts of PR_NUMBER whose branch is HEAD. Dependabot alerts are new when their manifest is in the PR diff and not yet fixed on HEAD; secret alerts are new when their file is in the PR diff. DIFF is the paths of that diff (None when git cannot tell), one `git diff` per call. Raises FindingsReadError when a read fails."""
     new, old = [], []
     code = _code_scanning(run, repo, pr_number, base_ref, say)

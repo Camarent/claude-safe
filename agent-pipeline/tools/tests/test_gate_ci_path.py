@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
-from pipeline import pr_ops
+from pipeline import pr_checks
 from pipeline.configuration import project
 from pipeline.configuration.literals import TOOL_ENV_PREFIX, ci_gate_path
 from pipeline.configuration.pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, CI_PATH_LEGACY_KEY, COV_GATE_NAME, PROJECT_VENV_BIN
@@ -38,30 +38,30 @@ class CiPathEnvTest(unittest.TestCase):
 
     def test_cov_gate_env_names_uv_by_absolute_path_and_keeps_the_path_ci_like(self):
         with mock.patch("shutil.which", return_value="/usr/local/bin/uv"):
-            env = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]
+            env = pr_checks.gate_kw(COV_GATE_NAME, self.repo)["env"]
         self.assertEqual(env["UV_BIN"], "/usr/local/bin/uv")
         self.assertNotIn("/usr/local/bin", env["PATH"].split(os.pathsep))
 
     def test_cov_gate_env_has_an_empty_uv_bin_when_uv_is_missing(self):
         os.environ["UV_BIN"] = "/stale/uv"  # setUp restores the env; which is patched to None there
-        self.assertEqual(pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["UV_BIN"], "")
+        self.assertEqual(pr_checks.gate_kw(COV_GATE_NAME, self.repo)["env"]["UV_BIN"], "")
 
     def test_cov_gate_child_path_has_no_usr_local_bin(self):
-        path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
+        path = pr_checks.gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
         self.assertNotIn("/usr/local/bin", path.split(os.pathsep))
 
     def test_cov_gate_child_path_ignores_the_inherited_path(self):
         with mock.patch.dict(os.environ, {"PATH": "/opt/user/.local/bin:/usr/bin"}):
-            path = pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
+            path = pr_checks.gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"]
         self.assertNotIn("/opt/user/.local/bin", path.split(os.pathsep))
 
     def test_other_gates_keep_the_host_path(self):
-        self.assertEqual(pr_ops._gate_kw("check", self.repo), {})
+        self.assertEqual(pr_checks.gate_kw("check", self.repo), {})
 
     def test_final_gate_env_path_is_the_ci_like_path(self):
         env = final_check.final_env(project(self.repo), self.repo, self.repo)
         self.assertEqual(env["PATH"], ci_gate_path(self.repo))
-        self.assertEqual(env["PATH"], pr_ops._gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"])
+        self.assertEqual(env["PATH"], pr_checks.gate_kw(COV_GATE_NAME, self.repo)["env"]["PATH"])
 
     def test_final_gate_env_ignores_the_inherited_path(self):
         with mock.patch.dict(os.environ, {"PATH": "/opt/user/.local/bin:/usr/bin"}):
