@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import pr_mode, worktree
+from . import graph_merge_fix, graph_merge_steps, pr_mode, worktree
 from .configuration import (
     DONE,
     EV_DISPATCH,
@@ -22,20 +22,6 @@ from .configuration import (
     work_branch,
 )
 from .graph_batch import dispatch_batch, merge_waves, open_manual
-from .graph_merge_fix import (
-    _name,
-)
-from .graph_merge_steps import (
-    _ladder_done,
-    _late_batch,
-    _late_failed,
-    _merge_cmd,
-    _merge_wave,
-    _partial_merge,
-    _refresh_index,
-    _step_satisfied,
-    _tag_dispatches,
-)
 from .graph_retro import retro_phases
 from .phases import final_phases
 from .plan_files import earlier_phase_tasks_mds, is_finish_phase
@@ -151,16 +137,26 @@ def _merge_tail(a, evs, members, flags, wave, n):
     """All tasks of the wave are done: merge it, refresh the index, push in PR mode. -> an action while that is open, else None."""
     if not flags["merge"]:
         return None
-    r = _merge_wave(a, evs, members, wave, n) or _late_merge(a, evs, members, n) or _unmerged_ask(a, evs, members)
+    r = graph_merge_steps.merge_wave(a, evs, members, wave, n) or _late_merge(a, evs, members, n) or _unmerged_ask(a, evs, members)
     if r:  # a done task the wave merge never took (added to or retried in the wave after it) is merged before the next wave starts: a later dispatch must not branch from a base missing it
         return r
     if not any(e.get("task") == f"index-w{wave}" for e in evs) and flags["index"]:
-        _refresh_index(a, wave)
+        graph_merge_steps.refresh_index(a, wave)
     if pr_mode.pr_active(a):
         return run_phase(
             a,
             evs,
-            [step(f"pr-push-w{wave}", "script", None, pr_mode.cmd(a, _name(a), "push"), {DONE}, None, "after the wave merge: push the stage branch")],
+            [
+                step(
+                    f"pr-push-w{wave}",
+                    "script",
+                    None,
+                    pr_mode.cmd(a, graph_merge_fix.stage_name(a), "push"),
+                    {DONE},
+                    None,
+                    "after the wave merge: push the stage branch",
+                )
+            ],
             n,
         )
     return None
@@ -204,7 +200,7 @@ def _collect_asks(a, evs, members, steps, flags, wave, n, res):
     waiting = [t for t in members if next_step(a, t, history(evs, t["id"]), "x")]
     res.opened |= {t["id"] for t in waiting}
     res.asks = steps
-    res.action = _partial_merge(a, evs, [t for t in members if t not in waiting], wave, n) if flags["merge"] else None
+    res.action = graph_merge_steps.partial_merge(a, evs, [t for t in members if t not in waiting], wave, n) if flags["merge"] else None
 
 
 def _done_message(tasks, flags, evs):
@@ -256,7 +252,7 @@ def _unmerged_done(a, evs, tasks, prune=True):
 def unmerged_done_ids(a, evs, tasks) -> list:
     """Done tasks whose job branch is not merged into the stage branch although their wave's merge step already ran (`wave.py status` lists them; before that merge a done task is simply waiting for it). Read-only: unlike the driver's own check it never removes an empty job's worktree."""
     wave = {t["id"]: t["wave"] for t in tasks}
-    return [t for t in _unmerged_done(a, evs, tasks, prune=False) if _ladder_done(evs, wave.get(t))]
+    return [t for t in _unmerged_done(a, evs, tasks, prune=False) if graph_merge_steps.ladder_done(evs, wave.get(t))]
 
 
 def _sweep_phase(a, evs, n):
@@ -281,7 +277,7 @@ def _partial_merges(a, evs, tasks, flags, gate, n) -> dict | None:
         if gate is not None and wave >= gate or not flags["merge"]:
             break
         finished = [t for t in tasks if t["wave"] == wave and not t.get("manual") and not next_step(a, t, history(evs, t["id"]), "x")]
-        r = _partial_merge(a, evs, finished, wave, n) if finished else None
+        r = graph_merge_steps.partial_merge(a, evs, finished, wave, n) if finished else None
         if r:
             return r
     return None
@@ -327,7 +323,7 @@ def _run_waves(a, evs, tasks, flags, n) -> dict | None:
 
 def _landing_cut(a, evs, r):
     """Once a LANDING_STEPS step is satisfied the stage is on master: a wave or task dispatch is not run against it. -> ask_main naming the held steps, else r unchanged."""
-    landed = next((s for s in LANDING_STEPS if _step_satisfied(evs, s)), None)
+    landed = next((s for s in LANDING_STEPS if graph_merge_steps.step_satisfied(evs, s)), None)
     if landed is None or not r or r.get("action") != "dispatch":
         return r
     ids = ", ".join(d["task"] for d in r["dispatches"])
@@ -357,7 +353,7 @@ def _unmerged_ask(a, evs, tasks):
     return ask_all(
         [
             {
-                "message": f"stage {a.stage}: done task(s) {ids} still have an unmerged worktree branch, so their work is not in {work_branch(project(a.dir), _name(a))}. Look at why (orch.jsonl), then merge by hand with `{tool_cmd('merge_wave.py')} --dir {os.path.abspath(a.dir)} --stage {a.stage} --tasks {ids}`, or `orch.py skip --step <task>` to drop it."
+                "message": f"stage {a.stage}: done task(s) {ids} still have an unmerged worktree branch, so their work is not in {work_branch(project(a.dir), graph_merge_fix.stage_name(a))}. Look at why (orch.jsonl), then merge by hand with `{tool_cmd('merge_wave.py')} --dir {os.path.abspath(a.dir)} --stage {a.stage} --tasks {ids}`, or `orch.py skip --step <task>` to drop it."
             }
         ]
     )
@@ -382,17 +378,17 @@ def _late_merge(a, evs, tasks, n):
     if not lost:
         return None
     wave = max(t["wave"] for t in tasks if t["id"] in lost)
-    tag, lost = _late_batch(evs, wave, lost)
+    tag, lost = graph_merge_steps.late_batch(evs, wave, lost)
     if tag is None:
         return None
     members = [t for t in tasks if t["id"] in lost]
-    cmd = _merge_cmd(a, ",".join(lost))
+    cmd = graph_merge_steps.merge_cmd(a, ",".join(lost))
     sid = f"merge-w{wave}{tag}"
     r = run_phase(a, evs, [step(sid, "script", None, cmd, {DONE, FAIL}, None, "merge the retried tasks by script")], n)
-    _tag_dispatches(r, sid, lost)
+    graph_merge_steps.tag_dispatches(r, sid, lost)
     if r or last_verdict(evs, sid) != FAIL:
         return r
-    return _late_failed(a, evs, members, wave, n, cmd, sid, tag)
+    return graph_merge_steps.late_failed(a, evs, members, wave, n, cmd, sid, tag)
 
 
 def _closing_phases(a, flags, tasks, evs, n):

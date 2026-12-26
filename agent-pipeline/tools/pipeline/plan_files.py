@@ -34,18 +34,6 @@ from .plan_phases import (
     PlanError as PlanError,
 )
 from .plan_phases import (
-    _depends_reach as _depends_reach,
-)
-from .plan_phases import (
-    _is_phase_dir as _is_phase_dir,
-)
-from .plan_phases import (
-    _place as _place,
-)
-from .plan_phases import (
-    _refuse_started as _refuse_started,
-)
-from .plan_phases import (
     cell as cell,
 )
 from .plan_phases import (

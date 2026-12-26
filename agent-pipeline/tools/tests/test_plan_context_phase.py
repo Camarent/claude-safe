@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context as pc
+from localmodel import plan_context_parts
 from pipeline import cli_feature, cli_plan, cli_wave
 from pipeline import phase_context as ph
 from pipeline import plan_files as pf
@@ -44,7 +45,7 @@ def git(d, *a):
 
 
 def stubs():
-    return mock.patch.object(pc, "model_files", return_value=[]), mock.patch.object(ph, "ensure_index", return_value=[])
+    return mock.patch.object(plan_context_parts, "model_files", return_value=[]), mock.patch.object(ph, "ensure_index", return_value=[])
 
 
 class PhaseContext(unittest.TestCase):
@@ -71,7 +72,7 @@ class PhaseContext(unittest.TestCase):
     def build(self, named=None, notes=None):
         if notes is not None:
             Path(self.fdir, "plan-notes.md").write_text(notes)
-        with mock.patch.object(pc, "model_files", return_value=named or []), mock.patch.object(ph, "ensure_index", return_value=[]):
+        with mock.patch.object(plan_context_parts, "model_files", return_value=named or []), mock.patch.object(ph, "ensure_index", return_value=[]):
             return pc.phase_context(self.d, self.fdir, self.rows[1], pc.CTX_DEFAULTS)
 
     def test_explore_mode_names_files(self):

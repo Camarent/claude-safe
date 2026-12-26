@@ -559,7 +559,7 @@ class DecideTest(unittest.TestCase):
         Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False, "worktrees": True}), encoding="utf-8")
         self.tasks(flags="no-test no-audit no-retro no-index no-push no-clean")
         self.passed()
-        with mock.patch.object(graph, "_merge_wave", return_value=None), mock.patch.object(graph, "job_info", return_value={"root": self.d}):
+        with mock.patch.object(graph_merge_steps, "merge_wave", return_value=None), mock.patch.object(graph, "job_info", return_value={"root": self.d}):
             r = graph.decide(self.a)
             self.assertEqual((r["action"], r["dispatches"][0]["task"]), ("dispatch", "merge-w1-late"))
             self.log(
@@ -572,7 +572,7 @@ class DecideTest(unittest.TestCase):
             self.assertIn("unmerged", r["message"])
             self.log({"ev": "skip", "task": "task-1"})
             self.assertNotIn("unmerged", graph.decide(self.a).get("message", ""))
-        with mock.patch.object(graph, "_merge_wave", return_value=None), mock.patch.object(graph, "job_info", return_value=None):
+        with mock.patch.object(graph_merge_steps, "merge_wave", return_value=None), mock.patch.object(graph, "job_info", return_value=None):
             self.assertNotIn("unmerged", graph.decide(self.a).get("message", ""))
 
     def _job_repo(self, commit):
@@ -605,7 +605,7 @@ class DecideTest(unittest.TestCase):
         root = self._job_repo(commit=False)
         self.tasks(flags="no-test no-audit no-retro no-index no-push no-clean")
         self.passed()
-        with mock.patch.object(graph, "_merge_wave", return_value=None):
+        with mock.patch.object(graph_merge_steps, "merge_wave", return_value=None):
             r = graph.decide(self.a)
         self.assertNotIn("unmerged", r.get("message", ""))
         self.assertFalse(os.path.isdir(root))
@@ -623,7 +623,7 @@ class DecideTest(unittest.TestCase):
         self._squash_into_stage_branch()
         self.tasks(flags="no-test no-audit no-retro no-index no-push no-clean")
         self.passed()
-        with mock.patch.object(graph, "_merge_wave", return_value=None):
+        with mock.patch.object(graph_merge_steps, "merge_wave", return_value=None):
             r = graph.decide(self.a)
         self.assertNotIn("unmerged", r.get("message", ""))
         self.assertFalse(os.path.isdir(root))
@@ -634,7 +634,7 @@ class DecideTest(unittest.TestCase):
         worktree.mark_merged(self.d, "s", "task-1")
         self.tasks(flags="no-test no-audit no-retro no-index no-push no-clean")
         self.passed()
-        with mock.patch.object(graph, "_merge_wave", return_value=None), mock.patch.object(worktree, "is_merged", return_value=False):
+        with mock.patch.object(graph_merge_steps, "merge_wave", return_value=None), mock.patch.object(worktree, "is_merged", return_value=False):
             r = graph.decide(self.a)
         self.assertNotIn("unmerged", r.get("message", ""))
         self.assertFalse(os.path.isdir(root))
@@ -643,7 +643,7 @@ class DecideTest(unittest.TestCase):
         root = self._job_repo(commit=True)
         self.tasks(flags="no-test no-audit no-retro no-index no-push no-clean")
         self.passed()
-        with mock.patch.object(graph, "_merge_wave", return_value=None):
+        with mock.patch.object(graph_merge_steps, "merge_wave", return_value=None):
             r = graph.decide(self.a)
         self.assertEqual((r["action"], r["dispatches"][0]["task"]), ("dispatch", "merge-w1-late"))  # not in the work branch yet: the late merge runs first
         self.assertTrue(os.path.isdir(root))

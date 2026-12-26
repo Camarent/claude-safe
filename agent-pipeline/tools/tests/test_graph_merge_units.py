@@ -197,7 +197,7 @@ class ScriptMerge(Base):
     def test_merge_fix_skipped_when_branches_already_merged_by_hand(self):
         self.tasks(NOFLAGS + " no-index")
         self.log(*passed("task-1", "a1"), *done("merge-w1", "a3", "script", "FAIL", "m1.md"))
-        self.patch(graph_merge_fix, "_already_merged", return_value=True)  # the merger path reads it in graph_merge_fix
+        self.patch(graph_merge_fix, "already_merged", return_value=True)  # the merger path reads it in graph_merge_fix
         d = self.one()
         self.assertEqual((d["task"], d["agent"]), ("merge-w1-2", "script"))
 
@@ -207,7 +207,7 @@ class ScriptMerge(Base):
         rep = self.w / "m1.md"
         rep.write_text("VERDICT: FAIL\ntask-1: git exploded\n", encoding="utf-8")
         self.log(*passed("task-1", "a1"), *done("merge-w1", "a3", "script", "FAIL", str(rep)))
-        self.patch(graph_merge_fix, "_already_merged", return_value=True)  # the merger path reads it in graph_merge_fix
+        self.patch(graph_merge_fix, "already_merged", return_value=True)  # the merger path reads it in graph_merge_fix
         d = self.one()
         self.assertEqual((d["task"], d["agent"]), ("merge-w1-2", "script"))
 
@@ -216,7 +216,7 @@ class ScriptMerge(Base):
         rep = self.w / "m1.md"
         rep.write_text("VERDICT: DONE\n", encoding="utf-8")
         self.log(*passed("task-1", "a1"), *done("merge-w1", "a3", "script", "DONE", str(rep)))
-        self.patch(graph_merge_fix, "_already_merged", return_value=False)  # a DONE must not reach the merger path
+        self.patch(graph_merge_fix, "already_merged", return_value=False)  # a DONE must not reach the merger path
         r = graph.decide(self.a)
         self.assertEqual([d["task"] for d in r["dispatches"]], [T2])
 
@@ -226,7 +226,7 @@ class ScriptMerge(Base):
         rep = self.w / "m1.md"
         rep.write_text("VERDICT: DONE\n", encoding="utf-8")
         self.log(*passed("task-1", "a1"), *done("merge-w1", "a3", "script", "DONE", str(rep)))
-        self.patch(graph_merge_fix, "_already_merged", return_value=False)
+        self.patch(graph_merge_fix, "already_merged", return_value=False)
         evs = read_jsonl(paths(self.a)[1])
         members = [{"id": T1}]
         self.assertIsNone(graph_merge_steps._script_merge(self.a, evs, members, 1, 0, []))
@@ -269,13 +269,13 @@ class SupersetStep(Base):
 
     def test_event_merge_records_the_superset_as_done(self):
         self.superset(True)
-        self.assertEqual(graph_merge_fix._superset_step(self.a, self.evs, self.members, 1, 3), (True, None))
+        self.assertEqual(graph_merge_fix.superset_step(self.a, self.evs, self.members, 1, 3), (True, None))
         (rec,) = [e for e in self.log_lines() if e.get("id") == "superset-merge-w1-3"]
         self.assertEqual((rec["task"], rec["verdict"], rec["why"]), ("merge-w1", DONE, "superset"))
 
     def test_script_merge_runs_its_script_step_on_superset(self):
         self.superset(True)
-        done_, r = graph_merge_fix._superset_step(self.a, self.evs, self.members, 1, 3, "", "merge-cmd")
+        done_, r = graph_merge_fix.superset_step(self.a, self.evs, self.members, 1, 3, "", "merge-cmd")
         self.assertTrue(done_)
         (d,) = r["dispatches"] if r else []  # None (no script step) fails the unpack
         self.assertEqual((d["task"], d["agent"], d["why"]), ("merge-w1-2", "script", "merge by script, the stage holds the job"))
@@ -283,7 +283,7 @@ class SupersetStep(Base):
     def test_no_superset_leaves_both_routes_alone(self):
         self.superset(False)
         before = len(self.log_lines())
-        self.assertEqual(graph_merge_fix._superset_step(self.a, self.evs, self.members, 1, 3), (False, None))
+        self.assertEqual(graph_merge_fix.superset_step(self.a, self.evs, self.members, 1, 3), (False, None))
         self.assertEqual(len(self.log_lines()), before)
 
 
@@ -300,7 +300,7 @@ class IndexAndPr(Base):
     def test_refresh_index_warns_on_nonzero(self):
         err = io.StringIO()
         with mock.patch.object(graph_merge_steps, "run_index", return_value=3), redirect_stderr(err):
-            graph_merge_steps._refresh_index(self.a, 2)
+            graph_merge_steps.refresh_index(self.a, 2)
         self.assertIn("index refresh after wave 2 exited 3", err.getvalue())
         logged = [json.loads(x) for x in (self.w / "orch.jsonl").read_text().splitlines()]
         self.assertEqual((logged[-1]["task"], logged[-1]["rc"]), ("index-w2", 3))

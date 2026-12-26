@@ -29,6 +29,7 @@ import sys
 
 from . import (
     cli_plan_batch,
+    cli_plan_check,
     launcher_guard,
     plan_check,
     plan_check_feature,
@@ -49,32 +50,7 @@ from . import (
 from . import plan_files as pf
 from .acceptance import checklist_lines
 from .branches import dirty_block, red_base_block
-from .cli_plan_batch import (  # the batch and edit-task helpers moved here; re-exported
-    _add_depends as _add_depends,
-)
-from .cli_plan_batch import (
-    _after_depends as _after_depends,
-)
-from .cli_plan_batch import (
-    _apply_fields as _apply_fields,
-)
-from .cli_plan_batch import (
-    _check_dep as _check_dep,
-)
-from .cli_plan_batch import (
-    _check_new_paths as _check_new_paths,
-)
-from .cli_plan_batch import (
-    _depends_report as _depends_report,
-)
-from .cli_plan_batch import (
-    _restore as _restore,
-)
-from .cli_plan_batch import (
-    _snapshot as _snapshot,
-)
 from .cli_plan_check import cmd_check, cmd_rewave
-from .cli_plan_check import report_check as _report_check  # re-exported: cmd_amend and the split test use the old name
 from .configuration import (
     BLOCKED_FILE,
     EXIT_BLOCKED,
@@ -278,7 +254,7 @@ def _add_task(a):
 
 
 def _batch_args(a, i, t):
-    return cli_plan_batch._batch_args(a, i, t, build)
+    return cli_plan_batch.batch_args(a, i, t, build)
 
 
 def cmd_batch(a) -> int:
@@ -304,13 +280,13 @@ def cmd_edit_task(a) -> int:
     ents = pf.read_entries(d)
     e = next((x for x in ents if x["id"] == tid), None)
     had_deps = any(x["depends"] for x in ents)
-    moved = _add_depends(d, ents, e, tid, a.depends) if a.depends else []
+    moved = cli_plan_batch.add_depends(d, ents, e, tid, a.depends) if a.depends else []
     if e and a.depends == "":  # --depends "" clears the dependencies of the task (TASKS.md and its Depends line)
         e["depends"] = []
-    write_text(f, _apply_fields(d, ents, e, tid, zip(a.field, a.value, strict=False), read_text(f)))
+    write_text(f, cli_plan_batch.apply_fields(d, ents, e, tid, zip(a.field, a.value, strict=False), read_text(f)))
     if e:
         pf.write_tasks(d, ents)
-    _after_depends(d, ents, e, moved, had_deps, a.depends is not None)
+    cli_plan_batch.after_depends(d, ents, e, moved, had_deps, a.depends is not None)
     return 0
 
 
@@ -325,7 +301,7 @@ def cmd_amend(a) -> int:
     amend_phase(a, pf.read_phases(a))
     d = pf.feature_dir(a)
     n, probs = plan_check_feature.check_feature(a, d)
-    return _report_check(d, n, probs)
+    return cli_plan_check.report_check(d, n, probs)
 
 
 def cmd_acceptance(a) -> int:

@@ -161,7 +161,7 @@ class FlagResolved(unittest.TestCase):
             rep.write_text("VERDICT: DONE\nRESOLVED: a.py: dev: other side contained\nnoise\n")
             log.write_text(json.dumps({"ev": "report", "task": "merge-fix-w1", "file": str(rep)}) + "\n")
             with mock.patch.object(graph_merge_fix, "paths", return_value=(d, str(log))):
-                graph_merge_fix._flag_resolved(SimpleNamespace(), 1)
+                graph_merge_fix.flag_resolved(SimpleNamespace(), 1)
             evs = [json.loads(x) for x in log.read_text().splitlines()]
             self.assertEqual([e["ev"] for e in evs], ["report", "resolved"])
             self.assertIn("a.py: dev", evs[1]["line"])

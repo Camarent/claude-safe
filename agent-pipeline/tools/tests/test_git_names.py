@@ -1,4 +1,4 @@
-"""Changed-file lists from git must survive names with spaces and non-ASCII (lpcall.added_ranges, plan_context.modified_files)."""
+"""Changed-file lists from git must survive names with spaces and non-ASCII (lpcall.added_ranges, stage_recall.modified_files)."""
 
 import os
 import subprocess
@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import plan_context as pc
+from pipeline import stage_recall
 from search import lpcall
 
 NAME = "a b é.txt"
@@ -40,7 +40,7 @@ class ChangedNameTests(unittest.TestCase):
         return r.stdout
 
     def test_modified_files_keeps_spaces_and_non_ascii(self):
-        self.assertEqual(pc.modified_files(self.repo, self.base, self.head), [NAME])
+        self.assertEqual(stage_recall.modified_files(self.repo, self.base, self.head), [NAME])
 
     def test_changed_files_keeps_spaces_and_non_ascii(self):
         self.assertEqual(lpcall.changed_files(self.repo, self.base, self.head), [NAME])

@@ -174,7 +174,7 @@ class SupersetScript(GitScenario):
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": self.d}})  # the superset check reads it here
         self.patch(graph, "_unmerged_done", return_value=[])
-        self.patch(graph_merge_steps, "_already_merged", return_value=False)
+        self.patch(graph_merge_fix, "already_merged", return_value=False)
         self.patch(graph_merge_steps, "run_index", return_value=0)
 
     def test_superset_on_stage_runs_script_step_to_remove_worktrees(self):

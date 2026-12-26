@@ -67,13 +67,13 @@ def red_base_block(a) -> str:
     Skipped: dry runs, the setting off, no gates, a resume (the work branch has work), and a HEAD whose gates already ran green (marker)."""
     if getattr(a, "dry_run", False):
         return ""
-    from .graph import _name
+    from .graph_merge_fix import stage_name
 
     cfg = project(a.dir)
     if cfg.get(PREFLIGHT_KEY) is False:
         return ""
     repo = repo_dir(a.dir, cfg)
-    root = _name(a).split("/phases/")[0]  # a phase stage (feature/phases/NN-x) keeps its work under the feature folder
+    root = stage_name(a).split("/phases/")[0]  # a phase stage (feature/phases/NN-x) keeps its work under the feature folder
     folder = os.path.join(a.dir, WORK_DIR, root)
     if any(ORCH_LOG in files for _, _, files in os.walk(folder)):
         return ""

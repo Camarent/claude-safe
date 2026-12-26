@@ -70,7 +70,7 @@ class Base(unittest.TestCase):
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})  # the superset check reads it here
         self.patch(graph, "_empty_job_removed", return_value=False)  # the job branch of task-1 is still there: never merged
-        self.patch(graph_merge_steps, "_already_merged", return_value=False)
+        self.patch(graph_merge_fix, "already_merged", return_value=False)
         self.patch(graph_merge_steps, "run_index", return_value=0)
 
     def patch(self, *a, **kw):
@@ -136,12 +136,12 @@ class WaveClosedByRemerge(Base):
         for sid, verdict in (("merge-w1-g1", "FAIL"), ("merge-w1-p1", "DONE"), ("merge-w1-late", "DONE")):
             with self.subTest(sid):
                 evs = done("merge-w1", "a1", "script", "FAIL") + done(sid, "a2", "script", verdict)
-                self.assertFalse(graph_merge_steps._ladder_done(evs, 1))
+                self.assertFalse(graph_merge_steps.ladder_done(evs, 1))
 
 
 class AlreadyMerged(Base):
     def test_branch_content_already_in_work_branch_is_not_dispatched(self):
-        self.patch(graph_merge_steps, "_already_merged", return_value=True)
+        self.patch(graph_merge_fix, "already_merged", return_value=True)
         self.patch(graph, "_unmerged_done", return_value=[])
         self.log(*passed("task-1", "a1"))
         d = self.first()

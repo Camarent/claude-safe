@@ -14,7 +14,7 @@ from .configuration import (
     REGEX_GREP_RECURSIVE_LONG,
     REGEX_GREP_VALUE_OPTS,
 )
-from .plan_commands import _strip_wrappers
+from .plan_commands import strip_wrappers
 from .shellwords import short_flag, split_commands
 from .util import read_text
 
@@ -28,7 +28,7 @@ def _commands_of(clause):
 def _grep_parts(cmd):
     """-> (pattern, paths, recursive, fixed) of one grep command part; None when the part does not start with grep (after wrappers), or its words do not parse."""
     try:
-        words = _strip_wrappers(shlex.split(cmd))
+        words = strip_wrappers(shlex.split(cmd))
     except ValueError:
         return None
     if not words or words[0] != "grep":

@@ -89,7 +89,7 @@ from .configuration import (
 from .ctx import Ctx
 from .driver_probe import other_driver as other_driver  # re-exported: cli_feature and the tests call cli_wave.other_driver
 from .plan_gaps_open import open_gaps
-from .plan_stage_finished import _cleanup_done as _cleanup_done
+from .plan_stage_finished import cleanup_done
 from .run import Run
 from .tasks import parse_tasks
 from .util import add_subcommand, append_event, paths, read_jsonl, swallowed, unreported
@@ -264,7 +264,7 @@ def _closed_by_merged_pr(a) -> bool:
         return False
     w, log = paths(a)
     tasks_file = os.path.join(w, TASKS_FILE)
-    if os.path.exists(tasks_file) and parse_tasks(tasks_file) and not _cleanup_done(log, tasks_file):
+    if os.path.exists(tasks_file) and parse_tasks(tasks_file) and not cleanup_done(log, tasks_file):
         print(f"PR of {br} is merged, but the stage has tasks and no cleanup: the run goes on")
         return False
     print(entry.done_line(f"PR of {br} is merged: stage closed out"))

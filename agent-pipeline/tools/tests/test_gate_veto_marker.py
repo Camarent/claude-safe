@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import escalation_gate, plan_context
+from localmodel import escalation_gate, plan_context, plan_context_parts
 from pipeline import phase_context, stage_recall, steps_gate
 from pipeline.configuration import LOCAL_MODEL_DOWN_MARKER
 
@@ -72,7 +72,7 @@ class GateVetoMarkerTest(unittest.TestCase):
 
     def _model_down_digest(self):
         """The file-digest lines as plan_context._model_digest writes them when model_files raises OSError (the local model is down)."""
-        with mock.patch.object(plan_context, "model_files", side_effect=OSError("local model down")):
+        with mock.patch.object(plan_context_parts, "model_files", side_effect=OSError("local model down")):
             return plan_context._model_digest(self.d, [self.d], "goal\npath", {})
 
     def test_phase_digest_falls_back_on_the_real_model_down_digest(self):
@@ -86,7 +86,7 @@ class GateVetoMarkerTest(unittest.TestCase):
         with (
             mock.patch.object(plan_context, "strata_up", return_value=True),
             mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
-            mock.patch.object(plan_context, "model_files", side_effect=OSError("local model down")),
+            mock.patch.object(plan_context_parts, "model_files", side_effect=OSError("local model down")),
         ):
             lines = plan_context._phase_digest(self.d, "goal\npath", {"mode": "section"}, fallback=fallback)
         self.assertEqual(len(calls), 1)

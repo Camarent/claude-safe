@@ -1,4 +1,4 @@
-"""C1/C2: after a merger DONE report, _merger_path accepts it only when every job branch of the wave is an ancestor of the stage branch (_all_ancestors); a missing one turns the DONE into a FAIL-like continue (merge-w<N>-2 runs again)."""
+"""C1/C2: after a merger DONE report, merger_path accepts it only when every job branch of the wave is an ancestor of the stage branch (_all_ancestors); a missing one turns the DONE into a FAIL-like continue (merge-w<N>-2 runs again)."""
 
 import os
 import subprocess
@@ -32,8 +32,8 @@ class AncestorCheck(gmu.Base):
         self.patch(graph_merge_steps, "_has_job_branches", return_value=True)
         self.patch(graph_merge_steps, "job_info", side_effect=self.info)
         self.patch(graph_merge_fix, "job_info", side_effect=self.info)  # _job_branches reads it here
-        self.patch(graph_merge_fix, "_already_merged", return_value=False)
-        self.patch(graph_merge_steps, "_already_merged", return_value=False)
+        self.patch(graph_merge_fix, "already_merged", return_value=False)
+        self.patch(graph_merge_fix, "already_merged", return_value=False)
         self.patch(graph, "_unmerged_done", return_value=[])
         self.patch(graph_merge_steps, "run_index", return_value=0)
 

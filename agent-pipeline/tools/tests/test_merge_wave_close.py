@@ -10,7 +10,7 @@ sys.path.insert(0, TOOLS)
 import merge_wave
 import wt
 from pipeline.configuration import DONE, MERGE_STEP_PREFIX
-from pipeline.graph_merge_steps import _step_satisfied
+from pipeline.graph_merge_steps import step_satisfied
 from pipeline.util import append_event, read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -222,7 +222,7 @@ class CloseWaveTest(unittest.TestCase):
         self.assertEqual(ev[0]["why"], "repair")
         self.assertTrue(ev[0]["id"].startswith("close-merge-w1-"))
         self.assertEqual(ev[0]["file"], rep)
-        self.assertTrue(_step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1"))
+        self.assertTrue(step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1"))
 
     def test_second_call_is_done_without_event_or_commit(self):
         self._repair()
@@ -262,7 +262,7 @@ class CloseWaveTest(unittest.TestCase):
         ev = [e for e in read_jsonl(self.log) if e["ev"] == "report" and e.get("task") == f"{MERGE_STEP_PREFIX}1-late" and e.get("verdict") == DONE]
         self.assertEqual(len(ev), 1)
         self.assertEqual(ev[0]["file"], rep)
-        self.assertTrue(_step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1-late"))
+        self.assertTrue(step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1-late"))
 
     def test_second_call_after_late_close_is_done_without_change(self):
         self._late_red()
@@ -312,7 +312,7 @@ class CloseWaveTest(unittest.TestCase):
         ev = self._done_for(f"{MERGE_STEP_PREFIX}1-p1")
         self.assertEqual(len(ev), 1)
         self.assertEqual(ev[0]["file"], rep)
-        self.assertTrue(_step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1-p1"))
+        self.assertTrue(step_satisfied(read_jsonl(self.log), f"{MERGE_STEP_PREFIX}1-p1"))
 
     def test_wave_member_the_partial_did_not_take_neither_blocks_nor_gets_recorded(self):
         self._fresh_log()

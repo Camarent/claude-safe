@@ -35,7 +35,7 @@ from .configuration import (
 )
 from .generated import generated_among, marker
 from .plan_files import paths_in, task_type
-from .plan_pins import _is_test_path, _referencing_tests, check_pinned_tests
+from .plan_pins import check_pinned_tests, is_test_path, referencing_tests
 from .stagedir import workspace_of
 from .util import read_text
 from .worktree import nested_repo_of, nested_repos
@@ -187,7 +187,7 @@ def check_affected_tests(d, tid, repo=None) -> list[str]:
         return []
     out = check_pinned_tests(d, tid, repo)  # `pins:` errors ride with this check
     paths = [p for p in paths_in(text) if not p.endswith("/") and not glob.has_magic(p)]
-    src = [p for p in paths if p.endswith(AFFECTED_CODE_EXTS) and not _is_test_path(p)]
+    src = [p for p in paths if p.endswith(AFFECTED_CODE_EXTS) and not is_test_path(p)]
     if not src:
         return out
     rels = ["", *nested_repos(repo)]
@@ -204,7 +204,7 @@ def _unlisted_users(repo, rels, p, stem, text):
     if len(stem) < AFFECTED_MIN_STEM:
         return []
     users = [
-        t for t in _referencing_tests(repo, rels, stem) if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(t))
+        t for t in referencing_tests(repo, rels, stem) if re.fullmatch(AFFECTED_TEST_NAME_RE, os.path.basename(t))
     ]  # a page helper is no test: `affected-entry:` refuses it under Affected tests
     if len(users) > AFFECTED_MAX_TESTS:
         return []

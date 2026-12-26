@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import plan_context, prereview
+from localmodel import plan_context, plan_context_parts, prereview
 from pipeline import audit_phases, briefs_leads, metrics, stage_recall, steps_gate
 from pipeline import phase_context as pipeline_phase_context
 from pipeline import session as session_mod
@@ -85,7 +85,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         _a, fallback = self._haiku(c, session)
         with (
             mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
-            mock.patch.object(plan_context, "model_files", side_effect=RuntimeError("model gone")),
+            mock.patch.object(plan_context_parts, "model_files", side_effect=RuntimeError("model gone")),
             mock.patch("search.leadparts.outline_lines", return_value=[]),
             mock.patch("search.leadparts.symbol_lines", return_value=[]),
         ):
@@ -99,7 +99,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         calls: list[list[str]] = []
         with (
             mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
-            mock.patch.object(plan_context, "model_files", side_effect=RuntimeError("model gone")),
+            mock.patch.object(plan_context_parts, "model_files", side_effect=RuntimeError("model gone")),
         ):
             lines = plan_context._phase_digest(self.d, "goal text", {"mode": "section"}, fallback=None)
         self.assertTrue(any(ln.startswith("(local model down") for ln in lines))

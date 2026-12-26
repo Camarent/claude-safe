@@ -54,7 +54,7 @@ from pipeline.configuration import (
     test_env,
     work_branch,
 )
-from pipeline.graph_merge_steps import _ladder_done, _late_batches
+from pipeline.graph_merge_steps import ladder_done, late_batches
 from pipeline.tasks import parse_tasks
 from pipeline.util import add_common_args, append_event, read_jsonl, write_text
 from pipeline.worktree_base import LINK
@@ -364,7 +364,7 @@ def _close_gates(a_dir, stage, members, cfg, repo, runner, lines) -> tuple[str, 
     return _merged_tests_step(a_dir, stage, merged, cfg, repo, runner, lines)
 
 
-PARTIAL_TAG = r"-p\d+"  # ladder tag of a partial merge (graph_merge_steps._partial_merge): `merge-w<N>-p<k>`
+PARTIAL_TAG = r"-p\d+"  # ladder tag of a partial merge (graph_merge_steps.partial_merge): `merge-w<N>-p<k>`
 
 
 def _partial_tags(evs, wave) -> list[tuple[int, str]]:
@@ -381,13 +381,13 @@ def _partial_tags(evs, wave) -> list[tuple[int, str]]:
 def _open_tag(evs, wave) -> str | None:
     """The ladder tag --close-wave repairs: the newest partial or late ladder that has reports and is not done, else the wave ladder (""). None when no ladder of the wave is open."""
     partials = _partial_tags(evs, wave)
-    late = [(i, tag) for i, tag, _ in _late_batches(evs, wave)]
+    late = [(i, tag) for i, tag, _ in late_batches(evs, wave)]
     for _, tag in sorted([*late, *partials], reverse=True):
-        if _ladder(evs, wave, tag) and not _ladder_done(evs, wave, tag):
+        if _ladder(evs, wave, tag) and not ladder_done(evs, wave, tag):
             return tag
-    if _ladder_done(evs, wave):
+    if ladder_done(evs, wave):
         return None
-    if not _ladder(evs, wave) and any(_ladder_done(evs, wave, tag) for _, tag in partials):
+    if not _ladder(evs, wave) and any(ladder_done(evs, wave, tag) for _, tag in partials):
         return None  # the partial merge was repaired and the wave merge never ran: no ladder is open
     return ""
 

@@ -9,8 +9,8 @@ PLR0913	agent-pipeline/tools/pipeline/audit_format.py	_audit_prompt	1
 PLR0913	agent-pipeline/tools/pipeline/audit_phases.py	_audit_step	1
 PLR0913	agent-pipeline/tools/pipeline/audit_phases.py	_fix_phases	1
 PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	_after_fix_merge	1
-PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	_fix_gate	1
-PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	_merger_path	1
+PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	fix_gate	1
+PLR0913	agent-pipeline/tools/pipeline/graph_merge_fix.py	merger_path	1
 PLR0913	agent-pipeline/tools/pipeline/pr_ready.py	ready_text	1
 PLR0913	agent-pipeline/tools/pipeline/pr_release.py	_write_bump	1
 PLR0913	agent-pipeline/tools/pipeline/provider_vibe.py	_outcome	1

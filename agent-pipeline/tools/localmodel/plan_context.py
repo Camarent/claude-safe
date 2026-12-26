@@ -27,97 +27,19 @@ from pipeline import phase_context as _phase
 from pipeline.configuration import LOCAL_MODEL_DOWN_MARKER, WORK_DIR
 from pipeline.context_fallback import context_fallback
 from pipeline.ctx import Ctx
-from pipeline.phase_context import _plan_rows, _read
+from pipeline.phase_context import _plan_rows
 from pipeline.plan_files import PATH_FILE
 from pipeline.prompt_move import is_prompt_note_path
 from pipeline.run import Run
-from pipeline.stage_recall import (
-    all_recall,
-    context_paths,
-    covered,
-    find_context_file,
-    live_recall,
-    modified_files,
-    named_count,
-    pack_paths,
-    pack_sections,
-    stage_context,
-    task_info,
-)
+from pipeline.stage_recall import stage_context
 from pipeline.util import swallowed
-from search.ctx_config import CTX_DEFAULTS, ctx_config, ensure_index, indexed_repos, pick_root, pick_roots
+from search.ctx_config import CTX_DEFAULTS, ctx_config, ensure_index, pick_roots
 from search.leadparts import outline_lines, symbol_lines
-from search.leads_docs import (
-    DESCRIBED,
-    code_files,
-    digest,
-    doc_mentions,
-    group_of,
-    top_line,
-    with_docs,
-    with_tests,
-)
+from search.leads_docs import digest, with_docs, with_tests
 from search.lpcall import git_text, lp
 from search.strata import strata_up
 
-from localmodel.plan_context_parts import (
-    BATCH_ASK,
-    BATCH_THINKING,
-    FALLBACK_BUDGET_S,
-    NAMING_ASK,
-    NAMING_HEAD,
-    _batch_files,
-    _listed_files,
-    _load_cache,
-    _name_batch,
-    _name_section,
-    _path_of,
-    _save_cache,
-    _section_votes,
-    model_files,
-    naming_key,
-    sections,
-)
-
-# Re-exports: callers and tests reach these names through plan_context; the module itself does not use them.
-__all__ = [
-    "DESCRIBED",
-    "_read",
-    "all_recall",
-    "code_files",
-    "context_paths",
-    "covered",
-    "doc_mentions",
-    "find_context_file",
-    "group_of",
-    "indexed_repos",
-    "live_recall",
-    "modified_files",
-    "named_count",
-    "pack_paths",
-    "pack_sections",
-    "pick_root",
-    "task_info",
-    "top_line",
-    # re-exports of localmodel.plan_context_parts: the naming group
-    "BATCH_ASK",
-    "BATCH_THINKING",
-    "FALLBACK_BUDGET_S",
-    "NAMING_ASK",
-    "NAMING_HEAD",
-    "_batch_files",
-    "_listed_files",
-    "_load_cache",
-    "_name_batch",
-    "_name_section",
-    "_path_of",
-    "_save_cache",
-    "_section_votes",
-    "model_files",
-    "naming_key",
-    "sections",
-]
-
+from localmodel import plan_context_parts
 
 OUTLINED = 6  # code files whose symbols are listed
 
@@ -171,7 +93,7 @@ def _goal_one(repo, text, cfg):
     t0 = time.time()
     lines, t_index = _lead_sections(repo, text, t0)
     t1 = time.time()
-    named = model_files(repo, text, cfg)
+    named = plan_context_parts.model_files(repo, text, cfg)
     lines += ["", f"## files the local model names for each request section (repo {os.path.basename(repo)}; exist, read the ones you need)"]
     lines += digest(repo, with_tests(repo, with_docs(repo, named))) or ["(none)"]
     out = outline_lines(repo, [f for f in named if f.endswith((".py", ".js", ".rs", ".ts"))][:OUTLINED])
@@ -353,7 +275,7 @@ def _model_digest(repo, roots, text, cfg):
     lines = []
     for root in roots:
         try:
-            named = model_files(root, text, cfg)
+            named = plan_context_parts.model_files(root, text, cfg)
         except Exception as e:  # noqa: BLE001  # KEEP: Strata or index trouble of any type never fails the planner
             lines.append(f"({LOCAL_MODEL_DOWN_MARKER}: {str(e)[:80]})")
             continue

@@ -62,7 +62,6 @@ from .plan_check_task_rules import (
 from .plan_check_test_lines import check_test_lines
 from .plan_commands import command_findings
 from .plan_entry_paths import AFFECTED_PATH_RE as AFFECTED_PATH_RE
-from .plan_entry_paths import _basename_in_repo as _basename_in_repo
 from .plan_entry_paths import check_affected_entries
 from .plan_files import (
     PATH_DIRS,

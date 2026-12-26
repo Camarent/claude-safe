@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, graph_merge_steps
+from pipeline import graph, graph_merge_fix, graph_merge_steps
 from pipeline.configuration import DONE, LANDING_STEPS
 from pipeline.steps import step
 from tests.support.graph_units import NOFLAGS, Base, done, ev, passed
@@ -33,7 +33,7 @@ class LandingCutoff(Base):
     def test_landed_stage_asks_instead_of_dispatching_the_wave_merge(self):
         self.tasks(NO_INDEX)
         self.log(*passed("task-1", "a1"), *done(LANDING_STEPS[1], "a3", "script"))
-        self.patch(graph_merge_steps, "_already_merged", return_value=False)  # git says: wave 1 not merged
+        self.patch(graph_merge_fix, "already_merged", return_value=False)  # git says: wave 1 not merged
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
         self.assertNotIn("dispatches", r)
@@ -43,7 +43,7 @@ class LandingCutoff(Base):
     def test_replayed_wave_stays_merged_after_its_branches_are_cleaned_up(self):
         self.tasks(NO_INDEX)
         self.log(*passed("task-1", "a1"), *passed("task-2", "a3"))
-        already = self.patch(graph_merge_steps, "_already_merged", return_value=True)
+        already = self.patch(graph_merge_fix, "already_merged", return_value=True)
         graph.decide(self.a)  # first pass: the job branch is an ancestor, so the wave gets a durable skip
         self.assertEqual(len(self.skips()), 1)
         already.return_value = False  # later pass: squash merge and branch cleanup make git say "not merged"
@@ -53,7 +53,7 @@ class LandingCutoff(Base):
     def test_final_steps_wait_while_the_wave_merge_is_open(self):
         self.tasks(NO_INDEX)
         self.log(*passed("task-1", "a1"), *passed("task-2", "a3"))
-        self.patch(graph_merge_steps, "_already_merged", return_value=False)
+        self.patch(graph_merge_fix, "already_merged", return_value=False)
         r = graph.decide(self.a)
         self.assertEqual(self.dispatch_ids(r), [MERGE_W1])
         for sid in FINAL_STEPS:

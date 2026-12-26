@@ -39,7 +39,7 @@ def _segments(cmd):
     return out
 
 
-def _strip_wrappers(words):
+def strip_wrappers(words):
     """-> WORDS without the leading wrapper words (`cs-qrun --`, `python3 -I`, `node`, `bash`) and their option words."""
     i = 0
     while i < len(words) and os.path.basename(words[i]) in CMD_WRAPPERS:
@@ -125,7 +125,7 @@ def _bare_candidate(args, i):
 
 def _segment_findings(label, words, repo, dirs, produced):
     """-> findings for one segment (already split): wrappers stripped, then the executable and the arguments."""
-    stripped = _strip_wrappers(words)
+    stripped = strip_wrappers(words)
     wrapped = len(stripped) < len(words)
     words = stripped
     if not words or words[0].startswith("-") or _dynamic(words[0]):

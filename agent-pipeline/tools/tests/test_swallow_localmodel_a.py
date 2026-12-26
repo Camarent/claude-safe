@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import agent_files, askmodel, escalation_gate, plan_context
+from localmodel import agent_files, askmodel, escalation_gate, plan_context_parts
 
 
 def _boom(*_args, **_kwargs):
@@ -100,8 +100,8 @@ class SwallowedLocalmodelTest(unittest.TestCase):
 
     def test_save_cache_failure_logs(self):
         Path(self.d, "file").write_text("", encoding="utf-8")  # a file where the cache folder should be
-        _, err = self._run_quiet(plan_context._save_cache, os.path.join(self.d, "file", "cache.json"), {})
-        self.assertIn("swallowed in plan_context._save_cache: FileExistsError", err)
+        _, err = self._run_quiet(plan_context_parts.save_cache, os.path.join(self.d, "file", "cache.json"), {})
+        self.assertIn("swallowed in plan_context_parts.save_cache: FileExistsError", err)
 
 
 if __name__ == "__main__":

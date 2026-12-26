@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pipeline import cli_wave, driver, graph, graph_batch
+from pipeline import cli_wave, driver, graph, graph_batch, graph_merge_steps
 from pipeline.configuration import AUDIT_HISTORY_DIR, AUDIT_HISTORY_INDEX, SCRIPT_OUTPUT_MAX
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -144,7 +144,7 @@ class BlockedTaskRun(unittest.TestCase):
     def test_no_depends_stage_merges_nothing_while_a_task_is_blocked(self):
         self.tasks = [{"id": "t1", "wave": 1, "depends": []}, {"id": "t2", "wave": 1, "depends": []}]  # t1 blocked, t2 finished
         self.done.add("t2")
-        with mock.patch.object(graph, "_partial_merge", return_value=None) as partial:
+        with mock.patch.object(graph_merge_steps, "partial_merge", return_value=None) as partial:
             r = self._run_until_settled({"merge": True})
         partial.assert_not_called()  # without Depends lines the merge waits until every task is settled
         self.assertEqual(r["action"], "ask_main")
