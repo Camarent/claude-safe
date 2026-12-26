@@ -81,5 +81,88 @@ class DependsLineProblems(unittest.TestCase):
         self.assertIn(f"{TASK_4}: TASKS.md depends on {TASK_3} but {TASK_4}.md has no Depends line", got)
 
 
+def task_with(predicted, done):
+    """A task file text with a Predicted paths line and a Done line; the Test line names no path."""
+    return f"Predicted paths: {predicted}\nTest: cs-qrun -- pytest -q\nDone: {done}\n"
+
+
+def base_repo(rel_paths):
+    """A repo dir holding an empty file for each relative path (the files that exist on the base) -> dir path."""
+    d = Path(tracked_mkdtemp())
+    for rel in rel_paths:
+        (d / rel).parent.mkdir(parents=True, exist_ok=True)
+        (d / rel).write_text("", encoding="utf-8")
+    return str(d)
+
+
+class TestAndDonePathsClosure(unittest.TestCase):
+    """A path the Test or Done line of a task names, that another task predicts outside the depends closure."""
+
+    def test_done_path_missing_on_base_and_produced_outside_closure_is_a_problem(self):
+        d = stage({f"{TASK_2}.md": task_with("src/base.py", "none"), f"{TASK_3}.md": task_with("a.py", "reads src/base.py")})
+        got = depends_line_problems(d, [ent(TASK_3)], [ent(TASK_2), ent(TASK_3)], repo=base_repo([]))
+        self.assertEqual(
+            got,
+            [f"{TASK_3}: reads src/base.py, which {TASK_2} produces, but {TASK_2} is not in {TASK_3}'s depends closure: add it to Depends"],
+        )
+
+    def test_done_path_on_a_continuation_line_is_read(self):
+        d = stage({f"{TASK_2}.md": task_with("src/base.py", "none"), f"{TASK_3}.md": task_with("a.py", "all hold.\nC1: reads src/base.py")})
+        got = depends_line_problems(d, [ent(TASK_3)], [ent(TASK_2), ent(TASK_3)], repo=base_repo([]))
+        self.assertEqual(len(got), 1)
+        self.assertIn("src/base.py", got[0])
+
+    def test_done_path_both_tasks_predict_and_exists_on_base_is_a_problem(self):
+        d = stage({f"{TASK_2}.md": task_with("src/shared.py", "none"), f"{TASK_3}.md": task_with("src/shared.py", "reads src/shared.py")})
+        got = depends_line_problems(d, [ent(TASK_3)], [ent(TASK_2), ent(TASK_3)], repo=base_repo(["src/shared.py"]))
+        self.assertEqual(len(got), 1)
+        self.assertIn("src/shared.py", got[0])
+
+    def test_done_path_only_read_and_existing_on_base_is_not_a_problem(self):
+        d = stage({f"{TASK_2}.md": task_with("src/base.py", "none"), f"{TASK_3}.md": task_with("a.py", "reads src/base.py")})
+        got = depends_line_problems(d, [ent(TASK_3)], [ent(TASK_2), ent(TASK_3)], repo=base_repo(["src/base.py"]))
+        self.assertEqual(got, [])
+
+    def test_done_path_produced_inside_depends_closure_is_not_a_problem(self):
+        d = stage(
+            {
+                f"{TASK_2}.md": task_with("src/base.py", "none"),
+                f"{TASK_3}.md": f"Depends: {TASK_2}\n" + task_with("a.py", "reads src/base.py"),
+            }
+        )
+        got = depends_line_problems(d, [ent(TASK_3, [TASK_2])], [ent(TASK_2), ent(TASK_3, [TASK_2])], repo=base_repo([]))
+        self.assertEqual(got, [])
+
+    def test_test_path_only_on_test_line_missing_on_base_is_a_problem(self):
+        d = stage(
+            {f"{TASK_2}.md": task_with("src/base.py", "none"), f"{TASK_3}.md": "Predicted paths: a.py\nTest: cs-qrun -- pytest src/base.py\nDone: none\n"}
+        )
+        got = depends_line_problems(d, [ent(TASK_3)], [ent(TASK_2), ent(TASK_3)], repo=base_repo([]))
+        self.assertEqual(
+            got,
+            [f"{TASK_3}: reads src/base.py, which {TASK_2} produces, but {TASK_2} is not in {TASK_3}'s depends closure: add it to Depends"],
+        )
+
+    def test_done_path_missing_on_base_produced_by_a_task_depending_on_this_one_is_not_a_problem(self):
+        # task-2 reads src/new.py; task-3 depends on task-2 and produces it: a Depends line on task-3 would cycle
+        d = stage({f"{TASK_2}.md": task_with("a.py", "reads src/new.py"), f"{TASK_3}.md": f"Depends: {TASK_2}\n" + task_with("src/new.py", "none")})
+        got = depends_line_problems(d, [ent(TASK_2)], [ent(TASK_2), ent(TASK_3, [TASK_2])], repo=base_repo([]))
+        self.assertEqual(got, [])
+
+    def test_both_predict_and_other_depends_on_this_one_is_not_a_problem(self):
+        d = stage(
+            {f"{TASK_2}.md": task_with("src/shared.py", "reads src/shared.py"), f"{TASK_3}.md": f"Depends: {TASK_2}\n" + task_with("src/shared.py", "none")}
+        )
+        got = depends_line_problems(d, [ent(TASK_2)], [ent(TASK_2), ent(TASK_3, [TASK_2])], repo=base_repo(["src/shared.py"]))
+        self.assertEqual(got, [])
+
+    def test_task_file_problems_looks_paths_up_in_the_base_repo(self):
+        # the repo arg reaches the closure check: src/base.py exists on the base, so reading it gives no finding
+        d = stage({f"{TASK_2}.md": task_with("src/base.py", "none"), f"{TASK_3}.md": task_with("a.py", "reads src/base.py")})
+        e2, e3 = ent(TASK_2), ent(TASK_3)
+        got = plan_check._task_file_problems(d, e3, [e2, e3], base_repo(["src/base.py"]), [], None, [])
+        self.assertFalse([m for m in got if "produces, but" in m], got)
+
+
 if __name__ == "__main__":
     unittest.main()
