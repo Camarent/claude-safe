@@ -1181,10 +1181,6 @@ E501	agent-pipeline/tools/retro/retro_gate_lines.py	gate_lines	1
 E501	agent-pipeline/tools/retro/retro_gate_lines.py	prereview_lines	2
 E501	agent-pipeline/tools/retro/retro_gate_lines.py	recall_lines	2
 E501	agent-pipeline/tools/retro/retro_gate_lines.py	resolved_lines	1
-E501	agent-pipeline/tools/retro/retro_numbers.py	<module>	1
-E501	agent-pipeline/tools/retro/retro_numbers.py	digest_check	2
-E501	agent-pipeline/tools/retro/retro_numbers.py	explore_ratio	1
-E501	agent-pipeline/tools/retro/retro_numbers.py	lead_agent_events	1
 E501	agent-pipeline/tools/retro/retro_waves.py	<module>	1
 E501	agent-pipeline/tools/retro/retro_waves.py	_context_event_signals	1
 E501	agent-pipeline/tools/retro/role_lines.py	_calls	1

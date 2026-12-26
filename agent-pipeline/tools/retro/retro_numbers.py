@@ -3,7 +3,8 @@
 
     python3 -I /root/.claude/tools/retro/retro_numbers.py [DIR-or-jsonl ...] [--orch .work/S/orch.jsonl] [--out FILE]
 
-DIR defaults to <HOME>/projects (HOME from pipeline/configuration/paths.py). --orch limits the logs to those that started after the stage's first event (orch.jsonl events carry `t`).
+DIR defaults to <HOME>/projects (HOME from pipeline/configuration/paths.py).
+--orch limits the logs to those that started after the stage's first event (orch.jsonl events carry `t`).
 Prints `RETRO <signal>: <numbers>` for every tripped signal (or one `RETRO-NUMBERS: nothing tripped` line), then a short table.
 Context = input + cache_creation + cache_read tokens of one assistant message (the prompt size of that turn); peak per log.
 Cost = ledger.py weighted units. One turn = one message id (Claude Code logs one record per content block)."""
@@ -92,7 +93,11 @@ def explore_ratio(rows):
         return [
             (
                 "explore-ratio",
-                f"local.py find/nav {n} of {g + n} search calls ({n / (g + n):.0%}, goal >= {NAV_SHARE:.0%}), {o} offload calls (judge/review/bulk/pack/code); per role {role_ratios(rows)}; raw grep hits cost context tokens: check the NAV sentence in the prompts, and which roles grep most",
+                (
+                    f"local.py find/nav {n} of {g + n} search calls ({n / (g + n):.0%}, goal >= {NAV_SHARE:.0%}), "
+                    f"{o} offload calls (judge/review/bulk/pack/code); per role {role_ratios(rows)}; "
+                    "raw grep hits cost context tokens: check the NAV sentence in the prompts, and which roles grep most"
+                ),
             )
         ]
     return []
@@ -244,7 +249,8 @@ def _stage_lead_lines(a):
 
 
 def digest_check(metrics_path, digest_path):
-    """-> [("digest-stale", text)] when the sessions/USD in retro-digest.md differ from the `session` rows of metrics.jsonl (digest taken too early or without ops); [] when equal or a file is missing."""
+    """-> [("digest-stale", text)] when the sessions/USD in retro-digest.md differ from the `session` rows of metrics.jsonl
+    (digest taken too early or without ops); [] when equal or a file is missing."""
     if not (metrics_path and digest_path and os.path.exists(metrics_path) and os.path.exists(digest_path)):
         return []
     with open(digest_path, encoding="utf-8", errors="replace") as fh:
@@ -254,7 +260,10 @@ def digest_check(metrics_path, digest_path):
         return [
             (
                 "digest-stale",
-                f"retro-digest.md has {m.group(1)} sessions ${m.group(2)}, metrics.jsonl has {n} sessions ${usd:.2f}; rerun `ops_steps.py digest` at retro time",
+                (
+                    f"retro-digest.md has {m.group(1)} sessions ${m.group(2)}, "
+                    f"metrics.jsonl has {n} sessions ${usd:.2f}; rerun `ops_steps.py digest` at retro time"
+                ),
             )
         ]
     return []
@@ -301,7 +310,9 @@ def _new_unmatched(old, count):
 
 
 def lead_agent_events(metrics_path, orch_path, paths):
-    """Append one `lead-agent` event per agent a lead spawned inside the stage window (once per lead sid and agent), and a `lead-agent-unmatched` count when some logs could not be tied to the window; -> the rows written."""
+    """Append one `lead-agent` event per agent a lead spawned inside the stage window
+    (once per lead sid and agent), and a `lead-agent-unmatched` count when some logs
+    could not be tied to the window; -> the rows written."""
     lo, hi = _stage_window(orch_path)
     if not (metrics_path and hi):
         return []
