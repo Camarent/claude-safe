@@ -2,7 +2,7 @@
 """review_guard: PreToolUse hook for Edit, Write, NotebookEdit and Bash. Lets the reviewer run mutation checks in its scratch copy only.
 
 Active when the env var PIPELINE_REVIEW_DIR (pipeline.configuration.ENV_REVIEW_DIR) holds the job worktree path, and for any session whose hook input names the `reviewer` agent
-(`agent_type`): without the variable that session has no worktree, so it may write only report files and run no mutating command (fail closed). Every other session is untouched, except that Edit/Write/NotebookEdit naming a file in the main checkout from inside a linked worktree is denied (main_checkout_why).
+(`agent_type`): without the variable that session has no worktree, so it may write only report files and run no mutating command (fail closed). Every other session is untouched, except that Edit/Write/NotebookEdit naming a file in the main checkout from inside a linked worktree is denied (main_checkout_why). When pipeline.shellwords cannot be imported, every session is denied (fail closed), since the cuts are unknown.
 Then
 1. Edit/Write/NotebookEdit are allowed only for real paths (symlinks and `..` resolved) under the job worktree, or a report file `.work/<stage>/reports/<file>`;
 2. a Bash command is denied when it visibly writes outside the job worktree (`mktemp` may create files under the scratch dir env TMPDIR,
@@ -25,7 +25,23 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cmd_guard
 import denial_log
 from pipeline.configuration import ENV_REVIEW_DIR, SNIP_WRAPPER
-from pipeline.shellwords import short_flag, split_commands
+
+try:
+    from pipeline.shellwords import short_flag, split_commands
+
+    PARSER_FAILURE = ""
+except ImportError as err:  # fail closed: main() denies every call until the shared parser imports (a crashing hook does not block)
+    PARSER_FAILURE = f"review_guard: cannot import pipeline.shellwords ({err}); every call is denied until it imports again. Restore the tools directory."
+
+    def short_flag(arg, letters) -> bool:
+        """Placeholder used only when pipeline.shellwords cannot be imported (main() denies first)."""
+        return False
+
+    def split_commands(cmd, pipe=True, amp=True, newline=True) -> list[str]:
+        """Placeholder used only when pipeline.shellwords cannot be imported (main() denies first)."""
+        return [cmd]
+
+
 from review_guard_rules import (
     CONFIG_SCOPE_OPTS,
     DENIED_HEADS,
@@ -328,7 +344,15 @@ def log_denial(rule, data):
     denial_log.append(rule, command if isinstance(command, str) else "", cwd if isinstance(cwd, str) else os.getcwd())
 
 
+def _deny(reason):
+    """Print the PreToolUse deny decision for REASON."""
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}))
+
+
 def main():
+    if PARSER_FAILURE:
+        _deny(PARSER_FAILURE)
+        return 0
     root = os.environ.get(ENV_REVIEW_DIR)
     try:
         data = json.load(sys.stdin)
@@ -337,7 +361,7 @@ def main():
     why = main_checkout_deny(data)  # every session: a linked worktree never writes the main checkout
     if why:
         log_denial("main_checkout", data)
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}))
+        _deny(why)
         return 0
     if not root:
         if not (isinstance(data, dict) and _is_reviewer(data.get("agent_type"))):
@@ -350,7 +374,7 @@ def main():
     why = verdict(data, root)
     if why:
         log_denial("guard", data)
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}))
+        _deny(why)
     return 0
 
 

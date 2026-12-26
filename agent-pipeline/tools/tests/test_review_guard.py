@@ -481,5 +481,40 @@ class MainCheckoutTest(unittest.TestCase):
         self.assertIn("src/a.py", decision["permissionDecisionReason"])
 
 
+# the shared parser cannot be imported: the module name is blocked, as a missing install would block it
+BLOCK_SHELLWORDS = "import runpy, sys; sys.modules['pipeline.shellwords'] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+
+
+class ParserImportFailureTest(unittest.TestCase):
+    def _env(self):
+        return {k: v for k, v in os.environ.items() if k not in (ENV_REVIEW_DIR, ENV_SCRATCH_DIR, SCRATCH_ENV)}
+
+    def test_hook_denies_when_shellwords_fails_to_import(self):
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": os.sep})
+        p = subprocess.run(
+            [sys.executable, "-I", "-c", BLOCK_SHELLWORDS, GUARD],
+            check=False,
+            input=payload,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=self._env(),
+            cwd=os.sep,
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        decision = json.loads(p.stdout)["hookSpecificOutput"]
+        self.assertEqual(decision["permissionDecision"], "deny")
+        self.assertIn("cannot import pipeline.shellwords", decision["permissionDecisionReason"])
+
+    def test_safeshell_check_refuses_when_shellwords_fails_to_import(self):
+        snippet = (
+            "import sys; sys.modules['pipeline.shellwords'] = None; sys.path.insert(0, sys.argv[1]); "
+            "from localmodel import safeshell; print(safeshell.check('ls'))"
+        )
+        p = subprocess.run([sys.executable, "-I", "-c", snippet, TOOLS], check=False, capture_output=True, text=True, timeout=30, env=self._env(), cwd=os.sep)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("cannot import pipeline.shellwords", p.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -120,14 +120,24 @@ def _double_quote_step(cmd, i, stack: list[tuple[str | None, str]]) -> tuple[int
     return i + 1, '"'
 
 
-def _unquoted_step(cmd, i, stack: list[tuple[str | None, str]]) -> tuple[int, str | None, tuple[int, int] | None]:
-    """-> (next index, next quote state, cut span or None) for the character at I of CMD outside quotes: a backslash escapes the next character, `$'` opens an ANSI-C run, `'`/`\"` open a quote, `(` opens a body, a `)` or backtick that closes an open body restores its quote; a `|` is a pipe cut of 1 char and a `||` a cut of 2 chars."""
+def _escape_prefix_step(cmd, i) -> tuple[int, str | None] | None:
+    """-> (next index, next quote state) when the character at I of CMD outside quotes starts a two-character prefix: a backslash escapes the next character, `$$` is the PID (a whole word, so a following `'` opens a plain quote), and `$'` opens an ANSI-C run; None otherwise."""
     c = cmd[i]
     nxt = cmd[i + 1 : i + 2]
-    if c == "\\":
-        return i + 2, None, None
+    if c == "\\" or (c == "$" and nxt == "$"):
+        return i + 2, None
     if c == "$" and nxt == "'":
-        return i + 2, "$", None
+        return i + 2, "$"
+    return None
+
+
+def _unquoted_step(cmd, i, stack: list[tuple[str | None, str]]) -> tuple[int, str | None, tuple[int, int] | None]:
+    """-> (next index, next quote state, cut span or None) for the character at I of CMD outside quotes: a backslash escapes the next character, `$'` opens an ANSI-C run, `'`/`\"` open a quote, `(` opens a body, a `)` or backtick that closes an open body restores its quote; a `|` is a pipe cut of 1 char and a `||` a cut of 2 chars."""
+    prefix = _escape_prefix_step(cmd, i)
+    if prefix is not None:
+        return prefix[0], prefix[1], None
+    c = cmd[i]
+    nxt = cmd[i + 1 : i + 2]
     if c in "'\"":
         return i + 1, c, None
     if c == "(":

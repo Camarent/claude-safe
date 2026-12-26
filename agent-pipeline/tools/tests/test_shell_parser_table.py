@@ -172,7 +172,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "shellwords.split_commands": ["ls", "rm x"],
             "shellwords.segments_of": ["ls", "rm x"],
             "cmd_guard.unquoted_segments": ["ls", "rm x"],
-            "safeshell._simple_commands": ["ls rm x"],
+            "safeshell._simple_commands": ["ls", "rm x"],
             "prepare_checks._segments": ["ls", "rm x"],
             "vibe_brace._commands": ["ls", "rm x"],
         },
@@ -184,7 +184,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "shellwords.split_commands": ['echo "$(a', ' b)"'],
             "shellwords.segments_of": ['echo "$(a', "b", '"'],
             "cmd_guard.unquoted_segments": ['echo "$(a', ' b)"'],
-            "safeshell._simple_commands": ["echo $(a; b)"],
+            "safeshell._simple_commands": "raise ValueError",
             "prepare_checks._segments": ['echo "$(a', "b", '"'],
             "vibe_brace._commands": ['echo "$(a', ' b)"'],
         },
@@ -208,7 +208,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "shellwords.split_commands": ["cat <<EOF", "x", " y", "EOF", "ls"],
             "shellwords.segments_of": ["cat <<EOF", "x", "y", "EOF", "ls"],
             "cmd_guard.unquoted_segments": ["cat <<EOF", "ls"],
-            "safeshell._simple_commands": ["cat << EOF x", "y EOF ls"],
+            "safeshell._simple_commands": ["cat << EOF", "x", "y", "EOF", "ls"],
             "prepare_checks._segments": ["cat", "x", "y", "EOF", "ls"],
             "vibe_brace._commands": ["cat <<EOF", "x", " y", "EOF", "ls"],
         },
@@ -273,6 +273,18 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "vibe_brace._commands": ["echo don't; ls"],
         },
     ),
+    (
+        "PID $$ before a single quote: the quote is plain, so the `;` cuts",
+        "echo $$'a\\' ; touch pwned #'",
+        {
+            "shellwords.split_commands": ["echo $$'a\\' ", " touch pwned #'"],
+            "shellwords.segments_of": ["echo $$'a\\'", "touch pwned #'"],
+            "cmd_guard.unquoted_segments": ["echo $$'a\\' ", " touch pwned #'"],
+            "safeshell._simple_commands": ["echo $$a\\", "touch pwned"],
+            "prepare_checks._segments": ["echo $$a\\", "touch pwned #'"],
+            "vibe_brace._commands": ["echo $$'a\\' ", " touch pwned #'"],
+        },
+    ),
 ]
 
 
@@ -283,6 +295,17 @@ class SplitterTableTest(unittest.TestCase):
             for name, split in SPLITTERS.items():
                 with self.subTest(row=what, splitter=name):
                     self.assertEqual(_cell(split, cmd), cells[name])
+
+    def test_safeshell_cuts_where_shellwords_cuts(self):
+        """Where shellwords cuts a row, safeshell gives one token list per non-empty piece: one command boundary list for both.
+        Compares piece counts only, not the words; rows whose safeshell cell is `raise ...` are skipped (safeshell refuses them, so they have no cut to compare)."""
+        for what, cmd, cells in TABLE:
+            safe = cells["safeshell._simple_commands"]
+            if not isinstance(safe, list):  # `raise ...`: safeshell refuses the row, so it has no cut to compare
+                continue
+            with self.subTest(row=what):
+                pieces = [p for p in _cell(shellwords.split_commands, cmd) if p.strip()]
+                self.assertEqual(len(safe), len(pieces))
 
     def test_every_row_has_a_cell_for_every_splitter(self):
         """No row leaves a splitter out, so a new splitter needs a cell in every row."""

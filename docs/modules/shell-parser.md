@@ -41,4 +41,12 @@ The tree-sitter cut drops redirect and heredoc text because it keeps only `comma
 
 Result: the guard tests fail with the swap and the container install is not proven. Neither the guard tests nor the install passed, so the verdict is scanner.
 
+## One parser
+
+`pipeline.shellwords` is the one parser that cuts a command line at separators. `split_commands` cuts at `&&`, `||`, `;`, pipes, a background `&` and newlines, each only outside quotes, comments and escapes. `safeshell._simple_commands` and `review_guard.chain_verdict` take their cuts from it.
+
+Word tokenizers stay after the cut: they read the words of one piece and find no boundary. They are `seg_words` in `review_guard` (shlex, quotes kept) and `safeshell._piece_tokens` (shlex, redirects kept as tokens).
+
+If `pipeline.shellwords` fails to import, `review_guard` denies every call and `safeshell.check` refuses every command, with the import error in the reason.
+
 RESULT: scanner
