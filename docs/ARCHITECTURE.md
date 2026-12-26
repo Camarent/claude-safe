@@ -7,7 +7,7 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - `profiles/` - optional toolchain layers (`*.Dockerfile`) stacked on the base image.
 - `scripts/` - host-side dev checks, pre-PR gate, config install and sync, agent rendering.
 - `agent-pipeline/` - agents, tools and practices of the pipeline.
-- `docs/` - decisions ([decisions.md](decisions.md)), this map, and per-module contracts in `modules/`.
+- `docs/` - this map, and per-module contracts in `modules/`.
 
 ## Modules
 - [scripts](modules/scripts.md) - host-side dev checks, pre-PR gate, config install and sync, agent rendering.

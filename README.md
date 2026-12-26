@@ -200,10 +200,6 @@ vulture, bandit, complexity gate, gitleaks over the full history) is green. Befo
 checks locally with `scripts/dev.sh` (`check`, which also runs shellcheck and hadolint through `shlint`, `cov`, `dead`, `sec`, `ccn`); `scripts/pr-gate.sh` (`cs-pr-gate`) adds the
 container suite, which CI does not run (it needs the `claude-safe:rust` image).
 
-### Pipeline hardening notes
-
-Decisions of the pipeline-hardening stage, one section per problem: `docs/decisions.md`.
-
 ### Setting up a new machine
 
 1. Clone the repo, then `scripts/dev.sh sync` (needs `uv` and a system Python 3.11+).

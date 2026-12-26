@@ -109,7 +109,6 @@ class EscalationDocsTest(unittest.TestCase):
 
 
 ORCHESTRATOR = os.path.join(PIPE_REL, "ORCHESTRATOR.md")
-DECISIONS = os.path.join("docs", "decisions.md")
 MODEL_LOG_LINE = "The driver (`pipeline/e1.py` `model_for`) logs each Sonnet dev or reviewer dispatch as `E1(a|b|c|d)`."
 REMOVED_ROUTE_WORDS = ("review_ccn", "15 predicted", "escalates by the ccn gate")
 
@@ -130,16 +129,11 @@ class ModelRouteDocsTest(unittest.TestCase):
         self.assertIn("escalates only by E1(c), its own ESCALATE, and a Sonnet reviewer stays Sonnet.", _read(ORCHESTRATOR))
 
     def test_no_doc_keeps_the_removed_ccn_or_extra_round_route(self):
-        for rel in (ORCHESTRATOR, os.path.join(PIPE_REL, "practices", "orch-pipeline.md"), DECISIONS):
+        for rel in (ORCHESTRATOR, os.path.join(PIPE_REL, "practices", "orch-pipeline.md")):
             text = _read(rel)
             for word in REMOVED_ROUTE_WORDS:
                 with self.subTest(doc=rel, word=word):
                     self.assertNotIn(word, text)
-
-    def test_decisions_entry_pins_heading_and_next_dispatch_rule(self):
-        text = _read(DECISIONS)
-        self.assertIn("## E1 dispatch and old logs", text)
-        self.assertIn("gets Haiku at its next dispatch", text)
 
 
 if __name__ == "__main__":

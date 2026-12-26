@@ -15,8 +15,6 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 REPO = repo_root(__file__)
 DOC_MAX_BYTES = 30000
-# docs/decisions.md is over the cap until task-10 (wave 5) deletes it; the phase plan forbids trimming it earlier.
-CAP_EXEMPT = {"docs/decisions.md"}
 PIPELINE_DOC = Path("docs", "modules", "pipeline.md")
 PIPELINE_HEADINGS = ["# pipeline", "## Split tool modules"]
 EDITED_TEXT = [
@@ -55,8 +53,19 @@ def headings(path):
 
 class DocSizeTest(unittest.TestCase):
     def test_tracked_markdown_is_at_most_the_cap(self):
-        capped = [p for p in tracked_markdown(REPO) if p.relative_to(REPO).as_posix() not in CAP_EXEMPT]
-        self.assertEqual(oversize(capped), [])
+        self.assertEqual(oversize(tracked_markdown(REPO)), [])
+
+    def test_decision_log_is_gone(self):
+        self.assertFalse(Path(REPO, "docs", "decisions.md").exists())
+        out = subprocess.run(
+            ["git", "-C", str(REPO), "grep", "-l", "decisions.md", "--", "."],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+        allowed = ("CHANGELOG.md", "agent-pipeline/tools/tests/")
+        named = [rel for rel in out.splitlines() if not rel.startswith(allowed)]
+        self.assertEqual(named, [])
 
     def test_tracked_markdown_has_no_broken_link(self):
         problems = [msg for doc in tracked_markdown(REPO) for msg in docs_links.problems(doc)]

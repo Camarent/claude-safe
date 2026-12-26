@@ -1,4 +1,4 @@
-"""README.md Safety section and the docs/decisions.md entry that records the safety choices."""
+"""README.md Safety section: each safety point it names is still there."""
 
 import re
 import unittest
@@ -6,7 +6,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 README = REPO / "README.md"
-DECISIONS = REPO / "docs" / "decisions.md"
 SAFETY_HEADING = "## Safety"
 # Words and flag names the Safety section must carry (task-9 C1).
 SAFETY_NEEDLES = (
@@ -18,8 +17,14 @@ SAFETY_NEEDLES = (
     "--with-cloudflare-token",
     "scripts/pipeline_auto.py",
 )
-# Words the decisions entry must carry (task-9 C2).
-DECISION_NEEDLES = ("settings.json", "allows", "git commit")
+# Points the Safety section must keep (task-9 C1 and the decisions entry it replaced): tokens only by flag,
+# auto mode only by the script, pinned images and tools.
+SAFETY_POINTS = (
+    "`--with-gh-token`",
+    "`python3 -I scripts/pipeline_auto.py",
+    "`FROM ...@sha256:`",
+    "pinned in `agent-pipeline/EXTRA-TOOLS.md`",
+)
 
 
 def safety_body(text):
@@ -42,13 +47,12 @@ class ReadmeSafetyTest(unittest.TestCase):
         for needle in SAFETY_NEEDLES:
             self.assertIn(needle, body, f"Safety section does not name {needle}")
 
-
-class DecisionsSafetyTest(unittest.TestCase):
-    def test_settings_decision_recorded(self):
-        text = DECISIONS.read_text()
-        self.assertIn("settings.json allows", text)
-        for needle in DECISION_NEEDLES:
-            self.assertIn(needle, text, f"docs/decisions.md does not name {needle}")
+    def test_safety_section_keeps_each_point(self):
+        body = safety_body(self.text)
+        if body is None:
+            self.fail("README.md has no '## Safety' section")
+        for point in SAFETY_POINTS:
+            self.assertIn(point, body, f"Safety section lost the point {point}")
 
 
 if __name__ == "__main__":
