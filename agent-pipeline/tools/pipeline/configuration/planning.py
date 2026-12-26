@@ -192,11 +192,6 @@ PREREQ_WARN_PREFIX = "prereq:"  # warning prefix of plan_rules.check_unlisted_pr
 DOCS_WAVE_PREFIX = "docs-wave:"  # error prefix of plan_rules.check_docs_wave (a docs task beside an undepended code task of its wave)
 DOCS_WAVE_DIR = "docs/"  # a Predicted path under this folder is a docs path (plan_rules.check_docs_wave)
 AFFECTED_WARN_PREFIX = "tests-use:"  # warning prefix of plan_rules.check_affected_tests; plan_check.errors_of never fails on it
-SCOPE_ALLOW_ALL = (
-    "tests",
-    "docs",
-    "notes",
-)  # pipeline.json `scope_allow`: kinds of file outside the predicted paths that are no finding (tests: a test file whose path holds a predicted file's stem; docs: under `docs_dir` or a .md file; notes: under SCOPE_NOTES_DIR)
 SCOPE_NOTES_DIR = ".notes"  # folder of project notes (kind `notes` of `scope_allow`)
 SCOPE_STEM_MIN = 3  # a predicted file's name stem shorter than this ties no test file to it
 SCOPE_TEST_RE = r"(?i)(?:^|[/._-])(?:tests?|spec)(?:[/._-]|$)"  # a test path
@@ -365,7 +360,6 @@ DIGEST_PIN_PREFIX = (
 )
 ABS_PATH_PREFIX = "outputs-abs:"  # error prefix of plan_outputs.check_abs_main_paths: a report or research task's Outputs:/Test: names an absolute path under the main checkout
 IGNORED_DONE_FIELDS = ("Done", "Goal", "Test")  # the task fields whose path-like tokens plan_outputs scans
-IGNORED_DONE_EXT_RE = r"\.[A-Za-z0-9]{1,8}$"  # a token with a file extension is a path (a token with a slash is one too)
 IGNORED_DONE_URL = "://"  # a token with this mark is a URL, never a path
 IGNORED_DONE_TRIM = "`'\"()[]<>,;:."  # punctuation stripped from both ends of a token before the path test
 RESEARCH_PREFIX = "research:"  # error prefix of plan_research.check_research: a research task has one tracked Outputs: path and a later task that depends on it names that path

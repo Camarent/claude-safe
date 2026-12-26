@@ -305,13 +305,6 @@ def git_seg_with_dir(seg_text, orig, directory):
     return insert_git_c(orig, directory)
 
 
-def after_cd_segment(seg_text, orig, directory, piped):
-    """-> ORIG of a segment that ran after `cd DIRECTORY`: a git command gets `-C DIRECTORY`, another one stays; '' when it may depend on the cwd."""
-    if git_words(seg_text):
-        return git_seg_with_dir(seg_text, orig, directory)
-    return "" if cwd_dependent(seg_text, piped) else orig
-
-
 def _cd_target(words):
     """-> the directory a plain `cd` WORDS moves into, '' for a cd into the cwd (dropped: the cwd does not change)."""
     return "" if in_cwd(words[1]) else words[1]

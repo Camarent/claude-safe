@@ -26,7 +26,6 @@ RELEASE_DEFAULT_TYPES = {
     "chore": "patch",
 }  # commit type -> level; any other type (docs, test, ...) = no release
 RELEASE_LEVELS = ("patch", "minor", "major")  # the bump levels, lowest first
-RELEASE_MAJOR_MARK = "!"  # a conventional title with this after the type (`feat!: x`) = major
 RELEASE_BREAKING_NOTE = "BREAKING CHANGE"  # a title containing this = major
 RELEASE_DEFAULT_COUNT = 1  # matches a version file must hold when `count` is not given
 RELEASE_WORKFLOW_DIR = ".github/workflows"  # where `extra_workflow` names a file (prepare_checks.release_problems checks it)
