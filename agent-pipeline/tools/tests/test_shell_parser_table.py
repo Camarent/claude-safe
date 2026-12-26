@@ -49,7 +49,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "quoted pipe",
         'grep "a|b" f',
         {
-            "shellwords.split_commands": ['grep "a', 'b" f'],
+            "shellwords.split_commands": ['grep "a|b" f'],
             "shellwords.segments_of": ['grep "a|b" f'],
             "cmd_guard.unquoted_segments": ['grep "a|b" f'],
             "safeshell._simple_commands": ["grep a|b f"],
@@ -61,7 +61,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "single-quoted semicolon",
         "echo 'a;b' f",
         {
-            "shellwords.split_commands": ["echo 'a", "b' f"],
+            "shellwords.split_commands": ["echo 'a;b' f"],
             "shellwords.segments_of": ["echo 'a;b' f"],
             "cmd_guard.unquoted_segments": ["echo 'a;b' f"],
             "safeshell._simple_commands": ["echo a;b f"],
@@ -73,7 +73,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "double-quoted semicolon",
         'echo "a;b" f',
         {
-            "shellwords.split_commands": ['echo "a', 'b" f'],
+            "shellwords.split_commands": ['echo "a;b" f'],
             "shellwords.segments_of": ['echo "a;b" f'],
             "cmd_guard.unquoted_segments": ['echo "a;b" f'],
             "safeshell._simple_commands": ["echo a;b f"],
@@ -85,7 +85,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "single-quoted and-and",
         "echo 'a && b' f",
         {
-            "shellwords.split_commands": ["echo 'a ", " b' f"],
+            "shellwords.split_commands": ["echo 'a && b' f"],
             "shellwords.segments_of": ["echo 'a && b' f"],
             "cmd_guard.unquoted_segments": ["echo 'a && b' f"],
             "safeshell._simple_commands": ["echo a && b f"],
@@ -97,7 +97,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "double-quoted and-and",
         'echo "a && b" f',
         {
-            "shellwords.split_commands": ['echo "a ', ' b" f'],
+            "shellwords.split_commands": ['echo "a && b" f'],
             "shellwords.segments_of": ['echo "a && b" f'],
             "cmd_guard.unquoted_segments": ['echo "a && b" f'],
             "safeshell._simple_commands": ["echo a && b f"],
@@ -121,7 +121,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         "comment holding semicolon",
         "ls # a; b",
         {
-            "shellwords.split_commands": ["ls # a", " b"],
+            "shellwords.split_commands": ["ls # a; b"],
             "shellwords.segments_of": ["ls # a; b"],
             "cmd_guard.unquoted_segments": ["ls # a", " b"],
             "safeshell._simple_commands": ["ls"],
@@ -139,6 +139,18 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "safeshell._simple_commands": ["make 2 >& 1"],
             "prepare_checks._segments": ["make"],
             "vibe_brace._commands": ["make 2>&1"],
+        },
+    ),
+    (
+        "input descriptor dup <&3",
+        "make <&3",
+        {
+            "shellwords.split_commands": ["make <&3"],
+            "shellwords.segments_of": ["make <&3"],
+            "cmd_guard.unquoted_segments": ["make <&3"],
+            "safeshell._simple_commands": ["make <& 3"],
+            "prepare_checks._segments": ["make"],
+            "vibe_brace._commands": ["make <&3"],
         },
     ),
     (

@@ -194,12 +194,12 @@ class PlanTest(unittest.TestCase):
             "--field",
             "test",
             "--value",
-            "true",
+            "node --test t.js --test-name-pattern=edited",
         )[0]
         self.assertEqual(rc, 0)
         txt = Path(f"{self.d}/.work/s/task-1.md").read_text(encoding="utf-8")
         self.assertIn("Predicted paths: c/z.js", txt)
-        self.assertIn("Test: " + tool_cmd("qrun.py") + " -- true", txt)
+        self.assertIn("Test: " + tool_cmd("qrun.py") + " -- node --test t.js --test-name-pattern=edited", txt)
         self.assertIn(f"# {tid(1)}: New", txt)
         self.assertEqual(parse_tasks(f"{self.d}/.work/s/TASKS.md")[0]["title"], "New") if "title" in parse_tasks(f"{self.d}/.work/s/TASKS.md")[
             0
@@ -223,15 +223,16 @@ class PlanTest(unittest.TestCase):
             "--field",
             "test",
             "--value",
-            "A",
+            "node --test t.js --test-name-pattern=A",
             "--field",
             "test",
             "--value",
-            "B",
+            "node --test t.js --test-name-pattern=B",
         )[0]
         self.assertEqual(rc, 0)
         txt = Path(f"{self.d}/.work/s/task-1.md").read_text(encoding="utf-8")
-        self.assertIn("Test: " + tool_cmd("qrun.py") + " -- A\nTest: " + tool_cmd("qrun.py") + " -- B", txt)
+        run = "Test: " + tool_cmd("qrun.py") + " -- node --test t.js --test-name-pattern="
+        self.assertIn(f"{run}A\n{run}B", txt)
         self.assertEqual(txt.count("\nTest: "), 2)
         tasks_md = Path(f"{self.d}/.work/s/TASKS.md").read_text(encoding="utf-8")
         self.assertIn(tid(1), tasks_md)
@@ -444,7 +445,7 @@ class PlanTest(unittest.TestCase):
             "--paths",
             "src/core/a.py",
             "--test",
-            "true",
+            "node --test t.js",
             "--done",
             "ok",
             "--pattern",
