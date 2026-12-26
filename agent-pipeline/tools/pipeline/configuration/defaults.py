@@ -160,6 +160,9 @@ PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines 
 PR_FAILED_NAMES_DEFAULT = 10  # the `pr_failed_names` default: failed test names a red CI run names to the fixer (from its log); 0 = none
 FIXER_ENABLED_DEFAULT = True  # the `fixer` setting's `enabled` default: the fixer session runs on a paused driver's open asks
 FIXER_MAX_RUNS_DEFAULT = 2  # the `fixer` setting's `max_runs` default: fixer sessions per open ask before the lead is asked
+FIXER_MAX_RESTARTS_DEFAULT = (
+    2  # the `fixer` setting's `max_restarts` default: relaunches of a crashed driver before the run stops blocked; a lead retry resets the count
+)
 SMALL_BATCH_AUDIT_MAX_TASKS = 4  # `small_batch_audit_max_tasks` default: a stage with at most this many counted tasks (fix-plan tasks not counted) gets one combined arch audit instead of audit-sec and audit-arch; 0 = off
 PROJECT_DEFAULTS: dict = {
     "auditor_max_turns": AUDITOR_MAX_TURNS,  # see above
@@ -268,11 +271,13 @@ PROJECT_DEFAULTS: dict = {
     "fixer": {
         "enabled": FIXER_ENABLED_DEFAULT,
         "max_runs": FIXER_MAX_RUNS_DEFAULT,
-    },  # {"enabled": bool, "max_runs": int}: the fixer pause hook; enabled false = the driver exits blocked as before; max_runs = fixer sessions per open ask
+        "max_restarts": FIXER_MAX_RESTARTS_DEFAULT,
+    },  # {"enabled": bool, "max_runs": int, "max_restarts": int}: the fixer pause hook; enabled false = the driver exits blocked as before; max_runs = fixer sessions per open ask; max_restarts = relaunches of a crashed driver
 }
 FIXER_KEY = "fixer"  # the PROJECT_DEFAULTS key above
 FIXER_ENABLED_KEY = "enabled"  # the `fixer` setting's key: false switches the pause hook off
 FIXER_MAX_RUNS_KEY = "max_runs"  # the `fixer` setting's key: fixer sessions per open ask
+FIXER_MAX_RESTARTS_KEY = "max_restarts"  # the `fixer` setting's key: relaunches of a crashed driver per run
 GATE_FLAKE_RERUN_KEY = "gate_flake_rerun"  # the PROJECT_DEFAULTS key above
 GATE_BASE_CHECK_KEY = "gate_base_check"  # the PROJECT_DEFAULTS key above
 GATE_COLLISION_RERUNS_KEY = "gate_collision_reruns"  # the PROJECT_DEFAULTS key above

@@ -129,6 +129,13 @@ class FixerSettingsTests(unittest.TestCase):
         self.assertEqual(settings.max_runs, 3)
         self.assertEqual(FIXER_KEY, "fixer")
 
+    def test_project_max_restarts_reaches_settings(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with open(os.path.join(tmp.name, "pipeline.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"fixer": {"enabled": true, "max_runs": 2, "max_restarts": 1}}')
+        self.assertEqual(fixer_hook.fixer_settings(tmp.name, True).max_restarts, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

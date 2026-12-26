@@ -3,7 +3,7 @@
 import collections
 import os
 
-from pipeline.configuration import EV_FIXER_RUN, FIX_STATUSES, METRICS_LOG
+from pipeline.configuration import EV_DRIVER_RESTART, EV_FIXER_RUN, FIX_STATUSES, METRICS_LOG
 from pipeline.util import append_jsonl, now, read_jsonl
 
 RUN_FAILED = "failed"  # a run that wrote no fix report: counts as failed, never as fixed
@@ -37,6 +37,17 @@ def record_run(stage_dir, *, ask_ids, start, end, status, tokens=None, cost_usd=
 def read_runs(stage_dir) -> list[dict]:
     """The fixer_run rows of stage_dir's metrics log, oldest first. [] when the log is missing."""
     return [r for r in read_jsonl(os.path.join(stage_dir, METRICS_LOG)) if r.get("ev") == EV_FIXER_RUN]
+
+
+def record_restart(stage_dir, *, code, t) -> None:
+    """Append one driver_restart row to stage_dir's metrics log: the exit CODE of the crashed driver (negative: a signal number), the time T (epoch seconds)."""
+    row = {"ev": EV_DRIVER_RESTART, "ts": now(), "stage": os.path.basename(os.path.normpath(stage_dir)), "code": code, "t": t}
+    append_jsonl(os.path.join(stage_dir, METRICS_LOG), row)
+
+
+def read_restarts(stage_dir) -> list[dict]:
+    """The driver_restart rows of stage_dir's metrics log, oldest first. [] when the log is missing."""
+    return [r for r in read_jsonl(os.path.join(stage_dir, METRICS_LOG)) if r.get("ev") == EV_DRIVER_RESTART]
 
 
 def summary_line(rows) -> str:

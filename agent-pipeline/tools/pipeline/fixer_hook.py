@@ -20,10 +20,13 @@ from pipeline.configuration import (
     BLOCKED_FILE,
     BLOCKED_PHASE_HEADER,
     DONE,
+    DRIVER_RESTART_LIMIT_TEXT,
+    DRIVER_RESTART_LINE,
     EV_REPORT,
     EV_RETRY,
     EV_SKIP,
     EXIT_BLOCKED,
+    EXIT_CODES,
     FEATURE_OPT,
     FIX_COMMIT_CHECK_FAILED,
     FIX_FIXED,
@@ -37,6 +40,8 @@ from pipeline.configuration import (
     FIXER_ENABLED_KEY,
     FIXER_FALLBACK_ASK,
     FIXER_KEY,
+    FIXER_MAX_RESTARTS_DEFAULT,
+    FIXER_MAX_RESTARTS_KEY,
     FIXER_MAX_RUNS_KEY,
     FIXER_PROMPT,
     FIXER_REASON_LAST_RUN,
@@ -76,6 +81,7 @@ class FixerSettings(NamedTuple):
     enabled: bool  # false: the driver exits blocked as before and no fixer runs
     max_runs: int  # fixer runs per ask id before the lead is asked
     retry_step: RetryStep | None = None  # writes the retry of a fixed ask when its session did not; None: no retry is written
+    max_restarts: int = 0  # relaunches of a crashed driver per block folder since the newest lead retry; 0: a crash stops the run blocked
 
 
 def report_path(stage: str, ask_id: str) -> str:
@@ -212,6 +218,27 @@ def no_fixer_reasons(
     return reasons
 
 
+def is_crash(code: int) -> bool:
+    """True when the driver died by a signal (a negative Popen code) or exited with a code EXIT_CODES does not name (an uncaught error)."""
+    return code < 0 or code not in EXIT_CODES
+
+
+def _restart_count(folder: str) -> int:
+    """The driver relaunches stored in the block folder since its newest lead retry (retry_times); all of them when there is none."""
+    since = max(retry_times(folder).values(), default=None)
+    return sum(1 for row in fixer_metrics.read_restarts(folder) if since is None or row["t"] >= since)
+
+
+def _keep_restart_block(folder: str, code: int, restarts: int) -> None:
+    """Stop a crashed driver at its restart limit: write the restart text to BLOCKED.md of FOLDER unless the file exists, and say it on stderr."""
+    text = DRIVER_RESTART_LIMIT_TEXT.format(code=code, restarts=restarts)
+    path = os.path.join(folder, BLOCKED_FILE)
+    if not os.path.exists(path):
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+    sys.stderr.write(text + "\n")
+
+
 def supervise(
     stage: str,
     work_dir: str,
@@ -220,10 +247,14 @@ def supervise(
     read_asks: ReadAsks,
     settings: FixerSettings,
     record: Record,
+    stopped: Callable[[], bool] = lambda: False,
 ) -> int:
     """Run the driver; on a block with open asks run one fixer session and relaunch the driver. Returns the last exit code.
 
     The run history comes from the fixer_run rows stored in the block folder, so a relaunched driver sees the runs of an earlier one.
+    A crashed driver (is_crash) is relaunched while the driver_restart rows of its block folder since the newest lead retry are under
+    settings.max_restarts; at the limit the block text is written and the last code returned. With the fixer disabled (settings.enabled
+    False) a crash is returned at once, as before. STOPPED() True (a signal the parent forwarded to the driver) never restarts it.
     An ask that no_fixer_reasons gives a reason gets no session (one stderr line names the reasons); the other asks run.
     The loop stops and returns the blocked code when the driver exits with another code or the stage has no open asks,
     when every ask has a reason, or when a run ends needs-lead or failed.
@@ -231,6 +262,15 @@ def supervise(
     """
     while True:
         code = run_driver()
+        if settings.enabled and is_crash(code) and not stopped():
+            folder = blocked_dir(stage)
+            restarts = _restart_count(folder)
+            if restarts >= settings.max_restarts:
+                _keep_restart_block(folder, code, restarts)
+                return code
+            fixer_metrics.record_restart(folder, code=code, t=time.time())
+            sys.stderr.write(DRIVER_RESTART_LINE.format(code=code, restarts=restarts + 1, limit=settings.max_restarts) + "\n")
+            continue
         if code != EXIT_BLOCKED or not settings.enabled:
             return code
         folder = blocked_dir(stage)
@@ -382,4 +422,8 @@ def stage_dir_of(name: str) -> str:
 def fixer_settings(workspace: str, enabled_by_flag: bool) -> FixerSettings:
     """The `fixer` project setting of WORKSPACE; ENABLED_BY_FLAG False (the --no-fixer option) switches the hook off whatever the setting says."""
     cfg = project(workspace)[FIXER_KEY]
-    return FixerSettings(enabled=enabled_by_flag and bool(cfg[FIXER_ENABLED_KEY]), max_runs=int(cfg[FIXER_MAX_RUNS_KEY]))
+    return FixerSettings(
+        enabled=enabled_by_flag and bool(cfg[FIXER_ENABLED_KEY]),
+        max_runs=int(cfg[FIXER_MAX_RUNS_KEY]),
+        max_restarts=int(cfg.get(FIXER_MAX_RESTARTS_KEY, FIXER_MAX_RESTARTS_DEFAULT)),
+    )

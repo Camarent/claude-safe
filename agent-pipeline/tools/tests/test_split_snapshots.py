@@ -9,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs
+from pipeline.audit_batch import SMALL_BATCH_KEY
 from tests.support.project import dry_run, make_project
 
 UX = "# audit\n\n```ux\nbuild: true\nserve: true\nurl: http://x\n```\n"
@@ -136,7 +137,8 @@ class SplitSnapshotTest(unittest.TestCase):
         self.assertEqual(sorted(EXPECTED_STEPS), sorted(CASES))
         for name, kw in CASES.items():
             with self.subTest(case=name):
-                d = make_project(**kw)
+                # combined small-batch audit off: the snapshots cover the separate sec and arch audits of a one-task stage
+                d = make_project(**{**kw, "config": {**kw.get("config", {}), SMALL_BATCH_KEY: 0}})
                 self.addCleanup(shutil.rmtree, d, True)
                 self.assertEqual(_steps(d), EXPECTED_STEPS[name])
 

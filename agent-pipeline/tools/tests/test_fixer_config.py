@@ -32,7 +32,7 @@ class FixerConfigTest(unittest.TestCase):
         self.assertEqual(EV_FIXER_RUN, "fixer_run")
 
     def test_project_default_fixer_enabled_with_two_runs(self):
-        self.assertEqual(PROJECT_DEFAULTS["fixer"], {"enabled": True, "max_runs": 2})
+        self.assertEqual(PROJECT_DEFAULTS["fixer"], {"enabled": True, "max_runs": 2, "max_restarts": 2})
 
 
 if __name__ == "__main__":
