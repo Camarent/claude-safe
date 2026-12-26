@@ -188,7 +188,8 @@ RUN UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin sh -c '\
     && npm install -g "esbuild@${ESBUILD_VERSION}" "web-ext@${WEB_EXT_VERSION}" "@vscode/vsce@${VSCE_VERSION}" \
     && mypy --version && (hf version || hf --help) && esbuild --version && web-ext --version && vsce --version
 
-# Claude Code CLI: pinned by version, never the moving latest tag; bump the ARG to update.
+# Claude Code CLI: this pinned version is the build-time install and the offline fallback. At run time
+# entrypoint.sh updates Claude Code to the latest version on every container start; bump the ARG to change the fallback.
 ARG CLAUDE_CODE_VERSION=2.1.332
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 

@@ -26,7 +26,10 @@ It does not defend against:
 The container home is the host state dir CLAUDE_SAFE_HOME (default
 ~/.config/claude-safe/home), outside the mounted project.
 
-Only the tokens you pass into the container enter it. Do not mount your home
+Only the tokens you pass into the container enter it, plus `PIPELINE_CLAUDE_TOKEN`:
+that one is forwarded without a flag (from the environment or the `pipeline-claude-token`
+file) unless `--no-secrets` is given. GitHub forwarding also turns on without its flag when
+the `forward-gh` marker file exists. Do not mount your home
 directory or your SSH keys. Prefer short-lived tokens with the smallest scope that
 works. Never commit a token to the repository, to a log or to a report.
 
