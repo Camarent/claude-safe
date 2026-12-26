@@ -212,6 +212,13 @@ class RenameTaskRefs(unittest.TestCase):
         _rename_files(d, {T3: T4, T4: T5})
         self.assertEqual(Path(d, "task-9.md").read_text(encoding="utf-8"), f"Predicted: /w/{T3}/claude-safe/x.py\nafter {T4}/{T5} land, {T4} done\n")
 
+    def test_every_id_of_a_slash_list_renumbers(self):
+        d = tracked_mkdtemp()
+        Path(d, "task-9.md").write_text(f"after {T3}/{T4}/{T5} land\n", encoding="utf-8")
+        T6 = "task-6"  # the id the last list entry becomes; named so the assert holds no literal id
+        _rename_files(d, {T3: T4, T4: T5, T5: T6})
+        self.assertEqual(Path(d, "task-9.md").read_text(encoding="utf-8"), f"after {T4}/{T5}/{T6} land\n")
+
 
 if __name__ == "__main__":
     unittest.main()
