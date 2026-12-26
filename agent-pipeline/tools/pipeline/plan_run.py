@@ -38,14 +38,11 @@ from .plan_check_feature import check_feature
 from .plan_check_publish import publish_problems_in, publish_urls, tasks_files
 from .plan_check_stage import check_stage
 from .plan_check_task import repo_of
-from .plan_convert import convert_stage_to_phases
-from .plan_files import TASK_FIELDS, feature_dir, read_phases, tasks_path
+from .plan_files import feature_dir, read_phases, tasks_path
 from .plan_fix import fix_stage
 from .plan_phases import PlanError
-from .plan_problem import Problem
+from .plan_run_repair import autofix_tests, script_repair, stage_dirs, testrun_problems
 from .plan_run_stats import explore_stats
-from .plan_test_autofix import autofix_stage
-from .plan_testrun import sync_cmd_of, testrun_stage
 from .run import Run
 from .tasks import parse_flags
 from .util import TOOLS, read_text, swallowed, write_text
@@ -55,16 +52,17 @@ PLAN = tool_cmd("plan.py")
 PLAN_FIX = "plan-fix"  # plan-step name and session tag of one plan-fix architect round; the summary counts them
 PLAN_FIX_RULE = "Do not rewrite a spec premise you did not verify, and keep lead edits."  # the sentence every plan-fix prompt gives the architect
 EFFORT = {MODEL_SONNET: "medium", MODEL_OPUS: "high"}
-PHASE_SIZE_KIND = "phase-size"  # problem kind of plan_check_notes: a stage outside phases/ holds more tasks than phase_size
-TEST_LINE_KINDS = ("test-line", "testrun")  # problem kinds a script autofix of the Test lines can clear (plan_test_autofix)
-TEST_FIELD = TASK_FIELDS["test"] or "Test: "  # "Test: " prefix of a task's Test: line (plan_files.TASK_FIELDS)
 # Checklist of the rules `plan.py check` enforces, in the architect brief: the architect fixes these before the check runs.
 BRIEF_CHECKLIST = (
     "CHECKLIST (the rules `plan.py check` enforces; fix each before you reply):\n"
     "- Test line: one command that runs the task's own test file(s) from the project root; no bare absolute main-checkout paths.\n"
-    "- Done and Test: name every file the task edits; `--also` holds the files no other field names. The script writes Predicted paths, Affected tests and Wave from them; `--depends` stays hand-written: a task that uses code another task adds depends on that task.\n"
-    "- Docs tasks: a docs task that cites new code runs in a later wave than that code, with depends on it; a docs task never shares a wave with the code it documents.\n"
-    "- Scope boundary: a code task whose work sits next to a shared module names its boundary in one line, `Scope: X only, do not touch Y`; the dev may still touch Y when a test or gate needs it.\n"
+    "- Done and Test: name every file the task edits; `--also` holds the files no other field names. "
+    "The script writes Predicted paths, Affected tests and Wave from them; "
+    "`--depends` stays hand-written: a task that uses code another task adds depends on that task.\n"
+    "- Docs tasks: a docs task that cites new code runs in a later wave than that code, with depends on it; "
+    "a docs task never shares a wave with the code it documents.\n"
+    "- Scope boundary: a code task whose work sits next to a shared module names its boundary in one line, "
+    "`Scope: X only, do not touch Y`; the dev may still touch Y when a test or gate needs it.\n"
     "- Size: each task fits one agent turn budget (about 25 turns); split a larger task.\n"
     "- Findings: each one is marked `[error]` or `[advisory]`. An error blocks the check: fix it. An advisory never blocks: fix it only if cheap.\n"
     f"- Run `{PLAN} check` on the plan and fix every error it prints before you reply.\n"
@@ -75,22 +73,31 @@ def build_prompt(a, model, goal, extra="") -> str:
     F = a.feature
     usage = f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{a.usage}"  # a.usage: set by cli_plan.cmd_run
     small = (
-        f"SMALL route (you expect the task count to fit the task limit in the rules below, and no gate below applies; one stage): `{PLAN} stage-init --stage {F}`, then one `{PLAN} task --stage {F}` per task; then "
+        f"SMALL route (you expect the task count to fit the task limit in the rules below, and no gate below applies; one stage): "
+        f"`{PLAN} stage-init --stage {F}`, then one `{PLAN} task --stage {F}` per task; then "
         f"`{PLAN} check --stage {F}`."
     )
     big = (
-        f"BIG route (more than ~25 tasks, or a gate applies): `{PLAN} plan-init --feature {F} --goal ...`, then one `{PLAN} phase --feature {F} --name N --goal G --done-when CMD --depends A,B --paths p1,p2 --tasks N` per phase "
-        "(--tasks = your estimate of its tasks). Size a phase at about 15-25 tasks (cap 30): order inside it is the task graph, so cut a phase only at an uncertainty gate, an owner step or a real-data run; "
-        "a phase under about 10 tasks starts its goal with `gate: <reason>`, and the reason is exactly one of: uncertainty gate, owner step or real-data run, separate repo, 30-task cap "
+        f"BIG route (more than ~25 tasks, or a gate applies): `{PLAN} plan-init --feature {F} --goal ...`, "
+        f"then one `{PLAN} phase --feature {F} --name N --goal G --done-when CMD --depends A,B --paths p1,p2 --tasks N` per phase "
+        "(--tasks = your estimate of its tasks). Size a phase at about 15-25 tasks (cap 30): "
+        "order inside it is the task graph, so cut a phase only at an uncertainty gate, an owner step or a real-data run; "
+        "a phase under about 10 tasks starts its goal with `gate: <reason>`, and the reason is exactly one of: "
+        "uncertainty gate, owner step or real-data run, separate repo, 30-task cap "
         '("a later phase follows" is not a gate). One phase alone is a stage: use the small route. '
         f"Then `{PLAN} check --feature {F}`."
     )
     return (
         f"Plan this request. Project dir: {os.path.abspath(a.dir)}; plan folder: .work/{F}. Model: {model}.\n"
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
-        f"Write the plan ONLY through plan.py commands; reply VERDICT: DONE|BLOCKED|ESCALATE (ESCALATE with a reason only on Sonnet, when the request touches a contract, data format, schema, migration, save/progress format or scheduling logic: Opus then plans it). "
-        f"Before replying ESCALATE write .work/{F}/ESCALATE.md for Opus: why you escalate, the files and facts you found (path and one line each), the decisions you already made, what is still open. Opus will not repeat your exploration. "
-        f"Never hand-write TASKS.md, Plan.md or task-N.md. {VIBE_PATH_RULE}\n{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{STATUS_BLOCK_ASK}\nREQUEST:\n{goal}"
+        f"Write the plan ONLY through plan.py commands; reply VERDICT: DONE|BLOCKED|ESCALATE "
+        f"(ESCALATE with a reason only on Sonnet, when the request touches a contract, data format, schema, migration, "
+        f"save/progress format or scheduling logic: Opus then plans it). "
+        f"Before replying ESCALATE write .work/{F}/ESCALATE.md for Opus: why you escalate, "
+        f"the files and facts you found (path and one line each), the decisions you already made, what is still open. "
+        f"Opus will not repeat your exploration. "
+        f"Never hand-write TASKS.md, Plan.md or task-N.md. {VIBE_PATH_RULE}\n"
+        f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{STATUS_BLOCK_ASK}\nREQUEST:\n{goal}"
     )
 
 
@@ -161,49 +168,6 @@ def check_now(a, goal="") -> tuple[int, list[str]]:
     return n + len(refusals), [*refusals, *probs, *publish_problems(a, goal)]
 
 
-def stage_dirs(a) -> list[str]:
-    """-> the stage folders of the plan: each phase folder when Plan.md exists, else the one stage."""
-    d = feature_dir(a)
-    return [os.path.join(d, "phases", p["dir"]) for p in read_phases(a)] if os.path.exists(os.path.join(d, PLAN_FILE)) else [d]
-
-
-def testrun_problems(a) -> list[str]:
-    """-> problems of `testrun` over every stage of the plan (Plan.md: each phase folder; else the one stage), run once per Test line."""
-    return [p for sd in stage_dirs(a) for p in testrun_stage(sd, repo_of(sd), sync_cmd=sync_cmd_of(repo_of(sd)))[1]]
-
-
-def _write_tests(d, tid, values) -> None:
-    """Rewrite the Test: lines of task TID in stage folder D to VALUES, in file order (the edit callable of autofix_stage)."""
-    path = os.path.join(d, f"{tid}.md")
-    left = iter(values)
-    write_text(path, re.sub(r"(?m)^" + re.escape(TEST_FIELD.rstrip()) + r"[ \t]*.*$", lambda _m: TEST_FIELD + next(left), read_text(path)))
-
-
-def autofix_tests(a) -> bool:
-    """Script autofix (plan_test_autofix) of the Test lines of every stage of the plan. -> True when it fixed a line."""
-    fixed = []
-    for sd in stage_dirs(a):
-        fixed += autofix_stage(sd, repo_of(sd), lambda tid, values, sd=sd: _write_tests(sd, tid, values))
-    return bool(fixed)
-
-
-def convert_oversize(a) -> bool:
-    """Cut a stage over phase_size into phases (plan_convert) instead of a plan-fix session. -> True when it converted; a PlanError is printed, the plan stays."""
-    try:
-        return convert_stage_to_phases(a) is not None
-    except PlanError as ex:
-        print(f"plan: cannot convert the stage to phases: {ex}")
-        return False
-
-
-def script_repair(a, probs) -> bool:
-    """Script repairs of the check problems PROBS before a plan-fix session: an oversize stage is converted to phases, Test lines are autofixed. -> True when a repair ran (the caller checks again)."""
-    kinds = {Problem.parse(p).kind for p in probs}
-    converted = convert_oversize(a) if PHASE_SIZE_KIND in kinds else False
-    fixed = autofix_tests(a) if kinds & set(TEST_LINE_KINDS) else False
-    return converted or fixed
-
-
 def _goal_text(repo, goal, cfg, explore_log) -> str:
     """plan_context.goal_context text; "" when the local model call raised (the caller falls back)."""
     from localmodel import plan_context
@@ -272,7 +236,10 @@ def code_context(a, goal) -> str:
         )
         if not text:
             return ""
-        return f"Code context for this request, made by script with lp (read it first; `text hits` are an unverified word search): .work/{a.feature}/plan-context.md\n"
+        return (
+            "Code context for this request, made by script with lp (read it first; "
+            f"`text hits` are an unverified word search): .work/{a.feature}/plan-context.md\n"
+        )
     except Exception as ex:  # noqa: BLE001  # KEEP: the code context is optional; logged, the plan runs without it
         swallowed("plan_run.code_context", ex)
         return ""
@@ -360,7 +327,8 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
 
 
 def escalation_note(a) -> str:
-    """Opus brief lines after a Sonnet ESCALATE: its reason (the end of its reply, plan-last.md) and its draft (Plan.md, TASKS.md, cut), with the rule to amend, not replan."""
+    """Opus brief lines after a Sonnet ESCALATE: its reason (the end of its reply, plan-last.md) and its draft
+    (Plan.md, TASKS.md, cut), with the rule to amend, not replan."""
     fd = feature_dir(a)
     reason = read_text(os.path.join(fd, "plan-last.md")).strip()
     draft = "".join(f"--- {name}\n{read_text(os.path.join(fd, name))[:ESCALATE_DRAFT_CHARS]}\n" for name in (PLAN_FILE, TASKS_FILE))
@@ -378,7 +346,10 @@ def _architect_session(a, c, model, goal, extra):
         model = MODEL_OPUS
         hand = os.path.join(feature_dir(a), FEATURE_HANDOFF_FILE)
         if os.path.exists(hand):
-            extra += f"Sonnet escalated this request to you and left a handoff: read .work/{a.feature}/{FEATURE_HANDOFF_FILE} first, trust its facts, and do not repeat its exploration.\n"
+            extra += (
+                f"Sonnet escalated this request to you and left a handoff: read .work/{a.feature}/{FEATURE_HANDOFF_FILE} first, "
+                "trust its facts, and do not repeat its exploration.\n"
+            )
         extra += escalation_note(a)
         v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus")
     return model, v
@@ -386,7 +357,8 @@ def _architect_session(a, c, model, goal, extra):
 
 @contextmanager
 def plan_fix_round(a):
-    """A plan-fix round: the Done: lines of the feature folder before it; after it a lead-edited one is restored and the changes are printed (plan_fix_guard)."""
+    """A plan-fix round: the Done: lines of the feature folder before it; after it a lead-edited one is restored
+    and the changes are printed (plan_fix_guard)."""
     d = feature_dir(a)
     snap = plan_fix_guard.snapshot(d)
     try:
@@ -466,7 +438,8 @@ def run(a) -> int:
 
 
 def _gaps_block(a, gaps) -> int:
-    """Plan-review gaps still open after the fix rounds: the GAPS: block as the run's last output, also written to GAPS_FILE. The stale PLAN_REVIEW_GAPS_FILE goes: the final pass owns the gaps. -> EXIT_LIMIT."""
+    """Plan-review gaps still open after the fix rounds: the GAPS: block as the run's last output, also written to GAPS_FILE.
+    The stale PLAN_REVIEW_GAPS_FILE goes: the final pass owns the gaps. -> EXIT_LIMIT."""
     block = "\n".join(["GAPS:", *gaps])
     write_text(os.path.join(feature_dir(a), GAPS_FILE), block + "\n")
     _drop_review_gaps(a)

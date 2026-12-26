@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, plan_run
+from pipeline import claude, plan_run, plan_run_repair
 from pipeline import session as session_mod
 from pipeline.configuration import PHASES_DIR, PLAN_FILE, PLAN_REVIEW_REPORT_FILE, TASKS_FILE, WORK_DIR
 from pipeline.ctx import Ctx
@@ -88,7 +88,7 @@ class PlanRunHardeningTest(unittest.TestCase):
         def check_now(a, goal=""):
             return (3, [] if state["fixed"] else [TEST_LINE_ERROR])
 
-        with mock.patch.object(plan_run, "autofix_stage", side_effect=autofix) as fix:
+        with mock.patch.object(plan_run_repair, "autofix_stage", side_effect=autofix) as fix:
             code = self.run_plan(check_now)
         self.assertEqual(code, 0)
         self.assertEqual(fix.call_count, 1)
