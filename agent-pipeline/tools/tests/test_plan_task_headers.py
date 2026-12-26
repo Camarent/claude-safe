@@ -64,7 +64,7 @@ class TaskCommand(unittest.TestCase):
         return Path(d, ".work", "s", f"{tid}.md").read_text(encoding="utf-8")
 
     def task_argv(self, tid, *extra, paths="b/y.js"):
-        return ["task", "--stage", "s", "--id", str(tid), "--title", f"Do {tid}", "--paths", paths, "--test", "t", "--done", "ok", *extra]
+        return ["task", "--stage", "s", "--id", str(tid), "--title", f"Do {tid}", "--paths", paths, "--test", "echo ok", "--done", "ok", *extra]
 
     def test_flags_write_headers(self):
         d = self.repo()

@@ -40,11 +40,11 @@ class InsertBefore(unittest.TestCase):
 
     def task(self, n, paths, **kw):
         extra = [x for k, v in kw.items() for x in (f"--{k.replace('_', '-')}", str(v))]
-        return self.p("task", "--stage", "s", "--id", str(n), "--title", f"Do {n}", "--paths", paths, "--test", "t", "--done", "ok", *extra)
+        return self.p("task", "--stage", "s", "--id", str(n), "--title", f"Do {n}", "--paths", paths, "--test", "echo ok", "--done", "ok", *extra)
 
     def before(self, n, paths, **kw):
         extra = [x for k, v in kw.items() for x in (f"--{k.replace('_', '-')}", str(v))]
-        return self.p("task", "--stage", "s", "--before", str(n), "--title", "New", "--paths", paths, "--test", "t", "--done", "ok", *extra)
+        return self.p("task", "--stage", "s", "--before", str(n), "--title", "New", "--paths", paths, "--test", "echo ok", "--done", "ok", *extra)
 
     def chain(self):
         self.task(1, "a/x.py")

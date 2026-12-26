@@ -71,7 +71,7 @@ class EditTaskDepends(unittest.TestCase):
         self.p("stage-init", "--stage", "s", "--goal", "g", "--flags", "no-merge no-test no-audit no-retro no-index no-push no-clean")
         # task-3 shares a/x.py with task-1, so its earliest wave is 2 and the setUp layout is valid (no late-wave)
         for n, wave, paths in ((1, 1, "a/x.py"), (2, 2, "b/y.py"), (3, 2, "a/x.py")):
-            self.p("task", "--stage", "s", "--id", str(n), "--title", f"T{n}", "--paths", paths, "--test", "t", "--done", "ok", "--wave", str(wave))
+            self.p("task", "--stage", "s", "--id", str(n), "--title", f"T{n}", "--paths", paths, "--test", "echo ok", "--done", "ok", "--wave", str(wave))
 
     def p(self, *argv):
         out, err = io.StringIO(), io.StringIO()

@@ -8,6 +8,7 @@ from . import task_text
 from .configuration import REPEAT_GAP_PREFIX, project
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
+from .plan_allowed import check_session_commands
 from .plan_bare_copy import bare_copy_problems
 from .plan_check_notes import _carried_problems, _limit_problems
 from .plan_check_publish import (
@@ -192,6 +193,7 @@ def _task_file_problems(d, e, ents, repo, gates, git, produced, rows=None):
         + check_bare_test_runner(d, e["id"], _workspace(d))
         + check_empty_marker(d, e["id"], _workspace(d))
         + check_test_ban(d, e["id"], _workspace(d))
+        + check_session_commands(d, e["id"], _workspace(d))
         + check_openapi_pin(d, e, ents, _workspace(d))
         + check_test_wrap(d, e["id"], _workspace(d))
         + check_required_checks(d, e["id"], repo, _workspace(d))
