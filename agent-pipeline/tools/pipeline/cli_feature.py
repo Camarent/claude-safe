@@ -2,8 +2,10 @@
 
 For each open phase, in dependency order: plan its tasks when TASKS.md is missing (one architect session, so a later phase sees what earlier ones built),
 run the stage like `cs-wave run` does, run the phase's `done_when` command, mark the phase done. Stops and returns to the lead (exit 4) on any block:
-planning that does not check out, a stage that asks the lead (the last phase ends with the master-merge pause), a failed `done_when`. Exit 3: a limit of the stage run
-was hit. Re-running continues where it stopped: the state lives in each phase's .work folder and in Plan.md. --dry-run prints what would happen and changes nothing."""
+planning that does not check out, a stage that asks the lead (the last phase ends with the master-merge pause), a failed `done_when`. Exit 3: a limit of the
+    stage run
+was hit. Re-running continues where it stopped: the state lives in each phase's .work folder and in Plan.md. --dry-run prints what would happen and changes
+    nothing."""
 
 import glob
 import os
@@ -14,8 +16,8 @@ import time
 from . import (
     claude,
     cli_wave,
-    driver_probe,
     entry,
+    feature_install,
     gitx,
     metrics,
     nits_store,
@@ -53,7 +55,6 @@ from .configuration import (
     FEATURE_LOCK,
     GATE_KIND_FULL,
     GATE_TIMEOUT_S,
-    LONG_CMD_TIMEOUT_S,
     ORCH_LOG,
     PHASES_DIR,
     PLAN_FILE,
@@ -86,11 +87,16 @@ def ctx_path(a, phase) -> str:
 def ctx_sentence(a, phase) -> str:
     if not os.path.exists(ctx_path(a, phase)):
         return ""
-    return f"Read .work/{a.feature}/phases/{phase['dir']}/plan-context.md first: a script-made digest (decisions, what earlier phases merged, likely files); treat it as hints to verify, not as truth. "
+    return (
+        f"Read .work/{a.feature}/phases/{phase['dir']}/plan-context.md first: a script-made digest (decisions, what earlier phases merged, likely files); "
+        f"treat "
+        f"it as hints to verify, not as truth. "
+    )
 
 
 def carried_sentence(a, phase) -> str:
-    """For a phase after the first: the rule to read the earlier phases' reports, audits and TASKS.md, and to write the carried-items section. "" for the first phase."""
+    """For a phase after the first: the rule to read the earlier phases' reports, audits and TASKS.md, and to write the carried-items section. "" for the first
+    phase."""
     from .phase_context import earlier_rows
 
     earlier = earlier_rows(pf.feature_dir(a), phase)
@@ -99,14 +105,17 @@ def carried_sentence(a, phase) -> str:
     where = ", ".join(f"{PHASES_DIR}/{r['dir']}/{REPORTS_DIR}" for r in earlier)
     audits = ", ".join(f"{PHASES_DIR}/{r['dir']}/{AUDITS_DIR}" for r in earlier)
     return (
-        f"Before you plan, read what the earlier phases left: the {FAIL}, {DEVIATION_TAG} and {DOCS_STALE_TAG} lines of their reports ({where}), their audits ({audits}), "
-        f"and their TASKS.md (the context digest, when given above, summarizes them; verify it). Then write a `## {CARRIED_SECTION}` section in this phase's TASKS.md: one bullet per item carried from them, "
+        f"Before you plan, read what the earlier phases left: the {FAIL}, {DEVIATION_TAG} and {DOCS_STALE_TAG} lines of their reports ({where}), their audits "
+        f"({audits}), "
+        f"and their TASKS.md (the context digest, when given above, summarizes them; verify it). Then write a `## {CARRIED_SECTION}` section in this phase's "
+        f"TASKS.md: one bullet per item carried from them, "
         f"either a task of this phase (`- task-N ...`) or `- {CARRIED_NOT_NEEDED} reason`. plan.py check rejects a later phase TASKS.md without that section. "
     )
 
 
 def repo_phase(a, phase) -> dict:
-    """PHASE with its `paths` made repo-root-relative: Plan.md names them from the workspace (`myrepo/src`), but the planner's context and the devs see the repo root (worktree root), so the repo prefix must not leak into task files."""
+    """PHASE with its `paths` made repo-root-relative: Plan.md names them from the workspace (`myrepo/src`), but the planner's context and the devs see the repo
+    root (worktree root), so the repo prefix must not leak into task files."""
     repo = (project(a.dir).get("repo") or "").strip("/")
     pre = repo + "/"
     return {**phase, "paths": [p[len(pre) :] if repo and p.startswith(pre) else ("." if p == repo else p) for p in phase["paths"]]}
@@ -155,9 +164,14 @@ def plan_prompt(a, phase) -> str:
     S = pf.stage_of(a.feature, phase)
     phase = repo_phase(a, phase)
     return (
-        f"Plan ONE phase of the big plan in .work/{a.feature}/Plan.md: phase `{phase['dir']}`, goal: {phase['goal']}. It owns the paths {', '.join(phase['paths']) or '(see Plan.md)'}; "
-        f"done when: `{phase['done_when']}`. {ctx_sentence(a, phase)}Earlier phases are already built and merged into the work branch: read what they left (git log, their TASKS.md under .work/{a.feature}/phases/) "
-        f"so this phase builds on it. {carried_sentence(a, phase)}Write the stage with plan.py as `--stage {S}`: `stage-init` (pass only the flags this phase needs, such as ui or docs; do not copy the flags line of an earlier phase and never add no-audit, no-push or other no-* flags: the pipeline decides audits and the publish tail from the phase order), then one `task` per unit of work, "
+        f"Plan ONE phase of the big plan in .work/{a.feature}/Plan.md: phase `{phase['dir']}`, goal: {phase['goal']}. It owns the paths "
+        f"{', '.join(phase['paths']) or '(see Plan.md)'}; "
+        f"done when: `{phase['done_when']}`. {ctx_sentence(a, phase)}Earlier phases are already built and merged into the work branch: read what they left "
+        f"(git "
+        f"log, their TASKS.md under .work/{a.feature}/phases/) "
+        f"so this phase builds on it. {carried_sentence(a, phase)}Write the stage with plan.py as `--stage {S}`: `stage-init` (pass only the flags this phase "
+        f"needs, such as ui or docs; do not copy the flags line of an earlier phase and never add no-audit, no-push or other no-* flags: the pipeline decides "
+        f"audits and the publish tail from the phase order), then one `task` per unit of work, "
         f"parallel only when paths do not overlap, then `plan.py check --stage {S}` until it prints OK. "
         f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{plan_syntax.usage_text(plan_parser())}"
         "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason." + NAV
@@ -214,7 +228,10 @@ def _review_plan(a, phase, folder, n):
         return read_text(report_path)
 
     def fix(report) -> None:
-        note = f"\n\nThe plan review found these gaps; fix them in the task files and run `plan.py check --stage {pf.stage_of(a.feature, phase)}` until it prints OK:\n{report}"
+        note = (
+            f"\n\nThe plan review found these gaps; fix them in the task files and run "
+            f"`plan.py check --stage {pf.stage_of(a.feature, phase)}` until it prints OK:\n{report}"
+        )
         session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase) + note), a.dir, None, role=PLAN_FIX)
 
     limit = int(project(a.dir).get("max_tasks") or 0)
@@ -246,7 +263,8 @@ def _warn_slow_done_when(a, phase, limit: float) -> None:
 
 
 def run_done_when(a, phase) -> tuple[bool, str]:
-    """-> (ok, tail of output). Runs the phase's done_when in the repo folder with the project's test_env. A full project check runs under the full-gate script limit and is marked with the full gate kind; any other done_when runs under GATE_TIMEOUT_S."""
+    """-> (ok, tail of output). Runs the phase's done_when in the repo folder with the project's test_env. A full project check runs under the full-gate script
+    limit and is marked with the full gate kind; any other done_when runs under GATE_TIMEOUT_S."""
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
     env = {**os.environ, **test_env(cfg, a.dir)}
@@ -256,7 +274,10 @@ def run_done_when(a, phase) -> tuple[bool, str]:
         env[ENV_GATE_KIND] = GATE_KIND_FULL
     _warn_slow_done_when(a, phase, limit)
     try:
-        r = subprocess.run(phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=limit, check=False)  # noqa: S602  # runs a command from the plan  # nosec B602  # runs a command from the plan, authored by the architect; the pipeline trusts the plan
+        # runs a command from the plan, authored by the architect; the pipeline trusts the plan
+        r = subprocess.run(  # noqa: S602  # nosec B602
+            phase["done_when"], shell=True, cwd=repo, env=env, capture_output=True, text=True, timeout=limit, check=False
+        )
         return r.returncode == 0, (r.stdout + r.stderr)[-600:]
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
@@ -288,7 +309,8 @@ def _dry_feature(a, ns):
 
 
 def _feature_audited(a) -> bool:
-    """-> True when any phase of the feature dispatched or reported an audit step (a step id with the `audit-` prefix). A feature with no audit step files its leftover nits at the finish."""
+    """-> True when any phase of the feature dispatched or reported an audit step (a step id with the `audit-` prefix). A feature with no audit step files its
+    leftover nits at the finish."""
     fd = pf.feature_dir(a)
     logs = glob.glob(os.path.join(fd, PHASES_DIR, "*", ORCH_LOG))
     if os.path.exists(os.path.join(fd, ORCH_LOG)):  # a single-stage feature keeps its log in the feature folder itself
@@ -297,7 +319,8 @@ def _feature_audited(a) -> bool:
 
 
 def _file_leftover_nits(a) -> None:
-    """A feature that finished with no audit step (a `no-audit` flag, or no audit phase ran): file each leftover nits item as an open `nit` backlog entry, src the report id (nits_store.file_feature_nits). A store error is logged there and the finish goes on."""
+    """A feature that finished with no audit step (a `no-audit` flag, or no audit phase ran): file each leftover nits item as an open `nit` backlog entry, src
+    the report id (nits_store.file_feature_nits). A store error is logged there and the finish goes on."""
     if _feature_audited(a):
         return
     filed = nits_store.file_feature_nits(a.dir, a.feature, backlog_store(a.dir, os.environ))
@@ -325,7 +348,8 @@ def _pick_phase(a, ns):
 
 
 def _record_base(a, folder, phase):
-    """Write `base.txt` (the work branch head at the phase start) once; audit context and recall measure the phase from it. Not for the finish phase: it audits the whole feature against the release branch."""
+    """Write `base.txt` (the work branch head at the phase start) once; audit context and recall measure the phase from it. Not for the finish phase: it audits
+    the whole feature against the release branch."""
     f = os.path.join(folder, "base.txt")
     if pf.is_finish_dir(phase["dir"]) or os.path.exists(f):
         return
@@ -333,57 +357,6 @@ def _record_base(a, folder, phase):
     r = gitx.run(repo_dir(a.dir, cfg), "rev-parse", "--verify", "-q", work_branch(cfg, getattr(a, "feature", None) or a.stage))
     if r.returncode == 0 and r.stdout.strip():
         write_text(f, r.stdout.strip() + "\n")
-
-
-WORK_BRANCH_PLACEHOLDER = "{work_branch}"  # in pipeline_install_check: replaced by the project's work branch name
-
-
-def _run_install_cmd(cmd: str, branch: str, repo: str, run) -> subprocess.CompletedProcess:
-    """Run one pipeline_install_* command in REPO with the work branch name in place of the placeholder."""
-    return run(cmd.replace(WORK_BRANCH_PLACEHOLDER, branch), shell=True, cwd=repo, capture_output=True, text=True, timeout=LONG_CMD_TIMEOUT_S, check=False)  # noqa: S604  # the command is set by the project's pipeline.json  # nosec B602,B604  # the command is set by the project's pipeline.json, not by user input
-
-
-def _install_branch(cfg, repo: str, own: str) -> str:
-    """The work branch name for the placeholder; the release branch once the work branch is gone (the last phase merged and removed it)."""
-    branch = work_branch(cfg, own)
-    if gitx.run(repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}").returncode == 0:
-        return branch
-    return cfg["branch_release"]
-
-
-def _install_block(repo: str, branch: str, r: subprocess.CompletedProcess) -> str:
-    tail = (r.stdout + r.stderr).splitlines()[-5:]
-    sync = "scripts/sync-claude-config.sh --apply"
-    # --apply refuses a checkout that is not on master: name the stage branch when it is the checked-out one.
-    if gitx.try_text(repo, "branch", "--show-current").strip() == branch:
-        sync += f" --ref {branch}"
-    return f"installed pipeline older than repo: sync ({sync}), then relaunch\n" + "\n".join(tail)
-
-
-def install_check(a, run=subprocess.run) -> str | None:
-    """-> None when the installed pipeline matches the repo or the check is off (`pipeline_install_check`), else the block text. Exit 0 = match; any other exit = older or unknown. A failed check runs `pipeline_install_sync` (when set) and checks again; a failed sync or a check still failing blocks."""
-    cfg = project(a.dir)
-    cmd = cfg.get("pipeline_install_check")
-    if not cmd:
-        return None
-    own = getattr(a, "feature", None) or a.stage
-    if rival := driver_probe.other_driver(a.dir, own):  # a driver of another stage switches branches in the main checkout: the sync would race it
-        print(f"install check skipped: driver of {rival} running")
-        return None
-    repo = repo_dir(a.dir, cfg)
-    sync = cfg.get("pipeline_install_sync")
-    branch = _install_branch(cfg, repo, own) if sync else work_branch(cfg, own)
-    r = _run_install_cmd(cmd, branch, repo, run)
-    if r.returncode == 0:
-        return None
-    if sync:
-        s = _run_install_cmd(sync, branch, repo, run)
-        if s.returncode != 0:
-            return _install_block(repo, branch, s)
-        r = _run_install_cmd(cmd, branch, repo, run)
-        if r.returncode == 0:
-            return None
-    return _install_block(repo, branch, r)
 
 
 def _run_phase(a, phase):
@@ -395,7 +368,8 @@ def _run_phase(a, phase):
         os.makedirs(folder, exist_ok=True)
         write_text(
             pf.tasks_path(folder),
-            f"# {S}\n\nThe closing phase: no tasks of its own. It runs the tests, audits, master merge, push, index, cleanup and the feature retro for all phases before it.\n",
+            f"# {S}\n\nThe closing phase: no tasks of its own. It runs the tests, audits, master merge, push, index, cleanup and the feature retro for all "
+            f"phases before it.\n",
         )
     if not os.path.exists(pf.tasks_path(folder)):
         print(entry.banner(f"planning {S}"))
@@ -416,16 +390,9 @@ def _run_phase(a, phase):
     mark_phase_done(Run(dir=a.dir, feature=a.feature), phase["dir"])
     print(entry.banner(f"phase {phase['dir']} done"))
     # the phase stays done: a relaunch after the sync continues with the next phase
-    if _install_check_due(a) and (msg := install_check(a)):
+    if feature_install.install_check_due(a) and (msg := feature_install.install_check(a)):
         return block(a, msg)
     return None
-
-
-def _install_check_due(a) -> bool:
-    """-> True after a phase merge while a phase is open; after the last one too when `pipeline_install_sync` is set, so the installed copy gets the merged code."""
-    if pf.next_open_phase(pf.read_phases(Run(dir=a.dir, feature=a.feature))) is not None:
-        return True
-    return bool(project(a.dir).get("pipeline_install_sync"))
 
 
 def _single_stage(a, ns):

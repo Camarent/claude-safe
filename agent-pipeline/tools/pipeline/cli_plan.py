@@ -1,25 +1,40 @@
 """Plan writer for architects: writes Plan.md / TASKS.md / task-N.md in the exact format orch.py and wave.py parse, and validates them.
 
     cs-plan plan-init --feature F --goal TEXT             Plan.md skeleton + phases/
-    cs-plan phase --feature F --name N --goal G --done-when CMD [--depends A,B] --paths p1,p2 [--tasks N] [--after P | --before P]   append phase (or insert after phase P, or ahead of phase P, and renumber the later, unstarted ones), create phases/NN-name (paths must not overlap other phases)
+    cs-plan phase --feature F --name N --goal G --done-when CMD [--depends A,B] --paths p1,p2 [--tasks N] [--after P | --before P]   append phase (or insert
+        after phase P, or ahead of phase P, and renumber the later, unstarted ones), create phases/NN-name (paths must not overlap other phases)
     cs-plan phase-done --feature F --name N               mark a phase done
-    cs-plan amend --feature F --phase P --note TEXT [--goal G] [--done-when CMD] [--paths p1,p2] [--depends A,B]   append the note to the phase goal ("Amended: "), replace the given fields of a not-done phase, then run the feature check (exit 2 on problems)
-    cs-plan replan --feature F --phase P --note TEXT      back up the plan files of phase P (its task files, TASKS.md, GAPS.md) and note the lesson in the phase's plan-notes.md; the phase status stays, so the driver plans it again
-    cs-plan acceptance --feature F --file P               replace the Acceptance checklist of the feature plan with the lines of P (only `- cmd:` and `- eyes:` lines; any other line refuses the file)
+    cs-plan amend --feature F --phase P --note TEXT [--goal G] [--done-when CMD] [--paths p1,p2] [--depends A,B]   append the note to the phase goal ("Amended:
+        "), replace the given fields of a not-done phase, then run the feature check (exit 2 on problems)
+    cs-plan replan --feature F --phase P --note TEXT      back up the plan files of phase P (its task files, TASKS.md, GAPS.md) and note the lesson in the
+        phase's plan-notes.md; the phase status stays, so the driver plans it again
+    cs-plan acceptance --feature F --file P               replace the Acceptance checklist of the feature plan with the lines of P (only `- cmd:` and `- eyes:`
+        lines; any other line refuses the file)
     cs-plan next-phase --feature F                        JSON of the first open phase whose depends are done
-    cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished stage's folder aside first)
+    cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished
+        stage's folder aside first)
     cs-plan task --stage S --id N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--wave W] [--depends N,M]
                  [--pattern file:line] [--affected "tests|none" (adds to the computed importer list)] [--turns 25]
-                 [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...   task-N.md + TASKS.md entry + Graph (same-wave tasks must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
-    cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are merged
-    cs-plan edit-task --stage S --id N --wave W           move task-N to wave W; refused when it shares Predicted paths with a task of W or goes ahead of a depends target
-    cs-plan rewave --stage S [--id N]                     move each late task (or task-N) to its earliest wave; refused when a move shares Predicted paths or goes ahead of a depends target
-    cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also while waves run (see ORCHESTRATOR.md)
-    cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected mode pinned); mode is "<repo-path> <octal>" and replaces the Mode line of that path, or adds one; TASKS.md kept in sync
-    cs-plan check --stage S [--fix] | --feature F         `OK n tasks` or one problem per line, each marked [error] or [advisory] (exit 2); --fix first repairs the mechanical findings of the stage
-    cs-plan dryrun --stage S                              run each task's `Dry run: <cmd>  # expect > N changes` in a temp worktree; exit 2 when a tool is a no-op
-    cs-plan testrun --stage S                             run each task's `Test:` line once in a temp worktree of HEAD; exit 2 when no test matches or the command cannot run (a failing test is accepted)
-    cs-plan run --feature F --prompt-file P [--model sonnet|opus] [--dry-run]   one architect session (default Sonnet, ESCALATE -> Opus; --model opus starts on Opus when known ahead), check, one rerun
+                 [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...   task-N.md + TASKS.md entry + Graph (same-wave tasks
+                     must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
+    cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are
+        merged
+    cs-plan edit-task --stage S --id N --wave W           move task-N to wave W; refused when it shares Predicted paths with a task of W or goes ahead of a
+        depends target
+    cs-plan rewave --stage S [--id N]                     move each late task (or task-N) to its earliest wave; refused when a move shares Predicted paths or
+        goes ahead of a depends target
+    cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also
+        while waves run (see ORCHESTRATOR.md)
+    cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected
+        mode pinned); mode is "<repo-path> <octal>" and replaces the Mode line of that path, or adds one; TASKS.md kept in sync
+    cs-plan check --stage S [--fix] | --feature F         `OK n tasks` or one problem per line, each marked [error] or [advisory] (exit 2); --fix first repairs
+        the mechanical findings of the stage
+    cs-plan dryrun --stage S                              run each task's `Dry run: <cmd>  # expect > N changes` in a temp worktree; exit 2 when a tool is a
+        no-op
+    cs-plan testrun --stage S                             run each task's `Test:` line once in a temp worktree of HEAD; exit 2 when no test matches or the
+        command cannot run (a failing test is accepted)
+    cs-plan run --feature F --prompt-file P [--model sonnet|opus] [--dry-run]   one architect session (default Sonnet, ESCALATE -> Opus; --model opus starts on
+        Opus when known ahead), check, one rerun
 Every command takes --dir (default .). --stage S = folder .work/S or .work/F/phases/NN-name. Exit 2 on invalid input.
 """
 
@@ -438,7 +453,8 @@ def build() -> argparse.ArgumentParser:
     ep.add_argument(
         "--depends",
         default=None,  # None: not given; "": clear the dependencies
-        help="add these tasks (N,M) to the task's dependencies (the task moves to the wave after them when needed): it is held until they are merged; an empty value clears them",
+        help="add these tasks (N,M) to the task's dependencies (the task moves to the wave after them when needed): "
+        "it is held until they are merged; an empty value clears them",
     )
     add("amend", cmd_amend, feature=True, phase=True, note=True, goal="", done_when="", paths="", depends="")
     add("replan", plan_replan.cmd_replan, feature=True, phase=True, note=True)
@@ -459,7 +475,8 @@ def build() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="TEST_ID_OR_GATE",
-        help="a test id or a gate name that may fail on the base: a red base whose FAILED lines all match a given id (or start with it), or a failed gate named here without FAILED lines, is let through; each id or gate is logged to .notes/backlog.md",
+        help="a test id or a gate name that may fail on the base: a red base whose FAILED lines all match a given id (or start with it), "
+        "or a failed gate named here without FAILED lines, is let through; each id or gate is logged to .notes/backlog.md",
     )
     return ap
 
