@@ -1,4 +1,5 @@
-"""Job worktree merge side: commit, merge, remove and the cleanup of a finished job. The merged and review markers and the dirty checks live in worktree_marks. Split from worktree.py."""
+"""Job worktree merge side: commit, merge, remove and the cleanup of a finished job.
+The merged and review markers and the dirty checks live in worktree_marks. Split from worktree.py."""
 
 import contextlib
 import json
@@ -25,7 +26,9 @@ from .preflight import mode_lines
 
 
 def skip_blocker(a_dir, stage, task) -> str:
-    """Why skipping `task` would strand its work: uncommitted changes in its job worktree, or job commits the work branch lacks (`_unmerged`). "" when safe or when the task has no live job worktree. `wt.py merge` lands the work first."""
+    """Why skipping `task` would strand its work: uncommitted changes in its job worktree,
+    or job commits the work branch lacks (`_unmerged`). "" when safe or when the task has no live job worktree.
+    `wt.py merge` lands the work first."""
     if not worktree_base.live_job(a_dir, stage, task):
         return ""
     _cfg, branch, parts = worktree_marks.task_parts(a_dir, stage, task)
@@ -38,7 +41,9 @@ def skip_blocker(a_dir, stage, task) -> str:
 
 
 def adds_no_content(r, target, branch) -> bool:
-    """True when `target` already holds every file change of `branch`: each file in `target...branch` has the same blob in both (a file missing on one side counts as its own value). False as soon as one such file differs, e.g. a file the branch changed that `target` lacks."""
+    """True when `target` already holds every file change of `branch`: each file in `target...branch`
+    has the same blob in both (a file missing on one side counts as its own value).
+    False as soon as one such file differs, e.g. a file the branch changed that `target` lacks."""
     # -z: names come raw, NUL-separated; without it git quotes non-ASCII names and rev-parse misses them
     # --no-renames: a rename would list only the new name, hiding that the old name is still in target
     for name in worktree_base.git(r, "diff", "-z", "--no-renames", "--name-only", f"{target}...{branch}", check=False).split("\0"):
@@ -52,7 +57,10 @@ def adds_no_content(r, target, branch) -> bool:
 
 
 def empty_job(a_dir, stage, task, by_commits=False) -> bool:
-    """True when a task's job worktrees hold nothing the stage branch lacks: no uncommitted changes, and in every repo `adds_no_content` holds against the stage branch. False when a branch is missing (no proof) or there is no live worktree. `by_commits`: the job is empty only when it has no commit ahead of the stage branch (a squash-merged job is not empty then; `refresh` needs that to mark it merged)."""
+    """True when a task's job worktrees hold nothing the stage branch lacks: no uncommitted changes,
+    and in every repo `adds_no_content` holds against the stage branch. False when a branch is missing (no proof)
+    or there is no live worktree. `by_commits`: the job is empty only when it has no commit ahead of the stage branch
+    (a squash-merged job is not empty then; `refresh` needs that to mark it merged)."""
     cfg, branch, parts = worktree_marks.task_parts(a_dir, stage, task)
     if not parts:
         return False
@@ -70,7 +78,11 @@ def empty_job(a_dir, stage, task, by_commits=False) -> bool:
 
 
 def settled_job(a_dir, stage, task) -> bool:
-    """True when nothing of the task's job worktrees is left to merge: its content already in the stage branch (`is_merged`, also after a red merge gate left the branch behind) or hand-merged (`marked_merged`), or empty (`empty_job`). A job with no commit of its own is settled only after a DONE report of its task (the report scan in this function), so a job never dispatched keeps its worktree. A done task like this needs no merge: its worktree may go."""
+    """True when nothing of the task's job worktrees is left to merge: its content already in the stage branch
+    (`is_merged`, also after a red merge gate left the branch behind) or hand-merged (`marked_merged`),
+    or empty (`empty_job`). A job with no commit of its own is settled only after a DONE report of its task
+    (the report scan in this function), so a job never dispatched keeps its worktree.
+    A done task like this needs no merge: its worktree may go."""
     if empty_job(a_dir, stage, task, by_commits=True):
         log = util.read_jsonl(os.path.join(a_dir, WORK_DIR, stage, ORCH_LOG))
         return worktree_marks.marked_merged(a_dir, stage, task) or worktree_marks.dev_done_last(log, task)
@@ -109,7 +121,11 @@ def refuse_unmerged_removal(a_dir, cfg, stage, task, repo, root, branch) -> None
         r = os.path.join(repo, rel) if rel else repo
         why = worktree_marks.unmerged_commits(r, branch, work_branch(cfg, stage), os.path.join(root, rel) if rel else root)
         if why:
-            state = f"base={worktree_base.base_branch(r, work_branch(cfg, stage))} job={worktree_base.git(r, 'rev-parse', '--short', branch, check=False) or 'gone'} merged-marker={worktree_marks.marker_state(a_dir, stage, task)}"
+            state = (
+                f"base={worktree_base.base_branch(r, work_branch(cfg, stage))} "
+                f"job={worktree_base.git(r, 'rev-parse', '--short', branch, check=False) or 'gone'} "
+                f"merged-marker={worktree_marks.marker_state(a_dir, stage, task)}"
+            )
             raise RuntimeError(f"refusing to remove {task}: {why} [{state}]. Merge it first (or --force to discard).")
 
 
@@ -152,7 +168,9 @@ def subject_ok(s) -> bool:
 
 
 def apply_modes(a_dir, stage, task, rel, w) -> None:
-    """Set the index mode of each `Mode: <path> <mode>` line of the task brief that is staged in job worktree W (git update-index --chmod +x for a mode with an exec bit, -x otherwise), so the commit carries the brief's mode, not the disk's. A path not staged here is skipped. No brief: nothing."""
+    """Set the index mode of each `Mode: <path> <mode>` line of the task brief that is staged in job worktree W
+    (git update-index --chmod +x for a mode with an exec bit, -x otherwise), so the commit carries the brief's mode,
+    not the disk's. A path not staged here is skipped. No brief: nothing."""
     brief = pathlib.Path(a_dir, WORK_DIR, stage, f"{task}.md")
     if not brief.is_file():
         return
@@ -184,7 +202,9 @@ def is_predicted(f, predicted) -> bool:
 
 
 def _exec_new_shebang(w, predicted, rel):
-    """Set the exec bit (git update-index --chmod +x) on each new or changed file of job worktree W that is a PREDICTED path of the task and whose first bytes are `#!`, so a new or edited script is committed as 100755. A file outside the predicted paths, or without a shebang, keeps its mode."""
+    """Set the exec bit (git update-index --chmod +x) on each new or changed file of job worktree W
+    that is a PREDICTED path of the task and whose first bytes are `#!`, so a new or edited script is committed as 100755.
+    A file outside the predicted paths, or without a shebang, keeps its mode."""
     changed = worktree_base.git(w, "diff", "--cached", "--name-only", "--diff-filter=AM").split("\n")
     for local in changed:
         if not local or not predicted_match(local, predicted, rel):
@@ -202,13 +222,16 @@ TRACK_MODE = "core.fileMode=true"  # git status and add ignore a file mode chang
 
 
 def _disk_mode_differs(w) -> bool:
-    """True when job worktree W has a path whose disk mode differs from its index mode, which `git status` hides while core.fileMode is off. Any other listed path is filtered out by the commit after the add."""
+    """True when job worktree W has a path whose disk mode differs from its index mode,
+    which `git status` hides while core.fileMode is off. Any other listed path is filtered out by the commit after the add."""
     return bool(worktree_base.git(w, "-c", TRACK_MODE, "status", "--porcelain").strip())
 
 
 def commit(a_dir, stage, task, subject) -> dict:
-    """Commit every change of the task's worktrees (one commit per repo, nested first) with `<type>(<area>): <what>`. -> {rel: short sha | None (nothing to commit)}.
-    A mode-only change (a file mode that differs from the index, content unchanged) counts as a change. Only the changes the job made are committed: no file is regenerated or added on its own."""
+    """Commit every change of the task's worktrees (one commit per repo, nested first) with `<type>(<area>): <what>`.
+    -> {rel: short sha | None (nothing to commit)}.
+    A mode-only change (a file mode that differs from the index, content unchanged) counts as a change.
+    Only the changes the job made are committed: no file is regenerated or added on its own."""
     if not subject_ok(subject):
         raise RuntimeError(f"commit subject must look like `<type>(<area>): <what>` (lower-case type, at least 4 chars of text): {subject!r}")
     _cfg, _branch, parts = worktree_marks.task_parts(a_dir, stage, task)
@@ -262,7 +285,8 @@ def abs_tails(p) -> list[str]:
 
 
 def predicted_match(f, pre, rel) -> bool:
-    """True when edited file F (relative to its repo REL, "" = the workspace repo) matches a predicted entry; entries are workspace-relative, so a sub-repo file also counts under `REL/F`.
+    """True when edited file F (relative to its repo REL, "" = the workspace repo) matches a predicted entry;
+    entries are workspace-relative, so a sub-repo file also counts under `REL/F`.
     An absolute entry (not already made relative by `record_scope`) matches through its tails."""
     names = (f, f"{rel}/{f}") if rel else (f,)
     pre = [t for p in pre for t in (abs_tails(p) if p.startswith("/") else [p])]
@@ -295,8 +319,10 @@ def conflict_hunks(r) -> str:
 
 
 def merge(a_dir, stage, task) -> dict:
-    """Squash-merge the task's job branch into `branch_work` of every repo it has a worktree in (nested first), one commit per repo with the branch's own subject.
-    -> {rel: "merged" | "nothing"}. Conflict: the main checkout is reset, raises Conflict. Cannot start: raises Blocked. A `.merged` marker (mark_merged) skips the task."""
+    """Squash-merge the task's job branch into `branch_work` of every repo it has a worktree in (nested first),
+    one commit per repo with the branch's own subject.
+    -> {rel: "merged" | "nothing"}. Conflict: the main checkout is reset, raises Conflict.
+    Cannot start: raises Blocked. A `.merged` marker (mark_merged) skips the task."""
     cfg, branch, parts = worktree_marks.task_parts(a_dir, stage, task)
     want = work_branch(cfg, stage)
     if worktree_marks.marked_merged(a_dir, stage, task):
@@ -345,7 +371,8 @@ def driver_holder(a_dir, stage) -> int | None:
 
 
 def check_merge_preconditions(a_dir, stage, parts, want) -> None:
-    """Refuse on uncommitted work (job worktree or main checkout). A main checkout on another branch is switched back to `want` and logged once (`main_restored`)."""
+    """Refuse on uncommitted work (job worktree or main checkout).
+    A main checkout on another branch is switched back to `want` and logged once (`main_restored`)."""
     switch = []
     for rel, r, w in parts:
         if worktree_marks.dirty_tree(w, r):
@@ -354,7 +381,8 @@ def check_merge_preconditions(a_dir, stage, parts, want) -> None:
         if dirty:
             shown = ", ".join(ln.strip() for ln in dirty[:8]) + (f", +{len(dirty) - 8} more" if len(dirty) > 8 else "")
             raise worktree_marks.Blocked(
-                f"main checkout {r} has uncommitted changes: {shown}. Commit them, or park them with `git -C {r} stash -u` and `git -C {r} stash pop` after the merge"
+                f"main checkout {r} has uncommitted changes: {shown}. "
+                f"Commit them, or park them with `git -C {r} stash -u` and `git -C {r} stash pop` after the merge"
             )
         cur = worktree_base.git(r, "branch", "--show-current", check=False)
         if cur != want:
@@ -393,7 +421,8 @@ def diff(a_dir, stage, task, limit=JOB_DIFF_MAX_CHARS) -> str:
 
 
 def clean(a_dir, stage) -> dict:
-    """Remove every job worktree and branch of a stage, then `.wt/<stage>` and stale worktree records. Only after the stage is merged: unmerged branches are deleted too."""
+    """Remove every job worktree and branch of a stage, then `.wt/<stage>` and stale worktree records.
+    Only after the stage is merged: unmerged branches are deleted too."""
     _cfg, repo, _root, _b = worktree_base.layout(a_dir, stage, "x")
     out = {t: remove(a_dir, stage, t, force=True)["removed"] for t in worktree_marks.list_wt(a_dir, stage)}
     base = os.path.join(os.path.abspath(a_dir), ".wt", stage)

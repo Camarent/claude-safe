@@ -1,7 +1,8 @@
 """vibe_confine: the bash and file-write rules of a Mistral Vibe job session.
 
 - check(data, worktree, scratch): the pre_tool verdict, '' to allow or the deny reason. hook_main runs it as the hook process.
-- _bash_reason and _write_reason: the rules check applies; the git rules and argv_of live in vibe_git; the shell-word split (segments_of, substitution_bodies) lives in shellwords.
+- _bash_reason and _write_reason: the rules check applies; the git rules and argv_of live in vibe_git;
+  the shell-word split (segments_of, substitution_bodies) lives in shellwords.
 """
 
 import glob
@@ -87,7 +88,10 @@ PIPELINE_READ_DIRS = (
 
 
 def _write_reason(path, worktree, scratch, report="", outputs=()) -> str:
-    """'' when PATH may be written: inside the worktree or the scratch dir, or exactly the REPORT file (the one report path the brief names, '' for none), or a listed output (vibe_outputs; a relative spelling of one is refused with its absolute path); else the deny text. A `~` or `$` left after expansion is denied: the guard cannot resolve it."""
+    """'' when PATH may be written: inside the worktree or the scratch dir, or exactly the REPORT file
+    (the one report path the brief names, '' for none), or a listed output (vibe_outputs; a relative spelling of one
+    is refused with its absolute path); else the deny text. A `~` or `$` left after expansion is denied:
+    the guard cannot resolve it."""
     expanded = os.path.expandvars(os.path.expanduser(path))
     example = f"`{worktree}/file.md`, a literal path under the worktree."
     if expanded.startswith("~") or "$" in expanded:
@@ -103,8 +107,11 @@ def _write_reason(path, worktree, scratch, report="", outputs=()) -> str:
 
 
 def _operand_inside(op, roots, cwd=None) -> bool:
-    """True when the path operand OP, relative to CWD (the worktree when None), resolves (links resolved) inside one of ROOTS. A stdin `-`, or a `~`, `$` or brace (`{`) the guard cannot expand, is not provably inside:
-    the shell expands it after the guard looks, so `*/..` can reach a link's target. A glob (`*?[`) is expanded here: it is inside when it matches at least one path and every match resolves inside one of ROOTS."""
+    """True when the path operand OP, relative to CWD (the worktree when None), resolves (links resolved) inside one of ROOTS.
+    A stdin `-`, or a `~`, `$` or brace (`{`) the guard cannot expand, is not provably inside:
+    the shell expands it after the guard looks, so `*/..` can reach a link's target.
+    A glob (`*?[`) is expanded here: it is inside when it matches at least one path
+    and every match resolves inside one of ROOTS."""
     if op == "-" or "~" in op or "$" in op or "{" in op:
         return False
     base = roots[0] if cwd is None else cwd
@@ -118,7 +125,8 @@ def _operand_inside(op, roots, cwd=None) -> bool:
 
 
 def _grep_tree_inside(operands, recursive, roots, cwd) -> bool:
-    """True when a recursive grep run in CWD reads only inside one of ROOTS (the worktree and the read-only pipeline home): it names path operands, all inside, and follows no link (`-R` and `--dereference-recursive` do)."""
+    """True when a recursive grep run in CWD reads only inside one of ROOTS (the worktree and the read-only pipeline home):
+    it names path operands, all inside, and follows no link (`-R` and `--dereference-recursive` do)."""
     if not operands:
         return False
     if any(w == "--dereference-recursive" or (not w.startswith("--") and "R" in w) for w in recursive):
@@ -137,7 +145,8 @@ def _ls_recursive(argv) -> bool:
 
 
 def _ls_paths(argv, quoted=frozenset()) -> list:
-    """-> the path words of the ls call ARGV: every non-option word, the words after `--` all of them; ['.'] when none. An option value counts as a path too: that only refuses more, never less. QUOTED are the words the raw segment quoted."""
+    """-> the path words of the ls call ARGV: every non-option word, the words after `--` all of them; ['.'] when none.
+    An option value counts as a path too: that only refuses more, never less. QUOTED are the words the raw segment quoted."""
     words = without_redirect_words(argv, quoted)[1:]
     if "--" in words:
         k = words.index("--")
@@ -146,7 +155,9 @@ def _ls_paths(argv, quoted=frozenset()) -> list:
 
 
 def _find_paths(argv, quoted=frozenset()):
-    """-> the path operands of the find call ARGV: the words before its first expression word, or ['.'] when there are none. None when a global option (-H, -L, -P, -O, -D) comes first: the paths would then follow it, not be shown in front. QUOTED are the words the raw segment quoted."""
+    """-> the path operands of the find call ARGV: the words before its first expression word, or ['.'] when there are none.
+    None when a global option (-H, -L, -P, -O, -D) comes first: the paths would then follow it, not be shown in front.
+    QUOTED are the words the raw segment quoted."""
     words = without_redirect_words(argv, quoted)[1:]
     k = next((i for i, w in enumerate(words) if w.startswith(FIND_EXPRESSION_START)), len(words))
     if k == 0 and words and words[0].startswith(FIND_GLOBAL_PREFIXES):
@@ -165,7 +176,8 @@ def _find_action(argv) -> str:
 
 
 def _tree_read_inside(name, argv, roots, cwd, quoted=frozenset()) -> bool:
-    """True when the ls -R or find call ARGV walks only paths inside one of ROOTS, relative to CWD (False when CWD is unknown), and follows no link. QUOTED are the words the raw segment quoted."""
+    """True when the ls -R or find call ARGV walks only paths inside one of ROOTS, relative to CWD (False when CWD is unknown),
+    and follows no link. QUOTED are the words the raw segment quoted."""
     if cwd is None or _follows_links(argv):
         return False
     paths = _ls_paths(argv, quoted) if name == "ls" else _find_paths(argv, quoted)
@@ -182,9 +194,14 @@ def _find_action_deny(action, worktree) -> str:
 
 
 def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset(), unquoted=None) -> str:
-    """'' when ARGV is no tree read, or a read that stays inside WORKTREE, the read-only PIPELINE_READ_DIRS or the project work dir READ (when named), relative to CWD (the directory the shell runs it in; None when the shell may be
-    elsewhere), with no link followed: a `grep -r` (no `-R`), an `ls -R DIR` or a `find DIR` with no action (TREE_READERS). Else the deny text, naming the refused segment: an outside `grep -r`, `grep -R`, an `ls -R` or `find` outside
-    the worktree, a `find` action. Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"), and a headless run cannot give one, so the call would only be refused with no hint. Telling the model the way out saves its turns."""
+    """'' when ARGV is no tree read, or a read that stays inside WORKTREE, the read-only PIPELINE_READ_DIRS
+    or the project work dir READ (when named), relative to CWD (the directory the shell runs it in;
+    None when the shell may be elsewhere), with no link followed: a `grep -r` (no `-R`), an `ls -R DIR`
+    or a `find DIR` with no action (TREE_READERS). Else the deny text, naming the refused segment: an outside
+    `grep -r`, `grep -R`, an `ls -R` or `find` outside the worktree, a `find` action.
+    Vibe always asks for an approval for a recursive reader (it "can open sensitive files it never names"),
+    and a headless run cannot give one, so the call would only be refused with no hint.
+    Telling the model the way out saves its turns."""
     if not argv:
         return ""
     name = os.path.basename(argv[0])
@@ -205,13 +222,18 @@ def _recursive_reason(argv, worktree, cwd, read="", quoted=frozenset(), unquoted
 
 
 def _again_reason(why) -> str:
-    """-> the one-line deny for a call refused again with the same WHY: the text before RETRY_MARK (the refusal and the allowed form, the example is not repeated). A deny text without the mark is returned whole: a path in it may hold '. '."""
+    """-> the one-line deny for a call refused again with the same WHY: the text before RETRY_MARK
+    (the refusal and the allowed form, the example is not repeated).
+    A deny text without the mark is returned whole: a path in it may hold '. '."""
     short, found, _ = why.partition(RETRY_MARK)
     return short.rstrip() if found else why
 
 
 def _brace_read_reason(cmd, worktree="") -> str:
-    """'' when CMD has no brace list and no backtick substitution in a recursive `grep` or `ls`, or in a `find` call; else the deny text. The segment split cuts a brace list at its commas and braces, so `grep -rh x docs/{../..,x}` passes with only `docs/` checked, and `find . -name x {-delete,-print}` leaves no find segment with the list; the raw command is checked here."""
+    """'' when CMD has no brace list and no backtick substitution in a recursive `grep` or `ls`, or in a `find` call;
+    else the deny text. The segment split cuts a brace list at its commas and braces,
+    so `grep -rh x docs/{../..,x}` passes with only `docs/` checked, and `find . -name x {-delete,-print}`
+    leaves no find segment with the list; the raw command is checked here."""
     match = RECURSIVE_READ_CMD_RE.search(cmd)
     if match and BRACE_LIST_RE.search(cmd):
         return recursive_deny(match.group(1))
@@ -222,7 +244,8 @@ def _brace_read_reason(cmd, worktree="") -> str:
 
 
 def _xargs_brace_reason(cmd, worktree) -> str:
-    """'' unless an unquoted brace (`xargs -I{} find . {}`) sits in a command that runs a recursive reader through xargs: the segment split cuts that command at the brace, so no segment holds both words."""
+    """'' unless an unquoted brace (`xargs -I{} find . {}`) sits in a command that runs a recursive reader through xargs:
+    the segment split cuts that command at the brace, so no segment holds both words."""
     for text, mask in shell_commands(cmd):
         if "{" in mask and (why := _recursive_reason(xargs_argv(text), worktree, None, unquoted=unquoted_words(text, GLOB_CHARS_RE))):
             return why
@@ -230,7 +253,8 @@ def _xargs_brace_reason(cmd, worktree) -> str:
 
 
 def _redirect_reason(cmd, worktree, scratch, report="") -> str:
-    """'' when every shell redirect in CMD writes inside the worktree or scratch, to the REPORT file (when named) or to /dev/null; else the deny text of the first one that does not."""
+    """'' when every shell redirect in CMD writes inside the worktree or scratch, to the REPORT file (when named)
+    or to /dev/null; else the deny text of the first one that does not."""
     for m in REDIRECT_RE.finditer(plain_redirects(cmd)):
         target = redirect_path(m.group(1))
         if target == DEV_NULL:
@@ -238,7 +262,8 @@ def _redirect_reason(cmd, worktree, scratch, report="") -> str:
         if "$" in target or "`" in target:
             return retryable(
                 f"shell redirect target `{target}` holds a shell variable or command substitution, which the guard does not resolve, so the write is refused. "
-                f"Write the full literal path with no variable. For a loop over several targets, write a script file in the scratch dir {scratch} with the full paths and run that file.",
+                f"Write the full literal path with no variable. "
+                f"For a loop over several targets, write a script file in the scratch dir {scratch} with the full paths and run that file.",
                 f"`printf x > {worktree}/file.md`, the full path with no variable.",
             )
         if _write_reason(target, worktree, scratch, report):
@@ -250,7 +275,8 @@ def _redirect_reason(cmd, worktree, scratch, report="") -> str:
 
 
 def _command_words_reason(cmd) -> str:
-    """-> '' when no command of CMD has a `$` in its command word, else the deny text. Each command is cut at its separators as a whole (not per segment), so a substitution in quotes stays one word."""
+    """-> '' when no command of CMD has a `$` in its command word, else the deny text.
+    Each command is cut at its separators as a whole (not per segment), so a substitution in quotes stays one word."""
     for text, _ in shell_commands(cmd):
         for argv in (xargs_argv(text, keep_path=True), argv_of(text, keep_path=True)):
             why = command_word_reason(argv, cmd)
@@ -260,7 +286,11 @@ def _command_words_reason(cmd) -> str:
 
 
 def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
-    """'' when the shell command is allowed; else the deny text of the first rule it breaks. A shell `-c` string and the body of a `$(...)` or backtick substitution (inside double quotes too) are checked as commands of their own. Shell redirects are checked here; every other shell write (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes is not checked (LIMIT in the config comment)."""
+    """'' when the shell command is allowed; else the deny text of the first rule it breaks.
+    A shell `-c` string and the body of a `$(...)` or backtick substitution (inside double quotes too)
+    are checked as commands of their own. Shell redirects are checked here; every other shell write
+    (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes
+    is not checked (LIMIT in the config comment)."""
     segs = segments_of(cmd)
     why = _command_words_reason(cmd) or env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd, worktree) or _xargs_brace_reason(cmd, worktree)
     if why:
@@ -283,7 +313,8 @@ def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
 
 
 def _seg_bash_reason(seg, cwd, write_cwd, ctx: GuardContext) -> str:
-    """-> '' when segment SEG is allowed in the directory CWD (WRITE_CWD for the write rules), else the deny text of the first rule it breaks. A shell `-c` body is checked as a command of its own."""
+    """-> '' when segment SEG is allowed in the directory CWD (WRITE_CWD for the write rules),
+    else the deny text of the first rule it breaks. A shell `-c` body is checked as a command of its own."""
     argv = xargs_argv(seg) or argv_of(seg)
     body = shell_c_body(argv)
     if body is not None:
@@ -304,8 +335,10 @@ def _seg_bash_reason(seg, cwd, write_cwd, ctx: GuardContext) -> str:
 
 
 def check(data, worktree, scratch, report="", read="", outputs=()) -> str:
-    """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason. REPORT: the one report path the brief names (or '').
-    READ: the project work dir a recursive read may reach (or ''); it is a read root only, no write is allowed there. OUTPUTS: the listed Outputs files (vibe_outputs)."""
+    """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason.
+    REPORT: the one report path the brief names (or '').
+    READ: the project work dir a recursive read may reach (or ''); it is a read root only, no write is allowed there.
+    OUTPUTS: the listed Outputs files (vibe_outputs)."""
     tool = data.get("tool_name")
     args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool in WRITE_TOOLS:
@@ -328,7 +361,8 @@ def check(data, worktree, scratch, report="", read="", outputs=()) -> str:
 
 
 def _rewritten(data, worktree):
-    """-> (True, DATA with the rewritten command) when a bash call has a recursive grep over plain files, else (False, DATA): the call then runs without the approval Vibe asks for a recursive reader."""
+    """-> (True, DATA with the rewritten command) when a bash call has a recursive grep over plain files,
+    else (False, DATA): the call then runs without the approval Vibe asks for a recursive reader."""
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     cmd = tool_input.get("command")
     if data.get("tool_name") not in BASH_TOOLS or not isinstance(cmd, str):
@@ -372,9 +406,13 @@ def _side_hook(mode, argv, state) -> None:
 
 
 def hook_main(argv) -> int:
-    """Hook entry: `hook_main([mode, worktree, scratch, state, ...])`. Modes: `start` prepares the scratch dir; `pre-tool` prints {decision, reason} on deny and logs the call
-    in the state dir; `notify` logs an approval request as blocked; `pre-llm` ends the run (deny) once LIMIT calls were blocked. Per mode the rest of argv differs: `pre-llm` takes LIMIT as argv[4] and MARK as argv[5];
-    `pre-tool` takes the report path only as the named argument `report=<path>` (REPORT_ARG, any position from argv[4]), the one write it allows outside the worktree and scratch. `pre-tool` fails closed on bad input; `notify` and `pre-llm` fail open."""
+    """Hook entry: `hook_main([mode, worktree, scratch, state, ...])`.
+    Modes: `start` prepares the scratch dir; `pre-tool` prints {decision, reason} on deny and logs the call
+    in the state dir; `notify` logs an approval request as blocked; `pre-llm` ends the run (deny)
+    once LIMIT calls were blocked. Per mode the rest of argv differs: `pre-llm` takes LIMIT as argv[4] and MARK as argv[5];
+    `pre-tool` takes the report path only as the named argument `report=<path>` (REPORT_ARG, any position from argv[4]),
+    the one write it allows outside the worktree and scratch. `pre-tool` fails closed on bad input;
+    `notify` and `pre-llm` fail open."""
     if len(argv) < 3:
         print(json.dumps({"decision": "deny", "reason": "hook called without mode, worktree and scratch; the call is denied."}))
         return 0
