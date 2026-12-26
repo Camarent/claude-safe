@@ -94,6 +94,7 @@ NEEDS_CLAUDE_SAFE = (
     "test_gate_time_config.py",
     "test_gates_final.py",
     "test_install_check.py",
+    "test_line_length_gate.py",  # its real-rules test reads the repo-root pyproject.toml, which a bare copy lacks
     "test_backlog_clear_7_gates.py",
     "test_lead_returns.py",
     "test_line_length_gate.py",
