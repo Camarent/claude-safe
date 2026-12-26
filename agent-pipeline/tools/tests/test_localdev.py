@@ -10,7 +10,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import localdev
+from pipeline.configuration import tool_cmd
 from tests.support.tmpdirs import tracked_mkdtemp
+
+POLICY = {"forbidden_words": ["rm -rf"], "bash_prefixes": ["python3 -m unittest", "git status"]}
 
 
 def git(cwd, *a):
@@ -345,6 +348,35 @@ class SkipDirsTests(unittest.TestCase):
         from search import ask_code
 
         self.assertEqual({g[len("--glob=!") :] for g in localdev.rg_globs()} - {"*.min.js"}, set(ask_code.SKIP_DIRS))
+
+
+class ParseHeaderTest(unittest.TestCase):
+    def test_reads_pipeline_header_lines(self):
+        text = "# Task\nPredicted paths: a.py, b/c.py\nTest (loop): `python3 -m unittest t -q`\nRun also: `cargo clippy -p core`\nturns: 40\n"
+        self.assertEqual(
+            localdev.parse_header(text),
+            {"paths": "a.py, b/c.py", "test": "python3 -m unittest t -q", "run_also": "cargo clippy -p core", "turns": 40},
+        )
+
+    def test_unknown_keys_and_plain_text_give_nothing(self):
+        self.assertEqual(localdev.parse_header("Goal: something\nno header here\n"), {})
+
+
+class CommandOkTest(unittest.TestCase):
+    def test_allowed_prefix_passes(self):
+        self.assertTrue(localdev.command_ok("python3 -m unittest t -q", POLICY))
+        self.assertTrue(localdev.command_ok("git status", POLICY))
+
+    def test_unlisted_prefix_fails(self):
+        self.assertFalse(localdev.command_ok("curl http://example.invalid", POLICY))
+
+    def test_forbidden_word_anywhere_fails(self):
+        self.assertFalse(localdev.command_ok("python3 -m unittest t && rm -rf /", POLICY))
+
+    def test_qrun_wrapper_checks_the_inner_command(self):
+        qrun = f"{tool_cmd('qrun.py')} --"
+        self.assertTrue(localdev.command_ok(f"{qrun} python3 -m unittest t -q", POLICY))
+        self.assertFalse(localdev.command_ok(f"{qrun} rm -rf /", POLICY))
 
 
 if __name__ == "__main__":

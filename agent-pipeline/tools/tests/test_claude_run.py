@@ -3,6 +3,7 @@
 import os
 import stat
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -302,3 +303,46 @@ class LimitWaitFormsTest(unittest.TestCase):
     def test_impossible_date_or_hour_is_an_unknown_wait(self):
         self.assertEqual(self.wait("resets Feb 31, 8pm (UTC)"), claude.LimitWait(claude.LIMIT_FALLBACK_S, False))
         self.assertEqual(self.wait("resets 25:00 (UTC)"), claude.LimitWait(claude.LIMIT_FALLBACK_S, False))
+
+
+class ClaudeSplitBehaviour(unittest.TestCase):
+    def test_claude_args_keeps_flags_and_prompt_last(self):
+        with tempfile.TemporaryDirectory() as d:
+            args = claude.claude_args("dev", "haiku", "low", "PROMPT", run_dir=d)
+        self.assertEqual(args[:1], ["-p"])
+        self.assertEqual(args[args.index("--agent") + 1], "dev")
+        self.assertEqual(args[args.index("--model") + 1], "haiku")
+        self.assertEqual(args[args.index("--effort") + 1], "low")
+        self.assertNotIn("--max-turns", args)
+        self.assertEqual(args[-2:], ["--", "PROMPT"])
+
+    def test_claude_args_max_turns_only_when_positive(self):
+        with tempfile.TemporaryDirectory() as d:
+            args = claude.claude_args("dev", None, None, "P", run_dir=d, max_turns=7)
+        self.assertEqual(args[args.index("--max-turns") + 1], "7")
+        self.assertNotIn("--model", args)
+
+    def test_report_done_needs_verdict_first_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            good = os.path.join(d, "good.md")
+            bad = os.path.join(d, "bad.md")
+            with open(good, "w") as f:
+                f.write("VERDICT: DONE\nbody\n")
+            with open(bad, "w") as f:
+                f.write("body\nVERDICT: DONE\n")
+            self.assertTrue(claude.report_done(good))
+            self.assertFalse(claude.report_done(bad))
+            self.assertFalse(claude.report_done(os.path.join(d, "missing.md")))
+
+    def test_pgid_record_and_forget_on_tmp_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "stage.pgid")
+            claude.pgid_record(path, 101)
+            claude.pgid_record(path, 202)
+            with open(path) as f:
+                self.assertEqual(f.read(), "101\n202\n")
+            claude.pgid_forget(path, 101)
+            with open(path) as f:
+                self.assertEqual(f.read(), "202\n")
+            claude.pgid_forget(path, 202)
+            self.assertFalse(os.path.exists(path))

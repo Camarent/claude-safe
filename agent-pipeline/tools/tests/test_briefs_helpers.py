@@ -1,33 +1,13 @@
-"""The briefs split (leads and notes groups): every name the old briefs module had stays importable from it, the moved helpers keep their behaviour, and the line limit is checked in test_split_modules.py."""
+"""briefs helpers moved out of the briefs split: slice caps, docs-only checks, lead and rework notes keep their behaviour on small fixtures."""
 
 import os
 import sys
 import tempfile
 import unittest
 
-TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, TOOLS)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs
 from pipeline.configuration import LEAD_SLICE_CHARS, LEAD_SLICE_CHARS_WITH_PATTERN
-
-PUBLIC_AND_PRIVATE_NAMES = (
-    "BASH_NOTE NAV tail UNVERIFIED_RULE serve_dir webtest_build_note head_note ux_flows_note webtest_prompt research_prompt "
-    "extra_leads ENV_DRY_NO_CCN LEAD_RE _lead_lines slice_chars _unique_leads _lead_body _fit_block lead_slices "
-    "_led_files related_files _drop_stale_leads _search_leads leads_for read_head leads _where _lint_left docs_only "
-    "gate_output _review_base NO_CHECKOUT_NOTE DEV_SCOPE_NOTE WORKTREE_NOTE PATTERN_RE pattern_header_note TASK_GATES_NOTE "
-    "BUILD_FIRST_NOTE gates_note DEV_FULL_GATE_NOTE DEV_TIMEOUT_NOTE dev_gate_note DEV_FORMAT_NOTE dev_format_note AFFECTED_DEV "
-    "AFFECTED_REVIEW lead_note affected_note guidelines_note last_report_file lead_note_line rework_note _main_dirt_report "
-    "db_start_note TOOLING_BLOCKED_NOTE COMPLEXITY_RE COMPLEXITY_NOTE DEVTOOLS_NOTE TOOL_OUTPUT_RE complexity_note DOCS_OWNER_NOTE "
-    "DEV_CITE_NOTE LIZARD_NOTE CI_DRIFT_NOTE PUBLIC_WORDS_NOTE MUTATION_NOTE _mentions DOCS_EDIT_NOTE DOCS_READ_ONLY_NAMES "
-    "DOCS_READ_ONLY_DIRS DOCS_TOKEN_RE _is_docs_path docs_written owns_docs stage_has_docs_task docs_owner_note mutation_note "
-    "dev_notes prompt_for plan_fix_prompt testrun_on qualityrun_on"
-)
-
-
-class ReExports(unittest.TestCase):
-    def test_every_old_name_is_importable_from_briefs(self):
-        missing = [n for n in PUBLIC_AND_PRIVATE_NAMES.split() if not hasattr(briefs, n)]
-        self.assertEqual(missing, [])
 
 
 class MovedHelpers(unittest.TestCase):

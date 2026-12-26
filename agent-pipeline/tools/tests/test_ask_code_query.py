@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import ask_code, strata
+from search import ask_code, ask_index, strata
 
 
 class Query(unittest.TestCase):
@@ -70,6 +70,35 @@ class StrataKey(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True), key, url:
             self.assertEqual(strata.strata_call("hi"), "hi")
         self.assertEqual(seen["auth"], "Bearer file-key")
+
+
+class PinsTest(unittest.TestCase):
+    def test_words_splits_identifiers_and_drops_stop_words(self):
+        self.assertEqual(ask_code.words("refreshQueue"), ["refresh", "queue"])
+        self.assertEqual(ask_code.words("daily_cap"), ["daily", "cap"])
+        self.assertEqual(ask_code.words("the_cache"), ["cache"])
+
+    def test_spans_for_fixed_windows_without_symbols(self):
+        self.assertEqual(ask_code.spans_for(["x"] * 70, []), [(1, 30), (31, 60), (61, 70)])
+
+    def test_spans_for_one_chunk_per_symbol(self):
+        self.assertEqual(ask_code.spans_for(["x"] * 20, [1]), [(1, 20)])
+
+    def test_interleave_keeps_order_and_drops_repeats(self):
+        self.assertEqual(ask_code._interleave([1, 2, 3], [10, 2, 30]), [1, 10, 2, 3, 30])
+
+    def test_cache_path_env_wins(self):
+        with mock.patch.dict(os.environ, {"CODE_INDEX_CACHE": "/x/vec.db"}):
+            self.assertEqual(ask_code.cache_path("/anywhere"), "/x/vec.db")
+
+    def test_cache_path_under_workspace_with_pipeline_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            open(os.path.join(tmp, "pipeline.json"), "w", encoding="utf-8").close()
+            sub = os.path.join(tmp, "repo", "src")
+            os.makedirs(sub)
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("CODE_INDEX_CACHE", None)
+                self.assertEqual(ask_index.cache_path(sub), os.path.join(tmp, ".code-index", "vectors.db"))
 
 
 if __name__ == "__main__":
