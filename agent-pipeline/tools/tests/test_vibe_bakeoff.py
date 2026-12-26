@@ -69,11 +69,6 @@ class CandidateTests(unittest.TestCase):
         ids, dropped = vb.candidates("Account limits: `a-1-x`.\nDROPPED: none.\n")
         self.assertEqual((ids, dropped), (["a-1-x"], []))
 
-    def test_real_doc_has_three_candidates_none_dropped(self):
-        ids, dropped = vb.candidates(Path(vb.DEFAULT_DOC).read_text(encoding="utf-8"))
-        self.assertEqual(ids, ["mistral-large-4-0", "zai-glm-5-3", "deepseek-v4-1-flash-1017"])
-        self.assertEqual(dropped, [])
-
 
 class ClassifyTests(unittest.TestCase):
     def test_denied_call_on_failed_run_is_setup(self):
@@ -152,6 +147,14 @@ class BakeoffTests(unittest.TestCase):
         lines = vb.table(results).splitlines()
         self.assertEqual(len(lines), 1 + len(results))
         self.assertIn("mistral-large-4-0", lines[1])
+
+    def test_run_without_doc_exits_with_usage(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as exit_ctx:
+            vb.main([])
+        self.assertEqual(exit_ctx.exception.code, 2)
+        self.assertIn("usage:", err.getvalue())
+        self.assertIn("--doc", err.getvalue())
 
     def test_main_prints_table_from_doc(self):
         doc = tracked_mkdtemp(prefix="vb-doc-")

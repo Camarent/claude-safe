@@ -60,7 +60,7 @@ PRICES_TABLE = (
 CLAUDE_PROVIDER = "claude"  # the provider every role runs on unless the router names another (providers.py)
 VIBE_PROVIDER = "vibe"  # the Mistral Vibe provider (provider_vibe.py)
 KNOWN_PROVIDERS = (CLAUDE_PROVIDER, VIBE_PROVIDER)  # every provider the code knows; the PROVIDERS setting enables a subset
-MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on (docs/trials/mistral-routing.md)
+MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on
 PROVIDERS = (
     CLAUDE_PROVIDER,
     VIBE_PROVIDER,
@@ -70,7 +70,7 @@ PROVIDER_FALLBACK = (
     (CLAUDE_PROVIDER, VIBE_PROVIDER),
 )  # (provider, provider to rerun on at a usage limit or a clean failure): a Claude usage limit reruns the routed role on Mistral instead of waiting
 PROVIDER_ROUTES = (
-    # (role, tier, provider, model, reasoning, max_turns, max_price USD, time_limit s); tier None = n/a; seeded from docs/trials/mistral-routing.md
+    # (role, tier, provider, model, reasoning, max_turns, max_price USD, time_limit s); tier None = n/a
     ("dev", 2, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 60, 1.00, 1500),
     ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 70, 1.00, 1500),
     ("plan-reviewer", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 25, 0.40, 600),

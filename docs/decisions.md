@@ -425,7 +425,7 @@ Result lines:
 - inventory/test-baseline-after-phase-2: cleared - reader none in code; doc link only, now text in the test-pass section.
 - inventory/test-score: cleared - reader none in code; doc link only, now text in the test-pass section.
 - inventory/xdist-trial: cleared - reader none in code; doc link only, now text in the test-pass section.
-- trials: kept mistral-research (vibe_bakeoff `DEFAULT_DOC` reads it) and mistral-routing (test_providers_router `TRIAL_DOC` reads it); cleared mistral-trial, bakeoff-result and usage-audit - reader none in code. `agent-pipeline/practices/providers.md` still names mistral-trial as the report place (final-docs step).
+- trials: directory dropped (task-27). Its two readers went with it: vibe_bakeoff now requires `--doc`, and the seeded-route test in test_providers_router is cut; PROVIDER_ROUTES stays. The trial results stay in git history; providers.md names this file as the place for a pass-rate decision.
 - research: kept internal-readers (linked from this section); cleared auto-fixer-hooks, mistral-refusals, retry-hardening-cut-cause and retry-hardening-vibe-refusals - reader none in code (the vibe-refusals file is cited in a test docstring only); the four files stay untracked under `.notes/research/`.
 - AUDIT.md: kept - read by the pipeline audit tools and the briefs; no private text found, nothing stripped.
 
