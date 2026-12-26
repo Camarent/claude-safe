@@ -141,6 +141,13 @@ QUALITY_RUN_WHY = "quality run"  # the red step kind of a quality run
 ESCALATION_GATE_WHY = "escalation gate"  # the why of the escalation gate step
 PREREVIEW_WHY = "local pre-review"  # the why of the local pre-review step
 RESEARCH_APPLY_WHY = "research apply"  # the why of the research apply step
+EMPTY_DIFF_WHY = (
+    "review check: the job branch has no commit over its job base; FAIL goes back to the dev as a free round, no reviewer"  # review_checks --check empty
+)
+RELATED_TESTS_WHY = "review check: related tests (affected by the changed files) red on the job and green on the job base, run by script; FAIL goes back to the dev"  # review_checks --check tests
+EMPTY_DIFF_EXEMPT_TYPES = ("report", "research")  # task Types the empty-diff check does not apply to (their deliverable is not a repo diff)
+RELATED_TEST_CMD = ("scripts/dev.sh", "pytest")  # the test runner the related-tests check runs one test file with, in the job worktree
+REVIEW_CHECK_TMP_PREFIX = "review-check-base-"  # prefix of the temp folder the related-tests check puts its job base worktree in
 
 # event cause fields: a dispatch or report event carries them (event_cause.py reads them, the old why and reason text is the fallback)
 EVENT_CAUSE_KEY = "cause"  # dispatch event field: the cause (one of EVENT_CAUSES)
@@ -174,6 +181,8 @@ CAUSE_SCOPE = "scope"  # scope list step
 CAUSE_DOCFIX = "docfix"  # docs-only fix step
 CAUSE_VERIFY = "verify"  # blocked dev checks step
 CAUSE_RESEARCH_APPLY = "research_apply"  # research apply step
+CAUSE_EMPTY_DIFF = "empty_diff"  # review check: empty job diff (review_checks --check empty)
+CAUSE_RELATED_TESTS = "related_tests"  # review check: red related tests (review_checks --check tests)
 CAUSE_OTHER = "other"  # no cause word matched
 EVENT_CAUSES = (
     CAUSE_E1A,
@@ -194,6 +203,8 @@ EVENT_CAUSES = (
     CAUSE_DOCFIX,
     CAUSE_VERIFY,
     CAUSE_RESEARCH_APPLY,
+    CAUSE_EMPTY_DIFF,
+    CAUSE_RELATED_TESTS,
     CAUSE_OTHER,
 )
 CODE_NO_VERDICT, CODE_NO_REPORT, CODE_STUB, CODE_CHECK_ERROR, CODE_KILLED, CODE_OTHER = (

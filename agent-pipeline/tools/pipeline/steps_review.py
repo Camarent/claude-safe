@@ -14,13 +14,17 @@ from .configuration import (
     ARCHITECT,
     BACKLOG_PROBLEM_MAX,
     CAUSE_DOCFIX,
+    CAUSE_EMPTY_DIFF,
     CAUSE_JOB_CHECK,
     CAUSE_PREFLIGHT,
     CAUSE_PREREVIEW,
+    CAUSE_RELATED_TESTS,
     CAUSE_SCOPE,
     CODE_CHECK_ERROR,
     DIFF_SHA_LEN,
     DONE,
+    EMPTY_DIFF_EXEMPT_TYPES,
+    EMPTY_DIFF_WHY,
     ESCALATE,
     EV_DISPATCH,
     EV_REPORT,
@@ -38,6 +42,7 @@ from .configuration import (
     PREREVIEW_DIFF_CHARS,
     PREREVIEW_FREE_ROUNDS,
     PREREVIEW_WHY,
+    RELATED_TESTS_WHY,
     SCOPE_WHY,
     TASK_GATES_WHY,
     TEST_RUN_WHY,
@@ -53,7 +58,7 @@ from .event_links import ran_for
 from .plan_files import paths_in
 from .report_marks import marks
 from .report_preflight import PREFLIGHT_WHY, diff_paths, done_line
-from .steps_dispatch import _disp, _disp_reviewer, _no_commit_ask, _tries, is_report, prereview_on, task_gates_on
+from .steps_dispatch import _disp, _disp_reviewer, _no_commit_ask, _task_type, _tries, is_report, prereview_on, task_gates_on
 from .steps_docfix import DOCFIX_WHY, repeated_pair
 from .steps_history import _extra_rounds_ran, _failed_review_reports, _plan_error, _reviewer_reports, _spec_conflict, hint
 from .util import paths, read_text, work_path, write_text
@@ -249,7 +254,12 @@ def _quality_or_review(a, task, mine, rid, s):
 def _to_review(a, task, mine, rid):
     """The job check (script, when job_check_cmd is set), then the report preflight (script, when the task has a Done line), then the scope list,
     the local pre-review and the paid reviewer."""
-    return _job_check_script(a, task, mine, rid) or _preflight_script(a, task, mine, rid) or _scope_or_review(a, task, mine, rid)
+    return (
+        _job_check_script(a, task, mine, rid)
+        or _review_check_script(a, task, mine, rid)
+        or _preflight_script(a, task, mine, rid)
+        or _scope_or_review(a, task, mine, rid)
+    )
 
 
 def _job_check_followup(a, task, mine, rid, last):
@@ -259,6 +269,47 @@ def _job_check_followup(a, task, mine, rid, last):
     if last["verdict"] == FAIL:
         return _disp(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
     return _to_review(a, task, mine, rid)
+
+
+def _review_check_script(a, task, mine, rid):
+    """The review checks by script, once per dev DONE each: the empty-diff check (not for Type report or research), then the related-tests check
+    (skipped once its FAILs reached PREREVIEW_FREE_ROUNDS: the task goes on). None when neither is due or the job worktree is off."""
+    last_done = max((i for i, e in enumerate(mine) if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE), default=-1)
+    full = getattr(a, "orch_events", None) or mine
+    if last_done < 0:
+        return None
+    info = job_info(a, task["id"], create=False)
+    if not info:
+        return None
+    if _task_type(a, task) not in EMPTY_DIFF_EXEMPT_TYPES and not ran_for(full, mine, mine[last_done], CAUSE_EMPTY_DIFF):
+        return _review_check(a, task, rid, "empty", EMPTY_DIFF_WHY, info)
+    if not ran_for(full, mine, mine[last_done], CAUSE_RELATED_TESTS) and len(_script_fails(a, task, mine, CAUSE_RELATED_TESTS)) < PREREVIEW_FREE_ROUNDS:
+        return _review_check(a, task, rid, "tests", RELATED_TESTS_WHY, info)
+    return None
+
+
+def _review_check(a, task, rid, check, why, info):
+    """The dispatch of one review check (`check`: empty or tests) in the job worktree of INFO, against its job base."""
+    return _script(
+        task,
+        rid,
+        why,
+        f"{tool_cmd('pipeline/review_checks.py')} --check {check} --worktree {shlex.quote(info['root'])} --base {shlex.quote(info['base'])}",
+    )
+
+
+def _review_check_followup(a, task, mine, rid, last):
+    """A review check's verdict: DONE -> on to the next check, the preflight and the review. FAIL -> the dev reworks as a free round; an empty
+    diff after more than PREREVIEW_FREE_ROUNDS send-backs asks the main agent (never the reviewer)."""
+    if last["verdict"] == DONE:
+        return _to_review(a, task, mine, rid)
+    fails = _script_fails(a, task, mine, CAUSE_EMPTY_DIFF)
+    if last["id"] in script_ids(mine, CAUSE_EMPTY_DIFF) and len(fails) > PREREVIEW_FREE_ROUNDS:
+        return {
+            "action": "ask_main",
+            "message": f"{task['id']}: the job diff is still empty after {len(fails) - 1} send-backs; decide: commit the work by hand, `orch.py retry`, or `orch.py skip`; finding {last['file']}",
+        }
+    return _disp(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
 
 
 def _job_check_script(a, task, mine, rid):
@@ -298,6 +349,8 @@ def _after_gate(a, task, mine, rid, last):
     (_job_check_followup). None for every other report."""
     if last["id"] in script_ids(mine, CAUSE_SCOPE):
         return _prereview_or_review(a, task, mine, rid)
+    if last["id"] in script_ids(mine, CAUSE_EMPTY_DIFF, CAUSE_RELATED_TESTS):
+        return _review_check_followup(a, task, mine, rid, last)
     return _job_check_followup(a, task, mine, rid, last)
 
 
