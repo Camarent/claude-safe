@@ -9,7 +9,7 @@ import unittest
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [TOOLS]
 
-import wt
+from pipeline import worktree_base
 from tests.support.tmpdirs import tracked_mkdtemp
 
 SETTINGS = os.path.join(os.path.dirname(TOOLS), "settings.json")
@@ -38,18 +38,18 @@ class GitError(unittest.TestCase):
             f.write("x\n")
         sh("git", "add", "a.txt", cwd=d)
         with self.assertRaises(RuntimeError) as cm:
-            wt.git(d, "commit", "-q", "-m", "m")
+            worktree_base.git(d, "commit", "-q", "-m", "m")
         self.assertIn("LEAK found: secret in a.txt", str(cm.exception))
 
     def test_plain_stderr_error_still_shown(self):
         d = self.repo()
         with self.assertRaises(RuntimeError) as cm:
-            wt.git(d, "checkout", "no-such-branch")
+            worktree_base.git(d, "checkout", "no-such-branch")
         self.assertIn("no-such-branch", str(cm.exception))
 
     def test_check_false_returns_stdout_and_never_raises(self):
         d = self.repo()
-        self.assertEqual(wt.git(d, "checkout", "no-such-branch", check=False), "")
+        self.assertEqual(worktree_base.git(d, "checkout", "no-such-branch", check=False), "")
 
 
 def decision(cmd):

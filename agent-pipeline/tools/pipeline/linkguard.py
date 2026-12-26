@@ -9,7 +9,7 @@ import os
 import subprocess
 import time
 
-from . import gitx, util
+from . import gitx, util, worktree_base
 from .configuration import (
     GIT_LONG_TIMEOUT_S,
     LINK_BASE_FILE,
@@ -22,7 +22,6 @@ from .configuration import (
     LINK_WRITE_SHOWN,
     WORK_DIR,
 )
-from .worktree import git, layout, nested_repos
 
 ERRORS = (RuntimeError, OSError, subprocess.SubprocessError)  # a git that cannot answer: timeout, missing, failing
 PATHSPEC_LITERAL = "--literal-pathspecs"  # a file named `a[1].txt` or `*` must match only itself
@@ -37,7 +36,7 @@ def _names(text):
 def merging(main) -> bool:
     """True while a merge or squash-merge is unfinished in the repo MAIN: its staged changes are not a dev's write."""
     for f in LINK_GIT_MERGE_FILES:
-        path = git(main, "rev-parse", "--git-path", f, check=False).strip()
+        path = worktree_base.git(main, "rev-parse", "--git-path", f, check=False).strip()
         if path and os.path.exists(os.path.join(main, path)):
             return True
     return False
@@ -45,21 +44,21 @@ def merging(main) -> bool:
 
 def _linked(a_dir, stage, task):
     """-> (job worktree root, [(relative path, main copy)]) of the nested repos the job only links."""
-    _cfg, repo, root, _branch = layout(a_dir, stage, task)
-    return root, [(rel, os.path.join(repo, rel)) for rel in nested_repos(repo) if os.path.islink(os.path.join(root, rel))]
+    _cfg, repo, root, _branch = worktree_base.layout(a_dir, stage, task)
+    return root, [(rel, os.path.join(repo, rel)) for rel in worktree_base.nested_repos(repo) if os.path.islink(os.path.join(root, rel))]
 
 
 def _digest(main, name):
-    return git(main, "hash-object", "--", name).strip() if os.path.isfile(os.path.join(main, name)) else ""  # "" = the file is gone
+    return worktree_base.git(main, "hash-object", "--", name).strip() if os.path.isfile(os.path.join(main, name)) else ""  # "" = the file is gone
 
 
 def _state(main):
     """-> {head, tracked: {changed tracked file: content hash}, untracked: [file]} of a main copy. A git error raises RuntimeError (no state is better than a wrong one)."""
-    names = _names(git(main, "diff", "--name-only", "--no-renames", "-z", "HEAD"))
+    names = _names(worktree_base.git(main, "diff", "--name-only", "--no-renames", "-z", "HEAD"))
     return {
-        "head": git(main, "rev-parse", "HEAD").strip(),
+        "head": worktree_base.git(main, "rev-parse", "HEAD").strip(),
         "tracked": {n: _digest(main, n) for n in names},
-        "untracked": _names(git(main, "ls-files", "--others", "--exclude-standard", "-z")),
+        "untracked": _names(worktree_base.git(main, "ls-files", "--others", "--exclude-standard", "-z")),
     }
 
 
@@ -140,9 +139,9 @@ def revert(main, files, path):
     for f in files:
         try:
             if gitx.try_out(main, PATHSPEC_LITERAL, "cat-file", "-e", f"HEAD:{f}") is not None:
-                git(main, PATHSPEC_LITERAL, "checkout", "HEAD", "--", f)
+                worktree_base.git(main, PATHSPEC_LITERAL, "checkout", "HEAD", "--", f)
             else:
-                git(main, PATHSPEC_LITERAL, "rm", "-f", "-q", "--", f)
+                worktree_base.git(main, PATHSPEC_LITERAL, "rm", "-f", "-q", "--", f)
             done.append(f)
         except ERRORS:
             continue

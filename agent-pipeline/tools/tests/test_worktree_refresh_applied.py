@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import gitx, worktree, worktree_merge, worktree_refresh
+from pipeline import gitx, worktree, worktree_base, worktree_merge, worktree_refresh
 
 GIT = ["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
 
@@ -42,13 +42,13 @@ class AppliedRefreshTest(unittest.TestCase):
         _git(self.repo, "worktree", "add", "-q", "-b", "job", self.wt)
         info = {"branch": "job", "root": self.wt, "base": self.base, "repos": {"repo": self.wt}}
         patches = [
-            mock.patch.object(worktree, "live_job", return_value=info),
-            mock.patch.object(worktree, "layout", return_value=({}, self.repo, self.wt, "job")),
-            mock.patch.object(worktree_merge, "layout", return_value=({}, self.repo, self.wt, "job")),
+            mock.patch.object(worktree_base, "live_job", return_value=info),
+            mock.patch.object(worktree_base, "layout", return_value=({}, self.repo, self.wt, "job")),
+            mock.patch.object(worktree_base, "layout", return_value=({}, self.repo, self.wt, "job")),
             mock.patch.object(worktree, "work_branch", return_value=self.base),
             mock.patch.object(worktree_merge, "work_branch", return_value=self.base),
-            mock.patch.object(worktree_refresh, "live_job", return_value=info),
-            mock.patch.object(worktree_refresh, "layout", return_value=({}, self.repo, self.wt, "job")),
+            mock.patch.object(worktree_base, "live_job", return_value=info),
+            mock.patch.object(worktree_base, "layout", return_value=({}, self.repo, self.wt, "job")),
         ]
         for patcher in patches:
             patcher.start()
@@ -71,7 +71,7 @@ class AppliedRefreshTest(unittest.TestCase):
         _git(self.repo, "add", "-A")
         _git(self.repo, "commit", "-q", "-m", "stage edits d")
         head = gitx.out(self.wt, "rev-parse", "HEAD").strip()
-        res = worktree.refresh(self.d, "s", "t")  # no RefreshConflict
+        res = worktree_refresh.refresh(self.d, "s", "t")  # no RefreshConflict
         self.assertEqual(res["rebased"], [])
         self.assertEqual(gitx.out(self.wt, "rev-parse", "HEAD").strip(), head)
 
@@ -82,7 +82,7 @@ class AppliedRefreshTest(unittest.TestCase):
         _git(self.repo, "add", "-A")
         _git(self.repo, "commit", "-q", "-m", "main moves")
         head = gitx.out(self.wt, "rev-parse", "HEAD").strip()
-        res = worktree.refresh(self.d, "s", "t")
+        res = worktree_refresh.refresh(self.d, "s", "t")
         self.assertEqual(res["rebased"], ["repo"])
         self.assertNotEqual(gitx.out(self.wt, "rev-parse", "HEAD").strip(), head)
 

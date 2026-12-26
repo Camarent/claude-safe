@@ -4,7 +4,7 @@ import glob
 import os
 import re
 
-from . import gitx, task_text
+from . import gitx, task_text, worktree_base
 from .configuration import (
     AFFECTED_CODE_EXTS,
     AFFECTED_MAX_TESTS,
@@ -18,7 +18,6 @@ from .configuration import (
 )
 from .plan_files import paths_in, task_type
 from .util import read_text
-from .worktree import nested_repos
 
 
 def is_test_path(path):
@@ -71,7 +70,7 @@ def _pin_requirements(text, repo) -> list[tuple[str, str]]:
     paths = _file_paths(text)
     goal = _goal_lines(text)
     pins = [p for p in paths if not is_test_path(p) and _is_pinnable(p, goal)]
-    rels = ["", *nested_repos(repo)]
+    rels = ["", *worktree_base.nested_repos(repo)]
     pairs: list[tuple[str, str]] = []
     for p in pins:
         pinners = referencing_tests(repo, rels, os.path.basename(p))

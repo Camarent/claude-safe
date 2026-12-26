@@ -10,7 +10,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch_cmds, cli_retry, worktree
+from pipeline import cli_orch_cmds, cli_retry, worktree, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -35,7 +35,7 @@ class RetryDirtyRefuseTest(unittest.TestCase):
         with open(f"{self.t}/.work/s/task-1.md", "w") as f:
             f.write("Predicted paths: src/x")
         self.info = worktree.create(self.t, "s", "task-1")
-        self.addCleanup(worktree.remove, self.t, "s", "task-1", True)
+        self.addCleanup(worktree_merge.remove, self.t, "s", "task-1", True)
         self.root = self.info["root"]
         self.log = f"{self.t}/.work/s/orch.jsonl"
 

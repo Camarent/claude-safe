@@ -9,8 +9,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import qrun
-import wt
-from pipeline import driver
+from pipeline import driver, worktree
 from pipeline import session as session_mod
 from pipeline.configuration import (
     ENV_AGENT_KIND,
@@ -41,7 +40,7 @@ class MutationTimeoutTest(unittest.TestCase):
         sh("-C", self.m, "add", "f")
         sh("-C", self.m, "commit", "-qm", "i")
         open(f"{self.t}/.work/s/task-1.md", "w").write("Predicted paths: f")
-        self.job = wt.create(self.t, "s", TASK)["root"]
+        self.job = worktree.create(self.t, "s", TASK)["root"]
         self.c = SimpleNamespace(dir=self.t, stage="s", w=f"{self.t}/.work/s")
 
     def run_one(self, agent):

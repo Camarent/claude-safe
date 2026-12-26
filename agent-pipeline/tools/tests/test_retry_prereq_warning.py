@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, cli_orch_cmds, cli_wave, graph, step_state
+from pipeline import cli_orch, cli_orch_cmds, cli_wave, graph, step_state, worktree_base, worktree_marks, worktree_merge
 from pipeline.configuration import DEV, DONE, FAIL, PASS, REVIEWER
 
 # fixed task ids: asserts compare these names, never a literal task id inside an assert
@@ -41,8 +41,8 @@ class RetryPrereq(unittest.TestCase):
             mock.patch.object(cli_orch_cmds, "_refresh_job"),
             mock.patch.object(cli_orch, "_reset_fix_chain"),
             mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
-            mock.patch.object(cli_orch.worktree, "live_job", side_effect=lambda d, s, t: {"root": "/x"} if t in self.live else None),
-            mock.patch.object(cli_orch.worktree, "is_merged", side_effect=lambda d, s, t: t in self.merged),
+            mock.patch.object(worktree_base, "live_job", side_effect=lambda d, s, t: {"root": "/x", "repos": {}} if t in self.live else None),
+            mock.patch.object(worktree_marks, "is_merged", side_effect=lambda d, s, t: t in self.merged),
             contextlib.redirect_stdout(out),
         ):
             cli_orch.cmd_reset(a)
@@ -72,13 +72,13 @@ class RetryPrereq(unittest.TestCase):
         self.assertNotIn("warn", self.retry())  # task-33 has no dev DONE report: still running
         with open(f"{self.t}/.work/s/orch.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"ev": "report", "task": "task-33", "id": "a2", "role": "dev", "verdict": "DONE", "reason": "x"}) + "\n")
-        with mock.patch.object(cli_orch.worktree, "is_merged", side_effect=RuntimeError("git too old")):
+        with mock.patch.object(worktree_marks, "is_merged", side_effect=RuntimeError("git too old")):
             a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step="task-26", note="", from_step="", addendum="")
             with (
                 mock.patch.object(cli_orch_cmds, "_refresh_job"),
                 mock.patch.object(cli_orch, "_reset_fix_chain"),
                 mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
-                mock.patch.object(cli_orch.worktree, "live_job", return_value={"root": "/x"}),
+                mock.patch.object(worktree_base, "live_job", return_value={"root": "/x", "repos": {}}),
                 contextlib.redirect_stdout(io.StringIO()) as out,
             ):
                 cli_orch.cmd_reset(a)
@@ -173,8 +173,8 @@ class StatusIsReadOnly(unittest.TestCase):
         out = io.StringIO()
         with (
             mock.patch.object(graph, "job_info", return_value={"root": t}),
-            mock.patch.object(graph.worktree, "empty_job", return_value=True),
-            mock.patch.object(graph.worktree, "remove") as rm,
+            mock.patch.object(worktree_merge, "empty_job", return_value=True),
+            mock.patch.object(worktree_merge, "remove") as rm,
             contextlib.redirect_stdout(out),
         ):
             cli_wave.cmd_status(a)

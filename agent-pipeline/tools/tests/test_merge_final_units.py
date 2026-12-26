@@ -8,8 +8,8 @@ import unittest.mock as mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import merge_wave
-import wt
 from audit import final_check
+from pipeline import worktree_marks, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -24,17 +24,17 @@ class MergeWaveUnits(unittest.TestCase):
 
     def test_conflict_and_blocked_stop_early(self):
         write_cfg(self.d, {})
-        with mock.patch.object(wt, "merge", side_effect=wt.Conflict("boom")):
+        with mock.patch.object(worktree_merge, "merge", side_effect=worktree_merge.Conflict("boom")):
             v, text = merge_wave.run(self.d, "s", ["t1"])
         self.assertEqual(v, "FAIL")
         self.assertIn("t1: merge conflict", text)
-        with mock.patch.object(wt, "merge", side_effect=wt.Blocked("dirty")):
+        with mock.patch.object(worktree_merge, "merge", side_effect=worktree_marks.Blocked("dirty")):
             v, text = merge_wave.run(self.d, "s", ["t1"])
         self.assertEqual((v, text.startswith("t1: dirty")), ("BLOCKED", True))
 
     def test_no_gates_notes_it_and_removes(self):
         write_cfg(self.d, {})
-        with mock.patch.object(wt, "merge", return_value="merged"), mock.patch.object(wt, "remove") as rm:
+        with mock.patch.object(worktree_merge, "merge", return_value="merged"), mock.patch.object(worktree_merge, "remove") as rm:
             v, text = merge_wave.run(self.d, "s", ["t1"])
         self.assertEqual(v, "DONE")
         self.assertIn("no `gates`", text)
@@ -45,9 +45,9 @@ class MergeWaveUnits(unittest.TestCase):
         write_cfg(self.d, {"gates": [{"name": "x", "cmd": "x"}]})
         red = [("x", 1, 0, "bad")]
         with (
-            mock.patch.object(wt, "merge", return_value="m"),
+            mock.patch.object(worktree_merge, "merge", return_value="m"),
             mock.patch.object(final_check, "run_all", return_value=red),
-            mock.patch.object(wt, "remove") as rm,
+            mock.patch.object(worktree_merge, "remove") as rm,
         ):
             v, text = merge_wave.run(self.d, "s", ["t1"], runner=lambda *a, **k: None)
         self.assertEqual(v, "FAIL")
@@ -56,7 +56,7 @@ class MergeWaveUnits(unittest.TestCase):
 
     def test_remove_error_is_blocked(self):
         write_cfg(self.d, {})
-        with mock.patch.object(wt, "merge", return_value="m"), mock.patch.object(wt, "remove", side_effect=RuntimeError("held")):
+        with mock.patch.object(worktree_merge, "merge", return_value="m"), mock.patch.object(worktree_merge, "remove", side_effect=RuntimeError("held")):
             v, text = merge_wave.run(self.d, "s", ["t1"])
         self.assertEqual(v, "BLOCKED")
         self.assertIn("t1: held", text)

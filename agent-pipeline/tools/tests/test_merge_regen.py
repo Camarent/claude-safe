@@ -9,8 +9,7 @@ import unittest.mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
-import wt
-from pipeline import merge_regen
+from pipeline import merge_regen, worktree, worktree_merge
 from pipeline.configuration import BLOCKED, REGENERATE_KEY, regenerate_rows
 from pipeline.configuration.errors import ConfigError
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -67,10 +66,10 @@ class MergeRegenTest(unittest.TestCase):
         self._cfg()
 
     def _job(self):
-        r = wt.create(self.t, "s", "task-1")
+        r = worktree.create(self.t, "s", "task-1")
         with open(f"{r['root']}/a", "w") as fh:
             fh.write("task-1")
-        wt.commit(self.t, "s", "task-1", "feat(x): add a")
+        worktree_merge.commit(self.t, "s", "task-1", "feat(x): add a")
 
     def test_regen_commits_changed_generated_file_once_before_gate(self):
         self._set_regen(gen_cmd("generated\n"))

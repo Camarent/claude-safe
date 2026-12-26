@@ -3,7 +3,7 @@
 import os
 import subprocess
 
-from . import gitx, worktree
+from . import gitx, worktree_base
 from .audit_phases import last_report
 from .briefs import tail
 from .configuration import (
@@ -144,7 +144,7 @@ def repo_roots(a):
     cfg = project(a.dir)
     repo = repo_dir(a.dir, cfg)
     plain = {work_branch(cfg, stage_name(a)), cfg["branch_release"]}
-    roots = [os.path.join(repo, n) for n in worktree.nested_repos(repo)]  # one definition of "a nested repo" (worktree.nested_repos)
+    roots = [os.path.join(repo, n) for n in worktree_base.nested_repos(repo)]  # one definition of "a nested repo" (worktree.nested_repos)
     if os.path.exists(os.path.join(repo, GIT_ENTRY)):
         roots.insert(0, repo)
     return plain, roots

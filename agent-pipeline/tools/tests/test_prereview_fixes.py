@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import prereview
-from pipeline import steps, steps_dispatch, steps_review, worktrees
+from pipeline import steps, steps_dispatch, steps_review, worktree_merge, worktrees
 
 
 def fail_events(tmp, n):
@@ -74,7 +74,7 @@ class PrereviewFixes(unittest.TestCase):
 
     def test_job_diff_memoized_per_decide(self):
         a = SimpleNamespace(wt_memo={}, stage="s", dir=".")
-        with mock.patch.object(worktrees, "job_info", return_value={"root": "x"}), mock.patch.object(worktrees.wt, "diff", return_value="D") as d:
+        with mock.patch.object(worktrees, "job_info", return_value={"root": "x"}), mock.patch.object(worktree_merge, "diff", return_value="D") as d:
             self.assertEqual(worktrees.job_diff(a, "t", 5), "D")
             self.assertEqual(worktrees.job_diff(a, "t", 5), "D")
         self.assertEqual(d.call_count, 1)

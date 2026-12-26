@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import worktree
+from pipeline import worktree, worktree_base
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -20,7 +20,7 @@ class NestedRepoDepth(unittest.TestCase):
         for rel in ("p/q", "u/v/w", "u/v/w/x/y"):
             nested(repo, rel)
         os.makedirs(os.path.join(repo, "d1/d2/d3/d4/.git"))  # depth 4: out of reach
-        self.assertEqual(sorted(worktree.nested_repos(repo)), ["p/q", "u/v/w"])
+        self.assertEqual(sorted(worktree_base.nested_repos(repo)), ["p/q", "u/v/w"])
 
 
 class LinkPrivate(unittest.TestCase):

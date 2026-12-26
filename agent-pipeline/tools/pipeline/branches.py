@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import sys
 
-from . import gitx, worktree
+from . import gitx, worktree_base, worktree_marks
 from .backlog_file import BacklogError, backlog_store, fit_text
 from .configuration import (
     BACKLOG_NOTES_PATH,
@@ -50,7 +50,7 @@ def dirty_block(a) -> str:
     """-> the 'blocked: ...' line when the main checkout holds uncommitted work and --allow-dirty is not given, else ''. Dry runs never block."""
     if getattr(a, "dry_run", False) or getattr(a, "allow_dirty", False):
         return ""
-    return worktree.dirty_report(a.dir, getattr(a, "stage", None))
+    return worktree_marks.dirty_report(a.dir, getattr(a, "stage", None))
 
 
 def _read_marker(path):
@@ -218,7 +218,7 @@ def ensure_work_branch(a, name) -> str:
     want = work_branch(cfg, name)
     if not os.path.isdir(repo) or not _is_git(repo):
         return ""
-    for r in [repo, *[os.path.join(repo, n) for n in worktree.nested_repos(repo)]]:
+    for r in [repo, *[os.path.join(repo, n) for n in worktree_base.nested_repos(repo)]]:
         if msg := _switch_work(r, release_branch(r, cfg), want):
             return msg if r == repo else msg.replace("blocked: ", f"blocked: nested repo {os.path.relpath(r, repo)}: ", 1)
     return ""

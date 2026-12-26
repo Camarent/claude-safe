@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, graph_merge_steps, steps, steps_dispatch, worktree
+from pipeline import graph, graph_merge_steps, steps, steps_dispatch, worktree, worktree_base, worktree_marks
 from pipeline.configuration import EXTRA_ROUND_WHY, SCOPE_WHY
 
 TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
@@ -609,12 +609,12 @@ class DecideTest(unittest.TestCase):
             r = graph.decide(self.a)
         self.assertNotIn("unmerged", r.get("message", ""))
         self.assertFalse(os.path.isdir(root))
-        self.assertNotIn(TASK1, worktree.read_manifest(self.d, "s"))
+        self.assertNotIn(TASK1, worktree_base.read_manifest(self.d, "s"))
 
     def _squash_into_stage_branch(self):
         """What a merge with a red gate leaves: the job's content is on the stage branch (squash merge, no ancestry), the job branch and worktree stay."""
         main = os.path.join(self.d, "main")
-        branch = worktree._parts(self.d, "s", "task-1")[1]
+        branch = worktree_marks.task_parts(self.d, "s", "task-1")[1]
         for cmd in (["merge", "--squash", branch], ["commit", "-qm", "task-1 squashed"]):
             subprocess.run(["git", "-C", main, "-c", "user.name=t", "-c", "user.email=t@t", *cmd], check=True, capture_output=True)
 
@@ -627,14 +627,14 @@ class DecideTest(unittest.TestCase):
             r = graph.decide(self.a)
         self.assertNotIn("unmerged", r.get("message", ""))
         self.assertFalse(os.path.isdir(root))
-        self.assertNotIn(TASK1, worktree.read_manifest(self.d, "s"))
+        self.assertNotIn(TASK1, worktree_base.read_manifest(self.d, "s"))
 
     def test_done_task_marked_merged_by_hand_is_removed_not_blocking(self):
         root = self._job_repo(commit=True)
-        worktree.mark_merged(self.d, "s", "task-1")
+        worktree_marks.mark_merged(self.d, "s", "task-1")
         self.tasks(flags="no-test no-audit no-retro no-index no-push no-clean")
         self.passed()
-        with mock.patch.object(graph_merge_steps, "merge_wave", return_value=None), mock.patch.object(worktree, "is_merged", return_value=False):
+        with mock.patch.object(graph_merge_steps, "merge_wave", return_value=None), mock.patch.object(worktree_marks, "is_merged", return_value=False):
             r = graph.decide(self.a)
         self.assertNotIn("unmerged", r.get("message", ""))
         self.assertFalse(os.path.isdir(root))

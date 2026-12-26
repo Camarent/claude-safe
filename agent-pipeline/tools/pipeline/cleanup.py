@@ -15,7 +15,7 @@ import tempfile
 import time
 from typing import Any
 
-from . import gitx, scratch, worktree
+from . import gitx, scratch, worktree_base, worktree_marks, worktree_merge
 from .configuration import (
     ACCEPTANCE_TMP_PREFIX,
     CLEANUP_DRY_RUN_FLAG,
@@ -46,18 +46,18 @@ def _stages(a_dir):
 
 def _verdict(a_dir, stage, task):
     """-> "merged", "gone" (branch deleted, worktree clean) or None (live: keep)."""
-    _cfg, repo, _root, branch = worktree.layout(a_dir, stage, task)
+    _cfg, repo, _root, branch = worktree_base.layout(a_dir, stage, task)
     if not gitx.try_out(repo, "rev-parse", "--verify", "--quiet", branch):
         # branch gone: is_merged falls back to the folder HEAD, which would read "merged"; the branch being gone is what makes it "gone"
-        _cfg, _branch, parts = worktree._parts(a_dir, stage, task)
-        want = worktree.work_branch(_cfg, stage)
+        _cfg, _branch, parts = worktree_marks.task_parts(a_dir, stage, task)
+        want = work_branch(_cfg, stage)
         for _rel, r, w in parts:
-            if worktree._dirty(w, r):
+            if worktree_marks.dirty_tree(w, r):
                 return None  # branch gone but uncommitted work sits in the folder: keep it for a person to look at
             if gitx.try_out(w, "merge-base", "--is-ancestor", "HEAD", want) is None:
                 return None  # commits only this folder holds (detached): removing it would make them unreachable
         return "gone"
-    if worktree.is_merged(a_dir, stage, task):
+    if worktree_marks.is_merged(a_dir, stage, task):
         return "merged"
     return None
 
@@ -106,7 +106,7 @@ def _checked_out(repo):
 
 def _folder_branches(a_dir):
     """Branches named by a .wt/<stage>/<task> folder, with or without a worktree: such a branch is live, not an orphan."""
-    return {worktree.layout(a_dir, s, t)[3] for s in _stages(a_dir) for t in worktree.list_wt(a_dir, s)}
+    return {worktree_base.layout(a_dir, s, t)[3] for s in _stages(a_dir) for t in worktree_marks.list_wt(a_dir, s)}
 
 
 def prune_branches(a_dir, dry_run=False) -> tuple[list[tuple[str, str]], list[str]]:
@@ -141,13 +141,13 @@ def cleanup(a_dir, tmp_root=None, dry_run=False, now=None) -> dict[str, Any]:
     now = time.time() if now is None else now
     done, kept = [], []
     for stage in _stages(a_dir):
-        for task in worktree.list_wt(a_dir, stage):
+        for task in worktree_marks.list_wt(a_dir, stage):
             why = _verdict(a_dir, stage, task)
             if why is None:
                 kept.append((stage, task))
                 continue
             if not dry_run:
-                worktree.remove(a_dir, stage, task, force=(why == "gone"))
+                worktree_merge.remove(a_dir, stage, task, force=(why == "gone"))
             done.append((stage, task, why))
     tmp = [*acceptance_dirs(tmp_root, now), *qrun_tmp_dirs(tmp_root, now), *_ptest_dirs(a_dir, now)]
     if not dry_run:

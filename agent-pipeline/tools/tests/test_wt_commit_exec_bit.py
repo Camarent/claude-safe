@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import util, worktree, worktree_merge
+from pipeline import util, worktree_marks, worktree_merge
 from tests.support.tmpdirs import tracked_tmpdir
 
 SUBJECT = "feat(scripts): commit new scripts with the exec bit"
@@ -38,7 +38,7 @@ class CommitExecBitTest(unittest.TestCase):
         brief_dir.mkdir(parents=True)
         Path(brief_dir, "t.md").write_text("Predicted paths: `new.sh`, `old.sh`, `plain.txt`\n")
         # the job worktree is the repo itself: commit() takes the (a_dir, stage, task) layout from _parts
-        patch = mock.patch.object(worktree_merge, "_parts", return_value=(None, "job/x", [("", self.d, self.d)]))
+        patch = mock.patch.object(worktree_marks, "task_parts", return_value=(None, "job/x", [("", self.d, self.d)]))
         patch.start()
         self.addCleanup(patch.stop)
         patch_run_py = mock.patch.object(util, "run_py")
@@ -55,17 +55,17 @@ class CommitExecBitTest(unittest.TestCase):
 
     def test_new_shebang_file_is_committed_executable(self):
         Path(self.d, "new.sh").write_text("#!/bin/sh\necho new\n")
-        self.assertIsNotNone(worktree.commit(self.main.name, "s", "t", SUBJECT)["."])
+        self.assertIsNotNone(worktree_merge.commit(self.main.name, "s", "t", SUBJECT)["."])
         self.assertEqual(self.mode_of("new.sh"), "100755")
 
     def test_changed_predicted_shebang_file_gets_exec_bit(self):
         Path(self.d, "old.sh").write_text("#!/bin/sh\necho changed\n")
-        self.assertIsNotNone(worktree.commit(self.main.name, "s", "t", SUBJECT)["."])
+        self.assertIsNotNone(worktree_merge.commit(self.main.name, "s", "t", SUBJECT)["."])
         self.assertEqual(self.mode_of("old.sh"), "100755")
 
     def test_new_file_without_shebang_stays_plain(self):
         Path(self.d, "plain.txt").write_text("no shebang here\n")
-        self.assertIsNotNone(worktree.commit(self.main.name, "s", "t", SUBJECT)["."])
+        self.assertIsNotNone(worktree_merge.commit(self.main.name, "s", "t", SUBJECT)["."])
         self.assertEqual(self.mode_of("plain.txt"), "100644")
 
     def test_mode_line_drops_exec_bit_of_tracked_shebang_file(self):
@@ -76,7 +76,7 @@ class CommitExecBitTest(unittest.TestCase):
         Path(self.d, "old.sh").chmod(0o644)
         brief = Path(self.main.name, ".work", "s", "t.md")
         brief.write_text(brief.read_text() + "Mode: old.sh 644\n")
-        self.assertIsNotNone(worktree.commit(self.main.name, "s", "t", SUBJECT)["."])
+        self.assertIsNotNone(worktree_merge.commit(self.main.name, "s", "t", SUBJECT)["."])
         self.assertEqual(self.mode_of("old.sh"), "100644")
 
 

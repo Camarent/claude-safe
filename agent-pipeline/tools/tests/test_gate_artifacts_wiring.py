@@ -10,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import testrun
-from pipeline import fixer_hook
+from pipeline import fixer_hook, worktree_base
 from pipeline import session as session_mod
 from pipeline.configuration.layout import FIXER_ARTIFACT_PROMPT, FIXER_PROMPT, GATE_ARTIFACT_DIR, GATE_ARTIFACT_LINE, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -66,7 +66,7 @@ class RedRunArtifactsTest(unittest.TestCase):
     def test_artifact_stays_readable_after_the_job_worktree_is_gone(self):
         job = tracked_mkdtemp()
         d = _box("Test: x\n")
-        with mock.patch.object(testrun.wt, "live_job", return_value={"root": job}):
+        with mock.patch.object(worktree_base, "live_job", return_value={"root": job}):
             v, note = testrun.run("s", "t1", d, runner=_writing_runner(os.path.join("logs", "run.log"), 1), scan=_no_scan)
         self.assertEqual(v, "FAIL")
         shutil.rmtree(job)

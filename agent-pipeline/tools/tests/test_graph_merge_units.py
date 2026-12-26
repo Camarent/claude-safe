@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import driver_reexec, graph, graph_merge_fix, graph_merge_steps, graph_retro
+from pipeline import driver_reexec, graph, graph_merge_fix, graph_merge_steps, graph_retro, worktree_merge
 from pipeline.configuration import DONE, MERGE_CONFLICT_MARK, MERGE_RED_MARK, REEXEC_ENV
 from pipeline.configuration.paths import TOOLS_DIR
 from pipeline.tasks import parse_tasks
@@ -492,7 +492,7 @@ class LateMerge(Base):
         self.patch(
             graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: None if tid in self.gone else {"branch": "job/t", "repos": {"main": "/p"}}
         )
-        self.patch(graph.worktree, "empty_job", return_value=False)
+        self.patch(worktree_merge, "empty_job", return_value=False)
         self.patch(graph_merge_steps, "run_index", return_value=0)
         (self.w / "TASKS.md").write_text(LATE_TASKS, encoding="utf-8")
         # wave merged, then both tasks retried and DONE again: their worktrees are still there
@@ -581,7 +581,7 @@ class LateTaskBeforeNextWave(Base):
         self.patch(
             graph_merge_fix, "job_info", side_effect=lambda a, tid, create=False: {"branch": "job/t", "repos": {"main": "/p"}} if tid in self.unmerged else None
         )  # the superset check reads it here
-        self.patch(graph.worktree, "empty_job", return_value=False)
+        self.patch(worktree_merge, "empty_job", return_value=False)
         self.patch(graph_merge_steps, "run_index", return_value=0)
         (self.w / "TASKS.md").write_text(LATE_TWO_WAVES, encoding="utf-8")
         # wave 1 was merged (task-1 taken), then task-3 was added to wave 1 and finished: its branch is not in the stage branch

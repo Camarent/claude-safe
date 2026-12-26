@@ -10,7 +10,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, cli_retry, steps, steps_history, worktree, worktree_refresh
+from pipeline import cli_orch, cli_retry, steps, steps_history, worktree, worktree_merge, worktree_refresh
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -35,7 +35,7 @@ class RefreshTest(unittest.TestCase):
         with open(f"{self.t}/.work/s/task-1.md", "w") as f:
             f.write("Predicted paths: src/x")
         self.info = worktree.create(self.t, "s", "task-1")
-        self.addCleanup(worktree.remove, self.t, "s", "task-1", True)
+        self.addCleanup(worktree_merge.remove, self.t, "s", "task-1", True)
 
     def put(self, repo, name, text):
         with open(f"{repo}/{name}", "w") as f:
@@ -47,7 +47,7 @@ class RefreshTest(unittest.TestCase):
         root = self.info["root"]
         self.put(root, "own", "1")
         self.put(self.m, "backlog", "2")  # a merge landed on the stage branch after dispatch
-        res = worktree.refresh(self.t, "s", "task-1")
+        res = worktree_refresh.refresh(self.t, "s", "task-1")
         self.assertEqual(res["rebased"], ["main"])
         self.assertTrue(os.path.isfile(f"{root}/backlog") and os.path.isfile(f"{root}/own"))
 
@@ -56,7 +56,7 @@ class RefreshTest(unittest.TestCase):
         self.put(root, "f", "mine")
         self.put(self.m, "f", "theirs")
         with self.assertRaisesRegex(RuntimeError, "conflicts"):
-            worktree.refresh(self.t, "s", "task-1")
+            worktree_refresh.refresh(self.t, "s", "task-1")
         self.assertEqual(sh(root, "status", "--porcelain"), "")
         self.assertFalse(os.path.exists(sh(root, "rev-parse", "--path-format=absolute", "--git-path", "rebase-merge")))
 
@@ -66,9 +66,9 @@ class RefreshTest(unittest.TestCase):
             f.write("z")
         with open(f"{root}/f", "w") as f:
             f.write("changed")
-        worktree.refresh(self.t, "s", "task-1")  # not blocked: kept
+        worktree_refresh.refresh(self.t, "s", "task-1")  # not blocked: kept
         self.assertTrue(os.path.isfile(f"{root}/junk"))
-        res = worktree.refresh(self.t, "s", "task-1", discard=True)
+        res = worktree_refresh.refresh(self.t, "s", "task-1", discard=True)
         self.assertEqual(len(res["discarded"]), 1)  # the tracked edit only: the untracked junk is the dev's file and stays
         self.assertEqual(sh(root, "status", "--porcelain"), "?? junk")
 
@@ -80,7 +80,7 @@ class RefreshTest(unittest.TestCase):
             f.write("changed")
         a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="", verify=False, discard=True)
         order = []
-        real_refresh, real_append = worktree.refresh, cli_orch.append_event
+        real_refresh, real_append = worktree_refresh.refresh, cli_orch.append_event
 
         def refresh(*args, **kw):
             order.append(("refresh", kw.get("discard")))
@@ -91,7 +91,7 @@ class RefreshTest(unittest.TestCase):
             return real_append(log, ev)
 
         with (
-            unittest.mock.patch.object(worktree, "refresh", side_effect=refresh),
+            unittest.mock.patch.object(worktree_refresh, "refresh", side_effect=refresh),
             unittest.mock.patch.object(cli_orch, "append_event", side_effect=append),
             unittest.mock.patch.object(cli_retry, "append_event", side_effect=append),
             unittest.mock.patch.object(cli_orch, "jprint"),
@@ -134,10 +134,10 @@ class RefreshTest(unittest.TestCase):
         a = types.SimpleNamespace(dir=self.t, stage="s", step="task-1", cmd="retry", note="", addendum="", from_step="", verify=False)
 
         def rebase_fails(path, rel, base, branch):
-            raise worktree.RefreshConflict("rebase hangs", [], path, base, worktree._own_commits(path, base))
+            raise worktree_refresh.RefreshConflict("rebase hangs", [], path, base, worktree_refresh.own_commits(path, base))
 
         with (
-            unittest.mock.patch.object(worktree_refresh, "_rebase_job", side_effect=rebase_fails),
+            unittest.mock.patch.object(worktree_refresh, "rebase_job", side_effect=rebase_fails),
             unittest.mock.patch.object(cli_orch, "jprint"),
             contextlib.redirect_stderr(io.StringIO()),
         ):

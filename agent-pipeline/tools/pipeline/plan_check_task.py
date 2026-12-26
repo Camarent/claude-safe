@@ -10,7 +10,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from . import gitx, task_text
+from . import gitx, task_text, worktree_base
 from .cite_check import _bare_hits, _cite_msg, _resolve_bare, cites, named_msg
 from .configuration import (
     CITE_BACKTICK_FILE_RE,
@@ -74,7 +74,6 @@ from .plan_rules_gates import transitive_deps
 from .shellwords import split_commands
 from .stagedir import workspace_of
 from .util import TOOLS, read_text
-from .worktree import nested_repos
 
 
 def lint(text, repo=None, git=None) -> list[str]:
@@ -310,7 +309,7 @@ def check_test_commands(d, tid, repo, produced) -> list[str]:
     tests = task_text.field(text, "Test")
     if not tests:
         return []
-    repos = nested_repos(repo)
+    repos = worktree_base.nested_repos(repo)
     nested = sorted({os.path.join(repo, n) for n in (nested_repo(repo, p, repos) for p in paths_in(text)) if n})
     probs = []
     for cmd in tests:

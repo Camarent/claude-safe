@@ -7,7 +7,7 @@ import sys
 
 import commit  # tools-dir module, loaded with this one: before any land step replaces the files
 
-from . import cleanup, pr_base, pr_mode, worktree
+from . import cleanup, pr_base, pr_mode, worktree_base
 from .configuration import (
     CI_DENIED_MSG,
     GIT_LONG_TIMEOUT_S,
@@ -37,7 +37,7 @@ def wt_clean(a) -> None:
 def nested_clean(a, repo, cfg, br) -> str:
     """Clean BR in the local-only nested repos of REPO that hold it (no PR, no remote steps) -> note text, "" when none."""
     res = ""
-    for n in worktree.nested_repos(repo):
+    for n in worktree_base.nested_repos(repo):
         sub = os.path.join(repo, n)
         if pr_base.git(sub, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode:
             continue
@@ -195,7 +195,7 @@ def landed_step(a, repo, cfg, br) -> str:
     bad = []
     if pr_mode.direct_flow(a) and skip_note(repo, release_branch(repo, cfg), br) == "":
         bad.append("main repo")
-    for n in worktree.nested_repos(repo):
+    for n in worktree_base.nested_repos(repo):
         sub = os.path.join(repo, n)
         if skip_note(sub, release_branch(sub, cfg), br) == "":
             bad.append(n)
@@ -212,7 +212,7 @@ def local_merge(a, cfg, br, name) -> str:
             out.append(local_merge_repo(repo, cfg, br, name, a.dir))
         except Blocked as e:
             raise Blocked(f"main repo: {e}") from None
-    for n in worktree.nested_repos(repo):
+    for n in worktree_base.nested_repos(repo):
         try:
             out.append(f"[{n}] " + local_merge_repo(os.path.join(repo, n), cfg, br, name, a.dir))
         except Blocked as e:

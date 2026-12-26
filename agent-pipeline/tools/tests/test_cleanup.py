@@ -9,8 +9,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt
-from pipeline import cleanup, worktree
+from pipeline import cleanup, worktree, worktree_marks
 from pipeline.configuration import ACCEPTANCE_TMP_PREFIX, CLEANUP_DRY_RUN_FLAG, CLEANUP_TMP_MIN_AGE_S
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -46,7 +45,7 @@ class CleanupTest(unittest.TestCase):
             open(f"{self.t}/.work/s/task-{n}.md", "w").write("Predicted paths: f")
 
     def _job(self, n):
-        info = wt.create(self.t, "s", f"task-{n}")
+        info = worktree.create(self.t, "s", f"task-{n}")
         return info["root"]
 
     def _gone_job(self, n, merged=True):
@@ -76,7 +75,7 @@ class CleanupTest(unittest.TestCase):
         self.assertFalse(os.path.exists(merged))
         self.assertFalse(os.path.exists(gone))
         self.assertTrue(os.path.isdir(live))
-        self.assertIn(T2, worktree.list_wt(self.t, "s"))
+        self.assertIn(T2, worktree_marks.list_wt(self.t, "s"))
 
     def test_gone_branch_with_uncommitted_work_is_kept(self):
         root = self._gone_job(3)

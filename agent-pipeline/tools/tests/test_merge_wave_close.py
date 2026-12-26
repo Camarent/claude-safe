@@ -8,7 +8,7 @@ import unittest.mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
-import wt
+from pipeline import worktree, worktree_marks, worktree_merge
 from pipeline.configuration import DONE, MERGE_STEP_PREFIX
 from pipeline.graph_merge_steps import step_satisfied
 from pipeline.util import append_event, read_jsonl
@@ -184,12 +184,12 @@ class CloseWaveTest(unittest.TestCase):
         self.assertEqual(git_out(self.m, "show", "--name-only", "--format=", "HEAD"), "my file.txt")
 
     def test_unmerged_wave_member_is_blocked_and_named(self):
-        os.remove(merge_wave._merged_log(self.t, "s"))  # task-2 stays out of the merged-task record
+        os.remove(worktree_marks.merged_log(self.t, "s"))  # task-2 stays out of the merged-task record
         self._record(T1)
-        root = wt.create(self.t, "s", T2)["root"]
+        root = worktree.create(self.t, "s", T2)["root"]
         with open(f"{root}/x", "w") as f:  # a job commit, not merged: task-2 is unsettled
             f.write(T2)
-        wt.commit(self.t, "s", T2, "feat(x): add x")
+        worktree_merge.commit(self.t, "s", T2, "feat(x): add x")
         self._repair()
         v, text = self._close()
         self.assertEqual(v, "BLOCKED")
@@ -316,13 +316,13 @@ class CloseWaveTest(unittest.TestCase):
 
     def test_wave_member_the_partial_did_not_take_neither_blocks_nor_gets_recorded(self):
         self._fresh_log()
-        os.remove(merge_wave._merged_log(self.t, "s"))
+        os.remove(worktree_marks.merged_log(self.t, "s"))
         self._record(T1)  # the partial took task-1 only; task-2 has no job and is not merged
         self._partial_red()
         self._repair()
         v, text = self._close()
         self.assertEqual(v, DONE, text)
-        self.assertEqual(merge_wave._recorded_merged(self.t, "s"), [T1])
+        self.assertEqual(worktree_marks.recorded_merged(self.t, "s"), [T1])
 
     def test_newest_open_ladder_wins_when_partial_is_older_than_late(self):
         self._fresh_log()

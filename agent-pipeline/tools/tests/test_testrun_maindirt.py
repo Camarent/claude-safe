@@ -8,9 +8,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
-import wt
 from audit import taskgates
-from pipeline import briefs
+from pipeline import briefs, worktree_base
 from pipeline.configuration import BLOCKED, FAIL
 from pipeline.configuration.limits import MAIN_DIRT_REWORK_NOTE, MAIN_WRITE_NOTE
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -44,7 +43,7 @@ class OutsideVerdictTest(unittest.TestCase):
 class RunMainDirtTest(unittest.TestCase):
     def setUp(self):
         self.d = box()
-        p = mock.patch.object(wt, "live_job", return_value=True)
+        p = mock.patch.object(worktree_base, "live_job", return_value=True)
         p.start()
         self.addCleanup(p.stop)
 
@@ -68,7 +67,7 @@ class RunMainDirtTest(unittest.TestCase):
 class TaskgatesMainDirtTest(unittest.TestCase):
     def setUp(self):
         self.d = box()
-        p = mock.patch.object(wt, "live_job", return_value=True)
+        p = mock.patch.object(worktree_base, "live_job", return_value=True)
         p.start()
         self.addCleanup(p.stop)
 

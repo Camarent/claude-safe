@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
-from pipeline import cli_orch, cli_orch_cmds
+from pipeline import cli_orch, cli_orch_cmds, worktree_marks
 from pipeline.configuration import DONE, RETRY_NOTE_RULE
 
 STEP = "task-26"
@@ -38,7 +38,7 @@ class RetryTaskEdit(unittest.TestCase):
         with (
             mock.patch.object(cli_orch_cmds, "_refresh_job"),
             mock.patch.object(cli_orch, "_reset_fix_chain"),
-            mock.patch.object(cli_orch.worktree, "is_merged", return_value=False),
+            mock.patch.object(worktree_marks, "is_merged", return_value=False),
             contextlib.redirect_stdout(out),
         ):
             cli_orch.cmd_reset(a)

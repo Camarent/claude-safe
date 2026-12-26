@@ -4,7 +4,7 @@ import json
 import os
 import re
 
-from . import pr_base, pr_body, pr_mode, webskip, worktree
+from . import pr_base, pr_body, pr_mode, webskip, worktree_base
 from .configuration import BLOCKED, DONE, FAIL, GIT_NETWORK_TIMEOUT_S, PUSH_ERR_HEAD, PUSH_ERR_TAIL, TASKS_FILE, WORK_DIR, project, release_branch, repo_path
 from .configuration.pr_gates import LOCK_CHECK_ARGS, LOCK_DRIFT_MSG
 from .pr_base import Blocked
@@ -159,7 +159,7 @@ def _ready(repo, cfg, br, a_dir=None, stage=None):
 
 def _idle(repo, cfg, br):
     """True when the main repo has no PR work: nested repos exist, the stage branch is missing or has no commit beyond the release branch, and no PR is open."""
-    if not worktree.nested_repos(repo):
+    if not worktree_base.nested_repos(repo):
         return False
     if pr_base.git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode:
         return True
@@ -179,7 +179,7 @@ def _empty(repo, cfg, br):
 def _nested_unlanded(repo, cfg, br, sep=""):
     """-> '' when every nested repo holding the stage branch has it in its release branch, else raises Blocked naming the repos; returns `sep` + note when all landed."""
     bad = []
-    for n in worktree.nested_repos(repo):
+    for n in worktree_base.nested_repos(repo):
         sub = os.path.join(repo, n)
         if pr_base.git(sub, "rev-parse", "--verify", "-q", f"refs/heads/{br}").returncode:
             continue

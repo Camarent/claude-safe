@@ -18,7 +18,6 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-import wt
 from localmodel.prereview import job_diff
 from pipeline import (
     dev_gate_audit,
@@ -31,7 +30,8 @@ from pipeline import (
     gitx,
     linkguard,
     maincheck,
-    worktree,
+    worktree_base,
+    worktree_setup,
 )
 from pipeline.changed_select import (
     _affected_file,
@@ -121,7 +121,7 @@ def and_parts(cmd):
 
 def workdir(d, stage, task):
     """Root of the task's job worktree; the repo folder (D when `repo` is unset) only when worktrees are off. None when they are on and the task has no worktree (never test the main checkout, except for a `Type: webtest` task)."""
-    info = wt.live_job(d, stage, task)
+    info = worktree_base.live_job(d, stage, task)
     if info:
         return info["root"]
     cfg = project(d)
@@ -137,7 +137,7 @@ def _webtest(d, stage, task):
 
 def outside_writes(d, stage, task):
     """-> "" or the FAIL note for a dev that wrote to the main checkout (maincheck.check: named, never deleted) or through a link to a nested repo its task does not list (linkguard.check: tracked changes are reverted, a patch is kept)."""
-    if not wt.live_job(d, stage, task):
+    if not worktree_base.live_job(d, stage, task):
         return ""
     notes = [maincheck.check(d, stage, task), linkguard.check(d, stage, task, ADD_REPO_CMD.format(tool=tool_cmd("wt.py"), stage=stage, task=task, dir=d))]
     return "\n".join(n for n in notes if n)
@@ -436,7 +436,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.repair_env:  # an environment repair: the step that asked for it runs its test again next
         try:
-            worktree.repair_env(os.path.abspath(a.dir), a.stage, a.task)
+            worktree_setup.repair_env(os.path.abspath(a.dir), a.stage, a.task)
         except RuntimeError as ex:
             print(f"repair failed: {ex}")
             return 0  # the rerun of the red step shows the state; a second env red goes to the lead

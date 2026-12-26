@@ -6,7 +6,7 @@ import os
 import re
 import subprocess
 
-from . import gitx, task_text
+from . import gitx, task_text, worktree_base
 from .configuration import (
     AFFECTED_CODE_EXTS,
     AFFECTED_MAX_TESTS,
@@ -38,14 +38,13 @@ from .plan_files import paths_in, task_type
 from .plan_pins import check_pinned_tests, is_test_path, referencing_tests
 from .stagedir import workspace_of
 from .util import read_text
-from .worktree import nested_repo_of, nested_repos
 
 LEAD_OWNER_RE = re.compile(r"(?im)^owner:\s*ops\b")  # a lead step: the lead runs it, a job worktree never does
 
 
 def nested_repo(repo, path, repos=None) -> str:
     """-> the relative dir of the longest ancestor of PATH (below REPO, REPO itself excluded) that is a nested git repo, else "". One definition of a nested repo: worktree.nested_repos (REPOS = its result when the caller has it, so a loop over paths walks the tree once)."""
-    return nested_repo_of(path, nested_repos(repo) if repos is None else repos)
+    return worktree_base.nested_repo_of(path, worktree_base.nested_repos(repo) if repos is None else repos)
 
 
 def check_nested_repo_paths(d, tid, repo=None, prefix="") -> list[str]:
@@ -55,8 +54,8 @@ def check_nested_repo_paths(d, tid, repo=None, prefix="") -> list[str]:
     text = read_text(os.path.join(d, tid + ".md"))
     if LEAD_OWNER_RE.search(text):
         return []
-    repos = nested_repos(repo) if repo else []
-    hit = next((p for p in paths_in(text) if p.startswith(prefix) and not nested_repo_of(p, repos)), None)
+    repos = worktree_base.nested_repos(repo) if repo else []
+    hit = next((p for p in paths_in(text) if p.startswith(prefix) and not worktree_base.nested_repo_of(p, repos)), None)
     return (
         [f"{tid}: Predicted path {hit} is in a nested repo with no nested git repo (job worktrees hold none): make it a lead step (`owner: ops`) or drop it"]
         if hit
@@ -190,7 +189,7 @@ def check_affected_tests(d, tid, repo=None) -> list[str]:
     src = [p for p in paths if p.endswith(AFFECTED_CODE_EXTS) and not is_test_path(p)]
     if not src:
         return out
-    rels = ["", *nested_repos(repo)]
+    rels = ["", *worktree_base.nested_repos(repo)]
     for p in src:
         stem = os.path.splitext(os.path.basename(p))[0]
         users = _unlisted_users(repo, rels, p, stem, text)

@@ -211,7 +211,7 @@ class RunTest(unittest.TestCase):
 
         with (
             mock.patch.object(acceptance, "project", return_value={"acceptance_prep": ["prep"]}),
-            mock.patch.object(worktree_setup, "_run_setup", side_effect=setup),
+            mock.patch.object(worktree_setup, "run_setup", side_effect=setup),
         ):
             self.assertEqual(acceptance.run(d, "f", "f", runner)[0], DONE)
         self.assertEqual([c for c, _ in calls], ["setup", "prep", "main"])
@@ -231,7 +231,7 @@ class RunTest(unittest.TestCase):
             seen.append(cmd)
             return 0, ""
 
-        with mock.patch.object(worktree_setup, "_run_setup", side_effect=setup):
+        with mock.patch.object(worktree_setup, "run_setup", side_effect=setup):
             v, text = acceptance.run(d, "f", "f", runner)
         self.assertEqual(v, FAIL)
         self.assertIn("worktree_setup `false` failed", text)

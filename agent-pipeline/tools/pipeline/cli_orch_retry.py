@@ -5,7 +5,7 @@ import os
 import re
 import sys
 
-from . import worktree
+from . import worktree_base, worktree_marks, worktree_merge
 from .briefs import last_report_file
 from .configuration import ADDENDUM_HEADING, ADDENDUM_TIME_FORMAT, DONE, EV_REPORT, WORK_DIR, tool_cmd
 from .configuration.verdicts import MARK_PLAN_GAP
@@ -26,9 +26,8 @@ def _write_addendum(a):
 
 def _skip_guard(a):
     """skip: a skipped task never reaches the work branch: refuse while its job holds work the work branch lacks."""
-    import wt  # lazy: wt imports this package
 
-    why = wt.skip_blocker(a.dir, a.stage, a.step)
+    why = worktree_merge.skip_blocker(a.dir, a.stage, a.step)
     if why:
         sys.exit(
             f"orch: skip {a.step} refused: its job branch has work the stage branch lacks ({why}). "
@@ -91,7 +90,7 @@ def _unmerged_prereqs(a, evs):
     named = sorted({f"task-{n}" for n in re.findall(r"\btask-(\d+)\b", text)} - {a.step}, key=lambda t: int(t[5:]))
     done = {e.get("task") for e in evs if e["ev"] == EV_REPORT and e.get("role") == "dev" and e.get("verdict") == DONE}
     try:
-        return [t for t in named if t in done and worktree.live_job(a.dir, a.stage, t) and not worktree.is_merged(a.dir, a.stage, t)]
+        return [t for t in named if t in done and worktree_base.live_job(a.dir, a.stage, t) and not worktree_marks.is_merged(a.dir, a.stage, t)]
     except (RuntimeError, OSError):
         return []
 

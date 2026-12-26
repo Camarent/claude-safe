@@ -8,8 +8,7 @@ import unittest.mock
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import wt
-from pipeline import claude, driver, steps, steps_review, worktree_marks, worktrees
+from pipeline import claude, driver, steps, steps_review, worktree, worktree_base, worktree_marks, worktrees
 from pipeline import session as session_mod
 from pipeline.configuration import ENV_REVIEW_DIR
 
@@ -36,70 +35,70 @@ class ReviewResetTest(unittest.TestCase):
         sh("-C", self.m, "add", "f", ".gitignore")
         sh("-C", self.m, "commit", "-qm", "i")
         open(f"{self.t}/.work/s/task-1.md", "w").write("Predicted paths: f")
-        self.job = wt.create(self.t, "s", TASK)["root"]
+        self.job = worktree.create(self.t, "s", TASK)["root"]
         self.a = SimpleNamespace(dir=self.t, stage="s")
 
     def test_begin_clean_ok_dirty_refused(self):
         open(f"{self.job}/f", "w").write("d")
-        with self.assertRaises(wt.Blocked):
-            wt.review_begin(self.t, "s", TASK)
+        with self.assertRaises(worktree_marks.Blocked):
+            worktree_marks.review_begin(self.t, "s", TASK)
         self.assertIn("f", worktrees.review_begin(self.a, TASK))
         sh("-C", self.job, "checkout", "--", "f")
-        wt.review_begin(self.t, "s", TASK)
-        self.assertTrue(os.path.isfile(wt.review_marker(self.t, "s", TASK)))
-        self.assertEqual(wt.git(self.job, "status", "--porcelain"), "")  # marker outside the repo root
-        wt.review_reset(self.t, "s", TASK)
+        worktree_marks.review_begin(self.t, "s", TASK)
+        self.assertTrue(os.path.isfile(worktree_marks.review_marker(self.t, "s", TASK)))
+        self.assertEqual(worktree_base.git(self.job, "status", "--porcelain"), "")  # marker outside the repo root
+        worktree_marks.review_reset(self.t, "s", TASK)
 
     def test_begin_heals_stale_marker_with_dirty_tree(self):  # review audit M2
-        wt.review_begin(self.t, "s", TASK)
+        worktree_marks.review_begin(self.t, "s", TASK)
         open(f"{self.job}/f", "w").write("debris")
-        wt.review_begin(self.t, "s", TASK)
+        worktree_marks.review_begin(self.t, "s", TASK)
         self.assertEqual(open(f"{self.job}/f").read(), "x")
-        wt.review_reset(self.t, "s", TASK)
+        worktree_marks.review_reset(self.t, "s", TASK)
 
     def test_reset_keeps_node_modules_link(self):  # review audit M4
         link = f"{self.job}/node_modules"
         os.symlink(self.t, link)
         self.addCleanup(lambda: os.path.islink(link) and os.unlink(link))
-        wt.review_begin(self.t, "s", TASK)
-        wt.review_reset(self.t, "s", TASK)
+        worktree_marks.review_begin(self.t, "s", TASK)
+        worktree_marks.review_reset(self.t, "s", TASK)
         self.assertTrue(os.path.islink(link))
 
     def test_reset_undoes_everything_keeps_ignored(self):
-        sha = wt.git(self.job, "rev-parse", "HEAD")
+        sha = worktree_base.git(self.job, "rev-parse", "HEAD")
         os.makedirs(f"{self.job}/target")
         open(f"{self.job}/target/seed", "w").write("b")
-        wt.review_begin(self.t, "s", TASK)
+        worktree_marks.review_begin(self.t, "s", TASK)
         open(f"{self.job}/f", "w").write("mutant")
         open(f"{self.job}/new.txt", "w").write("n")
         sh("-C", self.job, "add", "-A")
         sh("-C", self.job, "commit", "-qm", "sneaky")
         open(f"{self.job}/f", "w").write("again")
-        self.assertEqual(wt.review_reset(self.t, "s", TASK), {"reset": True})
-        self.assertEqual(wt.git(self.job, "rev-parse", "HEAD"), sha)
-        self.assertEqual(wt.git(self.job, "status", "--porcelain"), "")
+        self.assertEqual(worktree_marks.review_reset(self.t, "s", TASK), {"reset": True})
+        self.assertEqual(worktree_base.git(self.job, "rev-parse", "HEAD"), sha)
+        self.assertEqual(worktree_base.git(self.job, "status", "--porcelain"), "")
         self.assertEqual(open(f"{self.job}/f").read(), "x")
         self.assertFalse(os.path.exists(f"{self.job}/new.txt"))
         self.assertTrue(os.path.isfile(f"{self.job}/target/seed"))
-        self.assertFalse(os.path.exists(wt.review_marker(self.t, "s", TASK)))
-        self.assertEqual(wt.review_reset(self.t, "s", TASK), {"reset": False})  # idempotent
+        self.assertFalse(os.path.exists(worktree_marks.review_marker(self.t, "s", TASK)))
+        self.assertEqual(worktree_marks.review_reset(self.t, "s", TASK), {"reset": False})  # idempotent
 
     def test_reset_fails_loudly_and_keeps_marker(self):
-        wt.review_begin(self.t, "s", TASK)
-        with unittest.mock.patch.object(worktree_marks, "_dirty", return_value=[" M f"]), self.assertRaisesRegex(RuntimeError, "failed"):
-            wt.review_reset(self.t, "s", TASK)
-        self.assertTrue(os.path.isfile(wt.review_marker(self.t, "s", TASK)))
-        with unittest.mock.patch.object(worktree_marks, "_dirty", return_value=[" M f"]):
+        worktree_marks.review_begin(self.t, "s", TASK)
+        with unittest.mock.patch.object(worktree_marks, "dirty_tree", return_value=[" M f"]), self.assertRaisesRegex(RuntimeError, "failed"):
+            worktree_marks.review_reset(self.t, "s", TASK)
+        self.assertTrue(os.path.isfile(worktree_marks.review_marker(self.t, "s", TASK)))
+        with unittest.mock.patch.object(worktree_marks, "dirty_tree", return_value=[" M f"]):
             self.assertIn("failed", worktrees.review_reset(self.a, TASK))
-        wt.review_reset(self.t, "s", TASK)
+        worktree_marks.review_reset(self.t, "s", TASK)
 
     def test_recover_from_leftover_marker(self):
-        wt.review_begin(self.t, "s", TASK)
+        worktree_marks.review_begin(self.t, "s", TASK)
         open(f"{self.job}/f", "w").write("crash")
-        self.assertEqual(wt.review_pending(self.t, "s"), [TASK])
+        self.assertEqual(worktree_marks.review_pending(self.t, "s"), [TASK])
         self.assertEqual(worktrees.review_recover(self.a), [])
         self.assertEqual(open(f"{self.job}/f").read(), "x")
-        self.assertEqual(wt.review_pending(self.t, "s"), [])
+        self.assertEqual(worktree_marks.review_pending(self.t, "s"), [])
 
     def run_one(self, agent, mutate=None):
         c = SimpleNamespace(dir=self.t, stage="s", w=f"{self.t}/.work/s")
@@ -121,7 +120,7 @@ class ReviewResetTest(unittest.TestCase):
         return seen
 
     def test_driver_resets_after_crash(self):
-        sha = wt.git(self.job, "rev-parse", "HEAD")
+        sha = worktree_base.git(self.job, "rev-parse", "HEAD")
 
         def mutate():
             open(f"{self.job}/f", "w").write("m")
@@ -131,9 +130,9 @@ class ReviewResetTest(unittest.TestCase):
 
         seen = self.run_one("reviewer", mutate)
         self.assertEqual(seen["env"][ENV_REVIEW_DIR], self.job)
-        self.assertEqual(wt.git(self.job, "rev-parse", "HEAD"), sha)
-        self.assertEqual(wt.git(self.job, "status", "--porcelain"), "")
-        self.assertEqual(wt.review_pending(self.t, "s"), [])
+        self.assertEqual(worktree_base.git(self.job, "rev-parse", "HEAD"), sha)
+        self.assertEqual(worktree_base.git(self.job, "status", "--porcelain"), "")
+        self.assertEqual(worktree_marks.review_pending(self.t, "s"), [])
 
     def test_failed_reset_overrides_written_report(self):  # review audit H3
         c = SimpleNamespace(dir=self.t, stage="s", w=f"{self.t}/.work/s")
@@ -153,11 +152,11 @@ class ReviewResetTest(unittest.TestCase):
         text = open(report).read()
         self.assertTrue(text.startswith("VERDICT: BLOCKED"))
         self.assertIn("looks fine", text)
-        wt.review_reset(self.t, "s", TASK)
+        worktree_marks.review_reset(self.t, "s", TASK)
 
     def test_dev_gets_no_env_no_marker(self):
         self.assertNotIn(ENV_REVIEW_DIR, self.run_one("dev")["env"])
-        self.assertEqual(wt.review_pending(self.t, "s"), [])
+        self.assertEqual(worktree_marks.review_pending(self.t, "s"), [])
 
     def test_session_env_passed_only_when_given(self):
         with unittest.mock.patch.object(claude.subprocess, "Popen", side_effect=OSError("stop")) as po:

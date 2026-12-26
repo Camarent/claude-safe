@@ -57,7 +57,7 @@ PLR2004	agent-pipeline/tools/pipeline/vibe_git.py	_config_alias_write	1
 PLR2004	agent-pipeline/tools/pipeline/vibe_git.py	_git_config_names	1
 PLR2004	agent-pipeline/tools/pipeline/worktree_base.py	nested_repos	1
 PLR2004	agent-pipeline/tools/pipeline/worktree_marks.py	dirty_report	1
-PLR2004	agent-pipeline/tools/pipeline/worktree_merge.py	_check_merge_preconditions	1
+PLR2004	agent-pipeline/tools/pipeline/worktree_merge.py	check_merge_preconditions	1
 PLR2004	agent-pipeline/tools/qrun.py	_parallelize	1
 PLR2004	agent-pipeline/tools/qrun.py	_test_env	1
 PLR2004	agent-pipeline/tools/qrun_parts.py	_node_tap_excerpts	1

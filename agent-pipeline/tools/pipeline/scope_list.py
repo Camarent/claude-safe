@@ -26,16 +26,17 @@ from pipeline.plan_files import paths_in
 from pipeline.run import Run
 from pipeline.scopeguard import _changed
 from pipeline.util import read_text
-from pipeline.worktree import _base_branch, _parts, _predicted, git
+
+from . import worktree_base, worktree_marks, worktree_merge
 
 
 def _stats(a, task_id) -> dict[str, str]:
     """-> {workspace-relative changed path: "+added -deleted"} for every repo of the job."""
-    cfg, branch, parts = _parts(a.dir, a.stage, task_id)
+    cfg, branch, parts = worktree_marks.task_parts(a.dir, a.stage, task_id)
     want = work_branch(cfg, a.stage)
     out = {}
     for rel, r, w in parts:
-        for line in git(w, "diff", "--numstat", f"{_base_branch(r, want)}...{branch}", check=False).split("\n"):
+        for line in worktree_base.git(w, "diff", "--numstat", f"{worktree_base.base_branch(r, want)}...{branch}", check=False).split("\n"):
             cols = line.split("\t")
             if len(cols) == 3:
                 out[os.path.join(rel, cols[2]) if rel else cols[2]] = f"+{cols[0]} -{cols[1]}"
@@ -45,7 +46,7 @@ def _stats(a, task_id) -> dict[str, str]:
 def _body(a, task_id, predicted) -> str:
     """-> the report text: one `- path: +added -deleted` line per changed file outside PREDICTED, or SCOPE_EMPTY_NOTE when there is none."""
     changed = _changed(a, task_id)[0]
-    outside = [p for p in changed if not _predicted(p, predicted, "")]
+    outside = [p for p in changed if not worktree_merge.predicted_match(p, predicted, "")]
     if not outside:
         return SCOPE_EMPTY_NOTE
     stats = _stats(a, task_id)

@@ -16,7 +16,22 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, plan_start_gate, pr_ops, progress, tmp_sweep
+from . import (
+    driver,
+    entry,
+    gitx,
+    launcher_guard,
+    lead_context,
+    limits,
+    metrics,
+    ops_preflight,
+    plan_start_gate,
+    pr_ops,
+    progress,
+    tmp_sweep,
+    worktree_base,
+    worktree_marks,
+)
 from . import preflight as env_preflight
 from .backlog_checks import loop_lock_refusal
 from .branches import dirty_block, ensure_work_branch, red_base_block
@@ -93,7 +108,6 @@ from .plan_stage_finished import cleanup_done
 from .run import Run
 from .tasks import parse_tasks
 from .util import add_subcommand, append_event, paths, read_jsonl, swallowed, unreported
-from .worktree import _unmerged, read_manifest
 from .worktrees import review_recover
 
 
@@ -217,7 +231,7 @@ def _squash_job(repo, job, dirty):
     changed = gitx.try_out(repo, "diff", "--name-only", f"{base}...{branch}")
     if changed is None or set(changed.split()) != dirty:
         return False
-    return bool(_unmerged(repo, branch, base))
+    return bool(worktree_marks.unmerged_commits(repo, branch, base))
 
 
 def reset_squash_residue(a, c) -> list:
@@ -228,7 +242,7 @@ def reset_squash_residue(a, c) -> list:
     if not os.path.exists(os.path.join(gitx.out(repo, "rev-parse", "--absolute-git-dir"), SQUASH_MSG_FILE)):
         return []
     dirty = _staged_paths(repo)
-    if not dirty or not any(_squash_job(repo, job, dirty) for job in read_manifest(a.dir, a.stage).values()):
+    if not dirty or not any(_squash_job(repo, job, dirty) for job in worktree_base.read_manifest(a.dir, a.stage).values()):
         return []
     gitx.out(repo, "reset", "--hard", "HEAD")
     files = sorted(dirty)

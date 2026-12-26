@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 
-from . import gitx, retry_note, verify_retry, worktree
+from . import gitx, retry_note, verify_retry, worktree_base, worktree_marks, worktree_merge
 from .cli_orch_retry import _apply_addendum, _apply_task_edit, _plan_gap_report, _unmerged_prereqs
 from .cli_retry import WHY_MAX, _next_retry_id, _refresh_job, _refuse_dirty
 from .configuration import (
@@ -43,7 +43,7 @@ def _checks_green(a):
 
 def _job_has_commits(a):
     """True when the task's job branch holds commits its base branch lacks (a blocked dev with nothing committed has nothing to call done)."""
-    info = worktree.live_job(a.dir, a.stage, a.step)
+    info = worktree_base.live_job(a.dir, a.stage, a.step)
     if not info:
         return False
     r = gitx.try_out(info["root"], "rev-list", "--count", f"{info['base']}..{info['branch']}")
@@ -89,7 +89,7 @@ def _reset_fix_chain(log, a) -> list[str]:
 def _announce_queued(a, fix_chain: list[str]) -> None:
     """retry: one stderr line naming the dispatches the reset queues: the retried step, unless its job branch is already merged into the stage with no commit left to replay (the refresh then marks it merged and no dev runs), then the fix-chain steps. Advisory: an error counts as not merged, so the step is named. Prints nothing when none queues."""
     try:
-        merged = worktree.is_merged(a.dir, a.stage, a.step) and not worktree.empty_job(a.dir, a.stage, a.step, by_commits=True)
+        merged = worktree_marks.is_merged(a.dir, a.stage, a.step) and not worktree_merge.empty_job(a.dir, a.stage, a.step, by_commits=True)
     except (RuntimeError, OSError, subprocess.SubprocessError):
         merged = False
     queued = ([] if merged else [a.step]) + fix_chain

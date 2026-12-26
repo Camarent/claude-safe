@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import graph_merge_fix, graph_merge_steps, pr_mode, worktree
+from . import graph_merge_fix, graph_merge_steps, pr_mode, worktree_merge
 from .configuration import (
     DONE,
     EV_DISPATCH,
@@ -219,12 +219,12 @@ def _done_message(tasks, flags, evs):
 
 def _empty_job_removed(a, task_id, prune=True):
     """A done task with nothing left to merge (`worktree.settled_job`: empty, its content already in the stage branch, or marked merged by hand) loses its job worktree and branch here. True when removed; a refused removal keeps the task blocking. PRUNE False (a read-only caller such as `wave.py status`): nothing is removed, a settled job just counts as not blocking."""
-    if not worktree.settled_job(a.dir, a.stage, task_id):
+    if not worktree_merge.settled_job(a.dir, a.stage, task_id):
         return False
     if not prune:
         return True
     try:
-        worktree.remove(a.dir, a.stage, task_id)
+        worktree_merge.remove(a.dir, a.stage, task_id)
     except RuntimeError:
         return False
     return True
@@ -268,7 +268,7 @@ def _job_gone_ids(a, evs, tasks) -> set:
     if not project(a.dir).get("worktrees"):
         return set()
     started = {e.get("task") for e in evs if e.get("ev") in STARTED_EVENTS}
-    return {t["id"] for t in tasks if t["id"] in started and (not job_info(a, t["id"], create=False) or worktree.settled_job(a.dir, a.stage, t["id"]))}
+    return {t["id"] for t in tasks if t["id"] in started and (not job_info(a, t["id"], create=False) or worktree_merge.settled_job(a.dir, a.stage, t["id"]))}
 
 
 def _partial_merges(a, evs, tasks, flags, gate, n) -> dict | None:

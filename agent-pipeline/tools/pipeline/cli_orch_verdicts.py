@@ -3,7 +3,7 @@
 import os
 import re
 
-from . import gitx, worktree, worktree_merge
+from . import gitx, worktree_base, worktree_merge
 from .cli_retry import WHY_MAX
 from .configuration import EV_RETRY, EVENT_REASON_CODE_KEY, METRICS_LOG
 from .configuration.verdicts import CODE_CHECK_ERROR, DEV, NO_REPORT_REASON, WIP_SUBJECT
@@ -17,7 +17,7 @@ def _job_commits(log, d) -> list[str]:
     if d["role"] != DEV:
         return []
     stage_dir = os.path.dirname(log)
-    info = worktree.live_job(os.path.dirname(os.path.dirname(stage_dir)), os.path.basename(stage_dir), d["task"])
+    info = worktree_base.live_job(os.path.dirname(os.path.dirname(stage_dir)), os.path.basename(stage_dir), d["task"])
     if not info:
         return []
     text = gitx.try_text(info["root"], "log", "--format=%h %s", f"{info['base']}..{info['branch']}")
@@ -36,7 +36,7 @@ def wip_commit(a_dir, stage, d) -> str:
     """WIP commit of a dev dispatch that ended with no report: every change in its live job worktree (tracked and untracked files) goes onto the job branch under the WIP subject, so a cut loses nothing. -> the subject, or "" when nothing was committed (not a dev, no live job worktree, no change beyond a predicted path's mode, or git refused)."""
     if d.get("role") != DEV:
         return ""
-    info = worktree.live_job(a_dir, stage, d["task"])
+    info = worktree_base.live_job(a_dir, stage, d["task"])
     if not info or not _has_content_change(info["root"], a_dir, stage, d["task"]):
         return ""
     added = gitx.try_run(info["root"], "add", "-A")

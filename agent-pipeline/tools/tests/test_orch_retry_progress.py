@@ -9,7 +9,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, cli_retry
+from pipeline import cli_retry, worktree_refresh
 
 
 class RetryProgressTest(unittest.TestCase):
@@ -28,7 +28,7 @@ class RetryProgressTest(unittest.TestCase):
         a = types.SimpleNamespace(dir="/d", stage="s", step="step-a")
         err, out = Err(), io.StringIO()
         with (
-            unittest.mock.patch.object(cli_orch.worktree, "refresh", side_effect=fake_refresh),
+            unittest.mock.patch.object(worktree_refresh, "refresh", side_effect=fake_refresh),
             unittest.mock.patch.object(cli_retry, "append_event"),
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(out),
@@ -45,7 +45,7 @@ class RetryProgressTest(unittest.TestCase):
         res = {"rebased": ["main"], "discarded": []}
         err, out = io.StringIO(), io.StringIO()
         with (
-            unittest.mock.patch.object(cli_orch.worktree, "refresh", return_value=res),
+            unittest.mock.patch.object(worktree_refresh, "refresh", return_value=res),
             unittest.mock.patch.object(cli_retry, "append_event"),
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(out),

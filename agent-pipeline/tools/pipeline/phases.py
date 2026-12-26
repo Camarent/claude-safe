@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from . import gitx as gitx
-from . import pr_mode
+from . import pr_mode, worktree_base
 from .audit_phases import (
     _wb,
     audit_base,
@@ -251,17 +251,19 @@ def _needs_merge_pause(flags, pub):
 
 
 def _has_nested(a):
-    import wt  # lazy: wt imports this package
 
-    return bool(wt.nested_repos(repo_path(a.dir)))
+    return bool(worktree_base.nested_repos(repo_path(a.dir)))
 
 
 def _nested_note(a, br, rel):
     """-> '; the `local-merge` step already squashed the nested repos <paths>', else ''."""
-    import wt  # lazy: wt imports this package
 
     repo = repo_path(a.dir)
-    have = [n for n in wt.nested_repos(repo) if wt.git(os.path.join(repo, n), "rev-parse", "--verify", "--quiet", f"refs/heads/{br}", check=False)]
+    have = [
+        n
+        for n in worktree_base.nested_repos(repo)
+        if worktree_base.git(os.path.join(repo, n), "rev-parse", "--verify", "--quiet", f"refs/heads/{br}", check=False)
+    ]
     if not have:
         return ""
     return f"; the nested repos {', '.join(have)} are local-only and hold `{br}` too: the `local-merge` step already squashed them into `{rel}`"

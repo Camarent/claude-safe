@@ -5,11 +5,10 @@ import ast
 import sys
 import tempfile
 import textwrap
+import unittest
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-
-import pytest
 
 TOOLS_ROOT = "agent-pipeline/tools"
 SCAN_ROOTS = (TOOLS_ROOT, "scripts")
@@ -292,86 +291,90 @@ FORMS = {
 }
 
 
-@pytest.fixture
-def scratch() -> Iterator[Path]:
-    """A temp tree that is removed when the test ends."""
-    with tempfile.TemporaryDirectory() as tmp:
-        yield Path(tmp)
+class PrivateNamesTest(unittest.TestCase):
+    def scratch(self) -> Path:
+        """A temp tree that is removed when the test ends."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name)
 
+    def test_each_form_is_reported(self) -> None:
+        """Every violation form on a scanned module alias gives the key of its owner, the user path and the name."""
+        for form, text in FORMS.items():
+            with self.subTest(form=form):
+                root = self.scratch()
+                _tree(root, {"agent-pipeline/tools/impl.py": IMPL, USER: text})
+                self.assertEqual(scan_keys(root), {baseline_diff.hit_line("impl", USER, "_x")})
 
-@pytest.mark.parametrize("form", list(FORMS), ids=list(FORMS))
-def test_each_form_is_reported(scratch: Path, form: str) -> None:
-    """Every violation form on a scanned module alias gives the key of its owner, the user path and the name."""
-    _tree(scratch, {"agent-pipeline/tools/impl.py": IMPL, USER: FORMS[form]})
-    assert scan_keys(scratch) == {baseline_diff.hit_line("impl", USER, "_x")}
+    def test_owner_access_allowed_facade_access_reported(self) -> None:
+        """In tests, the owner's own private name is allowed; a facade that only re-exports it is a hit keyed by the owner."""
+        root = self.scratch()
+        _tree(
+            root,
+            {
+                "agent-pipeline/tools/impl.py": IMPL,
+                "agent-pipeline/tools/facade.py": "from impl import _x\n",
+                f"{TESTS}/test_owner.py": "import impl\nimpl._x()\n",
+                f"{TESTS}/test_facade.py": "import facade\nfacade._x()\n",
+            },
+        )
+        self.assertEqual(
+            scan_keys(root),
+            {
+                baseline_diff.hit_line("impl", "agent-pipeline/tools/facade.py", "_x"),
+                baseline_diff.hit_line("impl", f"{TESTS}/test_facade.py", "_x"),
+            },
+        )
 
+    def test_tree_matches_baseline(self) -> None:
+        """The committed tree lists exactly its baseline keys: no new private cross-module name, no gone key."""
+        new, gone = compare_to_baseline(REPO_ROOT)
+        self.assertEqual((new, gone), ([], []), baseline_diff.report(new, gone, LABEL))
 
-def test_owner_access_allowed_facade_access_reported(scratch: Path) -> None:
-    """In tests, the owner's own private name is allowed; a facade that only re-exports it is a hit keyed by the owner."""
-    _tree(
-        scratch,
-        {
-            "agent-pipeline/tools/impl.py": IMPL,
-            "agent-pipeline/tools/facade.py": "from impl import _x\n",
-            f"{TESTS}/test_owner.py": "import impl\nimpl._x()\n",
-            f"{TESTS}/test_facade.py": "import facade\nfacade._x()\n",
-        },
-    )
-    assert scan_keys(scratch) == {
-        baseline_diff.hit_line("impl", "agent-pipeline/tools/facade.py", "_x"),
-        baseline_diff.hit_line("impl", f"{TESTS}/test_facade.py", "_x"),
-    }
+    def test_write_only_shrinks(self) -> None:
+        """--write keeps the baseline's keys that still occur and never adds a new key."""
+        root = self.scratch()
+        _tree(
+            root,
+            {
+                "agent-pipeline/tools/impl.py": IMPL,
+                "agent-pipeline/tools/a.py": "from impl import _x\n",
+                "agent-pipeline/tools/b.py": "from impl import _y\n",
+            },
+        )
+        key_a = baseline_diff.hit_line("impl", "agent-pipeline/tools/a.py", "_x")
+        _tree(root, {BASELINE: f"{key_a}\t1\n"})
+        write_baseline(root)
+        self.assertEqual(set(baseline_diff.read(str(root / BASELINE))), {key_a})
 
+    def test_write_all_when_file_missing(self) -> None:
+        """With no baseline file, --write writes every current key."""
+        root = self.scratch()
+        _tree(
+            root,
+            {
+                "agent-pipeline/tools/impl.py": IMPL,
+                "agent-pipeline/tools/a.py": "from impl import _x\n",
+                "agent-pipeline/tools/b.py": "from impl import _y\n",
+            },
+        )
+        self.assertEqual(write_baseline(root), sorted(scan_keys(root)))
+        self.assertEqual(len(baseline_diff.read(str(root / BASELINE))), 2)
 
-def test_tree_matches_baseline() -> None:
-    """The committed tree lists exactly its baseline keys: no new private cross-module name, no gone key."""
-    new, gone = compare_to_baseline(REPO_ROOT)
-    assert (new, gone) == ([], []), baseline_diff.report(new, gone, LABEL)
-
-
-def test_write_only_shrinks(scratch: Path) -> None:
-    """--write keeps the baseline's keys that still occur and never adds a new key."""
-    _tree(
-        scratch,
-        {
-            "agent-pipeline/tools/impl.py": IMPL,
-            "agent-pipeline/tools/a.py": "from impl import _x\n",
-            "agent-pipeline/tools/b.py": "from impl import _y\n",
-        },
-    )
-    key_a = baseline_diff.hit_line("impl", "agent-pipeline/tools/a.py", "_x")
-    _tree(scratch, {BASELINE: f"{key_a}\t1\n"})
-    write_baseline(scratch)
-    assert set(baseline_diff.read(str(scratch / BASELINE))) == {key_a}
-
-
-def test_write_all_when_file_missing(scratch: Path) -> None:
-    """With no baseline file, --write writes every current key."""
-    _tree(
-        scratch,
-        {
-            "agent-pipeline/tools/impl.py": IMPL,
-            "agent-pipeline/tools/a.py": "from impl import _x\n",
-            "agent-pipeline/tools/b.py": "from impl import _y\n",
-        },
-    )
-    assert write_baseline(scratch) == sorted(scan_keys(scratch))
-    assert len(baseline_diff.read(str(scratch / BASELINE))) == 2
-
-
-def test_new_private_import_fails(scratch: Path) -> None:
-    """One new private import fails the comparison; a dunder name and self._x report nothing."""
-    _tree(
-        scratch,
-        {
-            "agent-pipeline/tools/impl.py": IMPL,
-            USER: "from impl import _x\n",
-            "agent-pipeline/tools/other.py": ("from impl import __doc__\n\n\nclass A:\n    def f(self):\n        return self._x\n"),
-        },
-    )
-    new, gone = compare_to_baseline(scratch)
-    assert new == [baseline_diff.hit_line("impl", USER, "_x")]
-    assert gone == []
+    def test_new_private_import_fails(self) -> None:
+        """One new private import fails the comparison; a dunder name and self._x report nothing."""
+        root = self.scratch()
+        _tree(
+            root,
+            {
+                "agent-pipeline/tools/impl.py": IMPL,
+                USER: "from impl import _x\n",
+                "agent-pipeline/tools/other.py": ("from impl import __doc__\n\n\nclass A:\n    def f(self):\n        return self._x\n"),
+            },
+        )
+        new, gone = compare_to_baseline(root)
+        self.assertEqual(new, [baseline_diff.hit_line("impl", USER, "_x")])
+        self.assertEqual(gone, [])
 
 
 if __name__ == "__main__":

@@ -12,8 +12,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import wt
 from localmodel import localdev, prereview
+from pipeline import worktree_base, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -41,8 +41,8 @@ class JobDiffSwallowTest(unittest.TestCase):
         d = tracked_mkdtemp()
         err = io.StringIO()
         with (
-            mock.patch.object(wt, "read_manifest", return_value=["task-1"]),
-            mock.patch.object(wt, "diff", side_effect=RuntimeError("boom")),
+            mock.patch.object(worktree_base, "read_manifest", return_value=["task-1"]),
+            mock.patch.object(worktree_merge, "diff", side_effect=RuntimeError("boom")),
             contextlib.redirect_stderr(err),
         ):
             out = prereview.job_diff("s", "task-1", d)

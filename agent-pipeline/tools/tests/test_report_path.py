@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, cli_orch_cmds, steps, worktree
+from pipeline import cli_orch, cli_orch_cmds, steps, worktree_base
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, MODEL_HAIKU, ORCH_LOG
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -31,7 +31,7 @@ class ReportPathTest(unittest.TestCase):
         self.work.mkdir(parents=True)
         self.log = self.work / ORCH_LOG
         self.log.write_text(json.dumps({"ev": EV_DISPATCH, "id": ID, "task": TASK, "role": "dev", "agent": "dev"}) + "\n", encoding="utf-8")
-        root = worktree.layout(self.d, STAGE, TASK)[2]
+        root = worktree_base.layout(self.d, STAGE, TASK)[2]
         self.wt_report = Path(root, ".work", STAGE, "reports", f"report-{ID}.md")
         self.main_report = self.work / "reports" / f"report-{ID}.md"
         self.a = SimpleNamespace(dir=self.d, stage=STAGE, id=ID, text=None, replace=False, override=False)

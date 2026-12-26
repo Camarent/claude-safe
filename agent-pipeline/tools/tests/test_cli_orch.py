@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+from pipeline import worktree_base
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -30,7 +32,7 @@ class CliOrchMovedGroupBehaviour(unittest.TestCase):
     def test_job_has_commits_false_without_a_live_job(self):
         """Pin 2: no live job worktree for the step -> no commits to verify."""
         cmds = importlib.import_module("pipeline.cli_orch_cmds")
-        with mock.patch.object(cmds.worktree, "live_job", return_value=None):
+        with mock.patch.object(worktree_base, "live_job", return_value=None):
             self.assertFalse(cmds._job_has_commits(argparse.Namespace(dir=".", stage="s", step="task-1")))
 
     def test_checks_for_verify_skips_checks_without_commits(self):

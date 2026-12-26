@@ -36,7 +36,7 @@ import re
 import subprocess
 import sys
 
-from . import lead_context, retry_note, worktree
+from . import lead_context, retry_note, worktree_base
 from .audit_intake import intake_report
 from .briefs import last_report_file, lead_note_line, leads_for
 from .cli_orch_cmds import _announce_queued, _reset_fix_chain, _retry_prepare
@@ -288,7 +288,7 @@ def _worktree_report(a, d):
     """-> the job worktree's report file of dispatch d (the dev wrote it there, not in the main checkout) when it exists, else None."""
     if not (a.dir and d.get("task")):  # no job worktree without a project dir or a task (non-dev dispatches)
         return None
-    root = worktree.layout(a.dir, a.stage, d["task"])[2]
+    root = worktree_base.layout(a.dir, a.stage, d["task"])[2]
     f = work_path(os.path.join(root, WORK_DIR, a.stage), f"report-{a.id}.md")
     return f if os.path.isfile(f) else None
 

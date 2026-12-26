@@ -4,7 +4,7 @@ import os
 import re
 import sys
 
-from . import driver_probe, gitx, worktree
+from . import driver_probe, gitx, worktree_refresh
 from .configuration import BLOCKED, RETRY_DISCARD_FLAG, WHY_MAX, project, repo_dir, tool_cmd, work_branch
 from .entry import resolve_open_phase
 from .util import append_event, jprint, paths, read_jsonl, stage_root, work_path, write_text
@@ -53,14 +53,14 @@ def _record_conflict(a, log, e):
 def _moved_or_pick(a, picks):
     """retry: the --pick rebuild, or the refresh. A rebase that conflicts on a moved stage is rebuilt here in the same call: the job's own commits are cherry-picked onto the stage tip (the steps the BLOCKED note prints). A failed re-apply leaves the branch on its old tip and raises the rebase conflict, so the note is unchanged."""
     if picks:
-        return worktree.pick_commits(a.dir, a.stage, a.step, picks)
+        return worktree_refresh.pick_commits(a.dir, a.stage, a.step, picks)
     try:
-        return worktree.refresh(a.dir, a.stage, a.step, discard=True)
-    except worktree.RefreshConflict as e:
+        return worktree_refresh.refresh(a.dir, a.stage, a.step, discard=True)
+    except worktree_refresh.RefreshConflict as e:
         if not e.commits:  # no own commit listed (none, or the list timed out): nothing to rebuild from
             raise
         try:
-            return worktree.pick_commits(a.dir, a.stage, a.step, [c["sha"] for c in e.commits])
+            return worktree_refresh.pick_commits(a.dir, a.stage, a.step, [c["sha"] for c in e.commits])
         except RuntimeError as pe:
             print(f"orch: retry {a.step}: rebuild on {e.base} failed, branch kept on its old tip: {pe}", file=sys.stderr, flush=True)
             raise e from pe
@@ -68,7 +68,7 @@ def _moved_or_pick(a, picks):
 
 def _refuse_dirty(a) -> None:
     """retry, before any write: refuse when a job worktree has uncommitted tracked edits and the step was not given RETRY_DISCARD_FLAG (the refresh would reset them). Untracked files do not count."""
-    edits = worktree.dirty_tracked(a.dir, a.stage, a.step)
+    edits = worktree_refresh.dirty_tracked(a.dir, a.stage, a.step)
     if edits and not getattr(a, "discard", False):
         sys.exit(
             f"orch: retry {a.step} BLOCKED: uncommitted edits would be discarded: {'; '.join(edits)}. "
@@ -83,7 +83,7 @@ def _refresh_job(a, log):
     picks = getattr(a, "pick", [])
     try:
         res = _moved_or_pick(a, picks)
-    except worktree.RefreshConflict as e:
+    except worktree_refresh.RefreshConflict as e:
         reason = _record_conflict(a, log, e)
         sys.exit(f"orch: retry {a.step} BLOCKED: {reason}")
     except RuntimeError as e:

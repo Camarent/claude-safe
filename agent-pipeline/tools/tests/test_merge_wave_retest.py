@@ -8,7 +8,7 @@ import unittest.mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
-import wt
+from pipeline import worktree, worktree_marks, worktree_merge
 from pipeline.configuration import MERGE_RED_MARK
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -43,10 +43,10 @@ class MergedTestsRerunTest(unittest.TestCase):
                 f.write("Predicted paths: src/x\n" + "".join(f"Test: {c}\n" for c in lines))
 
     def _job(self, task, name):
-        r = wt.create(self.t, "s", task)
+        r = worktree.create(self.t, "s", task)
         with open(f"{r['root']}/{name}", "w") as f:
             f.write(task)
-        wt.commit(self.t, "s", task, f"feat(x): add {name}")
+        worktree_merge.commit(self.t, "s", task, f"feat(x): add {name}")
 
     def _runner(self, calls, red=()):
         """Fake runner: logs the program name of each call; the programs in RED exit 1, the rest 0."""
@@ -106,7 +106,7 @@ class MergedTestsRerunTest(unittest.TestCase):
     def test_corrupt_merged_task_record_blocks_with_a_verdict(self):
         self._briefs(["check-one"], ["check-two"])
         self._job(T1, "a")
-        with open(merge_wave._merged_log(self.t, "s"), "w") as f:
+        with open(worktree_marks.merged_log(self.t, "s"), "w") as f:
             f.write("{")  # not JSON: the merge cannot record its task
         v, text = merge_wave.run(self.t, "s", [T1], runner=self._runner([]))
         self.assertEqual(v, "BLOCKED", text)
@@ -117,7 +117,7 @@ class MergedTestsRerunTest(unittest.TestCase):
         self._job(T1, "a")
         for record in ("{}", '"x"'):
             with self.subTest(record=record):
-                with open(merge_wave._merged_log(self.t, "s"), "w") as f:
+                with open(worktree_marks.merged_log(self.t, "s"), "w") as f:
                     f.write(record)  # parses, but is not a list of task names
                 v, text = merge_wave.run(self.t, "s", [T1], runner=self._runner([]))
                 self.assertEqual(v, "BLOCKED", text)

@@ -38,7 +38,8 @@ from pipeline.configuration import (
 )
 from pipeline.prepare_checks import docs_links_missing, gates_missing, malformed_audit_lines, release_problems, toolchain_problems, worktrees_missing
 from pipeline.util import read_text
-from pipeline.worktree import nested_repos
+
+from . import worktree_base
 
 
 def _raw(path):
@@ -210,7 +211,7 @@ def prepare(repo: str, dry_run: bool = False, add_worktrees: bool = False) -> li
     added += _dev_format(repo, dry_run)
     excludes = tuple(project(repo).get("nested_repo_excludes") or ())  # pipeline.json: [] = no entries in nested repos
     if excludes:
-        for rel in nested_repos(repo):
+        for rel in worktree_base.nested_repos(repo):
             added += _entries_in(os.path.join(repo, rel), excludes, rel, dry_run)
     return added
 

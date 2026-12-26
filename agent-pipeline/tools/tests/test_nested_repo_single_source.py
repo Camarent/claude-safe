@@ -8,7 +8,18 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph_merge_fix, graph_merge_steps, plan_check_publish, plan_files, plan_insert, plan_rules, plan_rules_gates, worktree
+from pipeline import (
+    graph_merge_fix,
+    graph_merge_steps,
+    plan_check_publish,
+    plan_files,
+    plan_insert,
+    plan_rules,
+    plan_rules_gates,
+    worktree,
+    worktree_base,
+    worktree_marks,
+)
 from pipeline.configuration import WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -28,10 +39,10 @@ class NestedRepoAgrees(unittest.TestCase):
         mkrepo(self.repo, "a/b/c")  # depth 3
         mkrepo(self.repo, "p", as_file=True)  # a worktree-style `.git` file
         mkrepo(self.repo, "w1/w2/w3/w4")  # depth 4: out of reach
-        mkrepo(self.repo, worktree.SKIP[0] + "/x")  # inside a skipped dir
+        mkrepo(self.repo, worktree_base.SKIP[0] + "/x")  # inside a skipped dir
 
     def test_plan_rules_uses_the_worktree_definition(self):
-        self.assertEqual(sorted(worktree.nested_repos(self.repo)), ["a/b/c", "p"])
+        self.assertEqual(sorted(worktree_base.nested_repos(self.repo)), ["a/b/c", "p"])
         for path, want in [
             ("a/b/c/f.txt", "a/b/c"),
             ("a/b/c/d/e/f.txt", "a/b/c"),
@@ -39,7 +50,7 @@ class NestedRepoAgrees(unittest.TestCase):
             ("a/b/f", ""),
             ("top.txt", ""),
             ("w1/w2/w3/w4/f", ""),
-            (f"{worktree.SKIP[0]}/x/f", ""),
+            (f"{worktree_base.SKIP[0]}/x/f", ""),
         ]:
             with self.subTest(path=path):
                 self.assertEqual(plan_rules.nested_repo(self.repo, path), want)
@@ -53,8 +64,8 @@ class NestedRepoAgrees(unittest.TestCase):
         self.assertEqual(walk.call_count, 0)
 
     def test_dirty_uses_the_given_list(self):
-        with mock.patch.object(worktree, "nested_repos", side_effect=AssertionError("walked")), mock.patch.object(worktree, "git", return_value=""):
-            self.assertEqual(worktree._dirty(self.repo, self.repo, ["p"]), [])
+        with mock.patch.object(worktree_base, "nested_repos", side_effect=AssertionError("walked")), mock.patch.object(worktree_base, "git", return_value=""):
+            self.assertEqual(worktree_marks.dirty_tree(self.repo, self.repo, ["p"]), [])
 
     def test_has_job_branches_sees_a_depth_three_repo(self):
         root = tracked_mkdtemp()

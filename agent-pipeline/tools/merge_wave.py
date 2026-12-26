@@ -24,9 +24,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import testrun
-import wt
 from audit import final_check
-from pipeline import gate_record, gitx, merge_regen
+from pipeline import gate_record, gitx, merge_regen, worktree_base, worktree_marks, worktree_merge, worktree_refresh
 from pipeline.configuration import (
     BLOCKED,
     CLOSE_ID_PREFIX,
@@ -57,19 +56,16 @@ from pipeline.configuration import (
 from pipeline.graph_merge_steps import ladder_done, late_batches
 from pipeline.tasks import parse_tasks
 from pipeline.util import add_common_args, append_event, read_jsonl, write_text
-from pipeline.worktree_base import LINK
-from pipeline.worktree_marks import _merged_log, _recorded_merged
-from pipeline.worktree_merge import subject_ok
 
 
 def _drop_merged(a_dir, stage, tasks):
     """After a red gate: remove the worktree and branch of every task whose content is already in the stage branch. -> report lines. A refused removal is only noted."""
     out = []
     for t in tasks:
-        if not wt.is_merged(a_dir, stage, t):
+        if not worktree_marks.is_merged(a_dir, stage, t):
             continue
         try:
-            wt.remove(a_dir, stage, t)
+            worktree_merge.remove(a_dir, stage, t)
             out.append(f"{t}: removed (its content is in the stage branch)")
         except RuntimeError as e:
             out.append(f"{t}: not removed: {e}")
@@ -116,25 +112,25 @@ def _gate_results(a_dir, stage, tasks, cfg, repo, cmds, gates, runner, lines):
 
 def _record_merged(a_dir, stage, task) -> None:
     """Add TASK to the stage's merged-task record. An entry means "merged once in this stage": it stays after the job worktree is removed and is never pruned."""
-    recorded = _recorded_merged(a_dir, stage)
+    recorded = worktree_marks.recorded_merged(a_dir, stage)
     if task not in recorded:
-        write_text(_merged_log(a_dir, stage), json.dumps([*recorded, task]) + "\n")
+        write_text(worktree_marks.merged_log(a_dir, stage), json.dumps([*recorded, task]) + "\n")
 
 
 def _merged_set(a_dir, stage, tasks) -> list[str]:
     """The tasks whose content is in the stage branch: the recorded ones, the settled ones still on the stage (a hand merge or a job already merged), and this call's TASKS. -> task names, no repeats."""
-    settled = [t for t in wt.read_manifest(a_dir, stage) if wt.settled_job(a_dir, stage, t)]
-    return list(dict.fromkeys([*_recorded_merged(a_dir, stage), *settled, *tasks]))
+    settled = [t for t in worktree_base.read_manifest(a_dir, stage) if worktree_merge.settled_job(a_dir, stage, t)]
+    return list(dict.fromkeys([*worktree_marks.recorded_merged(a_dir, stage), *settled, *tasks]))
 
 
 def _merge_all(a_dir, stage, tasks, lines):
     """Merge each task into the stage branch, notes into LINES. -> (verdict, text) when a merge stops the run, else None."""
     for t in tasks:
         try:
-            res = wt.merge(a_dir, stage, t)
-        except wt.Conflict as e:
+            res = worktree_merge.merge(a_dir, stage, t)
+        except worktree_merge.Conflict as e:
             return FAIL, f"{t}: {MERGE_CONFLICT_MARK}, main checkout reset to its last commit. {e}\n" + "\n".join(lines)
-        except wt.Blocked as e:
+        except worktree_marks.Blocked as e:
             return BLOCKED, f"{t}: {e}\n" + "\n".join(lines)
         try:
             _record_merged(a_dir, stage, t)
@@ -188,7 +184,7 @@ def _remove_all(a_dir, stage, tasks, lines):
     """Remove the worktree of each task, notes into LINES. -> (BLOCKED, text) when a removal is refused, else None."""
     for t in tasks:
         try:
-            wt.remove(a_dir, stage, t)
+            worktree_merge.remove(a_dir, stage, t)
         except RuntimeError as e:
             return BLOCKED, f"{t}: {e}\n" + "\n".join(lines)
         lines.append(f"{t}: removed")
@@ -197,9 +193,9 @@ def _remove_all(a_dir, stage, tasks, lines):
 
 def _settle_and_refresh(a_dir, stage, tasks, lines):
     """Note the settled tasks and rebase the stale job branches, notes into LINES."""
-    settled = [t for t in tasks if wt.settled_job(a_dir, stage, t)]  # nothing left to merge: no rebase, never a conflict
+    settled = [t for t in tasks if worktree_merge.settled_job(a_dir, stage, t)]  # nothing left to merge: no rebase, never a conflict
     lines += [f"{t}: skipped, already on the stage branch" for t in settled]
-    refreshed, stale = wt.refresh_stale(a_dir, stage, [t for t in tasks if t not in settled])
+    refreshed, stale = worktree_refresh.refresh_stale(a_dir, stage, [t for t in tasks if t not in settled])
     lines += [f"{t}: job branch rebased onto the stage branch (its base was behind)" for t in refreshed]
     lines += [f"{t}: job branch is behind the stage branch and the rebase conflicts: {why}" for t, why in stale.items()]
 
@@ -251,14 +247,14 @@ def _wave_members(a_dir, stage, wave, evs) -> list[str]:
 
 def _unmerged_member(a_dir, stage, members) -> str | None:
     """The first member that is neither in the merged-task record nor settled, else None."""
-    recorded = _recorded_merged(a_dir, stage)
-    return next((t for t in members if t not in recorded and not wt.settled_job(a_dir, stage, t)), None)
+    recorded = worktree_marks.recorded_merged(a_dir, stage)
+    return next((t for t in members if t not in recorded and not worktree_merge.settled_job(a_dir, stage, t)), None)
 
 
 def _status_entries(path, nested) -> list[tuple[str, list[str]]]:
     """(XY, names) per changed entry of checkout PATH, from `git status --porcelain -z --untracked-files=all`: raw names (no quoting, a new folder lists its files), a rename carries its new and its old name. Untracked nested repos (NESTED) and wt.py's links do not count."""
     recs = gitx.run(path, "status", "--porcelain", "-z", "--untracked-files=all").stdout.split("\0")
-    skip = {n.rstrip("/") for n in nested} | {n for n in LINK if os.path.islink(os.path.join(path, n))}
+    skip = {n.rstrip("/") for n in nested} | {n for n in worktree_base.LINK if os.path.islink(os.path.join(path, n))}
     entries: list[tuple[str, list[str]]] = []
     i = 0
     while i < len(recs):
@@ -343,7 +339,7 @@ def _commit_step(repo, nested, pending, subject, lines) -> str:
     """Commit PENDING with SUBJECT and append the report lines to LINES. -> '' or the BLOCKED text (bad subject, git failure)."""
     if not pending:
         return ""
-    if not subject_ok(subject):
+    if not worktree_merge.subject_ok(subject):
         return f"--subject must look like `<type>(<area>): <what>`: {subject!r}. Nothing committed."
     try:
         lines += [f"committed in {r}: {subject}" for r in _commit_files(repo, nested, pending, subject)]
@@ -394,7 +390,7 @@ def _open_tag(evs, wave) -> str | None:
 
 def _already_closed(repo, wave, files) -> tuple[str, str]:
     """No ladder of WAVE is open: DONE when no --files path has a change left, else BLOCKED naming the retry route (nothing is committed)."""
-    dirty = _dirty_paths(repo, wt.nested_repos(repo))
+    dirty = _dirty_paths(repo, worktree_base.nested_repos(repo))
     left = [f for f in files if f in dirty]
     if left:
         return (
@@ -437,7 +433,7 @@ def close_wave(a_dir, stage, wave, subject, files, runner=None):
         return BLOCKED, str(e)
     if why:
         return BLOCKED, why
-    nested = wt.nested_repos(repo)
+    nested = worktree_base.nested_repos(repo)
     pending, why = _tree_blocker(repo, cfg, stage, files, nested)
     if why:
         return BLOCKED, why

@@ -6,7 +6,7 @@ import os
 import re
 import subprocess
 
-from . import gitx
+from . import gitx, worktree_base
 from .configuration import (
     DOC_PATHS,
     DOCS_WAVE_DIR,
@@ -19,7 +19,6 @@ from .configuration import (
 from .plan_files import paths_in, task_type
 from .plan_pins import pinning_tests
 from .util import read_text
-from .worktree import nested_repo_of, nested_repos
 
 PROTECTED_AUDIT_RE = re.compile(r"(?im)^\W*protected gate\s+([\w .-]+?)[\s*]*:[\s*]*(.+)$")  # also `- **Protected gate x**: a, b` and `| protected gate z: q |`
 TASK_MENTION_RE = re.compile(r"(?<![\w./-])task-(\d+)(?![\w/-])")  # a path part such as /x/task-1/repo (job worktree folder) is not a mention
@@ -188,9 +187,9 @@ def _repo_state(repo, paths):
 def _by_repo(repo, paths):
     """-> {nested repo dir ("" = REPO): [path relative to that repo]} for the repo-relative PATHS."""
     groups: dict[str, list[str]] = {"": []}
-    repos = nested_repos(repo)
+    repos = worktree_base.nested_repos(repo)
     for p in _repo_paths(paths):
-        sub = nested_repo_of(p, repos)
+        sub = worktree_base.nested_repo_of(p, repos)
         groups.setdefault(sub, []).append(p[len(sub) + 1 :] if sub else p)
     return groups
 

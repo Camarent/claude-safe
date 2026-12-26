@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps, worktree_repair
+from pipeline import steps, worktree_base, worktree_marks, worktree_repair
 from pipeline.configuration import work_branch
 from pipeline.configuration.verdicts import DONE
 from tests.support.tmpdirs import tracked_tmpdir
@@ -44,7 +44,7 @@ class RepairModeChangesTest(unittest.TestCase):
         brief_dir.mkdir(parents=True)
         Path(brief_dir, f"{TASK}.md").write_text("Predicted paths: `run.sh`\nMode: keep.sh 755\n")
         # the job worktree is the repo itself, one repo at the workspace root
-        patch = mock.patch.object(worktree_repair, "_parts", return_value=({}, "job/x", [("", self.d, self.d)]))
+        patch = mock.patch.object(worktree_marks, "task_parts", return_value=({}, "job/x", [("", self.d, self.d)]))
         patch.start()
         self.addCleanup(patch.stop)
         # the dev flips the exec bit on all three files and commits it
@@ -104,19 +104,19 @@ class MissingPathRepairTest(unittest.TestCase):
             os.chmod(os.path.join(self.d, name), 0o755)
         git(self.d, "add", "-A")
         git(self.d, "commit", "-q", "-m", "dev: flip modes")
-        patch = mock.patch.object(worktree_repair, "_parts", return_value=({}, "job/x", [("", self.d, self.d)]))
+        patch = mock.patch.object(worktree_marks, "task_parts", return_value=({}, "job/x", [("", self.d, self.d)]))
         patch.start()
         self.addCleanup(patch.stop)
         # the dev removes A right after the job diff is read, before the repair reaches it
-        real_git = worktree_repair.git
+        real_git = worktree_base.git
 
-        def git_then_remove_a(w, *args):
-            out = real_git(w, *args)
+        def git_then_remove_a(w, *args, **kw):
+            out = real_git(w, *args, **kw)
             if args[:2] == ("diff", "--summary"):
                 os.remove(os.path.join(w, "a.sh"))
             return out
 
-        patch_git = mock.patch.object(worktree_repair, "git", side_effect=git_then_remove_a)
+        patch_git = mock.patch.object(worktree_base, "git", side_effect=git_then_remove_a)
         patch_git.start()
         self.addCleanup(patch_git.stop)
 
