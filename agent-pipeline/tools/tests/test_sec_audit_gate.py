@@ -10,6 +10,25 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases
 
+# reviewer escalation categories: one added line per category must run the sec audit
+ESCALATION_CATEGORIES = (
+    ("path built from input or outside the repo root", ("dest = os.path.join(base, name)", 'dest = "../" + name')),
+    ("subprocess, shell, eval, exec with a variable", ("subprocess.run(cmd)", "os.system(cmd)", "eval(expr)", "exec(code)")),
+    (
+        "HTML, SQL or command text built by concatenation",
+        ('html = "<p>" + name', 'q = "SELECT * FROM t WHERE id = " + uid', 'cmd = "rm -rf " + target'),
+    ),
+    ("regex or parser fed external text", ("m = re.search(rx, text)", "data = json.loads(body)", "root = ET.fromstring(raw)")),
+    ("delete, overwrite or rename of user data", ("os.remove(path)", "os.rename(src, dst)", "path.unlink()", "dst.write_text(data)")),
+    (
+        "save-format, schema, id or migration change",
+        ("ALTER TABLE users ADD COLUMN x", "SCHEMA_VERSION = 4", "def migrate_ids(db):", 'ID_FORMAT = "v2"'),
+    ),
+    ("auth, secrets or network calls", ("check_auth(user)", "urlopen(url)", "httpx.get(url)")),
+)
+# the reviewer category with no diff content: test strength is judged from the test code, no added line marks it
+NO_DIFF_CONTENT_CATEGORIES = ("unjudgeable test strength",)
+
 
 class SecAuditGateTest(unittest.TestCase):
     def setUp(self):
@@ -64,6 +83,17 @@ class SecAuditGateTest(unittest.TestCase):
             self.append(f"lib/m{i}.py", line + "\n")
             self.assertTrue(self.needed(), line)
             subprocess.run([*self.g, "reset", "-q", "--hard", "master"], check=True)
+
+    def test_each_escalation_category_triggers_the_audit(self):
+        self.assertEqual(len(ESCALATION_CATEGORIES) + len(NO_DIFF_CONTENT_CATEGORIES), 8, "reviewer list size")
+        cases = [(cat, line) for cat, lines in ESCALATION_CATEGORIES for line in lines]
+        for i, (category, line) in enumerate(cases):
+            with self.subTest(category=category, line=line):
+                rel = f"lib/case{i}.py"
+                self.commit(rel)
+                self.append(rel, line + "\n")
+                self.assertTrue(self.needed())
+                subprocess.run([*self.g, "reset", "-q", "--hard", "master"], check=True)
 
     def test_deleted_code_line_triggers_but_pure_rename_does_not(self):
         self.commit("lib/a.py")

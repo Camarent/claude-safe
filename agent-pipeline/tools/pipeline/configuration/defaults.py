@@ -64,7 +64,15 @@ SEC_CODE_EXTS = (
     ".kt",
     ".swift",
 )  # the content scan reads these only (not docs)
-SEC_AUDIT_CONTENT = r"\b(subprocess|os\.system|Popen|exec[lv]?p?e?\(|eval\(|child_process|Command::new|shell=True|password|secret|api[_-]?key|token|https?://|socket|bind\(|chmod|os\.environ|getenv|innerHTML|dangerouslySetInnerHTML|pickle\.loads|yaml\.load|unsafe\s*\{|fetch\(|requests\.post|rmtree)"
+SEC_AUDIT_CONTENT = (  # one alternative per reviewer escalation category; the `\b` binds only to the first group
+    r"\b(subprocess|os\.system|Popen|exec[lv]?p?e?\(|eval\(|child_process|Command::new|shell=True|password|secret|api[_-]?key|token|https?://|socket|bind\(|chmod|os\.environ|getenv|innerHTML|dangerouslySetInnerHTML|pickle\.loads|yaml\.load|unsafe\s*\{|fetch\(|requests\.post|rmtree)"
+    # path from input or outside the root; HTML, SQL, command text by concatenation
+    r"|\.\./|os\.path\.join|<\w+>[\"']\s*\+|\bselect\b.+\bfrom\b|\binsert\s+into\b|[\"'](?:rm|bash|sh|curl|wget)\s[^\"']*[\"']\s*\+"
+    # regex or parser fed external text; delete, overwrite or rename of data
+    r"|\bre\.(?:search|match|fullmatch|compile|findall)\(|\.loads\(|fromstring\(|literal_eval\(|\.(?:remove|unlink|rename)\(|write_text\("
+    # save format, schema, id or migration change; auth, secrets, network calls
+    r"|\b(?:alter|create|drop)\s+table\b|schema|migrat|format_version|save_format|id_format|auth|urlopen\(|urllib\.request|httpx\."
+)
 
 # auditor remit: the topics (lowercase substrings) an auditor reviews from the Plan.md `## Acceptance checklist`; an item with none of them is not reviewed by that auditor.
 # A role missing here (ux-reviewer) gets the whole checklist. pipeline.json `auditor_remit` replaces this table.
