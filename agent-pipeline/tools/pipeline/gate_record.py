@@ -128,11 +128,6 @@ def records(cwd) -> list[dict]:
     return _entries(path) if path else []
 
 
-def flake_count(cwd) -> int:
-    """Number of flake records (kind GATE_KIND_FLAKE) in the record log of the repo at cwd; 0 when there is none."""
-    return sum(1 for rec in records(cwd) if rec.get("kind") == GATE_KIND_FLAKE)
-
-
 def find_passed(cwd, argv, tree=None, base=None, env=None) -> dict | None:
     """Latest record with rc 0 for the same command on the same tree (and base, when given) under the same test_env (env, see env_key) -> dict, else None.
     A flake record is never a pass: it is skipped even when its rc is 0."""

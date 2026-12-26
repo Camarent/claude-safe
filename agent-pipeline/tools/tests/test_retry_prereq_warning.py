@@ -196,18 +196,18 @@ class TaskStepLine(unittest.TestCase):
             events += [_ev("dispatch", DEV), _ev("report", DEV, DONE), _ev("dispatch", REVIEWER), _ev("report", REVIEWER, FAIL)]
         events += [_ev("dispatch", DEV), _ev("report", DEV, DONE)]
         events += [_ev("dispatch", REVIEWER), _ev("report", REVIEWER, FAIL)]
-        self.assertEqual(step_state.task_line(events, TASK), f"{TASK} review FAIL round 3, dev retrying")
+        self.assertEqual(step_state.task_step(events, TASK).line, f"{TASK} review FAIL round 3, dev retrying")
         self.assertEqual(step_state.task_step(events, TASK).state, "failed")
 
     def test_reviewer_pass_or_skip_is_done(self):
         passed = [_ev("dispatch", DEV), _ev("report", DEV, DONE), _ev("dispatch", REVIEWER), _ev("report", REVIEWER, PASS)]
-        self.assertEqual(step_state.task_line(passed, TASK), f"{TASK} done")
+        self.assertEqual(step_state.task_step(passed, TASK).line, f"{TASK} done")
         skipped = [_ev("dispatch", DEV), _ev("skip", "")]
-        self.assertEqual(step_state.task_line(skipped, TASK), f"{TASK} done")
+        self.assertEqual(step_state.task_step(skipped, TASK).line, f"{TASK} done")
 
     def test_dispatch_with_no_report_shows_the_running_step(self):
         events = [_ev("dispatch", DEV)]
-        self.assertEqual(step_state.task_line(events, TASK), f"{TASK} dev running")
+        self.assertEqual(step_state.task_step(events, TASK).line, f"{TASK} dev running")
         self.assertTrue(step_state.task_step(events, TASK).running)
 
     def test_summary_counts_passed_and_names_running_steps(self):

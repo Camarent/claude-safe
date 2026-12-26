@@ -21,6 +21,11 @@ def git(cwd, *args):
     return subprocess.run(["git", *IDENT, "-C", cwd, *args], capture_output=True, text=True, check=True).stdout
 
 
+def flake_rows(repo):
+    """Number of flake rows (kind GATE_KIND_FLAKE) in the gate-run log of REPO; 0 when there is no log."""
+    return sum(1 for rec in G.records(repo) if rec.get("kind") == GATE_KIND_FLAKE)
+
+
 class TestTreeHash(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -121,10 +126,10 @@ class TestRecord(unittest.TestCase):
 
     def test_flake_record_counted_and_never_a_pass(self):
         G.record(self.repo, ["t"], 0, kind=GATE_KIND_FLAKE)
-        self.assertEqual(G.flake_count(self.repo), 1)
+        self.assertEqual(flake_rows(self.repo), 1)
         self.assertIsNone(G.find_passed(self.repo, ["t"]))
         G.record(self.repo, ["t"], 0)
-        self.assertEqual(G.flake_count(self.repo), 1)
+        self.assertEqual(flake_rows(self.repo), 1)
         found = G.find_passed(self.repo, ["t"])
         assert found is not None  # narrows Optional for the type checker
         self.assertIsNone(found["kind"])

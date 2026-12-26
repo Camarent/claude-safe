@@ -10,7 +10,7 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
 from pipeline import gate_record, phases, pr_ops, steps_finaltest
-from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, PRE_EXISTING_RED
+from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, GATE_KIND_FLAKE, PRE_EXISTING_RED
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -27,6 +27,11 @@ def runner_red_where(red_dirs):
         return SimpleNamespace(returncode=1 if cwd in red_dirs else 0, stdout="", stderr="")
 
     return run, seen
+
+
+def flake_rows(repo):
+    """Number of flake rows (kind GATE_KIND_FLAKE) in the gate-run log of REPO; 0 when there is no log."""
+    return sum(1 for rec in gate_record.records(repo) if rec.get("kind") == GATE_KIND_FLAKE)
 
 
 class TriageUnitTest(unittest.TestCase):
@@ -101,12 +106,12 @@ class TriageRunTest(unittest.TestCase):
 
     def test_green_alone_is_logged_as_a_flake_not_a_pass(self):
         self.triage(set())
-        self.assertEqual(gate_record.flake_count(self.d), 1)
+        self.assertEqual(flake_rows(self.d), 1)
         self.assertIsNone(gate_record.find_passed(self.d, ["sh", "-c", "scripts/dev.sh test agent-pipeline/tools/tests/test_alpha.py tests/test_beta.py"]))
 
     def test_red_alone_is_not_logged_as_a_flake(self):
         self.triage({self.d})
-        self.assertEqual(gate_record.flake_count(self.d), 0)
+        self.assertEqual(flake_rows(self.d), 0)
 
     def test_base_red_once_then_green_alone_is_not_pre_existing(self):
         calls = []
@@ -119,7 +124,7 @@ class TriageRunTest(unittest.TestCase):
         verdict, reason = steps_finaltest.triage(CFG, self.d, {}, REPORT, self.head, runner=base_flaps)
         self.assertEqual(verdict, FAIL)
         self.assertIn("stage head only", reason)
-        self.assertEqual(gate_record.flake_count(self.d), 1)
+        self.assertEqual(flake_rows(self.d), 1)
 
     def test_base_tree_is_removed_after_the_run(self):
         base_dirs = []
@@ -164,13 +169,13 @@ class PrReadyFlakeTest(unittest.TestCase):
         note, seen = self.gate({"scripts/dev.sh test"})
         self.assertIn("1 command(s) green", note)
         self.assertEqual(seen, ["scripts/dev.sh test", "scripts/dev.sh test agent-pipeline/tools/tests/test_alpha.py"])
-        self.assertEqual(gate_record.flake_count(self.d), 1)
+        self.assertEqual(flake_rows(self.d), 1)
 
     def test_red_gate_still_red_alone_blocks_and_is_not_a_flake(self):
         with self.assertRaises(pr_ops.Blocked) as cm:
             self.gate({"scripts/dev.sh test"}, rerun_red=True)
         self.assertIn("`scripts/dev.sh test`", str(cm.exception))
-        self.assertEqual(gate_record.flake_count(self.d), 0)
+        self.assertEqual(flake_rows(self.d), 0)
 
     def test_red_gate_naming_no_file_is_not_rerun(self):
         with self.assertRaises(pr_ops.Blocked):
