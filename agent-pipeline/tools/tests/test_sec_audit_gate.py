@@ -10,7 +10,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases
 
-# reviewer escalation categories: one added line per category must run the sec audit
+# risky change kinds: one added line per kind must run the sec audit
 ESCALATION_CATEGORIES = (
     ("path built from input or outside the repo root", ("dest = os.path.join(base, name)", 'dest = "../" + name')),
     ("subprocess, shell, eval, exec with a variable", ("subprocess.run(cmd)", "os.system(cmd)", "eval(expr)", "exec(code)")),
