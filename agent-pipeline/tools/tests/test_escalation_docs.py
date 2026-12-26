@@ -13,9 +13,9 @@ from repo_layout import pipeline_src, repo_root
 
 REPO = repo_root(__file__)
 PIPE_REL = os.path.relpath(pipeline_src(__file__), REPO)  # the pipeline source dir, repo-relative
-DOCS = [
+LADDER_DOC = os.path.join(PIPE_REL, "practices", "orch-pipeline.md")  # links to the one ORCHESTRATOR.md copy, holds none
+DOCS = [  # the docs that carry E1-E4 word for word: the one ORCHESTRATOR.md copy and the two agent copies
     os.path.join(PIPE_REL, "ORCHESTRATOR.md"),
-    os.path.join(PIPE_REL, "practices", "orch-pipeline.md"),
     os.path.join(PIPE_REL, "agents", "dev.md"),
     os.path.join(PIPE_REL, "agents", "reviewer.md"),
 ]
@@ -101,6 +101,11 @@ class EscalationDocsTest(unittest.TestCase):
         mutated = text.replace(PHRASES["E1"], PHRASES["E1"].replace("two Haiku tries", "three Haiku tries"))
         self.assertNotEqual(mutated, text)
         self.assertEqual(missing_phrases(mutated), ["E1"])
+
+    def test_ladder_doc_links_to_orchestrator_and_holds_no_copy(self):
+        text = _read(LADDER_DOC)
+        self.assertIn('ORCHESTRATOR.md "Models: Haiku first"', text)
+        self.assertEqual(missing_phrases(text), list(PHRASES))  # none of E1-E4 is copied here
 
 
 ORCHESTRATOR = os.path.join(PIPE_REL, "ORCHESTRATOR.md")

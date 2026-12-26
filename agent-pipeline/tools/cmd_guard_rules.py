@@ -101,7 +101,10 @@ def sed_bad(seg):
 
 
 def busy_loop_why(text):
-    """-> deny reason when TEXT (the strip_quotes form of a command) holds a loop whose body does no work: empty, or only BUSY_LOOP_NOOP words, each cut at ; & or newline. A loop whose head runs a waiting command (BUSY_LOOP_WAIT), or whose body sleeps or does work, passes; quoted text and comments are no loop and no work. Else ''."""
+    """-> deny reason when TEXT (the strip_quotes form of a command) holds a loop whose body does no work:
+    empty, or only BUSY_LOOP_NOOP words, each cut at ; & or newline. A loop whose head runs a waiting
+    command (BUSY_LOOP_WAIT), or whose body sleeps or does work, passes; quoted text and comments are
+    no loop and no work. Else ''."""
     bare = BUSY_LOOP_QUOTED.sub(lambda span: "" if span.group("comment") else "_" * len(span.group(0)), text)
     for loop in BUSY_LOOP.finditer(bare):
         if BUSY_LOOP_HEAD_WAIT.search(loop.group("head")):
@@ -109,7 +112,7 @@ def busy_loop_why(text):
         parts = [part.strip() for part in re.split(r"[;&\n]", loop.group("body"))]
         if all(not part or part in BUSY_LOOP_NOOP for part in parts):
             return (
-                "A loop whose body does no work spins the CPU. To wait, use the Monitor tool, or a loop that sleeps between checks "
+                "A loop whose body does no work spins the CPU. To wait, end the turn and take the background command's notification, or use a loop that sleeps between checks "
                 "(`until <test>; do sleep <seconds>; done`)."
             )
     return ""

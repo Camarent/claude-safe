@@ -147,9 +147,9 @@ Moves, renames, rewrites: a script with a dry run first, `--apply` to execute; t
 - Tests must pass `dir=` to the code under test so a project `pipeline.json` in the cwd cannot leak in.
 - Soft scope: failures caused by the dev's own change in any file are the dev's to fix and are reported under `Extra files:`. Watch the conflict rate per wave; many conflicts mean the task split is wrong.
 - Lead does the merge to `master` (stage-branch squash, PR squash-merge without asking); the `vX.Y.Z` tag needs no confirm. Push is possible via `gh`.
-- Never wait with `until [ -z "$(pgrep -f X)" ]`: pgrep -f matches the waiting shell. Use a Monitor until-loop on a file/ls-remote result, or the backgrounded command's own notification.
+- Never wait with `until [ -z "$(pgrep -f X)" ]`: pgrep -f matches the waiting shell. Wait on a file or ls-remote result with an until-loop that sleeps between checks (`until <test>; do sleep <seconds>; done`), or end the turn and take the backgrounded command's own notification.
 - Retro carry-over: architect verifies every CLI, path and count in a plan with a scout; bulk-data briefs state a text pre-filter, never "all rows"; watcher scripts never pgrep/pkill the driver; the lead delegates debugging to dev/ops/scout; briefs name the interpreter/env and whether `-I` is allowed.
-- `orch.py retry` needs a driver relaunch; stop the old Monitor first, or stale BLOCKED lines read as current.
+- `orch.py retry` needs a driver relaunch; stop the old driver run first, or stale BLOCKED lines read as current.
 - Node unit tests through `qrun.py` use the `unittest discover` form; scoped eslint uses the Test form. The audit mirror (`audit_run._mirror`) can hide worktree changes if its symlinks point at the wrong repo. jscpd lives in `/opt/jstools/node_modules/.bin`, `npx --no-install` cannot see it: use `audit_run.py <repo> --only jscpd`.
 - The merger in conflict mode resolves by taking the dev side: review those merges.
 - Artifact tool republish rules: read the page, then read each changed published file with `path`, in an earlier turn than the publish. After an "identical content" refusal on a deliberate replacement, publish again unchanged. The claude-artifacts MCP stays disconnected after `/login` (HTTP 404).
