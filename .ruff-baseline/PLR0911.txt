@@ -6,7 +6,6 @@ PLR0911	agent-pipeline/tools/pipeline/graph.py	_run_waves	1
 PLR0911	agent-pipeline/tools/pipeline/graph_merge_fix.py	merger_path	1
 PLR0911	agent-pipeline/tools/pipeline/graph_merge_steps.py	merge_wave	1
 PLR0911	agent-pipeline/tools/pipeline/pr_ops.py	run	1
-PLR0911	agent-pipeline/tools/pipeline/shellwords.py	_unquoted_step	1
 PLR0911	agent-pipeline/tools/pipeline/steps.py	_after_dev_other	1
 PLR0911	agent-pipeline/tools/pipeline/steps.py	_after_script	1
 PLR0911	agent-pipeline/tools/pipeline/steps.py	_after_taskgates	1

@@ -309,11 +309,6 @@ E501	agent-pipeline/tools/pipeline/cli_feature.py	install_check	1
 E501	agent-pipeline/tools/pipeline/cli_feature.py	plan_prompt	3
 E501	agent-pipeline/tools/pipeline/cli_feature.py	repo_phase	1
 E501	agent-pipeline/tools/pipeline/cli_feature.py	run_done_when	1
-E501	agent-pipeline/tools/pipeline/cli_orch.py	<module>	8
-E501	agent-pipeline/tools/pipeline/cli_orch.py	_log_ask	1
-E501	agent-pipeline/tools/pipeline/cli_orch.py	_retro_step	1
-E501	agent-pipeline/tools/pipeline/cli_orch.py	main	4
-E501	agent-pipeline/tools/pipeline/cli_orch.py	plan_check_after_report	1
 E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	<module>	1
 E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	_note_file_text	1
 E501	agent-pipeline/tools/pipeline/cli_orch_cmds.py	announce_queued	1
@@ -346,11 +341,6 @@ E501	agent-pipeline/tools/pipeline/cli_retry.py	_record_conflict	1
 E501	agent-pipeline/tools/pipeline/cli_retry.py	cmd_sync_stage	1
 E501	agent-pipeline/tools/pipeline/cli_retry.py	refresh_job	1
 E501	agent-pipeline/tools/pipeline/cli_retry.py	refuse_dirty	1
-E501	agent-pipeline/tools/pipeline/cli_wave.py	<module>	2
-E501	agent-pipeline/tools/pipeline/cli_wave.py	_LiveEvents	1
-E501	agent-pipeline/tools/pipeline/cli_wave.py	_env_preflight	1
-E501	agent-pipeline/tools/pipeline/cli_wave.py	_run_entry	1
-E501	agent-pipeline/tools/pipeline/cli_wave.py	reset_squash_residue	1
 E501	agent-pipeline/tools/pipeline/cli_wave_dry.py	<module>	1
 E501	agent-pipeline/tools/pipeline/cli_wave_dry.py	dry_walk	1
 E501	agent-pipeline/tools/pipeline/cli_wave_lock.py	checkout_lock	1

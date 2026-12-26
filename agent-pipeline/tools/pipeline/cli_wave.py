@@ -4,8 +4,12 @@
     cs-wave status|metrics --stage S [--dir .]   status --follow keeps printing the lines that change until the stage is idle
     cs-wave feature --feature F [--dir .] [--dry-run]   a big plan, phase after phase (pipeline/cli_feature.py)
 
-Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS; a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (default 1800 s per session).
-Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from the task list, pipeline/limits.py), --max-waves (waves with such a session; default off), --max-sessions (loop guard over all model sessions; default 60 + 8 per task). Haiku and scripts are free. Exit: 0 done, 3 limit hit, 4 blocked: back to the lead (.work/S/BLOCKED.md). Metrics: .work/S/metrics.jsonl (append-only).
+Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS;
+a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (default 1800 s per session).
+Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from the task list, pipeline/limits.py),
+--max-waves (waves with such a session; default off), --max-sessions (loop guard over all model sessions; default 60 + 8 per task).
+Haiku and scripts are free. Exit: 0 done, 3 limit hit, 4 blocked: back to the lead (.work/S/BLOCKED.md).
+Metrics: .work/S/metrics.jsonl (append-only).
 """
 
 import argparse
@@ -137,7 +141,10 @@ def _squash_job(repo, job, dirty):
 
 
 def reset_squash_residue(a, c) -> list:
-    """An interrupted `git merge --squash` leaves staged changes and SQUASH_MSG in the checkout's git dir. When the dirty files are exactly the diff of a manifest job not yet merged, reset the checkout (git reset --hard HEAD) and log it. Any other dirty file: the checkout is left alone. -> the reset files, [] when nothing was reset."""
+    """An interrupted `git merge --squash` leaves staged changes and SQUASH_MSG in the checkout's git dir.
+    When the dirty files are exactly the diff of a manifest job not yet merged,
+    reset the checkout (git reset --hard HEAD) and log it.
+    Any other dirty file: the checkout is left alone. -> the reset files, [] when nothing was reset."""
     repo = repo_path(a.dir)
     if not os.path.exists(os.path.join(repo, ".git")):
         return []
@@ -244,7 +251,8 @@ def _run_preflights(a, c):
 
 
 def _env_preflight(a, c):
-    """-> the (message, fix) env problems of the stage's task files and the gate-env import smoke; preflight.run writes them to BLOCKED.md. A probe that raises is logged and the run goes on."""
+    """-> the (message, fix) env problems of the stage's task files and the gate-env import smoke;
+    preflight.run writes them to BLOCKED.md. A probe that raises is logged and the run goes on."""
     try:
         repo = repo_path(a.dir)
         return env_preflight.run(repo, c.w, smoke=GATE_SMOKE_MODULES if env_preflight.has_project_file(repo) else ())
@@ -281,7 +289,8 @@ def _session_limit_msg(a, c, model):
 
 
 class _LiveEvents:
-    """Thread that prints the step events of the stage log as they are appended, one line each, from index `printed` on; daemon, so it never holds the process."""
+    """Thread that prints the step events of the stage log as they are appended, one line each,
+    from index `printed` on; daemon, so it never holds the process."""
 
     def __init__(self, log, printed: int, interval: float | None = None):
         self.log = log
@@ -368,7 +377,9 @@ def run_loop(a, c) -> int:
 
 
 def _run_entry(a, ap: argparse.ArgumentParser) -> int:
-    """The one run form: `run NAME` goes to a.on_name (the feature hook wired by cli_feature.add_feature_command); `run --stage S` without /phases/ is an alias of `run S` when the hook is wired; `run --stage F/phases/NN` stays cmd_run (the driver's phase path). Without the hook only the stage form runs, as cmd_run."""
+    """The one run form: `run NAME` goes to a.on_name (the feature hook wired by
+    cli_feature.add_feature_command); `run --stage S` without /phases/ is an alias of `run S` when the hook is wired;
+    `run --stage F/phases/NN` stays cmd_run (the driver's phase path). Without the hook only the stage form runs, as cmd_run."""
     if bool(a.name) == bool(a.stage):
         ap.error("run takes NAME or --stage STAGE, not both and not neither")
     if a.name is not None and entry.PHASES_SEP in a.name:
