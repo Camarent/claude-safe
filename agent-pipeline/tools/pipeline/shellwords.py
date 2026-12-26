@@ -195,6 +195,26 @@ def unquoted_text(cmd) -> str:
     return _scan_unquoted(cmd)[1]
 
 
+SEPARATOR_MASK = str.maketrans(dict.fromkeys(";&|\n", "_"))
+
+
+def quote_masked(cmd) -> str:
+    """-> CMD of the same length with each `;`, `&`, `|` and newline inside a quote run (single, double or ANSI-C) replaced by `_`; quote marks, escapes and every other character stay. A line that ends inside an open quote is returned unchanged, so its separators still cut."""
+    if _scan_unquoted(cmd)[2]:
+        return cmd
+    out: list[str] = []
+    quote = None
+    stack: list[tuple[str | None, str]] = []
+    i = 0
+    while i < len(cmd):
+        j, next_quote, _, _ = _step(cmd, i, quote, stack)
+        chunk = cmd[i:j]
+        out.append(chunk.translate(SEPARATOR_MASK) if quote else chunk)
+        quote = next_quote
+        i = j
+    return "".join(out)
+
+
 def substitution_bodies(cmd) -> list[str]:
     """-> the body of each outermost `$(...)` and backtick substitution of CMD, inside double quotes too; single quotes, comments and escapes make it text. A backtick body loses one level of backslashes, as the shell removes it. An unclosed body runs to the end of CMD, and so does one with the word `case`, whose pattern `)` does not close it."""
     bodies: list[str] = []

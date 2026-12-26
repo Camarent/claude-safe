@@ -37,7 +37,7 @@ def _cell(split, cmd):
 SPLITTERS = {
     "shellwords.split_commands": shellwords.split_commands,
     "shellwords.segments_of": shellwords.segments_of,
-    "cmd_guard.unquoted_segments": lambda cmd: cmd_guard.unquoted_segments(cmd, cmd_guard.strip_quotes(cmd)),
+    "cmd_guard.unquoted_segments": cmd_guard.unquoted_segments,
     "safeshell._simple_commands": safeshell._simple_commands,
     "prepare_checks._segments": prepare_checks._segments,
     "vibe_brace._commands": vibe_brace._commands,
@@ -123,7 +123,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         {
             "shellwords.split_commands": ["ls # a; b"],
             "shellwords.segments_of": ["ls # a; b"],
-            "cmd_guard.unquoted_segments": ["ls # a", " b"],
+            "cmd_guard.unquoted_segments": ["ls # a; b"],
             "safeshell._simple_commands": ["ls"],
             "prepare_checks._segments": ["ls # a ; b"],
             "vibe_brace._commands": ["ls # a; b"],
@@ -183,7 +183,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
         {
             "shellwords.split_commands": ['echo "$(a', ' b)"'],
             "shellwords.segments_of": ['echo "$(a', "b", '"'],
-            "cmd_guard.unquoted_segments": ['echo "$(a; b)"'],
+            "cmd_guard.unquoted_segments": ['echo "$(a', ' b)"'],
             "safeshell._simple_commands": ["echo $(a; b)"],
             "prepare_checks._segments": ['echo "$(a', "b", '"'],
             "vibe_brace._commands": ['echo "$(a', ' b)"'],

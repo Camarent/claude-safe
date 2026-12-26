@@ -1,7 +1,12 @@
+import importlib.util
+import io
+import json
 import os
 import sys
 import unittest
+from contextlib import redirect_stdout
 from typing import Any, cast
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cmd_guard
@@ -10,6 +15,25 @@ Q = "python3 -I /root/.claude/tools/qrun.py --"
 
 
 class CmdGuardTest(unittest.TestCase):
+    def test_escaped_quote_does_not_open_a_quoted_run(self):
+        """A `\\"` is an escaped quote, not a quote: the pipe after qrun stays a pipe, so the call is still denied."""
+        cmd = 'echo \\"; ' + Q + ' pytest | tail -5; echo "x"'
+        self.assertIn("qrun", cmd_guard.verdict(cmd))
+
+    def test_failed_shellwords_import_denies_the_hook_call(self):
+        """With pipeline.shellwords unimportable the hook prints a deny, never an allow."""
+        payload = json.dumps({"tool_input": {"command": "ls"}})
+        with mock.patch.dict(sys.modules, {"pipeline.shellwords": None}):
+            spec = importlib.util.spec_from_file_location("cmd_guard_no_shellwords", cmd_guard.__file__)
+            module = importlib.util.module_from_spec(cast(Any, spec))
+            cast(Any, spec).loader.exec_module(module)
+            out = io.StringIO()
+            with mock.patch("sys.stdin", io.StringIO(payload)), redirect_stdout(out):
+                module.check()
+        decision = json.loads(out.getvalue())["hookSpecificOutput"]
+        self.assertEqual(decision["permissionDecision"], "deny")
+        self.assertIn("cannot import the pipeline package", decision["permissionDecisionReason"])
+
     def test_sed_is_allowed_only_to_print_lines(self):
         snip = '"/usr/local/bin/snip" run -- '
         for ok in ("sed -n '1,5p' f", "sed -n '10p' a b", "sed -n '3,$p' f | head", "ls | sed -n '1p'", snip + "sed -n '1,5p' f", "sed -n '/a/p' f"):
