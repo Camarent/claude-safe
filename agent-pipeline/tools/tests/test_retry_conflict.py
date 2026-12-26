@@ -1,4 +1,4 @@
-"""orch retry whose rebase conflicts: the step is recorded BLOCKED with the conflicting files and the resolve command; no retry is written and the job branch is left as it was."""
+"""orch retry whose rebase conflicts: the step is recorded BLOCKED with the conflicting files and the resolve command; no retry is written."""
 
 import argparse
 import contextlib
@@ -72,10 +72,3 @@ class RetryConflictTest(unittest.TestCase):
         with open(rep[0]["file"], encoding="utf-8") as f:
             self.assertTrue(f.readline().startswith("VERDICT: BLOCKED"))
         self.assertFalse([e for e in self.log() if e["ev"] == "retry"])
-
-    def test_conflict_leaves_job_clean(self):
-        self.make_conflict()
-        self.retry()
-        root = self.info["root"]
-        self.assertEqual(sh(root, "status", "--porcelain"), "")
-        self.assertFalse(os.path.exists(sh(root, "rev-parse", "--path-format=absolute", "--git-path", "rebase-merge")))

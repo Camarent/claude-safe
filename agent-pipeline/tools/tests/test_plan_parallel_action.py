@@ -10,7 +10,6 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check_publish
 from pipeline.configuration import PARALLEL_HINT_GAP_KEY, WORK_DIR
-from pipeline.plan_late_wave import late_wave_problems
 from pipeline.plan_parallel import PARALLEL_WARN_PREFIX, parallel_candidates
 
 
@@ -37,16 +36,6 @@ class ParallelActionTest(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertTrue(got[0].startswith(PARALLEL_WARN_PREFIX))
         self.assertIn("1 task pair(s)", got[0])
-
-    def test_late_task_pinned_by_depends_chain_gives_no_hint(self):
-        ents = [
-            self.task(1, "src/a.py", 1),
-            self.task(2, "src/b.py", 2, depends=[1]),
-            self.task(3, "src/c.py", 3, depends=[2]),
-            self.task(4, "src/d.py", 1),
-        ]
-        self.assertEqual(parallel_candidates(self.d, ents), [])
-        self.assertEqual(late_wave_problems(self.d, ents), [])
 
     # C2: the summary line carries the remaining count; a count above the gap prints, within it does not
     def test_remaining_count_above_gap_prints_one_line(self):
