@@ -160,6 +160,7 @@ PR_GATE_TAIL_LINES_DEFAULT = 20  # the `pr_gate_tail_lines` default: last lines 
 PR_FAILED_NAMES_DEFAULT = 10  # the `pr_failed_names` default: failed test names a red CI run names to the fixer (from its log); 0 = none
 FIXER_ENABLED_DEFAULT = True  # the `fixer` setting's `enabled` default: the fixer session runs on a paused driver's open asks
 FIXER_MAX_RUNS_DEFAULT = 2  # the `fixer` setting's `max_runs` default: fixer sessions per open ask before the lead is asked
+SMALL_BATCH_AUDIT_MAX_TASKS = 4  # `small_batch_audit_max_tasks` default: a stage with at most this many counted tasks (fix-plan tasks not counted) gets one combined arch audit instead of audit-sec and audit-arch; 0 = off
 PROJECT_DEFAULTS: dict = {
     "auditor_max_turns": AUDITOR_MAX_TURNS,  # see above
     "auditor_escalate_max_turns": AUDITOR_ESCALATE_MAX_TURNS,  # see above
@@ -168,6 +169,7 @@ PROJECT_DEFAULTS: dict = {
     AUDITOR_DIFF_MAX_KEY: AUDITOR_DIFF_MAX_CHARS,  # see above
     "auditor_remit": AUDITOR_REMIT,  # role -> remit topics; see above
     "sec_audit_paths": SEC_AUDIT_PATHS,  # see above; a project list replaces it
+    "small_batch_audit_max_tasks": SMALL_BATCH_AUDIT_MAX_TASKS,  # see above; a project value replaces it, 0 = off
     "repo": None,  # repo folder below the workspace; None = autodetect the one that holds AUDIT.md
     "repos": None,  # all repo folders below the workspace for the phase digest (git diff --stat each); None = just `repo`
     "test_command_hint": None,  # the project's real test command, e.g. a wrapper that sets up the environment; a task `Test:` line that runs bare pytest/python -m pytest gets a `testcmd:` error naming it; None = take the first `gates` command that runs pytest behind a wrapper
