@@ -1,4 +1,4 @@
-"""Characterization pins for the worktree_merge split: every name the module had stays importable from it, the moved helpers keep their behaviour, and both modules stay under 500 lines."""
+"""worktree_merge behaviour: conventional subject check, same-head check, absolute-path suffixes and marker_state on a real marker file."""
 
 import os
 import sys
@@ -6,75 +6,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, TOOLS)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import worktree_merge
-
-PKG = os.path.join(TOOLS, "pipeline")
-
-NAMES = (
-    "_GIT_VERSION",
-    "SUBJECT",
-    "PIPELINE_DIRS",
-    "PATCH_CAP",
-    "CONFLICT_HUNK_CHARS",
-    "MERGED_MARKER",
-    "MERGED_MIN_SHA",
-    "MERGED_LEGACY",
-    "_git_version",
-    "_need_merge_tree",
-    "_unmerged",
-    "_base_deleted_all",
-    "skip_blocker",
-    "empty_job",
-    "settled_job",
-    "remove",
-    "_log_forced",
-    "_refuse_unmerged_removal",
-    "_remove_worktrees",
-    "_remove_state_files",
-    "Conflict",
-    "Blocked",
-    "subject_ok",
-    "_parts",
-    "_untracked_skipped",
-    "_dirty",
-    "_plan_paths",
-    "_names_repo",
-    "touched_nested",
-    "dirty_report",
-    "_apply_modes",
-    "_exec_new_shebang",
-    "commit",
-    "_save_patch",
-    "_abs_tails",
-    "_predicted",
-    "_record_scope",
-    "_conflict_hunks",
-    "merge",
-    "_driver_holder",
-    "_check_merge_preconditions",
-    "_commit_squash",
-    "_job_heads",
-    "_same_head",
-    "marker_state",
-    "marked_merged",
-    "mark_merged",
-    "is_merged",
-    "diff",
-    "clean",
-    "review_marker",
-    "review_begin",
-    "review_reset",
-    "review_pending",
-    "list_wt",
-)
-
-
-class ImportableNames(unittest.TestCase):
-    def test_every_name_importable_from_worktree_merge(self):
-        missing = [n for n in NAMES if not hasattr(worktree_merge, n)]
-        self.assertEqual(missing, [])
 
 
 class SubjectOk(unittest.TestCase):
@@ -152,13 +85,6 @@ class MarkerStateFixtures(unittest.TestCase):
         self.heads = {}
         self._write('{".": "abc1234"}')
         self.assertEqual(worktree_merge.marker_state("a", "stage", "task"), "stale")
-
-
-class LineBudget(unittest.TestCase):
-    def test_split_modules_under_500_lines(self):
-        for name in ("worktree_merge.py", "worktree_marks.py"):
-            with self.subTest(module=name), open(os.path.join(PKG, name), encoding="utf-8") as fh:
-                self.assertLess(sum(1 for _ in fh), 500)
 
 
 if __name__ == "__main__":

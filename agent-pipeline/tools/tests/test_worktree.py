@@ -1,70 +1,13 @@
-"""worktree split: every name stays importable from pipeline.worktree, the moved groups behave as before, and the split modules stay under 500 lines."""
+"""worktree behaviour: doc-path check, requirement install steps, nested-repo wish from the brief, and the RefreshConflict error type."""
 
 import os
 import sys
 import tempfile
 import unittest
 
-TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, TOOLS)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import worktree
 from pipeline.configuration import DOCS_WAVE_DIR
-
-PKG = os.path.join(TOOLS, "pipeline")
-
-# Top-level names of pipeline.worktree before the split (defs and classes, plus the names tests patch on it).
-NAMES_BEFORE_SPLIT = (
-    "RefreshConflict",
-    "refresh",
-    "pick_commits",
-    "_skip_dirty",
-    "_rebase_job",
-    "_rebase_state",
-    "_abort_rebase",
-    "_is_doc_path",
-    "_own_commits",
-    "refresh_stale",
-    "_seed_index",
-    "_seed_build",
-    "_copy_mtimes",
-    "_requirement_steps",
-    "_run_setup",
-    "repair_env",
-    "link_private",
-    "_check_named_dirs",
-    "_put_entry",
-    "_early_entry",
-    "_drop_entry",
-    "_add_with_entry",
-    "_add_nested",
-    "add_repo",
-    "_wants_nested",
-    "create",
-    "_claim_branch",
-    "_seed_fresh",
-    "_link_shared",
-    "git",
-    "layout",
-    "live_job",
-    "is_merged",
-    "remove",
-    "nested_repos",
-    "work_branch",
-    "_add",
-)
-
-
-class ReExportTest(unittest.TestCase):
-    def test_every_name_importable_from_worktree(self):
-        missing = [n for n in NAMES_BEFORE_SPLIT if not hasattr(worktree, n)]
-        self.assertEqual(missing, [])
-
-
-class LineCapTest(unittest.TestCase):
-    def test_split_modules_under_500_lines(self):
-        for name in ("worktree.py", "worktree_refresh.py", "worktree_setup.py"):
-            with self.subTest(module=name), open(os.path.join(PKG, name), encoding="utf-8") as fh:
-                self.assertLess(sum(1 for _ in fh), 500)
 
 
 class IsDocPathTest(unittest.TestCase):

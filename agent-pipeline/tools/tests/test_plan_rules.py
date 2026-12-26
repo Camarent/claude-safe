@@ -8,6 +8,14 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check, plan_check_stage, plan_rules
+from pipeline.plan_rules import (
+    done_when_problems,
+    glob_words,
+    manual_tag,
+    parse_dryrun,
+    reads_as_prose,
+    written_files,
+)
 from pipeline.tasks import parse_tasks
 
 # task ids: asserts use these names, not literals (path-dependent check)
@@ -399,6 +407,45 @@ class SkipGateTest(unittest.TestCase):
     def test_negative_sentence_with_skip_gate_word_still_warns_only_on_the_call(self):
         self.assertEqual(self.check("Done: no skip-gate word here\n"), [])
         self.assertEqual(len(self.check("Done: skip-gate word, but pytest.skip( is used\n")), 1)
+
+
+class MovedGroupBehaviour(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = tmp.name
+
+    def test_written_files_names_redirect_tee_and_output_targets(self):
+        self.assertEqual(written_files("python3 run.py > out/a.txt"), {"out/a.txt"})
+        self.assertEqual(written_files("cat x | tee -a log.txt"), {"log.txt"})
+        self.assertEqual(written_files("tool --output=res.json"), {"res.json"})
+        self.assertEqual(written_files("cat a.txt"), set())
+
+    def test_done_when_accepts_file_the_command_writes(self):
+        phase = {"done_when": "tool --output out/r.txt && test -f out/r.txt", "dir": "p1", "paths": []}
+        self.assertEqual(done_when_problems(phase, self.repo, [], ""), [])
+
+    def test_done_when_flags_file_nothing_produces(self):
+        phase = {"done_when": "test -f out/missing.txt", "dir": "p1", "paths": []}
+        probs = done_when_problems(phase, self.repo, [], "")
+        self.assertEqual(len(probs), 1)
+        self.assertIn("done_when needs out/missing.txt", probs[0])
+
+    def test_glob_words_keeps_path_globs_only(self):
+        self.assertEqual(glob_words("ls build/*.whl build/x"), ["build/*.whl"])
+        self.assertEqual(glob_words("print(1*2)"), [])
+
+    def test_reads_as_prose_tells_sentence_from_command(self):
+        self.assertTrue(reads_as_prose("Check the output file exists."))
+        self.assertFalse(reads_as_prose("pytest -q"))
+
+    def test_manual_tag_returns_rest_after_tag(self):
+        self.assertEqual(manual_tag("MANUAL: look at the page"), "look at the page")
+        self.assertIsNone(manual_tag("pytest"))
+
+    def test_parse_dryrun_reads_expected_count(self):
+        self.assertEqual(parse_dryrun("pytest x  # expect > 3 changes"), ("pytest x", 3))
+        self.assertIsNone(parse_dryrun("pytest x"))
 
 
 if __name__ == "__main__":
