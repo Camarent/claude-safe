@@ -197,7 +197,7 @@ TABLE: list[tuple[str, str, dict[str, object]]] = [
             "shellwords.segments_of": ["echo", "a", "b"],
             "cmd_guard.unquoted_segments": ["echo `a", " b`"],
             "safeshell._simple_commands": ["echo `a", "b`"],
-            "prepare_checks._segments": ["echo", "a", "b", ""],
+            "prepare_checks._segments": ["echo `a", "b`"],  # task-35: the gate cut set (GATE_CUT_RE) cuts at `;`, not at backticks
             "vibe_brace._commands": ["echo `a", " b`"],
         },
     ),

@@ -431,6 +431,12 @@ class PrepareExtrasTest(unittest.TestCase):
             ("pytest a#b && ruff", ["pytest", "ruff"]),  # `#` inside a word is not a comment
             ("2>&1 pytest", ["pytest"]),
             ("FOO=1 2>/dev/null pytest", ["pytest"]),
+            ("ruff check ${SRC}", ["ruff"]),  # `${VAR}` is a word, not a group cut
+            ("pytest -n ${JOBS:-4} tests", ["pytest"]),
+            ("ruff check ${A:-(x)}", ["ruff"]),  # a parenthesis inside `${...}` is not a group cut
+            ("find . -name x -exec rm {} +", ["find"]),  # `{}` inside a word is not a cut
+            ("{ ruff check; }", ["ruff"]),  # a brace group word is not a program
+            ("python3 -I - <<'EOF'\nimport os\nEOF", ["python3"]),  # a heredoc body is dropped first
         )
         for cmd, want in cases:
             self.assertEqual([w for w, _ in _first_words(cmd)], want, cmd)

@@ -125,6 +125,11 @@ class ReadersTest(Base):
         self.cfg[MERGE_GATES_KEY] = [{"name": "slow", "cmd": "no-such-tool-xyz --x"}]
         self.write_cfg()
         self.assertTrue(any("gate `slow`" in p and "no-such-tool-xyz" in p for p in prepare_checks.toolchain_problems(self.t)))
+        self.cfg[MERGE_GATES_KEY] = [{"name": "slow", "cmd": "no-such-tool-xyz ${SRC}"}]
+        self.write_cfg()
+        problems = prepare_checks.toolchain_problems(self.t)
+        self.assertTrue(any("`no-such-tool-xyz`" in p for p in problems))
+        self.assertFalse(any("'SRC'" in p or "`SRC" in p for p in problems))  # a `${VAR}` word is no tool
 
 
 if __name__ == "__main__":
