@@ -5,7 +5,8 @@ import re
 import shlex
 
 from . import pr_mode
-from .briefs import UNVERIFIED_RULE, tail
+from .briefs import tail
+from .briefs_text import UNVERIFIED_RULE
 from .configuration import (
     BLOCKED,
     CLEANUP_STEP,

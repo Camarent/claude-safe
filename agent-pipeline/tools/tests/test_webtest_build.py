@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, phases_test
+from pipeline import briefs_webtest, phases_test
 
 
 class A:
@@ -38,7 +38,7 @@ class WebtestBuild(unittest.TestCase):
 
 class NoteOnly(unittest.TestCase):
     def test_note_empty_when_unset(self):
-        self.assertEqual(briefs.webtest_build_note({}), "")
+        self.assertEqual(briefs_webtest.webtest_build_note({}), "")
 
 
 if __name__ == "__main__":

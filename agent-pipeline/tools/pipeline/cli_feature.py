@@ -32,7 +32,7 @@ from . import session as session_mod
 from .backlog_checks import loop_lock_refusal
 from .backlog_file import backlog_store
 from .branches import dirty_block, ensure_work_branch, red_base_block
-from .briefs import NAV
+from .briefs_text import NAV
 from .cli_plan import build as plan_parser
 from .cli_plan import mark_phase_done
 from .configuration import (

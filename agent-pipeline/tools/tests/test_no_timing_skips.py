@@ -8,7 +8,7 @@ import unittest
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(TESTS_DIR))
-from pipeline.configuration.planning import TIMING_GUARD_RE
+from pipeline.configuration.planning_testcmd import TIMING_GUARD_RE
 
 SELF = os.path.abspath(__file__)  # this file names the pattern, so it is not scanned
 # plan-checker fixtures: the file writes a timing mark into a fake repo as test input, it is no real test

@@ -7,7 +7,9 @@ from datetime import datetime
 from typing import NamedTuple
 
 from . import gitx
-from .briefs import NAV, leads_for, read_head, tail, ux_flows_note
+from .briefs import leads_for, read_head, tail
+from .briefs_text import NAV
+from .briefs_webtest import ux_flows_note
 from .configuration import (
     ACCEPTANCE_FILE,
     AUDIT_DIFF_SLICE_NAME,

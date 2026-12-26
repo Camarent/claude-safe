@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs
+from pipeline import briefs_text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLAUDE_DIR = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -111,7 +111,7 @@ class LoadMapTest(unittest.TestCase):
 
     def test_brief_carries_always_loaded_practices(self):
         """C5: the role brief text (NAV and BASH_NOTE) names each always-loaded practice."""
-        brief_text = briefs.NAV + briefs.BASH_NOTE
+        brief_text = briefs_text.NAV + briefs_text.BASH_NOTE
         problems = []
         for stem in ALWAYS_LOADED_AGENTS:
             for practice in ALWAYS_LOADED:

@@ -164,15 +164,15 @@ class NestedFlowsTest(unittest.TestCase):
         self.assertEqual(ux_flows.flows_rel({}, v), "")
 
     def test_brief_note_names_the_resolved_path(self):
-        from pipeline import briefs
+        from pipeline import briefs_webtest
 
         d = tracked_mkdtemp()
         os.makedirs(os.path.join(d, ".work", "s"))
         Path(d, ".work", "s", "TASKS.md").write_text("UX-VARS: course=fr-numbers\n", encoding="utf-8")
         a = SimpleNamespace(stage="s", dir=d)
-        note = briefs.ux_flows_note(a, {"ux_flows": "workspace/<course>/ux/flows.json"})
+        note = briefs_webtest.ux_flows_note(a, {"ux_flows": "workspace/<course>/ux/flows.json"})
         self.assertIn("workspace/fr-numbers/ux/flows.json", note)
-        self.assertEqual(briefs.ux_flows_note(a, {}), "")
+        self.assertEqual(briefs_webtest.ux_flows_note(a, {}), "")
 
 
 class PlanCheckTest(unittest.TestCase):

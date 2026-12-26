@@ -5,7 +5,8 @@ import fnmatch
 import os
 
 from . import gitx, webtest_report
-from .briefs import ENV_DRY_NO_CCN, testrun_on, webtest_prompt
+from .briefs import ENV_DRY_NO_CCN, testrun_on
+from .briefs_webtest import webtest_prompt
 from .configuration import (
     CAUSE_TEST_RUN,
     DONE,

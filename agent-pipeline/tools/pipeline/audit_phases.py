@@ -11,7 +11,8 @@ from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_re
 from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
 from .audit_web_phases import has_ux_block, ui_e2e_finding, ux_shots_step
-from .briefs import NAV, leads_for, read_head, tail
+from .briefs import leads_for, read_head, tail
+from .briefs_text import NAV
 from .configuration import (
     AUDIT_ESCALATE_SUFFIX,
     AUDITOR_ESCALATE,
