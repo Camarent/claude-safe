@@ -6,7 +6,6 @@ import json
 import os
 import re
 import subprocess as subprocess  # re-export: the script-step tests patch driver.subprocess
-import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
