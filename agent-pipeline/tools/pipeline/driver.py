@@ -507,21 +507,20 @@ def _mark_running(c, ds) -> None:
         util.clear_live_dispatch_ids(c.w)
 
 
-def run_slots(c, ask, admit, *, pool=None, wait=futures_wait, clock=time.time) -> dict:
+def run_slots(c, ask, admit, *, pool=None, wait=futures_wait) -> dict:
     """The slot loop, on the main thread (the stop handler installs here): ask for the next decision,
     start its dispatches in the pool, wait for the first step to finish, record it, ask again.
     A start gets the test worker share of the steps running when it starts, itself included (gate_workers.env).
     `admit(d)` -> a 'limit: ...' message refuses a start: nothing new starts, the running steps end,
     and {"action": "limit", "message": msg} comes back.
     With no step running, a decision that is not a dispatch comes back as it is (done, ask_main, wait).
-    `pool`, `wait` and `clock` are injectable: a test or replay runs on a virtual clock."""
+    `pool` and `wait` are injectable: a test or replay runs on a virtual clock."""
     tasks = c.tasks()
     own = pool is None
     if own:
         pool = ThreadPoolExecutor(max_workers=_pool_size(c))
     running: dict = {}  # pool future -> dispatch
     limit = None
-    t0 = clock()
     with claude.kill_on_signal():
         try:
             while True:
@@ -547,4 +546,3 @@ def run_slots(c, ask, admit, *, pool=None, wait=futures_wait, clock=time.time) -
             util.clear_live_dispatch_ids(c.w)
             if own:
                 pool.shutdown(wait=True)
-            metrics.wave_line(c, clock() - t0)

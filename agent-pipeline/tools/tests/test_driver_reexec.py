@@ -214,7 +214,7 @@ class RunLoopReexecWaits(unittest.TestCase):
             return {f}, set()
 
         def run_slots(c, ask, admit):
-            return real_run_slots(c, ask=ask, admit=admit, pool=pool, wait=fake_wait, clock=lambda: 0.0)
+            return real_run_slots(c, ask=ask, admit=admit, pool=pool, wait=fake_wait)
 
         a = types.SimpleNamespace(stage="stg", dir=self.w, max_dispatches=None, max_budget_usd=None)
         c = types.SimpleNamespace(
@@ -237,7 +237,6 @@ class RunLoopReexecWaits(unittest.TestCase):
             mock.patch.object(cli_wave.progress, "status_line", return_value=""),
             mock.patch.object(cli_wave, "_LiveEvents"),
             mock.patch.object(driver.metrics, "session_line"),
-            mock.patch.object(driver.metrics, "wave_line"),
             mock.patch.object(cli_wave.metrics, "total_line"),
         ):
             rc = cli_wave.run_loop(a, c)

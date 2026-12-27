@@ -192,7 +192,6 @@ class LiveDispatchFileTest(unittest.TestCase):
         with (
             mock.patch.object(driver, "safe_run_one", side_effect=fake_run),
             mock.patch.object(driver.metrics, "session_line"),
-            mock.patch.object(driver.metrics, "wave_line"),
         ):
             driver.run_slots(c, ask=lambda: next(decisions, {"action": "done", "message": ""}), admit=lambda _d: None)
         self.assertEqual(seen, [frozenset({"a1"})])
@@ -422,7 +421,6 @@ def _slot_env(step=_step_ok):
     with (
         mock.patch.object(driver, "safe_run_one", new=step),
         mock.patch.object(driver.metrics, "session_line") as session,
-        mock.patch.object(driver.metrics, "wave_line"),
     ):
         yield c, session
 
@@ -447,7 +445,7 @@ class SlotLoopTest(unittest.TestCase):
                     return {"action": "done", "message": "all"}
                 return {"action": "wait", "message": ""}
 
-            act = driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait, clock=clock)
+            act = driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait)
         starts = {s[0]: s[1] for s in pool.starts}
         self.assertEqual(act["action"], "done")
         self.assertEqual(starts["dep"], 1)
@@ -464,7 +462,7 @@ class SlotLoopTest(unittest.TestCase):
                 calls.append(1)
                 return _dispatches("dev1", "dev2")
 
-            act = driver.run_slots(c, ask=ask, admit=cli_wave._admit(a, c), pool=pool, wait=pool.wait, clock=clock)
+            act = driver.run_slots(c, ask=ask, admit=cli_wave._admit(a, c), pool=pool, wait=pool.wait)
             recorded = _recorded(session)
         self.assertEqual([s[0] for s in pool.starts], ["dev1"])  # dev2 is over the limit: never started
         self.assertEqual(recorded, ["dev1"])  # the running step ended and was recorded
@@ -484,7 +482,7 @@ class SlotLoopTest(unittest.TestCase):
                 mock.patch.object(driver, "orch_inproc", side_effect=lambda *_a: replies.pop(0)),
                 mock.patch.object(cli_wave.progress, "status_line", return_value=""),
             ):
-                act = driver.run_slots(c, ask=lambda: cli_wave._ask(a, c, batch), admit=cli_wave._admit(a, c, batch), pool=pool, wait=pool.wait, clock=clock)
+                act = driver.run_slots(c, ask=lambda: cli_wave._ask(a, c, batch), admit=cli_wave._admit(a, c, batch), pool=pool, wait=pool.wait)
         self.assertEqual([s[0] for s in pool.starts], ["h1", "h2"])  # the cap of 2 stops the third heavy start of the batch
         self.assertEqual(act["action"], "limit")
         self.assertIn("--max-dispatches", act["message"])
@@ -505,7 +503,7 @@ class SlotLoopTest(unittest.TestCase):
             return {"action": "wait", "message": ""}
 
         with mock.patch.object(gate_workers.os, "cpu_count", return_value=4), _slot_env() as (c, session):
-            driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait, clock=clock)
+            driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait)
         shares = {s[0]: s[2] for s in pool.starts}
         self.assertEqual(shares["s1"], gate_workers.env(1, 4))  # itself only: 4 // 1
         self.assertEqual(shares["s0"], gate_workers.env(2, 4))  # with s1: 4 // 2
@@ -522,7 +520,7 @@ class SlotLoopTest(unittest.TestCase):
                 inside.append(signal.getsignal(signal.SIGTERM))
                 return _dispatches("slow") if len(inside) == 1 else {"action": "done", "message": ""}
 
-            driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait, clock=clock)
+            driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait)
         self.assertNotEqual(inside[0], original)  # the coordinator installed its stop handler
         self.assertEqual(signal.getsignal(signal.SIGTERM), original)  # and restored it when the loop ended
 
@@ -535,7 +533,7 @@ class SlotLoopTest(unittest.TestCase):
             return pool.wait(fs, return_when)
 
         with _slot_env() as (c, _session), mock.patch.object(claude_proc, "kill_all") as kill_all, self.assertRaises(SystemExit):
-            driver.run_slots(c, ask=lambda: _dispatches("slow"), admit=lambda _d: None, pool=pool, wait=wait_then_stop, clock=clock)
+            driver.run_slots(c, ask=lambda: _dispatches("slow"), admit=lambda _d: None, pool=pool, wait=wait_then_stop)
         kill_all.assert_called()
 
     def test_a_step_that_raises_is_recorded_and_the_others_go_on(self):  # C5
@@ -556,7 +554,7 @@ class SlotLoopTest(unittest.TestCase):
                     return {"action": "done", "message": ""}
                 return {"action": "wait", "message": ""}
 
-            act = driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait, clock=clock)
+            act = driver.run_slots(c, ask=ask, admit=lambda _d: None, pool=pool, wait=pool.wait)
         self.assertEqual(act["action"], "done")
         self.assertEqual(sorted(_recorded(session)), ["bad", "ok1", "ok2"])
         bad = next(call for call in session.call_args_list if call.args[1] == "bad")

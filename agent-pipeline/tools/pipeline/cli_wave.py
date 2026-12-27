@@ -338,7 +338,6 @@ def _admit(a, c, batch=None):
         hit = _limit_hit(a, c, [d])
         if hit:
             return hit
-        c.wave += 1
         c.disp += d["agent"] != "script" and is_heavy(d)
         c.sessions += d["agent"] != "script"
         if batch.get("dispatches") and d is batch["dispatches"][-1]:

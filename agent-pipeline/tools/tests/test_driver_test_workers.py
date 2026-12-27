@@ -48,7 +48,6 @@ class RunSlotsCapTest(unittest.TestCase):
             with (
                 mock.patch.object(driver, "safe_run_one", side_effect=fake_safe_run_one),
                 mock.patch.object(driver.metrics, "session_line"),
-                mock.patch.object(driver.metrics, "wave_line"),
             ):
                 driver.run_slots(c, ask=lambda: next(decisions, {"action": "done", "message": ""}), admit=lambda _d: None)
         self.assertEqual(seen, {"d0": gate_workers.env(1, HOST_CPUS), "d1": gate_workers.env(2, HOST_CPUS), "d2": gate_workers.env(3, HOST_CPUS)})

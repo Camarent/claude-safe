@@ -119,7 +119,6 @@ class StatusLineTest(unittest.TestCase):
         with (
             mock.patch.object(cli_wave.driver, "orch_inproc", return_value={"action": "done", "message": "no open tasks"}),
             mock.patch.object(cli_wave.metrics, "total_line"),
-            mock.patch.object(cli_wave.metrics, "wave_line"),
             contextlib.redirect_stdout(out),
         ):
             rc = cli_wave.run_loop(a, c)

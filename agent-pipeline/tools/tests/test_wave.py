@@ -91,8 +91,7 @@ class WaveTest(unittest.TestCase):
             {k: ss[0][k] for k in ("turns", "input", "output", "cache_read", "cache_write", "cost_usd", "seconds", "verdict")},
             {"turns": 3, "input": 10, "output": 20, "cache_read": 30, "cache_write": 40, "cost_usd": 0.5, "seconds": 2.0, "verdict": "DONE"},
         )
-        wv = [r for r in m if r["ev"] == "wave"][0]
-        self.assertEqual((wv["sessions"], wv["cost_usd"], wv["input"]), (2, 1.0, 20))
+        self.assertEqual([r for r in m if r["ev"] == "wave"], [])
         self.assertEqual(m[-1]["ev"], "total")
         self.assertEqual(m[-1]["sessions"], 2)
 

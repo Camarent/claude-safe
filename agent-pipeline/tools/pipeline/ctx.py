@@ -1,4 +1,4 @@
-"""Run context of one wave-driver stage: paths, counters, the sessions of the current wave."""
+"""Run context of one wave-driver stage: paths, counters, the sessions of this run."""
 
 import os
 
@@ -15,13 +15,13 @@ class Ctx:
         self.session = a.session  # the function that runs one model session (session.py session_of); None: claude only
         self.w, self.log = paths(a)
         self.metrics = os.path.join(self.w, METRICS_LOG)
-        self.wave = self.limit = 0  # wave: label for metrics; limit: the dispatch cap (Sonnet/Opus sessions only)
+        self.limit = 0  # the dispatch cap (Sonnet/Opus sessions only)
         # disp, sessions: restored from orch.jsonl, so a restart (exit 3, crash, usage limit) does not grant a fresh allowance
         evs, sessions = read_jsonl(self.log), read_jsonl(self.metrics)
         self.disp = heavy_count(evs, sessions)  # claude Sonnet/Opus dispatches so far (--max-dispatches)
         self.sessions = sum(1 for e in evs if e.get("ev") == EV_DISPATCH and e.get("agent") != "script")  # loop guard (all model sessions)
         self.cost = sum(r.get("cost_usd", 0.0) for r in sessions if r.get("ev") == "session")  # budget covers the whole stage, also after a restart
-        self.sess = []  # session lines of the current wave
+        self.sess = []  # session lines of this run
 
     def tasks(self) -> dict[str, str]:
         """-> {dispatch id: task id} from orch.jsonl."""

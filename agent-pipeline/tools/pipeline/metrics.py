@@ -1,4 +1,4 @@
-"""metrics.jsonl: one line per session, per wave and one total, plus free-form event lines; per model/agent summary."""
+"""metrics.jsonl: one line per session and one total, plus free-form event lines; per model/agent summary. Old `wave` rows/fields are ignored."""
 
 from collections import defaultdict
 
@@ -40,7 +40,6 @@ def session_line(c, session_id, agent, model, u, verdict="", task="", reason="")
         "ev": "session",
         "ts": now(),
         "stage": c.stage,
-        "wave": c.wave,
         "id": session_id,
         "task": task,
         "agent": agent,
@@ -123,22 +122,6 @@ def event(c, name, **fields) -> None:
     append_jsonl(c.metrics, {"ev": name, "ts": now(), "stage": c.stage, **fields})
 
 
-def wave_line(c, wall) -> None:
-    rec = {
-        "ev": "wave",
-        "ts": now(),
-        "stage": c.stage,
-        "wave": c.wave,
-        "sessions": len(c.sess),
-        **{k: sum(s[k] for s in c.sess) for k in SUMS},
-        "seconds_wall": round(wall, 1),
-    }
-    if any("seconds_api" in s for s in c.sess):
-        rec["seconds_api"] = round(sum(s.get("seconds_api", 0) for s in c.sess), 1)  # only when a session carries it
-    append_jsonl(c.metrics, rec)
-    c.sess = []
-
-
 def missing_sessions(events, rows) -> list[str]:
     """-> dispatch ids in orch.jsonl `events` with no `session` row in metrics.jsonl `rows`; script-role dispatches run no model and need none."""
     have = {r.get("id") for r in rows if r.get("ev") == "session"}
@@ -146,10 +129,24 @@ def missing_sessions(events, rows) -> list[str]:
 
 
 def total_line(c) -> None:
+    """Append the total row of the stage: its session sums, the wall seconds and the busy average of its orch.jsonl events (busy_report)."""
     rows = read_jsonl(c.metrics)
     ss = [r for r in rows if r.get("ev") == "session"]
-    append_jsonl(c.metrics, {"ev": "total", "ts": now(), "stage": c.stage, "waves": c.wave, "sessions": len(ss), **{k: sum(s[k] for s in ss) for k in SUMS}})
-    missing = missing_sessions(read_jsonl(c.log), rows)
+    events = read_jsonl(c.log)
+    wall, busy = busy_report(events)
+    append_jsonl(
+        c.metrics,
+        {
+            "ev": "total",
+            "ts": now(),
+            "stage": c.stage,
+            "sessions": len(ss),
+            **{k: sum(s[k] for s in ss) for k in SUMS},
+            "seconds_wall": round(wall, 1),
+            "busy_average": round(busy, 2),
+        },
+    )
+    missing = missing_sessions(events, rows)
     if missing:
         print(f"no session event: {len(missing)} dispatches (cost undercount)")
 

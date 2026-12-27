@@ -130,7 +130,6 @@ def _run_context():
     with contextlib.ExitStack() as stack:
         stack.enter_context(mock.patch.object(driver, "safe_run_one", new=_step_done))
         stack.enter_context(mock.patch.object(driver.metrics, "session_line"))
-        stack.enter_context(mock.patch.object(driver.metrics, "wave_line"))
         yield c
 
 
@@ -146,7 +145,6 @@ def replay(steps: list[dict], slots: int, *, round_rule: bool) -> tuple[float, f
             admit=lambda _d: None,
             pool=pool,
             wait=pool.wait,
-            clock=clock,
         )
     events = [{"ev": EV_DISPATCH, "id": i, "t": s} for i, s, _e in pool.spans]
     events += [{"ev": EV_REPORT, "id": i, "t": e} for i, _s, e in pool.spans]
