@@ -69,7 +69,7 @@ Two stops of the external project's stages on 2026-12-21 and 2026-12-22 (UTC) we
 - Not recoverable by the fixer alone: the install approval. A `skip` row for the step follows at 13:43 UTC.
 - C3: neither planned change catches it. The driver did not crash, it exited blocked. One more fixer attempt would still meet the install approval; `b003fada` already removed the cause.
 
-### old-form merge step (stage fix-browser-kill-flake, 2026-12-21)
+### merge-w1, old-form merge step (stage fix-browser-kill-flake, 2026-12-21)
 - Evidence: the script step of the old-form merge reported FAIL at 18:12 UTC, reason `no report file written` (`report` row). The driver then logged an automatic retry (`retry` row with `auto`, and an `auto_retry` metrics row at the same time). No other `orch.jsonl` row follows for 3 h 48 min, until a `skip` row at 22:00 UTC that finds every job branch of the merge already merged.
 - Cause: the driver stopped after it logged the automatic retry and before it dispatched the retry. The log has no exit record, so the exact crash is unknown. The stage has no `BLOCKED.md`, so the only fixer run (for the ask of task-1, status `fixed`, ended 17:54 UTC) was not started for this step: a retry written inside the driver is not a block exit.
 - Recoverable: yes. The later run found the merge done, so no work was lost.

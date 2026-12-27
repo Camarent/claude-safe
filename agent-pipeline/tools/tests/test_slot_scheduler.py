@@ -33,6 +33,9 @@ from pipeline.run import Run
 from pipeline.steps_research import next_research
 from tests.support.tmpdirs import tracked_mkdtemp
 
+FIRST_TASK_ID = "task-1"
+SECOND_TASK_ID = "task-2"
+
 
 def dispatch(i, task, role="dev"):
     return {"ev": EV_DISPATCH, "id": i, "task": task, "role": role}
@@ -281,7 +284,7 @@ class OrderTest(unittest.TestCase):
             mock.patch.object(graph_batch, "startable", side_effect=fake_startable),
         ):
             batch = graph_batch.dispatch_batch(a, [], tasks, {"merge": False}, 1, set())
-        self.assertEqual([s["task"] for s in batch.dispatches], ["task-1", "task-2"])
+        self.assertEqual([s["task"] for s in batch.dispatches], [FIRST_TASK_ID, SECOND_TASK_ID])
 
 
 class BatchGateTest(unittest.TestCase):
@@ -385,7 +388,7 @@ class FakePool:
         self.starts.append((d["id"], self.clock.now, workers))
         try:
             result, exc = fn(c, d, workers), None
-        except Exception as e:  # noqa: BLE001  # the fake pool keeps what the real pool keeps: the exception on the future
+        except Exception as e:  # noqa: BLE001  # KEEP: the fake pool keeps what the real pool keeps: the exception on the future
             result, exc = None, e
         f: Future = Future()
         self.ends[f] = (self.clock.now + self.durations[d["id"]], result, exc)

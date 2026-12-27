@@ -7,7 +7,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 README = REPO / "agent-pipeline" / "README.md"
 FIVE_MINUTES = "## The pipeline in five minutes"
-GLOSSARY_TERMS = ("Stage", "Wave", "Lead", "Ask", "Gate", "Strata", "BLOCKED", "E1", "Escalation ladder")
+GLOSSARY_TERMS = ("Stage", "Merge batch", "Lead", "Ask", "Gate", "Strata", "BLOCKED", "E1", "Escalation ladder")
 REQUIRED_COMMANDS = ("cs-plan run", "/run-feature", "cs-wave run", "cs-orch")
 
 
