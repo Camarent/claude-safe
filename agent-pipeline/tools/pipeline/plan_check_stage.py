@@ -143,7 +143,6 @@ from .plan_testwrap import check_test_wrap
 from .plan_toolblock import check_toolblock
 from .plan_toolcmd import check_toolcmd
 from .plan_wave_chain import orphan_problems, wave_chain_problems
-from .plan_wave_share import wave_share_problems
 from .plan_wiring import check_wiring
 from .tasks import parse_tasks
 from .util import read_text
@@ -289,7 +288,7 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += stress_problems(d, ents)
     probs += report_claim_problems(d, ents)
     probs += done_contract_problems(d, ents, repo)
-    probs += wave_share_problems(d, ents) + delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
+    probs += delete_split_problems(d, ents, repo) + bare_copy_problems(d, ents, repo)
     probs += _test_syntax_problems(d, ents)
     probs += feat_title_problems(d, read_text(tasks_path(d)))
     probs += shape_pin_warnings(d, ents, workspace(d))

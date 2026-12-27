@@ -4,6 +4,7 @@ import argparse
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -11,7 +12,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_syntax
+from pipeline import cli_plan, plan_check_stage, plan_files, plan_syntax
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -120,6 +121,25 @@ class WaveVariantsRemovedTest(unittest.TestCase):
         sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
         self.assertNotIn("--wave", sub.choices["edit-task"].format_help())
         self.assertNotIn("edit-task --stage S --id N --wave", cli_plan.__doc__ or "")
+
+    def test_c10_done_naming_a_file_another_task_lists_is_no_wave_share(self):
+        Path(self.d, "lib").mkdir(exist_ok=True)
+        Path(self.d, "lib", "shared.py").write_text("x = 1\n", encoding="utf-8")
+        subprocess.run(["git", "-C", self.d, "add", "-A"], check=True)
+        rc, _, err = self.p(
+            "task", "--stage", "s", "--id", "1", "--title", "Do 1", "--paths", "lib/shared.py", "--test", "echo ok", "--done", "C1 the constant is set"
+        )
+        self.assertEqual(rc, 0, err)
+        rc, _, err = self.p("task", "--stage", "s", "--id", "2", "--title", "Do 2", "--paths", "lib/two.py", "--test", "echo ok", "--done", "C1 two.py is new")
+        self.assertEqual(rc, 0, err)
+        # `task` derives a named file into Predicted paths, so the Done naming lib/shared.py is written into task-2.md afterwards
+        task2 = Path(self.stage, "task-2.md")
+        task2.write_text(re.sub(r"(?m)^Done: .*$", "Done: C1 lib/shared.py gains a docstring", task2.read_text(encoding="utf-8")), encoding="utf-8")
+        entries = {e["id"]: e for e in plan_files.read_entries(self.stage)}
+        self.assertEqual(entries["task-1"]["wave"], entries["task-2"]["wave"])  # the same wave: the shape the old rule flagged
+        self.assertNotIn("lib/shared.py", plan_files.paths_in(task2.read_text(encoding="utf-8")))  # task-2 names the file without listing it
+        probs = plan_check_stage.check_stage(self.stage, self.d)[1]
+        self.assertEqual([p for p in probs if p.startswith("wave-share:")], [])
 
 
 if __name__ == "__main__":

@@ -601,7 +601,6 @@ E501	agent-pipeline/tools/pipeline/plan_entry_paths.py	check_affected_entries	1
 E501	agent-pipeline/tools/pipeline/plan_entry_paths.py	digest_pin_problems	1
 E501	agent-pipeline/tools/pipeline/plan_entry_paths.py	ignored_path_problems	2
 E501	agent-pipeline/tools/pipeline/plan_entry_paths.py	report_path_problems	1
-E501	agent-pipeline/tools/pipeline/plan_finding_fmt.py	wave_share_msg	1
 E501	agent-pipeline/tools/pipeline/plan_fix.py	_shared_depends	1
 E501	agent-pipeline/tools/pipeline/plan_fix.py	fix_stage_report	1
 E501	agent-pipeline/tools/pipeline/plan_fix_guard.py	<module>	1
@@ -770,8 +769,6 @@ E501	agent-pipeline/tools/pipeline/plan_toolcmd.py	_runs	1
 E501	agent-pipeline/tools/pipeline/plan_toolcmd.py	check_toolcmd	1
 E501	agent-pipeline/tools/pipeline/plan_wave_chain.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_wave_chain.py	wave_chain_problems	1
-E501	agent-pipeline/tools/pipeline/plan_wave_share.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_wave_share.py	wave_share_problems	1
 E501	agent-pipeline/tools/pipeline/plan_wiring.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_wiring.py	_mount_missing	1
 E501	agent-pipeline/tools/pipeline/plan_wiring.py	_new_module_problems	1

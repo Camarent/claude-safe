@@ -56,7 +56,6 @@ KIND_LEVELS = {
     "bare-copy": WARN,  # advisory: a new test reads repo files and does not list the foreign-repo test (plan_bare_copy)
     "agent-cap": WARN,  # advisory: a new agent prompt does not list the agent caps test (plan_bare_copy)
     # errors
-    "wave-share": ERROR,  # two tasks of one wave: one lists a tracked file the other names without listing it (plan_wave_share)
     "delete-split": ERROR,  # a task deletes a file that a later-wave test or docs file still names (plan_delete_users)
     "mode-644": ERROR,  # a Predicted script tracked as 100644 with no Mode line for it (plan_check_repo.mode_644_problems)
     "reply-stubs": WARN,  # a Goal or Done names a reply format change and a marker a tracked test file holds, unpredicted and unlisted (plan_reply_stubs)
