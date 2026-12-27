@@ -9,7 +9,7 @@ from .plan_files import ROW_TYPE, is_mid_phase
 from .util import read_text
 
 
-def _task_row(line):
+def task_row(line):
     """-> the task dict of one TASKS.md line (table row or bullet), or None."""
     c = [x.strip() for x in line.strip().strip("|").split("|")]
     if len(c) >= 5 and re.fullmatch(r"task-\d+", c[0]):
@@ -48,7 +48,7 @@ def _graph_order(rows, tasks_md):
     return order
 
 
-def _add_depends(row, line):
+def add_depends(row, line):
     """Adds the ids of a `Depends:` line to the row's depends, no duplicates."""
     dep = re.search(r"\bDepends\s*:\s*(.*)", line, re.I)
     if dep:
@@ -63,16 +63,16 @@ def parse_tasks(tasks_md) -> list[dict[str, Any]]:
     rows, cur = {}, None
     with open(tasks_md, encoding="utf-8") as fh:
         for line in fh:
-            row = _task_row(line)
+            row = task_row(line)
             if row:
                 rows[row["id"]] = cur = row
             if cur:  # on the task's own line or on a line after it, until the next task
-                _add_depends(cur, line)
+                add_depends(cur, line)
     for t, row in rows.items():  # the task file next to TASKS.md may also say `Depends:`; its ids join the TASKS.md ones
         tf = os.path.join(os.path.dirname(tasks_md), t + ".md")
         if os.path.exists(tf):
             for line in read_text(tf).splitlines():
-                _add_depends(row, line)
+                add_depends(row, line)
     order = _graph_order(rows, tasks_md)
     top = max((rows[t]["wave"] for t in order), default=0)
     for t in rows:  # not in the Graph: one wave each, after the planned ones (sequential, as before)

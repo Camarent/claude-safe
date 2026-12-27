@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 
 from .configuration import EV_DISPATCH, EV_SKIP, MERGE_STEP_PREFIX
-from .tasks import _add_depends, _task_row, parse_tasks
+from .tasks import add_depends, parse_tasks, task_row
 from .util import read_text
 
 NEW_FORM_LINE = re.compile(r"^\s*Graph\s*:\s*depends\s*$", re.I | re.M)  # the header line that marks a plan in the new form
@@ -37,13 +37,13 @@ def _new_form_tasks(tasks_text: str) -> list[dict]:
     rows: list[dict] = []
     cur = None
     for line in tasks_text.splitlines():
-        row = _task_row(line)
+        row = task_row(line)
         if row:
             row.setdefault("depends", [])
             rows.append(row)
             cur = row
         if cur:
-            _add_depends(cur, line)
+            add_depends(cur, line)
     return rows
 
 

@@ -87,6 +87,7 @@ NEEDS_CLAUDE_SAFE = (
     "test_ci_drift.py",
     "test_claude_gh_trap.py",
     "test_configuration_settings_p4.py",
+    "test_dev_sh_gate_lists.py",
     "test_dev_sh_sync.py",
     "test_docs_step_links.py",
     "test_finaltest_flaky.py",
