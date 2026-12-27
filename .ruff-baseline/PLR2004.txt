@@ -18,7 +18,6 @@ PLR2004	agent-pipeline/tools/localmodel/localdev_pack.py	goal_identifiers	1
 PLR2004	agent-pipeline/tools/localmodel/plan_context_parts.py	sections	1
 PLR2004	agent-pipeline/tools/localmodel/prereview.py	_use_line	1
 PLR2004	agent-pipeline/tools/localmodel/related_files.py	fact	1
-PLR2004	agent-pipeline/tools/pipeline/audit_phases.py	audit_rounds	1
 PLR2004	agent-pipeline/tools/pipeline/cli_orch.py	_refuse_in_job_worktree	1
 PLR2004	agent-pipeline/tools/pipeline/cli_orch.py	warm_index	1
 PLR2004	agent-pipeline/tools/pipeline/configuration/gitbranch.py	git_dirs	1

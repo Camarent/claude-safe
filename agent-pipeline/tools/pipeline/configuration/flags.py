@@ -222,6 +222,11 @@ WEBTEST_SKIP_LINE = (
     + "` true where a browser MCP exists."
 )
 
+UX_SKIP_STEP = "audit-ux"  # id of the ux audit step: on a ui stage with no ux block in AUDIT.md it is the script step that records the review skipped
+UX_SKIP_LINE = (
+    WEBTEST_SKIP_MARK + ": skipped: no ux block in AUDIT.md on this ui stage, so the UI was not reviewed. Add a ```ux block to AUDIT.md."
+)  # the visible line that step leaves in its report; webskip.skips returns it
+
 WEBTEST_FALLBACK_KEY = "webtest_fallback_cmd"  # pipeline.json: list of shell commands run in place of a browser check that reported BLOCKED for missing browser tools (after the UNVERIFIED-WEB skip line); [] or absent = none
 WEBTEST_TOOLS_KEY = "webtest_tools_listed"  # pipeline.json: list of the tool names a headless session lists (the preflight matches them against `webtest_requires_tools`); absent = not listed, no match is made
 WEBTEST_NO_TOOLS_RE = (

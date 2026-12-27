@@ -11,8 +11,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ops_steps
-from pipeline import phases_test, pr_base, pr_ops, webskip
-from pipeline.configuration import WEBTEST_SKIP_MARK, webtest_tools_missing
+from pipeline import audit_phases, phases_test, pr_base, pr_ops, webskip
+from pipeline.configuration import SKIPPED, WEBTEST_SKIP_MARK, webtest_tools_missing
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -49,7 +49,7 @@ class SkipStepTest(unittest.TestCase):
         self.assertEqual(steps[0]["id"], "final-webtest")
         self.assertIn("ops_steps.py webskip", steps[0]["prompt"])
         self.assertIn("unit-a", steps[0]["prompt"])
-        self.assertEqual(steps[0]["ok"], {"DONE"})
+        self.assertEqual(steps[0]["ok"], {SKIPPED})
 
 
 class SkipNoteTest(unittest.TestCase):
@@ -65,11 +65,11 @@ class SkipNoteTest(unittest.TestCase):
             rc = ops_steps.main(["webskip", "--dir", self.d, "--stage", "s", *extra])
         return rc, out.getvalue()
 
-    def test_webskip_prints_done_and_the_unverified_web_line(self):
+    def test_webskip_prints_skipped_and_the_unverified_web_line(self):
         rc, out = self.run_cmd("--ids", "unit-a, unit-b")
         self.assertEqual(rc, 0)
         lines = out.splitlines()
-        self.assertEqual(lines[0], "VERDICT: DONE")
+        self.assertEqual(lines[0], "VERDICT: SKIPPED")
         self.assertTrue(lines[1].startswith(WEBTEST_SKIP_MARK + ": skipped: no browser tools (mcp__chrome-devtools)"))
         self.assertIn("unit-a, unit-b", lines[1])
 
@@ -83,6 +83,35 @@ class SkipNoteTest(unittest.TestCase):
     def test_no_skip_no_note(self):
         self.assertEqual(webskip.skips(self.d, "s"), [])
         self.assertEqual(pr_ops.web_note(self.d, "s"), "")
+
+
+class UxSkipTest(unittest.TestCase):
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        self.root = Path(self.d, ".work", "s")
+        (self.root / "reports").mkdir(parents=True)
+        self.a = SimpleNamespace(stage="s", dir=self.d, feature=None)
+
+    def test_ux_skip_step_records_skipped_not_done(self):
+        step = audit_phases.ux_skip_step(self.a)
+        self.assertEqual(step["id"], "audit-ux")
+        self.assertEqual(step["agent"], "script")
+        self.assertEqual(step["ok"], {SKIPPED})
+        self.assertIn("ops_steps.py uxskip", step["prompt"])
+
+    def test_uxskip_prints_skipped_and_the_ux_line(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = ops_steps.main(["uxskip", "--dir", self.d, "--stage", "s"])
+        lines = out.getvalue().splitlines()
+        self.assertEqual(rc, 0)
+        self.assertEqual(lines[0], "VERDICT: SKIPPED")
+        self.assertEqual(lines[1], webskip.ux_line())
+        self.assertTrue(lines[1].startswith(WEBTEST_SKIP_MARK + ": skipped: no ux block"))
+
+    def test_skips_returns_the_ux_line(self):
+        (self.root / "reports" / "report-audit-ux-r1.md").write_text("VERDICT: SKIPPED\n" + webskip.ux_line() + "\n", encoding="utf-8")
+        self.assertEqual(webskip.skips(self.d, "s"), [webskip.ux_line()])
 
 
 class ReadyBodyTest(unittest.TestCase):

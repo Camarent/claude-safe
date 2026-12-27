@@ -35,8 +35,10 @@ from .configuration import (
     PLAN_CONTEXT_FILE,
     REPORT_ONLY_FIX_ROUNDS,
     REQUEST_FILE,
+    SKIPPED,
     STALE_REPORT_NOTE,
     STALE_RETRY_STEP,
+    UX_SKIP_STEP,
     WIRING_DIRS_KEY,
     WORK_DIR,
     allowed,
@@ -433,6 +435,32 @@ def _fix_rounds(a, tasks) -> int:
     )
 
 
+def ux_skip_step(a) -> dict:
+    """The script step that records the ux review as skipped (UNVERIFIED-WEB, no model) on a ui stage whose AUDIT.md has no ux block."""
+    return step(
+        UX_SKIP_STEP,
+        "script",
+        None,
+        f"{tool_cmd('ops_steps.py')} uxskip --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage}",
+        {SKIPPED},
+        None,
+        "ui stage with no ux block in AUDIT.md: the ux review is recorded as skipped (UNVERIFIED-WEB), not run",
+    )
+
+
+def _second_fix_round(a, cfg, flags, tasks, has_audit_md, small, evs, bad) -> Iterator[list[dict]]:
+    """The second fix round for the audits that still said FIXES, the last one of a code stage: a FIXES from the -3 audits is not accepted, back to the lead."""
+    audit_dir = audit_dir_of(a, cfg)
+    bad2 = [(k, ag) for k, ag in bad if last_verdict(evs, k + "-2") == "FIXES"]
+    if not bad2 or _fix_rounds(a, tasks) < FIX_ROUNDS_MAX:
+        return
+    rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad2, 2)
+    if rerun:
+        yield rerun
+        return
+    yield from _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad2, 2)
+
+
 def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     """Tool scripts, the audits (sec, ux and arch in one batch) and, when some said FIXES, the fix round and the re-audits."""
     audit_dir = audit_dir_of(a, cfg)
@@ -468,6 +496,8 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     yield from _pr_alerts_phase(a)
     if has_ux:
         yield [ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
+    elif flags["ui"]:
+        yield [ux_skip_step(a)]
     yield from _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside)
     opus_left = opus_gap(evs, kinds)  # the Opus rerun left the gap: run it again
     nits = nits_rerun(
@@ -479,6 +509,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     if nits:  # the free re-run of an audit that left a nits item unanswered: the fix round waits for it
         yield nits
         return
+    # the fix round for the audits that said FIXES, then the second fix round and its re-audits
     bad = [(k, ag) for k, ag in kinds if audit_verdict(evs, k) == "FIXES"]
     if bad:
         rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, 1)  # the fix plan starts only on a report of the current head
@@ -486,10 +517,4 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
             yield rerun
             return
         yield from _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad)
-        bad2 = [(k, ag) for k, ag in bad if last_verdict(evs, k + "-2") == "FIXES"]
-        if bad2 and _fix_rounds(a, tasks) >= 2:  # second fix round, the last one of a code stage; a FIXES from the -3 audits is not accepted: back to the lead
-            rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad2, 2)
-            if rerun:
-                yield rerun
-                return
-            yield from _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad2, 2)
+        yield from _second_fix_round(a, cfg, flags, tasks, has_audit_md, small, evs, bad)
