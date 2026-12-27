@@ -1,15 +1,15 @@
-"""cs-plan check and rewave commands: the marked check report, `check --fix` (plan_fix.fix_stage before the check) and `rewave` (plan_rewave.rewave). Split out of cli_plan."""
+"""cs-plan check command: the marked check report and `check --fix` (plan_fix.fix_stage before the check). Split out of cli_plan. The removed `rewave` command only refuses (cmd_rewave_removed)."""
 
-from . import plan_check_feature, plan_check_stage, plan_check_task, plan_fix, plan_rewave
+import sys
+
+from . import plan_check_feature, plan_check_stage, plan_check_task, plan_fix
 from . import plan_files as pf
 from .plan_problem import Problem, level_mark
 
 
-def cmd_rewave(a) -> int:
-    d = pf.stage_dir(a)
-    moves = plan_rewave.rewave(d, f"task-{int(a.id)}" if a.id else None)
-    print("\n".join(f"{tid}: wave W{old} -> W{new}" for tid, old, new in moves) if moves else "OK no late task")
-    return 0
+def cmd_rewave_removed(_a) -> int:
+    print("cs-plan rewave is removed: tasks are ordered with --depends (edit-task --id N --depends M); nothing written", file=sys.stderr)
+    return 2
 
 
 def report_check(d, n, probs):

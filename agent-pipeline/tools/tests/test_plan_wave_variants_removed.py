@@ -105,6 +105,16 @@ class WaveVariantsRemovedTest(unittest.TestCase):
         self.assertNotIn("--wave", err)
         self.assertEqual(self.snapshot(), before)
 
+    def test_c9_rewave_removed_exits_2_with_and_without_id_and_writes_nothing(self):
+        self.assertEqual(self.p(*self.task_argv(1))[0], 0)
+        before = self.snapshot()
+        for argv in (["rewave", "--stage", "s"], ["rewave", "--stage", "s", "--id", "1"]):
+            rc, _, err = self.p(*argv)
+            self.assertEqual(rc, 2, argv)
+            self.assertIn("removed", err)
+            self.assertIn("--depends", err)
+            self.assertEqual(self.snapshot(), before)
+
     def test_c8_edit_task_help_and_docstring_offer_no_wave(self):
         parser = cli_plan.build()
         sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))

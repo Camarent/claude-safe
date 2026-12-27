@@ -670,9 +670,6 @@ E501	agent-pipeline/tools/pipeline/plan_research_hint.py	check_research_hint	1
 E501	agent-pipeline/tools/pipeline/plan_review.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_review.py	build_prompt	1
 E501	agent-pipeline/tools/pipeline/plan_review.py	parse_verdict	1
-E501	agent-pipeline/tools/pipeline/plan_rewave.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_rewave.py	rewave	1
-E501	agent-pipeline/tools/pipeline/plan_rewave.py	set_wave	1
 E501	agent-pipeline/tools/pipeline/plan_rules.py	_affected_line	1
 E501	agent-pipeline/tools/pipeline/plan_rules.py	check_affected_tests	1
 E501	agent-pipeline/tools/pipeline/plan_rules.py	check_generated_paths	2

@@ -28,8 +28,8 @@ Planning (`.work/<stage>/task-<N>.md` + `TASKS.md`):
 - Run `cs-plan check` before handback. Clear every `[error]`; fix an `[advisory]` only when cheap.
 - Lint rules, each an `[error]`: `wave-share:` (same-wave tasks share a file), `delete-split:` (a deletion whose tests or docs sit in another task), `full-gate:` (a done_when or acceptance line runs the full project gate), `shell-syntax:` (a done_when or Test line fails `bash -n`).
 - A deletion and the removal of its tests and docs belong to one task.
-- Loop: run `cs-plan check`, `cs-plan rewave` and `cs-plan check --fix` until the check exits 0 before the plan review and before the report.
-- Repair: `cs-plan rewave --stage S [--id N]` moves late tasks to their earliest wave; `cs-plan check --stage S --fix` repairs mechanical findings first, then checks.
+- Loop: run `cs-plan check` and `cs-plan check --fix` until the check exits 0 before the plan review and before the report.
+- Repair: `cs-plan check --stage S --fix` repairs mechanical findings first, then checks. Order tasks with `edit-task --id N --depends M`; `cs-plan rewave` is removed.
 - `--flags`: `ui docs no-merge no-test no-audit no-retro no-publish audit-low audit-high` (`audit-high` needs `high-because:`; meaning: `/root/.claude/practices/planning.md` "Risk and audit effort").
 - `stage-init --pr-title "<type>(<area>): <what>"`: public-quality PR title, not the stage name. The type is `fix` unless the brief names `release: minor` or `release: major`; every pipeline stage is a patch release.
 - Plan line: `- task-N title - review: wave Wn[ - depends: ...]`, plain list item, no checkbox, no model, no `owner:`. The driver starts every task on Haiku and escalates only after a real failed try (dev `ESCALATE:`: Haiku retry, then Sonnet, then lead; reviewer `ESCALATE:`: second Haiku reviewer, then Sonnet; red review: dev on Sonnet).

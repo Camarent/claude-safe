@@ -19,8 +19,6 @@
                      must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are
         merged
-    cs-plan rewave --stage S [--id N]                     move each late task (or task-N) to its earliest wave; refused when a move shares Predicted paths or
-        goes ahead of a depends target
     cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also
         while waves run (see ORCHESTRATOR.md)
     cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected
@@ -62,7 +60,7 @@ from . import (
 from . import plan_files as pf
 from .acceptance import checklist_lines
 from .branches import dirty_block, red_base_block
-from .cli_plan_check import cmd_check, cmd_rewave
+from .cli_plan_check import cmd_check, cmd_rewave_removed
 from .configuration import (
     BLOCKED_FILE,
     EXIT_BLOCKED,
@@ -458,7 +456,7 @@ def build() -> argparse.ArgumentParser:
     add("acceptance", cmd_acceptance, feature=True, file=True)
     add("check", cmd_check, stage="", feature="")
     sub.choices["check"].add_argument("--fix", action="store_true", help="repair the mechanical findings of --stage first (plan_fix.fix_stage), then check")
-    add("rewave", cmd_rewave, stage=True, id="")
+    add("rewave", cmd_rewave_removed, stage="", id="")  # hidden: only refuses, see cmd_rewave_removed
     add("dryrun", cmd_dryrun, stage=True)
     add("testrun", cmd_testrun, stage=True)
     add("run", cmd_run, feature=True, prompt_file=True)

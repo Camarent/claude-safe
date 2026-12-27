@@ -69,7 +69,7 @@ Phase gate: a UI phase that has no owner step or real-data run is not done. Its 
 
 ## Levels and repair (`cs-plan check`)
 - Each finding is marked `[error]` or `[advisory]`. An error blocks the plan: clear every error before the report, and the check must print `OK`. An advisory never blocks: fix it only when cheap.
-- `cs-plan rewave --stage S [--id N]` moves each late task to its earliest wave. A move that shares Predicted paths or goes ahead of a depends target is refused; fix that by hand.
+- `cs-plan rewave` is removed. Order a task after the one it shares Predicted paths with: `edit-task --id N --depends M` (the later task depends on the earlier one).
 - `cs-plan check --stage S --fix` repairs the mechanical findings first, then checks. Run the check again after it: a finding that stays needs a hand edit.
 
 ## Check-error fixes (`cs-plan check` prefixes)
