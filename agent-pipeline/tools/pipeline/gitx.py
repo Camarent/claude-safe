@@ -21,7 +21,11 @@ from .configuration import (
 
 
 def _reflog_env(args, env):
-    """-> ENV for a git call: a head-moving call (GIT_HEAD_MOVE_CMDS) gets the pipeline reflog action unless one is already set; any other call, and any call inside a ptest run (ENV_IN_PTEST), keeps ENV (None: inherit)."""
+    """-> ENV for a git call.
+
+    A head-moving call (GIT_HEAD_MOVE_CMDS) gets the pipeline reflog action unless one is already set.
+    Any other call, and any call inside a ptest run (ENV_IN_PTEST), keeps ENV (None: inherit).
+    """
     base = os.environ if env is None else env
     if GIT_HEAD_MOVE_CMDS.isdisjoint(args) or ENV_IN_PTEST in base:
         return env
