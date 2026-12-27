@@ -220,24 +220,24 @@ BULLET = re.compile(
 )
 
 
-def _new_form_waves(rows: list[dict]) -> dict[str, int]:
-    """-> {task id: wave} of a new-form stage: 1 plus the largest wave of its depends; a task with no depends is wave 1.
-    A depends on a task outside the stage counts as wave 0. A cycle is left at the wave its known depends give, so check_stage flags it."""
+def depth_of(rows: list[dict]) -> dict[str, int]:
+    """-> {task id: depth} of the tasks ROWS (dicts with `id` and `depends`): 1 plus the largest depth of its depends; a task with no depends is depth 1.
+    A depends on a task outside the rows is ignored. A cycle is left at the depth its known depends give, so check_stage flags it."""
     known = {r["id"] for r in rows}
     pending = {r["id"]: [x for x in r["depends"] if x in known] for r in rows}
-    waves: dict[str, int] = {}
+    depths: dict[str, int] = {}
     while pending:
-        ready = [t for t, ds in pending.items() if all(x in waves for x in ds)]
+        ready = [t for t, ds in pending.items() if all(x in depths for x in ds)]
         if not ready:
             ready = list(pending)  # a cycle: take what the known depends give
         for t in ready:
-            waves[t] = 1 + max((waves[x] for x in pending.pop(t) if x in waves), default=0)
-    return waves
+            depths[t] = 1 + max((depths[x] for x in pending.pop(t) if x in depths), default=0)
+    return depths
 
 
 def read_entries(d) -> list[dict]:
     """-> ordered list of {id, title, owner, wave, review, type, depends[], depends_written[]} from the TASKS.md bullets plan.py wrote.
-    New form: depends are the explicit ids and the wave is derived (_new_form_waves). Old form: the written wave, and the depends of
+    New form: depends are the explicit ids and the wave is derived (depth_of). Old form: the written wave, and the depends of
     graph_legacy.effective_depends. `depends_written` is what the bullet carries: the explicit ids, which `write_tasks` persists;
     the old-form derived depends stay in memory only."""
     from .graph_legacy import effective_depends, is_new_form  # local: tasks imports this module, so a top-level import is a cycle
@@ -262,9 +262,9 @@ def read_entries(d) -> list[dict]:
                 }
             )
     if new:
-        waves = _new_form_waves(rows)
+        depths = depth_of(rows)
         for r in rows:
-            r["wave"] = waves[r["id"]]
+            r["wave"] = depths[r["id"]]
     else:
         legacy = effective_depends(parse_tasks(tasks_path(d)))
         for r in rows:
