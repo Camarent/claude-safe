@@ -13,7 +13,7 @@ from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, cli_wave_ask, cli_wave_status, driver
+from pipeline import cli_orch, cli_wave, cli_wave_ask, cli_wave_status, driver
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -142,6 +142,39 @@ class OrchInprocOutput(unittest.TestCase):
         self.assertEqual(r["action"], "ask_main")
         self.assertIn("state file corrupt", r["message"])
         self.assertNotIn("heartbeat", r["message"])
+
+
+class LiveEventsEmit(unittest.TestCase):
+    """_LiveEvents._emit: an event counts as printed only once its line reached the stream."""
+
+    def test_failed_write_is_retried_not_double_counted(self):
+        d = tracked_mkdtemp()
+        log = os.path.join(d, "orch.jsonl")
+        with open(log, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"ev": "dispatch", "task": "build-a"}) + "\n")
+            f.write(json.dumps({"ev": "dispatch", "task": "build-b"}) + "\n")
+
+        class FlakyOut(io.StringIO):
+            fail_next = True
+
+            def write(self, s):
+                if self.fail_next:
+                    self.fail_next = False
+                    raise OSError("stream gone")
+                return super().write(s)
+
+        out = FlakyOut()
+        live = cli_wave._LiveEvents(log, printed=0, out=out)
+        with self.assertRaises(OSError):
+            live._emit(quiet=False)
+        self.assertEqual(live.printed, 0)  # the first line never reached out: nothing counts as printed
+
+        live._emit(quiet=False)  # retry: both events print once each
+        self.assertEqual(live.printed, 2)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("build-a", lines[0])
+        self.assertIn("build-b", lines[1])
 
 
 if __name__ == "__main__":
