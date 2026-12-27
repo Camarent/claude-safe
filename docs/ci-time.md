@@ -37,7 +37,7 @@ From run 52159964488 (success, `fix(pipeline)` commit). Job total 862 s. Jobs `p
 
 23 of 25 runs failed. Every log was retrievable; none `not recoverable`. Runs are grouped when the failing set is equal. Each line names the failing test file, or the failing step.
 
-Group A, 9 runs (52153399365, 52154709597, 52155342568, 52156086296, 52156274417, 52156694881, 52156755298, 52157341024, 52157468331): `test_no_task_waves.py` (test run in `cov`). The docs `practices/orch-pipeline.md` and `modules/fixer.md` hold a word the test forbids (`waves`, `merge-w1`).
+Group A, 9 runs (52153399365, 52154709597, 52155342568, 52156086296, 52156274417, 52156694881, 52156755298, 52157341024, 52157468331): `test_no_task_waves.py` (test run in `cov`). The docs `practices/orch-pipeline.md` and `modules/fixer.md` hold a retired batch word that the test forbids.
 
 Group B, 2 runs (52151900026, 52153350221): `test_no_task_waves.py`, `test_doc_size.py`, `test_keep_reason_gate.py`, `test_pipeline_readme.py`, `test_fixer_missed_stops.py` (test run in `cov`).
 
@@ -60,9 +60,9 @@ Group J, 1 run (52162133973, `build(deps-dev)` bump, latest): step `checks`, myp
 Causes, one line each:
 - `test_keep_reason_gate.py`: a `# noqa: BLE001` suppression in `agent-pipeline/tools/tests/test_slot_scheduler.py` has no keep reason.
 - `test_doc_size.py`: the pipeline doc holds more than its list heading.
-- `test_pipeline_readme.py`: glossary term `Wave` has no entry.
-- `test_fixer_missed_stops.py`: a section does not name both asks (`merge-w1`).
-- `test_no_task_waves.py`: banned word `waves` or `merge-w1` in `orch-pipeline.md` and `fixer.md`.
+- `test_pipeline_readme.py`: the glossary term for the old batch name has no entry.
+- `test_fixer_missed_stops.py`: a section does not name both merge asks.
+- `test_no_task_waves.py`: a retired batch word or batch merge id in `orch-pipeline.md` and `fixer.md`.
 - `test_module_shape.py`: import cycle `pipeline.plan_files` / `pipeline.graph_legacy` and `plan_files.py` over the line limit (549 and 578 lines in two runs).
 - `test_branch_leak.py`: file holds only pytest-style functions; the unittest runner runs 0 tests and reports FAILED.
 - `test_plan_check_worktree_path.py`: `test_stage_result_same_under_worktree_path`: the prereq warning differs between the plain and the worktree path.
