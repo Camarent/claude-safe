@@ -1,0 +1,91 @@
+"""Old-form reader: turns a plan's TASKS.md (old wave form or new `Graph: depends` form) and the
+merge dispatches of an orch.jsonl into the new form: `depends` per task, batch keys per merge step."""
+
+import itertools
+import os
+import re
+from dataclasses import dataclass
+
+from .configuration import EV_DISPATCH, EV_SKIP, MERGE_STEP_PREFIX
+from .tasks import _add_depends, _task_row, parse_tasks
+from .util import read_text
+
+NEW_FORM_LINE = re.compile(r"^\s*Graph\s*:\s*depends\s*$", re.I | re.M)  # the header line that marks a plan in the new form
+MERGE_STEP = re.compile(
+    rf"{re.escape(MERGE_STEP_PREFIX)}(\d+)(?:-(late|p)(\d*))?"
+)  # <prefix><N> (base), <prefix><N>-late[k], <prefix><N>-p[k]; other ladder ids do not match
+
+
+@dataclass(frozen=True, slots=True)
+class MergeBatch:
+    """One merge batch key of a wave: `w<N>` for the base merge, `w<N>-late<k>` or `w<N>-p<k>` for the later ones."""
+
+    key: str
+    wave: int
+    step: str
+    members: tuple[str, ...]
+    closed: bool
+
+
+def is_new_form(tasks_text: str) -> bool:
+    """True when the TASKS.md text has the header line `Graph: depends`."""
+    return NEW_FORM_LINE.search(tasks_text) is not None
+
+
+def _new_form_tasks(tasks_text: str) -> list[dict]:
+    """-> the tasks of a new-form TASKS.md: id and depends from the task rows and their Depends lines; no wave is read or derived."""
+    rows: list[dict] = []
+    cur = None
+    for line in tasks_text.splitlines():
+        row = _task_row(line)
+        if row:
+            row.setdefault("depends", [])
+            rows.append(row)
+            cur = row
+        if cur:
+            _add_depends(cur, line)
+    return rows
+
+
+def read_tasks(tasks_md) -> list[dict]:
+    """-> the plan's tasks. New form: `depends` from the Depends lines, no wave.
+    Old form: the parse_tasks output, unchanged (its waves and explicit depends only)."""
+    if not os.path.exists(tasks_md):
+        return []  # brief-only stage: the architect writes TASKS.md later
+    text = read_text(tasks_md)
+    if is_new_form(text):
+        return _new_form_tasks(text)
+    return parse_tasks(tasks_md)
+
+
+def effective_depends(tasks: list[dict]) -> dict[str, tuple[str, ...]]:
+    """-> {task id: ids it waits for} of an old-form task list.
+    Explicit Depends lines are used when the plan has any (C2); a plan with none: each task waits
+    for every task of the wave before its own (C3). Every task of a later wave also waits for each
+    manual step of an earlier wave (C4)."""
+    waves = sorted({t["wave"] for t in tasks})
+    before = {later: [t["id"] for t in tasks if t["wave"] == earlier] for earlier, later in itertools.pairwise(waves)}
+    plan_has_depends = any("depends" in t for t in tasks)
+    manual = [t for t in tasks if t.get("manual")]
+    out: dict[str, tuple[str, ...]] = {}
+    for t in tasks:
+        ids = list(t.get("depends", [])) if plan_has_depends else list(before.get(t["wave"], []))
+        ids += [m["id"] for m in manual if m["wave"] < t["wave"] and m["id"] not in ids]
+        out[t["id"]] = tuple(ids)
+    return out
+
+
+def merge_batches(evs: list[dict], tasks: list[dict]) -> list[MergeBatch]:
+    """-> one MergeBatch per batch key in the log, first dispatch first.
+    Members: the dispatch's `tasks` field, else the tasks of its wave. A skip of `merge-w<N>` closes every batch of wave N."""
+    skipped = {int(m[1]) for e in evs if e["ev"] == EV_SKIP for m in [MERGE_STEP.fullmatch(str(e.get("task", "")))] if m and m[2] is None}
+    found: dict[str, MergeBatch] = {}
+    for e in evs:
+        m = MERGE_STEP.fullmatch(str(e.get("task", ""))) if e["ev"] == EV_DISPATCH else None
+        if not m:
+            continue
+        wave = int(m[1])
+        key = f"w{wave}" if m[2] is None else f"w{wave}-{m[2]}{int(m[3] or 1)}"
+        members = e["tasks"] if "tasks" in e else [t["id"] for t in tasks if t.get("wave") == wave]
+        found[key] = MergeBatch(key, wave, e["task"], tuple(members), wave in skipped)
+    return list(found.values())

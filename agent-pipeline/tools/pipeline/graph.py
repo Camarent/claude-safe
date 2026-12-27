@@ -22,6 +22,7 @@ from .configuration import (
     work_branch,
 )
 from .graph_batch import dispatch_batch, merge_waves, open_manual
+from .graph_legacy import read_tasks
 from .graph_retro import retro_phases
 from .phases import final_phases
 from .plan_files import earlier_phase_tasks_mds, is_finish_phase
@@ -406,7 +407,7 @@ def decide(a) -> dict:
     """Waves first (dev -> reviewer per task, parallel inside a wave, merger after each wave), then tests, docs, audits and the fix cycle."""
     w, log = paths(a)
     tm = os.path.join(w, TASKS_FILE)
-    tasks = parse_tasks(tm)
+    tasks = read_tasks(tm)
     evs = read_jsonl(log)
     a = Run.of(a).at(orch_events=evs, wt_memo={})  # the whole log for counts that history() resets; a per-call cache of git answers (the log is the cache key)
     problem = _task_list_problem(a, tm, tasks, evs)
