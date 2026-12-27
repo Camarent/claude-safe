@@ -3,8 +3,9 @@ Every call carries the safe.directory setting (repos may be owned by another uid
 
 import re
 import subprocess
+import time
 
-from .configuration import GIT_SAFE_DIR_ARGS, GIT_TIMEOUT_S
+from .configuration import GIT_LOCK_MARKERS, GIT_LOCK_RETRY_CMDS, GIT_LOCK_RETRY_MAX, GIT_LOCK_RETRY_S, GIT_SAFE_DIR_ARGS, GIT_TIMEOUT_S
 
 
 def run(repo, *args, timeout=GIT_TIMEOUT_S, stdin_text=None, env=None) -> subprocess.CompletedProcess:
@@ -21,6 +22,47 @@ def run(repo, *args, timeout=GIT_TIMEOUT_S, stdin_text=None, env=None) -> subpro
     )
 
 
+def run_stream(repo, *args, timeout=GIT_TIMEOUT_S) -> subprocess.CompletedProcess:
+    """`run` with stdout left on the terminal (a commit's hook output shows as it runs).
+    stderr is captured, so the caller can read a lock failure and print it."""
+    return subprocess.run(
+        ["git", *GIT_SAFE_DIR_ARGS, "-C", repo, *args],
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+        timeout=timeout,
+        check=False,
+    )
+
+
+def _lock_retried(args) -> bool:
+    """True when the git call is one of GIT_LOCK_RETRY_CMDS (a commit, a worktree add)."""
+    return any(tuple(args[: len(cmd)]) == cmd for cmd in GIT_LOCK_RETRY_CMDS)
+
+
+def is_lock_failure(r) -> bool:
+    """True when git failed because a lock file is held: the text names `index.lock` or an `Unable to create` message."""
+    text = f"{r.stdout or ''}{r.stderr or ''}"
+    return r.returncode != 0 and any(marker in text for marker in GIT_LOCK_MARKERS)
+
+
+def run_locked(repo, *args, timeout=GIT_TIMEOUT_S, env=None, runner=None, sleep=None) -> subprocess.CompletedProcess:
+    """`run` for a call that may meet a lock file: a commit or worktree add that fails on a lock is tried again,
+    up to GIT_LOCK_RETRY_MAX times, GIT_LOCK_RETRY_S apart. After the last try the last result is returned unchanged;
+    no other call is retried, and no lock file is ever deleted. RUNNER (default `run`) and SLEEP (default `time.sleep`)
+    are injected by tests."""
+    call = runner or run
+    pause = sleep or time.sleep
+    kw = {} if env is None else {"env": env}  # env only when given: fakes of `run` take none
+    r = call(repo, *args, timeout=timeout, **kw)
+    for _ in range(GIT_LOCK_RETRY_MAX if _lock_retried(args) else 0):
+        if not is_lock_failure(r):
+            break
+        pause(GIT_LOCK_RETRY_S)
+        r = call(repo, *args, timeout=timeout, **kw)
+    return r
+
+
 def raw_out(repo, *args, timeout=GIT_TIMEOUT_S) -> bytes:
     """stdout of a git call as BYTES (a diff must keep CRLF and non-UTF-8 text as they are; `run` decodes). Raises subprocess.CalledProcessError on a non-zero exit, subprocess.TimeoutExpired on a timeout."""
     return subprocess.run(["git", *GIT_SAFE_DIR_ARGS, "-C", repo, *args], capture_output=True, timeout=timeout, check=True).stdout
@@ -29,7 +71,7 @@ def raw_out(repo, *args, timeout=GIT_TIMEOUT_S) -> bytes:
 def out(repo, *args, timeout=GIT_TIMEOUT_S, check=True) -> str:
     """stdout (trailing newline stripped) of a git call; RuntimeError with git's own message when it times out or (check) fails."""
     try:
-        r = run(repo, *args, timeout=timeout)
+        r = run_locked(repo, *args, timeout=timeout)
     except subprocess.TimeoutExpired as e:  # a merge killed mid-way may leave a nested repo half-merged: say so, do not trace back
         raise RuntimeError(f"git {' '.join(args)} in {repo} timed out after {e.timeout:.0f} s; check the repo for a half-done merge before retrying") from e
     if check and r.returncode:
@@ -40,15 +82,14 @@ def out(repo, *args, timeout=GIT_TIMEOUT_S, check=True) -> str:
 
 def try_out(repo, *args, timeout=GIT_TIMEOUT_S) -> str | None:
     """stdout of a git call, None when it fails (callers decide what a failure means)."""
-    r = run(repo, *args, timeout=timeout)
+    r = run_locked(repo, *args, timeout=timeout)
     return r.stdout if r.returncode == 0 else None
 
 
 def try_run(repo, *args, timeout=GIT_TIMEOUT_S, env=None) -> subprocess.CompletedProcess | None:
     """`run`, but None when git cannot start or times out (no exception)."""
     try:
-        # env only when given: tests replace `run` with fakes that take no env
-        return run(repo, *args, timeout=timeout, **({} if env is None else {"env": env}))
+        return run_locked(repo, *args, timeout=timeout, env=env)
     except (OSError, subprocess.SubprocessError):
         return None
 

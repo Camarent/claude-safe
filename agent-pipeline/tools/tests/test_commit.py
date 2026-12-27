@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -28,6 +29,12 @@ class CommitTest(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_commit_goes_through_run_locked(self):
+        ok = subprocess.CompletedProcess(["git"], 0, "", "")
+        with unittest.mock.patch.object(commit.gitx, "run_locked", return_value=ok) as locked:
+            self.assertEqual(commit.main(["--subject", "feat(tools): add x", "--dir", self.d]), 0)
+        self.assertEqual(locked.call_args.args[1:3], ("commit", "-m"))
 
     def test_good_subject_has_trailer(self):
         rc = commit.main(["--subject", "feat(tools): add x", "--body", "why", "--dir", self.d])
