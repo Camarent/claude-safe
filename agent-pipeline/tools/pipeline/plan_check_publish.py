@@ -27,6 +27,7 @@ from .plan_check_task import workspace
 from .plan_files import declared_ui, is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, title_says_ui, wave_conflict
 from .plan_lint import classify_shared
 from .plan_rules_done import same_plan_path
+from .plan_rules_gates import transitive_deps
 from .plan_wave_chain import depends_closure
 from .task_text import has_e2e_task, is_audit_fix
 from .tasks import parse_flags
@@ -62,20 +63,19 @@ def listings(d, ents) -> dict[str, list[tuple[str, str]]]:
 
 
 def shared_warnings(d, ents) -> list[str]:
-    """`shared:` warning (never fails a check), once per file and wave where SHARED_WAVE_MIN or more tasks of that one wave list it: those tasks must run in one wave, so they chain or collide. Tasks of different waves never share a wave, so they give no warning. A file listed by SHARED_MIN or more tasks that is a `shared-file:` error is left to that error. Silent for a line-based file all its tasks of the wave list as `(rows)`, and for a directory or glob entry (plan_lint.classify_shared)."""
-    waves = {e["id"]: e["wave"] for e in ents}
+    """`shared:` warning (never fails a check), once per file where SHARED_WAVE_MIN or more tasks that list it have no depends path between them, directly or through others (plan_rules_gates.transitive_deps): those tasks run side by side and may chain or collide. Tasks ordered by a depends path give no warning. A file listed by SHARED_MIN or more tasks that is a `shared-file:` error is left to that error. Silent for a line-based file all its tasks of the group list as `(rows)`, and for a directory or glob entry (plan_lint.classify_shared)."""
+    closures = {e["id"]: transitive_deps(ents, e["id"]) for e in ents}
     out = []
     for f, es in listings(d, ents).items():
         if len(es) >= SHARED_MIN and classify_shared(f, [m for _, m in es]) == "error":
             continue
-        for wave in sorted({waves[t] for t, _ in es}):
-            same = [(t, m) for t, m in es if waves[t] == wave]
-            if not classify_shared(f, [m for _, m in same], SHARED_WAVE_MIN):
-                continue
-            ids = ", ".join(t for t, _ in same)
-            out.append(
-                f"shared: {f} is listed by {ids} ({len(same)} tasks in wave {wave}): give it one owner task or per-feature files so they can share a wave; for a data file, splitting it into per-topic files as its own mass task first lets the rest run in parallel (planning.md: shared registry files)"
-            )
+        same = [(t, m) for t, m in es if any(u != t and u not in closures[t] and t not in closures[u] for u, _ in es)]
+        if not same or not classify_shared(f, [m for _, m in same], SHARED_WAVE_MIN):
+            continue
+        ids = ", ".join(t for t, _ in same)
+        out.append(
+            f"shared: {f} is listed by {ids} ({len(same)} tasks with no depends path between them): give it one owner task or per-feature files so they can run in order; for a data file, splitting it into per-topic files as its own mass task first lets the rest run in parallel (planning.md: shared registry files)"
+        )
     return out
 
 

@@ -39,8 +39,8 @@ def transitive_deps(ents, tid) -> set:
 
 
 def check_unlisted_prereq(d, e, ents) -> list[str]:
-    """`prereq:` warning (never fails a check): the task file names another task of the stage in the same wave or a later one that the task does not depend on, directly or through others. Tasks of one wave start together from the same base, so work the brief needs from such a task is not there; add it with `cs-plan edit-task --id N --depends M`, which moves the task to the wave after M (an earlier wave is merged before this task starts, so it needs no line)."""
-    tid, wave = e["id"], e["wave"]
+    """`prereq:` warning (never fails a check): the task file names another task of the stage that the task does not depend on, directly or through others, and that does not depend on it either. Work the brief needs from such a task is not there when the task starts; add the dependency with `cs-plan edit-task --id N --depends M`."""
+    tid = e["id"]
     by = {x["id"]: x for x in ents}
     body = re.split(r"(?m)^## ADDENDUM", read_text(os.path.join(d, tid + ".md")), maxsplit=1)[
         0
@@ -48,10 +48,13 @@ def check_unlisted_prereq(d, e, ents) -> list[str]:
     text = "\n".join(ln for ln in body.splitlines() if not ln.startswith(("#", "Wave:", "Pattern:", "Depends:")))
     named = {f"task-{n}" for n in TASK_MENTION_RE.findall(OTHER_SCOPE_RE.sub("", text))} - {tid}
     held = transitive_deps(ents, tid)
-    late = sorted((t for t in named if t in by and by[t]["wave"] >= wave and t not in held), key=lambda t: int(t[5:]))
+    late = sorted(
+        (t for t in named if t in by and t not in held and tid not in transitive_deps(ents, t)),
+        key=lambda t: int(t[5:]),
+    )
     return (
         [
-            f"{PREREQ_WARN_PREFIX} {tid}: names {', '.join(late)} (same or later wave) but does not depend on it: if it needs that work, `cs-plan edit-task --id {tid[5:]} --depends {late[0][5:]}` (moves {tid} to the wave after it)"
+            f"{PREREQ_WARN_PREFIX} {tid}: names {', '.join(late)} but does not depend on it: if it needs that work, `cs-plan edit-task --id {tid[5:]} --depends {late[0][5:]}`"
         ]
         if late
         else []
@@ -63,30 +66,20 @@ def is_docs_path(path) -> bool:
 
 
 def check_docs_wave(d, e, ents) -> list[str]:
-    """`docs-wave:` error: every Predicted path of the task is a docs path (`*.md` or under `docs/`) and a code task of the same wave is not among its dependencies, direct or through others. The docs then run beside the code they describe and may read it before it lands; add the dependency with `cs-plan edit-task --id N --depends M`, which moves the docs task to the wave after M."""
-    tid, wave = e["id"], e["wave"]
+    """`docs-wave:` error: every Predicted path of the task is a docs path (`*.md` or under `docs/`) and no code task of the stage has a depends path to or from it, direct or through others. The docs then stand apart from the code they describe; add a dependency with `cs-plan edit-task --id N --depends M`."""
+    tid = e["id"]
     own = paths_in(read_text(os.path.join(d, tid + ".md")))
     if not own or not all(is_docs_path(p) for p in own):
         return []
     held = transitive_deps(ents, tid)
-    code = sorted(
-        (
-            x["id"]
-            for x in ents
-            if x["wave"] == wave
-            and x["id"] != tid
-            and x["id"] not in held
-            and any(not is_docs_path(p) for p in paths_in(read_text(os.path.join(d, x["id"] + ".md"))))
-        ),
-        key=lambda t: int(t[5:]),
-    )
-    return (
-        [
-            f"{DOCS_WAVE_PREFIX} {tid}: all Predicted paths are docs but {', '.join(code)} (same wave, code) is not a dependency: if the docs need that work, `cs-plan edit-task --id {tid[5:]} --depends {code[0][5:]}` (moves {tid} to the wave after it)"
-        ]
-        if code
-        else []
-    )
+    code = [x["id"] for x in ents if x["id"] != tid and any(not is_docs_path(p) for p in paths_in(read_text(os.path.join(d, x["id"] + ".md"))))]
+    linked = [t for t in code if t in held or tid in transitive_deps(ents, t)]
+    if not code or linked:
+        return []
+    unlinked = sorted(code, key=lambda t: int(t[5:]))
+    return [
+        f"{DOCS_WAVE_PREFIX} {tid}: all Predicted paths are docs but no depends path joins it to a code task ({', '.join(unlinked)}): if the docs need that work, `cs-plan edit-task --id {tid[5:]} --depends {unlinked[0][5:]}`"
+    ]
 
 
 DOCS_LINE_RE = re.compile(r"^\s*docs\s*:\s*\S", re.I | re.M)

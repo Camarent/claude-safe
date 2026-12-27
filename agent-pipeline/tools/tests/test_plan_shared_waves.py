@@ -1,4 +1,4 @@
-"""shared: warning counts the tasks of one wave only: tasks of different waves never run together, so they do not share."""
+"""shared: warning counts the tasks with no depends path between them: tasks ordered by depends never run side by side, so they do not share."""
 
 import os
 import shutil
@@ -24,42 +24,42 @@ class SharedWavesTest(unittest.TestCase):
         self.d = os.path.join(self.root, ".work", "s")
         os.makedirs(self.d)
 
-    def stage(self, waves, path=DOC):
-        """waves: one wave number per task (task-1, task-2, ...); every task lists PATH. -> the ents list."""
+    def stage(self, depends, path=DOC):
+        """depends: the depends ids of each task (task-1, task-2, ...), as task numbers; every task lists PATH. -> the ents list."""
         ents = []
-        for i, wave in enumerate(waves, start=1):
+        for i, dep in enumerate(depends, start=1):
             with open(os.path.join(self.d, f"task-{i}.md"), "w", encoding="utf-8") as f:
                 f.write(f"# T{i}\nPredicted paths: {path}, src/f{i}.py\n")
-            ents.append({"id": f"task-{i}", "wave": wave})
+            ents.append({"id": f"task-{i}", "depends": [f"task-{n}" for n in dep]})
         return ents
 
-    def test_three_tasks_in_three_waves_give_no_warning(self):
-        self.assertEqual(plan_check_publish.shared_warnings(self.d, self.stage([1, 2, 3])), [])
+    def test_three_tasks_in_a_depends_chain_give_no_warning(self):
+        self.assertEqual(plan_check_publish.shared_warnings(self.d, self.stage([[], [1], [2]])), [])
 
-    def test_two_tasks_in_one_wave_give_one_warning(self):
-        got = plan_check_publish.shared_warnings(self.d, self.stage([1, 1]))
+    def test_two_unordered_tasks_give_one_warning(self):
+        got = plan_check_publish.shared_warnings(self.d, self.stage([[], []]))
         self.assertEqual(len(got), 1)
-        want = f"shared: {DOC} is listed by {ids(1, 2)} (2 tasks in wave 1)"
+        want = f"shared: {DOC} is listed by {ids(1, 2)} (2 tasks with no depends path between them)"
         self.assertIn(want, got[0])
         self.assertEqual(plan_check.errors_of(got), [])
 
-    def test_only_the_wave_holding_two_warns(self):
-        got = plan_check_publish.shared_warnings(self.d, self.stage([1, 1, 2]))
+    def test_only_the_unordered_tasks_warn(self):
+        got = plan_check_publish.shared_warnings(self.d, self.stage([[], [1], [1]]))
         self.assertEqual(len(got), 1)
-        want = f"shared: {DOC} is listed by {ids(1, 2)} (2 tasks in wave 1)"
+        want = f"shared: {DOC} is listed by {ids(2, 3)} (2 tasks with no depends path between them)"
         self.assertIn(want, got[0])
 
-    def test_registry_file_in_two_tasks_of_one_wave_gives_one_warning(self):
+    def test_registry_file_in_two_unordered_tasks_gives_one_warning(self):
         path = "src/edited-ids.js"
-        got = plan_check_publish.shared_warnings(self.d, self.stage([1, 1], path=path))
+        got = plan_check_publish.shared_warnings(self.d, self.stage([[], []], path=path))
         self.assertEqual(len(got), 1)
-        want = f"shared: {path} is listed by {ids(1, 2)} (2 tasks in wave 1)"
+        want = f"shared: {path} is listed by {ids(1, 2)} (2 tasks with no depends path between them)"
         self.assertIn(want, got[0])
 
-    def test_three_tasks_in_one_wave_give_one_warning(self):
-        got = plan_check_publish.shared_warnings(self.d, self.stage([2, 2, 2]))
+    def test_three_unordered_tasks_give_one_warning(self):
+        got = plan_check_publish.shared_warnings(self.d, self.stage([[], [], []]))
         self.assertEqual(len(got), 1)
-        self.assertIn("(3 tasks in wave 2)", got[0])
+        self.assertIn("(3 tasks with no depends path between them)", got[0])
 
 
 if __name__ == "__main__":

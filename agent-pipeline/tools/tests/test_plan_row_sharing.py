@@ -33,7 +33,7 @@ class RowSharingTest(unittest.TestCase):
     def task(self, n, paths, wave, extra=""):
         with open(os.path.join(self.d, f"task-{n}.md"), "w", encoding="utf-8") as f:
             f.write(f"# T{n}\nPredicted paths: {paths}\n{extra}")
-        return {"id": f"task-{n}", "wave": wave}
+        return {"id": f"task-{n}", "wave": wave, "depends": []}
 
     def clash(self, p1, p2):
         return plan_check_publish.overlap_problems(self.d, [self.task(1, p1, 1), self.task(2, p2, 1)])

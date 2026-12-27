@@ -1,4 +1,4 @@
-"""plan check `docs-wave:` error: a docs-only task beside a code task of its wave without a dependency (synthetic stage)."""
+"""plan check `docs-wave:` error: a docs-only task with no depends path to or from a code task (synthetic stage)."""
 
 import os
 import sys
@@ -16,49 +16,50 @@ def tid(n):
     return "task-" + str(n)
 
 
-CODE, DOCS_SAME_WAVE, DOCS_WITH_DEP, DOCS_ALONE, CODE_ONLY = (tid(n) for n in (1, 2, 3, 4, 5))
+CODE, DOCS_UNLINKED, DOCS_WITH_DEP, DOCS_BEFORE_CODE, CODE_AFTER_DOCS = (tid(n) for n in (1, 2, 3, 4, 5))
 
 
 class DocsWave(unittest.TestCase):
     def setUp(self):
         self.d = tracked_mkdtemp()
         self.ents = [
-            {"id": CODE, "wave": 1, "depends": []},  # code
-            {"id": DOCS_SAME_WAVE, "wave": 1, "depends": []},  # docs, same wave as the code task, no depends
-            {"id": DOCS_WITH_DEP, "wave": 1, "depends": [CODE, CODE_ONLY]},  # docs, depends on both code tasks
-            {"id": DOCS_ALONE, "wave": 2, "depends": []},  # docs, alone in its wave
-            {"id": CODE_ONLY, "wave": 1, "depends": []},  # code only, same wave as the code task
+            {"id": CODE, "depends": []},  # code
+            {"id": DOCS_UNLINKED, "depends": []},  # docs, no depends path to or from any code task
+            {"id": DOCS_WITH_DEP, "depends": [CODE, CODE_AFTER_DOCS]},  # docs, depends on code tasks
+            {"id": DOCS_BEFORE_CODE, "depends": []},  # docs, a code task depends on it
+            {"id": CODE_AFTER_DOCS, "depends": [DOCS_BEFORE_CODE]},  # code, after the docs
         ]
         self.write(CODE, "src/app.py")
-        self.write(DOCS_SAME_WAVE, "docs/guide.md")
+        self.write(DOCS_UNLINKED, "docs/guide.md")
         self.write(DOCS_WITH_DEP, "README.md")
-        self.write(DOCS_ALONE, "docs/api.md")
-        self.write(CODE_ONLY, "src/other.py")
+        self.write(DOCS_BEFORE_CODE, "docs/api.md")
+        self.write(CODE_AFTER_DOCS, "src/other.py")
 
     def write(self, t, paths):
-        Path(self.d, t + ".md").write_text(f"# {t}: title\nWave: W1\nPredicted paths: {paths}\nTest: t\n", encoding="utf-8")
+        Path(self.d, t + ".md").write_text(f"# {t}: title\nPredicted paths: {paths}\nTest: t\n", encoding="utf-8")
 
     def check(self, t):
         return plan_rules_gates.check_docs_wave(self.d, next(e for e in self.ents if e["id"] == t), self.ents)
 
-    def test_a_docs_only_task_beside_a_code_task_without_a_dependency_is_an_error(self):
-        got = self.check(DOCS_SAME_WAVE)
+    def test_a_docs_only_task_with_no_depends_path_to_a_code_task_is_an_error(self):
+        got = self.check(DOCS_UNLINKED)
         self.assertEqual(len(got), 1)
-        self.assertTrue(got[0].startswith(f"{DOCS_WAVE_PREFIX} {DOCS_SAME_WAVE}"))
+        self.assertTrue(got[0].startswith(f"{DOCS_WAVE_PREFIX} {DOCS_UNLINKED}"))
         self.assertIn(CODE, got[0])
         self.assertIn("--depends 1", got[0])
+        self.assertNotIn(" wave", got[0])
         self.assertEqual(plan_check.errors_of(got), got)  # an error: not filtered out as a warning
 
-    def test_a_docs_task_that_depends_on_the_code_task_is_fine(self):
+    def test_a_docs_task_that_depends_on_a_code_task_is_fine(self):
         self.assertEqual(self.check(DOCS_WITH_DEP), [])
 
-    def test_a_docs_task_alone_in_its_wave_is_fine(self):
-        self.assertEqual(self.check(DOCS_ALONE), [])
+    def test_a_docs_task_that_a_code_task_depends_on_is_fine(self):
+        self.assertEqual(self.check(DOCS_BEFORE_CODE), [])
 
     def test_a_code_only_task_is_fine(self):
         self.assertEqual(self.check(CODE), [])
-        self.assertEqual(self.check(CODE_ONLY), [])
+        self.assertEqual(self.check(CODE_AFTER_DOCS), [])
 
     def test_a_task_with_one_code_path_among_docs_is_not_a_docs_task(self):
-        self.write(DOCS_SAME_WAVE, "docs/guide.md, src/app.py")
-        self.assertEqual(self.check(DOCS_SAME_WAVE), [])
+        self.write(DOCS_UNLINKED, "docs/guide.md, src/app.py")
+        self.assertEqual(self.check(DOCS_UNLINKED), [])

@@ -10,6 +10,7 @@ from .configuration import (
     openapi_pin,
     project,
 )
+from .plan_rules_gates import transitive_deps
 from .plan_testcmd import TEST_LINE_RE, test_values
 from .util import read_text
 
@@ -25,7 +26,7 @@ def _runs_pin(text, pin_test) -> bool:
 
 
 def check_openapi_pin(d, e, ents, workspace) -> list[str]:
-    """`openapi-pin:` error for one task E (an entry of ENTS, with `id` and `wave`): it adds an API route, its Test: line runs the pin test of the project's `openapi_pin` setting, and no other task with the regenerating marker text runs in an earlier wave. Off when the setting is absent or empty."""
+    """`openapi-pin:` error for one task E (an entry of ENTS, with `id` and `depends`): it adds an API route, its Test: line runs the pin test of the project's `openapi_pin` setting, and no task it depends on, directly or through others, carries the regenerating marker text. Off when the setting is absent or empty."""
     pin = openapi_pin(project(workspace))
     if pin is None:
         return []
@@ -33,9 +34,9 @@ def check_openapi_pin(d, e, ents, workspace) -> list[str]:
     prose = _task_text(d, e["id"])
     if pin["marker"] in prose or not re.search(OPENAPI_PIN_ROUTE_RE, prose) or not _runs_pin(raw, pin["test"]):
         return []
-    regen_before = [x["id"] for x in ents if x["id"] != e["id"] and x["wave"] < e["wave"] and pin["marker"] in _task_text(d, x["id"])]
-    if regen_before:
+    held = transitive_deps(ents, e["id"])
+    if any(pin["marker"] in _task_text(d, x["id"]) for x in ents if x["id"] in held):
         return []
     return [
-        f"{OPENAPI_PIN_PREFIX} {e['id']}: adds an API route and its Test runs the pin `{pin['test']}` before any task with `{pin['marker']}` (the regeneration) in an earlier wave: give the regeneration to a script step after each route task, or deselect the pin in the Test line"
+        f"{OPENAPI_PIN_PREFIX} {e['id']}: adds an API route and its Test runs the pin `{pin['test']}` without depending on any task with `{pin['marker']}` (the regeneration): give the regeneration to a script step after each route task, or deselect the pin in the Test line"
     ]

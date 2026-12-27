@@ -33,10 +33,10 @@ class LintBase(unittest.TestCase):
     def task(self, n, paths, wave=1, extra=""):
         with open(os.path.join(self.d, f"task-{n}.md"), "w", encoding="utf-8") as f:
             f.write(f"# T{n}\nPredicted paths: {paths}\n{extra}")
-        return {"id": f"task-{n}", "wave": wave}
+        return {"id": f"task-{n}", "wave": wave, "depends": []}
 
     def shared(self, *paths):
-        ents = [self.task(i + 1, p) for i, p in enumerate(paths)]  # one wave: the shared: warning counts a wave's tasks
+        ents = [self.task(i + 1, p) for i, p in enumerate(paths)]  # no depends between them: the shared: warning counts them
         return plan_lint.shared_file_errors(plan_check_publish.listings(self.d, ents)), plan_check_publish.shared_warnings(self.d, ents)
 
 
