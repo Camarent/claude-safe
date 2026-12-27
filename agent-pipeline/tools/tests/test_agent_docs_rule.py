@@ -1,6 +1,7 @@
 """Agent files follow the docs practice: devs and reviewers never edit docs, nothing points at the generated index, scout and docs-writer locate code with lp nav."""
 
 import os
+import re
 import sys
 import unittest
 
@@ -10,6 +11,18 @@ from pipeline.plan_files import TASK_TYPES
 
 AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agents")
 FIVE = ("dev.md", "reviewer.md", "architect.md", "docs-writer.md", "scout.md")
+PIPELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+PLAN_DOCS = (
+    "practices/driver-runbook.md",
+    "practices/lead-rules.md",
+    "practices/branches.md",
+    "commands/run-feature.md",
+    "skills/prepare-repo/SKILL.md",
+    "ORCHESTRATOR.md",
+)
+# A task wave or a wave step name. Code identifiers and tool names (`cs-wave`, `merge_wave.py`, `wave.py`) are not matched.
+WAVE_WORD = re.compile(r"(?<![-_\w./])[Ww]aves?\b(?!\.py)|merge-w|fix-gate-w|merge-fix-w|--close-wave|--wave\b")
+OLD_FORM = re.compile(r"\bold\b", re.IGNORECASE)  # a line that says it is about old-form plans or stages may keep the wave words
 
 
 def read(name):
@@ -46,6 +59,15 @@ class AgentDocsRule(unittest.TestCase):
             text = read(name)
             self.assertIn("lp nav outline FILE", text, name)
             self.assertIn("lp nav symbols NAME", text, name)
+
+    def test_plan_docs_speak_of_batches_not_waves(self):
+        hits = []
+        for rel in PLAN_DOCS:
+            with open(os.path.join(PIPELINE, rel), encoding="utf-8") as f:
+                for line in f:
+                    if WAVE_WORD.search(line) and not OLD_FORM.search(line):
+                        hits.append(f"{rel}: {line.strip()}")
+        self.assertEqual(hits, [])
 
     def test_no_agent_file_mentions_the_index(self):
         for name in FIVE:
