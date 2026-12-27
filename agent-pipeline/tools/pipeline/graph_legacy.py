@@ -52,8 +52,17 @@ def is_new_form(tasks_text: str) -> bool:
     return NEW_FORM_LINE.search(tasks_text) is not None
 
 
-def _new_form_tasks(tasks_text: str) -> list[dict]:
-    """-> the tasks of a new-form TASKS.md: id and depends from the task rows and their Depends lines; no wave is read or derived."""
+def add_task_file_depends(row: dict, task_dir: str) -> None:
+    """Adds the ids of the `Depends:` lines of the task file <task_dir>/<id>.md to ROW's depends, no duplicates. No task file, no change."""
+    tf = os.path.join(task_dir, row["id"] + ".md")
+    if os.path.exists(tf):
+        for line in read_text(tf).splitlines():
+            add_depends(row, line)
+
+
+def _new_form_tasks(tasks_text: str, task_dir: str) -> list[dict]:
+    """-> the tasks of a new-form TASKS.md: id and depends from the task rows, their Depends lines and the Depends lines of
+    their task files in TASK_DIR; no wave is read or derived."""
     rows: list[dict] = []
     cur = None
     for line in tasks_text.splitlines():
@@ -64,17 +73,19 @@ def _new_form_tasks(tasks_text: str) -> list[dict]:
             cur = row
         if cur:
             add_depends(cur, line)
+    for row in rows:
+        add_task_file_depends(row, task_dir)
     return rows
 
 
 def read_tasks(tasks_md) -> list[dict]:
-    """-> the plan's tasks. New form: `depends` from the Depends lines, no wave.
+    """-> the plan's tasks. New form: `depends` from the Depends lines (TASKS.md and task files), no wave.
     Old form: the parse_tasks output, unchanged (its waves and explicit depends only)."""
     if not os.path.exists(tasks_md):
         return []  # brief-only stage: the architect writes TASKS.md later
     text = read_text(tasks_md)
     if is_new_form(text):
-        return _new_form_tasks(text)
+        return _new_form_tasks(text, os.path.dirname(tasks_md))
     return parse_tasks(tasks_md)
 
 

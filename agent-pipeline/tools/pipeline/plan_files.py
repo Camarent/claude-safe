@@ -195,7 +195,7 @@ def read_entries(d) -> list[dict]:
     has a wave token) from the TASKS.md bullets plan.py wrote.
     The depends are the explicit ids; in the old form they are graph_legacy.effective_depends instead. `depends_written` is what the bullet carries:
     the explicit ids, which `write_tasks` persists; the old-form derived depends stay in memory only. No wave is derived: order is the depends."""
-    from .graph_legacy import effective_depends, is_new_form  # local: tasks imports this module, so a top-level import is a cycle
+    from .graph_legacy import add_task_file_depends, effective_depends, is_new_form  # local: tasks imports this module, so a top-level import is a cycle
     from .tasks import parse_tasks
 
     text = read_text(tasks_path(d))
@@ -219,6 +219,10 @@ def read_entries(d) -> list[dict]:
         legacy = effective_depends(parse_tasks(tasks_path(d)))
         for r in rows:
             r["depends"] = list(legacy.get(r["id"], ()))
+    else:  # a task file's Depends line is an explicit depends too: written back into the bullet, so write_tasks keeps it
+        for r in rows:
+            add_task_file_depends(r, d)
+            r["depends_written"] = list(r["depends"])
     return rows
 
 

@@ -118,5 +118,23 @@ class DependsLine(unittest.TestCase):
         self.assertIn(f"## ADDENDUM\nDepends: {task_id(9)}\n", txt)
 
 
+class NewFormTaskFileDependsRead(unittest.TestCase):
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        Path(self.d, "TASKS.md").write_text(
+            "# T\nGraph: depends\n\n## Tasks\n- task-1 First - review: task\n- task-2 Second - review: task\n", encoding="utf-8"
+        )
+        Path(self.d, "task-2.md").write_text("# task-2\nDepends: task-1\n", encoding="utf-8")
+
+    def test_read_entries_takes_task_file_depends_into_bullet_depends(self):
+        ents = {e["id"]: e for e in plan_files.read_entries(self.d)}
+        self.assertEqual(ents["task-2"]["depends"], ["task-1"])
+        self.assertEqual(plan_files.written_depends(ents["task-2"]), ["task-1"])
+
+    def test_read_entries_task_without_task_file_depends_stays_empty(self):
+        ents = {e["id"]: e for e in plan_files.read_entries(self.d)}
+        self.assertEqual(ents["task-1"]["depends"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
