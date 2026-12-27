@@ -2,7 +2,8 @@
 
 Scanned: tracked markdown only (the root files except the changelog, docs/, the pipeline readme and orchestrator, and the agent, practice, command
 and skill markdown).
-Checked: inline code spans and fenced blocks. A code file is any tracked non-markdown file, tests included (a doc may name a test helper).
+Checked: inline code spans and fenced blocks. A code file is any tracked non-markdown file outside the tests and the allow
+file. A test file adds only its def, class and constant names (a doc may name a test helper, not a string a test holds).
 Each hit prints one line `<doc>: <kind> <name>`; any hit exits 1.
 - command: a `cs-` token needs a wrapper in the pipeline bin or bin-host folder; `scripts/dev.sh <sub>` needs that case in the dev script.
 - flag: a `--flag` token must occur literally in a code file.
@@ -51,6 +52,9 @@ FLAG = re.compile(r"--[a-z][a-z0-9-]*")
 SETTING = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
 SUBCOMMAND = re.compile(r"[a-z][a-z0-9-]*")
 CASE_LABEL = re.compile(r"^\s*([a-z][a-z0-9-]*(?:\|[a-z][a-z0-9-]*)*)\)", re.MULTILINE)
+ALLOW_REL = f"{PIPELINE_DIR}/tools/{ALLOW_FILE.name}"
+TEST_PATH = re.compile(r"(^|/)tests?/|(^|/)test_[^/]*$|_test\.py$")  # Python test modules: def and class names are read from them
+TEST_NAME = re.compile(r"^\s*(?:async\s+def|def|class)\s+([A-Za-z_]\w*)|^([A-Z][A-Z0-9_]*)\s*(?::[^=\n]*)?=", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -59,8 +63,8 @@ class Index:
 
     paths: frozenset[str]  # tracked files and their parent folders
     basenames: frozenset[str]  # base names of tracked files
-    code: str  # text of every code file
-    words: frozenset[str]  # word tokens of the code text
+    code: str  # text of every code file outside the tests and the allow file
+    words: frozenset[str]  # word tokens of the code text, plus the def, class and constant names of the tests
     stems: frozenset[str]  # base names of tracked files without the suffix (module and test-file names)
     labels: frozenset[str]  # case labels of the dev script
     allow: frozenset[tuple[str, str]]  # (kind, name) exceptions
@@ -83,9 +87,19 @@ def is_doc(rel: str) -> bool:
     return rel in DOC_FILES or rel.startswith(DOC_DIRS)
 
 
+def is_test(rel: str) -> bool:
+    """True for a tracked non-markdown test file: its words do not count, only its def, class and constant names."""
+    return not rel.endswith(".md") and bool(TEST_PATH.search(rel))
+
+
 def is_code(rel: str) -> bool:
-    """True for a tracked non-markdown file."""
-    return not rel.endswith(".md")
+    """True for a tracked non-markdown file outside the tests and the allow file: the text that words and flags come from."""
+    return not rel.endswith(".md") and not is_test(rel) and rel != ALLOW_REL
+
+
+def def_names(text: str) -> frozenset[str]:
+    """The def, class and UPPER_CASE constant names of a test file text; its string values do not count."""
+    return frozenset(a or b for a, b in TEST_NAME.findall(text))
 
 
 def tracked_paths(tracked: list[str]) -> frozenset[str]:
@@ -107,12 +121,13 @@ def dev_labels(text: str) -> frozenset[str]:
 def build_index(root: Path, tracked: list[str], allow: frozenset[tuple[str, str]]) -> Index:
     """Read the code files once and build the index every doc is checked against."""
     code = "\n".join((root / rel).read_text(encoding="utf-8", errors="replace") for rel in tracked if is_code(rel))
+    tests = "\n".join((root / rel).read_text(encoding="utf-8", errors="replace") for rel in tracked if is_test(rel))
     labels = dev_labels((root / DEV_SCRIPT).read_text(encoding="utf-8", errors="replace")) if DEV_SCRIPT in tracked else frozenset()
     return Index(
         paths=tracked_paths(tracked),
         basenames=frozenset(posixpath.basename(rel) for rel in tracked),
         code=code,
-        words=frozenset(re.findall(r"\w+", code)),
+        words=frozenset(re.findall(r"\w+", code)) | def_names(tests),
         stems=frozenset(posixpath.splitext(posixpath.basename(rel))[0] for rel in tracked),
         labels=labels,
         allow=allow,

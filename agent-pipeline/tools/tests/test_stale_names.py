@@ -74,9 +74,33 @@ class StaleNamesTest(unittest.TestCase):
         root = self.make_repo({"tool/x.py": "parser.add_argument('--real-flag')\n", "docs/a.md": "Pass `--real-flag` or `--fake-flag`.\n"})
         self.assertEqual(self.scan(root), ["docs/a.md: flag --fake-flag"])
 
-    def test_test_files_are_code(self):
-        root = self.make_repo({"tests/test_x.py": "FLAG = '--only-in-test'\n", "docs/a.md": "Pass `--only-in-test`.\n"})
+    def test_test_files_do_not_hold_flags_or_settings(self):
+        root = self.make_repo(
+            {
+                "tests/test_x.py": "FLAG = '--only-in-test'\nmsg = 'retired_setting'\n",
+                "docs/a.md": "Pass `--only-in-test` and `retired_setting`.\n",
+            }
+        )
+        self.assertEqual(self.scan(root), ["docs/a.md: flag --only-in-test", "docs/a.md: setting retired_setting"])
+
+    def test_test_file_def_class_and_constant_names_resolve(self):
+        root = self.make_repo(
+            {
+                "tests/test_x.py": "MAX_LIMIT = 3\n\n\ndef make_helper():\n    pass\n\n\nclass FakeRepo:\n    pass\n",
+                "docs/a.md": "Use `MAX_LIMIT`, `make_helper` and `FakeRepo`.\n",
+            }
+        )
         self.assertEqual(self.scan(root), [])
+
+    def test_allow_file_words_do_not_count_as_code(self):
+        allow = {"allow": [{"kind": "setting", "name": "allowed_only_here", "reason": "r"}]}
+        root = self.make_repo(
+            {
+                "agent-pipeline/tools/stale_names_allow.json": json.dumps(allow),
+                "docs/a.md": "Set `allowed_only_here`.\n",
+            }
+        )
+        self.assertEqual(self.scan(root), ["docs/a.md: setting allowed_only_here"])
 
     def test_fragments_and_placeholders_are_not_paths(self):
         root = self.make_repo(
