@@ -41,6 +41,7 @@ from pipeline.configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELIN
 from pipeline.gate_workers import jobs_default
 from pipeline.head_guard import foreign_head_move
 from pipeline.session_procs import kill_members, session_members
+from ptest_cov import cov_rc, report_cov
 from ptest_db import db_fixture_tests
 
 ENV_FAIL_ON_SKIP = "CI"  # set to 1: a skipped test fails the run (skips hide gaps; the container image has every tool)
@@ -61,29 +62,6 @@ QUIET_GIT = {
     "GIT_CONFIG_KEY_1": "maintenance.auto",
     "GIT_CONFIG_VALUE_1": "false",
 }
-
-
-def cov_rc(cov_dir):
-    """Write a coverage rc file with absolute paths (tests run from their own dir); -> its path. Same settings as pyproject.toml."""
-    rc = os.path.join(cov_dir, "rc")
-    with open(rc, "w") as f:
-        f.write(f"[run]\nsource = {HERE}\nomit = */tests/*\nbranch = True\nparallel = True\npatch = subprocess\ndata_file = {cov_dir}/.coverage\n")
-    return rc
-
-
-def report_cov(cov_dir, xml_path=None):
-    """Combine the per-file data, print the report with the pyproject floor and write XML_PATH when given. -> exit code; removes COV_DIR."""
-    root = os.path.dirname(os.path.dirname(HERE))
-    try:
-        base = [sys.executable, "-I", "-m", "coverage"]
-        data = f"--data-file={cov_dir}/.coverage"
-        subprocess.run([*base, "combine", "-q", data, cov_dir], cwd=root, check=False)
-        r = subprocess.run([*base, "report", data, f"--rcfile={root}/pyproject.toml", "--skip-covered"], cwd=root, check=False)
-        if xml_path:  # before the finally removes COV_DIR (the data lives there)
-            subprocess.run([*base, "xml", data, f"--rcfile={root}/pyproject.toml", "-o", xml_path], cwd=root, check=False)
-        return r.returncode
-    finally:
-        shutil.rmtree(cov_dir, ignore_errors=True)
 
 
 def output_tail(p):
@@ -400,7 +378,7 @@ def new_cov_dir(enabled):
     if not enabled:
         return None
     cov_dir = tempfile.mkdtemp(prefix="ptest-cov-")
-    cov_rc(cov_dir)
+    cov_rc(cov_dir, HERE)
     return cov_dir
 
 
@@ -476,7 +454,7 @@ def main(argv=None):
     branch_moved = warn_branch_changes(branch_before, main_branch_state(), switched, heads)  # a switched branch or moved head fails the run: it blocks merge-w3
     home_moved = report_home_changes(home_changed(home_before, home_snapshot(home, home_guard_paths(), home_guard_ignore(), relinks), relinks))
     skip_failed = skips_fail_run(skipped)
-    cov_rc_failed = report_cov(cov_dir, a.cov_xml) if cov_dir else 0
+    cov_rc_failed = report_cov(cov_dir, HERE, a.cov_xml) if cov_dir else 0
     return int(any((bad, skip_failed, cov_rc_failed, branch_moved, home_moved)))
 
 
