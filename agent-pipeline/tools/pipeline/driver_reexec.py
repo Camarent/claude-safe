@@ -6,6 +6,7 @@ process resumes where this one stopped.
 Two steps: request_reexec notes the change while a merge runs; the slot loop starts nothing new, waits for
 the running steps, then reexec_now replaces the process. A re-exec never kills a running step."""
 
+import hashlib
 import os
 import sys
 from collections.abc import Callable, Mapping, MutableMapping
@@ -14,6 +15,8 @@ from . import gitx
 from .configuration import REEXEC_ENV, TOOLS_DIR
 
 PENDING: dict[str, str] = {}  # "sha" -> the merge sha of a tools change not yet re-exec'd; module state, like cli_wave_lock.HELD
+PYCACHE_DIR = "__pycache__"  # python's bytecode cache: written by running the tools, not part of the installed tools
+PYC_SUFFIX = ".pyc"
 
 
 def _merge_change(repo: str) -> tuple[str | None, list[str]]:
@@ -60,6 +63,34 @@ def request_reexec(
 def reexec_pending() -> bool:
     """True when a tools change was noted by request_reexec and no re-exec ran yet."""
     return bool(PENDING)
+
+
+def tools_fingerprint() -> str:
+    """sha256 over the relative path and bytes of every file under TOOLS_DIR; `__pycache__` dirs and `.pyc`
+    files are left out, so running the tools does not change it.
+
+    A changed value means the installed tools changed (an install sync wrote them)."""
+    digest = hashlib.sha256()
+    root = TOOLS_DIR
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d != PYCACHE_DIR)
+        for name in sorted(filenames):
+            full = os.path.join(dirpath, name)
+            if name.endswith(PYC_SUFFIX) or not os.path.isfile(full):
+                continue
+            digest.update(os.path.relpath(full, root).encode("utf-8") + b"\0")
+            with open(full, "rb") as fh:
+                digest.update(fh.read())
+    return digest.hexdigest()
+
+
+def reexec_process(*, argv: list[str] | None = None) -> None:
+    """Replace this process with the driver run again under the same argv and environment.
+
+    Used after an install sync changed the tools; no env marker is set: the relaunch compares fingerprints
+    and stays put when nothing changed. The lock fds are not inheritable (os.open), so the exec drops the
+    feature lock and the relaunch takes it again."""
+    _execv(list(sys.argv if argv is None else argv), os.environ)
 
 
 def reexec_now(

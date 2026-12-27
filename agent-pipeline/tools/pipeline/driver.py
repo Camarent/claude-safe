@@ -3,24 +3,20 @@
 import contextlib
 import io
 import json
-import math
 import os
 import re
-import shlex
-import subprocess
-import sys
+import subprocess as subprocess  # re-export: the script-step tests patch driver.subprocess
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, gate_workers, metrics, slow_suite, util
+from . import claude, claude_proc, gate_workers, metrics, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
 from .audit_phases import audit_dir_of, save_audit_reply
 from .cli_orch_verdicts import wip_commit
 from .configuration import (
-    ACCEPTANCE_STEP,
     AUDIT_ESCALATE_SUFFIX,
     AUDITORS,
     BLOCKED,
@@ -51,14 +47,12 @@ from .configuration import (
     REVIEWER_ENV_GATE,
     SCRATCH_DIR,
     SCRATCH_ENV,
-    SCRIPT_OUTPUT_MAX,
     SESSION_END_EXIT_CODE,
     SESSION_END_STOPPED,
     SESSION_END_STOPPED_BY,
     SESSION_END_TURN_CAP,
     SESSION_END_WALL_CAP,
     SESSION_TIMEOUT_RESULT,
-    TOOLS_DIR,
     VERDICT_PREFIX,
     VIBE_ERROR_KEEP,
     VIBE_REFUSAL_LOG,
@@ -67,8 +61,10 @@ from .configuration import (
     project,
     test_env,
 )
+from .driver_script import SCRIPT_PREFIX as SCRIPT_PREFIX  # re-export: callers name the script step through driver
+from .driver_script import run_script, script_step_limit
+from .driver_script import script_timeout as script_timeout  # re-export, as above
 from .plan_files import task_outputs, task_type
-from .pr_checks import checks_timeout
 from .providers import route_of
 from .steps_fields import escalate_reason, task_type_field
 from .util import read_jsonl, read_text, run_py, work_path, write_text
@@ -109,123 +105,6 @@ def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
     if code or not lines:
         return {"action": "ask_main", "message": f"orch {cmd} failed: {(err.getvalue() or out.getvalue()).strip()[-200:]}"}
     return json.loads(lines[-1])
-
-
-SCRIPT_PREFIX = f"python3 -I {TOOLS_DIR}/"
-SCRIPT_ELIDED = "...\n"  # marks the part of a script step's output cut from the middle (_report_text)
-
-
-def script_timeout() -> float:
-    """Seconds one script step may run: env ORCH_SCRIPT_TIMEOUT, else SCRIPT_TIMEOUT_S."""
-    return util.script_timeout()
-
-
-def script_step_limit(cfg) -> float:
-    """Driver limit of one script step: the script limit plus the PR checks wait, so a PR step reports pending checks before the driver kills it."""
-    return script_timeout() + checks_timeout(cfg)
-
-
-def _say(line: str) -> None:
-    """One progress line of a script step, on stderr: stdout is the orch JSON channel (orch_inproc parses its last line)."""
-    sys.stderr.write(f"{line}\n")
-    sys.stderr.flush()
-
-
-def _wait(p, limit: float, cmd: str) -> tuple:
-    """p.communicate() up to limit seconds, with a heartbeat line every HEARTBEAT_S tool setting seconds. Raises TimeoutExpired at the limit, as communicate does."""
-    beat = float(util.tool_setting("HEARTBEAT_S"))
-    waited = 0.0  # seconds of the limit the waits so far used: each wait that times out used its full chunk
-    while True:
-        chunk = min(beat, limit - waited)
-        try:
-            return p.communicate(timeout=chunk)
-        except subprocess.TimeoutExpired:
-            waited += chunk
-            if waited >= limit:
-                raise
-            _say(f"script heartbeat: {waited:.0f}s of {limit:.0f}s, still running: {cmd[:80]}")
-
-
-def run_script(cmd, cwd, timeout=None, step=None, stage_dir=None, env_extra=None) -> dict:
-    """A no-model step: only commands under tools/ run. timeout: this step's own limit (None = script_timeout()). step: the driver step id; a timed-out ACCEPTANCE_STEP is BLOCKED `timed out, not verified` and gets a slow-suite row in STAGE_DIR, any other timeout is FAIL. env_extra: env names set for the command over the process env (they replace an inherited value). -> session dict with the output as result. Prints a start line, heartbeat lines while it runs, and a result line (verdict, seconds) to stderr."""
-    limit = timeout or script_timeout()
-    t0 = time.time()
-    _say(f"script start: step {step or '-'} at {time.strftime('%H:%M:%S')}, timeout {limit:.0f}s: {cmd[:80]}")
-    res = _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra)
-    verdict = res.get("result", "").split("\n", 1)[0].removeprefix(VERDICT_PREFIX).strip()
-    _say(f"script result: {verdict or 'none'} in {time.time() - t0:.0f}s: {cmd[:80]}")
-    return res
-
-
-def _run_script(cmd, cwd, limit, step, stage_dir, t0, env_extra) -> dict:
-    """The step itself: the command runs in its own session, the limit kills it. -> session dict (see run_script)."""
-    if not cmd.startswith(SCRIPT_PREFIX):
-        return dict(claude.usage({}), error=True, result=f"{VERDICT_PREFIX}FAIL\nwave: refused script {cmd[:80]}")
-    if not math.isfinite(limit):  # inf or NaN never reaches the wait: it would heartbeat forever with no limit
-        return dict(claude.usage({}), seconds=0, error=True, result=f"{VERDICT_PREFIX}FAIL\nwave: script could not run: non-finite limit {limit}")
-    try:
-        p = claude.track(
-            subprocess.Popen(
-                shlex.split(cmd),
-                cwd=cwd,
-                env={**os.environ, **(env_extra or {})},
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                start_new_session=True,
-            )
-        )  # own group: a timeout kills servers and builds the script started too
-        try:
-            stdout, stderr = _wait(p, limit, cmd)
-        except BaseException:  # timeout, Ctrl-C: the script lives in its own session and would outlive the driver
-            claude.kill_group(p)
-            p.communicate()
-            raise
-        finally:
-            claude.untrack(p)
-        r = subprocess.CompletedProcess(p.args, p.returncode, stdout, stderr)
-    except subprocess.TimeoutExpired:
-        seconds = time.time() - t0
-        if step == ACCEPTANCE_STEP:  # slow-suite incident: BLOCKED, not FAIL; the retro row says which limit was hit
-            slow_suite.record(stage_dir, os.path.basename(os.path.abspath(cwd)), step, seconds, limit)
-            return dict(
-                claude.usage({}),
-                seconds=round(seconds),
-                error=True,
-                result=f"{VERDICT_PREFIX}{BLOCKED}\nwave: {slow_suite.REASON}: {limit:.0f}s limit: {cmd[:80]}",
-            )
-        return dict(
-            claude.usage({}),
-            seconds=round(seconds),
-            error=True,
-            result=f"{VERDICT_PREFIX}FAIL\nwave: script timed out after {limit:.0f}s: {cmd[:80]}",
-        )
-    except (OSError, ValueError, OverflowError) as e:  # unparsable command, missing cwd or binary, a non-finite limit: an error result, the driver goes on
-        return dict(claude.usage({}), seconds=round(time.time() - t0), error=True, result=f"{VERDICT_PREFIX}FAIL\nwave: script could not run: {e}")
-    out = _report_text(r.stdout, r.stderr)
-    return dict(claude.usage({}), seconds=round(time.time() - t0), error=bool(r.returncode), result=out)
-
-
-def _report_text(stdout: str, stderr: str) -> str:
-    """-> the report of a script step: stdout then stderr, at most SCRIPT_OUTPUT_MAX chars. The VERDICT first line and the stdout text (its tail: the BLOCKED reason) are kept first; the stderr progress lines fill what is left, so a long poll never pushes the reason out."""
-    out = stdout + stderr
-    if len(out) <= SCRIPT_OUTPUT_MAX:
-        return out
-    first, _, after = stdout.partition("\n")
-    if first.startswith(VERDICT_PREFIX):
-        head, rest = first + "\n", after
-        head = head[: max(0, SCRIPT_OUTPUT_MAX - len(SCRIPT_ELIDED))]  # a VERDICT line that is itself too long is cut
-    else:
-        head, rest = "", stdout
-    room = max(0, SCRIPT_OUTPUT_MAX - len(head) - len(SCRIPT_ELIDED))
-    if len(rest) >= room:  # the stdout text alone fills the room: its tail wins
-        return head + SCRIPT_ELIDED + _tail(rest, room)
-    return head + rest + SCRIPT_ELIDED + _tail(stderr, room - len(rest))
-
-
-def _tail(text: str, count: int) -> str:
-    """-> the last COUNT chars of TEXT; none for a count of zero or less."""
-    return text[max(0, len(text) - count) :] if count > 0 else ""
 
 
 def dispatch_task(c, d) -> str | None:

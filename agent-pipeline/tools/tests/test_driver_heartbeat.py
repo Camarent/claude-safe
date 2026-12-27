@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import driver
+from pipeline import driver, driver_script
 from pipeline.configuration.literals import TOOL_ENV_PREFIX
 
 HEARTBEAT_ENV = TOOL_ENV_PREFIX + "HEARTBEAT_S"  # env override of the HEARTBEAT_S tool setting: 0.2 s between heartbeat lines
@@ -22,8 +22,8 @@ class ScriptHeartbeatTest(unittest.TestCase):
             with open(os.path.join(td, "stub.py"), "w", encoding="utf-8") as f:
                 f.write(STUB)
             err = io.StringIO()
-            with mock.patch.object(driver, "SCRIPT_PREFIX", f"python3 -I {td}/"), contextlib.redirect_stderr(err):
-                r = driver.run_script(f"{driver.SCRIPT_PREFIX}stub.py", td, timeout=30, step="stub")
+            with mock.patch.object(driver_script, "SCRIPT_PREFIX", f"python3 -I {td}/"), contextlib.redirect_stderr(err):
+                r = driver.run_script(f"{driver_script.SCRIPT_PREFIX}stub.py", td, timeout=30, step="stub")
         lines = err.getvalue().splitlines()
         self.assertTrue(lines[0].startswith("script start: step stub"), lines)
         self.assertTrue(any(ln.startswith("script heartbeat:") for ln in lines), lines)
@@ -38,7 +38,7 @@ class ScriptHeartbeatTest(unittest.TestCase):
                 mock.patch.object(driver.subprocess, "Popen", side_effect=AssertionError("spawned")),
                 contextlib.redirect_stderr(io.StringIO()),
             ):
-                r = driver.run_script(f"{driver.SCRIPT_PREFIX}stub.py", ".", timeout=limit, step="stub")
+                r = driver.run_script(f"{driver_script.SCRIPT_PREFIX}stub.py", ".", timeout=limit, step="stub")
                 self.assertTrue(r["result"].startswith("VERDICT: FAIL"), r["result"])
                 self.assertIn("non-finite limit", r["result"])
                 self.assertTrue(r["error"])

@@ -16,6 +16,7 @@ import time
 from . import (
     claude,
     cli_wave,
+    driver_reexec,
     entry,
     feature_install,
     gitx,
@@ -396,8 +397,22 @@ def _run_phase(a, phase):
     mark_phase_done(Run(dir=a.dir, feature=a.feature), phase["dir"])
     print(entry.banner(f"phase {phase['dir']} done"))
     # the phase stays done: a relaunch after the sync continues with the next phase
-    if feature_install.install_check_due(a) and (msg := feature_install.install_check(a)):
+    if msg := _install_then_restart(a):
         return block(a, msg)
+    return None
+
+
+def _install_then_restart(a) -> str | None:
+    """Check the installed pipeline after a phase merge (sync when set). A sync that changed the installed tools re-execs the driver once the check passed.
+    -> the block text when the check fails, else None."""
+    if not feature_install.install_check_due(a):
+        return None
+    tools_before = driver_reexec.tools_fingerprint()
+    if msg := feature_install.install_check(a):
+        return msg
+    if driver_reexec.tools_fingerprint() != tools_before:
+        print(entry.banner("installed tools changed: relaunch the driver"))
+        driver_reexec.reexec_process()
     return None
 
 
