@@ -80,6 +80,13 @@ def _detail_files(folder: Path) -> list[str]:
     return sorted(p.name for p in folder.iterdir() if p.is_file())
 
 
+def _detail_subfolders(folder: Path) -> list[str]:
+    """-> the names of the subfolders directly in `folder`; [] when it is absent."""
+    if not folder.is_dir():
+        return []
+    return sorted(p.name for p in folder.iterdir() if p.is_dir())
+
+
 def _collect_added(body: Sequence[str], src: Sequence[str], old_dir: str, new_dir: str) -> list[str]:
     """-> the source lines to add: each destination line equal to a source line matches at most one source line, and a matched source line is not added again; the other lines go in with their ids kept and their detail folder retargeted."""
     seen = Counter(_canon(line) for line in body)
@@ -138,6 +145,12 @@ def _refuse_clash(new_dir: str, present: Collection[str], merge: _Merge, details
         raise BacklogError(f"detail file {new_dir}/{clash[0]} already exists; nothing moved")
 
 
+def _refuse_subfolder(old_dir: str, subfolders: Sequence[str]) -> None:
+    """Raise BacklogError when the source detail folder holds a subfolder: only its plain files move. Nothing is written before this check."""
+    if subfolders:
+        raise BacklogError(f"detail folder {old_dir}/{subfolders[0]} is a subfolder; nothing moved")
+
+
 def _retarget_attrs(repo: Path, source: str) -> str | None:
     """Replace the first whole line `<source> merge=union` of the tracked attributes file with the backlog line. -> the message, or None when no line matched."""
     path = repo / GITATTRIBUTES_FILE
@@ -185,6 +198,7 @@ def move(repo: Path, source: str) -> list[str]:
             if not src.is_file():
                 return ["nothing to move"]
             details = _detail_files(repo / old_dir)
+            _refuse_subfolder(old_dir, _detail_subfolders(repo / old_dir))
             present = _detail_files(repo / new_dir)
             src_lines = read_lines(src)
             merge = _merge_lines(read_lines(backlog), src_lines, old_dir, new_dir, present)

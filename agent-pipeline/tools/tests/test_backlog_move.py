@@ -199,6 +199,32 @@ class MoveTests(unittest.TestCase):
         self.assertTrue(src.exists())
         self.assertTrue((self.repo / f"{SOURCE}-detail" / "L5.md").is_file())
 
+    def test_c1_detail_folder_with_a_subfolder_is_refused_and_nothing_changes(self) -> None:
+        dest = self._dest(KEPT)
+        before = dest.read_text(encoding="utf-8")
+        src = self._source("- L5 2026-01-03 [bug] moved one | done: d | src: old-queue-detail/L5.md | from: old")
+        src_before = src.read_text(encoding="utf-8")
+        detail = self._write(f"{SOURCE}-detail/L5.md", "long text\n")
+        nested = self._write(f"{SOURCE}-detail/nested/L9.md", "deep text\n")
+        code, _, err = _move(self.repo)
+        self.assertEqual(code, 1)
+        self.assertIn(f"{SOURCE}-detail/nested", err)
+        self.assertIn("nothing moved", err)
+        self.assertEqual(dest.read_text(encoding="utf-8"), before)
+        self.assertEqual(src.read_text(encoding="utf-8"), src_before)
+        self.assertEqual(detail.read_text(encoding="utf-8"), "long text\n")
+        self.assertEqual(nested.read_text(encoding="utf-8"), "deep text\n")
+        self.assertFalse((self.repo / DETAIL).exists())
+
+    def test_c2_detail_folder_of_plain_files_moves_as_before(self) -> None:
+        self._dest(KEPT)
+        self._write(f"{SOURCE}-detail/L5.md", "long text\n")
+        self._source("- L5 2026-01-03 [bug] moved one | done: d | src: old-queue-detail/L5.md | from: old")
+        code, _, err = _move(self.repo)
+        self.assertEqual(code, 0, err)
+        self.assertEqual((self.repo / DETAIL / "L5.md").read_text(encoding="utf-8"), "long text\n")
+        self.assertFalse((self.repo / f"{SOURCE}-detail").exists())
+
     def test_c5_renumber_rename_onto_an_orphan_detail_file_is_refused(self) -> None:
         kept = f"- L5 2026-01-02 [bug] kept one | done: a | src: {DETAIL.as_posix()}/L5.md | from: proj"
         dest = self._dest(kept)
