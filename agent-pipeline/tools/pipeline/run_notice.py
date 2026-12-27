@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple, NoReturn
 
-from . import entry, task_text
+from . import entry, task_text, webskip
 from . import plan_files as pf
 from .backlog_message import RunEnd, batch_cost, run_end_message, start_message
 from .backlog_send import SECRET_KEYS, Post, Sender, make_sender, read_secrets
@@ -249,7 +249,13 @@ def _end_text(work_dir: str, name: str, start: datetime, now: Clock, cost_of: Co
     seconds = (now() - start).total_seconds()
     cost = cost_of(Path(_folder_of(work_dir, entry.name_of_stage(name))))
     folders, _ = _task_folders(work_dir, name)
-    end = RunEnd(os.path.basename(work_dir), name, DONE_RESULT, seconds, cost, tuple(_titles(folders)))
+    stages = dict.fromkeys(
+        [name, *(os.path.relpath(folder, os.path.join(work_dir, WORK_DIR)) for folder in folders)]
+    )  # the feature and each planned phase stage
+    skipped = dict.fromkeys(
+        line for stage in stages for line in webskip.skips(work_dir, stage)
+    )  # the UNVERIFIED-WEB lines: a browser check the run did not make is said at its end
+    end = RunEnd(os.path.basename(work_dir), name, DONE_RESULT, seconds, cost, tuple(_titles(folders)) + tuple(skipped))
     return run_end_message(end, BACKLOG_TELEGRAM_MAX_CHARS)
 
 
