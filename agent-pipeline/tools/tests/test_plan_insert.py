@@ -1,4 +1,4 @@
-"""`plan.py task --before N`: renumbering, started tasks, cycles, overlap, and what wave.py (graph.decide) and the counters see afterwards."""
+"""`plan.py task --before N`: renumbering, started tasks, cycles, overlap, and what graph.decide and the counters see afterwards. Asserts name depends and ids, never a wave value."""
 
 import io
 import json
@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_plan, graph, graph_merge_steps, progress
-from pipeline.plan_insert import _rename_files, shift_waves
+from pipeline.plan_insert import _rename_files
 from pipeline.tasks import parse_tasks
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -52,20 +52,18 @@ class InsertBefore(unittest.TestCase):
         self.task(3, "c/z.py", depends="2")
 
     def parsed(self):
-        return {t["id"]: (t["wave"], t.get("depends", [])) for t in parse_tasks(str(self.w / "TASKS.md"))}
+        return {t["id"]: t.get("depends", []) for t in parse_tasks(str(self.w / "TASKS.md"))}
 
     def log(self, *events):
         (self.w / "orch.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
 
     def test_renumbers_later_tasks_files_depends_and_graph(self):
         self.chain()
-        rc, out, _ = self.before(2, "a/x.py")  # overlaps task-1: holds the new task in wave 2
+        rc, out, _ = self.before(2, "a/x.py")  # overlaps task-1: the new task depends on it
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, [T1]), T3: (3, [T1, T2]), T4: (4, [T3])})  # T2 gains the wave-chain edge on T1
+        self.assertEqual(self.parsed(), {T1: [], T2: [T1], T3: [T1, T2], T4: [T3]})  # the renamed task-2 gains the edge on the new task-2
         self.assertIn(f"# {T3}: Do 2", (self.w / f"{T3}.md").read_text(encoding="utf-8"))
-        self.assertIn("Wave: W3", (self.w / f"{T3}.md").read_text(encoding="utf-8"))
         self.assertIn(f"# {T2}: New", (self.w / f"{T2}.md").read_text(encoding="utf-8"))
-        self.assertIn(f"wave 2: {T2} | wave 3: {T3} | wave 4: {T4}", (self.w / "TASKS.md").read_text(encoding="utf-8"))
 
     def test_id_of_a_started_task_is_refused(self):
         self.task(1, "a/x.py")
@@ -85,70 +83,57 @@ class InsertBefore(unittest.TestCase):
         rc, out, _ = self.before(2, "n/new.py")
         self.assertEqual(rc, 0, out)
         self.assertIn("nothing is renumbered", out)
-        self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, [T4]), T3: (1, []), T4: (1, [])})
+        self.assertEqual(self.parsed(), {T1: [], T2: [T4], T3: [], T4: []})
 
-    def test_started_target_gets_the_first_idle_wave_and_lists_started_tasks(self):
+    def test_started_target_gets_no_edge_and_lists_started_tasks(self):
         self.chain()
         self.log({"ev": "dispatch", "task": "task-1", "id": "a1"}, {"ev": "dispatch", "task": "task-2", "id": "a2"})
-        rc, out, _ = self.before(2, "b/y.py")  # overlaps task-2: holds the new task in wave 3
+        rc, out, _ = self.before(2, "b/y.py")  # overlaps task-2, which has started: the new task depends on it
         self.assertEqual(rc, 0, out)
-        self.assertIn(f"first wave with no started task; started before it: {T1}, {T2}", out)
-        self.assertEqual(self.parsed(), {T1: (1, []), T2: (2, [T1]), T3: (3, [T2]), T4: (3, [T2])})  # T4 gains the wave-chain edge on T2
+        self.assertIn(f"takes the next free id and task-2 does not wait for it; started before it: {T1}, {T2}", out)
+        self.assertEqual(self.parsed(), {T1: [], T2: [T1], T3: [T2], T4: [T2]})  # task-2 keeps its id and gets no edge on the new task
 
-    def test_insert_onto_started_target_never_lands_in_a_started_wave(self):
+    def test_insert_onto_started_target_depends_on_the_overlapping_started_task(self):
         self.chain()
         self.log(
             {"ev": "dispatch", "task": "task-1", "id": "a1"}, {"ev": "dispatch", "task": "task-2", "id": "a2"}, {"ev": "dispatch", "task": "task-3", "id": "a3"}
         )
-        rc, out, err = self.before(3, "a/x.py")  # overlaps task-1 (wave 1): the dependency wave is 2, a started wave
+        rc, out, err = self.before(3, "a/x.py")  # overlaps task-1, which has started: the new task depends on it
         self.assertEqual(rc, 0, out + err)
-        self.assertEqual(self.parsed()[T4][0], 4)  # the first idle wave after task-3 (wave 3), not wave 2
-        self.assertIn(
-            f"runs in wave 4, the first wave with no started task; started before it: {T1}, {T2}, {T3}", out
-        )  # the note names only the idle wave and the started tasks
+        self.assertEqual(self.parsed()[T4], [T1])
+        self.assertIn(f"takes the next free id and task-3 does not wait for it; started before it: {T1}, {T2}, {T3}", out)
 
-    def test_shift_waves_never_pulls_a_task_back_down_to_a_lower_dep_wave(self):
-        ents = [
-            {"id": T1, "wave": 1, "depends": []},
-            {"id": T2, "wave": 2, "depends": [T1]},
-            {"id": T3, "wave": 3, "depends": [T2]},
-            {"id": T4, "wave": 4, "depends": [T1]},  # dep wave + 1 = 2, a started wave
-        ]
-        shift_waves(ents, {T1, T2, T3})
-        self.assertEqual(ents[3]["wave"], 4)  # shift_waves only raises, it never pulls the chosen wave back down
+    def test_lower_conflict_through_a_later_task_closes_no_cycle(self):
+        self.task(1, "p.py")
+        self.task(2, "b/y.py")
+        self.task(3, "q.py")
+        self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "1", "--depends", "3")[0], 0)  # task-1 waits for task-3
+        rc, out, _ = self.before(2, "p.py, q.py")  # the new task overlaps task-1 (lower) and task-3 (later, but ordered before task-1)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.parsed(), {T1: [T4], T2: [T1], T3: [T2], T4: []})  # an edge from task-4 back to the new task would close a cycle: none
 
     def test_adding_a_task_with_depends_on_sharing_tasks_is_accepted(self):
         self.assertEqual(self.task(1, "data/k.jsonl (rows)")[0], 0)
-        self.assertEqual(self.task(2, "data/k.jsonl (rows)")[0], 0)  # a shared (rows) file is fine in one wave
+        self.assertEqual(self.task(2, "data/k.jsonl (rows)")[0], 0)  # a shared (rows) file gets no edge
         rc, _, err = self.task(3, "data/k.jsonl", depends="1")  # the whole file shares with task-1: depends orders it
         self.assertEqual(rc, 0, err)
-        self.assertEqual(self.parsed()[T3], (2, [T1, T2]))  # the sharing task-2 is also a dependency: derived from the shared path
+        self.assertEqual(self.parsed()[T3], [T1, T2])  # the sharing task-2 is also a dependency: derived from the shared path
 
     def test_a_started_step_that_is_not_a_task_does_not_break_the_note(self):
         self.chain()
         self.log({"ev": "skip", "task": "final-test"}, {"ev": "dispatch", "task": "task-1", "id": "a1"}, {"ev": "dispatch", "task": "task-2", "id": "a2"})
-        rc, out, err = self.before(2, "b/y.py")  # overlaps task-2: holds the new task in wave 3
+        rc, out, err = self.before(2, "b/y.py")  # overlaps task-2: the new task depends on it
         self.assertEqual(rc, 0, err)
         self.assertIn(f"started before it: {T1}, {T2}", out)
         self.assertNotIn("final-test", out)
 
-    def test_refuses_started_dependent_that_must_wait(self):
+    def test_started_dependent_keeps_its_depends_and_is_not_refused(self):
         self.chain()
         self.log({"ev": "dispatch", "task": "task-3", "id": "a1"})
-        before = (self.w / "TASKS.md").read_text(encoding="utf-8")
-        rc, _, err = self.before(2, "n/new.py")
-        self.assertEqual(rc, 2)
-        self.assertIn(f"{T3} has started", err)
-        self.assertEqual(before, (self.w / "TASKS.md").read_text(encoding="utf-8"))
-
-    def test_started_dependent_is_refused(self):
-        self.task(1, "a/x.py")
-        self.task(2, "b/y.py")
-        self.task(3, "c/z.py", depends="2")
-        self.log({"ev": "skip", "task": "task-3"})
-        rc, _, err = self.before(2, "n/new.py")
-        self.assertEqual(rc, 2)
-        self.assertIn(f"{T3} has started", err)
+        rc, _, err = self.before(2, "n/new.py")  # no overlap: the depends graph alone decides, so nothing is refused
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.parsed()[T4], [])
+        self.assertEqual(self.parsed()[T3], [T2])  # the started task keeps its id and its depends
 
     def test_cycle_unknown_and_overlap_rejected(self):
         self.chain()
@@ -159,7 +144,7 @@ class InsertBefore(unittest.TestCase):
         self.task(4, "d/q.py")
         rc, _, err = self.before(4, "a/x.py", depends="1")
         self.assertEqual(rc, 0, err)
-        self.assertEqual(self.parsed()[T4][1], [T1])  # task-4 is the new task; the old task-4 moved to task-5
+        self.assertEqual(self.parsed()[T4], [T1])  # task-4 is the new task; the old task-4 moved to task-5
         self.assertEqual(sorted(self.parsed()), [T1, T2, T3, T4, T5])
 
     def test_check_runs_on_the_result(self):
@@ -168,7 +153,7 @@ class InsertBefore(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn(T3, out)
 
-    def test_wave_reloads_the_list_and_dispatches_the_new_task_first(self):
+    def test_insert_reloads_the_list_and_dispatches_the_new_task_first(self):
         self.task(1, "a/x.py")
         self.task(2, "b/y.py", depends="1")
         a = SimpleNamespace(dir=self.d, stage="s")
@@ -180,7 +165,7 @@ class InsertBefore(unittest.TestCase):
         ]
         self.log(*done)
         self.assertEqual([x["task"] for x in graph.decide(a)["dispatches"]], [T2])
-        self.assertEqual(self.before(2, "a/x.py")[0], 0)  # overlaps task-1: holds the new task in wave 2; waves are running, task-2 has not started
+        self.assertEqual(self.before(2, "a/x.py")[0], 0)  # overlaps task-1, which is done: the new task is ready; task-2 has not started
         with mock.patch.object(graph_merge_steps, "run_index", return_value=0):
             self.assertEqual([x["task"] for x in graph.decide(a)["dispatches"]], [T2])
             self.assertIn("New", (self.w / f"{T2}.md").read_text(encoding="utf-8"))

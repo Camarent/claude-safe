@@ -5,7 +5,7 @@ import json
 import os
 from contextlib import redirect_stderr
 
-from . import plan_check_stage, plan_check_task, plan_covers, plan_derive, plan_insert
+from . import plan_check_task, plan_covers, plan_derive, plan_insert
 from . import plan_files as pf
 from .util import read_text
 
@@ -88,12 +88,15 @@ def cmd_batch(a, parser, run_task) -> int:
 
 
 def _check_new_paths(d, ents, e, tid, v):
-    """A paths edit must not overlap another task of the same wave."""
-    new_modes = pf.path_modes(f"{pf.TASK_FIELDS['paths']}{v}")
-    for o in ents:
-        ov = o["id"] != tid and e and o["wave"] == e["wave"] and pf.wave_conflict(new_modes, pf.task_path_modes(d, o["id"]))
-        if ov:
-            raise pf.PlanError(f"{tid} and {o['id']} share paths in wave {e['wave']}: {ov[0]} / {ov[1]}")
+    """A paths edit must not share a path with a task that has no depends path to TID either way (the rule `task` orders tasks by)."""
+    if e is None:
+        return
+    by = {x["id"]: x for x in ents}
+    old = {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents if x["id"] != tid}
+    ov = plan_insert.overlaps(by, tid, pf.path_modes(f"{pf.TASK_FIELDS['paths']}{v}"), old)
+    if ov:
+        o, (m1, m2) = ov[0]
+        raise pf.PlanError(f"{tid} and {o} share paths with no depends path between them: {m1} / {m2}")
 
 
 def _check_dep(by, tid, dep):
@@ -104,12 +107,11 @@ def _check_dep(by, tid, dep):
         raise pf.PlanError(f"cycle: {dep} depends on {tid}")
 
 
-def add_depends(d, ents, e, tid, spec):
-    """edit-task --depends: add the named tasks to E's dependencies. Each must exist, not be the task itself and not depend on it (no cycle). A dependency in the same or a later wave moves the task (and the tasks that depend on it) to the wave after it, like `task --before`; a started task cannot move. -> [(task id, old wave, new wave)] of the tasks that moved."""
+def add_depends(ents, e, tid, spec) -> list[dict]:
+    """edit-task --depends: add the named tasks to E's dependencies. Each must exist, not be the task itself and not depend on it (no cycle). A started task keeps running: the note of _depends_report says its next retry is held."""
     if e is None:
         raise pf.PlanError(f"{tid} is not in TASKS.md")
     by = {x["id"]: x for x in ents}
-    old = {x["id"]: x["wave"] for x in ents}
     for dep in (x if x.startswith("task-") else f"task-{x}" for x in pf.csv(spec)):
         _check_dep(by, tid, dep)
         if dep not in pf.written_depends(e):  # the bullet persists the explicit depends, not the old-form derived ones
@@ -117,16 +119,12 @@ def add_depends(d, ents, e, tid, spec):
                 e["depends"] = [*e["depends"], dep]
             if "depends_written" in e:
                 e["depends_written"] = [*e["depends_written"], dep]
-    plan_insert.shift_waves(ents, pf.started_tasks(d))
-    return [(x["id"], old[x["id"]], x["wave"]) for x in ents if x["wave"] != old[x["id"]]]
+    return plan_insert.regrade(ents)  # the Graph wave follows the new depends: the entries whose wave changed are returned
 
 
-def _depends_report(d, ents, e, moved, had_deps):
-    """-> the lines `edit-task --depends` prints: the dependencies now, the tasks moved to a later wave, the plan problems of moved tasks, and the notes a lead needs (dependency mode, a started task)."""
+def _depends_report(d, e, had_deps):
+    """-> the lines `edit-task --depends` prints: the dependencies now, the plan notes a lead needs (dependency mode, a started task)."""
     out = [f"{e['id']} now depends on {', '.join(e['depends']) or 'nothing'}"]
-    out += [f"{t} moved from wave {w0} to wave {w1}" for t, w0, w1 in moved]
-    moved_ids = tuple(t for t, _w0, _w1 in moved)
-    out += [p for p in plan_check_stage.check_stage(d)[1] if moved_ids and p.startswith(moved_ids)]
     if not had_deps:
         out.append(
             "note: no task had a dependency before, so the stage now runs in dependency mode (a stuck task no longer stops the stage; a task whose dependency is not merged is held)"
@@ -173,12 +171,11 @@ def _recompute(d, ents, e, tid, old, txt, given):
     return txt
 
 
-def after_depends(d, ents, e, moved, had_deps, asked):
-    """After an edit-task: rewrite the `Wave:` line of each moved task file, the `Depends:` line of the edited task, and, when --depends was given, print the report."""
-    ids = {t for t, _w0, _w1 in moved}
-    for x in (x for x in ents if x["id"] in ids):
+def after_depends(d, e, moved, had_deps, asked):
+    """After an edit-task: rewrite the Wave line of each entry in MOVED, the `Depends:` line of the edited task, and, when --depends was given, print the report."""
+    for x in moved:
         plan_insert.set_wave(d, x)
     if e:
         plan_insert.set_depends(d, e)
     if asked:
-        print("\n".join(_depends_report(d, ents, e, moved, had_deps)))
+        print("\n".join(_depends_report(d, e, had_deps)))

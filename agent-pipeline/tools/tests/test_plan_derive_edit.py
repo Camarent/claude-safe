@@ -148,10 +148,11 @@ class RecomputeOnEdit(EditBase):
         self.assertIn(f"Affected tests: {OTHER_TEST}\n", self.task_text("task-1"))
         self.assertEqual(self.predicted("task-1"), before)
 
-    def test_depends_moves_the_task_to_a_later_wave(self):
+    def test_depends_adds_the_edge_and_prints_no_wave_move(self):
         self.task(1, paths="lib/a.py")
         self.task(2, paths="lib/b.py", test=f"scripts/dev.sh pytest {OTHER_TEST}")
-        rc, _, _ = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "1")
+        rc, out, _ = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "1")
         self.assertEqual(rc, 0)
-        wave_of = {e["id"]: e["wave"] for e in pf.read_entries(Path(self.d, ".work", "s"))}
-        self.assertEqual(wave_of[TASK2], 2)
+        depends = {e["id"]: e["depends"] for e in pf.read_entries(Path(self.d, ".work", "s"))}
+        self.assertEqual(depends[TASK2], ["task-1"])
+        self.assertNotIn("moved from wave", out)

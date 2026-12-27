@@ -233,15 +233,6 @@ def _check_room(d, ents):
         raise pf.PlanError(msg)
 
 
-def _check_wave(d, tid, ents, wave, paths):
-    """Refuse the task when another task of the same wave shares a path with it (the rule of plan check)."""
-    new_modes = pf.path_modes(f"{pf.TASK_FIELDS['paths']}{', '.join(paths)}")
-    for e in ents:
-        ov = e["wave"] == wave and pf.wave_conflict(new_modes, pf.task_path_modes(d, e["id"]))  # a shared `(rows)` file is fine
-        if ov:
-            raise pf.PlanError(f"{tid} and {e['id']} share paths in wave {wave}: {ov[0]} / {ov[1]}")
-
-
 def _add_task(a):
     d = pf.stage_dir(a)
     if not os.path.exists(pf.tasks_path(d)):
@@ -253,12 +244,11 @@ def _add_task(a):
     _check_room(d, ents)
     deps = _known_deps(a, ents)
     paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
-    e = {"id": tid, "title": a.title, "owner": a.model, "wave": 0, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
-    fallback = max([x["wave"] for x in ents if x["id"] in deps] or [0]) + 1
-    plan_insert.settle_wave(ents, e, paths, {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents}, a.wave, fallback)
-    _check_wave(d, tid, ents, e["wave"], paths)
+    e = {"id": tid, "title": a.title, "owner": a.model, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
+    for x in plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents}):
+        plan_insert.set_wave(d, x)
     a.affected = plan_derive.affected_value(a, paths)
-    write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
+    write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir), new_form=plan_insert.new_form_of(d)))
     pf.write_tasks(d, [*ents, e])
     pf.mark_ui(d, paths, project(a.dir))
     return 0
@@ -289,14 +279,14 @@ def cmd_edit_task(a) -> int:
     ents = pf.read_entries(d)
     e = next((x for x in ents if x["id"] == tid), None)
     had_deps = any(pf.written_depends(x) for x in ents)
-    moved = cli_plan_batch.add_depends(d, ents, e, tid, a.depends) if a.depends else []
+    moved = cli_plan_batch.add_depends(ents, e, tid, a.depends) if a.depends else []
     if e and a.depends == "":  # --depends "" clears the dependencies of the task (TASKS.md and its Depends line)
         e["depends"] = []
         e["depends_written"] = []
     write_text(f, cli_plan_batch.apply_fields(d, ents, e, tid, zip(a.field, a.value, strict=False), read_text(f)))
     if e:
         pf.write_tasks(d, ents)
-    cli_plan_batch.after_depends(d, ents, e, moved, had_deps, a.depends is not None)
+    cli_plan_batch.after_depends(d, e, moved, had_deps, a.depends is not None)
     return 0
 
 

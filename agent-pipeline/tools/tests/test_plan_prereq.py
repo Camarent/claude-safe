@@ -101,7 +101,7 @@ class EditTaskDepends(unittest.TestCase):
         self.assertEqual(rc, 0, err)
         self.assertEqual(plan_check.errors_of(plan_check_stage.check_stage(stage)[1]), [])
 
-    def test_refuses_a_cycle_an_unknown_and_itself_and_a_started_task_that_would_have_to_move(self):
+    def test_refuses_an_unknown_itself_and_a_cycle_and_accepts_a_started_edge(self):
         for dep in ("99", "2"):
             rc, err = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", dep)
             self.assertEqual(rc, 2, (dep, err))
@@ -110,9 +110,11 @@ class EditTaskDepends(unittest.TestCase):
         self.assertEqual(rc, 2, err)
         self.assertEqual(self.depends()[tid(1)], [])
         Path(self.d, ".work", "s", "orch.jsonl").write_text(json.dumps({"ev": "dispatch", "task": tid(3), "id": "a1"}) + "\n", encoding="utf-8")
-        rc, err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "2")  # task-3 started and would have to wait for task-2's wave
-        self.assertEqual(rc, 2, err)
-        self.assertEqual(self.depends()[tid(3)], [])
+        rc, err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "2")  # task-3 started: the edge is added, no wave moves
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.depends()[tid(3)], [tid(2)])
+        self.assertIn("its next retry is held", self.out)
+        self.assertNotIn("moved from wave", self.out)
 
     def test_the_output_says_what_changed_and_notes_the_dependency_mode(self):
         self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "1")

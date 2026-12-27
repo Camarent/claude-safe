@@ -301,7 +301,7 @@ E501	agent-pipeline/tools/pipeline/cli_orch_verdicts.py	auto_retry	1
 E501	agent-pipeline/tools/pipeline/cli_orch_verdicts.py	report_why	1
 E501	agent-pipeline/tools/pipeline/cli_orch_verdicts.py	wip_commit	1
 E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	<module>	1
-E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	_depends_report	2
+E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	_depends_report	1
 E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	_recompute	1
 E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	add_depends	1
 E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	after_depends	1
@@ -611,11 +611,6 @@ E501	agent-pipeline/tools/pipeline/plan_hook_site.py	check_hook_site	1
 E501	agent-pipeline/tools/pipeline/plan_hub_chain.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_hub_chain.py	hub_chain_warnings	2
 E501	agent-pipeline/tools/pipeline/plan_insert.py	<module>	2
-E501	agent-pipeline/tools/pipeline/plan_insert.py	_chain_overlaps	1
-E501	agent-pipeline/tools/pipeline/plan_insert.py	_check_overlap	1
-E501	agent-pipeline/tools/pipeline/plan_insert.py	_plan	1
-E501	agent-pipeline/tools/pipeline/plan_insert.py	insert_task	2
-E501	agent-pipeline/tools/pipeline/plan_insert.py	settle_wave	1
 E501	agent-pipeline/tools/pipeline/plan_kinds.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_kinds.py	check_kinds	1
 E501	agent-pipeline/tools/pipeline/plan_limit_rule.py	limit_rule_text	1
