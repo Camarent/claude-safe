@@ -7,6 +7,7 @@ from .configuration import (
     BLOCKED,
     CLAUDE_PROVIDER,
     EV_DISPATCH,
+    EV_REPORT,
     FAIL,
     SESS_CAP_HIT,
     SESS_DENIAL_COUNT,
@@ -171,3 +172,26 @@ def session_totals(path) -> tuple[int, float]:
     """-> (sessions, USD) over every `session` row of a metrics.jsonl, ops and script steps included."""
     ss = [r for r in read_jsonl(path) if r.get("ev") == "session"]
     return len(ss), sum(r.get("cost_usd") or 0 for r in ss)
+
+
+def busy_report(events: list[dict]) -> tuple[float, float]:
+    """-> (wall seconds, busy average) of a stage from its orch.jsonl events.
+    Busy average = sum over steps of (report `t` minus dispatch `t`) / (last report `t` minus first dispatch `t`).
+    A step is one dispatch with a report of the same id; a dispatch with no report, or an event with no `t`, is not counted.
+    No counted step gives (0.0, 0.0)."""
+    starts: dict[object, float] = {}
+    spans: list[tuple[float, float]] = []
+    for e in events:
+        t = e.get("t")
+        if not isinstance(t, (int, float)):
+            continue
+        if e.get("ev") == EV_DISPATCH:
+            starts.setdefault(e.get("id"), t)
+        elif e.get("ev") == EV_REPORT and e.get("id") in starts:
+            spans.append((starts.pop(e["id"]), t))
+    spans = [(s, t) for s, t in spans if t >= s]
+    if not spans:
+        return 0.0, 0.0
+    wall = max(t for _, t in spans) - min(s for s, _ in spans)
+    busy = sum(t - s for s, t in spans)
+    return wall, (busy / wall if wall > 0 else 0.0)

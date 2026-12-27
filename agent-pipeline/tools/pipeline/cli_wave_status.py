@@ -190,4 +190,6 @@ def cmd_metrics(a) -> int:
             f"{m}/{ag}: sessions={g['sessions']} turns={g['turns']} in={g['input']} out={g['output']} cache_read={g['cache_read']} "
             f"cache_write={g['cache_write']} cost={g['cost_usd']:.4f} seconds={g['seconds']:.0f}"
         )
+    wall, busy = metrics.busy_report(read_jsonl(c.log))
+    print(f"wall={wall / 60:.1f} min busy_average={busy:.2f}")
     return 0
