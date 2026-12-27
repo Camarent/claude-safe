@@ -34,8 +34,12 @@ One planned stage runs in this order: plan, batches, checks, review, merge. Each
 - Figures: 568 steps, wall 236.3 min, busy average 1.45.
 - Difference: the longest single step is 16.9 min (not one step running 177.1 min as first recorded); the figure was not reproduced.
 
+## Busy average (after)
+- Measured 2026-12-27 on stage backlog-auto-20261227-043626, phase 02-plans, its `orch.jsonl` (main checkout stage folder, read only). Method as in the before section; the log shows overlapping steps (busy average above 1), so it is a new-driver run.
+- After figures: live. 430 steps, wall 245.6 min, busy average 1.24.
+
 ## Busy average (replay)
-- Measured 2026-12-27 with `schedule_replay` (`tests/support/schedule_replay.py`, slots 6 = the default task cap) on the same recorded log: stage backlog-auto-20261226-020024, phase 02-cleanup, its `orch.jsonl`.
+- Measured 2026-12-27 with `schedule_replay` (`agent-pipeline/tools/tests/support/schedule_replay.py`, slots 6 = the default task cap) on the same recorded log: stage backlog-auto-20261226-020024, phase 02-cleanup, its `orch.jsonl`.
 - Method: the real `run_slots` on a virtual clock with fake sessions. Only step id, task id and duration are copied from the log. A step waits for the previous step of its own task; the log holds no other edges, so the graph is an approximation and the figures are not the recorded run.
 - Slot rule (a finished step frees its slot): 568 steps, wall 58.9 min, busy average 5.82.
 - Round rule (start a set, wait for all): 568 steps, wall 191.5 min, busy average 1.79.

@@ -126,7 +126,7 @@ def _ask(pool: VirtualPool, steps: list[dict], deps: dict, slots: int):
 def _run_context():
     """A run context on a temp stage dir; the step stand-in and the metrics writers are patched."""
     d = tracked_mkdtemp()
-    c = types.SimpleNamespace(w=d, dir=d, stage="stg", tasks=lambda: {}, wave=0, disp=0, sessions=0, mwave=0, cost=0.0, limit=0)
+    c = types.SimpleNamespace(w=d, dir=d, stage="stg", tasks=lambda: {}, disp=0, sessions=0, cost=0.0, limit=0)
     with contextlib.ExitStack() as stack:
         stack.enter_context(mock.patch.object(driver, "safe_run_one", new=_step_done))
         stack.enter_context(mock.patch.object(driver.metrics, "session_line"))
