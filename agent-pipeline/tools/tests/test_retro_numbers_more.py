@@ -171,23 +171,23 @@ class EventFiles(Tmp):
     def test_wave_breakdown_details(self):
         recs = [
             "junk",
-            {"ev": "session", "wave": "w1", "agent": "dev", "cost_usd": 1.0, "tools": {"Bash": 3, "Read": 1, "bad": "x", "zero": 0}},
-            {"ev": "session", "wave": "w1", "agent": None, "cost_usd": 0.5, "tools": {"Read": 1}},
-            {"ev": "session", "wave": "w1", "cost_usd": 0.25},
-            {"ev": "session", "wave": "w2", "cost_usd": 0},
-            {"ev": "other", "wave": "w3"},
+            {"ev": "session", "task": "w1", "agent": "dev", "cost_usd": 1.0, "tools": {"Bash": 3, "Read": 1, "bad": "x", "zero": 0}},
+            {"ev": "session", "task": "w1", "agent": None, "cost_usd": 0.5, "tools": {"Read": 1}},
+            {"ev": "session", "task": "w1", "cost_usd": 0.25},
+            {"ev": "session", "task": "w2", "cost_usd": 0},
+            {"ev": "other", "task": "w3"},
         ]
         out = wave_breakdown(self.write("m.jsonl", recs))
         self.assertEqual(
             out,
             [
-                "-- wave w1: 3 session(s), $1.75, 1 with no tool data",
+                "-- task w1: 3 session(s), $1.75, 1 with no tool data",
                 "   tool            calls  share  est. cost (estimated, not measured per tool)",
                 "   Bash                3   60%  $0.75",
                 "   Read                2   40%  $0.75",
                 "   role ?: Read 1",
                 "   role dev: Bash 3, Read 1",
-                "-- wave w2: 1 session(s), $0.00, 1 with no tool data",
+                "-- task w2: 1 session(s), $0.00, 1 with no tool data",
             ],
         )
 
@@ -204,12 +204,12 @@ class Main(Tmp):
         out = self.run_main(log, "--verdict")
         self.assertTrue(out.startswith("VERDICT: DONE\nRETRO-NUMBERS: nothing tripped\n-- 1 transcript(s)"))
         orch = self.write("orch.jsonl", [{"t": 1.0}])
-        self.write("metrics.jsonl", [{"ev": "session", "wave": "w1", "cost_usd": 1, "tools": {"Bash": 1}}])
+        self.write("metrics.jsonl", [{"ev": "session", "task": "w1", "cost_usd": 1, "tools": {"Bash": 1}}])
         dest = os.path.join(self.d, "out.txt")
         msg = self.run_main(log, "--orch", orch, "--out", dest)
         self.assertEqual(msg, f"retro numbers written to {dest}\n")
         text = Path(dest).read_text()
-        self.assertIn("-- wave w1: 1 session(s), $1.00, 0 with no tool data", text)
+        self.assertIn("-- task w1: 1 session(s), $1.00, 0 with no tool data", text)
 
 
 class ReviewRoundLinesTest(unittest.TestCase):
