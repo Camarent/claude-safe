@@ -55,6 +55,16 @@ class CommitAppliesBriefModeTest(unittest.TestCase):
         worktree_merge.commit(self.a_dir, STAGE, TASK, SUBJECT)
         self.assertEqual(self.committed_mode("run.sh"), "100755")
 
+    def test_mode_755_sets_exec_bit_of_existing_file(self):
+        Path(self.d, "run.sh").write_text("#!/bin/sh\n")
+        git(self.d, "add", "-A")
+        git(self.d, "commit", "-q", "-m", "plain run.sh")
+        self.assertEqual(self.committed_mode("run.sh"), "100644")
+        Path(self.d, "run.sh").write_text("#!/bin/sh\necho changed\n")
+        self.write_brief("Mode: run.sh 755\n")
+        worktree_merge.commit(self.a_dir, STAGE, TASK, SUBJECT)
+        self.assertEqual(self.committed_mode("run.sh"), "100755")
+
     def test_mode_644_clears_exec_bit_in_index(self):
         Path(self.d, "data.txt").write_text("x")
         git(self.d, "add", "-A")

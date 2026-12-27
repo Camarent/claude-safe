@@ -21,7 +21,7 @@ def git(d, *args):
 
 
 class RepairModeChangesTest(unittest.TestCase):
-    """A dev's committed exec-bit flip is undone (index and disk) for a file the brief does not keep executable; a brief Mode line and a predicted shebang file keep theirs."""
+    """A dev's committed exec-bit flip is undone (index and disk) for a file the brief does not keep executable; a brief Mode line keeps its bit, a predicted shebang file does not."""
 
     def setUp(self):
         self.tmp = tracked_tmpdir()
@@ -64,15 +64,15 @@ class RepairModeChangesTest(unittest.TestCase):
     def disk_exec(self, name):
         return bool(os.stat(os.path.join(self.d, name)).st_mode & 0o111)
 
-    def test_flip_undone_brief_and_shebang_kept(self):
+    def test_flip_undone_brief_kept(self):
         fixed = worktree_repair.repair_mode_changes(self.a_dir, STAGE, TASK)
-        self.assertEqual(fixed, ["tool.sh"])
+        self.assertEqual(fixed, ["run.sh", "tool.sh"])
         self.assertEqual(self.mode_of("tool.sh"), "100644")  # the index, not only the disk
         self.assertFalse(self.disk_exec("tool.sh"))
         self.assertEqual(self.mode_of("keep.sh"), "100755")  # decoy: a Mode line keeps its bit
         self.assertTrue(self.disk_exec("keep.sh"))
-        self.assertEqual(self.mode_of("run.sh"), "100755")  # a predicted shebang file keeps its bit
-        self.assertTrue(self.disk_exec("run.sh"))
+        self.assertEqual(self.mode_of("run.sh"), "100644")  # an existing predicted shebang file is not kept: the flip is undone
+        self.assertFalse(self.disk_exec("run.sh"))
 
     def test_clean_job_untouched(self):
         git(self.d, "branch", "-f", self.base, "HEAD")  # the base now has the flip: nothing to undo

@@ -202,10 +202,10 @@ def is_predicted(f, predicted) -> bool:
 
 
 def _exec_new_shebang(w, predicted, rel):
-    """Set the exec bit (git update-index --chmod +x) on each new or changed file of job worktree W
-    that is a PREDICTED path of the task and whose first bytes are `#!`, so a new or edited script is committed as 100755.
-    A file outside the predicted paths, or without a shebang, keeps its mode."""
-    changed = worktree_base.git(w, "diff", "--cached", "--name-only", "--diff-filter=AM").split("\n")
+    """Set the exec bit (git update-index --chmod +x) on each new file of job worktree W
+    that is a PREDICTED path of the task and whose first bytes are `#!`, so a new script is committed as 100755.
+    An existing file keeps its mode (a brief Mode line sets it), as does a file outside the predicted paths or without a shebang."""
+    changed = worktree_base.git(w, "diff", "--cached", "--name-only", "--diff-filter=A").split("\n")
     for local in changed:
         if not local or not predicted_match(local, predicted, rel):
             continue
