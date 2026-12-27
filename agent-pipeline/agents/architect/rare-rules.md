@@ -11,10 +11,10 @@
 
 - A tool expected to run over a minute (ASR, downloads, bulk conversion) prints a flushed progress line to stderr every N items (done/total, elapsed, estimate left); the task says so.
 
-- Hand edits over many rows: split into id-range tasks of at most ~60 rows each, in one wave, each declaring `(rows)`. Why: never give one model more than ~60 rows to decide (`cs-plan check` warns `size:` at 100+ rows/items/cards).
+- Hand edits over many rows: split into id-range tasks of at most ~60 rows each, with no depends between them, each declaring `(rows)`. Why: never give one model more than ~60 rows to decide (`cs-plan check` warns `size:` at 100+ rows/items/cards).
 
 - Prevent big shared data files: when a plan creates data, or a task restructures it, prefer several small files (per topic, unit or id range; a few hundred rows at most) over one growing file, wherever the loader reads a directory or glob.
-- Small files let later tasks edit different files and share a wave. Do not impose it when the loader needs one file or the file is generated; then use `(rows)` / `(mass)`.
+- Small files let later tasks edit different files in parallel. Do not impose it when the loader needs one file or the file is generated; then use `(rows)` / `(mass)`.
 
 - Raw extractions of the owner's materials (book pages, scans, photo reads, transcripts of copyrighted text) are never tracked in git. Plan them under an ignored path (`.git/info/exclude`, pipeline.json `nested_repo_excludes`).
 - Devs read and write them by absolute path in the main checkout (job worktrees do not hold ignored files).
@@ -51,7 +51,7 @@
 - Tool over data: a tool task gets `Dry run: <cmd>  # expect > N changes`; the rule is in practices/planning.md.
 
 - Row-level sharing: a line-based data file in Predicted paths is `(rows)` or `(mass)`; the rule is in practices/planning.md.
-- Two tasks share a wave on a file only when it is line-based and both say `(rows)`; `(mass)` and unannotated never share (`cs-plan check` fails). A mass edit is its own task, one dev; later `(rows)` tasks `--depends` on it.
+- Two tasks may edit one file in parallel (no depends between them) only when it is line-based and both say `(rows)`; `(mass)` and unannotated never do (`cs-plan check` fails). A mass edit is its own task, one dev; later `(rows)` tasks `--depends` on it.
 
 - Registry rules: `cs-plan check` `shared-file:` enforces them; text in practices/planning.md.
 

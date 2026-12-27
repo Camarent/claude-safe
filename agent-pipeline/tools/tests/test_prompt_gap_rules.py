@@ -13,7 +13,6 @@ RULE_PHRASES = [
     ("fixer.md", "needs-lead only for a replan the fixer cannot do"),
     ("reviewer.md", "without evidence is not valid"),
     ("dev.md", "check it with a command and report the check"),
-    ("architect.md", "`wave-share:`"),
     ("architect.md", "`delete-split:`"),
     ("architect.md", "`full-gate:`"),
     ("architect.md", "`shell-syntax:`"),
