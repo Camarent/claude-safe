@@ -368,6 +368,8 @@ def run_loop(a, c) -> int:
             _run_wave(c, order_by_model(r["dispatches"]))
         elif act == "ask_main":
             return _blocked(a, c, r)
+        elif act == "wait":  # this loop runs its sessions to the end, so a step still running here is the lead's to settle
+            return _blocked(a, c, {"action": "ask_main", "message": r.get("message", "")})
         else:
             print(f"unknown action: {r}")
             return 1

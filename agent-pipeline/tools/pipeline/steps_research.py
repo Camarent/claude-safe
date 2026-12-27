@@ -8,6 +8,7 @@ from .briefs import research_prompt, testrun_on
 from .configuration import CAUSE_RESEARCH_APPLY, CAUSE_TEST_RUN, DONE, EV_DISPATCH, EV_SKIP, SCOUT, SKIPPED, tool_cmd
 from .event_cause import script_ids
 from .plan_files import task_type_of
+from .run import Run
 from .steps_history import hint
 from .steps_review import review_script
 
@@ -59,6 +60,8 @@ def next_research(a, task, mine, rid, disp, test_run_script):
     if last is None:
         return research_start(a, task, rid, disp)
     if last["ev"] == EV_DISPATCH:
+        if last["id"] in Run.of(a).in_flight:  # still running: its report is not late yet
+            return {"action": "wait", "message": f"{last['id']} ({last['agent']} on {task['id']}) still running"}
         return never_reported(a, task, last)
     if last.get("role") == SCOUT:
         return research_after_scout(a, task, rid, last)

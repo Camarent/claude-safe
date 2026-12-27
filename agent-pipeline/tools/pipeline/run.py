@@ -27,6 +27,7 @@ class Run:
     )  # the function that runs one model session (session.py session signature); None: the claude-only session_of. The entry points inject routed_session.session
     stub_plan: dict[tuple[str, str], list[str]] = field(default_factory=dict, compare=False)  # --stub parsed once: {(task, role): [verdicts]}
     orch_events: list[dict[str, Any]] = field(default_factory=list, compare=False)  # decide(): the whole log, for counts that history() resets
+    in_flight: frozenset = field(default=frozenset(), compare=False)  # ids of dispatches still running: the decision waits for them
     wt_memo: dict[Any, Any] = field(default_factory=dict, compare=False)  # decide(): a per-call cache of git answers (the log is the cache key)
 
     @classmethod

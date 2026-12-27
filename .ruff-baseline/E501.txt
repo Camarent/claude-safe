@@ -375,7 +375,6 @@ E501	agent-pipeline/tools/pipeline/driver.py	_keep_refusals	1
 E501	agent-pipeline/tools/pipeline/driver.py	_report_text	1
 E501	agent-pipeline/tools/pipeline/driver.py	_wait	1
 E501	agent-pipeline/tools/pipeline/driver.py	guard_env	1
-E501	agent-pipeline/tools/pipeline/driver.py	orch_inproc	1
 E501	agent-pipeline/tools/pipeline/driver.py	output_env	2
 E501	agent-pipeline/tools/pipeline/driver.py	reviewer_env	1
 E501	agent-pipeline/tools/pipeline/driver.py	run_script	1
@@ -443,7 +442,6 @@ E501	agent-pipeline/tools/pipeline/graph.py	_unmerged_done	1
 E501	agent-pipeline/tools/pipeline/graph.py	_unsettled_action	1
 E501	agent-pipeline/tools/pipeline/graph.py	unmerged_done_ids	1
 E501	agent-pipeline/tools/pipeline/graph_batch.py	_is_merged	1
-E501	agent-pipeline/tools/pipeline/graph_batch.py	dispatch_batch	1
 E501	agent-pipeline/tools/pipeline/graph_merge_fix.py	<module>	2
 E501	agent-pipeline/tools/pipeline/graph_merge_fix.py	_after_fix_merge	1
 E501	agent-pipeline/tools/pipeline/graph_merge_fix.py	_all_ancestors	1

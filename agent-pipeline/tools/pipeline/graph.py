@@ -430,7 +430,20 @@ def _closing_phases(a, flags, tasks, evs, n):
     return retro_phases(a, evs, n) if flags["retro"] else None
 
 
+def while_running(a, r: dict) -> dict:
+    """done and ask_main are answers for a stage with nothing running: while a step runs the answer is wait (the asks come after it)."""
+    running = Run.of(a).in_flight
+    if r["action"] in ("done", "ask_main") and running:
+        return {"action": "wait", "message": f"running: {', '.join(sorted(running))}; nothing new starts before they report"}
+    return r
+
+
 def decide(a) -> dict:
+    """The next action: _decide, but done and ask_main become wait while a step runs."""
+    return while_running(a, _decide(a))
+
+
+def _decide(a) -> dict:
     """Waves first (dev -> reviewer per task, parallel inside a wave, merger after each wave), then tests, docs, audits and the fix cycle."""
     w, log = paths(a)
     tm = os.path.join(w, TASKS_FILE)

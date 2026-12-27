@@ -21,6 +21,7 @@ from .configuration import (
     tool_cmd,
 )
 from .event_cause import script_ids
+from .run import Run
 from .steps_dispatch import dispatch_task, task_type
 from .steps_history import hint, history
 from .steps_review import run_test_script
@@ -67,6 +68,8 @@ def next_webtest(a, task, mine, rid) -> dict | None:
         d["why"] = "browser task (Type: webtest): the web-tester runs it, the task's Test lines check its report"
         return d
     if last["ev"] == EV_DISPATCH:
+        if last["id"] in Run.of(a).in_flight:  # still running: its report is not late yet
+            return {"action": "wait", "message": f"{last['id']} ({last['agent']} on {task['id']}) still running"}
         return {"action": "ask_main", "message": f"{last['id']} ({last['agent']} on {task['id']}) was dispatched but never reported" + hint(a, task["id"])}
     if last.get("role") == WEB_TESTER:
         if last["verdict"] != PASS:
@@ -132,7 +135,7 @@ def phase_passed(a, st, rep) -> tuple | None:
 
 
 def phase_step(a, evs, st) -> tuple[str, str] | None:
-    """One parallel step: ("ask", message), ("dispatch", "") when it still needs a dispatch, None when satisfied."""
+    """One parallel step: ("ask", message), ("dispatch", "") when it still needs a dispatch, ("wait", "") when its dispatch runs, None when satisfied."""
     mine = history(evs, st["id"])
     if st.get("pause"):  # lead action: satisfied only by `orch.py skip --step <id>`
         return None if any(e["ev"] == EV_SKIP for e in mine) else ("ask", st["prompt"])
@@ -141,27 +144,39 @@ def phase_step(a, evs, st) -> tuple[str, str] | None:
         return None
     if reps and reps[-1]["verdict"] in st["ok"]:
         return phase_passed(a, st, reps[-1])
+    return _unfinished_step(a, st, mine, reps)
+
+
+def _unfinished_step(a, st, mine, reps) -> tuple[str, str] | None:
+    """A parallel step with no passing report yet: ("dispatch", "") when never dispatched, ("wait", "") while its dispatch runs, else an ask."""
     if not mine:
         return ("dispatch", "")
-    if mine[-1]["ev"] == EV_DISPATCH:
-        return ("ask", f"{st['id']} ({st['agent']}) was dispatched but never reported" + hint(a, st["id"]))
-    return ("ask", phase_failed_ask(a, st, reps[-1]))
+    if mine[-1]["ev"] != EV_DISPATCH:
+        return ("ask", phase_failed_ask(a, st, reps[-1]))
+    if mine[-1]["id"] in Run.of(a).in_flight:  # still running: its report is not late yet
+        return ("wait", "")
+    return ("ask", f"{st['id']} ({st['agent']}) was dispatched but never reported" + hint(a, st["id"]))
 
 
 def run_phase(a, evs, steps, n) -> dict | None:
     """Parallel steps. -> dispatch dict (steps not yet satisfied and not failed), ask_main dict, or None when every step is satisfied."""
     ds: list = []
     asks: list = []
+    waiting = False
     for st in steps:
         r = phase_step(a, evs, st)
         if r is None:
             continue
         if r[0] == "ask":
             asks.append(r[1])
+        elif r[0] == "wait":
+            waiting = True
         else:
             ds.append(phase_dispatch(st, f"a{n + 1 + len(ds)}"))
     if ds:
         return {"action": "dispatch", "dispatches": ds}
+    if waiting:  # a step runs: the lead waits; asks come when nothing runs
+        return {"action": "wait", "message": "parallel steps still running"}
     if asks:
         return {"action": "ask_main", "message": "\n".join(asks)}
     return None

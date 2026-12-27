@@ -18,6 +18,7 @@ GATE_OUTPUT_CHARS = 1500  # chars of the driver test-run output (the tail) the r
 REVIEW_DOCS_MAX_TURNS = 12  # `--max-turns` of a docs review session
 DENIAL_LOG_NAME = "denials.log"  # file in the stage folder that collects permission denials of headless sessions
 PGID_FILE_NAME = "wave.pgid"  # file in the stage folder that holds the process group id of a running wave driver
+IN_FLIGHT_FILE_NAME = "wave.in-flight"  # file in the stage folder that holds the running wave driver's pid and the ids of its in-flight dispatches
 SQUASH_MSG_FILE = "SQUASH_MSG"  # file in the git dir that git writes on `merge --squash`; a leftover one means an interrupted squash
 STOP_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")  # signals that stop the wave driver: kill every live session group, then exit
 BACKGROUND_TIMEOUT_MS = 7200000  # ms: the harness maximum for a run_in_background command; the driver launch line and ORCHESTRATOR.md name it

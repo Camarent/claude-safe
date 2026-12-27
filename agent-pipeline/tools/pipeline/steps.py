@@ -38,6 +38,7 @@ from .e1 import is_missing_harness
 from .event_cause import is_unclear, script_ids
 from .event_links import reviewer_before
 from .report_marks import marks
+from .run import Run
 from .steps_dispatch import (
     capped,
     disp_reviewer,
@@ -338,6 +339,8 @@ def _next_step(a, task, mine, rid):
 def _after_last(a, task, mine, rid, s, last):
     """The next step after the task's last event LAST (a dispatch, or a report by role)."""
     if last["ev"] == EV_DISPATCH:
+        if last["id"] in Run.of(a).in_flight:  # still running: its report is not late yet
+            return {"action": "wait", "message": f"{last['id']} ({last['agent']} on {task['id']}) still running"}
         return never_reported(a, task, last)
     if last.get("role") == ARCHITECT:
         return _after_plan_fix(a, task, mine, rid, s, last)

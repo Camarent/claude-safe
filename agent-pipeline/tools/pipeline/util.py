@@ -20,12 +20,14 @@ from pipeline.configuration import (
     EV_RETRY,
     EV_SKIP,
     HOME,
+    IN_FLIGHT_FILE_NAME,
     ORCH_LOG,
     QRUN_PREFIX,
     TASKS_FILE,
     WORK_DIR,
     tool_setting,
 )
+from pipeline.scratch import pid_alive
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # tools dir of this checkout
 
@@ -291,6 +293,40 @@ def unreported(evs) -> list[str]:
         return any(x["ev"] in (EV_RETRY, EV_SKIP, EV_DISPATCH) and x.get("task") == e.get("task") for x in evs[i + 1 :])
 
     return [e["id"] for i, e in enumerate(evs) if e["ev"] == EV_DISPATCH and e["id"] not in reported and not cleared(i, e)]
+
+
+def live_dispatch_ids(stage_dir: str) -> frozenset:
+    """Ids of the dispatches the running wave driver has in flight (its IN_FLIGHT_FILE_NAME in the stage dir).
+
+    Empty when no wave runs, the driver that wrote the file is dead, or the file cannot be read.
+    """
+    try:
+        data = json.loads(read_text(os.path.join(stage_dir, IN_FLIGHT_FILE_NAME)) or "{}")
+        pid, ids = int(data["pid"]), frozenset(data["ids"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return frozenset()
+    return ids if pid > 0 and pid_alive(pid) else frozenset()
+
+
+def write_live_dispatch_ids(stage_dir: str, ids) -> None:
+    """Write the wave driver's pid and in-flight dispatch ids (IN_FLIGHT_FILE_NAME): the decision waits while it runs."""
+    write_text(os.path.join(stage_dir, IN_FLIGHT_FILE_NAME), json.dumps({"pid": os.getpid(), "ids": sorted(ids)}))
+
+
+def clear_live_dispatch_ids(stage_dir: str) -> None:
+    """Remove the in-flight file: no wave runs (the driver finished its wave, or died and its steps were recovered)."""
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(stage_dir, IN_FLIGHT_FILE_NAME))
+
+
+@contextlib.contextmanager
+def live_wave(stage_dir: str, ids):
+    """Mark the wave's dispatch ids in flight for the duration of the wave: the decision (orch next) waits for them."""
+    write_live_dispatch_ids(stage_dir, ids)
+    try:
+        yield
+    finally:
+        clear_live_dispatch_ids(stage_dir)
 
 
 # re-exported: callers and tests import them from here

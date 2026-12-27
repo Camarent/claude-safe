@@ -85,14 +85,14 @@ def orch(cmd, stage, run_dir, *extra) -> dict:
 
 
 def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
-    """Same result as `orch`, but calls cli_orch.main in this process (no 100 ms interpreter start per call). Used by the dry run, which makes dozens of calls."""
+    """Same result as `orch`, in this process (no 100 ms interpreter start per call); `next` returns its decision as a value. Used by the dry run."""
     from . import cli_orch
 
     out, err = io.StringIO(), io.StringIO()
-    code = 0
+    code, value = 0, None
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
-            cli_orch.main([cmd, "--stage", stage, "--dir", run_dir, *extra])
+            value = cli_orch.main([cmd, "--stage", stage, "--dir", run_dir, *extra])
         except SystemExit as e:
             code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
             if isinstance(e.code, str):
@@ -100,6 +100,8 @@ def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
         except Exception as e:  # noqa: BLE001  # KEEP: the subprocess `orch` answered ask_main on any failure; keep that contract
             code = 1
             print(repr(e), file=err)
+    if cmd == "next" and not code and isinstance(value, dict):
+        return value
     lines = [line for line in out.getvalue().splitlines() if line.strip()]
     if code or not lines:
         return {"action": "ask_main", "message": f"orch {cmd} failed: {(err.getvalue() or out.getvalue()).strip()[-200:]}"}
@@ -473,7 +475,7 @@ def do_wave(c, ds) -> None:
     t0 = time.time()
     tasks = c.tasks()
     c.test_workers = gate_workers.env(len(ds))  # the steps of this wave run at once: each one gets its share of the host CPUs
-    with claude.kill_on_signal(), ThreadPoolExecutor(max_workers=max(1, len(ds))) as ex:
+    with util.live_wave(c.w, [d["id"] for d in ds]), claude.kill_on_signal(), ThreadPoolExecutor(max_workers=max(1, len(ds))) as ex:
         outs = list(ex.map(lambda d: safe_run_one(c, d), ds))
     for d, u, rep in outs:
         tid = tasks.get(d["id"], "")

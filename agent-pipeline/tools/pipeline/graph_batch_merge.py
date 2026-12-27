@@ -2,7 +2,7 @@
 
 from . import graph_merge_fix, graph_merge_steps, pr_mode
 from .configuration import DONE
-from .graph_batch import pending_tasks
+from .graph_batch import main_step_running, pending_tasks
 from .graph_legacy import batch_ladders
 from .steps_phase import run_phase, step
 
@@ -54,6 +54,6 @@ def batch_action(a, evs, tasks, flags, st, n):
         if r or not graph_merge_steps.ladder_done(evs, last.key):  # still open: nothing new starts until it closes
             return r
     ids = pending_tasks(st, tasks)
-    if not ids:
+    if not ids or main_step_running(a, evs):  # a new batch waits for a main-checkout step that runs
         return None
     return _batch_tail(a, evs, [by_id[i] for i in ids], flags, graph_merge_steps.next_batch_key(evs), n)

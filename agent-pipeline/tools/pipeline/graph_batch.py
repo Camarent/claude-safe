@@ -5,12 +5,13 @@ The rules are pure (graph_ready); this module only reads the event log, the job 
 
 from dataclasses import dataclass, field
 
-from .configuration import EV_SKIP, MAX_PARALLEL_TASKS_DEFAULT, MAX_PARALLEL_TASKS_KEY, STARTED_EVENTS, project
+from .configuration import EV_DISPATCH, EV_SKIP, MAX_PARALLEL_TASKS_DEFAULT, MAX_PARALLEL_TASKS_KEY, SCOUT, STARTED_EVENTS, WEB_TESTER, project
 from .event_links import batch_covered
 from .graph_legacy import batch_ladders
 from .graph_merge_steps import dev_done_index, ladder_done, wave_key
 from .graph_ready import GraphTask, startable
 from .plan_files import task_path_modes
+from .run import Run
 from .steps import next_step
 from .steps_history import history
 from .util import paths
@@ -27,6 +28,7 @@ class Batch:
     started_now: set = field(default_factory=set)
     held: set = field(default_factory=set)
     done: bool = False
+    hold_main: bool = False  # a merge batch is open: a step that works in the main checkout is not chosen now
 
 
 @dataclass
@@ -95,13 +97,38 @@ def pending_tasks(st: State, tasks) -> list[str]:
     return [t["id"] for t in tasks if t["id"] in st.passed and t["id"] not in st.merged and not t.get("manual")]
 
 
+def main_checkout(a, step) -> bool:
+    """True when a step works in the main checkout: a web-tester or scout step, or any step of a project without worktrees."""
+    return not project(a.dir).get("worktrees") or step.get("role") in (WEB_TESTER, SCOUT)
+
+
+def running_dispatches(evs, in_flight) -> list[dict]:
+    """The dispatch events of the in-flight ids, in log order."""
+    return [e for e in evs if e["ev"] == EV_DISPATCH and e["id"] in in_flight]
+
+
+def main_step_running(a, evs) -> bool:
+    """True when an in-flight dispatch works in the main checkout: a new merge batch waits for it."""
+    return any(main_checkout(a, e) for e in running_dispatches(evs, Run.of(a).in_flight))
+
+
 def _take(batch, a, evs, task, n) -> None:
-    """Next step of one task: a dispatch takes the next dispatch id, an ask is kept for the lead."""
+    """Next step of one task: a dispatch takes the next dispatch id, an ask is kept for the lead. A `wait` (its dispatch runs) is no ask.
+    With a merge batch open, a main-checkout step is not taken."""
     st = next_step(a, task, history(evs, task["id"]), f"a{n + 1 + len(batch.dispatches)}")
-    if st and st["action"] == "dispatch":
-        batch.dispatches.append(st)
-    elif st:
+    if not st or st["action"] == "wait":
+        return
+    if st["action"] == "dispatch":
+        if not (batch.hold_main and main_checkout(a, st)):
+            batch.dispatches.append(st)
+    else:
         batch.asks.append(st)
+
+
+def running_task_steps(evs, tasks, in_flight) -> int:
+    """How many in-flight steps belong to a task (a merge step does not count against the task cap)."""
+    ids = {t["id"] for t in tasks}
+    return sum(1 for e in running_dispatches(evs, in_flight) if e.get("task") in ids)
 
 
 def _eligible(tasks) -> set:
@@ -126,14 +153,21 @@ def _new_starts(a, evs, tasks, st, eligible, batch, n, room) -> None:
         batch.started_now.add(tid)
 
 
+def merge_open(evs) -> bool:
+    """True when the last merge batch of the log has not closed its ladder yet."""
+    ladders = batch_ladders(evs)
+    return bool(ladders) and not ladder_done(evs, ladders[-1].key)
+
+
 def dispatch_batch(a, evs, tasks, flags, n, gone) -> Batch:
-    """One batch: the next step of every started task, then the first dispatch of each task that may start now, capped by MAX_PARALLEL_TASKS_KEY (the cap limits new starts only)."""
+    """One batch: the next step of every started task, then the first dispatch of each task that may start now.
+    MAX_PARALLEL_TASKS_KEY caps the task steps running at once, in flight included; the merge batch has its own slot."""
     st = state(a, evs, tasks, flags, gone)
     eligible = _eligible(tasks)
-    batch = Batch(done=all(t["id"] in st.merged for t in tasks if not t.get("manual")))
+    batch = Batch(done=all(t["id"] in st.merged for t in tasks if not t.get("manual")), hold_main=merge_open(evs))
     _continue_started(a, evs, tasks, st, batch, n)
     cap = int(project(a.dir).get(MAX_PARALLEL_TASKS_KEY) or MAX_PARALLEL_TASKS_DEFAULT)
-    room = cap - len(batch.dispatches)
+    room = cap - running_task_steps(evs, tasks, Run.of(a).in_flight) - len(batch.dispatches)
     if room > 0:
         _new_starts(a, evs, tasks, st, eligible, batch, n, room)
     batch.held = {tid for tid in eligible if tid not in st.started and tid not in st.merged and tid not in batch.started_now}

@@ -82,16 +82,17 @@ from .configuration import (
 from .configuration.verdicts import EVENT_MARKS_KEY
 from .event_cause import dispatch_fields, report_fields, same_ask
 from .event_links import dispatch_links
-from .graph import decide
+from .graph import decide, while_running
 from .nits_store import NITS_ERROR_KEY, report_nits
 from .plan_files import is_last_phase, plan_digest
 from .plan_start_gate import plan_check_ask, start_blocking_problems
 from .remit_split import remit_verdict
 from .report_marks import record_marks
 from .requests import take_request
+from .run import Run
 from .steps_fields import fix_round_fields, mark_round_origin, step_kind
 from .triggers import is_trigger, log_trigger, retro_signals
-from .util import TOOLS, add_subcommand, append_event, jprint, now, paths, read_jsonl, read_text, unreported, work_path, write_text
+from .util import TOOLS, add_subcommand, append_event, jprint, live_dispatch_ids, now, paths, read_jsonl, read_text, unreported, work_path, write_text
 from .verdicts import has_verdict_line
 
 
@@ -215,9 +216,8 @@ def _retro_step(a):
 def _log_ask(log, evs, message):
     """Record an `ask` event unless the last event is the same ask: a lead calling `next` again
     before changing anything is not a new question (retro counts asks)."""
-    if evs and same_ask(evs[-1], message):
-        return
-    append_event(log, {"ev": "ask", "message": message})
+    if not (evs and same_ask(evs[-1], message)):
+        append_event(log, {"ev": "ask", "message": message})
 
 
 def _session_end_note(evs, dispatch_id) -> str:
@@ -226,20 +226,17 @@ def _session_end_note(evs, dispatch_id) -> str:
     return f"; session ended: {ends[-1]['reason'] if ends else SESSION_END_UNKNOWN}"
 
 
-def cmd_next(a) -> None:
+def next_decision(a) -> dict:
     warm_index(a)
     w, log = paths(a)
-    evs = read_jsonl(log)
-    pending = unreported(evs)
-    if pending:
-        msg = f"dispatch {pending[0]} was never reported; run `orch.py report --id {pending[0]}`{_session_end_note(evs, pending[0])}"
-        _log_ask(log, evs, msg)
-        jprint({"action": "ask_main", "message": msg})
-        return
-    if msg := plan_check_ask(w, evs):
-        _log_ask(log, evs, msg)
-        jprint({"action": "ask_main", "message": msg})
-        return
+    a, evs = Run.of(a).at(in_flight=Run.of(a).in_flight | live_dispatch_ids(w)), read_jsonl(log)  # a running wave of the driver: wait for its dispatches
+    pending = [i for i in unreported(evs) if i not in a.in_flight]
+    dead = pending[0] if pending else ""
+    msg = f"dispatch {dead} was never reported; run `orch.py report --id {dead}`{_session_end_note(evs, dead)}" if pending else plan_check_ask(w, evs)
+    if msg:
+        if (ask := while_running(a, {"action": "ask_main", "message": msg}))["action"] == "ask_main":
+            _log_ask(log, evs, msg)
+        return ask
     act = take_request(a, w, log)
     if act and act["action"] == "dispatch":
         act = {"action": "dispatch", "dispatches": [act]}
@@ -251,7 +248,12 @@ def cmd_next(a) -> None:
     elif act["action"] == "done":
         write_text(os.path.join(paths(a)[0], CHAIN_FILE), chain_text(evs))
         act["message"] += _retro_suffix(a)
-    jprint(act)
+    return act
+
+
+def cmd_next(a) -> dict:
+    jprint(d := next_decision(a))
+    return d
 
 
 def cmd_leads(a) -> None:
@@ -417,7 +419,7 @@ def _refuse_in_job_worktree(cwd: str, cmd: str) -> None:
     sys.exit(f"orch {cmd}: cwd is a job worktree; run it from the main checkout {main_checkout} instead")
 
 
-def main(argv=None) -> None:
+def main(argv=None) -> dict | None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, fn in (
@@ -494,4 +496,4 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     _refuse_in_job_worktree(os.getcwd(), a.cmd)
     lead_context.check()
-    a.fn(a)
+    return a.fn(a)  # cmd_next returns its decision as a value: an in-process caller reads it, not stdout
