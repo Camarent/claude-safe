@@ -1,6 +1,8 @@
 """Job check by script: when the project sets job_check_cmd, the dev report's job worktree is checked before the report preflight. A red check
 goes back to the dev as a free round (no review round, no reviewer dispatch); a green one goes on to the preflight and the review."""
 
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -8,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps_review
+from pipeline import review_checks, steps_review
 from pipeline.configuration import DONE, EMPTY_DIFF_WHY, FAIL, JOB_CHECK_WHY, PREREVIEW_FREE_ROUNDS, RELATED_TESTS_WHY, SCOPE_WHY, WORK_DIR
 from pipeline.report_preflight import PREFLIGHT_WHY
 from pipeline.util import work_path
@@ -85,6 +87,17 @@ class JobCheckDispatchTest(_SeqBase):
     def test_job_check_is_off_when_the_setting_is_not_set(self):
         self.cfg(gates=[])
         self.assertNotEqual(self.nxt(self.dev_done(), TASK)["why"], JOB_CHECK_WHY)
+
+
+class ReviewChecksTestsUsageTest(unittest.TestCase):
+    """`--check tests` without `--test-cmd` is a usage error: argparse exits 2 through p.error before any check runs."""
+
+    def test_check_tests_without_test_cmd_exits_2_naming_test_cmd(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+            review_checks.main(["--check", "tests", "--worktree", "/nonexistent-wt", "--base", "stage-base"])
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn("--test-cmd", err.getvalue())
 
 
 if __name__ == "__main__":
