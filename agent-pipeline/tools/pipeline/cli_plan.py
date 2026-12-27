@@ -13,7 +13,7 @@
     cs-plan next-phase --feature F                        JSON of the first open phase whose depends are done
     cs-plan stage-init --stage S --goal G [--flags "ui docs"] [--pr-title "<type>(<area>): <what>"] [--archive]   TASKS.md skeleton (--archive moves a finished
         stage's folder aside first)
-    cs-plan task --stage S --id N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--wave W] [--depends N,M]
+    cs-plan task --stage S --id N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]
                  [--pattern file:line] [--affected "tests|none" (adds to the computed importer list)] [--turns 25]
                  [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...   task-N.md + TASKS.md entry + Graph (same-wave tasks
                      must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
@@ -389,6 +389,13 @@ def _preflight_model():
     preflight()
 
 
+class _RemovedWave(argparse.Action):
+    """Hidden `task --wave W` (also a batch `wave` key): the option is gone, so it only refuses and names --depends."""
+
+    def __call__(self, parser, _namespace, _values, _option_string=None):
+        parser.error("--wave is removed: order the task with --depends N,M instead")
+
+
 def build() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="cs-plan", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -422,7 +429,6 @@ def build() -> argparse.ArgumentParser:
         test=True,
         done=True,
         model=MODEL_HAIKU,
-        wave=None,
         depends="",
         pattern="",
         affected="",
@@ -432,9 +438,8 @@ def build() -> argparse.ArgumentParser:
         inputs="",
         covers="",
     )
+    sub.choices["task"].add_argument("--wave", action=_RemovedWave, default=None, help=argparse.SUPPRESS)  # hidden: only refuses, see _RemovedWave
     for act in sub.choices["task"]._actions:
-        if act.dest == "wave":
-            act.type = int
         if act.dest == "model":
             act.choices = [MODEL_HAIKU, MODEL_SONNET]
         if act.dest == "type":

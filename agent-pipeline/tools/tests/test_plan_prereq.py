@@ -69,9 +69,8 @@ class EditTaskDepends(unittest.TestCase):
         subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)
         Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
         self.p("stage-init", "--stage", "s", "--goal", "g", "--flags", "no-merge no-test no-audit no-retro no-index no-push no-clean")
-        # task-3 shares a/x.py with task-1, so its earliest wave is 2 and the setUp layout is valid (no late-wave)
-        for n, wave, paths in ((1, 1, "a/x.py"), (2, 2, "b/y.py"), (3, 2, "a/x.py")):
-            self.p("task", "--stage", "s", "--id", str(n), "--title", f"T{n}", "--paths", paths, "--test", "echo ok", "--done", "ok", "--wave", str(wave))
+        for n, paths in ((1, "a/x.py"), (2, "b/y.py"), (3, "c/z.py")):
+            self.p("task", "--stage", "s", "--id", str(n), "--title", f"T{n}", "--paths", paths, "--test", "echo ok", "--done", "ok")
 
     def p(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -90,18 +89,15 @@ class EditTaskDepends(unittest.TestCase):
         self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "1")[0], 0)  # again: nothing doubled
         self.assertEqual(self.depends()[tid(2)], [tid(1)])
 
-    def test_a_same_wave_dependency_moves_the_task_and_its_dependents_to_a_later_wave(self):
+    def test_a_dependency_moves_the_task_and_its_dependents_to_a_later_wave(self):
         stage = os.path.join(self.d, ".work", "s")
-        # task-1 and task-3 share a/x.py in different waves with no depends: the wave-chain check reports it
-        before = plan_check.errors_of(plan_check_stage.check_stage(stage)[1])
-        self.assertTrue(any(e.startswith("wave-chain:") for e in before), before)
-        rc, err = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "3")  # task-3 sits in the same wave 2
+        rc, err = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "3")  # task-3 sits in wave 1 with no depends
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.depends()[tid(2)], [tid(3)])
         waves = {e["id"]: e["wave"] for e in plan_files.read_entries(stage)}
-        self.assertEqual((waves[tid(3)], waves[tid(2)]), (2, 3))
-        self.assertIn("Wave: W3", Path(self.d, ".work", "s", tid(2) + ".md").read_text(encoding="utf-8"))
-        rc, err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "1")  # the chain that clears the wave-chain error
+        self.assertEqual((waves[tid(3)], waves[tid(2)]), (1, 2))
+        self.assertIn("Wave: W2", Path(self.d, ".work", "s", tid(2) + ".md").read_text(encoding="utf-8"))
+        rc, err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "1")
         self.assertEqual(rc, 0, err)
         self.assertEqual(plan_check.errors_of(plan_check_stage.check_stage(stage)[1]), [])
 

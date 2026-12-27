@@ -157,14 +157,11 @@ class PlanTest(unittest.TestCase):
         self.assertIn("turns <= 30", txt)
         self.assertIn("qrun.py -- node --test t.js", txt)
 
-    def test_same_wave_overlap_rejected(self):
+    def test_dependent_overlap_accepted_and_kept_as_depends(self):
         self.stage()
-        self.task(1, "a/", wave=1)
-        rc, _, err = self.task(2, "a/x.js", wave=1)
-        self.assertEqual(rc, 2)
-        self.assertIn("share paths", err)
-        self.assertFalse(os.path.exists(f"{self.d}/.work/s/task-2.md"))
-        self.assertEqual(self.task(2, "a/x.js", wave=2)[0], 0)
+        self.task(1, "a/")
+        self.assertEqual(self.task(2, "a/x.js", depends="1")[0], 0)
+        self.assertIn("Depends: task-1", Path(f"{self.d}/.work/s/{tid(2)}.md").read_text(encoding="utf-8"))
 
     def test_unknown_dep_and_rewrite(self):
         self.stage()

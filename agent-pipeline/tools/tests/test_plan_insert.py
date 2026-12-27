@@ -117,14 +117,12 @@ class InsertBefore(unittest.TestCase):
         shift_waves(ents, {T1, T2, T3})
         self.assertEqual(ents[3]["wave"], 4)  # shift_waves only raises, it never pulls the chosen wave back down
 
-    def test_adding_a_task_uses_the_plan_check_overlap_rule(self):
+    def test_adding_a_task_with_depends_on_sharing_tasks_is_accepted(self):
         self.assertEqual(self.task(1, "data/k.jsonl (rows)")[0], 0)
         self.assertEqual(self.task(2, "data/k.jsonl (rows)")[0], 0)  # a shared (rows) file is fine in one wave
-        rc, _, err = self.task(3, "data/k.jsonl", wave=1)  # the whole file clashes with the rows owners in wave 1
-        self.assertEqual(rc, 2, err)
-        self.assertIn("share paths", err)
-        self.assertEqual(self.task(3, "data/k.jsonl")[0], 0)  # without --wave the sharing tasks become its dependencies
-        self.assertEqual(self.parsed()[T3][0], 2)
+        rc, _, err = self.task(3, "data/k.jsonl", depends="1")  # the whole file shares with task-1: depends orders it
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.parsed()[T3], (2, [T1, T2]))  # the sharing task-2 is also a dependency: derived from the shared path
 
     def test_a_started_step_that_is_not_a_task_does_not_break_the_note(self):
         self.chain()
@@ -159,9 +157,10 @@ class InsertBefore(unittest.TestCase):
         self.assertEqual(self.before(2, "n/new.py", depends="9")[0], 2)
         self.assertEqual(self.before(9, "n/new.py")[0], 2)
         self.task(4, "d/q.py")
-        rc, _, err = self.before(4, "a/x.py", wave=1)
-        self.assertEqual((rc, "share paths" in err), (2, True))
-        self.assertEqual(sorted(self.parsed()), [T1, T2, T3, T4])
+        rc, _, err = self.before(4, "a/x.py", depends="1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.parsed()[T4][1], [T1])  # task-4 is the new task; the old task-4 moved to task-5
+        self.assertEqual(sorted(self.parsed()), [T1, T2, T3, T4, T5])
 
     def test_check_runs_on_the_result(self):
         self.chain()

@@ -1,0 +1,94 @@
+"""`cs-plan task` no longer takes --wave (also not as a batch `wave` key): every such form refuses, names --depends and writes nothing."""
+
+import argparse
+import io
+import json
+import os
+import subprocess
+import sys
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import cli_plan, plan_syntax
+from tests.isolated import isolate_cwd
+from tests.support.tmpdirs import tracked_mkdtemp
+
+FLAGS = "no-merge no-test no-audit no-retro no-index no-push no-clean"
+
+
+class WaveVariantsRemovedTest(unittest.TestCase):
+    def setUp(self):
+        isolate_cwd(self)
+        self.d = tracked_mkdtemp()
+        subprocess.run(["git", "-C", self.d, "init", "-q"], check=True)  # plan check wants Predicted paths inside a git repo
+        self.stage = os.path.join(self.d, ".work", "s")
+        Path(self.d, "pipeline.json").write_text(json.dumps({"gate": False, "testrun": False, "qualityrun": False}), encoding="utf-8")
+        self.p("stage-init", "--stage", "s", "--goal", "g", "--flags", FLAGS)
+
+    def p(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            try:
+                rc = cli_plan.main([*argv, "--dir", self.d])
+            except SystemExit as exit_:  # argparse refuses a bad argument with exit 2 (the CLI exit code)
+                rc = exit_.code if isinstance(exit_.code, int) else 2
+        return rc, out.getvalue(), err.getvalue()
+
+    def task_argv(self, n, *extra, before=None):
+        head = ["task", "--stage", "s", "--id", str(n)] if before is None else ["task", "--stage", "s", "--before", str(before)]
+        return [*head, "--title", f"Do {n}", "--paths", f"lib/{n}.py", "--test", "echo ok", "--done", "ok", *extra]
+
+    def snapshot(self):
+        out = {}
+        for root, _, files in os.walk(self.stage):
+            for name in files:
+                path = os.path.join(root, name)
+                out[os.path.relpath(path, self.stage)] = Path(path).read_bytes()
+        return out
+
+    def assert_refused_without_writing(self, argv):
+        before = self.snapshot()
+        rc, _, err = self.p(*argv)
+        self.assertEqual(rc, 2, err)
+        self.assertIn("--depends", err)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_c1_task_with_wave_is_refused_and_writes_nothing(self):
+        self.assert_refused_without_writing(self.task_argv(1, "--wave", "1"))
+        self.assertFalse(os.path.exists(os.path.join(self.stage, "task-1.md")))
+
+    def test_c2_task_before_with_wave_is_refused_and_writes_nothing(self):
+        self.assertEqual(self.p(*self.task_argv(1))[0], 0)
+        self.assert_refused_without_writing(self.task_argv(2, "--wave", "1", before=1))
+
+    def test_c3_batch_entry_with_wave_key_adds_no_task(self):
+        spec = [
+            {"id": 1, "title": "Do 1", "paths": "lib/1.py", "test": "echo ok", "done": "ok"},
+            {"id": 2, "title": "Do 2", "paths": "lib/2.py", "test": "echo ok", "done": "ok", "wave": 1},
+        ]
+        Path(self.d, "batch.json").write_text(json.dumps(spec), encoding="utf-8")
+        self.assert_refused_without_writing(["batch", "--stage", "s", "--file", str(Path(self.d, "batch.json"))])
+        self.assertFalse(os.path.exists(os.path.join(self.stage, "task-1.md")))
+
+    def test_c4_task_without_the_option_still_adds_the_task(self):
+        rc, _, err = self.p(*self.task_argv(1))
+        self.assertEqual(rc, 0, err)
+        self.assertTrue(os.path.exists(os.path.join(self.stage, "task-1.md")))
+
+    def test_c5_usage_and_docstring_offer_no_wave_for_task(self):
+        parser = cli_plan.build()
+        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        self.assertNotIn("--wave", sub.choices["task"].format_help())
+        usage_task_lines = [line for line in plan_syntax.usage_text(parser).splitlines() if " task " in line]
+        self.assertEqual(len(usage_task_lines), 1)
+        self.assertNotIn("--wave", usage_task_lines[0])
+        doc_task_blocks = [chunk for chunk in (cli_plan.__doc__ or "").split("cs-plan ")[1:] if chunk.startswith("task ")]
+        self.assertEqual(len(doc_task_blocks), 2)  # the task entry and the --before entry
+        for block in doc_task_blocks:
+            self.assertNotIn("--wave", block)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -47,9 +47,9 @@ class BuildPromptTaskCommand(unittest.TestCase):
         self.assertNotIn("--paths p1,p2 --test", self.prompt)
         self.assertIn("--test TEST --done DONE", self.prompt)
 
-    def test_task_command_shows_optional_also_and_wave(self):
+    def test_task_command_shows_optional_also_and_no_wave(self):
         self.assertIn("[--also ALSO]", self.prompt)
-        self.assertIn("[--wave WAVE]", self.prompt)
+        self.assertNotIn("[--wave WAVE]", self.prompt)
 
     def test_checklist_has_done_and_test_bullet_not_old_paths_bullet(self):
         self.assertIn("- Done and Test: name every file the task edits", plan_run.BRIEF_CHECKLIST)

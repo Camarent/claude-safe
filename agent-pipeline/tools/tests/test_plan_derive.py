@@ -19,6 +19,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 FLAGS = "no-merge no-test no-audit no-retro no-index no-push no-clean"
 TESTFILE = "agent-pipeline/tools/tests/test_plan_derive.py"
 TEST_CMD = f"cs-qrun -- scripts/dev.sh pytest {TESTFILE}"
+TASK2 = "task-2"
 
 
 class DeriveBase(unittest.TestCase):
@@ -112,7 +113,7 @@ class WaveFromSharedPaths(DeriveBase):
     def test_sharing_task_lands_in_next_wave_with_depends(self):
         self.task(1, paths="lib/a.py")
         self.task(2, paths="lib/a.py")
-        text = self.task_text("task-2")
+        text = self.task_text(TASK2)
         self.assertIn("Wave: W2", text)
         self.assertIn("Depends: task-1", text)
 
@@ -121,12 +122,13 @@ class WaveFromSharedPaths(DeriveBase):
         subprocess.run(["git", "-C", self.d, "add", "-A"], check=True)
         self.task(1, paths="data.jsonl (rows)")
         self.task(2, paths="data.jsonl (rows)", test="cs-qrun -- scripts/dev.sh pytest tests/test_other.py")
-        self.assertIn("Wave: W1", self.task_text("task-2"))
+        self.assertIn("Wave: W1", self.task_text(TASK2))
 
-    def test_given_wave_still_refuses_same_wave_sharing(self):
+    def test_depends_on_a_sharing_task_is_accepted(self):
         self.task(1, paths="lib/a.py")
-        rc, _, _ = self.task(2, paths="lib/a.py", extra=["--wave", "1"])
-        self.assertNotEqual(rc, 0)
+        rc, _, _ = self.task(2, paths="lib/a.py", extra=["--depends", "1"])
+        self.assertEqual(rc, 0)
+        self.assertIn("Depends: task-1", self.task_text(TASK2))
 
     def test_batch_gives_the_same_result(self):
         self.task(1, paths="lib/a.py")
@@ -134,7 +136,7 @@ class WaveFromSharedPaths(DeriveBase):
         Path(self.d, "batch.json").write_text(json.dumps(spec), encoding="utf-8")
         rc, _, _ = self.p("batch", "--stage", "s", "--file", str(Path(self.d, "batch.json")))
         self.assertEqual(rc, 0)
-        self.assertIn("Depends: task-1", self.task_text("task-2"))
+        self.assertIn("Depends: task-1", self.task_text(TASK2))
 
 
 class AffectedLineAndBeforePath(DeriveBase):
@@ -149,7 +151,7 @@ class AffectedLineAndBeforePath(DeriveBase):
         self.assertIn("Affected tests: test_imp.py\n", self.task_text("task-1"))
         rc, _, _ = self.task(2, paths="lib/a.py", affected="tests/test_other.py")
         self.assertEqual(rc, 0)
-        self.assertIn("Affected tests: tests/test_other.py,test_imp.py\n", self.task_text("task-2"))
+        self.assertIn("Affected tests: tests/test_other.py,test_imp.py\n", self.task_text(TASK2))
 
     def test_affected_line_is_the_value_computed_from_derived_paths(self):
         self.pin_importer()
