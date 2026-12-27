@@ -48,7 +48,8 @@ def _assistant_usage(rec: dict) -> tuple[str, dict[str, int]] | None:
 
 
 def _read_records(path, last_usage: dict, stamps: list) -> None:
-    """Add the last usage of each assistant message id (into LAST_USAGE) and each record timestamp (into STAMPS) of one transcript; bad lines and records are skipped."""
+    """Add the last usage of each assistant message id (into LAST_USAGE) and each record timestamp
+    (into STAMPS) of one transcript; bad lines and records are skipped."""
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
