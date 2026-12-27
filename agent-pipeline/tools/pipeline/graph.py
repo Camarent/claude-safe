@@ -309,7 +309,7 @@ def _run_waves(a, evs, tasks, flags, n) -> dict | None:
         return r
     r = batch_action(a, evs, tasks, flags, readiness_state(a, evs, tasks, flags, gone), n)
     if r and r.get("action") == "dispatch":  # a batch merge step runs; ready tasks start beside it, not behind it
-        merge: list = r["dispatches"]
+        merge = list(r["dispatches"])
         starts = dispatch_batch(a, evs, tasks, flags, n + len(merge), gone, hold_main=True).dispatches
         return {"action": "dispatch", "dispatches": merge + starts}
     if r and r.get("action") == "wait":  # a batch merge step is in flight; ready tasks start beside it
