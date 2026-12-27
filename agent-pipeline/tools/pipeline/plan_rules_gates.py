@@ -16,7 +16,7 @@ from .configuration import (
     TASK_DIR_WEIGHT,
     TASK_FILES_FAIL,
 )
-from .plan_files import paths_in, task_type
+from .plan_files import paths_in, task_type, written_depends
 from .plan_pins import pinning_tests
 from .util import read_text
 
@@ -29,12 +29,12 @@ def transitive_deps(ents, tid) -> set:
     """-> the ids TID depends on, directly or through other tasks."""
     by = {e["id"]: e for e in ents}
     seen: set = set()
-    todo = list(by[tid]["depends"]) if tid in by else []
+    todo = list(written_depends(by[tid])) if tid in by else []
     while todo:
         t = todo.pop()
         if t not in seen:
             seen.add(t)
-            todo += by[t]["depends"] if t in by else []
+            todo += written_depends(by[t]) if t in by else []
     return seen
 
 

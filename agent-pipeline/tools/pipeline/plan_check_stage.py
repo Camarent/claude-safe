@@ -6,6 +6,7 @@ import os
 
 from . import task_text
 from .configuration import REPEAT_GAP_PREFIX, project
+from .graph_legacy import is_new_form
 from .no_line_cites import check_no_line_cites
 from .plan_affected_set import check_affected_set
 from .plan_allowed import check_session_commands
@@ -271,9 +272,10 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     rows = parse_tasks(tasks_path(d))
     parsed = {t["id"]: t for t in rows}
     ids = {e["id"] for e in ents}
-    for e in ents:
-        if parsed.get(e["id"], {}).get("wave") != e["wave"]:
-            probs.append(f"{e['id']}: Graph wave does not match wave W{e['wave']}")
+    if not is_new_form(read_text(tasks_path(d))):  # a new-form stage has no Graph waves to match
+        for e in ents:
+            if parsed.get(e["id"], {}).get("wave") != e["wave"]:
+                probs.append(f"{e['id']}: Graph wave does not match wave W{e['wave']}")
     for t in parsed:
         if t not in ids:
             probs.append(f"{t}: TASKS.md entry not in plan.py format")

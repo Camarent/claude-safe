@@ -112,8 +112,11 @@ def add_depends(d, ents, e, tid, spec):
     old = {x["id"]: x["wave"] for x in ents}
     for dep in (x if x.startswith("task-") else f"task-{x}" for x in pf.csv(spec)):
         _check_dep(by, tid, dep)
-        if dep not in e["depends"]:
-            e["depends"] = [*e["depends"], dep]
+        if dep not in pf.written_depends(e):  # the bullet persists the explicit depends, not the old-form derived ones
+            if dep not in e["depends"]:
+                e["depends"] = [*e["depends"], dep]
+            if "depends_written" in e:
+                e["depends_written"] = [*e["depends_written"], dep]
     plan_insert.shift_waves(ents, pf.started_tasks(d))
     return [(x["id"], old[x["id"]], x["wave"]) for x in ents if x["wave"] != old[x["id"]]]
 

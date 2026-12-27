@@ -3,7 +3,7 @@
 import os
 import re
 
-from .plan_files import read_entries, read_text, task_path_modes, wave_conflict, write_tasks, write_text
+from .plan_files import read_entries, read_text, task_path_modes, wave_conflict, write_tasks, write_text, written_depends
 from .plan_late_wave import earliest_waves
 from .plan_phases import PlanError
 
@@ -16,7 +16,7 @@ def _refusal(e, target, ents, modes) -> str | None:
     for x in ents:
         if x["id"] != e["id"] and x["wave"] == target and wave_conflict(modes[e["id"]], modes[x["id"]]):
             return f"shares Predicted paths with {x['id']} in wave {target}"
-    for dep in e["depends"]:
+    for dep in written_depends(e):
         if dep in wave_of and wave_of[dep] >= target:
             return f"goes ahead of its depends target {dep} in wave {wave_of[dep]}"
     return None

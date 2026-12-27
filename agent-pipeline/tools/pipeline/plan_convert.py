@@ -5,7 +5,7 @@ import re
 
 from .configuration import ACCEPTANCE_NONE_TAG, PHASES_DIR, project
 from .configuration.limits import PHASE_CONVERT_MIN_TASKS
-from .plan_files import checklist_items, checklist_with, read_entries, task_paths, tasks_path, write_tasks
+from .plan_files import checklist_items, checklist_with, read_entries, task_paths, tasks_path, write_tasks, written_depends
 from .plan_limit_rule import in_phase_dir
 from .plan_phases import PlanError, feature_dir, plan_path, write_phases
 from .plan_testcmd import test_command_hint, test_values
@@ -164,7 +164,17 @@ def _move_chunk(d, name, index, chunk, root_text, phase_of) -> None:
     target = os.path.join(d, PHASES_DIR, name)
     os.makedirs(target)
     write_text(tasks_path(target), root_text)
-    write_tasks(target, [{**e, "depends": [x for x in e["depends"] if phase_of.get(x, index) >= index]} for e in chunk])
+    write_tasks(
+        target,
+        [
+            {
+                **e,
+                "depends": [x for x in e["depends"] if phase_of.get(x, index) >= index],
+                "depends_written": [x for x in written_depends(e) if phase_of.get(x, index) >= index],
+            }
+            for e in chunk
+        ],
+    )
     for e in chunk:
         _move_task(d, target, e, phase_of, index)
 

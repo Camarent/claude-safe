@@ -101,7 +101,7 @@ def set_depends(d, e):
     f = os.path.join(d, e["id"] + ".md")
     if os.path.exists(f):
         txt = read_text(f)
-        new = pf.set_depends_line(txt, e["depends"])
+        new = pf.set_depends_line(txt, pf.written_depends(e))
         if new != txt:
             write_text(f, new)
 
@@ -167,9 +167,12 @@ def _plan(a, d, ents, before, paths):
     old_wave = {ren.get(e["id"], e["id"]): e["wave"] for e in ents}
     for e in ents:
         e["depends"] = [ren.get(x, x) for x in e["depends"]]
+        if "depends_written" in e:
+            e["depends_written"] = [ren.get(x, x) for x in e["depends_written"]]
         e["id"] = ren.get(e["id"], e["id"])
     if target not in started:
         by[target]["depends"] = [*by[target]["depends"], new_id]
+        by[target]["depends_written"] = [*by[target]["depends_written"], new_id]
     new = {
         "id": new_id,
         "title": a.title,

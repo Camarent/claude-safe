@@ -3,6 +3,7 @@
 import hashlib
 import os
 import re
+from typing import Any
 
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
@@ -213,27 +214,75 @@ def tasks_path(d) -> str:
 
 
 ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
+# the review marker is `wave W<N>[, kind]` in the old form and `task` in the new form (`Graph: depends`), which carries no wave
 BULLET = re.compile(
-    r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: wave W(\d+)(?:, (\w+))?(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$"
+    r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: (?:wave W(\d+)(?:, (\w+))?|task)(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$"
 )
 
 
+def _new_form_waves(rows: list[dict]) -> dict[str, int]:
+    """-> {task id: wave} of a new-form stage: 1 plus the largest wave of its depends; a task with no depends is wave 1.
+    A depends on a task outside the stage counts as wave 0. A cycle is left at the wave its known depends give, so check_stage flags it."""
+    known = {r["id"] for r in rows}
+    pending = {r["id"]: [x for x in r["depends"] if x in known] for r in rows}
+    waves: dict[str, int] = {}
+    while pending:
+        ready = [t for t, ds in pending.items() if all(x in waves for x in ds)]
+        if not ready:
+            ready = list(pending)  # a cycle: take what the known depends give
+        for t in ready:
+            waves[t] = 1 + max((waves[x] for x in pending.pop(t) if x in waves), default=0)
+    return waves
+
+
 def read_entries(d) -> list[dict]:
-    """-> ordered list of {id, title, owner, wave, review, type, depends[]} from the TASKS.md bullets plan.py wrote."""
-    out = []
-    for line in read_text(tasks_path(d)).splitlines():
+    """-> ordered list of {id, title, owner, wave, review, type, depends[], depends_written[]} from the TASKS.md bullets plan.py wrote.
+    New form: depends are the explicit ids and the wave is derived (_new_form_waves). Old form: the written wave, and the depends of
+    graph_legacy.effective_depends. `depends_written` is what the bullet carries: the explicit ids, which `write_tasks` persists;
+    the old-form derived depends stay in memory only."""
+    from .graph_legacy import effective_depends, is_new_form  # local: tasks imports this module, so a top-level import is a cycle
+    from .tasks import parse_tasks
+
+    text = read_text(tasks_path(d))
+    new = is_new_form(text)
+    rows: list[dict[str, Any]] = []
+    for line in text.splitlines():
         m = BULLET.match(line)
         if m:
-            out.append(
-                {"id": m[1], "title": m[2], "owner": m[3] or "", "wave": int(m[4]), "review": m[5] or "", "type": (m[6] or "").lower(), "depends": csv(m[7])}
+            rows.append(
+                {
+                    "id": m[1],
+                    "title": m[2],
+                    "owner": m[3] or "",
+                    "wave": int(m[4] or 0),
+                    "review": m[5] or "",
+                    "type": (m[6] or "").lower(),
+                    "depends": csv(m[7]),
+                    "depends_written": csv(m[7]),
+                }
             )
-    return out
+    if new:
+        waves = _new_form_waves(rows)
+        for r in rows:
+            r["wave"] = waves[r["id"]]
+    else:
+        legacy = effective_depends(parse_tasks(tasks_path(d)))
+        for r in rows:
+            r["depends"] = list(legacy.get(r["id"], ()))
+    return rows
 
 
-def bullet(e) -> str:
+def written_depends(e) -> list:
+    """-> the depends ids the TASKS.md bullet of entry E carries (the explicit ones); entries built in memory fall back to `depends`."""
+    return e.get("depends_written", e["depends"])
+
+
+def bullet(e, new_form=False) -> str:
     kind = f" - type: {e['type']}" if e.get("type") else ""  # the row keeps the Type after cleanup deletes the task file
-    dep = f" - depends: {','.join(e['depends'])}" if e["depends"] else ""
-    return f"- {e['id']} {e['title']} - review: wave W{e['wave']}{kind}{dep}"
+    deps = written_depends(e)
+    dep = f" - depends: {','.join(deps)}" if deps else ""
+    review = "task" if new_form else f"wave W{e['wave']}"
+    return f"- {e['id']} {e['title']} - review: {review}{kind}{dep}"
 
 
 def graph_line(entries) -> str:
@@ -252,11 +301,15 @@ def _sections_after_graph(text):
 
 
 def write_tasks(d, entries) -> None:
+    from .graph_legacy import is_new_form  # local: see read_entries
+
     old = read_text(tasks_path(d))
+    new = is_new_form(old)
     head = old.split("## Tasks")[0].rstrip() + "\n\n"
-    body = "".join(bullet(e) + "\n" for e in sorted(entries, key=lambda e: int(e["id"][5:])))
+    body = "".join(bullet(e, new) + "\n" for e in sorted(entries, key=lambda e: int(e["id"][5:])))
     tail = _sections_after_graph(old)
-    write_text(tasks_path(d), head + "## Tasks\n" + body + "\n## Graph\n" + graph_line(entries) + "\n" + ("\n" + tail if tail else ""))
+    graph = "\n## Graph\n" if new else "\n## Graph\n" + graph_line(entries) + "\n"  # a new-form Graph section stays empty: the depends are the graph
+    write_text(tasks_path(d), head + "## Tasks\n" + body + graph + ("\n" + tail if tail else ""))
 
 
 FLAGS_LINE_RE = re.compile(r"^([ \t]*flags[ \t]*:.*)$", re.I | re.M)  # same line parse_flags reads

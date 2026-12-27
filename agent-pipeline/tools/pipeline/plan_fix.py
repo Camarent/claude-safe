@@ -40,12 +40,12 @@ def _shared_depends(d, grown) -> list[str]:
     """A task of a wave that shares a Predicted file with an earlier task of that wave, one of them GROWN by this fix, gets a dependency on it (edit-task --depends). -> one line per new dependency, and per pair that cannot take one (a cycle)."""
     ents = sorted(pf.read_entries(d), key=lambda x: int(x["id"][5:]))
     files = {e["id"]: set(pf.paths_in(read_text(os.path.join(d, e["id"] + ".md")))) for e in ents}
-    had_deps = any(x["depends"] for x in ents)
+    had_deps = any(pf.written_depends(x) for x in ents)
     notes = []
     for i, e in enumerate(ents):
         for earlier in ents[:i]:
             shared = sorted(files[e["id"]] & files[earlier["id"]])
-            if not shared or earlier["wave"] != e["wave"] or earlier["id"] in e["depends"] or grown.isdisjoint({e["id"], earlier["id"]}):
+            if not shared or earlier["wave"] != e["wave"] or earlier["id"] in pf.written_depends(e) or grown.isdisjoint({e["id"], earlier["id"]}):
                 continue
             try:
                 moved = add_depends(d, ents, e, e["id"], earlier["id"])
