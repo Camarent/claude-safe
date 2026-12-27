@@ -64,6 +64,7 @@ def recover_unreported(c) -> int:
                 "stale": True,
                 "id": e["id"],
                 "note": UNREPORTED_RERUN_NOTE,
+                **({"tasks": e["tasks"]} if "tasks" in e else {}),  # a merge batch re-runs with the members it covers
                 **RERUN_FROM.get(e.get("role"), {}),
             },
         )
