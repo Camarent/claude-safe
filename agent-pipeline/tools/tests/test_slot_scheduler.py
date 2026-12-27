@@ -418,7 +418,7 @@ def _dispatches(*ids, model="sonnet"):
 def _slot_env(step=_step_ok):
     """A run context on a temp stage dir, the step stand-in and the metrics writers patched: -> (ctx, the session_line mock)."""
     d = tracked_mkdtemp()
-    c = types.SimpleNamespace(w=d, dir=d, stage="stg", tasks=lambda: {}, wave=0, disp=0, sessions=0, mwave=0, cost=0.0, limit=0)
+    c = types.SimpleNamespace(w=d, dir=d, stage="stg", tasks=lambda: {}, wave=0, disp=0, sessions=0, cost=0.0, limit=0)
     with (
         mock.patch.object(driver, "safe_run_one", new=step),
         mock.patch.object(driver.metrics, "session_line") as session,
@@ -458,7 +458,7 @@ class SlotLoopTest(unittest.TestCase):
         pool = FakePool(clock, {"dev1": 3, "dev2": 1})
         calls = []
         with _slot_env() as (c, session):
-            a = types.SimpleNamespace(max_dispatches=1, max_sessions=100, max_waves=None, max_budget_usd=None, dir=c.dir, stage="stg")
+            a = types.SimpleNamespace(max_dispatches=1, max_sessions=100, max_budget_usd=None, dir=c.dir, stage="stg")
 
             def ask():
                 calls.append(1)
@@ -473,22 +473,22 @@ class SlotLoopTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)  # no new decision after the limit
         self.assertEqual(c.disp, 1)  # the step in flight counted against the limit
 
-    def test_max_waves_counts_one_wave_per_decision_batch(self):  # C2: three heavy steps in one batch are one wave
+    def test_each_heavy_start_of_one_batch_counts_against_the_dispatch_cap(self):  # C2: no wave counting; a batch counts per heavy start
         clock = VirtualClock()
         pool = FakePool(clock, {"h1": 1, "h2": 1, "h3": 1, "h4": 1})
         replies = [_dispatches("h1", "h2", "h3"), _dispatches("h4")]
         batch: dict = {}
         with _slot_env() as (c, _session):
-            a = types.SimpleNamespace(max_dispatches=10, max_sessions=100, max_waves=1, max_budget_usd=None, dir=c.dir, stage="stg")
+            a = types.SimpleNamespace(max_dispatches=2, max_sessions=100, max_budget_usd=None, dir=c.dir, stage="stg")
             with (
                 mock.patch.object(driver, "orch_inproc", side_effect=lambda *_a: replies.pop(0)),
                 mock.patch.object(cli_wave.progress, "status_line", return_value=""),
             ):
                 act = driver.run_slots(c, ask=lambda: cli_wave._ask(a, c, batch), admit=cli_wave._admit(a, c, batch), pool=pool, wait=pool.wait, clock=clock)
-        self.assertEqual([s[0] for s in pool.starts], ["h1", "h2", "h3"])  # one batch is one wave: all three start under --max-waves 1
-        self.assertEqual(act["action"], "limit")  # the next batch would be a second wave: refused
-        self.assertIn("max-waves 1", act["message"])
-        self.assertEqual(c.mwave, 1)
+        self.assertEqual([s[0] for s in pool.starts], ["h1", "h2"])  # the cap of 2 stops the third heavy start of the batch
+        self.assertEqual(act["action"], "limit")
+        self.assertIn("--max-dispatches", act["message"])
+        self.assertEqual(c.disp, 2)
 
     def test_each_start_gets_the_cpu_share_of_the_steps_running_then(self):  # C3
         clock = VirtualClock()
@@ -577,11 +577,10 @@ class LoopExitCodeTest(unittest.TestCase):
             wave=0,
             disp=0,
             sessions=0,
-            mwave=0,
             cost=0.0,
             limit=0,
         )
-        a = types.SimpleNamespace(stage="stg", dir=d, max_budget_usd=None, max_waves=None, max_dispatches=None, max_sessions=None)
+        a = types.SimpleNamespace(stage="stg", dir=d, max_budget_usd=None, max_dispatches=None, max_sessions=None)
         with (
             mock.patch.object(driver, "run_slots", return_value=act),
             mock.patch.object(cli_wave, "_LiveEvents"),

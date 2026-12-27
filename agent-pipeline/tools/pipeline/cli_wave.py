@@ -1,13 +1,14 @@
 """Pure-Python wave driver: replaces the lead session. Loops `orch.py next`/`report`, runs each dispatch as a fresh headless claude session.
 
-    cs-wave run --stage S [--dir .] [--max-waves 12] [--max-dispatches 60] [--max-budget-usd N] [--dry-run [--stub task-1:dev=BLOCKED]]
+    cs-wave run --stage S [--dir .] [--max-dispatches 60] [--max-budget-usd N] [--dry-run [--stub task-1:dev=BLOCKED]]
     cs-wave status|metrics --stage S [--dir .]   status --follow keeps printing the lines that change until the stage is idle
     cs-wave feature --feature F [--dir .] [--dry-run]   a big plan, phase after phase (pipeline/cli_feature.py)
 
 Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS;
 a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (default 1800 s per session).
 Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from the task list, pipeline/limits.py),
---max-waves (waves with such a session; default off), --max-sessions (loop guard over all model sessions; default 60 + 8 per task).
+--max-waves N: an alias of --max-dispatches N (the smaller applies), printed as a note;
+--max-sessions (loop guard over all model sessions; default 60 + 8 per task).
 Haiku and scripts are free. Exit: 0 done, 3 limit hit, 4 blocked: back to the lead (.work/S/BLOCKED.md).
 Metrics: .work/S/metrics.jsonl (append-only).
 """
@@ -90,6 +91,8 @@ def _sweep_roots() -> tuple[str, ...]:
 
 
 def cmd_run(a) -> int:
+    if getattr(a, "max_waves", None):
+        print(entry.alias_line(f"--max-waves {a.max_waves}", f"--max-dispatches {a.max_waves}"))  # the dry run and the real run both read the folded cap
     a = Run.of(a)  # built once here; the whole run path (branches, Ctx, loop, limits) reads the frozen state
     launcher_guard.announce(project(a.dir), a.stage, a.dry_run)  # the driver launch line; a dry run prints nothing
     if a.dry_run:
@@ -261,13 +264,10 @@ def _env_preflight(a, c):
         return []
 
 
-def _limit_hit(a, c, ds, wave_open: bool = True):
-    """-> the 'limit: ...' message when this decision would break a limit, else None. Sets c.limit.
-    `wave_open`: the decision batch has not counted its wave yet (--max-waves counts one wave per batch, not per session)."""
+def _limit_hit(a, c, ds):
+    """-> the 'limit: ...' message when this decision would break a limit, else None. Sets c.limit."""
     model = [d for d in ds if d["agent"] != "script"]
     heavy = [d for d in model if is_heavy(d)]  # only Sonnet and Opus sessions are limited; Haiku and scripts are cheap
-    if heavy and wave_open and a.max_waves and c.mwave + 1 > a.max_waves:
-        return f"limit: max-waves {a.max_waves} (waves with a Sonnet or Opus session)"
     return _dispatch_limit_msg(a, c, heavy) or _session_limit_msg(a, c, model)
 
 
@@ -326,8 +326,7 @@ class _LiveEvents:
 def _admit(a, c, batch=None):
     """-> the `admit` of driver.run_slots: a start that would break a limit is refused with its
     'limit: ...' message (None when it may start). An admitted start counts at once, so a step
-    in flight counts against the limits. A wave (a dispatch decision with a Sonnet or Opus step)
-    counts once per batch in `batch`, and the batch's status line prints after its last start."""
+    in flight counts against the limits. The batch's status line prints after its last start."""
 
     if batch is None:
         batch = {}
@@ -335,16 +334,11 @@ def _admit(a, c, batch=None):
     def admit(d):
         if a.max_budget_usd is not None and c.cost > a.max_budget_usd:
             return entry.limit_line(f"budget {a.max_budget_usd} USD exceeded ({c.cost:.2f})")
-        heavy = d["agent"] != "script" and is_heavy(d)
-        wave_open = heavy and "wave" not in batch  # one wave per decision batch, not one per heavy start
-        hit = _limit_hit(a, c, [d], wave_open)
+        hit = _limit_hit(a, c, [d])
         if hit:
             return hit
         c.wave += 1
-        c.disp += heavy
-        if wave_open:
-            c.mwave += 1
-            batch["wave"] = True
+        c.disp += d["agent"] != "script" and is_heavy(d)
         c.sessions += d["agent"] != "script"
         if batch.get("dispatches") and d is batch["dispatches"][-1]:
             print(progress.status_line(c, batch["dispatches"]), flush=True)  # after the batch's counts, not before
@@ -368,8 +362,8 @@ def _ask(a, c, batch=None) -> dict:
 
 def _blocked(a, c, r):
     """The stage is blocked: -> exit code. A block goes back to the lead (main session); no model session decides it."""
-    if a.max_waves and c.mwave + 1 > a.max_waves:
-        print(entry.limit_line(f"max-waves {a.max_waves}"))
+    if a.max_dispatches and c.disp >= a.max_dispatches:  # the cap is used up: a block stops the run with the limit code
+        print(entry.limit_line(f"{a.max_dispatches} Sonnet and Opus sessions (--max-dispatches)"))
         return EXIT_LIMIT
     msg = cli_wave_ask.ask_text(a, r.get("message", ""), known_steps(c.w))
     entry.write_blocked(c.w, msg + "\n")

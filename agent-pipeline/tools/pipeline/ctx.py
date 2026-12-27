@@ -15,7 +15,7 @@ class Ctx:
         self.session = a.session  # the function that runs one model session (session.py session_of); None: claude only
         self.w, self.log = paths(a)
         self.metrics = os.path.join(self.w, METRICS_LOG)
-        self.wave = self.mwave = self.limit = 0  # wave: label for metrics; mwave, limit: the limits (Sonnet/Opus sessions only)
+        self.wave = self.limit = 0  # wave: label for metrics; limit: the dispatch cap (Sonnet/Opus sessions only)
         # disp, sessions: restored from orch.jsonl, so a restart (exit 3, crash, usage limit) does not grant a fresh allowance
         evs, sessions = read_jsonl(self.log), read_jsonl(self.metrics)
         self.disp = heavy_count(evs, sessions)  # claude Sonnet/Opus dispatches so far (--max-dispatches)

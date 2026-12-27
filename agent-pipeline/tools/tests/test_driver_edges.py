@@ -155,8 +155,8 @@ class BlockedTaskRun(unittest.TestCase):
             {"action": "dispatch", "dispatches": [{"task": "t2", "agent": "dev"}]},
             {"action": "ask_main", "message": "t1 BLOCKED: boom"},
         ]
-        a = SimpleNamespace(stage="s", dir=".", max_waves=0, max_budget_usd=None)
-        c = SimpleNamespace(w="/unused", mwave=0, cost=0.0, log="/unused/orch.jsonl", metrics="/unused/metrics.jsonl", tasks=lambda: {})
+        a = SimpleNamespace(stage="s", dir=".", max_dispatches=None, max_budget_usd=None)
+        c = SimpleNamespace(w="/unused", cost=0.0, log="/unused/orch.jsonl", metrics="/unused/metrics.jsonl", tasks=lambda: {})
         with (
             mock.patch.object(cli_wave.driver, "orch_inproc", side_effect=replies),
             mock.patch.object(cli_wave, "_limit_hit", return_value=None),

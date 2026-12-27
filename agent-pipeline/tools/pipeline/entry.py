@@ -71,7 +71,7 @@ def name_of_stage(stage) -> str:
 
 def add_run_flags(p) -> None:
     """The limit, dry-run and stub flags of a run command (argparse parser P)."""
-    p.add_argument("--max-waves", type=int, default=None)
+    p.add_argument("--max-waves", type=int, default=None, help="alias of --max-dispatches (kept for one release); the smaller of the two applies")
     p.add_argument("--max-dispatches", type=int, default=None)
     p.add_argument("--max-sessions", type=int, default=None)
     p.add_argument("--max-budget-usd", type=float, default=None)

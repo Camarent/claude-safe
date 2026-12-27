@@ -132,7 +132,6 @@ class ToolsChangeTest(unittest.TestCase):
             wave=0,
             sess=[],
             cost=0.0,
-            mwave=0,
             log=os.path.join(self.stage, "orch.jsonl"),
             metrics=os.path.join(self.stage, "metrics.jsonl"),
             tasks=lambda: {},

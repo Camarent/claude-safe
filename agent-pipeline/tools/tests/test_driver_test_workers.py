@@ -25,7 +25,6 @@ def _fake_ctx(root: str, log: str) -> SimpleNamespace:
         metrics=os.path.join(root, "metrics.jsonl"),
         tasks=lambda: {},
         wave=1,
-        mwave=0,
         limit=0,
         disp=0,
         sessions=0,

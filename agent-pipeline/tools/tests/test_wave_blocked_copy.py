@@ -28,8 +28,8 @@ class BlockedPhaseRunTest(unittest.TestCase):
         self.root = tracked_mkdtemp()
         self.feature = os.path.join(self.root, "feat")
         self.phase = os.path.join(self.feature, "phases", "01-first")
-        self.a = SimpleNamespace(max_waves=None, stage=os.path.join("feat", "phases", "01-first"))
-        self.c = SimpleNamespace(w=self.phase, mwave=0)
+        self.a = SimpleNamespace(max_dispatches=None, stage=os.path.join("feat", "phases", "01-first"))
+        self.c = SimpleNamespace(w=self.phase, disp=0)
 
     def test_blocked_phase_writes_feature_copy(self):
         out = io.StringIO()
@@ -46,14 +46,14 @@ class BlockedPhaseRunTest(unittest.TestCase):
         self.assertIn("dev is stuck", feature_copy)
         self.assertEqual(out.getvalue(), entry.blocked_line(self.phase, "dev is stuck\n") + "\n")
 
-    def test_max_waves_limit_returns_limit_code(self):
-        self.a.max_waves = 1
-        self.c.mwave = 1
+    def test_dispatch_cap_used_up_blocked_returns_limit_code(self):
+        self.a.max_dispatches = 1
+        self.c.disp = 1
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = cli_wave._blocked(self.a, self.c, {"message": "x"})
         self.assertEqual(rc, EXIT_LIMIT)
-        self.assertEqual(out.getvalue(), "limit: max-waves 1\n")
+        self.assertEqual(out.getvalue(), "limit: 1 Sonnet and Opus sessions (--max-dispatches)\n")
         self.assertFalse(os.path.exists(os.path.join(self.feature, BLOCKED_FILE)))
 
     def test_clean_start_removes_feature_copy(self):
@@ -111,7 +111,6 @@ class StatusLineTest(unittest.TestCase):
             stage="feat/phases/01-first",
             wave=0,
             sess=[],
-            mwave=0,
             log="/unused/orch.jsonl",
             metrics="/unused/metrics.jsonl",
             tasks=lambda: {},

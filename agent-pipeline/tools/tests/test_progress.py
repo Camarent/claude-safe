@@ -28,7 +28,7 @@ def _run_steps(c, wave, steps):
         steps(ctx)
         return {"action": "done", "message": ""}
 
-    a = SimpleNamespace(stage="F/phases/02-b", dir=c.dir, max_budget_usd=None, max_waves=None, max_dispatches=100, max_sessions=1000)
+    a = SimpleNamespace(stage="F/phases/02-b", dir=c.dir, max_budget_usd=None, max_dispatches=100, max_sessions=1000)
     with (
         mock.patch.object(cli_wave.driver, "run_slots", side_effect=run_slots),
         mock.patch.object(cli_wave.driver, "orch_inproc", return_value={"action": "dispatch", "dispatches": wave}),

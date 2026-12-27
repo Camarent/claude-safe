@@ -14,9 +14,9 @@ from pipeline.run import Run
 
 class RunTest(unittest.TestCase):
     def test_from_args_copies_known_fields_and_defaults_the_rest(self):
-        a = argparse.Namespace(dir="d", stage="s", max_waves=3, max_budget_usd=None, fn=print, cmd="run", stub=["t:dev=done,fail"])
+        a = argparse.Namespace(dir="d", stage="s", max_waves=None, max_dispatches=3, max_budget_usd=None, fn=print, cmd="run", stub=["t:dev=done,fail"])
         r = Run.from_args(a)
-        self.assertEqual((r.dir, r.stage, r.max_waves, r.max_budget_usd, r.dry_run, r.feature), ("d", "s", 3, None, False, ""))
+        self.assertEqual((r.dir, r.stage, r.max_dispatches, r.max_budget_usd, r.dry_run, r.feature), ("d", "s", 3, None, False, ""))
         self.assertEqual(r.stub_plan, {("t", "dev"): ["DONE", "FAIL"]})
 
     def test_frozen_and_of_is_idempotent(self):
