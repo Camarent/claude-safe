@@ -59,7 +59,7 @@ Agent (a file in `agents/`):
 | `scripts/dev.sh itest` | opt-in: needs `PIPELINE_PROJECT_DIR` (exits 2 without it); the project is read, never modified |
 | `scripts/dev.sh cov` | tests with branch coverage; fails below `fail_under` (90) |
 | `scripts/dev.sh dead` / `sec` | vulture / bandit (reviewed skips and `# nosec Bxxx  # reason` markers) |
-| `scripts/dev.sh gate [--ext\|--pytest]` | task gate split to fit one step timeout: `--ext` = check, dead, sec, ccn; `--pytest` = `dev.sh test`; no flag runs both |
+| `scripts/dev.sh gate [--ext\|--pytest]` | task gate split to fit one step timeout: `--ext` = check, dead, sec, ccn, ruffbase, nolit, lockcheck; `--pytest` = `dev.sh test`; no flag runs both |
 | `scripts/dev.sh clean` | delete `./.uv` and all caches: the host is clean again |
 
 Cache: every dev.sh tool lives in `./.uv` (or `DEV_UV_DIR`; worktrees share one venv: `sync` prints a shared-venv notice and syncs through the link).
