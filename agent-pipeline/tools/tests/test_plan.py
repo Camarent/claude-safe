@@ -147,7 +147,10 @@ class PlanTest(unittest.TestCase):
         self.assertEqual([(x["id"], x["wave"], x["owner_sonnet"]) for x in got], [(tid(1), 1, False), (tid(2), 1, False), (tid(3), 2, False)])
         self.assertTrue(parse_flags(t)["ui"] and parse_flags(t)["docs"])
         self.scope(2, "b/y.js")
-        self.assertEqual(self.p("check", "--stage", "s")[1].strip(), "OK 3 tasks")
+        # task-3 depends on task-2 with disjoint paths and never names them: the parallel hint (gap 0) is the only finding, an advisory
+        out = self.p("check", "--stage", "s")[1].strip()
+        self.assertTrue(out.startswith("[advisory] parallel: 1 depends edge(s)"), out)
+        self.assertNotIn("[error]", out)
 
     def test_generated_task_passes_brieflint(self):
         self.stage()
