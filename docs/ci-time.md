@@ -85,4 +85,18 @@ These tests depend on what the `checks` job installs or sets up, so they cannot 
 - `test_gate_hygiene.py` (`test_fake_key_in_changed_file_is_a_finding`, `test_temp_copy_is_removed`) and `test_gate_secrets_binary.py`: `requires_binary("gitleaks")`. The gitleaks install step of `checks` provides the binary; without it they skip.
 - Tests that match `ctags` or `rg` (grep match, not verified to need the binary): `test_lsp.py`, `test_lsp_offline.py`, `test_ask_code_flow.py`, `test_shellwords.py`, `test_localdev_paths.py`, `test_workflow_pins.py`. The ripgrep and ctags install step provides them.
 - Tests that commit to git need the `git identity for tests` step.
-- The `cov` step merges coverage from every test process in one job; no other job sees the total.
+- The `cov` step merges coverage from every test process in one job; no other job sees the total. Fixed by section 5: the shards keep their data, and job `checks` combines it.
+
+## 5. Shard split of the coverage tests
+
+Job `cov-shard` (matrix of 5) runs `scripts/dev.sh cov --shard` with its shard number, out of 5, and `--data-keep DIR`, and uploads its coverage data. Job `checks` needs all shards, runs the static steps, then `scripts/dev.sh cov --combine` applies the pyproject floor and writes `coverage.xml`; its last step fails when any shard failed or was skipped.
+
+Expected wall time, from the step times in section 1 (estimate: the shards are balanced by file size, not by measured test time; the real time shows on the stage PR):
+
+| Job | Steps | s |
+|---|---|---|
+| `cov-shard`, each of 5 | set up, checkout, uv, identity, sync, ripgrep and ctags, gitleaks (about 23 s), shard tests (766 / 5 ≈ 153 s), upload | 180 |
+| `checks`, after the shards | set up and installs (about 21 s), static steps (check 22, dead 6, sec 5, ccn 2, ruffbase 2, nolit 1, links 0, shellcheck 2, hadolint 1, node 24, itest 2), download, combine (about 20 s), Codecov upload 3, post steps 2 | 118 |
+| Slowest path, `cov-shard` then `checks` | | 298 |
+
+Old total was 862 s, so the slowest path is 298 s, under the half-of-old-total bound of 431 s. Job `secrets` and job `privacy` run in parallel as before.
