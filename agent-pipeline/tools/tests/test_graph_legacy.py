@@ -112,10 +112,6 @@ class MergeBatchTests(unittest.TestCase):
         self.assertEqual(closed, {"w1": True, "w1-late1": True, "w2": False})
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class NewFormTaskFileDependsTests(TasksFileCase):
     def test_task_file_depends_line_is_read_by_read_tasks(self):
         path = self.write_tasks("# T\nGraph: depends\n\n## Tasks\n- task-1 first\n- task-2 second\n")
@@ -126,3 +122,7 @@ class NewFormTaskFileDependsTests(TasksFileCase):
     def test_task_without_task_file_has_empty_depends(self):
         path = self.write_tasks("# T\nGraph: depends\n\n## Tasks\n- task-1 first\n")
         self.assertEqual(by_id(read_tasks(path))["task-1"]["depends"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
