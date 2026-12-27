@@ -88,7 +88,6 @@ from .plan_gatemode import check_gate_modes
 from .plan_hook_site import check_hook_site
 from .plan_hub_chain import hub_chain_warnings
 from .plan_kinds import check_kinds
-from .plan_late_wave import late_wave_problems
 from .plan_lint import shared_file_errors, test_env_errors, ux_vars_errors
 from .plan_marker_select import check_empty_marker
 from .plan_needs import check_needs
@@ -297,10 +296,8 @@ def check_stage(d, repo=None) -> tuple[int, list[str]]:
     probs += reply_stubs_problems(d, ents, repo, tracked)
     return len(ents), probs + overlap_problems(d, ents) + carried_problems(d, ents) + publish_problems(d, ents) + shared_warnings(
         d, ents
-    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + late_wave_problems(d, ents) + wave_chain_problems(d, ents) + orphan_problems(
+    ) + parallel_candidates(d, ents) + hub_chain_warnings(d, ents) + wave_chain_problems(d, ents) + orphan_problems(d, ents) + shared_file_errors(
+        listings(d, ents)
+    ) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(d, ents) + check_wiring(
         d, ents
-    ) + shared_file_errors(listings(d, ents)) + ux_vars_errors(d, repo) + ux_flows_findings(d, ents, repo) + registry_problems(d, ents) + check_research_hint(
-        d, ents
-    ) + check_wiring(d, ents) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(
-        d, ents
-    )
+    ) + check_e2e(d, ents, repo) + check_toolblock(d, ents) + check_quotes(d, ents) + ui_e2e_problems(d, ents) + ui_flag_problems(d, ents)

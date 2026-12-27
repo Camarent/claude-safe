@@ -618,8 +618,6 @@ E501	agent-pipeline/tools/pipeline/plan_insert.py	insert_task	2
 E501	agent-pipeline/tools/pipeline/plan_insert.py	settle_wave	1
 E501	agent-pipeline/tools/pipeline/plan_kinds.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_kinds.py	check_kinds	1
-E501	agent-pipeline/tools/pipeline/plan_late_wave.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_late_wave.py	earliest_waves	1
 E501	agent-pipeline/tools/pipeline/plan_limit_rule.py	limit_rule_text	1
 E501	agent-pipeline/tools/pipeline/plan_lint.py	classify_shared	1
 E501	agent-pipeline/tools/pipeline/plan_lint.py	shared_file_errors	1
@@ -638,8 +636,8 @@ E501	agent-pipeline/tools/pipeline/plan_outputs.py	check_abs_main_paths	1
 E501	agent-pipeline/tools/pipeline/plan_outputs.py	check_output_paths	3
 E501	agent-pipeline/tools/pipeline/plan_outputs.py	check_worktree_paths	2
 E501	agent-pipeline/tools/pipeline/plan_parallel.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_parallel.py	_actionable_pairs	1
-E501	agent-pipeline/tools/pipeline/plan_parallel.py	parallel_candidates	3
+E501	agent-pipeline/tools/pipeline/plan_parallel.py	_droppable_edges	1
+E501	agent-pipeline/tools/pipeline/plan_parallel.py	parallel_candidates	2
 E501	agent-pipeline/tools/pipeline/plan_phases.py	_place	1
 E501	agent-pipeline/tools/pipeline/plan_phases.py	insert_before	1
 E501	agent-pipeline/tools/pipeline/plan_phases.py	is_finish_dir	1

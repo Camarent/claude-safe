@@ -11,7 +11,7 @@ from pipeline.plan_problem import KIND_LEVELS, WARN, Problem, level_mark
 
 class LevelMarkTest(unittest.TestCase):
     def test_error_kind_is_marked_error(self):
-        self.assertEqual(level_mark(Problem.parse("late-wave: task-3 is too early")), "error")
+        self.assertEqual(level_mark(Problem.parse("subprocess-env: task-3 is too early")), "error")
 
     def test_warning_kind_is_marked_advisory(self):
         self.assertEqual(level_mark(Problem.parse("size: task-3 plans many paths")), "advisory")
@@ -20,9 +20,9 @@ class LevelMarkTest(unittest.TestCase):
         self.assertEqual(level_mark(Problem.parse("zzz-new: x")), "error")
 
     def test_mark_follows_the_table_when_a_kind_is_demoted_to_warning(self):
-        # mutation: late-wave set to WARN in KIND_LEVELS; the mark must flip from error to advisory
-        p = Problem.parse("late-wave: task-3 is too early")
-        with mock.patch.dict(KIND_LEVELS, {"late-wave": WARN}):
+        # mutation: subprocess-env set to WARN in KIND_LEVELS; the mark must flip from error to advisory
+        p = Problem.parse("subprocess-env: task-3 is too early")
+        with mock.patch.dict(KIND_LEVELS, {"subprocess-env": WARN}):
             self.assertEqual(level_mark(p), "advisory")
         self.assertEqual(level_mark(p), "error")
 
