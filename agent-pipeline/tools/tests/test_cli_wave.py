@@ -177,5 +177,19 @@ class LiveEventsEmit(unittest.TestCase):
         self.assertIn("build-b", lines[1])
 
 
+class AdmitStatusLine(unittest.TestCase):
+    def test_refused_last_dispatch_still_prints_batch_status_line(self):
+        """A limit refusal of the batch's last dispatch still prints the batch status line, as an admitted one does."""
+        a = SimpleNamespace(max_budget_usd=None, max_dispatches=1, max_sessions=100)
+        c = SimpleNamespace(cost=0.0, disp=1, sessions=0, limit=None)
+        dispatch = {"agent": "dev", "model": "sonnet"}
+        batch = {"dispatches": [dispatch]}
+        out = io.StringIO()
+        with mock.patch.object(cli_wave.progress, "status_line", return_value="BATCH-STATUS"), contextlib.redirect_stdout(out):
+            hit = cli_wave._admit(a, c, batch)(dispatch)
+        self.assertTrue((hit or "").startswith("limit:"))
+        self.assertIn("BATCH-STATUS", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

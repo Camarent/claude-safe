@@ -340,13 +340,12 @@ def _admit(a, c, batch=None):
         if a.max_budget_usd is not None and c.cost > a.max_budget_usd:
             return entry.limit_line(f"budget {a.max_budget_usd} USD exceeded ({c.cost:.2f})")
         hit = _limit_hit(a, c, [d])
-        if hit:
-            return hit
-        c.disp += d["agent"] != "script" and is_heavy(d)
-        c.sessions += d["agent"] != "script"
+        if not hit:
+            c.disp += d["agent"] != "script" and is_heavy(d)
+            c.sessions += d["agent"] != "script"
         if batch.get("dispatches") and d is batch["dispatches"][-1]:
-            print(progress.status_line(c, batch["dispatches"]), flush=True)  # after the batch's counts, not before
-        return None
+            print(progress.status_line(c, batch["dispatches"]), flush=True)  # after the batch's counts, refused or not
+        return hit
 
     return admit
 
