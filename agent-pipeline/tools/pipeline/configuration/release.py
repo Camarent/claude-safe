@@ -42,7 +42,7 @@ CHANGELOG_INTERNAL_RES = (
     re.compile(rf"\b{re.escape(BACKLOG_BATCH_PREFIX)}-[\w-]+"),  # a backlog batch folder name
     re.compile(r"\blater-clear-\d+\b"),  # a later.md clear folder name
     re.compile(r"\btask-\d+\b"),  # a task id
-    re.compile(r"\bL\d+\b"),  # a backlog entry id, e.g. L12
+    re.compile(r"\(\s*L\d+\s*\)"),  # a backlog entry id in brackets, e.g. (L12); a bare L2 is an ordinary word
     re.compile(r"\(\s*\)"),  # brackets left empty once a name is removed
 )
 RELEASE_BRIEF_LINE_RE = re.compile(r"(?im)^\s*release:\s*(?:minor|major)\b")  # a request copy line that names the bump level of the stage

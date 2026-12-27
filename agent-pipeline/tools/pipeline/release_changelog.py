@@ -14,12 +14,22 @@ OTHER_GROUP = "Changed"
 SKIPPED_TYPES = ("chore", "build", "ci", "test")  # not user-facing; kept out of the notes
 
 
-def _clean(text: str, names) -> str:
-    """-> TEXT with the batch-internal names removed (CHANGELOG_INTERNAL_RES, then each NAMES entry as a whole word); "" when nothing is left.
+def _name_forms(names) -> tuple[re.Pattern, ...]:
+    """-> the patterns of the NAMES in an internal form: a path `phases/NAME`, a tag `NAME:`, or `(NAME)`.
 
-    Only a NAMES entry with a `-` or a digit is removed: a one-word folder name (`docs`, `api`) is also an ordinary word of the text."""
-    folders = (n for n in names if "-" in n or any(c.isdigit() for c in n))
-    for rx in (*CHANGELOG_INTERNAL_RES, *(re.compile(rf"\b{re.escape(n)}\b") for n in folders)):
+    A plain NAME in the text is an ordinary word (a feature `rate-limit` in `add rate-limit to the API`) and is kept."""
+    out = []
+    for n in names:
+        q = re.escape(n)
+        out.append(re.compile(rf"(?:[\w.-]+/)*phases/{q}\b"))
+        out.append(re.compile(rf"(?<![\w-]){q}:"))
+        out.append(re.compile(rf"\(\s*{q}\s*\)"))
+    return tuple(out)
+
+
+def _clean(text: str, names) -> str:
+    """-> TEXT with the batch-internal names removed (CHANGELOG_INTERNAL_RES, then the NAMES in an internal form); "" when nothing is left."""
+    for rx in (*CHANGELOG_INTERNAL_RES, *_name_forms(names)):
         text = rx.sub("", text)
     return " ".join(text.split())
 

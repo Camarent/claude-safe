@@ -96,15 +96,31 @@ class InternalNames(unittest.TestCase):
     def test_task_id_is_removed(self):
         self.assertIn("- close the gap\n", self.section_of(f"fix: close {TASK_ID} the gap"))
 
-    def test_entry_id_is_removed(self):
-        self.assertIn("- remove leftover\n", self.section_of("fix: remove L12 leftover"))
+    def test_entry_id_in_brackets_is_removed(self):
+        self.assertIn("- remove leftover\n", self.section_of("fix: remove (L12) leftover"))
 
-    def test_feature_and_stage_folder_names_are_removed(self):
-        self.assertIn("- wire parts in\n", self.section_of("fix: wire feat-x parts in 04-public-docs", "feat-x/phases/04-public-docs"))
+    def test_bare_entry_id_like_word_stays_in_a_generic_project(self):
+        self.assertIn("- remove the L2 cap\n", self.section_of("fix: remove the L2 cap"))
+
+    def test_feature_name_in_a_title_stays(self):
+        self.assertIn("- add rate-limit to the API\n", self.section_of("feat: add rate-limit to the API", "rate-limit"))
+
+    def test_title_that_is_only_the_feature_word_is_kept(self):
+        self.assertIn("- rate-limit\n", self.section_of("fix: rate-limit", "rate-limit"))
+        self.assertTrue(rc.has_text(["fix: rate-limit"], ("rate-limit",)))
+
+    def test_stage_path_form_is_removed(self):
+        self.assertIn("- wire parts in\n", self.section_of("fix: wire parts in phases/04-public-docs", "feat-x/phases/04-public-docs"))
+
+    def test_stage_name_tag_form_is_removed(self):
+        self.assertIn("- wire parts in\n", self.section_of("fix: feat-x: wire parts in", "feat-x"))
+
+    def test_stage_name_in_brackets_is_removed(self):
+        self.assertIn("- wire parts in\n", self.section_of("fix: (feat-x) wire parts in", "feat-x"))
 
     def test_title_with_only_internal_names_is_not_usable(self):
-        self.assertFalse(rc.has_text(["fix: L12"]))
-        self.assertTrue(rc.has_text(["fix: L12 and more"]))
+        self.assertFalse(rc.has_text(["fix: (L12)"]))
+        self.assertTrue(rc.has_text(["fix: (L12) and more"]))
 
     def test_common_word_stage_name_stays_in_the_text(self):
         self.assertIn("- add docs search\n", self.section_of("feat(api): add docs search", "docs"))
@@ -124,7 +140,7 @@ class Blocks(TextCase):
             self.entry("s")
 
     def test_c4_titles_with_nothing_left_block(self):
-        self.tasks("s", "fix: L12")
+        self.tasks("s", "fix: (L12)")
         with self.assertRaises(pr_base.Blocked):
             self.entry("s")
 
