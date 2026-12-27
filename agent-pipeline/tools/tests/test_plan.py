@@ -313,7 +313,7 @@ class PlanTest(unittest.TestCase):
         t = f"{self.d}/.work/s/TASKS.md"
         s = Path(t).read_text(encoding="utf-8").replace("review: wave W1\n", "review: wave W1 - depends: task-2\n", 1)
         Path(t).write_text(s, encoding="utf-8")
-        self.assertIn("cycle or bad order", self.p("check", "--stage", "s")[1])
+        self.assertIn("depends on a cycle", self.p("check", "--stage", "s")[1])
 
     def test_check_overlap_in_wave(self):
         self.stage()
