@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | lockcheck | check | public | shlint | fmt [FILE...] | fix | test | pytest | cov | covx | covserial | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | stale | ruffbase [ARGS] | ruffwrite [ARGS] | nolit [ARGS] | privnames [--write] | lintrule RULES | gate [--ext|--pytest] | clean
+#   scripts/dev.sh sync | lockcheck | check | public | shlint | fmt [FILE...] | fix | test | pytest | cov | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | stale | ruffbase [ARGS] | ruffwrite [ARGS] | nolit [ARGS] | privnames [--write] | lintrule RULES | gate [--ext|--pytest] | clean
 #   gate: --ext runs check, dead, sec, ccn, ruffbase, nolit; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
 set -euo pipefail
 
@@ -58,8 +58,6 @@ case "${1:-}" in
   pytest) mapfile -t targets < <(pytest_targets "${@:2}"); ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q -m "not db and not integration" ${targets[@]+"${targets[@]}"} ;;   # serial runner, for -k / single tests; the unit gate: deselects the auto-marked integration folder and DB-fixture tests (tests/conftest.py pytest_collection_modifyitems)
   itest) PIPELINE_PROJECT_DIR="${PIPELINE_PROJECT_DIR:-$root}" run pytest -q agent-pipeline/tools/tests/integration "${@:2}" ;;   # real project settings, read-only; default: this repo root (set PIPELINE_PROJECT_DIR to point elsewhere)
   cov)   ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run python agent-pipeline/tools/ptest.py --cov "${@:2}" ;;   # parallel coverage (one file per process, data combined)
-  covx)  ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q -n auto --cov --cov-report=term-missing:skip-covered "${@:2}" ;;   # trial: xdist parallel pytest with coverage combined (opt-in; cov stays on ptest)
-  covserial) ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q --cov --cov-report=term-missing:skip-covered "${@:2}" ;;
   ruffbase) run python3 -I agent-pipeline/tools/ruff_baseline.py --check "${@:2}" ;;   # ruff rules vs their per-rule baseline files; extra ARGS e.g. --rules N (--check is fixed here; use the script directly for --write or --dry-run)
   nolit) run python3 -I agent-pipeline/tools/no_pipeline_literals.py --check "${@:2}" ;;   # pipeline literals (branch names, work-file names, workspace path, bare timeouts) vs the baseline; --write or --dry-run via the script
   privnames) run python3 -I agent-pipeline/tools/tests/test_private_imports.py "${@:2}" ;;   # private cross-module names: the tree must have none (no baseline); prints each hit and exits 1
