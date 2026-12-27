@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
-from pipeline import plan_check, plan_files, plan_rules, steps, steps_phase
+from pipeline import plan_check, plan_files, plan_rules, steps_history, steps_phase
 from tests.support.no_fix_webtest import TASK, _Base
 
 WT_HEAD = "abc1234def5678" + "0" * 26  # the stage branch HEAD the web-tester reports carry
@@ -49,7 +49,7 @@ class WebtestTaskTest(_Base):
     def setUp(self):
         super().setUp()
         self.task_file("# task-1: smoke\nType: webtest\nTest: node check.js out.md\n")
-        head = mock.patch.object(steps_phase, "_branch_head", return_value=WT_HEAD)  # the report HEAD line must match the branch HEAD
+        head = mock.patch.object(steps_phase, "branch_head", return_value=WT_HEAD)  # the report HEAD line must match the branch HEAD
         head.start()
         self.addCleanup(head.stop)
 
@@ -61,7 +61,7 @@ class WebtestTaskTest(_Base):
 
     def test_type_is_known_to_the_plan(self):
         self.assertIn("webtest", plan_files.TASK_TYPES)
-        self.assertTrue(steps.is_webtest(self.a, TASK))
+        self.assertTrue(steps_phase.is_webtest(self.a, TASK))
 
     def test_first_step_is_the_web_tester_not_a_dev(self):
         r = self.nxt([])
@@ -101,7 +101,7 @@ class WebtestTaskTest(_Base):
 
     def test_lead_retry_after_a_failed_web_tester_starts_the_web_tester_again(self):
         evs = [*self.wt_run("BLOCKED", "no browser"), ev("retry", reason="lead retry")]
-        r = self.nxt(steps.history(evs, "task-1"))
+        r = self.nxt(steps_history.history(evs, "task-1"))
         self.assertEqual((r["action"], r["agent"]), ("dispatch", "web-tester"))
 
     def test_skip_ends_the_task(self):

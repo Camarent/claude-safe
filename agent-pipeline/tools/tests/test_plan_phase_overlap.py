@@ -7,7 +7,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_check
+from pipeline import cli_plan, plan_check_feature
 from pipeline import plan_files as pf
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -39,11 +39,11 @@ class PhaseOrderedTest(unittest.TestCase):
 class PhaseLinkProblemsTest(unittest.TestCase):
     def test_shared_paths_ordered_by_depends_are_accepted(self):
         core = phase("01-core", ["src/shared"])
-        self.assertEqual(plan_check._phase_link_problems(phase("02-ui", ["src/shared/briefs.py"], ["core"]), [core]), [])
+        self.assertEqual(plan_check_feature._phase_link_problems(phase("02-ui", ["src/shared/briefs.py"], ["core"]), [core]), [])
 
     def test_shared_paths_without_chain_are_reported(self):
         core = phase("01-core", ["src/shared"])
-        probs = plan_check._phase_link_problems(phase("02-ui", ["src/shared/briefs.py"]), [core])
+        probs = plan_check_feature._phase_link_problems(phase("02-ui", ["src/shared/briefs.py"]), [core])
         self.assertEqual(probs, ["02-ui and 01-core share paths: src/shared/briefs.py / src/shared"])
 
 

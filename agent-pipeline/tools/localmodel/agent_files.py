@@ -13,7 +13,6 @@ import contextlib
 import json
 import os
 import re
-import subprocess  # noqa: F401  # re-export: tests patch agent_files.subprocess
 import sys
 import time
 from typing import Any
@@ -21,43 +20,15 @@ from typing import Any
 HERE = os.path.dirname(os.path.abspath(__file__))
 # imports below must follow this sys.path insert (python3 -I ignores PYTHONPATH)
 sys.path.insert(0, os.path.dirname(HERE))
-from pipeline import gitx  # noqa: F401  # re-export: a name agent_files had before the split
 from pipeline.configuration import EXPLORE_MAX_TURNS
-from pipeline.shellwords import short_flag  # noqa: F401  # re-export: a name agent_files had before the split
 from pipeline.util import swallowed
 
 from localmodel.agent_files_rules import (
-    _NAV_ARGS,
     BOXES,
-    GIT_OK,
-    MAX_RESULT,
     READ_LINES,
-    _Final,
-    _lp,
-    _repo_rel,
-    _tool_bash,
-    _tool_git,
-    _tool_out,
-    _tool_read,
+    repo_rel,
     run_tool,
 )
-
-# re-exports of localmodel.agent_files_rules: callers and tests reach these names through agent_files
-__all__ = [
-    "BOXES",
-    "GIT_OK",
-    "MAX_RESULT",
-    "READ_LINES",
-    "_Final",
-    "_NAV_ARGS",
-    "_lp",
-    "_repo_rel",
-    "_tool_bash",
-    "_tool_git",
-    "_tool_out",
-    "_tool_read",
-    "run_tool",
-]
 
 MAX_TURNS = EXPLORE_MAX_TURNS
 BUDGET_S = 240  # wall clock for the whole loop: past it the model is told to answer now. Below the 300 s limit of the plan context step (the answer call and the file digest still follow); 3 of 4 real runs hit that limit at 600
@@ -198,7 +169,7 @@ def _known_entry(i, repos):
     """True when entry I names a known repo and a path that is a file of it."""
     if not (isinstance(i, dict) and i.get("repo") in repos and isinstance(i.get("path"), str)):
         return False
-    rel = _repo_rel(repos[i["repo"]], i["path"])
+    rel = repo_rel(repos[i["repo"]], i["path"])
     return rel is not None and os.path.isfile(os.path.join(repos[i["repo"]], rel))
 
 
@@ -210,7 +181,7 @@ def parse_files(text, repos):
     out = []
     for i in items:
         if _known_entry(i, repos):
-            rel = _repo_rel(repos[i["repo"]], i["path"])
+            rel = repo_rel(repos[i["repo"]], i["path"])
             out.append((i["repo"], rel, str(i.get("why", ""))[:80], str(i.get("category", ""))))
     return out
 
@@ -271,7 +242,7 @@ def note_files(ledger, repos, text):
     """Add every existing file a tool result mentions to ledger {(repo, path): description}; capped at LEDGER_MAX."""
     for m in PATH_RE.findall(text):
         for name, root in repos.items():
-            rel = _repo_rel(root, m)
+            rel = repo_rel(root, m)
             if rel and (name, rel) not in ledger and len(ledger) < LEDGER_MAX and os.path.isfile(os.path.join(root, rel)):
                 ledger[(name, rel)] = describe(os.path.join(root, rel))
 

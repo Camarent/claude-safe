@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import plan_context
+from localmodel import plan_context, plan_context_parts
 from pipeline import plan_run
 from pipeline.configuration import LOCAL_MODEL_DOWN_MARKER, PLAN_CONTEXT_FILE, WORK_DIR
 from search.ctx_config import CTX_DEFAULTS
@@ -54,7 +54,7 @@ class InitialPlanSilentTest(_Base):
         self.start(mock.patch.object(plan_context, "_lead_sections", return_value=([], 0)))
         self.start(mock.patch.object(plan_context, "seed_leads", return_value=""))
         self.pick = self.start(mock.patch.object(plan_context, "pick_roots", return_value=[self.d]))
-        self.model_files = self.start(mock.patch.object(plan_context, "model_files", return_value=[]))
+        self.model_files = self.start(mock.patch.object(plan_context_parts, "model_files", return_value=[]))
         self.digest = self.start(mock.patch.object(plan_context, "digest", return_value=[]))
         self.start(mock.patch.object(plan_context, "with_tests", side_effect=lambda root, files: list(files)))
         self.start(mock.patch.object(plan_context, "with_docs", side_effect=lambda root, files: list(files)))
@@ -123,7 +123,7 @@ class PhaseSilentTest(_Base):
         self.start(mock.patch("pipeline.phase_context.ensure_index"))
         self.start(mock.patch.object(plan_context, "pick_roots", return_value=[self.repo]))
         self.strata_up = self.start(mock.patch.object(plan_context, "strata_up", return_value=True))
-        self.model_files = self.start(mock.patch.object(plan_context, "model_files", return_value=[]))
+        self.model_files = self.start(mock.patch.object(plan_context_parts, "model_files", return_value=[]))
         self.start(mock.patch.object(plan_context, "digest", return_value=[]))
         self.start(mock.patch.object(plan_context, "with_tests", side_effect=lambda root, files: list(files)))
         self.start(mock.patch.object(plan_context, "with_docs", side_effect=lambda root, files: list(files)))

@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import gitx, worktree_refresh
+from pipeline import gitx, worktree_base, worktree_refresh
 
 GIT = ["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
 
@@ -43,10 +43,10 @@ class PickConflictTest(unittest.TestCase):
         _git(self.repo, "worktree", "add", "-q", "-b", "job", self.wt)
         info = {"branch": "job", "root": self.wt, "base": self.base, "repos": {"repo": self.wt}}
         for name, value in (("live_job", info), ("layout", ({}, self.repo, self.wt, "job"))):
-            p = mock.patch.object(worktree_refresh, name, return_value=value)
+            p = mock.patch.object(worktree_base, name, return_value=value)
             p.start()
             self.addCleanup(p.stop)
-        p = mock.patch.object(worktree_refresh, "_job_worktrees", return_value={"repo": self.wt})
+        p = mock.patch.object(worktree_base, "job_worktrees", return_value={"repo": self.wt})
         p.start()
         self.addCleanup(p.stop)
 

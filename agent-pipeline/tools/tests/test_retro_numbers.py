@@ -7,6 +7,9 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from retro import retro_numbers as rn
+from retro.retro_gate_lines import _gate_summary, _rounds_distribution, block_class, gate_lines, prereview_lines, resolved_lines
+from retro.retro_waves import json_lines, metrics_signals, wave_breakdown
+from retro.session_scan import scan
 from tests.support.tmpdirs import tracked_mkdtemp
 
 KEY1 = "task-" + str(1)  # task key as the ledger parses it
@@ -97,7 +100,7 @@ class ExploreSignalsTest(unittest.TestCase):
                     json.dumps({"type": kind, "timestamp": "2026-10-27T10:00:00Z", "message": {"id": f"m{i}", "content": blocks, "usage": {"input_tokens": 1}}})
                     + "\n"
                 )
-        return rn.scan(path)
+        return scan(path)
 
     def test_big_reads_and_grep(self):
         msgs = []
@@ -174,14 +177,14 @@ class LeadSinceTest(unittest.TestCase):
             {"ev": "wave", "wave": 2},
         ]
         Path(m).write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
-        o = "\n".join(rn.wave_breakdown(m))
+        o = "\n".join(wave_breakdown(m))
         self.assertIn("wave 1: 2 session(s), $1.50, 0 with no tool data", o)
         self.assertIn("Read", o)
         self.assertIn("83%", o)
         self.assertIn("$1.25", o)  # Read 5 of 6 calls; 0.75+0.5
         self.assertIn("role dev: Read 3, Bash 1", o)
         self.assertIn("wave 2: 2 session(s), $3.00, 1 with no tool data", o)
-        self.assertEqual(rn.wave_breakdown(f"{d}/none.jsonl"), [])
+        self.assertEqual(wave_breakdown(f"{d}/none.jsonl"), [])
 
 
 class MetricsSignalsTest(unittest.TestCase):
@@ -194,7 +197,7 @@ class MetricsSignalsTest(unittest.TestCase):
 
     def test_wave_cost_tripped(self):
         p = self.mk([("w1", 1, {"Read": 1}), ("w2", 1, {"Read": 1}), ("w3", 5, {"Read": 1})])
-        sig = rn.metrics_signals(p)
+        sig = metrics_signals(p)
         self.assertEqual([n for n, _ in sig], ["wave-cost"])
         self.assertIn("w3", sig[0][1])
 
@@ -204,39 +207,39 @@ class MetricsSignalsTest(unittest.TestCase):
         with open(p, "w") as f:
             for w, c, a in rows:
                 f.write(json.dumps({"ev": "session", "wave": w, "cost_usd": c, "agent": a, "tools": {"Read": 1}}) + "\n")
-        sig = rn.metrics_signals(p)
+        sig = metrics_signals(p)
         self.assertIn("the median wave ($1.00)", sig[0][1])
 
     def test_cheap_waves_are_never_flagged(self):
         p = self.mk([("w1", 0.01, {"Read": 1}), ("w2", 0.01, {"Read": 1}), ("w3", 0.15, {"Read": 1})])
-        self.assertEqual(rn.metrics_signals(p), [])
+        self.assertEqual(metrics_signals(p), [])
 
     def test_wave_cost_not_tripped(self):
         p = self.mk([("w1", 1, {"Read": 1}), ("w2", 1.5, {"Read": 1}), ("w3", 2, {"Read": 1})])
-        self.assertEqual(rn.metrics_signals(p), [])
+        self.assertEqual(metrics_signals(p), [])
 
     def test_wave_cost_needs_three_waves(self):
         p = self.mk([("w1", 1, {"Read": 1}), ("w2", 9, {"Read": 1})])
-        self.assertEqual(rn.metrics_signals(p), [])
+        self.assertEqual(metrics_signals(p), [])
 
     def test_tools_missing_tripped(self):
         p = self.mk([("w1", 1, {}), ("w1", 1, None), ("w1", 1, {"Read": 1})])
-        self.assertEqual(rn.metrics_signals(p), [("tools-missing", "2 of 3 sessions without tool data")])
+        self.assertEqual(metrics_signals(p), [("tools-missing", "2 of 3 sessions without tool data")])
 
     def test_tools_missing_not_tripped(self):
         p = self.mk([("w1", 1, {}), ("w1", 1, {"Read": 1})])
-        self.assertEqual(rn.metrics_signals(p), [])
+        self.assertEqual(metrics_signals(p), [])
 
     def test_script_steps_are_not_counted_as_missing_tool_data(self):
         p = os.path.join(tracked_mkdtemp(), "metrics.jsonl")
         with open(p, "w") as f:
             for agent, tools in [("script", None)] * 5 + [("dev", {"Read": 1}), ("dev", None)]:
                 f.write(json.dumps({"ev": "session", "wave": "w1", "cost_usd": 0, "agent": agent, "tools": tools}) + "\n")
-        self.assertEqual(rn.metrics_signals(p), [])  # 1 of 2 model sessions, not 6 of 7
+        self.assertEqual(metrics_signals(p), [])  # 1 of 2 model sessions, not 6 of 7
 
     def test_missing_file(self):
-        self.assertEqual(rn.metrics_signals("/nonexistent/metrics.jsonl"), [])
-        self.assertEqual(rn.metrics_signals(""), [])
+        self.assertEqual(metrics_signals("/nonexistent/metrics.jsonl"), [])
+        self.assertEqual(metrics_signals(""), [])
 
 
 class ContextSignalsTest(unittest.TestCase):
@@ -247,7 +250,7 @@ class ContextSignalsTest(unittest.TestCase):
             for e in events:
                 f.write(json.dumps(e) + "\n")
         self.addCleanup(os.unlink, f.name)
-        return dict(rn.metrics_signals(f.name))
+        return dict(metrics_signals(f.name))
 
     OK = {"ev": "context", "code_files": 25, "secs_total": 170}
 
@@ -293,11 +296,11 @@ class PrereviewLinesTest(unittest.TestCase):
         p = os.path.join(tracked_mkdtemp(), "orch.jsonl")
         with open(p, "w") as f:
             f.write("\n".join(rows) + "\n")
-        line = rn.prereview_lines(p)[0]
+        line = prereview_lines(p)[0]
         self.assertIn("5 gated", line)
         self.assertIn("local FAIL 2 (paid reviewer then PASS 1, FAIL 1", line)
         self.assertIn("local pass 3 (reviewer PASS 1, FAIL 1 = missed by the gate, not yet 1)", line)
-        self.assertEqual(rn.prereview_lines(os.path.join(tracked_mkdtemp(), "none.jsonl")), [])
+        self.assertEqual(prereview_lines(os.path.join(tracked_mkdtemp(), "none.jsonl")), [])
 
     def test_skipped_report_counts_as_skipped_not_gated(self):
         def ev(**k):
@@ -313,7 +316,7 @@ class PrereviewLinesTest(unittest.TestCase):
         p = os.path.join(tracked_mkdtemp(), "orch.jsonl")
         with open(p, "w") as f:
             f.write("\n".join(rows) + "\n")
-        line = rn.prereview_lines(p)[0]
+        line = prereview_lines(p)[0]
         self.assertIn("1 gated", line)
         self.assertIn("local FAIL 1 (paid reviewer then PASS 1, FAIL 0, not yet 0)", line)
         self.assertIn("local pass 0 (reviewer PASS 0, FAIL 0 = missed by the gate, not yet 0)", line)
@@ -326,11 +329,11 @@ class ResolvedLinesTest(unittest.TestCase):
         with open(p, "w") as f:
             f.write(json.dumps({"ev": "report", "task": "t"}) + "\n")
             f.write(json.dumps({"ev": "resolved", "task": "merge-fix-w1", "line": "RESOLVED: a.js: dev: other side contained"}) + "\n")
-        out = rn.resolved_lines(p)
+        out = resolved_lines(p)
         self.assertEqual(len(out), 2)
         self.assertIn("1 file(s)", out[0])
         self.assertIn("merge-fix-w1: RESOLVED: a.js", out[1])
-        self.assertEqual(rn.resolved_lines(p + ".none"), [])
+        self.assertEqual(resolved_lines(p + ".none"), [])
 
 
 if __name__ == "__main__":
@@ -376,10 +379,63 @@ class GateLines(unittest.TestCase):
         p = os.path.join(d, "orch.jsonl")
         with open(p, "w") as f:
             f.write("\n".join(rows) + "\n")
-        lines = rn.gate_lines(p)
+        lines = gate_lines(p)
         self.assertIn("6 calls", lines[0])
         self.assertIn("vetoes 3 (lead retry 1, retry then PASS 1, skip 0+0, open 1)", lines[0])
         self.assertIn("go-on 2 (Sonnet fixed 1, Sonnet did not fix 1, open 0)", lines[0])
         self.assertIn("no answer 1", lines[0])
         self.assertTrue(any(line.startswith("gate veto t2 gt2: judge FAIL: denied write") and line.endswith("-> retry+pass") for line in lines))
-        self.assertEqual(rn.gate_lines(os.path.join(d, "none.jsonl")), [])
+        self.assertEqual(gate_lines(os.path.join(d, "none.jsonl")), [])
+
+
+class RetroNumbersOutputPinTest(unittest.TestCase):
+    def test_role_ratios_formats_nav_share_and_skips_roles_without_search(self):
+        rows = [
+            ("dev", "t1", {"nav": 2, "grep": 10}),
+            ("lead", "t1", {"nav": 0, "grep": 0}),
+        ]
+        self.assertEqual(rn.role_ratios(rows), "dev 2/12 (17%)")
+
+    def test_role_ratios_none_when_no_search(self):
+        self.assertEqual(rn.role_ratios([]), "none")
+
+    def test_block_class_maps_reason_words(self):
+        cases = {
+            "Permission denied by sandbox": "permission",
+            "precondition: task-3 not merged": "precondition",
+            "file missing": "precondition",
+            "parser logic bug": "defect",
+            "": "defect",
+            None: "defect",
+        }
+        for reason, want in cases.items():
+            with self.subTest(reason=reason):
+                self.assertEqual(block_class(reason), want)
+
+    def test_rounds_distribution_counts_first_second_and_later_rounds(self):
+        self.assertEqual(_rounds_distribution([1, 1, 2, 3, 4]), "1: 2, 2: 1, 3+: 2")
+
+    def test_rounds_distribution_zero_when_empty(self):
+        self.assertEqual(_rounds_distribution([]), "1: 0, 2: 0, 3+: 0")
+
+    def test_gate_summary_counts_vetoes_and_go_on_clauses(self):
+        # (id, task, veto, skipped, consequence, first answer line)
+        rows = [
+            (1, "t1", True, False, "retry", ""),
+            (2, "t2", True, False, "retry+pass", ""),
+            (3, "t3", False, False, "fixed", ""),
+            (4, "t4", False, True, "open", ""),
+            (5, "t5", False, False, "notfixed", ""),
+        ]
+        self.assertEqual(
+            _gate_summary(rows),
+            "gate (local judge before Sonnet): 5 calls; vetoes 2 (lead retry 1, retry then PASS 1, skip 0+0, open 0); "
+            "go-on 2 (Sonnet fixed 1, Sonnet did not fix 1, open 0); no answer 1",
+        )
+
+    def test_json_lines_keeps_only_object_lines_in_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "orch.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('{"a": 1}\nnot json\n[1, 2]\n{"b": 2}\n')
+            self.assertEqual(json_lines(path), [{"a": 1}, {"b": 2}])

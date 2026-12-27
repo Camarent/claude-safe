@@ -7,12 +7,14 @@ import re
 import shlex
 
 from . import gitx
+from .audit_format import stage_work_branch
 from .audit_phases import (
-    _wb,
     fix_step,
     last_report,
 )
-from .briefs import UNVERIFIED_RULE, head_note, serve_dir, tail, ux_flows_note, webtest_build_note
+from .briefs import tail
+from .briefs_text import UNVERIFIED_RULE
+from .briefs_webtest import head_note, serve_dir, ux_flows_note, webtest_build_note
 from .configuration import (
     BLOCKED,
     DONE,
@@ -45,7 +47,8 @@ from .configuration import (
     webtest_tools_missing,
 )
 from .plan_files import task_paths
-from .steps import history, last_verdict, step
+from .steps_history import history
+from .steps_phase import last_verdict, step
 from .util import read_text
 
 
@@ -75,13 +78,13 @@ def _final_test_step(a, cfg, ids, sid, ok_s, ok_t):
         sid,
         "tester",
         MODEL_HAIKU,
-        f"Stage {S}: verify the merged result on branch `{_wb(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the done criteria in .work/{S}/TASKS.md. For node tests: {env_hint(cfg)}pass globs not directories; run python tests as python3 -I <file>. Warning gate (owner 2026-10-28): also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
+        f"Stage {S}: verify the merged result on branch `{stage_work_branch(a, cfg)}` (tasks {ids}): the full test suite, linters and build via qrun, and the done criteria in .work/{S}/TASKS.md. For node tests: {env_hint(cfg)}pass globs not directories; run python tests as python3 -I <file>. Warning gate (owner 2026-10-28): also run every command listed under `each` in pipeline.json, once per match (qrun); ANY warning is FAIL: name the code and count, the fix goes to the check (if it is wrong) or the content, never an ignore."
         + tail(a, "{rid}", allowed(PASS, FAIL)),
         ok_t,
     )
 
 
-def _serve_stop_step(a, sid):
+def serve_stop_step(a, sid):
     """Script safety net after a web-tester step: stop the dev servers it started (the TTL ends them anyway)."""
     return step(
         sid,
@@ -101,7 +104,7 @@ def _web_test_step(a, cfg, ids, sid, ok, prev=""):
         sid,
         "web-tester",
         webtest_model(cfg),
-        f"Stage {S}: browser-check the UI changed by tasks {ids} on branch `{_wb(a, cfg)}`: every criterion of the `Done:` of each of these tasks (.work/{S}/task-N.md), no item cap (this step holds at most {WEBTEST_BATCH} tasks)."
+        f"Stage {S}: browser-check the UI changed by tasks {ids} on branch `{stage_work_branch(a, cfg)}`: every criterion of the `Done:` of each of these tasks (.work/{S}/task-N.md), no item cap (this step holds at most {WEBTEST_BATCH} tasks)."
         f" UI paths (globs): {', '.join(ui_paths(cfg))}."
         f" Serve only with servectl and this state dir: `--state-dir {shlex.quote(serve_dir(a))}`."
         + webtest_build_note(cfg)
@@ -203,13 +206,13 @@ def _web_test_phases(a, cfg, tasks, evs):
         yield [_web_test_step(a, cfg, ", ".join(batches[k]), _web_test_id(k, True), {PASS}, prev=report)]
     for k, ids in enumerate(_ui_batches(a, cfg, added, fallback=False) if added else []):
         yield [_web_test_step(a, cfg, ", ".join(ids), _web_test_id(k, fix=True), {PASS})]
-    yield [_serve_stop_step(a, f"{WEBTEST_STEP}-stop")]
+    yield [serve_stop_step(a, f"{WEBTEST_STEP}-stop")]
 
 
 def _stage_head(a, cfg):
     """-> the commit the stage's work branch points at, "" when git cannot say."""
     try:
-        return gitx.out(a.dir, "rev-parse", _wb(a, cfg))
+        return gitx.out(a.dir, "rev-parse", stage_work_branch(a, cfg))
     except (RuntimeError, OSError):
         return ""
 
@@ -262,7 +265,8 @@ def _triage_step(a, report, base_head):
     )
 
 
-def _test_phases(a, cfg, flags, tasks, evs):
+# noassert: a phase generator named for the test phase, not a test; its callers assert on the steps it yields
+def test_phases(a, cfg, flags, tasks, evs):
     """Final verification, each with one bounded fix round when it comes back FAIL. A failed run is triaged first: flaky -> no fix; PRE_EXISTING_RED -> the lead."""
     ids = ", ".join(t["id"] for t in tasks)
     yield [

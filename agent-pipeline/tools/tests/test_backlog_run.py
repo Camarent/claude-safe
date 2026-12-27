@@ -17,7 +17,7 @@ from pipeline import plan_run_lock
 from pipeline.backlog_file import parse_line
 from pipeline.backlog_ports import LoopPorts
 from pipeline.backlog_state import LoopState
-from pipeline.backlog_wake import RunRefused, run_chosen, wake
+from pipeline.backlog_wake import RunRefusedError, run_chosen, wake
 from pipeline.configuration import (
     BACKLOG_BATCH_ENTRIES_FILE,
     BACKLOG_BATCH_FEEDBACK_DIR,
@@ -92,7 +92,7 @@ class RunChosenTest(unittest.TestCase):
     def _refused(self, ids: list[str], ports: FakePorts, git: FakeGit | None = None) -> str:
         """-> the reason of the refusal of a run of IDS; asserts that nothing new ran: no command, no message, no new batch folder."""
         folders_before = _batch_folders(self.repo)
-        with self.assertRaises(RunRefused) as caught:
+        with self.assertRaises(RunRefusedError) as caught:
             run_chosen(self.repo, ids, ports.as_ports(), _settings(git or FakeGit()))
         self.assertEqual((ports.commands, ports.sent, _batch_folders(self.repo)), ([], [], folders_before))
         return str(caught.exception)

@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
 from pipeline import dev_gate_audit, fixer_metrics, gate_timing
 from pipeline.configuration import (
+    ASK_PATH_RE,
     EV_GATE_CMD,
     EV_PROVIDER_FALLBACK,
     EV_SESSION,
@@ -29,7 +30,6 @@ from retro import agent_cost, block_causes, gate_stats, lead_cost, ledger
 
 SIGNAL_RE = re.compile(r"^RETRO ([\w-]+):\s*(.*)$")
 ASK_TASK_RE = re.compile(r"^[\w.-]*\d[\w.-]*: ")  # "task-5: " or "merge-w1: " (an id with a digit) in front of the cause; "error: ..." is part of the cause
-ASK_PATH_RE = re.compile(r"\S+\.md\b")  # a report file named in the ask
 
 
 def read(path):

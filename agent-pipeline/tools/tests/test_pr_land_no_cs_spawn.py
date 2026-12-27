@@ -93,7 +93,7 @@ class RecordedSpawns(unittest.TestCase):
 
 
 class FastForwardPath(RecordedSpawns):
-    """pr_land._cleanup on a repo whose origin/master holds the squash of stage/s: the ff of the main checkout."""
+    """pr_land.branch_cleanup on a repo whose origin/master holds the squash of stage/s: the ff of the main checkout."""
 
     def build(self):
         root = self.tempdir()
@@ -113,7 +113,7 @@ class FastForwardPath(RecordedSpawns):
     def test_nothing_starts_after_the_fast_forward(self):
         work = self.build()
         a = SimpleNamespace(dir=work, stage="s", name="s")
-        note = pr_land._cleanup(a, work, {}, "stage/s")
+        note = pr_land.branch_cleanup(a, work, {}, "stage/s")
         self.assertIn("master fast-forwarded", note)
         self.assertEqual(git(work, "rev-parse", "master"), git(work, "rev-parse", "origin/master"))
         ff = [i for i, argv in enumerate(self.spawns.argv) if "merge" in argv and "--ff-only" in argv]
@@ -124,11 +124,11 @@ class FastForwardPath(RecordedSpawns):
 
 
 class LocalSquashPath(RecordedSpawns):
-    """pr_land._local_merge_repo: the squash of stage/s into master and its commit, git processes only."""
+    """pr_land.local_merge_repo: the squash of stage/s into master and its commit, git processes only."""
 
     def test_only_git_starts_after_the_squash(self):
         work = self.work_repo(self.tempdir())
-        note = pr_land._local_merge_repo(work, {}, "stage/s", "s", work)
+        note = pr_land.local_merge_repo(work, {}, "stage/s", "s", work)
         self.assertIn("squashed stage/s into master", note)
         self.assertEqual(git(work, "log", "-1", "--format=%s", "master"), "chore(s): squash stage branch stage/s")
         self.assertIn("Co-Authored-By:", git(work, "log", "-1", "--format=%B", "master"))
@@ -190,8 +190,8 @@ class ReachableFunctionsHaveNoCsLiteral(unittest.TestCase):
 
     def test_reachable_functions_reach_the_git_helpers(self):
         found = self.reachable()
-        self.assertIn(("pr_land", "_prune_origin"), found)
-        self.assertIn(("pr_base", "_git"), found)  # the walk follows calls into the helper modules
+        self.assertIn(("pr_land", "prune_origin"), found)
+        self.assertIn(("pr_base", "git"), found)  # the walk follows calls into the helper modules
 
     def test_no_reachable_function_names_a_cs_launcher(self):
         bad = []

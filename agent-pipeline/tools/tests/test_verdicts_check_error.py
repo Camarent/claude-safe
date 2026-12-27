@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, steps, verdicts
+from pipeline import cli_orch_verdicts, steps, steps_history, verdicts
 from pipeline.configuration.layout import SCOPE_WHY
 from pipeline.configuration.verdicts import CHECK_ERROR_REASON, STUB_REASON
 from pipeline.steps_history import history
@@ -107,9 +107,9 @@ class CheckErrorRouting(_SeqBase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         log = os.path.join(tmp.name, "events.jsonl")
-        self.assertTrue(cli_orch._auto_retry(log, [], D, CHECK_ERROR_REASON))
+        self.assertTrue(cli_orch_verdicts.auto_retry(log, [], D, CHECK_ERROR_REASON))
         evs = [{"ev": "retry", "auto": True, "task": "task-1", "role": "reviewer"}]
-        self.assertFalse(cli_orch._auto_retry(log, evs, D, CHECK_ERROR_REASON))
+        self.assertFalse(cli_orch_verdicts.auto_retry(log, evs, D, CHECK_ERROR_REASON))
 
     def test_first_check_error_reruns_the_reviewer(self):
         report = Path(self.d, "a9.md")
@@ -139,10 +139,10 @@ class CheckErrorRouting(_SeqBase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         log = os.path.join(tmp.name, "events.jsonl")
-        self.assertTrue(cli_orch._auto_retry(log, [], D, STUB_REASON))
-        self.assertTrue(cli_orch._auto_retry(log, read_jsonl(log), D, CHECK_ERROR_REASON))
+        self.assertTrue(cli_orch_verdicts.auto_retry(log, [], D, STUB_REASON))
+        self.assertTrue(cli_orch_verdicts.auto_retry(log, read_jsonl(log), D, CHECK_ERROR_REASON))
         rerun = read_jsonl(log)[-1]
-        self.assertFalse(cli_orch._auto_retry(log, read_jsonl(log), D, CHECK_ERROR_REASON))
+        self.assertFalse(cli_orch_verdicts.auto_retry(log, read_jsonl(log), D, CHECK_ERROR_REASON))
         report = Path(self.d, "a9.md")
         report.write_text(REPORT, encoding="utf-8")
         evs = [
@@ -172,7 +172,7 @@ class CheckErrorRouting(_SeqBase):
             check_error_event("r1", report),
         ]
         self.a.orch_events = mine
-        s = steps._TaskState(self.a, TASK, mine)
+        s = steps_history.TaskState(self.a, TASK, mine)
         r = steps._after_reviewer(self.a, TASK, mine, "a9", s, mine[-1])
         if r is None:
             self.fail("the second CHECK-ERROR report dispatched nothing")

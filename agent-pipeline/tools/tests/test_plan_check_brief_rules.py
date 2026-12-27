@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import brieflint
-from pipeline import plan_check, plan_rules
+from pipeline import plan_check_stage, plan_check_task, plan_rules
 from pipeline.configuration import TOOLS_DIR
 
 
@@ -27,7 +27,7 @@ class BriefRules(unittest.TestCase):
     def test_check_stage_rejects_main_checkout_test_path(self):
         self.write("TASKS.md", "## Tasks\n- [ ] task-1 one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: task-1\n")
         self.write("task-1.md", f"Predicted paths: src/a.py\nTest: python3 -I {TOOLS_DIR}/qrun.py -- node --test {self.root}/src/a.test.js\n")
-        _, probs = plan_check.check_stage(self.d, repo=self.root)
+        _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
         self.assertTrue(any(p.startswith("task-1:") and "main checkout" in p for p in probs), probs)
 
     def test_dev_task_nested_repo_path_rejected(self):
@@ -128,7 +128,7 @@ class PatternSymbolAnchor(unittest.TestCase):
 
 
 class PatternSymbolCite(unittest.TestCase):
-    """plan_check.check_cite_exists: a Pattern naming a symbol is checked by the symbol in its own file, and a wrong line beside a symbol is no finding."""
+    """plan_check_task.check_cite_exists: a Pattern naming a symbol is checked by the symbol in its own file, and a wrong line beside a symbol is no finding."""
 
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="synthetic-project-")
@@ -148,7 +148,7 @@ class PatternSymbolCite(unittest.TestCase):
     def check(self, body):
         with open(os.path.join(self.d, "task-1.md"), "w", encoding="utf-8") as f:
             f.write(body)
-        return plan_check.check_cite_exists(self.d, "task-1", self.repo, [{"id": "task-1", "depends": []}])
+        return plan_check_task.check_cite_exists(self.d, "task-1", self.repo, [{"id": "task-1", "depends": []}])
 
     def test_pattern_symbol_present_passes(self):
         self.assertEqual(self.check("# T\nGoal: parser\nPattern: src/a.py helper_x\nPredicted paths: src/a.py\n"), [])

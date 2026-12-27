@@ -30,8 +30,8 @@ class FlagResolvedTest(unittest.TestCase):
         return [e["line"] for e in read_jsonl(self.log) if e["ev"] == "resolved"]
 
     def test_each_resolved_line_is_logged_once_however_often_it_runs(self):
-        graph_merge_fix._flag_resolved(self.a, 1)
-        graph_merge_fix._flag_resolved(self.a, 1)  # the next `orch next` walks the same wave again
+        graph_merge_fix.flag_resolved(self.a, 1)
+        graph_merge_fix.flag_resolved(self.a, 1)  # the next `orch next` walks the same wave again
         self.assertEqual(self.resolved(), ["RESOLVED: a.py: both: kept the new import", "RESOLVED: b.py: dev: took dev"])
 
 

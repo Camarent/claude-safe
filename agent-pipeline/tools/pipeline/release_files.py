@@ -62,7 +62,7 @@ def _read(repo, rel: str, ref: str | None) -> str:
             return (Path(repo) / rel).read_bytes().decode("utf-8")
         except (OSError, UnicodeDecodeError) as err:
             raise pr_base.Blocked(f"version file {rel}: cannot read it ({err})") from err
-    res = pr_base._git(repo, "show", f"{ref}:{rel}")
+    res = pr_base.git(repo, "show", f"{ref}:{rel}")
     if res.returncode:
         raise pr_base.Blocked(f"version file {rel} at {ref}: {(res.stderr or '').strip()[-200:]}")
     return res.stdout
@@ -123,7 +123,7 @@ def _template_keys(rel: str, text: str) -> set[str]:
 
 def _exists_at(repo, ref: str, rel: str) -> bool:
     """True when the file REL is tracked at REF."""
-    return pr_base._git(repo, "cat-file", "-e", f"{ref}:{rel}").returncode == 0
+    return pr_base.git(repo, "cat-file", "-e", f"{ref}:{rel}").returncode == 0
 
 
 def new_template_keys(repo, cfg, ref: str) -> dict[str, list[str]]:

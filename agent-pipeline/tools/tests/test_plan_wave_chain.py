@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check, plan_check_stage
 from pipeline.configuration import WORK_DIR
 from pipeline.plan_problem import ERROR, KIND_LEVELS, Problem
 from pipeline.plan_wave_chain import ORPHAN_KIND, WAVE_CHAIN_KIND, orphan_problems, wave_chain_problems
@@ -93,7 +93,7 @@ class WaveChainTest(unittest.TestCase):
         self.task(1, "src/a.py", 1)
         self.task(2, "src/a.py", 2)
         self.task(3, "src/c.py", 2)
-        _, probs = plan_check.check_stage(self.d, repo=self.root)
+        _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
         got = self.kinds(probs)
         self.assertIn(WAVE_CHAIN_KIND, got)
         self.assertIn(ORPHAN_KIND, got)

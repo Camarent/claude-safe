@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_rules
+from pipeline import plan_check, plan_rules_gates
 from pipeline.configuration import DOCS_WAVE_PREFIX
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -39,7 +39,7 @@ class DocsWave(unittest.TestCase):
         Path(self.d, t + ".md").write_text(f"# {t}: title\nWave: W1\nPredicted paths: {paths}\nTest: t\n", encoding="utf-8")
 
     def check(self, t):
-        return plan_rules.check_docs_wave(self.d, next(e for e in self.ents if e["id"] == t), self.ents)
+        return plan_rules_gates.check_docs_wave(self.d, next(e for e in self.ents if e["id"] == t), self.ents)
 
     def test_a_docs_only_task_beside_a_code_task_without_a_dependency_is_an_error(self):
         got = self.check(DOCS_SAME_WAVE)

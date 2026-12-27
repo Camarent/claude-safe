@@ -1,4 +1,4 @@
-"""Where a stage's `.work/<stage>` dir lives. Stdlib only. The callers keep thin wrappers (ops_steps.stage_dir, plan_files.stage_dir, util.stage_root, plan_check._workspace)."""
+"""Where a stage's `.work/<stage>` dir lives. Stdlib only. The callers keep thin wrappers (ops_steps.stage_dir, plan_files.stage_dir, util.stage_root, plan_check_task.workspace)."""
 
 import glob
 import os

@@ -90,7 +90,7 @@ class FeatureRetroTest(unittest.TestCase):
 
     def test_gate_time_section_lists_an_over_limit_unit_run(self):
         repo = make_repo(os.path.join(self.dir, "ws"), {"a.txt": "x\n"})
-        gate_record.record(repo, ["scripts/dev.sh", "test"], 0, secs=200.0, level="parallel", kind=GATE_KIND_TASK)
+        gate_record.record(repo, ["scripts/dev.sh", "test"], 0, timing=(200.0, "parallel"), kind=GATE_KIND_TASK)
         text = feature_retro.render("f", feature_retro.gather(self.dir), feature_retro.gate_lines(self.dir, repo))
         self.assertIn("## Gate time and dev gate warnings", text)
         self.assertIn("- gate time: unit gate run 200s over the", text)
@@ -98,7 +98,7 @@ class FeatureRetroTest(unittest.TestCase):
 
     def test_gate_time_section_is_none_within_the_limit(self):
         repo = make_repo(os.path.join(self.dir, "ws"), {"a.txt": "x\n"})
-        gate_record.record(repo, ["scripts/dev.sh", "test"], 0, secs=10.0, level="serial", kind=GATE_KIND_TASK)
+        gate_record.record(repo, ["scripts/dev.sh", "test"], 0, timing=(10.0, "serial"), kind=GATE_KIND_TASK)
         text = feature_retro.render("f", feature_retro.gather(self.dir), feature_retro.gate_lines(self.dir, repo))
         self.assertIn("## Gate time and dev gate warnings\n(none)", text)
 

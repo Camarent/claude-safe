@@ -1,9 +1,12 @@
 """pipeline.affected: the test files that import the module of each planned path, on a fixture tree."""
 
+import contextlib
+import io
 import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import affected
@@ -57,6 +60,31 @@ class ImportersTest(unittest.TestCase):
     def test_module_name_of_package_init(self):
         self.assertEqual(affected.module_name(self.planned("pipeline/__init__.py"), self.root), "pipeline")
         self.assertEqual(affected.module_name(self.planned("pipeline/plan_review.py"), self.root), "pipeline.plan_review")
+
+
+class MainRootTest(unittest.TestCase):
+    """The CLI takes its source root as --root: a foreign project's tests are listed, not the tests of the folder the script sits in."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.join(tmp.name, "foreign")
+        os.makedirs(os.path.join(self.root, "pkg"))
+        os.makedirs(os.path.join(self.root, "tests"))
+        Path(self.root, "pkg", "plan_review.py").write_text("X = 1\n", encoding="utf-8")
+        Path(self.root, "tests", "test_review.py").write_text("from pkg import plan_review\n", encoding="utf-8")
+
+    def test_main_lists_the_tests_of_the_given_root(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = affected.main(["--root", self.root, os.path.join(self.root, "pkg", "plan_review.py")])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().strip(), "test_review.py")
+
+    def test_main_without_root_is_a_usage_error(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            affected.main([os.path.join(self.root, "pkg", "plan_review.py")])
+        self.assertEqual(caught.exception.code, 2)
 
 
 class AgentInstructionTest(unittest.TestCase):

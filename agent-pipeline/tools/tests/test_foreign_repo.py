@@ -63,7 +63,7 @@ def fake_spawn(cmd, cwd, env):
     return FakeProc()
 
 
-def no_fixer(stage, asks, reports):
+def no_fixer(stage, asks, reports, brief=""):
     raise AssertionError("a clean run must not start the fixer")
 
 
@@ -94,8 +94,10 @@ NEEDS_CLAUDE_SAFE = (
     "test_gate_time_config.py",
     "test_gates_final.py",
     "test_install_check.py",
+    "test_line_length_gate.py",  # its real-rules test reads the repo-root pyproject.toml, which a bare copy lacks
     "test_backlog_clear_7_gates.py",
     "test_lead_returns.py",
+    "test_line_length_gate.py",  # test_real_rules_list_holds_e501 reads the repo-root pyproject.toml and ruff baseline; the copy has neither
     "test_lp_wiring.py",
     "test_ops_preflight.py",
     "test_ptest_merge_only.py",

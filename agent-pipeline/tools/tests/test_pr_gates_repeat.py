@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
-from pipeline import gate_record, pr_ops
+from pipeline import gate_record, pr_checks
 from pipeline.configuration import ENV_QRUN_NO_RECORD
 from tests.support.gitrepo import git
 
@@ -58,7 +58,7 @@ class PrGatesRepeatTest(unittest.TestCase):
 
     def run_gates(self):
         fake = FakeRunner()
-        note = pr_ops._gates_gate(self.repo, CFG, "stage/x", runner=fake)
+        note = pr_checks.gates_gate(self.repo, CFG, "stage/x", runner=fake)
         return fake.seen, note
 
     def test_green_record_of_identical_tree_skips_gate_and_names_it(self):
@@ -115,7 +115,7 @@ class PrGatesRepeatTest(unittest.TestCase):
                     fh.write("formatted\n")
             return fake(args, cwd, timeout, env)
 
-        pr_ops._gates_gate(self.repo, CFG, "stage/x", runner=writing_runner)
+        pr_checks.gates_gate(self.repo, CFG, "stage/x", runner=writing_runner)
         self.assertIn(CHECK, fake.seen)
         self.assertIn(COMPLEXITY_GATE, fake.seen)
 
@@ -126,7 +126,7 @@ class PrGatesRepeatTest(unittest.TestCase):
         self.assertEqual(rc, 0, text)
         fake = FakeRunner()
         cfg = {"gates": [{"name": "ok", "cmd": cmd}], "gates_merge": [], "gates_final": []}
-        note = pr_ops._gates_gate(self.repo, cfg, "stage/x", runner=fake)
+        note = pr_checks.gates_gate(self.repo, cfg, "stage/x", runner=fake)
         return fake.seen, note
 
     def test_pass_written_by_final_test_skips_gate(self):

@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs
+from pipeline.configuration import PRACTICES_DIR
 
 TASK_ID = "t1"
 ROLES_WITH_NAV = ["dev", "reviewer"]
@@ -15,7 +16,7 @@ NAV_PHRASES = [
     "lp nav def",
     "lp nav refs",
     "lp find",
-    os.path.join(briefs.PRACTICES_DIR, "code-nav.md"),
+    os.path.join(PRACTICES_DIR, "code-nav.md"),
 ]
 
 

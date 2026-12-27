@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps, steps_dispatch
+from pipeline import steps, steps_dispatch, steps_history
 from pipeline.configuration import ARCHITECT, EV_DISPATCH, MODEL_HAIKU, MODEL_SONNET
 from pipeline.configuration.layout import SCOPE_WHY
 from pipeline.e1 import model_for
@@ -44,17 +44,17 @@ def scope(rid):
 class UnloggedGuardTest(_SeqBase):
     def test_sonnet_without_letter_is_named_unlogged(self):
         with mock.patch.object(steps_dispatch, "model_for", return_value=(MODEL_SONNET, None)):
-            r = steps._disp(self.a, TASK, "a9", "dev")
+            r = steps_dispatch.dispatch_task(self.a, TASK, "a9", "dev")
         self.assertEqual(r["model"], MODEL_SONNET)
         self.assertEqual(r["why"], UNLOGGED_WHY)
 
     def test_haiku_without_letter_has_no_why(self):
-        r = steps._disp(self.a, TASK, "a9", "dev")
+        r = steps_dispatch.dispatch_task(self.a, TASK, "a9", "dev")
         self.assertEqual(r["model"], "haiku")
         self.assertNotIn("why", r)
 
     def test_sonnet_with_letter_keeps_its_why(self):
-        r = steps._disp(self.a, TASK, "a9", "dev", mine=[dev("a1"), rep("ESCALATE")])
+        r = steps_dispatch.dispatch_task(self.a, TASK, "a9", "dev", mine=[dev("a1"), rep("ESCALATE")])
         self.assertEqual(r["model"], MODEL_SONNET)
         self.assertTrue(r["why"].startswith("E1(b)"))
 
@@ -62,7 +62,7 @@ class UnloggedGuardTest(_SeqBase):
 def step_of(test, evs, task=TASK):
     """The next step after the task's events EVS (the whole log in test.a.orch_events, like graph.decide)."""
     test.a.orch_events = evs
-    r = steps.next_step(test.a, task, steps.history(evs, task["id"]), "a9")
+    r = steps.next_step(test.a, task, steps_history.history(evs, task["id"]), "a9")
     assert r is not None, "next_step returned None"
     return r
 

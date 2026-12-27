@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import ask_code, ask_index, lsp, lsp_pool
+from search import ask_index, lsp, lsp_pool
 
 
 def _env(**values):
@@ -47,7 +47,7 @@ class SearchTimeoutSettings(unittest.TestCase):
             mock.patch("search.ask_index.sqlite3.connect") as connect,
         ):
             path_of.return_value = os.path.join(tmp, "idx", "v.db")
-            ask_code.vcache(tmp)
+            ask_index.vcache(tmp)
         self.assertEqual(connect.call_args.kwargs["timeout"], 9)
 
     def test_ask_db_timeout_default_when_unset(self):
@@ -59,7 +59,7 @@ class SearchTimeoutSettings(unittest.TestCase):
         ):
             os.environ.pop("CS_ASK_DB_TIMEOUT_S", None)
             path_of.return_value = os.path.join(tmp, "idx", "v.db")
-            ask_code.vcache(tmp)
+            ask_index.vcache(tmp)
         self.assertEqual(connect.call_args.kwargs["timeout"], 60)
 
     def _pool_with_entry(self):

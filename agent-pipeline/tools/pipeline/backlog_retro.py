@@ -55,11 +55,9 @@ def run_retro(batch_dir: Path, command: Sequence[str], session: Callable[[str], 
     if reason:
         return reason
     causes = batch_dir / backlog_loop.BACKLOG_RETRO_DIR / backlog_loop.BACKLOG_RETRO_CAUSES_FILE
-    if causes.exists():
-        return None
     try:
         files = numbers_files(batch_dir)
-        tripped = any(has_signal(f) for f in files)
+        tripped = not causes.exists() and any(has_signal(f) for f in files)
     except (OSError, UnicodeDecodeError) as err:
         return f"retro numbers unreadable: {err}"
     if not tripped:

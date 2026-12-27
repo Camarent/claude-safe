@@ -8,7 +8,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs
+from pipeline import briefs_webtest
 
 GIT_ID = ["-c", "user.name=test", "-c", "user.email=test@example.invalid"]
 
@@ -33,7 +33,7 @@ class WebtestHeadNoteTest(unittest.TestCase):
         self.task = {"id": "final-webtest"}
 
     def test_brief_carries_head_sha_and_rule(self):
-        prompt = briefs.webtest_prompt(self.a, self.task, "a1")
+        prompt = briefs_webtest.webtest_prompt(self.a, self.task, "a1")
         self.assertIn(self.sha, prompt)
         self.assertIn("HEAD:", prompt)
         self.assertIn(f"The branch HEAD is {self.sha}: put a line HEAD: {self.sha} as the first line of your report", prompt)
@@ -42,10 +42,10 @@ class WebtestHeadNoteTest(unittest.TestCase):
         plain = tempfile.TemporaryDirectory()
         self.addCleanup(plain.cleanup)
         a = SimpleNamespace(dir=plain.name, stage="s1/p1")
-        note = briefs.head_note(a)
+        note = briefs_webtest.head_note(a)
         self.assertIn("could not be read", note)
         self.assertNotIn("HEAD: ", note)
-        prompt = briefs.webtest_prompt(a, self.task, "a1")
+        prompt = briefs_webtest.webtest_prompt(a, self.task, "a1")
         self.assertIn("could not be read", prompt)
 
 

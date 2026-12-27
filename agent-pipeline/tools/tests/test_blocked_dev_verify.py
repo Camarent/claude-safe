@@ -72,10 +72,7 @@ class BlockedDevVerifyTest(_Base):
 
 
 class NotGreenNotesTest(unittest.TestCase):
-    def test_testrun_skip_notes_are_the_configuration_object(self):
-        import testrun
-
-        self.assertIs(testrun.NOT_GREEN_SKIP_NOTES, configuration.NOT_GREEN_SKIP_NOTES)
+    def test_skip_notes_are_the_configuration_object(self):
         self.assertIs(steps.NOT_GREEN_SKIP_NOTES, configuration.NOT_GREEN_SKIP_NOTES)
 
 

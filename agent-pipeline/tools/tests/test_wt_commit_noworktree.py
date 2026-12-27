@@ -10,6 +10,7 @@ import unittest.mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)  # tools dir must be on sys.path before the imports below
 import wt
+from pipeline import worktree
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -53,7 +54,7 @@ class CommitWithoutWorktree(unittest.TestCase):
         self.assertIn("nothing was committed", err)
 
     def test_task_with_worktree_still_exits_0(self):
-        r = wt.create(self.t, "s", "task-1")
+        r = worktree.create(self.t, "s", "task-1")
         with open(f"{r['root']}/m", "w") as f:
             f.write("m")
         buf = io.StringIO()

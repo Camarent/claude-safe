@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
-from pipeline import gate_record, phases, pr_ops, steps_finaltest
-from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, PRE_EXISTING_RED
+from pipeline import gate_record, phases, phases_test, pr_base, pr_checks, steps_finaltest
+from pipeline.configuration import BLOCKED, DONE, FAIL, FINAL_FILES_CMD_KEY, FINALTEST_TRIAGE_STEP, GATE_KIND_FLAKE, PRE_EXISTING_RED
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -27,6 +27,11 @@ def runner_red_where(red_dirs):
         return SimpleNamespace(returncode=1 if cwd in red_dirs else 0, stdout="", stderr="")
 
     return run, seen
+
+
+def flake_rows(repo):
+    """Number of flake rows (kind GATE_KIND_FLAKE) in the gate-run log of REPO; 0 when there is no log."""
+    return sum(1 for rec in gate_record.records(repo) if rec.get("kind") == GATE_KIND_FLAKE)
 
 
 class TriageUnitTest(unittest.TestCase):
@@ -101,12 +106,12 @@ class TriageRunTest(unittest.TestCase):
 
     def test_green_alone_is_logged_as_a_flake_not_a_pass(self):
         self.triage(set())
-        self.assertEqual(gate_record.flake_count(self.d), 1)
+        self.assertEqual(flake_rows(self.d), 1)
         self.assertIsNone(gate_record.find_passed(self.d, ["sh", "-c", "scripts/dev.sh test agent-pipeline/tools/tests/test_alpha.py tests/test_beta.py"]))
 
     def test_red_alone_is_not_logged_as_a_flake(self):
         self.triage({self.d})
-        self.assertEqual(gate_record.flake_count(self.d), 0)
+        self.assertEqual(flake_rows(self.d), 0)
 
     def test_base_red_once_then_green_alone_is_not_pre_existing(self):
         calls = []
@@ -119,7 +124,7 @@ class TriageRunTest(unittest.TestCase):
         verdict, reason = steps_finaltest.triage(CFG, self.d, {}, REPORT, self.head, runner=base_flaps)
         self.assertEqual(verdict, FAIL)
         self.assertIn("stage head only", reason)
-        self.assertEqual(gate_record.flake_count(self.d), 1)
+        self.assertEqual(flake_rows(self.d), 1)
 
     def test_base_tree_is_removed_after_the_run(self):
         base_dirs = []
@@ -140,7 +145,7 @@ PR_CFG = {"gates": [{"name": "test", "cmd": "scripts/dev.sh test"}], FINAL_FILES
 
 
 class PrReadyFlakeTest(unittest.TestCase):
-    """pr-ready (pr_ops._gates_gate): a red gate whose failing files pass alone counts green and is logged as a flake."""
+    """pr-ready (pr_checks.gates_gate): a red gate whose failing files pass alone counts green and is logged as a flake."""
 
     def setUp(self):
         self.d = tracked_mkdtemp()
@@ -158,23 +163,23 @@ class PrReadyFlakeTest(unittest.TestCase):
             red = (cmd in red_cmds) or (is_rerun and rerun_red)
             return SimpleNamespace(returncode=1 if red else 0, stdout=PR_GATE_OUT if cmd in red_cmds else "", stderr="")
 
-        return pr_ops._gates_gate(self.d, PR_CFG, "stage/x", runner=run), seen
+        return pr_checks.gates_gate(self.d, PR_CFG, "stage/x", runner=run), seen
 
     def test_red_gate_green_alone_counts_green_and_is_a_flake(self):
         note, seen = self.gate({"scripts/dev.sh test"})
         self.assertIn("1 command(s) green", note)
         self.assertEqual(seen, ["scripts/dev.sh test", "scripts/dev.sh test agent-pipeline/tools/tests/test_alpha.py"])
-        self.assertEqual(gate_record.flake_count(self.d), 1)
+        self.assertEqual(flake_rows(self.d), 1)
 
     def test_red_gate_still_red_alone_blocks_and_is_not_a_flake(self):
-        with self.assertRaises(pr_ops.Blocked) as cm:
+        with self.assertRaises(pr_base.Blocked) as cm:
             self.gate({"scripts/dev.sh test"}, rerun_red=True)
         self.assertIn("`scripts/dev.sh test`", str(cm.exception))
-        self.assertEqual(gate_record.flake_count(self.d), 0)
+        self.assertEqual(flake_rows(self.d), 0)
 
     def test_red_gate_naming_no_file_is_not_rerun(self):
-        with self.assertRaises(pr_ops.Blocked):
-            pr_ops._gates_gate(self.d, PR_CFG, "stage/x", runner=lambda args, cwd, timeout, env=None: SimpleNamespace(returncode=1, stdout="", stderr=""))
+        with self.assertRaises(pr_base.Blocked):
+            pr_checks.gates_gate(self.d, PR_CFG, "stage/x", runner=lambda args, cwd, timeout, env=None: SimpleNamespace(returncode=1, stdout="", stderr=""))
 
 
 class TriagePhasesTest(unittest.TestCase):
@@ -183,12 +188,12 @@ class TriagePhasesTest(unittest.TestCase):
         git(self.d, "init", "-q")
         self.a = SimpleNamespace(stage="s", dir=self.d, feature=None)
         self.cfg = {"gates": [{"name": "g", "cmd": "true"}]}
-        self.branch = phases._wb(self.a, self.cfg)
+        self.branch = phases.stage_work_branch(self.a, self.cfg)
         git(self.d, "commit", "-q", "--allow-empty", "-m", "one")
         git(self.d, "branch", "-f", self.branch)
 
     def ids(self, evs):
-        return [s["id"] for g in phases._test_phases(self.a, self.cfg, {"ui": False}, [{"id": "task-1", "wave": 1}], evs) for s in g]
+        return [s["id"] for g in phases_test.test_phases(self.a, self.cfg, {"ui": False}, [{"id": "task-1", "wave": 1}], evs) for s in g]
 
     def evs(self, triage_verdict=None):
         out = [

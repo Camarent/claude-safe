@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, retry_note
+from pipeline import cli_orch, cli_orch_cmds, retry_note
 from pipeline.configuration import EV_REPORT
 
 TASK = """# task-9: demo
@@ -66,7 +66,7 @@ class RetryNoteLintTest(unittest.TestCase):
             self._write_task(d)
             a = argparse.Namespace(cmd="retry", stage="s", dir=d, step="task-9", note=FAILING)
             with self.assertRaises(SystemExit) as cm:
-                cli_orch._lint_retry_note(a, os.path.join(d, "orch.jsonl"))
+                cli_orch_cmds.lint_retry_note(a, os.path.join(d, "orch.jsonl"))
             self.assertIn("path[:line]", str(cm.exception.code))
 
     def test_cli_accepts_out_of_scope_note(self):
@@ -75,7 +75,7 @@ class RetryNoteLintTest(unittest.TestCase):
             a = argparse.Namespace(cmd="retry", stage="s", dir=d, step="task-9", note="edit scripts/release.sh:3 replace X")
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                cli_orch._lint_retry_note(a, os.path.join(d, "orch.jsonl"))
+                cli_orch_cmds.lint_retry_note(a, os.path.join(d, "orch.jsonl"))
             self.assertEqual(err.getvalue(), "")
 
     def test_cli_prints_warning_and_goes_on(self):
@@ -86,7 +86,7 @@ class RetryNoteLintTest(unittest.TestCase):
             a = argparse.Namespace(cmd="retry", stage="s", dir=d, step="task-9", note=PASSING)
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                cli_orch._lint_retry_note(a, self._log(d, report))
+                cli_orch_cmds.lint_retry_note(a, self._log(d, report))
             self.assertIn("warning", err.getvalue())
 
     def test_cli_stale_plan_gap_names_task_file(self):
@@ -97,7 +97,7 @@ class RetryNoteLintTest(unittest.TestCase):
             a = argparse.Namespace(cmd="retry", stage="s", dir=d, step="task-9", note=PASSING)
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                cli_orch._lint_retry_note(a, self._log(d, report))
+                cli_orch_cmds.lint_retry_note(a, self._log(d, report))
             self.assertIn("PLAN GAP", err.getvalue())
             self.assertIn(task, err.getvalue())
 
@@ -109,7 +109,7 @@ class RetryNoteLintTest(unittest.TestCase):
             a = argparse.Namespace(cmd="retry", stage="s", dir=d, step="task-9", note=PASSING)
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                cli_orch._lint_retry_note(a, self._log(d, report))
+                cli_orch_cmds.lint_retry_note(a, self._log(d, report))
             self.assertEqual(err.getvalue(), "")
 
     def test_task_file_only_note_is_not_self_contained(self):

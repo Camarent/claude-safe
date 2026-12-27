@@ -30,10 +30,10 @@ def main(argv=None):
         return 2
     _, cwd, cmd, parser = tools[name]
     cmd = " ".join([cmd] + [shlex.quote(p) for p in paths])
-    stamp = audit_run._stamp(repo)
+    stamp = audit_run.run_stamp(repo)
     rawdir = os.path.join(repo, ".audits", "raw")
     os.makedirs(rawdir, exist_ok=True)
-    _, _, code = audit_run._run_tools(repo, [(name, cwd, cmd, parser)], SimpleNamespace(verbose=False), stamp, rawdir)
+    _, _, code = audit_run.run_tools(repo, [(name, cwd, cmd, parser)], SimpleNamespace(verbose=False), stamp, rawdir)
     return code
 
 

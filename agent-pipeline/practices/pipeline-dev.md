@@ -6,16 +6,16 @@ Read this before changing anything under `agent-pipeline/tools/`, `agents/`, `co
 ```
 claude-safe/                      git repo (master is the only long-lived branch; see Branch flow)
   pyproject.toml, uv.lock         dev group only; runtime is stdlib
-  scripts/dev.sh                  the one wrapper for all checks; everything lands in ./.uv
+  scripts/dev.sh                  # the one wrapper for all checks; everything lands in ./.uv
   AUDIT.md                        tools and thresholds for auditing this repo
-  .claude/
+  agent-pipeline/
     tools/                        entry scripts at old paths (plan.py wave.py orch.py local.py qrun.py ...), shared helpers
       audit/ retro/ search/       helper packages (audit_*, scans, qualityrun; feature_retro; local, codesrv, lsp, lpcall, leadparts)
       pipeline/                   core package; configuration/ holds HOME, TOOLS_DIR, AGENTS_DIR, PRACTICES_DIR, tool_cmd()
       localmodel/                 optional local-model (Strata) tools + eval/ + data/
       tests/                      unit and synthetic tests; tests/integration needs a real project
       ptest.py                    THE test entry point: one file per process, in parallel; also the container entry point. Never serial `unittest discover`
-    agents/ commands/ practices/ skills/ githooks/ git/   as before
+    agents/ commands/ practices/ skills/ git/   as before
     parked/MANIFEST.md            the only place parked features live
 ```
 
@@ -27,7 +27,7 @@ claude-safe/                      git repo (master is the only long-lived branch
 - Local-model-only code goes in `tools/localmodel/`; core must work with Strata down.
 - Parked = `parked/<name>/` + a MANIFEST entry; dead experiments are deleted (history and tags are the archive).
 - Open pipeline work is filed with `cs-backlog add` then listed with `cs-backlog list`; a parked feature gets a backlog entry, not a line in a practice file.
-- Tests that start real processes or wait on clocks/sockets carry `@timing_sensitive` (`tests/support/timing.py`), off by default (`TIMING_TESTS=1`); the gate must not depend on them.
+- Every test runs by default: there is no opt-in timing skip. Plan check refuses a `Test:` line that names a test file with `timing_sensitive` or `TIMING_TESTS` guards (`timing-guard:`).
 - A test file that imports `pipeline` or `tests` puts the tools dir on `sys.path` above that import (`sys.path.insert(0, ...)` as in `test_gate_source_guards.py`). A single test file run alone, without the pyproject pythonpath, otherwise fails with ModuleNotFoundError. The guard `test_tests_syspath_guard.py` (`EXEMPT_UNTIL_FIXED`) fails a file that breaks this rule.
 - A test with no assertion needs the `# noassert:` marker and a reason on its def line or the line above; `pipeline/empty_tests.py` (testrun gate) reports the others.
 - Merge-only tests: files in `merge_only_tests` (pipeline.json) run only in the merge gate; a bare `dev.sh test` skips them, a PATTERN that names one selects it.
@@ -108,7 +108,7 @@ Out of scope: <not to touch>
 - Scan: every tracked text file (NUL in the first `PUBLIC_BINARY_SNIFF_BYTES` skips it), line by line, case-insensitive, plain text; blank words ignored. Code: `pipeline/public_words.py`.
 - Docs skip: an empty words list or a non-public repo returns clean without scanning; a private repo never fails on its docs.
 - Gate: `ops_steps.py public-words --dir D` prints `file:line: word` per hit, exits non-zero on any; the dev runs it before DONE, fixes every line.
-- Baseline: `public_words_baseline` in pipeline.json (default `docs/public-words-baseline.txt`); key = `file TAB word TAB stripped line text` (no line number). `public_words.read_baseline`/`diff` compare; blank and `#` lines ignored, missing file = empty. Generator: `public_words_baseline.py` (`--write/--dry-run/--check/--words`).
+- Baseline: `public_words_baseline` in pipeline.json (default `docs/public-words-baseline.txt`); key = `file TAB word TAB stripped line text` (no line number). `public_words.read_baseline`/`diff` compare; blank and `#` lines ignored, missing file = empty. Generator: `public_words_baseline.py` (`--write`, `--dry-run`, `--check` or `--words`).
 - On a public repo a hit not in the baseline fails the gate (`file:line: word` + `add to <baseline>: <key>`); a baseline entry with no hit prints `stale: <key>`, no fail.
 
 ## CI reads (pr-ready)
@@ -117,7 +117,7 @@ Out of scope: <not to touch>
 
 ## Rework path note
 - A rework or retry note names the file, the line and the replacement text (task-12 rule; `cli_orch.py`, `ORCHESTRATOR.md`).
-- A cite-check FAIL note ends with "cite the full repo-relative path, not a bare file name" when the cite has no directory.
+- A rework note that asks for a cite ends with "cite the full repo-relative path, not a bare file name" when the cite has no directory.
 
 ## Mechanical changes
 Moves, renames, rewrites: a script with a dry run first, `--apply` to execute; tests decide.
@@ -147,9 +147,9 @@ Moves, renames, rewrites: a script with a dry run first, `--apply` to execute; t
 - Tests must pass `dir=` to the code under test so a project `pipeline.json` in the cwd cannot leak in.
 - Soft scope: failures caused by the dev's own change in any file are the dev's to fix and are reported under `Extra files:`. Watch the conflict rate per wave; many conflicts mean the task split is wrong.
 - Lead does the merge to `master` (stage-branch squash, PR squash-merge without asking); the `vX.Y.Z` tag needs no confirm. Push is possible via `gh`.
-- Never wait with `until [ -z "$(pgrep -f X)" ]`: pgrep -f matches the waiting shell. Use a Monitor until-loop on a file/ls-remote result, or the backgrounded command's own notification.
+- Never wait with `until [ -z "$(pgrep -f X)" ]`: pgrep -f matches the waiting shell. Wait on a file or ls-remote result with an until-loop that sleeps between checks (`until <test>; do sleep <seconds>; done`), or end the turn and take the backgrounded command's own notification.
 - Retro carry-over: architect verifies every CLI, path and count in a plan with a scout; bulk-data briefs state a text pre-filter, never "all rows"; watcher scripts never pgrep/pkill the driver; the lead delegates debugging to dev/ops/scout; briefs name the interpreter/env and whether `-I` is allowed.
-- `orch.py retry` needs a driver relaunch; stop the old Monitor first, or stale BLOCKED lines read as current.
+- `orch.py retry` needs a driver relaunch; stop the old driver run first, or stale BLOCKED lines read as current.
 - Node unit tests through `qrun.py` use the `unittest discover` form; scoped eslint uses the Test form. The audit mirror (`audit_run._mirror`) can hide worktree changes if its symlinks point at the wrong repo. jscpd lives in `/opt/jstools/node_modules/.bin`, `npx --no-install` cannot see it: use `audit_run.py <repo> --only jscpd`.
 - The merger in conflict mode resolves by taking the dev side: review those merges.
 - Artifact tool republish rules: read the page, then read each changed published file with `path`, in an earlier turn than the publish. After an "identical content" refusal on a deliberate replacement, publish again unchanged. The claude-artifacts MCP stays disconnected after `/login` (HTTP 404).

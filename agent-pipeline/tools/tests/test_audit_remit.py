@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_format, cli_orch, remit_split
+from pipeline import audit_format, remit_split
 from pipeline.configuration import AUDITOR_REMIT
 from pipeline.configuration.verdicts import CLEAN, FIXES
 
@@ -145,7 +145,7 @@ class RoadmapSplitTest(unittest.TestCase):
 
 
 class RemitRoadmapVerdictTest(unittest.TestCase):
-    """_remit_verdict: FIXES becomes CLEAN only when pipeline.json roadmap_file names a file that lists every severe line."""
+    """remit_verdict: FIXES becomes CLEAN only when pipeline.json roadmap_file names a file that lists every severe line."""
 
     def setUp(self):
         t = tempfile.TemporaryDirectory()
@@ -164,29 +164,29 @@ class RemitRoadmapVerdictTest(unittest.TestCase):
     def test_roadmap_only_fixes_is_clean_with_note(self):
         self._config("ROADMAP.md")
         body = "- should-fix: Docs are rendered and readable on mobile layout\n"
-        v, ignored = cli_orch._remit_verdict(self.a, self.dispatch, FIXES, body)
+        v, ignored = remit_split.remit_verdict(self.a, self.dispatch, FIXES, body)
         self.assertEqual(v, CLEAN)
         self.assertEqual(ignored, ["- should-fix: Docs are rendered and readable on mobile layout"])
 
     def test_unlisted_should_fix_keeps_fixes(self):
         self._config("ROADMAP.md")
         body = "- should-fix: Docs are rendered and readable on mobile layout\n- should-fix: new unrelated finding\n"
-        self.assertEqual(cli_orch._remit_verdict(self.a, self.dispatch, FIXES, body), (FIXES, []))
+        self.assertEqual(remit_split.remit_verdict(self.a, self.dispatch, FIXES, body), (FIXES, []))
 
     def test_blocker_on_roadmap_text_keeps_fixes(self):
         self._config("ROADMAP.md")
         body = "- blocker: Blocker text: command injection in run.sh\n"
-        self.assertEqual(cli_orch._remit_verdict(self.a, self.dispatch, FIXES, body), (FIXES, []))
+        self.assertEqual(remit_split.remit_verdict(self.a, self.dispatch, FIXES, body), (FIXES, []))
 
     def test_without_key_keeps_today_behaviour(self):
         self._config()
         body = "- should-fix: Docs are rendered and readable on mobile layout\n"
-        self.assertEqual(cli_orch._remit_verdict(self.a, self.dispatch, FIXES, body), (FIXES, []))
+        self.assertEqual(remit_split.remit_verdict(self.a, self.dispatch, FIXES, body), (FIXES, []))
 
     def test_missing_roadmap_file_keeps_fixes(self):
         self._config("NOPE.md")
         body = "- should-fix: Docs are rendered and readable on mobile layout\n"
-        self.assertEqual(cli_orch._remit_verdict(self.a, self.dispatch, FIXES, body), (FIXES, []))
+        self.assertEqual(remit_split.remit_verdict(self.a, self.dispatch, FIXES, body), (FIXES, []))
 
     def test_roadmap_file_outside_repo_is_not_read(self):
         body = "- should-fix: Docs are rendered and readable on mobile layout\n"
@@ -195,7 +195,7 @@ class RemitRoadmapVerdictTest(unittest.TestCase):
                 f.write(ROADMAP)
             for rel in (os.path.join(outside, "ROADMAP.md"), os.path.join("..", os.path.basename(outside), "ROADMAP.md")):
                 self._config(rel)
-                self.assertEqual(cli_orch._remit_verdict(self.a, self.dispatch, FIXES, body), (FIXES, []), rel)
+                self.assertEqual(remit_split.remit_verdict(self.a, self.dispatch, FIXES, body), (FIXES, []), rel)
 
 
 if __name__ == "__main__":

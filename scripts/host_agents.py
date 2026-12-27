@@ -14,12 +14,11 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agent-pipeline", "tools"))
 from pipeline import cmdindex  # the sys.path line above must run first
-from pipeline.configuration import PIPELINE_SRC_DIR
+from pipeline.configuration import LP_LINE, PIPELINE_SRC_DIR
 from pipeline.util import split_fence
 
 DROP_TOOLS = ("mcp__chrome-devtools__", "Artifact", "WebFetch")  # not available in a host session
 NAV_LINE = "Code navigation: use Grep and Glob, then Read only the slice you need. (`lp` is a container tool and is not installed on this host.)"
-LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")
 CONTAINER_HOME = "/root/.claude"
 # inline `lp` mentions inside prose: exact phrase -> host text (applied per line, before the catch-all)
 INLINE_LP = (

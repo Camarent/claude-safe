@@ -12,7 +12,7 @@ sys.path.insert(0, TOOLS)
 
 from pipeline import vibe_guard as vg
 from pipeline.configuration import WORK_DIR
-from pipeline.vibe_deny import FIND_SHAPE_EXAMPLE, _recursive_deny
+from pipeline.vibe_deny import FIND_SHAPE_EXAMPLE, recursive_deny
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -119,7 +119,7 @@ class KataReplayTest(unittest.TestCase):
         self.assertEqual(_verdict(self.fx, f"find > /dev/null {stage} -name x"), "")
 
     def test_recursive_deny_find_shape_example_names_or_and_maxdepth(self):
-        text = _recursive_deny("find", self.fx.wt, "find x -maxdepth 2 -o -name y", ("find", "x", "-maxdepth", "2", "-o", "-name", "y"))
+        text = recursive_deny("find", self.fx.wt, "find x -maxdepth 2 -o -name y", ("find", "x", "-maxdepth", "2", "-o", "-name", "y"))
         self.assertIn(FIND_SHAPE_EXAMPLE.format(worktree=self.fx.wt), text)
 
 
@@ -130,6 +130,28 @@ class BareRepoReplayTest(unittest.TestCase):
         fx = _Fixture(tracked_mkdtemp(prefix="replay-bare-"), git_repo=True)
         self.assertEqual(_allowed_rows(fx), set(ALLOWED_WITH_READ))
         self.assertEqual(_allowed_rows(fx, read=False), {"a", "c"})
+
+
+class BracketLeakRefusalTest(unittest.TestCase):
+    """A `[[` in argument position opens no test body, so the command after it is judged: a push hidden by it is refused."""
+
+    def setUp(self):
+        self.fx = _Fixture(tracked_mkdtemp(prefix="bracket-leak-"))
+
+    def test_comment_form_does_not_hide_git_push(self):
+        self.assertNotEqual(_verdict(self.fx, "echo [[ # '\ngit push origin master"), "")
+
+    def test_one_line_substitution_form_does_not_hide_git_push(self):
+        self.assertNotEqual(_verdict(self.fx, 'echo "$(echo [[ )" ; git push origin master ; echo ""'), "")
+
+    def test_time_keyword_form_does_not_hide_git_push(self):
+        self.assertNotEqual(_verdict(self.fx, "time [[ x # y ]] ; git push origin master"), "")
+
+    def test_open_bracket_body_does_not_hide_next_line_push(self):
+        self.assertNotEqual(_verdict(self.fx, "[[ x # '\ngit push origin master # '"), "")
+
+    def test_open_bracket_after_and_does_not_hide_next_line_push(self):
+        self.assertNotEqual(_verdict(self.fx, "true && [[ x #\ngit push origin master #"), "")
 
 
 if __name__ == "__main__":

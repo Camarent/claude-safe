@@ -29,9 +29,12 @@ SECRET_KEYS = (BACKLOG_SECRET_TOKEN_KEY, BACKLOG_SECRET_CHAT_KEY)
 VALID_SENDERS = (BACKLOG_SENDER_TELEGRAM, BACKLOG_SENDER_NONE)
 
 
+QUOTE_PAIR_LEN = 2
+
+
 def _unquote(value: str) -> str:
     """-> `value` without one pair of matching single or double quotes around it."""
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+    if len(value) >= QUOTE_PAIR_LEN and value[0] == value[-1] and value[0] in "\"'":
         return value[1:-1]
     return value
 

@@ -10,7 +10,7 @@ TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
 import merge_wave as MW
 from pipeline import gate_record as G
-from pipeline import worktree as W
+from pipeline import worktree_merge
 
 IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
 
@@ -74,7 +74,7 @@ class ConflictHunksTest(unittest.TestCase):
     def test_conflicted_hunks_listed_before_reset(self):
         sq = git(self.repo, "merge", "--squash", "job", check=False)
         self.assertNotEqual(sq.returncode, 0)
-        hunks = W._conflict_hunks(self.repo)
+        hunks = worktree_merge.conflict_hunks(self.repo)
         self.assertTrue(hunks.startswith("conflicted hunks:"))
         self.assertIn("x.txt", hunks)
         self.assertIn("job side", hunks)

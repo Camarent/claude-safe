@@ -42,58 +42,13 @@ from pipeline.configuration import (
 from pipeline.scratch import dead_owner_dirs, new_scratch_dir
 from pipeline.util import script_timeout, write_text
 from qrun_parts import (
-    CARGO_RES,
-    ENV_FAIL_ON_SKIP,
     FAILWORD,
-    NODE_KEY,
-    PYTEST,
-    RUFF_FOUND,
     RUFF_KEEP,
-    UNITTEST_END,
-    UNITTEST_RAN,
-    UNITTEST_SKIP,
-    _cargo_failure_names,
-    _cargo_stdout_blocks,
-    _cargo_summary,
-    _node_block_keep,
-    _node_failing_blocks,
-    _node_summary,
-    _node_tap_excerpts,
-    _pytest_summary,
-    _ruff_summary,
-    _unittest_summary,
     cargo_excerpts,
     generic_excerpts,
     node_excerpts,
     summary,
 )
-
-__all__ = [  # the re-exports: qrun and its importers name these through qrun
-    "NODE_KEY",
-    "CARGO_RES",
-    "PYTEST",
-    "UNITTEST_RAN",
-    "UNITTEST_END",
-    "UNITTEST_SKIP",
-    "ENV_FAIL_ON_SKIP",
-    "FAILWORD",
-    "RUFF_FOUND",
-    "RUFF_KEEP",
-    "_node_summary",
-    "_cargo_summary",
-    "_pytest_summary",
-    "_ruff_summary",
-    "_unittest_summary",
-    "summary",
-    "_node_failing_blocks",
-    "_node_block_keep",
-    "_node_tap_excerpts",
-    "node_excerpts",
-    "_cargo_stdout_blocks",
-    "_cargo_failure_names",
-    "cargo_excerpts",
-    "generic_excerpts",
-]
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 PR_SET_CHILD_SUBREAPER = 36  # prctl option (Linux): orphaned descendants reparent to qrun, so the /proc walk still finds them
@@ -384,7 +339,7 @@ def _test_env_setting() -> dict:
 def _record_run(cwd, argv, rc, tree, secs=None, level=None, kind=None, env=None):
     """Append the gate-run record; a failure is dropped: qrun's exit code and output never depend on it."""
     with contextlib.suppress(Exception):
-        gate_record.record(cwd, argv, rc, tree=tree, secs=secs, level=level, kind=kind, env=env)
+        gate_record.record(cwd, argv, rc, tree=tree, timing=(secs, level), kind=kind, env=env)
 
 
 def _tested_folder(cmd_word, cwd):

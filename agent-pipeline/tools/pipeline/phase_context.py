@@ -69,13 +69,13 @@ def _read(path):
         return ""
 
 
-def _plan_rows(fdir):
+def plan_rows(fdir):
     return pf.parse_phase_rows(_read(os.path.join(fdir, PLAN_FILE)))
 
 
 def earlier_rows(fdir, phase) -> list:
     """Plan.md rows before PHASE, in order."""
-    rows = _plan_rows(fdir)
+    rows = plan_rows(fdir)
     return rows[: next((i for i, r in enumerate(rows) if r["dir"] == phase["dir"]), 0)]
 
 

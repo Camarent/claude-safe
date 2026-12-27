@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph
+from pipeline import graph, graph_merge_steps
 
 
 class ManualWave(unittest.TestCase):
@@ -46,7 +46,7 @@ class ManualWave(unittest.TestCase):
         with (
             mock.patch.object(graph, "_wave_steps", return_value=ask),
             mock.patch.object(graph, "next_step", return_value="dev"),
-            mock.patch.object(graph, "_partial_merge", return_value=None) as pm,
+            mock.patch.object(graph_merge_steps, "partial_merge", return_value=None) as pm,
         ):
             r = graph._run_wave(self.a, [], tasks, {"merge": True}, 1, 0, set())
         self.assertEqual((r.asks, r.opened, r.action), (ask, {"t1"}, None))

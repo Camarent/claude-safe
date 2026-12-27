@@ -29,7 +29,7 @@ def json_pages(text, fail):
     return docs
 
 
-def _run(args, cwd, timeout=GIT_LONG_TIMEOUT_S, env=None):
+def run(args, cwd, timeout=GIT_LONG_TIMEOUT_S, env=None):
     if args[:2] == ["gh", "pr"] and (slug := pr_mode.origin_parts(cwd)[1]):  # a fork's origin: name the repo, never let gh pick the upstream
         args = [*args[:3], "--repo", slug, *args[3:]]
     try:
@@ -40,7 +40,7 @@ def _run(args, cwd, timeout=GIT_LONG_TIMEOUT_S, env=None):
         raise Blocked(f"{args[0]}: {e}") from e
 
 
-def _git(repo, *args, timeout=GIT_LONG_TIMEOUT_S):
+def git(repo, *args, timeout=GIT_LONG_TIMEOUT_S):
     try:
         return gitx.run(repo, *args, timeout=timeout)
     except subprocess.TimeoutExpired as e:
@@ -49,10 +49,10 @@ def _git(repo, *args, timeout=GIT_LONG_TIMEOUT_S):
         raise Blocked(f"git: {e}") from e
 
 
-def _view(repo, br, field):
+def view(repo, br, field):
     """-> the value of `gh pr view --json FIELD`, None when unknown."""
     try:
-        r = _run(["gh", "pr", "view", br, "--json", field], repo)
+        r = run(["gh", "pr", "view", br, "--json", field], repo)
     except Blocked:  # no gh binary or it hangs: no PR
         return None
     try:
@@ -61,21 +61,21 @@ def _view(repo, br, field):
         return None
 
 
-def _landed(repo, rel, br, pr=True):
+def landed(repo, rel, br, pr=True):
     """-> '' when the stage branch is safe to delete (PR merged, or it adds nothing to the release branch), else the reason it is not."""
-    if pr and _view(repo, br, "state") == "MERGED":
+    if pr and view(repo, br, "state") == "MERGED":
         return ""
     for ref in (rel, f"origin/{rel}"):
-        if _git(repo, "rev-parse", "--verify", "-q", ref).returncode:
+        if git(repo, "rev-parse", "--verify", "-q", ref).returncode:
             continue
-        if _git(repo, "diff", "--quiet", ref, br).returncode == 0:
+        if git(repo, "diff", "--quiet", ref, br).returncode == 0:
             return ""
-        cherry = _git(repo, "cherry", ref, br)
+        cherry = git(repo, "cherry", ref, br)
         if cherry.returncode == 0 and not any(x.startswith("+") for x in cherry.stdout.splitlines()):
             return ""
         # squash of several commits, release moved on: a clean merge that leaves the release tree unchanged adds nothing
-        merged = _git(repo, "merge-tree", "--write-tree", ref, br)
-        if merged.returncode == 0 and merged.stdout.split()[:1] == [_git(repo, "rev-parse", f"{ref}^{{tree}}").stdout.strip()]:
+        merged = git(repo, "merge-tree", "--write-tree", ref, br)
+        if merged.returncode == 0 and merged.stdout.split()[:1] == [git(repo, "rev-parse", f"{ref}^{{tree}}").stdout.strip()]:
             return ""
     return f"{br} has work that is not in {rel} and its PR is not MERGED; merge it first, then skip master-merged again"
 
@@ -83,7 +83,7 @@ def _landed(repo, rel, br, pr=True):
 TITLE_RE = re.compile(r"^[a-z]+(\([\w./-]+\))?!?: \S.{0,100}$")
 
 
-def _merge_title(a_dir, stage, br):
+def merge_title(a_dir, stage, br):
     """-> the squash commit title: the `pr-title:` line of the stage TASKS.md when it is `<type>(<area>): <what>`, else `chore(<stage>): <goal>`."""
     tl = os.path.join(a_dir, WORK_DIR, stage, TASKS_FILE)
     text = Path(tl).read_text(encoding="utf-8") if os.path.isfile(tl) else ""

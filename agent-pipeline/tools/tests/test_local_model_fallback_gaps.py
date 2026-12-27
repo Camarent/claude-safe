@@ -1,4 +1,4 @@
-"""Haiku fallback of the local-model gaps in docs/local-model-fallback-audit.md: each call site, with the local model failing, uses one metered Haiku session (fake here) and writes one metrics row."""
+"""Haiku fallback of the local-model gaps: each call site, with the local model failing, uses one metered Haiku session (fake here) and writes one metrics row."""
 
 import contextlib
 import io
@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import plan_context, prereview
+from localmodel import plan_context, plan_context_parts, prereview
 from pipeline import audit_phases, briefs_leads, metrics, stage_recall, steps_gate
 from pipeline import phase_context as pipeline_phase_context
 from pipeline import session as session_mod
@@ -85,7 +85,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         _a, fallback = self._haiku(c, session)
         with (
             mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
-            mock.patch.object(plan_context, "model_files", side_effect=RuntimeError("model gone")),
+            mock.patch.object(plan_context_parts, "model_files", side_effect=RuntimeError("model gone")),
             mock.patch("search.leadparts.outline_lines", return_value=[]),
             mock.patch("search.leadparts.symbol_lines", return_value=[]),
         ):
@@ -99,7 +99,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         calls: list[list[str]] = []
         with (
             mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
-            mock.patch.object(plan_context, "model_files", side_effect=RuntimeError("model gone")),
+            mock.patch.object(plan_context_parts, "model_files", side_effect=RuntimeError("model gone")),
         ):
             lines = plan_context._phase_digest(self.d, "goal text", {"mode": "section"}, fallback=None)
         self.assertTrue(any(ln.startswith("(local model down") for ln in lines))
@@ -200,7 +200,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         a = SimpleNamespace(stage="s", dir=self.d, session=session)
         rep_file = Path(self.d, "gate.md")
         rep_file.write_text("VERDICT: FAIL\njudge FAIL: brief broken (local model down)\n", encoding="utf-8")
-        r = steps_gate._gate_veto(a, {"id": "task-1"}, {"file": "f.md"}, {"file": str(rep_file)}, haiku=lambda p: haiku_answer(a, c, self.d, p))
+        r = steps_gate.gate_veto(a, {"id": "task-1"}, {"file": "f.md"}, {"file": str(rep_file)}, haiku=lambda p: haiku_answer(a, c, self.d, p))
         self.assertEqual(r["action"], "ask_main")
         self.assertIn(HAIKU_TEXT, r["message"])
         self.assertEqual(len(calls), 1)
@@ -261,7 +261,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         self.assertEqual(len(_metric_rows(c)), 1)
 
     def test_search_leads_down_falls_back_to_haiku(self):
-        """pipeline/briefs_leads.py _search_leads gap: local.py find fails, the Haiku lead fill answers."""
+        """pipeline/briefs_leads.py search_leads gap: local.py find fails, the Haiku lead fill answers."""
         calls: list[list[str]] = []
         session = _session(HAIKU_TEXT, calls)
         c = self._ctx(session)
@@ -272,7 +272,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
             mock.patch("search.leadparts.outline_lines", return_value=[]),
             mock.patch("search.leadparts.symbol_lines", return_value=[]),
         ):
-            out = briefs_leads._search_leads(self.d, "goal text", fallback=fallback)
+            out = briefs_leads.search_leads(self.d, "goal text", fallback=fallback)
         self.assertIn(HAIKU_TEXT, out)
         self.assertEqual(len(calls), 1)
         self.assertEqual(len(_metric_rows(c)), 1)
@@ -313,7 +313,7 @@ class LocalModelFallbackGapTest(unittest.TestCase):
         a = SimpleNamespace(stage="s", dir=self.d)
         with (
             mock.patch.object(audit_phases, "audit_base", return_value="b"),
-            mock.patch.object(audit_phases, "_wb", return_value="h"),
+            mock.patch.object(audit_phases, "stage_work_branch", return_value="h"),
             mock.patch.object(audit_phases, "tool_cmd", side_effect=lambda p: f"python3 {p}"),
             mock.patch.object(audit_phases, "block_args", return_value=""),
             mock.patch.object(audit_phases, "step", side_effect=fake_step),

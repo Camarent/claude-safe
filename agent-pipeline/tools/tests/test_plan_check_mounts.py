@@ -1,4 +1,4 @@
-"""plan_check.check_stage and check_feature reach the plan-check rules mounted by the later-clear-8 stage: each fault of each kind gives its line, and the kind's level comes from plan_problem.KIND_LEVELS."""
+"""plan_check_stage.check_stage and check_feature reach the plan-check rules mounted by the later-clear-8 stage: each fault of each kind gives its line, and the kind's level comes from plan_problem.KIND_LEVELS."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_feature, plan_check_stage
 from pipeline.configuration.planning import AGENT_PROMPTS_DIR
 from pipeline.plan_files import PHASE_HEAD
 from pipeline.plan_problem import ERROR, WARN, Problem
@@ -49,7 +49,7 @@ class MountedChecksTest(unittest.TestCase):
         self.write("TASKS.md", stage_tasks(waves))
         for t, text in tasks.items():
             self.write(f"{t}.md", f"# {t}\n{text}")
-        return plan_check.check_stage(self.d, repo=self.root)[1]
+        return plan_check_stage.check_stage(self.d, repo=self.root)[1]
 
     def test_check_stage_reports_each_stage_fault(self):
         probs = self.stage_problems(
@@ -91,7 +91,7 @@ class MountedFeatureTest(unittest.TestCase):
         )
         Path(self.fdir, "Plan.md").write_text(plan, encoding="utf-8")
         a = argparse.Namespace(dir=self.root, feature="f")
-        return plan_check.check_feature(a, self.fdir)[1]
+        return plan_check_feature.check_feature(a, self.fdir)[1]
 
     def test_check_feature_full_gate_in_done_when_errors(self):
         probs = self.feature_problems("scripts/dev.sh check", "true")

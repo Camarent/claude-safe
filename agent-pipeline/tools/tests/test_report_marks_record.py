@@ -1,4 +1,4 @@
-"""Report marks on the report event: cmd_report stores them, and the retry route (_plan_gap_report) reads the stored marks, not the report file."""
+"""Report marks on the report event: cmd_report stores them, and the retry route (plan_gap_report) reads the stored marks, not the report file."""
 
 import contextlib
 import io
@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import cli_orch
-from pipeline.cli_orch_retry import _plan_gap_report
+from pipeline.cli_orch_retry import plan_gap_report
 from pipeline.configuration import DEV, EV_DISPATCH, EV_REPORT, MODEL_HAIKU, ORCH_LOG
 from pipeline.configuration.verdicts import EVENT_MARKS_KEY, MARK_PLAN_ERROR, MARK_PLAN_GAP, MARK_SOURCE, SOURCE_BLOCK, SOURCE_TEXT
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -52,7 +52,7 @@ class ReportMarksRecordTest(unittest.TestCase):
         return [e for e in evs if e["ev"] == EV_REPORT and e["id"] == rid][-1]
 
     def route(self, task=TASK):
-        return _plan_gap_report(SimpleNamespace(step=task), str(self.log))
+        return plan_gap_report(SimpleNamespace(step=task), str(self.log))
 
     def test_block_marks_are_stored(self):
         self.dispatch("a1")

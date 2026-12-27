@@ -13,9 +13,9 @@ from repo_layout import pipeline_src, repo_root
 
 REPO = repo_root(__file__)
 PIPE_REL = os.path.relpath(pipeline_src(__file__), REPO)  # the pipeline source dir, repo-relative
-DOCS = [
+LADDER_DOC = os.path.join(PIPE_REL, "practices", "orch-pipeline.md")  # links to the one ORCHESTRATOR.md copy, holds none
+DOCS = [  # the docs that carry E1-E4 word for word: the one ORCHESTRATOR.md copy and the two agent copies
     os.path.join(PIPE_REL, "ORCHESTRATOR.md"),
-    os.path.join(PIPE_REL, "practices", "orch-pipeline.md"),
     os.path.join(PIPE_REL, "agents", "dev.md"),
     os.path.join(PIPE_REL, "agents", "reviewer.md"),
 ]
@@ -35,7 +35,7 @@ PHRASES = {
         "(d) a merge-gate fix dev (fix-gate) ended BLOCKED, or its re-merge FAILed, so the next fix is a Sonnet dev."
     ),
     "E2": (
-        f"E2: a reviewer verdict is exactly one of {_verdicts()}. `{PASS}` means wrong, risky and nit counts are all 0. "
+        f"E2: a reviewer verdict is exactly one of {_verdicts()}. `{PASS}` means the status block's `findings` list has no wrong or risky item; a list of only inherited and nit items gives `{PASS}` even when the VERDICT line says `{FAIL}`, unless the report has a PLAN-ERROR, SPEC-CONFLICT, CHECK-ERROR or ESCALATE line. "
         f"`{ESCALATE}` with all three counts 0 and no `{ESCALATE}:` line is invalid: the driver treats it as `{PASS}` and logs a warning with the report id."
     ),
     "E3": 'E3: a file path pattern never selects a model. Do not add routing by path, topic or word such as "network" or "parser".',
@@ -102,9 +102,13 @@ class EscalationDocsTest(unittest.TestCase):
         self.assertNotEqual(mutated, text)
         self.assertEqual(missing_phrases(mutated), ["E1"])
 
+    def test_ladder_doc_links_to_orchestrator_and_holds_no_copy(self):
+        text = _read(LADDER_DOC)
+        self.assertIn('ORCHESTRATOR.md "Models: Haiku first"', text)
+        self.assertEqual(missing_phrases(text), list(PHRASES))  # none of E1-E4 is copied here
+
 
 ORCHESTRATOR = os.path.join(PIPE_REL, "ORCHESTRATOR.md")
-DECISIONS = os.path.join("docs", "decisions.md")
 MODEL_LOG_LINE = "The driver (`pipeline/e1.py` `model_for`) logs each Sonnet dev or reviewer dispatch as `E1(a|b|c|d)`."
 REMOVED_ROUTE_WORDS = ("review_ccn", "15 predicted", "escalates by the ccn gate")
 
@@ -125,16 +129,11 @@ class ModelRouteDocsTest(unittest.TestCase):
         self.assertIn("escalates only by E1(c), its own ESCALATE, and a Sonnet reviewer stays Sonnet.", _read(ORCHESTRATOR))
 
     def test_no_doc_keeps_the_removed_ccn_or_extra_round_route(self):
-        for rel in (ORCHESTRATOR, os.path.join(PIPE_REL, "practices", "orch-pipeline.md"), DECISIONS):
+        for rel in (ORCHESTRATOR, os.path.join(PIPE_REL, "practices", "orch-pipeline.md")):
             text = _read(rel)
             for word in REMOVED_ROUTE_WORDS:
                 with self.subTest(doc=rel, word=word):
                     self.assertNotIn(word, text)
-
-    def test_decisions_entry_pins_heading_and_next_dispatch_rule(self):
-        text = _read(DECISIONS)
-        self.assertIn("## E1 dispatch and old logs", text)
-        self.assertIn("gets Haiku at its next dispatch", text)
 
 
 if __name__ == "__main__":

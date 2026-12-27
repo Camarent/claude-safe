@@ -16,8 +16,8 @@ HEAD = "feature-x"
 
 
 def _show(stdout, returncode=0):
-    """The `git show` answer of pr_base._git."""
-    return mock.patch.object(pr_dep_fix.pr_base, "_git", return_value=subprocess.CompletedProcess([], returncode, stdout, ""))
+    """The `git show` answer of pr_base.git."""
+    return mock.patch.object(pr_dep_fix.pr_base, "git", return_value=subprocess.CompletedProcess([], returncode, stdout, ""))
 
 
 def _fixed(path, package, patched, stdout):
@@ -165,11 +165,11 @@ class FailClosedTest(unittest.TestCase):
         self.assertFalse(_fixed_with_rc("requirements.txt", "requests", "2.31.0", 128))
 
     def test_blocked_git_is_not_fixed(self):
-        with mock.patch.object(pr_dep_fix.pr_base, "_git", side_effect=pr_base.Blocked("git timed out")):
+        with mock.patch.object(pr_dep_fix.pr_base, "git", side_effect=pr_base.Blocked("git timed out")):
             self.assertFalse(pr_dep_fix.fixed_on_branch(REPO, HEAD, "requirements.txt", "requests", "2.31.0"))
 
     def test_os_error_is_not_fixed(self):
-        with mock.patch.object(pr_dep_fix.pr_base, "_git", side_effect=OSError("git")):
+        with mock.patch.object(pr_dep_fix.pr_base, "git", side_effect=OSError("git")):
             self.assertFalse(pr_dep_fix.fixed_on_branch(REPO, HEAD, "requirements.txt", "requests", "2.31.0"))
 
     def test_no_patched_version_is_not_fixed_and_not_read(self):

@@ -12,9 +12,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context as pc
+from localmodel import plan_context_parts
 from pipeline import stage_recall as sr
 from search import ctx_config as cc
-from search import leadparts, strata
+from search import leadparts, leads_docs, strata
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -59,7 +60,7 @@ class TopLine(unittest.TestCase):
         }
         for name, text in cases.items():
             write(self.d, name, text)
-        got = {n: pc.top_line(self.d, n) for n in cases}
+        got = {n: leads_docs.top_line(self.d, n) for n in cases}
         self.assertEqual(got["a.py"], "Does the thing.")
         self.assertEqual(got["b.py"], "first test test_first")
         self.assertEqual(got["c.py"], "")
@@ -75,11 +76,11 @@ class TopLine(unittest.TestCase):
         self.assertEqual(got["n.json"], "")
         self.assertEqual(got["o.json"], "")
         self.assertEqual(got["p.txt"], "")
-        self.assertEqual(pc.top_line(self.d, "missing.py"), "")
+        self.assertEqual(leads_docs.top_line(self.d, "missing.py"), "")
 
     def test_empty_docstring_falls_to_test_title(self):
         write(self.d, "q.py", '"""   """\ndef test_x(): pass\n')
-        self.assertEqual(pc.top_line(self.d, "q.py"), "first test test_x")
+        self.assertEqual(leads_docs.top_line(self.d, "q.py"), "first test test_x")
 
 
 class Digest(unittest.TestCase):
@@ -126,8 +127,8 @@ class Helpers(unittest.TestCase):
         d = tracked_mkdtemp()
         os.makedirs(f"{d}/course/.git")
         os.makedirs(f"{d}/course/src")
-        self.assertEqual(pc.pick_root(d, "edit course/src/x.py now"), f"{d}/course")
-        self.assertEqual(pc.pick_root(d, "nothing here"), d)
+        self.assertEqual(cc.pick_root(d, "edit course/src/x.py now"), f"{d}/course")
+        self.assertEqual(cc.pick_root(d, "nothing here"), d)
 
     def test_pick_roots_root_first_then_each_named_nested(self):
         d = tracked_mkdtemp()
@@ -160,26 +161,26 @@ class Helpers(unittest.TestCase):
         pack = "## s\n### code\n- a.py\n\n# === repo n (nested, paths relative to it) ===\n## s\n"
         orig = sr.pick_roots
         with mock.patch.object(sr, "pick_roots", lambda r, t, c=None: [r, f"{r}/ws/n"] if r == d else orig(r, t, c)):
-            self.assertEqual(pc.all_recall(d, "master", "dev", pack, cfg), (1, 2, ["n:a.py"]))
+            self.assertEqual(sr.all_recall(d, "master", "dev", pack, cfg), (1, 2, ["n:a.py"]))
 
     def test_doc_mentions_per_file_limit(self):
         d = tracked_mkdtemp()
         write(d, "README.md", "a.py one\na.py two\na.py three\n")
-        self.assertEqual(pc.doc_mentions(d, ["a.py"], per_file=2), {"a.py": ["README.md:1: a.py one", "README.md:2: a.py two"]})
+        self.assertEqual(leads_docs.doc_mentions(d, ["a.py"], per_file=2), {"a.py": ["README.md:1: a.py one", "README.md:2: a.py two"]})
 
     def test_group_of(self):
-        self.assertEqual([pc.group_of(f) for f in ("a.py", "tests/x.py", "r.md", "d.json")], ["code", "tests", "docs", "data"])
+        self.assertEqual([leads_docs.group_of(f) for f in ("a.py", "tests/x.py", "r.md", "d.json")], ["code", "tests", "docs", "data"])
 
     def test_code_files(self):
         ctx = "## x\n### code (most-named first)\n- a.py - doc\n- b.py\n### tests\n- t/: x\n"
-        self.assertEqual(pc.code_files(ctx), ["a.py", "b.py"])
+        self.assertEqual(leads_docs.code_files(ctx), ["a.py", "b.py"])
 
     def test_context_paths_and_pack_paths(self):
         ctx = "## s\n### code\n- a.py - d\n### tests\n- t/: x.py, y.py\n## other\n- z\n"
-        self.assertEqual(pc.context_paths(ctx), ["a.py", "t/x.py", "t/y.py"])
-        self.assertEqual(pc.pack_paths(["a", "b"]), ["- a", "- b"])
+        self.assertEqual(sr.context_paths(ctx), ["a.py", "t/x.py", "t/y.py"])
+        self.assertEqual(sr.pack_paths(["a", "b"]), ["- a", "- b"])
         many = [f"d/{i}.py" for i in range(9)]
-        self.assertEqual(pc.pack_paths(many), ["- d/ (9): 0.py, 1.py, 2.py, 3.py +5"])
+        self.assertEqual(sr.pack_paths(many), ["- d/ (9): 0.py, 1.py, 2.py, 3.py +5"])
 
     def test_ensure_index(self):
         d = tracked_mkdtemp()
@@ -213,32 +214,32 @@ class ModelFilesCache(unittest.TestCase):
         self.answer('noise {"files": ["tools/b.py", "tools/b.py", "tools/a.py"]}')
         text = "first section has six words here"
         per: list = []
-        got = pc.model_files(self.repo, text, pc.CTX_DEFAULTS, per=per)
+        got = plan_context_parts.model_files(self.repo, text, pc.CTX_DEFAULTS, per=per)
         self.assertEqual(got, ["tools/b.py", "tools/a.py"])
         self.assertEqual(per, [(text, ["tools/b.py", "tools/a.py"], False)])
         self.assertTrue(os.path.isfile(f"{self.repo}/.code-index/ctx-cache.json"))
         per2: list = []
-        pc.model_files(self.repo, text, pc.CTX_DEFAULTS, per=per2)
+        plan_context_parts.model_files(self.repo, text, pc.CTX_DEFAULTS, per=per2)
         self.assertEqual(len(self.calls), 1)
         self.assertTrue(per2[0][2])
-        pc.model_files(self.repo, text, pc.CTX_DEFAULTS, use_cache=False)
+        plan_context_parts.model_files(self.repo, text, pc.CTX_DEFAULTS, use_cache=False)
         self.assertEqual(len(self.calls), 2)
 
     def test_garbage_answer_is_not_cached(self):
         self.answer("I cannot")
-        self.assertEqual(pc.model_files(self.repo, "a b c d e f", {**pc.CTX_DEFAULTS, "batch": False}), [])
+        self.assertEqual(plan_context_parts.model_files(self.repo, "a b c d e f", {**pc.CTX_DEFAULTS, "batch": False}), [])
         self.assertEqual(json.loads(Path(f"{self.repo}/.code-index/ctx-cache.json").read_text(encoding="utf-8")), {})
 
     def test_odd_items_in_model_answer_do_not_crash_non_explore_path(self):  # same item rules as the batch path: {"path"} dicts and strings only
         self.answer('{"files": [{"path": "tools/b.py"}, 3, "tools/a.py", {"x": 1}]}')
-        got = pc.model_files(self.repo, "a b c d e f", {**pc.CTX_DEFAULTS, "batch": False})
+        got = plan_context_parts.model_files(self.repo, "a b c d e f", {**pc.CTX_DEFAULTS, "batch": False})
         self.assertEqual(got, ["tools/b.py", "tools/a.py"])
 
     def test_unreadable_cache_is_ignored_and_votes_rank(self):
         write(self.repo, ".code-index/ctx-cache.json", "{broken")
         replies = iter(['{"files": ["tools/a.py"]}', '{"files": ["tools/b.py", "tools/a.py"]}'])
         mock.patch.object(strata, "strata_call", lambda p, max_tokens=0: next(replies)).start()
-        got = pc.model_files(self.repo, "one section has now six words\ntwo section has now six words", {**pc.CTX_DEFAULTS, "batch": False})
+        got = plan_context_parts.model_files(self.repo, "one section has now six words\ntwo section has now six words", {**pc.CTX_DEFAULTS, "batch": False})
         self.assertEqual(got, ["tools/a.py", "tools/b.py"])  # a.py named twice
 
 
@@ -260,7 +261,11 @@ class GoalSections(unittest.TestCase):
                     return v
             return ""
 
-        with mock.patch.object(pc, "lp", fake), mock.patch.object(leadparts, "lp", fake), mock.patch.object(pc, "model_files", lambda *a: ["src/a.py"]):
+        with (
+            mock.patch.object(pc, "lp", fake),
+            mock.patch.object(leadparts, "lp", fake),
+            mock.patch.object(plan_context_parts, "model_files", lambda *a: ["src/a.py"]),
+        ):
             out = pc.goal_context(repo, "Change `make` so it rejects empty names")
         self.assertIn("## lp find\n    src/a.py:1-20", out)
         self.assertIn("## outline of the top files", out)
@@ -273,7 +278,7 @@ class GoalSections(unittest.TestCase):
         with (
             mock.patch.object(pc, "lp", lambda *a, **k: ""),
             mock.patch.object(leadparts, "lp", lambda *a, **k: ""),
-            mock.patch.object(pc, "model_files", lambda *a: []),
+            mock.patch.object(plan_context_parts, "model_files", lambda *a: []),
         ):
             out = pc.goal_context(tracked_mkdtemp(), "x")
         self.assertIn("(none)", out)
@@ -325,8 +330,8 @@ class StageRecall(unittest.TestCase):
         phase = os.path.join(self.sd, "phases", "01-x")
         os.makedirs(phase)
         write(self.sd, "plan-context.md", "")
-        self.assertEqual(pc.find_context_file(phase), os.path.join(self.sd, "plan-context.md"))
-        self.assertEqual(pc.find_context_file(self.d), "")
+        self.assertEqual(sr.find_context_file(phase), os.path.join(self.sd, "plan-context.md"))
+        self.assertEqual(sr.find_context_file(self.d), "")
 
     def test_metrics_failure_is_swallowed(self):
         write(self.sd, "plan-context.md", "")

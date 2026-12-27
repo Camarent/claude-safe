@@ -66,10 +66,10 @@ class ReadyFlowCase(unittest.TestCase):
         return "marked ready"
 
     def ready(self, checks=GREEN, gate_outcome=None, findings=""):
-        self.enter(mock.patch.object(pr_ready, "_gates_gate", side_effect=self.fake_gates(gate_outcome)))
-        self.enter(mock.patch.object(pr_ready, "_pr_checks", side_effect=self.fake_checks(checks)))
-        self.enter(mock.patch.object(pr_ready, "_failing", return_value=["ci-job"]))
-        self.enter(mock.patch.object(pr_ready, "_findings_gate", side_effect=lambda *a: self.calls.append("findings") or findings))
+        self.enter(mock.patch.object(pr_ready, "gates_gate", side_effect=self.fake_gates(gate_outcome)))
+        self.enter(mock.patch.object(pr_ready, "pr_checks", side_effect=self.fake_checks(checks)))
+        self.enter(mock.patch.object(pr_ready, "failing", return_value=["ci-job"]))
+        self.enter(mock.patch.object(pr_ready, "findings_gate", side_effect=lambda *a: self.calls.append("findings") or findings))
         return pr_ready.ready_text(REPO, REPO, CFG, "s", BR, False, 1, open_and_note=self.open_and_note, mark_ready=self.mark_ready)
 
 
@@ -94,9 +94,9 @@ class OverlapAndOrder(ReadyFlowCase):
             self.ci_started.set()
             return no_checks if len(checks_read) == 1 else GREEN
 
-        self.enter(mock.patch.object(pr_ready, "_gates_gate", side_effect=self.fake_gates()))
-        self.enter(mock.patch.object(pr_ready, "_pr_checks", side_effect=checks))
-        self.enter(mock.patch.object(pr_ready, "_findings_gate", return_value=""))
+        self.enter(mock.patch.object(pr_ready, "gates_gate", side_effect=self.fake_gates()))
+        self.enter(mock.patch.object(pr_ready, "pr_checks", side_effect=checks))
+        self.enter(mock.patch.object(pr_ready, "findings_gate", return_value=""))
         text = pr_ready.ready_text(REPO, REPO, CFG, "s", BR, False, 1, open_and_note=self.open_and_note, mark_ready=self.mark_ready)
         self.assertEqual(len(checks_read), 2)
         self.assertIn("ready", checks_read[1])
@@ -143,11 +143,11 @@ class PrReadyStep(unittest.TestCase):
     def test_push_runs_before_the_first_gate(self):
         self.enter(mock.patch.object(pr_ops, "_no_push_note", return_value=""))
         self.enter(mock.patch.object(pr_ops, "_pushed", side_effect=lambda repo, br: self.order.append("push")))
-        self.enter(mock.patch.object(pr_ready, "_gates_gate", side_effect=lambda *a: self.order.append("gates") or "gates green"))
+        self.enter(mock.patch.object(pr_ready, "gates_gate", side_effect=lambda *a: self.order.append("gates") or "gates green"))
         self.enter(mock.patch.object(pr_ops, "_open_and_note", side_effect=lambda *a: self.order.append("open") or "opened"))
         self.enter(mock.patch.object(pr_ops, "_ready", side_effect=lambda *a, **k: self.order.append("ready") or "marked ready"))
-        self.enter(mock.patch.object(pr_ready, "_pr_checks", return_value=GREEN))
-        self.enter(mock.patch.object(pr_ready, "_findings_gate", return_value=""))
+        self.enter(mock.patch.object(pr_ready, "pr_checks", return_value=GREEN))
+        self.enter(mock.patch.object(pr_ready, "findings_gate", return_value=""))
         text = pr_ops._pr_step("ready", REPO, REPO, CFG, "s", BR)
         self.assertEqual(self.order[0], "push")
         self.assertIn("gates", self.order)
@@ -156,7 +156,7 @@ class PrReadyStep(unittest.TestCase):
     def test_no_origin_pushes_nothing(self):
         self.enter(mock.patch.object(pr_ops, "_no_push_note", return_value="no origin: PR step skipped"))
         pushed = self.enter(mock.patch.object(pr_ops, "_pushed"))
-        gates = self.enter(mock.patch.object(pr_ready, "_gates_gate"))
+        gates = self.enter(mock.patch.object(pr_ready, "gates_gate"))
         self.assertEqual(pr_ops._pr_step("ready", REPO, REPO, CFG, "s", BR), "no origin: PR step skipped")
         pushed.assert_not_called()
         gates.assert_not_called()

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check, plan_check_publish
 
 DOC = "docs/guide.md"
 
@@ -34,30 +34,30 @@ class SharedWavesTest(unittest.TestCase):
         return ents
 
     def test_three_tasks_in_three_waves_give_no_warning(self):
-        self.assertEqual(plan_check.shared_warnings(self.d, self.stage([1, 2, 3])), [])
+        self.assertEqual(plan_check_publish.shared_warnings(self.d, self.stage([1, 2, 3])), [])
 
     def test_two_tasks_in_one_wave_give_one_warning(self):
-        got = plan_check.shared_warnings(self.d, self.stage([1, 1]))
+        got = plan_check_publish.shared_warnings(self.d, self.stage([1, 1]))
         self.assertEqual(len(got), 1)
         want = f"shared: {DOC} is listed by {ids(1, 2)} (2 tasks in wave 1)"
         self.assertIn(want, got[0])
         self.assertEqual(plan_check.errors_of(got), [])
 
     def test_only_the_wave_holding_two_warns(self):
-        got = plan_check.shared_warnings(self.d, self.stage([1, 1, 2]))
+        got = plan_check_publish.shared_warnings(self.d, self.stage([1, 1, 2]))
         self.assertEqual(len(got), 1)
         want = f"shared: {DOC} is listed by {ids(1, 2)} (2 tasks in wave 1)"
         self.assertIn(want, got[0])
 
     def test_registry_file_in_two_tasks_of_one_wave_gives_one_warning(self):
         path = "src/edited-ids.js"
-        got = plan_check.shared_warnings(self.d, self.stage([1, 1], path=path))
+        got = plan_check_publish.shared_warnings(self.d, self.stage([1, 1], path=path))
         self.assertEqual(len(got), 1)
         want = f"shared: {path} is listed by {ids(1, 2)} (2 tasks in wave 1)"
         self.assertIn(want, got[0])
 
     def test_three_tasks_in_one_wave_give_one_warning(self):
-        got = plan_check.shared_warnings(self.d, self.stage([2, 2, 2]))
+        got = plan_check_publish.shared_warnings(self.d, self.stage([2, 2, 2]))
         self.assertEqual(len(got), 1)
         self.assertIn("(3 tasks in wave 2)", got[0])
 

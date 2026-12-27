@@ -52,6 +52,20 @@ class NameScanTest(unittest.TestCase):
     def test_script_name_pattern_matches_planning_config(self):
         self.assertEqual(affected.AFFECTED_TEST_NAME_RE.pattern, planning.AFFECTED_TEST_NAME_RE)
 
+    def test_real_script_isolated_run_on_one_path_exits_zero(self):
+        # The env is a copy of os.environ, so the HOME guard (test_subprocess_env_home) accepts it.
+        real_script = shlex.split(tool_cmd("pipeline/affected.py"))[-1]
+        planned_path = os.path.join(os.path.dirname(real_script), "configuration", "planning.py")
+        source_root = os.path.dirname(os.path.dirname(real_script))
+        done = subprocess.run(
+            [*shlex.split(tool_cmd("pipeline/affected.py")), "--root", source_root, planned_path],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ),
+            check=True,
+        )
+        self.assertEqual(done.returncode, 0)
+
     def run_copied_script(self):
         # The CLI resolves its tree from its own location and imports the pipeline package, so run a copy of the package placed in the fixture tree.
         real_script = shlex.split(tool_cmd("pipeline/affected.py"))[-1]
@@ -59,7 +73,7 @@ class NameScanTest(unittest.TestCase):
         copied = os.path.join(self.root, "pipeline", "affected.py")
         prefix = shlex.split(tool_cmd("pipeline/affected.py"))[:-1]
         done = subprocess.run(
-            [*prefix, copied, self.planned("pipeline/plan_check.py")],
+            [*prefix, copied, "--root", self.root, self.planned("pipeline/plan_check.py")],
             capture_output=True,
             text=True,
             check=True,

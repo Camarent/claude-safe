@@ -8,7 +8,7 @@ description: Read the contents of a PDF — text, tables, page images, metadata 
 ## The fast path
 
 ```bash
-scripts/pdf-extract.sh report.pdf > report.txt
+scripts/pdf-extract.sh report.pdf > <out>.txt
 ```
 
 It tries the text layer first (`pdftotext`) and silently falls back to OCR
@@ -22,7 +22,7 @@ It tries the text layer first (`pdftotext`) and silently falls back to OCR
 | `--no-ocr` | fail loudly instead of OCR-ing — use when speed matters |
 | `--lang fra` / `--lang eng+fra` | OCR language; image only ships `eng` and `fra` |
 | `--dpi 400` | raise for small print, lower to 200 for speed |
-| `-o out.txt` | write to a file instead of stdout |
+| `-o <out>.txt` | write to a file instead of stdout |
 
 ## Before extracting, look at what you have
 
@@ -78,7 +78,7 @@ break a user password — ask for it.
 differs from the number printed on the page. When citing, say which you mean.
 
 **Ligatures**: `ﬁ`/`ﬂ` come through as single code points from some producers.
-Normalize before grepping for "file"/"final" — `sed 's/ﬁ/fi/g; s/ﬂ/fl/g'`.
+Normalize before grepping for "file"/"final" — a `sed` pass that maps the ligatures to fi and fl.
 
 ## Toolchain present in this image
 

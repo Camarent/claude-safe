@@ -1,6 +1,3 @@
-[user]
-	name = Camarent
-	email = 3629354+Camarent@users.noreply.github.com
 [core]
 	hooksPath = /root/.claude/git/hooks
 [credential "https://github.com"]
@@ -11,3 +8,6 @@
 	helper = !/usr/bin/gh auth git-credential
 [include]
 	path = /root/.claude/git/privacy.gitconfig
+# Per-PC overlay: untracked, read last so it overrides the shipped [user]. Missing file: git reads nothing extra.
+[include]
+	path = ~/.config/claude-safe/gitconfig

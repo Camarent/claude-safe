@@ -22,7 +22,7 @@ import tempfile
 import threading
 import time
 
-from . import gitx, vibe_confine, vibe_guard
+from . import gitx, vibe_guard, vibe_log
 from .configuration import (
     ENV_OUTPUT_FILES,
     ENV_REPORT_FILE,
@@ -460,6 +460,6 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, shape, base, al
         plan_of = functools.partial(_rerun_plan, cwd, head_before, prompt)
         out = _no_verdict_reruns(outcome_of(res), res["seconds"], cap, plan_of, rerun_of, outcome_of)
         # the kill cap of the run (a metrics field, to compare with its seconds) and its refused calls in full, read before the home goes
-        return {**out, "cap_s": cap, "refused": vibe_confine.refused_calls(session_home)}
+        return {**out, "cap_s": cap, "refused": vibe_log.refused_calls(session_home)}
     finally:
         _remove_home(session_home)

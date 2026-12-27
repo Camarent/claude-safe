@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_feature, plan_check_stage
 from pipeline.configuration.planning import PREREQ_WARN_PREFIX
 from pipeline.plan_files import PHASE_HEAD
 
@@ -42,7 +42,7 @@ class WorktreePathTest(unittest.TestCase):
 
     def stage_problems(self, root):
         d = self.stage(root, os.path.join(".work", "s"))
-        n, probs = plan_check.check_stage(d, repo=root)
+        n, probs = plan_check_stage.check_stage(d, repo=root)
         return n, [p.replace(root, "ROOT") for p in probs]
 
     def feature_problems(self, root):
@@ -51,7 +51,7 @@ class WorktreePathTest(unittest.TestCase):
         plan += "| 01-a | g | true |  | src/a | todo | 20 |\n"
         put(os.path.join(fdir, "Plan.md"), plan)
         self.stage(fdir, os.path.join("phases", "01-a"))
-        n, probs = plan_check.check_feature(argparse.Namespace(dir=root, feature="f"), fdir)
+        n, probs = plan_check_feature.check_feature(argparse.Namespace(dir=root, feature="f"), fdir)
         return n, [p.replace(root, "ROOT") for p in probs]
 
     def test_stage_result_same_under_worktree_path(self):

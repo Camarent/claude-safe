@@ -8,7 +8,7 @@ import unittest.mock as mock
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_base, pr_ops
+from pipeline import pr_base, pr_checks, pr_ops, pr_wait
 from pipeline.configuration import CHECKS_TIMEOUT_S, CI_POLL_MARGIN_S, CI_POLL_S, QUEUED_NO_START_S
 
 
@@ -71,7 +71,7 @@ class PollPause(unittest.TestCase):
     def test_usage_limit_pause_inside_the_limit_does_not_time_out(self):
         clock = FakeClock(jump=3600)
         answers = iter([None, None, "ready"])
-        got = pr_ops.poll(lambda: next(answers), 1800, clock, what="checks of b")
+        got = pr_wait.poll(lambda: next(answers), 1800, clock, what="checks of b")
         self.assertEqual(got, "ready")
 
     def test_slow_read_is_waiting_and_still_times_out_at_the_limit(self):
@@ -82,17 +82,17 @@ class PollPause(unittest.TestCase):
             clock.now += read_s
             return None
 
-        self.assertIsNone(pr_ops.poll(slow_read, 1800, clock, what="checks of b"))
+        self.assertIsNone(pr_wait.poll(slow_read, 1800, clock, what="checks of b"))
         self.assertLess(clock.now, 1800 + read_s + CI_POLL_S)
 
     def test_scheduler_jitter_inside_the_margin_does_not_move_the_deadline(self):
         clock = FakeClock(jump=CI_POLL_MARGIN_S)
-        self.assertIsNone(pr_ops.poll(lambda: None, 64, clock, what="checks of b"))
+        self.assertIsNone(pr_wait.poll(lambda: None, 64, clock, what="checks of b"))
         self.assertEqual(len(clock.sleeps), 6)  # a deadline moved by the 5 s overrun would allow a 7th sleep
 
     def test_steady_polling_still_times_out_at_the_limit(self):
         clock = FakeClock()
-        self.assertIsNone(pr_ops.poll(lambda: None, 60, clock, what="checks of b"))
+        self.assertIsNone(pr_wait.poll(lambda: None, 60, clock, what="checks of b"))
         self.assertEqual(clock.sleeps, [CI_POLL_S] * 6)
 
 
@@ -103,12 +103,12 @@ class QueuedWithoutStart(unittest.TestCase):
 
     def merge(self, table, cfg=None):
         run = Runner({**OPEN_PR, **table})
-        with mock.patch.object(pr_base, "_run", run):
+        with mock.patch.object(pr_base, "run", run):
             return pr_ops._merge(self.d, self.d, cfg or {}, "s", "b", self.clock)
 
     def test_queued_run_with_no_start_time_blocks_early_and_names_the_check(self):
         table = {"gh run list": runs(("queued", ""))}
-        with self.assertRaisesRegex(pr_ops.Blocked, "ci of b is QUEUED with no start time"):
+        with self.assertRaisesRegex(pr_base.Blocked, "ci of b is QUEUED with no start time"):
             self.merge(table)
         self.assertEqual(sum(self.clock.sleeps), QUEUED_NO_START_S)
         self.assertLess(QUEUED_NO_START_S, CHECKS_TIMEOUT_S)
@@ -116,13 +116,13 @@ class QueuedWithoutStart(unittest.TestCase):
     def test_pause_before_the_second_queued_read_still_raises_blocked(self):
         self.clock = FakeClock(jump=3600)
         table = {"gh run list": runs(("queued", ""))}
-        with self.assertRaisesRegex(pr_ops.Blocked, "ci of b is QUEUED with no start time"):
+        with self.assertRaisesRegex(pr_base.Blocked, "ci of b is QUEUED with no start time"):
             self.merge(table)
         self.assertEqual(len(self.clock.sleeps), QUEUED_NO_START_S // CI_POLL_S)
 
     def test_queued_run_that_started_keeps_waiting_to_the_timeout(self):
         table = {"gh run list": runs(("queued", "2026-12-02T10:00:00Z"))}
-        with self.assertRaisesRegex(pr_ops.Blocked, "still pending after the wait"):
+        with self.assertRaisesRegex(pr_base.Blocked, "still pending after the wait"):
             self.merge(table, {"pr_checks_timeout": 60})
         self.assertEqual(sum(self.clock.sleeps), 60)
 
@@ -132,8 +132,8 @@ class ReadyWait(unittest.TestCase):
 
     def wait(self, table, clock, limit=1800):
         run = Runner({**OPEN_PR, **table})
-        with mock.patch.object(pr_base, "_run", run):
-            return pr_ops._pr_checks(".", {}, "b", limit, clock=clock)
+        with mock.patch.object(pr_base, "run", run):
+            return pr_checks.pr_checks(".", {}, "b", limit, clock=clock)
 
     def test_pause_inside_the_limit_does_not_block(self):
         pending = runs(("in_progress", "2026-12-02T10:00:00Z"))

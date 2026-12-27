@@ -9,7 +9,7 @@ from typing import Any
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, TOOLS)
-import wt
+from pipeline import worktree, worktree_merge
 from pipeline.configuration import MERGE_GATES_KEY
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -49,10 +49,10 @@ class Base(unittest.TestCase):
             json.dump(self.cfg, f)
 
     def job(self, task="task-1", name="a"):
-        r = wt.create(self.t, "s", task)
+        r = worktree.create(self.t, "s", task)
         with open(f"{r['root']}/{name}", "w") as f:
             f.write(task)
-        wt.commit(self.t, "s", task, f"feat(x): add {name}")
+        worktree_merge.commit(self.t, "s", task, f"feat(x): add {name}")
 
     def hits(self):
         return len(open(self.marker).read().splitlines()) if os.path.exists(self.marker) else 0

@@ -1,13 +1,15 @@
-"""pipeline.pr_ops keeps every module-level name it had before the release split (names frozen at HEAD), and both split modules import in a fresh interpreter."""
+"""pipeline.pr_ops re-exports no HEAD name (callers name the owner module), and both split modules import in a fresh interpreter."""
 
+import ast
 import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS_DIR)
-from pipeline import pr_ops
+from pipeline import pr_checks, pr_ops
 
 # module-level bindings of pipeline/pr_ops.py at HEAD (before the split): defs, classes, constants and imports.
 # tomllib, PLAN_FILE, PROJECT_DEFAULTS and section_body were imports only used by the release block: they moved to pr_release.py.
@@ -126,12 +128,16 @@ def _fresh_import(first):
 
 
 class PrOpsNames(unittest.TestCase):
-    def test_every_head_name_is_importable_from_pr_ops(self):
-        missing = [n for n in HEAD_NAMES if not hasattr(pr_ops, n)]
-        self.assertEqual(missing, [])
+    def test_reexported_head_names_left_pr_ops(self):
+        # a HEAD name that pr_ops binds without defining or using it is a re-export: callers name the owner now
+        tree = ast.parse(Path(pr_ops.__file__).read_text())
+        defined = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+        used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+        kept = [n for n in HEAD_NAMES if hasattr(pr_ops, n) and n not in defined and n not in used]
+        self.assertEqual(kept, [])
 
     def test_pr_ready_flake_rerun_is_importable_from_pr_ops(self):  # the pr-ready gate runs a red gate's failing files alone through this name
-        self.assertTrue(callable(getattr(pr_ops, "_settles_alone", None)))
+        self.assertTrue(callable(getattr(pr_checks, "settles_alone", None)))
 
     def test_release_module_imports_first(self):
         rc, err = _fresh_import("pr_release")

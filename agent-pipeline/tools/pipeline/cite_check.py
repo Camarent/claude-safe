@@ -39,7 +39,7 @@ def _inside(worktree, path):
     return full if os.path.commonpath([root, full]) == root else None
 
 
-def _bare_hits(worktree, path):
+def bare_hits(worktree, path):
     """-> every worktree-relative file named path (outside CITE_SKIP_DIRS) when path has no directory; [] when it has one."""
     if os.sep in path or "/" in path:
         return []
@@ -51,11 +51,11 @@ def _bare_hits(worktree, path):
     return found
 
 
-def _resolve_bare(worktree, path):
+def resolve_bare(worktree, path):
     """-> the worktree-relative path of the one file named path when path has no directory and exactly one such file exists outside CITE_SKIP_DIRS; else path unchanged."""
     if os.sep in path or "/" in path:
         return path
-    found = _bare_hits(worktree, path)
+    found = bare_hits(worktree, path)
     return found[0] if len(found) == 1 else path
 
 
@@ -83,18 +83,18 @@ def _symbol_msg(where, path, lines, line, before):
     return f"{where} but {name} is at {real}"
 
 
-def _cite_msg(worktree, where, path, line, end, before):
+def cite_msg(worktree, where, path, line, end, before):
     """-> the message for one cite that does not hold, None when it holds: path outside the worktree, missing or ambiguous file, line past the end, or a symbol named before the cite that is not within CITE_WINDOW_LINES of it."""
     full = _inside(worktree, path)
     if full is None:
         return f"{where} but {path} is outside the worktree"
     lines = _lines(full)
     if lines is None:
-        resolved = _resolve_bare(worktree, path)
+        resolved = resolve_bare(worktree, path)
         full = _inside(worktree, resolved)
         lines = _lines(full) if full else None
     if lines is None:
-        hits = _bare_hits(worktree, path)
+        hits = bare_hits(worktree, path)
         if len(hits) > 1:
             return f"{where} but {path} is ambiguous: {', '.join(sorted(hits))}"
         return f"{where} but {path} is missing"
@@ -104,8 +104,8 @@ def _cite_msg(worktree, where, path, line, end, before):
 
 
 def named_msg(worktree, where, path, sym):
-    """-> the message when path (a bare name resolved as in _cite_msg) is missing or does not hold the symbol sym anywhere in that file; None when it holds. A cite that names a symbol is checked by the symbol, not by its line."""
-    full = _inside(worktree, _resolve_bare(worktree, path))
+    """-> the message when path (a bare name resolved as in cite_msg) is missing or does not hold the symbol sym anywhere in that file; None when it holds. A cite that names a symbol is checked by the symbol, not by its line."""
+    full = _inside(worktree, resolve_bare(worktree, path))
     lines = _lines(full) if full else None
     if lines is None:
         return f"{where} but {path} is missing"

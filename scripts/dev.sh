@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev checks for the pipeline tools. Everything lands in ./.uv (cache, venv): delete it and the host is clean.
-#   scripts/dev.sh sync | lockcheck | check | public | shlint | fmt [FILE...] | fix | test | pytest | cov | covx | covserial | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | ruffbase [ARGS] | nolit [ARGS] | lintrule RULES | gate [--ext|--pytest] | clean
+#   scripts/dev.sh sync | lockcheck | check | public | shlint | fmt [FILE...] | fix | test | pytest | cov | covx | covserial | itest (PIPELINE_PROJECT_DIR, default: repo root) | dead | sec | ccn | links | stale | ruffbase [ARGS] | ruffwrite [ARGS] | nolit [ARGS] | privnames [--write] | lintrule RULES | gate [--ext|--pytest] | clean
 #   gate: --ext runs check, dead, sec, ccn, ruffbase, nolit; --pytest runs the unit suite; no flag runs both (two commands fit one step timeout)
 set -euo pipefail
 
@@ -48,7 +48,8 @@ case "${1:-}" in
   lockcheck) changes="$(uv sync --frozen --dry-run 2>&1)" || { echo "lockcheck: uv sync failed" >&2; exit 2; }   # uv error = exit 2, so only the grep below decides exit 1
          # uv prints one " + pkg", " - pkg" or " ~ pkg" line per change; none = the venv matches uv.lock
          if grep -q '^ [-+~] ' <<< "$changes"; then echo "venv differs from uv.lock: run scripts/dev.sh sync" >&2; exit 1; fi ;;
-  check) run ruff check . && run ruff format --check . && run mypy && "$root/scripts/dev.sh" public && "$root/scripts/dev.sh" shlint ;;
+  check) run ruff check . && run ruff format --check . && run mypy && "$root/scripts/dev.sh" public && "$root/scripts/dev.sh" shlint && "$root/scripts/dev.sh" links && "$root/scripts/dev.sh" stale ;;
+  stale) run python3 -I agent-pipeline/tools/stale_names.py ;;   # docs name check: every command, flag, setting and file name in a doc's code formatting must exist (exceptions in stale_names_allow.json)
   public) run python3 -I agent-pipeline/tools/public_words_baseline.py --check ;;   # public-words gate: forbidden words, home and root paths, private names, internal paths vs the baseline
   shlint) "$root/scripts/lint-tools.sh" ;;   # runs shellcheck (runner scripts, scripts/*.sh) and hadolint (Dockerfile), pinned like CI; fetched once into DEV_UV_DIR/tools
   fmt)   run ruff format "${@:2}" ;;   # format the given files (the dev brief's dev_format_cmd); no args = the whole tree
@@ -61,6 +62,8 @@ case "${1:-}" in
   covserial) ORCH_AGENTS_DIR="$root/agent-pipeline/agents" run pytest -q --cov --cov-report=term-missing:skip-covered "${@:2}" ;;
   ruffbase) run python3 -I agent-pipeline/tools/ruff_baseline.py --check "${@:2}" ;;   # ruff rules vs their per-rule baseline files; extra ARGS e.g. --rules N (--check is fixed here; use the script directly for --write or --dry-run)
   nolit) run python3 -I agent-pipeline/tools/no_pipeline_literals.py --check "${@:2}" ;;   # pipeline literals (branch names, work-file names, workspace path, bare timeouts) vs the baseline; --write or --dry-run via the script
+  privnames) run python3 -I agent-pipeline/tools/tests/test_private_imports.py "${@:2}" ;;   # private cross-module names: the tree must have none (no baseline); prints each hit and exits 1
+  ruffwrite) run python3 -I agent-pipeline/tools/ruff_baseline.py --write "${@:2}" ;;   # rewrite the ruff rule baselines from the current hits (extra ARGS e.g. --rules N)
   lintrule) run ruff check --no-cache --extend-exclude tests --config "lint.mccabe.max-complexity=15" --select "${2:?usage: scripts/dev.sh lintrule RULES}" agent-pipeline/tools ;;   # one ruff run over the tools tree, tests excluded; max-complexity 15 = the ccn gate (ruff's default 10 would flag functions the gate allows)
   dead)  run vulture agent-pipeline/tools scripts --min-confidence 80 ;;
   sec)   run bandit -q -r agent-pipeline/tools scripts -x agent-pipeline/tools/tests -s B404,B603,B606,B607 ;;   # B404/B603/B606/B607: the tools drive git, node, lp by design; B604/B608 are reviewed with an inline nosec + reason

@@ -9,8 +9,8 @@ description: Convert Word and other Office documents — .docx, .doc, .odt, .rtf
 
 ```bash
 scripts/docx-convert.sh contract.docx            # -> contract.pdf, layout intact
-scripts/docx-convert.sh --to md contract.docx    # -> contract.md, editable
-scripts/docx-convert.sh -o out/ *.docx           # batch
+scripts/docx-convert.sh --to md contract.docx    # -> <name>.md, editable
+scripts/docx-convert.sh -o <dir>/ *.docx           # batch
 ```
 
 | flag | use |
@@ -69,7 +69,7 @@ that a document has no comments.
 lose text boxes and field codes. Render a page and look before trusting one.
 
 **`--to md` next to the source Markdown will collide.** `report.docx` converts
-to `report.md` — the exact name a hand-written `report.md` beside it already
+to `<name>.md` — the exact name a hand-written `<name>.md` beside it already
 has. The script refuses to overwrite and tells you to pass `--force` or `-o`;
 take the `-o` unless you are certain the existing file is disposable.
 

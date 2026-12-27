@@ -8,7 +8,7 @@ import unittest.mock as mock
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import pr_ops
+from pipeline import pr_base, pr_body, pr_ops
 from pipeline.configuration.layout import TASKS_FILE, WORK_DIR
 
 PLAIN_STAGE = "feat/one"
@@ -44,10 +44,10 @@ class OpenPrTitle(unittest.TestCase):
             raise AssertionError(f"unexpected git {args}")
 
         patchers = (
-            mock.patch.object(pr_ops.pr_base, "_run", side_effect=fake_run),
-            mock.patch.object(pr_ops.pr_base, "_git", side_effect=fake_git),
+            mock.patch.object(pr_base, "run", side_effect=fake_run),
+            mock.patch.object(pr_base, "git", side_effect=fake_git),
             mock.patch.object(pr_ops, "release_branch", return_value="main"),
-            mock.patch.object(pr_ops.pr_body, "build", return_value="body"),
+            mock.patch.object(pr_body, "build", return_value="body"),
         )
         for patcher in patchers:
             patcher.start()

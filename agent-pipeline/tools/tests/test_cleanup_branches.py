@@ -9,8 +9,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt
-from pipeline import cleanup
+from pipeline import cleanup, worktree
 from tests.support.tmpdirs import tracked_mkdtemp
 
 STAGE = "s"
@@ -56,7 +55,7 @@ class CleanupBranchesTest(unittest.TestCase):
             open(f"{self.t}/.work/s/task-{n}.md", "w").write("Predicted paths: f")
 
     def _job(self, n):
-        return wt.create(self.t, "s", f"task-{n}")["root"]
+        return worktree.create(self.t, "s", f"task-{n}")["root"]
 
     def _branch_without_worktree(self, name, commits):
         """A job branch with no worktree: `commits` new commits on it (0 = at dev's head, merged; 1+ = not merged)."""

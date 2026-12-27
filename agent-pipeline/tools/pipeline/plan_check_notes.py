@@ -5,15 +5,15 @@ import re
 from pathlib import Path
 
 from .configuration import BACKLOG_NOTES_PATH, CARRIED_NOT_NEEDED, CARRIED_SECTION, project
-from .plan_check_task import _workspace as _workspace
+from .plan_check_task import workspace as workspace
 from .plan_files import is_later_phase, started_tasks, task_paths, tasks_path
 from .plan_limit_rule import in_phase_dir, limit_rule_text
 from .tasks import parse_tasks
 
 
-def _limit_problems(d, ents):
+def limit_problems(d, ents) -> list[str]:
     """-> [max_tasks problem, phase-size problem] when more tasks than a limit have not started (started tasks do not count: a running phase can take a fix task). A stage outside a phases/ folder is also held to `phase_size`. Counts what the runner counts (`parse_tasks`: also table rows and `ops-N` steps), not only the plan.py bullets ENTS."""
-    cfg = project(_workspace(d))
+    cfg = project(workspace(d))
     limit, size = int(cfg.get("max_tasks") or 0), int(cfg.get("phase_size") or 0)
     if not limit and not size:
         return []
@@ -32,7 +32,7 @@ def _limit_problems(d, ents):
 
 def limit_problem(d, waiting_count) -> str:
     """-> the max_tasks message when WAITING_COUNT tasks not yet started would exceed the limit, "" when within it (or no limit set). The rule text comes from limit_rule_text."""
-    cfg = project(_workspace(d))
+    cfg = project(workspace(d))
     limit = int(cfg.get("max_tasks") or 0)
     if not limit or waiting_count <= limit:
         return ""
@@ -40,7 +40,7 @@ def limit_problem(d, waiting_count) -> str:
     return f"{waiting_count} tasks not yet started in one stage, the limit is {limit} (max_tasks): merge tasks, or split the work into phases (Plan.md) or two stages; {rule}"
 
 
-def _carried_problems(d, ents):
+def carried_problems(d, ents) -> list[str]:
     """A phase after the first: TASKS.md needs a `## Carried from earlier phases` section; each bullet in it names a task of this stage or says `not needed: reason`.
     The backlog-notes file (workspace root) adds: each of its bullets naming a path of this stage needs such a bullet too (`carried-notes:`)."""
     if not is_later_phase(tasks_path(d)):
@@ -74,7 +74,7 @@ def _carried_ok(x, ids) -> bool:
 def _backlog_notes_problems(d, ents, ok_bullets) -> list[str]:
     """Each bullet of the backlog-notes file that names a path (or its file name) of this stage's tasks needs one valid Carried bullet (OK_BULLETS); the file absent gives none.
     The match is count-based: Carried bullets name no path, so N valid bullets cover N notes items and the rest are flagged."""
-    path = os.path.join(_workspace(d), BACKLOG_NOTES_PATH)
+    path = os.path.join(workspace(d), BACKLOG_NOTES_PATH)
     if not os.path.isfile(path):
         return []
     items = [x for x in Path(path).read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith("- ")]

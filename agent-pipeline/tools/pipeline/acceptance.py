@@ -12,7 +12,7 @@ import tempfile
 import time
 from collections.abc import Callable
 
-from . import gitx, pr_body, retry_note, worktree_setup
+from . import gitx, pr_body, retry_note, worktree, worktree_base, worktree_setup
 from .acceptance_rows import count_row_items
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
@@ -51,7 +51,6 @@ from .configuration import (
 from .plan_files import BULLET_PREFIX, PlanError, acceptance_items, checklist_items, none_line_reason
 from .slow_suite import REASON, is_timeout, record
 from .util import read_jsonl, read_text, strip_qrun_prefix, write_text
-from .worktree import _seed_build, link_private, nested_repos
 
 QRUN = os.path.join(TOOLS_DIR, "qrun.py")
 EXTRA_S = 60  # backstop over the per-command limit that qrun enforces itself
@@ -276,10 +275,10 @@ def _drop_worktree(repo, path, nested=()):
 
 def _populate(repo, branch, wt, cfg):
     """-> nested worktrees added under WT: the seed build, the nested repos and the private links of the checkout. Same steps as before the split."""
-    _seed_build(repo, wt, cfg.get("seed_build") or [])
-    names = nested_repos(repo)
+    worktree_setup.seed_build_files(repo, wt, cfg.get("seed_build") or [])
+    names = worktree_base.nested_repos(repo)
     nested = _add_nested(repo, branch, wt, names)
-    link_private(repo, wt, cfg.get("nested_repo_dir_prefix") or "", {os.path.relpath(dest, wt) for _sub, dest in nested}, names)
+    worktree.link_private(repo, wt, cfg.get("nested_repo_dir_prefix") or "", {os.path.relpath(dest, wt) for _sub, dest in nested}, names)
     return nested
 
 
@@ -375,7 +374,7 @@ def run(workspace, stage, name, runner=qrun_runner, reviewer=None) -> tuple[str,
     try:
         nested = _populate(repo, branch, wt, cfg)
         try:  # the project's setup (worktree_setup, worktree_requirements) runs before any prep or check; KEEP: the finally below removes the worktree
-            worktree_setup._run_setup(workspace, stage, ACCEPTANCE_STEP, wt, cfg, keep=True)
+            worktree_setup.run_setup(workspace, stage, ACCEPTANCE_STEP, wt, cfg, keep=True)
         except RuntimeError as e:
             return FAIL, str(e)
         prep = [(ACCEPTANCE_CMD_TAG, c) for c in cfg.get("acceptance_prep") or []]

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from pipeline import pr_base, pr_ops
+from pipeline import gitx, pr_base, pr_release
 from tests.support.tmpdirs import tracked_mkdtemp
 
 RELEASE_SECTION: dict[str, Any] = {"version_files": [{"path": "VERSION", "pattern": r"^(?P<version>\d+\.\d+\.\d+)$"}]}
@@ -18,7 +18,7 @@ class GenericCase(unittest.TestCase):
 
     def setUp(self):
         # git calls of pr_ops go through gitx; route gitx.run to the real git.
-        route = mock.patch.object(pr_ops.gitx, "run", lambda repo, *a, timeout=60: pr_base._run(["git", *a], repo, timeout))
+        route = mock.patch.object(gitx, "run", lambda repo, *a, timeout=60: pr_base.run(["git", *a], repo, timeout))
         route.start()
         self.addCleanup(route.stop)
         ident = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", "t"), ("EMAIL", "t@t"))}
@@ -62,7 +62,7 @@ class GenericCase(unittest.TestCase):
         self.git("merge", "-q", "--ff-only", "stage/s")
 
     def bump(self):
-        return pr_ops._version_bump(self.d, self.d, self.cfg, "s", "stage/s")
+        return pr_release.version_bump(self.d, self.d, self.cfg, "s", "stage/s")
 
     def release(self):
-        return pr_ops._release(self.d, self.d, self.cfg, "s", "stage/s", False)
+        return pr_release.release(self.d, self.d, self.cfg, "s", "stage/s", False)

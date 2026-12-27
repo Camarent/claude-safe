@@ -6,7 +6,7 @@ import os
 import re
 import subprocess
 
-from . import gitx
+from . import gitx, worktree_base
 from .configuration import (
     DOC_PATHS,
     DOCS_WAVE_DIR,
@@ -19,7 +19,6 @@ from .configuration import (
 from .plan_files import paths_in, task_type
 from .plan_pins import pinning_tests
 from .util import read_text
-from .worktree import nested_repo_of, nested_repos
 
 PROTECTED_AUDIT_RE = re.compile(r"(?im)^\W*protected gate\s+([\w .-]+?)[\s*]*:[\s*]*(.+)$")  # also `- **Protected gate x**: a, b` and `| protected gate z: q |`
 TASK_MENTION_RE = re.compile(r"(?<![\w./-])task-(\d+)(?![\w/-])")  # a path part such as /x/task-1/repo (job worktree folder) is not a mention
@@ -59,7 +58,7 @@ def check_unlisted_prereq(d, e, ents) -> list[str]:
     )
 
 
-def _is_docs_path(path):
+def is_docs_path(path) -> bool:
     return any(fnmatch.fnmatch(path, g) for g in (*DOC_PATHS, DOCS_WAVE_DIR + "*"))
 
 
@@ -67,7 +66,7 @@ def check_docs_wave(d, e, ents) -> list[str]:
     """`docs-wave:` error: every Predicted path of the task is a docs path (`*.md` or under `docs/`) and a code task of the same wave is not among its dependencies, direct or through others. The docs then run beside the code they describe and may read it before it lands; add the dependency with `cs-plan edit-task --id N --depends M`, which moves the docs task to the wave after M."""
     tid, wave = e["id"], e["wave"]
     own = paths_in(read_text(os.path.join(d, tid + ".md")))
-    if not own or not all(_is_docs_path(p) for p in own):
+    if not own or not all(is_docs_path(p) for p in own):
         return []
     held = transitive_deps(ents, tid)
     code = sorted(
@@ -77,7 +76,7 @@ def check_docs_wave(d, e, ents) -> list[str]:
             if x["wave"] == wave
             and x["id"] != tid
             and x["id"] not in held
-            and any(not _is_docs_path(p) for p in paths_in(read_text(os.path.join(d, x["id"] + ".md"))))
+            and any(not is_docs_path(p) for p in paths_in(read_text(os.path.join(d, x["id"] + ".md"))))
         ),
         key=lambda t: int(t[5:]),
     )
@@ -148,7 +147,7 @@ def protected_gates(workspace, cfg) -> list[tuple[str, list[str]]]:
     return out
 
 
-def _covers(glob_, path):
+def covers(glob_, path) -> bool:
     g = glob_.rstrip("/")
     return fnmatch.fnmatch(path, g) or path.startswith(g + "/") or fnmatch.fnmatch(os.path.basename(path), g)
 
@@ -158,7 +157,7 @@ def check_gate_mentions(d, tid, gates) -> list[str]:
     text = read_text(os.path.join(d, tid + ".md"))
     paths, probs = paths_in(text), []
     for name, globs in gates:
-        hit = next((p for p in paths for g in globs if _covers(g, p)), None)
+        hit = next((p for p in paths for g in globs if covers(g, p)), None)
         if hit and name.lower() not in text.lower():
             probs.append(
                 f"gate: {tid}: edits {hit}, covered by protected gate `{name}`, but the task does not name it: state the gate and its expected new behaviour"
@@ -188,9 +187,9 @@ def _repo_state(repo, paths):
 def _by_repo(repo, paths):
     """-> {nested repo dir ("" = REPO): [path relative to that repo]} for the repo-relative PATHS."""
     groups: dict[str, list[str]] = {"": []}
-    repos = nested_repos(repo)
+    repos = worktree_base.nested_repos(repo)
     for p in _repo_paths(paths):
-        sub = nested_repo_of(p, repos)
+        sub = worktree_base.nested_repo_of(p, repos)
         groups.setdefault(sub, []).append(p[len(sub) + 1 :] if sub else p)
     return groups
 

@@ -47,7 +47,7 @@ NO_WORKTREE = os.sep + "review-guard-no-worktree"  # root of a reviewer session 
 REVIEWER_AGENT = "reviewer"
 
 
-def _is_reviewer(agent_type):
+def is_reviewer(agent_type):
     """The container agent is `reviewer`; host_agents.py installs it as `pl-reviewer`; other `*-reviewer` agents (pl-ux-reviewer) are not this one."""
     return isinstance(agent_type, str) and agent_type in (REVIEWER_AGENT, HOST_AGENT_PREFIX + REVIEWER_AGENT)
 
@@ -253,10 +253,10 @@ def readonly_git(sub, rest):
     lead, opts, pos = READONLY_GIT[sub]
     if sub == "config":
         rest = config_args(rest)
-    return _readonly_form(lead, opts, pos, rest)
+    return readonly_form(lead, opts, pos, rest)
 
 
-def _readonly_form(lead, opts, pos, rest):
+def readonly_form(lead, opts, pos, rest):
     """-> True when REST (the words after SUB, non-empty) is the allowed lead word, options and positionals only."""
     if (rest[0] not in lead) if lead else not rest[0].startswith("-"):
         return False

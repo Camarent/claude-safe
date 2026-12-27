@@ -1,4 +1,4 @@
-"""plan_check.ui_e2e_problems: the `no-e2e` flag and a fix-plan round exempt a ui stage from the e2e task rule."""
+"""plan_check_publish.ui_e2e_problems: the `no-e2e` flag and a fix-plan round exempt a ui stage from the e2e task rule."""
 
 import os
 import sys
@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, plan_check, plan_problem, plan_start_gate
+from pipeline import cli_orch, plan_check_publish, plan_problem, plan_start_gate
 from pipeline.configuration import DONE, E2E_ADVISORY_PREFIX, E2E_PREFIX, EV_REPORT
 from pipeline.plan_files import read_entries
 from tests.support.gitrepo import git
@@ -36,7 +36,7 @@ class E2eExemptTest(unittest.TestCase):
 
     def e2e(self, fix_plan=False):
         ents = read_entries(self.d)
-        return plan_check.ui_e2e_problems(self.d, ents, fix_plan=fix_plan)
+        return plan_check_publish.ui_e2e_problems(self.d, ents, fix_plan=fix_plan)
 
     def test_ui_stage_without_an_e2e_task_is_an_error(self):
         self.stage("ui")

@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Review checks by script, run in the task's job worktree after a dev DONE and before the report preflight. One check per call:
+
+    python3 -I PATH/review_checks.py --check empty|tests --worktree W --base B [--test-cmd T] [--source-root S]
+
+`empty`: the job branch changes no file over its job base B -> FAIL (the dev reworks as a free round, no reviewer).
+`tests`: the test files `affected.py` picks for the files the job changed, each run with T (the project's affected_test_cmd, `{files}` is
+the test file path) in the job worktree. A test red
+here and not red on a throwaway worktree of the job base B does not pass -> FAIL. A test red on the base too does not count.
+
+Prints `VERDICT: DONE` or `VERDICT: FAIL` plus an output tail. Exit status is 0 in every case; a check that cannot run prints DONE with the error."""
+
+import argparse
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable
+
+sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
+from pipeline import gitx
+from pipeline.configuration import (
+    AFFECTED_SOURCE_ROOT,
+    DONE,
+    FAIL,
+    GATE_TIMEOUT_S,
+    JOB_CHECK_TAIL_LINES,
+    REVIEW_CHECK_TMP_PREFIX,
+    VERDICT_PREFIX,
+)
+
+AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py")  # the affected-tests script of this package
+TESTS_SUBDIR = "tests"
+UV_LINK = ".uv"  # the venv link a job worktree holds (the dev.sh DEV_UV_DIR default); the base worktree gets the same link
+PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests collected): a check error, never a red test
+Runner = Callable[[str, str], tuple[int, str]]  # (shell command, cwd) -> (exit status, output tail)
+
+
+class CheckRunError(RuntimeError):
+    """A related test that cannot be run to a verdict (pytest exit 4 or 5): the check reports it, the test is neither red nor green."""
+
+
+def _out(argv: list[str], cwd: str) -> str:
+    """stdout of ARGV run in CWD; RuntimeError (with the output tail) when it exits non-zero."""
+    r = subprocess.run(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=GATE_TIMEOUT_S)
+    if r.returncode:
+        raise RuntimeError(f"`{shlex.join(argv)}` exit {r.returncode}: {r.stdout.strip()[-200:]}")
+    return r.stdout
+
+
+def changed_paths(root: str, base: str) -> list[str]:
+    """The repo-relative files the job branch (HEAD of ROOT) changes over BASE."""
+    return [p for p in gitx.out(root, "diff", "--name-only", f"{base}...HEAD").splitlines() if p]
+
+
+def _repo_path(root: str, name: str, source_root: str) -> str:
+    """NAME (a test file name relative to the tests dir of SOURCE_ROOT, or a path already relative to ROOT) as a path relative to ROOT."""
+    if os.path.exists(os.path.join(root, name)):
+        return os.path.normpath(name)
+    return os.path.normpath(os.path.join(source_root, TESTS_SUBDIR, name))
+
+
+def related_tests(root: str, paths: list[str], source_root: str) -> list[str]:
+    """The test files affected.py picks for PATHS, as paths relative to ROOT (its last output line, comma separated). Empty when there are no paths.
+    SOURCE_ROOT (repo-relative, the project's affected_source_root) is affected.py's --root; its tests dir is the one scanned."""
+    if not paths:
+        return []
+    lines = _out([sys.executable, "-I", AFFECTED, "--root", source_root, *paths], root).strip().splitlines()
+    return [_repo_path(root, t, source_root) for t in (lines[-1].split(",") if lines else []) if t]
+
+
+def _test_cmd(worktree: str, test: str, test_cmd: str) -> str:
+    """The related-test command for TEST (relative to WORKTREE): TEST_CMD (the affected_test_cmd template) with its {files} set to the path under WORKTREE."""
+    return test_cmd.replace("{files}", shlex.quote(os.path.join(worktree, test)))
+
+
+def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
+    """(exit status, output tail) of CMD run in CWD. A command that cannot start or runs past GATE_TIMEOUT_S is status 1: red, with the reason."""
+    try:
+        r = subprocess.run(
+            shlex.split(cmd),
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+            timeout=GATE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return 1, f"`{cmd}` ran past {GATE_TIMEOUT_S} s and was stopped"
+    except OSError as err:
+        return 1, f"`{cmd}` could not start in {cwd}: {err}"
+    return r.returncode, "\n".join(r.stdout.splitlines()[-JOB_CHECK_TAIL_LINES:])
+
+
+def _status(runner: Runner, test: str, cwd: str, test_cmd: str) -> tuple[int, str]:
+    """(exit status, tail) of TEST run in CWD with TEST_CMD; CheckRunError when pytest exits with a check-error status."""
+    status, tail = runner(_test_cmd(cwd, test, test_cmd), cwd)
+    if status in PYTEST_CHECK_ERROR_EXITS:
+        raise CheckRunError(f"related test `{test}` could not run in `{cwd}`: pytest exit {status}: {tail}")
+    return status, tail
+
+
+def red_tests(root: str, tests: list[str], test_cmd: str, runner: Runner = _run_test) -> list[tuple[str, str]]:
+    """(test, output tail) of each test in TESTS that is red in ROOT."""
+    out = []
+    for t in tests:
+        status, tail = _status(runner, t, root, test_cmd)
+        if status:
+            out.append((t, tail))
+    return out
+
+
+def _link_uv(root: str, wt: str) -> None:
+    """Give the base worktree WT the venv link ROOT holds, so dev.sh runs there as it does in the job worktree. No link in ROOT: the env decides."""
+    src = os.path.join(root, UV_LINK)
+    if os.path.lexists(src):
+        os.symlink(os.path.realpath(src), os.path.join(wt, UV_LINK))
+
+
+def red_on_base(root: str, base: str, tests: list[str], test_cmd: str, runner: Runner = _run_test) -> set[str]:
+    """The tests of TESTS that are red on BASE too: run in a throwaway detached worktree of BASE, removed afterwards. A test file that is not on
+    BASE (the job added it) is never run there. When that worktree cannot be made, no test is proven red on the base: the set is empty and the tests count."""
+    if not tests:
+        return set()
+    with tempfile.TemporaryDirectory(prefix=REVIEW_CHECK_TMP_PREFIX) as tmp:
+        wt = os.path.join(tmp, "wt")
+        added = gitx.run(root, "worktree", "add", "--detach", wt, base)
+        if added.returncode:
+            return set()
+        try:
+            _link_uv(root, wt)
+            on_base = [t for t in tests if os.path.exists(os.path.join(wt, t))]
+            return {t for t in on_base if _status(runner, t, wt, test_cmd)[0]}
+        finally:
+            gitx.run(root, "worktree", "remove", "--force", wt)
+            gitx.run(root, "worktree", "prune")
+
+
+def check_empty(root: str, base: str) -> tuple[bool, str]:
+    """(passed, text): passed when the job branch changes at least one file over BASE."""
+    paths = changed_paths(root, base)
+    if not paths:
+        return False, f"empty job diff: the job branch changes no file over `{base}`; commit the work, then report DONE again"
+    return True, f"job diff: {len(paths)} file(s) changed over `{base}`"
+
+
+def check_tests(root: str, base: str, test_cmd: str, source_root: str, runner: Runner = _run_test) -> tuple[bool, str]:
+    """(passed, text): passed when no related test is red on the job worktree while green on BASE. TEST_CMD is the project's affected_test_cmd;
+    SOURCE_ROOT the project's affected_source_root. A test pytest cannot run (exit 4/5) fails the check with its exit status named."""
+    tests = related_tests(root, changed_paths(root, base), source_root)
+    try:
+        red = red_tests(root, tests, test_cmd, runner)
+        proven = red_on_base(root, base, [t for t, _ in red], test_cmd, runner)
+    except CheckRunError as err:
+        return False, str(err)
+    real = [(t, tail) for t, tail in red if t not in proven]
+    if real:
+        return False, "\n".join(f"related test red on the job, not on `{base}`: {t}\n{tail}" for t, tail in real)
+    return True, f"related tests: {len(tests)} run, none red only on the job"
+
+
+CHECKS = {
+    "empty": lambda a: check_empty(a.worktree, a.base),
+    "tests": lambda a: check_tests(a.worktree, a.base, a.test_cmd, a.source_root),
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Review check by script in the job worktree: an empty job diff, or related tests red only on the job.")
+    p.add_argument("--check", required=True, choices=sorted(CHECKS))
+    p.add_argument("--worktree", required=True, help="the job worktree the check runs in")
+    p.add_argument("--base", required=True, help="the job base branch the job diff is taken against")
+    p.add_argument("--test-cmd", help="the project's affected_test_cmd template for the tests check; {files} is the test file path")
+    p.add_argument("--source-root", default=AFFECTED_SOURCE_ROOT, help="the project's affected_source_root (repo-relative) whose tests the tests check scans")
+    a = p.parse_args(argv)
+    if a.check == "tests" and not a.test_cmd:
+        p.error("--check tests needs --test-cmd (the project's affected_test_cmd)")
+    try:
+        passed, text = CHECKS[a.check](a)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as err:
+        print(f"{VERDICT_PREFIX}{DONE}")
+        print(f"review check {a.check} could not run: {err}")
+        return 0
+    print(f"{VERDICT_PREFIX}{DONE if passed else FAIL}")
+    print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

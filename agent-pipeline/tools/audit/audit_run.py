@@ -131,7 +131,7 @@ def _parsed(p, name, parser, mirror, orig_cwd):
     return ("findings" if fl else "ok"), fl, summ
 
 
-def _stamp(repo):
+def run_stamp(repo):
     """Date, plus the short HEAD sha when git can say."""
     stamp = datetime.date.today().isoformat()
     try:
@@ -217,7 +217,7 @@ def _tool_problem(name, st, summ, rawdir, stamp):
     return 2
 
 
-def _run_tools(repo, tools, a, stamp, rawdir):
+def run_tools(repo, tools, a, stamp, rawdir):
     """Run each tool and print its result; -> (findings, counts per tool, exit code)."""
     allf, counts, code = [], {}, 0
     for name, cwd, cmd, parser in tools:
@@ -268,10 +268,10 @@ def main(argv=None):
     if not tools:
         print("EMPTY: no audit tools selected")
         return 3
-    stamp = _stamp(repo)
+    stamp = run_stamp(repo)
     rawdir = os.path.join(repo, ".audits", "raw")
     os.makedirs(rawdir, exist_ok=True)
-    allf, counts, code = _run_tools(repo, tools, a, stamp, rawdir)
+    allf, counts, code = run_tools(repo, tools, a, stamp, rawdir)
     if a.base:
         allf += _suppressions(repo, a.base, counts)
     out: dict = {"counts": counts, "findings": allf}

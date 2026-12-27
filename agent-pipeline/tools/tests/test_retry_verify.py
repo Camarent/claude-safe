@@ -23,9 +23,9 @@ class RetryVerifyTest(unittest.TestCase):
         os.makedirs(f"{self.t}/.work/s")
         with open(f"{self.t}/.work/s/verify-step.md", "w") as f:
             f.write("Predicted paths: src/x\nTest: scripts/dev.sh test x.py\n")
-        self.checks = unittest.mock.patch.object(cli_orch_cmds, "_checks_green", return_value=("Test lines green", 2))
-        self.commits = unittest.mock.patch.object(cli_orch_cmds, "_job_has_commits", return_value=True)
-        self.refresh = unittest.mock.patch.object(cli_orch_cmds, "_refresh_job", side_effect=AssertionError("verify must not refresh the job"))
+        self.checks = unittest.mock.patch.object(cli_orch_cmds, "checks_green", return_value=("Test lines green", 2))
+        self.commits = unittest.mock.patch.object(cli_orch_cmds, "job_has_commits", return_value=True)
+        self.refresh = unittest.mock.patch.object(cli_orch_cmds, "refresh_job", side_effect=AssertionError("verify must not refresh the job"))
         self.mock_checks = self.checks.start()
         self.addCleanup(self.checks.stop)
         self.commits.start()
@@ -68,7 +68,7 @@ class RetryVerifyTest(unittest.TestCase):
         self.assertFalse(os.path.exists(f"{self.t}/.work/s/report-retry-1.md"))
 
     def test_no_job_commit_checks_nothing(self):
-        with unittest.mock.patch.object(cli_orch_cmds, "_job_has_commits", return_value=False):
+        with unittest.mock.patch.object(cli_orch_cmds, "job_has_commits", return_value=False):
             out = self.verify()
         self.mock_checks.assert_not_called()
         self.assertIn('"verified": false', out)

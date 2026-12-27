@@ -22,14 +22,14 @@ Steps
 Module doc template
 ```
 ---
-paths: [dir/, other/file.ext]
+paths: [<dir>/, <other>.<ext>]
 summary: one line, what this module is for
 ---
 # <module>
 ## Purpose
 2-4 lines.
 ## Public surface
-Functions/commands/files/formats other code relies on, with `path:line`.
+Functions, commands, files or formats other code relies on, with `path:line`.
 ## Key files
 `path` - one line each, only the ones that matter.
 ## Invariants and gotchas
@@ -39,6 +39,7 @@ What breaks if changed carelessly; non-obvious decisions, one line each.
 
 Rules
 - Describe what the code does and promises, no essays on rejected alternatives.
+- Never create a decision log or history sections; the pipeline module page stays a module list, one line per module.
 - On a re-run, report in the main section only findings in files the fix commits touched; findings in other files go in a separate non-blocking section, the Older findings section headed exactly `## Older tracked files (not blocking)`.
 - Cite config and doc files by symbol or heading, never `file:line`; code files keep `file:line`.
 - Public repo rule: if the brief or the root CLAUDE.md says the repo is public, or its git remote is public, write for a contributor: never name pipeline tools, settings, stage names or infra (agents, drivers, worktrees, `cs-*` commands, `.work/`, `pipeline.json`); describe only what a contributor runs and reads. Proof: `grep -n 'contributor' agent-pipeline/agents/docs-writer.md`.

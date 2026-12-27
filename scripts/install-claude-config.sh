@@ -24,6 +24,9 @@ SRC_CLAUDE="$CHECKOUT/$(if [ -d "$CHECKOUT/$PIPELINE_SRC_DIR" ]; then echo "$PIP
 CLAUDE_CONFIG_SKIP=(.work logs parked projects bin-host settings.json)
 CLAUDE_CONFIG_EXCLUDE=(--exclude=__pycache__ --exclude='*.pyc')
 CLAUDE_CONFIG_BACKUP_DIR=".provision-backup"
+# Per-PC overlay (untracked, under the claude-safe config dir of this home): git identity and autoMode.allow entries.
+LOCAL_SETTINGS_OVERLAY="$HOME/.config/claude-safe/settings-overlay"
+LOCAL_GITCONFIG="$HOME/.config/claude-safe/gitconfig"
 # claude_config_sync ITEM [rsync option...]: one item of the checkout into ~/.claude (extra options: -n -i for a dry run).
 claude_config_sync() {
   local n="$1"
@@ -101,6 +104,13 @@ step_claude_config() {
     jq -s '.[0] * .[1]' "$SRC_CLAUDE/settings.json" "$dst/settings.json.bak" >"$dst/settings.json"
   fi
   absolutize_hooks "$dst/settings.json"
+  # The per-PC overlay (untracked, not in the checkout) adds its autoMode.allow entries after the merge; no overlay, no change.
+  if [ -f "$SRC_CLAUDE/tools/local_settings.py" ]; then
+    python3 -I "$SRC_CLAUDE/tools/local_settings.py" --overlay "$LOCAL_SETTINGS_OVERLAY" --settings "$dst/settings.json" \
+      || die "settings overlay failed: fix $LOCAL_SETTINGS_OVERLAY or $dst/settings.json (see the error above) and rerun"
+  else
+    say "no tools/local_settings.py in $SRC_CLAUDE: settings overlay not applied (older pipeline dir)"
+  fi
   say "reminder: hooks in settings.json need snip (step snip) and ~/.local/bin on PATH; restart Claude Code to pick them up"
 }
 
@@ -118,6 +128,28 @@ dry_run_claude_config() {
   say "not listed here, a real run also changes: settings.json (merged; old copy kept as settings.json.bak), ~/.local/bin symlinks, ~/.profile PATH line"
   return 0
 }
+# Identity guard: the sync replaces ~/.claude/git/gitconfig with the checkout's copy. When the installed copy has a user.email
+# and the checkout's has none, a sync would erase this PC's identity, unless the local gitconfig carries its own name and
+# email. Succeeds when nothing is at risk or the local identity is set. A dry run only warns: identity_guard prints the
+# steps and returns 1 for a real run.
+identity_guard() {
+  local dry_run="$1" installed="$HOME/.claude/git/gitconfig" checkout_git="$SRC_CLAUDE/git/gitconfig"
+  git config -f "$installed" user.email >/dev/null 2>&1 || return 0
+  git config -f "$checkout_git" user.email >/dev/null 2>&1 && return 0
+  if git config -f "$LOCAL_GITCONFIG" user.name >/dev/null 2>&1 && git config -f "$LOCAL_GITCONFIG" user.email >/dev/null 2>&1; then
+    return 0
+  fi
+  if [ "$dry_run" = 1 ]; then
+    say "warning: a real run would replace the git identity in $installed with the checkout's (none); set it first, see the steps a real run prints"
+    return 0
+  fi
+  say "refused: the git identity in $installed would be erased by this sync. Nothing was written. Set this PC's identity, then rerun:"
+  say "  git config -f ~/.config/claude-safe/gitconfig user.name \"<your name>\""
+  say "  git config -f ~/.config/claude-safe/gitconfig user.email \"<your email>\""
+  say "  write ~/.config/claude-safe/settings-overlay (optional, this PC's auto-mode rules): {\"autoMode\": {\"allow\": [\"<rule>\"]}}"
+  say "then rerun scripts/install-claude-config.sh"
+  return 1
+}
 main() {
   [ "$(id -u)" != 0 ] || die "run as a normal user, not as root"
   local dry_run=0
@@ -129,6 +161,7 @@ main() {
   if check_claude_config; then
     say "skip claude-config: already done"; return 0
   fi
+  identity_guard "$dry_run" || return 2
   if [ "$dry_run" = 1 ]; then dry_run_claude_config; return 0; fi
   say "start claude-config"
   local rc

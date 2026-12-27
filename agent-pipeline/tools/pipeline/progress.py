@@ -19,7 +19,7 @@ from .configuration import (
     VIBE_PROVIDER,
 )
 from .plan_files import parse_phase_rows
-from .steps import history
+from .steps_history import history
 from .tasks import parse_tasks
 from .util import read_jsonl, read_text
 

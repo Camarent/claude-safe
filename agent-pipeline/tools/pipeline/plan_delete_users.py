@@ -2,7 +2,7 @@
 
 import os
 
-from .plan_check_doc_links import _links, _removed
+from .plan_check_doc_links import links, removed_paths
 from .plan_check_task_rules import TEST_FILE_RE
 from .plan_files import paths_in
 from .util import read_text
@@ -20,7 +20,7 @@ def delete_split_problems(d, ents, repo) -> list[str]:
     paths = {e["id"]: paths_in(texts[e["id"]]) for e in ents}
     out: list[str] = []
     for early in ents:
-        removed = _removed(texts[early["id"]])
+        removed = removed_paths(texts[early["id"]])
         if not removed:
             continue
         for late in ents:
@@ -34,6 +34,6 @@ def delete_split_problems(d, ents, repo) -> list[str]:
                     f"{DELETE_SPLIT_KIND}: {early['id']} deletes or renames {gone}, but {late['id']} (wave W{late['wave']}) "
                     f"edits {path}, which names {gone}; move the deletion and the {path} removal into one task"
                     for gone in sorted(removed)
-                    if _links(gone, late_text)
+                    if links(gone, late_text)
                 )
     return out

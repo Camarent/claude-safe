@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_testroot
+from pipeline import plan_check, plan_check_stage, plan_testroot
 from pipeline.configuration import TEST_CONFIG_PREFIX
 from pipeline.plan_problem import ERROR, Problem
 
@@ -217,7 +217,7 @@ class FrontConfigTest(unittest.TestCase):
             f.write("## Tasks\n- [ ] task-1 stage - owner: haiku - review: wave W1, haiku\n")
         with open(os.path.join(self.d, "task-1.md"), "w", encoding="utf-8") as f:
             f.write("# task-1\nPredicted paths: a.ts\nTest: npx vitest run web/tests/foo.test.ts\n")
-        probs = plan_check.check_stage(self.d, repo=self.repo)[1]
+        probs = plan_check_stage.check_stage(self.d, repo=self.repo)[1]
         self.assertTrue(any(p.startswith(TEST_CONFIG_PREFIX) and " task-1:" in p for p in probs), probs)
 
 

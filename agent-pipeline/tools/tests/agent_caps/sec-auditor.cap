@@ -1,2 +1,3 @@
 # sec-auditor.md: 9478 bytes; cap is size plus 3 percent, rounded up to 50 (owner okay on cap room)
-9800
+# sec-auditor.md: 10500 (was 9800) because 9804a91b added an audit-intake rule line to the main file (10156 bytes); the cap is the size plus 3 percent, rounded up to 50 bytes.
+10500

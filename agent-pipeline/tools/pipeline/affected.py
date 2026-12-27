@@ -1,15 +1,17 @@
-"""Affected tests: the test files that import the module of each planned path (AST scan, stdlib only).
+"""Affected tests: the test files that import the module of each planned path (AST scan).
 
 The architect runs it on the planned paths and pastes the result into the task's `Affected tests:` line:
 
-    python3 -I agent-pipeline/tools/pipeline/affected.py agent-pipeline/tools/pipeline/plan_review.py
+    python3 -I agent-pipeline/tools/pipeline/affected.py --root agent-pipeline/tools agent-pipeline/tools/pipeline/plan_review.py
 
+`--root` is the source root (the folder whose `tests` dir holds the tests); the script no longer derives it from its own location.
 A planned path maps to a dotted module name relative to the source root (`agent-pipeline/tools`): `pipeline.plan_review`.
 A test imports it when its `import` or `from ... import` names that module (or a name inside it).
 A test also counts when its text contains the file name of a planned path (`plan_check.py`), a plain substring check:
 a test that pins a file by name (an ast or text scan) is affected by that file even without an import.
 A planned path with a markup suffix (`card.html`) also counts each tracked test file under the markup roots that names its file name or stem and calls a snapshot marker (`toMatchSnapshot`); the markup roots default to the whole repo."""
 
+import argparse
 import ast
 import json
 import os
@@ -18,20 +20,19 @@ import shlex
 import subprocess
 import sys
 
-# The basename of a test file; mirrors planning.AFFECTED_TEST_NAME_RE (this script runs without the pipeline package).
-AFFECTED_TEST_NAME_RE = re.compile(r"(?:test_[^/]+|[^/]+_test|[^/]+\.(?:test|spec))\.\w+")
+# The script runs under python3 -I, which ignores PYTHONPATH: put the tools folder on the import path before the pipeline imports.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline.configuration import planning, planning_affected
+from pipeline.plan_ptest import DEV_TEST_CMD
 
-# The wrapper's test subcommand, which passes its arguments to ptest.py; mirrors plan_ptest.DEV_TEST_CMD (this script runs without the pipeline package).
-DEV_TEST_CMD = ("scripts/dev.sh", "test")
-
-# Snapshot defaults and their pipeline.json keys; mirror planning.SNAPSHOT_* (this script runs without the pipeline package).
-SNAPSHOT_SUFFIXES = (".html", ".htm", ".svg", ".xml")
-SNAPSHOT_SUFFIXES_KEY = "snapshot_suffixes"
-SNAPSHOT_MARKERS = ("toMatchSnapshot", "toMatchInlineSnapshot", "toMatchFileSnapshot", "assert_snapshot")
-SNAPSHOT_MARKERS_KEY = "snapshot_markers"
-# Repo paths searched for markup snapshot tests (tracked files only), and their pipeline.json key; mirror planning.AFFECTED_MARKUP_ROOTS*.
-AFFECTED_MARKUP_ROOTS = (".",)
-AFFECTED_MARKUP_ROOTS_KEY = "affected_markup_roots"
+# The basename of a test file: the pipeline's pattern, compiled once.
+AFFECTED_TEST_NAME_RE = re.compile(planning.AFFECTED_TEST_NAME_RE)
+SNAPSHOT_SUFFIXES = planning_affected.SNAPSHOT_SUFFIXES
+SNAPSHOT_SUFFIXES_KEY = planning_affected.SNAPSHOT_SUFFIXES_KEY
+SNAPSHOT_MARKERS = planning_affected.SNAPSHOT_MARKERS
+SNAPSHOT_MARKERS_KEY = planning_affected.SNAPSHOT_MARKERS_KEY
+AFFECTED_MARKUP_ROOTS = planning_affected.AFFECTED_MARKUP_ROOTS
+AFFECTED_MARKUP_ROOTS_KEY = planning_affected.AFFECTED_MARKUP_ROOTS_KEY
 
 
 def runs_ptest(cmd) -> bool:
@@ -199,8 +200,13 @@ def _project_list(repo, key, default) -> tuple:
 
 
 def main(argv, run=None) -> int:
-    """CLI: prints the affected test files of the planned paths as one comma-separated line; only the files the project's runner discovers (flat tests dir when its affected_test_cmd runs ptest). RUN is the git runner (see tracked_tests)."""
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    """CLI: prints the affected test files of the planned paths as one comma-separated line; only the files the project's runner discovers (flat tests dir when its affected_test_cmd runs ptest). ARGV is `--root SOURCE_ROOT PATH...`; the tests dir is SOURCE_ROOT/tests. RUN is the git runner (see tracked_tests)."""
+    p = argparse.ArgumentParser(description="Affected tests of the planned paths: the test files that import their modules.")
+    p.add_argument("--root", required=True, help="the source root: the folder whose tests dir is scanned and whose modules the paths name")
+    p.add_argument("paths", nargs="*", help="planned paths, relative to the current folder")
+    args = p.parse_args(argv)
+    paths = args.paths
+    root = os.path.abspath(args.root)
     repo = _repo_of(root)
     search = repo or _toplevel_of(root, run) or root
     flat = repo is not None and _flat_runner(repo)
@@ -208,16 +214,15 @@ def main(argv, run=None) -> int:
     markers = _project_list(repo, SNAPSHOT_MARKERS_KEY, SNAPSHOT_MARKERS) if repo else SNAPSHOT_MARKERS
     roots = _project_list(repo, AFFECTED_MARKUP_ROOTS_KEY, AFFECTED_MARKUP_ROOTS) if repo else AFFECTED_MARKUP_ROOTS
     tests_dir = os.path.join(root, "tests")
-    py_tests = importers(argv, tests_dir, root, recursive=not flat)
+    py_tests = importers(paths, tests_dir, root, recursive=not flat)
     flat_dir = os.path.relpath(tests_dir, search) if flat else None
-    markup = markup_tests(search, argv, roots, suffixes, markers, flat_dir=flat_dir, run=run)
+    markup = markup_tests(search, paths, roots, suffixes, markers, flat_dir=flat_dir, run=run)
     print(",".join(sorted(set(py_tests) | set(markup))))
     return 0
 
 
 if __name__ == "__main__":
-    # composition root of the standalone script: put the tools folder on the import path, then build the real git runner here
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    # composition root of the standalone script: build the real git runner here
     from pipeline import gitx
 
     sys.exit(main(sys.argv[1:], gitx.run))

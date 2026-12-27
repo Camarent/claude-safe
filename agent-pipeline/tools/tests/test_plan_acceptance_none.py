@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_rules
+from pipeline import cli_plan, plan_rules_done
 from pipeline import plan_files as pf
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -52,14 +52,14 @@ class PlanAcceptanceNoneTest(unittest.TestCase):
         self.run_file()
         _, out, _ = self.p("check", "--feature", "f")
         self.assertNotIn(MISSING_CHECKLIST, out)
-        self.assertEqual(plan_rules.acceptance_problems(self.read(self.plan)), [])
+        self.assertEqual(plan_rules_done.acceptance_problems(self.read(self.plan)), [])
 
     def test_check_still_reports_empty_checklist(self):
         _, out, _ = self.p("check", "--feature", "f")
         self.assertIn(MISSING_CHECKLIST, out)
 
     def test_none_line_with_reason_only_is_not_a_problem(self):
-        self.assertEqual(plan_rules.acceptance_problems(f"## Acceptance checklist\n{NONE_LINE}\n"), [])
+        self.assertEqual(plan_rules_done.acceptance_problems(f"## Acceptance checklist\n{NONE_LINE}\n"), [])
 
     def test_bare_none_line_is_refused_and_keeps_plan(self):
         before = self.read(self.plan)
@@ -70,7 +70,7 @@ class PlanAcceptanceNoneTest(unittest.TestCase):
         self.assertEqual(self.read(self.plan), before)
 
     def test_bare_none_line_in_plan_is_a_check_problem(self):
-        probs = plan_rules.acceptance_problems("## Acceptance checklist\n- none:\n")
+        probs = plan_rules_done.acceptance_problems("## Acceptance checklist\n- none:\n")
         self.assertEqual(len(probs), 1)
         self.assertIn("needs a reason", probs[0])
 
@@ -82,7 +82,7 @@ class PlanAcceptanceNoneTest(unittest.TestCase):
         self.assertEqual(self.read(self.plan), before)
 
     def test_none_line_mixed_with_cmd_is_a_check_problem(self):
-        probs = plan_rules.acceptance_problems(f"## Acceptance checklist\n{NONE_LINE}\n- cmd: true\n")
+        probs = plan_rules_done.acceptance_problems(f"## Acceptance checklist\n{NONE_LINE}\n- cmd: true\n")
         self.assertEqual(len(probs), 1)
         self.assertIn("must be the only checklist line", probs[0])
 

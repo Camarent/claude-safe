@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import e1, steps, steps_history
+from pipeline import e1, steps_history
 from tests.support.task_gates import _SeqBase, dev, done, ev
 
 
@@ -41,13 +41,13 @@ class SpecConflictTest(_SeqBase):
 
     def test_spec_conflict_not_a_failed_round(self):
         mine = [dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2", "SPEC-CONFLICT: x\n"), reviewer("a4"), self.rfail("a4")]
-        self.assertEqual(steps._failed_rounds(mine), 1)
+        self.assertEqual(steps_history.failed_rounds(mine), 1)
         self.assertEqual(e1._failed_review_rounds(mine), 1)
 
     def test_plain_fail_still_goes_to_dev(self):
         r = self.nxt([dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2")])
         self.assertEqual(self.who(r), ("dispatch", "dev", "haiku"))
-        self.assertEqual(steps._failed_rounds([dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2")]), 1)
+        self.assertEqual(steps_history.failed_rounds([dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2")]), 1)
 
 
 if __name__ == "__main__":

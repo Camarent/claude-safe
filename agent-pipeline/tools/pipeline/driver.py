@@ -65,9 +65,9 @@ from .configuration import (
     test_env,
 )
 from .plan_files import task_outputs, task_type
-from .pr_ops import checks_timeout
+from .pr_checks import checks_timeout
 from .providers import route_of
-from .steps import escalate_reason, task_type_field
+from .steps_fields import escalate_reason, task_type_field
 from .util import read_jsonl, read_text, run_py, work_path, write_text
 from .worktrees import job_info, review_begin, review_reset, review_root
 

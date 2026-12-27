@@ -16,7 +16,7 @@ class CiReadError(pr_base.Blocked):
     """The check runs of a PR head could not be read: never read as "no checks" (a merge must not pass on it)."""
 
 
-class CheckRunsForbidden(CiReadError):
+class CheckRunsForbiddenError(CiReadError):
     """The check runs of a PR head answer 403 (the token may not read them): the workflow runs of the head are the only read left."""
 
 
@@ -55,7 +55,7 @@ def _row(x, sha: str) -> dict:
     }
 
 
-def check_runs(repo: str, sha: str, run=pr_base._run) -> list[dict]:
+def check_runs(repo: str, sha: str, run=pr_base.run) -> list[dict]:
     """-> [{name, app, status, conclusion}] (upper case) of every check run of commit SHA, all pages merged. Raises CiReadError when the read fails (no sha, HTTP error, bad JSON)."""
     if not sha:
         raise CiReadError("the head commit of the PR is unknown: check runs cannot be read")
@@ -63,7 +63,7 @@ def check_runs(repo: str, sha: str, run=pr_base._run) -> list[dict]:
     r = run(["gh", "api", f"repos/{slug}/commits/{sha}/check-runs", "--paginate", "-X", "GET", "-f", f"per_page={CHECK_RUNS_PER_PAGE}"], repo)
     if r.returncode:
         if all(m in f"{r.stderr or ''} {r.stdout or ''}".lower() for m in CHECK_RUNS_FORBIDDEN_MARKERS):
-            raise CheckRunsForbidden(f"gh api check-runs forbidden (403) for {sha}")
+            raise CheckRunsForbiddenError(f"gh api check-runs forbidden (403) for {sha}")
         raise CiReadError(f"gh api check-runs failed for {sha}: {(r.stderr or r.stdout).strip()[-200:]}")
     rows: list[dict] = []
     for doc in _pages(r.stdout or ""):

@@ -5,8 +5,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "localmodel"))
-import agent_files as af
 import explore as ex
+from localmodel import agent_files as af
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -43,9 +43,9 @@ class Explore(unittest.TestCase):
         self.assertEqual(af.BOXES, {})
         self.assertEqual(subprocess.run(["git", "-C", d, "worktree", "list"], capture_output=True, text=True, check=False).stdout.count("\n"), 1)
         refused = seen[1][-1]["content"][0]["content"]
-        self.assertTrue(refused.startswith("error"))
+        self.assertIn("is not allowed", refused)
         self.assertEqual(af.STATS["tool_errors"], 1)
-        self.assertTrue(af.STATS["first_tool_error"].startswith("error"))
+        self.assertIn("is not allowed", af.STATS["first_tool_error"])
 
 
 if __name__ == "__main__":

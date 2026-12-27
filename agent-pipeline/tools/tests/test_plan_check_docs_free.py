@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_stage
 
 DOC = "docs/m.md"
 
@@ -36,7 +36,7 @@ class CheckIsDocsFree(unittest.TestCase):
         )
         self.write("task-1.md", f"# task-1 one\nWave: W1\nPredicted paths: {task1_paths}\nGoal: keep {DOC} in step\nTest: t\n")
         self.write("task-2.md", f"# task-2 two\nWave: W1\nPredicted paths: {task2_paths}\nGoal: keep {DOC} in step\nTest: t\n")
-        return plan_check.check_stage(self.d, repo=self.root)[1]
+        return plan_check_stage.check_stage(self.d, repo=self.root)[1]
 
     def test_tasks_citing_one_doc_give_no_docs_impact(self):
         probs = self.check("src/a.py", "src/b.py")

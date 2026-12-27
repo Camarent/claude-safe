@@ -1,6 +1,6 @@
 [project]
 name = "claude-safe-pipeline"
-version = "0.6.52"
+version = "0.6.53"
 description = "Agent pipeline tools. Stdlib only at runtime; the dev group holds the checks."
 license = "MIT"
 authors = [{ name = "Camarent" }]
@@ -70,6 +70,15 @@ extend-exclude = [".work", ".uv"]
 
 [tool.ruff.lint]
 # Start narrow so the baseline is readable; widen one rule family per cleanup commit.
+# Rules left off, with the reason:
+# - ARG (unused arguments): noise on callbacks and handlers whose signature a framework fixes.
+# - FBT (boolean positional arguments): noise; a keyword-only flag reads well and the code keeps it.
+# - T20 (print calls): the CLI tools print their output on purpose.
+# - TRY (exception style): noise; the code keeps its explicit handling, and the review checks it.
+# - PTH (pathlib over os.path): churn without a bug fixed; not worth a sweep.
+# - D (docstrings): noise; names carry the meaning, and the docs step writes the prose.
+# - ANN (annotations): covered by mypy and the dev check (strict typing, disallow_untyped_defs).
+# - PLC (import cycles and similar pylint checks): covered by mypy and the dev check.
 select = ["E4", "E7", "E9", "F", "B", "UP", "SIM", "I", "C4", "RUF100", "RUF005", "ISC", "PLE", "RUF059", "RUF001", "PLW", "S", "BLE001", "PGH003", "PGH004", "ERA001", "PLR0915", "PLR0912", "PLR1714", "RET", "A", "PERF", "C901"]
 # S404, S603, S606, S607: the tools drive git, node and lp by design (same skips as bandit in scripts/dev.sh sec: B404, B603, B606, B607)
 ignore = ["S404", "S603", "S606", "S607"]
@@ -111,9 +120,9 @@ warn_unused_ignores = true
 module = ["audit.*", "localmodel.*", "pipeline.*", "search.*", "retro.*", "brieflint", "cmd_guard", "cmd_guard_rules", "codenames", "commit", "index_step", "local", "merge_wave", "model_guard", "ops_steps", "orch", "plan", "pr_steps", "ptest", "qrun", "review_guard", "review_guard_rules", "sync_caveman", "testrun", "ux_run", "wave", "wt", "xtools", "tests.*"]
 check_untyped_defs = true
 
-# fully typed pipeline modules: every public def has parameter and return annotations (docs/decisions.md)
+# fully typed pipeline modules: every public def has parameter and return annotations (see the check command in docs/modules/scripts.md)
 [[tool.mypy.overrides]]
-module = ["pipeline", "pipeline.agents", "pipeline.configuration", "pipeline.configuration.ci_poll", "pipeline.configuration.cite_check", "pipeline.configuration.cleanup", "pipeline.configuration.defaults", "pipeline.configuration.env", "pipeline.configuration.errors", "pipeline.configuration.layout", "pipeline.configuration.limits", "pipeline.configuration.planning", "pipeline.configuration.pr_gates", "pipeline.configuration.public", "pipeline.configuration.qrun", "pipeline.configuration.serve", "pipeline.configuration.tuning", "pipeline.configuration.verdicts", "pipeline.plan_review", "pipeline.run", "pipeline.steps_docfix", "pipeline.verify_retry", "pipeline.webskip", "pipeline.worktrees"]
+module = ["pipeline", "pipeline.agents", "pipeline.configuration", "pipeline.configuration.ci_poll", "pipeline.configuration.cite_check", "pipeline.configuration.cleanup", "pipeline.configuration.defaults", "pipeline.configuration.env", "pipeline.configuration.errors", "pipeline.configuration.layout", "pipeline.configuration.limits", "pipeline.configuration.planning", "pipeline.configuration.planning_affected", "pipeline.configuration.planning_testcmd", "pipeline.configuration.pr_gates", "pipeline.configuration.public", "pipeline.configuration.qrun", "pipeline.configuration.serve", "pipeline.configuration.tuning", "pipeline.configuration.verdicts", "pipeline.plan_review", "pipeline.run", "pipeline.steps_docfix", "pipeline.verify_retry", "pipeline.webskip", "pipeline.worktrees"]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
 
@@ -146,4 +155,4 @@ skip_empty = true
 
 [tool.ruff_baseline]
 # rules ruff flags but not enabled in select: each hit is listed in its .ruff-baseline file (ruff_baseline.py --check)
-rules = ["PLR2004", "N", "PLR0911", "PLR0913"]
+rules = ["PLR2004", "N", "PLR0911", "PLR0913", "E501"]

@@ -11,7 +11,15 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cmd_guard
 from cmd_guard_rules import backlog_why
-from pipeline.configuration import BACKLOG_AGENT_SUBCOMMANDS, BACKLOG_LOOP_SCRIPT, BACKLOG_SCRIPT, BACKLOG_WRAPPER, BASH_ALLOW, DEFAULT_FLAGS
+from pipeline.configuration import (
+    BACKLOG_AGENT_SUBCOMMANDS,
+    BACKLOG_LOOP_SCRIPT,
+    BACKLOG_SCRIPT,
+    BACKLOG_SHELL_RUNNERS,
+    BACKLOG_WRAPPER,
+    BASH_ALLOW,
+    DEFAULT_FLAGS,
+)
 
 TOOLS = "/root/.claude/tools"  # a path only: the rule matches the script name, nothing is run
 SCRIPT = f"python3 -I {TOOLS}/{BACKLOG_SCRIPT}"
@@ -238,6 +246,41 @@ class BacklogGuardTest(unittest.TestCase):
             f"mypy --junit-xml x {script}",
         ):
             self.assertNotEqual(backlog_why([cmd]), "", cmd)
+
+    def test_reader_output_piped_into_shell_or_xargs_denied(self):
+        for runner in BACKLOG_SHELL_RUNNERS:
+            for cmd in (
+                f"grep -h '{BACKLOG_WRAPPER} close L1' notes | {runner}",
+                f"git log --format='{BACKLOG_WRAPPER} close L1' | {runner}",
+                f"grep -h '{BACKLOG_WRAPPER} close L1' notes | snip {runner}",
+            ):
+                self.assertNotEqual(backlog_why(cmd_guard.split_commands(cmd)), "", cmd)
+                self.assertEqual(cmd_guard.verdict_rule(cmd, True)[0], "backlog", cmd)
+
+    def test_reader_without_shell_or_xargs_stays_data(self):
+        for cmd in (
+            f"grep -h '{BACKLOG_WRAPPER} close L1' notes",
+            f"git log --format='{BACKLOG_WRAPPER} close L1'",
+            f"grep -h '{BACKLOG_WRAPPER} close L1' notes | wc -l",
+        ):
+            self.assertEqual(backlog_why(cmd_guard.split_commands(cmd)), "", cmd)
+            self.assertEqual(cmd_guard.verdict(cmd, True), "", cmd)
+
+    def test_git_dash_c_reads_of_the_tool_pass(self):
+        script = f"agent-pipeline/tools/{BACKLOG_SCRIPT}"
+        for cmd in (
+            f"git -C wt diff -- {script}",
+            f"git -C wt log -- {script}",
+        ):
+            self.assertEqual(backlog_why(cmd_guard.split_commands(cmd)), "", cmd)
+            self.assertEqual(cmd_guard.verdict(cmd, True), "", cmd)
+
+    def test_git_c_and_writing_git_dash_c_stay_denied(self):
+        for cmd in (
+            f"git -c core.pager={BACKLOG_WRAPPER} log",
+            f"git -C wt rebase -x '{BACKLOG_WRAPPER} close L1' HEAD~1",
+        ):
+            self.assertNotEqual(backlog_why(cmd_guard.split_commands(cmd)), "", cmd)
 
     def test_reader_chained_to_lead_call_denied(self):
         for cmd in (

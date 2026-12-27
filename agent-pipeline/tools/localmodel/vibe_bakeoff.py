@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""vibe_bakeoff: run the candidate models of docs/trials/mistral-research.md through a vibe command on fixed cases.
+"""vibe_bakeoff: run the candidate models of a trial doc through a vibe command on fixed cases.
 
-  vibe_bakeoff.py [--doc DOC] [--repo REPO] [--vibe CMD] [--slow SECONDS]
+  vibe_bakeoff.py --doc DOC [--repo REPO] [--vibe CMD] [--slow SECONDS]
 
 Candidates: the backticked model ids on the doc line that names them (CANDIDATE_LINE); ids elsewhere in the doc are never invoked.
 A candidate named on a line marked `DROPPED:` (not `none`) is skipped and never invoked.
@@ -25,7 +25,6 @@ sys.path[:0] = [os.path.dirname(HERE), HERE]
 # agent-pipeline/tools is on sys.path (set above): the import below must follow it
 from pipeline.configuration import tool_setting
 
-DEFAULT_DOC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "docs", "trials", "mistral-research.md")
 # the doc line that names the candidate model ids; backticked ids on any other line are not candidates
 CANDIDATE_LINE = "Account limits:"
 VIBE_NAME = "vibe"  # the command the bake-off runs by default: its first word's basename must be this
@@ -190,7 +189,7 @@ def bakeoff_command(explicit=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--doc", default=DEFAULT_DOC)
+    ap.add_argument("--doc", required=True, help="trial doc whose CANDIDATE_LINE names the candidate models")
     ap.add_argument("--repo", default=os.getcwd())
     ap.add_argument("--vibe", default=None, help="vibe command, split on spaces (default: the VIBE_BAKEOFF_CMD setting, which must run vibe)")
     ap.add_argument("--slow", type=float, default=tool_setting("VIBE_BAKEOFF_SLOW_S"))

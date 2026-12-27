@@ -1,5 +1,7 @@
 # claude-safe
 
+[![CI](https://github.com/Camarent/claude-safe/actions/workflows/ci.yml/badge.svg)](https://github.com/Camarent/claude-safe/actions/workflows/ci.yml) [![coverage](https://codecov.io/gh/Camarent/claude-safe/branch/master/graph/badge.svg)](https://codecov.io/gh/Camarent/claude-safe) [![release](https://img.shields.io/github/v/release/Camarent/claude-safe)](https://github.com/Camarent/claude-safe/releases) [![license](https://img.shields.io/github/license/Camarent/claude-safe)](https://github.com/Camarent/claude-safe/blob/master/LICENSE)
+
 ## What it is
 
 Claude Code in a throwaway Docker container. Nothing on the host is reachable
@@ -14,6 +16,9 @@ without touching the rest of their machine.
 
 ## Requirements
 
+- Supported: a Linux host with Docker and bash 4 or later (the launcher uses `declare -A` and `mapfile`).
+  Untested: macOS (its stock bash 3.2 lacks `declare -A` and `mapfile`, so the launcher fails) and
+  Windows with WSL.
 - Docker (the host runs the images; `claude-safe` needs it).
 - bash and git.
 - An Anthropic account to log in to Claude Code.
@@ -45,6 +50,14 @@ Options (`claude-safe --help` lists them all):
 | `--publish PORT` | publish container port PORT on 127.0.0.1 only; repeatable |
 | `--ponytail` | enable the ponytail plugin (minimal-code bias); off by default |
 | `--firewall` | restrict outbound network to the hosts in `firewall-allow.txt`; off by default. The proxy allows CONNECT to port 443 only |
+| `--here` | mount the folder you run it from instead of the empty scratch folder |
+| `--rebuild` | rebuild the base image and all profile images first |
+| `--compact N` | hard auto-compact window, e.g. `150k` or `200000` (100k-1M; default: auto) |
+| `--no-snip` | disable snip output filtering (see Token filtering) |
+| `--no-secrets` | pass no GH, Cloudflare or pipeline tokens and mount no browser profile |
+| `--with-gh-token` | forward the host's `GH_TOKEN` (or `GITHUB_TOKEN`, or `gh auth token`) and git name and email into the session; off by default, on if `~/.config/claude-safe/forward-gh` exists |
+| `--with-cloudflare-token` | forward the host's `CLOUDFLARE_API_TOKEN` into the session; off by default |
+| `-h`, `--help` | show the full help and exit |
 
 Log in to your Anthropic account when Claude Code asks on first run.
 
@@ -69,6 +82,9 @@ container, so cookies and logins survive `--rm`. Two consequences worth knowing:
   `SingletonLock`. The entrypoint clears those locks on start, so this self-heals.
 
 Delete `browser-profile/` to start from a clean browser.
+
+Scope: the container browses from your host's IP with a fresh profile. It is not a
+way around hard bot walls — if a site refuses it, open that page in your own Chrome.
 
 ## Token filtering
 
@@ -99,9 +115,6 @@ Two things to know:
   filter has no `on_empty` case for it, so silence means clean.
 
 `claude-safe --no-snip` takes it out of the loop entirely.
-
-Scope: the container browses from your host's IP with a fresh profile. It is not a
-way around hard bot walls — if a site refuses it, open that page in your own Chrome.
 
 ## Profiles (optional toolchains)
 
@@ -141,7 +154,7 @@ from; `--rebuild` rebuilds the images. Mounts are read-write. Network access is 
 
 ### Users and ownership
 
-The container starts as root only long enough to update Claude Code, install vetted `apt`
+The container starts as root only long enough to update Claude Code to the latest version at every start (the version pinned in the Dockerfile is the offline fallback), install vetted `apt`
 rows from `EXTRA-TOOLS.md` and re-own leftovers, then drops to the unprivileged `node` user
 mapped to your host uid/gid (`HOME` stays `/root`, owned by that user). Files created in the
 mounted folders belong to you on the host. Chrome runs with `--no-sandbox` because the
@@ -149,7 +162,7 @@ container does not allow user namespaces.
 
 ### Risks
 
-The container runs as root with network access. Host tokens are not forwarded by default: pass `--with-gh-token` to forward the host's GH_TOKEN (or GITHUB_TOKEN), and `--with-cloudflare-token` to forward CLOUDFLARE_API_TOKEN. Each flag forwards only its own token, for the session only.
+The container starts as root and drops to the node user, and it has network access. Host GitHub and Cloudflare tokens are not forwarded by default: pass `--with-gh-token` to forward the host's GH_TOKEN (or GITHUB_TOKEN), and `--with-cloudflare-token` to forward CLOUDFLARE_API_TOKEN. Each flag forwards only its own token, for the session only. The forward-gh marker file (`~/.config/claude-safe/forward-gh`) turns GitHub forwarding on without the flag. `PIPELINE_CLAUDE_TOKEN` is forwarded without a flag when it is set in the environment or in the `~/.config/claude-safe/pipeline-claude-token` file; `--no-secrets` drops it.
 
 ## Safety
 
@@ -170,9 +183,10 @@ Read this before you run the pipeline unattended.
   project. A session can change pipeline files there.
   If you mount this checkout itself, the next start runs its `entrypoint.sh` and tools as root,
   and you run its `run.sh` on the host. Review the changes before you start it again.
-- Tokens: the session gets no host token by default. `--with-gh-token` forwards `GH_TOKEN`
-  or `GITHUB_TOKEN`; `--with-cloudflare-token` forwards `CLOUDFLARE_API_TOKEN`. A forwarded
-  token can be read and used by anything in the session, including auto mode. Pass a flag
+- Tokens: the session gets no host GitHub or Cloudflare token by default. `--with-gh-token` forwards `GH_TOKEN`
+  or `GITHUB_TOKEN` (also on when the forward-gh marker file exists); `--with-cloudflare-token` forwards
+  `CLOUDFLARE_API_TOKEN`. `PIPELINE_CLAUDE_TOKEN` is forwarded without a flag, unless `--no-secrets` is given.
+  A forwarded token can be read and used by anything in the session, including auto mode. Pass a flag
   only when the stage needs it, and use a token with the smallest scope you can.
 - Sync: `scripts/sync-claude-config.sh` is a dry run by default. It lists what it would
   overwrite in `~/.claude`. Add `--apply` only after you read the list.
@@ -183,7 +197,11 @@ Read this before you run the pipeline unattended.
 
 The pipeline in `agent-pipeline/` plans and runs coding tasks with Claude Code. It is
 optional. Start with [agent-pipeline/README.md](agent-pipeline/README.md) for the five-minute
-guide. Run a planned stage with `python3 -I scripts/pipeline_auto.py run <name>` (auto mode, see Safety).
+guide.
+
+`python3 -I scripts/pipeline_auto.py run <name>` (auto mode, see Safety) is for this repo only.
+In another project, run a planned stage with `/run-feature <name>`. A stage runs many headless
+agents, and each one costs tokens. The [pipeline readme](agent-pipeline/README.md) covers the rest.
 
 Invented names, in plain words:
 
@@ -195,18 +213,14 @@ Invented names, in plain words:
 ### Development workflow
 
 `master` is the only long-lived branch. Work happens on a short-lived branch, goes through a pull request, and is
-squash-merged once the GitHub `ci` workflow (`.github/workflows/ci.yml`: ruff, mypy, tests with coverage floor,
-vulture, bandit, complexity gate, gitleaks over the full history) is green. Before opening the PR run the same
-checks locally with `scripts/dev.sh` (`check`, which also runs shellcheck and hadolint through `shlint`, `cov`, `dead`, `sec`, `ccn`); `scripts/pr-gate.sh` (`cs-pr-gate`) adds the
-container suite, which CI does not run (it needs the `claude-safe:rust` image).
-
-Deferred (decided, not done):
-- Devs using `lp nav` more: the audit finds file rereads too rarely to be worth the push; revisit after phases 1 to 3.
-- Removing the local-model gate judge step when the model is down: it costs 0 s and only adds log noise; not worth a code path.
-
-### Pipeline hardening notes
-
-Decisions of the pipeline-hardening stage, one section per problem: `docs/decisions.md`.
+squash-merged once the GitHub `ci` workflow (`.github/workflows/ci.yml`) is green. Its `checks` job runs, in order:
+`scripts/dev.sh sync`, a gitleaks step for the binary-dependent tests, `scripts/dev.sh check`, `dead`, `sec`, `ccn`,
+`ruffbase`, `nolit`, `links`, shellcheck over the runner scripts, hadolint over the Dockerfile, the node test for the
+UX shots helper, and `scripts/dev.sh cov` with the coverage upload. Its `secrets` job runs gitleaks over the full
+history, and its `privacy` job runs the personal-address blocklist. Before opening the PR run the same
+checks locally: `scripts/dev.sh gate --ext` (`check`, `dead`, `sec`, `ccn`, `ruffbase`, `nolit`), then
+`scripts/dev.sh cov`. `check` also runs shellcheck and hadolint through `shlint`. `scripts/pr-gate.sh` (`cs-pr-gate`)
+adds the container suite, which CI does not run (it needs the `claude-safe:rust` image).
 
 ### Setting up a new machine
 

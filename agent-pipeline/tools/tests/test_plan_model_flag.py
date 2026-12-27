@@ -26,7 +26,7 @@ class PlanModelFlagTest(unittest.TestCase):
         pf = os.path.join(d, "p")
         with open(pf, "w", encoding="utf-8") as fh:
             fh.write("goal")
-        a = argparse.Namespace(dir=d, feature="f", prompt_file=pf, dry_run=False, model="opus")
+        a = argparse.Namespace(dir=d, feature="f", prompt_file=pf, dry_run=False, model="opus", usage="")
         seen = []
         with (
             mock.patch.object(plan_run, "session", side_effect=lambda a, c, m, p, tag: seen.append((m, tag)) or "DONE"),

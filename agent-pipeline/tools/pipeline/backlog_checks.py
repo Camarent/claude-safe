@@ -88,20 +88,14 @@ def wave_held(repo) -> bool:
 
 def wake_decision(facts: WakeFacts) -> Wake:
     """-> the first decision whose case holds, in the Wake order: paused, plan run lock, wave lock, open batch (foreign branch first), no entry, only blocked entries, dirty checkout, wrong branch, else start."""
-    if facts.paused:
-        return Wake.PAUSED
-    if facts.plan_locked:
-        return Wake.PLAN_LOCKED
-    if facts.wave_locked:
-        return Wake.WAVE_LOCKED
-    if facts.batch_open:
-        return Wake.FOREIGN_BRANCH if facts.foreign_branch else Wake.RESUME
-    if facts.open_entries == 0 and facts.blocked_entries == 0:
-        return Wake.NO_ENTRY
-    if facts.open_entries == 0:
-        return Wake.ONLY_BLOCKED
-    if facts.dirty:
-        return Wake.DIRTY
-    if not facts.on_release:
-        return Wake.WRONG_BRANCH
-    return Wake.START
+    cases = (
+        (facts.paused, Wake.PAUSED),
+        (facts.plan_locked, Wake.PLAN_LOCKED),
+        (facts.wave_locked, Wake.WAVE_LOCKED),
+        (facts.batch_open, Wake.FOREIGN_BRANCH if facts.foreign_branch else Wake.RESUME),
+        (facts.open_entries == 0 and facts.blocked_entries == 0, Wake.NO_ENTRY),
+        (facts.open_entries == 0, Wake.ONLY_BLOCKED),
+        (facts.dirty, Wake.DIRTY),
+        (not facts.on_release, Wake.WRONG_BRANCH),
+    )
+    return next((wake for holds, wake in cases if holds), Wake.START)

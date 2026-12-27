@@ -9,8 +9,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt
-from pipeline import worktree
+from pipeline import worktree, worktree_marks, worktree_merge
 from pipeline.configuration import STAGE_LOCK
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -44,7 +43,7 @@ class DriverLockMerge(unittest.TestCase):
         sh("-C", self.m, "add", "f")
         sh("-C", self.m, "commit", "-qm", "i")
         open(f"{self.t}/.work/s/{T1}.md", "w").write("Predicted paths: f")
-        wt.create(self.t, "s", T1)
+        worktree.create(self.t, "s", T1)
         self.lock = f"{self.t}/.work/s/{STAGE_LOCK}"
 
     def write_holder(self, pid):
@@ -56,23 +55,23 @@ class DriverLockMerge(unittest.TestCase):
         return child.pid
 
     def test_free_lock_lets_merge_proceed(self):
-        self.assertEqual(wt.merge(self.t, "s", T1), {".": "nothing"})
+        self.assertEqual(worktree_merge.merge(self.t, "s", T1), {".": "nothing"})
 
     def test_own_parent_pid_lets_merge_proceed(self):  # the driver runs `wt.py merge` as its child
         self.write_holder(os.getppid())
-        self.assertEqual(wt.merge(self.t, "s", T1), {".": "nothing"})
+        self.assertEqual(worktree_merge.merge(self.t, "s", T1), {".": "nothing"})
 
     def test_dead_holder_pid_counts_as_free(self):
         self.write_holder(self.dead_pid())
-        self.assertEqual(wt.merge(self.t, "s", T1), {".": "nothing"})
+        self.assertEqual(worktree_merge.merge(self.t, "s", T1), {".": "nothing"})
 
     def test_live_holder_blocks_merge_and_names_its_pid(self):
         # killed by the cleanup; the sleep never ends
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
         self.addCleanup(_reap, child)
         self.write_holder(child.pid)
-        with self.assertRaises(worktree.Blocked) as ctx:
-            wt.merge(self.t, "s", T1)
+        with self.assertRaises(worktree_marks.Blocked) as ctx:
+            worktree_merge.merge(self.t, "s", T1)
         self.assertIn(f"pid {child.pid}", str(ctx.exception))
         self.assertTrue(os.path.isdir(f"{self.t}/.wt/s/{T1}"))  # refused before any repo changed
 

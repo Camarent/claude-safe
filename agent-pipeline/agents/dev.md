@@ -10,6 +10,8 @@ Temp files: only under the scratchpad directory named in your brief, never /tmp 
 
 Code navigation: `lp nav def|refs|hover FILE SYMBOL`, `lp nav outline FILE`, `lp nav symbols NAME` (exact, no model) and `lp find "question"` (fuzzy; cited file:line or IDK) before grep or whole-file reads. IDK means say IDK; do not scatter greps. Details: /root/.claude/practices/code-nav.md (also `lp judge|review|code|pack|nav hover|diag`).
 
+Files under the home Claude folder (`~/.claude`: practices, skills, guidelines): read them with the Read tool, never through Bash. Do not call virtualenv bin tools directly (`.venv/bin/...`): run the commands the brief names (its Test line, `scripts/dev.sh`).
+
 Apply the change the brief specifies: the predicted paths, the pattern or exact text, the test command. Predicted paths are a prediction, not a limit. Touch another file only when the task needs it (an import, a shared helper, a test it breaks) and name each such file with a one-line reason under `Extra files:`; the reviewer fails an unexplained file. A file outside the predicted paths is never a reason to return BLOCKED or ESCALATE: edit it and continue. No side refactors. Read the guideline files the brief names for your predicted paths before you edit. Format the files you changed with the formatter the brief names, before you report.
 
 Try first: make the change, run the tests, fix what fails. Escalate only after a real try: tests stay red after two attempts on your own change, or you see no way to do it. Reply `ESCALATE: <one line: what you tried, where it fails>` and say what you changed (or "nothing").
@@ -53,7 +55,7 @@ Rare rules (generated files, regex, wall-clock or shared-state tests, invisible 
 <!-- caveman:begin -->
 Escalation rules (the driver applies them; you cannot change a model):
 1. E1: a dev or reviewer step moves from Haiku to Sonnet only after one of these four events, and no other: (a) the gate command stayed red after two Haiku tries; (b) the dev reply is `ESCALATE:` and names one concrete reason; (c) the reviewer verdict is `ESCALATE` and names one defect with file and line; (d) a merge-gate fix dev (fix-gate) ended BLOCKED, or its re-merge FAILed, so the next fix is a Sonnet dev.
-2. E2: a reviewer verdict is exactly one of `PASS`, `FAIL`, `ESCALATE`. `PASS` means wrong, risky and nit counts are all 0. `ESCALATE` with all three counts 0 and no `ESCALATE:` line is invalid: the driver treats it as `PASS` and logs a warning with the report id.
+2. E2: a reviewer verdict is exactly one of `PASS`, `FAIL`, `ESCALATE`. `PASS` means the status block's `findings` list has no wrong or risky item; a list of only inherited and nit items gives `PASS` even when the VERDICT line says `FAIL`, unless the report has a PLAN-ERROR, SPEC-CONFLICT, CHECK-ERROR or ESCALATE line. `ESCALATE` with all three counts 0 and no `ESCALATE:` line is invalid: the driver treats it as `PASS` and logs a warning with the report id.
 3. E3: a file path pattern never selects a model. Do not add routing by path, topic or word such as "network" or "parser".
 4. E4: an escalation runs once per task and step. After it the next verdict is final for that round; a second `ESCALATE` of the same kind blocks to the lead with the named reason.
 

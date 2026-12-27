@@ -24,7 +24,7 @@ def no_commit_ask(orch_events, mine):
     """-> the _no_commit_ask result for task t: the job HEAD is still SAME_HEAD, the events of the task are ORCH_EVENTS, its history MINE."""
     a = SimpleNamespace(stage="s", dir=".", orch_events=orch_events)
     with mock.patch.object(steps_dispatch, "job_heads", return_value=SAME_HEAD):
-        return steps_dispatch._no_commit_ask(a, {"id": "t"}, mine)
+        return steps_dispatch.no_commit_ask(a, {"id": "t"}, mine)
 
 
 class RetryFromReviewReruns(unittest.TestCase):

@@ -5,28 +5,14 @@ import shlex
 from collections.abc import Iterator
 
 from . import gitx, plan_files, pr_mode
-from .audit_format import _audit_prompt, _wb, audit_base, newest_findings, stage_range
-from .audit_sec import (  # re-exported: the sec trigger moved to audit_sec; callers and tests import these from audit_phases
-    _is_code_path as _is_code_path,
-)
-from .audit_sec import (
-    _is_test_path as _is_test_path,
-)
-from .audit_sec import (
-    _risky_hunk_line as _risky_hunk_line,
-)
-from .audit_sec import (
-    sec_audit_needed as sec_audit_needed,
-)
-from .audit_sec import (
-    sec_diff_hit as sec_diff_hit,
-)
-from .audit_sec import (
-    sec_path_hit as sec_path_hit,
-)
+from .audit_batch import COMBINED_FLAG, combined_audit, combined_clause
+from .audit_format import audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
+from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, opus_gap, sec_runs
+from .audit_sec import sec_audit_needed
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
-from .audit_web_phases import _has_ux_block, _ux_shots_step, ui_e2e_finding
-from .briefs import NAV, leads_for, read_head, tail
+from .audit_web_phases import has_ux_block, ui_e2e_finding, ux_shots_step
+from .briefs import leads_for, read_head, tail
+from .briefs_text import NAV
 from .configuration import (
     AUDIT_ESCALATE_SUFFIX,
     AUDITOR_ESCALATE,
@@ -35,7 +21,6 @@ from .configuration import (
     BLOCKED,
     CLEAN,
     CLEANUP_STEP,
-    DOCS_WRITES,
     DONE,
     ESCALATE,
     EV_REPORT,
@@ -44,7 +29,6 @@ from .configuration import (
     FIX_ROUNDS_MAX,
     FIXES,
     FRESHNESS_AUDITOR,
-    KIND_AUDIT,
     MODEL_HAIKU,
     MODEL_OPUS,
     MODEL_SONNET,
@@ -58,19 +42,19 @@ from .configuration import (
     allowed,
     tool_cmd,
 )
-from .configuration import (
-    SEC_AUDIT_PATHS as SEC_AUDIT_PATHS,  # re-export: the sec tests read it from audit_phases
-)
 from .entry import name_of_stage
 from .phase_context import brief_digest
-from .steps import history, last_verdict, step
-from .steps_fields import kind_of_task
+from .steps_history import history
+from .steps_phase import last_verdict, step
 from .util import append_event, paths, read_text, work_path, write_text
 
 
 def block_args(a, cfg, audit_dir) -> str:
-    """CLI args for audit_context.py: the plan-vs-changes file and the changed paths of the block (base..work branch), so only their rows are inlined; "" when git gives no paths."""
-    names = gitx.try_text(audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{_wb(a, cfg)}").splitlines()
+    """CLI args for audit_context.py: the plan-vs-changes file and the changed paths of the block (base..work branch),
+    so only their rows are inlined; "" when git gives no paths."""
+    names = gitx.try_text(
+        audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}"
+    ).splitlines()
     names = [n for n in names if n and "," not in n]
     if not names:
         return ""
@@ -88,7 +72,8 @@ FIX_CITE_NOTE = (
 
 
 def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
-    """Architect step that turns a failed check into fix tasks: appended to TASKS.md with a later `wave K:` line, then run by the normal waves (dev -> reviewer -> merger)."""
+    """Architect step that turns a failed check into fix tasks: appended to TASKS.md with a later `wave K:` line,
+    then run by the normal waves (dev -> reviewer -> merger)."""
     S = a.stage
     last_wave = max(t["wave"] for t in tasks)
     stage_dir = os.path.join(a.dir, WORK_DIR, S)
@@ -99,10 +84,12 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
         "architect",
         None,
         f"Stage {S}: {what} Reports: {', '.join(reports)}. Split what is wrong into fix tasks exactly as you plan a stage: append the entries "
-        f"to .work/{S}/TASKS.md in the format it already uses (task numbers after the last existing one, the driver chooses models, every task starts on Haiku), write the task-N.md files, and add ONE line "
+        f"to .work/{S}/TASKS.md in the format it already uses (task numbers after the last existing one, "
+        f"the driver chooses models, every task starts on Haiku), write the task-N.md files, and add ONE line "
         f"`wave {last_wave + 1}: task-a, task-b` (parallel only when they share no paths). Do not touch existing rows. Skip nits. "
         f"Every fix task file gets the header line `Audit-fix: yes` (the arch audit then never counts it as the stage's e2e task). "
-        f"If the report shows the tool or environment failed (browser did not start, server unreachable, toolchain missing) and not a defect in the change, plan nothing and reply BLOCKED."
+        f"If the report shows the tool or environment failed (browser did not start, server unreachable, toolchain missing) "
+        f"and not a defect in the change, plan nothing and reply BLOCKED."
         + digest
         + STALE_REPORT_NOTE.format(retry=f"{tool_cmd('orch.py')} retry {name_of_stage(S)} --step {STALE_RETRY_STEP}")
         + FIX_CITE_NOTE
@@ -115,15 +102,9 @@ def fix_step(a, tasks, sid, reports, what, key, why) -> dict:
     )
 
 
-def audit_report_name(task) -> str | None:
-    """-> the report file name of audit step TASK (`audit-sec-2`, `audit-arch-opus` -> audit-arch.md; the Opus rerun writes the first pass file), or None for a step that is no audit."""
-    if kind_of_task(task) != KIND_AUDIT:
-        return None
-    return task.removesuffix(AUDIT_ESCALATE_SUFFIX) + ".md"
-
-
 def save_audit_reply(stage_dir, task, reply) -> str | None:
-    """Save the auditor's reply as `audits/<report>` when the auditor left that file missing or empty, so a re-audit can read it. -> the path written, else None."""
+    """Save the auditor's reply as `audits/<report>` when the auditor left that file missing or empty,
+    so a re-audit can read it. -> the path written, else None."""
     name = audit_report_name(task)
     if not name or not (reply or "").strip():
         return None
@@ -171,11 +152,14 @@ def _audit_step(a, cfg, flags, has_audit_md, small, k, ag, ok, suffix="", why="a
     elif model == MODEL_OPUS:  # Opus from the effort flag: a logged route too (routing_log.unlogged_routes)
         why = f"route: audit effort high -> opus; {why}"
     audit_dir = audit_dir_of(a, cfg)
+    step_id = k + suffix + (AUDIT_ESCALATE_SUFFIX if esc else "")
     return step(
-        k + suffix + (AUDIT_ESCALATE_SUFFIX if esc else ""),
+        step_id,
         ag,
         model,
-        _audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir), findings=newest_findings(a, audit_dir)),
+        audit_prompt(a, cfg, flags, has_audit_md, k, ag, suffix, effort, esc, rng=stage_range(a, cfg, audit_dir), findings=newest_findings(a, audit_dir))
+        + combined_clause(flags, ag)
+        + nits_clause(a.dir, a.stage, ag, flags, audit_report_name(step_id)),  # the nits items routed to this audit
         ok,
         effort,
         why
@@ -193,7 +177,9 @@ def _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md):
             "tools-check",
             "script",
             None,
-            f"{tool_cmd('xtools.py')} check --install --proj {shlex.quote(audit_dir)} --needed-by {shlex.quote(os.path.join(audit_dir, cfg['audit_file']))} --stage-dir .work/{S}{' --browser' if flags['ui'] else ''} --report .work/{S}/audits/tools-check.md",
+            f"{tool_cmd('xtools.py')} check --install --proj {shlex.quote(audit_dir)} "
+            f"--needed-by {shlex.quote(os.path.join(audit_dir, cfg['audit_file']))} --stage-dir .work/{S}{' --browser' if flags['ui'] else ''} "
+            f"--report .work/{S}/audits/tools-check.md",
             {DONE},
             None,
             "before the audits: extra tools present",
@@ -205,7 +191,8 @@ def _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md):
                 "orphan-check",
                 "script",
                 None,
-                f"{tool_cmd('pipeline/plan_wiring_orphans.py')} --workspace {shlex.quote(os.path.abspath(a.dir))} --base {audit_base(a, cfg)} --out .work/{S}/audits/orphans.md",
+                f"{tool_cmd('pipeline/plan_wiring_orphans.py')} --workspace {shlex.quote(os.path.abspath(a.dir))} "
+                f"--base {audit_base(a, cfg)} --out .work/{S}/audits/orphans.md",
                 {DONE},
                 None,
                 "after the last wave: new source files that nothing imports, by script (a finding never blocks)",
@@ -239,7 +226,9 @@ def _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md):
                 "audit-context",
                 "script",
                 None,
-                f"{tool_cmd('audit/audit_context.py')} {shlex.quote(audit_dir)} --base {audit_base(a, cfg)} --head {_wb(a, cfg)} --out .work/{S}/audits/audit-context.md --workspace {shlex.quote(os.path.abspath(a.dir))}{block_args(a, cfg, audit_dir)} --verdict",
+                f"{tool_cmd('audit/audit_context.py')} {shlex.quote(audit_dir)} --base {audit_base(a, cfg)} "
+                f"--head {stage_work_branch(a, cfg)} --out .work/{S}/audits/audit-context.md "
+                f"--workspace {shlex.quote(os.path.abspath(a.dir))}{block_args(a, cfg, audit_dir)} --verdict",
                 {DONE},
                 None,
                 "before the audits: what changed and who uses it, by script (best effort)",
@@ -248,17 +237,24 @@ def _audit_tool_phases(a, cfg, flags, audit_dir, has_audit_md):
 
 
 def reaudit_context_steps(a, cfg, audit_dir, has_audit_md, suffix) -> list[dict]:
-    """-> script steps that rebuild audit-context.md (when AUDIT.md has audit tools) and plan-vs-changes.md after the fix commits, before the re-audit (step ids carry SUFFIX; same output files)."""
+    """-> script steps that rebuild audit-context.md (when AUDIT.md has audit tools) and plan-vs-changes.md
+    after the fix commits, before the re-audit (step ids carry SUFFIX; same output files)."""
     S = a.stage
-    base, head, out = audit_base(a, cfg), _wb(a, cfg), f".work/{S}/audits"
+    base, head, out = audit_base(a, cfg), stage_work_branch(a, cfg), f".work/{S}/audits"
     ws = shlex.quote(os.path.abspath(a.dir))
     sts = []
     if has_audit_md:
-        cmd = f"{tool_cmd('audit/audit_context.py')} {shlex.quote(audit_dir)} --base {base} --head {head} --out {out}/audit-context.md --workspace {ws}{block_args(a, cfg, audit_dir)} --verdict"
+        cmd = (
+            f"{tool_cmd('audit/audit_context.py')} {shlex.quote(audit_dir)} --base {base} --head {head} "
+            f"--out {out}/audit-context.md --workspace {ws}{block_args(a, cfg, audit_dir)} --verdict"
+        )
         sts.append(
             step("audit-context" + suffix, "script", None, cmd, {DONE}, None, "before the re-audit: context of the stage incl. the fix commits (best effort)")
         )
-    cmd = f"{tool_cmd('localmodel/plan_context.py')} stage {shlex.quote(audit_dir)} --stage-dir .work/{S} --base {base} --head {head} --out {out}/plan-vs-changes.md --workspace {ws} --verdict"
+    cmd = (
+        f"{tool_cmd('localmodel/plan_context.py')} stage {shlex.quote(audit_dir)} --stage-dir .work/{S} --base {base} "
+        f"--head {head} --out {out}/plan-vs-changes.md --workspace {ws} --verdict"
+    )
     sts.append(
         step("plan-vs-changes" + suffix, "script", None, cmd, {DONE}, None, "before the re-audit: planned tasks vs changed files after the fixes (best effort)")
     )
@@ -286,7 +282,7 @@ def _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad, rnd=1
     ]
     # After the fix tasks have run: every audit that said FIXES runs once more (-2); an audit that was CLEAN is never re-run.
     if any(k == "audit-ux" for k, _ in bad):
-        yield [_ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
+        yield [ux_shots_step(a, audit_dir, f"ux-shots{suffix}", "after the fixes: fresh screenshots for the ux re-check")]
     yield reaudit_context_steps(a, cfg, audit_dir, has_audit_md, suffix)
     yield [
         _audit_step(
@@ -308,7 +304,9 @@ def _fix_phases(a, cfg, flags, tasks, audit_dir, has_audit_md, small, bad, rnd=1
 
 
 def stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, rnd) -> list[dict]:
-    """Before fix plan ROUND (1 or 2): the BAD audits whose report names an older stage head are re-run on the current head (retry event first, so the step's history restarts). -> the re-run steps, [] when the fix plan may run (every report current, or the plan already ran)."""
+    """Before fix plan ROUND (1 or 2): the BAD audits whose report names an older stage head are re-run
+    on the current head (retry event first, so the step's history restarts).
+    -> the re-run steps, [] when the fix plan may run (every report current, or the plan already ran)."""
     suffix = "" if rnd == 1 else f"-{rnd}"  # suffix of the reports that asked for these fixes, as in _fix_phases
     if any(e["ev"] == EV_REPORT for e in history(evs, f"fix-plan-{rnd}")):
         return []
@@ -329,11 +327,13 @@ def stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, rnd) -> list[dict]
     ]
 
 
-def _first_audits(a, cfg, audit_dir, has_ux):
-    """The audits that run in parallel with arch on the first pass: sec unless `sec_audit_paths` rules it out, ux when it applies, the docs freshness audit once per feature (its finish phase)."""
+def _first_audits(a, cfg, audit_dir, has_ux, combined=False):
+    """The audits that run in parallel with arch on the first pass: sec unless the combined small-batch audit
+    covers it or `sec_audit_paths` rules it out, ux when it applies, the docs freshness audit once per feature
+    (its finish phase)."""
     fresh = cfg.get("docs_fresh_audit") and plan_files.is_finish_dir(a.stage.split("/")[-1])
     return (
-        ([("audit-sec", "sec-auditor")] if sec_audit_needed(a, cfg, audit_dir) else [])
+        ([("audit-sec", "sec-auditor")] if not combined and sec_audit_needed(a, cfg, audit_dir) else [])
         + ([("audit-ux", "ux-reviewer")] if has_ux else [])
         + ([("audit-fresh", FRESHNESS_AUDITOR)] if fresh else [])
     )
@@ -361,7 +361,8 @@ def _escalated_steps(a, cfg, flags, has_audit_md, small, evs, kinds):
 
 
 def audit_verdict(evs, k) -> str | None:
-    """-> the verdict that counts for audit K: the Opus rerun's when the first pass escalated, else the first pass's. None when the owner skipped audit K (its newest event is a skip): no fix round for it."""
+    """-> the verdict that counts for audit K: the Opus rerun's when the first pass escalated, else the first pass's.
+    None when the owner skipped audit K (its newest event is a skip): no fix round for it."""
     h = history(evs, k)
     if h and h[-1]["ev"] == EV_SKIP:
         return None
@@ -384,14 +385,16 @@ def _scans_phase(a, cfg):
 
 
 def _pr_alerts_phase(a):
-    """Best-effort script step before the audits: the open alerts of the stage's changed files, by script; only when the stage has a PR (informational, never blocks)."""
+    """Best-effort script step before the audits: the open alerts of the stage's changed files, by script;
+    only when the stage has a PR (informational, never blocks)."""
     if pr_mode.pr_active(a):
         yield [
             step(
                 "pr-alerts",
                 "script",
                 None,
-                f"{tool_cmd('pipeline/pr_findings_audit.py')} --dir {shlex.quote(a.dir)} --stage {a.stage} --name {shlex.quote(getattr(a, 'feature', None) or a.stage)} --out .work/{a.stage}/audits/pr-alerts.md",
+                f"{tool_cmd('pipeline/pr_findings_audit.py')} --dir {shlex.quote(a.dir)} --stage {a.stage} "
+                f"--name {shlex.quote(getattr(a, 'feature', None) or a.stage)} --out .work/{a.stage}/audits/pr-alerts.md",
                 {DONE},
                 None,
                 "before audit-sec: open alerts of the changed files, by script (best effort, never blocks)",
@@ -410,17 +413,6 @@ def _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside=()):
     esc = _escalated_steps(a, cfg, flags, has_audit_md, small, evs, [*first, arch])
     if esc:
         yield esc
-
-
-def docs_overlap(writes, reads) -> bool:
-    """True when a path the docs writer edits (a file, or a folder written `dir/`) is among the paths READS that an auditor reads."""
-    return any(r == w or (w.endswith("/") and r.startswith(w)) for w in writes for r in reads)
-
-
-def docs_beside_audits(a, cfg, audit_dir, writes=DOCS_WRITES) -> bool:
-    """True when final-docs may start together with the audits: the stage diff (base..work branch) holds no file the docs writer edits. An unreadable or empty diff keeps them serial."""
-    names = gitx.try_text(audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", f"{audit_base(a, cfg)}...{_wb(a, cfg)}").splitlines()
-    return bool(names) and not docs_overlap(writes, names)
 
 
 def _small_fix(tasks, flags) -> bool:
@@ -458,10 +450,13 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
             )
         ]
         return
-    has_ux = _has_ux_block(flags, audit_md)
-    first = _first_audits(a, cfg, audit_dir, has_ux)
+    combined = combined_audit(a, cfg, tasks)  # small batch: one arch audit for all; read by _audit_step through the flags
+    flags = {**flags, COMBINED_FLAG: combined}
+    has_ux = has_ux_block(flags, audit_md)
+    first = _first_audits(a, cfg, audit_dir, has_ux, combined)
     kinds = [*first, ("audit-arch", "arch-auditor")]
-    small = _small_fix(tasks, flags)
+    flags = {**flags, SEC_RUNS_FLAG: sec_runs(first)}  # read by _audit_step: the nits items of audit-sec
+    small = not combined and _small_fix(tasks, flags)  # the combined audit is never lowered to Haiku
 
     has_audit_md = "```audit-tools" in audit_md
 
@@ -469,8 +464,18 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
     yield from _scans_phase(a, cfg)
     yield from _pr_alerts_phase(a)
     if has_ux:
-        yield [_ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
+        yield [ux_shots_step(a, audit_dir, "ux-shots", "before ux-reviewer: screenshots and layout numbers by script")]
     yield from _audit_passes(a, cfg, flags, has_audit_md, small, evs, first, beside)
+    opus_left = opus_gap(evs, kinds)  # the Opus rerun left the gap: run it again
+    nits = nits_rerun(
+        paths(a)[1],
+        evs,
+        kinds,
+        lambda k, ag: _audit_step(a, cfg, flags, has_audit_md, small, k, ag, {CLEAN, FIXES}, "", "nits items without an answer: re-run once", k in opus_left),
+    )
+    if nits:  # the free re-run of an audit that left a nits item unanswered: the fix round waits for it
+        yield nits
+        return
     bad = [(k, ag) for k, ag in kinds if audit_verdict(evs, k) == "FIXES"]
     if bad:
         rerun = stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, 1)  # the fix plan starts only on a report of the current head

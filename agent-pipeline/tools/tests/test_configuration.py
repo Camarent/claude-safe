@@ -1,5 +1,6 @@
 """configuration.project(): defaults, pipeline.json overlay, broken file ignored."""
 
+import importlib
 import json
 import os
 import subprocess
@@ -11,6 +12,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import configuration as cfg
+
+project_mod = importlib.import_module("pipeline.configuration.project")
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -51,7 +54,7 @@ class ProjectCacheTest(unittest.TestCase):
         first = cfg.project(d)
         first["test_env"]["X"] = "changed"
         self.assertEqual(cfg.project(d)["test_env"], {"X": "1"})
-        self.assertEqual(len(cfg._PROJECT_CACHE), 1)
+        self.assertEqual(len(project_mod._PROJECT_CACHE), 1)
 
     def test_edited_pipeline_json_is_read_again(self):
         d = tracked_mkdtemp()
@@ -64,9 +67,9 @@ class ProjectCacheTest(unittest.TestCase):
     def test_clear_cache_forgets_results(self):
         d = tracked_mkdtemp()
         cfg.project(d)
-        self.assertTrue(cfg._PROJECT_CACHE)
+        self.assertTrue(project_mod._PROJECT_CACHE)
         cfg.clear_cache()
-        self.assertFalse(cfg._PROJECT_CACHE)
+        self.assertFalse(project_mod._PROJECT_CACHE)
 
     def test_git_derived_release_branch_follows_repo_in_process(self):
         # no clear_cache(): the git-detected release branch must track the repo HEAD, not the first answer
@@ -81,7 +84,7 @@ class ProjectCacheTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "-b", "trunk", d], check=True)
         Path(d, "pipeline.json").write_text(json.dumps({"branch_release": "main"}))
         self.assertEqual(cfg.project(d)["branch_release"], "main")
-        self.assertEqual(len(cfg._PROJECT_CACHE), 1)
+        self.assertEqual(len(project_mod._PROJECT_CACHE), 1)
         subprocess.run(["git", "-C", d, "branch", "-m", "trunk", "develop"], check=True)
         self.assertEqual(cfg.project(d)["branch_release"], "main")
 

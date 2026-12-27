@@ -7,8 +7,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt
-from pipeline import briefs, linkguard
+from pipeline import briefs, linkguard, worktree, worktree_base, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 ADD = "wt.py add-repo --stage s --task task-2 --repo"
@@ -48,7 +47,7 @@ class LinkGuardTest(unittest.TestCase):
             f.write("workspace/*\n")  # a link stays only where git ignores it
         open(f"{self.t}/.work/s/task-1.md", "w").write("Predicted paths: workspace/c/f")
         open(f"{self.t}/.work/s/task-2.md", "w").write("Predicted paths: src/x")
-        self.r = wt.create(self.t, "s", "task-2")
+        self.r = worktree.create(self.t, "s", "task-2")
         self.link = f"{self.r['root']}/workspace/c"
 
     def check(self):
@@ -186,10 +185,10 @@ class LinkGuardTest(unittest.TestCase):
         linkguard.snapshot(self.t, "s", "task-2")
         base = os.path.join(os.path.dirname(self.r["root"]), "linkbase.json")
         self.assertTrue(os.path.exists(base))
-        wt.remove(self.t, "s", "task-2")
+        worktree_merge.remove(self.t, "s", "task-2")
         self.assertFalse(os.path.exists(base))
         self.assertFalse(os.path.exists(os.path.dirname(self.r["root"])))  # and the job folder goes with it
-        r = wt.create(self.t, "s", "task-2")  # the same id again: a fresh job
+        r = worktree.create(self.t, "s", "task-2")  # the same id again: a fresh job
         open(f"{self.c}/g", "w").write("edit after the old job")
         linkguard.snapshot(self.t, "s", "task-2")
         self.assertEqual(linkguard.check(self.t, "s", TASK_TWO, ADD), "")  # not blamed on the new dev
@@ -223,14 +222,14 @@ class LinkGuardTest(unittest.TestCase):
         self.assertEqual(open(f"{self.c}/a1.txt").read(), "lead edit")  # the pattern did not reach it
 
     def test_git_state_errors_leave_no_snapshot(self):
-        real = linkguard.git
+        real = worktree_base.git
 
         def flaky(repo, *args, **kw):
             if args[:2] == ("rev-parse", "HEAD"):
                 raise RuntimeError("git timed out")
             return real(repo, *args, **kw)
 
-        with unittest.mock.patch.object(linkguard, "git", side_effect=flaky):
+        with unittest.mock.patch.object(worktree_base, "git", side_effect=flaky):
             linkguard.snapshot(self.t, "s", "task-2")
         self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.r["root"]), "linkbase.json")))  # not a wrong baseline
 
@@ -241,32 +240,32 @@ class LinkGuardTest(unittest.TestCase):
         open(f"{d}/f", "w").write("x")
         sh("-C", d, "add", "f")
         sh("-C", d, "commit", "-qm", "i")
-        wt.create(self.t, "s", "task-2")  # links workspace/d too
+        worktree.create(self.t, "s", "task-2")  # links workspace/d too
         linkguard.snapshot(self.t, "s", "task-2")
         base = os.path.join(os.path.dirname(self.r["root"]), "linkbase.json")
         os.remove(base)
         linkguard.snapshot(self.t, "s", "task-2")
         open(f"{self.link}/f", "w").write("edit c")
         open(f"{d}/f", "w").write("edit d")
-        real = linkguard.git
+        real = worktree_base.git
 
         def flaky(repo, *args, **kw):
             if repo == d and args[:1] == ("rev-parse",) and "HEAD" in args:
                 raise RuntimeError("git timed out")
             return real(repo, *args, **kw)
 
-        with unittest.mock.patch.object(linkguard, "git", side_effect=flaky):
+        with unittest.mock.patch.object(worktree_base, "git", side_effect=flaky):
             note = self.check()
         self.assertIn("workspace/c/f", note)
         self.assertEqual(open(f"{d}/f").read(), "edit d")  # the repo git could not answer for is left alone
 
     def test_git_that_cannot_answer_gives_no_verdict_and_no_crash(self):
-        with unittest.mock.patch.object(linkguard, "git", side_effect=RuntimeError("git timed out")):
+        with unittest.mock.patch.object(worktree_base, "git", side_effect=RuntimeError("git timed out")):
             linkguard.snapshot(self.t, "s", "task-2")
             self.assertEqual(self.check(), "")
 
     def test_a_task_that_lists_the_repo_is_not_guarded(self):
-        r = wt.create(self.t, "s", "task-1")
+        r = worktree.create(self.t, "s", "task-1")
         linkguard.snapshot(self.t, "s", "task-1")
         open(f"{r['repos']['workspace/c']}/f", "w").write("edit in its own worktree")
         self.assertEqual(linkguard.check(self.t, "s", TASK_ONE, ADD), "")

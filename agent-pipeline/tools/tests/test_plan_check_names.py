@@ -1,4 +1,4 @@
-"""plan_check split: every name plan_check.py defined or still imported at HEAD before the split stays importable from pipeline.plan_check."""
+"""plan_check split: plan_check.py is no longer a facade. Its only public name is errors_of; every other name it used to re-export is read from its owner module."""
 
 import os
 import sys
@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import plan_check
 
-# Top-level names of plan_check.py before the split (list from the ast at 989ec39), all re-exported from plan_check.py.
+# Top-level names of plan_check.py before the split (list from the ast at 989ec39), all re-exported from plan_check.py until the facade was removed.
 NAMES = [
     "fnmatch",
     "os",
@@ -105,13 +105,13 @@ NAMES = [
     "path_problem",
     "variables",
     "read_flows",
-    "_lint",
+    "lint",
     "ANCHOR_RE",
-    "_workspace",
+    "workspace",
     "_work_root",
-    "_in_work_root",
+    "in_work_root",
     "repo_of",
-    "_repo_root",
+    "repo_root",
     "TEST_FILE_RE",
     "SYMBOL_RE",
     "SKIP_DIRS",
@@ -120,11 +120,11 @@ NAMES = [
     "check_test_refs",
     "check_test_globs",
     "CREATE_RE",
-    "_created_names",
+    "created_names",
     "_exists_hit",
     "check_exists",
     "CITE_LINE_FIELDS",
-    "_in_tree",
+    "in_tree",
     "check_cite_exists",
     "check_test_commands",
     "LEAD_MARK",
@@ -148,22 +148,21 @@ NAMES = [
     "check_refs",
     "_preflight_denied",
     "_task_file_problems",
-    "_overlap_problems",
-    "_listings",
+    "overlap_problems",
+    "listings",
     "shared_warnings",
     "registry_problems",
-    "_stage_produced",
+    "stage_produced",
     "PUBLISH_PROBLEM_PREFIX",
     "_publish_scope",
     "_feature_paths",
     "publish_problems",
     "UX_FLOWS_WARN_PREFIX",
     "ux_flows_findings",
-    "_limit_problems",
+    "limit_problems",
     "check_stage",
-    "_carried_problems",
+    "carried_problems",
     "GATE_RE",
-    "errors_of",
     "ci_drift_warnings",
     "phase_size_problems",
     "is_shell",
@@ -205,9 +204,13 @@ NAMES = [
 
 
 class PlanCheckNamesTest(unittest.TestCase):
-    def test_every_head_name_importable(self):
-        missing = [name for name in NAMES if not hasattr(plan_check, name)]
-        self.assertEqual(missing, [])
+    def test_facade_re_exports_no_name(self):
+        """No former re-export is still on plan_check: callers name the owner module."""
+        leaked = [name for name in NAMES if hasattr(plan_check, name)]
+        self.assertEqual(leaked, [])
+
+    def test_errors_of_stays_on_plan_check(self):
+        self.assertTrue(callable(plan_check.errors_of))
 
     def test_name_list_is_unique(self):
         self.assertEqual(len(NAMES), len(set(NAMES)))

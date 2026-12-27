@@ -4,7 +4,7 @@ the `bash` tool is confined by safeshell (read-only commands only)."""
 
 import os
 
-import agent_files
+from localmodel import agent_files, agent_files_rules
 
 
 def explore(repos, request, log=None, post=None, run=None, leads=""):
@@ -17,9 +17,9 @@ def explore(repos, request, log=None, post=None, run=None, leads=""):
     live = {n: r for n, r in repos.items() if os.path.isdir(r)}
     if not live:
         return None
-    agent_files.BOXES.clear()
-    agent_files.BOXES.update(live)
+    agent_files_rules.BOXES.clear()
+    agent_files_rules.BOXES.update(live)
     try:
         return agent_files.agent_files(live, request, log=log, arch=agent_files.arch_map(live), leads=leads, **kw)
     finally:
-        agent_files.BOXES.clear()
+        agent_files_rules.BOXES.clear()

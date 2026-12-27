@@ -8,8 +8,7 @@ import unittest.mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
-import wt
-from pipeline import util
+from pipeline import util, worktree, worktree_marks, worktree_merge
 from pipeline.configuration import DEV, DONE, EV_DISPATCH, EV_REPORT, EV_RETRY, FAIL, ORCH_LOG, SCRIPT, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -47,63 +46,63 @@ class SettledJobTest(unittest.TestCase):
         util.append_event(os.path.join(self.t, WORK_DIR, STAGE, ORCH_LOG), ev)
 
     def _job_with_commit(self, task, name):
-        r = wt.create(self.t, STAGE, task)
+        r = worktree.create(self.t, STAGE, task)
         with open(f"{r['root']}/{name}", "w") as f:
             f.write(task)
-        wt.commit(self.t, STAGE, task, f"feat(x): add {name}")
+        worktree_merge.commit(self.t, STAGE, task, f"feat(x): add {name}")
 
     def test_created_job_never_dispatched_is_not_settled(self):
-        wt.create(self.t, STAGE, T1)
-        self.assertFalse(wt.settled_job(self.t, STAGE, T1))
+        worktree.create(self.t, STAGE, T1)
+        self.assertFalse(worktree_merge.settled_job(self.t, STAGE, T1))
 
     def test_dispatched_job_without_done_report_is_not_settled(self):
-        wt.create(self.t, STAGE, T1)
+        worktree.create(self.t, STAGE, T1)
         self._log({"ev": EV_DISPATCH, "id": "d1", "task": T1, "role": DEV})
-        self.assertFalse(wt.settled_job(self.t, STAGE, T1))
+        self.assertFalse(worktree_merge.settled_job(self.t, STAGE, T1))
 
     def test_failed_dev_report_does_not_settle_empty_job(self):
-        wt.create(self.t, STAGE, T1)
+        worktree.create(self.t, STAGE, T1)
         self._log({"ev": EV_DISPATCH, "id": "d1", "task": T1, "role": DEV})
         self._log({"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": "FAIL"})
-        self.assertFalse(wt.settled_job(self.t, STAGE, T1))
+        self.assertFalse(worktree_merge.settled_job(self.t, STAGE, T1))
 
     def test_script_done_report_does_not_settle_empty_job(self):
-        wt.create(self.t, STAGE, T1)
+        worktree.create(self.t, STAGE, T1)
         self._log({"ev": EV_REPORT, "id": "r1", "task": T1, "role": SCRIPT, "verdict": DONE})
-        self.assertFalse(wt.settled_job(self.t, STAGE, T1))
+        self.assertFalse(worktree_merge.settled_job(self.t, STAGE, T1))
 
     def test_dev_done_report_settles_empty_job(self):
-        wt.create(self.t, STAGE, T1)
+        worktree.create(self.t, STAGE, T1)
         self._log({"ev": EV_DISPATCH, "id": "d1", "task": T1, "role": DEV})
         self._log({"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": DONE})
-        self.assertTrue(wt.settled_job(self.t, STAGE, T1))
+        self.assertTrue(worktree_merge.settled_job(self.t, STAGE, T1))
 
     def test_dev_done_then_later_script_fail_does_not_settle_empty_job(self):
-        wt.create(self.t, STAGE, T1)
+        worktree.create(self.t, STAGE, T1)
         self._log({"ev": EV_DISPATCH, "id": "d1", "task": T1, "role": DEV})
         self._log({"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": DONE})
         self._log({"ev": EV_REPORT, "id": "s1", "task": T1, "role": SCRIPT, "verdict": FAIL})
-        self.assertFalse(wt.settled_job(self.t, STAGE, T1))
+        self.assertFalse(worktree_merge.settled_job(self.t, STAGE, T1))
 
     def test_dev_done_then_retry_then_dev_done_settles_empty_job(self):
-        wt.create(self.t, STAGE, T1)
+        worktree.create(self.t, STAGE, T1)
         self._log({"ev": EV_DISPATCH, "id": "d1", "task": T1, "role": DEV})
         self._log({"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": DONE})
         self._log({"ev": EV_REPORT, "id": "s1", "task": T1, "role": SCRIPT, "verdict": FAIL})
         self._log({"ev": EV_RETRY, "id": "k1", "task": T1})
         self._log({"ev": EV_DISPATCH, "id": "d2", "task": T1, "role": DEV})
         self._log({"ev": EV_REPORT, "id": "r2", "task": T1, "role": DEV, "verdict": DONE})
-        self.assertTrue(wt.settled_job(self.t, STAGE, T1))
+        self.assertTrue(worktree_merge.settled_job(self.t, STAGE, T1))
 
     def test_dev_done_then_script_fail_keeps_empty_job_worktree_through_wave_merge(self):
         self._job_with_commit(T1, "a")
-        wt.create(self.t, STAGE, T2)
+        worktree.create(self.t, STAGE, T2)
         with open(f"{self.t}/{WORK_DIR}/{STAGE}/{T2}.md", "w") as f:
             f.write("Predicted paths: src/x\nTest: test -f src/x")
         self._log({"ev": EV_DISPATCH, "id": "d2", "task": T2, "role": DEV})
         self._log({"ev": EV_REPORT, "id": "r2", "task": T2, "role": DEV, "verdict": DONE})
         self._log({"ev": EV_REPORT, "id": "s2", "task": T2, "role": SCRIPT, "verdict": FAIL})
-        self.assertFalse(wt.settled_job(self.t, STAGE, T2))
+        self.assertFalse(worktree_merge.settled_job(self.t, STAGE, T2))
         t2_root = f"{self.t}/.wt/{STAGE}/{T2}"
         v, text = merge_wave.run(self.t, STAGE, [T1])
         self.assertEqual(v, DONE, text)
@@ -115,16 +114,16 @@ class SettledJobTest(unittest.TestCase):
             f.write(T1)
         sh("-C", self.m, "add", "a")
         sh("-C", self.m, "commit", "-qm", "squash a")
-        self.assertTrue(wt.settled_job(self.t, STAGE, T1))
+        self.assertTrue(worktree_merge.settled_job(self.t, STAGE, T1))
 
     def test_marked_merged_job_is_settled_without_log(self):
-        wt.create(self.t, STAGE, T1)
-        wt.mark_merged(self.t, STAGE, T1)
-        self.assertTrue(wt.settled_job(self.t, STAGE, T1))
+        worktree.create(self.t, STAGE, T1)
+        worktree_marks.mark_merged(self.t, STAGE, T1)
+        self.assertTrue(worktree_merge.settled_job(self.t, STAGE, T1))
 
     def test_wave_merge_keeps_undispatched_empty_job_worktree(self):
         self._job_with_commit(T1, "a")
-        wt.create(self.t, STAGE, T2)
+        worktree.create(self.t, STAGE, T2)
         with open(f"{self.t}/{WORK_DIR}/{STAGE}/{T2}.md", "w") as f:
             f.write("Predicted paths: src/x\nTest: test -f src/x")
         t2_root = f"{self.t}/.wt/{STAGE}/{T2}"

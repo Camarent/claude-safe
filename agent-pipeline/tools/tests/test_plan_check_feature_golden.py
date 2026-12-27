@@ -1,4 +1,4 @@
-"""Characterization: exact problem lists of plan_check.check_feature / check_test_refs for synthetic plans.
+"""Characterization: exact problem lists of plan_check_feature.check_feature / check_test_refs for synthetic plans.
 
 Golden file: plan_check_feature_golden.json (re-record with `python3 tests/test_plan_check_feature_golden.py --record`)."""
 
@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_feature, plan_check_task
 from pipeline.plan_files import PHASE_HEAD
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,7 +90,7 @@ def run_feature(case):
             os.makedirs(os.path.join(fdir, "phases", d))
         for rel, text in extra.items():
             put(fdir, rel, text)
-        n, probs = plan_check.check_feature(argparse.Namespace(dir=root, feature="f"), fdir)
+        n, probs = plan_check_feature.check_feature(argparse.Namespace(dir=root, feature="f"), fdir)
         return [n] + [p.replace(root, "ROOT") for p in probs]
     finally:
         shutil.rmtree(root, True)
@@ -103,7 +103,7 @@ def run_refs(case):
         put(root, "task-1.md", text)
         for rel, body in files.items():
             put(root, rel, body)
-        return plan_check.check_test_refs(root, "task-1", root)
+        return plan_check_task.check_test_refs(root, "task-1", root)
     finally:
         shutil.rmtree(root, True)
 

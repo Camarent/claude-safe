@@ -1,4 +1,4 @@
-"""providers.route: the provider settings, the config errors and the routes seeded from docs/trials/mistral-routing.md."""
+"""providers.route: the provider settings, the config errors and the PROVIDER_ROUTES rows."""
 
 import os
 import sys
@@ -7,13 +7,11 @@ import unittest
 from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROOT = os.path.abspath(os.path.join(TOOLS, "..", ".."))
 sys.path.insert(0, TOOLS)
 
 from pipeline import providers
 from pipeline.configuration import literals
 
-TRIAL_DOC = os.path.join(ROOT, "docs", "trials", "mistral-routing.md")
 PROVIDER_KEYS = (
     "PROVIDERS",
     "PROVIDER_FALLBACK",
@@ -25,8 +23,6 @@ PROVIDER_KEYS = (
     "VIBE_MAX_PARALLEL",
     "VIBE_TOOL_MAP",
 )
-# the trial table's role names that differ from the route role: plan-fix copies the fix-plan row
-TRIAL_ROLE_OF = {"plan-fix": "fix-plan"}
 
 
 class RouterTest(unittest.TestCase):
@@ -117,42 +113,7 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(literals.tool_setting("VIBE_RETRIES"), 3)
 
 
-def _trial_rows():
-    """-> the trial table rows keyed by (role, tier), each as a dict of the route fields (n/a tier = None)."""
-    rows = {}
-    with open(TRIAL_DOC, encoding="utf-8") as f:
-        for line in f:
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if len(cells) != 7 or cells[0] == "role" or cells[0].startswith("---"):
-                continue
-            if cells[0] == "usage-limit fallback":  # the fallback row: PROVIDER_FALLBACK, not a route
-                continue
-            tier = None if cells[1] == "n/a" else int(cells[1])
-            rows[(cells[0], tier)] = {
-                "model": cells[2],
-                "reasoning": cells[3],
-                "max_turns": int(cells[4]),
-                "max_price": float(cells[5]),
-                "time_limit": int(cells[6]),
-            }
-    return rows
-
-
-class TrialSeedTest(unittest.TestCase):
-    def test_routes_match_trial_table(self):
-        trial = _trial_rows()
-        for row in literals.PROVIDER_ROUTES:
-            route = dict(zip(providers.ROUTE_FIELDS, row, strict=True))
-            role = str(route["role"])
-            key = (TRIAL_ROLE_OF.get(role, role), route["tier"])
-            self.assertIn(key, trial, f"route row {route['role']} tier {route['tier']} has no trial row")
-            want = trial[key]
-            self.assertEqual(
-                (route["model"], route["reasoning"], route["max_turns"], route["max_price"], route["time_limit"]),
-                (want["model"], want["reasoning"], want["max_turns"], want["max_price"], want["time_limit"]),
-                route["role"],
-            )
-
+class RouteRowsTest(unittest.TestCase):
     def test_the_four_trial_roles_are_routed(self):
         routed = {(row[0], row[1]) for row in literals.PROVIDER_ROUTES}
         for key in (("dev", 2), ("final-docs", None), ("plan-reviewer", None), ("fix-plan", None)):

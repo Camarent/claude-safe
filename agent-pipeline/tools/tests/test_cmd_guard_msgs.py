@@ -51,6 +51,13 @@ class CmdGuardMessagesTest(unittest.TestCase):
         self.assertIn("Write absolute paths", why)
         self.assertIn("no variable assignment before a command", why)
 
+    def test_busy_loop_message_names_end_turn_not_monitor(self):  # C2: the loop refusal names no Monitor tool
+        rule, why = cmd_guard.verdict_rule("while true; do :; done")
+        self.assertEqual(rule, "busy_loop")
+        self.assertNotIn("Monitor", why)
+        self.assertIn("end the turn", why)
+        self.assertIn("`until <test>; do sleep <seconds>; done`", why)
+
     def test_cd_git_message_names_git_c_form(self):  # C1: cd deny names git -C DIR
         rule, why = cmd_guard.verdict_rule("cd /x && git status")
         self.assertEqual(rule, "cd_git")

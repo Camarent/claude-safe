@@ -5,7 +5,7 @@ import re
 
 from . import gitx
 from .configuration import QUOTE_MIN_LEN, QUOTE_MISSING_PREFIX, QUOTE_WORDS
-from .plan_check_task import _repo_root
+from .plan_check_task import repo_root
 from .task_text import lines
 from .util import read_text
 
@@ -41,7 +41,7 @@ def _creates(body, text) -> bool:
 
 def check_quotes(d, ents, repo=None) -> list[str]:
     """`quote-missing:` errors for the entries of ENTS whose Done quotes a message that no tracked file of REPO holds and that the task text does not create."""
-    repo = repo or _repo_root(d)
+    repo = repo or repo_root(d)
     probs = []
     for e in ents:
         text = _text(d, e["id"])

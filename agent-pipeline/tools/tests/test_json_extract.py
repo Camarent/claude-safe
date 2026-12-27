@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import audit_parsers
-from localmodel import askmodel, localdev
+from localmodel import askmodel, localdev_pack
 
 
 class JsonExtractTest(unittest.TestCase):
@@ -19,11 +19,11 @@ class JsonExtractTest(unittest.TestCase):
         self.assertEqual(askmodel.jsonobj('{"a":\n1}'), {"a": 1})  # DOTALL
 
     def test_parse_json_obj_first(self):
-        self.assertEqual(localdev.parse_json_obj('{"a": 1} and {"b": 2}'), {"a": 1})
-        self.assertEqual(localdev.parse_json_obj('{x} {"b": 2}'), {"b": 2})
-        self.assertIsNone(localdev.parse_json_obj("no json { here"))
-        self.assertIsNone(localdev.parse_json_obj("[1, 2]"))
-        self.assertIsNone(localdev.parse_json_obj(None))
+        self.assertEqual(localdev_pack.parse_json_obj('{"a": 1} and {"b": 2}'), {"a": 1})
+        self.assertEqual(localdev_pack.parse_json_obj('{x} {"b": 2}'), {"b": 2})
+        self.assertIsNone(localdev_pack.parse_json_obj("no json { here"))
+        self.assertIsNone(localdev_pack.parse_json_obj("[1, 2]"))
+        self.assertIsNone(localdev_pack.parse_json_obj(None))
 
     def test_json_doc(self):
         self.assertEqual(audit_parsers.json_doc(" [1, 2] "), [1, 2])

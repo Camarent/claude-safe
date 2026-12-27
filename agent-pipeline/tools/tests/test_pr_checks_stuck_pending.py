@@ -52,8 +52,8 @@ def checks(*rows):
 
 class StuckPendingCheck(unittest.TestCase):
     def pr_checks(self, table):
-        with mock.patch.object(pr_base, "_run", fake({**HEAD, **table})):
-            return pr_checks._pr_checks(".", {}, "b")
+        with mock.patch.object(pr_base, "run", fake({**HEAD, **table})):
+            return pr_checks.pr_checks(".", {}, "b")
 
     def test_stuck_check_with_success_workflow_run_is_settled(self):
         c = self.pr_checks({"gh run list": runs({"name": "build", "status": "completed", "conclusion": "success"}), "gh api": checks(stuck_check())})
@@ -75,8 +75,8 @@ class StuckPendingCheck(unittest.TestCase):
 
     def test_settled_check_is_dropped_from_head_runs(self):
         table = {**HEAD, "gh run list": runs({"name": "build", "status": "completed", "conclusion": "success"}), "gh api": checks(stuck_check())}
-        with mock.patch.object(pr_base, "_run", fake(table)):
-            rows = pr_checks._head_runs(".", {}, "sha")
+        with mock.patch.object(pr_base, "run", fake(table)):
+            rows = pr_checks.head_runs(".", {}, "sha")
         self.assertEqual([x["name"] for x in rows], ["build"])
         self.assertEqual(rows[0]["status"], "COMPLETED")
 
@@ -101,8 +101,8 @@ class CancelledRuns(unittest.TestCase):
 
     def pr_checks(self, head, table, sha=None):
         full = {"gh pr view b --json headRefOid": head_at(head), "gh repo view": R(0, '{"nameWithOwner": "o/r"}'), **table}
-        with mock.patch.object(pr_base, "_run", fake(full)):
-            return pr_checks._pr_checks(".", {}, "b", sha=sha)
+        with mock.patch.object(pr_base, "run", fake(full)):
+            return pr_checks.pr_checks(".", {}, "b", sha=sha)
 
     def test_cancelled_run_of_a_moved_head_is_pending(self):
         table = {"gh run list --commit sha-old": runs({"name": "build", "status": "completed", "conclusion": "cancelled"}), "gh api": checks()}

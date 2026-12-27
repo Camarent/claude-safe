@@ -19,8 +19,7 @@ import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 import testrun
-import wt
-from pipeline import gate_artifacts, gate_slots, gitx
+from pipeline import gate_artifacts, gate_slots, gitx, worktree_base, worktree_marks
 from pipeline.configuration import (
     BASE_FLAKE_PREFIX,
     BASE_TIERS_LOCK_DIR,
@@ -60,7 +59,7 @@ BASE_TIERS_STAMP = "base-tiers.json"  # .work/<stage>/: the skipped-tier command
 def content_sha(d, stage, task, git=gitx.try_out):
     """Hash of the task's worktree content: per repo HEAD, `git diff HEAD` and the untracked files (names and bytes). `git(repo, *args)` -> text is injectable."""
     h = hashlib.sha256()
-    _cfg, _branch, parts = wt._parts(d, stage, task)
+    _cfg, _branch, parts = worktree_marks.task_parts(d, stage, task)
     for rel, _repo, w in parts:
         h.update(f"{rel}\0{git(w, 'rev-parse', 'HEAD')}\0{git(w, 'diff', 'HEAD')}\0".encode())
         for name in sorted((git(w, "ls-files", "--others", "--exclude-standard") or "").splitlines()):
@@ -75,13 +74,13 @@ def content_sha(d, stage, task, git=gitx.try_out):
 def no_change(d, stage, task, git=gitx.try_out):
     """True when every repo of the task's job worktree is still at its base commit with nothing changed: the gates would only repeat the base's result (a read-only task, its output is outside the repo). A git that cannot answer (timeout, missing, locked) is "changed": the gates run."""
     try:
-        info = wt.live_job(d, stage, task)
-        _cfg, _branch, parts = wt._parts(d, stage, task)
+        info = worktree_base.live_job(d, stage, task)
+        _cfg, _branch, parts = worktree_marks.task_parts(d, stage, task)
         if not info or not parts:
             return False
         for _rel, repo, w in parts:
             head, base = (git(w, "rev-parse", "HEAD") or "").strip(), (git(repo, "rev-parse", "--verify", info["base"]) or "").strip()
-            if not head or head != base or git(w, "status", "--porcelain") is None or wt._dirty(w, repo):
+            if not head or head != base or git(w, "status", "--porcelain") is None or worktree_marks.dirty_tree(w, repo):
                 return False
     except (RuntimeError, OSError) as ex:  # a git that cannot answer means "changed": the gates run
         swallowed("taskgates.no_change", ex)
@@ -206,8 +205,8 @@ def base_tier_lines(cfg, d, stage, root, cmds, env, runner=None):
 def docs_only(d, stage, task, git=gitx.try_out):
     """True when every file the task changed against its base (tracked or new, in every repo) matches GATE_SKIP_PATHS: a docs-only task. A git that cannot answer, or no change at all, is False: the gates run."""
     try:
-        info = wt.live_job(d, stage, task)
-        _cfg, _branch, parts = wt._parts(d, stage, task)
+        info = worktree_base.live_job(d, stage, task)
+        _cfg, _branch, parts = worktree_marks.task_parts(d, stage, task)
         if not info or not parts:
             return False
         names = []

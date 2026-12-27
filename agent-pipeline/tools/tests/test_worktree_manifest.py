@@ -11,7 +11,7 @@ from contextlib import redirect_stderr
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import gitx, worktree, worktree_base, worktree_marks, worktree_merge
+from pipeline import gitx, worktree, worktree_base, worktree_marks, worktree_merge, worktree_setup
 from pipeline.configuration import JOB_BRANCH_PREFIX
 
 
@@ -19,23 +19,23 @@ class ManifestTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
-        self.path = worktree._manifest(self.d, "s")
+        self.path = worktree_base.manifest(self.d, "s")
         os.makedirs(os.path.dirname(self.path))
 
     def test_truncated_manifest_is_an_error_not_empty(self):
         with open(self.path, "w", encoding="utf-8") as f:
             f.write('{"t1": {"branch"')  # torn write
         with self.assertRaises(RuntimeError):
-            worktree.read_manifest(self.d, "s")
+            worktree_base.read_manifest(self.d, "s")
 
     def test_missing_manifest_is_empty(self):
-        self.assertEqual(worktree.read_manifest(self.d, "s"), {})
+        self.assertEqual(worktree_base.read_manifest(self.d, "s"), {})
 
     def test_write_is_atomic(self):
         with mock.patch("pipeline.util.os.replace", wraps=os.replace) as rep:
-            worktree._write_manifest(self.d, "s", {"t1": {"branch": "b"}})
+            worktree_base.write_manifest(self.d, "s", {"t1": {"branch": "b"}})
         self.assertTrue(rep.called)
-        self.assertEqual(worktree.read_manifest(self.d, "s"), {"t1": {"branch": "b"}})
+        self.assertEqual(worktree_base.read_manifest(self.d, "s"), {"t1": {"branch": "b"}})
 
 
 class BranchFileTest(unittest.TestCase):
@@ -47,7 +47,7 @@ class BranchFileTest(unittest.TestCase):
         with open(os.path.join(os.path.dirname(root), ".branch"), "w", encoding="utf-8"):
             pass  # empty: a torn write
         with mock.patch.object(worktree_base, "project", return_value={}), mock.patch.object(worktree_base, "repo_dir", return_value=os.path.join(d, "repo")):
-            _cfg, _repo, _root, branch = worktree.layout(d, "s", "t1")
+            _cfg, _repo, _root, branch = worktree_base.layout(d, "s", "t1")
         self.assertEqual(branch, f"{JOB_BRANCH_PREFIX}s-t1")
 
 
@@ -76,9 +76,9 @@ class CrashAndVersionTest(unittest.TestCase):
         for p in ps:
             p.start()
             self.addCleanup(p.stop)
-        with mock.patch.object(worktree, "_seed_index", side_effect=OSError("boom")), self.assertRaises(OSError):
+        with mock.patch.object(worktree_setup, "seed_index", side_effect=OSError("boom")), self.assertRaises(OSError):
             worktree.create(self.d, "s", "t1")
-        info = worktree.live_job(self.d, "s", "t1")
+        info = worktree_base.live_job(self.d, "s", "t1")
         self.assertIsNotNone(info)
         assert info is not None  # narrows live_job's Optional for mypy
         self.assertEqual(set(info), {"branch", "root", "base", "repos"})
@@ -91,29 +91,29 @@ class CrashAndVersionTest(unittest.TestCase):
         for p in ps:
             p.start()
             self.addCleanup(p.stop)
-        with mock.patch.object(worktree, "_add", side_effect=RuntimeError("git said no")), self.assertRaises(RuntimeError):
+        with mock.patch.object(worktree_base, "add", side_effect=RuntimeError("git said no")), self.assertRaises(RuntimeError):
             worktree.create(self.d, "s", "t1")
-        self.assertNotIn("t1", worktree.read_manifest(self.d, "s"))
+        self.assertNotIn("t1", worktree_base.read_manifest(self.d, "s"))
         info = worktree.create(self.d, "s", "t1")  # works afterwards
-        with mock.patch.object(worktree, "_add", side_effect=RuntimeError("again")), self.assertRaises(RuntimeError):
+        with mock.patch.object(worktree_base, "add", side_effect=RuntimeError("again")), self.assertRaises(RuntimeError):
             worktree.create(self.d, "s", "t1")  # a rework create that fails keeps the entry the earlier create made
-        self.assertEqual(worktree.read_manifest(self.d, "s")["t1"]["root"], info["root"])
+        self.assertEqual(worktree_base.read_manifest(self.d, "s")["t1"]["root"], info["root"])
 
     def test_old_git_gives_a_clear_error(self):
         out = subprocess.CompletedProcess([], 0, stdout="git version 2.30.1\n", stderr="")
-        with mock.patch.object(worktree_marks, "_GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out) as run:
+        with mock.patch.object(worktree_marks, "GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out) as run:
             for _ in range(2):
                 with self.assertRaisesRegex(RuntimeError, r"git >= 2\.38 needed"):
-                    worktree._need_merge_tree()
+                    worktree_marks.need_merge_tree()
             self.assertEqual(run.call_count, 1)  # read once
         out = subprocess.CompletedProcess([], 0, stdout="git version 2.43.0\n", stderr="")
-        with mock.patch.object(worktree_marks, "_GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out):
-            worktree._need_merge_tree()
+        with mock.patch.object(worktree_marks, "GIT_VERSION", []), mock.patch.object(worktree_marks.subprocess, "run", return_value=out):
+            worktree_marks.need_merge_tree()
 
     def test_save_patch_failure_leaves_one_stderr_line(self):
         err = io.StringIO()
-        with mock.patch.object(worktree_merge, "_base_branch", side_effect=RuntimeError("bad")), redirect_stderr(err):
-            worktree._save_patch(self.d, "s", "t1", "", self.repo, "b", "w")
+        with mock.patch.object(worktree_base, "base_branch", side_effect=RuntimeError("bad")), redirect_stderr(err):
+            worktree_merge.save_patch(self.d, "s", "t1", "", self.repo, "b", "w")
         self.assertIn("swallowed in worktree._save_patch: RuntimeError: bad", err.getvalue())
 
 

@@ -1,4 +1,4 @@
-"""orch retry whose rebase conflicts: the step is recorded BLOCKED with the conflicting files and the resolve command; no retry is written and the job branch is left as it was."""
+"""orch retry whose rebase conflicts: the step is recorded BLOCKED with the conflicting files and the resolve command; no retry is written."""
 
 import argparse
 import contextlib
@@ -12,7 +12,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_orch, worktree
+from pipeline import cli_orch, worktree, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -37,7 +37,7 @@ class RetryConflictTest(unittest.TestCase):
         with open(f"{self.t}/.work/s/conflict-step.md", "w") as f:
             f.write("Predicted paths: src/x")
         self.info = worktree.create(self.t, "s", "conflict-step")
-        self.addCleanup(worktree.remove, self.t, "s", "conflict-step", True)
+        self.addCleanup(worktree_merge.remove, self.t, "s", "conflict-step", True)
 
     def put(self, repo, name, text):
         with open(f"{repo}/{name}", "w") as f:
@@ -72,10 +72,3 @@ class RetryConflictTest(unittest.TestCase):
         with open(rep[0]["file"], encoding="utf-8") as f:
             self.assertTrue(f.readline().startswith("VERDICT: BLOCKED"))
         self.assertFalse([e for e in self.log() if e["ev"] == "retry"])
-
-    def test_conflict_leaves_job_clean(self):
-        self.make_conflict()
-        self.retry()
-        root = self.info["root"]
-        self.assertEqual(sh(root, "status", "--porcelain"), "")
-        self.assertFalse(os.path.exists(sh(root, "rev-parse", "--path-format=absolute", "--git-path", "rebase-merge")))

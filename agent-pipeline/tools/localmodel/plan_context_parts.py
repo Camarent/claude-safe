@@ -1,6 +1,6 @@
 """plan_context's local-model naming: the files the model names per request section, and their cache (split from plan_context, task-17).
 
-sections, naming_key and the batch and section namers ask the local model; model_files is the entry point plan_context uses. Callers reach every name through localmodel.plan_context.
+sections, naming_key and the batch and section namers ask the local model; model_files is the entry point plan_context uses. Callers import every name from localmodel.plan_context_parts.
 """
 
 import fnmatch
@@ -59,7 +59,7 @@ def _name_batch(strata, fs, cfg, parts):
         return None
 
 
-def _listed_files(root, cfg):
+def listed_files(root, cfg):
     """Files of the repo the naming step may offer (git list minus the index folder and `ignore` globs); None when git cannot run."""
     try:
         fs = gitx.run(root, "ls-files", "-z", "-co", "--exclude-standard").stdout.split("\0")
@@ -83,14 +83,14 @@ def _name_section(strata, fs, cfg, part):
         return None
 
 
-def _save_cache(cache_file, cache):
+def save_cache(cache_file, cache):
     try:
         os.makedirs(os.path.dirname(cache_file), exist_ok=True)
         with open(cache_file + ".tmp", "w", encoding="utf-8") as fh:
             json.dump(cache, fh)
         os.replace(cache_file + ".tmp", cache_file)
     except OSError as ex:
-        swallowed("plan_context._save_cache", ex)  # the cache is an optimisation: a write failure only costs a rebuild
+        swallowed("plan_context_parts.save_cache", ex)  # the cache is an optimisation: a write failure only costs a rebuild
 
 
 def _load_cache(cache_file, use_cache):
@@ -155,7 +155,7 @@ def model_files(root, text, cfg, use_cache=True, per=None):
 
     if not cfg.get("model") or not strata_up():
         return []
-    fs = _listed_files(root, cfg)
+    fs = listed_files(root, cfg)
     if fs is None:
         return []
     cache_file = os.path.join(root, ".code-index", "ctx-cache.json")
@@ -169,5 +169,5 @@ def model_files(root, text, cfg, use_cache=True, per=None):
         votes = _section_votes(strata, fs, cfg, parts, listing, cache, per)
         ranked = sorted(votes, key=lambda f: -votes[f])  # most-named first, ties in first-named order
     if use_cache:
-        _save_cache(cache_file, cache)
+        save_cache(cache_file, cache)
     return ranked

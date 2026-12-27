@@ -15,6 +15,7 @@ from .configuration import (
     FIXES,
     MERGER,
     NEED,
+    PASS,
     PASS_WITH_MANUAL,
     REVIEWER,
     ROLES,
@@ -29,8 +30,13 @@ from .configuration.verdicts import (
     CODE_STUB,
     DEV_COMMITS_NOTE,
     FINDING_SKIP_PATTERN,
+    FINDINGS_BLOCK_REASON,
+    FINDINGS_ERROR_REASON,
+    FINDINGS_KEY,
+    FINDINGS_OVER_FAIL_REASON,
     KILLED_RC,
     MARK_COUNTS,
+    MARK_FINDINGS_ERROR,
     MARK_GATE,
     MARK_NEED,
     MARK_PLAN_GAP,
@@ -39,6 +45,8 @@ from .configuration.verdicts import (
     NEED_MAX,
     NO_VERDICT_REASON,
     PLAN_ERROR,
+    SEVERITY_NIT,
+    SEVERITY_RISKY,
     SPEC_CONFLICT,
     STATUS_FENCE,
     STUB_REASON,
@@ -47,6 +55,7 @@ from .configuration.verdicts import (
     VERDICT_STRICTNESS,
 )
 from .event_cause import code_of_reason
+from .findings import findings_counts, findings_error, has_blocking
 
 __all__ = ["AUDITORS", "KILLED_RC", "UNCLEAR_REASONS"]  # re-exported for the other modules; the other imports above are used here
 
@@ -190,81 +199,11 @@ def finding_lines(text):
     return [ln.strip() for ln in body.splitlines() if ln.strip() and not FINDING_SKIP_RE.match(ln.strip())]
 
 
-FINDINGS_HEADING_RE = re.compile(r"^\W*findings\W*$", re.I)  # the `Findings:` heading line of a reviewer report, plain or markdown
-LIST_ITEM_RE = re.compile(r"^(?:[-*]|\d+\.)\s+(.*)$")  # an unindented list item: dash, star or `N.`; group 1 is its text
-FINDING_START_RE = re.compile(r"^(?:nit|risky)\b", re.I)  # an unbulleted line that opens a finding, matched on the stripped line
 FINISHED_WORK_RE = re.compile(  # a backlog-notes line that reports a criterion as finished: no open follow-up (reports_finished_work)
     r"^\W*(?:task-\d+(?:\s+(?:nit|risky))?(?:\s*\([^)]*\))?\s*:?\s*)?"  # optional task label: `task-8 nit (x):`
     r"(?:(?:nit|risky)\s*:?\s*)?"  # optional nit or risky prefix
     r"C\d+\b\s*:\s*(?:DONE|PASS|MET)\.?(?:\s*\[[^\]\n]*\])?\s*$"  # the status directly after the label's colon, then at most a full stop and one `[...]` note, then the end of the line; NOT DONE, text between the label and the status, and a line ending in a bare DONE never match
 )
-
-
-def _section_items(lines, start):
-    """The findings section from lines[start:]: list items and `nit`/`risky` lines open an item, an indented line joins the item above, a blank line ends the join, a non-indented non-item line after an item ends the section. -> (items, owned): items are (first line, item with its joined lines), owned the line indexes an item holds."""
-    items: list[tuple[str, str]] = []
-    owned: set[int] = set()
-    open_item = False
-    for i in range(start, len(lines)):
-        ln = lines[i]
-        stripped = ln.strip()
-        m = LIST_ITEM_RE.match(ln)
-        if m:
-            head = m.group(1).strip()
-            items.append((head, head))
-            owned.add(i)
-            open_item = True
-        elif open_item and stripped and ln[0].isspace():
-            head, body = items[-1]
-            items[-1] = (head, f"{body} {stripped}")
-            owned.add(i)
-        elif FINDING_START_RE.match(stripped):
-            items.append((stripped, stripped))
-            owned.add(i)
-            open_item = True
-        elif not stripped:
-            open_item = False
-        elif items and not ln[0].isspace():
-            break
-    return items, owned
-
-
-def _open_items(items, skipped: list[str] | None) -> list[str]:
-    """The bodies of the items whose first line reports no finished work (reports_finished_work); a dropped item's whole body (first line and joined lines) is appended to `skipped` when given."""
-    kept: list[str] = []
-    for head, body in items:
-        if reports_finished_work(head):
-            if skipped is not None:
-                skipped.append(body)
-        else:
-            kept.append(body)
-    return kept
-
-
-def _flat_item(lines, owned, skipped: list[str] | None) -> list[str]:
-    """The no-item fallback: one string, the open finding lines (no owned, blank, heading, skipped or finished-work line) joined by spaces; [] when none is left."""
-    flat: list[str] = []
-    for i, ln in enumerate(lines):
-        stripped = ln.strip()
-        if i in owned or not stripped or FINDINGS_HEADING_RE.match(stripped) or FINDING_SKIP_RE.match(stripped):
-            continue
-        if reports_finished_work(stripped):
-            if skipped is not None:
-                skipped.append(stripped)
-            continue
-        flat.append(stripped)
-    return [" ".join(flat)] if flat else []
-
-
-def nit_items(text, skipped: list[str] | None = None) -> list[str]:
-    """One string per open finding of a report: the list items after its `Findings:` heading, or every list item when there is none. A line starting with `nit` or `risky` is an item too. An indented line joins the item above it; a blank line ends that join. The findings section ends at the first non-indented line that is no item and follows an item. An item whose first line reports finished work (reports_finished_work) is dropped whole, its indented lines too; its whole body (first line and joined lines) is appended to `skipped` when given. The `Findings:` heading line is never a finding. A report with no list item gives one string, its open finding_lines joined by spaces; a report with no open finding gives []. Under a `Findings:` heading the fallback runs only when the section holds no item, so lines after the section are never findings."""
-    lines = STATUS_FENCE_RE.sub("", text).splitlines()
-    heading = next((i for i, ln in enumerate(lines) if FINDINGS_HEADING_RE.match(ln.strip())), None)
-    items, owned = _section_items(lines, 0 if heading is None else heading + 1)
-    kept = _open_items(items, skipped)
-    if kept or (items and heading is not None):
-        return kept
-    return _flat_item(lines, owned, skipped)
 
 
 def reports_finished_work(line: str) -> bool:
@@ -322,7 +261,25 @@ def status_block(text) -> dict | None:
         if not mark_shape_ok(key, value):
             continue
         block[key] = value
+    block.pop(MARK_FINDINGS_ERROR, None)  # computed by _add_findings, never the agent's own value
+    _add_findings(data, block)
     return block
+
+
+def _add_findings(data: dict, block: dict) -> None:
+    """Adds the findings of the raw status object DATA to BLOCK: the well-formed list with the counts derived from it. A malformed list, or no list
+    under risky or nit counts, sets MARK_FINDINGS_ERROR instead."""
+    if FINDINGS_KEY in data:
+        error = findings_error(data[FINDINGS_KEY])
+        if error:
+            block[MARK_FINDINGS_ERROR] = error
+        else:
+            block[FINDINGS_KEY] = data[FINDINGS_KEY]
+            block[MARK_COUNTS] = findings_counts(data[FINDINGS_KEY])
+        return
+    counts = block.get(MARK_COUNTS, {})
+    if counts.get(SEVERITY_RISKY, 0) or counts.get(SEVERITY_NIT, 0):
+        block[MARK_FINDINGS_ERROR] = f"counts give {SEVERITY_RISKY} or {SEVERITY_NIT} but the status block has no {FINDINGS_KEY} list"
 
 
 def _int_counts(counts: object) -> bool:
@@ -407,7 +364,27 @@ def verdict(role, text, report_id="") -> tuple[str, str]:
         result = _unlabelled_verdict(role, text, allowed, safe)
     if block is None:
         return result
-    return _with_block(result, block, allowed, safe, m.group(1) if m else None)
+    result = _with_block(result, block, allowed, safe, m.group(1) if m else None)
+    return _findings_verdict(role, result, block, text, safe)
+
+
+def _findings_verdict(role, result, block, text, safe) -> tuple[str, str]:
+    """RESULT, the reviewer verdict with the status block's findings (findings.py). A malformed list, or a wrong or risky finding, never gives a
+    success word: the role's safe verdict. A well-formed list of inherited and nit findings gives PASS over a FAIL line unless the report has a
+    PLAN-ERROR, SPEC-CONFLICT, CHECK-ERROR or ESCALATE line."""
+    word, _ = result
+    if role != REVIEWER:
+        return result
+    if MARK_FINDINGS_ERROR in block:
+        return (safe, f"{FINDINGS_ERROR_REASON}: {block[MARK_FINDINGS_ERROR]}") if word in SUCCESS_VERDICTS else result
+    items = block.get(FINDINGS_KEY)
+    if not items:  # no list (or an empty one): today's verdict
+        return result
+    if has_blocking(items):
+        return (safe, FINDINGS_BLOCK_REASON) if word in SUCCESS_VERDICTS else result
+    if word == FAIL and not (PLAN_OR_SPEC_RE.search(text) or CHECK_ERROR_RE.search(text) or ESCALATE_LINE_RE.search(text)):
+        return PASS, FINDINGS_OVER_FAIL_REASON
+    return result
 
 
 def _explicit_verdict(role, m, text, report_id, allowed, safe, block_defect=False) -> tuple[str, str]:

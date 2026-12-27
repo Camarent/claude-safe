@@ -25,7 +25,7 @@ Be lazy about the solution, never about the change: finish every part the task n
   - Dependency inversion: logic depends on an abstraction at a real seam (I/O, clock, database, network), and the caller passes the implementation in. Pure code needs no interface.
   - Never add an interface, layer or factory with one implementation just to satisfy these. No inheritance for reuse: use composition.
 - **Small units:** split a function by job, never by line count, and never into helpers that exist only to make it shorter. Keep cyclomatic complexity under the project's gate (AUDIT.md, default 15). A deep nest is a missing early return or function.
-- **Names:** say what a thing is or does in the domain's words. One word per concept across the codebase. A boolean reads as a question (`is_expired`). No abbreviations that save only a few characters, no `data`, `info`, `manager`, `util`.
+- **Names:** say what a thing is or does in the domain's words. One word per concept across the codebase. A boolean reads as a question (`is_<state>`). No abbreviations that save only a few characters, no `data`, `info`, `manager`, `util`.
 - **Errors and logs:** an error message says what failed, with which value, and what to do. Log once, at the place that handles the error, not at every level it passes. Never log secrets or personal data.
 - **Dependencies and state:** pass dependencies in, avoid global mutable state, keep side effects at the edges so the core stays pure and easy to test.
 
@@ -39,7 +39,7 @@ Small steps: one behaviour per cycle, the suite runs in seconds.
 When it applies: bug fix always. New non-trivial logic (branch, loop, parser, money, security, data writes): test first, or at least one test that fails when the logic breaks. Skip for trivial changes (rename, constant, glue with no branch), spikes you will throw away, and pure layout.
 
 What a good test looks like:
-- **Name states the claim:** `rejects_expired_token`, not `test_token_2`. One claim per test, so a failure names the cause.
+- **Name states the claim:** `rejects_<claim>`, not `test_<n>`. One claim per test, so a failure names the cause.
 - **Arrange, act, assert**, visibly separated. Assert the outcome (return value, stored state, emitted event), not the calls made to get there.
 - **Behaviour through the public interface.** Do not test private helpers or pin the order of internal calls: a refactor must not break a test.
 - **Cases that find bugs:** empty, one, many; boundary values (0, -1, max, off-by-one); invalid and hostile input; the error path; the second call (idempotence); concurrent use where the code claims safety.

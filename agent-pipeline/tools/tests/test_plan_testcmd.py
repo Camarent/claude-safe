@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_testcmd
+from pipeline import plan_check, plan_check_stage, plan_testcmd
 
 WRAPPED = "uv run --frozen pytest -q"
 TID = "task-1"  # task id under test; a named constant keeps the asserts free of path-like literals
@@ -84,7 +84,7 @@ class T(unittest.TestCase):
     def test_banned_test_part_is_an_error_naming_the_use(self):
         self.ban({"pattern": "^pytest", "use": "scripts/dev.sh test"})
         self.tasks_md("Test: cs-qrun -- pytest x")
-        _, probs = plan_check.check_stage(self.d, repo=self.ws)
+        _, probs = plan_check_stage.check_stage(self.d, repo=self.ws)
         got = [p for p in probs if p.startswith("testban:")]
         self.assertEqual(len(got), 1)
         self.assertIn(TID, got[0])
@@ -155,7 +155,7 @@ class T(unittest.TestCase):
     def test_wired_into_task_file_problems(self):
         self.task("Test: grep -q x f # note")
         e = {"id": TID, "depends": [], "wave": 1}
-        probs = plan_check._task_file_problems(self.d, e, [e], self.d, [], None, set())
+        probs = plan_check_stage._task_file_problems(self.d, e, [e], self.d, [], None, set())
         self.assertTrue(any("test-comment:" in p for p in probs), probs)
 
     def test_bare_pytest_is_an_error_even_with_other_bans(self):

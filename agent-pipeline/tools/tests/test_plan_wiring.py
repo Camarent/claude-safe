@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import gitx, plan_check, plan_problem, plan_wiring
+from pipeline import gitx, plan_problem, plan_wiring
 
 ROUTER = "task-1"  # adds extension/src/ui/router.ts under the wiring dir
 MOUNT = "task-2"  # depends on ROUTER and mounts it
@@ -102,5 +102,5 @@ class WiringTest(unittest.TestCase):
     def test_plan_check_wires_the_rule(self):
         self.router()
         self.task(MOUNT, "# T2\nPredicted paths: extension/src/other.ts\nDone: C1: npm test passes\n")
-        probs = plan_check.check_wiring(self.d, self.ents())
+        probs = plan_wiring.check_wiring(self.d, self.ents())
         self.assertEqual(plan_problem.Problem.parse(probs[0]).level, plan_problem.ERROR)

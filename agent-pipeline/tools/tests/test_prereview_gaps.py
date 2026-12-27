@@ -54,17 +54,18 @@ class UsageContextTest(unittest.TestCase):
 
 class JobDiffTest(unittest.TestCase):
     def test_no_worktree_none(self):
-        fake = mock.Mock(read_manifest=mock.Mock(return_value={}))
-        with mock.patch.dict(sys.modules, {"wt": fake}):
+        with mock.patch.object(prereview.worktree_base, "read_manifest", return_value={}):
             self.assertIsNone(prereview.job_diff("s", f"{TASK_1}", "/d"))
 
     def test_diff_empty_marker_and_error(self):
-        fake = mock.Mock(read_manifest=mock.Mock(return_value={f"{TASK_1}": 1}), diff=mock.Mock(return_value="diff text"))
-        with mock.patch.dict(sys.modules, {"wt": fake}):
+        with (
+            mock.patch.object(prereview.worktree_base, "read_manifest", return_value={f"{TASK_1}": 1}),
+            mock.patch.object(prereview.worktree_merge, "diff", return_value="diff text") as diff,
+        ):
             self.assertEqual(prereview.job_diff("s", f"{TASK_1}", "/d"), "diff text")
-            fake.diff.return_value = prereview.NO_COMMITS + " yet"
+            diff.return_value = prereview.NO_COMMITS + " yet"
             self.assertEqual(prereview.job_diff("s", f"{TASK_1}", "/d"), "")
-            fake.diff.side_effect = RuntimeError("x")
+            diff.side_effect = RuntimeError("x")
             self.assertIsNone(prereview.job_diff("s", f"{TASK_1}", "/d"))
 
 

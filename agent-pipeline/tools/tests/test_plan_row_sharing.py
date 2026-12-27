@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, plan_check, plan_files, plan_rules
+from pipeline import briefs, plan_check, plan_check_publish, plan_files, plan_lint, plan_rules_gates
 from pipeline.configuration import WORK_DIR
 
 
@@ -36,7 +36,7 @@ class RowSharingTest(unittest.TestCase):
         return {"id": f"task-{n}", "wave": wave}
 
     def clash(self, p1, p2):
-        return plan_check._overlap_problems(self.d, [self.task(1, p1, 1), self.task(2, p2, 1)])
+        return plan_check_publish.overlap_problems(self.d, [self.task(1, p1, 1), self.task(2, p2, 1)])
 
     def test_rows_rows_jsonl_share(self):
         self.assertEqual(self.clash("data/k.jsonl (rows), a.py", "data/k.jsonl (rows)"), [])
@@ -60,28 +60,28 @@ class RowSharingTest(unittest.TestCase):
 
     def test_shared_silent_for_rows_only(self):
         ents = [self.task(i, "data/k.jsonl (rows)", 1) for i in (1, 2, 3)]
-        self.assertEqual(plan_check.shared_warnings(self.d, ents), [])
+        self.assertEqual(plan_check_publish.shared_warnings(self.d, ents), [])
         ents[2] = self.task(3, "data/k.jsonl", 1)
-        self.assertTrue(plan_check.shared_warnings(self.d, ents)[0].startswith("shared:"))
+        self.assertTrue(plan_check_publish.shared_warnings(self.d, ents)[0].startswith("shared:"))
 
     def test_registry_is_error_not_warning(self):
         ents = [self.task(i, "tests/gloss-edited-ids.js", i) for i in (1, 2, 3)]
-        self.assertEqual(plan_check.shared_warnings(self.d, ents), [])
-        got = plan_check.shared_file_errors(plan_check._listings(self.d, ents))
+        self.assertEqual(plan_check_publish.shared_warnings(self.d, ents), [])
+        got = plan_lint.shared_file_errors(plan_check_publish.listings(self.d, ents))
         self.assertEqual(len(got), 1)
         self.assertTrue(got[0].startswith("shared-file:"))
         self.assertEqual(plan_check.errors_of(got), got)
 
     def test_size_warning(self):
         self.task(1, "a.jsonl (rows)", 1, "Goal: fix 546 rows by hand\n")
-        got = plan_rules.check_task_size(self.d, "task-1")
+        got = plan_rules_gates.check_task_size(self.d, "task-1")
         self.assertEqual(len(got), 1)
         self.assertTrue(got[0].startswith("size:") and "split by id range" in got[0])
         self.assertEqual(plan_check.errors_of(got), [])
         self.task(2, "a.jsonl", 1, "Goal: fix 60 rows\n")
-        self.assertEqual(plan_rules.check_task_size(self.d, tid(2)), [])
+        self.assertEqual(plan_rules_gates.check_task_size(self.d, tid(2)), [])
         self.task(3, "a.jsonl", 1, "Type: report\nGoal: list 500 rows\n")
-        self.assertEqual(plan_rules.check_task_size(self.d, tid(3)), [])
+        self.assertEqual(plan_rules_gates.check_task_size(self.d, tid(3)), [])
 
     def test_affected_tests_in_briefs(self):
         self.task(1, "a.py", 1, "Affected tests: tests/test_a.py\n")
@@ -100,9 +100,9 @@ class RowSharingTest(unittest.TestCase):
     def test_dry_run_layout(self):
         """4 tasks on one jsonl: two rows, one mass, one rows after the mass -> waves 1,2,3 ... mass alone."""
         ents = [self.task(1, "d.jsonl (rows)", 1), self.task(2, "d.jsonl (rows)", 1), self.task(3, "d.jsonl (mass)", 2), self.task(4, "d.jsonl (rows)", 3)]
-        self.assertEqual(plan_check._overlap_problems(self.d, ents), [])
+        self.assertEqual(plan_check_publish.overlap_problems(self.d, ents), [])
         bad = [ents[0], ents[1], {**ents[2], "wave": 1}]
-        self.assertEqual(len(plan_check._overlap_problems(self.d, bad)), 2)
+        self.assertEqual(len(plan_check_publish.overlap_problems(self.d, bad)), 2)
 
 
 if __name__ == "__main__":

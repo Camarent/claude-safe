@@ -8,9 +8,11 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import plan_context as pc
+from localmodel import plan_context_parts
 from localmodel import plan_context_parts as parts  # the naming group lives here (task-17 split)
+from pipeline import stage_recall
 from search import ctx_config as cc
-from search import leadparts
+from search import leadparts, leads_docs
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1 = "task-1"  # task id; asserts use this name, not a literal (path-dependent check)
@@ -41,14 +43,14 @@ def tearDownModule():
 
 class GoalContext(unittest.TestCase):
     def setUp(self):
-        self._lp, self._lp2, self._mf = pc.lp, leadparts.lp, pc.model_files
-        pc.model_files = lambda *a: []
+        self._lp, self._lp2, self._mf = pc.lp, leadparts.lp, plan_context_parts.model_files
+        plan_context_parts.model_files = lambda *a: []
         self.repo = tracked_mkdtemp()
         os.makedirs(f"{self.repo}/src")
         open(f"{self.repo}/src/a.py", "w").close()
 
     def tearDown(self):
-        pc.lp, leadparts.lp, pc.model_files = self._lp, self._lp2, self._mf
+        pc.lp, leadparts.lp, plan_context_parts.model_files = self._lp, self._lp2, self._mf
 
     def test_collects_find_symbols_outline_and_tests(self):
         pc.lp = leadparts.lp = fake_lp(
@@ -123,7 +125,9 @@ class ModelFiles(unittest.TestCase):
         calls = []
         self.strata.strata_call = lambda p, max_tokens=0, thinking=True: calls.append(p) or '{"files": ["tools/a.py", "tools/ghost.py", ".cache/x.json"]}'
         self.strata.strata_up = lambda: True
-        got = pc.model_files(self.repo, "first section has six words here\nsecond section has six words too", {**pc.CTX_DEFAULTS, "batch": False})
+        got = plan_context_parts.model_files(
+            self.repo, "first section has six words here\nsecond section has six words too", {**pc.CTX_DEFAULTS, "batch": False}
+        )
         self.assertEqual(got, ["tools/a.py"])
         self.assertEqual(len(calls), 2)
         self.assertNotIn(".cache/x.json", calls[0])
@@ -135,32 +139,32 @@ class ModelFiles(unittest.TestCase):
         self.strata.strata_up = lambda: True
         per: list = []
         text = "first section has six words here\nsecond section has six words too"
-        got = pc.model_files(self.repo, text, pc.CTX_DEFAULTS, per=per)
+        got = plan_context_parts.model_files(self.repo, text, pc.CTX_DEFAULTS, per=per)
         self.assertEqual(got, ["tools/a.py", "tools/b.py"])
         self.assertEqual(len(calls), 1)
         self.assertEqual([p[1] for p in per], [["tools/b.py"], ["tools/a.py", "tools/b.py"]])
-        pc.model_files(self.repo, text, pc.CTX_DEFAULTS)
+        plan_context_parts.model_files(self.repo, text, pc.CTX_DEFAULTS)
         self.assertEqual(len(calls), 1)
 
     def test_bad_batch_answer_falls_back_to_per_section(self):
         calls = []
         self.strata.strata_call = lambda p, max_tokens=0, thinking=True: calls.append(p) or ("no json" if "REQUEST LINES" in p else '{"files": ["tools/a.py"]}')
         self.strata.strata_up = lambda: True
-        got = pc.model_files(self.repo, "first section has six words here\nsecond section has six words too", pc.CTX_DEFAULTS)
+        got = plan_context_parts.model_files(self.repo, "first section has six words here\nsecond section has six words too", pc.CTX_DEFAULTS)
         self.assertEqual((got, len(calls)), (["tools/a.py"], 3))
 
     def test_offline_or_disabled_gives_nothing(self):
         self.strata.strata_up = lambda: False
-        self.assertEqual(pc.model_files(self.repo, "a b c d e f", {**pc.CTX_DEFAULTS, "batch": False}), [])
+        self.assertEqual(plan_context_parts.model_files(self.repo, "a b c d e f", {**pc.CTX_DEFAULTS, "batch": False}), [])
         self.strata.strata_up = lambda: True
-        self.assertEqual(pc.model_files(self.repo, "a b c d e f", {**pc.CTX_DEFAULTS, "model": False}), [])
+        self.assertEqual(plan_context_parts.model_files(self.repo, "a b c d e f", {**pc.CTX_DEFAULTS, "model": False}), [])
 
     def test_pick_root_uses_nested_repo_named_in_text(self):
         sub = f"{self.repo}/workspace/course"
         os.makedirs(sub)
         subprocess.run(["git", "init", "-q"], cwd=sub, check=False)
-        self.assertEqual(pc.pick_root(self.repo, "see workspace/course/tools/x.py"), sub)
-        self.assertEqual(pc.pick_root(self.repo, "see tools/a.py"), self.repo)
+        self.assertEqual(cc.pick_root(self.repo, "see workspace/course/tools/x.py"), sub)
+        self.assertEqual(cc.pick_root(self.repo, "see tools/a.py"), self.repo)
 
     def test_config_overlays_pipeline_json(self):
         Path(f"{self.repo}/pipeline.json").write_text('{"context": {"per_section": 5}}', encoding="utf-8")
@@ -207,26 +211,26 @@ class ModelFiles(unittest.TestCase):
 
     def test_code_files(self):
         ctx = "### code (most-named first)\n- tools/a.py - Does A.\n    CONTRACT.md:2: x\n- tools/b.py\n### tests\n- tools/: t.py\n"
-        self.assertEqual(pc.code_files(ctx), ["tools/a.py", "tools/b.py"])
+        self.assertEqual(leads_docs.code_files(ctx), ["tools/a.py", "tools/b.py"])
 
     def test_naming_is_cached_per_section_and_survives_a_new_run(self):
         calls = []
         self.strata.strata_call = lambda p, max_tokens=0, thinking=True: calls.append(p) or '{"files": ["tools/a.py"]}'
         self.strata.strata_up = lambda: True
         text = "first section has six words here\nsecond section has six words too"
-        self.assertEqual(pc.model_files(self.repo, text, {**pc.CTX_DEFAULTS, "batch": False}), ["tools/a.py"])
+        self.assertEqual(plan_context_parts.model_files(self.repo, text, {**pc.CTX_DEFAULTS, "batch": False}), ["tools/a.py"])
         self.assertEqual(len(calls), 2)
-        self.assertEqual(pc.model_files(self.repo, text, {**pc.CTX_DEFAULTS, "batch": False}), ["tools/a.py"])
+        self.assertEqual(plan_context_parts.model_files(self.repo, text, {**pc.CTX_DEFAULTS, "batch": False}), ["tools/a.py"])
         self.assertEqual(len(calls), 2)  # both answers came from the cache
-        pc.model_files(self.repo, text + "\nthird section has six words also", {**pc.CTX_DEFAULTS, "batch": False})
+        plan_context_parts.model_files(self.repo, text + "\nthird section has six words also", {**pc.CTX_DEFAULTS, "batch": False})
         self.assertEqual(len(calls), 3)  # only the new line asks the model
         open(f"{self.repo}/tools/c.py", "w").close()
-        pc.model_files(self.repo, text, {**pc.CTX_DEFAULTS, "batch": False})
+        plan_context_parts.model_files(self.repo, text, {**pc.CTX_DEFAULTS, "batch": False})
         self.assertEqual(len(calls), 5)  # a changed file list invalidates the entries
 
     def test_cache_key_changes_with_local_model_and_prompt(self):
         def k():
-            return pc.naming_key("h", pc.CTX_DEFAULTS, "line")
+            return plan_context_parts.naming_key("h", pc.CTX_DEFAULTS, "line")
 
         base = k()
         self.assertEqual(base, k())
@@ -242,14 +246,14 @@ class ModelFiles(unittest.TestCase):
             self.assertNotEqual(base, k())
         finally:
             parts.NAMING_ASK = saved
-        self.assertNotEqual(base, pc.naming_key("h", {**pc.CTX_DEFAULTS, "per_section": 3}, "line"))
+        self.assertNotEqual(base, plan_context_parts.naming_key("h", {**pc.CTX_DEFAULTS, "per_section": 3}, "line"))
 
     def test_context_paths_live_recall_and_stage_event(self):
         ctx = (
             "## files the local model names\n### code (most-named first)\n- tools/a.py - Does A.\n    CONTRACT.md:2: x\n- tools/b.py\n### tests\n- tools/: t.py, u.py\n"
             "### docs\n- CONTRACT.md - C\n## brief\n- prose line [tools/zzz.py]\n"
         )
-        self.assertEqual(pc.context_paths(ctx), ["tools/a.py", "tools/b.py", "tools/t.py", "tools/u.py", "CONTRACT.md"])
+        self.assertEqual(stage_recall.context_paths(ctx), ["tools/a.py", "tools/b.py", "tools/t.py", "tools/u.py", "CONTRACT.md"])
 
         def git(*a):
             return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=self.repo, capture_output=True, text=True, check=True)
@@ -284,10 +288,10 @@ class ModelFiles(unittest.TestCase):
         git("add", "-A")
         git("commit", "-qm", "again")
         head = git("rev-parse", "HEAD").stdout.strip()
-        self.assertEqual(pc.live_recall(self.repo, base, head, ctx), (1, 1, []))  # the ignored .mp3 does not count against recall
+        self.assertEqual(stage_recall.live_recall(self.repo, base, head, ctx), (1, 1, []))  # the ignored .mp3 does not count against recall
         base = git("rev-list", "--max-parents=0", "HEAD").stdout.split()[0]
         ctx2 = ctx.replace("- tools/b.py\n", "")
-        self.assertEqual(pc.live_recall(self.repo, base, head, ctx2), (1, 2, ["tools/b.py"]))  # new.py and README.md are added files: not counted
+        self.assertEqual(stage_recall.live_recall(self.repo, base, head, ctx2), (1, 2, ["tools/b.py"]))  # new.py and README.md are added files: not counted
         stage = tracked_mkdtemp()
         Path(f"{stage}/plan-context.md").write_text(ctx2, encoding="utf-8")
         out = pc.stage_context(self.repo, stage, base, head)
@@ -297,20 +301,20 @@ class ModelFiles(unittest.TestCase):
         with open(f"{stage}/metrics.jsonl", encoding="utf-8") as fh:
             ev = [json.loads(line) for line in fh]
         self.assertEqual((ev[0]["ev"], ev[0]["hits"], ev[0]["total"], ev[0]["missed"]), ("context-recall", 1, 2, ["tools/b.py"]))
-        self.assertEqual(pc.find_context_file(tracked_mkdtemp()), "")
+        self.assertEqual(stage_recall.find_context_file(tracked_mkdtemp()), "")
 
 
 class SectionVotesBudgetTest(unittest.TestCase):
     def test_sections_after_the_budget_are_skipped(self):
         asked = []
-        clock = iter([0, 0, pc.FALLBACK_BUDGET_S + 1, pc.FALLBACK_BUDGET_S + 1])
+        clock = iter([0, 0, plan_context_parts.FALLBACK_BUDGET_S + 1, plan_context_parts.FALLBACK_BUDGET_S + 1])
 
         def name(strata, fs, cfg, part):
             asked.append(part)
             return ["a.py"]
 
         with mock.patch.object(parts, "_name_section", name), mock.patch.object(pc.time, "time", lambda: next(clock)):
-            votes = pc._section_votes(None, ["a.py"], {"per_section": 1}, ["one", "two"], "k", {}, None)
+            votes = plan_context_parts._section_votes(None, ["a.py"], {"per_section": 1}, ["one", "two"], "k", {}, None)
         self.assertEqual((asked, votes), (["one"], {"a.py": 1}))
 
 

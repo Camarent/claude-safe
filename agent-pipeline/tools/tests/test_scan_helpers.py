@@ -3,9 +3,10 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pipeline import plan_phases
 from pipeline.extra_tools import _has_version_token
-from pipeline.plan_check import _repo_prefixed
-from pipeline.plan_files import _is_phase_dir, section_body
+from pipeline.plan_check_task import _repo_prefixed
+from pipeline.plan_files import section_body
 
 
 class ScanHelpersTest(unittest.TestCase):
@@ -25,10 +26,10 @@ class ScanHelpersTest(unittest.TestCase):
         self.assertEqual(_repo_prefixed("kit/ x then kit/y", "kit"), "kit/y")
 
     def test_phase_dir(self):
-        self.assertTrue(_is_phase_dir("01-core"))
-        self.assertFalse(_is_phase_dir("01-"))
-        self.assertFalse(_is_phase_dir("1a-core"))
-        self.assertFalse(_is_phase_dir("01-a\nb"))
+        self.assertTrue(plan_phases._is_phase_dir("01-core"))
+        self.assertFalse(plan_phases._is_phase_dir("01-"))
+        self.assertFalse(plan_phases._is_phase_dir("1a-core"))
+        self.assertFalse(plan_phases._is_phase_dir("01-a\nb"))
 
     def test_section_body(self):
         text = "## A\nx\n## B \ny\nz\n## C\nw\n"

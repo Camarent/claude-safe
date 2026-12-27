@@ -9,8 +9,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt
-from pipeline import linkguard, maincheck
+from pipeline import linkguard, maincheck, worktree
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -40,7 +39,7 @@ class MainCheckRevertTest(unittest.TestCase):
         sh("-C", self.m, "commit", "-qm", "i")
         with open(f"{self.t}/.work/s/t1.md", "w") as f:
             f.write("Predicted paths: src/x")
-        self.r = wt.create(self.t, "s", "t1")
+        self.r = worktree.create(self.t, "s", "t1")
 
     def check(self):
         return maincheck.check(self.t, "s", "t1")

@@ -1,6 +1,8 @@
 """Job check by script: when the project sets job_check_cmd, the dev report's job worktree is checked before the report preflight. A red check
 goes back to the dev as a free round (no review round, no reviewer dispatch); a green one goes on to the preflight and the review."""
 
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -8,8 +10,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps_review
-from pipeline.configuration import DONE, FAIL, JOB_CHECK_WHY, PREREVIEW_FREE_ROUNDS, SCOPE_WHY, WORK_DIR
+from pipeline import review_checks, steps_review
+from pipeline.configuration import DONE, EMPTY_DIFF_WHY, FAIL, JOB_CHECK_WHY, PREREVIEW_FREE_ROUNDS, RELATED_TESTS_WHY, SCOPE_WHY, WORK_DIR
 from pipeline.report_preflight import PREFLIGHT_WHY
 from pipeline.util import work_path
 from tests.support.task_gates import TASK, _SeqBase, dev, ev
@@ -18,8 +20,8 @@ from tests.support.task_gates import TASK, _SeqBase, dev, ev
 class JobCheckDispatchTest(_SeqBase):
     def setUp(self):
         super().setUp()
-        self.cfg(gates=[], job_check_cmd="make check")
-        patcher = mock.patch.object(steps_review, "job_info", return_value={"root": self.d})
+        self.cfg(gates=[], job_check_cmd="make check", affected_test_cmd="scripts/dev.sh test {files}")
+        patcher = mock.patch.object(steps_review, "job_info", return_value={"root": self.d, "base": "stage-base"})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.brief = work_path(os.path.join(self.d, WORK_DIR, "s"), TASK["id"] + ".md", create=True)
@@ -55,6 +57,10 @@ class JobCheckDispatchTest(_SeqBase):
     def test_job_check_done_goes_on_to_the_preflight(self):
         jc = self.nxt(self.dev_done(), TASK)
         mine = [*self.dev_done(), self.job_check(jc["id"]), self.job_check_report(jc["id"], DONE)]
+        for why in (EMPTY_DIFF_WHY, RELATED_TESTS_WHY):  # the review checks run before the preflight
+            ec = self.nxt(mine, TASK)
+            self.assertEqual(ec["why"], why)
+            mine += [ev("dispatch", id=ec["id"], agent="script", role="script", model=None, why=why), self.job_check_report(ec["id"], DONE)]
         pf = self.nxt(mine, TASK)
         self.assertEqual(pf["why"], PREFLIGHT_WHY)
         mine += [
@@ -72,11 +78,26 @@ class JobCheckDispatchTest(_SeqBase):
                 dev(f"e{i}", free=True),
                 ev("report", id=f"e{i}", role="dev", verdict=DONE, file=str(self.rep)),
             ]
+        for why in (EMPTY_DIFF_WHY, RELATED_TESTS_WHY):  # the review checks run before the preflight
+            ec = self.nxt(mine, TASK)
+            self.assertEqual(ec["why"], why)
+            mine += [ev("dispatch", id=ec["id"], agent="script", role="script", model=None, why=why), self.job_check_report(ec["id"], DONE)]
         self.assertEqual(self.nxt(mine, TASK)["why"], PREFLIGHT_WHY)
 
     def test_job_check_is_off_when_the_setting_is_not_set(self):
         self.cfg(gates=[])
         self.assertNotEqual(self.nxt(self.dev_done(), TASK)["why"], JOB_CHECK_WHY)
+
+
+class ReviewChecksTestsUsageTest(unittest.TestCase):
+    """`--check tests` without `--test-cmd` is a usage error: argparse exits 2 through p.error before any check runs."""
+
+    def test_check_tests_without_test_cmd_exits_2_naming_test_cmd(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+            review_checks.main(["--check", "tests", "--worktree", "/nonexistent-wt", "--base", "stage-base"])
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn("--test-cmd", err.getvalue())
 
 
 if __name__ == "__main__":

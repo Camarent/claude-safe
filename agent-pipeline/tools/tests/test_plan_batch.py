@@ -1,5 +1,6 @@
 """`cs-plan batch --stage S --file tasks.json`: same result as one `cs-plan task` per entry; a bad entry adds none."""
 
+import argparse
 import io
 import json
 import os
@@ -10,7 +11,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan
+from pipeline import cli_plan, cli_plan_batch
+from pipeline import plan_files as pf
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -20,6 +22,25 @@ TASKS = [
     {"id": 2, "title": "Do two", "paths": "b/y.js", "test": "t", "done": "ok", "depends": "1"},
     {"id": 3, "title": "Do three", "paths": "c/z.js", "test": "t", "done": "ok", "turns": 30},
 ]
+SUBCOMMANDS = {
+    "plan-init",
+    "phase",
+    "phase-done",
+    "replan",
+    "next-phase",
+    "stage-init",
+    "task",
+    "batch",
+    "edit-task",
+    "copy-input",
+    "amend",
+    "acceptance",
+    "check",
+    "rewave",
+    "dryrun",
+    "testrun",
+    "run",
+}
 
 
 class Batch(unittest.TestCase):
@@ -153,3 +174,41 @@ class Batch(unittest.TestCase):
         rc, _out, err = self.p(d, "batch", "--stage", "s", "--file", self.batch_file(d, {"id": 1}))
         self.assertEqual(rc, 2)
         self.assertIn("JSON list", err)
+
+
+class BatchBehaviourTest(unittest.TestCase):
+    """Behaviour pins on the moved batch group, through cli_plan."""
+
+    def setUp(self):
+        self.d = tracked_mkdtemp()
+        self.a = argparse.Namespace(stage="s", dir=self.d)
+
+    def test_batch_args_parses_one_valid_entry(self):
+        entry = {"id": 3, "title": "t", "paths": "x.py", "test": "python3 -I x", "done": "d"}
+        args = cli_plan._batch_args(self.a, 1, entry)
+        self.assertEqual(args.id, "3")
+        self.assertEqual(args.stage, "s")
+
+    def test_batch_args_rejects_an_entry_that_sets_before(self):
+        with self.assertRaises(pf.PlanError) as ctx:
+            cli_plan._batch_args(self.a, 2, {"before": "task-1"})
+        self.assertIn("task #2 must be a JSON object", str(ctx.exception))
+
+    def test_snapshot_and_restore_round_trip_a_stage_dir(self):
+        Path(self.d, "a.txt").write_bytes(b"one")
+        Path(self.d, "b.txt").write_bytes(b"two")
+        snap = cli_plan_batch._snapshot(self.d)
+        self.assertEqual(snap, {"a.txt": b"one", "b.txt": b"two"})
+        Path(self.d, "a.txt").write_bytes(b"changed")
+        Path(self.d, "new.txt").write_bytes(b"extra")
+        cli_plan_batch._restore(self.d, snap)
+        self.assertEqual(sorted(os.listdir(self.d)), ["a.txt", "b.txt"])
+        self.assertEqual(Path(self.d, "a.txt").read_bytes(), b"one")
+
+    def test_snapshot_of_a_missing_dir_is_none(self):
+        self.assertIsNone(cli_plan_batch._snapshot(os.path.join(self.d, "missing")))
+
+    def test_build_keeps_the_subcommand_list(self):
+        parser = cli_plan.build()
+        sub = next(act for act in parser._actions if isinstance(act, argparse._SubParsersAction))
+        self.assertEqual(set(sub.choices), SUBCOMMANDS)

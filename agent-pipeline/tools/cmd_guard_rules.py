@@ -21,6 +21,7 @@ from pipeline.configuration import (
     BACKLOG_RUN_SHORT,
     BACKLOG_RUN_SUBS,
     BACKLOG_SCRIPT,
+    BACKLOG_SHELL_RUNNERS,
     BACKLOG_WRAPPER,
     BACKLOG_WRITE_MARKS,
     BACKLOG_WRITE_OPTS,
@@ -58,12 +59,12 @@ def parse(seg):
     return env, " ".join(words), assigns
 
 
-def _quiet_flag(w):
+def quiet_flag(w):
     """-> True when word W is a quiet option (`-n`, `--quiet`, `--silent`) or a short cluster holding n (`-ne`): such a sed call is checked here."""
     return w in ("-n", "--quiet", "--silent") or (w.startswith("-") and not w.startswith("--") and "n" in w)
 
 
-def _sed_scripts(args):
+def sed_scripts(args):
     """-> the script texts of `sed -n ARGS`: each `-e SCRIPT`, else the first operand; None when ARGS holds an option other than -e or the quiet flag."""
     scripts, operands, it = [], [], iter(args)
     for w in it:
@@ -85,10 +86,10 @@ def _sed_scripts(args):
 def sed_why(segs):
     """-> deny reason for a `sed -n` call whose script is not one print command (`N`, `N,M`, `$`, `/re/`, `N~M` addresses with `p`; several print scripts go in several -e) or that has an option other than -e (-i, -f, -s, ...): no w/e/r/s commands. `sed -n` is the only form the default allowlist opens (SED_PRINT_ALLOW), so only it is checked here; any other sed form is left to the project's own allow rules. Else ''."""
     deny = "`sed -n` is allowed only to print lines (`sed -n 'A,Bp' <file>`, addresses N, N,M, $, /re/, N~M with p; several print commands joined by ; or a newline, e.g. `sed -n '3p;7p' <file>`). Read a slice with the Read tool (offset, limit) and change files with the Edit tool."
-    return deny if any(_sed_bad(seg) for seg in segs) else ""
+    return deny if any(sed_bad(seg) for seg in segs) else ""
 
 
-def _sed_bad(seg):
+def sed_bad(seg):
     """-> True when SEG is a `sed -n` call (run through `snip run` too) whose script is not one print command, or has an option other than -e or the quiet flag."""
     try:  # shell words, quotes removed, env prefix dropped: a quoted `;`, space or newline stays inside one script word
         words, _env = strip_prefix(shlex.split(seg.lstrip("({ ")))
@@ -100,7 +101,10 @@ def _sed_bad(seg):
 
 
 def busy_loop_why(text):
-    """-> deny reason when TEXT (the strip_quotes form of a command) holds a loop whose body does no work: empty, or only BUSY_LOOP_NOOP words, each cut at ; & or newline. A loop whose head runs a waiting command (BUSY_LOOP_WAIT), or whose body sleeps or does work, passes; quoted text and comments are no loop and no work. Else ''."""
+    """-> deny reason when TEXT (the strip_quotes form of a command) holds a loop whose body does no work:
+    empty, or only BUSY_LOOP_NOOP words, each cut at ; & or newline. A loop whose head runs a waiting
+    command (BUSY_LOOP_WAIT), or whose body sleeps or does work, passes; quoted text and comments are
+    no loop and no work. Else ''."""
     bare = BUSY_LOOP_QUOTED.sub(lambda span: "" if span.group("comment") else "_" * len(span.group(0)), text)
     for loop in BUSY_LOOP.finditer(bare):
         if BUSY_LOOP_HEAD_WAIT.search(loop.group("head")):
@@ -108,7 +112,7 @@ def busy_loop_why(text):
         parts = [part.strip() for part in re.split(r"[;&\n]", loop.group("body"))]
         if all(not part or part in BUSY_LOOP_NOOP for part in parts):
             return (
-                "A loop whose body does no work spins the CPU. To wait, use the Monitor tool, or a loop that sleeps between checks "
+                "A loop whose body does no work spins the CPU. To wait, end the turn and take the background command's notification, or use a loop that sleeps between checks "
                 "(`until <test>; do sleep <seconds>; done`)."
             )
     return ""
@@ -156,7 +160,7 @@ def _git_sub(words):
 
 def _sed_call(words):
     """-> True when WORDS (`sed ...`, quotes already removed by shlex) is a `sed -n` call: a quiet flag among its options."""
-    return bool(words) and os.path.basename(words[0]) == "sed" and any(_quiet_flag(w) for w in words[1:])
+    return bool(words) and os.path.basename(words[0]) == "sed" and any(quiet_flag(w) for w in words[1:])
 
 
 def _sed_is_print(words):
@@ -164,7 +168,7 @@ def _sed_is_print(words):
     Any other sed call gives False."""
     if not _sed_call(words):
         return False
-    scripts = _sed_scripts(words[1:])
+    scripts = sed_scripts(words[1:])
     return scripts is not None and all(
         re.fullmatch(SED_PRINT_SCRIPT, s) for s in scripts
     )  # print commands only, joined by ; or newline; any other command denies
@@ -212,9 +216,7 @@ def _command_is_data(words, bare):
     if name == BACKLOG_WRAPPER:
         return sub in BACKLOG_AGENT_SUBCOMMANDS
     marks = BACKLOG_EXPANSIONS if name in BACKLOG_GLOB_READERS else BACKLOG_EXPANSIONS + BACKLOG_GLOB_CHARS
-    if any(mark in bare for mark in marks):
-        return False
-    if _writes_output(words, bare):
+    if any(mark in bare for mark in marks) or _writes_output(words, bare):
         return False
     if name == "git":
         git_sub = _git_sub(words)
@@ -224,6 +226,9 @@ def _command_is_data(words, bare):
     if name == "find":
         return not any(w in BACKLOG_FIND_RUN for w in words)
     return name in BACKLOG_READERS and not _runs_program(name, words)
+
+
+_DATA_MIN_WORDS = 2  # a command word and at least one argument
 
 
 def _words_are_data(seg):
@@ -237,14 +242,24 @@ def _words_are_data(seg):
         words = _unwrap_wrappers(shlex.split(seg))
     except ValueError:  # unbalanced quotes: the segment is judged as a command
         return False
-    return len(words) >= 2 and _command_is_data(words, _shell_text(seg))
+    return len(words) >= _DATA_MIN_WORDS and _command_is_data(words, _shell_text(seg))
+
+
+def _runs_shell(seg):
+    """-> True when the command word of SEG, after wrappers, is a BACKLOG_SHELL_RUNNERS word (a shell or xargs): it runs the text a reader prints. Unbalanced quotes give False (`_words_are_data` already judges such a segment as a command)."""
+    try:
+        words = _unwrap_wrappers(shlex.split(seg))
+    except ValueError:
+        return False
+    return bool(words) and os.path.basename(words[0]) in BACKLOG_SHELL_RUNNERS
 
 
 def _backlog_words(segs):
-    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script or the loop script, unless the segment only reads them (`_words_are_data`). Fails closed: an unknown command counts as running them."""
+    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script or the loop script, unless the segment only reads them (`_words_are_data`). When any segment runs a shell or xargs (`_runs_shell`), no segment counts as data. Fails closed: an unknown command counts as running them."""
     names = (BACKLOG_WRAPPER, BACKLOG_SCRIPT, BACKLOG_LOOP_SCRIPT)
+    piped_to_shell = any(_runs_shell(seg) for seg in segs)
     for seg in segs:
-        if _words_are_data(seg):
+        if not piped_to_shell and _words_are_data(seg):
             continue
         for m in BACKLOG_TOKEN.finditer(seg):
             word = m.group(0).rsplit("=", 1)[-1].lstrip("!")  # `NAME=cs-backlog` env or git -c value, `!cs-backlog` git alias

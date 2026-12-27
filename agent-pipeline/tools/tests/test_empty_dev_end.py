@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, cli_orch_verdicts, retry_note
+from pipeline import cli_orch, cli_orch_cmds, cli_orch_verdicts, retry_note
 from pipeline.configuration.verdicts import BLOCKED, DEV, NO_REPORT_REASON
 
 TASK = """# task-9: demo
@@ -41,12 +41,12 @@ class OutOfScopeNoteAcceptedTest(unittest.TestCase):
             with open(os.path.join(folder, "task-9.md"), "w", encoding="utf-8") as f:
                 f.write(TASK)
             a = argparse.Namespace(cmd="retry", stage="s", dir=d, step="task-9", note="edit agent-pipeline/tools/pipeline/driver.py:10 replace X")
-            self.assertIsNone(cli_orch._lint_retry_note(a, os.path.join(d, "orch.jsonl")))  # no SystemExit: the note goes through
+            self.assertIsNone(cli_orch_cmds.lint_retry_note(a, os.path.join(d, "orch.jsonl")))  # no SystemExit: the note goes through
 
 
 class DevEndWithoutReportTest(unittest.TestCase):
     def test_dev_with_no_report_and_no_commit_is_blocked_with_no_report_reason(self):
-        self.assertEqual(cli_orch_verdicts._report_verdict({"role": DEV, "task": "demo-step"}, ""), (BLOCKED, NO_REPORT_REASON))
+        self.assertEqual(cli_orch_verdicts.report_verdict({"role": DEV, "task": "demo-step"}, ""), (BLOCKED, NO_REPORT_REASON))
 
 
 if __name__ == "__main__":

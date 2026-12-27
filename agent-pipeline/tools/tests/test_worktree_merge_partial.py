@@ -9,7 +9,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt
+from pipeline import worktree, worktree_marks, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 T1 = "task-1"
@@ -37,31 +37,31 @@ class MergePartialConflict(unittest.TestCase):
             sh("-C", r, "add", "f")
             sh("-C", r, "commit", "-qm", "i")
         open(f"{self.t}/.work/s/{T1}.md", "w").write(f"Predicted paths: {NESTED}/f f")
-        self.r = wt.create(self.t, "s", T1)
+        self.r = worktree.create(self.t, "s", T1)
 
     def edit_job(self, nested_name, main_text):
         """The job edits a file in the nested repo (no conflict) and f in the main repo (conflicts once main moves)."""
         open(f"{self.r['repos'][NESTED]}/{nested_name}", "w").write("job")
         open(f"{self.r['root']}/f", "w").write("job")
-        wt.commit(self.t, "s", T1, "feat(x): job side")
+        worktree_merge.commit(self.t, "s", T1, "feat(x): job side")
         open(f"{self.m}/f", "w").write(main_text)
         sh("-C", self.m, "commit", "-qam", "main side")
 
     def test_conflict_in_main_names_the_nested_repo_already_merged(self):
         self.edit_job("g", "main")
-        with self.assertRaises(wt.Conflict) as ctx:
-            wt.merge(self.t, "s", T1)
+        with self.assertRaises(worktree_merge.Conflict) as ctx:
+            worktree_merge.merge(self.t, "s", T1)
         self.assertIn(f"already merged, kept: {NESTED}", str(ctx.exception))
         self.assertTrue(os.path.exists(f"{self.m}/{NESTED}/g"))  # the nested merge stayed
 
     def test_nested_repo_without_job_commits_is_not_named(self):
         """The job edits only main f; the nested repo has nothing to merge ("nothing"), so a main conflict names no repo."""
         open(f"{self.r['root']}/f", "w").write("job")
-        wt.commit(self.t, "s", T1, "feat(x): job side")
+        worktree_merge.commit(self.t, "s", T1, "feat(x): job side")
         open(f"{self.m}/f", "w").write("main")
         sh("-C", self.m, "commit", "-qam", "main side")
-        with self.assertRaises(wt.Conflict) as ctx:
-            wt.merge(self.t, "s", T1)
+        with self.assertRaises(worktree_merge.Conflict) as ctx:
+            worktree_merge.merge(self.t, "s", T1)
         self.assertNotIn("already merged", str(ctx.exception))
         self.assertFalse(os.path.exists(f"{self.m}/{NESTED}/g"))  # nothing was merged into the nested repo
 
@@ -70,8 +70,8 @@ class MergePartialConflict(unittest.TestCase):
         open(f"{self.m}/{NESTED}/g", "w").write("main")  # the nested main moves too: the nested merge conflicts first
         sh("-C", f"{self.m}/{NESTED}", "add", "g")
         sh("-C", f"{self.m}/{NESTED}", "commit", "-qm", "nested main side conflict")
-        with self.assertRaises(wt.Conflict) as ctx:
-            wt.merge(self.t, "s", T1)
+        with self.assertRaises(worktree_merge.Conflict) as ctx:
+            worktree_merge.merge(self.t, "s", T1)
         self.assertNotIn("already merged", str(ctx.exception))
 
 
@@ -100,14 +100,14 @@ class UnmergedDeletedByBase(unittest.TestCase):
         open(f"{self.repo}/g", "w").write("job")
         sh("-C", self.repo, "commit", "-qam", "job edits g")
         self.base_deletes_g()
-        self.assertEqual(wt._unmerged(self.repo, "job", "dev"), "")
+        self.assertEqual(worktree_marks.unmerged_commits(self.repo, "job", "dev"), "")
 
     def test_job_also_changing_a_file_base_holds_stays_unmerged(self):
         open(f"{self.repo}/g", "w").write("job")
         open(f"{self.repo}/h", "w").write("job")
         sh("-C", self.repo, "commit", "-qam", "job edits g and h")
         self.base_deletes_g()
-        self.assertIn("not merged", wt._unmerged(self.repo, "job", "dev"))
+        self.assertIn("not merged", worktree_marks.unmerged_commits(self.repo, "job", "dev"))
 
     def test_job_adding_a_new_file_next_to_a_base_deleted_one_stays_unmerged(self):
         """The job edits g and adds n; base deletes g. n exists nowhere else, so the branch must not count as merged."""
@@ -116,7 +116,7 @@ class UnmergedDeletedByBase(unittest.TestCase):
         sh("-C", self.repo, "add", "n")
         sh("-C", self.repo, "commit", "-qam", "job edits g and adds n")
         self.base_deletes_g()
-        self.assertIn("not merged", wt._unmerged(self.repo, "job", "dev"))
+        self.assertIn("not merged", worktree_marks.unmerged_commits(self.repo, "job", "dev"))
 
 
 if __name__ == "__main__":

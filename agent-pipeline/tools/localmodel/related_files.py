@@ -11,7 +11,9 @@ import re
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
-from localmodel import plan_context as pc
+from search.ctx_config import CTX_DEFAULTS
+
+from localmodel import plan_context_parts
 
 MAX_LINES, MAX_CHARS, MAX_GROUPS, MAX_SYMS = 10, 1500, 4, 25
 ASK = (
@@ -32,7 +34,7 @@ def groups(changed, diff_stat):
 def _ask(strata, listing, cfg, paths, syms):
     """Names the model gives for one group, [] when its answer has no json object."""
     part = "\n".join(paths[:40]) + "\nsymbols: " + " ".join(syms)
-    prompt = pc.NAMING_HEAD + "\n".join(listing) + ASK.format(n=cfg["per_section"]) + part
+    prompt = plan_context_parts.NAMING_HEAD + "\n".join(listing) + ASK.format(n=cfg["per_section"]) + part
     ans = strata.strata_call(prompt, max_tokens=1500)
     try:
         return json.JSONDecoder().raw_decode(ans[ans.index("{") :])[0].get("files", [])
@@ -58,13 +60,13 @@ def candidates(root, listing, changed, diff_stat, cfg):
     cache = _load_cache(cache_file)
     lh = hashlib.sha1("\n".join(listing).encode(), usedforsecurity=False).hexdigest()
     for paths, syms in groups(changed, diff_stat):
-        key = pc.naming_key(lh, cfg, "related:" + ASK + "\n".join(paths) + " ".join(syms))
+        key = plan_context_parts.naming_key(lh, cfg, "related:" + ASK + "\n".join(paths) + " ".join(syms))
         if key not in cache:
             cache[key] = _ask(strata, listing, cfg, paths, syms)
         for f in dict.fromkeys(cache[key]):
             if f in known and f not in gone:
                 votes[f] = votes.get(f, 0) + 1
-    pc._save_cache(cache_file, cache)
+    plan_context_parts.save_cache(cache_file, cache)
     return sorted(votes, key=lambda f: -votes[f])
 
 
@@ -90,12 +92,12 @@ def related_unchanged(repo, changed, diff_stat, cfg=None):
     """-> ["- file: fact", ...] (at most MAX_LINES lines, MAX_CHARS chars), [] when nothing verified; None when the local model is off or down."""
     from search.strata import strata_up
 
-    cfg = cfg or pc.CTX_DEFAULTS
+    cfg = cfg or CTX_DEFAULTS
     if not changed:
         return []
     if not cfg.get("model") or not strata_up():
         return None
-    listing = pc._listed_files(repo, cfg)
+    listing = plan_context_parts.listed_files(repo, cfg)
     if listing is None:
         return None
     out, size = [], 0

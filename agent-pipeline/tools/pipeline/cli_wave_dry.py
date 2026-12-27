@@ -16,7 +16,7 @@ from .util import read_jsonl, work_path, write_text
 STUB_VERDICT = {"reviewer": PASS, "tester": PASS, "web-tester": PASS, "sec-auditor": CLEAN, "arch-auditor": CLEAN, "ux-reviewer": CLEAN}
 
 
-def _dry_copy(a):
+def dry_copy(a):
     """-> (scratch dir, Ctx on it), or None when the stage dir does not exist."""
     top = a.stage.split("/")[0]  # a phase `F/phases/NN-x`: copy the whole feature folder (Plan.md and the sibling phases decide who is audited)
     src = os.path.join(a.dir, WORK_DIR, top)
@@ -31,12 +31,12 @@ def _dry_copy(a):
     return tmp, Ctx(Run.of(a).at(dir=tmp))
 
 
-def _stub_plan(a):
+def stub_plan(a):
     """--stub TASK:ROLE=V1[,V2...] (repeatable) -> {(task, role): [verdicts]}, built once per walk."""
     return Run.of(a).stub_plan
 
 
-def _dry_answer(a, c, tmp, d, steps):
+def dry_answer(a, c, tmp, d, steps):
     """Print one dispatch and answer it with its stub verdict."""
     print(
         f"step {steps} {d['id']} {d['agent']}/{d['model'] or '-'}"
@@ -47,7 +47,7 @@ def _dry_answer(a, c, tmp, d, steps):
     task = next(
         (e.get("task") for e in read_jsonl(c.log) if e["ev"] == EV_DISPATCH and e["id"] == d["id"]), None
     )  # `orch next` strips the task from the dispatch
-    forced = _stub_plan(a).get((task, d["agent"]))
+    forced = stub_plan(a).get((task, d["agent"]))
     if forced:  # --stub: this task's role answers the listed verdicts in order, the last one repeats
         verdict = forced.pop(0) if len(forced) > 1 else forced[0]
     write_text(work_path(c.w, f"report-{d['id']}.md", create=True), f"VERDICT: {verdict}\n")
@@ -55,7 +55,7 @@ def _dry_answer(a, c, tmp, d, steps):
 
 
 @contextlib.contextmanager
-def _dry_env():
+def dry_env():
     """Set ENV_DRY_NO_CCN for the walk; the orch subprocesses inherit it. Restored after."""
     old = os.environ.get(ENV_DRY_NO_CCN)
     os.environ[ENV_DRY_NO_CCN] = "1"
@@ -71,18 +71,18 @@ def _dry_env():
 def dry_walk(a) -> int:
     """--dry-run: walk the whole stage in a scratch copy of .work/S (and the top-level *.md and pipeline.json), answering every dispatch with a stub verdict. Prints one line per dispatch. Nothing real runs, the real state is untouched."""
     a = Run.of(a)
-    copied = _dry_copy(a)
+    copied = dry_copy(a)
     if copied is None:
         return 1
     tmp, c = copied
     try:
-        with _dry_env():
-            return _dry_loop(a, tmp, c)
+        with dry_env():
+            return dry_loop(a, tmp, c)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _dry_loop(a, tmp, c):
+def dry_loop(a, tmp, c):
     n = wave = steps = 0  # n, wave: model sessions only (as in the real run); steps bounds the loop whatever the plan does
     while n < (a.max_dispatches or WAVE_UNLIMITED) and wave < (a.max_waves or WAVE_UNLIMITED) and steps < WAVE_STEP_CAP:
         r = driver.orch_inproc("next", a.stage, tmp)
@@ -94,6 +94,6 @@ def _dry_loop(a, tmp, c):
         wave += any(d["agent"] != "script" and limits.is_heavy(d["agent"], d.get("model")) for d in r["dispatches"])
         for d in r["dispatches"]:
             n += d["agent"] != "script" and limits.is_heavy(d["agent"], d.get("model"))
-            _dry_answer(a, c, tmp, d, steps)
+            dry_answer(a, c, tmp, d, steps)
     print(entry.limit_line(f"{n} Sonnet/Opus dispatches, {wave} waves with one, {steps} steps"))
     return EXIT_LIMIT

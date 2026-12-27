@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]  # -I drops the script dir
+from pipeline import worktree_base, worktree_merge
 from pipeline.configuration import (
     DIFF_SHA_LEN,
     DONE,
@@ -123,11 +124,9 @@ NO_COMMITS = "(no committed changes on the job branch)"
 def job_diff(stage, task, d, limit=PREREVIEW_DIFF_CHARS):
     """-> the committed diff of the task's job worktree (`wt.diff`), "" when it has none, or None when the task has no job worktree."""
     try:
-        import wt
-
-        if task not in wt.read_manifest(d, stage):
+        if task not in worktree_base.read_manifest(d, stage):
             return None
-        out = wt.diff(d, stage, task, limit)
+        out = worktree_merge.diff(d, stage, task, limit)
     except Exception as e:  # noqa: BLE001  # KEEP: best effort, any wt error falls back to the plain diff
         swallowed("prereview.job_diff", e)
         return None

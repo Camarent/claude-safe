@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, cli_orch
+from pipeline import claude, remit_split
 from pipeline.configuration import AUDITOR_MAX_TURNS, project
 
 PLAN = "## Acceptance checklist\n- scripts/check-secrets.sh exits 0 (secrets)\n- rare readings locked in docs (content goal)\n## Notes\n"
@@ -40,16 +40,16 @@ class RemitVerdictTest(unittest.TestCase):
         self.dsp = {"role": "sec-auditor"}
 
     def test_out_of_remit_fail_ignored(self):
-        v, ign = cli_orch._remit_verdict(self.a, self.dsp, "FIXES", REPORT)
+        v, ign = remit_split.remit_verdict(self.a, self.dsp, "FIXES", REPORT)
         self.assertEqual(v, "CLEAN")
         self.assertEqual(len(ign), 1)
 
     def test_real_finding_keeps_fixes(self):
-        v, ign = cli_orch._remit_verdict(self.a, self.dsp, "FIXES", REPORT + "should-fix: hard-coded token in a.py:4\n")
+        v, ign = remit_split.remit_verdict(self.a, self.dsp, "FIXES", REPORT + "should-fix: hard-coded token in a.py:4\n")
         self.assertEqual((v, ign), ("FIXES", []))
 
     def test_role_without_remit_untouched(self):
-        self.assertEqual(cli_orch._remit_verdict(self.a, {"role": "ux-reviewer"}, "FIXES", REPORT), ("FIXES", []))
+        self.assertEqual(remit_split.remit_verdict(self.a, {"role": "ux-reviewer"}, "FIXES", REPORT), ("FIXES", []))
 
 
 if __name__ == "__main__":

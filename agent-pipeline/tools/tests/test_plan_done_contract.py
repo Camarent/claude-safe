@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_done_contract
+from pipeline import plan_check_stage, plan_done_contract
 from pipeline.configuration import (
     DEP_CONTRACT_PREFIX,
     LEAD_CLAIM_PREFIX,
@@ -157,7 +157,7 @@ class DoneContractMountedTest(unittest.TestCase):
             rows.append(f"- [ ] {t} stage - owner: haiku - review: wave W{wave}, haiku{dep}\n")
             Path(self.d, f"{t}.md").write_text(f"# {t}\n{text}", encoding="utf-8")
         Path(self.d, "TASKS.md").write_text("## Tasks\n" + "".join(rows), encoding="utf-8")
-        return plan_check.check_stage(self.d, repo=self.root)[1]
+        return plan_check_stage.check_stage(self.d, repo=self.root)[1]
 
     def test_check_stage_reports_each_done_contract_prefix(self):
         probs = self.stage(

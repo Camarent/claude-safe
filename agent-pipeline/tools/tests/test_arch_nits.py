@@ -14,7 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
-from pipeline import cli_orch, cli_orch_cmds, pr_checks, vibe_outputs
+from pipeline import cli_orch, cli_orch_cmds, pr_checks, vibe_outputs, worktree_marks
 from pipeline.configuration import ACCEPTANCE_TIMINGS_LOG, FIX_REPORT_NAME, OUTPUT_PROTECTED_RES, WORK_DIR, pr_gates
 
 WS = "/ws"  # a workspace root for the output paths: the protection test is about the folder, not the real checkout
@@ -63,9 +63,9 @@ class RetryValueWithoutField(unittest.TestCase):
     def retry(self, value):
         a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step=STEP, note="", from_step="", addendum="", field=[], value=list(value))
         with (
-            mock.patch.object(cli_orch_cmds, "_refresh_job"),
-            mock.patch.object(cli_orch, "_reset_fix_chain"),
-            mock.patch.object(cli_orch.worktree, "is_merged", return_value=False),
+            mock.patch.object(cli_orch_cmds, "refresh_job"),
+            mock.patch.object(cli_orch_cmds, "reset_fix_chain"),
+            mock.patch.object(worktree_marks, "is_merged", return_value=False),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             cli_orch.cmd_reset(a)

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_check, plan_check_test_lines
+from pipeline import cli_plan, plan_check_stage, plan_check_test_lines
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TID = "task-1"
@@ -95,7 +95,7 @@ class QrunGlobStageTest(unittest.TestCase):
         d = tracked_mkdtemp()
         cli_plan.main(["stage-init", "--stage", "S", "--goal", "g", "--dir", d])
         cli_plan.main(["task", "--stage", "S", "--id", "1", "--title", "t1", "--paths", "src/f1.py", "--test", test_value, "--done", "ok", "--dir", d])
-        return plan_check.check_stage(os.path.join(d, ".work", "S"), d)[1]
+        return plan_check_stage.check_stage(os.path.join(d, ".work", "S"), d)[1]
 
     def test_stage_check_rejects_cs_qrun_glob_test_line(self):
         probs = self.stage_problems("cs-qrun -- 'test_x*.py'")

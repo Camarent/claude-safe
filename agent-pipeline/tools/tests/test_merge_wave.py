@@ -8,8 +8,7 @@ import unittest.mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
-import wt
-from pipeline import gate_record, util
+from pipeline import gate_record, util, worktree, worktree_marks, worktree_merge, worktree_refresh
 from pipeline.configuration import DEV, DONE, EV_REPORT, ORCH_LOG, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -46,10 +45,10 @@ class MergeWaveTest(unittest.TestCase):
             json.dump(self.cfg, f)
 
     def _job(self, task, name):
-        r = wt.create(self.t, "s", task)
+        r = worktree.create(self.t, "s", task)
         with open(f"{r['root']}/{name}", "w") as f:
             f.write(task)
-        wt.commit(self.t, "s", task, f"feat(x): add {name}")
+        worktree_merge.commit(self.t, "s", task, f"feat(x): add {name}")
 
     def test_done_merges_tests_and_removes(self):
         self._job("task-1", "a")
@@ -76,10 +75,10 @@ class MergeWaveTest(unittest.TestCase):
         self.assertIn("rebased onto the stage branch", text)
 
     def test_job_already_on_stage_branch_is_skipped_not_a_conflict(self):
-        r = wt.create(self.t, "s", T1)
+        r = worktree.create(self.t, "s", T1)
         with open(f"{r['root']}/a", "w") as f:
             f.write("task-1")
-        wt.commit(self.t, "s", T1, "feat(x): add a")
+        worktree_merge.commit(self.t, "s", T1, "feat(x): add a")
         job_sha = subprocess.run(["git", "-C", r["root"], "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
         util.append_event(
             os.path.join(self.t, WORK_DIR, "s", ORCH_LOG), {"ev": EV_REPORT, "id": "r1", "task": T1, "role": DEV, "verdict": DONE}
@@ -100,7 +99,7 @@ class MergeWaveTest(unittest.TestCase):
             f.write("backlog")
         sh("-C", self.m, "add", "a")
         sh("-C", self.m, "commit", "-qm", "later, touches the same file")
-        wt.mark_merged(self.t, "s", "task-1")
+        worktree_marks.mark_merged(self.t, "s", "task-1")
         v, text = merge_wave.run(self.t, "s", ["task-1"])
         self.assertEqual(v, "DONE", text)
         self.assertIn("skipped, already on the stage branch", text)
@@ -134,7 +133,7 @@ class MergeWaveTest(unittest.TestCase):
 
     def test_refresh_stale_reports_nothing_when_current(self):
         self._job("task-1", "a")
-        self.assertEqual(wt.refresh_stale(self.t, "s", [T1]), ([], {}))
+        self.assertEqual(worktree_refresh.refresh_stale(self.t, "s", [T1]), ([], {}))
 
     def test_the_merge_gates_are_logged_per_command(self):
         self._job("task-1", "a")
@@ -247,12 +246,12 @@ class MergeWaveTest(unittest.TestCase):
 
     def test_is_merged_needs_the_tree_in_the_work_branch(self):
         self._job("task-1", "g")
-        self.assertFalse(wt.is_merged(self.t, "s", "task-1"))
-        wt.mark_merged(self.t, "s", "task-1")
-        self.assertFalse(wt.is_merged(self.t, "s", "task-1"))  # a marker alone is not trusted
+        self.assertFalse(worktree_marks.is_merged(self.t, "s", "task-1"))
+        worktree_marks.mark_merged(self.t, "s", "task-1")
+        self.assertFalse(worktree_marks.is_merged(self.t, "s", "task-1"))  # a marker alone is not trusted
         os.remove(os.path.join(f"{self.t}/.wt/s/task-1", ".merged"))  # merge skips a marked task
-        wt.merge(self.t, "s", "task-1")
-        self.assertTrue(wt.is_merged(self.t, "s", "task-1"))
+        worktree_merge.merge(self.t, "s", "task-1")
+        self.assertTrue(worktree_marks.is_merged(self.t, "s", "task-1"))
 
     def test_conflict_fails_and_dirty_main_blocks(self):
         self._job("task-1", "f")

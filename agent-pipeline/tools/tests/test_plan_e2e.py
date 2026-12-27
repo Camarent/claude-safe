@@ -1,4 +1,4 @@
-"""plan_e2e.check_e2e, through plan_check.check_stage: an end-to-end task (Predicted paths match `e2e_globs`) that says mock needs a reachable `Mock of:` consumer (`e2e-mock:`), and needs a reachable `e2e_harness` file (`e2e-harness:`). No setting, or a task that is not end-to-end: silent."""
+"""plan_e2e.check_e2e, through plan_check_stage.check_stage: an end-to-end task (Predicted paths match `e2e_globs`) that says mock needs a reachable `Mock of:` consumer (`e2e-mock:`), and needs a reachable `e2e_harness` file (`e2e-harness:`). No setting, or a task that is not end-to-end: silent."""
 
 import json
 import os
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_stage
 from tests.support.tmpdirs import tracked_mkdtemp
 
 E2E_GLOB = "tests/e2e/*"
@@ -61,7 +61,7 @@ class E2eCheckTest(unittest.TestCase):
         Path(self.d, "TASKS.md").write_text(stage_tasks(tasks), encoding="utf-8")
         for t, text in tasks.items():
             Path(self.d, f"{t}.md").write_text(f"# {t}\n{text}", encoding="utf-8")
-        return plan_check.check_stage(self.d, repo=self.root)[1]
+        return plan_check_stage.check_stage(self.d, repo=self.root)[1]
 
     def e2e_problems(self, cfg, tasks):
         return [p for p in self.stage_problems(cfg, tasks) if p.startswith((E2E_MOCK, E2E_HARNESS))]

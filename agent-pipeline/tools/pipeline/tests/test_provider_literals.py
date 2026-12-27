@@ -59,13 +59,13 @@ class ProviderSettingLoadTest(unittest.TestCase):
     def test_provider_fallback_pipeline_json_read(self):
         self.assertEqual(
             self._load("PROVIDER_FALLBACK", tool_settings={"provider_fallback": [["vibe", "claude"]]}),
-            provider_literals._provider_fallback([["vibe", "claude"]]),
+            provider_literals.provider_fallback([["vibe", "claude"]]),
         )
 
     def test_provider_fallback_env_not_read(self):
         # PROVIDER_FALLBACK has env_ok False in _SETTINGS: CS_PROVIDER_FALLBACK is ignored, the default stays.
         # A string never parses as fallback rows, so a read env would only show as a swallowed parse error: trap that.
-        with mock.patch.object(literals, "_swallow") as swallow:
+        with mock.patch.object(literals, "swallow") as swallow:
             value = self._load("PROVIDER_FALLBACK", env="vibe:claude")
         self.assertEqual(value, literals.PROVIDER_FALLBACK)
         swallow.assert_not_called()
@@ -82,22 +82,22 @@ class ProviderSettingLoadTest(unittest.TestCase):
 
 class ProviderParserTest(unittest.TestCase):
     def test_providers_env_comma_list(self):
-        self.assertEqual(provider_literals._providers(" claude, vibe ,"), ("claude", "vibe"))
+        self.assertEqual(provider_literals.providers(" claude, vibe ,"), ("claude", "vibe"))
 
     def test_providers_rejects_empty(self):
         with self.assertRaises(ValueError):
-            provider_literals._providers([])
+            provider_literals.providers([])
 
     def test_names_rejects_blank_name(self):
         with self.assertRaises(ValueError):
             provider_literals.names(["PATH", " "])
 
     def test_provider_fallback_row(self):
-        self.assertEqual(provider_literals._provider_fallback([["vibe", "claude"]]), (("vibe", "claude"),))
+        self.assertEqual(provider_literals.provider_fallback([["vibe", "claude"]]), (("vibe", "claude"),))
 
     def test_provider_fallback_rejects_triple(self):
         with self.assertRaises(ValueError):
-            provider_literals._provider_fallback([["vibe", "claude", "x"]])
+            provider_literals.provider_fallback([["vibe", "claude", "x"]])
 
     def test_provider_routes_row_parses_tier_and_numbers(self):
         row = ["dev", None, "vibe", "m", "low", 5, 0.5, 60]

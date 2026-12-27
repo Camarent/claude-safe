@@ -69,8 +69,8 @@ class TestRepoGates(unittest.TestCase):
     def setUp(self):
         self.cfg = project(REPO)
 
-    def test_gates_keeps_its_four_unit_gates(self):
-        self.assertEqual([g["name"] for g in gates_of(self.cfg)], ["check", "dead", "sec", "ccn"])
+    def test_gates_lists_the_task_gates(self):
+        self.assertEqual([g["name"] for g in gates_of(self.cfg)], ["check", "dead", "sec", "ccn", "ruffbase", "nolit"])
 
     def test_gates_final_is_cov_and_links(self):
         self.assertEqual(

@@ -55,29 +55,29 @@ class TestCheckRealRecords(unittest.TestCase):
 
     def test_recorded_slow_run_warns_fast_run_does_not(self):
         # level values are the ones qrun writes (parallel, serial); kind is the gate kind set by the caller (PIPELINE_GATE_KIND)
-        G.record(self.repo, ["scripts/dev.sh", "test"], 0, secs=200.0, level="parallel", kind=GATE_KIND_TASK)
-        G.record(self.repo, ["scripts/dev.sh", "check"], 0, secs=10.0, level="serial", kind=GATE_KIND_TASK)
+        G.record(self.repo, ["scripts/dev.sh", "test"], 0, timing=(200.0, "parallel"), kind=GATE_KIND_TASK)
+        G.record(self.repo, ["scripts/dev.sh", "check"], 0, timing=(10.0, "serial"), kind=GATE_KIND_TASK)
         lines = T.check(self.repo, "unit")
         self.assertEqual(len(lines), 1)
         self.assertIn("200s", lines[0])
 
     def test_within_merge_limit_gives_none(self):
-        G.record(self.repo, ["scripts/dev.sh", "test"], 0, secs=200.0, level="parallel", kind=GATE_KIND_MERGE)
+        G.record(self.repo, ["scripts/dev.sh", "test"], 0, timing=(200.0, "parallel"), kind=GATE_KIND_MERGE)
         self.assertEqual(T.check(self.repo, "merge"), [])
 
     def test_merge_run_over_merge_limit_is_not_labelled_unit(self):
-        G.record(self.repo, ["scripts/dev.sh", "test"], 0, secs=400.0, level="parallel", kind=GATE_KIND_MERGE)
+        G.record(self.repo, ["scripts/dev.sh", "test"], 0, timing=(400.0, "parallel"), kind=GATE_KIND_MERGE)
         self.assertEqual(T.check(self.repo, "unit"), [])
         lines = T.check(self.repo, "merge")
         self.assertEqual(len(lines), 1)
         self.assertIn("merge gate run 400s", lines[0])
 
     def test_merge_run_over_unit_limit_is_not_labelled_unit(self):
-        G.record(self.repo, ["scripts/dev.sh", "test"], 0, secs=200.0, level="parallel", kind=GATE_KIND_MERGE)
+        G.record(self.repo, ["scripts/dev.sh", "test"], 0, timing=(200.0, "parallel"), kind=GATE_KIND_MERGE)
         self.assertEqual(T.check(self.repo, "unit"), [])
 
     def test_run_without_kind_is_not_timed(self):
-        G.record(self.repo, ["scripts/dev.sh", "test"], 0, secs=900.0, level="serial")
+        G.record(self.repo, ["scripts/dev.sh", "test"], 0, timing=(900.0, "serial"))
         self.assertEqual(T.check(self.repo, "unit"), [])
         self.assertEqual(T.check(self.repo, "merge"), [])
 

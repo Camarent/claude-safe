@@ -39,7 +39,7 @@ class Harness:
         self.overlap = self.overlap or self.busy
         return self.exits.pop(0)
 
-    def run_fixer(self, stage, asks, reports):
+    def run_fixer(self, stage, asks, reports, brief=""):
         self.calls.append("fixer")
         self.busy = True
         if self.write_reports:
@@ -52,9 +52,9 @@ class Harness:
     def read_asks(self, stage):
         return list(self.asks)
 
-    def record(self, stage, asks, start, end, status, usage=None, block_digest=""):
+    def record(self, stage, asks, start, end, status, usage=None, block_digest="", extra=False):
         self.records.append((list(asks), status))
-        fixer_hook.record_to_stage(stage, asks, start, end, status, usage, block_digest)
+        fixer_hook.record_to_stage(stage, asks, start, end, status, usage, block_digest, extra)
 
     def supervise(self, settings=ON):
         return fixer_hook.supervise(self.stage, self.stage, self.run_driver, self.run_fixer, self.read_asks, settings, self.record)
@@ -128,6 +128,13 @@ class FixerSettingsTests(unittest.TestCase):
         self.assertFalse(settings.enabled)
         self.assertEqual(settings.max_runs, 3)
         self.assertEqual(FIXER_KEY, "fixer")
+
+    def test_project_max_restarts_reaches_settings(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with open(os.path.join(tmp.name, "pipeline.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"fixer": {"enabled": true, "max_runs": 2, "max_restarts": 1}}')
+        self.assertEqual(fixer_hook.fixer_settings(tmp.name, True).max_restarts, 1)
 
 
 if __name__ == "__main__":

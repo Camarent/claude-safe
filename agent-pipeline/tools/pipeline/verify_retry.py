@@ -4,13 +4,11 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from .configuration import DEV, DONE, EV_REPORT, REVIEWER, VERIFY_REPORT_LABEL
+from .configuration import DEV, DONE, EV_REPORT, REVIEWER, VERIFY_REPORT_LABEL, WHY_MAX
 from .report_preflight import MUTATION_NAMED
 from .steps_dispatch import tries_ask, tries_used_up
 from .steps_history import history
 from .util import append_event, jprint, paths, read_jsonl, read_text, work_path, write_text
-
-WHY_MAX = 300
 
 
 def _last_mutation_line(evs: list[dict], tid: str) -> str:

@@ -14,7 +14,7 @@ from .configuration import (
     MOCK_WORD_RE,
     project,
 )
-from .plan_check_task import _workspace
+from .plan_check_task import workspace
 from .plan_files import task_paths
 from .task_text import declared, field, lines
 from .util import read_text
@@ -30,10 +30,13 @@ def says_mock(text) -> bool:
     return bool(MOCK_RE.search(" ".join(value for _, value in lines(text, "Goal", "Done"))))
 
 
+MOCK_OF_WORDS = 2  # a path and a symbol
+
+
 def _mock_consumers(text) -> list[tuple[str, str]]:
     """-> (path, symbol) of each `Mock of:` line of TEXT that holds exactly two words, backticks stripped."""
     split = (value.split() for value in field(text, MOCK_OF_FIELD))
-    return [(words[0].strip("`"), words[1].strip("`")) for words in split if len(words) == 2]
+    return [(words[0].strip("`"), words[1].strip("`")) for words in split if len(words) == MOCK_OF_WORDS]
 
 
 def _is_end_to_end(paths, globs) -> bool:
@@ -64,7 +67,7 @@ def _harness_problem(tid, harness, repo, known) -> str | None:
 
 def check_e2e(d, ents, repo) -> list[str]:
     """`e2e-mock:` and `e2e-harness:` warnings for the end-to-end tasks of ENTS (their Predicted paths match `e2e_globs`); none without that setting."""
-    cfg = project(_workspace(d))
+    cfg = project(workspace(d))
     globs = cfg.get(E2E_GLOBS_KEY) or []
     if not globs:
         return []

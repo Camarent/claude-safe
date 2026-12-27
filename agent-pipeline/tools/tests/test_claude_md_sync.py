@@ -44,6 +44,10 @@ ALLOWED = {
     "Remit: your Check items and the brief's Acceptance items only. Raise nothing outside it (no blocker, should-fix or nit), even when seen.",
     # the cs-qrun rule in short form, repeated by arch-auditor and sec-auditor
     "Run every test/build/check as `cs-qrun -- <command>`; never `| tail`/`| head`; exit 3 = skipped or empty = not green.",
+    # the nits-answer rule, repeated by dev, fixer and the two auditors that answer routed nits
+    '- Nits items: the brief lists the open nits items routed to you (id, severity, file, line, text). In the status block add `"nits_answers"`: one object per listed id with `"id"`, `"answer"` (`"fix"`: the report carries it as a fix item; `"drop"`: not worth fixing) and a non-empty `"reason"`. Every listed id needs an answer; a `"fix"` answer makes the verdict FIXES.',
+    # the home-folder rule, repeated by the agents that read ~/.claude files
+    "Files under the home Claude folder (`~/.claude`: practices, skills, guidelines): read them with the Read tool, never through Bash. Do not call virtualenv bin tools directly (`.venv/bin/...`): run the commands the brief names (its Test line, `scripts/dev.sh`).",
     # the temp-file rule, repeated by every agent file
     "Temp files: only under the scratchpad directory named in your brief, never /tmp or another session's temp folder.",
     # the cs-qrun rule for test runs, repeated by publisher and researcher

@@ -9,14 +9,14 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, graph_retro
+from pipeline import audit_docs, audit_phases, graph_retro
 
 
 class DocsOverlapTest(unittest.TestCase):
     def test_pure(self):
-        self.assertTrue(audit_phases.docs_overlap(("docs/",), ["docs/a.md"]))
-        self.assertTrue(audit_phases.docs_overlap(("CLAUDE.md",), ["CLAUDE.md"]))
-        self.assertFalse(audit_phases.docs_overlap(("docs/", "CLAUDE.md"), ["src/docs.py", "x/CLAUDE.md"]))
+        self.assertTrue(audit_docs.docs_overlap(("docs/",), ["docs/a.md"]))
+        self.assertTrue(audit_docs.docs_overlap(("CLAUDE.md",), ["CLAUDE.md"]))
+        self.assertFalse(audit_docs.docs_overlap(("docs/", "CLAUDE.md"), ["src/docs.py", "x/CLAUDE.md"]))
 
 
 class BesideTest(unittest.TestCase):
@@ -39,7 +39,7 @@ class BesideTest(unittest.TestCase):
         subprocess.run([*self.g, "commit", "-q", "-m", rel], check=True)
 
     def beside(self):
-        return audit_phases.docs_beside_audits(self.a, self.cfg, self.d)
+        return audit_docs.docs_beside_audits(self.a, self.cfg, self.d)
 
     def test_disjoint_diff_runs_beside(self):
         self.commit("src/x.py")

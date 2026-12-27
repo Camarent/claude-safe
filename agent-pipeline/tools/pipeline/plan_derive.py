@@ -101,7 +101,7 @@ def affected_value(a, paths) -> str:
 def render_task(e, a, paths, cfg=None) -> str:
     """-> the text of task-N.md: the header lines, the Predicted paths (PATHS, derived), the Affected tests line, and the reply line written by script."""
     cmd = pf.with_qrun(a.test)
-    ui = "yes" if any(is_ui_path(p, cfg) for p in paths) else "no"  # the UI line agrees with the Predicted paths (plan_check.ui_flag_problems)
+    ui = "yes" if any(is_ui_path(p, cfg) for p in paths) else "no"  # the UI line agrees with the Predicted paths (plan_check_publish.ui_flag_problems)
     pat = a.pattern or (paths[0] + ":1" if paths else "")
     aff = f"Affected tests: {a.affected}\n" if getattr(a, "affected", "") else ""
     also = f"Also: {a.also}\n" if getattr(a, "also", "") else ""  # the files the task names nowhere else (cs-plan task --also)

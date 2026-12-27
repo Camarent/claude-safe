@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import worktree, worktree_setup
+from pipeline import worktree, worktree_merge, worktree_setup
 from pipeline.configuration import project
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -16,13 +16,13 @@ from tests.support.tmpdirs import tracked_mkdtemp
 class RunSetupTest(unittest.TestCase):
     def setUp(self):
         self.root = tracked_mkdtemp()
-        patch = mock.patch.object(worktree_setup, "remove")
+        patch = mock.patch.object(worktree_merge, "remove")
         self.remove = patch.start()
         self.addCleanup(patch.stop)
 
     def run_setup(self, commands, timeout=30):
         cfg = {"worktree_setup": commands, "worktree_setup_timeout": timeout}
-        return worktree._run_setup("/a", "stage", "task-1", self.root, cfg)
+        return worktree_setup.run_setup("/a", "stage", "task-1", self.root, cfg)
 
     def test_defaults_are_off(self):
         # a project with no pipeline.json loads the defaults; they run no setup commands
@@ -31,8 +31,8 @@ class RunSetupTest(unittest.TestCase):
         self.assertGreater(cfg["worktree_setup_timeout"], 0)
 
     def test_config_without_the_keys_is_fine(self):
-        worktree._run_setup("/a", "stage", "task-1", self.root, {})
-        worktree._run_setup("/a", "stage", "task-1", self.root, {"worktree_setup": ["echo ok > ok.txt"]})
+        worktree_setup.run_setup("/a", "stage", "task-1", self.root, {})
+        worktree_setup.run_setup("/a", "stage", "task-1", self.root, {"worktree_setup": ["echo ok > ok.txt"]})
         self.assertTrue(Path(self.root, "ok.txt").exists())
 
     def test_no_commands_does_nothing(self):
@@ -72,7 +72,7 @@ class RequirementsInstallTest(unittest.TestCase):
     def setUp(self):
         self.root = tracked_mkdtemp()
         self.a_dir = tracked_mkdtemp()
-        patch = mock.patch.object(worktree_setup, "remove")
+        patch = mock.patch.object(worktree_merge, "remove")
         self.remove = patch.start()
         self.addCleanup(patch.stop)
         patch = mock.patch.object(worktree.util, "append_jsonl")
@@ -83,7 +83,7 @@ class RequirementsInstallTest(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def setup_with(self, cfg):
-        worktree._run_setup(self.a_dir, "stage", "task-1", self.root, cfg)
+        worktree_setup.run_setup(self.a_dir, "stage", "task-1", self.root, cfg)
 
     def pip_calls(self):
         return [c.args[0] for c in self.fake_run.call_args_list if c.args[0][1:3] == ["-m", "pip"]]

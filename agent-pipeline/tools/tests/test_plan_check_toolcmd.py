@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_toolcmd
+from pipeline import plan_check, plan_check_stage, plan_toolcmd
 
 TID = "task-1"  # task id under test; a named constant keeps the asserts free of path-like literals
 MOD = "pipeline/steps_docfix.py"  # a module a tool source runs through tool_cmd
@@ -89,10 +89,10 @@ class T(unittest.TestCase):
         self.assertEqual(plan_toolcmd.tool_cmd_modules(self.repo), frozenset({MOD}))
 
     def test_wired_into_task_file_problems(self):
-        # plan_check._task_file_problems reports the toolcmd warning of its entry: a real call site (steps_docfix) with no test that runs it
+        # plan_check_stage._task_file_problems reports the toolcmd warning of its entry: a real call site (steps_docfix) with no test that runs it
         self.task(TOOL)
         e = {"id": TID, "wave": 2, "depends": []}
-        got = plan_check._task_file_problems(self.d, e, [e], self.repo, [], None, [])
+        got = plan_check_stage._task_file_problems(self.d, e, [e], self.repo, [], None, [])
         self.assertTrue(any(p.startswith(plan_toolcmd.TOOLCMD_PREFIX) and "steps_docfix.py" in p for p in got), got)
 
 

@@ -26,62 +26,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import subprocess
 
+from pipeline import worktree, worktree_base, worktree_marks, worktree_merge
 from pipeline.util import stage_root
-from pipeline.worktree import (  # the library lives in pipeline/worktree.py; these names stay reachable as wt.<name>
-    Blocked,
-    Conflict,
-    _base_branch,
-    _dirty,
-    _parts,
-    _record_scope,
-    _seed_build,
-    _unmerged,
-    add_repo,
-    clean,
-    commit,
-    create,
-    diff,
-    dirty_report,
-    git,
-    is_merged,
-    list_wt,
-    live_job,
-    mark_merged,
-    merge,
-    nested_repos,
-    read_manifest,
-    refresh_stale,
-    remove,
-    review_begin,
-    review_marker,
-    review_pending,
-    review_reset,
-    settled_job,
-    skip_blocker,
-)
-
-# Re-exports: the names above that wt.py does not call itself stay importable as wt.<name> (tests patch wt.subprocess and wt.git).
-__all__ = [
-    "_base_branch",
-    "_dirty",
-    "_parts",
-    "_record_scope",
-    "_seed_build",
-    "_unmerged",
-    "dirty_report",
-    "git",
-    "is_merged",
-    "live_job",
-    "nested_repos",
-    "refresh_stale",
-    "review_marker",
-    "review_pending",
-    "settled_job",
-    "skip_blocker",
-    "subprocess",
-]
 
 
 def main(argv=None):
@@ -100,9 +47,9 @@ def main(argv=None):
     a.dir = stage_root(a.dir, a.stage) or a.dir  # run from inside a job worktree, `.` holds no manifest: use the stage root
     try:
         out = _run(a)
-    except Conflict as e:
+    except worktree_merge.Conflict as e:
         sys.exit(_fail(e, 2))
-    except Blocked as e:
+    except worktree_marks.Blocked as e:
         sys.exit(_fail(e, 3))
     except RuntimeError as e:
         if not a.cmd.startswith("review-"):
@@ -138,18 +85,18 @@ def _nothing_committed(a, out):
 
 def _run(a):
     return {
-        "create": lambda: create(a.dir, a.stage, a.task),
-        "add-repo": lambda: add_repo(a.dir, a.stage, a.task, a.repo.rstrip("/")),
-        "remove": lambda: remove(a.dir, a.stage, a.task, a.force),
-        "list": lambda: list_wt(a.dir, a.stage),
-        "show": lambda: read_manifest(a.dir, a.stage),
-        "clean": lambda: clean(a.dir, a.stage),
-        "commit": lambda: commit(a.dir, a.stage, a.task, a.subject),
-        "merge": lambda: merge(a.dir, a.stage, a.task),
-        "mark-merged": lambda: mark_merged(a.dir, a.stage, a.task),
-        "diff": lambda: diff(a.dir, a.stage, a.task),
-        "review-begin": lambda: review_begin(a.dir, a.stage, a.task),
-        "review-reset": lambda: review_reset(a.dir, a.stage, a.task),
+        "create": lambda: worktree.create(a.dir, a.stage, a.task),
+        "add-repo": lambda: worktree.add_repo(a.dir, a.stage, a.task, a.repo.rstrip("/")),
+        "remove": lambda: worktree_merge.remove(a.dir, a.stage, a.task, a.force),
+        "list": lambda: worktree_marks.list_wt(a.dir, a.stage),
+        "show": lambda: worktree_base.read_manifest(a.dir, a.stage),
+        "clean": lambda: worktree_merge.clean(a.dir, a.stage),
+        "commit": lambda: worktree_merge.commit(a.dir, a.stage, a.task, a.subject),
+        "merge": lambda: worktree_merge.merge(a.dir, a.stage, a.task),
+        "mark-merged": lambda: worktree_marks.mark_merged(a.dir, a.stage, a.task),
+        "diff": lambda: worktree_merge.diff(a.dir, a.stage, a.task),
+        "review-begin": lambda: worktree_marks.review_begin(a.dir, a.stage, a.task),
+        "review-reset": lambda: worktree_marks.review_reset(a.dir, a.stage, a.task),
     }[a.cmd]()
 
 

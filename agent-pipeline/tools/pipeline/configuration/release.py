@@ -2,8 +2,9 @@
 
 import re
 
+from .backlog_loop import BACKLOG_BATCH_PREFIX
 from .errors import ConfigError
-from .publish import _escapes_project
+from .publish import escapes_project
 
 RELEASE_KEY = "release"  # the PROJECT_DEFAULTS key: the opt-in release section (None = no release step)
 RELEASE_SCRIPT_KEY = "release_script"  # the older release hook; a project with it set is released through it
@@ -26,11 +27,24 @@ RELEASE_DEFAULT_TYPES = {
     "chore": "patch",
 }  # commit type -> level; any other type (docs, test, ...) = no release
 RELEASE_LEVELS = ("patch", "minor", "major")  # the bump levels, lowest first
-RELEASE_MAJOR_MARK = "!"  # a conventional title with this after the type (`feat!: x`) = major
 RELEASE_BREAKING_NOTE = "BREAKING CHANGE"  # a title containing this = major
 RELEASE_DEFAULT_COUNT = 1  # matches a version file must hold when `count` is not given
 RELEASE_WORKFLOW_DIR = ".github/workflows"  # where `extra_workflow` names a file (prepare_checks.release_problems checks it)
 PR_TITLE_LINE_RE = re.compile(r"(?im)^pr-title:\s*(?P<type>[a-z]+)")  # the `pr-title:` line of a stage TASKS.md; group `type` = the commit type
+PR_TITLE_TEXT_RE = re.compile(
+    r"(?im)^pr-title:[ \t]*(?P<title>.+?)[ \t]*$"
+)  # every `pr-title:` line of a task list; group `title` = the whole title (the CHANGELOG text source)
+PHASE_DIR = "phases"  # the folder of a feature's phases: stage FEATURE/phases/NN
+PHASE_SEGMENT = f"/{PHASE_DIR}/"  # the part of a stage name that marks a phase stage
+# batch-internal names a CHANGELOG text must not show (release_changelog._clean removes them,
+# then the feature and stage folder names)
+CHANGELOG_INTERNAL_RES = (
+    re.compile(rf"\b{re.escape(BACKLOG_BATCH_PREFIX)}-[\w-]+"),  # a backlog batch folder name
+    re.compile(r"\blater-clear-\d+\b"),  # a later.md clear folder name
+    re.compile(r"\btask-\d+\b"),  # a task id
+    re.compile(r"\(\s*L\d+\s*\)"),  # a backlog entry id in brackets, e.g. (L12); a bare L2 is an ordinary word
+    re.compile(r"\(\s*\)"),  # brackets left empty once a name is removed
+)
 RELEASE_BRIEF_LINE_RE = re.compile(r"(?im)^\s*release:\s*(?:minor|major)\b")  # a request copy line that names the bump level of the stage
 
 # `type(scope)!: description`: the type is lowercase letters, the scope and the `!` are optional, the description is not empty.
@@ -54,7 +68,7 @@ def _check_version_file(entry, index: int) -> dict:
     if not isinstance(entry, dict) or not isinstance(entry.get(RELEASE_FILE_PATH), str) or not entry[RELEASE_FILE_PATH]:
         raise ConfigError(f"{where} needs a non-empty `{RELEASE_FILE_PATH}` (a repo-relative file)")
     path = entry[RELEASE_FILE_PATH]
-    if _escapes_project(path):
+    if escapes_project(path):
         raise ConfigError(f"{where}: `{RELEASE_FILE_PATH}` {path!r} must be a relative path inside the project (no leading / and no ..)")
     pattern = entry.get(RELEASE_FILE_PATTERN)
     if not isinstance(pattern, str):
@@ -103,7 +117,7 @@ def release_entries(cfg) -> dict | None:
         raise ConfigError(f"pipeline.json: `release.{RELEASE_EXTRA_WORKFLOW}` must be a workflow file name string, got {extra_workflow!r}")
     types = _check_types(raw.get(RELEASE_TYPES, RELEASE_DEFAULT_TYPES))
     host_template = raw.get(RELEASE_HOST_TEMPLATE, RELEASE_DEFAULT_HOST_TEMPLATE)
-    if not isinstance(host_template, str) or _escapes_project(host_template):
+    if not isinstance(host_template, str) or escapes_project(host_template):
         raise ConfigError(f"pipeline.json: `release.{RELEASE_HOST_TEMPLATE}` must be a glob inside the project, got {host_template!r}")
     return {
         RELEASE_VERSION_FILES: [_check_version_file(entry, i) for i, entry in enumerate(files)],

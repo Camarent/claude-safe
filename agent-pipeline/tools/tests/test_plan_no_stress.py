@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_no_stress
+from pipeline import plan_check_stage, plan_no_stress
 from pipeline.configuration import STRESS_PREFIX
 
 
@@ -69,7 +69,7 @@ class NoStressTest(unittest.TestCase):
     def test_check_stage_reports_the_stress_error(self):
         self.write("TASKS.md", f"## Tasks\n- [ ] {task_id(1)} one - owner: haiku - review: wave W1, haiku\n\n## Graph\nwave 1: {task_id(1)}\n")
         self.write(f"{task_id(1)}.md", "Predicted paths: src/a.py\nDone: Run the suite under load.\n")
-        _, probs = plan_check.check_stage(self.d, repo=self.root)
+        _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
         self.assertEqual(
             [p for p in probs if p.startswith(STRESS_PREFIX)],
             [f"{STRESS_PREFIX} {task_id(1)}: its Done asks for a run under artificial CPU stress: drop the stress phrase from the Done"],

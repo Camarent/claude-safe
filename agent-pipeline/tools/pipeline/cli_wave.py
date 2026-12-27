@@ -4,96 +4,71 @@
     cs-wave status|metrics --stage S [--dir .]   status --follow keeps printing the lines that change until the stage is idle
     cs-wave feature --feature F [--dir .] [--dry-run]   a big plan, phase after phase (pipeline/cli_feature.py)
 
-Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS; a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (default 1800 s per session).
-Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from the task list, pipeline/limits.py), --max-waves (waves with such a session; default off), --max-sessions (loop guard over all model sessions; default 60 + 8 per task). Haiku and scripts are free. Exit: 0 done, 3 limit hit, 4 blocked: back to the lead (.work/S/BLOCKED.md). Metrics: .work/S/metrics.jsonl (append-only).
+Env: WAVE_CLAUDE_FLAGS (default: acceptEdits plus the Bash allowlist in claude.py DEFAULT_FLAGS;
+a test command with any other prefix is blocked in headless sessions), WAVE_TIMEOUT (default 1800 s per session).
+Limits, all optional: --max-dispatches (Sonnet and Opus sessions; default from the task list, pipeline/limits.py),
+--max-waves (waves with such a session; default off), --max-sessions (loop guard over all model sessions; default 60 + 8 per task).
+Haiku and scripts are free. Exit: 0 done, 3 limit hit, 4 blocked: back to the lead (.work/S/BLOCKED.md).
+Metrics: .work/S/metrics.jsonl (append-only).
 """
 
 import argparse
 import os
-import signal
 import sys
 import tempfile
 import threading
-from pathlib import Path
 
-from . import driver, entry, gitx, launcher_guard, lead_context, limits, metrics, ops_preflight, plan_start_gate, pr_ops, progress, tmp_sweep
+from . import (
+    cli_wave_ask,
+    cli_wave_lock,
+    driver,
+    entry,
+    gitx,
+    launcher_guard,
+    lead_context,
+    limits,
+    metrics,
+    ops_preflight,
+    plan_start_gate,
+    pr_ops,
+    progress,
+    tmp_sweep,
+    worktree_base,
+    worktree_marks,
+)
 from . import preflight as env_preflight
 from .backlog_checks import loop_lock_refusal
 from .branches import dirty_block, ensure_work_branch, red_base_block
 
-# The split: these names moved to cli_wave_status, cli_wave_dry, cli_wave_lock and cli_wave_ask. Re-exported here (`X as X`) so cli_wave.X keeps working for the tests and cli_feature.
-from .cli_wave_ask import ASK_CMD_RE as ASK_CMD_RE
-from .cli_wave_ask import ASK_ESCAPE_CATEGORIES as ASK_ESCAPE_CATEGORIES
-from .cli_wave_ask import ASK_FINDINGS_LINES as ASK_FINDINGS_LINES
-from .cli_wave_ask import ASK_PATH_RE as ASK_PATH_RE
-from .cli_wave_ask import ASK_REVIEW_MARK as ASK_REVIEW_MARK
-from .cli_wave_ask import ASK_STEP_RE as ASK_STEP_RE
-from .cli_wave_ask import ASK_TAIL_LINES as ASK_TAIL_LINES
-from .cli_wave_ask import _ask_entries as _ask_entries
-from .cli_wave_ask import _ask_tail as _ask_tail
-from .cli_wave_ask import _ask_text
-from .cli_wave_ask import _escape_nonprintable as _escape_nonprintable
-from .cli_wave_ask import _retry_role as _retry_role
-from .cli_wave_ask import known_steps as known_steps
-from .cli_wave_dry import CLEANUP_STEP as CLEANUP_STEP
-from .cli_wave_dry import STUB_VERDICT as STUB_VERDICT
-from .cli_wave_dry import _dry_answer as _dry_answer
-from .cli_wave_dry import _dry_copy as _dry_copy
-from .cli_wave_dry import _dry_env as _dry_env
-from .cli_wave_dry import _dry_loop as _dry_loop
-from .cli_wave_dry import _stub_plan as _stub_plan
+# The split: these names moved to cli_wave_status, cli_wave_dry, cli_wave_lock, cli_wave_ask and cli_wave_recover; callers name the owner module.
+from .cli_wave_ask import known_steps
 from .cli_wave_dry import dry_walk
-from .cli_wave_lock import _HELD as _HELD
-from .cli_wave_lock import _checkout_lock, release_lock, take_lock
-from .cli_wave_lock import _flock_ex as _flock_ex
-from .cli_wave_status import _MERGE_STEP as _MERGE_STEP
-from .cli_wave_status import _feature_overview as _feature_overview
-from .cli_wave_status import _feature_status as _feature_status
-from .cli_wave_status import _follow_status as _follow_status
-from .cli_wave_status import _pause as _pause
-from .cli_wave_status import _phase_label as _phase_label
-from .cli_wave_status import _phase_row as _phase_row
-from .cli_wave_status import _print_phase_rows as _print_phase_rows
-from .cli_wave_status import _print_planning as _print_planning
-from .cli_wave_status import _task_state as _task_state
-from .cli_wave_status import _task_states as _task_states
-from .cli_wave_status import _task_waves as _task_waves
-from .cli_wave_status import _wave_status as _wave_status
+from .cli_wave_lock import release_lock, take_lock
+from .cli_wave_recover import recover_unreported
 from .cli_wave_status import cmd_metrics, cmd_status
 from .configuration import (
     BLOCKED_FILE,
     ENV_BACKLOG_BATCH,
-    EV_DISPATCH,
-    EV_RETRY,
     EXIT_BLOCKED,
     EXIT_LIMIT,
     FOLLOW_INTERVAL_S,
     GATE_SMOKE_MODULES,
     NO_TASKS_HINT,
-    PGID_FILE_NAME,
     PLAN_FILE,
     QRUN_TMP_BASE,
-    RERUN_FROM,
     SQUASH_MSG_FILE,
     STAGE_LOCK,
-    STALE_RERUN_MAX,
     TASKS_FILE,
-    UNREPORTED_RERUN_NOTE,
     project,
     repo_path,
     work_branch,
 )
-from .configuration import (
-    FOLLOW_IDLE_POLLS as FOLLOW_IDLE_POLLS,
-)
 from .ctx import Ctx
-from .driver_probe import other_driver as other_driver  # re-exported: cli_feature and the tests call cli_wave.other_driver
 from .plan_gaps_open import open_gaps
-from .plan_stage_finished import _cleanup_done as _cleanup_done
+from .plan_stage_finished import cleanup_done
 from .run import Run
 from .tasks import parse_tasks
-from .util import add_subcommand, append_event, paths, read_jsonl, swallowed, unreported
-from .worktree import _unmerged, read_manifest
+from .util import add_subcommand, append_event, paths, read_jsonl, swallowed
 from .worktrees import review_recover
 
 
@@ -107,61 +82,6 @@ def order_by_model(ds) -> list:
     for d in ds:
         rank.setdefault(d.get("model"), len(rank))
     return sorted(ds, key=lambda d: rank[d.get("model")])
-
-
-def _stale_reruns(evs, task, role):
-    """-> how many automatic re-runs (stale retries) this task and role already got."""
-    return sum(1 for x in evs if x["ev"] == EV_RETRY and x.get("stale") and x.get("task") == task and x.get("role") == role)
-
-
-def _kill_stale_sessions(w):
-    """Kill the process groups listed in the stage's pgid file (sessions a dead driver left running), then remove the file. -> number killed."""
-    path = os.path.join(w, PGID_FILE_NAME)
-    try:
-        with open(path, encoding="utf-8") as f:
-            pids = [int(ln) for ln in f if ln.strip().isdigit()]
-    except FileNotFoundError:
-        return 0
-    killed = 0
-    for pid in pids:
-        try:
-            os.killpg(pid, signal.SIGKILL)  # each session leads its own group (start_new_session)
-            killed += 1
-        except ProcessLookupError:  # already gone
-            continue
-        except PermissionError:  # pid reused by another user's process: not ours to kill
-            continue
-    Path(path).unlink(missing_ok=True)
-    return killed
-
-
-def recover_unreported(c) -> int:
-    """A dispatch with no report and no later retry/skip/dispatch of its task means the driver died while it ran: give it an automatic re-run (per task and role, up to STALE_RERUN_MAX) instead of asking the lead. Live sessions of the dead driver are killed first. -> number re-run."""
-    evs = read_jsonl(c.log)
-    open_ids = set(unreported(evs))
-    if not open_ids:
-        return 0
-    _kill_stale_sessions(c.w)
-    n = 0
-    for e in evs:
-        if e["ev"] != EV_DISPATCH or e["id"] not in open_ids:
-            continue
-        if _stale_reruns(evs, e["task"], e.get("role")) >= STALE_RERUN_MAX:
-            continue  # re-run as often as the setting says: then it is the lead's call
-        append_event(
-            c.log,
-            {
-                "ev": "retry",
-                "task": e["task"],
-                "role": e.get("role", ""),
-                "stale": True,
-                "id": e["id"],
-                "note": UNREPORTED_RERUN_NOTE,
-                **RERUN_FROM.get(e.get("role"), {}),
-            },
-        )
-        n += 1
-    return n
 
 
 def _sweep_roots() -> tuple[str, ...]:
@@ -187,7 +107,7 @@ def _run_stage(a) -> int:
         print(f"blocked: wave.py already runs this stage ({lock})")
         return EXIT_BLOCKED
     try:
-        checkout = _checkout_lock(a)  # one driver per main checkout: stages on the same repo switch its branch
+        checkout = cli_wave_lock.checkout_lock(a)  # one driver per main checkout: stages on the same repo switch its branch
         if not take_lock(checkout):
             print(f"blocked: another stage runs in {repo_path(a.dir)}")
             return EXIT_BLOCKED
@@ -217,18 +137,21 @@ def _squash_job(repo, job, dirty):
     changed = gitx.try_out(repo, "diff", "--name-only", f"{base}...{branch}")
     if changed is None or set(changed.split()) != dirty:
         return False
-    return bool(_unmerged(repo, branch, base))
+    return bool(worktree_marks.unmerged_commits(repo, branch, base))
 
 
 def reset_squash_residue(a, c) -> list:
-    """An interrupted `git merge --squash` leaves staged changes and SQUASH_MSG in the checkout's git dir. When the dirty files are exactly the diff of a manifest job not yet merged, reset the checkout (git reset --hard HEAD) and log it. Any other dirty file: the checkout is left alone. -> the reset files, [] when nothing was reset."""
+    """An interrupted `git merge --squash` leaves staged changes and SQUASH_MSG in the checkout's git dir.
+    When the dirty files are exactly the diff of a manifest job not yet merged,
+    reset the checkout (git reset --hard HEAD) and log it.
+    Any other dirty file: the checkout is left alone. -> the reset files, [] when nothing was reset."""
     repo = repo_path(a.dir)
     if not os.path.exists(os.path.join(repo, ".git")):
         return []
     if not os.path.exists(os.path.join(gitx.out(repo, "rev-parse", "--absolute-git-dir"), SQUASH_MSG_FILE)):
         return []
     dirty = _staged_paths(repo)
-    if not dirty or not any(_squash_job(repo, job, dirty) for job in read_manifest(a.dir, a.stage).values()):
+    if not dirty or not any(_squash_job(repo, job, dirty) for job in worktree_base.read_manifest(a.dir, a.stage).values()):
         return []
     gitx.out(repo, "reset", "--hard", "HEAD")
     files = sorted(dirty)
@@ -264,7 +187,7 @@ def _closed_by_merged_pr(a) -> bool:
         return False
     w, log = paths(a)
     tasks_file = os.path.join(w, TASKS_FILE)
-    if os.path.exists(tasks_file) and parse_tasks(tasks_file) and not _cleanup_done(log, tasks_file):
+    if os.path.exists(tasks_file) and parse_tasks(tasks_file) and not cleanup_done(log, tasks_file):
         print(f"PR of {br} is merged, but the stage has tasks and no cleanup: the run goes on")
         return False
     print(entry.done_line(f"PR of {br} is merged: stage closed out"))
@@ -328,7 +251,8 @@ def _run_preflights(a, c):
 
 
 def _env_preflight(a, c):
-    """-> the (message, fix) env problems of the stage's task files and the gate-env import smoke; preflight.run writes them to BLOCKED.md. A probe that raises is logged and the run goes on."""
+    """-> the (message, fix) env problems of the stage's task files and the gate-env import smoke;
+    preflight.run writes them to BLOCKED.md. A probe that raises is logged and the run goes on."""
     try:
         repo = repo_path(a.dir)
         return env_preflight.run(repo, c.w, smoke=GATE_SMOKE_MODULES if env_preflight.has_project_file(repo) else ())
@@ -365,7 +289,8 @@ def _session_limit_msg(a, c, model):
 
 
 class _LiveEvents:
-    """Thread that prints the step events of the stage log as they are appended, one line each, from index `printed` on; daemon, so it never holds the process."""
+    """Thread that prints the step events of the stage log as they are appended, one line each,
+    from index `printed` on; daemon, so it never holds the process."""
 
     def __init__(self, log, printed: int, interval: float | None = None):
         self.log = log
@@ -420,7 +345,7 @@ def _blocked(a, c, r):
     if a.max_waves and c.mwave + 1 > a.max_waves:
         print(entry.limit_line(f"max-waves {a.max_waves}"))
         return EXIT_LIMIT
-    msg = _ask_text(a, r.get("message", ""), known_steps(c.w))
+    msg = cli_wave_ask.ask_text(a, r.get("message", ""), known_steps(c.w))
     entry.write_blocked(c.w, msg + "\n")
     metrics.total_line(c)
     print(entry.blocked_line(c.w, msg))
@@ -452,7 +377,9 @@ def run_loop(a, c) -> int:
 
 
 def _run_entry(a, ap: argparse.ArgumentParser) -> int:
-    """The one run form: `run NAME` goes to a.on_name (the feature hook wired by cli_feature.add_feature_command); `run --stage S` without /phases/ is an alias of `run S` when the hook is wired; `run --stage F/phases/NN` stays cmd_run (the driver's phase path). Without the hook only the stage form runs, as cmd_run."""
+    """The one run form: `run NAME` goes to a.on_name (the feature hook wired by
+    cli_feature.add_feature_command); `run --stage S` without /phases/ is an alias of `run S` when the hook is wired;
+    `run --stage F/phases/NN` stays cmd_run (the driver's phase path). Without the hook only the stage form runs, as cmd_run."""
     if bool(a.name) == bool(a.stage):
         ap.error("run takes NAME or --stage STAGE, not both and not neither")
     if a.name is not None and entry.PHASES_SEP in a.name:

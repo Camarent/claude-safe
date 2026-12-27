@@ -80,7 +80,7 @@ class HookRetryTest(unittest.TestCase):
         def run_driver():
             return codes.pop(0)
 
-        def run_fixer(_folder, runnable, reports):
+        def run_fixer(_folder, runnable, reports, brief=""):
             self.fixer_calls += 1
             self._write_fixed_reports(runnable, reports, status, event)
             return None

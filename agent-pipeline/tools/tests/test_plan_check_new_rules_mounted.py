@@ -1,4 +1,4 @@
-"""plan_check.check_stage reaches the five plan-check rules added by the pipeline-hardening stage: each task holding one defect gives its error line in the stage result."""
+"""plan_check_stage.check_stage reaches the five plan-check rules added by the pipeline-hardening stage: each task holding one defect gives its error line in the stage result."""
 
 import json
 import os
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_stage
 from tests.support.tmpdirs import tracked_mkdtemp
 
 OLD = "src/old_widget.py"
@@ -35,7 +35,7 @@ class NewRulesMountedTest(unittest.TestCase):
         self.write("TASKS.md", "## Tasks\n" + "".join(f"- [ ] {t} stage - owner: haiku - review: wave W1, haiku\n" for t in tasks))
         for t, text in tasks.items():
             self.write(f"{t}.md", f"# {t}\n{text}")
-        return plan_check.check_stage(self.d, repo=self.root)[1]
+        return plan_check_stage.check_stage(self.d, repo=self.root)[1]
 
     def test_each_new_rule_reports_its_defect_through_check_stage(self):
         probs = self.stage(

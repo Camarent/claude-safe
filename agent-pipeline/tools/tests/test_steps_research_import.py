@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps, steps_research
+from pipeline import steps_research
 from pipeline.configuration import DONE, EV_REPORT, EV_SKIP, SKIPPED
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -28,19 +28,19 @@ class ResearchImportTest(unittest.TestCase):
         self.write_task("task-1", "Type: research\n")
         self.write_task("task-2", "Type: dev\n")
         a = SimpleNamespace(dir=self.root, stage="s")
-        self.assertTrue(steps.is_research(a, {"id": "task-1"}))
-        self.assertFalse(steps.is_research(a, {"id": "task-2"}))
+        self.assertTrue(steps_research.is_research(a, {"id": "task-1"}))
+        self.assertFalse(steps_research.is_research(a, {"id": "task-2"}))
 
     def test_next_research_through_steps_stops_after_a_done_step(self):
-        # the re-exported _next_research: a finished step with no follow-up returns None (no dispatch, no ask)
+        # the re-exported next_research: a finished step with no follow-up returns None (no dispatch, no ask)
         a = SimpleNamespace(dir=self.root, stage="s")
         mine = [{"ev": EV_REPORT, "id": "dev-1", "role": "dev", "verdict": DONE}]
-        self.assertIsNone(steps._next_research(a, {"id": "task-1"}, mine, "rid", None, None))
+        self.assertIsNone(steps_research.next_research(a, {"id": "task-1"}, mine, "rid", None, None))
 
     def test_next_research_through_steps_is_quiet_after_a_skip(self):
         a = SimpleNamespace(dir=self.root, stage="s")
         mine = [{"ev": EV_SKIP, "id": "skip-1", "role": "lead", "verdict": SKIPPED}]
-        self.assertIsNone(steps._next_research(a, {"id": "task-1"}, mine, "rid", None, None))
+        self.assertIsNone(steps_research.next_research(a, {"id": "task-1"}, mine, "rid", None, None))
 
     def test_steps_research_does_not_import_steps(self):
         # Parse the source: a `from .steps import x` binds no `steps` name, so an

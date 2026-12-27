@@ -53,7 +53,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
     def run_w(self, gh):
         out = io.StringIO()
         with (
-            mock.patch.object(pr_base, "_run", gh),
+            mock.patch.object(pr_base, "run", gh),
             mock.patch.object(cli_wave, "run_loop", side_effect=AssertionError("loop ran")) as loop,
             redirect_stdout(out),
         ):
@@ -75,7 +75,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
         Path(self.w, "TASKS.md").write_text("- task-1 a - dev: wave W1\n", encoding="utf-8")
         out = io.StringIO()
         with (
-            mock.patch.object(pr_base, "_run", self.fake_gh(gh_reply('[{"state": "MERGED"}]'))),
+            mock.patch.object(pr_base, "run", self.fake_gh(gh_reply('[{"state": "MERGED"}]'))),
             mock.patch.object(cli_wave, "_run_locked", return_value=0) as locked,
             redirect_stdout(out),
         ):
@@ -105,7 +105,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
         )
         out = io.StringIO()
         with (
-            mock.patch.object(pr_base, "_run", self.fake_gh(gh_reply('[{"state": "MERGED"}]'))),
+            mock.patch.object(pr_base, "run", self.fake_gh(gh_reply('[{"state": "MERGED"}]'))),
             mock.patch.object(cli_wave, "_run_locked", return_value=0) as locked,
             redirect_stdout(out),
         ):
@@ -122,7 +122,7 @@ class WaveResumeMergedPrTest(unittest.TestCase):
         )
         out = io.StringIO()
         with (
-            mock.patch.object(pr_base, "_run", self.fake_gh(gh_reply('[{"state": "MERGED"}]'))),
+            mock.patch.object(pr_base, "run", self.fake_gh(gh_reply('[{"state": "MERGED"}]'))),
             mock.patch.object(cli_wave, "_run_locked", return_value=0) as locked,
             redirect_stdout(out),
         ):
@@ -149,14 +149,14 @@ class WaveResumeMergedPrTest(unittest.TestCase):
 
     def test_branch_tip_past_the_merged_head_keeps_the_old_behaviour(self):
         reply = gh_reply('[{"state": "MERGED", "createdAt": "2026-01-01", "headRefOid": "aaa"}]')
-        with mock.patch.object(pr_base, "_git", return_value=gh_reply("bbb\n")):
+        with mock.patch.object(pr_base, "git", return_value=gh_reply("bbb\n")):
             rc, out = self.run_w(self.fake_gh(reply))
         self.assertEqual(rc, 4)
         self.assertNotIn("stage closed out", out)
 
     def test_branch_tip_equal_to_the_merged_head_closes_out(self):
         reply = gh_reply('[{"state": "MERGED", "createdAt": "2026-01-01", "headRefOid": "aaa"}]')
-        with mock.patch.object(pr_base, "_git", return_value=gh_reply("aaa\n")):
+        with mock.patch.object(pr_base, "git", return_value=gh_reply("aaa\n")):
             rc, out = self.run_w(self.fake_gh(reply))
         self.assertEqual(rc, 0)
         self.assertIn("stage closed out", out)

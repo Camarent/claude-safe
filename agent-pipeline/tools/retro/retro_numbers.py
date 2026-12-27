@@ -3,7 +3,8 @@
 
     python3 -I /root/.claude/tools/retro/retro_numbers.py [DIR-or-jsonl ...] [--orch .work/S/orch.jsonl] [--out FILE]
 
-DIR defaults to <HOME>/projects (HOME from pipeline/configuration/paths.py). --orch limits the logs to those that started after the stage's first event (orch.jsonl events carry `t`).
+DIR defaults to <HOME>/projects (HOME from pipeline/configuration/paths.py).
+--orch limits the logs to those that started after the stage's first event (orch.jsonl events carry `t`).
 Prints `RETRO <signal>: <numbers>` for every tripped signal (or one `RETRO-NUMBERS: nothing tripped` line), then a short table.
 Context = input + cache_creation + cache_read tokens of one assistant message (the prompt size of that turn); peak per log.
 Cost = ledger.py weighted units. One turn = one message id (Claude Code logs one record per content block)."""
@@ -34,138 +35,17 @@ from pipeline.util import append_jsonl, now
 
 from retro import lead_cost, ledger
 from retro.retro_gate_lines import (
-    BLOCK_CLASSES as BLOCK_CLASSES,
+    blocked_lines,
+    gate_lines,
+    phase_size_lines,
+    prereview_lines,
+    recall_lines,
+    resolved_lines,
+    review_round_lines,
 )
-from retro.retro_gate_lines import (
-    _count_review_round as _count_review_round,
-)
-from retro.retro_gate_lines import (
-    _gate_consequence as _gate_consequence,
-)
-from retro.retro_gate_lines import (
-    _gate_outcome as _gate_outcome,
-)
-from retro.retro_gate_lines import (
-    _gate_rows as _gate_rows,
-)
-from retro.retro_gate_lines import (
-    _gate_summary as _gate_summary,
-)
-from retro.retro_gate_lines import (
-    _go_part as _go_part,
-)
-from retro.retro_gate_lines import (
-    _has as _has,
-)
-from retro.retro_gate_lines import (
-    _phase_size_summary as _phase_size_summary,
-)
-from retro.retro_gate_lines import (
-    _report_index as _report_index,
-)
-from retro.retro_gate_lines import (
-    _rounds_distribution as _rounds_distribution,
-)
-from retro.retro_gate_lines import (
-    _script_ids as _script_ids,
-)
-from retro.retro_gate_lines import (
-    _veto_part as _veto_part,
-)
-from retro.retro_gate_lines import (
-    block_class as block_class,
-)
-from retro.retro_gate_lines import (
-    blocked_lines as blocked_lines,
-)
-from retro.retro_gate_lines import (
-    gate_lines as gate_lines,
-)
-from retro.retro_gate_lines import (
-    phase_size_lines as phase_size_lines,
-)
-from retro.retro_gate_lines import (
-    prec as prec,
-)
-from retro.retro_gate_lines import (
-    prereview_lines as prereview_lines,
-)
-from retro.retro_gate_lines import (
-    recall_lines as recall_lines,
-)
-from retro.retro_gate_lines import (
-    resolved_lines as resolved_lines,
-)
-from retro.retro_gate_lines import (
-    review_round_lines as review_round_lines,
-)
-from retro.retro_waves import (
-    CTX_RECALL_MIN as CTX_RECALL_MIN,
-)
-from retro.retro_waves import (
-    CTX_RECALL_MIN_FILES as CTX_RECALL_MIN_FILES,
-)
-from retro.retro_waves import (
-    CTX_SLOW_S as CTX_SLOW_S,
-)
-from retro.retro_waves import (
-    NOTOOLS_SHARE as NOTOOLS_SHARE,
-)
-from retro.retro_waves import (
-    WAVE_FLOOR_USD as WAVE_FLOOR_USD,
-)
-from retro.retro_waves import (
-    WAVE_MIN as WAVE_MIN,
-)
-from retro.retro_waves import (
-    WAVE_MULT as WAVE_MULT,
-)
-from retro.retro_waves import (
-    _context_event_signals as _context_event_signals,
-)
-from retro.retro_waves import (
-    _context_recall_signals as _context_recall_signals,
-)
-from retro.retro_waves import (
-    _json_lines as _json_lines,
-)
-from retro.retro_waves import (
-    _no_tool_data as _no_tool_data,
-)
-from retro.retro_waves import (
-    _session_records as _session_records,
-)
-from retro.retro_waves import (
-    _wave_cost_signals as _wave_cost_signals,
-)
-from retro.retro_waves import (
-    _wave_costs as _wave_costs,
-)
-from retro.retro_waves import (
-    _wave_tools as _wave_tools,
-)
-from retro.retro_waves import (
-    context_signals as context_signals,
-)
-from retro.retro_waves import (
-    metrics_signals as metrics_signals,
-)
-from retro.retro_waves import (
-    wave_breakdown as wave_breakdown,
-)
-from retro.role_lines import GREP_MIN as GREP_MIN
-from retro.role_lines import NAV_SHARE as NAV_SHARE
-from retro.role_lines import ROLE_ORDER as ROLE_ORDER
-from retro.role_lines import _calls as _calls
-from retro.role_lines import _role_line as _role_line
-from retro.role_lines import role_lines as role_lines
-from retro.session_scan import LP_RE as LP_RE
-from retro.session_scan import _blocks as _blocks
-from retro.session_scan import _count_search as _count_search
-from retro.session_scan import _prompt_size as _prompt_size
-from retro.session_scan import _result_size as _result_size
-from retro.session_scan import _scan_block as _scan_block
-from retro.session_scan import scan as scan
+from retro.retro_waves import json_lines, metrics_signals, wave_breakdown
+from retro.role_lines import GREP_MIN, NAV_SHARE, role_lines
+from retro.session_scan import scan
 
 LEAD_CTX, AGENT_CTX = 150_000, 100_000
 TURN_CAPS = {"dev": 40, "reviewer": 40, "tester": 40, "web-tester": 40, "sec-auditor": 100, "arch-auditor": 100, "ux-reviewer": 100, "architect": 100}
@@ -213,7 +93,11 @@ def explore_ratio(rows):
         return [
             (
                 "explore-ratio",
-                f"local.py find/nav {n} of {g + n} search calls ({n / (g + n):.0%}, goal >= {NAV_SHARE:.0%}), {o} offload calls (judge/review/bulk/pack/code); per role {role_ratios(rows)}; raw grep hits cost context tokens: check the NAV sentence in the prompts, and which roles grep most",
+                (
+                    f"local.py find/nav {n} of {g + n} search calls ({n / (g + n):.0%}, goal >= {NAV_SHARE:.0%}), "
+                    f"{o} offload calls (judge/review/bulk/pack/code); per role {role_ratios(rows)}; "
+                    "raw grep hits cost context tokens: check the NAV sentence in the prompts, and which roles grep most"
+                ),
             )
         ]
     return []
@@ -222,7 +106,7 @@ def explore_ratio(rows):
 def stage_start(orch_path):
     if not orch_path or not os.path.exists(orch_path):
         return 0.0
-    ts = [t for t in (r.get("t") for r in _json_lines(orch_path)) if t]
+    ts = [t for t in (r.get("t") for r in json_lines(orch_path)) if t]
     return min(ts) if ts else 0.0
 
 
@@ -365,7 +249,8 @@ def _stage_lead_lines(a):
 
 
 def digest_check(metrics_path, digest_path):
-    """-> [("digest-stale", text)] when the sessions/USD in retro-digest.md differ from the `session` rows of metrics.jsonl (digest taken too early or without ops); [] when equal or a file is missing."""
+    """-> [("digest-stale", text)] when the sessions/USD in retro-digest.md differ from the `session` rows of metrics.jsonl
+    (digest taken too early or without ops); [] when equal or a file is missing."""
     if not (metrics_path and digest_path and os.path.exists(metrics_path) and os.path.exists(digest_path)):
         return []
     with open(digest_path, encoding="utf-8", errors="replace") as fh:
@@ -375,7 +260,10 @@ def digest_check(metrics_path, digest_path):
         return [
             (
                 "digest-stale",
-                f"retro-digest.md has {m.group(1)} sessions ${m.group(2)}, metrics.jsonl has {n} sessions ${usd:.2f}; rerun `ops_steps.py digest` at retro time",
+                (
+                    f"retro-digest.md has {m.group(1)} sessions ${m.group(2)}, "
+                    f"metrics.jsonl has {n} sessions ${usd:.2f}; rerun `ops_steps.py digest` at retro time"
+                ),
             )
         ]
     return []
@@ -388,7 +276,7 @@ def _stage_window(orch_path):
 
 def _read_metrics(metrics_path):
     """-> the rows of metrics.jsonl; [] when the file is missing."""
-    return _json_lines(metrics_path) if os.path.exists(metrics_path) else []
+    return json_lines(metrics_path) if os.path.exists(metrics_path) else []
 
 
 def _stage_of(rows):
@@ -422,7 +310,9 @@ def _new_unmatched(old, count):
 
 
 def lead_agent_events(metrics_path, orch_path, paths):
-    """Append one `lead-agent` event per agent a lead spawned inside the stage window (once per lead sid and agent), and a `lead-agent-unmatched` count when some logs could not be tied to the window; -> the rows written."""
+    """Append one `lead-agent` event per agent a lead spawned inside the stage window
+    (once per lead sid and agent), and a `lead-agent-unmatched` count when some logs
+    could not be tied to the window; -> the rows written."""
     lo, hi = _stage_window(orch_path)
     if not (metrics_path and hi):
         return []

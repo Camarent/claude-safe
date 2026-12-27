@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ops_steps
-from pipeline import plan_check, plan_files, util
+from pipeline import plan_check_task, plan_files, util
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -56,8 +56,8 @@ class StageResolveTest(unittest.TestCase):
     def test_plan_check_work_root(self):
         w = os.path.join(self.root, ".work")
         for d in (w, os.path.join(w, "s"), os.path.join(w, "feat", "phases", "01-a")):
-            self.assertEqual(plan_check._workspace(d), self.root, d)
-            self.assertEqual(plan_check._work_root(d), w, d)
+            self.assertEqual(plan_check_task.workspace(d), self.root, d)
+            self.assertEqual(plan_check_task._work_root(d), w, d)
 
 
 if __name__ == "__main__":

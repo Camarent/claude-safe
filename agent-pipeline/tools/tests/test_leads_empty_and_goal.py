@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, briefs_leads, plan_check, plan_derive, plan_files
+from pipeline import briefs, briefs_leads, plan_check_task, plan_derive, plan_files
 from pipeline.configuration import ENV_NO_LEADS
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -80,15 +80,15 @@ class GoalLine(unittest.TestCase):
         text = "# step-a: add the parser\nGoal: fix 18 warnings in src/p.py\nDone: ok\n"
         with open(self.task, "w", encoding="utf-8") as f:
             f.write(text)
-        self.assertEqual(plan_check.check_warning_count(self.d, "step-a"), [])
+        self.assertEqual(plan_check_task.check_warning_count(self.d, "step-a"), [])
         with open(self.task, "w", encoding="utf-8") as f:
             f.write("# step-a: fix 30 warnings in src\nDone: ok\n")
-        self.assertEqual(len(plan_check.check_warning_count(self.d, "step-a")), 1)
+        self.assertEqual(len(plan_check_task.check_warning_count(self.d, "step-a")), 1)
 
     def test_title_read_when_goal_absent(self):
         with open(self.task, "w", encoding="utf-8") as f:
             f.write("# step-a: fix 30 warnings in src\nDone: ok\n")
-        self.assertEqual(len(plan_check.check_warning_count(self.d, "step-a")), 1)
+        self.assertEqual(len(plan_check_task.check_warning_count(self.d, "step-a")), 1)
 
 
 if __name__ == "__main__":

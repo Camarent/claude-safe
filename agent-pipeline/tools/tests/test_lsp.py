@@ -3,12 +3,13 @@ import io
 import os
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import lsp
+from search import lsp, lsp_client
 from tests.support.lsp_settle import short_settle
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -31,8 +32,8 @@ def diag_fake(lang, target, files):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(body, encoding="utf-8")
     buf = io.StringIO()
-    server = ([sys.executable, "-I", FAKE], lsp.SERVERS[lang][1])
-    with mock.patch.dict(lsp.SERVERS, {lang: server}), mock.patch.dict(os.environ, {"FAKE_DIAG": "1"}), contextlib.redirect_stdout(buf):
+    server = ([sys.executable, "-I", FAKE], lsp_client.SERVERS[lang][1])
+    with mock.patch.dict(lsp_client.SERVERS, {lang: server}), mock.patch.dict(os.environ, {"FAKE_DIAG": "1"}), contextlib.redirect_stdout(buf):
         rc = lsp.main(["diag", os.path.join(d, target)])
     return rc, buf.getvalue()
 
@@ -89,8 +90,8 @@ class DiagTest(unittest.TestCase):
         d = tracked_mkdtemp()
         f = os.path.join(d, "bad.py")
         Path(f).write_text("def f(:\n", encoding="utf-8")
-        saved = lsp.SERVERS["py"]
-        lsp.SERVERS["py"] = (["no-such-server-binary"], "python")
+        saved = lsp_client.SERVERS["py"]
+        lsp_client.SERVERS["py"] = (["no-such-server-binary"], "python")
         try:
             import contextlib
             import io
@@ -99,7 +100,7 @@ class DiagTest(unittest.TestCase):
             with contextlib.redirect_stdout(buf):
                 rc = lsp.main(["diag", f])
         finally:
-            lsp.SERVERS["py"] = saved
+            lsp_client.SERVERS["py"] = saved
         self.assertEqual(rc, 1)
         self.assertIn("syntax error", buf.getvalue())
         self.assertIn("NOT CHECKED", buf.getvalue())
@@ -108,8 +109,8 @@ class DiagTest(unittest.TestCase):
         d = tracked_mkdtemp()
         f = os.path.join(d, "ok.py")
         Path(f).write_text("x = 1\n", encoding="utf-8")
-        saved = lsp.SERVERS["py"]
-        lsp.SERVERS["py"] = (["no-such-server-binary"], "python")
+        saved = lsp_client.SERVERS["py"]
+        lsp_client.SERVERS["py"] = (["no-such-server-binary"], "python")
         try:
             import contextlib
             import io
@@ -118,7 +119,7 @@ class DiagTest(unittest.TestCase):
             with contextlib.redirect_stdout(buf):
                 rc = lsp.main(["diag", f])
         finally:
-            lsp.SERVERS["py"] = saved
+            lsp_client.SERVERS["py"] = saved
         self.assertEqual(rc, 3)
         self.assertIn("NOT CHECKED", buf.getvalue())
 
@@ -126,13 +127,95 @@ class DiagTest(unittest.TestCase):
 class PollTests(unittest.TestCase):
     def test_returns_early_when_enough(self):
         n = []
-        r = lsp.poll(lambda: n.append(1) or ([1] if len(n) >= 3 else []), bool, 5, interval=0.01)  # 10 ms between polls, not the 0.25 s default
+        r = lsp_client.poll(lambda: n.append(1) or ([1] if len(n) >= 3 else []), bool, 5, interval=0.01)  # 10 ms between polls, not the 0.25 s default
         self.assertEqual((r, len(n)), ([1], 3))
 
     def test_gives_up_at_deadline(self):
-        t = lsp.time.time()
-        self.assertEqual(lsp.poll(lambda: [], bool, 0.1, interval=0.01), [])  # 0.1 s budget
-        self.assertLess(lsp.time.time() - t, 1.0)
+        t = time.time()
+        self.assertEqual(lsp_client.poll(lambda: [], bool, 0.1, interval=0.01), [])  # 0.1 s budget
+        self.assertLess(time.time() - t, 1.0)
+
+
+def _write_tree(root, files):
+    for rel, body in files.items():
+        p = Path(root, rel)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body, encoding="utf-8")
+
+
+def _run_symbols(root, q):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        lsp.symbols(q, root, "py")
+    return buf.getvalue()
+
+
+def _run_textrefs(root, word):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        lsp.textrefs(word, root, "js", set())
+    return buf.getvalue()
+
+
+class NavSkipTests(unittest.TestCase):
+    """symbols and textrefs do not search .work or .wt folders below the root; the folder is judged by its path relative to the root."""
+
+    def test_symbols_skip_work_and_wt_below_root(self):
+        root = tracked_mkdtemp()
+        _write_tree(
+            root,
+            {
+                "src/a.py": "def navskip_sym():\n    pass\n",
+                ".work/w.py": "def navskip_sym():\n    pass\n",
+                ".wt/job/t.py": "def navskip_sym():\n    pass\n",
+            },
+        )
+        out = _run_symbols(root, "navskip_sym")
+        self.assertIn("src/a.py", out)
+        self.assertNotIn(".work", out)
+        self.assertNotIn(".wt", out)
+
+    def test_textrefs_skip_work_and_wt_below_root(self):
+        root = tracked_mkdtemp()
+        _write_tree(
+            root,
+            {
+                "src/a.js": "navskip_word();\n",
+                ".work/w.js": "navskip_word();\n",
+                ".wt/job/t.js": "navskip_word();\n",
+            },
+        )
+        out = _run_textrefs(root, "navskip_word")
+        self.assertIn("src/a.js", out)
+        self.assertNotIn(".work", out)
+        self.assertNotIn(".wt", out)
+
+    def test_root_inside_wt_is_searched(self):
+        job = Path(tracked_mkdtemp(), ".wt", "stage", "task-1", "claude-safe")
+        _write_tree(
+            job,
+            {
+                "src/a.py": "def navskip_own():\n    pass\n",
+                "src/b.js": "navskip_own();\n",
+                ".wt/other/x.py": "def navskip_own():\n    pass\n",
+            },
+        )
+        sym = _run_symbols(str(job), "navskip_own")
+        self.assertIn("src/a.py", sym)
+        self.assertNotIn(".wt/other", sym)
+        self.assertIn("src/b.js", _run_textrefs(str(job), "navskip_own"))
+
+    def test_scanners_get_work_and_wt_excludes(self):
+        # The output filter hides .work/.wt hits, so only the scanner argv shows the trees are not scanned.
+        root = tracked_mkdtemp()
+        with mock.patch.object(lsp.subprocess, "run", wraps=subprocess.run) as spy:
+            _run_symbols(root, "navskip_argv")
+            _run_textrefs(root, "navskip_argv")
+        argvs = {c.args[0][0]: c.args[0] for c in spy.call_args_list}
+        self.assertIn("--exclude=.work", argvs["ctags"])
+        self.assertIn("--exclude=.wt", argvs["ctags"])
+        self.assertIn("--glob=!.work", argvs["rg"])
+        self.assertIn("--glob=!.wt", argvs["rg"])
 
 
 if __name__ == "__main__":

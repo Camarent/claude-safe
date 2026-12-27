@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_testcmd
+from pipeline import plan_check, plan_check_stage, plan_testcmd
 from pipeline.configuration import GATE_USAGE_PREFIX, ConfigError, gate_usage_of
 
 TID = "task-1"  # task id under test; a named constant keeps the asserts free of path-like literals
@@ -57,7 +57,7 @@ class T(unittest.TestCase):
         self.task(f"Test: {SCRIPT} tests/test_x.py")
         e = {"id": TID, "depends": [], "wave": 1}
         with mock.patch.object(plan_testcmd, "project", return_value={"gate_usage": USAGE}):
-            probs = plan_check._task_file_problems(self.d, e, [e], self.d, [], None, set())
+            probs = plan_check_stage._task_file_problems(self.d, e, [e], self.d, [], None, set())
         self.assertTrue(any(p.startswith(GATE_USAGE_PREFIX) for p in probs), probs)
 
     def test_tiers_set_and_none_named_is_an_error(self):

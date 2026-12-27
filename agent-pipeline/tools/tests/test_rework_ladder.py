@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps
+from pipeline import steps, steps_dispatch
 from pipeline.configuration import MODEL_HAIKU, MODEL_SONNET
 from tests.support.task_gates import TASK, _SeqBase, dev, ev
 
@@ -47,7 +47,7 @@ class ReworkLadderTest(_SeqBase):
 
     def test_reviewer_without_events_is_haiku_no_ccn_brief(self):
         # the ccn gate is gone from the reviewer dispatch: no event, no why, no brief
-        d = steps._disp_reviewer(self.a, TASK, "a2", [dev("a1"), rep("DONE")])
+        d = steps_dispatch.disp_reviewer(self.a, TASK, "a2", [dev("a1"), rep("DONE")])
         self.assertEqual(self.who(d), ("dispatch", "reviewer", MODEL_HAIKU))
         self.assertNotIn("why", d)
         self.assertFalse(
@@ -64,7 +64,7 @@ class ReworkLadderTest(_SeqBase):
 
     def test_one_reviewer_fail_keeps_next_reviewer_on_haiku(self):
         mine = [dev("a1"), rep("DONE"), reviewer("a2"), rep("FAIL", "reviewer", "a2"), dev("a3"), rep("DONE", "dev", "a3")]
-        r = steps._disp_reviewer(self.a, TASK, "a4", mine)  # a dev DONE runs the script steps first: ask the reviewer dispatch directly
+        r = steps_dispatch.disp_reviewer(self.a, TASK, "a4", mine)  # a dev DONE runs the script steps first: ask the reviewer dispatch directly
         self.assertEqual(self.who(r), ("dispatch", "reviewer", MODEL_HAIKU))
         self.assertNotIn("why", r)
 

@@ -10,6 +10,7 @@ from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from pipeline import cli_orch, pr_mode
+from pipeline.audit_batch import SMALL_BATCH_KEY
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = (
@@ -45,8 +46,10 @@ class OrchHarness(unittest.TestCase):
         self.config()
 
     def config(self, **kw):
+        # the combined small-batch audit is off (0): these one-task stages test the separate sec and arch audits
         with open(f"{self.d}/pipeline.json", "w") as f:
-            f.write(json.dumps({"gate": False, "testrun": False, "qualityrun": False, **kw}))  # the test-run step is off unless a test turns it on
+            cfg = {"gate": False, "testrun": False, "qualityrun": False, SMALL_BATCH_KEY: 0, **kw}  # the test-run step is off unless a test turns it on
+            f.write(json.dumps(cfg))
 
     def go(self, *args):
         out = io.StringIO()

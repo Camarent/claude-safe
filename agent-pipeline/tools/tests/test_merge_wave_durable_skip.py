@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph_merge_steps, pr_mode
+from pipeline import graph_merge_fix, graph_merge_steps, pr_mode
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = """| task | what | owner | price | review |
@@ -49,7 +49,7 @@ class DurableSkip(unittest.TestCase):
         self.patch(graph_merge_steps, "_has_job_branches", return_value=True)
         self.patch(graph_merge_steps, "job_info", return_value={"branch": "job/t", "repos": {"main": "/p"}})
         self.run_phase = self.patch(graph_merge_steps, "run_phase", return_value={"action": "dispatch"})
-        self.already = self.patch(graph_merge_steps, "_already_merged", return_value=True)
+        self.already = self.patch(graph_merge_fix, "already_merged", return_value=True)
 
     def patch(self, *a, **kw):
         p = mock.patch.object(*a, **kw)
@@ -64,7 +64,7 @@ class DurableSkip(unittest.TestCase):
         return [json.loads(line) for line in self.log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     def merge_wave(self, evs):
-        return graph_merge_steps._merge_wave(self.a, evs, MEMBERS, 1, 1)
+        return graph_merge_steps.merge_wave(self.a, evs, MEMBERS, 1, 1)
 
 
 class FirstPassSkip(DurableSkip):

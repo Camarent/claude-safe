@@ -1,6 +1,6 @@
 """cs-plan check and rewave commands: the marked check report, `check --fix` (plan_fix.fix_stage before the check) and `rewave` (plan_rewave.rewave). Split out of cli_plan."""
 
-from . import plan_check, plan_fix, plan_rewave
+from . import plan_check_feature, plan_check_stage, plan_check_task, plan_fix, plan_rewave
 from . import plan_files as pf
 from .plan_problem import Problem, level_mark
 
@@ -14,7 +14,7 @@ def cmd_rewave(a) -> int:
 
 def report_check(d, n, probs):
     """Print the check of folder D: each finding with its level mark, errors first, then a summary of both counts; -> exit code 2 on an error."""
-    probs = [*probs, *plan_check.request_problems(d), *plan_check.ci_drift_warnings(d)]
+    probs = [*probs, *plan_check_feature.request_problems(d), *plan_check_feature.ci_drift_warnings(d)]
     if not probs:
         print(f"OK {n} tasks")
         return 0
@@ -33,10 +33,10 @@ def cmd_check(a) -> int:
         raise pf.PlanError("check --fix repairs one stage: use --stage")
     d = pf.stage_dir(a) if a.stage else pf.feature_dir(a)
     if a.fix:
-        fixed, notes = plan_fix.fix_stage_report(d, plan_check.repo_of(d))
+        fixed, notes = plan_fix.fix_stage_report(d, plan_check_task.repo_of(d))
         for tid in fixed:
             print(f"fixed: {tid} Predicted paths grew")
         for line in notes:
             print(line)
-    n, probs = plan_check.check_stage(d) if a.stage else plan_check.check_feature(a, d)
+    n, probs = plan_check_stage.check_stage(d) if a.stage else plan_check_feature.check_feature(a, d)
     return report_check(d, n, probs)

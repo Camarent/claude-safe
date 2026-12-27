@@ -14,11 +14,13 @@ from .limits import HEARTBEAT_S, LIMIT_PROBE_PROMPT, LIMIT_PROBE_TIMEOUT_S, LIMI
 from .pipeline_src import PIPELINE_SRC_DIR
 from .pr_gates import CI_PATH, CI_PATH_LEGACY_ENV, PROJECT_VENV_BIN, UV_BIN_ENV
 from .project import project
-from .provider_literals import _provider_fallback, _providers, names, provider_routes
-from .setting_parsers import _non_negative, _positive, _text, count_setting
+from .provider_literals import names, provider_fallback, provider_routes, providers
+from .setting_parsers import count_setting, non_negative, positive, text
 
 TOOL_SETTINGS_KEY = "tool_settings"  # pipeline.json key: {setting key: value}; PROJECT_DEFAULTS holds {}
 TOOL_ENV_PREFIX = "CS_"  # env override = this prefix + the setting name, e.g. CS_LSP_RUN_TIMEOUT_S
+LP_LINE = re.compile(r"^(Code navigation:|Locating code:|Unknown location:|For `lp )")  # agent-file lines that teach lp navigation (vibe_prompt, host_agents)
+ASK_PATH_RE = re.compile(r"\S+\.md\b")  # a report file named in a BLOCKED ask (cli_wave_ask, feature_retro)
 
 LSP_RUN_TIMEOUT_S = 20  # seconds one language-server command run may take (search/lsp.py)
 ASK_DB_TIMEOUT_S = 60  # sqlite3 connect timeout of the ask-code index (search/ask_code.py)
@@ -58,7 +60,7 @@ PRICES_TABLE = (
 CLAUDE_PROVIDER = "claude"  # the provider every role runs on unless the router names another (providers.py)
 VIBE_PROVIDER = "vibe"  # the Mistral Vibe provider (provider_vibe.py)
 KNOWN_PROVIDERS = (CLAUDE_PROVIDER, VIBE_PROVIDER)  # every provider the code knows; the PROVIDERS setting enables a subset
-MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on (docs/trials/mistral-routing.md)
+MISTRAL_LARGE = "mistral-large-4-0"  # the model the first vibe roles run on
 PROVIDERS = (
     CLAUDE_PROVIDER,
     VIBE_PROVIDER,
@@ -68,7 +70,7 @@ PROVIDER_FALLBACK = (
     (CLAUDE_PROVIDER, VIBE_PROVIDER),
 )  # (provider, provider to rerun on at a usage limit or a clean failure): a Claude usage limit reruns the routed role on Mistral instead of waiting
 PROVIDER_ROUTES = (
-    # (role, tier, provider, model, reasoning, max_turns, max_price USD, time_limit s); tier None = n/a; seeded from docs/trials/mistral-routing.md
+    # (role, tier, provider, model, reasoning, max_turns, max_price USD, time_limit s); tier None = n/a
     ("dev", 2, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 60, 1.00, 1500),
     ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 70, 1.00, 1500),
     ("plan-reviewer", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 25, 0.40, 600),
@@ -110,7 +112,7 @@ def _vibe_prices(raw: object) -> tuple[tuple[str, float, float, float], ...]:
     for row in raw:
         if not isinstance(row, list) or len(row) != 4 or not isinstance(row[0], str) or not row[0]:
             raise ValueError(f"not a price row [model, input, cached, output]: {row!r}")
-        rows.append((row[0], *(_non_negative(x) for x in row[1:])))
+        rows.append((row[0], *(non_negative(x) for x in row[1:])))
     return tuple(rows)
 
 
@@ -129,7 +131,7 @@ def _prices(raw):
     for row in raw:
         if not isinstance(row, list) or len(row) != 5 or not isinstance(row[0], str) or not row[0]:
             raise ValueError(f"not a price row [name, input, output, cache_read, cache_write]: {row!r}")
-        rows.append((row[0], *(_non_negative(x) for x in row[1:])))
+        rows.append((row[0], *(non_negative(x) for x in row[1:])))
     return tuple(rows)
 
 
@@ -149,7 +151,7 @@ def _string_pairs(raw):
     for row in raw:
         if not isinstance(row, list) or len(row) != 2:
             raise ValueError(f"not a name pair [from, to]: {row!r}")
-        rows.append((_text(row[0]), _text(row[1])))
+        rows.append((text(row[0]), text(row[1])))
     return tuple(rows)
 
 
@@ -202,36 +204,36 @@ NO_LIT_NUMBER_CALL = "sleep"  # call whose bare first number argument is a hit (
 
 # name -> (default, pipeline.json key, parser, env override allowed)
 _SETTINGS = {
-    "LSP_RUN_TIMEOUT_S": (LSP_RUN_TIMEOUT_S, "lsp_run_timeout_s", _positive, True),
-    "ASK_DB_TIMEOUT_S": (ASK_DB_TIMEOUT_S, "ask_db_timeout_s", _positive, True),
-    "SAFESHELL_TIMEOUT_S": (SAFESHELL_TIMEOUT_S, "safeshell_timeout_s", _positive, True),
-    "INDEX_DB_TIMEOUT_S": (INDEX_DB_TIMEOUT_S, "index_db_timeout_s", _positive, True),
-    "SERVE_CONNECT_TIMEOUT_S": (SERVE_CONNECT_TIMEOUT_S, "serve_connect_timeout_s", _positive, True),
-    "LSP_LOCK_TIMEOUT_S": (LSP_LOCK_TIMEOUT_S, "lsp_lock_timeout_s", _positive, True),
-    "LP_NAV_TIMEOUT_S": (LP_NAV_TIMEOUT_S, "lp_nav_timeout_s", _positive, True),
-    "UX_PROBE_TIMEOUT_S": (UX_PROBE_TIMEOUT_S, "ux_probe_timeout_s", _positive, True),
-    "UX_WAIT_UP_S": (UX_WAIT_UP_S, "ux_wait_up_s", _positive, True),
-    "VIBE_BAKEOFF_TIMEOUT_S": (VIBE_BAKEOFF_TIMEOUT_S, "vibe_bakeoff_timeout_s", _positive, True),
-    "VIBE_BAKEOFF_SLOW_S": (VIBE_BAKEOFF_SLOW_S, "vibe_bakeoff_slow_s", _positive, True),
+    "LSP_RUN_TIMEOUT_S": (LSP_RUN_TIMEOUT_S, "lsp_run_timeout_s", positive, True),
+    "ASK_DB_TIMEOUT_S": (ASK_DB_TIMEOUT_S, "ask_db_timeout_s", positive, True),
+    "SAFESHELL_TIMEOUT_S": (SAFESHELL_TIMEOUT_S, "safeshell_timeout_s", positive, True),
+    "INDEX_DB_TIMEOUT_S": (INDEX_DB_TIMEOUT_S, "index_db_timeout_s", positive, True),
+    "SERVE_CONNECT_TIMEOUT_S": (SERVE_CONNECT_TIMEOUT_S, "serve_connect_timeout_s", positive, True),
+    "LSP_LOCK_TIMEOUT_S": (LSP_LOCK_TIMEOUT_S, "lsp_lock_timeout_s", positive, True),
+    "LP_NAV_TIMEOUT_S": (LP_NAV_TIMEOUT_S, "lp_nav_timeout_s", positive, True),
+    "UX_PROBE_TIMEOUT_S": (UX_PROBE_TIMEOUT_S, "ux_probe_timeout_s", positive, True),
+    "UX_WAIT_UP_S": (UX_WAIT_UP_S, "ux_wait_up_s", positive, True),
+    "VIBE_BAKEOFF_TIMEOUT_S": (VIBE_BAKEOFF_TIMEOUT_S, "vibe_bakeoff_timeout_s", positive, True),
+    "VIBE_BAKEOFF_SLOW_S": (VIBE_BAKEOFF_SLOW_S, "vibe_bakeoff_slow_s", positive, True),
     "VIBE_BAKEOFF_CMD": (VIBE_BAKEOFF_CMD, "vibe_bakeoff_cmd", _command, True),
     "VIBE_BAKEOFF_PRICES": (VIBE_BAKEOFF_PRICES, "vibe_bakeoff_prices", _vibe_prices, False),
     "GIT_REMOTE": (GIT_REMOTE, "git_remote", _remote, True),
-    "CI_PATH": (CI_PATH, "ci_path", _text, True),
+    "CI_PATH": (CI_PATH, "ci_path", text, True),
     "PRICES_TABLE": (PRICES_TABLE, "prices", _prices, False),
-    "LIMIT_RECHECK_S": (LIMIT_RECHECK_S, "limit_recheck_s", _positive, True),
-    "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", _positive, True),
-    "LIMIT_PROBE_PROMPT": (LIMIT_PROBE_PROMPT, "limit_probe_prompt", _text, True),
-    "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", _positive, True),
-    "HEARTBEAT_S": (HEARTBEAT_S, "heartbeat_s", _positive, True),
-    "PROVIDERS": (PROVIDERS, "providers", _providers, True),
-    "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", _provider_fallback, False),
+    "LIMIT_RECHECK_S": (LIMIT_RECHECK_S, "limit_recheck_s", positive, True),
+    "LIMIT_PROBE_TIMEOUT_S": (LIMIT_PROBE_TIMEOUT_S, "limit_probe_timeout_s", positive, True),
+    "LIMIT_PROBE_PROMPT": (LIMIT_PROBE_PROMPT, "limit_probe_prompt", text, True),
+    "SCRIPT_TIMEOUT_S": (SCRIPT_TIMEOUT_S, "script_timeout_s", positive, True),
+    "HEARTBEAT_S": (HEARTBEAT_S, "heartbeat_s", positive, True),
+    "PROVIDERS": (PROVIDERS, "providers", providers, True),
+    "PROVIDER_FALLBACK": (PROVIDER_FALLBACK, "provider_fallback", provider_fallback, False),
     "PROVIDER_ROUTES": (PROVIDER_ROUTES, "provider_routes", provider_routes, False),
     "PROVIDER_PRICES": (PROVIDER_PRICES, "provider_prices", _vibe_prices, False),
     "VIBE_CMD": (VIBE_CMD, "vibe_cmd", _command, True),
-    "VIBE_BACKOFF_S": (VIBE_BACKOFF_S, "vibe_backoff_s", _positive, True),
+    "VIBE_BACKOFF_S": (VIBE_BACKOFF_S, "vibe_backoff_s", positive, True),
     "VIBE_RETRIES": (VIBE_RETRIES, "vibe_retries", _retries, True),
     "VIBE_MAX_PARALLEL": (VIBE_MAX_PARALLEL, "vibe_max_parallel", _max_parallel, True),
-    "VIBE_TIME_CAP_S": (VIBE_TIME_CAP_S, "vibe_time_cap_s", _positive, True),
+    "VIBE_TIME_CAP_S": (VIBE_TIME_CAP_S, "vibe_time_cap_s", positive, True),
     "VIBE_MAX_DENIALS": (VIBE_MAX_DENIALS, "vibe_max_denials", _retries, True),
     "VIBE_ENV_ALLOW": (VIBE_ENV_ALLOW, "vibe_env_allow", names, False),
     "VIBE_TOOL_MAP": (VIBE_TOOL_MAP, "vibe_tool_map", _string_pairs, False),
@@ -239,7 +241,7 @@ _SETTINGS = {
 }
 
 
-def _swallow(where, exc):
+def swallow(where, exc):
     from ..util import swallowed  # lazy: pipeline.util imports this package
 
     swallowed(where, exc)
@@ -271,18 +273,18 @@ def tool_setting(name) -> Any:  # the type follows the setting: a float timeout,
             try:
                 return parse(raw)
             except ValueError as e:
-                _swallow(f"tool_setting {name} (env)", e)
+                swallow(f"tool_setting {name} (env)", e)
     try:
         block = project(os.getcwd()).get(TOOL_SETTINGS_KEY) or {}
     except ConfigError as e:
-        _swallow(f"tool_setting {name} (pipeline.json)", e)
+        swallow(f"tool_setting {name} (pipeline.json)", e)
         return default
     if not isinstance(block, dict):
-        _swallow(f"tool_setting {name} (pipeline.json)", ValueError(f"`{TOOL_SETTINGS_KEY}` must be an object"))
+        swallow(f"tool_setting {name} (pipeline.json)", ValueError(f"`{TOOL_SETTINGS_KEY}` must be an object"))
         return default
     if key in block:
         try:
             return parse(block[key])
         except ValueError as e:
-            _swallow(f"tool_setting {name} (pipeline.json)", e)
+            swallow(f"tool_setting {name} (pipeline.json)", e)
     return default

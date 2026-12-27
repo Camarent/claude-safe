@@ -37,6 +37,7 @@ from pipeline.configuration import (
     SERVE_TTL_S,
     VERDICT_PREFIX,
     WORK_DIR,
+    ZOMBIE,
     tool_setting,
 )
 from pipeline.serve_rule import start_refusal
@@ -44,7 +45,6 @@ from pipeline.util import swallowed
 
 PROC = "/proc"  # Linux process table: group membership, zombie state and start time
 STARTTIME_INDEX = 19  # index after `(comm)` in /proc/<pid>/stat: state is field 3, so starttime (field 22) is index 19
-ZOMBIE = "Z"
 SUPERVISE = "_supervise"  # hidden subcommand: the watcher process that runs the server and enforces the TTL
 
 

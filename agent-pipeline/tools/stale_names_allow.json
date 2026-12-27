@@ -1,0 +1,979 @@
+{
+  "allow": [
+    {
+      "kind": "file",
+      "name": "Plan.md",
+      "reason": "runtime plan file that cs-plan writes under .work/<feature>/; not tracked in the repo"
+    },
+    {
+      "kind": "file",
+      "name": "youtubei/v1/player",
+      "reason": "external YouTube InnerTube API endpoint path, quoted from the public API; not a repo file"
+    },
+    {
+      "kind": "setting",
+      "name": "FAILED_PRECONDITION",
+      "reason": "external Google API status code returned by the YouTube endpoint; not a repo setting"
+    },
+    {
+      "kind": "flag",
+      "name": "--chrome",
+      "reason": "command-line flag of an outside tool: wasm-pack test"
+    },
+    {
+      "kind": "flag",
+      "name": "--target",
+      "reason": "command-line flag of an outside tool: cargo and wasm-pack"
+    },
+    {
+      "kind": "flag",
+      "name": "--build",
+      "reason": "command-line flag of an outside tool: cmake"
+    },
+    {
+      "kind": "flag",
+      "name": "--no-install",
+      "reason": "command-line flag of an outside tool: npx"
+    },
+    {
+      "kind": "flag",
+      "name": "--rule",
+      "reason": "command-line flag of an outside tool: eslint"
+    },
+    {
+      "kind": "flag",
+      "name": "--argfile",
+      "reason": "command-line flag of an outside tool: jq"
+    },
+    {
+      "kind": "flag",
+      "name": "--slurpfile",
+      "reason": "command-line flag of an outside tool: jq"
+    },
+    {
+      "kind": "flag",
+      "name": "--onto",
+      "reason": "command-line flag of an outside tool: git"
+    },
+    {
+      "kind": "flag",
+      "name": "--oneline",
+      "reason": "command-line flag of an outside tool: git"
+    },
+    {
+      "kind": "flag",
+      "name": "--body-file",
+      "reason": "command-line flag of an outside tool: gh"
+    },
+    {
+      "kind": "flag",
+      "name": "--no-deps",
+      "reason": "command-line flag of an outside tool: uv and pip"
+    },
+    {
+      "kind": "flag",
+      "name": "--lf",
+      "reason": "command-line flag of an outside tool: pytest"
+    },
+    {
+      "kind": "flag",
+      "name": "--nocapture",
+      "reason": "command-line flag of an outside tool: cargo test"
+    },
+    {
+      "kind": "flag",
+      "name": "--release",
+      "reason": "command-line flag of an outside tool: cargo"
+    },
+    {
+      "kind": "flag",
+      "name": "--crates",
+      "reason": "command-line flag of an outside tool: cargo"
+    },
+    {
+      "kind": "flag",
+      "name": "--dce",
+      "reason": "command-line flag of an outside tool: wasm-pack and wasm-bindgen"
+    },
+    {
+      "kind": "flag",
+      "name": "--emit",
+      "reason": "command-line flag of an outside tool: wasm-pack and wasm-bindgen"
+    },
+    {
+      "kind": "flag",
+      "name": "--branch",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--branches",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--check-coverage",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--engine",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--exclude-files",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--experimental-test-coverage",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--fail-under",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--fail-under-lines",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--html",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--ignore-filename-regex",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--in-diff",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--lcov",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--lines",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--output-path",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--per-file",
+      "reason": "command-line flag of an outside tool: cargo-llvm-cov, tarpaulin, c8, node test and cargo-mutants coverage tools"
+    },
+    {
+      "kind": "flag",
+      "name": "--test-dir",
+      "reason": "command-line flag of an outside tool: ctest"
+    },
+    {
+      "kind": "flag",
+      "name": "--output-on-failure",
+      "reason": "command-line flag of an outside tool: ctest"
+    },
+    {
+      "kind": "flag",
+      "name": "--verify-no-changes",
+      "reason": "command-line flag of an outside tool: dotnet"
+    },
+    {
+      "kind": "flag",
+      "name": "--vulnerable",
+      "reason": "command-line flag of an outside tool: dotnet"
+    },
+    {
+      "kind": "flag",
+      "name": "--circular",
+      "reason": "command-line flag of an outside tool: jscpd, madge and dependency-cruiser"
+    },
+    {
+      "kind": "flag",
+      "name": "--extensions",
+      "reason": "command-line flag of an outside tool: jscpd, madge and dependency-cruiser"
+    },
+    {
+      "kind": "flag",
+      "name": "--min-lines",
+      "reason": "command-line flag of an outside tool: jscpd, madge and dependency-cruiser"
+    },
+    {
+      "kind": "flag",
+      "name": "--min-tokens",
+      "reason": "command-line flag of an outside tool: jscpd, madge and dependency-cruiser"
+    },
+    {
+      "kind": "flag",
+      "name": "--threshold",
+      "reason": "command-line flag of an outside tool: jscpd, madge and dependency-cruiser"
+    },
+    {
+      "kind": "flag",
+      "name": "--with-metadata",
+      "reason": "command-line flag of an outside tool: cargo metadata consumers (cargo-geiger, cargo-deny)"
+    },
+    {
+      "kind": "flag",
+      "name": "--list-highlight-styles",
+      "reason": "command-line flag of an outside tool: pandoc"
+    },
+    {
+      "kind": "flag",
+      "name": "--convert-subs",
+      "reason": "command-line flag of an outside tool: yt-dlp"
+    },
+    {
+      "kind": "flag",
+      "name": "--cookies-from-browser",
+      "reason": "command-line flag of an outside tool: yt-dlp"
+    },
+    {
+      "kind": "flag",
+      "name": "--list-subs",
+      "reason": "command-line flag of an outside tool: yt-dlp"
+    },
+    {
+      "kind": "flag",
+      "name": "--playlist-end",
+      "reason": "command-line flag of an outside tool: yt-dlp"
+    },
+    {
+      "kind": "flag",
+      "name": "--skip-download",
+      "reason": "command-line flag of an outside tool: yt-dlp"
+    },
+    {
+      "kind": "flag",
+      "name": "--sub-lang",
+      "reason": "command-line flag of an outside tool: yt-dlp"
+    },
+    {
+      "kind": "flag",
+      "name": "--write-auto-subs",
+      "reason": "command-line flag of an outside tool: yt-dlp"
+    },
+    {
+      "kind": "flag",
+      "name": "--write-subs",
+      "reason": "command-line flag of an outside tool: yt-dlp"
+    },
+    {
+      "kind": "setting",
+      "name": "static_cast",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "dynamic_cast",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "static_assert",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "sleep_for",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "unique_ptr",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "string_view",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "TEST_F",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "TEST_P",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "TEST_CASE_METHOD",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "EXPECT_DEATH",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "EXPECT_THROW",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "MOCK_METHOD",
+      "reason": "C and C++ standard library or GoogleTest, GoogleMock and Catch2 name"
+    },
+    {
+      "kind": "setting",
+      "name": "to_string",
+      "reason": "Rust standard library or language name"
+    },
+    {
+      "kind": "setting",
+      "name": "checked_div",
+      "reason": "Rust standard library or language name"
+    },
+    {
+      "kind": "setting",
+      "name": "assert_eq",
+      "reason": "Rust standard library or language name"
+    },
+    {
+      "kind": "setting",
+      "name": "should_panic",
+      "reason": "Rust standard library or language name"
+    },
+    {
+      "kind": "setting",
+      "name": "iter_mut",
+      "reason": "Rust standard library or language name"
+    },
+    {
+      "kind": "setting",
+      "name": "into_iter",
+      "reason": "Rust standard library or language name"
+    },
+    {
+      "kind": "setting",
+      "name": "too_many_arguments",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "too_many_lines",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "cognitive_complexity",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "type_complexity",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "excessive_nesting",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "max_fn_params_bools",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "max_struct_bools",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "enum_variant_size_threshold",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "large_error_threshold",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "array_size_threshold",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "too_large_for_stack",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "unwrap_used",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "expect_used",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "indexing_slicing",
+      "reason": "clippy lint or clippy configuration key"
+    },
+    {
+      "kind": "setting",
+      "name": "create_task",
+      "reason": "Python, asyncio or pytest name"
+    },
+    {
+      "kind": "setting",
+      "name": "tmp_path",
+      "reason": "Python, asyncio or pytest name"
+    },
+    {
+      "kind": "setting",
+      "name": "evaluate_script",
+      "reason": "MCP browser tool name of an outside server"
+    },
+    {
+      "kind": "setting",
+      "name": "navigate_page",
+      "reason": "MCP browser tool name of an outside server"
+    },
+    {
+      "kind": "setting",
+      "name": "take_snapshot",
+      "reason": "MCP browser tool name of an outside server"
+    },
+    {
+      "kind": "setting",
+      "name": "tree_sitter",
+      "reason": "tree-sitter package or grammar node name"
+    },
+    {
+      "kind": "setting",
+      "name": "tree_sitter_bash",
+      "reason": "tree-sitter package or grammar node name"
+    },
+    {
+      "kind": "setting",
+      "name": "redirected_statement",
+      "reason": "tree-sitter package or grammar node name"
+    },
+    {
+      "kind": "setting",
+      "name": "CS_LIMIT_RECHECK_S",
+      "reason": "env override built at run time: TOOL_ENV_PREFIX plus the tool setting name"
+    },
+    {
+      "kind": "setting",
+      "name": "CS_SCRIPT_TIMEOUT_S",
+      "reason": "env override built at run time: TOOL_ENV_PREFIX plus the tool setting name"
+    },
+    {
+      "kind": "setting",
+      "name": "parse_mode",
+      "reason": "request field of an outside API (Telegram)"
+    },
+    {
+      "kind": "setting",
+      "name": "on_empty",
+      "reason": "filter key of the outside output-filter tool"
+    },
+    {
+      "kind": "file",
+      "name": "BLOCKED.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "GAPS.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "TASKS.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "PLAN.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "plan-context.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "plan-notes.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "plan-review-gaps.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "feature-problems.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "retro-digest.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "findings.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "audit-sec.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "audits/audit-context.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "audits/plan-vs-changes.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": ".audits/LATEST.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "batch.json",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "last-skip.json",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "stuck-reminder.json",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "prompt.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "feedback/entries.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "ctx-cache.json",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "CASES.json",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "retro/slow-suite.jsonl",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "tmp/denials.jsonl",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": ".notes/run-with-wrapper.md",
+      "reason": "file the pipeline writes at run time in a work, audit or report folder; not tracked"
+    },
+    {
+      "kind": "file",
+      "name": "phases/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "reports/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "leads/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "audits/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "retro/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "fixes/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "subagents/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "requests/done/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "gate-artifacts/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "refs/orch-pick-backup/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "job/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": ".audits/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": ".wt/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": ".code-index/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": ".notes/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": ".pipeline/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": ".claude/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "audit/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "search/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "pipeline/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "pipeline/configuration/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "configuration/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "localmodel/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "eval/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "data/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "tests/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "tests/integration",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "tests/support/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "integration/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "claude-safe/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "scratch/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "browser-profile/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "workspace/",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "workspace/progress",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "DEV_UV_DIR/tools",
+      "reason": "folder or work path the pipeline creates at run time, or a folder name relative to the folder the text describes"
+    },
+    {
+      "kind": "file",
+      "name": "origin/master",
+      "reason": "git ref name, not a path"
+    },
+    {
+      "kind": "file",
+      "name": "stage/fix-audit-e2e-skip",
+      "reason": "git ref name, not a path"
+    },
+    {
+      "kind": "file",
+      "name": ".venv/bin/",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": ".venv/bin/ruff",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": ".local/bin/claude",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": ".localdev/architecture.md",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": ".git/info/exclude",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "pipeline.local.json",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "agent-pipeline/git/privacy.gitconfig",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "./.uv",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": ".uv/tools",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "AGENTS.md",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "scripts/dev/check-all.sh",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "scripts/course-test.sh",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": ".cache/",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "dist/",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "build/",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "target/",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "node_modules/",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "__pycache__/",
+      "reason": "file or folder of the consumer project, the home folder or the machine; not tracked here"
+    },
+    {
+      "kind": "file",
+      "name": "package.json",
+      "reason": "well-known file name of an outside ecosystem or tool"
+    },
+    {
+      "kind": "file",
+      "name": "Cargo.toml",
+      "reason": "well-known file name of an outside ecosystem or tool"
+    },
+    {
+      "kind": "file",
+      "name": "requirements.txt",
+      "reason": "well-known file name of an outside ecosystem or tool"
+    },
+    {
+      "kind": "file",
+      "name": "setup.py",
+      "reason": "well-known file name of an outside ecosystem or tool"
+    },
+    {
+      "kind": "file",
+      "name": "compile_commands.json",
+      "reason": "well-known file name of an outside ecosystem or tool"
+    },
+    {
+      "kind": "file",
+      "name": "clippy.toml",
+      "reason": "well-known file name of an outside ecosystem or tool"
+    },
+    {
+      "kind": "file",
+      "name": "deny.toml",
+      "reason": "well-known file name of an outside ecosystem or tool"
+    },
+    {
+      "kind": "file",
+      "name": ".c8rc.json",
+      "reason": "well-known file name of an outside ecosystem or tool"
+    },
+    {
+      "kind": "file",
+      "name": "index.js",
+      "reason": "well-known file name of an outside ecosystem or tool"
+    },
+    {
+      "kind": "file",
+      "name": "sonarjs/cognitive-complexity",
+      "reason": "eslint-plugin-sonarjs rule id, an external tool name"
+    },
+    {
+      "kind": "file",
+      "name": "Skipped/unchecked",
+      "reason": "report line label the pipeline parses; a runtime name"
+    },
+    {
+      "kind": "file",
+      "name": "4/2",
+      "reason": "pipeline level label of the graph, a runtime name"
+    },
+    {
+      "kind": "file",
+      "name": "./yt-dlp",
+      "reason": "external yt-dlp binary the skill runs from the working folder"
+    },
+    {
+      "kind": "flag",
+      "name": "--test-coverage-include",
+      "reason": "node test runner flag, external"
+    },
+    {
+      "kind": "flag",
+      "name": "--test-coverage-exclude",
+      "reason": "node test runner flag, external"
+    },
+    {
+      "kind": "flag",
+      "name": "--exclude",
+      "reason": "c8 coverage flag, external"
+    },
+    {
+      "kind": "setting",
+      "name": "acceptance_setup",
+      "reason": "negated example: a key this pipeline does not have"
+    },
+    {
+      "kind": "file",
+      "name": "FAIL/UNVERIFIED",
+      "reason": "webtest verdict label the pipeline parses; a runtime name"
+    }
+  ]
+}

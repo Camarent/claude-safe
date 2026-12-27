@@ -99,7 +99,7 @@ class ContextEvalMain(unittest.TestCase):
                 per.append(("line one two three four five", ["a"] if use_cache else ["a", "b"], use_cache))
             return ["a.py", "b.py"]
 
-        mock.patch.object(ce.pc, "model_files", fake).start()
+        mock.patch.object(ce.plan_context_parts, "model_files", fake).start()
 
     def test_skipped_when_strata_down(self):
         self.stub(up=False)
@@ -123,8 +123,8 @@ class ContextEvalMain(unittest.TestCase):
     def test_quick_uses_one_run_and_three_lines(self):
         seen = []
         self.stub()
-        orig = ce.pc.model_files
-        mock.patch.object(ce.pc, "model_files", lambda r, t, c, **k: seen.append(t) or orig(r, t, c, **k)).start()
+        orig = ce.plan_context_parts.model_files
+        mock.patch.object(ce.plan_context_parts, "model_files", lambda r, t, c, **k: seen.append(t) or orig(r, t, c, **k)).start()
         Path(self.d, "prompt.md").write_text("\n".join(f"line {i} has six words in it" for i in range(5)), encoding="utf-8")
         out_file = os.path.join(self.d, "q.json")
         rc, out = run(ce, self.gold, "--runs", "3", "--quick", "--out", out_file)

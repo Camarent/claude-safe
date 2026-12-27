@@ -6,7 +6,7 @@ import re
 from . import tool_probe
 from .configuration import KNIP_PROD_CMD, KNIP_PROD_PREFIX, OPS_DEP_PREFIX, TOOLBLOCK_PREFIX, TOOLBLOCK_TOOLS
 from .extra_tools import JS
-from .plan_check_task import _repo_root
+from .plan_check_task import repo_root
 from .task_text import lines
 from .util import read_text
 
@@ -52,7 +52,7 @@ def _entry_problems(e, body, proj, probe, installed) -> list[str]:
 
 def check_toolblock(d, ents, probe=tool_probe.probe, installed=_installed) -> list[str]:
     """`tool-block:` and `knip-prod:` errors for the entries of ENTS whose Test/Done names a JS tool. No package.json in the repo: no check."""
-    proj = _repo_root(d)
+    proj = repo_root(d)
     if not os.path.isfile(os.path.join(proj, PKG_JSON)):
         return []
     probs = []

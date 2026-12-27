@@ -62,6 +62,7 @@ def launch(args, script, environ, spawn=None, make_fixer=fixer_hook.run_fixer_in
     child_env = {**environ, ENV_FIXER_CHILD: FIXER_CHILD_ON}
     start = spawn if spawn is not None else subprocess.Popen
     running: list = []  # the child now running (empty between runs): the target of the forwarded signals
+    forwarded: list[int] = []  # the signals sent to a child: a stop the user asked for, never a crash to restart
 
     def run_driver() -> int:
         proc = start(cmd, cwd=work_dir, env=child_env)
@@ -74,11 +75,21 @@ def launch(args, script, environ, spawn=None, make_fixer=fixer_hook.run_fixer_in
     def forward(signum, frame) -> None:
         if not running:
             raise SystemExit(SIGNAL_EXIT_BASE + signum)
+        forwarded.append(signum)
         running[-1].send_signal(signum)
 
     previous = {sig: signal.signal(sig, forward) for sig in FORWARDED_SIGNALS}
     try:
-        return fixer_hook.supervise(stage, work_dir, run_driver, make_fixer(work_dir), fixer_hook.read_open_asks, settings, fixer_hook.record_to_stage)
+        return fixer_hook.supervise(
+            stage,
+            work_dir,
+            run_driver,
+            make_fixer(work_dir),
+            fixer_hook.read_open_asks,
+            settings,
+            fixer_hook.record_to_stage,
+            stopped=lambda: bool(forwarded),
+        )
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)

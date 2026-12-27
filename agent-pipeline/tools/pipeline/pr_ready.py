@@ -8,7 +8,7 @@ from typing import Any
 from .configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE
 from .pr_base import Blocked
 from .pr_checkruns import CiReadError
-from .pr_checks import CI_OFF_NOTE, CiRed, FindingsRun, _failing, _findings_gate, _gates_gate, _pr_checks, checks_timeout, ci_off, red_log_tails
+from .pr_checks import CI_OFF_NOTE, CiRed, FindingsRun, checks_timeout, ci_off, failing, findings_gate, gates_gate, pr_checks, red_log_tails
 from .pr_wait import SystemClock, head_pushed
 
 CONCURRENT_STEPS = 2  # the local gates and the CI wait: one worker each
@@ -25,11 +25,11 @@ def _draft_checks(repo, cfg, br, clock=SystemClock) -> CompletedProcess:
     limit = int(checks_timeout(cfg))
     sha = head_pushed(repo, br, limit, clock)
     try:
-        return _pr_checks(repo, cfg, br, limit, sha=sha)
+        return pr_checks(repo, cfg, br, limit, sha=sha)
     except CiReadError:
         raise
     except Blocked:
-        raise Blocked(f"checks of {br} not finished after {limit}s; still running: {_failing(repo, cfg, br, sha) or 'see the PR'}") from None
+        raise Blocked(f"checks of {br} not finished after {limit}s; still running: {failing(repo, cfg, br, sha) or 'see the PR'}") from None
 
 
 def _ci_part(open_and_note: Callable[[], str], repo, cfg, br):
@@ -46,7 +46,7 @@ def _red(repo, cfg, br, checks) -> CiRed | None:
     if isinstance(checks, Blocked) or checks.returncode == 0 or "no checks reported" in (checks.stdout + checks.stderr):
         return None
     sha = checks.args[-1]  # the head sha _pr_checks read
-    names = _failing(repo, cfg, br, sha)
+    names = failing(repo, cfg, br, sha)
     logs = red_log_tails(repo, cfg, sha)
     return CiRed(f"CI red on {br} at {sha}: {', '.join(names) or (checks.stdout + checks.stderr).strip()[-300:]}" + (f"\n{logs}" if logs else ""))
 
@@ -62,7 +62,7 @@ def _ci_note(repo, cfg, br, checks) -> str:
 
 def _with_findings(run: FindingsRun, text) -> str:
     """-> TEXT, plus the findings note when the findings gate reports new alerts (it raises FindingsFound on FAIL)."""
-    findings = _findings_gate(run)
+    findings = findings_gate(run)
     return f"{text}; {findings}" if findings else text
 
 
@@ -71,11 +71,11 @@ def ready_text(a_dir, repo, cfg, stage, br, final, rnd, *, open_and_note, mark_r
     Raises Blocked for red gates, CiRed for red CI (after the findings gate), and the Blocked of an unopened PR or unfinished checks."""
     run = FindingsRun(a_dir, repo, cfg, stage, br, final, rnd)
     if ci_off(cfg):  # no CI: the local gates are the only gates, then the PR is opened and marked ready
-        gates = _gates_gate(repo, cfg, br)
+        gates = gates_gate(repo, cfg, br)
         opened = open_and_note()
         return _with_findings(run, f"{gates}; {opened}; {mark_ready()}; {CI_OFF_NOTE}")
     with ThreadPoolExecutor(max_workers=CONCURRENT_STEPS) as pool:
-        gates_future = pool.submit(_gates_gate, repo, cfg, br)
+        gates_future = pool.submit(gates_gate, repo, cfg, br)
         ci_future = pool.submit(_ci_part, open_and_note, repo, cfg, br)
         gates, gate_err = _outcome(gates_future)
         ci, ci_err = _outcome(ci_future)
@@ -83,7 +83,7 @@ def ready_text(a_dir, repo, cfg, stage, br, final, rnd, *, open_and_note, mark_r
         red = _red(repo, cfg, br, ci[1]) if ci_err is None else None
         if red is None:
             raise gate_err
-        _findings_gate(run, str(red))  # new alerts (FAIL) win over both reds
+        findings_gate(run, str(red))  # new alerts (FAIL) win over both reds
         raise Blocked(f"{red}; {gate_err}")
     if ci_err is not None:  # the PR did not open: nothing to mark ready
         raise ci_err
@@ -96,6 +96,6 @@ def ready_text(a_dir, repo, cfg, stage, br, final, rnd, *, open_and_note, mark_r
     try:
         note = _ci_note(repo, cfg, br, checks)
     except CiRed as red:
-        _findings_gate(run, str(red))
+        findings_gate(run, str(red))
         raise red
     return _with_findings(run, f"{gates}; {opened}; {ready}; {note}")

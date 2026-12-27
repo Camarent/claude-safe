@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_feature, cli_wave, entry
+from pipeline import cli_feature, cli_wave, cli_wave_ask, entry
 from pipeline.configuration import BLOCKED_FILE, EXIT_BLOCKED, EXIT_LIMIT
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -34,7 +34,7 @@ class BlockedPhaseRunTest(unittest.TestCase):
     def test_blocked_phase_writes_feature_copy(self):
         out = io.StringIO()
         with (
-            mock.patch.object(cli_wave, "_ask_text", side_effect=lambda _a, msg, _known: msg),
+            mock.patch.object(cli_wave_ask, "ask_text", side_effect=lambda _a, msg, _known: msg),
             mock.patch.object(cli_wave.metrics, "total_line"),
             contextlib.redirect_stdout(out),
         ):

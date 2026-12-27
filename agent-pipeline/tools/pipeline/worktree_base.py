@@ -1,10 +1,11 @@
-"""Job worktree base: git helpers, nested repo discovery, job layout and manifest. Split from worktree.py; pipeline.worktree re-exports every name."""
+"""Job worktree base: git helpers, nested repo discovery, job layout and manifest. Split from worktree.py."""
 
 import contextlib
 import fcntl
 import json
 import os
 import pathlib
+from collections.abc import Generator
 
 from . import gitx, util
 from .configuration import (
@@ -25,7 +26,7 @@ def git(repo, *args, check=True) -> str:
     return gitx.out(repo, *args, timeout=GIT_LONG_TIMEOUT_S, check=check)
 
 
-def _exclude_link(root, name):
+def exclude_link(root, name) -> None:
     """Make git ignore the pipeline-made symlink NAME in ROOT: a `name/` rule of the project's .gitignore matches a directory only, so `git add -A` would commit the link (an absolute, machine-local target). Appends NAME (no trailing slash) to the exclude file of the checkout (`git rev-parse --git-path info/exclude`); idempotent."""
     path = git(root, "rev-parse", "--git-path", "info/exclude")
     path = path if os.path.isabs(path) else os.path.join(root, path)
@@ -36,7 +37,7 @@ def _exclude_link(root, name):
     pathlib.Path(path).write_text(old + ("" if not old or old.endswith("\n") else "\n") + name + "\n", encoding="utf-8")
 
 
-def _looks_like_repo(root):
+def looks_like_repo(root) -> bool:
     """True when ROOT/.git is a repo folder (has HEAD) or a gitfile (`gitdir: ...`); no git call."""
     dot = os.path.join(root, ".git")
     if os.path.isdir(dot):
@@ -47,9 +48,9 @@ def _looks_like_repo(root):
         return False
 
 
-def _stray_ignored(repo, root):
+def stray_ignored(repo, root) -> bool:
     """True when ROOT is git-ignored by REPO and its `.git` is a stray empty folder or file, not a valid repository. A real repo stays nested even when an exclude lists it, and costs no git call. Any git error (REPO not a repo): False, the old behaviour."""
-    if _looks_like_repo(root):
+    if looks_like_repo(root):
         return False
     return bool(gitx.ignored(repo, [os.path.relpath(root, repo)]))
 
@@ -61,7 +62,7 @@ def nested_repos(repo) -> list[str]:
     for root, dirs, _ in os.walk(repo):
         dirs[:] = [d for d in dirs if d not in SKIP]
         if root != repo and (".git" in dirs or os.path.isfile(os.path.join(root, ".git"))):
-            if not _stray_ignored(repo, root):
+            if not stray_ignored(repo, root):
                 found.append(os.path.relpath(root, repo))
             dirs[:] = []
         dirs[:] = [d for d in dirs if d != ".git"]  # seen for the check above; never walk into the repo's own object store
@@ -80,13 +81,13 @@ def nested_repo_of(path, repos) -> str:
     return ""
 
 
-def _base_branch(repo, want):
+def base_branch(repo, want) -> str:
     return want if git(repo, "rev-parse", "--verify", "--quiet", want, check=False) else "HEAD"
 
 
-def _catch_up(repo, path, want):
+def catch_up(repo, path, want) -> None:
     """A reused worktree whose branch is a clean ancestor of `want` (no commits of its own, base moved on, e.g. after a wave merge): fast-forward it, so a retry sees the merged tree. Rework branches with own commits or uncommitted changes stay as they are."""
-    base = _base_branch(repo, want)
+    base = base_branch(repo, want)
     if git(path, "status", "--porcelain", check=False):
         return
     anc = gitx.run(path, "merge-base", "--is-ancestor", "HEAD", base, timeout=GIT_LONG_TIMEOUT_S)
@@ -97,18 +98,18 @@ def _catch_up(repo, path, want):
         git(path, "merge", "--ff-only", base, check=False)
 
 
-def _add(repo, path, branch, want):
+def add(repo, path, branch, want) -> None:
     if os.path.isdir(path) and not os.path.islink(path):
-        _catch_up(repo, path, want)
+        catch_up(repo, path, want)
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if git(repo, "rev-parse", "--verify", "--quiet", branch, check=False):
         git(repo, "worktree", "add", path, branch)  # branch left by an earlier run: reuse it
     else:
-        git(repo, "worktree", "add", "-b", branch, path, _base_branch(repo, want))
+        git(repo, "worktree", "add", "-b", branch, path, base_branch(repo, want))
 
 
-def _job_worktrees(info):
+def job_worktrees(info) -> dict[str, str]:
     """-> {rel: path} of the manifest entry's repos without symlinks: a link is a link_private view of the main checkout, never a job worktree."""
     return {rel: path for rel, path in info["repos"].items() if not os.path.islink(path)}
 
@@ -123,7 +124,7 @@ def layout(a_dir, stage, task) -> tuple[dict, str, str, str]:
     return cfg, repo, root, branch
 
 
-def _unique_branch(repo, stage, task, nested):
+def unique_branch(repo, stage, task, nested) -> str:
     """`job/<stage>-<task>`, with -2, -3 ... added while a branch of that name exists in the repo or a nested repo (a leftover or a reused stage name)."""
     repos = [repo, *[os.path.join(repo, r) for r in nested]]
     n, name = 1, f"{JOB_BRANCH_PREFIX}{stage}-{task}"
@@ -133,13 +134,13 @@ def _unique_branch(repo, stage, task, nested):
     return name
 
 
-def _manifest(a_dir, stage):
+def manifest(a_dir, stage) -> str:
     return os.path.join(os.path.abspath(a_dir), ".wt", stage, "manifest.json")
 
 
 def read_manifest(a_dir, stage) -> dict:
     """The persisted structure of a stage's job worktrees: {task: {branch, base, root, repos: {relpath: path}}}. No file -> {}; a file that does not parse is an error (an empty dict would forget every job)."""
-    p = _manifest(a_dir, stage)
+    p = manifest(a_dir, stage)
     if not os.path.isfile(p):
         return {}
     try:
@@ -149,9 +150,9 @@ def read_manifest(a_dir, stage) -> dict:
 
 
 @contextlib.contextmanager
-def _manifest_lock(a_dir, stage):
+def manifest_lock(a_dir, stage) -> Generator[None]:
     """Exclusive lock around a manifest read-modify-write (create and remove may run in two processes)."""
-    p = _manifest(a_dir, stage) + ".lock"
+    p = manifest(a_dir, stage) + ".lock"
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -164,8 +165,8 @@ def live_job(a_dir, stage, task) -> dict | None:
     return info if info and os.path.isdir(info["root"]) else None
 
 
-def _write_manifest(a_dir, stage, data):
-    p = _manifest(a_dir, stage)
+def write_manifest(a_dir, stage, data) -> None:
+    p = manifest(a_dir, stage)
     if data:
         os.makedirs(os.path.dirname(p), exist_ok=True)
         util.write_text(p, json.dumps(data, indent=1))

@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import commit
-from pipeline import worktree
+from pipeline import worktree_merge
 
 TABLE = (
     ("feat(x): add thing", True, True),
@@ -54,7 +54,7 @@ class SubjectTable(unittest.TestCase):
     def test_worktree_py(self):
         for s, _, want in TABLE:
             with self.subTest(subject=s):
-                self.assertEqual(worktree.subject_ok(s), want)
+                self.assertEqual(worktree_merge.subject_ok(s), want)
 
 
 if __name__ == "__main__":

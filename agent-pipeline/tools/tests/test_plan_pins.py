@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check, plan_pins, plan_rules, plan_rules_gates
+from pipeline import plan_check, plan_check_stage, plan_pins, plan_rules, plan_rules_gates
 from pipeline.configuration import AFFECTED_MAX_TESTS, PINS_PREFIX
 from pipeline.configuration.planning import MAX_TEST_REF_FILES, TASK_FILES_FAIL
 from tests.support.gitrepo import git
@@ -107,7 +107,7 @@ class PinnedTests(unittest.TestCase):
         # check_affected_tests appends the pins findings; _task_file_problems keeps them as errors
         Path(self.d, TID + ".md").write_text("Predicted paths: pipeline.json\n", encoding="utf-8")
         e = {"id": TID, "wave": 1, "depends": []}
-        got = plan_check._task_file_problems(self.d, e, [e], self.repo, [], None, [])
+        got = plan_check_stage._task_file_problems(self.d, e, [e], self.repo, [], None, [])
         pins = [p for p in got if p.startswith(PINS_PREFIX)]
         self.assertEqual(len(pins), 1)
         self.assertIn(pins[0], plan_check.errors_of(got))

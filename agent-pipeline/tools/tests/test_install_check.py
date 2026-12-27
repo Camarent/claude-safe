@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_feature, cli_wave, cli_wave_lock
+from pipeline import cli_feature, cli_wave, cli_wave_lock, driver_probe, feature_install
 from pipeline import plan_files as pf
 from pipeline.configuration import STAGE_LOCK, WORK_DIR
 
@@ -43,13 +43,13 @@ def _phase(d, status):
 class InstallCheckFunctionTests(unittest.TestCase):
     def setUp(self):
         self.a = types.SimpleNamespace(dir="/unused", feature="f", stage="f")
-        p = mock.patch.object(cli_feature, "repo_dir", return_value="/unused/repo")
+        p = mock.patch.object(feature_install, "repo_dir", return_value="/unused/repo")
         p.start()
         self.addCleanup(p.stop)
 
     def _check(self, command, run, sync=None):
-        with mock.patch.object(cli_feature, "project", return_value=_cfg(command, sync)):
-            return cli_feature.install_check(self.a, run=run)
+        with mock.patch.object(feature_install, "project", return_value=_cfg(command, sync)):
+            return feature_install.install_check(self.a, run=run)
 
     def _git_repo(self, branches):
         """A repo with one commit on master and each of BRANCHES; HEAD on master."""
@@ -94,7 +94,7 @@ class InstallCheckFunctionTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", tmp.name], check=True)
         subprocess.run(["git", "-C", tmp.name, "symbolic-ref", "HEAD", f"refs/heads/{head_branch}"], check=True)
         run = mock.Mock(return_value=subprocess.CompletedProcess("x", 1, "", "boom\n"))
-        with mock.patch.object(cli_feature, "repo_dir", return_value=tmp.name):
+        with mock.patch.object(feature_install, "repo_dir", return_value=tmp.name):
             return self._check("check", run) or ""
 
     def test_stage_branch_checked_out_adds_ref_to_the_sync_hint(self):
@@ -123,7 +123,7 @@ class InstallCheckFunctionTests(unittest.TestCase):
     def test_failed_check_runs_sync_then_checks_again(self):
         d = self._git_repo(["stage/f"])
         run = mock.Mock(side_effect=[_done(1), _done(0), _done(0)])
-        with mock.patch.object(cli_feature, "repo_dir", return_value=d):
+        with mock.patch.object(feature_install, "repo_dir", return_value=d):
             self.assertIsNone(self._check("check {work_branch}", run, "sync {work_branch}"))
         self.assertEqual([c.args[0] for c in run.call_args_list], ["check stage/f", "sync stage/f", "check stage/f"])
 
@@ -143,7 +143,7 @@ class InstallCheckFunctionTests(unittest.TestCase):
     def test_gone_work_branch_uses_the_release_branch(self):
         d = self._git_repo([])
         run = mock.Mock(side_effect=[_done(1), _done(0), _done(0)])
-        with mock.patch.object(cli_feature, "repo_dir", return_value=d):
+        with mock.patch.object(feature_install, "repo_dir", return_value=d):
             self.assertIsNone(self._check("check {work_branch}", run, "sync --ref {work_branch}"))
         self.assertEqual([c.args[0] for c in run.call_args_list], ["check master", "sync --ref master", "check master"])
 
@@ -166,7 +166,7 @@ class RunPhaseInstallCheckTests(unittest.TestCase):
             "run_done_when": mock.patch.object(cli_feature, "run_done_when", return_value=(True, "")),
             "mark_phase_done": mock.patch.object(cli_feature, "mark_phase_done", self.mark),
             "block": mock.patch.object(cli_feature, "block", self.block),
-            "install_check": mock.patch.object(cli_feature, "install_check", self.check),
+            "install_check": mock.patch.object(feature_install, "install_check", self.check),
             "tasks_path": mock.patch.object(pf, "tasks_path", return_value=tasks),
             "read_phases": mock.patch.object(pf, "read_phases", side_effect=lambda *_: self.phases),
         }
@@ -204,7 +204,7 @@ class RunPhaseInstallCheckTests(unittest.TestCase):
 
 
 class OtherDriverTests(unittest.TestCase):
-    """cli_wave.other_driver: a live driver of another stage (its wave.lock flock-held) is a rival of the install check."""
+    """driver_probe.other_driver: a live driver of another stage (its wave.lock flock-held) is a rival of the install check."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -223,11 +223,11 @@ class OtherDriverTests(unittest.TestCase):
 
     def test_held_lock_of_other_stage_is_a_rival(self):
         self._lock("other", held=True)
-        self.assertEqual(cli_wave.other_driver(self.tmp, "mine"), "other")
+        self.assertEqual(driver_probe.other_driver(self.tmp, "mine"), "other")
 
     def test_free_lock_is_no_rival_and_the_probe_takes_nothing(self):
         path = self._lock("other", held=False)
-        self.assertIsNone(cli_wave.other_driver(self.tmp, "mine"))
+        self.assertIsNone(driver_probe.other_driver(self.tmp, "mine"))
         self.assertTrue(path.exists())  # the probe creates no file ...
         fd = os.open(path, os.O_RDWR)
         self.addCleanup(os.close, fd)
@@ -236,14 +236,14 @@ class OtherDriverTests(unittest.TestCase):
     def test_own_stage_and_its_phases_do_not_count(self):
         self._lock("mine", held=True)
         self._lock("mine/phases/01-a", held=True)
-        self.assertIsNone(cli_wave.other_driver(self.tmp, "mine"))
+        self.assertIsNone(driver_probe.other_driver(self.tmp, "mine"))
 
     def test_phase_stage_of_another_feature_is_found(self):
         self._lock("feat/phases/01-a", held=True)
-        self.assertEqual(cli_wave.other_driver(self.tmp, "mine"), "feat/phases/01-a")
+        self.assertEqual(driver_probe.other_driver(self.tmp, "mine"), "feat/phases/01-a")
 
     def test_no_work_dir_is_no_rival(self):
-        self.assertIsNone(cli_wave.other_driver(self.tmp, "mine"))
+        self.assertIsNone(driver_probe.other_driver(self.tmp, "mine"))
 
     def test_driver_retries_past_a_probe_holding_the_lock_shared(self):
         path = Path(self.tmp, "wave.lock")
@@ -268,8 +268,8 @@ class OtherDriverTests(unittest.TestCase):
         a = types.SimpleNamespace(dir=self.tmp, feature="mine", stage="mine")
         run = mock.Mock()
         out = io.StringIO()
-        with mock.patch.object(cli_feature, "project", return_value=_cfg("scripts/sync-claude-config.sh --compare")), contextlib.redirect_stdout(out):
-            self.assertIsNone(cli_feature.install_check(a, run=run))
+        with mock.patch.object(feature_install, "project", return_value=_cfg("scripts/sync-claude-config.sh --compare")), contextlib.redirect_stdout(out):
+            self.assertIsNone(feature_install.install_check(a, run=run))
         run.assert_not_called()
         self.assertEqual(out.getvalue(), "install check skipped: driver of other running\n")
 
@@ -277,8 +277,8 @@ class OtherDriverTests(unittest.TestCase):
         self._lock("mine", held=True)  # only our own lock
         a = types.SimpleNamespace(dir=self.tmp, feature="mine", stage="mine")
         run = mock.Mock(return_value=subprocess.CompletedProcess("x", 0, "", ""))
-        with mock.patch.object(cli_feature, "project", return_value=_cfg("check")), mock.patch.object(cli_feature, "repo_dir", return_value=self.tmp):
-            self.assertIsNone(cli_feature.install_check(a, run=run))
+        with mock.patch.object(feature_install, "project", return_value=_cfg("check")), mock.patch.object(feature_install, "repo_dir", return_value=self.tmp):
+            self.assertIsNone(feature_install.install_check(a, run=run))
         run.assert_called_once()
 
 

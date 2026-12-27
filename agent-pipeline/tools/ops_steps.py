@@ -16,7 +16,7 @@ import sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pipeline import gitx, public_words, webskip
+from pipeline import gitx, public_words, webskip, worktree_base, worktree_merge
 from pipeline.configuration import (
     BLOCKED,
     DONE,
@@ -40,7 +40,6 @@ from pipeline.configuration import (
 )
 from pipeline.stagedir import resolve_stage
 from pipeline.util import add_common_args, read_jsonl, read_text, swallowed, work_path, write_text
-from pipeline.worktree import nested_repos
 
 KEEP_REPORT_RE = re.compile(r"^\s*(?:VERDICT\s*:\s*)?(BLOCKED|FAIL|ESCALATE)\b")  # the retro reads these reports
 CRED_ARGS = ("-c", "credential.helper=!gh auth git-credential")
@@ -63,9 +62,7 @@ def cleanup(d, stage):
     """-> (ok, lines). Job worktrees (when `worktrees` is on), finished task/plan files, passing reports and leads/ of the stage; TASKS.md, orch.jsonl and the rest stay."""
     lines, root = [], stage_dir(d, stage)
     if project(d).get("worktrees"):
-        import wt
-
-        wt.clean(d, stage)
+        worktree_merge.clean(d, stage)
     victims = (
         glob.glob(os.path.join(root, "task-*.md")) + glob.glob(os.path.join(root, "reports", "report-a*.md")) + glob.glob(os.path.join(root, "report-a*.md"))
     )
@@ -93,7 +90,7 @@ def repos(d):
     cfg = project(d)
     top = repo_dir(os.path.abspath(d), cfg)
     out = [(top, release_branch(top, cfg))]
-    for n in sorted(nested_repos(top)):
+    for n in sorted(worktree_base.nested_repos(top)):
         p = os.path.join(top, n)
         out.append((p, release_branch(p, {})))
     return out

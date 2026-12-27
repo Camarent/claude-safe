@@ -9,8 +9,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt
-from pipeline import maincheck
+from pipeline import maincheck, worktree
 from pipeline.configuration import GUARD_LOG_FILE
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -41,7 +40,7 @@ class MainCheckWriterTest(unittest.TestCase):
         for task in ("t1", "t2"):
             with open(f"{self.t}/.work/s/{task}.md", "w") as f:
                 f.write("Predicted paths: src/x")
-            wt.create(self.t, "s", task)
+            worktree.create(self.t, "s", task)
         maincheck.snapshot(self.t, "s", "t1")
         maincheck.snapshot(self.t, "s", "t2")
 

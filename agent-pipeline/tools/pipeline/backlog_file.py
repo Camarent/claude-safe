@@ -28,7 +28,7 @@ from .configuration import (
     ENV_BACKLOG_BATCH,
     LOCK_RETRY_S,
 )
-from .configuration.gitbranch import _git_dirs
+from .configuration.gitbranch import git_dirs
 from .verdicts import reports_finished_work
 
 _ENTRY_RE = re.compile(r"- (L[0-9]+) (\d{4}-\d{2}-\d{2}) \[([^\]\s]+)\] (.*)")  # the fixed head of an entry line; the rest is split on the separator
@@ -121,7 +121,7 @@ def next_number(lines: Sequence[str]) -> int:
 
 def main_checkout(cwd: str | os.PathLike[str]) -> Path:
     """-> the main checkout of the repo that holds `cwd`, also when `cwd` is a worktree; `cwd` itself outside a repo."""
-    _, common = _git_dirs(os.fspath(cwd))
+    _, common = git_dirs(os.fspath(cwd))
     return Path(common).parent if common else Path(cwd).resolve()
 
 

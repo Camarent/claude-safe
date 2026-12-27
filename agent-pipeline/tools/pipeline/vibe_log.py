@@ -1,7 +1,7 @@
 """vibe_log: the state files of a Mistral Vibe job session: the pre_tool call log, the refused-call log and the stop rule over them.
 
-- _record_call, _record_blocked, _log_blocked: append one JSON line per call, approval notice or refusal to the state dir.
-- _refused_before, refused_calls, stop_reason: read those lines back (a repeat refusal, the refusal list, the run stop).
+- record_call, record_blocked, log_blocked: append one JSON line per call, approval notice or refusal to the state dir.
+- refused_before, refused_calls, stop_reason: read those lines back (a repeat refusal, the refusal list, the run stop).
 This module imports no rules module: the rules module that runs the hook imports it and re-exports these names.
 """
 
@@ -21,12 +21,12 @@ REFUSED = "refused"  # the "kind" of a BLOCKED_LOG row the guard refused: only t
 APPROVAL = "approval"  # the "kind" of a BLOCKED_LOG row written from an approval_requested notice: it counts toward the total cap only
 
 
-def _append(path, record) -> None:
+def append_line(path, record) -> None:
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record) + "\n")
 
 
-def _rows(path) -> list[dict]:
+def read_rows(path) -> list[dict]:
     """-> the JSON lines of the log at PATH (none when it does not exist or a line is not JSON)."""
     rows = []
     try:
@@ -43,20 +43,20 @@ def _rows(path) -> list[dict]:
     return rows
 
 
-def _record_call(data, state) -> None:
+def record_call(data, state) -> None:
     """Log the pre_tool call: the approval notice that follows names only the tool, so the command is read from here."""
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     cmd = tool_input.get("command") or tool_input.get("path") or tool_input.get("file_path") or ""
-    _append(os.path.join(state, CALLS_LOG), {"tool": data.get("tool_name"), "command": str(cmd)[:VIBE_LOG_TEXT_MAX]})
+    append_line(os.path.join(state, CALLS_LOG), {"tool": data.get("tool_name"), "command": str(cmd)[:VIBE_LOG_TEXT_MAX]})
 
 
-def _record_blocked(data, state) -> None:
+def record_blocked(data, state) -> None:
     """An `approval_requested` notice: a headless run cannot answer it, so the call is refused. Log it with the command of the last pre_tool call."""
     if data.get("notification_type") != "approval_requested":
         return
-    calls = _rows(os.path.join(state, CALLS_LOG))
+    calls = read_rows(os.path.join(state, CALLS_LOG))
     last = calls[-1] if calls else {}
-    _append(
+    append_line(
         os.path.join(state, BLOCKED_LOG),
         {
             "kind": APPROVAL,
@@ -67,12 +67,12 @@ def _record_blocked(data, state) -> None:
     )
 
 
-def _log_blocked(state, tool, why) -> None:
+def log_blocked(state, tool, why) -> None:
     """Count a call the guard refused: the model sees the reason, and too many refusals stop the run (stop_reason)."""
     try:
-        calls = _rows(os.path.join(state, CALLS_LOG))
+        calls = read_rows(os.path.join(state, CALLS_LOG))
         last = calls[-1] if calls else {}
-        _append(
+        append_line(
             os.path.join(state, BLOCKED_LOG),
             {"kind": REFUSED, "tool": last.get("tool") or tool, "command": last.get("command", ""), "why": str(why)[:VIBE_LOG_TEXT_MAX]},
         )
@@ -80,17 +80,17 @@ def _log_blocked(state, tool, why) -> None:
         pass
 
 
-def _refused_before(state, why) -> bool:
+def refused_before(state, why) -> bool:
     """True when the state dir STATE's log already holds a refusal with the same WHY (compared as logged, up to VIBE_LOG_TEXT_MAX)."""
     text = str(why)[:VIBE_LOG_TEXT_MAX]
-    return any(row.get("why") == text for row in _rows(os.path.join(state, BLOCKED_LOG)))
+    return any(row.get("why") == text for row in read_rows(os.path.join(state, BLOCKED_LOG)))
 
 
 def refused_calls(state) -> list[dict]:
     """-> every refused call logged in the state dir STATE as {tool, command, why}, in full (the log keeps each text up to VIBE_LOG_TEXT_MAX); [] when none."""
     return [
         {"tool": str(row.get("tool") or ""), "command": str(row.get("command") or ""), "why": str(row.get("why") or "")}
-        for row in _rows(os.path.join(state, BLOCKED_LOG))
+        for row in read_rows(os.path.join(state, BLOCKED_LOG))
     ]
 
 
@@ -118,7 +118,7 @@ def _seen(rows) -> str:
 
 def stop_reason(state, limit, mark) -> str:
     """-> the answer that ends the run: when LIMIT or more calls waited for an approval (LIMIT 0: never), or when VIBE_SAME_REFUSAL_STOP refusals of one rule came; else ''. It starts with MARK."""
-    blocked = _rows(os.path.join(state, BLOCKED_LOG))
+    blocked = read_rows(os.path.join(state, BLOCKED_LOG))
     if not limit:
         return ""
     if len(blocked) >= limit:

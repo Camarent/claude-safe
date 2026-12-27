@@ -129,7 +129,7 @@ def fixed_on_branch(repo: str, head: str, path: str, package: str, patched: str)
     if parse is None or not package or not patched:
         return False
     try:
-        r = pr_base._git(repo, "show", f"{head}:{path}")
+        r = pr_base.git(repo, "show", f"{head}:{path}")
         if r.returncode:
             return False
         key = _py_name(package) if parse in (_toml_map, _req_map) else package

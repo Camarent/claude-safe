@@ -513,6 +513,15 @@ for item in "${installItems[@]}"; do
         homeArgs+=(-v "$pipelineSrcDir/$item:/root/.claude/$item:ro")
     fi
 done
+# Per-PC files (untracked, in the claude-safe config dir of this home): mounted read-only only when they exist.
+localGitconfig="$HOME/.config/claude-safe/gitconfig"
+localOverlay="$HOME/.config/claude-safe/settings-overlay"
+if [[ -f "$localGitconfig" ]]; then
+    homeArgs+=(-v "$localGitconfig:/root/.config/claude-safe/gitconfig:ro")
+fi
+if [[ -f "$localOverlay" ]]; then
+    homeArgs+=(-v "$localOverlay:/etc/claude-safe/settings-overlay:ro")
+fi
 homeArgs+=("${homeJsonArgs[@]}")
 echo -e "\033[32mStarting sandboxed Claude...\033[0m"
 

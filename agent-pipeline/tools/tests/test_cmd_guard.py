@@ -1,15 +1,50 @@
+import importlib.util
+import io
+import json
 import os
 import sys
 import unittest
+from contextlib import redirect_stdout
 from typing import Any, cast
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cmd_guard
+import cmd_guard_rules
 
 Q = "python3 -I /root/.claude/tools/qrun.py --"
 
 
 class CmdGuardTest(unittest.TestCase):
+    def test_escaped_quote_does_not_open_a_quoted_run(self):
+        """A `\\"` is an escaped quote, not a quote: the pipe after qrun stays a pipe, so the call is still denied."""
+        cmd = 'echo \\"; ' + Q + ' pytest | tail -5; echo "x"'
+        self.assertIn("qrun", cmd_guard.verdict(cmd))
+
+    def test_hash_inside_brace_or_brackets_is_no_comment(self):
+        """A `#` inside `${...}` or `[[ ]]` is a word character: the `;` after it still cuts, so the cd-git call behind it is denied."""
+        for cmd in ("echo ${x:- #}; cd /x && git status", "[[ a =~ ( #) ]] ; cd /x && git status"):
+            with self.subTest(cmd=cmd):
+                self.assertIn("git -C", cmd_guard.verdict(cmd))
+
+    def test_backslash_newline_after_comment_line_ends_the_comment(self):
+        """A backslash at the end of a comment line does not continue it: the next line is a command, so the cd-git call on it is denied."""
+        self.assertIn("git -C", cmd_guard.verdict("echo # x \\\ncd /x && git status"))
+
+    def test_failed_shellwords_import_denies_the_hook_call(self):
+        """With pipeline.shellwords unimportable the hook prints a deny, never an allow."""
+        payload = json.dumps({"tool_input": {"command": "ls"}})
+        with mock.patch.dict(sys.modules, {"pipeline.shellwords": None}):
+            spec = importlib.util.spec_from_file_location("cmd_guard_no_shellwords", cmd_guard.__file__)
+            module = importlib.util.module_from_spec(cast(Any, spec))
+            cast(Any, spec).loader.exec_module(module)
+            out = io.StringIO()
+            with mock.patch("sys.stdin", io.StringIO(payload)), redirect_stdout(out):
+                module.check()
+        decision = json.loads(out.getvalue())["hookSpecificOutput"]
+        self.assertEqual(decision["permissionDecision"], "deny")
+        self.assertIn("cannot import the pipeline package", decision["permissionDecisionReason"])
+
     def test_sed_is_allowed_only_to_print_lines(self):
         snip = '"/usr/local/bin/snip" run -- '
         for ok in ("sed -n '1,5p' f", "sed -n '10p' a b", "sed -n '3,$p' f | head", "ls | sed -n '1p'", snip + "sed -n '1,5p' f", "sed -n '/a/p' f"):
@@ -236,6 +271,10 @@ class CmdGuardTest(unittest.TestCase):
                 text = f.read()
             for want in ("--bind 127.0.0.1", stop, "UNVERIFIED"):
                 self.assertIn(want, text, f"{name}: {want}")
+
+    def test_moved_group_keeps_behaviour(self):
+        self.assertTrue(cmd_guard_rules.parse("export X=1 pytest")[2])
+        self.assertEqual(cmd_guard_rules.parse("X=1 pytest")[1], "pytest")
 
 
 class ImportFallbackTest(unittest.TestCase):

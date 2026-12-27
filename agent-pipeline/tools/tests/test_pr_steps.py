@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pr_steps
-from pipeline import graph_merge_steps, pr_base, pr_mode, pr_ops
+from pipeline import graph_merge_steps, pr_base, pr_mode, pr_ops, pr_release
 from tests.support.gitrepo import git
 from tests.support.pr_steps import Base
 
@@ -167,13 +167,13 @@ class MergeTest(Base):
 
     def test_title_falls_back_to_a_conventional_chore_title(self):
         Path(f"{self.d}/.work/s/TASKS.md").write_text("# Stage: s\nGoal: Add the demo link.\npr-title: not conventional\n", encoding="utf-8")
-        self.assertEqual(pr_ops._merge_title(self.d, "s", "stage/x"), "chore(s): add the demo link")
+        self.assertEqual(pr_base.merge_title(self.d, "s", "stage/x"), "chore(s): add the demo link")
 
     def test_phase_stage_fallback_title_names_the_feature(self):
         stage = "feat/phases/01-first"
         Path(f"{self.d}/.work/{stage}").mkdir(parents=True)
         Path(f"{self.d}/.work/{stage}/TASKS.md").write_text("# Stage: x\nGoal: Add the demo link.\n", encoding="utf-8")
-        self.assertEqual(pr_ops._merge_title(self.d, stage, "stage/x"), "chore(feat): add the demo link")
+        self.assertEqual(pr_base.merge_title(self.d, stage, "stage/x"), "chore(feat): add the demo link")
 
 
 class ReadyFailTest(Base):
@@ -265,8 +265,8 @@ class NoChangeStageTest(unittest.TestCase):
             git(d, "commit", "-q", "-m", "base")
             git(d, "checkout", "-q", "-b", "stage/s")
             cfg = {"branch_release": "master", "release_script": "no-such-script.sh"}
-            self.assertIn("no version bump", pr_ops._version_bump(d, d, cfg, "s", "stage/s"))
-            with mock.patch.object(pr_base, "_view", return_value=""):
+            self.assertIn("no version bump", pr_release.version_bump(d, d, cfg, "s", "stage/s"))
+            with mock.patch.object(pr_base, "view", return_value=""):
                 self.assertIn("nothing to merge", pr_ops._merge(d, d, cfg, "s", "stage/s"))
 
     def test_stage_branch_with_a_commit_still_reaches_the_release_script(self):
@@ -279,8 +279,8 @@ class NoChangeStageTest(unittest.TestCase):
             Path(d, "f").write_text("y", encoding="utf-8")
             git(d, "commit", "-q", "-am", "work")
             cfg = {"branch_release": "master", "release_script": "no-such-script.sh"}
-            with self.assertRaises(pr_ops.Blocked):
-                pr_ops._version_bump(d, d, cfg, "s", "stage/s")
+            with self.assertRaises(pr_base.Blocked):
+                pr_release.version_bump(d, d, cfg, "s", "stage/s")
 
 
 if __name__ == "__main__":

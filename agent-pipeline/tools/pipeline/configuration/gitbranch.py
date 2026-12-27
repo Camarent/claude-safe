@@ -79,7 +79,7 @@ GIT_DIRS_CACHE: dict[str, tuple[str, str]] = {}  # abs repo path -> (git dir, co
 GIT_DETECTED_CACHE: dict[str, tuple[tuple, str]] = {}  # abs repo path -> (signature, release branch); see detected_release_branch()
 
 
-def _git_dirs(repo):
+def git_dirs(repo):
     """-> (git dir, common git dir) of REPO, resolved by one `git rev-parse` per path (worktrees and .git files included)."""
     key = os.path.abspath(repo)
     if key not in GIT_DIRS_CACHE:
@@ -98,7 +98,7 @@ def _stat_sig(path):
 
 def _git_state_sig(repo):
     """-> the (inode, mtime_ns, size) of every file git reads for the release branch: HEAD (git dir), packed-refs, refs/heads, refs/remotes/origin/HEAD and config (common dir). None when REPO is no repo."""
-    gd, cd = _git_dirs(repo)
+    gd, cd = git_dirs(repo)
     if not gd:
         return None
     return tuple(_stat_sig(p) for p in (os.path.join(gd, "HEAD"), *(os.path.join(cd, n) for n in GIT_STATE_NAMES)))

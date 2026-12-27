@@ -10,7 +10,7 @@ import os
 import re
 
 from . import plan_files as pf
-from .cli_plan_batch import _add_depends, _after_depends
+from .cli_plan_batch import add_depends, after_depends
 from .configuration import TASK_FILE_RE, TASK_FILES_FAIL
 from .plan_check_task import check_test_refs
 from .plan_finding_fmt import MENTIONS_RE
@@ -48,12 +48,12 @@ def _shared_depends(d, grown) -> list[str]:
             if not shared or earlier["wave"] != e["wave"] or earlier["id"] in e["depends"] or grown.isdisjoint({e["id"], earlier["id"]}):
                 continue
             try:
-                moved = _add_depends(d, ents, e, e["id"], earlier["id"])
+                moved = add_depends(d, ents, e, e["id"], earlier["id"])
             except PlanError as exc:
                 notes.append(f"note: {e['id']} not made dependent on {earlier['id']} (shared {', '.join(shared)}): {exc}")
                 continue
             pf.write_tasks(d, ents)
-            _after_depends(d, ents, e, moved, had_deps, False)
+            after_depends(d, ents, e, moved, had_deps, False)
             had_deps = True
             notes.append(f"depends: {e['id']} now depends on {earlier['id']} (shared {', '.join(shared)})")
     return notes

@@ -15,6 +15,16 @@ FINISH = "pipeline-addendum/phases/03-finish"
 MID = "pipeline-addendum/phases/02-build"
 CFG = {"docs_fresh_audit": True, "branch_release": "master", "branch_work": "dev", "docs_dir": "docs", "audit_file": "AUDIT.md"}
 FLAGS = {"effort": "medium", "ui": False, "why": ""}
+AGENTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "agents")
+DESCRIBED_PLACES = (
+    "docs folder",
+    "tests",
+    "agent files",
+    "practices",
+    "orchestrator text",
+    "readme files",
+    "command help texts",
+)
 
 
 def first(stage, cfg=CFG):
@@ -90,6 +100,21 @@ class RegistrationTest(unittest.TestCase):
         self.assertIn("git diff master...dev", clause)
         self.assertIn("`docs`", clause)
         self.assertEqual(audit_format._freshness_clause(a, CFG, "sec-auditor"), "")
+
+    def test_remit_names_each_described_place_in_brief_and_agent(self):
+        with tempfile.TemporaryDirectory() as t:
+            a = argparse.Namespace(dir=t, stage=FINISH)
+            clause = audit_format._freshness_clause(a, CFG, FRESHNESS_AUDITOR)
+        with open(os.path.join(AGENTS_DIR, "freshness-auditor.md"), encoding="utf-8") as fh:
+            agent = fh.read()
+        for place in DESCRIBED_PLACES:
+            with self.subTest(place=place):
+                self.assertIn(place, clause)
+                self.assertIn(place, agent)
+        self.assertIn("feature diff", clause)
+        self.assertIn("feature diff", agent)
+        self.assertIn("no full-tree sweep", clause)
+        self.assertIn("no full-tree sweep", agent)
 
 
 if __name__ == "__main__":

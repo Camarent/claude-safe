@@ -6,7 +6,7 @@ import shlex
 from .briefs import tail
 from .configuration import BLOCKED, DONE, FAIL, MODEL_HAIKU, TASKS_FILE, allowed, lead_logs, project, tool_cmd
 from .plan_files import is_finish_phase
-from .steps import ops_as_script, run_phase, step
+from .steps_phase import ops_as_script, run_phase, step
 from .util import paths
 
 

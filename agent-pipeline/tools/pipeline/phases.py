@@ -1,41 +1,23 @@
 """Phases after the planned tasks: wave merge prompt, tests, docs, audits, fix cycle, post-publish steps."""
 
-import fnmatch as fnmatch
-import json as json
 import os
 import re
 import shlex
 from collections.abc import Iterator
 from pathlib import Path
 
-from . import gitx as gitx
-from . import pr_mode
+from . import pr_mode, worktree_base
+from .audit_docs import docs_beside_audits
+from .audit_format import stage_work_branch
 from .audit_phases import (
-    _wb,
     audit_base,
     audit_dir_of,
     audit_rounds,
-    docs_beside_audits,
     fix_step,
     last_report,
 )
 from .briefs import (
-    UNVERIFIED_RULE as UNVERIFIED_RULE,
-)
-from .briefs import (
-    head_note as head_note,
-)
-from .briefs import (
-    serve_dir as serve_dir,
-)
-from .briefs import (
     tail,
-)
-from .briefs import (
-    ux_flows_note as ux_flows_note,
-)
-from .briefs import (
-    webtest_build_note as webtest_build_note,
 )
 from .configuration import (
     ACCEPTANCE_STEP,
@@ -60,170 +42,13 @@ from .configuration import (
     repo_path,
     tool_cmd,
 )
-from .configuration import (
-    EV_DISPATCH as EV_DISPATCH,
-)
-from .configuration import (
-    FINAL_GATES_KEY as FINAL_GATES_KEY,
-)
-from .configuration import (
-    FINAL_TEST_RERUN_STEP as FINAL_TEST_RERUN_STEP,
-)
-from .configuration import (
-    FINALTEST_TRIAGE_STEP as FINALTEST_TRIAGE_STEP,
-)
-from .configuration import (
-    FIX_WEB_STEP as FIX_WEB_STEP,
-)
-from .configuration import (
-    MERGE_GATES_KEY as MERGE_GATES_KEY,
-)
-from .configuration import (
-    PASS as PASS,
-)
-from .configuration import (
-    PREFLIGHT_MARKER as PREFLIGHT_MARKER,
-)
-from .configuration import (
-    PUBLISH_BUILD as PUBLISH_BUILD,
-)
-from .configuration import (
-    PUBLISH_CWD as PUBLISH_CWD,
-)
-from .configuration import (
-    PUBLISH_FILES as PUBLISH_FILES,
-)
-from .configuration import (
-    PUBLISH_KEY as PUBLISH_KEY,
-)
-from .configuration import (
-    PUBLISH_OUT as PUBLISH_OUT,
-)
-from .configuration import (
-    PUBLISH_PAGE as PUBLISH_PAGE,
-)
-from .configuration import (
-    SCRATCH_DIR as SCRATCH_DIR,
-)
-from .configuration import (
-    STARTED_EVENTS as STARTED_EVENTS,
-)
-from .configuration import (
-    WEBTEST_AGAIN_SUFFIX as WEBTEST_AGAIN_SUFFIX,
-)
-from .configuration import (
-    WEBTEST_BATCH as WEBTEST_BATCH,
-)
-from .configuration import (
-    WEBTEST_BATCH_SUFFIX as WEBTEST_BATCH_SUFFIX,
-)
-from .configuration import (
-    WEBTEST_EFFORT as WEBTEST_EFFORT,
-)
-from .configuration import (
-    WEBTEST_FIX_SUFFIX as WEBTEST_FIX_SUFFIX,
-)
-from .configuration import (
-    WEBTEST_STEP as WEBTEST_STEP,
-)
-from .configuration import (
-    WEBTEST_WIDTHS as WEBTEST_WIDTHS,
-)
-from .configuration import (
-    ui_paths as ui_paths,
-)
-from .configuration import (
-    webtest_model as webtest_model,
-)
-from .configuration import (
-    webtest_tools_missing as webtest_tools_missing,
-)
 from .configuration.release import release_enabled
 from .entry import name_of_stage
 from .phase_audit import DEFAULT_EVERY, audit_due
-from .phases_publish import (
-    _REPUBLISH_FILES as _REPUBLISH_FILES,
-)
-from .phases_publish import (
-    _REPUBLISH_HEAD as _REPUBLISH_HEAD,
-)
-from .phases_publish import (
-    _REPUBLISH_NO_RECIPE as _REPUBLISH_NO_RECIPE,
-)
-from .phases_publish import (
-    _REPUBLISH_RECIPE as _REPUBLISH_RECIPE,
-)
-from .phases_publish import (
-    _cleanup_step as _cleanup_step,
-)
-from .phases_publish import (
-    _publish_steps as _publish_steps,
-)
-from .phases_publish import (
-    _push_master as _push_master,
-)
-from .phases_publish import (
-    _republish_brief as _republish_brief,
-)
-from .phases_test import (
-    _final_test_step as _final_test_step,
-)
-from .phases_test import (
-    _head_moved as _head_moved,
-)
-from .phases_test import (
-    _preflight_head as _preflight_head,
-)
-from .phases_test import (
-    _ran_on_current_head as _ran_on_current_head,
-)
-from .phases_test import (
-    _recorded_head as _recorded_head,
-)
-from .phases_test import (
-    _serve_stop_step as _serve_stop_step,
-)
-from .phases_test import (
-    _split_fix_tasks as _split_fix_tasks,
-)
-from .phases_test import (
-    _stage_head as _stage_head,
-)
-from .phases_test import (
-    _started_before as _started_before,
-)
-from .phases_test import (
-    _test_phases as _test_phases,
-)
-from .phases_test import (
-    _triage_step as _triage_step,
-)
-from .phases_test import (
-    _ui_batches as _ui_batches,
-)
-from .phases_test import (
-    _web_test_id as _web_test_id,
-)
-from .phases_test import (
-    _web_test_phases as _web_test_phases,
-)
-from .phases_test import (
-    _web_test_step as _web_test_step,
-)
-from .phases_test import (
-    _webskip_step as _webskip_step,
-)
-from .phases_test import (
-    _with_head as _with_head,
-)
-from .phases_test import (
-    env_hint as env_hint,
-)
+from .phases_publish import cleanup_step, publish_steps, push_master
+from .phases_test import test_phases
 from .plan_files import acceptance_items, is_finish_phase
-from .plan_files import task_paths as task_paths
-from .steps import history as history
-from .steps import last_verdict, step
-from .steps import ops_as_script as ops_as_script
+from .steps_phase import last_verdict, step
 from .util import paths
 
 SUBJECT_FORM = "<type>(<area>): <what>"  # the squash commit subject every merge path writes
@@ -238,9 +63,15 @@ def gate_text(cfg, merge=False) -> str:
 def merge_prompt(a, what, parts) -> str:
     cfg = project(a.dir)
     return (
-        f"Stage {a.stage}: squash-merge {what} into `{_wb(a, cfg)}` per {PRACTICES_DIR}/branches.md. Where each branch/worktree is: {'; '.join(parts)}. A task that lists several repos has one job branch in each: merge the branch in EVERY listed repo into that repo's `{_wb(a, cfg)}` (the nested repo too, one squash commit per repo), then run the tests; only after they are green run each merged task's `wt.py remove` command from its part. On FAIL leave the worktrees untouched. Commit subject: reuse each job branch's own subject (`git log -1 --format=%s <branch>`; the commit hook wants `<type>(<area>): <what>`). Test command: {gate_text(cfg, merge=True)} via qrun. `wt.py remove` refuses while a branch is unmerged: never use --force. "
-        f"If there is no branch to merge (work done in place on `{_wb(a, cfg)}`), nothing to merge = DONE. "
-        f"After merging, run the project tests on top of `{_wb(a, cfg)}` via qrun. VERDICT: DONE = merged and green; FAIL = conflict or red tests; BLOCKED = anything else (missing brief or tool, environment error): change nothing and say why."
+        f"Stage {a.stage}: squash-merge {what} into `{stage_work_branch(a, cfg)}` per {PRACTICES_DIR}/branches.md. Where each branch/worktree is: "
+        f"{'; '.join(parts)}. A task that lists several repos has one job branch in each: merge the branch in EVERY listed repo into that repo's "
+        f"`{stage_work_branch(a, cfg)}` (the nested repo too, one squash commit per repo), then run the tests; only after they are green run each "
+        "merged task's `wt.py remove` command from its part. On FAIL leave the worktrees untouched. Commit subject: reuse each job branch's own "
+        f"subject (`git log -1 --format=%s <branch>`; the commit hook wants `<type>(<area>): <what>`). Test command: {gate_text(cfg, merge=True)} via "
+        "qrun. `wt.py remove` refuses while a branch is unmerged: never use --force. "
+        f"If there is no branch to merge (work done in place on `{stage_work_branch(a, cfg)}`), nothing to merge = DONE. "
+        f"After merging, run the project tests on top of `{stage_work_branch(a, cfg)}` via qrun. VERDICT: DONE = merged and green; FAIL = conflict or "
+        "red tests; BLOCKED = anything else (missing brief or tool, environment error): change nothing and say why."
         + tail(a, "{rid}", allowed(DONE, FAIL, BLOCKED), "what was merged and the test result")
     )
 
@@ -251,17 +82,19 @@ def _needs_merge_pause(flags, pub):
 
 
 def _has_nested(a):
-    import wt  # lazy: wt imports this package
 
-    return bool(wt.nested_repos(repo_path(a.dir)))
+    return bool(worktree_base.nested_repos(repo_path(a.dir)))
 
 
 def _nested_note(a, br, rel):
     """-> '; the `local-merge` step already squashed the nested repos <paths>', else ''."""
-    import wt  # lazy: wt imports this package
 
     repo = repo_path(a.dir)
-    have = [n for n in wt.nested_repos(repo) if wt.git(os.path.join(repo, n), "rev-parse", "--verify", "--quiet", f"refs/heads/{br}", check=False)]
+    have = [
+        n
+        for n in worktree_base.nested_repos(repo)
+        if worktree_base.git(os.path.join(repo, n), "rev-parse", "--verify", "--quiet", f"refs/heads/{br}", check=False)
+    ]
     if not have:
         return ""
     return f"; the nested repos {', '.join(have)} are local-only and hold `{br}` too: the `local-merge` step already squashed them into `{rel}`"
@@ -269,15 +102,25 @@ def _nested_note(a, br, rel):
 
 def _release_message(a, cfg, name):
     """Lead message of `master-merged`: how to squash the stage branch into the release branch (never --ff-only)."""
-    S, br, rel = a.stage, _wb(a, cfg), cfg["branch_release"]
+    S, br, rel = a.stage, stage_work_branch(a, cfg), cfg["branch_release"]
     skip = f"then run `{tool_cmd('orch.py')} skip {name_of_stage(S)} --step master-merged` so cleanup, push, republish and index follow."
     extra = _nested_note(a, br, rel) if pr_mode.derived(a) else ""
     if pr_mode.derived(a) and pr_mode.pr_active(a):
-        return f"Stage {S}: CI is green on the PR of `{br}`. Squash-merge it on GitHub with `gh pr merge {br} --squash --delete-branch` (title `{SUBJECT_FORM}`){extra}, {skip}"
+        return (
+            f"Stage {S}: CI is green on the PR of `{br}`. Squash-merge it on GitHub with `gh pr merge {br} --squash --delete-branch` (title "
+            f"`{SUBJECT_FORM}`){extra}, {skip}"
+        )
     if pr_mode.gh_down(a):
-        return f"Stage {S}: {pr_mode.down_reason(a)}, and the repo has an `origin`, so nothing merged `{br}` (no PR steps, no `local-merge`, no push). Merge it into `{rel}` by hand (`gh pr merge {br} --squash` after `gh auth login`, or a local squash and push; the squash commit subject is `{SUBJECT_FORM}`), confirm with `git log {rel} -1`, {skip}"
+        return (
+            f"Stage {S}: {pr_mode.down_reason(a)}, and the repo has an `origin`, so nothing merged `{br}` (no PR steps, no `local-merge`, no push). "
+            f"Merge it into `{rel}` by hand (`gh pr merge {br} --squash` after `gh auth login`, or a local squash and push; the squash commit subject "
+            f"is `{SUBJECT_FORM}`), confirm with `git log {rel} -1`, {skip}"
+        )
     if pr_mode.derived(a):
-        return f"Stage {S}: the `local-merge` step already squashed `{br}` into `{rel}` in each repo that has no PR flow (no `origin`, no usable `gh`, pr set to false, and the nested repos). Confirm with `git log {rel} -1`, {skip}"
+        return (
+            f"Stage {S}: the `local-merge` step already squashed `{br}` into `{rel}` in each repo that has no PR flow (no `origin`, no usable `gh`, "
+            f"pr set to false, and the nested repos). Confirm with `git log {rel} -1`, {skip}"
+        )
     return f"Stage {S}: merge `{br}` into `{rel}` now with `git merge --ff-only` (practices/branches.md), {skip}"
 
 
@@ -306,7 +149,8 @@ class _Final:
 
 
 def _ready_rounds(c):
-    """pr-ready with a bounded fix round per new PR alert: a FAIL with a brief gets one fix-plan-pr-<n> step, then pr-ready-<n+1>. The round after the last allowed one carries `--final` (BLOCKED, no brief)."""
+    """pr-ready with a bounded fix round per new PR alert: a FAIL with a brief gets one fix-plan-pr-<n> step, then pr-ready-<n+1>. The round after the
+    last allowed one carries `--final` (BLOCKED, no brief)."""
     last = c.cfg[FINDINGS_FIX_ROUNDS_KEY]
     why = "after the last audit: mark the PR ready and wait for green CI (red = BLOCKED); new PR alerts = FAIL with a brief, one fix round"
     for k in range(1, last + 2):
@@ -342,7 +186,8 @@ def _bump_and_ready(c):
 
 
 def _acceptance(c):
-    """After the final test, before the merge: the Plan.md `- cmd:` lines run from the merged stage branch in a fresh worktree (script, no model). FAIL stops the stage for the lead."""
+    """After the final test, before the merge: the Plan.md `- cmd:` lines run from the merged stage branch in a fresh worktree (script, no model). FAIL
+    stops the stage for the lead."""
     plan = Path(c.a.dir) / WORK_DIR / str(c.S).split("/phases/")[0] / PLAN_FILE
     items = acceptance_items(plan.read_text(encoding="utf-8")) if plan.exists() else []
     if c.last_phase and c.flags["test"] and any(tag for tag, _ in items):
@@ -354,7 +199,8 @@ def _acceptance(c):
                 f"{tool_cmd('acceptance_step.py')} --dir {shlex.quote(os.path.abspath(c.a.dir))} --stage {c.S} --name {c.name}",
                 {DONE, PASS_WITH_MANUAL},
                 None,
-                "before the merge: run the Plan.md acceptance commands from the stage branch in a fresh worktree (removed after); eyes: items are listed as MANUAL",
+                "before the merge: run the Plan.md acceptance commands from the stage branch in a fresh worktree (removed after); eyes: items are "
+                "listed as MANUAL",
             )
         ]
 
@@ -386,7 +232,8 @@ def _master_merged(c):
             c.script(
                 LANDING_STEPS[1],
                 "landed",
-                "no PR flow: local-merge already squashed the stage branch; confirm it is in the release branch (not landed = BLOCKED: merge by hand and skip this step)",
+                "no PR flow: local-merge already squashed the stage branch; confirm it is in the release branch (not landed = BLOCKED: merge by hand "
+                "and skip this step)",
             )
         ]
     elif not c.pre or pr_mode.gh_down(a):  # a lead must merge by hand when gh is down, pre-approved or not
@@ -415,16 +262,18 @@ def _merge_release_cleanup(c):
 
 
 def _acceptance_after_ready(c):
-    """Plain stage: the acceptance step keeps its old slot, after the version bump and PR ready, before the local merge. The finish phase runs it earlier (see final_phases)."""
+    """Plain stage: the acceptance step keeps its old slot, after the version bump and PR ready, before the local merge. The finish phase runs it
+    earlier (see final_phases)."""
     if not c.finish:
         yield from _acceptance(c)
 
 
-_FINAL_BUILDERS = (_bump_and_ready, _acceptance_after_ready, _local_merge, _merge_release_cleanup, _push_master, _publish_steps, _cleanup_step)
+_FINAL_BUILDERS = (_bump_and_ready, _acceptance_after_ready, _local_merge, _merge_release_cleanup, push_master, publish_steps, cleanup_step)
 
 
 def final_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
-    """Audit phases, then the post-publish steps (flag `index`; `UI: yes` + `PUBLISH:` line). The finish phase runs the acceptance step before its audits, so acceptance.md exists when the freshness audit runs."""
+    """Audit phases, then the post-publish steps (flag `index`; `UI: yes` + `PUBLISH:` line). The finish phase runs the acceptance step before its
+    audits, so acceptance.md exists when the freshness audit runs."""
     cfg = project(a.dir)
     c = _Final(a, flags, cfg, tasks, evs)
     if c.finish:
@@ -448,17 +297,25 @@ def _docs_step(a, cfg):
         "final-docs",
         "docs-writer",
         MODEL_HAIKU,
-        f"Stage {S}: update mode. Docs root, first match wins: a `docs:` line in .work/{S}/TASKS.md, then in PROGRESS.md, then the `## Docs` section of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); `docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, write nothing.{_docs_links_note(a)} Changed files: git diff of the stage on `{_wb(a, cfg)}`; collect the DOCS-STALE lines of .work/{S}/report-*.md. When the docs are done, commit them on `{_wb(a, cfg)}`: `git add` only the files you changed (docs/ and the CLAUDE.md Docs section), subject `docs(<scope>): <what>`, TZ=UTC, `-F msgfile`; leave nothing uncommitted."
+        f"Stage {S}: update mode. Docs root, first match wins: a `docs:` line in .work/{S}/TASKS.md, then in PROGRESS.md, then the `## Docs` section "
+        "of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); "
+        "`docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, "
+        f"write nothing.{_docs_links_note(a)} Changed files: git diff of the stage on `{stage_work_branch(a, cfg)}`; collect the DOCS-STALE lines of "
+        f".work/{S}/report-*.md. When the docs are done, commit them on `{stage_work_branch(a, cfg)}`: `git add` only the files you changed (docs/ "
+        "and the CLAUDE.md Docs section), subject `docs(<scope>): <what>`, TZ=UTC, `-F msgfile`; leave nothing uncommitted."
         " Locate code with `lp nav outline FILE` and `lp nav symbols NAME` (exact), not a modules list."
-        f" BASE-RED: if a check fails, run the same check on the release branch `{rel}` in a scratch worktree (`git -C <repo> worktree add --detach <scratchpad>/base {rel}`, remove it after). When the base run gives identical output and the failure names no file you changed, write the line `BASE-RED: <check>` and VERDICT: DONE; a failure that differs from the base or names a changed file is still VERDICT: BLOCKED."
-        f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it prints (a clean run prints nothing to fix)."
-        + tail(a, "{rid}", allowed(DONE, BLOCKED)),
+        f" BASE-RED: if a check fails, run the same check on the release branch `{rel}` in a scratch worktree (`git -C <repo> worktree add --detach "
+        f"<scratchpad>/base {rel}`, remove it after). When the base run gives identical output and the failure names no file you changed, write the "
+        "line `BASE-RED: <check>` and VERDICT: DONE; a failure that differs from the base or names a changed file is still VERDICT: BLOCKED."
+        f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it "
+        "prints (a clean run prints nothing to fix)." + tail(a, "{rid}", allowed(DONE, BLOCKED)),
         {DONE},
     )
 
 
 def _docs_split(a, cfg, flags, audits_follow) -> tuple[list[list[dict]], list[dict]]:
-    """-> (batches to yield now, the docs step to run beside the audits). The docs step starts with the audits when no file the docs writer edits is in the stage diff."""
+    """-> (batches to yield now, the docs step to run beside the audits). The docs step starts with the audits when no file the docs writer edits is in
+    the stage diff."""
     if not flags["docs"]:
         return [], []
     if audits_follow and docs_beside_audits(a, cfg, audit_dir_of(a, cfg)):
@@ -470,7 +327,7 @@ def audit_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
     cfg = project(a.dir)
     """Lazy: a later phase is built only after the earlier one is satisfied, so it can read the earlier verdicts from evs."""
     if flags["test"]:
-        yield from _test_phases(a, cfg, flags, tasks, evs)
+        yield from test_phases(a, cfg, flags, tasks, evs)
     audits_follow = flags["audit"] and audit_due(paths(a)[0], len(tasks), int(cfg.get("audit_every_tasks") or DEFAULT_EVERY), a.dir)
     now, beside = _docs_split(a, cfg, flags, audits_follow)
     yield from now
@@ -480,7 +337,9 @@ def audit_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
                 "plan-vs-changes",
                 "script",
                 None,
-                f"{tool_cmd('localmodel/plan_context.py')} stage {audit_dir_of(a, cfg)} --stage-dir .work/{a.stage} --base {audit_base(a, cfg)} --head {_wb(a, cfg)} --out .work/{a.stage}/audits/plan-vs-changes.md --workspace {shlex.quote(os.path.abspath(a.dir))} --verdict",
+                f"{tool_cmd('localmodel/plan_context.py')} stage {audit_dir_of(a, cfg)} --stage-dir .work/{a.stage} --base {audit_base(a, cfg)} "
+                f"--head {stage_work_branch(a, cfg)} --out .work/{a.stage}/audits/plan-vs-changes.md --workspace "
+                f"{shlex.quote(os.path.abspath(a.dir))} --verdict",
                 {DONE},
                 None,
                 "after the tests: planned tasks vs changed files and the context recall, by script (best effort; logs context-recall for every stage)",

@@ -5,7 +5,7 @@ import re
 import subprocess
 
 from . import gitx
-from .audit_format import _wb, audit_base
+from .audit_format import audit_base, stage_work_branch
 from .configuration import SEC_AUDIT_CONTENT, SEC_AUDIT_PATHS, SEC_AUDIT_WORDS, SEC_CODE_EXTS
 
 
@@ -59,7 +59,7 @@ def sec_audit_needed(a, cfg, audit_dir) -> bool:
         pats = SEC_AUDIT_PATHS
     if "*" in pats:
         return True
-    rng = f"{audit_base(a, cfg)}...{_wb(a, cfg)}"
+    rng = f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}"
     try:
         r = gitx.run(audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", rng)
         files = r.stdout.splitlines()

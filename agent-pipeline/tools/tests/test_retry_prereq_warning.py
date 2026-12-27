@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, cli_orch_cmds, cli_wave, graph, step_state
+from pipeline import cli_orch, cli_orch_cmds, cli_wave, cli_wave_status, graph, step_state, worktree_base, worktree_marks, worktree_merge
 from pipeline.configuration import DEV, DONE, FAIL, PASS, REVIEWER
 
 # fixed task ids: asserts compare these names, never a literal task id inside an assert
@@ -38,11 +38,11 @@ class RetryPrereq(unittest.TestCase):
         a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step=step, note=note, from_step="", addendum="")
         out = io.StringIO()
         with (
-            mock.patch.object(cli_orch_cmds, "_refresh_job"),
-            mock.patch.object(cli_orch, "_reset_fix_chain"),
-            mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
-            mock.patch.object(cli_orch.worktree, "live_job", side_effect=lambda d, s, t: {"root": "/x"} if t in self.live else None),
-            mock.patch.object(cli_orch.worktree, "is_merged", side_effect=lambda d, s, t: t in self.merged),
+            mock.patch.object(cli_orch_cmds, "refresh_job"),
+            mock.patch.object(cli_orch_cmds, "reset_fix_chain"),
+            mock.patch.object(cli_orch_cmds, "blocked_dev_is_green", return_value=False),
+            mock.patch.object(worktree_base, "live_job", side_effect=lambda d, s, t: {"root": "/x", "repos": {}} if t in self.live else None),
+            mock.patch.object(worktree_marks, "is_merged", side_effect=lambda d, s, t: t in self.merged),
             contextlib.redirect_stdout(out),
         ):
             cli_orch.cmd_reset(a)
@@ -72,13 +72,13 @@ class RetryPrereq(unittest.TestCase):
         self.assertNotIn("warn", self.retry())  # task-33 has no dev DONE report: still running
         with open(f"{self.t}/.work/s/orch.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"ev": "report", "task": "task-33", "id": "a2", "role": "dev", "verdict": "DONE", "reason": "x"}) + "\n")
-        with mock.patch.object(cli_orch.worktree, "is_merged", side_effect=RuntimeError("git too old")):
+        with mock.patch.object(worktree_marks, "is_merged", side_effect=RuntimeError("git too old")):
             a = argparse.Namespace(cmd="retry", stage="s", dir=self.t, step="task-26", note="", from_step="", addendum="")
             with (
-                mock.patch.object(cli_orch_cmds, "_refresh_job"),
-                mock.patch.object(cli_orch, "_reset_fix_chain"),
-                mock.patch.object(cli_orch_cmds, "_blocked_dev_is_green", return_value=False),
-                mock.patch.object(cli_orch.worktree, "live_job", return_value={"root": "/x"}),
+                mock.patch.object(cli_orch_cmds, "refresh_job"),
+                mock.patch.object(cli_orch_cmds, "reset_fix_chain"),
+                mock.patch.object(cli_orch_cmds, "blocked_dev_is_green", return_value=False),
+                mock.patch.object(worktree_base, "live_job", return_value={"root": "/x", "repos": {}}),
                 contextlib.redirect_stdout(io.StringIO()) as out,
             ):
                 cli_orch.cmd_reset(a)
@@ -104,11 +104,11 @@ class ResetChain(unittest.TestCase):
         ):
             log = f"{t}/.work/s/orch.jsonl"
             open(log, "w").close()
-            cli_orch._reset_fix_chain(log, argparse.Namespace(step=step))
+            cli_orch_cmds.reset_fix_chain(log, argparse.Namespace(step=step))
             self.assertEqual({json.loads(x)["task"] for x in open(log) if x.strip()}, want, step)
         log = f"{t}/.work/s/orch.jsonl"
         open(log, "w").close()
-        cli_orch._reset_fix_chain(log, argparse.Namespace(step="task-1"))
+        cli_orch_cmds.reset_fix_chain(log, argparse.Namespace(step="task-1"))
         self.assertEqual(open(log).read(), "")
 
     def test_status_shows_a_late_merge_done_once_its_remerge_is_done(self):
@@ -118,7 +118,7 @@ class ResetChain(unittest.TestCase):
             {"ev": "dispatch", "task": "merge-w1-late-2", "id": "a2"},
             {"ev": "report", "task": "merge-w1-late-2", "id": "a2", "role": "script", "verdict": "DONE"},
         ]
-        self.assertEqual(cli_wave._task_states(evs)["merge-w1-late"], "done")
+        self.assertEqual(cli_wave_status.task_states(evs)["merge-w1-late"], "done")
 
 
 class StatusLine(unittest.TestCase):
@@ -173,8 +173,8 @@ class StatusIsReadOnly(unittest.TestCase):
         out = io.StringIO()
         with (
             mock.patch.object(graph, "job_info", return_value={"root": t}),
-            mock.patch.object(graph.worktree, "empty_job", return_value=True),
-            mock.patch.object(graph.worktree, "remove") as rm,
+            mock.patch.object(worktree_merge, "empty_job", return_value=True),
+            mock.patch.object(worktree_merge, "remove") as rm,
             contextlib.redirect_stdout(out),
         ):
             cli_wave.cmd_status(a)
@@ -196,18 +196,18 @@ class TaskStepLine(unittest.TestCase):
             events += [_ev("dispatch", DEV), _ev("report", DEV, DONE), _ev("dispatch", REVIEWER), _ev("report", REVIEWER, FAIL)]
         events += [_ev("dispatch", DEV), _ev("report", DEV, DONE)]
         events += [_ev("dispatch", REVIEWER), _ev("report", REVIEWER, FAIL)]
-        self.assertEqual(step_state.task_line(events, TASK), f"{TASK} review FAIL round 3, dev retrying")
+        self.assertEqual(step_state.task_step(events, TASK).line, f"{TASK} review FAIL round 3, dev retrying")
         self.assertEqual(step_state.task_step(events, TASK).state, "failed")
 
     def test_reviewer_pass_or_skip_is_done(self):
         passed = [_ev("dispatch", DEV), _ev("report", DEV, DONE), _ev("dispatch", REVIEWER), _ev("report", REVIEWER, PASS)]
-        self.assertEqual(step_state.task_line(passed, TASK), f"{TASK} done")
+        self.assertEqual(step_state.task_step(passed, TASK).line, f"{TASK} done")
         skipped = [_ev("dispatch", DEV), _ev("skip", "")]
-        self.assertEqual(step_state.task_line(skipped, TASK), f"{TASK} done")
+        self.assertEqual(step_state.task_step(skipped, TASK).line, f"{TASK} done")
 
     def test_dispatch_with_no_report_shows_the_running_step(self):
         events = [_ev("dispatch", DEV)]
-        self.assertEqual(step_state.task_line(events, TASK), f"{TASK} dev running")
+        self.assertEqual(step_state.task_step(events, TASK).line, f"{TASK} dev running")
         self.assertTrue(step_state.task_step(events, TASK).running)
 
     def test_summary_counts_passed_and_names_running_steps(self):

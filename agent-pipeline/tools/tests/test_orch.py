@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, cli_orch, graph_merge_steps, phases, steps, tasks, triggers, verdicts
+from pipeline import briefs, cli_orch, graph_merge_steps, phases, steps_history, tasks, triggers, verdicts
 from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -298,9 +298,9 @@ class OrchTest(unittest.TestCase):
         self.assertTrue(self.rep(d["id"], "dunno").get("retry"))  # unclear dev report: auto retry
         with open(f"{self.d}/.work/s/orch.jsonl", encoding="utf-8") as f:
             evs = [json.loads(line) for line in f]
-        kept = steps.history(evs, "task-1")
+        kept = steps_history.history(evs, "task-1")
         self.assertIn(("report", "reviewer", "FAIL"), [(e["ev"], e.get("role"), e.get("verdict")) for e in kept])
-        self.assertEqual(steps._failed_rounds(kept), 1)
+        self.assertEqual(steps_history.failed_rounds(kept), 1)
 
     def test_pre_approved_master_merge_skips_pause(self):
         class A:

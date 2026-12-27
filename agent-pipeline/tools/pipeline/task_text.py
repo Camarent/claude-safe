@@ -82,7 +82,7 @@ def done_tokens(text, fields, *, include_fences=False) -> list[str]:
     return [tok for name in fields for value in read(text, name) for tok in TOKEN_RE.findall(value)]
 
 
-def _is_audit_fix(text) -> bool:
+def is_audit_fix(text) -> bool:
     """-> True when TEXT has an `Audit-fix: yes` header line."""
     return any(v.lower() == "yes" for _, v in lines(text, "Audit-fix"))
 
@@ -90,7 +90,7 @@ def _is_audit_fix(text) -> bool:
 def _counted_ents(texts, ents, skip_fix):
     """-> ENTS without, when SKIP_FIX, the tasks whose text has an `Audit-fix: yes` header."""
     if skip_fix:
-        ents = [e for e in ents if not _is_audit_fix(texts[e["id"]])]
+        ents = [e for e in ents if not is_audit_fix(texts[e["id"]])]
     return ents
 
 

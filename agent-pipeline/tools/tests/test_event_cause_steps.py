@@ -29,9 +29,9 @@ from pipeline.configuration import (
     WEB_TESTER,
 )
 from pipeline.steps_env import GATES_KIND, TEST_KIND, env_repair, env_repair_kind
-from pipeline.steps_gate import _after_task_gates_red, _gate_after_failure
-from pipeline.steps_phase import _next_webtest
-from pipeline.steps_research import _next_research
+from pipeline.steps_gate import after_task_gates_red, gate_after_failure
+from pipeline.steps_phase import next_webtest
+from pipeline.steps_research import next_research
 
 TASK = {"id": "t1"}
 REWORDED = "rewritten text, no cause word"
@@ -75,36 +75,36 @@ class EnvRepairReaders(unittest.TestCase):
 class GateReaders(unittest.TestCase):
     def test_task_gates_red_from_cause_field(self):
         mine = [_disp("g1", REWORDED, CAUSE_TASK_GATES)]
-        self.assertTrue(_after_task_gates_red(mine))
+        self.assertTrue(after_task_gates_red(mine))
 
     def test_task_gates_red_from_old_why_when_field_absent(self):
         mine = [_disp("g1", TASK_GATES_WHY)]
-        self.assertTrue(_after_task_gates_red(mine))
+        self.assertTrue(after_task_gates_red(mine))
 
     def test_task_gates_red_false_for_reworded_why_without_field(self):
         mine = [_disp("g1", REWORDED)]
-        self.assertFalse(_after_task_gates_red(mine))
+        self.assertFalse(after_task_gates_red(mine))
 
     def test_escalation_gate_runs_then_veto_when_gate_has_field(self):
         f = _rep("x", FAIL, role="dev")
         mine = [f, _disp("g1", REWORDED, CAUSE_ESCALATION_GATE), _rep("g1", FAIL)]
-        with mock.patch("pipeline.steps_gate._gate_veto", return_value="VETO") as veto, mock.patch("pipeline.steps_gate._gate_script") as script:
-            self.assertEqual(_gate_after_failure(A, TASK, mine, "rid", f, "R"), "VETO")
+        with mock.patch("pipeline.steps_gate.gate_veto", return_value="VETO") as veto, mock.patch("pipeline.steps_gate.gate_script") as script:
+            self.assertEqual(gate_after_failure(A, TASK, mine, "rid", f, "R"), "VETO")
             veto.assert_called_once()
             script.assert_not_called()
 
     def test_escalation_gate_found_from_old_why_when_field_absent(self):
         f = _rep("x", FAIL, role="dev")
         mine = [f, _disp("g1", ESCALATION_GATE_WHY), _rep("g1", FAIL)]
-        with mock.patch("pipeline.steps_gate._gate_veto", return_value="VETO") as veto, mock.patch("pipeline.steps_gate._gate_script"):
-            self.assertEqual(_gate_after_failure(A, TASK, mine, "rid", f, "R"), "VETO")
+        with mock.patch("pipeline.steps_gate.gate_veto", return_value="VETO") as veto, mock.patch("pipeline.steps_gate.gate_script"):
+            self.assertEqual(gate_after_failure(A, TASK, mine, "rid", f, "R"), "VETO")
             veto.assert_called_once()
 
     def test_no_gate_dispatch_runs_gate_script_when_why_reworded(self):
         f = _rep("x", FAIL, role="dev")
         mine = [f, _disp("g1", REWORDED)]
-        with mock.patch("pipeline.steps_gate._gate_veto") as veto, mock.patch("pipeline.steps_gate._gate_script", return_value="SCRIPT") as script:
-            self.assertEqual(_gate_after_failure(A, TASK, mine, "rid", f, "R"), "SCRIPT")
+        with mock.patch("pipeline.steps_gate.gate_veto") as veto, mock.patch("pipeline.steps_gate.gate_script", return_value="SCRIPT") as script:
+            self.assertEqual(gate_after_failure(A, TASK, mine, "rid", f, "R"), "SCRIPT")
             script.assert_called_once()
             veto.assert_not_called()
 
@@ -117,27 +117,27 @@ class ResearchReaders(unittest.TestCase):
         mine = self._mine(_disp("s1", REWORDED, CAUSE_RESEARCH_APPLY))
         run = mock.Mock(return_value="RUN")
         with mock.patch("pipeline.steps_research.testrun_on", return_value=True):
-            self.assertEqual(_next_research(A, TASK, mine, "rid", None, run), "RUN")
+            self.assertEqual(next_research(A, TASK, mine, "rid", None, run), "RUN")
         run.assert_called_once()
 
     def test_apply_then_test_run_when_field_absent(self):
         mine = self._mine(_disp("s1", f"{RESEARCH_APPLY_WHY} (scout report)"))
         run = mock.Mock(return_value="RUN")
         with mock.patch("pipeline.steps_research.testrun_on", return_value=True):
-            self.assertEqual(_next_research(A, TASK, mine, "rid", None, run), "RUN")
+            self.assertEqual(next_research(A, TASK, mine, "rid", None, run), "RUN")
 
     def test_apply_not_recognised_when_reworded_without_field(self):
         mine = self._mine(_disp("s1", REWORDED))
         run = mock.Mock(return_value="RUN")
         with mock.patch("pipeline.steps_research.testrun_on", return_value=True):
-            self.assertIsNone(_next_research(A, TASK, mine, "rid", None, run))
+            self.assertIsNone(next_research(A, TASK, mine, "rid", None, run))
         run.assert_not_called()
 
     def test_test_run_already_done_ends_research_when_field_set(self):
         mine = [_disp("s1", REWORDED, CAUSE_RESEARCH_APPLY), _rep("s1", DONE), _disp("t2", REWORDED, CAUSE_TEST_RUN), _rep("t2", DONE)]
         run = mock.Mock(return_value="RUN")
         with mock.patch("pipeline.steps_research.testrun_on", return_value=True):
-            self.assertIsNone(_next_research(A, TASK, mine, "rid", None, run))
+            self.assertIsNone(next_research(A, TASK, mine, "rid", None, run))
         run.assert_not_called()
 
 
@@ -152,10 +152,10 @@ class WebtestReaders(unittest.TestCase):
         run = mock.Mock(return_value="RUN")
         with (
             mock.patch("pipeline.steps_phase.testrun_on", return_value=True),
-            mock.patch("pipeline.steps_phase._stale_web_report", return_value=None),
-            mock.patch("pipeline.steps_phase._test_run_script", run),
+            mock.patch("pipeline.steps_phase.stale_web_report", return_value=None),
+            mock.patch("pipeline.steps_phase.run_test_script", run),
         ):
-            self.assertEqual(_next_webtest(A, TASK, self._mine(), "rid"), "RUN")
+            self.assertEqual(next_webtest(A, TASK, self._mine(), "rid"), "RUN")
         run.assert_called_once()
 
     def test_test_run_found_from_field_when_why_reworded(self):
@@ -163,10 +163,10 @@ class WebtestReaders(unittest.TestCase):
         mine = self._mine(_disp("t2", REWORDED, CAUSE_TEST_RUN))
         with (
             mock.patch("pipeline.steps_phase.testrun_on", return_value=True),
-            mock.patch("pipeline.steps_phase._stale_web_report", return_value=None),
-            mock.patch("pipeline.steps_phase._test_run_script", run),
+            mock.patch("pipeline.steps_phase.stale_web_report", return_value=None),
+            mock.patch("pipeline.steps_phase.run_test_script", run),
         ):
-            self.assertIsNone(_next_webtest(A, TASK, mine, "rid"))
+            self.assertIsNone(next_webtest(A, TASK, mine, "rid"))
         run.assert_not_called()
 
     def test_test_run_found_from_old_why_when_field_absent(self):
@@ -174,10 +174,10 @@ class WebtestReaders(unittest.TestCase):
         mine = self._mine(_disp("t2", f"{TEST_RUN_WHY} (web report)"))
         with (
             mock.patch("pipeline.steps_phase.testrun_on", return_value=True),
-            mock.patch("pipeline.steps_phase._stale_web_report", return_value=None),
-            mock.patch("pipeline.steps_phase._test_run_script", run),
+            mock.patch("pipeline.steps_phase.stale_web_report", return_value=None),
+            mock.patch("pipeline.steps_phase.run_test_script", run),
         ):
-            self.assertIsNone(_next_webtest(A, TASK, mine, "rid"))
+            self.assertIsNone(next_webtest(A, TASK, mine, "rid"))
         run.assert_not_called()
 
 

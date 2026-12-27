@@ -3,6 +3,7 @@
 import os
 import re
 
+from .configuration import TASKS_FILE
 from .plan_files import task_path_modes, wave_conflict
 from .plan_rules_gates import transitive_deps
 
@@ -37,4 +38,4 @@ def orphan_problems(d, ents) -> list[str]:
     orphans = [n for n in names if n not in listed]
     if not orphans:
         return []
-    return [f"{ORPHAN_KIND}: {', '.join(orphans)} has a task file but no TASKS.md entry (a replan may have dropped it)"]
+    return [f"{ORPHAN_KIND}: {', '.join(orphans)} has a task file but no {TASKS_FILE} entry (a replan may have dropped it)"]

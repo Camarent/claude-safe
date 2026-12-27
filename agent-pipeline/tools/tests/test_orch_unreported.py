@@ -6,8 +6,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from unittest import mock
 
-from pipeline import cli_orch, verdicts
-from pipeline.cli_wave_ask import _ask_text
+from pipeline import cli_orch, cli_orch_verdicts, verdicts
+from pipeline.cli_wave_ask import ask_text
 from pipeline.configuration import EV_SESSION_END, METRICS_LOG, ORCH_LOG, WORK_DIR
 from pipeline.util import append_event, read_jsonl, unreported
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -73,9 +73,9 @@ class SessionEndNoteTest(unittest.TestCase):
         self.assertEqual(msg, "dispatch a1 was never reported; run `orch.py report --id a1`; session ended: unknown")
 
     def test_blocked_text_keeps_the_reason(self):
-        # the lead's ask_main message reaches BLOCKED.md through _ask_text: the reason stays in it
+        # the lead's ask_main message reaches BLOCKED.md through ask_text: the reason stays in it
         msg = "dispatch a1 was never reported; run `orch.py report --id a1`; session ended: exit code -9"
-        text = _ask_text(types.SimpleNamespace(stage="s"), msg)
+        text = ask_text(types.SimpleNamespace(stage="s"), msg)
         self.assertIn("session ended: exit code -9", text)
 
 
@@ -91,13 +91,13 @@ class KilledRunRetryTest(unittest.TestCase):
 
     def test_rc_minus_report_is_retried_and_counted(self):
         reason = "wave: claude rc=-9: killed"
-        self.assertTrue(cli_orch._auto_retry(self.log, [], self.disp, reason))
+        self.assertTrue(cli_orch_verdicts.auto_retry(self.log, [], self.disp, reason))
         retries = [e for e in read_jsonl(self.log) if e["ev"] == "retry"]
         self.assertEqual([(e["auto"], e["task"]) for e in retries], [(True, "alpha")])
         metrics = read_jsonl(os.path.join(self.d, METRICS_LOG))
         self.assertEqual([(m["ev"], m["reason"]) for m in metrics], [("auto_retry", reason)])
         # counted: a second killed run of the same task and role is not retried again
-        self.assertFalse(cli_orch._auto_retry(self.log, read_jsonl(self.log), self.disp, reason))
+        self.assertFalse(cli_orch_verdicts.auto_retry(self.log, read_jsonl(self.log), self.disp, reason))
 
 
 if __name__ == "__main__":

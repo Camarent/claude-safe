@@ -1,4 +1,4 @@
-"""Wave and tool-use numbers for the stage retro: per-wave cost, tools-missing and the session-log readers behind them. Moved out of retro_numbers unchanged; retro_numbers re-exports every name."""
+"""Wave and tool-use numbers for the stage retro: per-wave cost, tools-missing and the session-log readers behind them. Moved out of retro_numbers unchanged; callers import the names from this module."""
 
 import os
 import statistics
@@ -10,14 +10,14 @@ WAVE_FLOOR_USD = 0.25  # wave-cost: cheaper waves are never flagged (with `depen
 NOTOOLS_SHARE = 0.5  # tools-missing: more than this share of sessions without tool data
 
 
-def _json_lines(path):
+def json_lines(path):
     """Every line of a JSONL file that parses as a JSON object, in order (other JSON values and garbage are skipped)."""
     return read_jsonl(path, quiet=True, dicts_only=True, errors="replace")
 
 
 def _session_records(path):
     """The `session` records of metrics.jsonl."""
-    return [r for r in _json_lines(path) if r.get("ev") == "session"]
+    return [r for r in json_lines(path) if r.get("ev") == "session"]
 
 
 def _wave_tools(ss):
@@ -160,7 +160,7 @@ def _context_recall_signals(r):
 def context_signals(metrics_path):
     """Planner-context signals from `context` and `context-recall` event lines of metrics.jsonl. A skipped step is reported as skipped, never as fine."""
     sig = []
-    for r in _json_lines(metrics_path):
+    for r in json_lines(metrics_path):
         if r.get("local_model") is False:  # model off for the run (preflight STRATA=0): no context expected, not a fault
             continue
         if r.get("ev") == "context":

@@ -88,7 +88,7 @@ class StageRangeTest(unittest.TestCase):
 
     def test_audit_brief_carries_the_range(self):
         rng = audit_format.stage_range(self.a, CFG, self.repo)
-        prompt = audit_format._audit_prompt(self.a, CFG, FLAGS, False, "arch", "arch-auditor", "", None, rng=rng)
+        prompt = audit_format.audit_prompt(self.a, CFG, FLAGS, False, "arch", "arch-auditor", "", None, rng=rng)
         self.assertIn(self.base, prompt)
         self.assertIn("b.txt", prompt)
 

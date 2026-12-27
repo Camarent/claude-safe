@@ -1,4 +1,4 @@
-"""Escalation-gate, review-round, block and phase-size lines for the stage retro. Moved out of retro_numbers unchanged; retro_numbers re-exports every name."""
+"""Escalation-gate, review-round, block and phase-size lines for the stage retro. Moved out of retro_numbers unchanged; callers import the names from this module."""
 
 import collections
 import contextlib
@@ -9,7 +9,7 @@ from pipeline.configuration import (
     MODEL_SONNET,
 )
 
-from retro.retro_waves import CTX_RECALL_MIN, _json_lines
+from retro.retro_waves import CTX_RECALL_MIN, json_lines
 
 
 def _script_ids(evs, why_prefix):
@@ -31,7 +31,7 @@ def recall_lines(metrics_path):
     out: list[str] = []
     out.extend(
         f"plan-context recall: {r['hits']} of {r['total']} modified files named ({r['hits'] / r['total']:.0%}, goal >= {CTX_RECALL_MIN:.0%}){prec(r)}; missed: {', '.join(r.get('missed') or [])[:160] or 'none'}"
-        for r in (_json_lines(metrics_path) if metrics_path and os.path.exists(metrics_path) else [])
+        for r in (json_lines(metrics_path) if metrics_path and os.path.exists(metrics_path) else [])
         if r.get("ev") == "context-recall" and r.get("total")
     )
     return out
@@ -49,7 +49,7 @@ def _phase_size_summary(evs):
 
 def phase_size_lines(metrics_path):
     """One retro line per `phase-size` event (estimate vs actual task count) plus a summary line. Ratio uses only estimate > 0. [] when none."""
-    evs = [r for r in _json_lines(metrics_path) if r.get("ev") == "phase-size"] if metrics_path and os.path.exists(metrics_path) else []
+    evs = [r for r in json_lines(metrics_path) if r.get("ev") == "phase-size"] if metrics_path and os.path.exists(metrics_path) else []
     if not evs:
         return []
     out = [f"phase-size: {r.get('phase')} estimate {r.get('estimate')} actual {r.get('actual')}" for r in evs]
@@ -61,7 +61,7 @@ def resolved_lines(orch_path):
     """Retro lines for the `resolved` events (a merger resolved a conflict: `RESOLVED: path: both|dev|target: why`): the count, then each line, so the lead reviews them before the push. [] when none."""
     if not orch_path or not os.path.exists(orch_path):
         return []
-    evs = [r for r in _json_lines(orch_path) if r.get("ev") == "resolved"]
+    evs = [r for r in json_lines(orch_path) if r.get("ev") == "resolved"]
     if not evs:
         return []
     return [
@@ -83,7 +83,7 @@ def prereview_lines(orch_path):
     """One retro line on the local pre-review gate: what it caught and what the paid reviewer then said. [] when it never ran."""
     if not orch_path or not os.path.exists(orch_path):
         return []
-    evs = _json_lines(orch_path)
+    evs = json_lines(orch_path)
     ids = _script_ids(evs, "local pre-review")
     if not ids:
         return []
@@ -117,7 +117,7 @@ def blocked_lines(orch_path):
     """One retro line: BLOCKED reports per cause class, so the next fix targets the biggest one. [] when there are none."""
     if not orch_path or not os.path.exists(orch_path):
         return []
-    n = collections.Counter(block_class(e.get("reason")) for e in _json_lines(orch_path) if e.get("ev") == "report" and e.get("verdict") == "BLOCKED")
+    n = collections.Counter(block_class(e.get("reason")) for e in json_lines(orch_path) if e.get("ev") == "report" and e.get("verdict") == "BLOCKED")
     if not n:
         return []
     return [f"BLOCKED reports {sum(n.values())}: " + ", ".join(f"{k} {n[k]}" for k in ("permission", "precondition", "defect"))]
@@ -141,7 +141,7 @@ def review_round_lines(orch_path):
     if not orch_path or not os.path.exists(orch_path):
         return []
     rounds: dict = {}
-    for e in _json_lines(orch_path):
+    for e in json_lines(orch_path):
         if e.get("ev") == "report" and e.get("role") == "reviewer" and e.get("task"):
             _count_review_round(rounds, e)
     if not rounds:
@@ -206,7 +206,7 @@ def gate_lines(orch_path):
     """Retro lines on the escalation gate (local judge before Sonnet): calls, vetoes and what the lead did next, go-ons and whether Sonnet then fixed the task. [] when it never ran."""
     if not orch_path or not os.path.exists(orch_path):
         return []
-    rows = _gate_rows(_json_lines(orch_path))
+    rows = _gate_rows(json_lines(orch_path))
     if not rows:
         return []
     return [_gate_summary(rows), *[f"gate {'veto' if r[2] else 'go'} {r[1]} {r[0]}: {r[5]} -> {r[4]}" for r in rows if not r[3]]]

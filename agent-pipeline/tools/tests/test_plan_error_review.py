@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps
+from pipeline import steps_history
 from tests.support.task_gates import _SeqBase, dev, done, ev
 
 
@@ -28,8 +28,8 @@ class PlanErrorTest(_SeqBase):
         return ev("dispatch", id=i, agent="architect", role="architect", model=None, why=None, free=True)
 
     def test_regex_needs_own_line(self):
-        self.assertTrue(steps.PLAN_ERROR_RE.search("VERDICT: FAIL\nPLAN-ERROR: fix the Done line\n"))
-        self.assertIsNone(steps.PLAN_ERROR_RE.search("see PLAN-ERROR: x in the text\n"))
+        self.assertTrue(steps_history.PLAN_ERROR_RE.search("VERDICT: FAIL\nPLAN-ERROR: fix the Done line\n"))
+        self.assertIsNone(steps_history.PLAN_ERROR_RE.search("see PLAN-ERROR: x in the text\n"))
 
     def test_plan_error_goes_to_architect_free(self):
         r = self.nxt([dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2", "VERDICT: FAIL\nPLAN-ERROR: rename X in the Done line\n")])
@@ -58,7 +58,7 @@ class PlanErrorTest(_SeqBase):
 
     def test_plan_error_not_a_failed_round(self):
         mine = [dev("a1"), done("a1"), reviewer("a2"), self.rfail("a2", "PLAN-ERROR: x\n"), reviewer("a4"), self.rfail("a4")]
-        self.assertEqual(steps._failed_rounds(mine), 1)
+        self.assertEqual(steps_history.failed_rounds(mine), 1)
 
 
 if __name__ == "__main__":

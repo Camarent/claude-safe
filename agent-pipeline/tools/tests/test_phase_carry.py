@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_feature, cli_plan, plan_check
+from pipeline import cli_feature, cli_plan, plan_check_stage
 from pipeline import phase_context as ph
 from pipeline import plan_files as pf
 from pipeline.configuration import CARRIED_SECTION, DIGEST_LINES_CAP
@@ -73,7 +73,7 @@ class CarriedSection(_Base):
         folder = os.path.join(self.fdir, "phases", dir_name)
         os.makedirs(folder, exist_ok=True)
         Path(folder, "TASKS.md").write_text(text)
-        return plan_check.check_stage(folder, self.d)[1]
+        return plan_check_stage.check_stage(folder, self.d)[1]
 
     def test_backlog_phase_without_section_is_rejected(self):
         probs = self._check("02-b", TASK_LINE)

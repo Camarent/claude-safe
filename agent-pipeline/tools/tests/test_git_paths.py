@@ -5,8 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import testrun
-from pipeline import gitx
+from pipeline import changed_select, gitx
 from retro import incidents
 
 NAMES = ("with space.py", "café.py")
@@ -31,11 +30,11 @@ class GitPathTest(unittest.TestCase):
             for n in NAMES:
                 with open(os.path.join(d, n), "w", encoding="utf-8") as f:
                     f.write("import foo\n")
-            self.assertTrue(testrun._imported_by_changes(d, "foo"))
+            self.assertTrue(changed_select.imported_by_changes(d, "foo"))
             os.remove(os.path.join(d, NAMES[0]))
-            self.assertTrue(testrun._imported_by_changes(d, "foo"))
+            self.assertTrue(changed_select.imported_by_changes(d, "foo"))
             os.remove(os.path.join(d, NAMES[1]))
-            self.assertFalse(testrun._imported_by_changes(d, "foo"))
+            self.assertFalse(changed_select.imported_by_changes(d, "foo"))
 
 
 if __name__ == "__main__":

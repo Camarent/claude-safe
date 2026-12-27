@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, worktree
+from pipeline import cli_orch, worktree, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = (
@@ -41,7 +41,7 @@ class RetryConflictNoDevTest(unittest.TestCase):
         with open(os.path.join(self.t, ".work", "s", "conflict-step.md"), "w", encoding="utf-8") as f:
             f.write("Predicted paths: f")
         self.info = worktree.create(self.t, "s", "conflict-step")
-        self.addCleanup(worktree.remove, self.t, "s", "conflict-step", True)
+        self.addCleanup(worktree_merge.remove, self.t, "s", "conflict-step", True)
 
     def put(self, repo, name, text):
         with open(os.path.join(repo, name), "w", encoding="utf-8") as f:

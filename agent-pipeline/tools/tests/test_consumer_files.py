@@ -48,14 +48,12 @@ PRACTICES = (
     "orch-pipeline.md",
     "pipeline-dev.md",
     "pipeline-graph.md",
-    "plan-base-integrity.md",
     "plan-review.md",
     "planner-context.md",
     "planning.md",
     "python.md",
     "rust-wasm.md",
     "rust.md",
-    "score.md",
 )
 PINNED = (
     *(f"agent-pipeline/agents/{name}" for name in AGENTS),

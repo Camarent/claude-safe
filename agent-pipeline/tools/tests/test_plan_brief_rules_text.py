@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_run
+from pipeline import cli_plan, plan_run, plan_syntax
 from pipeline.configuration import MODEL_SONNET
 from pipeline.plan_brief_rules import brief_rules
 from pipeline.plan_limit_rule import limit_rule_text
@@ -40,16 +40,16 @@ class BriefRulesBlocks(unittest.TestCase):
 
 class BuildPromptTaskCommand(unittest.TestCase):
     def setUp(self):
-        self.a = SimpleNamespace(feature="f", dir=".")
+        self.a = SimpleNamespace(feature="f", dir=".", usage=plan_syntax.usage_text(cli_plan.build()))
         self.prompt = plan_run.build_prompt(self.a, MODEL_SONNET, "goal text")
 
     def test_task_command_has_no_paths_flag(self):
         self.assertNotIn("--paths p1,p2 --test", self.prompt)
-        self.assertIn("--test CMD --done TEXT", self.prompt)
+        self.assertIn("--test TEST --done DONE", self.prompt)
 
     def test_task_command_shows_optional_also_and_wave(self):
-        self.assertIn("[--also p1,p2]", self.prompt)
-        self.assertIn("[--wave W]", self.prompt)
+        self.assertIn("[--also ALSO]", self.prompt)
+        self.assertIn("[--wave WAVE]", self.prompt)
 
     def test_checklist_has_done_and_test_bullet_not_old_paths_bullet(self):
         self.assertIn("- Done and Test: name every file the task edits", plan_run.BRIEF_CHECKLIST)

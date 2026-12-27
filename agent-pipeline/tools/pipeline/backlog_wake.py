@@ -100,7 +100,7 @@ class WakeSettings:
     driver_live: Callable[[Path], bool] = no_driver
 
 
-class RunRefused(BacklogError):
+class RunRefusedError(BacklogError):
     """A cs-backlog run refused before anything ran: the message names what holds the checkout or which id is wrong."""
 
 
@@ -127,10 +127,10 @@ def wake(repo: Path, ports: LoopPorts, settings: WakeSettings) -> None:
 
 
 def run_chosen(repo: Path, ids: Sequence[str], ports: LoopPorts, settings: WakeSettings) -> None:
-    """Run the open entries IDS of the project at REPO as one batch, now, under the loop lock that a wake takes. The pause flag does not stop it. Raises RunRefused before any batch folder, state or model call when the loop lock is held, a batch is open, a plan run or wave holds the checkout, the checkout is dirty or off the release branch, gh is not logged in, or an id is unknown, blocked or given twice. An exception from a step propagates as in wake; the saved batch state stays, and the lock is released."""
+    """Run the open entries IDS of the project at REPO as one batch, now, under the loop lock that a wake takes. The pause flag does not stop it. Raises RunRefusedError before any batch folder, state or model call when the loop lock is held, a batch is open, a plan run or wave holds the checkout, the checkout is dirty or off the release branch, gh is not logged in, or an id is unknown, blocked or given twice. An exception from a step propagates as in wake; the saved batch state stays, and the lock is released."""
     state = LoopState(repo)
     if not state.take_lock():
-        raise RunRefused("the loop lock is held: another batch runs; run again when it has finished")
+        raise RunRefusedError("the loop lock is held: another batch runs; run again when it has finished")
     try:
         _run_chosen_locked(_Run(repo, state, backlog_store(repo, {}), ports, settings), ids)
     finally:
@@ -141,40 +141,40 @@ def _run_chosen_locked(run: _Run, ids: Sequence[str]) -> None:
     repo, state, settings = run.repo, run.state, run.settings
     batch = state.load_batch()
     if batch is not None:
-        raise RunRefused(f"batch {batch.batch} is open: the next loop wake resumes it; run again after it has finished")
+        raise RunRefusedError(f"batch {batch.batch} is open: the next loop wake resumes it; run again after it has finished")
     if plan_run_held(repo):
-        raise RunRefused("a cs-plan run holds the plan run lock of this checkout: run again when it has finished")
+        raise RunRefusedError("a cs-plan run holds the plan run lock of this checkout: run again when it has finished")
     if wave_held(repo):
-        raise RunRefused("a wave driver runs in this checkout: run again when it has finished")
+        raise RunRefusedError("a wave driver runs in this checkout: run again when it has finished")
     if settings.git.is_dirty():
-        raise RunRefused("the checkout is dirty: commit or stash its changes, then run again")
+        raise RunRefusedError("the checkout is dirty: commit or stash its changes, then run again")
     branch, release = settings.git.branch(), settings.git.release_branch()
     if branch != release:
-        raise RunRefused(f"the checkout is on branch {branch}, not the release branch {release}: switch to {release}, then run again")
+        raise RunRefusedError(f"the checkout is on branch {branch}, not the release branch {release}: switch to {release}, then run again")
     refusal = settings.gh_refusal()
     if refusal:
-        raise RunRefused(refusal)
+        raise RunRefusedError(refusal)
     _start_chosen(run, _chosen_entries(run.store, ids))
 
 
 def _start_chosen(run: _Run, chosen: Sequence[Entry]) -> None:
-    """Start the hand-picked CHOSEN entries as one batch; the batch cap does not cut them. A feature runs alone: RunRefused before any folder when it is given with other ids, is held back, or has no readable brief."""
+    """Start the hand-picked CHOSEN entries as one batch; the batch cap does not cut them. A feature runs alone: RunRefusedError before any folder when it is given with other ids, is held back, or has no readable brief."""
     features = [entry for entry in chosen if entry.kind == BACKLOG_FEATURE_KIND]
     if not features:
         _start(run, chosen)
         return
     feature = features[0]
     if len(chosen) > 1:
-        raise RunRefused(f"feature {feature.id} runs alone: run it with no other id, then run the rest")
+        raise RunRefusedError(f"feature {feature.id} runs alone: run it with no other id, then run the rest")
     entries = run.store.entries(include_blocked=True)
     if any(held.id == feature.id for held in held_features(entries)):
-        raise RunRefused(
+        raise RunRefusedError(
             f"feature {feature.id} is held back by blocked feature {_holding_feature(entries, feature.id)}: release that one first, then run again"
         )
     try:
         brief = brief_path(run.repo, feature)
     except BacklogError as err:
-        raise RunRefused(str(err)) from err
+        raise RunRefusedError(str(err)) from err
     _start_feature(run, feature, brief)
 
 
@@ -238,17 +238,17 @@ def _resume(run: _Run, batch: BatchState) -> None:
 
 
 def _chosen_entries(store: BacklogStore, ids: Sequence[str]) -> list[Entry]:
-    """-> the open entries named by IDS, in the order given. Raises RunRefused for an id that is unknown, blocked or given twice."""
+    """-> the open entries named by IDS, in the order given. Raises RunRefusedError for an id that is unknown, blocked or given twice."""
     by_id = {entry.id: entry for entry in store.entries(include_blocked=True)}
     chosen: list[Entry] = []
     for entry_id in ids:
         entry = by_id.get(entry_id)
         if entry is None:
-            raise RunRefused(f"no entry {entry_id} in the backlog: the id is unknown")
+            raise RunRefusedError(f"no entry {entry_id} in the backlog: the id is unknown")
         if entry.blocked is not None:
-            raise RunRefused(f"entry {entry_id} is blocked ({entry.blocked}): release it first, then run again")
+            raise RunRefusedError(f"entry {entry_id} is blocked ({entry.blocked}): release it first, then run again")
         if any(picked.id == entry_id for picked in chosen):
-            raise RunRefused(f"entry {entry_id} is given twice: name each id once")
+            raise RunRefusedError(f"entry {entry_id} is given twice: name each id once")
         chosen.append(entry)
     return chosen
 

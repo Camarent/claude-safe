@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import steps
+from pipeline import briefs, steps, steps_dispatch
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -26,10 +26,10 @@ class DryGate(unittest.TestCase):
     def test_reviewer_dispatch_has_no_ccn_gate_with_or_without_dry_env(self):
         # the ccn route is gone from steps: a reviewer with no events is Haiku with no why, dry run or not
         self.assertFalse(hasattr(steps, "review_ccn_hit"))
-        for env in ({steps.ENV_DRY_NO_CCN: "1"}, {}):
+        for env in ({briefs.ENV_DRY_NO_CCN: "1"}, {}):
             a = mock.Mock(dir=tracked_mkdtemp(), stage="s")
             with mock.patch.dict(os.environ, env), mock.patch("pipeline.steps_dispatch.prompt_for", return_value="p"):
-                d = steps._disp_reviewer(a, {"id": "t1"}, "r1")
+                d = steps_dispatch.disp_reviewer(a, {"id": "t1"}, "r1")
             self.assertEqual((d["model"], d.get("why")), ("haiku", None))
 
 

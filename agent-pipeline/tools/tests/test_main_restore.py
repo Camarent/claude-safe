@@ -7,7 +7,7 @@ import unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-import wt
+from pipeline import worktree, worktree_marks, worktree_merge
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -36,9 +36,9 @@ class MainRestoreTest(unittest.TestCase):
         open(f"{self.m}/f", "w").write("x")
         sh("-C", self.m, "add", "f")
         sh("-C", self.m, "commit", "-qm", "i")
-        r = wt.create(self.t, "s", "job-a")
+        r = worktree.create(self.t, "s", "job-a")
         open(f"{r['root']}/g", "w").write("g")
-        wt.commit(self.t, "s", "job-a", "feat(x): add g")
+        worktree_merge.commit(self.t, "s", "job-a", "feat(x): add g")
         sh("-C", self.m, "checkout", "-q", "-b", "release")
 
     def _events(self):
@@ -48,7 +48,7 @@ class MainRestoreTest(unittest.TestCase):
         return [json.loads(ln) for ln in open(path) if ln.strip()]
 
     def test_merge_switches_main_back_logs_once_and_continues(self):  # C1
-        self.assertEqual(wt.merge(self.t, "s", "job-a")["."], "merged")
+        self.assertEqual(worktree_merge.merge(self.t, "s", "job-a")["."], "merged")
         self.assertEqual(sh_out(self.m, "branch", "--show-current"), "dev")
         self.assertEqual(sh_out(self.m, "log", "--format=%s", "-1"), "feat(x): add g")
         restored = [e for e in self._events() if e.get("ev") == "main_restored"]
@@ -57,8 +57,8 @@ class MainRestoreTest(unittest.TestCase):
 
     def test_dirty_main_checkout_still_blocks(self):  # C2
         open(f"{self.m}/f", "w").write("dirty")
-        with self.assertRaisesRegex(wt.Blocked, "main checkout .* has uncommitted changes"):
-            wt.merge(self.t, "s", "job-a")
+        with self.assertRaisesRegex(worktree_marks.Blocked, "main checkout .* has uncommitted changes"):
+            worktree_merge.merge(self.t, "s", "job-a")
         self.assertEqual(sh_out(self.m, "branch", "--show-current"), "release")
         self.assertEqual([e for e in self._events() if e.get("ev") == "main_restored"], [])
 

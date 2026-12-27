@@ -18,7 +18,7 @@ from .configuration import (
     TEST_TIMEOUT_EXIT,
 )
 from .plan_files import read_entries
-from .plan_rules import _field, parse_dryrun
+from .plan_rules import field, parse_dryrun
 from .util import read_text
 
 TIMED_OUT_RE = re.compile(r"timed out after (\S+) s")  # run_timed output of a killed line: the limit it names
@@ -72,7 +72,7 @@ def dryrun_stage(d, repo) -> tuple[int, list[str]]:
     """-> (count of runs, problems) over the tasks of stage D with a `Dry run:` line, run in a throwaway detached worktree of REPO HEAD (removed afterwards)."""
     jobs = []
     for e in read_entries(d):
-        spec = parse_dryrun(_field(read_text(os.path.join(d, e["id"] + ".md")), DRYRUN_FIELD))
+        spec = parse_dryrun(field(read_text(os.path.join(d, e["id"] + ".md")), DRYRUN_FIELD))
         if spec:
             jobs.append((e["id"], *spec))
     if not jobs:

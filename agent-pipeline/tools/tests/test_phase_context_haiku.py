@@ -8,8 +8,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from localmodel import plan_context
-from pipeline import claude, context_fallback
+from localmodel import plan_context, plan_context_parts
+from pipeline import claude, context_fallback, phase_context
 from pipeline.configuration import WORK_DIR
 from pipeline.ctx import Ctx
 from pipeline.phase_context import HAIKU_FILL_LINE
@@ -49,11 +49,11 @@ class PhaseContextHaikuTest(unittest.TestCase):
         self.a = SimpleNamespace(feature=FEATURE, dir=self.d, session=self.fake_session)
         self.c = Ctx(Run(stage=FEATURE, dir=self.d, session=self.fake_session))
         for p in (
-            mock.patch.object(plan_context._phase, "phase_context", side_effect=_builder),
+            mock.patch.object(phase_context, "phase_context", side_effect=_builder),
             mock.patch.object(plan_context, "_phase_key", return_value={"goal": "g", "head": "h"}),
             mock.patch.object(plan_context, "pick_roots", return_value=[self.d]),
             mock.patch.object(plan_context, "strata_up", return_value=True),  # the probe says up: the section digest runs and fails
-            mock.patch.object(plan_context, "model_files", side_effect=OSError("strata socket")),  # the section digest is down
+            mock.patch.object(plan_context_parts, "model_files", side_effect=OSError("strata socket")),  # the section digest is down
             mock.patch("search.leadparts.outline_lines", return_value=["src/app.py: run_step@1"]),
             mock.patch("search.leadparts.symbol_lines", return_value=["- `run_step`: src/app.py:1"]),
         ):
@@ -94,7 +94,7 @@ class PhaseContextHaikuTest(unittest.TestCase):
     def test_local_model_up_skips_the_fill(self):
         with (
             mock.patch.object(plan_context, "strata_up", return_value=True),  # the probe says the model is up
-            mock.patch.object(plan_context, "model_files", return_value=["src/app.py"]),
+            mock.patch.object(plan_context_parts, "model_files", return_value=["src/app.py"]),
             mock.patch.object(plan_context, "digest", return_value=["- src/app.py"]),
             mock.patch.object(plan_context, "with_tests", side_effect=lambda _r, n: n),
             mock.patch.object(plan_context, "with_docs", side_effect=lambda _r, n: n),

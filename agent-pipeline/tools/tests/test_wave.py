@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import claude, cli_wave, driver, pr_ops
+from pipeline import claude, cli_wave, cli_wave_ask, driver, pr_ops
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -135,7 +135,7 @@ class WaveTest(unittest.TestCase):
             f"merge-w2: FAIL but no conflict in {self.d}/other.md, so no merger is dispatched: read it.\n"
             f"merge-w1: FAIL but no conflict in {rep}, so no merger is dispatched: read it, then `orch.py retry --step merge-w1`."
         )
-        text = cli_wave._ask_text(type("A", (), {"stage": "s"})(), msg)
+        text = cli_wave_ask.ask_text(type("A", (), {"stage": "s"})(), msg)
         self.assertIn(f"merge-w1: FAIL but no conflict in {rep}, so no merger is dispatched: read it, then `orch.py retry --step merge-w1`. (x2)", text)
         self.assertEqual(text.count("merge-w1:"), 1)
         self.assertIn("FAIL: conflict in a.py", text)  # error tail of the named report
@@ -148,7 +148,7 @@ class WaveTest(unittest.TestCase):
         lines = ["VERDICT: FAIL"] + [f"W{i}: fix text {i}" for i in range(1, 11)]
         Path(rep).write_text("\n".join(lines) + "\n", encoding="utf-8")
         msg = f"task-1: review failed 2 rounds; findings {rep}; fix the cause, then `orch.py retry s --step task-1` (or `skip`)"
-        text = cli_wave._ask_text(type("A", (), {"stage": "s"})(), msg)
+        text = cli_wave_ask.ask_text(type("A", (), {"stage": "s"})(), msg)
         self.assertIn("W1: fix text 1", text)  # beyond the 5-line tail
         note_cmd = '--step task-1 --note "edit <path>:<line> to the replacement text"'
         self.assertIn(note_cmd, text)

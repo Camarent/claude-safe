@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import ask_code
+from search import ask_index
 
 FILES = {
     "a.py": "x = 1\n",
@@ -30,7 +30,7 @@ class SourceFilesDotDirs(unittest.TestCase):
                 p = root / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(text, encoding="utf-8")
-            found = set(ask_code.source_files(str(root)))
+            found = set(ask_index.source_files(str(root)))
         self.assertIn("a.py", found)
         self.assertIn(os.path.join("scripts", "run.sh"), found)
         self.assertIn(os.path.join(".github", "c.md"), found)

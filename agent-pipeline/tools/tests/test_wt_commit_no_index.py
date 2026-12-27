@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import util, worktree, worktree_merge
+from pipeline import util, worktree_marks, worktree_merge
 from tests.support.tmpdirs import tracked_tmpdir
 
 SUBJECT = "feat(docs): keep the index out of the commit"
@@ -35,7 +35,7 @@ class CommitLeavesDocsIndexAloneTest(unittest.TestCase):
         git(self.d, "add", "-A")
         git(self.d, "commit", "-q", "-m", "init")
         # the job worktree is the repo itself: commit() takes the (a_dir, stage, task) layout from _parts
-        patch = mock.patch.object(worktree_merge, "_parts", return_value=(None, "job/x", [("", self.d, self.d)]))
+        patch = mock.patch.object(worktree_marks, "task_parts", return_value=(None, "job/x", [("", self.d, self.d)]))
         patch.start()
         self.addCleanup(patch.stop)
         patch_run_py = mock.patch.object(util, "run_py")
@@ -53,13 +53,13 @@ class CommitLeavesDocsIndexAloneTest(unittest.TestCase):
 
     def test_stale_index_is_not_regenerated_or_committed(self):
         Path(self.d, "f.txt").write_text("changed")
-        self.assertIsNotNone(worktree.commit(self.d, "s", "t", SUBJECT)["."])
+        self.assertIsNotNone(worktree_merge.commit(self.d, "s", "t", SUBJECT)["."])
         self.assertEqual(self.committed(), ["f.txt"])
         self.assertEqual(self.index_text(), STALE)
         self.run_py.assert_not_called()
 
     def test_index_is_not_staged_when_nothing_else_changed(self):
-        self.assertIsNone(worktree.commit(self.d, "s", "t", SUBJECT)["."])
+        self.assertIsNone(worktree_merge.commit(self.d, "s", "t", SUBJECT)["."])
         self.assertEqual(git(self.d, "diff", "--cached", "--name-only").stdout, "")
         self.assertEqual(self.index_text(), STALE)
         self.run_py.assert_not_called()

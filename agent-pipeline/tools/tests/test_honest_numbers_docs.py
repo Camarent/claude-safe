@@ -1,4 +1,4 @@
-"""Docs of the honest-numbers stage: metrics fields, lead rules, deferred items. Reads the repo docs, no temp files."""
+"""Docs of the honest-numbers stage: metrics fields and lead rules. Reads the repo docs, no temp files."""
 
 import os
 import sys
@@ -30,12 +30,6 @@ class HonestNumbersDocsTest(unittest.TestCase):
         self.assertIn("## Lead session rules", text)
         for word in ("Watch rules", "cleared or compacted", "Notify on finish", "separate session"):
             self.assertIn(word, text)
-
-    def test_deferred_bullets_in_readme(self):
-        text = read("README.md")
-        self.assertIn("Deferred (decided, not done):", text)
-        self.assertIn("lp nav", text)
-        self.assertIn("local-model gate judge", text)
 
 
 if __name__ == "__main__":

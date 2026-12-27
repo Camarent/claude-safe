@@ -8,8 +8,8 @@ description: Turn Markdown into a real PDF — reports, notes, memos, papers, in
 ## The fast path
 
 ```bash
-scripts/md2pdf.sh report.md                  # -> report.pdf
-scripts/md2pdf.sh --title "Q3 Review" --author "…" --date today --toc report.md
+scripts/md2pdf.sh <file>.md                  # -> report.pdf
+scripts/md2pdf.sh --title "Q3 Review" --author "…" --date today --toc <file>.md
 ```
 
 The wrapper drives `pandoc --pdf-engine=typst` with settings that produce a
@@ -81,7 +81,7 @@ there, and typst's own syntax is available for anything the Markdown can't say.
 For one-off tweaks without leaving Markdown, inject raw typst:
 
 ```bash
-scripts/md2pdf.sh doc.md -- -V header-includes='#set par(justify: true)'
+scripts/md2pdf.sh <file>.md -- -V header-includes='#set par(justify: true)'
 ```
 
 Useful ones: `#set par(justify: true)` (justified text),
@@ -93,5 +93,5 @@ Useful ones: `#set par(justify: true)` (justified text),
 the output · fonts: DejaVu, Liberation, Libertinus, New Computer Modern, Noto
 (core + colour emoji).
 
-Other directions: `pandoc doc.md -o doc.docx` / `.html` / `.epub` need no extra
+Other directions: `pandoc <file>.md -o doc.docx` / `.html` / `.epub` need no extra
 tooling. Reading an existing PDF is the [[pdf-extract]] skill.

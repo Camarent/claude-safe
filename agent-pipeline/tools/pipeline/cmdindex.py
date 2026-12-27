@@ -26,9 +26,7 @@ from pipeline.util import write_text
 __all__ = ["DEFAULT_SIDE", "INDEX_NAME", "names_for"]
 
 BIN_DIRS = {"container": "bin", "host": "bin-host"}  # wrapper folders under the home; only `bin` is mounted on PATH in the container
-SIDES = ("host", "container", "both")
 DEFAULT_RUNNER = "python3 -I"
-BASE_HOME = "home"
 BASE_REPO = "repo"
 EXIT_MISSING = 2  # wrapper exit code for an unresolvable target
 HOME_MARK = "@home"  # a root value meaning "the real pipeline home"

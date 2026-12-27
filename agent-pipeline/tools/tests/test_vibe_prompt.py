@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pipeline import provider_vibe, report_preflight, vibe_confine, vibe_prompt
+from pipeline import provider_vibe, report_preflight, vibe_confine, vibe_deny, vibe_prompt
 from pipeline.configuration import MUTATION_LINE, TOOL_ENV_PREFIX, VIBE_CLAUDE_ONLY_TOOLS, VIBE_PATH_RULE
 from pipeline.util import split_fence
 from repo_layout import pipeline_src
@@ -324,7 +324,7 @@ class ShellVariableRootRefusalTest(unittest.TestCase):
         self.assertTrue(reason, "a recursive grep over a shell-variable root must be refused")
         self.assertIn("is refused", reason)
         self.assertIn(f"Example: `grep -n needle {self.WORKTREE}/README.md`", reason)
-        self.assertIn(vibe_confine.RETRY_MARK, reason)
+        self.assertIn(vibe_deny.RETRY_MARK, reason)
 
     def test_grep_with_literal_worktree_root_is_allowed(self):
         reason = vibe_confine.check(

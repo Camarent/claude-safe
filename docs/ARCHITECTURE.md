@@ -7,13 +7,16 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - `profiles/` - optional toolchain layers (`*.Dockerfile`) stacked on the base image.
 - `scripts/` - host-side dev checks, pre-PR gate, config install and sync, agent rendering.
 - `agent-pipeline/` - agents, tools and practices of the pipeline.
-- `docs/` - decisions ([decisions.md](decisions.md)), this map, and per-module contracts in `modules/`.
+- `docs/` - this map, and per-module contracts in `modules/`.
 
 ## Modules
 - [scripts](modules/scripts.md) - host-side dev checks, pre-PR gate, config install and sync, agent rendering.
 - [profiles](modules/profiles.md) - optional toolchain layers (`profiles/*.Dockerfile`) stacked on the base image.
 - [backlog](modules/backlog.md) - the backlog file and its entry format, the cs-backlog tool (add, move, run ID..., queue-feature), the agent permissions on it, the unattended backlog.md loop with its state and lock, the driver refusal, wake order, giving up, notification, timer, the queue of one roadmap per project with features and held features, and the setup how-to; the run notices of the driver and the planner are in [scripts](modules/scripts.md).
 - [pipeline](modules/pipeline.md) - the pipeline's module map: the split tool modules and what each part of a planned stage does.
+- [settings](modules/settings.md) - project settings override order (defaults, `pipeline.json`, `pipeline.local.json`, `PIPELINE_OVERRIDES`) and the per-PC local files in `~/.config/claude-safe/`.
+- [flow](modules/flow.md) - one planned stage in order: plan, waves, checks, review, merge, with each rule at its step.
+- [shell-parser](modules/shell-parser.md) - the one shell parser (`pipeline/shellwords.py`, quote-aware `split_commands`) and the six command splitters pinned against it in `test_shell_parser_table.py`, used by the cmd_guard, review_guard and safeshell guards.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
 - [fixer](modules/fixer.md) - auto-fixer pause hook: one fixer session clears a driver block with open asks, then the driver relaunches; fix reports, backlog.md line, metrics.
@@ -40,8 +43,8 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 
 ## Build and test commands
 - Build images: `./run.sh --rebuild`.
-- Checks: `scripts/dev.sh check` (ruff, format, mypy, public-words gate, shellcheck and hadolint through `shlint`); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`; `scripts/dev.sh ccn` (complexity limit 15 over the Python and JavaScript of `agent-pipeline/tools`); `scripts/dev.sh links` (relative links and anchors in the docs).
-- CI (the `ci` workflow) runs check, dead, sec, ccn, links, the cov run, shellcheck over the runner scripts, hadolint over the Dockerfile, and the node test of the UX shots helper. Fetched binaries (hadolint, gitleaks) are checked against a pinned sha256 before they run.
+- Checks: `scripts/dev.sh check` (ruff, format, mypy, public-words gate, shellcheck and hadolint through `shlint`, then `links` and `stale`); `scripts/dev.sh test` (parallel tests); `scripts/dev.sh cov` (coverage); `scripts/dev.sh sec`, `dead`; `scripts/dev.sh ccn` (complexity limit 15 over the Python and JavaScript of `agent-pipeline/tools`); `scripts/dev.sh links` (relative links and anchors in the docs); `scripts/dev.sh stale` (names in doc code formatting must exist).
+- CI (the `ci` workflow) runs check, dead, sec, ccn, ruffbase, nolit, links, the cov run, shellcheck over the runner scripts, hadolint over the Dockerfile, and the node test of the UX shots helper. Fetched binaries (hadolint, gitleaks) are checked against a pinned sha256 before they run.
 - Container suite: `scripts/image_test.sh [IMAGE]`.
 - Pre-PR gate: `scripts/pr-gate.sh`.
 - Setup: `scripts/dev.sh sync` needs `uv` and a system Python 3.11+.
@@ -55,5 +58,5 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 
 ## Docs
 - Purpose, invariants and contracts stay in these docs. Per-module contracts are in `docs/modules/<slug>.md`.
-- File and symbol locations come from `lp nav` (`outline`, `symbols`, `def`, `refs`). This file names symbols only; the per-module contracts carry `path:line` refs in their Public surface, taken from `grep -n`.
+- File and symbol locations come from `lp nav` (`outline`, `symbols`, `def`, `refs`). This file and the per-module contracts name symbols, not `path:line`.
 - What a change did belongs to the commit, the PR and the retro, not to these docs.

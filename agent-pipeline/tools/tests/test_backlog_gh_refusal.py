@@ -1,4 +1,4 @@
-"""The gh login refusal of the backlog loop: a wake that would start or resume a batch with a refusal opens nothing and sends one skip message; a hand run raises RunRefused; the wiring takes the batch token."""
+"""The gh login refusal of the backlog loop: a wake that would start or resume a batch with a refusal opens nothing and sends one skip message; a hand run raises RunRefusedError; the wiring takes the batch token."""
 
 import json
 import os
@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the scr
 import backlog_loop
 from pipeline import backlog_message
 from pipeline.backlog_state import LoopState
-from pipeline.backlog_wake import RunRefused, run_chosen, wake
+from pipeline.backlog_wake import RunRefusedError, run_chosen, wake
 from pipeline.configuration import BACKLOG_BATCH_PREFIX, BACKLOG_PHASE_PREPARED, WORK_DIR
 from pipeline.configuration.backlog_loop import BACKLOG_GH_REFUSAL
 from tests.backlog_test_fakes import (
@@ -105,7 +105,7 @@ class GhRefusalWakeTest(unittest.TestCase):
         entry_id = _add(self.store, "a bug")
         ports = FakePorts()
 
-        with self.assertRaises(RunRefused) as caught:
+        with self.assertRaises(RunRefusedError) as caught:
             run_chosen(self.repo, [entry_id], ports.as_ports(), _settings(FakeGit(), gh_refusal=lambda: REFUSAL))
 
         self.assertEqual(str(caught.exception), REFUSAL)

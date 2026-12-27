@@ -38,7 +38,7 @@ class FakeClock(pr_wait.SystemClock):
 
 
 class FakeGh:
-    """The runner of pr_base._run. `heads` answers the PR head in order, the last one stays; `runs` maps a commit sha to its workflow runs."""
+    """The runner of pr_base.run. `heads` answers the PR head in order, the last one stays; `runs` maps a commit sha to its workflow runs."""
 
     def __init__(self, heads, runs):
         self.heads = list(heads)
@@ -88,7 +88,7 @@ class PushedHeadTest(unittest.TestCase):
 
     def use_gh(self, heads, runs):
         gh = FakeGh(heads, runs)
-        patcher = mock.patch.object(pr_base, "_run", gh)
+        patcher = mock.patch.object(pr_base, "run", gh)
         patcher.start()
         self.addCleanup(patcher.stop)
         return gh
@@ -109,7 +109,7 @@ class PushedHeadTest(unittest.TestCase):
 
     def test_ci_red_text_names_the_sha_it_read(self):
         self.use_gh([self.tip], {self.tip: RED})
-        checks = pr_checks._pr_checks(self.d, {}, BR)
+        checks = pr_checks.pr_checks(self.d, {}, BR)
         with self.assertRaises(CiRed) as cm:
             pr_ready._ci_note(self.d, {}, BR, checks)
         self.assertIn(self.tip, str(cm.exception))
@@ -117,7 +117,7 @@ class PushedHeadTest(unittest.TestCase):
     def test_merge_gate_red_text_names_the_sha_it_read(self):
         self.use_gh([self.tip], {self.tip: RED})
         with self.assertRaises(Blocked) as cm:
-            pr_checks._checks_wait(self.d, {}, BR, clock=FakeClock)
+            pr_checks.checks_wait(self.d, {}, BR, clock=FakeClock)
         self.assertIn(self.tip, str(cm.exception))
 
     def test_no_local_branch_reads_the_pr_head_once(self):

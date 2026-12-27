@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from search import ask_code
+from search import ask_code, ask_index
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -50,7 +50,7 @@ class T(unittest.TestCase):
 
     def test_work_dirs_excluded(self):
         for n in (".work", ".audits", ".worktrees"):
-            self.assertIn(n, ask_code.SKIP_DIRS)
+            self.assertIn(n, ask_index.SKIP_DIRS)
 
 
 if __name__ == "__main__":

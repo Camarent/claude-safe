@@ -12,7 +12,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [TOOLS]
 
 import index_step
-import wt
+from pipeline import worktree_merge
 
 TASK_ONE = "task-1"
 
@@ -31,7 +31,7 @@ class ScopeRecord(unittest.TestCase):
     def test_extra_is_edited_minus_predicted(self):
         with open(f"{self.d}/.work/s/task-1.md", "w", encoding="utf-8") as f:
             f.write("Predicted paths: `a.py`, docs/\n")
-        wt._record_scope(self.d, "s", "task-1", "", ["a.py", "docs/x.md", "b.py", ""])
+        worktree_merge.record_scope(self.d, "s", "task-1", "", ["a.py", "docs/x.md", "b.py", ""])
         r = self.line()
         self.assertEqual((r["ev"], r["task"], r["repo"]), ("scope", TASK_ONE, "."))
         self.assertEqual(r["predicted"], ["a.py", "docs/"])
@@ -41,19 +41,19 @@ class ScopeRecord(unittest.TestCase):
     def test_decoy_prefix_is_not_a_match(self):
         with open(f"{self.d}/.work/s/task-1.md", "w", encoding="utf-8") as f:
             f.write("Predicted paths: docs\n")
-        wt._record_scope(self.d, "s", "task-1", "n", ["docs2/x.md", "docs/y.md"])
+        worktree_merge.record_scope(self.d, "s", "task-1", "n", ["docs2/x.md", "docs/y.md"])
         self.assertEqual(self.line()["extra"], ["docs2/x.md"])
 
     def test_sub_repo_edits_match_workspace_relative_predictions(self):
         with open(f"{self.d}/.work/s/task-1.md", "w", encoding="utf-8") as f:
             f.write("Predicted paths: n/src/a.py\n")
-        wt._record_scope(self.d, "s", "task-1", "n", ["src/a.py", "src/b.py"])
+        worktree_merge.record_scope(self.d, "s", "task-1", "n", ["src/a.py", "src/b.py"])
         r = self.line()
         self.assertEqual(r["edited"], ["src/a.py", "src/b.py"])
         self.assertEqual(r["extra"], ["src/b.py"])
 
     def test_missing_brief_means_everything_is_extra(self):
-        wt._record_scope(self.d, "s", "task-9", "", ["a.py"])
+        worktree_merge.record_scope(self.d, "s", "task-9", "", ["a.py"])
         self.assertEqual(self.line()["extra"], ["a.py"])
 
 

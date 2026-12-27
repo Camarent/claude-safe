@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_check, plan_files, plan_rules, plan_testwrap
+from pipeline import cli_plan, plan_check, plan_check_stage, plan_files, plan_rules_gates, plan_testwrap
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -32,7 +32,7 @@ class UnlistedPrereq(unittest.TestCase):
 
     def lint(self, n, text):
         Path(self.d, tid(n) + ".md").write_text(f"# {tid(n)}: title\nWave: W1\n{text}\n", encoding="utf-8")
-        return plan_rules.check_unlisted_prereq(self.d, next(e for e in self.ents if e["id"] == tid(n)), self.ents)
+        return plan_rules_gates.check_unlisted_prereq(self.d, next(e for e in self.ents if e["id"] == tid(n)), self.ents)
 
     def test_a_same_wave_task_named_in_the_brief_without_a_dependency_is_flagged(self):
         got = self.lint(2, "Needs the change of task-3 in tools/sim.")
@@ -71,7 +71,7 @@ class EditTaskDepends(unittest.TestCase):
         self.p("stage-init", "--stage", "s", "--goal", "g", "--flags", "no-merge no-test no-audit no-retro no-index no-push no-clean")
         # task-3 shares a/x.py with task-1, so its earliest wave is 2 and the setUp layout is valid (no late-wave)
         for n, wave, paths in ((1, 1, "a/x.py"), (2, 2, "b/y.py"), (3, 2, "a/x.py")):
-            self.p("task", "--stage", "s", "--id", str(n), "--title", f"T{n}", "--paths", paths, "--test", "t", "--done", "ok", "--wave", str(wave))
+            self.p("task", "--stage", "s", "--id", str(n), "--title", f"T{n}", "--paths", paths, "--test", "echo ok", "--done", "ok", "--wave", str(wave))
 
     def p(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -93,7 +93,7 @@ class EditTaskDepends(unittest.TestCase):
     def test_a_same_wave_dependency_moves_the_task_and_its_dependents_to_a_later_wave(self):
         stage = os.path.join(self.d, ".work", "s")
         # task-1 and task-3 share a/x.py in different waves with no depends: the wave-chain check reports it
-        before = plan_check.errors_of(plan_check.check_stage(stage)[1])
+        before = plan_check.errors_of(plan_check_stage.check_stage(stage)[1])
         self.assertTrue(any(e.startswith("wave-chain:") for e in before), before)
         rc, err = self.p("edit-task", "--stage", "s", "--id", "2", "--depends", "3")  # task-3 sits in the same wave 2
         self.assertEqual(rc, 0, err)
@@ -103,7 +103,7 @@ class EditTaskDepends(unittest.TestCase):
         self.assertIn("Wave: W3", Path(self.d, ".work", "s", tid(2) + ".md").read_text(encoding="utf-8"))
         rc, err = self.p("edit-task", "--stage", "s", "--id", "3", "--depends", "1")  # the chain that clears the wave-chain error
         self.assertEqual(rc, 0, err)
-        self.assertEqual(plan_check.errors_of(plan_check.check_stage(stage)[1]), [])
+        self.assertEqual(plan_check.errors_of(plan_check_stage.check_stage(stage)[1]), [])
 
     def test_refuses_a_cycle_an_unknown_and_itself_and_a_started_task_that_would_have_to_move(self):
         for dep in ("99", "2"):
@@ -172,7 +172,7 @@ class TestWrap(unittest.TestCase):
 
 
 class TestWrapStage(unittest.TestCase):
-    """plan_check.check_stage runs the `testwrap:` rule on a real stage dir (the wiring in _task_file_problems)."""
+    """plan_check_stage.check_stage runs the `testwrap:` rule on a real stage dir (the wiring in _task_file_problems)."""
 
     RULE = {"match": "tests/db", "require": "KATA_CONFIG", "use": "KATA_CONFIG=<config> scripts/dev.sh test"}
 
@@ -188,7 +188,7 @@ class TestWrapStage(unittest.TestCase):
             encoding="utf-8",
         )
         Path(self.d, "task-1.md").write_text(f"# task-1: one\nWave: W1\nPredicted paths: src/a.py\nTest: {test_line}\n", encoding="utf-8")
-        _, probs = plan_check.check_stage(self.d, repo=self.root)
+        _, probs = plan_check_stage.check_stage(self.d, repo=self.root)
         return [p for p in probs if p.startswith(plan_testwrap.TEST_WRAP_PREFIX)]
 
     def test_a_db_test_without_the_wrapper_is_a_problem(self):

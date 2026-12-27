@@ -18,7 +18,8 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]
-import plan_context as pc
+import plan_context_parts
+from search.ctx_config import ctx_config
 from search.strata import strata_model
 
 
@@ -41,7 +42,7 @@ def cold_runs(root, text, cfg, gold, runs):
     out = []
     for _ in range(runs):
         t = time.time()
-        named = pc.model_files(root, text, cfg, use_cache=False)
+        named = plan_context_parts.model_files(root, text, cfg, use_cache=False)
         h, n = recall(gold, named)
         out.append({"hits": h, "total": n, "named": len(named), "secs": round(time.time() - t)})
     return out
@@ -50,14 +51,14 @@ def cold_runs(root, text, cfg, gold, runs):
 def cache_check(root, text, cfg):
     """-> [(section, cached_names, fresh_names, fresh2_names)] for the sections whose answer is in the cache now.
     fresh2 is a second cold answer: how much two fresh answers differ is the baseline for how much a cached answer may differ from a fresh one."""
-    pc.model_files(root, text, cfg, use_cache=True)  # fills the cache for lines it does not hold yet
+    plan_context_parts.model_files(root, text, cfg, use_cache=True)  # fills the cache for lines it does not hold yet
     per: list[tuple] = []
-    pc.model_files(root, text, cfg, use_cache=True, per=per)  # now every line is a hit
+    plan_context_parts.model_files(root, text, cfg, use_cache=True, per=per)  # now every line is a hit
     cached = [(p, n) for p, n, hit in per if hit]
     fresh: list[tuple] = []
     fresh2: list[tuple] = []
-    pc.model_files(root, text, cfg, use_cache=False, per=fresh)
-    pc.model_files(root, text, cfg, use_cache=False, per=fresh2)
+    plan_context_parts.model_files(root, text, cfg, use_cache=False, per=fresh)
+    plan_context_parts.model_files(root, text, cfg, use_cache=False, per=fresh2)
     f1, f2 = {p: n for p, n, _ in fresh}, {p: n for p, n, _ in fresh2}
     return [(p, n, f1.get(p, []), f2.get(p, [])) for p, n in cached]
 
@@ -67,11 +68,11 @@ QUICK_LINES = 3
 
 def eval_meta(root, cfg):
     """What the score was measured with: model id, short hash of the naming prompt, file-list size, UTC date."""
-    prompt = (pc.NAMING_HEAD + pc.NAMING_ASK).encode()
+    prompt = (plan_context_parts.NAMING_HEAD + plan_context_parts.NAMING_ASK).encode()
     return {
         "model": strata_model(),
         "prompt_hash": hashlib.sha1(prompt, usedforsecurity=False).hexdigest()[:10],
-        "files_listed": len(pc._listed_files(root, cfg) or []),
+        "files_listed": len(plan_context_parts.listed_files(root, cfg) or []),
         "date": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d"),
     }
 
@@ -86,7 +87,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     g = json.loads(Path(a.gold).read_text(encoding="utf-8"))
     text = Path(os.path.join(os.path.dirname(os.path.abspath(a.gold)), g["prompt"])).read_text(encoding="utf-8")
-    cfg = pc.ctx_config(g.get("workspace", os.getcwd()))
+    cfg = ctx_config(g.get("workspace", os.getcwd()))
     from search.strata import strata_up
 
     if not strata_up():
@@ -94,7 +95,7 @@ def main(argv=None):
         return 3
     runs, lines = a.runs, None
     if a.quick:
-        runs, lines = 1, pc.sections(text)[:QUICK_LINES]
+        runs, lines = 1, plan_context_parts.sections(text)[:QUICK_LINES]
         text = "\n".join(lines)
         print("EVAL quick (not comparable to a full run)", flush=True)
     res = {"gold": a.gold, "cold": cold_runs(g["repo"], text, cfg, g["files"], runs), "meta": eval_meta(g["repo"], cfg)}

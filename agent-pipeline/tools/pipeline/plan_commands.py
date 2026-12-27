@@ -16,7 +16,7 @@ from .configuration import (
     CMD_WRAPPERS,
     WORK_DIR,
 )
-from .plan_rules import _same
+from .plan_rules_done import same_plan_path
 from .shellwords import split_commands
 
 WARN_PREFIX = "cmd: "  # a warning line: never fails a check (plan_check.errors_of)
@@ -39,7 +39,7 @@ def _segments(cmd):
     return out
 
 
-def _strip_wrappers(words):
+def strip_wrappers(words):
     """-> WORDS without the leading wrapper words (`cs-qrun --`, `python3 -I`, `node`, `bash`) and their option words."""
     i = 0
     while i < len(words) and os.path.basename(words[i]) in CMD_WRAPPERS:
@@ -52,7 +52,7 @@ def _strip_wrappers(words):
 def _exists(path, dirs, produced):
     """True when PATH exists under one of DIRS, the plan makes it (PRODUCED), a build output dir holds it, or it is under the stage work dir (a task writes it at run time)."""
     norm = os.path.normpath(path)
-    if norm.split(os.sep)[0] in (*CMD_BUILD_DIRS, WORK_DIR) or any(_same(norm, p) for p in produced):
+    if norm.split(os.sep)[0] in (*CMD_BUILD_DIRS, WORK_DIR) or any(same_plan_path(norm, p) for p in produced):
         return True
     return any(os.path.exists(os.path.join(d, path)) for d in dirs)
 
@@ -125,7 +125,7 @@ def _bare_candidate(args, i):
 
 def _segment_findings(label, words, repo, dirs, produced):
     """-> findings for one segment (already split): wrappers stripped, then the executable and the arguments."""
-    stripped = _strip_wrappers(words)
+    stripped = strip_wrappers(words)
     wrapped = len(stripped) < len(words)
     words = stripped
     if not words or words[0].startswith("-") or _dynamic(words[0]):

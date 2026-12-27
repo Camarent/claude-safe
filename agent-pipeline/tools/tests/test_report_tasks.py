@@ -7,7 +7,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import prereview
-from pipeline import plan_check, plan_files, plan_report, steps, steps_dispatch
+from pipeline import plan_files, plan_report, steps_dispatch
 from tests.support.project import dry_run
 from tests.support.report_tasks import two_task_project
 from tests.support.report_tasks import write_file as _write
@@ -53,16 +53,16 @@ class SequenceTest(unittest.TestCase):
     def test_is_report_reads_the_task_file(self):
         d = two_task_project()
         a = mock.Mock(dir=d, stage="s")
-        self.assertTrue(steps.is_report(a, {"id": "task-2"}))
-        self.assertFalse(steps.is_report(a, {"id": "task-1"}))
-        self.assertFalse(steps.is_report(a, {"id": "task-9"}))  # no file: code
+        self.assertTrue(steps_dispatch.is_report(a, {"id": "task-2"}))
+        self.assertFalse(steps_dispatch.is_report(a, {"id": "task-1"}))
+        self.assertFalse(steps_dispatch.is_report(a, {"id": "task-9"}))  # no file: code
 
     def test_reviewer_of_a_report_task_is_haiku_without_events(self):
         # the report-task route is gone: a Type: report task's reviewer takes its model from e1.model_for (no event: Haiku, no why)
         d = two_task_project()
         a = mock.Mock(dir=d, stage="s")
         with mock.patch.object(steps_dispatch, "prompt_for", return_value="p"), mock.patch.object(steps_dispatch, "job_heads", return_value="h"):
-            r = steps._disp_reviewer(a, {"id": "task-2"}, "x")
+            r = steps_dispatch.disp_reviewer(a, {"id": "task-2"}, "x")
         self.assertEqual((r["model"], r.get("why")), ("haiku", None))
 
 
@@ -100,8 +100,8 @@ class InputsTest(unittest.TestCase):
         self.assertIn("Type", plan_report.check_type_inputs(self.d, T1, self.ws, self.ws)[0])
 
     def test_wired_into_the_task_file_check(self):
-        self.assertIn(plan_check.check_type_inputs, vars(plan_check).values())
-        self.assertIn(plan_check.check_report_validator, vars(plan_check).values())
+        self.assertIn(plan_report.check_type_inputs, vars(plan_report).values())
+        self.assertIn(plan_report.check_report_validator, vars(plan_report).values())
 
 
 class ValidatorRuleTest(unittest.TestCase):

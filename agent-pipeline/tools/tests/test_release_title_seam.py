@@ -14,7 +14,7 @@ class FallbackTitle(GenericCase):
         self.w(".work/s/TASKS.md", "goal: add x\n")
 
     def test_fallback_title_is_chore_and_gives_a_patch(self):
-        self.assertEqual(pr_base._merge_title(self.d, "s", "stage/s"), "chore(s): add x")
+        self.assertEqual(pr_base.merge_title(self.d, "s", "stage/s"), "chore(s): add x")
         self.assertEqual(pr_release._due_level(self.d, self.cfg, "s", "stage/s"), "patch")
 
     def test_fallback_title_bumps_a_patch(self):

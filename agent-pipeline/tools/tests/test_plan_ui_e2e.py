@@ -1,4 +1,4 @@
-"""plan_check.ui_e2e_problems: a `flags: ui` stage needs a last-wave task whose Done names an end-to-end flow against a real server or browser (the `e2e:` error)."""
+"""plan_check_publish.ui_e2e_problems: a `flags: ui` stage needs a last-wave task whose Done names an end-to-end flow against a real server or browser (the `e2e:` error)."""
 
 import os
 import sys
@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_check
+from pipeline import plan_check_publish, plan_check_stage
 from pipeline.configuration import E2E_PREFIX
 from pipeline.plan_files import read_entries
 from tests.support.gitrepo import git
@@ -37,7 +37,7 @@ class UiE2eTest(unittest.TestCase):
 
     def e2e(self):
         ents = read_entries(self.d)
-        return plan_check.ui_e2e_problems(self.d, ents)
+        return plan_check_publish.ui_e2e_problems(self.d, ents)
 
     def test_ui_stage_whose_last_wave_names_an_e2e_flow_passes(self):
         self.stage("ui", E2E_DONE)
@@ -82,7 +82,7 @@ class UiE2eTest(unittest.TestCase):
 
     def test_check_stage_reaches_the_e2e_check(self):
         self.stage("ui", DECOY_DONE)
-        _, probs = plan_check.check_stage(self.d, self.repo)
+        _, probs = plan_check_stage.check_stage(self.d, self.repo)
         self.assertTrue([p for p in probs if p.startswith(E2E_PREFIX)])
 
 
