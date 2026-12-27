@@ -30,12 +30,12 @@ def task_states(evs):
     }
     for t in list(state):
         m = MERGE_STEP.fullmatch(t)
-        if m and state.get(f"merge-w{m[1]}{m[2] or ''}-2") == "done":
+        if m and state.get(f"merge-{m[1]}{m[2] or ''}-2") == "done":
             state[t] = "done"
     return state
 
 
-MERGE_STEP = re.compile(r"merge-(?:fix-)?w(\d+)(-late\d*|-p\d+)?")  # merge step ids: not stage tasks, see task_states
+MERGE_STEP = re.compile(r"merge-(?:fix-)?([wb]\d+)(-late\d*|-p\d+)?")  # merge step ids: not stage tasks, see task_states
 
 
 def print_planning(a):

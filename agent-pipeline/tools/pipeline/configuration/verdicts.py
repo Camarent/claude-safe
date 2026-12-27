@@ -89,6 +89,10 @@ MERGE_STEP_PREFIX = (
     "merge-w"  # wave merge step id: merge-w<N>, the first step of the wave's merge ladder (the ladder of merge key w<N>; batch keys b<k> give merge-b<k>)
 )
 FIX_GATE_STEP_PREFIX = "fix-gate-w"  # fix-gate dev step id: fix-gate-w<N>[<tag>], the fix of a red merge gate of wave N
+MERGE_KEY_STEP_PREFIX = "merge-"  # prefix of a merge ladder step id under any merge key: merge-<key>[<tag>], key w<N> (wave) or b<k> (late batch)
+FIX_GATE_KEY_STEP_PREFIX = "fix-gate-"  # prefix of a fix-gate step id under any merge key: fix-gate-<key>[<tag>]
+MERGE_BATCH_STEP_PREFIX = MERGE_KEY_STEP_PREFIX + BATCH_KEY_PREFIX  # merge step id of a batch key: merge-b<k>, the first step of the batch's ladder
+FIX_GATE_BATCH_STEP_PREFIX = FIX_GATE_KEY_STEP_PREFIX + BATCH_KEY_PREFIX  # fix-gate step id of a batch key: fix-gate-b<k>[<tag>]
 MERGE_REPEAT_SUFFIX = r"(?:-\d+|-g\d+)*"  # repeat merge ids after the first step: -<k> (merger re-merge) or -g<k> (fix-gate dev), any number, repeated; -p<k> and -late<k> never match
 CLOSE_WHY_REPAIR = "repair"  # why of the report event that merge_wave --close-wave records after a committed repair
 CLOSE_ID_PREFIX = "close-"  # id prefix of that report event: close-merge-w<N>-<k>
