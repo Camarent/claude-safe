@@ -4,6 +4,11 @@ summary: the pipeline's module map: the split tool modules and what each part of
 ---
 # pipeline
 
+## Plan forms
+- `Graph: depends` (the current form): the header line `Graph: depends` in a stage's `TASKS.md`. Each task carries a `Depends:` list, and the driver runs the tasks in that dependency graph. Merge batches are keyed `b<k>`. No task wave is written.
+- Old form (wave tokens): a `TASKS.md` without the header. The reader in `graph_legacy` takes it as is, its wave tokens included. The file is never converted: no `Graph: depends` line is added to it.
+- An older driver cannot read `b<k>` batch ids. Run a stage that has them only with a driver of this version.
+
 ## Split tool modules
 - [cmd_guard_rules.py](../../agent-pipeline/tools/cmd_guard_rules.py) - sed and servectl rules of cmd_guard.
 - [review_guard_rules.py](../../agent-pipeline/tools/review_guard_rules.py) - path, git and redirect rules of review_guard.
