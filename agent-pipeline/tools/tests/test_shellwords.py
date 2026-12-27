@@ -60,6 +60,11 @@ class BracketTestPositionTest(unittest.TestCase):
         self.assertEqual(split_commands("a && [[ x # y ]] ; git push"), ["a ", " [[ x # y ]] ", " git push"])
         self.assertEqual(split_commands("if [[ a ]]; then git push; fi"), ["if [[ a ]]", " then git push", " fi"])
 
+    def test_open_bracket_body_at_end_cuts_at_every_separator(self):
+        """A command-position `[[` whose `]]` never comes leaves its body open at end of input: the `'` after `#` would mask the newline, so the scan fails closed and the next line is its own segment."""
+        self.assertEqual(split_commands("[[ x # '\ngit push origin master # '"), ["[[ x # '", "git push origin master # '"])
+        self.assertEqual(split_commands("true && [[ x #\ngit push origin master #"), ["true ", " [[ x #", "git push origin master #"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -147,6 +147,12 @@ class BracketLeakRefusalTest(unittest.TestCase):
     def test_time_keyword_form_does_not_hide_git_push(self):
         self.assertNotEqual(_verdict(self.fx, "time [[ x # y ]] ; git push origin master"), "")
 
+    def test_open_bracket_body_does_not_hide_next_line_push(self):
+        self.assertNotEqual(_verdict(self.fx, "[[ x # '\ngit push origin master # '"), "")
+
+    def test_open_bracket_after_and_does_not_hide_next_line_push(self):
+        self.assertNotEqual(_verdict(self.fx, "true && [[ x #\ngit push origin master #"), "")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,9 +16,9 @@ SEPARATORS = {
 
 
 def split_commands(cmd, pipe=True, amp=True, newline=True) -> list[str]:
-    """Split a command line at `&&`, `||` and `;`, and also at a single `|` (PIPE), a single background `&` (AMP) and a newline (NEWLINE), each only outside quotes, comments and escapes. Pieces are unstripped. A line that ends inside an open quote is cut at every separator, as before the scan."""
+    """Split a command line at `&&`, `||` and `;`, and also at a single `|` (PIPE), a single background `&` (AMP) and a newline (NEWLINE), each only outside quotes, comments and escapes. Pieces are unstripped. A line that ends inside an open quote or an open `[[ ]]` body is cut at every separator, as before the scan."""
     separators = SEPARATORS[(pipe, amp, newline)]
-    _, mask, open_quote = _scan_unquoted(cmd)
+    _, mask, open_quote, _ = _scan_unquoted(cmd)
     if open_quote:  # the scan cannot tell a quoted separator from a cut here: keep the plain cut
         return separators.split(cmd)
     pieces, pos = [], 0
@@ -207,8 +207,11 @@ def _step(cmd, i, quote, stack: list[tuple[str | None, str]]) -> tuple[int, str 
     return j, q, cut, cmd[i] != "\\"
 
 
-def _scan_unquoted(cmd) -> tuple[list[tuple[int, int]], str, str | None]:
-    """-> (the span of each pipe of CMD outside quotes, MASK, the quote still open at the end or None). A pipe is each `|` outside single quotes, double quotes, ANSI-C `$'...'` runs and comments, and each `||` outside them; a backslash escapes the next character outside single quotes, so `\\"` is not a quote. A `$(...)` or backtick inside double quotes runs a command, so its body is unquoted: a pipe there is a pipe. MASK is CMD with every quoted, escaped or comment character replaced by `_`. One linear scan; STACK holds the quote state to restore at the close of each open `(`, `$(` or backtick body."""
+PIPE_RUN_RE = re.compile(r"\|\|?")
+
+
+def _scan_unquoted(cmd) -> tuple[list[tuple[int, int]], str, str | None, bool]:
+    """-> (the span of each pipe of CMD outside quotes, MASK, the quote still open at the end or None, True when a `[[` body is still open at the end). A pipe is each `|` outside single quotes, double quotes, ANSI-C `$'...'` runs and comments, and each `||` outside them; a backslash escapes the next character outside single quotes, so `\\"` is not a quote. A `$(...)` or backtick inside double quotes runs a command, so its body is unquoted: a pipe there is a pipe. MASK is CMD with every quoted, escaped or comment character replaced by `_`. One linear scan; STACK holds the quote state to restore at the close of each open `(`, `$(` or backtick body. An open `[[` body fails closed: its `#` and quotes do not end where the scan thinks, so the pipes and MASK are the plain text of CMD."""
     pipes, mask = [], []
     quote = None  # None: unquoted; "'" single quotes; '"' double quotes; "$" an ANSI-C `$'...'` run
     stack: list[tuple[str | None, str]] = []  # (quote to restore, closer `)` or backtick) for each open body
@@ -219,7 +222,10 @@ def _scan_unquoted(cmd) -> tuple[list[tuple[int, int]], str, str | None]:
             pipes.append(cut)
         mask.append(cmd[i:j] if kept else "_" * (j - i))
         i = j
-    return pipes, "".join(mask), quote
+    bracket_open = any(closer == "]]" for _, closer in stack)
+    if bracket_open:
+        return [m.span() for m in PIPE_RUN_RE.finditer(cmd)], cmd, quote, True
+    return pipes, "".join(mask), quote, False
 
 
 def unquoted_text(cmd) -> str:
@@ -231,8 +237,9 @@ SEPARATOR_MASK = str.maketrans(dict.fromkeys(";&|\n", "_"))
 
 
 def quote_masked(cmd) -> str:
-    """-> CMD of the same length with each `;`, `&`, `|` and newline inside a quote run (single, double or ANSI-C) replaced by `_`; quote marks, escapes and every other character stay. A line that ends inside an open quote is returned unchanged, so its separators still cut."""
-    if _scan_unquoted(cmd)[2]:
+    """-> CMD of the same length with each `;`, `&`, `|` and newline inside a quote run (single, double or ANSI-C) replaced by `_`; quote marks, escapes and every other character stay. A line that ends inside an open quote or an open `[[` body is returned unchanged, so its separators still cut."""
+    _, _, open_quote, bracket_open = _scan_unquoted(cmd)
+    if open_quote or bracket_open:
         return cmd
     out: list[str] = []
     quote = None
@@ -295,7 +302,7 @@ def _body(cmd, start, end, closer) -> str:
 
 def split_with_separators(cmd) -> list[str]:
     """-> CMD cut at every chain operator and every pipe outside quotes, as [text, operator, text, ...] (like re.split with a group; texts may be empty). The operators are found in the unquoted mask, so a quoted `(`, `;` or `&&` is text."""
-    pipes, mask, _ = _scan_unquoted(cmd)
+    pipes, mask, _, _ = _scan_unquoted(cmd)
     cuts = [m.span() for m in SEGMENT_SPLIT_RE.finditer(mask)] + pipes
     parts, pos = [], 0
     for start, end in sorted(cuts):
