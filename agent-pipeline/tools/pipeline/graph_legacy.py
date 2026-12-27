@@ -10,6 +10,7 @@ from .configuration import BATCH_KEY_PREFIX, EV_DISPATCH, EV_SKIP, MERGE_BATCH_S
 from .tasks import add_depends, parse_tasks, task_row
 from .util import read_text
 
+TASK_FILE_EXT = ".md"  # the suffix of a task file: <task_dir>/<id>.md
 NEW_FORM_LINE = re.compile(r"^\s*Graph\s*:\s*depends\s*$", re.I | re.M)  # the header line that marks a plan in the new form
 MERGE_STEP = re.compile(
     rf"{re.escape(MERGE_STEP_PREFIX)}(\d+)(?:-(late|p)(\d*))?"
@@ -54,7 +55,7 @@ def is_new_form(tasks_text: str) -> bool:
 
 def add_task_file_depends(row: dict, task_dir: str) -> None:
     """Adds the ids of the `Depends:` lines of the task file <task_dir>/<id>.md to ROW's depends, no duplicates. No task file, no change."""
-    tf = os.path.join(task_dir, row["id"] + ".md")
+    tf = os.path.join(task_dir, row["id"] + TASK_FILE_EXT)
     if os.path.exists(tf):
         for line in read_text(tf).splitlines():
             add_depends(row, line)
