@@ -15,6 +15,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
 from pipeline import gitx
@@ -22,13 +23,22 @@ from pipeline.configuration import (
     DONE,
     FAIL,
     GATE_TIMEOUT_S,
+    JOB_CHECK_TAIL_LINES,
     RELATED_TEST_CMD,
     REVIEW_CHECK_TMP_PREFIX,
     VERDICT_PREFIX,
 )
-from pipeline.worktree_check import run_check
 
 AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "affected.py")  # the affected-tests script of this package
+TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # affected.py names its test files relative to <tools>/tests
+TESTS_SUBDIR = "tests"
+UV_LINK = ".uv"  # the venv link a job worktree holds (the dev.sh DEV_UV_DIR default); the base worktree gets the same link
+PYTEST_CHECK_ERROR_EXITS = (4, 5)  # pytest exit 4 (usage error) and 5 (no tests collected): a check error, never a red test
+Runner = Callable[[str, str], tuple[int, str]]  # (shell command, cwd) -> (exit status, output tail)
+
+
+class CheckRunError(RuntimeError):
+    """A related test that cannot be run to a verdict (pytest exit 4 or 5): the check reports it, the test is neither red nor green."""
 
 
 def _out(argv: list[str], cwd: str) -> str:
@@ -44,31 +54,79 @@ def changed_paths(root: str, base: str) -> list[str]:
     return [p for p in gitx.out(root, "diff", "--name-only", f"{base}...HEAD").splitlines() if p]
 
 
+def _tests_rel() -> str:
+    """The tests dir of this tools package, relative to the git toplevel that holds it (the worktree root in a job worktree)."""
+    top = gitx.out(TOOLS_DIR, "rev-parse", "--show-toplevel").strip()
+    return os.path.join(os.path.relpath(TOOLS_DIR, top), TESTS_SUBDIR)
+
+
+def _repo_path(root: str, name: str) -> str:
+    """NAME (a test file name relative to the tests dir, or a path already relative to ROOT) as a path relative to ROOT."""
+    if os.path.exists(os.path.join(root, name)):
+        return name
+    return os.path.join(_tests_rel(), name)
+
+
 def related_tests(root: str, paths: list[str]) -> list[str]:
-    """The test files affected.py picks for PATHS (its last output line, comma separated). Empty when there are no paths."""
+    """The test files affected.py picks for PATHS, as paths relative to ROOT (its last output line, comma separated). Empty when there are no paths."""
     if not paths:
         return []
     lines = _out([sys.executable, "-I", AFFECTED, *paths], root).strip().splitlines()
-    return [t for t in (lines[-1].split(",") if lines else []) if t]
+    return [_repo_path(root, t) for t in (lines[-1].split(",") if lines else []) if t]
 
 
-def _test_cmd(test: str) -> str:
-    return shlex.join((*RELATED_TEST_CMD, test))
+def _test_cmd(worktree: str, test: str) -> str:
+    """The related-test command for TEST (relative to WORKTREE), run on the path under WORKTREE."""
+    return shlex.join((*RELATED_TEST_CMD, os.path.join(worktree, test)))
 
 
-def red_tests(root: str, tests: list[str]) -> list[tuple[str, str]]:
+def _run_test(cmd: str, cwd: str) -> tuple[int, str]:
+    """(exit status, output tail) of CMD run in CWD. A command that cannot start or runs past GATE_TIMEOUT_S is status 1: red, with the reason."""
+    try:
+        r = subprocess.run(
+            shlex.split(cmd),
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+            timeout=GATE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return 1, f"`{cmd}` ran past {GATE_TIMEOUT_S} s and was stopped"
+    except OSError as err:
+        return 1, f"`{cmd}` could not start in {cwd}: {err}"
+    return r.returncode, "\n".join(r.stdout.splitlines()[-JOB_CHECK_TAIL_LINES:])
+
+
+def _status(runner: Runner, test: str, cwd: str) -> tuple[int, str]:
+    """(exit status, tail) of TEST run in CWD; CheckRunError when pytest exits with a check-error status."""
+    status, tail = runner(_test_cmd(cwd, test), cwd)
+    if status in PYTEST_CHECK_ERROR_EXITS:
+        raise CheckRunError(f"related test `{test}` could not run in `{cwd}`: pytest exit {status}: {tail}")
+    return status, tail
+
+
+def red_tests(root: str, tests: list[str], runner: Runner = _run_test) -> list[tuple[str, str]]:
     """(test, output tail) of each test in TESTS that is red in ROOT."""
     out = []
     for t in tests:
-        ok, tail = run_check(_test_cmd(t), root)
-        if not ok:
+        status, tail = _status(runner, t, root)
+        if status:
             out.append((t, tail))
     return out
 
 
-def red_on_base(root: str, base: str, tests: list[str]) -> set[str]:
-    """The tests of TESTS that are red on BASE too: run in a throwaway detached worktree of BASE, removed afterwards. When that worktree
-    cannot be made, no test is proven red on the base: the set is empty and the tests count."""
+def _link_uv(root: str, wt: str) -> None:
+    """Give the base worktree WT the venv link ROOT holds, so dev.sh runs there as it does in the job worktree. No link in ROOT: the env decides."""
+    src = os.path.join(root, UV_LINK)
+    if os.path.lexists(src):
+        os.symlink(os.path.realpath(src), os.path.join(wt, UV_LINK))
+
+
+def red_on_base(root: str, base: str, tests: list[str], runner: Runner = _run_test) -> set[str]:
+    """The tests of TESTS that are red on BASE too: run in a throwaway detached worktree of BASE, removed afterwards. A test file that is not on
+    BASE (the job added it) is never run there. When that worktree cannot be made, no test is proven red on the base: the set is empty and the tests count."""
     if not tests:
         return set()
     with tempfile.TemporaryDirectory(prefix=REVIEW_CHECK_TMP_PREFIX) as tmp:
@@ -77,7 +135,9 @@ def red_on_base(root: str, base: str, tests: list[str]) -> set[str]:
         if added.returncode:
             return set()
         try:
-            return {t for t in tests if not run_check(_test_cmd(t), wt)[0]}
+            _link_uv(root, wt)
+            on_base = [t for t in tests if os.path.exists(os.path.join(wt, t))]
+            return {t for t in on_base if _status(runner, t, wt)[0]}
         finally:
             gitx.run(root, "worktree", "remove", "--force", wt)
             gitx.run(root, "worktree", "prune")
@@ -91,11 +151,15 @@ def check_empty(root: str, base: str) -> tuple[bool, str]:
     return True, f"job diff: {len(paths)} file(s) changed over `{base}`"
 
 
-def check_tests(root: str, base: str) -> tuple[bool, str]:
-    """(passed, text): passed when no related test is red on the job worktree while green on BASE."""
+def check_tests(root: str, base: str, runner: Runner = _run_test) -> tuple[bool, str]:
+    """(passed, text): passed when no related test is red on the job worktree while green on BASE.
+    A test pytest cannot run (exit 4/5) fails the check with its exit status named."""
     tests = related_tests(root, changed_paths(root, base))
-    red = red_tests(root, tests)
-    proven = red_on_base(root, base, [t for t, _ in red])
+    try:
+        red = red_tests(root, tests, runner)
+        proven = red_on_base(root, base, [t for t, _ in red], runner)
+    except CheckRunError as err:
+        return False, str(err)
     real = [(t, tail) for t, tail in red if t not in proven]
     if real:
         return False, "\n".join(f"related test red on the job, not on `{base}`: {t}\n{tail}" for t, tail in real)
