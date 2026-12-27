@@ -24,10 +24,11 @@ from .configuration import (
     registry_files_of,
 )
 from .plan_check_task import workspace
-from .plan_files import declared_ui, is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, title_says_ui, wave_conflict
+from .plan_files import is_finish_phase, is_mid_phase, read_entries, task_path_modes, task_paths, tasks_path, wave_conflict
 from .plan_lint import classify_shared
 from .plan_rules_done import same_plan_path
 from .plan_rules_gates import transitive_deps
+from .plan_ui import declared_ui, title_says_ui
 from .plan_wave_chain import depends_closure
 from .task_text import has_e2e_task, is_audit_fix
 from .tasks import parse_flags
@@ -80,7 +81,7 @@ def shared_warnings(d, ents) -> list[str]:
 
 
 def registry_problems(d, ents) -> list[str]:
-    """-> a problem for each task whose text matches a pipeline.json `registry_files` rule but whose Predicted paths lack the registry file: two such tasks in one wave would both edit it (one lists it, the other does not, so the overlap rule never saw them) and conflict at the merge. Listing it makes the overlap rule give them separate waves."""
+    """-> a problem for each task whose text matches a pipeline.json `registry_files` rule but whose Predicted paths lack the registry file: two such tasks running side by side would both edit it (one lists it, the other does not, so the overlap rule never saw them) and conflict at the merge. Listing it makes the overlap rule order them by depends."""
     try:
         rules = registry_files_of(project(workspace(d)))
     except ConfigError:
@@ -90,7 +91,7 @@ def registry_problems(d, ents) -> list[str]:
         text = read_text(os.path.join(d, f"{e['id']}.md"))
         listed = task_paths(d, e["id"])
         out += [
-            f"{e['id']}: its text matches the `registry_files` rule `{r['when']}` but Predicted paths does not list {r['path']}: list it (tasks that edit it never share a wave)"
+            f"{e['id']}: its text matches the `registry_files` rule `{r['when']}` but Predicted paths does not list {r['path']}: list it (tasks that edit it never run side by side)"
             for r in rules
             if re.search(r["when"], text, re.I) and not any(same_plan_path(p, r["path"]) for p in listed)
         ]
@@ -214,7 +215,7 @@ def _advisory_only_e2e(d, ents) -> bool:
 
 
 def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
-    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task in any wave has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). A finish phase or a stage of fix tasks gets the `e2e-advisory:` warning instead (_advisory_only_e2e). [] for a stage without the ui flag, with the `no-e2e` flag, without tasks, without a UI task (ui_flag_problems reports that), or for a FIX_PLAN round (a fix-plan round is never blocked by this rule)."""
+    """-> the `e2e:` error when TASKS.md has the `ui` flag and no task has a Done line naming an end-to-end flow against a real server or browser (E2E_DONE_RE). A finish phase or a stage of fix tasks gets the `e2e-advisory:` warning instead (_advisory_only_e2e). [] for a stage without the ui flag, with the `no-e2e` flag, without tasks, without a UI task (ui_flag_problems reports that), or for a FIX_PLAN round (a fix-plan round is never blocked by this rule)."""
     flags = parse_flags(tasks_path(d))
     if fix_plan or not ents or not flags["ui"] or not flags["e2e"]:
         return []
@@ -226,7 +227,7 @@ def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
         return [
             f"{E2E_ADVISORY_PREFIX} ui stage of a finish phase or of fix tasks: no task has a Done line naming an end-to-end flow against a real server or browser: advisory, the plan still passes"
         ]
-    return [f"{E2E_PREFIX} ui stage: no task in any wave has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"]
+    return [f"{E2E_PREFIX} ui stage: no task has a Done line naming an end-to-end flow against a real server or browser: add a final e2e task"]
 
 
 def ui_flag_problems(d, ents) -> list[str]:

@@ -8,7 +8,7 @@ When N itself has started the new task cannot go ahead of it: it takes the next 
 import os
 import re
 
-from . import plan_check_stage, plan_check_task, plan_derive
+from . import plan_check_stage, plan_check_task, plan_derive, plan_ui
 from . import plan_files as pf
 from .configuration import project
 from .graph_legacy import is_new_form
@@ -189,10 +189,10 @@ def insert_task(a) -> tuple[int, list[str]]:
         plan_derive.render_task(new, a, paths, project(a.dir)),
     )
     pf.write_tasks(d, [*ents, new])
-    pf.mark_ui(d, paths, project(a.dir))
+    plan_ui.mark_ui(d, paths, project(a.dir))
     return plan_check_stage.check_stage(d)
 
 
 def new_form_of(d) -> bool:
-    """True when the stage TASKS.md has the depends-only form: its task files then get no Wave line."""
+    """True when the stage TASKS.md has the depends-only form: its task files then carry only depends."""
     return is_new_form(read_text(pf.tasks_path(d)))

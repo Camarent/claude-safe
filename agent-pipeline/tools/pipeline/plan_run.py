@@ -57,10 +57,9 @@ BRIEF_CHECKLIST = (
     "CHECKLIST (the rules `plan.py check` enforces; fix each before you reply):\n"
     "- Test line: one command that runs the task's own test file(s) from the project root; no bare absolute main-checkout paths.\n"
     "- Done and Test: name every file the task edits; `--also` holds the files no other field names. "
-    "The script writes Predicted paths, Affected tests and Wave from them; "
+    "The script writes Predicted paths and Affected tests from them; "
     "`--depends` stays hand-written: a task that uses code another task adds depends on that task.\n"
-    "- Docs tasks: a docs task that cites new code runs in a later wave than that code, with depends on it; "
-    "a docs task never shares a wave with the code it documents.\n"
+    "- Docs tasks: a docs task that cites new code depends on the task that adds that code.\n"
     "- Scope boundary: a code task whose work sits next to a shared module names its boundary in one line, "
     "`Scope: X only, do not touch Y`; the dev may still touch Y when a test or gate needs it.\n"
     "- Size: each task fits one agent turn budget (about 25 turns); split a larger task.\n"
@@ -162,7 +161,7 @@ def check_now(a, goal="") -> tuple[int, list[str]]:
         if os.path.isdir(sd):
             try:
                 fix_stage(sd, repo_of(sd))
-            except PlanError as e:  # rewave refused the fix: report it as a problem, do not abort cs-plan run
+            except PlanError as e:  # the plan refused the fix: report it as a problem, do not abort cs-plan run
                 refusals.append(str(e))
     n, probs = check_feature(a, d) if os.path.exists(os.path.join(d, PLAN_FILE)) else check_stage(d)
     return n + len(refusals), [*refusals, *probs, *publish_problems(a, goal)]

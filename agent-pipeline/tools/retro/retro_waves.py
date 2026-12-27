@@ -5,8 +5,8 @@ import statistics
 
 from pipeline.util import read_jsonl
 
-WAVE_MULT, WAVE_MIN = 2.0, 3  # wave-cost: a task above this x the median task cost of its kind, needs this many tasks of that kind
-WAVE_FLOOR_USD = 0.25  # wave-cost: cheaper tasks are never flagged (with `depends` a task is one scheduler tick worth cents, so the ratio alone is noise)
+WAVE_MULT, WAVE_MIN = 2.0, 3  # cost signal (kind wave-cost): a task above this x the median task cost of its kind, needs this many tasks of that kind
+WAVE_FLOOR_USD = 0.25  # cost signal: cheaper tasks are never flagged (with `depends` a task is one scheduler tick worth cents, so the ratio alone is noise)
 NOTOOLS_SHARE = 0.5  # tools-missing: more than this share of sessions without tool data
 NO_TASK_GROUP = "(no task)"  # cost group of session rows that name no task (old rows, steps outside a task)
 
@@ -95,7 +95,7 @@ def _task_kinds(sessions):
 
 
 def _task_cost_signals(tasks, kinds):
-    """wave-cost signals for tasks costing more than WAVE_MULT x the median task of their own kind (and at least WAVE_FLOOR_USD).
+    """cost signals for tasks costing more than WAVE_MULT x the median task of their own kind (and at least WAVE_FLOOR_USD).
     A kind with fewer than WAVE_MIN tasks gives no signal; `kinds` maps each task to its kind (see `_task_kinds`)."""
     by_kind: dict = {}
     for t, c in tasks.items():
@@ -113,7 +113,7 @@ def _task_cost_signals(tasks, kinds):
 
 
 def metrics_signals(metrics_path):
-    """wave-cost and tools-missing signals from metrics.jsonl `session` records; [] when the file is missing."""
+    """cost and tools-missing signals from metrics.jsonl `session` records; [] when the file is missing."""
     if not metrics_path or not os.path.exists(metrics_path):
         return []
     sessions = _session_records(metrics_path)
@@ -122,7 +122,7 @@ def metrics_signals(metrics_path):
     untasked = [r for r in sessions if r.get("agent") != "script" and not r.get("task")]
     if untasked:  # named, not silent: these model sessions cannot be compared per task
         cost = sum(float(r.get("cost_usd") or 0) for r in untasked)
-        sig.append(("untasked-cost", f"{len(untasked)} model session(s), ${cost:.2f}, name no task ({NO_TASK_GROUP}): not compared in wave-cost"))
+        sig.append(("untasked-cost", f"{len(untasked)} model session(s), ${cost:.2f}, name no task ({NO_TASK_GROUP}): not compared in the cost signal"))
     n = sum(1 for r in sessions if r.get("agent") != "script")  # script steps run no model
     if n and miss / n > NOTOOLS_SHARE:
         sig.append(("tools-missing", f"{miss} of {n} sessions without tool data"))

@@ -15,12 +15,13 @@
         stage's folder aside first)
     cs-plan task --stage S --id N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]
                  [--pattern file:line] [--affected "tests|none" (adds to the computed importer list)] [--turns 25]
-                 [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...   task-N.md + TASKS.md entry + Graph (same-wave tasks
-                     must not share paths; --mode repeats, one Mode: line per repo path with an octal mode)
-    cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task moves to a later wave when needed); it is held until they are
-        merged
+                 [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...
+                 task-N.md + TASKS.md entry + Graph (tasks with no depends between them must not share paths;
+                     --mode repeats, one Mode: line per repo path with an octal mode)
+    cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task is held until they are
+        merged)
     cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also
-        while waves run (see ORCHESTRATOR.md)
+        while the driver runs (see ORCHESTRATOR.md)
     cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected
         mode pinned); mode is "<repo-path> <octal>" and replaces the Mode line of that path, or adds one; TASKS.md kept in sync
     cs-plan check --stage S [--fix] | --feature F         `OK n tasks` or one problem per line, each marked [error] or [advisory] (exit 2); --fix first repairs
@@ -55,6 +56,7 @@ from . import (
     plan_stage_finished,
     plan_syntax,
     plan_testrun,
+    plan_ui,
     pr_mode,
 )
 from . import plan_files as pf
@@ -249,7 +251,7 @@ def _add_task(a):
     a.affected = plan_derive.affected_value(a, paths)
     write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
     pf.write_tasks(d, [*ents, e])
-    pf.mark_ui(d, paths, project(a.dir))
+    plan_ui.mark_ui(d, paths, project(a.dir))
     return 0
 
 
@@ -438,7 +440,7 @@ def build() -> argparse.ArgumentParser:
     ep.add_argument(
         "--depends",
         default=None,  # None: not given; "": clear the dependencies
-        help="add these tasks (N,M) to the task's dependencies (the task moves to the wave after them when needed): "
+        help="add these tasks (N,M) to the task's dependencies (the task moves after them when needed): "
         "it is held until they are merged; an empty value clears them",
     )
     add("amend", cmd_amend, feature=True, phase=True, note=True, goal="", done_when="", paths="", depends="")

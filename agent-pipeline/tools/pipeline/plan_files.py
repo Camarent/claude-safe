@@ -6,17 +6,34 @@ import re
 from typing import Any
 
 from .configuration import (
-    ACCEPTANCE_CMD_TAG,
-    ACCEPTANCE_EYES_TAG,
-    ACCEPTANCE_NONE_TAG,
     ORCH_LOG,
     PINNED_TESTS_FIELD,
     QRUN_PATTERN,
     STARTED_EVENTS,
     TASKS_FILE,
     WORK_DIR,
-    is_ui_path,
     tool_cmd,
+)
+from .plan_checklist import (
+    BULLET_PREFIX as BULLET_PREFIX,
+)
+from .plan_checklist import (
+    CHECKLIST_HEAD as CHECKLIST_HEAD,
+)
+from .plan_checklist import (
+    acceptance_items as acceptance_items,
+)
+from .plan_checklist import (
+    checklist_items as checklist_items,
+)
+from .plan_checklist import (
+    checklist_with as checklist_with,
+)
+from .plan_checklist import (
+    none_line_reason as none_line_reason,
+)
+from .plan_checklist import (
+    section_body as section_body,
 )
 from .plan_marks import (
     ANNOT_RE as ANNOT_RE,
@@ -95,6 +112,7 @@ from .plan_phases import (
     write_phases as write_phases,
 )
 from .stagedir import resolve_stage
+from .tasks import ROW_TYPE
 from .util import read_jsonl, read_text, work_path, write_text
 
 
@@ -105,68 +123,6 @@ def plan_digest(w) -> str:
 
 QRUN = f"{tool_cmd('qrun.py')} -- "
 QRUN_HEAD = re.compile(rf"\s*{QRUN_PATTERN}(?:\s|$)")  # a command that already starts with qrun, in the path form or as the cs- wrapper
-CHECKLIST_HEAD = "## Acceptance checklist"  # `plan-init` writes it empty; `check` fails until it holds `- cmd:` / `- eyes:` lines
-SECTION_PREFIX = "## "  # the start of any level-2 heading
-BULLET_PREFIX = "- "  # the start of a checklist line
-
-
-def section_body(text, is_head, stop_prefix) -> str | None:
-    """The text after the first line `is_head` accepts (that line must end with a newline), up to the next line that starts with `stop_prefix`; None
-    when there is no such heading."""
-    lines = text.split("\n")
-    for i, line in enumerate(lines[:-1]):
-        if is_head(line):
-            body = []
-            for nxt in lines[i + 1 :]:
-                if nxt.startswith(stop_prefix):
-                    break
-                body.append(nxt)
-            return "\n".join(body)
-    return None
-
-
-def checklist_items(plan_md_text) -> list[str]:
-    """Bullet lines under `## Acceptance checklist` (up to the next `## `); [] when the section is missing or empty."""
-    body = section_body(plan_md_text, lambda ln: ln.rstrip(" \t") == CHECKLIST_HEAD, "## ")
-    return [ln for ln in (body or "").splitlines() if re.match(r"\s*[-*] \S", ln)]
-
-
-def checklist_with(plan_md_text, lines) -> str:
-    """plan_md_text with the body of `## Acceptance checklist` replaced by LINES, then one blank line before the next `## ` heading; a plan without the
-    section gets it appended. Same input gives the same text."""
-    all_lines = plan_md_text.split("\n")
-    body = [*lines, ""]
-    for i, ln in enumerate(all_lines):
-        if ln.rstrip(" \t") == CHECKLIST_HEAD:
-            end = next((k for k in range(i + 1, len(all_lines)) if all_lines[k].startswith(SECTION_PREFIX)), len(all_lines))
-            return "\n".join([*all_lines[:i], CHECKLIST_HEAD, *body, *all_lines[end:]])
-    base = plan_md_text.rstrip("\n")
-    return (base + "\n\n" if base else "") + "\n".join([CHECKLIST_HEAD, *body])
-
-
-_EXPECTED_RE = re.compile(r"\s+\([^()]*\)\s*$")  # trailing `(expected result)` of a cmd line
-
-
-def acceptance_items(plan_md_text) -> list[tuple[str, str]]:
-    """-> [(tag, text)] of the checklist lines, tag = `cmd:`, `eyes:` or "" for a line with neither. A cmd text loses surrounding backticks and a
-    trailing `(expected result)`."""
-    out = []
-    for ln in checklist_items(plan_md_text):
-        body = re.sub(r"^\s*[-*] ", "", ln).strip()
-        tag = next((t for t in (ACCEPTANCE_CMD_TAG, ACCEPTANCE_EYES_TAG) if body.startswith(t)), "")
-        text = body[len(tag) :].strip()
-        if tag == ACCEPTANCE_CMD_TAG:
-            text = (_EXPECTED_RE.sub("", text) or text).strip("` ")
-        out.append((tag, text if tag else body))
-    return out
-
-
-def none_line_reason(line) -> str | None:
-    """The reason of a `- none: <reason>` checklist line (stripped, "" when blank); None when LINE is not a none line."""
-    body = re.sub(r"^\s*[-*] ", "", line).strip()
-    if not body.startswith(ACCEPTANCE_NONE_TAG):
-        return None
-    return body[len(ACCEPTANCE_NONE_TAG) :].strip()
 
 
 def stage_of(feature, phase) -> str:
@@ -213,7 +169,6 @@ def tasks_path(d) -> str:
     return os.path.join(d, TASKS_FILE)
 
 
-ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
 # the review marker is `wave W<N>[, kind]` in the old form and `task` in the new form (`Graph: depends`), which carries no wave
 BULLET = re.compile(
     r"^- (?:\[[ xX]\] )?(task-\d+) (.*?)(?: - owner: (\w+))? - review: (?:wave W(\d+)(?:, (\w+))?|task)(?:" + ROW_TYPE.pattern + r")?(?: - depends: (\S+))?\s*$"
@@ -337,48 +292,6 @@ def _sync_depends_line(d, e) -> None:
             write_text(f, new)
 
 
-FLAGS_LINE_RE = re.compile(r"^([ \t]*flags[ \t]*:.*)$", re.I | re.M)  # same line parse_flags reads
-UI_TOKEN_RE = re.compile(r"(?<![\w-])ui(?![\w-])", re.I)  # a standalone `ui` token; `no-ui` is not one
-NO_UI_RE = re.compile(r"(?<![\w-])no-ui(?![\w-])", re.I)  # the owner's opt-out: a `no-ui` token on any flags line
-UI_YES_RE = re.compile(r"^[ \t]*UI[ \t]*:[ \t]*yes\b", re.I | re.M)  # `UI: yes` is the other spelling of the ui flag
-UI_NO_RE = re.compile(r"^[ \t]*UI[ \t]*:[ \t]*no\b", re.I | re.M)  # `UI: no` opts a task out of the ui flag
-TITLE_UI_YES_RE = re.compile(
-    r"\b" + UI_YES_RE.pattern.removeprefix(r"^[ \t]*"), re.I
-)  # UI_YES_RE without its line anchor, with a leading word boundary: a title may hold the token mid-text, but not inside a word like GUI
-
-
-def declared_ui(text) -> str | None:
-    """-> 'yes' or 'no' for the task file `UI:` line in text, None when it has none."""
-    if UI_YES_RE.search(text):
-        return "yes"
-    if UI_NO_RE.search(text):
-        return "no"
-    return None
-
-
-def title_says_ui(title) -> bool:
-    """True when a task title carries the `UI: yes` token anywhere in it."""
-    return TITLE_UI_YES_RE.search(title) is not None
-
-
-def mark_ui(d, paths, cfg) -> None:
-    """Set the `ui` flag and a `UI: yes` line in the TASKS.md head when a path matches a ui_paths glob of cfg. Idempotent. A `no-ui` token leaves the
-    head as it is."""
-    if not any(is_ui_path(p, cfg) for p in paths):
-        return
-    head, sep, tail = read_text(tasks_path(d)).partition("## Tasks")
-    if any(NO_UI_RE.search(f.group(1)) for f in FLAGS_LINE_RE.finditer(head)):
-        return
-    m = FLAGS_LINE_RE.search(head)
-    if m is None:
-        head = f"flags: ui\n{head}"
-    elif not UI_TOKEN_RE.search(m.group(1)):
-        head = head[: m.end()] + " ui" + head[m.end() :]
-    if not UI_YES_RE.search(head):
-        head = head.rstrip() + "\nUI: yes\n\n"
-    write_text(tasks_path(d), head + sep + tail)
-
-
 def archive_stage_dir(d, stamp) -> str:
     """Move the stage folder `d` to the sibling `<d>-<stamp>` and -> the new path. Used when a finished stage's name is reused with --archive."""
     dest = f"{d.rstrip(os.sep)}-{stamp}"
@@ -425,7 +338,7 @@ def is_line_based(path) -> bool:
 
 
 def wave_conflict(m1, m2) -> tuple[str, str] | None:
-    """-> first (a, b) overlapping path pair of two path_modes lists that may NOT share a wave, else None. Allowed: the same line-based file with
+    """-> first (a, b) overlapping path pair of two path_modes lists that may NOT run side by side, else None. Allowed: the same line-based file with
     `(rows)` on both sides."""
     for a, ma in m1:
         for b, mb in m2:

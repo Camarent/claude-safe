@@ -1,4 +1,4 @@
-"""TASKS.md parsing: the task table / bullets with the wave Graph, and the `flags:` line."""
+"""TASKS.md parsing: the task table / bullets with the Graph, and the `flags:` line."""
 
 import os
 import re
@@ -6,8 +6,10 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any
 
-from .plan_files import ROW_TYPE, is_mid_phase
+from .plan_phases import is_mid_phase
 from .util import read_text
+
+ROW_TYPE = re.compile(r" - type: (\w+)")  # the Type a TASKS.md row keeps after cleanup deletes the task file
 
 
 def task_row(line):
@@ -39,7 +41,7 @@ def task_row(line):
 
 
 def _graph_order(rows, tasks_md):
-    """{task id: None} in Graph order; sets the wave of each task the Graph names."""
+    """{task id: None} in Graph order; sets the `wave` field of each task the Graph names."""
     order: dict = {}
     for m in re.finditer(r"wave\s*(\d+):\s*([^|\n]+)", Path(tasks_md).read_text(encoding="utf-8")):
         for t in re.findall(r"(?:task|ops)-\d+", m.group(2).split("(")[0]):
@@ -58,7 +60,7 @@ def add_depends(row, line):
 
 
 def parse_tasks(tasks_md) -> list[dict[str, Any]]:
-    """-> ordered list of {id, owner_sonnet, review_sonnet} from the TASKS.md table (wave order if a Graph line exists)."""
+    """-> ordered list of {id, owner_sonnet, review_sonnet} from the TASKS.md table (Graph order if a Graph line exists)."""
     if not os.path.exists(tasks_md):
         return []  # brief-only stage: the architect writes TASKS.md later
     rows, cur = {}, None
@@ -76,7 +78,7 @@ def parse_tasks(tasks_md) -> list[dict[str, Any]]:
                 add_depends(row, line)
     order = _graph_order(rows, tasks_md)
     top = max((rows[t]["wave"] for t in order), default=0)
-    for t in rows:  # not in the Graph: one wave each, after the planned ones (sequential, as before)
+    for t in rows:  # not in the Graph: each gets its own later number, after the planned ones (sequential, as before)
         if t not in order:
             top += 1
             rows[t]["wave"] = top
@@ -87,7 +89,7 @@ def parse_tasks(tasks_md) -> list[dict[str, Any]]:
 def depends_problem(tasks) -> str | None:
     """-> a message when the `Depends:` lines are unusable (unknown task, itself, or a cycle), else None.
 
-    No wave order is checked: a task waits for its ids, whatever wave label it has.
+    No Graph order is checked: a task waits for its ids.
     """
     by = {t["id"]: t for t in tasks}
     for t in tasks:

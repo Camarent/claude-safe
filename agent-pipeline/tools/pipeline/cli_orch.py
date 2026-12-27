@@ -13,7 +13,7 @@
         (--from review: dev is DONE, only the reviewer reruns on the existing dev result)
 
 `next` prints ONE json line: {"action":"dispatch","dispatches":[{"id":"a3","agent":"dev","model":"haiku","prompt":"..."}, ...]}
-or {"action":"done"|"ask_main","message":"..."}. All dispatches of one `next` are independent (one Graph wave): the main session
+or {"action":"done"|"ask_main","message":"..."}. All dispatches of one `next` are independent (one Graph batch): the main session
 starts them together in ONE message, then calls `report` for each id. It never reads, summarizes or retypes agent output: the
 agents write full reports to files and reply with one fixed line, so its context stays flat. Agents may use local.py for search.
 The Graph, the rounds and the prompts are plain code (from .work/<stage>/TASKS.md). A verdict is the first line `VERDICT: X` of the
@@ -24,12 +24,12 @@ Extra agents (any type) can be requested by file by whoever writes it (a planner
 `next` validates it (agent exists in the agents dir, brief inside .work/<stage>/, dispatch budget, gate for outward-facing
 agents) and emits the normal dispatch. Rejections are logged as events.
 Phases (flags line in TASKS.md: `flags: ui docs index push merge test audit retro clean publish audit-low audit-high`):
-per wave dev -> reviewer, then `merger` squash-merges the wave into
-dev and runs the tests on top; after ALL waves:
+per batch dev -> reviewer, then `merger` squash-merges the batch into
+dev and runs the tests on top; after ALL batches:
 tester (+web-tester with ui), docs-writer (with docs), then audit-run (script, if AUDIT.md has audit-tools),
 sec || ux (ux only with ui + a ```ux block in AUDIT.md), then arch always (reads their reports).
-Audit verdict CLEAN | FIXES | BLOCKED: FIXES starts ONE fix cycle (architect appends fix tasks + a new wave to TASKS.md,
-they run as normal waves: dev -> reviewer -> merger, then only the audits that said FIXES run again,
+Audit verdict CLEAN | FIXES | BLOCKED: FIXES starts ONE fix cycle (architect appends fix tasks + a new batch to TASKS.md,
+they run as normal batches: dev -> reviewer -> merger, then only the audits that said FIXES run again,
 Haiku low if all fix tasks were mechanical), a second FIXES
 or any BLOCKED/FAIL anywhere goes to the main session (`ask_main`). The main session (the lead) may fix the cause itself (read the named report, edit,
 run a command), then `retry --step X --note TEXT` (X runs again with the note in front of its prompt) or `skip --step X`;
@@ -38,7 +38,7 @@ A retry note names the file, the line and the replacement text; an intent-only n
 After the audits: `master-merged` (script `pr_steps.py merge` squash-merges a green PR;
 otherwise a pause: the lead squash-merges the stage branch into master, then `orch.py skip --step master-merged`)
 -> `push-master` (merger, skipped by `no-push`/`no-merge`) -> `republish` (publisher, only with a `PUBLISH:` line) ->
-`index-refresh` (default on, `no-index` off; also run as a script after each wave merge, failure only warns) -> `live-check` (ui); FAIL -> ask_main.
+`index-refresh` (default on, `no-index` off; also run as a script after each batch merge, failure only warns) -> `live-check` (ui); FAIL -> ask_main.
 State: .work/<stage>/orch.jsonl (append-only events).
 """
 
@@ -229,7 +229,7 @@ def _session_end_note(evs, dispatch_id) -> str:
 def next_decision(a) -> dict:
     warm_index(a)
     w, log = paths(a)
-    a, evs = Run.of(a).at(in_flight=Run.of(a).in_flight | live_dispatch_ids(w)), read_jsonl(log)  # a running wave of the driver: wait for its dispatches
+    a, evs = Run.of(a).at(in_flight=Run.of(a).in_flight | live_dispatch_ids(w)), read_jsonl(log)  # a running driver run: wait for its dispatches
     pending = [i for i in unreported(evs) if i not in a.in_flight]
     dead = pending[0] if pending else ""
     msg = f"dispatch {dead} was never reported; run `orch.py report --id {dead}`{_session_end_note(evs, dead)}" if pending else plan_check_ask(w, evs)
