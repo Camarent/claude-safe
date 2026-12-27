@@ -294,19 +294,23 @@ class _LiveEvents:
     """Thread that prints the step events of the stage log as they are appended, one line each,
     from index `printed` on; daemon, so it never holds the process."""
 
-    def __init__(self, log, printed: int, interval: float | None = None):
+    def __init__(self, log, printed: int, interval: float | None = None, out=None):
         self.log = log
         self.printed = printed  # count of log events already printed
         self.interval = interval  # seconds between two polls; None: FOLLOW_INTERVAL_S
+        self.out = sys.stdout if out is None else out  # the real stream, captured at run start
         self.stop_ev = threading.Event()
         self.thread = threading.Thread(target=self._run, name="live-events", daemon=True)
 
     def _emit(self, quiet: bool) -> None:
-        """Print the events appended since the last call and count them as printed. quiet: no warning for a line still being written."""
+        """Write the events appended since the last call; an event counts as printed only once its
+        line reached self.out. quiet: no warning for a line still being written."""
         evs = read_jsonl(self.log, quiet=quiet)
-        for line in progress.event_lines(evs[self.printed :]):
-            print(line, flush=True)
-        self.printed = len(evs)
+        for ev in evs[self.printed :]:
+            for line in progress.event_lines([ev]):
+                self.out.write(f"{line}\n")
+                self.out.flush()
+            self.printed += 1
 
     def _run(self) -> None:
         """Poll until stop, printing each new event line. A half-written line is not yet an error: the poll stays quiet."""

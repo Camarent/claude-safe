@@ -6,12 +6,14 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
-from pipeline import cli_wave_ask, cli_wave_status
+from pipeline import cli_orch, cli_wave_ask, cli_wave_status, driver
 from tests.support.tmpdirs import tracked_mkdtemp
 
 
@@ -95,6 +97,51 @@ class FeatureStatusTasks(unittest.TestCase):
         self.assertIn("tasks (2 tasks): task-1 done, task-2 todo", out)
         self.assertIn("   merge-w1 done", out)
         self.assertNotIn("merge-w1 todo", out)
+
+
+class OrchInprocOutput(unittest.TestCase):
+    """The in-process `next`: a step thread's line reaches the real stream; the captured error tail is the call's own."""
+
+    def _next_while_thread_prints(self, fake_main, line):
+        """Run orch_inproc("next") with fake_main as cli_orch.main; a second thread prints `line` while the call is in flight."""
+        in_flight = threading.Event()  # set by the fake once the call runs: the printer waits for it
+        printed = threading.Event()
+
+        def printer():
+            in_flight.wait(5)
+            print(line, flush=True)
+            printed.set()
+
+        def fake(_argv):
+            in_flight.set()
+            printed.wait(5)  # the call is slow: the other thread prints during it
+            return fake_main()
+
+        worker = threading.Thread(target=printer)
+        worker.start()
+        try:
+            with mock.patch.object(cli_orch, "main", side_effect=fake):
+                return driver.orch_inproc("next", "stg", "/nonexistent")
+        finally:
+            worker.join()
+
+    def test_thread_line_during_next_reaches_real_stdout(self):
+        real = io.StringIO()
+        with contextlib.redirect_stdout(real):
+            r = self._next_while_thread_prints(lambda: {"action": "done"}, "script heartbeat: 10s of 60s, still running")
+        self.assertEqual(r, {"action": "done"})
+        self.assertIn("script heartbeat: 10s of 60s, still running", real.getvalue())
+
+    def test_failed_next_error_tail_is_the_error_not_a_heartbeat(self):
+        def boom():
+            raise RuntimeError("state file corrupt")
+
+        real = io.StringIO()
+        with contextlib.redirect_stdout(real):
+            r = self._next_while_thread_prints(boom, "script heartbeat: 10s of 60s, still running")
+        self.assertEqual(r["action"], "ask_main")
+        self.assertIn("state file corrupt", r["message"])
+        self.assertNotIn("heartbeat", r["message"])
 
 
 if __name__ == "__main__":

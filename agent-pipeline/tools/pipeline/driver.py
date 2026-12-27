@@ -6,6 +6,8 @@ import json
 import os
 import re
 import subprocess as subprocess  # re-export: the script-step tests patch driver.subprocess
+import sys
+import threading
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
@@ -82,13 +84,35 @@ def orch(cmd, stage, run_dir, *extra) -> dict:
         return {"action": "ask_main", "message": f"orch {cmd} gave no JSON: {lines[-1][:200]}"}
 
 
+class _CallerStream(io.TextIOBase):
+    """Stand-in for sys.stdout or sys.stderr during an in-process orch call. The calling thread's writes go to buf; every other
+    thread's writes (a step thread's progress or heartbeat line, a live-events line) go to real, so they reach the process stream."""
+
+    def __init__(self, real, buf):
+        super().__init__()
+        self.real = real
+        self.buf = buf
+        self.owner = threading.get_ident()
+
+    def _target(self):
+        return self.buf if threading.get_ident() == self.owner else self.real
+
+    def write(self, s) -> int:
+        return self._target().write(s)
+
+    def flush(self) -> None:
+        self._target().flush()
+
+
 def orch_inproc(cmd, stage, run_dir, *extra) -> dict:
-    """Same result as `orch`, in this process (no 100 ms interpreter start per call); `next` returns its decision as a value. Used by the dry run."""
+    """Same result as `orch`, in this process (no 100 ms interpreter start per call); `next` returns its decision as a value. Used by the dry run.
+    The output of the call itself is captured; the lines other threads print meanwhile reach the real stdout / stderr."""
     from . import cli_orch
 
     out, err = io.StringIO(), io.StringIO()
+    real_out, real_err = sys.stdout, sys.stderr  # captured at call start, before the redirect
     code, value = 0, None
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+    with contextlib.redirect_stdout(_CallerStream(real_out, out)), contextlib.redirect_stderr(_CallerStream(real_err, err)):
         try:
             value = cli_orch.main([cmd, "--stage", stage, "--dir", run_dir, *extra])
         except SystemExit as e:
