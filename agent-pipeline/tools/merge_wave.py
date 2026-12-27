@@ -29,7 +29,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import testrun
 from audit import final_check
-from pipeline import gate_record, gitx, merge_regen, worktree_base, worktree_marks, worktree_merge, worktree_refresh
+from pipeline import gate_record, gate_slots, gitx, merge_regen, worktree_base, worktree_marks, worktree_merge, worktree_refresh
 from pipeline.configuration import (
     BATCH_KEY_PREFIX,
     BLOCKED,
@@ -107,7 +107,11 @@ def _gate_results(a_dir, stage, tasks, cfg, repo, cmds, gates, runner, lines):
     """Run the merge gate commands CMDS (`gates`, `gates_merge`, `each`) in REPO. -> the results, with a command accepted by `gate_warn_ok` turned green; LINES gets the notes."""
     kw = {"runner": runner} if runner else {}
     env = {**os.environ, **test_env(cfg, a_dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # qrun records the run as a merge gate run (gate_timing: merge limit)
-    results = final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True), **kw)
+    n, heavy_n = testrun.slots_of("", cfg)  # the merge has no brief: heavy only when the project sets `gate_heavy`
+    with gate_slots.held(n, heavy_n=heavy_n):  # the merge gate takes a slot like a task test run; released on red or on an exception
+        results = final_check.run_all(
+            cmds, repo, env, groups=final_check.gate_groups(cfg, repo, merge=True), **kw
+        )  # no nested acquire: run_all runs no slot taker
     final_check.log_gate_cmds(os.path.join(a_dir, WORK_DIR, stage, METRICS_LOG), GATE_KIND_MERGE, results, gates, ",".join(tasks))
     rules, notes = final_check.warn_ok_rules(cfg, stage)
     results, accepted = final_check.accept_warnings(results, [g["name"] for g in all_gates_of(cfg)], rules)
