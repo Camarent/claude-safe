@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.53] - 2026-12-27
+
+### Fixed
+
+- tighten guard, planner, review, audit and driver checks
+- remove dead code and old documents, use one shell parser
+- public module names and gated line length
+- neutral shipped config, checked docs, readme facts and quickstart
+- run headless host sessions inside the Claude sandbox
+
 ## [0.6.52] - 2026-12-26
 
 ### Fixed
