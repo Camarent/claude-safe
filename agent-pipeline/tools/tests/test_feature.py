@@ -74,6 +74,25 @@ class WaveStatusSteps(unittest.TestCase):
         with self.assertRaises(PollCap):
             self.follow_run(start, lambda _n: [], cap=tuning.FOLLOW_IDLE_POLLS + 5)
 
+    def test_follow_names_every_step_running_at_once(self):
+        start = [{"ev": "dispatch", "task": "task-1", "id": "d1", "role": "dev", "agent": "dev", "model": "sonnet"}]
+
+        def on_poll(n):
+            if n == 1:
+                return [{"ev": "dispatch", "task": "task-2", "id": "d2", "role": "dev", "agent": "dev", "model": "sonnet"}]
+            if n == 2:
+                return [
+                    {"ev": "report", "task": "task-1", "id": "d1", "role": "dev", "verdict": "DONE"},
+                    {"ev": "report", "task": "task-2", "id": "d2", "role": "dev", "verdict": "DONE"},
+                ]
+            return []
+
+        rc, out, _polls = self.follow_run(start, on_poll, cap=tuning.FOLLOW_IDLE_POLLS + 10)
+        self.assertEqual(rc, 0)
+        self.assertIn("task-1 dev running", out)
+        self.assertIn("task-2 dev running", out)
+        self.assertIn("running: dev, dev", out)
+
     def status_out(self, events, tasks="- task-1 A - review: wave W1\n", graph="wave 1: task-1\n"):
         d = tracked_mkdtemp()
         os.makedirs(os.path.join(d, ".work", "s"))

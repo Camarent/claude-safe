@@ -177,7 +177,7 @@ class FeatureOverview(unittest.TestCase):
     def test_counts_done_and_estimates(self):
 
         rows = [
-            ({"dir": "01-a", "tasks": 24}, True, [("wave 1", ["t1", "t2", "t3"])], {"t1": "done", "t2": "open"}),
+            ({"dir": "01-a", "tasks": 24}, True, ["t1", "t2", "t3"], {"t1": "done", "t2": "open"}),
             ({"dir": "02-b", "tasks": 16}, False, [], {}),
         ]
         out = cli_wave_status.feature_overview(rows)

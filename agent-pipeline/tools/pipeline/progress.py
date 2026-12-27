@@ -40,11 +40,8 @@ def phase_line(folder, text) -> str:
     return f"[{position(os.path.join(folder, TASKS_FILE))}] {text}"
 
 
-def _where(of, tasks, ds):
-    """`wave 1/2` for dispatches inside the task waves, else the step ids."""
-    waves = sorted({tasks[of[d["id"]]]["wave"] for d in ds if of.get(d["id"]) in tasks})
-    if waves:
-        return f"wave {', '.join(map(str, waves))}/{max(t['wave'] for t in tasks.values())}"
+def _where(of, ds):
+    """The task ids of the running dispatches ds, each once; a step with no task (a merge batch, a final test) shows its own id."""
     return ", ".join(dict.fromkeys(of.get(d["id"], d["id"]) for d in ds))
 
 
@@ -72,7 +69,7 @@ def feature_cost(c) -> tuple[float, float]:
 
 
 def status_line(c, ds) -> str:
-    """`[p2/3 02-api] wave 1/2 · tasks 2/5 done · dev×2 reviewer · 14 model calls · $0.42 · feature $1.10 (fixer $0.20, 18%)` (steps outside the task waves show their id)."""
+    """`[p2/3 02-api] task-3, task-4 · tasks 2/5 done · dev×2 reviewer · 14 model calls · $0.42 · feature $1.10 (fixer $0.20, 18%)` (a step with no task shows its id)."""
     tm = os.path.join(c.w, TASKS_FILE)
     tasks = {t["id"]: t for t in parse_tasks(tm)}
     evs = read_jsonl(c.log)
@@ -81,7 +78,7 @@ def status_line(c, ds) -> str:
         for tid in tasks
         if any(e["ev"] == EV_SKIP or (e["ev"] == EV_REPORT and e["role"] == "reviewer" and e["verdict"] == "PASS") for e in history(evs, tid))
     )
-    where = _where(c.tasks(), tasks, ds)
+    where = _where(c.tasks(), ds)
     who = " ".join(f"{k}×{n}" if n > 1 else k for k, n in collections.Counter(d["agent"] for d in ds).items())
     total, fixer = feature_cost(c)
     share = f"{fixer / total if total else 0:.0%}"
